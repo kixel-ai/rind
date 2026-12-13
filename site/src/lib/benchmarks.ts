@@ -92,7 +92,7 @@ export interface Gap {
 export interface Report {
 	schema: 1;
 	slower: number;
-	// What each mark means, which BENCHMARKS.md and the verified page both state.
+	// What each mark means, which docs/benchmarks.md and the verified page both state.
 	rule: string;
 	// Each mark's glyph and meaning, strongest first.
 	marks: Record<Status, { glyph: string; meaning: string }>;
@@ -216,12 +216,12 @@ const tierLibraries = tiers.rivals.map(libraryName);
 const tierNames = `${tierLibraries.slice(0, -1).join(", ")}, and ${tierLibraries.at(-1)}`;
 
 // The report's first CPU tiers paragraph describes what each tier denies.
-const benchmarksMd = lex(read("BENCHMARKS.md"));
+const benchmarksMd = lex(read("docs/benchmarks.md"));
 const tierIntro = section(benchmarksMd, "CPU tiers").find((t) => t.type === "paragraph");
-if (!tierIntro) throw new Error("BENCHMARKS.md's CPU tiers section has no paragraph");
+if (!tierIntro) throw new Error("docs/benchmarks.md's CPU tiers section has no paragraph");
 export const tierMarkdown = `${tierIntro.raw.trim()} Each tier's table gives every benchmark it runs, each time with its time over the fastest of ${tierNames}. Ring sits out a tier that denies a feature, since it can't be denied one.`;
 
-export const reportUrl = `${repoUrl}/blob/main/BENCHMARKS.md`;
+export const reportUrl = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
 // --- The Markdown twin -------------------------------------------------------
 
@@ -315,7 +315,7 @@ function markdown(): string {
 	return `${[
 		`# ${title}`,
 		lead,
-		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, ? one whose proof rests on an assumption, ◐ one a proof covers only part of, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [BENCHMARKS.md](${reportUrl}).`,
+		`Each cell is the library's time, then its time over the fastest's where it is not the fastest. The fastest is in bold, ✓ marks code a published formal proof covers, ? one whose proof rests on an assumption, ◐ one a proof covers only part of, and "gap N" names rind's gap in Known gaps. The full report, with its method, is [docs/benchmarks.md](${reportUrl}).`,
 		"## Hosts",
 		table(
 			["Host", "CPU", "OS", "Measured"],

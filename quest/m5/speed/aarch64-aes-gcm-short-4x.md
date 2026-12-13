@@ -10,7 +10,7 @@ Non-goals: modifying the stitched s2n-bignum bulk kernels or regressing the <= 3
 
 Decided 2026-12-09 (maintainer, `/quest-plan`):
 - ✅ Unroll aarch64 `short()` four blocks at a time for 64 B-240 B seals and 64 B-496 B opens (rejected: Drop).
-- ✅ Keep Lean proofs green in the same PR so `aes{128,256}-gcm/*` never loses its `✓` in `BENCHMARKS.md` (rejected: land speed first and defer Lean proofs to m4).
+- ✅ Keep Lean proofs green in the same PR so `aes{128,256}-gcm/*` never loses its `✓` in `docs/benchmarks.md` (rejected: land speed first and defer Lean proofs to m4).
 
 Why:
 - `short()` in `rind/src/low/aarch64/aes_gcm.rs` handles up to 15 blocks (240 B) sealed and 31 blocks (496 B) opened, but its loop encrypts one counter block per iteration and calls `Aggregate::add` per block with a runtime `if self.power == 0` reduction branch and `POWERS[self.power]` table lookup.

@@ -1,6 +1,6 @@
 // A page per library rind stands in for, at /from/<slug>, each its adapter's
 // README as src/lib/readme.ts chooses it, and /from, which lists them with
-// MIGRATING.md's survey of the crates that pick a crypto backend for you.
+// docs/migrating/guide.md's survey of the crates that pick a crypto backend for you.
 import { type Token, type Tokens, walkTokens } from "marked";
 import * as landing from "./landing";
 import { blocks, definitions, lex, link, rebase, section, slugger } from "./markdown";
@@ -59,13 +59,15 @@ async function page(route: Route): Promise<Page> {
 	};
 }
 
-// MIGRATING.md's survey, with each link to one of its own headings kept where
+// docs/migrating/guide.md's survey, with each link to one of its own headings kept where
 // the survey has that heading, sent to the site's page where the heading is an
 // adapter's, such as `#rind-ring`, and to GitHub otherwise, as are its
 // relative paths.
 const survey = "Crates with their own crypto backend";
+const guidePath = "docs/migrating/guide.md";
+const guideUrl = `${repoUrl}/blob/main/${guidePath}`;
 function guide(): string {
-	const text = read("MIGRATING.md");
+	const text = read(guidePath);
 	const doc = lex(text);
 	const slug = slugger();
 	const anchors = new Map<Token, string>();
@@ -75,10 +77,10 @@ function guide(): string {
 	const tokens = lex(
 		rebase(text, (href) => {
 			if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("/")) return href;
-			if (!href.startsWith("#")) return `${repoUrl}/blob/main/${href}`;
+			if (!href.startsWith("#")) return new URL(href, guideUrl).href;
 			const route = routes.find((r) => `#${r.crate}` === href);
 			if (route) return `/from/${route.slug}`;
-			return kept.has(href.slice(1)) ? href : `${repoUrl}/blob/main/MIGRATING.md${href}`;
+			return kept.has(href.slice(1)) ? href : `${guideUrl}${href}`;
 		}),
 	);
 	const quoted = section(tokens, survey);
@@ -96,7 +98,7 @@ const index: Page = {
 			"# Move to rind from the library you use",
 			"Each page gives the change for one library: the `Cargo.toml` lines, the code that changes, and what rind cannot back.",
 			routes.map((r) => `- ${pageLink(r)}`).join("\n"),
-			`This survey is ${link("MIGRATING.md", `${repoUrl}/blob/main/MIGRATING.md`)}'s, as \`main\` has it.`,
+			`This survey is ${link("the migration guide", guideUrl)}'s, as \`main\` has it.`,
 			guide(),
 			agent,
 		].join("\n\n")}\n`,

@@ -11,7 +11,7 @@ Non-goals: changing the public `aead::Key` API or breaking link-time dead-code e
 Decided 2026-12-09 (maintainer, `/quest-plan`):
 - ✅ Prototype and land per-(CPU tier, key size) `Ops` specialization if benchmarks earn its cost, else record the measured refusal (rejected: Drop).
 - ✅ Specialize hot hardware tiers only, keeping cold software fallbacks (`Vpaes`, `Ssse3`, `Neon`, `Nohw`) shared, and split `AES_128_GCM`/`AES_192_GCM`/`AES_256_GCM` expanders so single-algorithm binaries shrink (rejected: specialize every CPU tier uniformly).
-- ✅ Keep Lean proofs green in the same PR so `aes{128,256}-gcm/*` never loses its `✓` in `BENCHMARKS.md` (rejected: land speed first and defer Lean proofs to m4).
+- ✅ Keep Lean proofs green in the same PR so `aes{128,256}-gcm/*` never loses its `✓` in `docs/benchmarks.md` (rejected: land speed first and defer Lean proofs to m4).
 
 Why:
 - `rind/src/aead.rs` already pays an indirect function-pointer call through `Expanded::ops` on every `seal` and `open`, solely for dead-code elimination between `AesGcm` and `ChaCha20Poly1305`.

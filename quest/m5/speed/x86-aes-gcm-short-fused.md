@@ -10,10 +10,10 @@ Non-goals: changing bulk (>= 256 B) kernels or public APIs.
 
 Decided 2026-12-09 (maintainer, `/quest-plan`):
 - ✅ Fused single-reduction short-message AES-GCM under 256 B on x86_64 (rejected: Drop).
-- ✅ Keep Lean proofs green in the same PR so `aes{128,256}-gcm/*` never loses its `✓` in `BENCHMARKS.md` (rejected: land speed first and defer Lean proofs to m4).
+- ✅ Keep Lean proofs green in the same PR so `aes{128,256}-gcm/*` never loses its `✓` in `docs/benchmarks.md` (rejected: land speed first and defer Lean proofs to m4).
 
 Why:
-- On `Avx512` and `VaesAvx2`, `rind/src/low/x86_64/aes_gcm.rs` currently falls back to SSE `by8` below 256 B. Below 128 B, `by8` encrypts blocks one at a time in a serial loop (`blocks_iter`) and executes three separate GHASH passes and GF(2^128) reductions (`ghash.add(aad)`, `ghash.add(cipher_inout)`, `ghash.add_lengths`). On the CPU tiers table in `BENCHMARKS.md`, `quic-64B` and `quic-128B` opens currently sit at 1.00-1.02x.
+- On `Avx512` and `VaesAvx2`, `rind/src/low/x86_64/aes_gcm.rs` currently falls back to SSE `by8` below 256 B. Below 128 B, `by8` encrypts blocks one at a time in a serial loop (`blocks_iter`) and executes three separate GHASH passes and GF(2^128) reductions (`ghash.add(aad)`, `ghash.add(cipher_inout)`, `ghash.add_lengths`). On the CPU tiers table in `docs/benchmarks.md`, `quic-64B` and `quic-128B` opens currently sit at 1.00-1.02x.
 - `GhashTable::VaesAvx2` currently keeps a second, 128-byte `AvxKernel` (Vale) solely for `< 256 B` opens.
 
 Implementation:

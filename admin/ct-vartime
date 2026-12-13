@@ -167,7 +167,7 @@ BACKENDS = {
 # on the Pentium 4, which has no barrel shifter. The cores whose multiplier
 # exits early, such as the PowerPC G3's and G4's and the T-Head C906's,
 # need a masked multiply rind does not have, so the scan leaves them out
-# and PLATFORMS.md names them, as it would gain nothing by refusing every
+# and docs/platforms.md names them, as it would gain nothing by refusing every
 # multiply on every core of their architecture.
 # x86 floating-point moves, shuffles, and bitwise operations take no slow
 # path and are not listed; the other architectures' are told apart by name.

@@ -692,9 +692,9 @@ step() {
         fix:ledger) run python3 admin/ledger fix ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
-            run diff -u COMPATIBILITY.md "$logs/compat.md"
+            run diff -u docs/compatibility.md "$logs/compat.md"
             ;;
-        fix:compat) run python3 admin/x86-cpu markdown-table >COMPATIBILITY.md ;;
+        fix:compat) run python3 admin/x86-cpu markdown-table >docs/compatibility.md ;;
         check:bench)
             run python3 admin/bench-report-test
             run python3 admin/apple-bytes-test

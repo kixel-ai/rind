@@ -1,7 +1,7 @@
 # Migrating from ring and aws-lc-rs
 
 This guide maps each ring 0.17 and aws-lc-rs 1.x item to rind's name, to the
-[quest](quest/README.md) that adds it, or to why rind refuses it, and
+[quest](../../quest/README.md) that adds it, or to why rind refuses it, and
 surveys the crates that pick a crypto backend for you. ring's names match
 aws-lc-rs's except where noted. A crate on ring that cannot change its code
 renames [rind-ring](#rind-ring), ring's API on rind, to `ring`, and a binary
@@ -199,7 +199,7 @@ and [slh_dsa](#slh_dsa), each with a `KeyPair`, a `PublicKey`, and a
 A key's type names its algorithm, so a key of one cannot reach a call of
 another, and a program links only the algorithms it names. A protocol that
 picks the algorithm at run time, as TLS and JWS do, holds an enum of the
-modules' public keys, as [rind-rustls](rind-rustls/src/verify.rs) does.
+modules' public keys, as [rind-rustls](../../rind-rustls/src/verify.rs) does.
 A PKCS#8 private key of unknown type loads in one call, `rind::KeyPair::from_pkcs8`,
 an enum over the modules' key pairs.
 
@@ -371,7 +371,7 @@ aws-lc-rs's is `Unspecified`. Both refuse keys below 2048 bits.
 
 No rind call takes a random source, so there is nothing to pass one to. An
 application supplies its own source through getrandom's backends instead,
-as the README's [Supplying randomness](README.md#supplying-randomness)
+as the README's [Supplying randomness](../../README.md#supplying-randomness)
 shows.
 
 | aws-lc-rs | rind |
@@ -381,7 +381,7 @@ shows.
 | `SecureRandom`, `RandomlyConstructable`, `Random` | none |
 
 For a crate that takes a `rand_core` RNG, such as RustCrypto's,
-[rind-rand-core](rind-rand-core/README.md)'s `SystemRandom` is a `rand_core`
+[rind-rand-core](../../rind-rand-core/README.md)'s `SystemRandom` is a `rand_core`
 `TryCryptoRng` over `rand::fill`; wrap it in `rand_core::UnwrapErr` where the
 crate takes an infallible `CryptoRng`.
 
@@ -409,7 +409,7 @@ aws-lc-rs's `error::Unspecified` and `error::KeyRejected` become one
 
 ring and aws-lc-rs detect CPU features and fall back to slower code, down
 to portable C. rind picks its path per CPU too, down to what the target
-enables at compile time (see [PLATFORMS.md](PLATFORMS.md)), so it runs on every
+enables at compile time (see [docs/platforms.md](../platforms.md)), so it runs on every
 CPU the target does.
 
 | aws-lc-rs | rind |
@@ -452,7 +452,7 @@ Each builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser,
 where aws-lc-rs does not build and ring needs a C compiler targeting wasm.
 In the browser, rind needs its JavaScript random source,
 `getrandom = { version = "0.4", features = ["wasm_js"] }`, or rind-ring's
-`wasm32_unknown_unknown_js`, as ring does; [PLATFORMS.md](PLATFORMS.md)
+`wasm32_unknown_unknown_js`, as ring does; [docs/platforms.md](../platforms.md)
 lists what each adapter's upstream needs there with any backend.
 
 ### rind-ring
@@ -467,7 +467,7 @@ features, by adding `[patch.crates-io] ring = { git =
 [rind-patch](https://github.com/kixel-ai/rind-patch)'s unpublished crate named
 `ring`, which re-exports rind-ring, and `cargo tree -i ring` then prints only
 `ring v0.17.999` from rind-patch. It panics wherever ring
-panics, so its signatures stay ring's, and adds nothing to ring's API. Its [README](rind-ring/README.md) lists the
+panics, so its signatures stay ring's, and adds nothing to ring's API. Its [README](../../rind-ring/README.md) lists the
 items it leaves out and the inputs it refuses where ring takes them.
 
 ### rind-aws-lc-rs
@@ -486,12 +486,12 @@ bounded requirement can keep the original. rustls's `aws_lc_rs` provider,
 rustls-webpki's `aws-lc-rs` feature, and rcgen's `aws_lc_rs` feature build
 on the patch. Rustls's default `tls12` feature requires `tls_prf`, which the
 published rind-aws-lc-rs 1.0.3 lacks. The patch fixture exercises TLS 1.2
-with the adapter from this checkout ([`sh/patch.sh`](sh/patch.sh)). The
+with the adapter from this checkout ([`sh/patch.sh`](../../sh/patch.sh)). The
 adapter accepts every aws-lc-rs feature but `fips`, since rind has no
 validated FIPS 140-3 module, and wipes keys as aws-lc-rs does. In a tree that
 enables `fips`, Cargo keeps crates.io's aws-lc-rs and warns that the patch
 was not used. Its
-[README](rind-aws-lc-rs/README.md) lists the items it leaves out, such as
+[README](../../rind-aws-lc-rs/README.md) lists the items it leaves out, such as
 SHA-224 and the PKCS#1 v1.5 encryption keys, and where it behaves
 differently.
 
@@ -499,7 +499,7 @@ differently.
 
 rind-rustls offers rustls's `crypto::aws_lc_rs` API item for item, so
 replacing that path with `rind_rustls` changes no other code. Its
-[README](rind-rustls/README.md) lists where it behaves differently, such as
+[README](../../rind-rustls/README.md) lists where it behaves differently, such as
 its cipher suite order.
 
 ### rind-rcgen
@@ -508,7 +508,7 @@ its cipher suite order.
 backend builds it, so code swaps the type in unchanged. It signs with ECDSA
 P-256 and P-384, Ed25519, and RSA with PKCS#1 v1.5, generates RSA keys, and
 loads PKCS#8, SEC1 ECDSA, and PKCS#1 RSA keys. Its
-[README](rind-rcgen/README.md) lists what it leaves out, such as P-521, which
+[README](../../rind-rcgen/README.md) lists what it leaves out, such as P-521, which
 rcgen names only with its `aws_lc_rs` feature.
 
 Without rcgen's `crypto` feature, rcgen needs each certificate's
@@ -531,7 +531,7 @@ what rcgen's default `KeyIdMethod::Sha256` computes.
 
 rind-openmls offers openmls_rust_crypto's API, item for item, so only the
 dependency and its `use` lines change. It offers the same ciphersuites; its
-[README](rind-openmls/README.md) lists the draft features rind cannot back.
+[README](../../rind-openmls/README.md) lists the draft features rind cannot back.
 
 | openmls_rust_crypto | rind |
 |---|---|

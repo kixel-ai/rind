@@ -2,7 +2,7 @@
 
 ## Goal
 
-`BENCHMARKS.md`, and with it the README's heatmap, is regenerated on every host in `admin/bench-report`'s `HOSTS` shortly before `rind` 0.6.0 is released, and every new gap is triaged, unblocking the `rind` 0.6.0 minor release PR.
+`docs/benchmarks.md`, and with it the README's heatmap, is regenerated on every host in `admin/bench-report`'s `HOSTS` shortly before `rind` 0.6.0 is released, and every new gap is triaged, unblocking the `rind` 0.6.0 minor release PR.
 
 ## Plan
 

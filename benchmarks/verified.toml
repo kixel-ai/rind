@@ -1,5 +1,5 @@
 # The code each library runs that a published formal proof covers, which
-# BENCHMARKS.md marks with a ✓, a ?, or a ◐, by each entry's status.
+# docs/benchmarks.md marks with a ✓, a ?, or a ◐, by each entry's status.
 # `admin/bench-report render` reads it and refuses an entry that names no
 # library, operation, or CPU feature it knows, or one short of a ✓ without a
 # note saying why.
