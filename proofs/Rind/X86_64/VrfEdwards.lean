@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.Edwards25519Point
 public import Rind.X86_64.Vrf
 public import Rind.Iter
 public import Rind.Ed25519Torsion
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec curve25519
+open Aeneas Aeneas.Std Result rind.spec curve25519 rind.x86_64.curve25519 rind.x86_64.curves
 
 /-!
 # ECVRF-EDWARDS25519-SHA512-TAI on x86_64

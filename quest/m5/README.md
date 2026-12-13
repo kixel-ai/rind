@@ -3,9 +3,7 @@
 ## Goal
 
 Lowest-priority work: hot-tier speedups ([speed](/quest/m5/speed/README.md)),
-VG speed switches ([verified-garbage](/quest/m5/verified-garbage/README.md)),
-benchmark tooling and report refreshes ([bench](/quest/m5/bench/README.md),
-[bench-report-refresh](/quest/m5/bench-report-refresh.md)), and offering rind's
+benchmark tooling ([bench](/quest/m5/bench/README.md)), and offering rind's
 changes upstream ([upstream-reports](/quest/m5/upstream-reports.md)).
 
 ## Plan

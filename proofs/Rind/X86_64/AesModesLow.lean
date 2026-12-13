@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.AesCipher
 public import Rind.X86_64.AesModesSpec
-import Rind.X86_64.Generated.S2nBignum
+import Rind.X86_64.Generated.S2nSymmetric
 public import Rind.AesModesBytes
 public import Rind.Bytes
 public import Rind.X86_64.VgAesCtr
@@ -36,6 +36,7 @@ those blocks are FIPS 197's cipher and inverse cipher of the key, through
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-! ## The routines, restated -/
 

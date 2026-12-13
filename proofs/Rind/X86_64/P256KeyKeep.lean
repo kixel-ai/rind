@@ -1,8 +1,9 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.Ed25519
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # x86_64's key check keeps the key's own encoding

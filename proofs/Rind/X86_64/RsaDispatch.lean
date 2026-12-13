@@ -446,6 +446,8 @@ Drops are not modelled, as everywhere in the translation.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 /-- `VerificationAlgorithm`: the smallest modulus it accepts, and its
 `verify` with its `verification.salt()` passed, as `(key, signature,
 message)`. -/
