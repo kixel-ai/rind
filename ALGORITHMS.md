@@ -798,7 +798,9 @@ Outside VG and P-256's four-slice path, ECDSA verification computes
 over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
 P-384 and P-521 can also cache 17Q to 31Q for a width-6 NAF of `u2` on
-reused keys. s2n-bignum's point
+reused keys. On a target without compare-and-swap a key keeps nothing
+between uses, so each verification computes Q's odd multiples again and stays
+at width 5 (docs/platforms.md). s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. P-256's and P-384's mixed
 additions are also proven, by rind's own HOL Light lemmas, to leave z zero

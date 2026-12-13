@@ -195,7 +195,12 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305_32;
+    // `ReuseCache` keeps a value by compare-and-swap on a byte, and where the
+    // target has none, keeps nothing.
+    #[cfg(target_has_atomic = "8")]
     pub(super) mod reuse_cache;
+    #[cfg(any(not(target_has_atomic = "8"), test))]
+    pub(super) mod reuse_none;
     // One SplitMix64, for the tests that need a reproducible stream.
     #[cfg(test)]
     pub(crate) mod splitmix;
@@ -350,7 +355,10 @@ pub(crate) use generic::md5::md5_compress_blocks;
 pub(crate) use generic::naf::public_naf;
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) use generic::poly1305;
+#[cfg(target_has_atomic = "8")]
 pub(crate) use generic::reuse_cache::ReuseCache;
+#[cfg(not(target_has_atomic = "8"))]
+pub(crate) use generic::reuse_none::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
 pub(crate) use generic::zeroise::{

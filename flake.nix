@@ -86,6 +86,9 @@
               "aarch64-unknown-none"
               "armv7a-none-eabi"
               "x86_64-unknown-none"
+              # And without compare-and-swap.
+              "riscv32imc-unknown-none-elf"
+              "thumbv6m-none-eabi"
             ];
           };
 
@@ -904,6 +907,7 @@
                     "arm-unknown-linux-gnueabihf"
                     "armv5te-unknown-linux-gnueabi"
                     "riscv32imac-unknown-none-elf"
+                    "thumbv6m-none-eabi"
                     "i686-unknown-linux-gnu"
                     "loongarch64-unknown-linux-gnu"
                     "powerpc-unknown-linux-gnu"

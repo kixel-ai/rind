@@ -536,7 +536,10 @@ step() {
             # which crashes LLVM there, unless the caller picks `serial`.
             # See UPSTREAM.md, "curve25519-dalek cannot compile without SSE".
             local rustflags
-            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none; do
+            # The last two have no compare-and-swap, on 32-bit Arm and RISC-V
+            # (docs/platforms.md).
+            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none \
+                thumbv6m-none-eabi riscv32imc-unknown-none-elf; do
                 rustflags='--cfg getrandom_backend="custom"'
                 [[ $target != x86_64* ]] || rustflags+=' --cfg curve25519_dalek_backend="serial"'
                 RUSTFLAGS="$rustflags" \
