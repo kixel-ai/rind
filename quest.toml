@@ -10,6 +10,17 @@
 [repo]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh"]
+# What flake.nix reads to build the dev shell: the workspace's and each
+# member's Cargo.toml (MSRV toolchains), Cargo.lock, site/package.json, and the
+# ct-qemu plugin's source. Quest re-evaluates the shell from these alone before
+# it reuses a pass keyed on it.
+shell = [
+  "Cargo.toml",
+  "Cargo.lock",
+  "**/Cargo.toml",
+  "site/package.json",
+  "admin/ct-qemu-plugin.c",
+]
 
 [tests.format]
 tier = "pr"

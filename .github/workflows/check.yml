@@ -43,6 +43,13 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      # Realized alone, before the Rust cache's own `nix develop` would, so the
+      # summary can tell substituted paths from built ones.
+      - name: Dev shell
+        run: |
+          set -o pipefail
+          nix develop --command true 2>&1 | tee "$RUNNER_TEMP/nix.log"
+
       - name: Rust cache
         uses: ./.github/actions/rust-cache
 
@@ -53,12 +60,6 @@ jobs:
           # Merge-queue hosts warm the shared cache; a full nightly build would
           # overflow the hosted runner's disk as a writer.
           mbx-write: false
-
-      # Realized alone so the summary can tell substituted paths from built ones.
-      - name: Dev shell
-        run: |
-          set -o pipefail
-          nix develop --command true 2>&1 | tee "$RUNNER_TEMP/nix.log"
 
       - name: Check
         run: |
