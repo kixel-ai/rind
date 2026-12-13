@@ -40,4 +40,17 @@ theorem blake2b_g_spec (v : State) (a b c d : Usize) (x y : U64)
   simp (disch := assumption) only [mid.blake2b.g, read_word, write_word, lift, bind_ok,
     mix, add_eq, rotate_eq]
 
+theorem permute16_spec (v : State) : permute16 v = ok (permute v) := by
+  simp (disch := decide) only [permute16, gb_spec, bind_ok, permute, schedule]
+
+private theorem read_index (s : Sigma) (i : Usize) (hi : i.val < 16) :
+    s.index_usize i = ok (index s i) := by
+  simp [Array.index_usize, index, hi, getElem!_pos]
+
+theorem blake2b_round_spec (v m : State) (s : Sigma)
+    (hs : ∀ i : Usize, i.val < 16 → (index s i).val < 16) :
+    mid.blake2b.round v m s = ok (blakeRound v m s) := by
+  simp (disch := first | apply hs; decide | decide) only [mid.blake2b.round, read_index,
+    read_word, blake2b_g_spec, bind_ok, blakeRound, schedule]
+
 end Rind.Argon2

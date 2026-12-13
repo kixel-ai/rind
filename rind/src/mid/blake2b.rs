@@ -51,7 +51,7 @@ pub(crate) struct Blake2b {
 impl Blake2b {
     /// Starts a hash of `out_len` bytes, which must be 1 through 64.
     pub(crate) fn new(out_len: usize) -> Self {
-        assert!((1..=MAX_OUT_LEN).contains(&out_len));
+        assert!(out_len > 0 && out_len <= MAX_OUT_LEN);
         let mut h = IV;
         h[0] ^= 0x0101_0000 ^ out_len as u64;
         Self {
@@ -88,24 +88,36 @@ impl Blake2b {
     /// Writes the hash to `out`, which must be the length given to `new`.
     #[expect(
         clippy::indexing_slicing,
-        reason = "used <= BLOCK_LEN, the buffer length, and each chunk of out is at most 8 bytes, a word's"
+        clippy::arithmetic_side_effects,
+        reason = "used <= BLOCK_LEN and out has at most eight words, the last possibly partial"
     )]
     pub(crate) fn finish(mut self, out: &mut [u8]) {
-        assert_eq!(out.len(), self.out_len);
+        assert!(out.len() == self.out_len);
         self.t = self.t.wrapping_add(self.used as u128);
         self.buf[self.used..].fill(0);
         compress(&mut self.h, &self.buf, self.t, true);
-        for (out, h) in out.chunks_mut(8).zip(self.h) {
-            out.copy_from_slice(&h.to_le_bytes()[..out.len()]);
+        let mut offset = 0;
+        while offset < out.len() {
+            let take = (out.len() - offset).min(8);
+            out[offset..offset + take].copy_from_slice(&self.h[offset / 8].to_le_bytes()[..take]);
+            offset += take;
         }
     }
 }
 
 // RFC 7693's F.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "16 eight-byte words per block, 12 schedules and two eight-word halves"
+)]
+#[allow(clippy::needless_range_loop, reason = "Aeneas needs indexed loops")]
 fn compress(h: &mut [u64; 8], block: &[u8; BLOCK_LEN], t: u128, last: bool) {
     let mut m = [0u64; 16];
-    for (m, bytes) in m.iter_mut().zip(block.as_chunks::<8>().0) {
-        *m = u64::from_le_bytes(*bytes);
+    for i in 0..16 {
+        let mut bytes = [0; 8];
+        bytes.copy_from_slice(&block[8 * i..8 * i + 8]);
+        m[i] = u64::from_le_bytes(bytes);
     }
 
     let mut v = [0u64; 16];
@@ -115,12 +127,12 @@ fn compress(h: &mut [u64; 8], block: &[u8; BLOCK_LEN], t: u128, last: bool) {
     v[13] ^= (t >> 64) as u64;
     v[14] ^= u64::from(last).wrapping_neg();
 
-    for s in &SIGMA {
-        round(&mut v, &m, s);
+    for i in 0..SIGMA.len() {
+        round(&mut v, &m, &SIGMA[i]);
     }
 
-    for ((h, lo), hi) in h.iter_mut().zip(&v[..8]).zip(&v[8..]) {
-        *h ^= lo ^ hi;
+    for i in 0..8 {
+        h[i] ^= v[i] ^ v[i + 8];
     }
 }
 

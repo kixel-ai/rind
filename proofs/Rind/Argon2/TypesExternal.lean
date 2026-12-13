@@ -22,4 +22,8 @@ structure low.generic.argon2.Argon2Memory where
   set : List Usize
   blocks : Nat → Nat → Std.Array U64 128#usize
 
+abbrev low.entry.Entry := Unit
+abbrev low.mcdt.Mcdt := Unit
+abbrev alloc.collections.TryReserveError := Unit
+
 end rind.argon2

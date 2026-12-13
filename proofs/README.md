@@ -2564,15 +2564,21 @@ x86_64 and in Lean on AArch64.
 
 Argon2id's scalar mixing, reference selection and memory traversal on x86_64 and aarch64
 are in `Rind/Argon2/`. `admin/prove` checks that both targets give the same
-extraction of the mixing functions, cost constructor, index arithmetic, and `Geometry::fill`,
+extraction of `derive`, `verify`, the streaming hash, scalar permutation and traversal,
 byte for byte but for the wrapping of `def` headers, once each target's
-kernel type takes the one name `low.Argon2Kernel`.
+kernel and comparison functions take shared names.
 `Mixing.lean` proves that the extracted scalar GB (RFC 9106 §3.6) and
 BLAKE2b G (RFC 7693 §3.1) perform `MixingSpec.lean`'s eight word updates
 for any four in-bounds indices. The BlaMka proof truncates each operand to
 32 bits before multiplying and wraps the doubled product and sums at 64 bits.
-These are the inner mixing functions. The full block permutations, SIMD
-kernels and streaming hash remain outside the proof.
+The 16-word permutation and BLAKE2b round use the same column and diagonal
+schedule, with any in-bounds message indices for BLAKE2b.
+`Streaming.lean` proves that an update fitting the pending block appends
+its bytes without compressing, even on an exact fill or an empty update
+to a full buffer. `Api.lean` proves the length checks, both entry points'
+length errors, and failure of the key reservation or matrix allocation.
+Multi-block streaming, finalization, full compression and successful
+derivation and verification remain outside the proof.
 `Indexing.lean` proves the rounded lane geometry, the reciprocal lane
 reduction for every 32-bit word, and the reference column for the rank in
 RFC 9106 §3.4.2. `Caller.lean` proves that the extracted selection returns
@@ -2584,11 +2590,10 @@ lane and the reciprocal that wraps to zero for one lane.
 `FunsExternal.lean` models the memory wrapper, whose `MaybeUninit`
 reservations and raw-pointer reads Aeneas cannot translate, as a count of
 set blocks per lane, with each assertion failing the model as it panics the
-Rust; `admin/prove` checks its quote, which also holds `argon2id`'s
-allocation and its call of `Geometry::fill`. The compression kernel and the seed
-hash never panic there, and their values are opaque, and its prefetch
-hint, which reads nothing the traversal sees, is a no-op. `Traversal.lean`
-proves, by induction over the translated seed loop and the pass, slice,
+Rust. `admin/prove` checks its quote. Compression is assumed total with
+opaque output, and prefetch is a no-op. The seed hash now runs the extracted
+code under the explicit `SeedsFinish` hypothesis that it returns a block.
+`Traversal.lean` proves, by induction over the translated seed loop and the pass, slice,
 lockstep group, segment-index, and group-lane loops, that the memory's
 counters equal those prefixes before every compression, so every
 `Argon2Memory::compress`, `block`, and `push` the traversal makes meets its
@@ -4532,9 +4537,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   decoding, which every target's links, what it leaves opaque, and its
   proofs, `EcdsaSig.lean`, `Oid.lean`, and `Keys.lean`.
 - `Rind/Argon2/`: the shared x86_64 and aarch64 translation in the generated
-  `{Types,Funs}.lean`, the hand models of the memory wrapper, kernel, and
-  seed hash in `{Types,Funs}External.lean`, the trusted RFC reference-area
-  spec in `Spec.lean`, the mixing specification in `MixingSpec.lean`, the trusted `Holds` and `Legal` that `traversal_spec`
+  `{Types,Funs}.lean`, the models of the memory wrapper, kernel, CPU guards,
+  allocator and standard library in `{Types,Funs}External.lean`, the trusted RFC reference-area
+  spec in `Spec.lean`, the mixing specification in `MixingSpec.lean`, the trusted `Holds`, `Legal` and `SeedsFinish` that `traversal_spec`
   states its claim with, in `TraversalSpec.lean`, and the initialized prefixes and their
   lemmas in `Memory.lean`. `Indexing.lean` proves the extracted arithmetic,
   `Caller.lean` connects selection to the compression preconditions,

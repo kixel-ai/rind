@@ -2,6 +2,8 @@ module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.Argon2.Traversal
 public import Rind.Argon2.Mixing
+public import Rind.Argon2.Api
+public import Rind.Argon2.Streaming
 @[expose] public section
 
 /-! The Argon2id mixing, index, prefix, and traversal theorems use only Lean's standard axioms. -/
@@ -73,3 +75,31 @@ public import Rind.Argon2.Mixing
 /-- info: 'Rind.Argon2.blake2b_g_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms Rind.Argon2.blake2b_g_spec
+
+/-- info: 'Rind.Argon2.permute16_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.permute16_spec
+
+/-- info: 'Rind.Argon2.blake2b_round_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.blake2b_round_spec
+
+/-- info: 'Rind.Argon2.check_lengths_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.check_lengths_spec
+
+/-- info: 'Rind.Argon2.allocation_failure_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.allocation_failure_spec
+
+/-- info: 'Rind.Argon2.wrong_length_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.wrong_length_spec
+
+/-- info: 'Rind.Argon2.reserve_failure_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.reserve_failure_spec
+
+/-- info: 'Rind.Argon2.update_buffered_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.update_buffered_spec

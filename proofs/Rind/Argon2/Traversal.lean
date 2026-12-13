@@ -669,7 +669,7 @@ theorem push_spec {geometry : mid.argon2.Geometry} {memory : Argon2Memory} {set 
 
 /-- One lane's two seed blocks. -/
 theorem fill_seedColumns_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h0 : Std.Array U8 64#usize) (lane : U32) (hlane : lane.val < geometry.lanes.val)
+    (h0 : Std.Array U8 64#usize) (hseed : SeedsFinish h0) (lane : U32) (hlane : lane.val < geometry.lanes.val)
     (iter : core.ops.range.Range U32) (memory : Argon2Memory)
     (hle : iter.start.val ≤ 2) (hend : iter.end.val = 2)
     (h : Holds geometry memory
@@ -692,7 +692,8 @@ theorem fill_seedColumns_spec (geometry : mid.argon2.Geometry) (hv : Valid geome
       simp only
       step as ⟨wideLane, hwideLane⟩
       have hwl : wideLane.val = lane.val := by rw [hwideLane]; scalar_tac
-      simp only [mid.argon2.seed_block, bind_ok]
+      obtain ⟨block, hb⟩ := hseed iter1.start lane
+      simp only [hb, bind_ok]
       step with push_spec h3 hmem (lane := wideLane) (by omega) (by simp [hwl]; omega) _
         as ⟨memory2, hmemory2⟩
       have he' : iter'.end.val = iter1.end.val := by rw [he]
@@ -716,7 +717,7 @@ theorem fill_seedColumns_spec (geometry : mid.argon2.Geometry) (hv : Valid geome
 
 /-- Seeding pushes two blocks per lane, setting each lane's first two. -/
 theorem fill_seed_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h0 : Std.Array U8 64#usize) (iter : core.ops.range.Range U32) (memory : Argon2Memory)
+    (h0 : Std.Array U8 64#usize) (hseed : SeedsFinish h0) (iter : core.ops.range.Range U32) (memory : Argon2Memory)
     (hle : iter.start.val ≤ iter.end.val) (hend : iter.end = geometry.lanes)
     (h : Holds geometry memory (fun other => if other < iter.start.val then 2 else 0)) :
     mid.argon2.Geometry.fill_loop0 iter memory h0 ⦃ memory' =>
@@ -733,7 +734,7 @@ theorem fill_seed_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
       subst ho
       simp only
       have hlane : iter1.start.val < geometry.lanes.val := by rw [← h2]; exact hlt
-      step with fill_seedColumns_spec geometry hv h0 iter1.start hlane ⟨0#u32, 2#u32⟩ memory1
+      step with fill_seedColumns_spec geometry hv h0 hseed iter1.start hlane ⟨0#u32, 2#u32⟩ memory1
         (by simp) (by simp) (holds_congr h3 fun other _ => by
           by_cases hl : other < iter1.start.val
           · simp [hl]
@@ -754,11 +755,11 @@ memory wrapper, so each `Argon2Memory::compress` reads two set blocks, neither
 of them its destination, and leaves every block of every lane set. -/
 theorem fill_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
     (h64 : System.Platform.numBits = 64) (hpasses : 0 < geometry.passes.val)
-    (g : low.Argon2Kernel) (memory : Argon2Memory) (h0 : Std.Array U8 64#usize)
+    (g : low.Argon2Kernel) (memory : Argon2Memory) (h0 : Std.Array U8 64#usize) (hseed : SeedsFinish h0)
     (h : Holds geometry memory (fun _ => 0)) :
     geometry.fill g memory h0 ⦃ memory' => Holds geometry memory' (fun _ => geometry.lane_len.val) ⦄ := by
   unfold mid.argon2.Geometry.fill
-  step with fill_seed_spec geometry hv h0 ⟨0#u32, geometry.lanes⟩ memory (by simp) rfl (by simpa using h)
+  step with fill_seed_spec geometry hv h0 hseed ⟨0#u32, geometry.lanes⟩ memory (by simp) rfl (by simpa using h)
     as ⟨seeded, hseeded⟩
   step with fill_passes_spec geometry hv h64 g ⟨0#u32, geometry.passes⟩ seeded (by simp)
     (holds_congr hseeded fun other _ => by simp [initialized]) as ⟨filled, hfilled⟩
@@ -842,7 +843,7 @@ each `Argon2Memory::compress` call's inputs are set blocks, neither one its
 destination, and each `push` and `block` stays inside the set prefix. It
 ends with every block of every lane set, which the final xor reads. -/
 theorem traversal_spec (params : high.argon2.Params) (hp : Legal params)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (h0 : Std.Array U8 64#usize) :
+    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (h0 : Std.Array U8 64#usize) (hseed : SeedsFinish h0) :
     params.cost ⦃ cost => mid.argon2.Geometry.new cost ⦃ geometry =>
       ∀ lanes memory, lanes.val = cost.lanes.val →
         Argon2Memory.new lanes geometry.lane_len = ok (.Ok memory) →
@@ -852,7 +853,7 @@ theorem traversal_spec (params : high.argon2.Params) (hp : Legal params)
   simp only [high.argon2.Params.cost, WP.spec_ok] at hvalid ⊢
   apply WP.spec_mono hvalid
   rintro geometry ⟨hv, hlanes, _, hpasses⟩ lanes memory hl hnew
-  exact fill_spec geometry hv h64 hpasses g memory h0
+  exact fill_spec geometry hv h64 hpasses g memory h0 hseed
     (new_holds (by rw [hl, hlanes]) hnew)
 
 end Rind.Argon2

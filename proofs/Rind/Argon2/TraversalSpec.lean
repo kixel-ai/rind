@@ -1,17 +1,18 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Rind.Argon2.Types
+public import Rind.Argon2.Funs
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
 /-!
 # What `traversal_spec` means
 
-The two predicates `Traversal.lean`'s top theorem, `traversal_spec`, is
+The predicates `Traversal.lean`'s top theorem, `traversal_spec`, is
 stated in, kept apart from its proofs so an audit reads exactly what it
 claims: which costs it starts from, and what holds of the memory after the
 traversal. `Holds` reads the counters of `FunsExternal.lean`'s model of
 `Argon2Memory`; `Legal` restates the limits `Params::new` enforces.
+`SeedsFinish` states the outstanding totality condition on the extracted H′.
 -/
 
 namespace Rind.Argon2
@@ -28,5 +29,9 @@ pass and one lane, fewer than 2^24 lanes, and at least 8 KiB per lane. -/
 def Legal (params : high.argon2.Params) : Prop :=
   0 < params.passes.val ∧ 0 < params.lanes.val ∧ params.lanes.val < 2 ^ 24 ∧
     8 * params.lanes.val ≤ params.memory_kib.val
+
+/-- The traversal only needs H′ to finish, independent of the resulting words. -/
+def SeedsFinish (h0 : Std.Array U8 64#usize) : Prop :=
+  ∀ column lane, ∃ block, mid.argon2.seed_block h0 column lane = ok block
 
 end Rind.Argon2
