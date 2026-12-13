@@ -4,8 +4,8 @@
 #
 # The constant-time check for instructions whose timing depends on their
 # operands, which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cannot see.
-# It builds rind's release rlib for each Linux target in TARGETS, every
-# architecture rind builds for, or those of them named, and disassembles it
+# It builds rind's release rlib for each row in TARGETS, or those
+# named on the command line, and disassembles it
 # with every crate it links, the standard library and compiler-builtins included. Starting from
 # every function named for rind, it follows each relocation, so calls, tail
 # calls, and the function pointers in vtables, through to code the compiler
@@ -47,17 +47,13 @@
 # one inside must not. It also adds a `match` under the mitigation whose
 # arms multiply, whose jump table the scan must follow, and find nothing.
 #
-# The `+mul16` targets build the 26-bit Poly1305
+# The MUL16_TARGETS rows build the 26-bit Poly1305
 # (`rind/src/low/generic/poly1305_32.rs`) with `--cfg rind_poly1305_32`, on
 # the cores whose 32x32->64-bit multiply ends early, is missing, or is a
 # library call, where build.rs sets `rind_mul16` so each product is built
 # from 16-bit halves (`rind/src/low/generic/mul16.rs`): ARMv5TE
-# (`rind_mul16_top`, bit 31 set on each half); RISC-V without the M
-# extension (`rind_mul16_soft`, a shift-and-add), forced on `riscv32imac`
-# (the `+soft` row), whose compiler could fuse it back into `mul`, since rind
-# does not build for `riscv32i` or `thumbv6m`, which have no
-# compare-and-swap; and armv7's portable build with
-# the cfg forced, whose halves are plain `mul`s, as `thumbv6m`'s would be.
+# (`rind_mul16_top`, bit 31 set on each half), ARMv6-M (plain 32-bit `mul`s),
+# and RV32I (`rind_mul16_soft`, a shift-and-add).
 # Those cores run HACL*'s Poly1305 until a board times this one, so the rows
 # scan the code they would switch to. `armv4t`, `thumbv4t`, `thumbv5te`, and
 # `arm-linux-androideabi` set the same cfgs as ARMv5TE and have no prebuilt
@@ -88,6 +84,12 @@
 
 import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tomllib
 
+MUL16_TARGETS = (
+    "armv5te-unknown-linux-gnueabi+mul16",
+    "thumbv6m-none-eabi",
+    "riscv32i-unknown-none-elf",
+)
+
 TARGETS = [
     "x86_64-unknown-linux-gnu",
     "aarch64-unknown-linux-gnu",
@@ -96,13 +98,7 @@ TARGETS = [
     # `sh/dispatch.sh` forces it, at 64 and 32 bits.
     "x86_64-unknown-linux-gnu+portable",
     "armv7-unknown-linux-gnueabihf+portable",
-    # The 26-bit Poly1305's products from 16-bit halves: the cores that set
-    # `rind_mul16`, and armv7's portable build with that cfg forced.
-    "armv7-unknown-linux-gnueabihf+mul16",
-    "armv5te-unknown-linux-gnueabi+mul16",
-    # RV32I's shift-and-add, forced on `riscv32imac`: rind does not build
-    # for `riscv32i`, which has no compare-and-swap.
-    "riscv32imac-unknown-none-elf+soft",
+    *MUL16_TARGETS,
     # The 32-bit RISC-V cores with a multiplier run the same limbs on plain
     # products. RISC-V has no conditional move, so a select in them could
     # become a branch: this row runs only the secret-branch proof.
@@ -130,8 +126,7 @@ POLY1305_32 = "--cfg rind_poly1305_32"
 BACKENDS = {
     "": [],
     "portable": [PORTABLE],
-    "mul16": [PORTABLE, "--cfg rind_mul16", POLY1305_32],
-    "soft": [PORTABLE, POLY1305_32, "--cfg rind_mul16 --cfg rind_mul16_soft"],
+    "mul16": [],
     "branch": [POLY1305_32],
 }
 
@@ -326,7 +321,7 @@ HELPERS = re.compile(
     r"__aeabi_u?[il]?div(mod)?|__aeabi_[fd]div|__u?(div|mod|divmod)[sdt]i[34]|__div[sdt]f3"
 )
 
-# What the `+mul16` targets refuse: A32 and T32's 32x32->64-bit multiplies,
+# What the MUL16_TARGETS rows refuse: A32 and T32's 32x32->64-bit multiplies,
 # which a Cortex-M3 ends early on small operands (Arm DDI 0337, "Cortex-M3
 # instructions"), as it does `umlal` and `smlal`, with the DSP extension's
 # long multiply-accumulates, and the compiler's 64-bit multiply routines,
@@ -348,7 +343,7 @@ RISCV_MUL_SAMPLES = (
     "mul mulh mulhu mulhsu mulw",
     "add addi slli srli and andi sub xor c.mul",
 )
-# The functions the `+mul16` target checks, each with whether it is planted,
+# The functions the MUL16_TARGETS rows check, each with whether it is planted,
 # so must hold a long multiply. `blocks` and `finish` are never inlined, so
 # each keeps its name. `blocks` holds the limb products. `finish` multiplies
 # only by five, through `times5`.
@@ -430,6 +425,8 @@ def scan_flags(target):
     """The backend flags for `target`, plus getrandom's stand-in on bare metal."""
     triple, _, backend = target.partition("+")
     flags = list(BACKENDS[backend])
+    if target in MUL16_TARGETS:
+        flags.append(POLY1305_32)
     # A library build cannot name getrandom's source, as `sh/dispatch.sh`'s
     # bare-metal rows do not.
     if "-none" in triple:
@@ -1627,7 +1624,7 @@ def check_early_operands(objects, target):
     return lines, failed
 
 def check_mul16(objects, target):
-    """Scans the `+mul16` target's MUL16 functions for long multiplies: its
+    """Scans the target's MUL16 functions for long multiplies: its
     report's lines, and whether it failed. RISC-V also refuses a multiply
     instruction, which a core without the M extension must not emit."""
     riscv = target.split("-")[0].startswith("riscv")
@@ -1676,7 +1673,7 @@ def check(tool, target, rind, others, public):
     arch = target.split("-")[0]
     arch = ARCH.get(arch, arch)
     objects = Objects(tool, arch, rind + others)
-    if target.endswith(("+mul16", "+soft")):
+    if target in MUL16_TARGETS:
         return check_mul16(objects, target)
     if target.endswith("+branch"):
         lines, failed = check_secret_branches(objects)

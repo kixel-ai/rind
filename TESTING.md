@@ -417,10 +417,10 @@ not list as taking only public operands. On the x86_64 backend it also fails
 on a multiply Intel's MXCSR configuration dependent timing affects that any
 function rind exports reaches on a path that has not entered `rind::low::Mcdt`,
 Intel's mitigation, or has left it.
-Its `+mul16`, `+soft`, and `+branch` rows scan the 26-bit Poly1305
-(`--cfg rind_poly1305_32`) where build.rs builds its products from 16-bit
-halves, on armv7, ARMv5TE, and 32-bit RISC-V, for a long multiply, a
-multiply routine, a `mul` without bit 31 set on ARMv5TE, and on RISC-V a
+Its ARMv5TE, `thumbv6m-none-eabi`, and `riscv32i-unknown-none-elf` rows scan
+the 26-bit Poly1305 (`--cfg rind_poly1305_32`), whose products build from
+16-bit halves, for a long multiply, a multiply routine, or a `mul` without
+bit 31 set on ARMv5TE. The RV32I and `+branch` (RV32IMAC) rows check for a
 branch in `Poly1305::blocks` or `poly1305_32::tag` on a value loaded from
 memory other than the stack, or computed from one. Those cores run HACL*'s
 Poly1305 until a board times this one; ctgrind runs `poly1305_32`'s tests
