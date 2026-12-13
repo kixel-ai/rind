@@ -1883,6 +1883,31 @@ none, do not.
   and change no general-purpose register but `r10`, no static, and no memory
   but the slot (`frame_*_iter`).
 
+- `Rind/X86_64/ChaCha20Poly1305Interleave.lean` proves that the scalar
+  and vector subsequences of a fused block can run separately. The scalar
+  run supplies the general registers and flags, the vector run the vector
+  registers and memory. Both use the same frame pointer. Every scalar load
+  in the trace must miss the vector spill slot. `ChaCha20Poly1305Schedule`
+  checks the subsequences against the generated main rounds and tails.
+  `ChaCha20Poly1305TailRounds` runs the vector halves, including the SSE4.1
+  open's two different scratch saves and the AVX2 open's extra diagonal.
+
+- `ChaCha20Poly1305MainRounds` and `ChaCha20Poly1305AvxRounds` prove one
+  fused double round in each main loop. `ChaCha20Poly1305AvxLoops` and
+  `ChaCha20Poly1305SealRounds` run the AVX2 inner loops for ten double
+  rounds and prove the accumulator is `padBlocks` of the original ciphertext
+  prefix modulo `p`. Open hashes 480 bytes before feed-forward. Seal hashes
+  416 in the first batch and 480 thereafter. Its loop header splits a
+  column round after 41 instructions. The proof joins the two halves across
+  the branch and states the invariant at the end of each complete round.
+
+- `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
+  Given the next keystream row, the accumulator for AAD and whole ciphertext
+  blocks, the frame contents and memory bounds, `Finish.correct` proves
+  the last 0–15 output bytes, the RFC 8439 tag in `rdx ++ rax`, and the
+  return to the caller. `ChaCha20Poly1305Partial` runs the byte loops and
+  `ChaCha20Poly1305Epilogue` proves the register restores and stack release.
+
 ### The AVX-IFMA re-encoding
 
 On CPUs with AVX-IFMA and no AVX-512, rind runs VG's AVX-512 IFMA X25519
