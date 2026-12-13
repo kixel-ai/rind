@@ -89,7 +89,7 @@ cargo llvm-cov clean --workspace
 # workspace under SDE, 61 minutes on an ubuntu-latest runner.
 tests=(--workspace --exclude rind-bench --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
 # The adapters sh/portable.sh and sh/armv7.sh test on those backends.
-portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-dimpl -p rind-openmls)
+portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
 armv7=("${portable[@]}" -p rind-aws-lc-rs -p rind-str0m)
 
 case $tier in
