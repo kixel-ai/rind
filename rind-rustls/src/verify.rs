@@ -224,7 +224,7 @@ impl SignatureVerificationAlgorithm for Verify {
             Algorithm::Ed25519 => {
                 ed25519::PublicKey::new(public_key).and_then(|key| key.verify(message, signature))
             }
-            Algorithm::Rsa(algorithm) => rsa::PublicKey::new(public_key)
+            Algorithm::Rsa(algorithm) => rsa::PublicKey::from_pkcs1(public_key)
                 .and_then(|key| key.verify(algorithm, message, signature)),
             Algorithm::MlDsa44 => verify_ml_dsa::<MlDsa44>(public_key, message, signature),
             Algorithm::MlDsa65 => verify_ml_dsa::<MlDsa65>(public_key, message, signature),

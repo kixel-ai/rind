@@ -248,7 +248,7 @@ fn public_keys_refuse_malformed_keys() {
         );
     }
     assert!(ed25519::PublicKey::new(&point[..31]).is_err());
-    assert!(rsa::PublicKey::new(point).is_err());
+    assert!(rsa::PublicKey::from_pkcs1(point).is_err());
 
     // An Ed25519 encoding of the right length but off the curve.
     let off_curve = ed25519::PublicKey::new(&[0xff; 32]);
@@ -397,7 +397,7 @@ fn key_loaders_refuse_trailing_bytes() {
             rsa::KeyPair::from_pkcs1(der).map(drop)
         }),
         (include_bytes!("../rsa/rsa2047.pub.der"), |der| {
-            rsa::PublicKey::new(der).map(drop)
+            rsa::PublicKey::from_pkcs1(der).map(drop)
         }),
         (include_bytes!("../asn1/testdata/ed25519-p8v2.bin"), |der| {
             ed25519::KeyPair::from_pkcs8(der).map(drop)
@@ -435,7 +435,7 @@ fn rsa_signs_as_long_as_the_modulus() {
     );
 
     // The encoding parses back.
-    PublicKey::new(public_key.as_ref())
+    PublicKey::from_pkcs1(public_key.as_ref())
         .unwrap()
         .verify(&verify::PSS_SHA256, b"message", signature.as_ref())
         .unwrap();
