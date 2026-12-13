@@ -14,19 +14,35 @@ rind/src/low/arm/aesv8_armx.rs AesHwDecKey::drop
 rind/src/low/arm/vpaes_armv7.rs NeonDecKey::drop
 rind/src/low/x86_64/vpaes_x86_64.rs VpaesDecKey::drop
 
+# admin/import-fiat keeps each generated module whole. Rind uses its own
+# byte conversions and inversion, indexes the limbs directly, and needs
+# only a subset of the scalar operations. The P-521 carry helpers serve
+# only its unused byte conversions. Keep checking the arithmetic we call.
+rind/src/low/generic/fiat/ index index_mut
+rind/src/low/generic/fiat/ fiat_p256_to_bytes fiat_p256_from_bytes fiat_p256_msat fiat_p256_divstep fiat_p256_divstep_precomp
+rind/src/low/generic/fiat/ fiat_p384_to_bytes fiat_p384_from_bytes fiat_p384_msat fiat_p384_divstep fiat_p384_divstep_precomp
+rind/src/low/generic/fiat/ fiat_p256_scalar_to_bytes fiat_p256_scalar_from_bytes fiat_p256_scalar_msat fiat_p256_scalar_divstep fiat_p256_scalar_divstep_precomp
+rind/src/low/generic/fiat/ fiat_p384_scalar_to_bytes fiat_p384_scalar_from_bytes fiat_p384_scalar_msat fiat_p384_scalar_divstep fiat_p384_scalar_divstep_precomp
+rind/src/low/generic/fiat/ fiat_p256_scalar_sub fiat_p256_scalar_opp fiat_p256_scalar_nonzero fiat_p256_scalar_selectznz
+rind/src/low/generic/fiat/ fiat_p384_scalar_sub fiat_p384_scalar_opp fiat_p384_scalar_nonzero fiat_p384_scalar_selectznz
+rind/src/low/generic/fiat/ fiat_p521_to_bytes fiat_p521_from_bytes
+rind/src/low/generic/fiat/ fiat_p521_addcarryx_u27 fiat_p521_addcarryx_u28 fiat_p521_subborrowx_u27 fiat_p521_subborrowx_u28
+rind/src/low/generic/fiat/ fiat_p521_addcarryx_u57 fiat_p521_addcarryx_u58 fiat_p521_subborrowx_u57 fiat_p521_subborrowx_u58
+
 # Error mappings for a failure no test can cause: signing failing with a key
 # that loaded, a message past a cipher's length limit or `isize::MAX`, and
 # rind-object-store's arm for an algorithm a later object_store adds.
 rind-object-store/src/lib.rs Rs256::sign unsupported
 rind-python/src/lib.rs bytes_with
-rind-rustls/src/sign.rs RsaSigner::sign Ecdsa::sign
+rind-rustls/src/sign.rs RsaSigner::sign Ecdsa::sign MlDsa::sign
 rind-str0m/src/srtp.rs Cm::apply Gcm::seal
 
 # rind-signature's mappings of failures no test can cause: rind refusing a
-# point, scalar, or signature its own checks just passed, signing failing with
-# a key that loaded, and `rsa` failing to DER-encode a key it holds.
-rind-signature/src/ecdsa.rs from_sec1_bytes from_slice try_sign
-rind-signature/src/ml_dsa.rs try_sign
+# scalar its own checks just passed or ML-DSA's empty context, signing failing
+# with a key that loaded or giving a signature of another length, and `rsa`
+# failing to DER-encode a key it holds.
+rind-signature/src/ecdsa.rs from_slice try_sign try_multipart_sign
+rind-signature/src/ml_dsa.rs multipart_verify try_sign decode_signature try_multipart_sign
 rind-signature/src/rsa.rs public_key_der key_pair try_sign
 
 # rind-rustls's `OtherError` builder for a rustls without `std`, which no test

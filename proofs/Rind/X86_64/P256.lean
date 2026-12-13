@@ -5,7 +5,15 @@ public import Rind.P256Multiples
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
-/-! P-256 scalar parsing and public-key derivation over the base multiplication proof. -/
+/-!
+# P-256 key generation
+
+Scalar parsing and public-key derivation for P-256, over the generator
+multiplication `Rind.X86_64.P256Base` states, which each target proves its own
+way. The agreement API's `p256_*` theorems over them are
+`Rind.X86_64.P256Agreement`'s. Only the 64-bit backends also dispatch to
+verified-garbage.
+-/
 
 namespace rind.x86_64
 
@@ -133,6 +141,7 @@ theorem public_point_spec (h : Runs) (k : mid.p256.PrivateKey) (hk : wordsNat k.
     step
     rw [hqq, tomont_mod, tomont_mod]
 
+-- BEGIN vg
 /-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
 scalar below n, which rind checks is on the curve. -/
 theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
@@ -164,18 +173,22 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p2
   simp only [WP.spec_ok]
   exact ⟨h4, hxy⟩
 
+-- END vg
 theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
     (x y : Nat) (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
     mid.p256.PrivateKey.public_key_uncompressed k ⦃ b =>
       b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ := by
   unfold mid.p256.PrivateKey.public_key_uncompressed
   step
+-- BEGIN vg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
   · exact vg_public_key_spec h vg k hk x y hq hc
   simp only
+-- END vg
+  -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
   step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
   have hp : 0 < p256 := by simp [p256]
   step with as_bytes_uncompressed_spec h pt (by rw [hpt]; exact Nat.mod_lt _ hp)

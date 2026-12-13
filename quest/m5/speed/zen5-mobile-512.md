@@ -8,10 +8,10 @@ On a mobile Zen 5 CPU, whose cores run 512-bit instructions on a 256-bit datapat
 
 Decided 2026-12-05 (contributor steelhead99x, /quest-plan; no maintainer has confirmed these yet, so treat them as proposals until this plan merges): ✅ plan it in m2/speed (rejected: m2/bench, which owns the report's hosts and rows rather than dispatch; drop). The main output is a dispatch change or a measured refusal, and that is speed work. ✅ Measure ad hoc on the laptop and leave `admin/bench-report`'s `HOSTS` alone (rejected: joining the report as a shared host). The laptop's power limits and its agent and CI load make it a poor recurring report host. Joining would also give the release collector recurring SSH and passwordless-sudo access to a contributor's machine. If a maintainer wants the laptop in the report anyway, that is its own reviewed change, not part of this quest.
 
-Why: the speed epic says of 512-bit kernels on cores where they may not pay, "No host here has such a core, so rind runs its 512-bit kernels there unmeasured" ([README](/quest/m5/speed/README.md), decided 2026-11-15). Intel's cores that lower their clock still have no host. A host now exists for the nearest case: AMD's mobile Zen 5. Every Zen 5 measurement behind rind's dispatch came from `fedora`, a desktop Ryzen 9 9950X with full 512-bit datapaths. BENCHMARKS.md's `fedora` note says "Zen 5 keeps its clock with 512-bit vectors". Even so, `HaveAvx512ForAesGcm::is_zen5` (`rind/src/low/x86_64/cpu.rs`) is true for all of AMD's family 1Ah, mobile parts included. Two consequences follow:
+Why: the speed epic says of 512-bit kernels on cores where they may not pay, "No host here has such a core, so rind runs its 512-bit kernels there unmeasured" ([README](/quest/m5/speed/README.md), decided 2026-11-15). Intel's cores that lower their clock still have no host. A host now exists for the nearest case: AMD's mobile Zen 5. Every Zen 5 measurement behind rind's dispatch came from `fedora`, a desktop Ryzen 9 9950X with full 512-bit datapaths. docs/benchmarks.md's `fedora` note says "Zen 5 keeps its clock with 512-bit vectors". Even so, `HaveAvx512ForAesGcm::is_zen5` (`rind/src/low/x86_64/cpu.rs`) is true for all of AMD's family 1Ah, mobile parts included. Two consequences follow:
 
 - Short AES-GCM records run BoringSSL's 512-bit VAES kernel by tail length ([kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429), tuned on `fedora` in [kixel-ai/rind#1139](https://github.com/kixel-ai/rind/pull/1139)).
-- Records of 9 KB or more run pyca/verified-garbage's AVX-512 AES-GCM (`GhashTableAvx512::new` in `rind/src/low/x86_64/ghash.rs`, PLATFORMS.md's x86_64 paragraph).
+- Records of 9 KB or more run pyca/verified-garbage's AVX-512 AES-GCM (`GhashTableAvx512::new` in `rind/src/low/x86_64/ghash.rs`, docs/platforms.md's x86_64 paragraph).
 
 The host is a contributor's laptop with an AMD Ryzen AI 9 HX 470 (Strix/Gorgon Point, family 1Ah):
 
@@ -43,7 +43,7 @@ Decision rule, per row:
 - Otherwise record the refusal.
 - Any dispatch change carries its proof obligations with it, like the threshold move in [kixel-ai/rind#1429](https://github.com/kixel-ai/rind/pull/1429). Keep the theorems stated over the table's choice, so the kernels' own proofs ([kixel-ai/rind#1525](https://github.com/kixel-ai/rind/pull/1525)) stand unchanged.
 
-Write the results to `benchmarks/zen5-mobile-512.md`, in the shape of the Arrow Lake note. Update PLATFORMS.md's Zen 5 sentence and the `is_zen5` doc comment to say what holds on mobile parts.
+Write the results to `benchmarks/zen5-mobile-512.md`, in the shape of the Arrow Lake note. Update docs/platforms.md's Zen 5 sentence and the `is_zen5` doc comment to say what holds on mobile parts.
 
 Considered and left out (contributor steelhead99x, /quest-plan, 2026-12-05, a proposal like those above): ✅ leave out the XDNA NPU (rejected: an NPU offload spike). Constant-time crypto on small inputs gains nothing from an int8/bf16 matrix accelerator. Moving data to and from the NPU costs more than the work itself. And rind's proofs cannot model the NPU's timing.
 

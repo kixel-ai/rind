@@ -21,9 +21,9 @@ Apple build too.
 
 The routines are `admin/prove-bytes list`'s, the `proof` lines of
 `proofs/hol-light/objects.txt`, those `proofs/verified-garbage/RindIsa/Proven.lean`
-proves in `proven`, and every pyca/verified-garbage `vg_*` function rind defines, and the
-statics their proofs read through a register; a row covers one whose upstream
-or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
+proves in `proven` and `provenBlocks`, every pyca/verified-garbage `vg_*`
+function rind defines, and the statics their proofs read through a register.
+A row covers one whose upstream or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
 match in any layout: on Linux each naked function has a section of its own,
 whose alignment the routine's own `.p2align` sets, but by default Mach-O puts them in
 one `__text` and promises the entry only the alignment rustc writes before it
@@ -93,8 +93,7 @@ HOL_LIGHT_READS = re.compile(r"reads (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.ml( [
 
 
 def routines():
-    """The routines `admin/prove-bytes list` and `proofs/hol-light/objects.txt`
-    name: (arch, kind, path, name), kind `block` or `naked`."""
+    """Collect imported routines and HOL Light and Lean programs by Rust path."""
     found = {}
     listing = subprocess.run([sys.executable, os.path.join(ROOT, "admin", "prove-bytes"), "list"], capture_output=True, text=True, check=True).stdout
     for line in listing.splitlines():
@@ -124,7 +123,8 @@ def routines():
     statics += [(line.split()[0], line.split()[4]) for line in listing.splitlines() if line.split()[1] == "listed" and line.split()[4] != "-"]
     # The naked functions `admin/prove`'s `rind_isa` checks, which rind proves
     # in its own extension of VG's models.
-    proven = open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")).read()
+    with open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")) as f:
+        proven = f.read()
     paths = re.findall(r'\bpath := "(rind::low::(\w+)::[\w:]+)"', proven)
     if not paths:
         sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven.lean names no function")
@@ -134,6 +134,9 @@ def routines():
     for path, arch in re.findall(r'\bblockPath := "(rind::low::(\w+)::[\w:]+)"', proven):
         if (arch, path) not in found or found[arch, path][1] != "block":
             sys.exit(f"admin/apple-bytes: {path} missing from the asm! block inventory")
+    # Lean's inline block proofs can also be the only registration of a block.
+    for path, arch in re.findall(r'\("(rind::low::(\w+)::[\w:]+)",', proven):
+        found.setdefault((arch, path), (arch, "block", path, path.rsplit("::", 1)[1]))
     statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
     for arch, path in statics:
         if arch in ARCHES:
