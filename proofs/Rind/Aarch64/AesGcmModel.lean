@@ -341,7 +341,24 @@ const GF128_POLY_HI: uint64x2_t =
 const GF128_POLY_CARRY_MASK: uint64x2_t =
     unsafe { mem::transmute(0xc2000000_00000001_00000000_00000001u128) };
 
-fn short<const ENC: bool, const ROUND_KEYS: usize>(
+unsafe fn short<const ENC: bool, const ROUND_KEYS: usize>(
+    round_keys: &[uint8x16_t; ROUND_KEYS],
+    table: &PmullTable,
+    y0: [u8; 16],
+    aad: &[u8],
+    cipher_inout: &mut [u8],
+) -> [u8; 16] {
+    // Keep short opens on the scalar loop without the four-way frame.
+    if !ENC && cipher_inout.len() < 64 {
+        // SAFETY: the caller guarantees AES support.
+        unsafe { short_impl::<ENC, ROUND_KEYS, false>(round_keys, table, y0, aad, cipher_inout) }
+    } else {
+        // SAFETY: the caller guarantees AES support.
+        unsafe { short_impl::<ENC, ROUND_KEYS, true>(round_keys, table, y0, aad, cipher_inout) }
+    }
+}
+
+fn short_impl<const ENC: bool, const ROUND_KEYS: usize, const FOUR: bool>(
     round_keys: &[uint8x16_t; ROUND_KEYS],
     table: &PmullTable,
     y0: [u8; 16],
@@ -360,29 +377,7 @@ fn short<const ENC: bool, const ROUND_KEYS: usize>(
     let y0_ctr = u32::from_be_bytes([y0[12], y0[13], y0[14], y0[15]]);
     let y0_words = vreinterpretq_u32_u8(y0_block);
     let msg_len = cipher_inout.len();
-    let (whole, partial) = cipher_inout.as_chunks_mut::<16>();
-    let (groups, tail) = whole.as_chunks_mut::<4>();
-    let mut i = 1u32;
-    for [a, b, c, d] in groups {
-        let input = [load(a), load(b), load(c), load(d)];
-        if !ENC {
-            ghash.add_four(input);
-        }
-        let streams = [i, i + 1, i + 2, i + 3].map(|j| {
-            let counter = vsetq_lane_u32::<3>(y0_ctr.wrapping_add(j).to_be(), y0_words);
-            encrypt(round_keys, vreinterpretq_u8_u32(counter))
-        });
-        let output = core::array::from_fn(|j| veorq_u8(input[j], streams[j]));
-        for (chunk, block) in [a, b, c, d].into_iter().zip(output) {
-            store(chunk, block);
-        }
-        if ENC {
-            ghash.add_four(output);
-        }
-        i += 4;
-    }
-    // Keep the partial load, store and mask off the whole-block path.
-    let mut one = |i, chunk: &mut [u8]| {
+    let one = |ghash: &mut Aggregate<'_>, i, chunk: &mut [u8]| {
         let counter = vsetq_lane_u32::<3>(y0_ctr.wrapping_add(i).to_be(), y0_words);
         let keystream = encrypt(round_keys, vreinterpretq_u8_u32(counter));
         let input = load(chunk);
@@ -396,12 +391,40 @@ fn short<const ENC: bool, const ROUND_KEYS: usize>(
             ghash.add(vandq_u8(output, load(&KEEP[16 - chunk.len()..][..16])));
         }
     };
-    for chunk in tail {
-        one(i, chunk);
-        i += 1;
-    }
-    if !partial.is_empty() {
-        one(i, partial);
+    if FOUR {
+        // Keep partial loads, stores and masking off the whole-block path.
+        let (whole, partial) = cipher_inout.as_chunks_mut::<16>();
+        let (groups, tail) = whole.as_chunks_mut::<4>();
+        let mut i = 1u32;
+        for [a, b, c, d] in groups {
+            let input = [load(a), load(b), load(c), load(d)];
+            if !ENC {
+                ghash.add_four(input);
+            }
+            let streams = [i, i + 1, i + 2, i + 3].map(|j| {
+                let counter = vsetq_lane_u32::<3>(y0_ctr.wrapping_add(j).to_be(), y0_words);
+                encrypt(round_keys, vreinterpretq_u8_u32(counter))
+            });
+            let output = core::array::from_fn(|j| veorq_u8(input[j], streams[j]));
+            for (chunk, block) in [a, b, c, d].into_iter().zip(output) {
+                store(chunk, block);
+            }
+            if ENC {
+                ghash.add_four(output);
+            }
+            i += 4;
+        }
+        for chunk in tail {
+            one(&mut ghash, i, chunk);
+            i += 1;
+        }
+        if !partial.is_empty() {
+            one(&mut ghash, i, partial);
+        }
+    } else {
+        for (i, chunk) in (1u32..).zip(cipher_inout.chunks_mut(16)) {
+            one(&mut ghash, i, chunk);
+        }
     }
     ghash.add(load(&lengths(aad.len(), msg_len)));
 
@@ -838,7 +861,8 @@ def low.aarch64.ghash.Aggregate.fourPower : Nat → Nat
   | 0 => 0 | 1 => 1 | 2 => 2 | 3 => 3 | 4 => 4 | 5 => 5 | 6 => 6 | 7 => 7 | _ => 8
 
 /-- Grouping the whole blocks with `as_chunks_mut::<4>` yields one group
-per 64 bytes, then the scalar tail.
+per 64 bytes, then the scalar tail. For opens below 64 bytes, Rust
+specializes to `chunks_mut(16)` directly, exactly the zero-group case.
 Read the independent counter encryptions, XORs and stores lane by lane:
 each touches only its own 16 bytes. Only the tail uses the masked value.
 The four calls to `add` run in lane order from the selected power. -/
