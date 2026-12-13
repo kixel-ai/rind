@@ -557,11 +557,38 @@ asm_routine() {
     if [[ $first =~ ^(.*)-([0-9]+)$ ]]; then
         first=${BASH_REMATCH[1]} before=${BASH_REMATCH[2]}
     fi
+    local label=$first
     first=$(routine_symbol "$arch" "$first")
     if [[ $name == *..* ]]; then
         last=$(routine_symbol "$arch" "${name##*..}")
     fi
     rind_static "$arch" "$first" "$dest" "$last" "$before"
+    if [[ $arch == armv7 ]]; then
+        source_aligned "$arch" "$label" "$first"
+    fi
+}
+
+# Fails unless rind's `arch` build places the symbol `sym` at a multiple of
+# the `.align` directly before the label `label` in rind's ARM assembly, if
+# any: the section's alignment, which the linker keeps, and `sym`'s offset in
+# it. `admin/hol-axioms-armv7` reads that directive to establish a theorem's
+# code alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
+source_aligned() {
+    local arch=$1 label=$2 sym=$3 align obj section value sections
+    align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" '
+        FNR == 1 { prev = "" }
+        { sub(/@.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+        $0 == "" { next }
+        $0 == l && prev ~ /^\.align[ \t]+[0-9]+$/ { split(prev, a, /[ \t]+/); print 2 ^ a[2]; exit }
+        { prev = $0 }')
+    [[ -n $align ]] || return 0
+    read -r obj _ <<<"$(rind_symbol "$arch" "$sym")"
+    read -r section value _ < <(symbol_bounds "$obj" "$sym")
+    sections=$("$tools/llvm-readobj" -S "$obj" | awk -v s="$section" '$1 == "Name:" { name = $2 } $1 == "AddressAlignment:" && name == s { print $2 }')
+    if [[ $(wc -l <<<"$sections") != 1 ]] || ((sections % align || 16#$value % align)); then
+        echo "admin/prove: $sym is not at a multiple of $align, which the .align before $label gives" >&2
+        return 1
+    fi
 }
 
 # Writes to `dest` an object holding the naked Rust function at `path`, as
@@ -2316,12 +2343,13 @@ hol_axioms() {
 hol_axioms_print() {
     local dir=$1 name=$2 obj abi arch='x86|arm' start compiled
     # Some proof comments quote another project's object paths.
-    [[ $name != *_mlkem_native ]] || arch=x86_64
+    [[ $name != *_mlkem_native ]] || arch=${name#axioms_}
+    arch=${arch%_mlkem_native}
     for obj in $(grep -oE '"('"$arch"')/[A-Za-z0-9_/]+\.(o|obj)"' "$dir/$name-inlined.ml" | tr -d '"' | sort -u); do
         mkdir -p "$dir/$(dirname "$obj")"
-        if [[ $obj == x86_64/* ]]; then
-            x86_64-linux-gnu-cpp ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
-                x86_64-linux-gnu-as -o "$dir/$obj" || return
+        if [[ $obj == x86_64/* || $obj == aarch64/* ]]; then
+            "$arch-linux-gnu-cpp" ".tmp/upstream/mlkem-native/proofs/hol_light/${obj%.*}.S" |
+                "$arch-linux-gnu-as" -o "$dir/$obj" || return
         elif [[ $obj == arm/* ]]; then
             aarch64-linux-gnu-cpp -I thirdparty/s2n-bignum/include "thirdparty/s2n-bignum/${obj%.*}.S" |
                 aarch64-linux-gnu-as -march=armv8.2-a+sha3 -o "$dir/$obj" || return
@@ -2711,8 +2739,6 @@ fi
 armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
-    items rind/src/low/arm/aesv8_armx.rs '    pub(crate) fn cbc_encrypt(' \
-        '    pub(crate) fn cbc_decrypt(' 'unsafe fn cbc('
 }
 check_quote Armv7/FunsExternal armv7_funs_external_items
 check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
@@ -3794,9 +3820,9 @@ translated() {
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
 # aws-lc's crypto-extension AES and GHASH routines, which
 # `Rind/Armv7/AesHw.lean` and `GhashV8.lean` state, and NEON's
-# `NeonKey::ctr32` and `cbc_encrypt`, down to the wrappers around aws-lc's
-# bsaes and vpaes CTR and block routines, which `Rind/Armv7/AesNeon.lean`
-# states, and ChaCha20-Poly1305,
+# `NeonKey::ctr32`, `cbc_encrypt` and `NeonDecKey::cbc_decrypt`, down to the
+# wrappers around aws-lc's bsaes and vpaes mode and block routines, whose
+# contracts `Rind/Armv7/AesNeon.lean` states, and ChaCha20-Poly1305,
 # from its cipher impl, and XChaCha20-Poly1305, from `mid::xchacha20poly1305`
 # and HACL*'s HChaCha20, through `low::generic::chacha20poly1305` to the same
 # ChaCha20 wrappers, the NEON Poly1305 wrappers around the assembly calls
@@ -3839,7 +3865,9 @@ extract_armv7() {
         --start-from crate::mid::chacha20::ChaCha20::new \
         --start-from crate::mid::aes::Aes::new \
         --start-from crate::mid::aes::Aes::encrypt_block \
-        --start-from crate::low::arm::aes::AesDecKey::new \
+        --start-from crate::mid::aes::expand_dec_key \
+        --include crate::mid::aes::expand_dec_copy \
+        --include crate::low::arm::aes::AesDecKey::new \
         --start-from crate::low::arm::aes::AesDecKey::decrypt_block \
         --start-from crate::low::arm::aes_ctr::apply \
         --start-from crate::low::arm::aes_cbc::encrypt \
@@ -3945,9 +3973,16 @@ extract_armv7() {
         --include crate::low::arm::curve25519 \
         --opaque crate::low::arm::curve25519::ladder_neon \
         --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
+        --include crate::low::arm::aesv8_armx::AesHwKey \
+        --include crate::low::arm::aesv8_armx::AesHwDecKey \
+        --include crate::low::arm::vpaes_armv7::NeonKey \
+        --include crate::low::arm::vpaes_armv7::Schedule \
+        --include crate::low::arm::vpaes_armv7::NeonDecKey \
+        --include 'crate::low::arm::vpaes_armv7::_::new' \
         --include crate::low::arm::vpaes_armv7::bsaes_blocks \
         --include crate::low::arm::vpaes_armv7::add32 \
         --include 'crate::low::arm::vpaes_armv7::_::cbc_encrypt' \
+        --include 'crate::low::arm::vpaes_armv7::_::cbc_decrypt' \
         --include crate::low::arm::vpaes_armv7::xor16 \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::new \
         --start-from crate::low::arm::poly1305_arm::Poly1305Neon::add_bytes \
@@ -5221,7 +5256,7 @@ rind_isa
 # A host that skipped the vectors, or Windows, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-assembly-axioms.lean admin/test-hol-axioms.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -5249,6 +5284,8 @@ if lake env lean ../admin/test-assembly-axioms.lean >"../$out/assembly-axioms/te
     ! grep -qF 'no byte-checked program registered for' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'proves a different machine execution than the byte-checked program for' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'mutable output blocks has a different type' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'expected a scalar return for' "../$out/assembly-axioms/test.log" ||
+    ! grep -qF 'machine observation changed:' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'has no separate constant-time proof and entry-state witness' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'does not witness its functional precondition' "../$out/assembly-axioms/test.log" ||
     ! grep -qF 'constant-time claim uses a different machine execution or precondition' "../$out/assembly-axioms/test.log" ||
@@ -5272,7 +5309,9 @@ for axiom_arch in Aarch64 X86_64; do
     diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
 done
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
+# Aeneas emits same-named instances in both targets' Types modules.
 lake env lean ../admin/test-hol-axioms.lean
+lake env lean ../admin/test-hol-axioms-aarch64.lean
 if [[ ${#skipped[@]} -eq 0 ]]; then
     echo "admin/prove: checking x86_64 SIMD vectors" >&2
     lake env lean "../$out/SimdVectors.lean"

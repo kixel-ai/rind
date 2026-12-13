@@ -60,7 +60,7 @@ pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     let acc: u64;
     // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
     // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/hol-light/aarch64/ct_compare_bytes.ml` is of one copy.
+    // `proofs/Rind/Aarch64/CompareAsm.lean` is of one copy.
     unsafe {
         core::arch::asm!(
             "   2: cmp  x2, 0",
@@ -95,7 +95,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
     let (a, b) = (u128::from_ne_bytes(*a), u128::from_ne_bytes(*b));
     let diff: u64;
     // SAFETY: register-only arithmetic, proven in
-    // `proofs/hol-light/aarch64/ct_compare_16.ml`.
+    // `proofs/Rind/Aarch64/CompareAsm.lean`.
     unsafe {
         core::arch::asm!(
             "eor x0, x0, x2",

@@ -293,9 +293,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   ✓, such as RSAZ, the exponentiation's
   `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
   armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
-  `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`,
+  `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
+  `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
   `vpaes_ctr32_encrypt_blocks`, and bsaes's in-place
-  `bsaes_ctr32_encrypt_blocks` from eight blocks on, its
+  `bsaes_ctr32_encrypt_blocks` and `bsaes_cbc_encrypt` from eight blocks
+  on (CBC decryption with remainder 0, 6, or 7 modulo eight and a
+  writable IV), its
   integer and NEON ChaCha20 (proven correct
   and constant-time for rind's in-place calls), its NEON Poly1305 (proven
   correct and constant-time), its SHA-256 (functional and constant-time
