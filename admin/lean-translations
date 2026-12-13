@@ -49,12 +49,9 @@ while ((${#stack[@]} > 0)); do
     source="proofs/Rind/X86_64/${module#Rind.*.}"
     source="${source//./\/}.lean"
     if [[ $target =~ ^(Aarch64|Portable|Armv7|Mcu)$ ]] && hand_written "$source"; then
-        for dep in $(imports "$source"); do
-            # The armv7 verification copy drops signing and its buffer, which
-            # would otherwise select the unrelated NIST translation.
-            if [[ $module == Rind.Armv7.RsaDispatch && ($dep == Rind.X86_64.SignatureBuffer || $dep == Rind.X86_64.RsaSign) ]]; then
-                continue
-            fi
+        # Copies drop target-specific sections, including RSA signing
+        # and its buffer. Neither is a dependency of verification.
+        for dep in $(imports <(sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d' "$source")); do
             stack+=("${dep/#Rind.X86_64./Rind.$target.}")
         done
     fi

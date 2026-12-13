@@ -1,4 +1,7 @@
-(* SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0 *)
+(*
+ * Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ *)
 
 needs "aarch32/proofs/base.ml";;
 needs "aarch32/proofs/consttime.ml";;

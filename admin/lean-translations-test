@@ -98,7 +98,13 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "X86_64/RsaMont.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
     write(rind / "Armv7/RsaMont.lean", "module\npublic import Rind.Armv7.Bignum\n")
     write(rind / "X86_64/RsaSign.lean", "module\npublic import Rind.X86_64.Rng\n")
-    write(rind / "X86_64/RsaDispatch.lean", "module\npublic import Rind.X86_64.SignatureBuffer\npublic import Rind.X86_64.RsaMont\npublic import Rind.X86_64.RsaSign\n")
+    write(rind / "X86_64/RsaDispatch.lean", """module
+public import Rind.X86_64.RsaMont
+-- BEGIN x86_64
+public import Rind.X86_64.SignatureBuffer
+public import Rind.X86_64.RsaSign
+-- END x86_64
+""")
     assert select("Rind.Armv7.RsaDispatch") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.Rsa.Funs") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.RsaMont") == ["Armv7", "Armv7.Rsa", "Der"]

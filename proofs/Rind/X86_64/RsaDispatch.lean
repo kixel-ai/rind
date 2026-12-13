@@ -1,8 +1,8 @@
 module
-public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaKey
 public import Rind.Der.Keys
 -- BEGIN x86_64
+public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaSign
 -- END x86_64
 @[expose] public section

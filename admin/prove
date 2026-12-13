@@ -5057,9 +5057,6 @@ for dir in Portable Armv7; do
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
 done
-sed -i '/^public import Rind.Armv7.SignatureBuffer$/d' proofs/Rind/Armv7/RsaDispatch.lean
-sed -i 's/⟨s, _, hsb⟩/⟨s, hsl, hsb⟩/; s/(ct_equal_spec h s other)/(ct_equal_spec h s other (by obtain ⟨_, -, hnv, hn64⟩ := output_len_eq d.algorithm; omega))/' \
-    proofs/Rind/Armv7/RsaPss.lean
 # On armv7 the NIST family owns the NAF code, Buffer and the system
 # random source's trait implementation.
 for file in Naf Rng SignatureBuffer; do
@@ -5136,14 +5133,16 @@ for file in HmacDispatch HmacApi; do
     sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# armv7's `ct_equal_spec` takes the length fitting the 32-bit argument
-# register, which `verify` discharges from the digest's length of at most 64.
-sed -i 's/(ct_equal_spec hh s t)/(ct_equal_spec hh s t (by obtain ⟨_, -, hnv, hn64⟩ := output_len_eq d.algorithm; omega))/' \
-    proofs/Rind/Armv7/HmacApi.lean
-if ! grep -q 'ct_equal_spec hh s t (by' proofs/Rind/Armv7/HmacApi.lean; then
-    echo "admin/prove: proofs/Rind/X86_64/HmacApi.lean no longer calls ct_equal_spec as armv7's copy rewrites" >&2
-    exit 1
-fi
+# ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
+# both discharge that extra premise from the same 64-byte bound.
+for file in HmacApi RsaPss; do
+    copy=proofs/Rind/Armv7/$file.lean
+    sed -i -E 's/\((ct_equal_spec hh? s (t|other))\)/(\1 (by obtain ⟨_, -, hnv, hn64⟩ := output_len_eq d.algorithm; omega))/' "$copy"
+    if ! grep -Eq 'ct_equal_spec hh? s (t|other) \(by' "$copy"; then
+        echo "admin/prove: proofs/Rind/X86_64/$file.lean no longer calls ct_equal_spec as armv7's copy rewrites" >&2
+        exit 1
+    fi
+done
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean

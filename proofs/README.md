@@ -528,8 +528,8 @@ those inputs, in any worktree, restores in under a second.
   HMAC over SHA-1 and SHA-256 composes both `Hash` impls' proofs: the
   generated `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean`
   are x86_64's with the target renamed and with only the SHA-1 and SHA-256
-  statics, keys, and computations, as armv7's translation reaches no
-  SHA-384 or SHA-512 `Hash` impl. They cover `Key::new` with keys of any
+  statics, keys, and computations in the HMAC API model. The digest model
+  also covers the SHA-512 family. The HMAC proofs cover `Key::new` with keys of any
   length, `sign`, `verify`, `Context`'s updates and signing, and cloning the
   streaming state under a `Context` on every armv7 CPU, and
   `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1 and SHA-256
@@ -823,7 +823,7 @@ those inputs, in any worktree, restores in under a second.
   `apply_keystream`, refusing a buffer the 32-bit block counter cannot cover,
   for a buffer in the 32-bit address space.
 - `armv7/bn_mul_mont_nohw.ml` and `armv7/bn_mul8x_mont_neon.ml`, over the
-  radix and reduction lemmas of `armv7/montgomery.ml`:
+  little-endian word load lemma of `armv7/montgomery.ml`:
   `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT` and
   `BN_MUL8X_MONT_NEON_SUBROUTINE_CORRECT`, rind's proofs that aws-lc's
   Montgomery multiplication routines in `low::arm::mont`, from entry to
