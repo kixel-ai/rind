@@ -304,7 +304,7 @@ theorem vpaes_schedule_spec (key : Slice U8) (token : low.arm.cpu.HaveNeon)
     exact ⟨hr, hq⟩
   · apply WP.spec_mono (vpaes_set_encrypt_key_192_generated key token (key192 (key.val.map (·.bv))) h
       (by rw [vpaes192Quad_key192, loadBytes_eq_rev, map_bv_take])
-      (key192_tail key h))
+      (by exact key192_tail key h))
     rintro r ⟨hr, hq⟩
     simp (config := { decide := true }) only [fipsKeyExpansion, hl, h, Nat.reduceDiv, Nat.reduceAdd, ↓reduceIte]
     exact ⟨hr, hq⟩
@@ -501,7 +501,7 @@ private theorem vpaes_dec_schedule_spec (key : Slice U8) (token : low.arm.cpu.Ha
     exact ⟨hr, hq⟩
   · apply WP.spec_mono (vpaes_set_decrypt_key_192_generated key token (key192 (key.val.map (·.bv))) h
       (by rw [vpaes192Quad_key192, loadBytes_eq_rev, map_bv_take])
-      (key192_tail key h))
+      (by exact key192_tail key h))
     rintro r ⟨hr, hq⟩
     simp (config := { decide := true }) only [fipsKeyExpansion, hl, h, Nat.reduceDiv, Nat.reduceAdd, ↓reduceIte]
     exact ⟨hr, hq⟩
