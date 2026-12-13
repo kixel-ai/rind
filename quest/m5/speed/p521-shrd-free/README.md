@@ -8,6 +8,8 @@ Replace the 80 remaining measured ADX fold sites with one proved lowering on the
 
 Keep the existing multiplier proof and bytes, which use the scratch-register rule. Gate the remaining folds on the lowering decision and caller timings below.
 
+On 2026-12-07 the maintainer rejected runtime dispatch on hybrid cores, waiting on [awslabs/s2n-bignum#527](https://github.com/awslabs/s2n-bignum/issues/527), and dropping the rewrite.
+
 For each changed routine check pinned-source regeneration, both encodings, kernel replay, cosimulation, ctgrind, ct-binsec, ct-vartime, Wycheproof and P-521 differential tests. Keep the P-521 ABI, keygen, signature and public-key proofs green.
 
 ## Waiting

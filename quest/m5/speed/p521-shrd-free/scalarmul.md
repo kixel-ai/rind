@@ -1,12 +1,12 @@
-# [XL] Prove scratch-free folds in P-521 scalar multiplication
+# [XL] Prove fold rewrites in P-521 scalar multiplication
 
 ## Goal
 
-Replace the 16 remaining ADX fold sites in `p521_jscalarmul` and verify that the complete rollout closes the desktop E-core gap while preserving caller performance.
+Replace the 16 remaining ADX fold sites in `p521_jscalarmul` with the rule selected by the maintainer and verify that the complete rollout closes the desktop E-core gap while meeting the epic's Lion Cove caller benchmark gate.
 
 ## Required
 
-- [Scratch-free point operations](/quest/m5/speed/p521-shrd-free/point-ops.md) - validates the rule in the point-operation blocks.
+- [Point-operation fold proofs](/quest/m5/speed/p521-shrd-free/point-ops.md) - validate the rule in the point-operation blocks.
 
 ## Plan
 

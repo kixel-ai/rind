@@ -811,9 +811,11 @@ moves both fields into place. The rule preserves all registers other than the
 destination and needs a dead-flags check for exact block equivalence. Counts
 above 31 need a mask outside the sign-extended AND imm32 encoding.
 
-The [full-square spot check](admin/bench/shrd-lowering-spike), run as
-`admin/bench/shrd-lowering-spike --square 2 12`, timed temporary copies of the
-pinned s2n-bignum SysV square with its eight shifts replaced. The scratch form
+The full-square figures came from the same harness before it was committed as
+[`admin/bench/shrd-lowering-spike --square`](admin/bench/shrd-lowering-spike).
+It timed temporary copies of the pinned s2n-bignum SysV square with its eight
+shifts replaced. Rerun the check on the same cores with
+`admin/bench/shrd-lowering-spike --square 2 12`. The scratch form
 uses RCX as its temporary. The script checks each variant against SHRD during
 warmup, then runs nine shuffled trials of 400,000 calls per core. These figures
 are TSC ticks per full call, including loop and call overhead.
