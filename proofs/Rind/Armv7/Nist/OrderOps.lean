@@ -30,7 +30,7 @@ private theorem fs_spec (x : Slice U64) (hx : x.length = 4) :
 theorem bignum_montmul_spec (z x y : Slice U64) (hz : z.length = 4)
     (hl : x.length = 4) (hl' : y.length = 4) (hx : wordsNat x.val < n256) (hy : wordsNat y.val < n256) :
     order.bignum_montmul z x y p256.N.to_slice ⦃ r =>
-      wordsNat r.val = nInv * wordsNat x.val * wordsNat y.val % n256 ⦄ := by
+      r.length = 4 ∧ wordsNat r.val = nInv * wordsNat x.val * wordsNat y.val % n256 ⦄ := by
   rw [montmul_n256]
   simp only [p256.bignum_montmul, check_order, massert, ite_true, bind_ok]
   step with fs_spec x hl as ⟨a, ha⟩
@@ -39,12 +39,13 @@ theorem bignum_montmul_spec (z x y : Slice U64) (hz : z.length = 4)
   step as ⟨d, hd⟩
   simp only [lift, bind_ok]
   step as ⟨s, hs⟩
+  refine ⟨by simp [hs], ?_⟩
   rw [hs, Array.val_to_slice, hd, hc _ nInv_spec, ha, hb]
 
 theorem bignum_modadd_spec (z x y : Slice U64) (hz : z.length = 4)
     (hl : x.length = 4) (hl' : y.length = 4) (hx : wordsNat x.val < n256) (hy : wordsNat y.val < n256) :
     order.bignum_modadd z x y p256.N.to_slice ⦃ r =>
-      wordsNat r.val = (wordsNat x.val + wordsNat y.val) % n256 ⦄ := by
+      r.length = 4 ∧ wordsNat r.val = (wordsNat x.val + wordsNat y.val) % n256 ⦄ := by
   rw [modadd_n256]
   simp only [p256.bignum_modadd, check_order, massert, ite_true, bind_ok]
   step with fs_spec x hl as ⟨a, ha⟩
@@ -53,12 +54,13 @@ theorem bignum_modadd_spec (z x y : Slice U64) (hz : z.length = 4)
   step as ⟨d, hd⟩
   simp only [lift, bind_ok]
   step as ⟨s, hs⟩
+  refine ⟨by simp [hs], ?_⟩
   rw [hs, Array.val_to_slice, hd, hc, ha, hb]
 
 theorem bignum_demont_spec (z x : Slice U64) (hz : z.length = 4)
     (hl : x.length = 4) (hx : wordsNat x.val < n256) :
     order.bignum_demont z x p256.N.to_slice ⦃ r =>
-      wordsNat r.val = nInv * wordsNat x.val % n256 ⦄ := by
+      r.length = 4 ∧ wordsNat r.val = nInv * wordsNat x.val % n256 ⦄ := by
   rw [demont_n256]
   simp only [p256.bignum_demont, check_order, massert, ite_true, bind_ok]
   step with fs_spec x hl as ⟨a, ha⟩
@@ -66,12 +68,13 @@ theorem bignum_demont_spec (z x : Slice U64) (hz : z.length = 4)
   step as ⟨d, hd⟩
   simp only [lift, bind_ok]
   step as ⟨s, hs⟩
+  refine ⟨by simp [hs], ?_⟩
   rw [hs, Array.val_to_slice, hd, ← ha, ← he, Nat.mul_mod_mod, ← Nat.mul_assoc,
     Nat.mul_comm nInv, ← Nat.mod_mul_mod, nInv_spec, Nat.mod_mul_mod, one_mul, Nat.mod_eq_of_lt hc]
 
 theorem bignum_modinv_spec (z x t : Slice U64) (hz : z.length = 4) (hl : x.length = 4) :
     order.bignum_modinv z x p256.N.to_slice t ⦃ r =>
-      r.2 = t ∧ wordsNat r.1.val < n256 ∧
+      r.2 = t ∧ r.1.length = 4 ∧ wordsNat r.1.val < n256 ∧
       (wordsNat x.val % n256 = 0 → wordsNat r.1.val = 0) ∧
       (wordsNat x.val % n256 ≠ 0 → wordsNat x.val * wordsNat r.1.val % n256 = 1) ⦄ := by
   rw [modinv_n256]
@@ -93,7 +96,8 @@ theorem bignum_modinv_spec (z x t : Slice U64) (hz : z.length = 4) (hl : x.lengt
   step as ⟨e, he'⟩
   simp only [lift, bind_ok]
   rw [← demont_n256]
-  step with bignum_demont_spec z e.to_slice hz (by simp) (by rw [Array.val_to_slice, he']; exact hd.bound) as ⟨s, hs⟩
+  step with bignum_demont_spec z e.to_slice hz (by simp) (by rw [Array.val_to_slice, he']; exact hd.bound) as ⟨s, hl, hs⟩
+  refine ⟨hl, ?_⟩
   rw [hs, Array.val_to_slice, he', hd.decoded nInv_spec]
   exact inverse_spec _
 

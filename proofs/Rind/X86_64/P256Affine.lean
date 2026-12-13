@@ -5,7 +5,7 @@ public import Rind.P256Multiples
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-! Jacobian to affine conversion, including the all-zero encoding of
-infinity. x86_64 uses it after generator multiplication and ARMv7 after
+infinity. The x86 backend uses it after generator multiplication and ARMv7 after
 variable-base multiplication. -/
 
 namespace rind.x86_64.P256Base

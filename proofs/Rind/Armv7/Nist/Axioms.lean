@@ -1,5 +1,6 @@
 module
-public import Rind.Armv7.P256Agree
+public import Rind.Armv7.KeyLoad
+public import Rind.Armv7.EcdsaPublicKey
 public import Rind.Armv7.Nist.OrderOps
 public import Rind.Armv7.DerDecode
 public import Rind.Armv7.P256Table
@@ -247,3 +248,216 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 /-- info: 'rind.armv7.p256_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.armv7.p256_shared_secret
+
+/-- info: 'rind.armv7.nist.p256_scalarmulbase_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec] -/
+#guard_msgs in
+#print axioms p256_scalarmulbase_spec
+
+/-- info: 'rind.armv7.nist.bignum_mux_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignum_mux_spec
+
+/-- info: 'rind.armv7.p256_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_generate
+
+/-- info: 'rind.armv7.p256_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_from_scalar
+
+/-- info: 'rind.armv7.p256_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_from_pkcs8
+
+/-- info: 'rind.armv7.p256_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_from_sec1
+
+/-- info: 'rind.armv7.p256_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_public_key
+
+/-- info: 'rind.armv7.p256_ecdsa_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_generate
+
+/-- info: 'rind.armv7.p256_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_from_scalar_and_public_key
+
+/-- info: 'rind.armv7.p256_ecdsa_from_pkcs8' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_from_pkcs8
+
+/-- info: 'rind.armv7.p256_ecdsa_from_sec1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_from_sec1
+
+/-- info: 'rind.armv7.p256_ecdsa_sign' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha256_block_data_order_hw_spec,
+ rind.armv7.sha256_block_data_order_neon_spec,
+ rind.armv7.sha256_block_data_order_nohw_spec,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_add_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_sign
+
+/-- info: 'rind.armv7.p256_ecdsa_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_key_pair_public_key
+
+/-- info: 'rind.armv7.p256_ecdsa_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha256_block_data_order_hw_spec,
+ rind.armv7.sha256_block_data_order_neon_spec,
+ rind.armv7.sha256_block_data_order_nohw_spec,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_key_pair_verify
+
+/-- info: 'rind.armv7.p256_ecdsa_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha256_block_data_order_hw_spec,
+ rind.armv7.sha256_block_data_order_neon_spec,
+ rind.armv7.sha256_block_data_order_nohw_spec,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_public_key_new
+
+/-- info: 'rind.armv7.p256_ecdsa_public_key_new_asn1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha256_block_data_order_hw_spec,
+ rind.armv7.sha256_block_data_order_neon_spec,
+ rind.armv7.sha256_block_data_order_nohw_spec,
+ fiat_p256_add_spec,
+ fiat_p256_from_montgomery_spec,
+ fiat_p256_nonzero_spec,
+ fiat_p256_opp_spec,
+ fiat_p256_scalar_from_montgomery_spec,
+ fiat_p256_scalar_to_montgomery_spec,
+ fiat_p256_selectznz_spec,
+ fiat_p256_set_one_spec,
+ fiat_p256_sub_spec,
+ fiat_p256_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p256_ecdsa_public_key_new_asn1

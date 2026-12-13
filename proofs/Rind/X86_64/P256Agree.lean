@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 `p256_agree` states what the agreement API returns for `ECDH_P256` in terms
 of `p256Pow`, through the dispatch model in `Rind.X86_64.Dispatch`. The
-shared parsing and field proofs are in `P256Field`. x86_64 and aarch64
+shared parsing and field proofs are in `P256Field`. The 64-bit backends
 multiply plain coordinates with s2n-bignum or use verified-garbage.
 ARMv7 uses the Jacobian multiplier proved in `Rind.Armv7.P256Multiply`.
 -/

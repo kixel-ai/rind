@@ -1937,10 +1937,18 @@ every index into the scalar power table. `Jacobian` and `Group` prove
 the coordinate formulas against `nist.add`, including the zero Z that
 mixed addition returns on equal or opposite finite inputs. `Multiply`
 checks the signed Booth windows and variable-base multiplication.
-`Rind/Armv7/P256Multiply.lean` uses this proof and the shared affine
+`Row`, `Comb`, `Generator` and `Base` prove the constant-time scan of each
+of the 43 generator rows, the signed radix-64 expansion, and fixed-base
+multiplication through `p256_scalarmulbase`.
+`Rind/Armv7/P256Multiply.lean` uses the variable-base proof and the shared affine
 conversion to prove the multiplication called by `p256_agree`.
-`Axioms` pins these dependencies and the separate checks of the generator
-table, NAF and DER decoders. Key generation and ECDSA are still open.
+`P256Scalar` connects the four-word scalar operations to the 32-bit
+order proofs. `Mux` covers the mask and the word selection used to
+decompress SEC 1 points. The shared key-loading and ECDSA proofs run
+over those contracts, the ARMv7 SHA-256 proof and the DER decoders.
+`Nist/Axioms` pins the dependencies of the public API theorems below.
+The arithmetic relies on the quoted fiat-crypto synthesis lemmas for
+32-bit limbs. The Rust printer and the importer's edits are trusted.
 
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
 routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which
