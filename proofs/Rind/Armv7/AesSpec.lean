@@ -16,8 +16,10 @@ crypto-extension cipher `aesv8_encrypt` over s2n-bignum's `aese` and `aesmc`
 key schedules and counter block of `aesv8_spec.ml` and `aes_ctr32_spec.ml`,
 CBC's chaining in `aes_hw_cbc_encrypt.ml`, FIPS 197's cipher
 `aes_fips_cipher` (`aes_cipher_spec.ml`) and AES-192 schedule
-(`common/fips197_192.ml`) that the NEON theorems state, and their key forms
-`vpaes_schedule` and `bsaes_schedule`. `Rind.Armv7.Generated.HolLight`'s
+(`common/fips197_192.ml`) that the NEON theorems state, their equivalent inverse keys
+(`vpaes_set_decrypt_key.ml`), their key forms `vpaes_schedule`,
+`vpaes_dec_schedule` and `bsaes_schedule`, and the chaining value in
+`bsaes_cbc_encrypt.ml`. `Rind.Armv7.Generated.HolLight`'s
 axioms name them through `admin/hol-axioms-armv7.toml`'s vocabulary, and
 `Rind.Armv7.AesHw` and `Rind.Armv7.AesNeon` prove them Vale's.
 -/
@@ -206,5 +208,27 @@ def vpaesSchedule (n : Nat) (ks : List (BitVec 128)) : List (BitVec 128) :=
 counter block, bytes reversed on the way in and out. -/
 def bsaesCtr32Stream (n : Nat) (ks : List (BitVec 128)) (iv : BitVec 128) (i : Nat) : BitVec 128 :=
   reverseBytesQuad32 (aesFipsCipher n (reverseBytesQuad32 (aesCtr32Block iv i)) ks)
+
+/-! ## `vpaes_set_decrypt_key.ml`, `vpaes_decrypt_key_to_bsaes.ml`, and `bsaes_cbc_encrypt.ml` -/
+
+/-- HOL Light's `aes_fips_dec_keys`. The schedule has big-endian blocks,
+while AESIMC takes its argument little-endian. -/
+def aesFipsDecKeys (n : Nat) (ks : List Quad32) : List Quad32 :=
+  listOfSeq (fun j =>
+    let k := ks[n + 1 - j]!
+    if j = 0 ∨ j = n + 1 then k else reverseBytesQuad32 (aesimc (reverseBytesQuad32 k))) (n + 2)
+
+/-- The byte transform of decryption round key `j`, as opaque as `vpaesKey`.
+In HOL Light this is `vpaes_dec_schedule`'s conditional over `vpaes_dmap`
+and the column and row permutations of the byte-reversed key. -/
+opaque vpaesDecKey : Nat → Nat → Quad32 → Quad32
+
+/-- `vpaes_dec_schedule` stores equivalent inverse keys in vpaes form. -/
+def vpaesDecSchedule (n : Nat) (ks : List Quad32) : List Quad32 :=
+  listOfSeq (fun j => vpaesDecKey n j ks[j]!) (n + 2)
+
+/-- `bsaes_cbc_prev` takes the IV or the preceding original ciphertext. -/
+def bsaesCbcPrev (iv : Quad32) (inp : Nat → Quad32) (i : Nat) : Quad32 :=
+  if i = 0 then iv else inp (i - 1)
 
 end rind.armv7

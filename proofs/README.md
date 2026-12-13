@@ -6,7 +6,7 @@ computation is proven. [Charon](https://github.com/AeneasVerif/charon) and
 [Aeneas](https://github.com/AeneasVerif/aeneas) translate the Rust to Lean, and
 the theorems are about that translation.
 
-`nix develop .#prove --command admin/prove`, which needs x86_64 Linux with
+`sh/subshell.sh prove -- admin/prove`, which needs x86_64 Linux with
 AVX2 (aarch64 macOS and native x86_64 Windows run `admin/prove lean`, as
 [TESTING.md](../TESTING.md) describes), translates the Rust and checks
 every proof against the translation, after the HOL Light proofs below and
@@ -53,10 +53,10 @@ and the lemmas Mathlib and Aeneas prove:
 | Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
 | Intrinsic models, `Rind/X86_64/Simd.lean` and `Rind/Aarch64/Neon.lean` | each computes what its instruction does | `admin/simd-vectors.rs`, `admin/neon-vectors.rs`, and `admin/avx512-vectors.rs` run it on hardware |
-| Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the Vale, SAW, and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
+| Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
-| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The models are tested independently |
+| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) marks the five constructor families with an [EL0 Sail refinement](#the-aarch64-sail-pilot). The others still rely on cosimulation |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
 
@@ -70,8 +70,8 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 
 Which axioms each top-level theorem rests on, through every definition it
 uses, `Rind/<Arch>/Axioms.lean` pins, so growing it fails the build. `admin/ledger`
-groups them by source, by file, and names by declaration the seven Vale, SAW,
-and NSym axioms whose upstream quotes `admin/prove quotes` checks. It fails CI
+groups them by source, by file, and names by declaration the fiat-crypto,
+Vale, SAW and NSym axioms whose upstream quotes `admin/prove quotes` checks. It fails CI
 on a `sorry`, a `native_decide`, or an axiom its groups do not cover. It holds no counts, which would
 go stale whenever another pull request lands first. [The trust base](#trust-base)
 says what each trusted item is.
@@ -81,6 +81,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 
 | Restates | Under `proofs/Rind/` | Checked |
 |---|---|---|
+| fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery arithmetic | `Armv7/Nist/Fiat::fiat_p256_add_spec`, `Armv7/Nist/Fiat::fiat_p256_sub_spec`, `Armv7/Nist/Fiat::fiat_p256_opp_spec`, `Armv7/Nist/Fiat::fiat_p256_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_to_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_nonzero_spec`, `Armv7/Nist/Fiat::fiat_p256_selectznz_spec`, `Armv7/Nist/Fiat::fiat_p256_set_one_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_add_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_to_montgomery_spec` | `admin/prove quotes` checks the generated contracts, bounds, calls and pinned Rust before and after the importer edits. `admin/prove bytes` checks against upstream. Trust the Rust printer, the edits' semantics and the Lean restatements. |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm::counter_block_spec`, `X86_64/ValeAesGcm::gcm128_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm128_decrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_decrypt_opt_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
@@ -109,9 +110,8 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
-- `X86_64/Nist`: `FunsExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
 - `X86_64/Symmetric`: `TypesExternal`
@@ -164,7 +164,7 @@ them, which `admin/prove` extracts as `hol-light/objects.txt` lists, so no
 transliteration is trusted: the proof lists the bytes and fails unless the
 build's are the same. An axiom in
 `Rind/<Arch>/` that restates one of these theorems names the file, whose
-revision is rind's commit. `nix develop .#hol-light --command admin/prove
+revision is rind's commit. `sh/subshell.sh hol-light -- admin/prove
 hol-light` checks them, and the s2n-bignum proofs the fork's `RIND.md` lists
 as changed, in nixpkgs' HOL Light, each target's base loaded once and its
 proofs in parallel, one per CPU. Each proof runs in a directory holding only
@@ -175,7 +175,7 @@ those proofs and the proofs that load them, and `admin/prove --fast hol-light
 below, holds every object file, so check a new read with `admin/prove
 hol-light` too.
 
-To develop one, `nix develop .#hol-light --command admin/prove session
+To develop one, `sh/subshell.sh hol-light -- admin/prove session
 <arch> [<file>]` starts a HOL Light session, on Linux, in which a proof
 loads as `admin/prove hol-light` compiles it: s2n-bignum's `base.ml` for
 `x86_64`, `aarch64`, or `armv7` (the AArch32 model's) loaded, on the same
@@ -611,6 +611,35 @@ those inputs, in any worktree, restores in under a second.
   `VPAES_ENCRYPT_KEY_TO_BSAES_SAFE` proves that the round count and
   public addresses determine the trace and all memory accesses stay in
   bounds.
+- `VPAES_DECRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT` in
+  `armv7/vpaes_decrypt_key_to_bsaes.ml` proves the matching conversion for
+  `NeonDecKey::new`. The source contains equivalent inverse keys in
+  decryption order. The routine undoes the byte transform and the row
+  permutations, then writes `bsaes_schedule` and the round count plus one.
+  `VPAES_DECRYPT_KEY_TO_BSAES_SAFE` proves the trace and memory bounds.
+- `armv7/vpaes_set_decrypt_key.ml` proves the three
+  `VPAES_SET_DECRYPT_KEY_*_SUBROUTINE_CORRECT` theorems for AES-128,
+  AES-192, and AES-256. They reuse the encryption expansion, writing the
+  keys in reverse order with InvMixColumns applied to the middle keys.
+  The expansion loop leaves zero in R0. `VPAES_SET_DECRYPT_KEY_SAFE`
+  proves the trace and memory bounds.
+- `VPAES_DECRYPT_FIPS197_SUBROUTINE_CORRECT` in `armv7/vpaes_decrypt.ml`
+  proves the single-block inverse cipher under that schedule. The four
+  lookup pairs contribute the coefficients of InvMixColumns.
+  `VPAES_DECRYPT_SAFE` proves the trace and memory bounds. Both theorems
+  allow the input and output to alias.
+- `BSAES_DECRYPT8_ALT_CORRECT` in `armv7/bsaes_cbc_encrypt.ml` proves the
+  eight parallel inverse ciphers after the first key and shuffle loads.
+  The inverse S-box proof checks each bit of the circuit against its
+  truth table. `BSAES_DECRYPT8_CORE_SAFE` covers the trace from entry.
+  `AES_EQ_INV_CIPHER` in `armv7/neon_aes_inverse.ml` relates their round
+  order to `aesv8_decrypt` for each AES key size.
+- `BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT` in the same CBC file proves
+  in-place CBC decryption for eight or more blocks with remainder 0, 6,
+  or 7 modulo eight. The caller supplies a byte count and a writable IV.
+  The routine returns the last original ciphertext in the IV.
+  `BSAES_CBC_ENCRYPT_SAFE` proves that every access stays in bounds and
+  the public counts and addresses determine the trace through return.
 - `BSAES_CTR32_SUBROUTINE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that
   aws-lc's `bsaes_ctr32_encrypt_blocks` xors each block in place with FIPS
   197's cipher of its `aes_ctr32_block` counter, from eight blocks on,
@@ -639,15 +668,15 @@ those inputs, in any worktree, restores in under a second.
   `bsaes_ctr32_encrypt_blocks`, since `bsaes_cbc_encrypt` between them
   calls `_bsaes_decrypt8`. `BSAES_KEY_CONVERT_CORRECT` proves the
   conversion from `bsaes_schedule` to that frame.
-- `Rind/Armv7/AesNeon.lean` restates, from the axioms `admin/hol-axioms-armv7`
-  generates, the FIPS 197 theorems of the five routines above about the
-  translated `NeonKey::new`, over the opaque wrappers `Schedule::vpaes` and
-  `Schedule::to_bsaes`, and `encrypt_block`, `ctr32_bsaes`, and
-  `ctr32_vpaes`, over `Rind/Armv7/AesSpec.lean`'s transliterations of
-  `aes_fips_cipher`, `aes192_key_expansion`, `bsaes_schedule`, and
-  `vpaes_schedule`, leaving opaque the byte transform of each key
-  `vpaes_schedule` applies, since it only links key setup to the ciphers.
-  It proves the cipher and the key schedules Vale's, and `Rind/Armv7/AesGcm.lean` that the
+- `Rind/Armv7/AesNeon.lean` derives the contracts for both translated
+  constructors, `NeonKey::new` and `NeonDecKey::new`, from the axioms
+  `admin/hol-axioms-armv7` generates for `Schedule::vpaes`,
+  `Schedule::to_bsaes`, `Schedule::vpaes_dec`, and `Schedule::to_bsaes_dec`.
+  It uses the generated block, CTR32 and CBC contracts to prove both
+  ciphers and their key schedules agree with Vale. `Rind/Armv7/AesSpec.lean`
+  transliterates the HOL Light definitions, leaving opaque the byte
+  transforms each vpaes schedule applies to link key setup to the ciphers.
+  `Rind/Armv7/AesGcm.lean` proves that the
   translated `NeonKey::ctr32`, bsaes over the run `bsaes_blocks` picks and
   vpaes from the counter `add32` steps past it, XORs in GCTR's keystream.
 - `armv7/x25519_neon.ml`: `X25519_NEON_SUBROUTINE_CORRECT`, rind's proof
@@ -798,7 +827,7 @@ own additions to it, which `x86/proofs/rind_cosim.ml` checks against the CPU
 with the pull request's, and `aarch32/`, an AArch32 model of the A32
 instructions armv7's assembly runs, which `aarch32/proofs/simulator.ml`
 checks against qemu-arm.
-`nix develop .#hol-light --command admin/prove cosim` runs both
+`sh/subshell.sh hol-light -- admin/prove cosim` runs both
 cosimulations, on an x86_64 CPU with AVX2.
 
 ## verified-garbage's models
@@ -813,7 +842,7 @@ both against hardware. `verified-garbage/` holds the models, which
 `admin/import-vg-models` copies byte for byte from VG at the commit
 `admin/import-vg` pins for VG's code,
 and the cosimulation over them, a Lake package of its own, since the models
-import only Lean core. `nix develop .#vg --command admin/prove vg` checks,
+import only Lean core. `sh/subshell.sh vg -- admin/prove vg` checks,
 for this CPU's target:
 
 - that every instruction of VG's compiled naked functions, and of each `vg_*`
@@ -842,6 +871,28 @@ for this CPU's target:
   A conditional branch is checked for whether it is taken, and a call or
   indirect call with the `ret` that returns from it. A table load is checked
   with random table words at the address it reads.
+
+On AArch64, `admin/prove vg` also compares the
+[instruction inventory](verified-garbage/Cosim/aarch64-inventory.txt)
+with the constructor families actually in use. The first column names the
+source. The `rind` rows come from the functions and inline blocks in
+`RindIsa/Proven.lean` that the cosimulator traverses. The `vg` rows come
+from the AArch64 roots of `admin/import-vg` and the routines they reach.
+The cosimulation also exercises VG routines outside that set.
+
+`admin/vg-bytes` writes those roots' and callees' distinct instruction
+groups to `.tmp/prove/vg/imported.tsv` before redirecting branches for
+cosimulation. `vg-cosim aarch64 --inventory` checks the compiled words
+against every matching model encoder, including both interpretations of
+a load that can also read a static table. It re-encodes conditional branches
+at their original signed offsets. The bytes check independently compares
+their targets. Layout rows record jumps, calls, returns and relocations
+outside the straight-line model. The inventory groups all operand values
+of each constructor together. When a form appears or disappears, inspect
+the diff against `.tmp/prove/vg/inventory.txt` and update the list. Only
+rows marked `sail` satisfy the predicate in the pilot theorem. In particular
+a regular `ldr` and a static-table `ldrTbl` may have identical bytes but only
+the former qualifies. Hardware comparison remains necessary for every row.
 
 For each x86_64 straight-line instruction, including rind's extensions,
 `Cosim/X86_64.lean` also tries 1,456 fixed start images. Every pair of
@@ -1258,6 +1309,70 @@ theorems `ScrubFn.seal_scrubbed` and `ScrubFn.open_scrubbed` at the `ifma`
 variant, which add the clearing of the routines' stack and registers to
 `Shared.seal_verified` and `Shared.open_verified`, as one axiom per wrapper in
 `low::x86_64::chacha20poly1305`.
+
+### The AArch64 Sail pilot
+
+[ArmPilot](verified-garbage/ArmPilot/) checks five VG constructors, including
+their embedding in RindIsa. `ArmPilot.pilot` quantifies over the same
+[`covered`](verified-garbage/ArmPilot/Scope.lean) predicate the inventory
+runs. For any legal operands the encoder produces a single natural number
+equal to a 32-bit word's unsigned value. On any successful model step from
+related states, dispatching and executing **that word** in the slice succeeds,
+advances PC by four, leaves related states and appends exactly the model's
+ordered data addresses. This covers both scalar widths, register aliasing,
+all encodable unshifted ADD immediates, unshifted SUBS including NZCV,
+scaled unsigned LDR offsets, AESE and SVE2 XAR on 32-bit elements.
+`ArmPilot.succeeds` exhibits a successful state for every legal instance.
+
+The slice assumes A64 at EL0, an aligned PC and 16-byte aligned SP,
+SCTLR_EL1.A=0, SA0=1, E0E=0 and PSTATE.SM=0. FP, AdvSIMD, AES and SVE2
+are enabled. Instruction fetch succeeds and data memory is ordinary,
+accessible, flat and little-endian. There are no interrupts, tag faults,
+debug events or profiling. PSTATE.DIT is related and preserved, not assumed
+to guarantee CPU timing. VG sees the low 128 bits of each Z register. The
+inputs above those bits are arbitrary. The five vector lengths of this
+release are 128, 256, 512, 1024 and 2048 bits. Register x18 is preserved,
+as is x29, which RindIsa tracks. Region permissions restrict VG's successful
+loads. The implication says nothing about a failed model step, faults,
+address translation, linking, instruction sequences or other constructors.
+
+Arm's 2023-03 ASL snapshot (including glue unavailable in the public XML)
+is the source of [sail-arm's Armv9.4-A](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8/arm-v9.4-a).
+Reproduction starts at that published translation. On AArch64 Linux with
+GMP, download the [Sail 0.20.3 archive](https://github.com/rems-project/sail/releases/download/0.20.3-binary/sail-Linux-aarch64.tar.gz)
+and run `admin/upstream sail-arm` then
+`admin/sail-snapshot /path/to/sail-Linux-aarch64.tar.gz`. This checks the
+archive digest and compiler revision and runs the upstream Lean target
+with the bundled Z3. It prunes unrelated instruction declarations, keeps
+the arithmetic and replaces system operations with external hooks. It
+[works around two exporter bugs](../UPSTREAM.md#sail-lean-output-and-tuple-assignments)
+before capturing the complete selected Lean declarations.
+For each retained clause Python checks that its mask implies the top-level
+group and misses every higher-priority group and clause. SEE starts at −1.
+The retained paths never retry decode. The slicer checks the same masks,
+field order and dispatch priority in the Lean output. It maps Sail primitives
+and state operations to Lean core, rejects unsupported paths, collapses
+NZCV writes in bit order and packs loops that write disjoint lanes. The
+EL0 hooks project register reads and writes, flag updates, memory and the
+next sequential PC. Vector writes choose Sail's permitted zeroing of bits
+above VL. AESE clears the bits above 128, while XAR computes all active
+lanes. Only their low 128 bits enter the refinement.
+
+`admin/regenerate` checks the source and snapshot digests and compares the
+exact generated file set using Python. To update the snapshot after a pin
+change, inspect the output of `admin/sail-snapshot` with `--write`, including
+the decoder and EL0 assumptions. `admin/import-sail --write` regenerates the
+slice alone. Sail, OCaml and the lean-sail runtime are absent from both
+the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
+Sail Lean backend, Python slicing, and the EL0 interface. The
+[BSD 3-Clause Clear notice](../admin/sail/LICENSE) covers the snapshot and
+generated files and grants no patent rights.
+
+`sh/subshell.sh vg -- admin/prove lean ArmPilot` builds the standalone
+library and replays the pilot and all local imports through a fresh Lean
+kernel. Full `admin/prove lean` and AArch64 `admin/prove vg` run it too.
+The axiom check pins the exact dependencies including Lean's native LRAT
+checks. The axiom ledger alone cannot establish instruction coverage.
 
 ### rind's own proofs on VG's models
 
@@ -1905,6 +2020,30 @@ relates the spec of `dalek_mul_base_clamped_spec` and
 `dalek_mul_clamped_spec` to the common result.
 `ladder_neon_spec` uses the HOL Light definition equivalence.
 
+On armv7, `Rind/Armv7/Nist/` proves the P-256 operations on eight
+32-bit limbs. `Pack` and `Coordinates` connect them to the 64-bit words of
+the shared point representation. `Wide` and `Square` prove the exact
+512-bit intermediates. `Prime` bounds the signed columns throughout the
+sparse reduction, and `Scalar` proves cancellation a word at a time for
+the order. Both use `Montgomery` for the last conditional subtraction.
+`Invert` and `ScalarInvert` check the two exponentiation chains, including
+every index into the scalar power table. `Jacobian` and `Group` prove
+the coordinate formulas against `nist.add`, including the zero Z that
+mixed addition returns on equal or opposite finite inputs. `Multiply`
+checks the signed Booth windows and variable-base multiplication.
+`Row`, `Comb`, `Generator` and `Base` prove the constant-time scan of each
+of the 43 generator rows, the signed radix-64 expansion, and fixed-base
+multiplication through `p256_scalarmulbase`.
+`Rind/Armv7/P256Multiply.lean` uses the variable-base proof and the shared affine
+conversion to prove the multiplication called by `p256_agree`.
+`P256Scalar` connects the four-word scalar operations to the 32-bit
+order proofs. `Mux` covers the mask and the word selection used to
+decompress SEC 1 points. The shared key-loading and ECDSA proofs run
+over those contracts, the ARMv7 SHA-256 proof and the DER decoders.
+`Nist/Axioms` pins the dependencies of the public API theorems below.
+The arithmetic relies on the quoted fiat-crypto synthesis lemmas for
+32-bit limbs. The Rust printer and the importer's edits are trusted.
+
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
 routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which
 `admin/prove` also writes for aarch64. Key generation multiplies the
@@ -1935,9 +2074,10 @@ which rind proves in HOL Light:
   that point, or a fault unless that is a finite point on the curve;
 - `p256_shared_secret`: the secret's bytes are those.
 
-Every P-256 theorem, ECDSA's below included, covers pyca/verified-garbage's
+On those two targets every P-256 API theorem, ECDSA's below included, covers pyca/verified-garbage's
 P-256 too, which rind takes on x86_64 with BMI2, ADX, AVX, and AVX2 and on
-every aarch64 CPU: each assumes `RunsP256`, that VG's checks return, which
+every aarch64 CPU. Verification switches to rind's four-slice path once
+the key's table is ready. Each theorem assumes `RunsP256`, that VG's checks return, which
 read no input, and proves both what rind's own code and what VG's routine
 computes, the latter from `Rind/<Arch>/VgP256.lean`'s axioms, which restate
 VG's theorems, and `Rind/VgP256.lean`, which proves VG's spec of P-256 is
@@ -2047,8 +2187,9 @@ SEC 1's curve and public key are optional and PKCS#8 adds `attributes`.
 
 `ecdsaP256Sign` and `ecdsaP256Verifies` in `Rind/Spec.lean` are FIPS 186-5's,
 over `p256Pow` and `p256Add`. `Rind/P256Multiples.lean` proves, from
-`Rind/NistGroup.lean`'s group, the laws by which the twin multiplication's
-windowed sum is e/s·G + r/s·Q, and `Rind/N256Prime.lean` that n is prime, so
+`Rind/NistGroup.lean`'s group, the group laws used to prove that both the
+windowed twin multiplication and the four-slice sum compute e/s·G + r/s·Q,
+and `Rind/N256Prime.lean` that n is prime, so
 every nonzero scalar has an inverse. The sum also needs Q's order n. A key
 pair's Q is its scalar times G, whose order follows from G's. A parsed public
 key's is any point on the curve, whose order n is `p256_order`, HOL Light's
@@ -2067,8 +2208,8 @@ with 16 bytes from the system source. Randomness is outside the functional
 spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
 seeds and draws without panicking, and a draw never fails.
 They also assume `Fills`, that the system source returns, and `Held`, that
-the entry guard holds. A verifying key's lock-free caches of P to 15P and 17P
-to 31P, and a signing key's of its encoded public key, are
+the entry guard holds. A verifying key's lock-free cache of four slices of Q,
+and a signing key's of its encoded public key, are
 `Rind/ReuseCache.lean`'s hand model, and the theorems over a key take that
 its caches own what the key's own builds return (`Caches`, in `VKey`, and
 `SigningKeyOf`), which each loader proves of the key it makes and a clone
@@ -2265,14 +2406,19 @@ including wrap and a partial final block, over either tier's counter mode
 (`ctr_blocks_spec` takes it as `Ctr32Is`, NEON's from `Rind/Armv7/AesGcm.lean`'s
 `neon_ctr32_vale`), and that `low::arm::aes_cbc` encrypts whole blocks in
 place using SP 800-38A's chaining, NEON's through `NeonKey::cbc_encrypt`'s
-translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`). CBC
-decryption is proven on the crypto extension alone, whose schedule comes
-from `AesHwDecKey::new`: NEON's `vpaes_set_decrypt_key`,
-`vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt`, and `bsaes_cbc_encrypt` have
-no proof yet. The encryption-key constructor theorems assume `RunsAesAsm`,
-that the entry guard passes and the CPU checks find the crypto extension, or
-else NEON, while `mode_dec_key_new` still assumes the crypto extension, and
-the CBC theorems require the buffer's byte length to fit in the target's
+translated loop over `vpaes_encrypt` (`neon_cbc_encrypt_vale`).
+On decryption, `expand_dec_key_spec` connects the key copy in `mid::aes` to
+the backend constructor. The crypto extension's proof uses `AesHwDecKey::new`.
+On NEON, `neon_cbc_decrypt_vale` proves the translated split and tail loop.
+Each nonempty bitsliced prefix has at least eight blocks and its length modulo eight
+is 0, 6, or 7. The routine writes its last input block back to the IV, which
+chains the first single-block decryption. The empty prefix preserves the IV.
+`neon_dec_key_new_vale` relates both stored schedules to Vale's equivalent
+inverse schedule. The block and bulk proofs use the corresponding
+restatements of the HOL Light theorems in `Rind/Armv7/AesNeon.lean`.
+Both mode key constructors assume `CpuAsm`, that the CPU checks find the
+crypto extension or NEON. `aes_new` assumes `RunsAesAsm`, which also
+requires the entry guard to pass. The CBC theorems require the buffer's byte length to fit in the target's
 32-bit address space.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
@@ -2343,8 +2489,9 @@ pass, which no input affects. `Rind/<Arch>/P256Table.lean` proves that each
 target's generator table holds the multiples of G its generator
 multiplication reads, on aarch64 those s2n-bignum's proof of
 `p256_scalarmulbase` assumes, and `Rind/<Arch>/P256Base.lean` that its first
-row holds G to 32G, which ECDSA verification's twin multiplication reads, so
-no theorem assumes anything of the tables.
+row holds G to 32G for one-shot twin multiplication. Its `generator_row`
+proves the multiples in every row for four-slice verification. No theorem
+assumes anything of the tables.
 On x86_64, `Rind/X86_64/P256Base.lean` proves that `base_multiply`, rind's
 port of aws-lc's Booth-recoded generator multiplication, computes k·G for k
 below n (`base_multiply_spec`, and `jac_base_multiply_spec` before its affine
@@ -4383,7 +4530,7 @@ operations and the code they share with other targets.
   proof and its dalek axioms;
 - Ed25519: armv7's proof, `Rind/Armv7/Ed25519.lean`, over the same dalek
   axioms, which this translation can take as X25519's quest does;
-- P-256, P-384, and P-521: [armv7's NIST curves](/quest/m3/verified-armv7/nist-curves.md),
+- P-256, P-384, and P-521: [armv7's NIST curves](/quest/m3/verified-armv7/nist/README.md),
   whose point arithmetic `low/generic/limb64.rs` builds again over
   fiat-crypto's 64-bit field and scalar arithmetic;
 - RSA: [signing](/quest/m1/rsa-sign.md), over the products
@@ -4750,7 +4897,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `edwards25519_msm`; `Rind/X86_64/Ed25519MsmDispatch.lean`: x86_64's
   dispatch between it and `Rind/X86_64/Ed25519Msm.lean`'s loop.
 - `Rind/X86_64/Naf.lean`, on both targets: that `low::generic::naf::public_naf`
-  writes a scalar's width-2, width-5, width-6, or width-8 non-adjacent form,
+  writes a scalar's width-2, width-4, width-5, width-6, or width-8 non-adjacent form,
   for any number of words, which P-256's and P-384's ECDSA verification, the
   NIST curves' public sums, and Ed25519's multi-scalar multiplication read;
   `Rind/X86_64/Ed25519Msm.lean`: that multiplication, its static tables
@@ -4870,8 +5017,11 @@ Beyond Lean's kernel:
   `Rind/Armv7/AesSpec.lean` rind's `armv7/aesv8_spec.ml`,
   `armv7/aes_ctr32_spec.ml`, `armv7/aes_hw_cbc_encrypt.ml`'s CBC chaining,
   `armv7/aes_cipher_spec.ml`, `common/fips197_192.ml`,
-  `armv7/bsaes_schedule.ml`, `vpaes_encrypt.ml`'s `vpaes_schedule`, and
-  `bsaes_ctr32.ml`'s `bsaes_ctr32_stream`, and s2n-bignum's `aese`, `aesmc`,
+  `armv7/bsaes_schedule.ml`, `vpaes_encrypt.ml`'s `vpaes_schedule`,
+  `armv7/vpaes_set_decrypt_key.ml`'s `aes_fips_dec_keys`,
+  `vpaes_decrypt_key_to_bsaes.ml`'s `vpaes_dec_schedule`,
+  `bsaes_cbc_encrypt.ml`'s `bsaes_cbc_prev`, `bsaes_ctr32.ml`'s
+  `bsaes_ctr32_stream`, and s2n-bignum's `aese`, `aesmc`,
   `aes_shift_rows`, and `aes_mix_columns`, and `Rind/Armv7/AesInverseTables.lean`
   s2n-bignum's `aesd`, `aesimc`, `aes_inv_shift_rows`, and the inverse
   `MixColumns` word.
@@ -4987,8 +5137,8 @@ in `proofs/hol-light/armv7/statements.json`. It reads each Rust wrapper's one
 `asm_call!` structurally against the routine's `extern "C"` declaration,
 through any `unsafe fn` helper it delegates to, and binds each argument
 register or stack word, in the AAPCS order, to what the Rust passes: a
-borrowed slice, array, or struct, a local it reads back or discards (CBC's
-writable IV copy), a literal, a length, or a table of a key's length such as
+borrowed slice, array, or struct, a local it reads back or discards (the crypto
+extension's CBC IV copy), a literal, a length, or a table of a key's length such as
 `key_bits`. Struct layouts and alignments are C's, read from the Rust
 `repr(C)` types, so an `AES_KEY` is its 244 bytes with `repr(align(16))`. It
 checks the routine's bytes against the object the proof asserts, its entry
@@ -4999,7 +5149,10 @@ code, and the callee's frame below sp, whatever size the theorem gives it;
 and the register frame against the AAPCS. `DROPPED` lists each premise a
 rule discharges, among them that a slice's byte length fits below 2^31, as
 Rust keeps every object below `isize::MAX` bytes; a premise no rule meets,
-such as bsaes's minimum of eight blocks, stays a hypothesis. When a wrapper
+such as bsaes's minimum of eight blocks or CBC's allowed remainders, stays
+a hypothesis. For two mutable borrows the generated result uses Aeneas's
+parameter order. In `cbc_decrypt_bsaes` the first projection is the updated
+IV and the second is the decrypted slice. When a wrapper
 narrows the return word, the theorem must bound the word before the
 narrowing. The prefix comparison's axiom keeps the premise that the length
 fits the 32-bit argument register, since Lean's `usize` is 64 bits wide;

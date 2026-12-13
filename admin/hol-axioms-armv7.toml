@@ -156,6 +156,60 @@ theorem = "BSAES_CTR32_SUBROUTINE_CORRECT"
 routine = "bsaes_ctr32_encrypt_blocks"
 stack = 1808 # R4-R10 and LR, D8-D15, 16 bytes of counter, and the bitsliced schedule's 128 (n + 1) - 96 bytes, at n = 13 middle rounds
 
+[[axiom]]
+name = "vpaes_set_decrypt_key_128_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+file = "armv7/vpaes_set_decrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_DECRYPT_KEY_128_SUBROUTINE_CORRECT"
+routine = "vpaes_set_decrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_set_decrypt_key_192_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+file = "armv7/vpaes_set_decrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_DECRYPT_KEY_192_SUBROUTINE_CORRECT"
+routine = "vpaes_set_decrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_set_decrypt_key_256_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+file = "armv7/vpaes_set_decrypt_key.ml"
+rind = true
+theorem = "VPAES_SET_DECRYPT_KEY_256_SUBROUTINE_CORRECT"
+routine = "vpaes_set_decrypt_key"
+stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
+
+[[axiom]]
+name = "vpaes_decrypt_key_to_bsaes_generated"
+wrapper = "rind::low::arm::vpaes_armv7::Schedule::to_bsaes_dec"
+file = "armv7/vpaes_decrypt_key_to_bsaes.ml"
+rind = true
+theorem = "VPAES_DECRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT"
+routine = "vpaes_decrypt_key_to_bsaes"
+stack = 8 # push of R11 and LR
+
+[[axiom]]
+name = "neon_decrypt_block_spec_generated"
+wrapper = "rind::low::arm::vpaes_armv7::NeonDecKey::decrypt_block"
+file = "armv7/vpaes_decrypt.ml"
+rind = true
+theorem = "VPAES_DECRYPT_FIPS197_SUBROUTINE_CORRECT"
+routine = "vpaes_decrypt"
+stack = 56 # R7-R11 and LR, and D8-D11
+
+[[axiom]]
+name = "neon_cbc_decrypt_bsaes_spec_generated"
+wrapper = "rind::low::arm::vpaes_armv7::NeonDecKey::cbc_decrypt_bsaes"
+file = "armv7/bsaes_cbc_encrypt.ml"
+rind = true
+theorem = "BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT"
+routine = "bsaes_cbc_encrypt"
+stack = 1808 # same frame as CTR32, with the previous ciphertext in place of the counter
+
 [[vocab]]
 hol = "="
 type = "bool->bool->bool"
@@ -327,3 +381,30 @@ type = "num->((128)word)list->(128)word->num->(128)word"
 lean = "(rind.armv7.bsaesCtr32Stream {0} {1} {2} {3})"
 import = "Rind.Armv7.AesSpec"
 why = "`bsaesCtr32Stream` in `Rind/Armv7/AesSpec.lean` transliterates `bsaes_ctr32.ml`'s `bsaes_ctr32_stream`"
+
+[[vocab]]
+hol = "aes_fips_dec_keys"
+type = "num->((128)word)list->((128)word)list"
+lean = "(rind.armv7.aesFipsDecKeys {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`aesFipsDecKeys` in `Rind/Armv7/AesSpec.lean` transliterates `vpaes_set_decrypt_key.ml`'s equivalent inverse round keys in decryption order"
+
+[[vocab]]
+hol = "vpaes_dec_schedule"
+type = "num->((128)word)list->((128)word)list"
+lean = "(rind.armv7.vpaesDecSchedule {0} {1})"
+import = "Rind.Armv7.AesSpec"
+why = "`vpaesDecSchedule` in `Rind/Armv7/AesSpec.lean` transliterates `vpaes_decrypt_key_to_bsaes.ml`'s `vpaes_dec_schedule` as the `n + 2` keys `vpaesDecKey n j ks[j]!`. As for `vpaes_schedule`, the opaque byte transform links key setup to conversion and block decryption. The axioms naming it are trusted with it read as that HOL Light transform"
+
+[[vocab]]
+shape = "(MAP word_bytereverse ?0)"
+type = "((128)word)list"
+lean = "({0}.map rind.vale.reverseBytesQuad32)"
+why = "reverse the bytes of each 128-bit round key, keeping the keys in order"
+
+[[vocab]]
+hol = "bsaes_cbc_prev"
+type = "(128)word->(num->(128)word)->num->(128)word"
+lean = "(rind.armv7.bsaesCbcPrev {0} {1} {2})"
+import = "Rind.Armv7.AesSpec"
+why = "`bsaesCbcPrev` in `Rind/Armv7/AesSpec.lean` transliterates `bsaes_cbc_encrypt.ml`'s chaining value before each block"

@@ -19,11 +19,14 @@ ENDIAN_MODELS = {"core.num.U64.to_ne_bytes", "core.num.U64.from_ne_bytes", "core
 # explicit-endian operations, such as to_le_bytes or from_be_bytes, which
 # mean the same on every target, legal in Rind.Core.
 NATIVE_ENDIAN = re.compile(r"(?:_ne_bytes|\.(?:to|from)_(?:be|le))$")
-# The formatter is opaque in Aeneas, so this model only returns the same
-# unobservable token with success. NonZeroU32Inner aliases Std.U32, so its
+# Aeneas gives no way to observe the formatter. The enum helper returns
+# the same token with success. Slice Debug is opaque and only supplies
+# the instance for an unreachable assertion failure.
+# NonZeroU32Inner aliases Std.U32, so its
 # Clone is the identity, which only a nightly rustc could compare with Rust's,
 # the type being unstable. The remaining items only alias types.
 NON_EXECUTABLE = {
+    "Slice.Insts.CoreFmtDebug.fmt",
     "core.fmt.Formatter.debug_c_like_enum_write_str",
     "core.mem.manually_drop.ManuallyDrop",
     "core.num.niche_types.NonZeroU32Inner",

@@ -2,7 +2,7 @@
 
 ## Goal
 
-`benchmarks/verified.toml` has a `rind` entry for `aes192-gcm/*` and `aes192-gcm-open/*` on aarch64 cores with SHA3, whose `since` is the commit [kixel-ai/rind#1811](https://github.com/kixel-ai/rind/pull/1811) landed as on `main`, so BENCHMARKS.md marks results of rind's proven eight-way AES-192-GCM copies with a ✓ and leaves earlier ones, which ran aws-lc's text, unmarked.
+`benchmarks/verified.toml` has a `rind` entry for `aes192-gcm/*` and `aes192-gcm-open/*` on aarch64 cores with SHA3, whose `since` is the commit [kixel-ai/rind#1811](https://github.com/kixel-ai/rind/pull/1811) landed as on `main`, so docs/benchmarks.md marks results of rind's proven eight-way AES-192-GCM copies with a ✓ and leaves earlier ones, which ran aws-lc's text, unmarked.
 
 ## Plan
 

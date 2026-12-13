@@ -27,7 +27,8 @@ precondition, and every antecedent no rule below drops, is a hypothesis, over
 the axiom's arguments and the theorem's remaining variables, which the axiom
 quantifies. The postcondition's reads of the wrapper's result, its returned
 local or `&mut` argument, are the result; a conjunct that reads only a local
-the wrapper discards is dropped, as is one about the trace (`events`).
+the wrapper discards is dropped, as is one about the trace (`events`). For
+two mutable arguments, Aeneas returns the updated pair in parameter order.
 
 A read of `bytes(p,n)`, `bytes32 p`, `bytes64 p`, or `bytes128 p` resolves
 `p` to a place and an offset, linear in at most one index variable a
@@ -409,8 +410,8 @@ class Binding:
         if re.fullmatch(r"\w+", e) and e in env:
             v = env[e]
             # A borrowed array or struct argument coerces to a pointer.
-            if isinstance(v, Root) and v.kind in ("array", "struct") and v.mode == "ref":
-                return Ptr(Place(v, v.ty), False)
+            if isinstance(v, Root) and v.kind in ("array", "struct") and v.mode in ("ref", "mut"):
+                return Ptr(Place(v, v.ty), v.mode == "mut")
             return v
         self.fail(f"cannot read `{e}`")
 
@@ -521,17 +522,17 @@ class Binding:
 
     def returned(self, tail, ret, env):
         """The wrapper's result: `("return",)` for a cast return word,
-        `("local", root)` for a returned local, or `("mut", root)` for its
-        one `&mut` argument."""
+        `("local", root)` for a returned local, or `("mut", *roots)` for
+        one or two `&mut` arguments."""
         muts = [r for r in self.args.values() if r.mode == "mut"]
         if tail and ret is None:
             # A unit tail, such as the call itself, is a last statement.
             self.expr(tail, env, statement=True)
             tail = None
         if not tail:
-            if ret is not None or len(muts) != 1:
-                self.fail("returns nothing, but has no single `&mut` argument")
-            return ("mut", muts[0])
+            if ret is not None or len(muts) not in (1, 2):
+                self.fail("expected a unit return and one or two `&mut` arguments")
+            return ("mut", *muts)
         if muts:
             self.fail("returns a value and has a `&mut` argument")
         v = self.expr(tail, env)
@@ -977,8 +978,11 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             elif not self.results:
                 self.fail("the theorem makes no observation of the result")
             r = self.wrapper.result
-            if r[0] == "mut" and r[1].kind == "slice":
-                self.results.insert(0, f"(r.length = {r[1].name}.length)")
+            if r[0] == "mut":
+                for root in r[1:]:
+                    if root.kind == "slice":
+                        obj = self.object(root, final, True)
+                        self.results.insert(0, f"({obj}.length = {root.name}.length)")
             self.hyps = [*self.fixed_hyps(), *self.extra_hyps, *(self.to_lean(c, initial) for c in self.hyps), *pre_hyps]
             unbound = [v for v in variables if v not in self.roles and v not in self.values_of and v not in self.funs
                        and v not in self.ghost_names]
@@ -1263,8 +1267,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     return root.init.name
                 return root.name
             r = self.wrapper.result
-            if r[0] in ("local", "mut") and root is r[1]:
-                return "r"
+            if root in r[1:]:
+                return "r" if len(r) == 2 else f"r.{r.index(root)}"
             if root.mode == "local":
                 return None
             if root.mode == "mut":
@@ -1350,12 +1354,8 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     walk(t[2])
 
             walk(c)
-            return bool(found) and all(isinstance(b, Place) and b.root.mode == "local" and b.root is not self.result_root()
+            return bool(found) and all(isinstance(b, Place) and b.root.mode == "local" and b.root not in self.wrapper.result[1:]
                                        for b in found)
-
-        def result_root(self):
-            r = self.wrapper.result
-            return r[1] if r[0] in ("local", "mut") else None
 
         # --- Lean.
 

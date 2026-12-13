@@ -326,6 +326,7 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
     path = "mcdt_none.rs"
 )]
 mod mcdt;
+pub(crate) mod p448;
 mod posint;
 
 pub(crate) use entry::Entry;

@@ -417,7 +417,9 @@ rind's HOL Light proofs of `gcm_init_neon` and `gcm_ghash_neon`.
 NEON AES's theorems also rest on the axioms `admin/hol-axioms-armv7`
 generates from rind's HOL Light proofs of `vpaes_set_encrypt_key`,
 `vpaes_encrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_ctr32_encrypt_blocks`,
-and `bsaes_ctr32_encrypt_blocks`, which `Rind.Armv7.AesNeon` restates; the
+`bsaes_ctr32_encrypt_blocks`, `vpaes_set_decrypt_key`,
+`vpaes_decrypt_key_to_bsaes`, `vpaes_decrypt`, and `bsaes_cbc_encrypt`,
+which `Rind.Armv7.AesNeon` restates; the
 transliterations of their specs are proven Vale's with none.
 -/
 
@@ -433,6 +435,15 @@ transliterations of their specs are proven Vale's with none.
 #bv_axioms neon_encrypt_block_vale neon_encrypt_block_spec_generated
 #bv_axioms neon_ctr32_bsaes_vale neon_ctr32_bsaes_spec_generated
 #bv_axioms neon_ctr32_vpaes_vale neon_ctr32_vpaes_spec_generated
+#bv_axioms aesFipsDecKeys_eq
+#bv_axioms neon_dec_key_new_spec vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
+  vpaes_set_decrypt_key_256_generated vpaes_decrypt_key_to_bsaes_generated
+#bv_axioms neon_decrypt_block_spec neon_decrypt_block_spec_generated
+#bv_axioms neon_cbc_decrypt_bsaes_spec neon_cbc_decrypt_bsaes_spec_generated
+#bv_axioms neon_dec_key_new_vale vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
+  vpaes_set_decrypt_key_256_generated vpaes_decrypt_key_to_bsaes_generated
+#bv_axioms neon_decrypt_block_vale neon_decrypt_block_spec_generated
+#bv_axioms neon_cbc_decrypt_bsaes_vale neon_cbc_decrypt_bsaes_spec_generated
 #bv_axioms bsaes_blocks_spec
 #bv_axioms vpaes_add32_spec
 #bv_axioms neon_ctr32_vale neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated
@@ -473,10 +484,8 @@ are proven Vale's with none.
 #bv_axioms hw_new_spec aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated ghashv8_table_new_spec
 
 /-! The AES block and modes APIs compose the same crypto-extension and NEON
-contracts with the crypto extension's decryption schedule, inverse block
-cipher, and CBC contracts. NEON's CBC encryption is its translated loop over
-the block contract, and `ctr_blocks_spec` takes the key's counter mode as a
-premise. -/
+contracts for decryption as for encryption. NEON's CBC decryption needs
+the bulk contract and the single-block contract for the tail. -/
 #bv_axioms aes_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
   vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
 #bv_axioms aes_encrypt_block aes_hw_encrypt_block_spec_generated neon_encrypt_block_spec_generated
@@ -485,8 +494,11 @@ premise. -/
 #bv_axioms aes_header_mask aes_hw_encrypt_block_spec_generated neon_encrypt_block_spec_generated
 #bv_axioms mode_key_new aes_hw_key_new_spec_generated vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
   vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated
-#bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec_generated
-#bv_axioms mode_decrypt_block aes_hw_decrypt_block_spec_generated
+#bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
+  vpaes_set_decrypt_key_256_generated vpaes_decrypt_key_to_bsaes_generated
+#bv_axioms expand_dec_key_spec aes_hw_dec_key_new_spec_generated vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated
+  vpaes_set_decrypt_key_256_generated vpaes_decrypt_key_to_bsaes_generated
+#bv_axioms mode_decrypt_block aes_hw_decrypt_block_spec_generated neon_decrypt_block_spec_generated
 #bv_axioms aes_hw_dec_key_new_vale aes_hw_dec_key_new_spec_generated
 #bv_axioms aes_hw_decrypt_block_vale aes_hw_decrypt_block_spec_generated
 #bv_axioms ctr_blocks_spec
@@ -494,7 +506,9 @@ premise. -/
   neon_ctr32_vpaes_spec_generated
 #bv_axioms neon_cbc_encrypt_vale neon_encrypt_block_spec_generated
 #bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
-#bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec_generated
+#bv_axioms neon_cbc_decrypt_vale neon_cbc_decrypt_bsaes_spec_generated neon_decrypt_block_spec_generated
+#bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
+  neon_decrypt_block_spec_generated
 
 /-! The constructor, streaming updates, and finalizer use the armv7 HOL
 Light contracts for the two assembly routines, including the in-place
