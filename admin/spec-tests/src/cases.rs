@@ -2650,7 +2650,7 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
                     sig = unsalted;
                 }
             }
-            // That unsalted signature verifies with an empty salt.
+            // In fuzz mode, the unsalted signature verifies with an empty salt.
             let unsalted_verify;
             let (verify, hlen) = if run.fuzzing() && scheme == "pss" {
                 unsalted_verify = match op {
