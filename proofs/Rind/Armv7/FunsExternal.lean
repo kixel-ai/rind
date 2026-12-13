@@ -311,9 +311,10 @@ opaque low.arm.cpu.ct_compare_bytes : Slice Std.U8 → Slice Std.U8 → Result S
 
 /-! aws-lc's AES and GHASH assembly for the crypto extension, whose HOL Light
 proofs `Rind.Armv7.AesHw` and `Rind.Armv7.GhashV8` restate, and its AES for
-NEON, whose HOL Light proofs `Rind.Armv7.AesNeon` restates; `NeonKey::ctr32`,
-which splits the blocks between bsaes and vpaes, and `NeonKey::cbc_encrypt`,
-which chains `encrypt_block`, are translated. -/
+NEON, whose HOL Light proofs `Rind.Armv7.AesNeon` restates; `NeonKey::new`
+and `NeonDecKey::new`, which each run a vpaes key setup and its conversion
+for bsaes, `NeonKey::ctr32`, which splits the blocks between bsaes and vpaes,
+and `NeonKey::cbc_encrypt`, which chains `encrypt_block`, are translated. -/
 
 opaque low.arm.aesv8_armx.AesHwKey.Insts.CoreCloneClone.clone
   : low.arm.aesv8_armx.AesHwKey → Result low.arm.aesv8_armx.AesHwKey
@@ -327,43 +328,6 @@ opaque low.arm.aesv8_armx.AesHwKey.encrypt_block
 opaque low.arm.aesv8_armx.AesHwKey.ctr32
   : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
-
-/-! CBC passes the same buffer as input and output and a copy of the IV.
-The assembly's next-IV writeback goes to that copy, which dies at return.
-`admin/prove` checks the wrapper and both direction selectors:
-
-```rust
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { cbc(blocks, (self as *const Self).cast(), iv, 1) }
-    }
-
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        // SAFETY: only a `HaveCryptoExt` token builds `self`.
-        unsafe { cbc(blocks, (self as *const Self).cast(), iv, 0) }
-    }
-
-unsafe fn cbc(blocks: &mut [[u8; 16]], key: *const u8, iv: &[u8; 16], enc: i32) {
-    // The routine leaves the next IV here; CBC callers here start afresh.
-    let mut ivec = *iv;
-    let io = blocks.as_mut_ptr().cast::<u8>();
-    // SAFETY: `io` is `size_of_val(blocks)` readable and writable bytes,
-    // which aws-lc allows to alias, and the caller vouches for `key`. The
-    // routine returns at once for fewer than 16 bytes.
-    unsafe {
-        asm_call!(unsafe extern "C" aes_hw_cbc_encrypt(
-            io,
-            io,
-            size_of_val(blocks),
-            key,
-            &mut ivec,
-            enc,
-        ))
-    }
-}
-
-```
--/
 
 opaque low.arm.aesv8_armx.AesHwKey.cbc_encrypt
   : low.arm.aesv8_armx.AesHwKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
@@ -392,8 +356,11 @@ opaque low.arm.ghashv8_armx.GhashTable.ghash
 opaque low.arm.vpaes_armv7.NeonKey.Insts.CoreCloneClone.clone
   : low.arm.vpaes_armv7.NeonKey → Result low.arm.vpaes_armv7.NeonKey
 
-opaque low.arm.vpaes_armv7.NeonKey.new
-  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.NeonKey
+opaque low.arm.vpaes_armv7.Schedule.vpaes
+  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
+
+opaque low.arm.vpaes_armv7.Schedule.to_bsaes
+  : low.arm.vpaes_armv7.Schedule → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
 
 opaque low.arm.vpaes_armv7.NeonKey.encrypt_block
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)
@@ -406,8 +373,11 @@ opaque low.arm.vpaes_armv7.NeonKey.ctr32_vpaes
   : low.arm.vpaes_armv7.NeonKey → Array Std.U8 16#usize → Slice (Array Std.U8 16#usize) →
     Result (Slice (Array Std.U8 16#usize))
 
-opaque low.arm.vpaes_armv7.NeonDecKey.new
-  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.NeonDecKey
+opaque low.arm.vpaes_armv7.Schedule.vpaes_dec
+  : Slice Std.U8 → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
+
+opaque low.arm.vpaes_armv7.Schedule.to_bsaes_dec
+  : low.arm.vpaes_armv7.Schedule → low.arm.cpu.HaveNeon → Result low.arm.vpaes_armv7.Schedule
 
 opaque low.arm.vpaes_armv7.NeonDecKey.decrypt_block
   : low.arm.vpaes_armv7.NeonDecKey → Array Std.U8 16#usize → Result (Array Std.U8 16#usize)

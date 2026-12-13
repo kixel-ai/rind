@@ -557,11 +557,38 @@ asm_routine() {
     if [[ $first =~ ^(.*)-([0-9]+)$ ]]; then
         first=${BASH_REMATCH[1]} before=${BASH_REMATCH[2]}
     fi
+    local label=$first
     first=$(routine_symbol "$arch" "$first")
     if [[ $name == *..* ]]; then
         last=$(routine_symbol "$arch" "${name##*..}")
     fi
     rind_static "$arch" "$first" "$dest" "$last" "$before"
+    if [[ $arch == armv7 ]]; then
+        source_aligned "$arch" "$label" "$first"
+    fi
+}
+
+# Fails unless rind's `arch` build places the symbol `sym` at a multiple of
+# the `.align` directly before the label `label` in rind's ARM assembly, if
+# any: the section's alignment, which the linker keeps, and `sym`'s offset in
+# it. `admin/hol-axioms-armv7` reads that directive to establish a theorem's
+# code alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
+source_aligned() {
+    local arch=$1 label=$2 sym=$3 align obj section value sections
+    align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" '
+        FNR == 1 { prev = "" }
+        { sub(/@.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
+        $0 == "" { next }
+        $0 == l && prev ~ /^\.align[ \t]+[0-9]+$/ { split(prev, a, /[ \t]+/); print 2 ^ a[2]; exit }
+        { prev = $0 }')
+    [[ -n $align ]] || return 0
+    read -r obj _ <<<"$(rind_symbol "$arch" "$sym")"
+    read -r section value _ < <(symbol_bounds "$obj" "$sym")
+    sections=$("$tools/llvm-readobj" -S "$obj" | awk -v s="$section" '$1 == "Name:" { name = $2 } $1 == "AddressAlignment:" && name == s { print $2 }')
+    if [[ $(wc -l <<<"$sections") != 1 ]] || ((sections % align || 16#$value % align)); then
+        echo "admin/prove: $sym is not at a multiple of $align, which the .align before $label gives" >&2
+        return 1
+    fi
 }
 
 # Writes to `dest` an object holding the naked Rust function at `path`, as
@@ -2712,8 +2739,6 @@ fi
 armv7_funs_external_items() {
     items "$subtle_src/src/lib.rs" '    pub fn unwrap_u8(&self)' '    pub fn is_some(&self)'
     items "$dalek_src/src/scalar.rs" '    pub const fn as_bytes(&self)'
-    items rind/src/low/arm/aesv8_armx.rs '    pub(crate) fn cbc_encrypt(' \
-        '    pub(crate) fn cbc_decrypt(' 'unsafe fn cbc('
 }
 check_quote Armv7/FunsExternal armv7_funs_external_items
 check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_select.rs \
@@ -3946,6 +3971,12 @@ extract_armv7() {
         --include crate::low::arm::curve25519 \
         --opaque crate::low::arm::curve25519::ladder_neon \
         --include 'crate::low::arm::vpaes_armv7::_::ctr32' \
+        --include crate::low::arm::aesv8_armx::AesHwKey \
+        --include crate::low::arm::aesv8_armx::AesHwDecKey \
+        --include crate::low::arm::vpaes_armv7::NeonKey \
+        --include crate::low::arm::vpaes_armv7::Schedule \
+        --include crate::low::arm::vpaes_armv7::NeonDecKey \
+        --include 'crate::low::arm::vpaes_armv7::_::new' \
         --include crate::low::arm::vpaes_armv7::bsaes_blocks \
         --include crate::low::arm::vpaes_armv7::add32 \
         --include 'crate::low::arm::vpaes_armv7::_::cbc_encrypt' \
