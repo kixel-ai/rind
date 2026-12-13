@@ -1,5 +1,5 @@
 <h1 align="center">rind-rand-core</h1>
-<img width="40%" align="right" src="https://raw.githubusercontent.com/kixel-ai/rind/main/admin/logo.png">
+<img width="40%" align="right" src="https://rind.kixel.me/logo.png">
 
 [![Latest release](https://img.shields.io/crates/v/rind-rand-core)](https://crates.io/crates/rind-rand-core)
 [![Documentation](https://img.shields.io/docsrs/rind-rand-core)](https://docs.rs/rind-rand-core/)
