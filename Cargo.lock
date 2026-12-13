@@ -5148,6 +5148,7 @@ dependencies = [
  "chacha20poly1305 0.11.0",
  "ed25519-dalek 3.0.0",
  "ed448-goldilocks",
+ "fiat-crypto 0.3.0",
  "fips205",
  "foreign-types",
  "getrandom 0.4.3",

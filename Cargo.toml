@@ -29,6 +29,7 @@ exclude = ["thirdparty/blind-rsa-signatures"]
 
 [workspace.dependencies]
 ed448-goldilocks = "0.9"
+fiat-crypto = "0.3"
 
 [workspace.package]
 rust-version = "1.90"
