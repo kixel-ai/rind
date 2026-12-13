@@ -153,7 +153,29 @@ def compares():
     return parsed
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks):
+def chacha():
+    """Keep both register occurrences of the single in-place buffer."""
+    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+    name = "cipher_ssse3_4x"
+    module = "rind::low::x86_64::chacha20"
+    try:
+        block = hol["Wrapper"]("x86_64", f"{module}::{name}")
+    except hol["Untranslatable"] as e:
+        raise ValueError(str(e)) from e
+    expect(name, block.naked, "chacha20_ctr32_ssse3_4x")
+    expect(name, block.order, ["token", "key", "counter_nonce", "buffer"])
+    expect(name, block.args, {"token": ("token", None, None), "key": ("ref", "u32", 8),
+                              "counter_nonce": ("ref", "u32", 4), "buffer": ("mut", "u8", None)})
+    expect(name, block.types, {"token": "low.x86_64.cpu.HaveSsse3"})
+    expect(name, (block.assertions, block.return_type), ([], None))
+    expect(name, list(block.inputs.values()), ["buffer.as_mut_ptr()", "buffer.as_mut_ptr()",
+                                               "buffer.len()", "key.as_ptr()", "counter_nonce.as_ptr()"])
+    check_callee(Path(block.file).read_text(), block.naked, "sysv64",
+                 "out:*mutu8,input:*constu8,len:usize,key:*const[u32;8],counter_nonce:*const[u32;4]")
+    return block.naked, f"{module}::{block.naked}", " ".join("." + reg.lower() for reg in block.inputs)
+
+
+def emit(folder, sha_call, rsa_calls, compare_blocks, chacha_call):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -195,7 +217,15 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
             f"rind.x86_64.{source_ns}.{symbol}_correct",
             f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
-    (folder / "generate-x86_64-axioms.lean").write_text(f"import {rsa_module}\n\n" + "\n".join(rsa_drivers))
+    symbol, path, roles = chacha_call
+    module = "Rind.X86_64.ChaCha20Ssse3Binding"
+    ns = "rind.x86_64.chacha20ssse3"
+    cipher = declaration(
+        folder, "X86_64", "ChaCha20Ssse3", module, f"rind.x86_64.{symbol}_generated",
+        path, f"{ns}.{symbol}_correct", f"{ns}.wrapperCall", "buffer", f"{ns}.binding {roles}",
+    )
+    (folder / "generate-x86_64-axioms.lean").write_text(
+        f"import {rsa_module}\nimport {module}\n\n" + "\n".join([*rsa_drivers, cipher]))
 
 
 def main():
@@ -203,9 +233,9 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares()
+        sha_call, rsa_calls, compare_blocks, chacha_call = sha(), rsa(), compares(), chacha()
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks)
+            emit(options.emit, sha_call, rsa_calls, compare_blocks, chacha_call)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

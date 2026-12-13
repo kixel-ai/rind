@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.ChaCha20Ssse3Entry
 public import VerifiedGarbage.TCB.X86_64.Target
+public import RindIsa.Proven
 
 @[expose] public section
 
@@ -194,12 +195,6 @@ theorem pre_witness : Pre witness := by
     refine ⟨by decide,by decide,by decide +kernel,apart _ _ _ _ (by decide) (by decide) (by decide),
       apart _ _ _ _ (by decide) (by decide) (by decide)⟩
 
-/-- The graph's trace includes the return address read after restoring RSP. -/
-def GraphCT (pre : S → Prop) (pub : S → S → Prop) : Prop :=
-  ∀ s s' t t' u u', pre s → pre s' → pub s s' →
-    Run (some .start) s t u → Run (some .start) s' t' u' →
-    t ++ (I.retAddrs u).map Leak.addr = t' ++ (I.retAddrs u').map Leak.addr
-
 /-- The Linux four-way routine computes RFC 8439 encryption in place, preserves
 the System V frame and leaks only its public arguments and table addresses. -/
 theorem chacha20_ctr32_ssse3_4x_correct :
@@ -211,4 +206,3 @@ end rind.x86_64.chacha20ssse3
 /-- info: 'rind.x86_64.chacha20ssse3.chacha20_ctr32_ssse3_4x_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.x86_64.chacha20ssse3.chacha20_ctr32_ssse3_4x_correct
-

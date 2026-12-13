@@ -157,4 +157,3 @@ end rind.x86_64.chacha20ssse3
 /-- info: 'rind.x86_64.chacha20ssse3.group_run' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.x86_64.chacha20ssse3.group_run
-
