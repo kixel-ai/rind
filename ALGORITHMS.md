@@ -1259,12 +1259,12 @@ VAES, as from Haswell through Comet Lake and on Zen 1 and 2, [HACL\*]'s
 Vale AES-GCM runs the AEAD: its counter block, and a port of OpenSSL's
 `aesni_gcm`, which interleaves AES-CTR and GHASH six blocks at a time from
 288 bytes to encrypt and 96 to decrypt, then takes the rest a block at a time
-and checks the tag. Seals under 129 bytes run the by-8 path instead, as Vale's
+and checks the tag. Seals under 129 bytes use SSE instead, as Vale's
 measured 0.94-1.19x its time there on Coffee Lake (medians 1.04-1.06x). rind computes the round keys and GHASH key powers itself,
 in the layout Vale's proof assumes, since Vale's own setup measured twice as
 slow, and `proofs/` proves them and the Rust around Vale's routines end to
 end. Vale's proof stops at 2^32 bytes of message or AAD, so longer ones run
-the by-8 code, as do those short seals, IVs other than 96 bits, and the
+the SSE code, as do those short seals, IVs other than 96 bits, and the
 opening of truncated tags, whose tag check Vale's routine does not take.
 `proofs/` proves the by-8 code against Vale's AES-GCM spec without that
 bound, for 96-bit IVs and full tags, with AES-128 and AES-256. Every 256- and 512-bit kernel rind runs ends with
@@ -1289,15 +1289,28 @@ Below 256 bytes, Vale's AES-GCM opens on VAES cores without AVX-512, where it
 measured 0.83-1.09x the by-8 path's time on Zen 3 (median 0.95x), and
 0.74-1.06x on Arrow Lake's P-cores and 0.70-1.08x on its E-cores (medians
 0.88x and 0.90x), under an AAD of a partial block, as QUIC's and TLS's are,
-or of whole ones. Short seals there run the by-8 path, which Vale trailed on
-both from 16 bytes up to 176. AVX-512 cores run the by-8 path for every short
+or of whole ones. Short seals there use SSE, which Vale trailed on
+both from 16 bytes up to 176. AVX-512 cores use SSE for every short
 message: Vale's opens measured 0.95-1.44x its time on Zen 5 (median 1.03x),
 0.96-1.37x on Granite Rapids (median 1.07x), and 0.70-1.14x on Zen 4 (median
 1.00x), and its seals lost on all three.
+
+On the SSE path, a message of at most four blocks whose padded AAD,
+padded ciphertext and length block fit in eight blocks uses one reduction.
+AES-NI encrypts the tag mask and four counters in parallel. The existing
+PCLMULQDQ tail hashes the packed blocks with descending powers of H.
+The [short-record sweep](benchmarks/x86-aes-gcm-short.md) found that
+extending this to multiple groups lost at some lengths and that replacing
+Vale for opens cost 5-6% above 128 bytes on Arrow Lake. The Vale thresholds
+and key layout stay unchanged. The fused path took 0.59–0.72 times the
+previous seal time for 32- and 64-byte QUIC records on Zen 3, Zen 5 and
+Arrow Lake. The by-8 tail still encrypts serially because computing eight
+lanes for every remainder lost up to 24% on Arrow Lake P-cores.
+
 [`proofs/`](proofs/README.md) proves the AEAD API on VAES cores down to
 every path above: BoringSSL's update kernels and key setups, as rind's
-copies hold them on Linux and macOS, Vale's short opens, the by-16 and by-8
-paths, verified-garbage's on Zen 5, and the choice among them.
+copies hold them on Linux and macOS, Vale's short opens, the by-16, by-8
+and single-reduction paths, verified-garbage's on Zen 5, and the choice among them.
 The key records its CPU tier at setup.
 
 aarch64 decides once per process whether the CPU has the crypto extension.

@@ -223,10 +223,14 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         }
     };
 
-    let binary: [(&str, Binary); 13] = [
+    let binary: [(&str, Binary); 14] = [
         ("sse2._mm_xor_si128", |a, b| unsafe { _mm_xor_si128(a, b) }),
         ("sse2._mm_cmpeq_epi32", |a, b| unsafe {
             _mm_cmpeq_epi32(a, b)
+        }),
+        // SAFETY: SSE2 is part of the x86_64 baseline.
+        ("sse2._mm_cmpgt_epi8", |a, b| unsafe {
+            _mm_cmpgt_epi8(a, b)
         }),
         ("sse2._mm_and_si128", |a, b| unsafe { _mm_and_si128(a, b) }),
         ("sse2._mm_or_si128", |a, b| unsafe { _mm_or_si128(a, b) }),
@@ -552,6 +556,9 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
         };
         let args: Vec<String> = b.iter().map(|x| format!("⟨{}#8⟩", *x as u8)).collect();
         guard(format!("{SSE2}._mm_setr_epi8 {}", args.join(" ")), q(r));
+        // SAFETY: SSE2 is part of the x86_64 baseline.
+        let splat = unsafe { _mm_set1_epi8(b[0]) };
+        guard(format!("{SSE2}._mm_set1_epi8 ⟨{}#8⟩", b[0] as u8), q(splat));
         let (hi, lo) = ((a >> 64) as i64, a as i64);
         let r = unsafe { _mm_set_epi64x(hi, lo) };
         guard(
