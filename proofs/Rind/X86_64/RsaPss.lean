@@ -13,6 +13,8 @@ any hash meeting `HashSpec`.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 /-- `mgf1_xor`'s inner loop XORs `term` into `out` from `done`. -/
 theorem mgf1_xor_inner_spec (o0 term : Slice U8) (done : Usize) (iter : core.ops.range.Range Usize)
     (hend : done.val + iter.end.val ≤ o0.length) (hterm : iter.end.val ≤ term.length)

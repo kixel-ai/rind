@@ -203,7 +203,7 @@ fn poly1305_half(arch: &str, target: &str, os: &str) -> Option<Half> {
                 "" if os == "android" => Some(Half::Top),
                 "" if os == "linux" => None,
                 // A later version takes the same time for every operand.
-                // ARMv6's ARM1176 does (PLATFORMS.md).
+                // ARMv6's ARM1176 does (docs/platforms.md).
                 v if v.strip_prefix('v').is_some_and(|v| {
                     v.bytes().next().is_some_and(|d| (b'6'..=b'9').contains(&d))
                 }) =>

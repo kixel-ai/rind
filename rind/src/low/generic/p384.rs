@@ -264,10 +264,14 @@ pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
 }
 
 /// z := x_if_p if p is nonzero, else y_if_not_p
+#[expect(
+    clippy::indexing_slicing,
+    reason = "The range ends at the shortest of the three slices"
+)]
 pub(crate) fn bignum_mux(p: u64, z: &mut [u64], x_if_p: &[u64], y_if_not_p: &[u64]) {
     let mask = mask_nonzero(p);
-    for ((z, x), y) in z.iter_mut().zip(x_if_p).zip(y_if_not_p) {
-        *z = (x & mask) | (y & !mask);
+    for i in 0..z.len().min(x_if_p.len()).min(y_if_not_p.len()) {
+        z[i] = (x_if_p[i] & mask) | (y_if_not_p[i] & !mask);
     }
 }
 

@@ -75,7 +75,7 @@ mod zeroize_on_drop;
 
 // A 32-bit RISC-V core without the M extension multiplies through
 // `__mulsi3` and `__muldi3`, loops over an operand's bits, so rind's secret
-// arithmetic would run secret-dependent code there (PLATFORMS.md). Zmmul
+// arithmetic would run secret-dependent code there (docs/platforms.md). Zmmul
 // cores are refused too, since stable `cfg(target_feature)` cannot see Zmmul
 // (UPSTREAM.md, "Build scripts cannot see Zmmul or ARMv4T and ARMv5TE").
 #[cfg(all(target_arch = "riscv32", not(target_feature = "m")))]
@@ -98,7 +98,7 @@ pub mod doc {
     pub use super::low::inline_assembly_safety;
 }
 
-/// Key agreement: X25519, and ECDH on P-256, P-384, and P-521.
+/// Key agreement: X25519, X448, and ECDH on P-256, P-384, and P-521.
 ///
 /// A shared secret is not uniformly random, so derive keys from it with a KDF
 /// such as [`hkdf`] rather than using its bytes directly.
@@ -135,7 +135,7 @@ pub mod doc {
 pub mod agreement {
     pub use crate::high::agreement::{
         Algorithm, ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, PublicKey, Scalar, SharedSecret,
-        X25519,
+        X448, X25519,
     };
 }
 
@@ -192,7 +192,7 @@ pub mod kem {
 }
 
 /// Hybrid public key encryption: [RFC 9180]'s base mode and secret export,
-/// over DHKEM with X25519, P-256, P-384, and P-521, and [draft-ietf-hpke-pq]'s
+/// over DHKEM with X25519, X448, P-256, P-384, and P-521, and [draft-ietf-hpke-pq]'s
 /// ML-KEM-512, ML-KEM-768, ML-KEM-1024, and MLKEM768-X25519 (X-Wing).
 ///
 /// A [`hpke::Sender`] encapsulates a fresh secret to a recipient's public
@@ -237,10 +237,10 @@ pub mod kem {
 pub mod hpke {
     pub use crate::high::hpke::{
         AES_128_GCM, AES_256_GCM, Aead, CHACHA20_POLY1305, DHKEM_P256_HKDF_SHA256,
-        DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X25519_HKDF_SHA256, EncapsulatedKey,
-        Exporter, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Kdf, Kem, ML_KEM_512, ML_KEM_768,
-        ML_KEM_1024, MLKEM768_X25519, PrivateKey, PrivateKeyBytes, PublicKey, Recipient, Sender,
-        Suite,
+        DHKEM_P384_HKDF_SHA384, DHKEM_P521_HKDF_SHA512, DHKEM_X448_HKDF_SHA512,
+        DHKEM_X25519_HKDF_SHA256, EncapsulatedKey, Exporter, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512,
+        Kdf, Kem, ML_KEM_512, ML_KEM_768, ML_KEM_1024, MLKEM768_X25519, PrivateKey,
+        PrivateKeyBytes, PublicKey, Recipient, Sender, Suite,
     };
 }
 
@@ -998,10 +998,12 @@ pub mod cpu {
     pub use crate::low::cpu::{Dit, has_aes_hardware};
 }
 
-/// Random bytes from the system's secure random source.
+/// Random bytes from getrandom's source, the system's by default.
 ///
 /// No rind API takes a random source, so [`rand::fill`] is all a caller
-/// needs.
+/// needs. It and every draw rind makes itself go through `getrandom::fill`,
+/// so an application supplies rind's randomness through getrandom's backends,
+/// as [Supplying randomness](crate#supplying-randomness) shows.
 ///
 /// ```
 /// let mut nonce = [0u8; 16];

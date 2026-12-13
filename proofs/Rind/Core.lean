@@ -8,7 +8,8 @@ open Aeneas Aeneas.Std Result
 
 Models of the standard-library items rind's translation and theorems use that
 Aeneas's library lacks, each following the Rust standard library, and opaque
-declarations for the random source, whose draw the functional spec leaves out.
+declarations for the random source and assertion formatting, both outside
+the functional spec.
 `Rind.X86_64.Simd` models the x86_64 intrinsics.
 -/
 
@@ -195,6 +196,14 @@ def core.num.I16.wrapping_neg (x : Std.I16) : Result Std.I16 :=
 
 /-- `i32::wrapping_neg`: the negation modulo 2^32. -/
 def core.num.I32.wrapping_neg (x : Std.I32) : Result Std.I32 :=
+  Std.Result.ok ⟨-x.bv⟩
+
+/-- `u8::wrapping_neg` computes negation modulo 2^8. -/
+def core.num.U8.wrapping_neg (x : Std.U8) : Result Std.U8 :=
+  Std.Result.ok ⟨-x.bv⟩
+
+/-- `u32::wrapping_neg` computes negation modulo 2^32. -/
+def core.num.U32.wrapping_neg (x : Std.U32) : Result Std.U32 :=
   Std.Result.ok ⟨-x.bv⟩
 
 /-- `u64::wrapping_neg`: the negation modulo 2^64. -/
@@ -431,6 +440,12 @@ def core.num.U32.swap_bytes (x : Std.U32) : Result Std.U32 :=
 def core.num.U32.count_ones (x : Std.U32) : Result Std.U32 :=
   Std.Result.ok ⟨BitVec.ofNat 32 ((List.range 32).filter fun i => x.bv.getLsbD i).length⟩
 
+/-- `[T]::fmt` is only needed to construct the Debug instance for
+`assert_eq!`. Leave it opaque. The order proofs establish equality before
+any failure formatting could run. -/
+opaque Slice.Insts.CoreFmtDebug.fmt {T : Type} (inst : core.fmt.Debug T) :
+  Slice T → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
+
 /-- `Formatter::debug_c_like_enum_write_str`, which `derive(Debug)` calls for a
 fieldless enum with the names of all its variants and the offset of this one's:
 written as Aeneas's library writes `Formatter::write_str`, a formatter that
@@ -540,10 +555,19 @@ partial_fixpoint
 def I32.Insts.CoreConvertFromU8.from (x : Std.U8) : Result Std.I32 :=
   ok ⟨x.bv.setWidth _⟩
 
+/-- `<i64 as From<u32>>::from` zero-extends the word. -/
+def I64.Insts.CoreConvertFromU32.from (x : Std.U32) : Result Std.I64 :=
+  ok ⟨x.bv.setWidth _⟩
+
 /-- `u8::try_from(usize)`, used to validate ML-DSA's context length. -/
 def U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
     Result (core.result.Result U8 core.num.error.TryFromIntError) :=
   core.num.tryFromUScalar .U8 i
+
+/-- `u16::try_from(usize)`, used to encode HPKE's `LabeledExpand` length. -/
+def U16.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from (i : Usize) :
+    Result (core.result.Result U16 core.num.error.TryFromIntError) :=
+  core.num.tryFromUScalar .U16 i
 
 /-- `<Option<T> as Default>::default`: `None`. -/
 def core.option.Option.Insts.CoreDefaultDefault.default (T : Type _) : Result (Option T) :=

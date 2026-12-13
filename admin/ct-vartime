@@ -54,7 +54,7 @@
 # shift by a count that is not a constant, `__aeabi_llsl`, `__aeabi_llsr`, or
 # `__aeabi_lasr`, tests whether the count is zero or 32 or more, so the
 # secret-branch proof below must find no branch on the value shifted (SHIFTS);
-# the count is public wherever rind calls one, as PLATFORMS.md says. A count
+# the count is public wherever rind calls one, as docs/platforms.md says. A count
 # of leading or trailing zeros, `__clzsi2` and its kin, branches on its
 # operand, so HELPERS reports each call, and must find the one planted, and
 # its caller fails unless listed public; the proof must reject `__clzsi2`
@@ -96,8 +96,8 @@
 # backend, since a library build cannot name one.
 # `admin/ct-vartime-test` checks those two proofs on fixtures.
 #
-# Run it in `nix develop .#ct-vartime`, which has llvm-objdump and each
-# target's standard library.
+# Run it as `sh/subshell.sh ct-vartime -- admin/ct-vartime`, whose shell has
+# llvm-objdump and each target's standard library.
 
 import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tomllib
 
@@ -179,7 +179,7 @@ BACKENDS = {
 # on the Pentium 4, which has no barrel shifter. The cores whose multiplier
 # exits early, such as the PowerPC G3's and G4's and the T-Head C906's,
 # need a masked multiply rind does not have, so the scan leaves them out
-# and PLATFORMS.md names them, as it would gain nothing by refusing every
+# and docs/platforms.md names them, as it would gain nothing by refusing every
 # multiply on every core of their architecture.
 # x86 floating-point moves, shuffles, and bitwise operations take no slow
 # path and are not listed; the other architectures' are told apart by name.

@@ -322,7 +322,7 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   apply WP.spec_bind hf
   rintro q ⟨head,h16,hq,hqs,hqu,hz,hm⟩
   unfold finishUpdate
-  apply WP.spec_bind (chunks 16#usize (by decide) rest)
+  apply WP.spec_bind (as_chunks_spec 16#usize (by decide) rest)
   rintro ⟨blocks,tail⟩ ⟨heq,htail⟩
   have ht : tail.length = rest.length % 16 := htail
   have bound : (blocks.val.flatMap (·.val)).length ≤ Usize.max := by

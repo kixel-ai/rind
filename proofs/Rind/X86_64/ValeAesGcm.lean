@@ -3,7 +3,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Symmetric.Funs
 public import Rind.Vale
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale
@@ -34,6 +34,7 @@ the wrappers passing the pointers and counts the procedures name, are trusted.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- A byte array's bytes. -/
 abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)

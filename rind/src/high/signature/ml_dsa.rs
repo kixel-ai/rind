@@ -57,7 +57,7 @@ pub struct Algorithm {
 /// ML-DSA-44, 36 KiB for ML-DSA-65, and 64 KiB for ML-DSA-87. A clone keeps
 /// its own. On a target without compare-and-swap, such as
 /// `thumbv6m-none-eabi`, it keeps none and expands for each verification
-/// (PLATFORMS.md).
+/// (docs/platforms.md).
 pub struct PublicKey<P: ParameterSet>(mldsa::PublicKey<P>);
 
 impl<P: ParameterSet> PublicKey<P> {
