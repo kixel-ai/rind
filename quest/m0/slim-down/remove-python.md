@@ -8,7 +8,7 @@ Non-goals: removing Python itself from Nix devShells where `admin/` scripts stil
 
 ## Plan
 
-Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ remove `rind-python`, `pyrind`, and `pyrind-cryptography` along with the other non-Rust bindings (rejected: keeping `pyrind` or fixing `pyrind-cryptography`'s cipher input validation in-tree; the unpatched published versions receive a "no patched version" security advisory in [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
+Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ remove `rind-python`, `pyrind`, and `pyrind-cryptography` along with the other non-Rust bindings (rejected: keeping `pyrind` or shipping a fixed `pyrind-cryptography` release; the unpatched published versions receive a "no patched version" security advisory in [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
 
 Delete and clean up every `rind-python` / `pyrind` touchpoint:
 
@@ -21,4 +21,4 @@ Delete and clean up every `rind-python` / `pyrind` touchpoint:
 
 ## Required
 
-- [Mark sunsetted packages deprecated on pub.dev, PyPI, crates.io, and GitHub Releases, and publish no-fix advisories](/quest/m0/slim-down/deprecate-registries.md) - publishes the final PyPI deprecation metadata through `release.yml` trusted publishing and archives the PyPI projects before `python.yml` and `release.yml`'s PyPI jobs are deleted
+- [Mark sunsetted packages deprecated on pub.dev, PyPI, crates.io, and GitHub Releases, and publish no-fix advisories](/quest/m0/slim-down/deprecate-registries.md) - archives both projects, removes their trusted publishers and publishes the Python advisory without a PyPI release

@@ -2,30 +2,38 @@
 
 ## Goal
 
-Every sunsetted package already published to a public registry or GitHub Releases (`rind` and `rind_cryptography` on pub.dev; `pyrind` and `pyrind-cryptography` on PyPI; `rind-openmls`, `rind-digest`, `rind-aead`, `rind-kem`, `rind-signature`, and `rind-rand-core` on crates.io; and `rind-openssl-v*` on GitHub Releases) displays a registry-visible deprecation/discontinued notice pointing users to open an issue at `https://github.com/kixel-ai/rind/issues` if they want support revived, while leaving existing versions downloadable. In addition, the two unpatched security findings in the already-published Dart (`rind` native-heap secret staging buffers) and Python (`pyrind-cryptography` duplicate GCM tag and non-buffer input coercion) packages from [kixel-ai/rind#1787](https://github.com/kixel-ai/rind/pull/1787) receive published "no patched version / package discontinued" GitHub Security Advisories so downstream scanners (`pip-audit`, Dependabot, GitHub Advisory Database) warn users.
+Warn users of discontinued packages on pub.dev, PyPI and GitHub Releases and through RustSec for crates.io. Point users to [rind issues](https://github.com/kixel-ai/rind/issues) to request renewed support, using the existing repository link where a registry has no custom notice. Remove automated publishing access for the retired packages. Publish GitHub Security Advisories for the two unresolved findings in published Dart and Python packages from [the audit](https://github.com/kixel-ai/rind/pull/1787).
 
-Non-goals: yanking working published versions, shipping security fixes for retired bindings, or deleting GitHub release history.
+Keep existing downloads and release history. Never yank versions or ship fixes or metadata releases for retired packages.
 
 ## Plan
 
 Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ drive Chrome (using the `browser` skill) to mark sunsetted packages discontinued/archived with a link to `https://github.com/kixel-ai/rind/issues` if someone wants them revived (rejected: skipping registry cleanup).
 
-Because crates.io and PyPI require trusted publishing through `release.yml` on `main` (`CONTRIBUTING.md` notes every published crate enables "require trusted publishing", so API tokens cannot publish after removal), publish the final deprecation metadata patches before [remove-unused-adapters](/quest/m0/slim-down/remove-unused-adapters.md) and [remove-python](/quest/m0/slim-down/remove-python.md) delete the crates and trusted-publishing workflows:
+Decided 2026-12-12 (maintainer, /quest-run): adopt quest advise's revisions (archive directly on PyPI, use RustSec unmaintained advisories for crates.io and remove trusted publishers on both). Rejected final metadata releases and a separate release-dependent quest for crates.io banners. The workspace-wide release-plz batch can include unrelated crates, and `sh/release-proved.sh` blocks release commits until `prove.yml` restores Lean. The Python fixes on main still carry version 0.1.1 and must stay unpublished.
 
-- **crates.io** (`rind-openmls`, `rind-digest`, `rind-aead`, `rind-kem`, `rind-signature`, `rind-rand-core`):
-  - Publish one final patch release of each crate through `release.yml`'s trusted-publishing route on `main` whose `Cargo.toml` `description` and `README.md` open with a deprecation banner stating the crate is unmaintained and linking `https://github.com/kixel-ai/rind/issues` if a user wants support revived (so the notice renders directly on crates.io's crate page; never yank working versions). Optionally file RustSec `unmaintained` advisories as a follow-up if desired.
-- **PyPI** (`pyrind`, `pyrind-cryptography`):
-  - Update each project's `pyproject.toml` description/URLs and `README.md` with the deprecation notice and `https://github.com/kixel-ai/rind/issues` link and publish one final metadata release through `release.yml`'s trusted PyPI publishing jobs before `remove-python` removes them, then drive the maintainer's logged-in Chrome via the `browser` skill (`https://pypi.org/manage/project/pyrind/settings/` and `https://pypi.org/manage/project/pyrind-cryptography/settings/`) to archive both projects so PyPI displays the archived/unmaintained banner.
-- **pub.dev** (`rind`, `rind_cryptography`):
-  - Drive the maintainer's logged-in Chrome via the `browser` skill to each package's Admin tab (`https://pub.dev/packages/rind/admin` and `https://pub.dev/packages/rind_cryptography/admin`) and mark both packages discontinued (linking to `https://github.com/kixel-ai/rind/issues` via the package metadata / repository tracker).
-  - Verify that both packages have automated publishing disabled and that the repository's `pub.dev` deployment environment no longer grants release access. The [Dart removal](https://github.com/kixel-ai/rind/pull/1820) deletes the workflows only.
-- **GitHub Releases** (`rind-openssl-v*`):
-  - Prepend a deprecation banner linking `https://github.com/kixel-ai/rind/issues` to the latest `rind-openssl-v*` GitHub release notes (via `gh release edit`) so users downloading prebuilt provider libraries see that `rind-openssl` is discontinued.
-- **No-fix security advisories for retired Dart and Python packages:**
-  - Publish "no patched version (package discontinued)" GitHub Security Advisories (GHSAs) covering:
-    1. `rind` on pub.dev (`<= 0.3.0`, including `0.2.0`): native C-heap staging buffers in `pbkdf2.dart`, `argon2.dart`, and `rsa.dart` are freed without zeroization; advise users to migrate away or treat Dart FFI secret buffers as unwiped.
-    2. `pyrind-cryptography` on PyPI (all published versions): `_GcmDecryptor.finalize_with_tag` silently overrides a constructor-supplied tag and CBC/GCM/KDF entry points coerce `int` inputs via `bytes(...)` instead of raising `TypeError`; advise users to migrate to `pyca/cryptography`.
-- Verify every pub.dev, PyPI, crates.io, and GitHub Release page shows its discontinued/archived/deprecation notice with the `https://github.com/kixel-ai/rind/issues` link, and verify both GHSAs are published.
+Use the browser skill for registry settings. Verify the public notices and links, and check publishing access separately.
+
+- **PyPI** — Remove the `release.yml` trusted publishers for `pyrind` and `pyrind-cryptography`, archive each in Settings and verify the archived banner and Repository link.
+- **crates.io** — All six crates now require trusted publishing with no publishers configured. Chrome confirmed that crates.io blocks new versions. Submit RustSec `unmaintained` advisories for `rind-openmls`, `rind-digest`, `rind-aead`, `rind-kem`, `rind-signature` and `rind-rand-core` with the issues link. Verify the RustSec entries.
+- **pub.dev** — [rind](https://pub.dev/packages/rind) and [rind_cryptography](https://pub.dev/packages/rind_cryptography) show Discontinued and link to the issue tracker. GitHub Actions and Google Cloud publishing are off for both. The GitHub `pub.dev` environment still admits the two old tag patterns, but neither package trusts it and no workflow uses it.
+- **GitHub Releases** — [rind-openssl-v3.0.0](https://github.com/kixel-ai/rind/releases/tag/rind-openssl-v3.0.0) now has a discontinuation banner and issues link. The original notes and four assets remain.
+- **GitHub Security Advisories** — Both existing reports were reopened and updated with no patched release. Set severity, publish and verify both public pages.
+  - Dart `rind` through 0.2.0 frees native staging buffers without wiping secrets. Advise migration or treating Dart FFI secret buffers as unwiped.
+  - PyPI `pyrind-cryptography` through 0.1.1 accepts duplicate GCM tags and coerces non-buffer inputs in CBC, GCM and KDF calls. Recommend migrating to pyca/cryptography.
+
+## Waiting
+
+- Maintainer (action): Chrome reached the PyPI login screen. Sign in with 2FA and open [pyrind](https://pypi.org/manage/project/pyrind/settings/) and [pyrind-cryptography](https://pypi.org/manage/project/pyrind-cryptography/settings/). For each, remove the kixel-ai/rind `release.yml` publisher in Publishing, then choose Archive project in Settings. Verify no publisher remains and each public project shows Archived and links to the repository.
+- Maintainer: Authorize posting the six unmaintained notices to [RustSec](https://github.com/RustSec/advisory-db) outside the approved GitHub organizations?
+  - Authorize one PR (Recommended) - include one advisory per crate, cite this retirement and link to rind issues for revival requests.
+  - Submit manually - provide the RustSec PR link for verification.
+- Maintainer: GitHub requires a severity to publish the [Dart advisory](https://github.com/kixel-ai/rind/security/advisories/GHSA-wxhc-697f-m5h5). Which rating should it use?
+  - Low (Recommended) - recovering residual bytes requires separate access to process memory. No disclosure was observed.
+  - Medium - give greater weight to the sensitivity of residual key material.
+- Maintainer: GitHub requires a severity to publish the [Python advisory](https://github.com/kixel-ai/rind/security/advisories/GHSA-m2cq-rfwr-3644). Which rating should it use?
+  - Low (Recommended) - impact depends on conflicting or invalid caller inputs and authentication still runs.
+  - Medium - give greater weight to silent processing of unintended data.
 
 ## Related
 

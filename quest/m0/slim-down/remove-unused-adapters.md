@@ -4,7 +4,7 @@
 
 `rind-openmls` and the five RustCrypto trait bridge crates (`rind-digest`, `rind-aead`, `rind-kem`, `rind-signature`, `rind-rand-core`), along with `patch/RUSTCRYPTO.md`, `fuzz/fuzzer/rustcrypto.rs`, and `build.yml`'s `openmls` job, are removed from the workspace, `rustcrypto-prev` is archived at an annotated git tag `archive/rustcrypto-prev` before branch deletion, and `SECURITY.md` drops the `rustcrypto-prev` backport promise, leaving only `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, and MoQ's adapters (`rind-dimpl`, `rind-str0m`, `rind-rcgen`, `rind-jsonwebtoken`, `rind-object-store`).
 
-Non-goals: removing `rind`'s `hpke` module (still required by `rind-rustls` ECH) or publishing final deprecation-notice patches on crates.io (handled by [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
+Non-goals: removing `rind`'s `hpke` module (still required by `rind-rustls` ECH) or retiring trusted publishers and submitting RustSec advisories (handled by [deprecate-registries](/quest/m0/slim-down/deprecate-registries.md)).
 
 ## Plan
 
@@ -20,7 +20,7 @@ Steps:
 
 ## Required
 
-- [Mark sunsetted packages deprecated on pub.dev, PyPI, crates.io, and GitHub Releases, and publish no-fix advisories](/quest/m0/slim-down/deprecate-registries.md) - publishes the final crates.io deprecation-notice patches through `release.yml` trusted publishing before the six crates are removed from `main`
+- [Mark sunsetted packages deprecated on pub.dev, PyPI, crates.io, and GitHub Releases, and publish no-fix advisories](/quest/m0/slim-down/deprecate-registries.md) - retires the six trusted publishers and records unmaintained crates through RustSec without a crates.io release
 
 ## Closes
 
