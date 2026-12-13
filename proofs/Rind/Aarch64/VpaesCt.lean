@@ -93,7 +93,7 @@ structure Public (s u : S) : Prop extends CorePublic s u where
   input : s.vg.gpr .x0 = u.vg.gpr .x0
   output : s.vg.gpr .x1 = u.vg.gpr .x1
 
-private def save (s : S) :=
+def save (s : S) :=
   (s.vg.mem.write (s.vg.sp - 16) 8 s.x29).write (s.vg.sp - 16 + 8) 8 (s.vg.gpr .x30)
 
 private theorem start {s u : S} {t : List Leak} (h : FrameSafe s)
