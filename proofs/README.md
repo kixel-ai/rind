@@ -314,10 +314,14 @@ those inputs, in any worktree, restores in under a second.
   runs the code they are about. `ct_compare_bytes` saves R4 and LR in the
   8 bytes below SP, which its theorems assume aligned, below 2^32, and
   apart from the code and, for `CT_COMPARE_BYTES_CORRECT`, the strings.
-- `x86_64/p256_montjmixadd.ml`, `x86_64/p256_montjmixadd_alt.ml`, and their
-  P-384 counterparts prove that the mixed-addition blocks leave z zero for
-  equal or opposite points. Each replays s2n-bignum's simulation to show
-  that z is z1 times (x2 z1² - x1), zero mod p when the points' x's agree.
+- `x86_64/p256_montjmixadd.ml` and `x86_64/p256_montjmixadd_alt.ml` prove
+  `P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT` and
+  `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT` for the blocks in
+  `low::x86_64::p256_montjmixadd::p256_montjmixadd` and
+  `low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt`. The P-384 files,
+  theorems and wrappers use `384` in place of `256`. All four blocks leave
+  z zero for equal or opposite points. Each proof replays s2n-bignum's
+  simulation to show that z is z1 times (x2 z1² - x1), zero mod p when the points' x's agree.
   `Rind/X86_64/S2nNist.lean` combines this with s2n-bignum's correctness
   theorem for unequal points. Verification can add first and compare y's
   only when z is zero. AArch64 uses the Lean proof in `MixAsm.lean` below.
@@ -5090,9 +5094,9 @@ Beyond Lean's kernel:
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
   its ABI register and wrapper argument to the Lean generator. Only
-  `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines,
-  AArch64 comparisons and SHA-256, `admin/apple-bytes` checks the Apple assembly against
-  the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
+  `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the remaining
+  wrappers, `admin/apple-bytes` checks the Apple assembly against the
+  GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
   compares both generated directories against the committed files owned by
   the Lean assembly generator, including when Lake reused the proof.

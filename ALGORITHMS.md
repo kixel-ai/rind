@@ -800,10 +800,10 @@ and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
 P-384 and P-521 can also cache 17Q to 31Q for a width-6 NAF of `u2` on
 reused keys. s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
-and settles equal or opposite points by cases. P-256's and P-384's mixed
-additions are also proven, by rind's own HOL Light lemmas, to leave z zero
-for equal or opposite points, as rind's own formulas over fiat-crypto's
-fields on armv7 and the portable backend do by construction, so they add
+and settles equal or opposite points by cases. For P-256 and P-384, rind proves in
+Lean on AArch64 and HOL Light on x86_64 that mixed addition leaves z zero
+for equal or opposite points. The formulas over fiat-crypto's fields on
+armv7 and the portable backend do this by construction. These curves add
 first and compare y's only when z is zero. The portable
 backend's P521 runs the whole chain in fiat-crypto's limbs, rather than
 converting each coordinate to and from words at every point routine, and
