@@ -105,7 +105,7 @@ module() {
 }
 
 # sh/select.sh narrows this to the changed crates and their dependents.
-module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
+module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|admin/spec-fuzz/|fuzz/|thirdparty/|Cargo\.(toml|lock)$|\.rustfmt(\.unstable)?\.toml$|clippy\.toml$|\.config/nextest\.toml$|flake\.(nix|lock)$)' \
     tools='cargo jq rustfmt rustfmt-unstable' check-tools='cargo-nextest clippy-driver python3 timeout' check fix
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
@@ -362,6 +362,13 @@ step() {
                 fi
             else
                 run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
+            fi
+            # admin/spec-fuzz is a workspace of its own, which only the weekly
+            # spec-fuzz.yml fuzzes against Lean: its unit tests need neither
+            # Lean nor nightly, so a change to the spec-tests API it imports
+            # fails here rather than in that run.
+            if [[ -n "$all" ]] || grep -E '^admin/spec-(tests|fuzz)/' "$changed" >/dev/null; then
+                run cargo test --locked --manifest-path admin/spec-fuzz/Cargo.toml --lib
             fi
             ;;
         task:format) rustfmt_changed --check ;;

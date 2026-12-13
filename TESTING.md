@@ -485,11 +485,26 @@ and the rest of the proof suite.
 ## Lean spec fuzzing
 
 The weekly `spec-fuzz` job builds `spec-server` in the pinned Lean shell,
-then runs `admin/spec-fuzz` for twenty minutes. Each fuzz worker keeps one
-server open in binary mode. It reuses the vector driver's comparisons with
-rind and its reference implementations for operations rind exposes only
-through higher-level APIs. The target has its own Cargo workspace, outside
-the usual fuzz target list and replay matrix.
+runs `admin/spec-fuzz`'s server tests (100,000 requests to one server with
+its memory bounded, each malformed binary frame answered by one error frame
+and a non-zero exit, and every fuzzed operation once), then fuzzes for
+twenty minutes with one worker per core, starting from the corpus the last
+run saved. Each fuzz worker keeps one server open in binary mode. It reuses
+the vector driver's comparisons with rind and its reference implementations
+for operations rind exposes only through higher-level APIs. The target has
+its own Cargo workspace, outside the usual fuzz target list and replay
+matrix; `just check` runs its unit tests, which need no Lean, on a change
+to it or to `admin/spec-tests`.
+
+Every input the fuzzer checks comes from its bytes, so a saved crash
+reproduces: where rind draws from the system source, the fuzzer takes the
+deterministic path instead. ML-KEM keys come from `DecapsulationKey::from_seed`
+and encapsulations from `kem::Message`; SLH-DSA keys are the spec's from
+input seeds, which rind must load; and for ECDSA, hedged ML-DSA, randomized
+SLH-DSA, X-Wing encapsulation, and `RandomizedNonceKey`, which take no
+caller randomness, the spec signs, encapsulates, or seals with input bytes
+and rind must verify, decapsulate, or open the result. The line-mode vector
+driver still checks rind's own randomized outputs.
 
 On a host with cargo-fuzz and nightly Rust, build the server with
 `nix develop .#prove --command admin/prove spec-server`, then run:

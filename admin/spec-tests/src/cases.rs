@@ -571,9 +571,7 @@ fn random_digests(run: &mut Run, algs: &[(&str, &'static rind::digest::Algorithm
             let want = hex(rind::digest::digest(alg, &m).as_ref());
             let msg = hex(&m);
             run.check(Rind, "random", &[op, &msg], &want);
-            if op == "sha3_256" {
-                run.check(Rind, "random", &["sha3_256-symcrypt", &msg], &want);
-            } else if op == "sha256" {
+            if op == "sha256" {
                 // A message s2n-bignum's form runs on, as `s2n_runs` bounds.
                 let m = &m[..m.len().min(119)];
                 let want = hex(rind::digest::digest(alg, m).as_ref());
@@ -1041,13 +1039,52 @@ fn chacha_random(run: &mut Run) {
         let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
         let a = run.rng.message(100);
         let m = run.rng.message(1000);
-        let mut c = m.clone();
-        let n = rind::aead::RandomizedNonceKey::new(&k)
-            .seal_in_place_append_tag(&a, &mut c)
-            .unwrap();
+        let (n, mut c) = xchacha_seal(run, &k, &a, &m);
         let t = c.split_off(c.len() - 16);
-        aead_random(run, "xchacha20poly1305", &k, n.as_ref(), &a, &m, &c, &t);
+        aead_random(run, "xchacha20poly1305", &k, &n, &a, &m, &c, &t);
     }
+}
+
+/// An XChaCha20-Poly1305 seal of `msg`: its nonce, and its ciphertext with
+/// the tag appended. rind picks the nonce from the system source, so the
+/// fuzzer, whose inputs must reproduce from their bytes, takes it from its
+/// input, has the spec seal, and checks rind opens the result to `msg`,
+/// which only rind's own seal under that nonce does.
+fn xchacha_seal(run: &mut Run, k: &[u8; 32], aad: &[u8], msg: &[u8]) -> ([u8; 24], Vec<u8>) {
+    use rind::aead::{RandomNonce, RandomizedNonceKey};
+    let key = RandomizedNonceKey::new(k);
+    if !run.fuzzing() {
+        let mut c = msg.to_vec();
+        let n = key.seal_in_place_append_tag(aad, &mut c).unwrap();
+        return (n.as_ref().try_into().unwrap(), c);
+    }
+    let n: [u8; 24] = run.rng.bytes(24).try_into().unwrap();
+    let field = |w: &str| if w == "-" { Vec::new() } else { unhex(w) };
+    let words = [
+        "xchacha20poly1305-seal",
+        &hex(k),
+        &hex(&n),
+        &hex(aad),
+        &hex(msg),
+    ];
+    let got = run.ask(Rind, &words);
+    let c = got
+        .split_once(' ')
+        .map(|(c, t)| [field(c), field(t)].concat())
+        .unwrap_or_default();
+    let mut opened = c.clone();
+    let ok = key
+        .open_in_place(RandomNonce::from(n), aad, &mut opened)
+        .is_ok_and(|m| *m == *msg);
+    if !ok || c.len() < 16 {
+        run.fail(format!(
+            "random: {}
+  spec: {got}
+  rind does not open it",
+            trim(&words)
+        ));
+    }
+    (n, c)
 }
 
 fn hp_chacha_random(run: &mut Run) {
@@ -1922,16 +1959,21 @@ fn ecdsa_random(run: &mut Run) {
                 &format!("{qx} {qy}"),
             );
             let m = run.rng.message(200);
-            // rind's signature verifies under the spec.
-            let sig = key.sign(&m).unwrap();
-            let sig = sig.as_ref();
-            let (r0, s0) = (hex(&sig[..c.len]), hex(&sig[c.len..]));
-            run.check(
-                Rind,
-                "random",
-                &["ecdsa-verify", c.name, &qx, &qy, &hex(&m), &r0, &s0],
-                "1",
-            );
+            // rind's signature verifies under the spec. rind signs with a
+            // fresh nonce from the system source, so the fuzzer, whose
+            // inputs must reproduce from their bytes, checks the spec's
+            // signature below in its place.
+            let rind_sig = (!run.fuzzing()).then(|| key.sign(&m).unwrap());
+            if let Some(sig) = &rind_sig {
+                let sig = sig.as_ref();
+                let (r0, s0) = (hex(&sig[..c.len]), hex(&sig[c.len..]));
+                run.check(
+                    Rind,
+                    "random",
+                    &["ecdsa-verify", c.name, &qx, &qy, &hex(&m), &r0, &s0],
+                    "1",
+                );
+            }
             // The spec's signature, from a random nonce from 1 to n - 1,
             // verifies under rind. Only an r or s of 0, with negligible odds,
             // would let the spec answer `none`.
@@ -1947,6 +1989,23 @@ fn ecdsa_random(run: &mut Run) {
                     "random: ecdsa-sign {} {d} {k} {e}\n  spec: {got}\n  rind refuses it",
                     c.name
                 ));
+            }
+            let sig = match &rind_sig {
+                Some(sig) => sig.as_ref().to_vec(),
+                None => match pair(&got, c.len) {
+                    Some((r1, s1)) => [unhex(r1), unhex(s1)].concat(),
+                    None => continue,
+                },
+            };
+            let sig = sig.as_slice();
+            let (r0, s0) = (hex(&sig[..c.len]), hex(&sig[c.len..]));
+            if rind_sig.is_none() {
+                run.check(
+                    Rind,
+                    "random",
+                    &["ecdsa-verify", c.name, &qx, &qy, &hex(&m), &r0, &s0],
+                    "1",
+                );
             }
             // A changed message verifies under neither.
             let mut bad = m.clone();
@@ -2626,7 +2685,7 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
 /// sample of `MLKEM_SAMPLE`, and the random tests a quarter of the others'
 /// cases. With `full`, each of `parts` sections runs the cases of each
 /// file, and the random tests, whose index is its `part` modulo `parts`.
-fn mlkem<A: rind::kem::Algorithm>(run: &mut Run, set: &str, part: usize, parts: usize) {
+fn mlkem<A: rind::kem::MlKem>(run: &mut Run, set: &str, part: usize, parts: usize) {
     let k = set.parse::<usize>().unwrap() / 256;
     let file = format!("mlkem_{set}_keygen_seed_test");
     let cases = wycheproof(run, &file);
@@ -2755,9 +2814,16 @@ fn expected_c(set: &str) -> usize {
 /// rind has no seeded key generation or encapsulation, so each direction
 /// pairs one side's: the spec encapsulates to rind's key, which decapsulates
 /// it, and rind encapsulates to the spec's key, which the spec decapsulates.
-fn mlkem_random<A: rind::kem::Algorithm>(run: &mut Run, set: &str) {
+fn mlkem_random<A: rind::kem::MlKem>(run: &mut Run, set: &str) {
     use shake::{ExtendableOutput, Update};
-    let dk = rind::kem::DecapsulationKey::<A>::generate().unwrap();
+    // The fuzzer seeds the key and the encapsulation's message from its
+    // input, where rind's own generation draws from the system source, so a
+    // crash reproduces from the saved input.
+    let dk = if run.fuzzing() {
+        rind::kem::DecapsulationKey::<A>::from_seed(&run.rng.bytes(64)).unwrap()
+    } else {
+        rind::kem::DecapsulationKey::<A>::generate().unwrap()
+    };
     let ek = hex(dk.public_key().as_ref());
     let m = hex(&run.rng.bytes(32));
     let got = run.ask(Rind, &["mlkem-encaps", set, &ek, &m]);
@@ -2779,10 +2845,13 @@ fn mlkem_random<A: rind::kem::Algorithm>(run: &mut Run, set: &str) {
     let (d, z) = (hex(&run.rng.bytes(32)), hex(&run.rng.bytes(32)));
     let got = run.ask(Rind, &["mlkem-keygen", set, &d, &z]);
     let (ek, dk) = got.split_once(' ').unwrap();
-    let (c, k) = rind::kem::EncapsulationKey::<A>::new(&unhex(ek))
-        .unwrap()
-        .encapsulate()
-        .unwrap();
+    let encaps_key = rind::kem::EncapsulationKey::<A>::new(&unhex(ek)).unwrap();
+    let (c, k) = if run.fuzzing() {
+        let mut m: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
+        rind::kem::Message::from_random_bytes(&mut m).encapsulate(&encaps_key)
+    } else {
+        encaps_key.encapsulate().unwrap()
+    };
     run.check(
         Rind,
         "random",
@@ -2896,7 +2965,16 @@ fn xwing_random(run: &mut Run) {
         None => run.fail(format!("random: xwing-encaps {pk} {eseed}\n  spec: {got}")),
     }
 
-    let (ct, ss) = key.public_key().encapsulate().unwrap();
+    // X-Wing offers no encapsulation from a given seed: the fuzzer takes
+    // the spec's ciphertext above, which rind decapsulated, so its inputs
+    // reproduce from their bytes.
+    let (ct, ss) = if run.fuzzing() {
+        let ct = Ciphertext::<XWing>::new(&unhex(got.split_once(' ').unwrap().1)).unwrap();
+        let ss = key.decapsulate(&ct);
+        (ct, ss)
+    } else {
+        key.public_key().encapsulate().unwrap()
+    };
     run.check(
         Rind,
         "random",
@@ -3163,6 +3241,7 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, sign: b
     }
     let ctx = run.rng.message(256);
     let msg = run.rng.message(1000);
+    let mut spec_sig = None;
     if sign {
         let (_, sk) = got.split_once(' ').expect("missing expanded ML-DSA key");
         let randomness = hex(&run.rng.bytes(32));
@@ -3184,14 +3263,21 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, sign: b
                 .is_ok(),
             "rind refuses the spec's ML-DSA-{set} signature"
         );
+        spec_sig = Some(unhex(&signature));
     }
-    let sig = key.sign(&ctx, &msg).unwrap();
-    let mut bad = sig.as_ref().to_vec();
+    // rind signs hedged, from the system source: the fuzzer checks the
+    // spec's signature, which rind verified above, so a crash reproduces
+    // from the saved input.
+    let sig: Vec<u8> = match spec_sig {
+        Some(sig) if run.fuzzing() => sig,
+        _ => key.sign(&ctx, &msg).unwrap().as_ref().to_vec(),
+    };
+    let mut bad = sig.as_slice().to_vec();
     let at = run.rng.below(bad.len());
     bad[at] ^= 1 << run.rng.below(8);
     // The spec must accept rind's signature, and match rind's verdict on
     // the copy with a bit flipped.
-    if key.public_key().verify(&ctx, &msg, sig.as_ref()).is_err() {
+    if key.public_key().verify(&ctx, &msg, sig.as_slice()).is_err() {
         run.fail(format!(
             "random: rind refused its own ML-DSA-{set} signature"
         ));
@@ -3200,7 +3286,7 @@ fn mldsa_random<P: rind::ml_dsa::ParameterSet>(run: &mut Run, set: &str, sign: b
         Ok(()) => "1",
         Err(_) => "0",
     };
-    for (s, want) in [(sig.as_ref(), "1"), (&bad[..], bad_want)] {
+    for (s, want) in [(sig.as_slice(), "1"), (&bad[..], bad_want)] {
         run.check(
             Rind,
             "random",
@@ -3402,7 +3488,38 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
 ) {
     use rind::slh_dsa::{KeyPair, PublicKey};
     for _ in 0..random {
-        let key = KeyPair::<P>::generate().unwrap();
+        let key = if run.fuzzing() {
+            // rind generates from the system source: the fuzzer loads the key
+            // the spec makes from the input's seeds, which rind must accept,
+            // so a crash reproduces from the saved input. Only the PKCS#8
+            // header of the generated key is used.
+            let seeds = [run.rng.bytes(n), run.rng.bytes(n), run.rng.bytes(n)];
+            let words = [
+                "slhdsa-keygen",
+                set,
+                &hex(&seeds[0]),
+                &hex(&seeds[1]),
+                &hex(&seeds[2]),
+            ];
+            let got = run.ask(Rind, &words);
+            let template = KeyPair::<P>::generate().unwrap().to_pkcs8();
+            let header = &template.as_ref()[..template.as_ref().len() - 4 * n];
+            let sk = got.split_once(' ').map_or(got.as_str(), |(sk, _)| sk);
+            match KeyPair::<P>::from_pkcs8(&[header, &unhex(sk)].concat()) {
+                Ok(key) => key,
+                Err(e) => {
+                    run.fail(format!(
+                        "random: {}
+  spec: {got}
+  rind refuses its key: {e:?}",
+                        trim(&words)
+                    ));
+                    return;
+                }
+            }
+        } else {
+            KeyPair::<P>::generate().unwrap()
+        };
         let pkcs8 = key.to_pkcs8();
         // RFC 9909's private key, FIPS 205's encoding, ends the PKCS#8 v1.
         let der = pkcs8.as_ref();
@@ -3425,7 +3542,38 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
 
         // rind signs pure SLH-DSA with the empty context.
         let message = run.rng.message(256);
-        let signature = key.sign(&message).unwrap();
+        // rind's signatures are randomized from the system source: the
+        // fuzzer takes the spec's, with randomness from its input, once rind
+        // verifies it.
+        let signature: Vec<u8> = if run.fuzzing() {
+            let addrnd = run.rng.bytes(n);
+            let words = [
+                "slhdsa-sign",
+                set,
+                "external",
+                &hex(sk),
+                &hex(&message),
+                "-",
+                &hex(&addrnd),
+            ];
+            let got = run.ask(Rind, &words);
+            let signature = unhex(&got);
+            if PublicKey::<P>::new(pk)
+                .unwrap()
+                .verify(&message, &signature)
+                .is_err()
+            {
+                run.fail(format!(
+                    "random: {}
+  spec: {got}
+  rind refuses it",
+                    trim(&words)
+                ));
+            }
+            signature
+        } else {
+            key.sign(&message).unwrap().as_ref().to_vec()
+        };
         let words = [
             "slhdsa-verify",
             set,
@@ -3433,10 +3581,10 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
             &hex(pk),
             &hex(&message),
             "-",
-            &hex(signature.as_ref()),
+            &hex(signature.as_slice()),
         ];
         run.check(Rind, "random", &words, "1");
-        let mut bad = signature.as_ref().to_vec();
+        let mut bad = signature.as_slice().to_vec();
         let at = run.rng.below(bad.len());
         bad[at] ^= 1 << run.rng.below(8);
         let words = [
@@ -3459,7 +3607,7 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
             &hex(&extended),
             &hex(&message),
             "-",
-            &hex(signature.as_ref()),
+            &hex(signature.as_slice()),
         ];
         run.check(Rind, "random (extended key)", &words, "0");
 
@@ -3486,10 +3634,13 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
     }
 }
 
+/// The operations `fuzz_case` selects among, by its first byte modulo this.
+pub const FUZZ_OPERATIONS: u8 = 36;
+
 /// Keeps the vector driver's comparisons and the fuzzer on the same paths.
 pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
     use rind::{digest, kem, key_wrap::Mode, ml_dsa, slh_dsa};
-    let operation = selector % 36;
+    let operation = selector % FUZZ_OPERATIONS;
     match operation {
         0..=3 => {
             let (_, op, alg) = SHA2[usize::from(operation)];
@@ -3505,6 +3656,12 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         5 => {
             let algs: Vec<_> = SHA3.iter().map(|&(_, op, alg)| (op, alg)).collect();
             random_digests(run, &algs);
+            // The SymCrypt sponge, which the vector driver runs on vectors
+            // only (`NO_RANDOM`), on the same message as SHA3-256.
+            let (_, _, alg) = SHA3.iter().find(|(_, op, _)| *op == "sha3_256").unwrap();
+            let m = run.rng.message(1000);
+            let want = hex(digest::digest(alg, &m).as_ref());
+            run.check(Rind, "random", &["sha3_256-symcrypt", &hex(&m)], &want);
         }
         6 => shake_random(run),
         7 => macs_random(run),
@@ -3611,19 +3768,16 @@ fn ed25519_small_random(run: &mut Run) {
 }
 
 fn chacha_parts_random(run: &mut Run) {
-    use rind::aead::{CHACHA20_POLY1305, Key, Nonce, RandomizedNonceKey};
+    use rind::aead::{CHACHA20_POLY1305, Key, Nonce};
 
     let k: [u8; 32] = run.rng.bytes(32).try_into().unwrap();
     let aad = run.rng.message(400);
     let msg = run.rng.message(400);
-    let mut ciphertext = msg.clone();
-    let nonce = RandomizedNonceKey::new(&k)
-        .seal_in_place_append_tag(&aad, &mut ciphertext)
-        .unwrap();
+    let (nonce, ciphertext) = xchacha_seal(run, &k, &aad, &msg);
 
     // XChaCha's nonce prefix derives the subkey. Sealing with that subkey
     // and the nonce suffix must reproduce rind's XChaCha ciphertext and tag.
-    let nonce = nonce.as_ref();
+    let nonce = nonce.as_slice();
     let subkey = run.ask(Rind, &["hchacha20", &hex(&k), &hex(&nonce[..16])]);
     let mut short_nonce = [0; 12];
     short_nonce[4..].copy_from_slice(&nonce[16..]);
@@ -3688,7 +3842,10 @@ fn xmd_random(run: &mut Run) {
     let mut input = b0.as_ref().to_vec();
     let mut uniform = Vec::with_capacity(144);
     for index in 1..=3 {
-        let block = digest(&SHA384, &[input.as_slice(), &[index], domain.as_slice()].concat());
+        let block = digest(
+            &SHA384,
+            &[input.as_slice(), &[index], domain.as_slice()].concat(),
+        );
         uniform.extend_from_slice(block.as_ref());
         for ((byte, &a), &b) in input.iter_mut().zip(b0.as_ref()).zip(block.as_ref()) {
             *byte = a ^ b;

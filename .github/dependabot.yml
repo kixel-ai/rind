@@ -40,3 +40,27 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: cargo
+    # admin/spec-fuzz's own lockfile, a workspace outside the root's.
+    directory: /admin/spec-fuzz
+    schedule:
+      interval: weekly
+    # Its lockfile update can still take a younger release, which review
+    # catches; see UPSTREAM.md, "Dependabot's Cargo lockfile updates skip its
+    # cooldown".
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore(deps)
+    groups:
+      crates:
+        patterns:
+          - "*"
+    # Dependabot calls every release cargo treats as breaking major: a new
+    # major from 1.0 on, a new minor below it, a new patch below 0.1. Each is
+    # planned work, an adapter release when it moves the version an adapter
+    # tracks (sh/adapter-versions.sh), so quest/m1/upstream-updates.md takes it.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
