@@ -8,7 +8,8 @@ open Aeneas Aeneas.Std Result
 
 Models of the standard-library items rind's translation and theorems use that
 Aeneas's library lacks, each following the Rust standard library, and opaque
-declarations for the random source, whose draw the functional spec leaves out.
+declarations for the random source and assertion formatting, both outside
+the functional spec.
 `Rind.X86_64.Simd` models the x86_64 intrinsics.
 -/
 
@@ -438,6 +439,12 @@ def core.num.U32.swap_bytes (x : Std.U32) : Result Std.U32 :=
 /-- `u32::count_ones`: how many of its bits are set. -/
 def core.num.U32.count_ones (x : Std.U32) : Result Std.U32 :=
   Std.Result.ok ⟨BitVec.ofNat 32 ((List.range 32).filter fun i => x.bv.getLsbD i).length⟩
+
+/-- `[T]::fmt` is only needed to construct the Debug instance for
+`assert_eq!`. Leave it opaque. The order proofs establish equality before
+any failure formatting could run. -/
+opaque Slice.Insts.CoreFmtDebug.fmt {T : Type} (inst : core.fmt.Debug T) :
+  Slice T → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 
 /-- `Formatter::debug_c_like_enum_write_str`, which `derive(Debug)` calls for a
 fieldless enum with the names of all its variants and the offset of this one's:

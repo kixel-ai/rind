@@ -46,10 +46,6 @@ opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 
-/-- Formatting an assertion failure. Scalar calls prove the modulus matches. -/
-opaque Slice.Insts.CoreFmtDebug.fmt {T : Type} (inst : core.fmt.Debug T) :
-  Slice T → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
-
 /-- The empty register barrier returns its input unchanged. -/
 def low.ct.opaque_u32 (x : U32) : Result U32 := ok x
 
