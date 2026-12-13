@@ -104,20 +104,12 @@ HOSTS = {
         "times rind's AVX-512 AES-GCM, IFMA RSA, and 8-way ML-KEM sampler against every library. Zen 5 keeps its "
         "clock with 512-bit vectors, so this host cannot show what they cost on the Intel cores that slow down.",
     },
-    "kixtop": {
-        "jobs": 4,
-        "note": "The maintainer's MacBook Air, in daily use. Its cores have DIT, and every rind row holds "
-        "`rind::cpu::Dit::hold()` across calls, as MoQ does, so the rustls rows run rustls' own code with DIT on "
-        "too. On every logical CPU, rind-rustls's handshakes gain less than aws-lc-rs's from the 6 efficiency "
-        "cores: more of their time is multiplication-heavy assembly, which those cores run at 34-45% of a "
-        "performance core's speed. The Air has no fan, so its performance cores slow within a minute there, "
-        "giving those cores a larger share.",
-    },
     "mini": {
         "jobs": 8,
         "reserve": True,
-        "note": "The maintainer's Mac mini, the report's desktop Apple-silicon host beside `kixtop`'s fanless laptop. "
-        "Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` as on `kixtop`. It also runs the "
+        "note": "The maintainer's Mac mini, the report's Apple silicon host. "
+        "Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` across calls, as MoQ does, so "
+        "rustls also runs with DIT on. The Mac runs the "
         "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
         "timed.",
     },
@@ -3120,7 +3112,7 @@ def report(hosts, tiers, verified, gaps):
         "benchmarks/gaps.toml. -->",
         "",
         f"How long rind and the usual Rust crypto libraries take for the same operations, on {count} "
-        f"machine{'' if len(shown) == 1 else 's'}, and what each costs to build. Every library runs its native "
+        f"machine{'' if len(shown) == 1 else 's'}. Every library runs its native "
         "path on each host. A ✓ marks an operation whose whole computation a published formal proof covers, a ? "
         "one whose proof rests on an assumption, and a ◐ one a proof covers only part of, as "
         "[Verified code](#verified-code) lists.",
@@ -3221,9 +3213,9 @@ def report(hosts, tiers, verified, gaps):
             ),
         ]
     if shown:
+        md += ["## Build cost", ""]
+    if any(hosts[name].get("build_cost") for name in shown):
         md += [
-            "## Build cost",
-            "",
             "A cold `cargo build --release` of a minimal binary per library (AES-128-GCM, SHA-256, ECDSA P-256, "
             "and X25519) and of a rustls client per provider, by `admin/build-cost`: the median of three builds with an empty target directory and a warm "
             "download cache, their CPU time, the stripped binary's size, the build tools it needs beyond rustc "
@@ -3231,6 +3223,8 @@ def report(hosts, tiers, verified, gaps):
             "its size. The vendored build includes it.",
             "",
         ]
+    elif shown:
+        md += ["Build cost was not measured because every host shared its CPUs with other work.", ""]
     for name in shown:
         cost = hosts[name].get("build_cost")
         if not cost:
@@ -3316,16 +3310,10 @@ def report(hosts, tiers, verified, gaps):
         "",
         "## Updating this report",
         "",
-        "`admin/bench-report collect` runs the report's benchmarks, then",
-        "`admin/build-cost`, on each benchmark host in turn over ssh, in the Nix dev",
-        "shell and under `quest gate`, which waits for the host to have room but",
-        "shares it with other gated work, so its numbers are noisier than the weekly",
-        "`bench` workflow's runners, which give the clean ones. On a host that CI runners",
-        "and agent sessions share, it times the benchmarks on two whole cores it keeps",
-        "other work off for the run, two of each core type on a hybrid CPU, and skips the",
-        "build cost; this needs systemd and",
-        "passwordless sudo there.",
-        "It skips any other host that is still busy, and writes their results and the hosts' details as JSON under",
+        "`admin/bench-report collect` runs each host in turn over ssh in the Nix dev shell under `quest gate`.",
+        "Shared Linux hosts need systemd and passwordless sudo to reserve cores. Shared Macs move other work",
+        "into the background band. Only dedicated hosts run `admin/build-cost`, and the collector skips them",
+        "when busy. It writes results and host details as JSON under",
         "`.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly",
         "`bench` run's results, and `admin/bench-report render --from DIR` imports a",
         "collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly",

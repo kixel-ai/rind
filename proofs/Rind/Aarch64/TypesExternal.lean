@@ -2,7 +2,7 @@ module
 public import Aeneas
 public import Rind.Core
 public import Rind.ReuseCache
--- `FunsExternal` defines `der_to_fixed` as `Rind.Der`'s. Imported here, before
+-- `DerLink` defines `der_to_fixed` as `Rind.Der`'s. Imported here, before
 -- this translation's types, since `@[discriminant]` names its instances
 -- outside any namespace, by the type's last component, and Lean numbers a
 -- name an import already holds, but not one two imports both define.
