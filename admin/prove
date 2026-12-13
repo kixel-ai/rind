@@ -4635,7 +4635,7 @@ aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
 # model, leaves out too: RFC 9180's `LabeledExtract` and `LabeledExpand`, a
 # DHKEM's `ExtractAndExpand`, and base mode's `KeySchedule` and `Export`,
 # which `proofs/Rind/X86_64/Hpke.lean` proves. The schedule starts with
-# the shared secret, so it needs no agreement or SHAKE256 translation.
+# the shared secret, so it reads only Kem.id and never calls the Ops table.
 hpke=(
     --start-from crate::high::hpke::SharedSecret::dh
     --start-from crate::high::hpke::SharedSecret::kem
@@ -4644,6 +4644,7 @@ hpke=(
     --start-from crate::high::hpke::schedule
     --start-from crate::high::hpke::Exporter::schedule
     --start-from crate::high::hpke::Exporter::export
+    --opaque crate::high::hpke::Ops
     --opaque crate::high::agreement
 )
 translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}" "${hpke[@]}"
