@@ -71,6 +71,7 @@ proof armv7 vpaes_encrypt_key_to_bsaes.ml
 proof armv7 vpaes_set_encrypt_key.ml
 proof armv7 vpaes_ctr32.bin _vpaes_consts..vpaes_ctr32_encrypt_blocks
 proof armv7 vpaes_encrypt.bin _vpaes_consts..vpaes_encrypt
+proof armv7 bsaes_cbc_encrypt.ml
 proof armv7 bsaes_ctr32.bin _bsaes_decrypt8..bsaes_ctr32_encrypt_blocks
 proof armv7 sha1_armv4.bin sha1_block_data_order_nohw..sha1_block_data_order_hw
 proof armv7 gcm_ghash_neon.bin gcm_ghash_neon
@@ -91,6 +92,7 @@ data x86_64 sha256_shaext_k.bin rind::low::x86_64::sha256::K
 data x86_64 mldsa_pointwise_acc_qdata.bin rind::low::x86_64::mldsa::qdata::QDATA 64
 data x86_64 mldsa_pointwise_qdata.bin rind::low::x86_64::mldsa::POINTWISE_QDATA
 
+reads armv7 bsaes_cbc_encrypt.ml bsaes_ctr32.symbols
 reads armv7 vpaes_set_encrypt_key.ml vpaes_ctr32.symbols
 reads armv7 vpaes_decrypt_key_to_bsaes.ml vpaes_ctr32.symbols
 reads armv7 vpaes_decrypt.ml vpaes_ctr32.symbols

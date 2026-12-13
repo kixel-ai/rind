@@ -625,6 +625,12 @@ those inputs, in any worktree, restores in under a second.
 - `VPAES_DECRYPT_SAFE` in `armv7/vpaes_decrypt.ml` proves that the round
   count and public addresses determine the single-block decryption trace.
   It bounds the reads and writes even when the input and output alias.
+- `BSAES_DECRYPT8_ALT_CORRECT` in `armv7/bsaes_cbc_encrypt.ml` proves the
+  eight parallel inverse ciphers after the first key and shuffle loads.
+  The inverse S-box proof checks each bit of the circuit against its
+  truth table. `BSAES_DECRYPT8_CORE_SAFE` covers the trace from entry.
+  `AES_EQ_INV_CIPHER` in `armv7/neon_aes_inverse.ml` relates their round
+  order to `aesv8_decrypt` for each AES key size.
 - `BSAES_CTR32_SUBROUTINE_CORRECT` in `armv7/bsaes_ctr32.ml` proves that
   aws-lc's `bsaes_ctr32_encrypt_blocks` xors each block in place with FIPS
   197's cipher of its `aes_ctr32_block` counter, from eight blocks on,
