@@ -82,7 +82,9 @@ pub(crate) fn argon2id(
     for (bytes, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(&last.0) {
         *bytes = word.to_le_bytes();
     }
-    long_hash(&[&bytes], out);
+    let mut h = long_hash_init(out.len());
+    h.update(&bytes);
+    long_hash_finish(h, out);
     Ok(())
 }
 
@@ -208,10 +210,11 @@ pub(crate) struct Argon2Memory {
 
 fn seed_block(h0: &[u8; blake2b::MAX_OUT_LEN], column: u32, lane: u32) -> Block {
     let mut bytes = [0u8; BLOCK_BYTES];
-    long_hash(
-        &[h0, &column.to_le_bytes(), &lane.to_le_bytes()],
-        &mut bytes,
-    );
+    let mut h = long_hash_init(bytes.len());
+    h.update(h0);
+    h.update(&column.to_le_bytes());
+    h.update(&lane.to_le_bytes());
+    long_hash_finish(h, &mut bytes);
     let mut block = Block::ZERO;
     for (word, bytes) in block.0.iter_mut().zip(bytes.as_chunks::<8>().0) {
         *word = u64::from_le_bytes(*bytes);

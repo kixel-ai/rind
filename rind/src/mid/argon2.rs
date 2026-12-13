@@ -97,7 +97,9 @@ pub(crate) fn argon2id(
     for (bytes, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(&last.0) {
         *bytes = word.to_le_bytes();
     }
-    long_hash(&[&bytes], out);
+    let mut h = long_hash_init(out.len());
+    h.update(&bytes);
+    long_hash_finish(h, out);
     Ok(())
 }
 
@@ -343,10 +345,11 @@ impl Geometry {
 // The block H'(H0 || column || lane) that seeds `lane` at `column`.
 fn seed_block(h0: &[u8; blake2b::MAX_OUT_LEN], column: u32, lane: u32) -> Block {
     let mut bytes = [0u8; BLOCK_BYTES];
-    long_hash(
-        &[h0, &column.to_le_bytes(), &lane.to_le_bytes()],
-        &mut bytes,
-    );
+    let mut h = long_hash_init(bytes.len());
+    h.update(h0);
+    h.update(&column.to_le_bytes());
+    h.update(&lane.to_le_bytes());
+    long_hash_finish(h, &mut bytes);
     let mut block = Block::ZERO;
     for (word, bytes) in block.0.iter_mut().zip(bytes.as_chunks::<8>().0) {
         *word = u64::from_le_bytes(*bytes);
@@ -363,19 +366,19 @@ fn next_addresses(g: Argon2Kernel, input: &mut Block) -> Block {
     g.g(&Block::ZERO, &g.g(&Block::ZERO, input))
 }
 
-// RFC 9106's variable-length hash H', of `out.len()` bytes over the
-// concatenation of `input`.
+// RFC 9106's H' prefixes its input with the requested output length.
+fn long_hash_init(len: usize) -> Blake2b {
+    let mut h = Blake2b::new(len.min(blake2b::MAX_OUT_LEN));
+    h.update(&(len as u32).to_le_bytes());
+    h
+}
+
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     reason = "past the early return out.len() > 64, and the loop stops once at most 64 bytes remain, so written + 32 <= out.len()"
 )]
-fn long_hash(input: &[&[u8]], out: &mut [u8]) {
-    let mut h = Blake2b::new(out.len().min(blake2b::MAX_OUT_LEN));
-    h.update(&(out.len() as u32).to_le_bytes());
-    for input in input {
-        h.update(input);
-    }
+fn long_hash_finish(h: Blake2b, out: &mut [u8]) {
     if out.len() <= blake2b::MAX_OUT_LEN {
         h.finish(out);
         return;
