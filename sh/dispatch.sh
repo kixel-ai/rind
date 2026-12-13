@@ -617,7 +617,9 @@ step() {
             # `just ci --all`, a nightly run with no base: the weekly
             # esp32s3-sha256-layout workflow scans main in the same shell, so
             # the nightly would only repeat it, from a cold Nix store.
-            if [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
+            if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
+                echo "esp32s3-poly1305: skipped because the Nix shell requires x86_64 Linux; the x86_64 merge-queue Build job and the weekly esp32s3-sha256-layout workflow run the scan" >&2
+            elif [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
                 echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
             else
                 run nix develop .#esp32s3 --command admin/esp32s3-poly1305
