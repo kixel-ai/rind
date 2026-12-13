@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384KeyCheck
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.Sha512
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # P-384 ECDSA through the signature API

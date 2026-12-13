@@ -1,11 +1,12 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256Agree
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.P256Table
 public import Rind.P256Booth
 public import Rind.P256Multiples
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.booth256
+open Aeneas Aeneas.Std Result rind.spec rind.spec.booth256 rind.x86_64.nist
 
 /-!
 # x86_64's P-256 generator multiplication

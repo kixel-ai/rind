@@ -3,6 +3,8 @@ public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 public import Rind.Aarch64.RistrettoMul
 public import Rind.Aarch64.Generated.S2nBignum
+public import Rind.Aarch64.Generated.S2nCurve25519
+public import Rind.Aarch64.Generated.S2nNist
 public import Rind.Aarch64.NistKeys
 public import Rind.Aarch64.NistSuites
 public import Rind.Aarch64.NistScalars
@@ -66,6 +68,7 @@ public import Rind.Aarch64.AesGcm
 public import Rind.Aarch64.AesGcmLong
 public import Rind.Aarch64.GcmKey
 public import Rind.Aarch64.HkdfAead
+public import Rind.Aarch64.Hpke
 public import Rind.Aarch64.ChaCha20Poly1305
 public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Neon
@@ -116,12 +119,14 @@ with the crypto extension's key, rest on no axiom, only on the hand model in
 and the AEAD API and `gcm::Key` above them, rest also on s2n-bignum's
 stitched kernels' contracts for AES-128 and AES-256 keys, the `_alt` ones'
 taking their address bound from the compare `stitched` makes before running
-one, `KernelBuffersLow` in the hand model. AES-192 past the short path, proven
-only on cores without SHA3, runs pyca/verified-garbage's routines, whose
-three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open` proofs, and the
-AEAD API above them, rest on; `composed`, the AES-CTR and GHASH it replaced
-there, rests on no axiom. Those three axioms state VG's contracts over VG's own
-spec, which `Rind.VgGcm` proves is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt`
+one, `KernelBuffersLow` in the hand model, and on the two axioms in
+`Rind.Aarch64.AesGcm192` restating rind's Lean proofs of its copies of
+aws-lc's eight-way AES-192 kernels, which `stitched` runs on cores with SHA3.
+AES-192 past the short path on cores without SHA3 runs pyca/verified-garbage's
+routines, whose three axioms in `Rind.Aarch64.VgAesGcm` the `seal` and `open`
+proofs, and the AEAD API above them, rest on; `composed`, the AES-CTR and
+GHASH it replaced there, rests on no axiom. Those three axioms state VG's
+contracts over VG's own spec, which `Rind.VgGcm` proves is `Rind.Vale`'s `gcmEncrypt` and `gcmDecrypt`
 for AES-192. Beyond VG's proofs they trust a hand model of `VgKey::new`
 (`VgCtxOf`), from which the key context's `KeyRepr` is proven, and that
 `LazyVgKey::get` returns that context on a cell empty or holding that key's
@@ -2529,6 +2534,46 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms kdf.verify_spec
 
+/-- info: 'rind.aarch64.kdf.shared_secret_dh_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms kdf.shared_secret_dh_spec
+
+/-- info: 'rind.aarch64.kdf.shared_secret_kem_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kdf.shared_secret_kem_spec
+
+/-- info: 'rind.aarch64.kdf.exporter_export_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms kdf.exporter_export_spec
+
+/-- info: 'rind.aarch64.kdf.exporter_schedule_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms kdf.exporter_schedule_spec
+
+/-- info: 'rind.aarch64.kdf.schedule_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ vg_sha512_compress_sha512_spec] -/
+#guard_msgs in
+#print axioms kdf.schedule_spec
+
 /-- info: 'rind.aarch64.kdf.secret_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -3895,7 +3940,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec] -/
 #guard_msgs in
 #print axioms long.tagged_from_spec
 
@@ -3909,7 +3956,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec] -/
 #guard_msgs in
 #print axioms long.tagged_seal_spec
 
@@ -3923,7 +3972,9 @@ A change here is a change to the trust base.
  aes256_gcm_dec_alt_spec,
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
- aes256_gcm_enc_spec] -/
+ aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec] -/
 #guard_msgs in
 #print axioms long.tagged_open_spec
 
@@ -3946,6 +3997,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  vg_aes_gcm_seal_with_powers_aes_spec,
  vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
@@ -3962,6 +4015,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  vg_aes_gcm_seal_with_powers_aes_spec,
  vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
@@ -3978,6 +4033,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  vg_aes_gcm_seal_with_powers_aes_spec,
  vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
@@ -3994,6 +4051,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  vg_aes_gcm_open_with_powers_aes_spec,
@@ -4012,6 +4071,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  vg_aes_gcm_open_with_powers_aes_spec,
@@ -4034,6 +4095,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  vg_aes_gcm_seal_with_powers_aes_spec,
  vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
@@ -4050,6 +4113,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  vg_aes_gcm_seal_with_powers_aes_spec,
  vg_aes_gcm_store_powers_aes_spec] -/
 #guard_msgs in
@@ -4066,6 +4131,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  vg_aes_gcm_open_with_powers_aes_spec,
@@ -4084,6 +4151,8 @@ A change here is a change to the trust base.
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  vg_aes_gcm_open_with_powers_aes_spec,
@@ -6668,6 +6737,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  vg_aes_gcm_open_with_powers_aes_spec,
@@ -6686,6 +6757,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  vg_aes_gcm_open_with_powers_aes_spec,
@@ -6704,6 +6777,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  vg_aes_gcm_open_with_powers_aes_spec,
@@ -6722,6 +6797,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aes256_gcm_dec_spec,
  aes256_gcm_enc_alt_spec,
  aes256_gcm_enc_spec,
+ aesv8_gcm_8x_dec_192_spec,
+ aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  vg_aes_gcm_open_with_powers_aes_spec,

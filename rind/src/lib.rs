@@ -988,10 +988,12 @@ pub mod cpu {
     pub use crate::low::cpu::{Dit, has_aes_hardware};
 }
 
-/// Random bytes from the system's secure random source.
+/// Random bytes from getrandom's source, the system's by default.
 ///
 /// No rind API takes a random source, so [`rand::fill`] is all a caller
-/// needs.
+/// needs. It and every draw rind makes itself go through `getrandom::fill`,
+/// so an application supplies rind's randomness through getrandom's backends,
+/// as [Supplying randomness](crate#supplying-randomness) shows.
 ///
 /// ```
 /// let mut nonce = [0u8; 16];

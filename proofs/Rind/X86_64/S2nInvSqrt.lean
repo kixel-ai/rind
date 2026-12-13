@@ -1,9 +1,9 @@
 module
-public import Rind.X86_64.S2nBignum
-import Rind.X86_64.Generated.S2nBignum
+public import Rind.X86_64.Curve25519.Funs
+public import Rind.X86_64.S2nCurve25519
 public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 namespace rind.x86_64
 
