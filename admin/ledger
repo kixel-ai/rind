@@ -26,7 +26,7 @@
 # theorem rests on, through every definition it uses, are
 # `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
 
-import collections, pathlib, re, shutil, subprocess, sys
+import collections, os, pathlib, re, shutil, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "proofs" / "README.md"
@@ -34,7 +34,8 @@ AUDIT = ROOT / "docs/audit/overview.md"
 BEGIN = "<!-- admin/ledger: begin -->"
 END = "<!-- admin/ledger: end -->"
 HEADING = "## TCB & Axiom Ledger"
-LINK = "../../proofs/README.md#tcb--axiom-ledger"
+# As the audit page links the ledger, relative to where it sits.
+LINK = f"{pathlib.Path(os.path.relpath(PAGE, AUDIT.parent)).as_posix()}#tcb--axiom-ledger"
 
 # Each source an axiom restates: what it is, and how far it is checked, over
 # the files that hold its axioms (a regex on the path under `proofs/Rind/`).

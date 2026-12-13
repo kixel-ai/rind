@@ -14,10 +14,12 @@
 # `check` also fails on a link to a quest that no longer exists, since
 # finishing it changes the gap docs/audit/overview.md describes there.
 
-import pathlib, re, subprocess, sys, tomllib
+import os, pathlib, re, subprocess, sys, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "docs/audit/overview.md"
+# The page's relative link to the repository root, as GitHub resolves it.
+PAGE_TO_ROOT = pathlib.Path(os.path.relpath(ROOT, PAGE.parent)).as_posix()
 PINS_MARKERS = ("<!-- admin/audit pins: begin -->", "<!-- admin/audit pins: end -->")
 UNSAFE_MARKERS = ("<!-- admin/audit unsafe: begin -->", "<!-- admin/audit unsafe: end -->")
 
@@ -179,7 +181,7 @@ UNSAFE = [
     (
         "rind/src/low/x86_64/",
         "`asm!`, naked functions, and intrinsics",
-        "[`rind::doc::inline_assembly_safety`](../../rind/src/low/inline_assembly_safety.rs), "
+        f"[`rind::doc::inline_assembly_safety`]({PAGE_TO_ROOT}/rind/src/low/inline_assembly_safety.rs), "
         "with the calling-convention, bounds, and `admin/prove bytes` checks above",
     ),
     ("rind/src/low/aarch64/", "the same", "the same"),

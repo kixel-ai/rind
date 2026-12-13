@@ -1332,6 +1332,10 @@ REPORT_DIR = os.path.join(ROOT, "benchmarks")
 DATA_DIR = os.path.join(REPORT_DIR, "data")
 VERIFIED = os.path.join(REPORT_DIR, "verified.toml")
 GAPS = os.path.join(REPORT_DIR, "gaps.toml")
+# The report's relative links to the repository root and to its SVGs, as
+# GitHub resolves them from where the report sits.
+REPORT_TO_ROOT = pathlib.Path(os.path.relpath(ROOT, os.path.dirname(REPORT))).as_posix()
+REPORT_TO_SVGS = pathlib.Path(os.path.relpath(REPORT_DIR, os.path.dirname(REPORT))).as_posix()
 # The report as data, which the site's benchmarks page draws.
 SITE_DATA = os.path.join(REPORT_DIR, "report.json")
 REPO = "kixel-ai/rind"
@@ -2121,7 +2125,7 @@ def gap_table(gaps):
         ratios = [ratio for ratio, _ in covered.values()]
         spread = f"{min(ratios):.2f}×" + (f" to {max(ratios):.2f}×" if max(ratios) - min(ratios) >= 0.005 else "")
         fastest = ", ".join(sorted({COLUMNS[lib] for _, lib in covered.values()}))
-        decision = f"[{quest_title(e['quest'])}](..{e['quest']})" if "quest" in e else cell_text(e["reason"])
+        decision = f"[{quest_title(e['quest'])}]({REPORT_TO_ROOT}{e['quest']})" if "quest" in e else cell_text(e["reason"])
         lines.append(f"| {ops} | {on} | {spread} ({fastest}) | {decision} |")
     return lines
 
@@ -2382,8 +2386,8 @@ def and_list(words):
 def picture(name, alt):
     return [
         "<picture>",
-        f'  <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/{name}-dark.svg">',
-        f'  <img alt="{esc(alt)}" src="../benchmarks/{name}.svg">',
+        f'  <source media="(prefers-color-scheme: dark)" srcset="{REPORT_TO_SVGS}/{name}-dark.svg">',
+        f'  <img alt="{esc(alt)}" src="{REPORT_TO_SVGS}/{name}.svg">',
         "</picture>",
     ]
 

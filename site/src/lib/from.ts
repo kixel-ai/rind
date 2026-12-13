@@ -16,16 +16,23 @@ const moved: Record<string, string> = {
 	"PLATFORMS.md": "docs/platforms.md",
 	"MIGRATING.md": "docs/migrating/guide.md",
 };
-const movedLink = new RegExp(`^${repoUrl}/blob/main/(${Object.keys(moved).join("|").replaceAll(".", "\\.")})(?=#|$)`);
+
+// A release README with its links to moved documents, and the documents'
+// names those links show, as `main`'s README now writes them, so a release
+// differing from `main` only there still reads as current.
+function relink(readme: string): string {
+	const blob = `${repoUrl}/blob/main/`;
+	return Object.entries(moved).reduce(
+		(text, [old, now]) => text.replaceAll(`[${old}](${blob}${old}`, `[${now}](${blob}${now}`).replaceAll(`${blob}${old}`, `${blob}${now}`),
+		readme,
+	);
+}
 
 // A README with its relative links pointing at its directory on GitHub at
-// `ref`, since the page is not there, and its links to moved documents on
-// `main` at where they are now; a link within the README stays.
+// `ref`, since the page is not there; a link within the README stays.
 const absolute = (readme: string, crate: string, ref: string) =>
 	rebase(readme, (href) =>
-		/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("#")
-			? href.replace(movedLink, (_, old: string) => `${repoUrl}/blob/main/${moved[old]}`)
-			: new URL(href, `${repoUrl}/blob/${ref}/${crate}/`).href,
+		/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("#") ? href : new URL(href, `${repoUrl}/blob/${ref}/${crate}/`).href,
 	);
 
 // What one route's page quotes, and the note that opens it.
@@ -33,7 +40,8 @@ async function source(route: Route) {
 	const { crate } = route;
 	const manifest = Bun.TOML.parse(read(`${crate}/Cargo.toml`)) as { package: { version: string } };
 	const main = { readme: read(`${crate}/README.md`), version: manifest.package.version, commit, repo: repoUrl };
-	const chosen = choose(crate, main, await newest(crate));
+	const release = await newest(crate);
+	const chosen = choose(crate, main, release && { ...release, readme: relink(release.readme) });
 	const readme = parse(absolute(chosen.readme.text, crate, chosen.ref), crate);
 	// `choose` accepted this README, and only link destinations have changed.
 	if (typeof readme === "string") throw new Error(`${crate}'s README lost its structure when its links were resolved: ${readme}`);

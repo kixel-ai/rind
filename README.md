@@ -1087,8 +1087,8 @@ caller, since a reused or biased ECDSA nonce leaks the key.
 
 Rind requires Rust 1.90 or later. Before 1.0, minor releases can break the
 API. Patch releases preserve it. Each adapter tracks the version of the
-library it supports. See [stability][stability], [supported releases][supported-versions]
-and [platforms][platforms].
+library it supports. See [stability][stability], [supported releases][supported-versions],
+[platforms][platforms] and [x86-64 CPU compatibility][compatibility].
 
 ## Contributing
 
@@ -1148,6 +1148,7 @@ code retains its original licenses, listed in [LICENSE].
 [algorithms]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md
 [sources]: https://github.com/kixel-ai/rind/blob/main/ALGORITHMS.md#sources
 [platforms]: https://github.com/kixel-ai/rind/blob/main/docs/platforms.md
+[compatibility]: https://github.com/kixel-ai/rind/blob/main/docs/compatibility.md
 [architecture]: https://github.com/kixel-ai/rind/blob/main/docs/architecture.md
 [audit]: https://github.com/kixel-ai/rind/blob/main/docs/audit/overview.md
 [stability]: https://github.com/kixel-ai/rind/blob/main/docs/stability.md
