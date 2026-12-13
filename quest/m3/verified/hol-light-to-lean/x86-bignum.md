@@ -11,3 +11,14 @@ Port `bn_mul_mont_nohw` to Lean and prove its constant-time contract on the emit
 - Share page-walk and frame-separation lemmas with the existing multiplication proofs where their arithmetic can be parameterized by the frame layout. Prove the first pass, outer multiplication and reduction passes, final subtraction and selection, and register restoration.
 - Prove a new `ConstantTime` theorem with the five pointers, width and `rsp` public. The HOL theorem has no leakage contract and there is no dedicated harness to retire.
 - Once the Lean binding checks, replace `nohw_spec` and `nohw_result` in `RsaMont.lean` with one spec lemma. Retire the HOL generator entry, snapshot, object entry, proof source, license entry and generator special cases together. Update benchmark proof attribution and regenerate the report. Preserve emitted bytes.
+
+### Landed in Slice 1
+
+- `MontFrame.lean` shares operand, frame and return-address separation lemmas parameterized by the reserved frame length. Both existing x86_64 Montgomery multiplication proofs use them.
+- `MontNohwHead.lean` proves the scalar stack setup through the page walk, including the scratch bounds for the `8*k + 1088` frame and constant time for this prefix with width and `rsp` public. It reuses the 4x prologue and walk proof with the scalar displacement and loop alignment. Mulx4x still uses its own stack-walk proof because its compare and probe use different registers.
+
+### Remaining
+
+- Extend the byte-checked program representation to handle the scalar first-pass and inner loops' initial jumps into their bodies. The current x86_64 layout encodes do-while loops entered at their first instruction. Preserve the emitted bytes and check the complete routine in the build.
+- Prove the scratch spill, first pass, outer and inner Montgomery steps, final subtraction and selection, scratch overwrite and ABI restoration. Compose the full functional theorem and full constant-time theorem, and supply an entry-state witness for the binding.
+- Add the wrapper binding and check-quote, simplify `RsaMont.lean`, then retire the HOL proof and its generation inputs together. The existing HOL axiom and benchmark attribution remain in use.

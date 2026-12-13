@@ -209,10 +209,11 @@ theorem correct (s : S) (h : Pre s) : ∃ s', Exec I prog s (trace s) s' ∧ Pos
   set n0' := s.vg.mem.readW n0p 64 with hn0'
   -- The prologue and the walk.
   obtain ⟨s₁, s₂, hx1, hx2, h_sp, h_ax, h_9, h_wr, h_mem, h_g, h_oth, h_mx, h_lo⟩ :=
-    head_ok s k sp0 rest k32 (by omega) hsp hsp0 hr9 hwr
-  have htp := tpOf_toNat sp0 k k32 (by omega)
-  simp only [traceOf]
-  generalize tpOf sp0 k = tp at *
+    head_ok s k 32 sp0 rest [] (fun _ => rfl) k32 (by omega) hsp hsp0 hr9 hwr
+  have htp := tpOf_toNat sp0 k (by omega)
+  simp only [traceOf, tpOf]
+  simp only [tpOf] at htp
+  generalize scratchOf sp0 k 32 = tp at *
   have t1 := Nat.div_add_mod (sp0.toNat - 8 * k - 80) 1024
   have t2 := Nat.mod_lt (sp0.toNat - 8 * k - 80) (show 1024 > 0 by norm_num)
   have T : tp.toNat + 8 * k + 80 ≤ sp0.toNat ∧ sp0.toNat ≤ tp.toNat + 8 * k + 1103 ∧ tp.toNat % 1024 = 0 := by
