@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Aarch64.Types
+public import Rind.Aarch64.Symmetric.Types
 public import Rind.Aarch64.Neon
 public import Rind.GhashSpec
 @[expose] public section
@@ -437,7 +437,8 @@ fn stitched<const ENC: bool>(
     // (`AES*_GCM_*_NOIBT_SUBROUTINE_{CORRECT,SAFE}`) take the input and
     // output either equal, as here, or disjoint, and every other buffer
     // is a separate borrow; `low` meets the `_alt` ones' address bound.
-    // aws-lc runs its AES-192 routines in place too.
+    // The AES-192 copies' Lean theorems (`KernelPre`) take them in place
+    // too, with no bound on their address.
     unsafe {
         match (key, ENC, table.eight_way) {
             (HwKey::Aes128(k), true, Some(_)) if low => {
@@ -480,7 +481,7 @@ fn stitched<const ENC: bool>(
 ```
 -/
 
-namespace rind.aarch64
+namespace rind.aarch64.symmetric
 
 open rind.vale rind.simd core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.generated
 
@@ -846,11 +847,11 @@ opaque low.aarch64.aes256_gcm_enc_alt.aes256_gcm_enc_alt : Slice (Std.Array U8 1
 opaque low.aarch64.aes256_gcm_dec_alt.aes256_gcm_dec_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
   Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
-/-- aws-lc's `aesv8_gcm_8x_enc_192`, through `asm_call!`. -/
+/-- rind's copy of aws-lc's `aesv8_gcm_8x_enc_192`, through `asm_call!`. -/
 opaque low.aarch64.aes_gcm.aesv8_gcm_8x_enc_192 : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
   Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize → Std.Array V 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
-/-- aws-lc's `aesv8_gcm_8x_dec_192`, through `asm_call!`. -/
+/-- rind's copy of aws-lc's `aesv8_gcm_8x_dec_192`, through `asm_call!`. -/
 opaque low.aarch64.aes_gcm.aesv8_gcm_8x_dec_192 : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
   Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize → Std.Array V 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
@@ -893,4 +894,4 @@ def low.aarch64.aes_gcm.stitched (ENC : Bool) (key : low.aarch64.aes.HwKey) (tab
       | .Aes192 _, _, none, _ => fail .panic
     ok (r.2.1, r.2.2, r.1)
 
-end rind.aarch64
+end rind.aarch64.symmetric

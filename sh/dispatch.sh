@@ -126,7 +126,7 @@ module testing '^(TESTING\.md$|admin/testing$|rind/(src|tests)/|fuzz/)' tools='p
 module audit '^(AUDIT\.md$|admin/(audit|import-[a-z-]+|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
 module compat '^(COMPATIBILITY\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(BENCHMARKS\.md$|README\.md$|benchmarks/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$)' \
+module bench '^(BENCHMARKS\.md$|README\.md$|benchmarks/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \
@@ -375,11 +375,10 @@ step() {
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
-            # admin/test-scope.toml's [adapters] and [modules] against the
-            # crates depending on rind, which a crate edit can outdate and
-            # `just check` leans on to skip adapters. No diff, so it checks the
-            # map alone.
-            run python3 admin/test-scope adapters /dev/null ''
+            # admin/test-scope.toml's [modules] against rind's root, and
+            # sh/select.sh's selections against the families derived for each
+            # crate depending on rind, which a crate edit can change.
+            run python3 admin/test-scope selections
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` task. Listed with the run's
             # package and target arguments, so the two share a build.

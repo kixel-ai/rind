@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Generated.RsaMont
 public import Rind.Aarch64.S2nBignum
 public import Rind.RsaLemmas
 @[expose] public section
@@ -26,8 +27,7 @@ passes. At a multiple of four the routine adds 32 to `x` and `m`, and the
 theorem needs the sums not to wrap. The model has no addresses, so the axiom
 trusts that user-space addresses on Linux and macOS leave room for both additions.
 `k < 2^58` holds for each width RSA takes, which `MontArgs` bounds below
-`2^32`. The import trusts the restatement and that the wrapper passes the
-pointers and width the theorem names.
+`2^32`. The generator checks the wrapper's pointers and width.
 -/
 
 namespace rind.aarch64
@@ -36,14 +36,29 @@ namespace rind.aarch64
 with `n0` its `-m⁻¹ mod 2^64`, and `x·y ≤ 2^(64k)·m`, the result is `x·y/2^(64k)`
 modulo `m`: every `i` with `2^(64k)·i ≡ 1 (mod m)` gives `i·x·y mod m`. -/
 @[step]
-axiom mul_mont_spec (z x y m : Slice U64) (n0 : U64)
+theorem mul_mont_spec (z x y m : Slice U64) (n0 : U64)
     (hx : x.length = z.length) (hy : y.length = z.length) (hm : m.length = z.length) (hk : 2 ≤ z.length)
     (hbig : z.length < 2 ^ 58) (hn0 : (wordsNat m.val * n0.val + 1) % 2 ^ 64 = 0) :
     low.aarch64.mont.mul_mont z x y m n0 ⦃ r =>
       r.length = z.length ∧
         (wordsNat x.val * wordsNat y.val ≤ 2 ^ (64 * z.length) * wordsNat m.val →
           ∀ i, 2 ^ (64 * z.length) * i % wordsNat m.val = 1 % wordsNat m.val →
-            wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄
+            wordsNat r.val = i * wordsNat x.val * wordsNat y.val % wordsNat m.val) ⦄ := by
+  have ho : wordsNat m.val % 2 = 1 := by
+    have h := congrArg (· % 2) hn0
+    rw [Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), Nat.add_mod, Nat.mul_mod] at h
+    by_contra hne
+    rw [show wordsNat m.val % 2 = 0 by omega] at h
+    simp at h
+  have hc : Nat.Coprime (2 ^ (64 * z.length)) (wordsNat m.val) :=
+    Nat.Coprime.pow_left _ (Nat.coprime_two_left.mpr (Nat.odd_iff.mpr ho))
+  refine WP.spec_mono (mul_mont_spec_generated z x y m n0 (hx.trans hm.symm)
+    (hy.trans hm.symm) hm.symm (by change 2 ≤ m.length; omega)
+    (by change m.length < 2 ^ 58; omega) hn0) ?_
+  intro r h
+  refine ⟨h.1, fun hs i hi => ?_⟩
+  rw [show m.val.length = z.length from hm] at h
+  rw [h.2 hs, holInverseMod_mul_mod (by omega) hc hi, Nat.mul_assoc]
 
 /-- What a Montgomery product of `x` and `y` modulo `m` returns: a value
 below `m`, as wide, that times `2^(64k)` is `x·y` modulo `m`. -/

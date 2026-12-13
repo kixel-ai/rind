@@ -1,8 +1,9 @@
 module
-public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.Nist.Funs
+public import Rind.Aarch64.S2nNist
 public import Rind.P256Group
 @[expose] public section
-open Aeneas Aeneas.Std rind.spec
+open Aeneas Aeneas.Std rind.spec rind.aarch64.nist
 
 /-!
 # rind's P-256 generator table

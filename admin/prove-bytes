@@ -261,11 +261,12 @@ def proven(arch, source):
     return asserted(arch, path, source + ".o")
 
 
-def asserted(arch, path, obj):
+def asserted(arch, path, obj, *, label=None):
     """The instructions of the object code `obj` the proof at `path` asserts."""
     text = Path(path).read_text()
+    name = re.escape(label) if label is not None else r"\w+_mc"
     m = re.search(
-        r"define_assert(_relocs)?_from_elf\b(?:(?!;;).)*?\"\w+_mc\"\s*" + re.escape(f'"{obj}"'), text, re.S
+        r"define_assert(_relocs)?_from_elf\b(?:(?!;;).)*?\"" + name + r"\"\s*" + re.escape(f'"{obj}"'), text, re.S
     )
     if not m:
         raise Check(f"{path} asserts no object code for {obj}")

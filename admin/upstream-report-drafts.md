@@ -18,7 +18,6 @@ Every `UPSTREAM.md` entry, in its order.
 | nanoda (fork offer) | not drafted | added by kixel-ai/rind#1543: the closed `Nat.succ` comparison on `kixel-ai/nanoda`'s `rind/7aa17cf`, listed in its `RIND.md` | 2 |
 | con-ron (fork offer) | not drafted | added by kixel-ai/rind#1543: `--permitted-axioms` and the iterative `code_points_from` on `kixel-ai/con-ron`'s `rind/27711c4`, listed in its `RIND.md` | 2 |
 | Charon and Aeneas (fork's bug fixes) | posted | [AeneasVerif/charon#1720](https://github.com/AeneasVerif/charon/issues/1720) and [AeneasVerif/aeneas#1644](https://github.com/AeneasVerif/aeneas/issues/1644) (2026-12-10) | - |
-| rust-lld cannot link ELFv1 | not posted | Rust's LLM policy bans LLM-written issues; reproduces on Rust 1.100.1 and the 2026-12-09 nightly. Since 1.92 (rust-lang/rust#147626) every `*-linux-gnu` cross target links with rust-lld | - |
 | lld links BSS-PLT objects into a crashing ppc32 binary | not posted | reproduced on LLD 23.1.7 (2026-12-09); LLVM's AI policy needs the poster's own words, and the maintainer declined | - |
 | Build scripts cannot see ARM's v7 target feature | existing report | rust-lang/rust#150246, the tracking issue for `arm_target_feature` (open); now linked from the entry | - |
 | Rust 1.90's assembler cannot read verified-garbage's .base64 | not a bug | rind's MSRV choice, as the entry says | - |
