@@ -7,17 +7,18 @@ open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-! The types the x86_64 HKDF and PBKDF2 translation, `Rind.X86_64.Kdf.Funs`,
-leaves opaque: `NonZero<u32>`, and the HMAC and digest APIs' and the entry
+leaves opaque: the HMAC and digest APIs' and the entry
 guard, which it reaches as `Rind.X86_64.HmacDispatch` and the translation below
 define them, in the namespace above its own. -/
 
 namespace rind.x86_64.kdf
 
-/-- `NonZeroU32Inner`: the `u32` a `NonZeroU32` holds. -/
-@[reducible] def core.num.niche_types.NonZeroU32Inner : Type := Std.U32
-
-/-- `NonZero<T>`: its `T`, which Rust keeps nonzero and no proof relies on. -/
-@[reducible] def core.num.nonzero.NonZero (T : Type) (_Inner : Type) : Type := T
+-- BEGIN symmetric (x86_64 and aarch64 split symmetric ciphers into their own family)
+abbrev aead.quic.Algorithm := rind.x86_64.symmetric.aead.quic.Algorithm
+abbrev aead.quic.HeaderProtectionKey := rind.x86_64.symmetric.aead.quic.HeaderProtectionKey
+abbrev aead.Algorithm := rind.x86_64.symmetric.aead.Algorithm
+abbrev aead.Key := rind.x86_64.symmetric.aead.Key
+-- END symmetric
 
 -- BEGIN vg (x86_64 and portable only: aarch64 translates `mid::pbkdf2_vg`)
 /-- `mid::pbkdf2_vg::Algorithm` and `Key`: PBKDF2 on pyca/verified-garbage's

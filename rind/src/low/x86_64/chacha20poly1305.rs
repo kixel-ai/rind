@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! ChaCha20-Poly1305 in one pass: pyca/verified-garbage's AVX-512 IFMA
-//! routines, imported by `admin/import-vg`, where the CPU has AVX512_IFMA,
-//! at every length, since they matched or beat aws-lc's at every size
-//! measured on Zen 5 and Granite Rapids; on Zen 4, only from 800 bytes
-//! sealing and 512 opening, below which aws-lc's were faster (see
-//! `HaveIfmaForVgChaCha20Poly1305::check_seal`). Otherwise rind's structured
-//! copies of aws-lc's `chacha20_poly1305_x86_64`, which interleaves ChaCha20
-//! with Poly1305, written by `admin/chacha20poly1305-x86/generate`: its AVX2
-//! halves, `seal_avx2` and `open_avx2`, where the CPU has AVX2, and its
-//! SSE4.1 halves, `seal_sse` and `open_sse`, otherwise; CPUs with AVX-512 but
-//! no IFMA, which no measurement covered, keep the AVX2 ones too. Without
-//! SSE4.1, ChaCha20 and Poly1305 run in separate passes.
+//! routines, imported by `admin/import-vg`, run at the lengths
+//! `cpu::runs_vg` selects on CPUs with AVX-512 IFMA. Short messages use
+//! the faster AVX2 routines on Intel, Zen 4, and Zen 5.
+//! Where the selector declines IFMA, rind uses its structured copies of
+//! aws-lc's `chacha20_poly1305_x86_64`, written by
+//! `admin/chacha20poly1305-x86/generate`. It runs `seal_avx2` and
+//! `open_avx2` with the AVX2 features, or `seal_sse` and `open_sse` with
+//! SSE4.1. Without a one-pass routine, ChaCha20 and Poly1305 run in
+//! separate passes.
 //!
 //! VG proves in Lean that its routines meet RFC 8439 and take the same
 //! branches and memory addresses whatever the key, nonce, and data, but for
@@ -37,7 +35,7 @@
 //! VG's routines zero their stack scratch before returning, which AGENTS.md
 //! allows an imported proven routine: VG defines each routine with that
 //! wipe, offers none without it, and its proofs are of the instructions as
-//! emitted. Where they run, they outrun aws-lc's code with that cost included.
+//! emitted. The crossover measurements include that wipe.
 
 use super::cpu::{HaveAvx2, HaveIfmaForVgChaCha20Poly1305, HaveSse41};
 use super::vg::vg_chacha20_poly1305_open_ifma::vg_chacha20_poly1305_open_ifma;
@@ -205,9 +203,10 @@ static CONSTS: Consts = Consts {
 /// tag in `rax` and `rdx` where aws-lc writes it to `data`, which spares it
 /// reloading `data`'s address from its frame.
 macro_rules! routine {
-    ($(#[$doc:meta])* $name:ident, $file:literal) => {
+    ($(#[$doc:meta])* $name:ident, $file:literal $(, $section:literal, $align:literal)?) => {
         $(#[$doc])*
         #[unsafe(naked)]
+        $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))])?
         unsafe extern "sysv64" fn $name(
             out: *mut u8,
             input: *const u8,
@@ -216,10 +215,8 @@ macro_rules! routine {
             aad_len: usize,
             data: *const Data,
         ) -> u128 {
-            // aws-lc's alignment, which raises the section's on ELF but
-            // would pad after the label on Mach-O, whose functions share
-            // one, as `admin/import-aws-lc` says; and its CFI, which Apple's
-            // flavor lacks.
+            // Only the seal routines align loops. Give them the ELF entry
+            // alignment on Mach-O too, in a section each so it pads nothing.
             #[cfg(not(target_vendor = "apple"))]
             core::arch::naked_asm!(
                 ".align 64",
@@ -232,6 +229,7 @@ macro_rules! routine {
             );
             #[cfg(target_vendor = "apple")]
             core::arch::naked_asm!(
+                $($align,)?
                 include_str!(concat!("chacha20poly1305/", $file, ".apple.s")),
                 chacha20_consts = sym CONSTS,
                 options(att_syntax),
@@ -243,7 +241,7 @@ macro_rules! routine {
 routine!(
     /// Seals with the AVX2 half, `sealAvx2` in Lean.
     seal_avx2,
-    "seal_avx2"
+    "seal_avx2", "__TEXT,__text_seal_avx2", ".p2align 6"
 );
 routine!(
     /// Opens with the AVX2 half, `openAvx2` in Lean.
@@ -253,7 +251,7 @@ routine!(
 routine!(
     /// Seals with the SSE4.1 half, `sealSse` in Lean.
     seal_sse,
-    "seal_sse"
+    "seal_sse", "__TEXT,__text_seal_sse", ".p2align 6"
 );
 routine!(
     /// Opens with the SSE4.1 half, `openSse` in Lean.
@@ -383,16 +381,13 @@ mod tests {
         assert_eq!(crate::low::mcdt::mxcsr(), before);
     }
 
-    // The dispatch picks a path by length on Zen 4, so every length around
-    // where it switches takes it, as well as the paths above.
+    // Exercise the public-length dispatch on both sides of every cutoff.
     #[test]
     fn dispatch_matches() {
         let key = [7u8; 32];
         let nonce = [9u8; 12];
         let input: Vec<u8> = (0..1100).map(|i| (i * 13 + 5) as u8).collect();
-        for len in (0..=1100)
-            .filter(|len| len % 7 == 0 || (500..=520).contains(len) || (790..=810).contains(len))
-        {
+        for len in 0..=1100 {
             let mut sealed = input[..len].to_vec();
             let tag = separate::seal(&key, &nonce, b"aad", &mut sealed);
             let mut ours = input[..len].to_vec();

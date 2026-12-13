@@ -19,6 +19,12 @@ use crate::low::ghash::{Ghash, GhashTable};
 use crate::low::{AesKey, aes_ctr, ct_equal};
 
 /// Encrypts `cipher_inout` in place under `nonce`, and returns its tag.
+///
+/// Always inlined, with [`tagged`], into `mid::aes_gcm`'s one caller, so a
+/// short message pays one stack frame: left to the inliner, the choice moves
+/// with unrelated edits elsewhere in the crate, and on Apple M5 a second frame
+/// plus out-of-line DIT entry and exit cost a 32-byte seal about 4 ns.
+#[inline(always)]
 pub(crate) fn seal(
     key: &AesKey,
     table: &GhashTable,
@@ -34,7 +40,8 @@ pub(crate) fn seal(
 
 /// Decrypts `cipher_inout` in place under `nonce`, and returns whether `tag`
 /// is its tag, a secret. When it is not, `cipher_inout` holds either the
-/// ciphertext or the plaintext.
+/// ciphertext or the plaintext. Always inlined, as [`seal`] is.
+#[inline(always)]
 pub(crate) fn open(
     key: &AesKey,
     table: &GhashTable,
@@ -52,10 +59,9 @@ pub(crate) fn open(
 /// Whether `key` is an AES-192 one on the AES instructions, the only kind
 /// [`vg`] may take, and the message may be past a short path's blocks. The
 /// length goes first: it is the one compare a short message of any key takes,
-/// so `seal` and `open` stay a tail call into [`tagged`]; the short messages
-/// of AES-128 and AES-256 keys, which QUIC seals most, measured 2 to 3 ns
-/// slower once `seal` and `open` held VG's call themselves. `vg` makes the
-/// exact test.
+/// so the short path of AES-128 and AES-256 keys, which QUIC seals most, stays
+/// clear of VG's call; it measured 2 to 3 ns slower once VG's call sat on it.
+/// `vg` makes the exact test.
 #[inline(always)]
 fn long_aes192(key: &AesKey, aad_len: usize, len: usize) -> bool {
     // Each of `aad` and the message rounds up to a block, so more than
@@ -123,6 +129,7 @@ fn vg<'a>(
     }
 }
 
+#[inline(always)]
 fn tagged<const ENC: bool>(
     key: &AesKey,
     table: &GhashTable,
@@ -448,7 +455,8 @@ fn stitched<const ENC: bool>(
     // (`AES*_GCM_*_NOIBT_SUBROUTINE_{CORRECT,SAFE}`) take the input and
     // output either equal, as here, or disjoint, and every other buffer
     // is a separate borrow; `low` meets the `_alt` ones' address bound.
-    // aws-lc runs its AES-192 routines in place too.
+    // The AES-192 copies' Lean theorems (`KernelPre`) take them in place
+    // too, with no bound on their address.
     unsafe {
         match (key, ENC, table.eight_way) {
             (HwKey::Aes128(k), true, Some(_)) if low => {
@@ -488,18 +496,20 @@ fn stitched<const ENC: bool>(
     }
 }
 
-/// Defines a naked function running aws-lc's stitched AES-192-GCM, imported
-/// by `admin/import-aws-lc`: from the counter block `ivec`, it encrypts or
+/// Defines a naked function running rind's structured copy of aws-lc's
+/// stitched AES-192-GCM. From the counter block `ivec`, it encrypts or
 /// decrypts the `bits / 8` bytes at `input` into `output`, hashes the
 /// ciphertext into `xi`, the running GHASH in `Ghash::state`'s byte order,
 /// and advances `ivec` past them. `bits` is a whole number of blocks.
 ///
-/// The aws-lc assembly is not formally verified: its correctness rests on
-/// its use and testing in OpenSSL and aws-lc, and on rind's tests of it
-/// against vpaes and NEON GHASH, Wycheproof, and aws-lc-rs.
+/// The copies use unsigned pointer comparisons, duplicate the tail for
+/// each length and share one return so Lean's structured programs lay out
+/// the same bytes. Give each Apple function its own section so its initial
+/// `.align 4` cannot insert padding between the symbol and the first word.
 macro_rules! gcm_8x {
-    ($name:ident) => {
+    ($name:ident, $file:literal, $section:literal) => {
         #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
         unsafe extern "C" fn $name(
             input: *const [u8; 16],
             bits: usize,
@@ -515,19 +525,19 @@ macro_rules! gcm_8x {
             #[cfg(not(target_vendor = "apple"))]
             core::arch::naked_asm!(
                 ".arch_extension aes",
-                include_str!(concat!("aws_lc/", stringify!($name), ".linux.s"))
+                include_str!(concat!("aes_gcm/", $file, ".linux.s"))
             );
             #[cfg(target_vendor = "apple")]
             core::arch::naked_asm!(
                 ".arch_extension aes",
-                include_str!(concat!("aws_lc/", stringify!($name), ".apple.s"))
+                include_str!(concat!("aes_gcm/", $file, ".apple.s"))
             );
         }
     };
 }
 
-gcm_8x!(aesv8_gcm_8x_enc_192);
-gcm_8x!(aesv8_gcm_8x_dec_192);
+gcm_8x!(aesv8_gcm_8x_enc_192, "enc192", "__TEXT,__text_192_enc");
+gcm_8x!(aesv8_gcm_8x_dec_192, "dec192", "__TEXT,__text_192_dec");
 
 /// AES-CTR and GHASH in separate passes over each eight blocks, for keys
 /// without the stitched kernels, as aws-lc composes vpaes and NEON GHASH.
@@ -651,12 +661,46 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_aes_gcm_vg() {
+        use crate::low::aarch64::ct_qemu;
+
+        let seed = ct_qemu::seed().to_le_bytes();
+        let bytes = |n| seed.iter().cycle().copied().take(n).collect::<Vec<u8>>();
+        let token = HaveCryptoExt::check().expect("the crypto extension");
+        let key = AesKey::new(&bytes(24));
+        assert!(matches!(key, AesKey::Hw(HwKey::Aes192(_))));
+        let h = key.encrypt_block(&[0; 16]);
+        let mut table = PmullTable::new(u128::from_be_bytes(h), token);
+        table.eight_way = None;
+        let table = GhashTable::Pmull(table);
+        let nonce = bytes(12).try_into().unwrap();
+        let aad = bytes(13);
+        let plain = bytes(16 * SHORT_OPEN_BLOCKS + 1);
+        let mut msg = plain.clone();
+        // The first seal also builds the cached key context and GHASH powers.
+        let tag = ct_qemu::traced(|| seal(&key, &table, &nonce, &aad, &mut msg));
+        let cipher = msg.clone();
+        let mut wrong = tag;
+        wrong[15] ^= 1;
+        assert!(!ct_qemu::traced(|| open(
+            &key, &table, &nonce, &aad, &mut msg, &wrong
+        )));
+        assert_eq!(msg, cipher);
+        assert!(ct_qemu::traced(|| open(
+            &key, &table, &nonce, &aad, &mut msg, &tag
+        )));
+        assert_eq!(msg, plain);
+    }
+
     // Valgrind hides SHA3, so `admin/ctgrind` never reaches the eight-way
     // kernels; `admin/ct-qemu` traces them here instead, under qemu-aarch64's
     // `max` CPU: key and GHASH table setup, then each key size both ways with
     // a secret key, nonce or IV, AAD, and message, at lengths that take the
-    // one-pass short path, and the kernels' eight-block loop with tails of
-    // seven blocks and a partial one, five blocks, and eight.
+    // one-pass short path, and the kernels' eight-block loop with a tail of
+    // seven blocks and a partial one, and with each whole tail of one to
+    // eight blocks, long enough that `open` runs the kernels too.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_aes_gcm() {
@@ -678,12 +722,11 @@ mod tests {
 
             let nonce = bytes(12).try_into().unwrap();
             let iv = bytes(17);
-            for (aad_len, msg_len) in [
-                (13, 100),
-                (300, 128 * 3 + 16 * 7 + 5),
-                (0, 128 * 2 + 16 * 5),
-                (13, 1024),
-            ] {
+            let tails = (1..=8).map(|tail| (0, 16 * (SHORT_OPEN_BLOCKS + tail)));
+            for (aad_len, msg_len) in [(13, 100), (300, 128 * 3 + 16 * 7 + 5)]
+                .into_iter()
+                .chain(tails)
+            {
                 let aad = bytes(aad_len);
                 let mut msg = bytes(msg_len);
                 let tag = ct_qemu::traced(|| seal(&key, &table, &nonce, &aad, &mut msg));

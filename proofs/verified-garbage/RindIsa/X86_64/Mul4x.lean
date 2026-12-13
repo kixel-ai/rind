@@ -1,3 +1,6 @@
+-- Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved.
+-- SPDX-License-Identifier: Apache-2.0
+
 module
 public import RindIsa.X86_64
 @[expose] public section
@@ -31,7 +34,7 @@ def m (b : Reg) (d : Int) : MemOp := { base := b, disp := d }
 def mx (b i : Reg) (s : Nat) (d : Int) : MemOp := { base := b, index := some i, scale := s, disp := d }
 
 /-- Save the callee-saved registers and the stack pointer, and move `rsp` down to the scratch space, at most a page from where it was, probing it. -/
-def prologue : List Instr :=
+def montPrologue (scratchBytes : Nat) : List Instr :=
   [.vg (.mov32 .r9 (.reg .r9)),
    .vg (.mov .rax (.reg .rsp)),
    .push .rbx,
@@ -42,7 +45,7 @@ def prologue : List Instr :=
    .push .r15,
    .neg .r9,
    .vg (.mov .r11 (.reg .rsp)),
-   .lea .r10 (mx .rsp .r9 8 (-32)),
+   .lea .r10 (mx .rsp .r9 8 (- (scratchBytes : Int))),
    .neg .r9,
    .vg (.alu .and .r10 (.imm (-1024))),
    .vg (.alu .sub .r11 (.reg .r10)),
@@ -50,6 +53,9 @@ def prologue : List Instr :=
    .leaRsp (mx .r10 .r11 1 0),
    .vg (.mov .r11 (.mem (m .rsp 0))),
    .vg (.alu .cmp .rsp (.reg .r10))]
+
+/-- The four-word routine reserves 32 bytes below the saved registers and limbs before alignment. -/
+def prologue : List Instr := montPrologue 32
 
 /-- Move `rsp` down a page more, probing it. -/
 def walk : List Instr :=

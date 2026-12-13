@@ -14,7 +14,7 @@ fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 # The bench and fuzz crates compare against other libraries, not backends.
-packages=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-rand-core -p rind-ring -p rind-digest -p rind-aead -p rind-kem -p rind-signature -p rind-dimpl -p rind-openmls)
+packages=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
 
 # The explicit target keeps these builds apart from the host's, whose flags
 # differ.
@@ -28,3 +28,9 @@ export CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
 SLOW_TESTS=1 cargo nextest run "${packages[@]}" --locked --release --target "$target"
 # nextest runs no doc tests; this bounds theirs (.config/nextest.toml).
 timeout 5m cargo test --doc "${packages[@]}" --locked --release --target "$target"
+
+# 64-bit targets run Graviola's 64-bit-limb Poly1305; `rind_limb="32"` selects the 26-bit
+# one the ESP32-S3 runs, so its AEADs meet Wycheproof's edge-case Poly1305
+# vectors and aws-lc-rs here too.
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS --cfg rind_limb=\"32\""
+cargo nextest run -p rind --locked --release --target "$target" --test it --test crosschecks_symmetric -E 'test(/poly1305/)'

@@ -1,9 +1,9 @@
 [package]
 name = "rind-rustls"
-version = "0.23.5"
+version = "0.23.6"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
-homepage = "https://rind.kixel.ai"
+homepage = "https://rind.kixel.me"
 license = "Apache-2.0 OR ISC OR MIT-0"
 description = "rustls CryptoProvider backed by rind"
 categories = ["network-programming", "cryptography"]
@@ -18,9 +18,10 @@ features = ["aws_lc_rs"]
 skip = { fips = "builds AWS-LC's FIPS module; rind has no validated FIPS module" }
 
 [dependencies]
-rind = { version = "0.5.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
+rind = { version = "0.6.0", path = "../rind", default-features = false, features = ["ml-dsa"] }
 # 0.23.33 adds multipath QUIC's per-path packet protection.
 rustls = { version = "0.23.33", default-features = false }
+zeroize = { version = "1.9", default-features = false }
 
 [dev-dependencies]
 env_logger = "0.11"
@@ -39,7 +40,7 @@ http-body-util = "0.1"
 hyper = { version = "1", default-features = false }
 hyper-rustls = { version = "0.27", default-features = false, features = ["native-tokio", "http1", "tls12", "logging"] }
 hyper-util = { version = "0.1", default-features = false, features = ["server-auto"] }
-rustls = { version = "0.23.36", default-features = false, features = ["aws-lc-rs", "ring"] }
+rustls = { version = "0.23.48", default-features = false, features = ["aws-lc-rs", "ring"] }
 tokio = { version = "1.0", features = ["io-std", "macros", "net", "rt-multi-thread"] }
 tokio-rustls = { version = "0.26", default-features = false }
 
@@ -55,3 +56,6 @@ wasm-bindgen-test = "0.3"
 default = ["std", "tls12"]
 std = ["rustls/std"]
 tls12 = ["rustls/tls12"]
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(coverage_nightly)"] }

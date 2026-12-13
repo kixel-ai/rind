@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Symmetric.Funs
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -99,13 +99,12 @@ The model departs from the Rust in three ways, and adds no axiom:
   `map_err(|_| Error::WrongLength)?` a `match` returning that error.
 
 Drops are not modelled, as everywhere in the translation. Of the
-header-protection statics, only `CHACHA20` is here: each target's
-`Dispatch.lean`, where its translation reaches AES key setup (armv7's does
-not), models the AES ones. `admin/prove` writes the aarch64, armv7, and
+header-protection statics, only `CHACHA20` is here. The AES statics are in
+`Dispatch.lean`. `admin/prove` writes the aarch64, armv7, and
 portable models from this file by renaming the target.
 -/
 
-namespace rind.x86_64
+namespace rind.x86_64.symmetric
 
 /-- `quic::Algorithm`. -/
 structure aead.quic.Algorithm where
@@ -154,4 +153,4 @@ def aead.quic.HeaderProtectionKey.mask (self : aead.quic.HeaderProtectionKey)
   | .Aes key => aead.quic.Masker.mask mid.aes.Aes.Insts.RindAeadQuicMask key sample
   | .ChaCha20 key => aead.quic.Masker.mask mid.chacha20.ChaCha20.Insts.RindAeadQuicMask key sample
 
-end rind.x86_64
+end rind.x86_64.symmetric

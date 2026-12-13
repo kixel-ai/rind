@@ -19,7 +19,7 @@ theorem readW_writeW_wa (M : Mem) (p q : Addr) (x y : Nat) (v : BitVec 64) (hp :
     (hq : q.toNat + 8 * y + 8 ≤ 2 ^ 64)
     (h : p.toNat + 8 * x + 8 ≤ q.toNat + 8 * y ∨ q.toNat + 8 * y + 8 ≤ p.toNat + 8 * x) :
     (M.writeW (wa p x) v).readW (wa q y) 64 = M.readW (wa q y) 64 :=
-  readW_writeW_sep _ _ _ _ (apart_wa p q x y hp hq h)
+  readW_writeW_sep _ _ _ _ (apart_indexed p q x y hp hq h)
 
 theorem prod_le (x y : BitVec 64) : x.toNat * y.toNat ≤ (2 ^ 64 - 1) * (2 ^ 64 - 1) :=
   Nat.mul_le_mul (by have := x.isLt; omega) (by have := y.isLt; omega)

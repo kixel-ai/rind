@@ -12,28 +12,29 @@ Decided 2026-11-27 (maintainer, `/quest-plan`):
 - ✅ Place in `m2`: per `quest/README.md`, `m2` holds proof groundwork that keeps `rind` correct and fast; this is a larger structural refactor (`[L]`) that complements `m0`'s cache work without blocking MoQ's `m1` switch.
 - ✅ Split `charon`/`aeneas` extractions into per-algorithm-family namespaces (following `extract_kdf`'s existing pattern) AND parallelize and cache extractions, migrating incrementally family by family without breaking existing proofs (rejected: parallelizing and caching the monolithic `Funs.lean` files without splitting them per family, which still invalidates all proofs on an architecture on any 1-line Rust edit).
 
-Baseline (2026-11-27):
-- `admin/prove`'s `extract`, `extract_kdf`, `extract_der`, and `extract_armv7` calls run every `charon` + `aeneas` extraction serially (`X86_64`, `Aarch64`, `X86_64/Kdf`, `Aarch64/Kdf`, `Der`, `Armv7`, `Portable`, `Mcu`, plus `dalek`), and `to_lean` clobbers a single `$out/lean` scratch directory so extractions cannot overlap; parallelizing covers every one of them, or the ones left serial still race the rest on `$out/lean`.
-- The loops after the extractions write many `Aarch64`, `Portable`, `Mcu`, and `Armv7` proof files as `sed` copies of `X86_64` ones (`Mcu` of `Portable`). Each family split changes those copy lists and the derived directories' imports in the same commit.
-- A per-family namespace renames every translated definition (`rind.x86_64.mid.mlkem.*` becomes `rind.x86_64.mlkem.*`), so statements stay identical only up to namespace, and a call across extractions becomes opaque. Any model in `FunsExternal.lean` must be proved against the translated callee with no new axioms. Until that proof exists, keep the caller and callee in one extraction, as for ML-KEM and SHA-3. Shared proof modules split by family too: `X86_64/S2nBignum.lean` proves the P-256 Montgomery wrapper and `KeccakDispatch.lean` imports it, so a P-256 edit would still rebuild SHA-3's proofs. (Found re-reviewing [kixel-ai/rind#1149](https://github.com/kixel-ai/rind/pull/1149).)
-- Because `X86_64/Funs.lean` and `Aarch64/Funs.lean` each hold the entire translated Rust surface for that arch, editing a single Rust function (for example in `mlkem`) regenerates the whole `Funs.lean` and forces Lake to re-elaborate every downstream proof module for that architecture (AES-GCM, SHA-2, SHA-3, ChaCha20, P-256, P-384, RSA, Ed25519, ML-KEM).
-- Measured 2026-11-27 in [kixel-ai/rind#1176](https://github.com/kixel-ai/rind/pull/1176), building all of `Rind` on a 24-core host: `X86_64/Funs.lean` takes 549 s, 346 s of it elaboration, which Lean runs on one thread, and `Aarch64/Funs.lean` 318 s. With the bignum proofs' chain cut there, the corpus's critical path, 1,117 s, runs through `X86_64/Funs.lean` and then the RSA proofs, so splitting it is now what shortens a full build on a many-core host.
+Landed:
+- [kixel-ai/rind#1182](https://github.com/kixel-ai/rind/pull/1182): translations run in parallel, each cached by its inputs, and ML-KEM is a family.
+- [kixel-ai/rind#1825](https://github.com/kixel-ai/rind/pull/1825) adds the ML-DSA, SLH-DSA, Symmetric (ciphers and AEADs), RSA, Curve25519, NIST, and Curves families on x86_64 and aarch64 (RSA on x86_64 and portable). Curves sits above the two curve families and opens them. It also splits the s2n-bignum contracts and their generated axioms (`Generated/S2n<Family>.lean`) by family.
+  - Per-module build times on a 24-core host: `X86_64.Funs` went from 431 s to about 10 s, and `Aarch64.Funs` from 189 s to about 8 s.
+  - A one-line comment in `rind/src/mid/p256.rs` now re-elaborates only the NIST and Curves translations on x86_64 and aarch64. armv7, still one translation, rebuilds whole ([split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md)).
+- SHA-3's sponge, the hashes, HMAC, and the error types stay in the target's translation: ML-KEM, ML-DSA, SLH-DSA, and X-Wing all reach the sponge, and an item two families share must stay in the target's.
 
-Approach:
-1. **Parallelize and content-address `charon`/`aeneas` extractions:**
-   - Give each `to_lean` / `extract` / `extract_kdf` / `extract_armv7` invocation its own scratch directory under `$out/lean-<name>` (and per-target `CARGO_TARGET_DIR` isolation where needed) so all extractions run concurrently.
-   - Cache extracted `{Types,Funs}.lean` artifacts locally (and optionally against the shared cache from [kixel-ai/rind#1138](https://github.com/kixel-ai/rind/pull/1138)), keying on every input that affects translation: `charon_path`, `rustc -vV`, `aeneas -version`, extraction flags, target triple and effective target/cfg configuration (including `RUSTFLAGS` / `CARGO_ENCODED_RUSTFLAGS`), `.cargo/config.toml`, root and crate `Cargo.toml` manifests, `Cargo.lock`, `rind/build.rs`, `rind/src/**` (and any local/vendored path crates Charon traverses), and `admin/prove`'s extraction/post-processing steps. Preserve file mtimes when generated outputs are byte-identical so Lake never sees spurious dirty timestamps.
-2. **Split monolithic `X86_64` and `Aarch64` extractions by algorithm family:**
-   - Following `extract_kdf`'s proven pattern (`proofs/Rind/<Arch>/Kdf/{Types,Funs}.lean` + `{Types,Funs}External.lean`), split independent algorithm families out of the monolith into their own namespaces (such as `MlKem`, `Rsa`, `P256`/`P384`/`Ecdsa`, `Ed25519`/`X25519`, `Aes`, `ChaCha`, `Sha`).
-   - Keep shared foundational primitives (e.g., `Error`, `low::ct`, core hash contracts) in a small shared base extraction or opaque boundary so families do not duplicate heavy definitions, and preserve `admin/prove`'s global-name isolation invariant.
-   - Migrate incrementally so every commit keeps full `admin/prove lean` green with identical theorem statements and zero new axioms.
-3. **Measure impact:**
-   - Measure before/after `admin/prove lean` wall time and CPU seconds for:
-     - a clean/unchanged Rust run (testing extraction parallelization + caching), and
-     - a 1-line edit inside a single algorithm (e.g., `rind/src/mid/mlkem.rs`), reporting how many of the 261 Lean modules re-elaborate before vs after.
+Remaining, so an edit to one algorithm's Rust rebuilds only its own proofs:
+1. **Curve25519 proofs that import NIST, through the agreement API.** Each curve's base proof imports `Curves.Funs` for its `high::agreement` wrapper: on x86_64, `X25519.lean` (and `Dispatch.lean`, which it imports), `P256Agree.lean`, `P256.lean`, `P384.lean`, `P384Keygen.lean`, `P521.lean`, and `P521Keygen.lean`; on aarch64, their copies. So a NIST edit still rebuilds `X25519`, `Ed25519`, the Ristretto and X-Wing proofs, and the reverse. Move each curve's agreement theorems into a layer above `Curves.Funs`, such as `<Curve>Agreement.lean`, and update `admin/prove`'s aarch64 copy list. Also cut the edges from NIST proofs into Curve25519 ones:
+   - `P256Signature` and `NistPoints` import `Ed25519`. Move the helpers they take below both families, as #1825 moved `leNat_inj` into `Rind.Ed25519`.
+   - `EcdsaPublicKey` imports `OprfP256` and `OprfP384` for SEC 1 decompression.
+2. **AES and ChaCha20 share the Symmetric family.** A ChaCha20 edit rebuilds the AES proofs and the reverse. Split Symmetric into AES with AES-GCM, and ChaCha20 with ChaCha20-Poly1305, keeping what both reach (the AEAD dispatch, `Blockwise`, GHASH's callers) in the target or in a family both sit above, as Curves does.
+3. **Measure impact:** for a one-line semantic edit in each family's Rust, report `admin/prove lean`'s wall time and CPU seconds, and how many Lean modules re-elaborate, before and after.
+
+What the next family will meet, as the earlier ones did:
+- Items only the family reaches leave the target's translation and come with the family. Items two families share must stay in the target's: start them there (`admin/prove`'s `assembly` array).
+- Two siblings' `@[discriminant]` instances take the same global name, so an enum two families build starts from the target.
+- A constant the target translates as a value, the family, which leaves it opaque, reads as a computation: its `FunsExternal` gives it with a `@[step]` spec, or the family includes the inherent impl's `_::NAME`.
+- A family translated above siblings passes them to `family_lean`, which drops their duplicates and opens their namespaces. The proofs `open rind.<arch>.<family>`; names in the namespace chain win over opened ones, so the root `curve25519` namespace is `_root_.curve25519` inside `rind.x86_64`.
+- Under the module system, a public theorem cannot `rfl`-unfold an unexposed family definition: prove it with a private `rfl` theorem and apply that.
 
 ## Related
 
+- [split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md) - the same split for armv7
 - [Aeneas translation cache and SSH-shared Lake outputs](https://github.com/kixel-ai/rind/pull/1138) - shared cross-host cache work
-- [Build spec-server once in prove.yml and add scoped admin/prove lean targets](/quest/m0/spec-server-single-build.md) - scoped `admin/prove lean <Module>` runs
-- [rind's HOL Light proofs are ported to Lean](/quest/m5/verified/hol-light-to-lean.md) - will add ~19.7k more lines of Lean proofs benefiting from split extractions
+- [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - porting ~54k lines of x86_64/aarch64 HOL Light proofs to Lean will also benefit from split extractions

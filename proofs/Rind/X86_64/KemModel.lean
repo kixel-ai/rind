@@ -1,7 +1,7 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.MlKem.Funs
 @[expose] public section
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.x86_64.mlkem
 
 /-!
 # The KEM API and ML-KEM's parameter sets, modelled by hand
@@ -9,7 +9,7 @@ open Aeneas Aeneas.Std Result
 `high::kem`'s `Algorithm` trait, its `impl<P: Params> Algorithm for P`, and the
 generic keys, ciphertexts, and secrets over them require auto traits (`Plain`),
 as do `mid::mlkem`'s `Params`, `FixedArray`, and `Vector`, whose impls hold
-ML-KEM-768's constants and Intel's MXCSR mitigation (`algorithms!`). Aeneas
+each parameter set's constants and Intel's MXCSR mitigation (`algorithms!`). Aeneas
 cannot translate an auto trait's built-in impl (UPSTREAM.md), so the
 translation stops at the `_mitigated` functions those impls call, and this
 file models the Rust above them: `mid::mlkem`'s array and parameter-set
@@ -43,12 +43,16 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     fn generate(_: Internal) -> Result<(Self::DecapKey, Self::Seed), Error>;
     #[doc(hidden)]
     fn from_seed(_: Internal, seed: &Self::Seed) -> Self::DecapKey;
+    /// The key's encapsulation key, which may take what the key holds
+    /// decoded, so that a key pair holds it once: `decapsulate` takes it
+    /// back with the key.
     #[doc(hidden)]
-    fn public_key(_: Internal, key: &Self::DecapKey) -> Self::EncapKey;
+    fn public_key(_: Internal, key: &mut Self::DecapKey) -> Self::EncapKey;
     #[doc(hidden)]
     fn decapsulate(
         _: Internal,
         key: &Self::DecapKey,
+        public: &Self::EncapKey,
         ciphertext: &Self::Ciphertext,
     ) -> Self::SharedSecret;
     #[doc(hidden)]
@@ -95,16 +99,17 @@ impl<P: Params> Algorithm for P {
         mlkem::DecapKey::from_seed(seed)
     }
 
-    fn public_key(_: Internal, key: &Self::DecapKey) -> Self::EncapKey {
-        key.encapsulation_key()
+    fn public_key(_: Internal, key: &mut Self::DecapKey) -> Self::EncapKey {
+        key.split_encapsulation_key()
     }
 
     fn decapsulate(
         _: Internal,
         key: &Self::DecapKey,
+        public: &Self::EncapKey,
         ciphertext: &Self::Ciphertext,
     ) -> Self::SharedSecret {
-        key.decaps(ciphertext)
+        key.decaps_with(public, ciphertext)
     }
 
     fn parse_encapsulation_key(_: Internal, bytes: &[u8]) -> Result<Self::EncapKey, Error> {
@@ -140,16 +145,17 @@ pub struct DecapsulationKey<A: Algorithm> {
 
 struct SeedSlot<A: Algorithm> {
     bytes: A::Seed,
-    /// Whether `bytes` holds a seed: a word rather than a `bool`, so the
-    /// key has no padding beside it, which no wipe would reach.
-    held: usize,
+    /// Whether `bytes` holds a seed: a `u64` rather than a `bool` or a
+    /// word, so the key has no padding (asserted below), even on 32-bit
+    /// targets where a `u64` aligns to eight bytes.
+    held: u64,
 }
 
 impl<A: Algorithm> DecapsulationKey<A> {
-    fn from_parts(key: A::DecapKey, seed: Option<A::Seed>) -> Self {
+    fn from_parts(mut key: A::DecapKey, seed: Option<A::Seed>) -> Self {
         Self {
             public: EncapsulationKey {
-                key: A::public_key(Internal(()), &key),
+                key: A::public_key(Internal(()), &mut key),
             },
             key,
             seed: SeedSlot {
@@ -201,7 +207,12 @@ impl<A: Algorithm> DecapsulationKey<A> {
     /// rejection, which X-Wing keeps), so the peer learns nothing until the
     /// secret is used.
     pub fn decapsulate(&self, ciphertext: &Ciphertext<A>) -> SharedSecret<A> {
-        SharedSecret(A::decapsulate(Internal(()), &self.key, &ciphertext.0))
+        SharedSecret(A::decapsulate(
+            Internal(()),
+            &self.key,
+            &self.public.key,
+            &ciphertext.0,
+        ))
     }
 }
 
@@ -359,7 +370,12 @@ pub trait Params:
     #[doc(hidden)]
     fn keygen(_: Internal, seed: &[u8; 64]) -> DecapKey<Self>;
     #[doc(hidden)]
-    fn decaps(_: Internal, key: &DecapKey<Self>, c: &Ciphertext<Self>) -> SharedSecret;
+    fn decaps(
+        _: Internal,
+        key: &DecapKey<Self>,
+        ek: &EncapKey<Self>,
+        c: &Ciphertext<Self>,
+    ) -> SharedSecret;
     #[doc(hidden)]
     fn parse(_: Internal, input: &Self::EncapKeyBytes) -> Result<EncapKey<Self>, Error>;
     #[doc(hidden)]
@@ -377,9 +393,14 @@ macro_rules! algorithms {
         }
 
         #[inline(never)]
-        fn decaps(_: Internal, key: &DecapKey<Self>, c: &Ciphertext<Self>) -> SharedSecret {
+        fn decaps(
+            _: Internal,
+            key: &DecapKey<Self>,
+            ek: &EncapKey<Self>,
+            c: &Ciphertext<Self>,
+        ) -> SharedSecret {
             let _mcdt = low::Mcdt::enter();
-            key.decaps_mitigated(c)
+            key.decaps_mitigated(ek, c)
         }
 
         #[inline(never)]
@@ -406,6 +427,21 @@ macro_rules! algorithms {
     };
 }
 
+impl Params for MlKem512 {
+    const K: usize = 2;
+    const ETA1: usize = 3;
+    const DU: usize = 10;
+    const DV: usize = 4;
+    type Vector = [Poly; 2];
+    type Matrix = [Poly; 4];
+    type EncapKeyBytes = [u8; 800];
+    type CiphertextBytes = [u8; 768];
+    type DecapKeyBytes = [u8; 1632];
+    #[cfg(test)]
+    const NAME: &'static str = "ML-KEM-512";
+    algorithms!();
+}
+
 impl Params for MlKem768 {
     const K: usize = 3;
     const ETA1: usize = 2;
@@ -418,6 +454,21 @@ impl Params for MlKem768 {
     type DecapKeyBytes = [u8; 2400];
     #[cfg(test)]
     const NAME: &'static str = "ML-KEM-768";
+    algorithms!();
+}
+
+impl Params for MlKem1024 {
+    const K: usize = 4;
+    const ETA1: usize = 2;
+    const DU: usize = 11;
+    const DV: usize = 5;
+    type Vector = [Poly; 4];
+    type Matrix = [Poly; 16];
+    type EncapKeyBytes = [u8; 1568];
+    type CiphertextBytes = [u8; 1568];
+    type DecapKeyBytes = [u8; 3168];
+    #[cfg(test)]
+    const NAME: &'static str = "ML-KEM-1024";
     algorithms!();
 }
 
@@ -464,9 +515,19 @@ pub trait Vector: FixedArray<Poly> {
     type Encoded: FixedArray<[u8; 384]>;
 }
 
+impl Vector for [Poly; 2] {
+    type MulCache = [low::MlkemMulCache; 2];
+    type Encoded = [[u8; 384]; 2];
+}
+
 impl Vector for [Poly; 3] {
     type MulCache = [low::MlkemMulCache; 3];
     type Encoded = [[u8; 384]; 3];
+}
+
+impl Vector for [Poly; 4] {
+    type MulCache = [low::MlkemMulCache; 4];
+    type Encoded = [[u8; 384]; 4];
 }
 
     pub(crate) fn generate() -> Result<(Self, [u8; 64]), Error> {
@@ -483,7 +544,12 @@ impl Vector for [Poly; 3] {
 
     pub(crate) fn decaps(&self, c: &Ciphertext<P>) -> SharedSecret {
         let _entry = low::Entry::new_secret();
-        P::decaps(Internal(()), self, c)
+        P::decaps(Internal(()), self, &self.ek_pke, c)
+    }
+
+    pub(crate) fn decaps_with(&self, ek: &EncapKey<P>, c: &Ciphertext<P>) -> SharedSecret {
+        let _entry = low::Entry::new_secret();
+        P::decaps(Internal(()), self, ek, c)
     }
 
     pub(crate) fn as_bytes(&self) -> P::DecapKeyBytes {
@@ -549,12 +615,12 @@ The model departs from the Rust in these ways, and adds no axiom:
 - `low::Mcdt::enter` and its drop load and restore MXCSR, which no Lean value
   holds, so each `Params` method is its `_mitigated` function alone.
 - `Params`' methods take the impl itself (`Self`), which a Lean record of the
-  impl cannot hold. Each method of `MlKem768.params` calls its `_mitigated`
-  function at `MlKem768.base`, the record of the impl's constants and types'
-  impls, whose method fields are never read: `admin/prove` fails if the
-  translation of a function reads a `Params` method field, so the
-  `_mitigated` functions, which read the rest, return the same at either
-  record.
+  impl cannot hold. Each method of a set's `params`, such as `MlKem768.params`,
+  calls its `_mitigated` function at the set's `base`, the record of the impl's
+  constants and types' impls, whose method fields are never read:
+  `admin/prove` fails if the translation of a function reads a `Params` method
+  field, so the `_mitigated` functions, which read the rest, return the same at
+  either record.
 - `FixedArray` and `Clone` of an array of `Copy` elements copy it, and
   `from_slice` is `try_into`, which accepts exactly a slice of the array's
   length. The `Debug` impls only format, which no theorem reads, so they
@@ -636,7 +702,7 @@ def mid.mlkem.MlKem768.base : mid.mlkem.MlKem768.Params where
   FixedArraySelf_CiphertextBytesU8Inst := mid.mlkem.FixedArray.array _ _
   FixedArraySelf_DecapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
   keygen _ _ := fail .panic
-  decaps _ _ _ := fail .panic
+  decaps _ _ _ _ := fail .panic
   parse _ _ := fail .panic
   parse_decap_key _ _ := fail .panic
   encaps _ _ _ := fail .panic
@@ -645,10 +711,134 @@ def mid.mlkem.MlKem768.base : mid.mlkem.MlKem768.Params where
 def mid.mlkem.MlKem768.params : mid.mlkem.MlKem768.Params :=
   { mid.mlkem.MlKem768.base with
     keygen := fun _ seed => mid.mlkem.DecapKey.keygen_mitigated mid.mlkem.MlKem768.base seed
-    decaps := fun _ key c => mid.mlkem.DecapKey.decaps_mitigated mid.mlkem.MlKem768.base key c
+    decaps := fun _ key ek c => mid.mlkem.DecapKey.decaps_mitigated mid.mlkem.MlKem768.base key ek c
     parse := fun _ input => mid.mlkem.EncapKey.parse_mitigated mid.mlkem.MlKem768.base input
     parse_decap_key := fun _ dk => mid.mlkem.DecapKey.parse_mitigated mid.mlkem.MlKem768.base dk
     encaps := fun _ key m => mid.mlkem.EncapKey.encaps_mitigated mid.mlkem.MlKem768.base key m }
+
+/-- ML-KEM-512's marker type, `mid::mlkem::MlKem512`, an empty enum. -/
+inductive mid.mlkem.MlKem512 : Type
+
+/-- ML-KEM-512's arrays: its vector, mulcaches, encoded vector, matrix,
+encapsulation key, ciphertext, and decapsulation key. -/
+abbrev mid.mlkem.MlKem512.Vec := Std.Array mid.mlkem.Poly 2#usize
+abbrev mid.mlkem.MlKem512.Cache := Std.Array low.generic.mlkem.MlkemMulCache 2#usize
+abbrev mid.mlkem.MlKem512.Enc := Std.Array (Std.Array U8 384#usize) 2#usize
+abbrev mid.mlkem.MlKem512.Mat := Std.Array mid.mlkem.Poly 4#usize
+abbrev mid.mlkem.MlKem512.EkBytes := Std.Array U8 800#usize
+abbrev mid.mlkem.MlKem512.CtBytes := Std.Array U8 768#usize
+abbrev mid.mlkem.MlKem512.DkBytes := Std.Array U8 1632#usize
+
+/-- `impl Params for MlKem512`'s record type. -/
+abbrev mid.mlkem.MlKem512.Params :=
+  mid.mlkem.Params mid.mlkem.MlKem512 mid.mlkem.MlKem512.Vec mid.mlkem.MlKem512.Mat
+    mid.mlkem.MlKem512.EkBytes mid.mlkem.MlKem512.CtBytes mid.mlkem.MlKem512.DkBytes
+    mid.mlkem.MlKem512.Cache mid.mlkem.MlKem512.Enc
+
+/-- ML-KEM-512's decapsulation key, `mid::mlkem::DecapKey<MlKem512>`. -/
+abbrev mid.mlkem.MlKem512.DecapKey :=
+  mid.mlkem.DecapKey mid.mlkem.MlKem512 mid.mlkem.MlKem512.Vec mid.mlkem.MlKem512.Mat
+    mid.mlkem.MlKem512.EkBytes mid.mlkem.MlKem512.CtBytes mid.mlkem.MlKem512.DkBytes
+    mid.mlkem.MlKem512.Cache mid.mlkem.MlKem512.Enc
+
+/-- `impl Vector for [Poly; 2]`. -/
+def mid.mlkem.Vector.array2 :
+    mid.mlkem.Vector mid.mlkem.MlKem512.Vec mid.mlkem.MlKem512.Cache mid.mlkem.MlKem512.Enc where
+  FixedArraySelfMlkemPolyInst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_MulCacheMlkemMulCacheInst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_EncodedArrayU8384Inst := mid.mlkem.FixedArray.array _ _
+
+/-- `impl Params for MlKem512`'s constants and its types' impls. Its methods,
+which no function the translation holds calls, are `MlKem512.params`'. -/
+def mid.mlkem.MlKem512.base : mid.mlkem.MlKem512.Params where
+  K := ok 2#usize
+  ETA1 := ok 3#usize
+  DU := ok 10#usize
+  DV := ok 4#usize
+  corefmtDebugInst := mid.mlkem.debug _
+  corepanicunwind_safeUnwindSafeInst := {}
+  corepanicunwind_safeRefUnwindSafeInst := {}
+  VectorInst := mid.mlkem.Vector.array2
+  FixedArraySelf_MatrixMlkemPolyInst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_EncapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_CiphertextBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_DecapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  keygen _ _ := fail .panic
+  decaps _ _ _ _ := fail .panic
+  parse _ _ := fail .panic
+  parse_decap_key _ _ := fail .panic
+  encaps _ _ _ := fail .panic
+
+/-- `impl Params for MlKem512`: `base`, with `algorithms!`'s methods. -/
+def mid.mlkem.MlKem512.params : mid.mlkem.MlKem512.Params :=
+  { mid.mlkem.MlKem512.base with
+    keygen := fun _ seed => mid.mlkem.DecapKey.keygen_mitigated mid.mlkem.MlKem512.base seed
+    decaps := fun _ key ek c => mid.mlkem.DecapKey.decaps_mitigated mid.mlkem.MlKem512.base key ek c
+    parse := fun _ input => mid.mlkem.EncapKey.parse_mitigated mid.mlkem.MlKem512.base input
+    parse_decap_key := fun _ dk => mid.mlkem.DecapKey.parse_mitigated mid.mlkem.MlKem512.base dk
+    encaps := fun _ key m => mid.mlkem.EncapKey.encaps_mitigated mid.mlkem.MlKem512.base key m }
+
+/-- ML-KEM-1024's marker type, `mid::mlkem::MlKem1024`, an empty enum. -/
+inductive mid.mlkem.MlKem1024 : Type
+
+/-- ML-KEM-1024's arrays: its vector, mulcaches, encoded vector, matrix,
+encapsulation key, ciphertext, and decapsulation key. -/
+abbrev mid.mlkem.MlKem1024.Vec := Std.Array mid.mlkem.Poly 4#usize
+abbrev mid.mlkem.MlKem1024.Cache := Std.Array low.generic.mlkem.MlkemMulCache 4#usize
+abbrev mid.mlkem.MlKem1024.Enc := Std.Array (Std.Array U8 384#usize) 4#usize
+abbrev mid.mlkem.MlKem1024.Mat := Std.Array mid.mlkem.Poly 16#usize
+abbrev mid.mlkem.MlKem1024.EkBytes := Std.Array U8 1568#usize
+abbrev mid.mlkem.MlKem1024.CtBytes := Std.Array U8 1568#usize
+abbrev mid.mlkem.MlKem1024.DkBytes := Std.Array U8 3168#usize
+
+/-- `impl Params for MlKem1024`'s record type. -/
+abbrev mid.mlkem.MlKem1024.Params :=
+  mid.mlkem.Params mid.mlkem.MlKem1024 mid.mlkem.MlKem1024.Vec mid.mlkem.MlKem1024.Mat
+    mid.mlkem.MlKem1024.EkBytes mid.mlkem.MlKem1024.CtBytes mid.mlkem.MlKem1024.DkBytes
+    mid.mlkem.MlKem1024.Cache mid.mlkem.MlKem1024.Enc
+
+/-- ML-KEM-1024's decapsulation key, `mid::mlkem::DecapKey<MlKem1024>`. -/
+abbrev mid.mlkem.MlKem1024.DecapKey :=
+  mid.mlkem.DecapKey mid.mlkem.MlKem1024 mid.mlkem.MlKem1024.Vec mid.mlkem.MlKem1024.Mat
+    mid.mlkem.MlKem1024.EkBytes mid.mlkem.MlKem1024.CtBytes mid.mlkem.MlKem1024.DkBytes
+    mid.mlkem.MlKem1024.Cache mid.mlkem.MlKem1024.Enc
+
+/-- `impl Vector for [Poly; 4]`. -/
+def mid.mlkem.Vector.array4 :
+    mid.mlkem.Vector mid.mlkem.MlKem1024.Vec mid.mlkem.MlKem1024.Cache mid.mlkem.MlKem1024.Enc where
+  FixedArraySelfMlkemPolyInst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_MulCacheMlkemMulCacheInst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_EncodedArrayU8384Inst := mid.mlkem.FixedArray.array _ _
+
+/-- `impl Params for MlKem1024`'s constants and its types' impls. Its methods,
+which no function the translation holds calls, are `MlKem1024.params`'. -/
+def mid.mlkem.MlKem1024.base : mid.mlkem.MlKem1024.Params where
+  K := ok 4#usize
+  ETA1 := ok 2#usize
+  DU := ok 11#usize
+  DV := ok 5#usize
+  corefmtDebugInst := mid.mlkem.debug _
+  corepanicunwind_safeUnwindSafeInst := {}
+  corepanicunwind_safeRefUnwindSafeInst := {}
+  VectorInst := mid.mlkem.Vector.array4
+  FixedArraySelf_MatrixMlkemPolyInst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_EncapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_CiphertextBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  FixedArraySelf_DecapKeyBytesU8Inst := mid.mlkem.FixedArray.array _ _
+  keygen _ _ := fail .panic
+  decaps _ _ _ _ := fail .panic
+  parse _ _ := fail .panic
+  parse_decap_key _ _ := fail .panic
+  encaps _ _ _ := fail .panic
+
+/-- `impl Params for MlKem1024`: `base`, with `algorithms!`'s methods. -/
+def mid.mlkem.MlKem1024.params : mid.mlkem.MlKem1024.Params :=
+  { mid.mlkem.MlKem1024.base with
+    keygen := fun _ seed => mid.mlkem.DecapKey.keygen_mitigated mid.mlkem.MlKem1024.base seed
+    decaps := fun _ key ek c => mid.mlkem.DecapKey.decaps_mitigated mid.mlkem.MlKem1024.base key ek c
+    parse := fun _ input => mid.mlkem.EncapKey.parse_mitigated mid.mlkem.MlKem1024.base input
+    parse_decap_key := fun _ dk => mid.mlkem.DecapKey.parse_mitigated mid.mlkem.MlKem1024.base dk
+    encaps := fun _ key m => mid.mlkem.EncapKey.encaps_mitigated mid.mlkem.MlKem1024.base key m }
 
 /-! ## `mid::mlkem`'s keys' methods -/
 
@@ -685,7 +875,13 @@ def mid.mlkem.DecapKey.from_seed (seed : Std.Array U8 64#usize) :
 def mid.mlkem.DecapKey.decaps (self : mid.mlkem.DecapKey X Vec Mat Ek Ct Dk Cache Enc) (c : Ct) :
     Result mid.mlkem.SharedSecret := do
   let _ ← low.entry.Entry.new_secret
-  P.decaps () self c
+  P.decaps () self self.ek_pke c
+
+/-- `DecapKey::decaps_with`. -/
+def mid.mlkem.DecapKey.decaps_with (self : mid.mlkem.DecapKey X Vec Mat Ek Ct Dk Cache Enc)
+    (ek : mid.mlkem.EncapKey X Vec Mat Ek Ct Dk Cache Enc) (c : Ct) : Result mid.mlkem.SharedSecret := do
+  let _ ← low.entry.Entry.new_secret
+  P.decaps () self ek c
 
 /-- `DecapKey::as_bytes`. -/
 def mid.mlkem.DecapKey.as_bytes (self : mid.mlkem.DecapKey X Vec Mat Ek Ct Dk Cache Enc) : Result Dk := do
@@ -750,8 +946,8 @@ structure high.kem.Algorithm where
   shared_secret_as_ref : SharedSecret → Result (Std.Array U8 32#usize)
   generate : Result (core.result.Result (DecapKey × Seed) error.Error)
   from_seed : Seed → Result DecapKey
-  public_key : DecapKey → Result EncapKey
-  decapsulate : DecapKey → Ciphertext → Result SharedSecret
+  public_key : DecapKey → Result (EncapKey × DecapKey)
+  decapsulate : DecapKey → EncapKey → Ciphertext → Result SharedSecret
   parse_encapsulation_key : Slice U8 → Result (core.result.Result EncapKey error.Error)
   encapsulation_key_bytes : EncapKey → Result (Slice U8)
   encapsulate : EncapKey → Result (core.result.Result (SharedSecret × Ciphertext) error.Error)
@@ -771,8 +967,8 @@ which name the impl's, unify with the `Params` impl's. -/
   shared_secret_as_ref s := ok s
   generate := mid.mlkem.DecapKey.generate P
   from_seed := mid.mlkem.DecapKey.from_seed P
-  public_key := mid.mlkem.DecapKey.encapsulation_key P
-  decapsulate := mid.mlkem.DecapKey.decaps P
+  public_key := mid.mlkem.DecapKey.split_encapsulation_key P
+  decapsulate := mid.mlkem.DecapKey.decaps_with P
   parse_encapsulation_key bytes := do
     let o ← P.FixedArraySelf_EncapKeyBytesU8Inst.from_slice bytes
     match o with
@@ -791,7 +987,7 @@ variable (A : high.kem.Algorithm)
 /-- `SeedSlot<A>`. -/
 structure high.kem.SeedSlot where
   bytes : A.Seed
-  held : Usize
+  held : U64
 
 /-- `EncapsulationKey<A>`. -/
 structure high.kem.EncapsulationKey where
@@ -815,11 +1011,11 @@ structure high.kem.DecapsulationKey where
 /-- `DecapsulationKey::from_parts`. -/
 def high.kem.DecapsulationKey.from_parts (key : A.DecapKey) (seed : Option A.Seed) :
     Result (high.kem.DecapsulationKey A) := do
-  let pk ← A.public_key key
+  let (pk, key) ← A.public_key key
   let bytes ← match seed with
     | some s => ok s
     | none => A.SeedInst.filled 0#u8
-  ok { «public» := { key := pk }, key, seed := { held := if seed.isSome then 1#usize else 0#usize, bytes } }
+  ok { «public» := { key := pk }, key, seed := { held := if seed.isSome then 1#u64 else 0#u64, bytes } }
 
 /-- `DecapsulationKey::generate`. -/
 def high.kem.DecapsulationKey.generate :
@@ -847,7 +1043,7 @@ def high.kem.DecapsulationKey.from_seed (seed : Slice U8) :
 /-- `DecapsulationKey::to_seed`. -/
 def high.kem.DecapsulationKey.to_seed (self : high.kem.DecapsulationKey A) :
     Result (Option (high.kem.Seed A)) :=
-  if self.seed.held = 0#usize then ok none
+  if self.seed.held = 0#u64 then ok none
   else do
     let _ ← low.entry.Entry.new_secret
     let s ← A.SeedInst.corecloneCloneInst.clone self.seed.bytes
@@ -861,7 +1057,7 @@ def high.kem.DecapsulationKey.public_key (self : high.kem.DecapsulationKey A) :
 /-- `DecapsulationKey::decapsulate`. -/
 def high.kem.DecapsulationKey.decapsulate (self : high.kem.DecapsulationKey A)
     (ciphertext : high.kem.Ciphertext A) : Result (high.kem.SharedSecret A) :=
-  A.decapsulate self.key ciphertext
+  A.decapsulate self.key self.public.key ciphertext
 
 /-- `Seed::as_ref`. -/
 def high.kem.Seed.as_ref (self : high.kem.Seed A) : Result (Slice U8) :=

@@ -66,6 +66,31 @@ fn ct_binsec_chacha20_poly1305() {
     });
 }
 
+// The Rust around pyca/verified-garbage's SVE2 seal and open, each stubbed
+// by its contract (`proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean`), at
+// every message length up to its bound. The AAD's length stays fixed: the
+// Rust only passes it through, and a symbolic one would multiply the paths.
+#[cfg(rind_backend = "aarch64")]
+#[test]
+#[ignore = "admin/ct-binsec runs it under BINSEC"]
+fn ct_binsec_chacha20_poly1305_vg() {
+    use crate::aead::*;
+
+    crate::low::force_vg_contracts();
+    checked(|| {
+        let key = Key::new(&CHACHA20_POLY1305, &secret::<32>(1)).unwrap();
+        let nonce = || Nonce::assume_unique_for_key(secret::<12>(2));
+        let aad = &secret::<21>(4);
+        let mut msg = secret::<MESSAGE>(3);
+        let msg = &mut msg[..length(MESSAGE)];
+        let tag = key.seal_in_place_separate_tag(nonce(), aad, msg).unwrap();
+        black_box(
+            key.open_in_place_separate_tag(nonce(), aad, tag, msg)
+                .is_ok(),
+        );
+    });
+}
+
 #[test]
 #[ignore = "admin/ct-binsec runs it under BINSEC"]
 fn ct_binsec_xchacha20_poly1305() {
@@ -529,7 +554,7 @@ fn ct_binsec_hpke() {
         (&DHKEM_X25519_HKDF_SHA256, 32),
         (&DHKEM_P256_HKDF_SHA256, 32),
     ] {
-        let key = PrivateKey::from_scalar(kem, &vec![KEY; len]).unwrap();
+        let key = PrivateKey::from_bytes(kem, &vec![KEY; len]).unwrap();
         let (enc, mut sender) = Sender::new(suite, key.public_key(), b"info").unwrap();
         let mut message = [3; MESSAGE].to_vec();
         sender
@@ -540,7 +565,7 @@ fn ct_binsec_hpke() {
     checked(|| {
         for (kem, len, public_key, enc, message) in &sent {
             let mut out = [0; 32];
-            let key = PrivateKey::from_scalar(kem, &secret::<32>(KEY)[..*len]).unwrap();
+            let key = PrivateKey::from_bytes(kem, &secret::<32>(KEY)[..*len]).unwrap();
             let mut recipient = Recipient::new(suite, &key, enc.as_ref(), b"info").unwrap();
             black_box(
                 recipient

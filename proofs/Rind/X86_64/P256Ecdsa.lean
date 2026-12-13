@@ -1,25 +1,32 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256
+public import Rind.X86_64.Rng
 public import Rind.X86_64.EcdsaDispatch
 public import Rind.P256Multiples
+public import Rind.P256Booth
 public import Rind.X86_64.Naf
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 
 /-!
-# P-256 ECDSA, proven from rind's signature API to s2n-bignum's contracts
+# P-256 ECDSA, through rind's signature API
 
-The twin multiplication of verification looks the generator's multiples up in
-the generator table's first row, as `Rind.X86_64.P256Base` states it holds
-them. `admin/prove` writes the aarch64 proof from this file by renaming the
-target.
+The one-shot twin multiplication uses the generator table's first row.
+A reused key's four slices share a chain of 64 doublings and add the
+generator term from the whole table, with one signed digit per row.
+`admin/prove` shares this proof across targets, substituting the low-level
+scalar and point contracts of the generic backend on ARMv7.
 -/
+
+set_option exponentiation.threshold 400
 
 namespace rind.x86_64
 
 namespace P256
 
+-- BEGIN assembly
 /-! ## Scalars mod n, `mid::p256::Scalar` -/
 
 /-- HOL Light's `inverse_mod n_256 (2 EXP 256)`. -/
@@ -90,7 +97,7 @@ theorem scalar_as_mont_spec (a : mid.p256.Scalar) (ha : scNat a < n256) :
     Nat.mul_mod, n256MM_spec.2, ← Nat.mul_mod, Nat.mul_comm (wordsNat a.val)]
 
 @[step]
-theorem scalar_demont_spec (a : mid.p256.Scalar) :
+theorem scalar_demont_spec (a : mid.p256.Scalar) (_ha : scNat a < n256) :
     mid.p256.Scalar.demont a ⦃ r => scNat r = n256RInv * scNat a % n256 ⦄ := by
   unfold mid.p256.Scalar.demont mid.p256.Scalar.Insts.CoreDefaultDefault.default
     core.default.DefaultArray.default
@@ -123,6 +130,7 @@ theorem scalar_inv_spec (a : mid.p256.Scalar) (ha0 : 0 < scNat a) (ha : scNat a 
   exact s4_post1 ((prime_n256.coprime_iff_not_dvd.mpr (Nat.not_dvd_of_pos_of_lt ha0 ha)).symm)
     n256_odd (by unfold n256; decide)
 
+-- END assembly
 instance : Fact (Nat.Prime n256) := ⟨prime_n256⟩
 
 theorem n256_pos : 0 < n256 := prime_n256.pos
@@ -147,7 +155,7 @@ theorem raw_ecdsa_sign_spec (d k : mid.p256.StaticPrivateKey) (e r : mid.p256.Sc
   step as ⟨a, ha⟩
   step as ⟨b, hb⟩
   step with scalar_mont_mul_spec a b (by rw [ha]; exact hlt _) (by rw [hb]; exact hlt _) as ⟨c, hc⟩
-  step as ⟨c1, hc1⟩
+  step with scalar_demont_spec c (by rw [hc]; exact hlt _) as ⟨c1, hc1⟩
   step with scalar_add_spec c1 e (by rw [hc1]; exact hlt _) he as ⟨c2, hc2⟩
   step with scalar_as_mont_spec c2 (by rw [hc2]; exact hlt _) as ⟨l, hl⟩
   step with scalar_inv_spec k.scalar hk0 hk as ⟨ki, hki, hkk⟩
@@ -259,7 +267,7 @@ theorem ofJacobian_dec (x y z : Nat) :
   unfold p256OfJacobian
   simp only [val_dec, ZMod.natCast_val, ZMod.cast_id', id, ZMod.val_eq_zero]
 
-/-- `pt` holds `P` in Jacobian Montgomery form, as s2n-bignum's routines read it. -/
+/-- `pt` holds `P` in Jacobian Montgomery form, as the low-level routines read it. -/
 def jrep (P : P256Point) (pt : mid.p256.JacobianMontPoint) : Prop :=
   p256Represents P (tripleNat pt.xyz.val)
 
@@ -406,9 +414,14 @@ theorem from_affine_spec (p : mid.p256.AffineMontPoint) (P : P256Point)
 theorem double_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (P : P256Point) (h : jrep P pt) :
     mid.p256.JacobianMontPoint.double pt ⦃ r => jrep (p256Add P P) r ⦄ := by
   unfold mid.p256.JacobianMontPoint.double mid.p256.JacobianMontPoint.zero
+-- BEGIN assembly
   step*
   exact a_post P h
 
+-- END assembly
+  -- armv7: simp only [bind_ok]
+  -- armv7: step with p256_montjdouble_spec _ _ h as ⟨r, hr⟩
+  -- armv7: exact hr
 /-- `p256_montjmixadd` adds unequal points, and leaves z zero for equal or
 opposite ones. -/
 theorem add_inplace_affine_full_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint)
@@ -418,9 +431,14 @@ theorem add_inplace_affine_full_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoi
       (P1 ≠ P2 → jrep (p256Add P1 P2) r) ∧
       (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.xyz.val).2.2 = 0) ⦄ := by
   unfold mid.p256.JacobianMontPoint.add_inplace_affine
+-- BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2
 
+-- END assembly
+  -- armv7: step as ⟨r, _⟩
+  -- armv7: step with p256_montjmixadd_spec r.xyz _ _ h1 h2 as ⟨s, hs, hz⟩
+  -- armv7: exact ⟨hs, hz⟩
 @[step]
 theorem add_inplace_affine_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (p : mid.p256.AffineMontPoint)
     (P1 P2 : P256Point) (h1 : jrep P1 pt) (h2 : p256Represents2 P2 (pairNat p.xy.val)) (hne : P1 ≠ P2) :
@@ -434,9 +452,14 @@ theorem jac_add_spec (_hr : Runs) (pt q : mid.p256.JacobianMontPoint) (P1 P2 : P
     (h2 : jrep P2 q) (hne : P1 = P2 → P2 = none) :
     mid.p256.JacobianMontPoint.add pt q ⦃ r => jrep (p256Add P1 P2) r ⦄ := by
   unfold mid.p256.JacobianMontPoint.add
+-- BEGIN assembly
   step*
   exact a_post P1 P2 h1 h2 hne
 
+-- END assembly
+  -- armv7: step as ⟨r, _⟩
+  -- armv7: step with p256_montjadd_spec r.xyz _ _ h1 h2 as ⟨s, hs⟩
+  -- armv7: exact hs hne
 /-- Two points of the curve that sum to infinity are opposite. -/
 theorem eq_neg_of_add_none (P Q : P256Point) (hP : p256OnCurve P) (hQ : p256OnCurve Q)
     (h : p256Add P Q = none) : Q = p256Neg P := by
@@ -543,13 +566,13 @@ theorem add_affine_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (p : mid.
 /-! ## Non-adjacent form, `low::generic::naf::public_naf`, which `Rind.X86_64.Naf` proves -/
 
 @[step]
-theorem scalar_naf_spec (W : U32) (hW : W.val = 5 ∨ W.val = 6) (s : mid.p256.Scalar) :
+theorem scalar_naf_spec (W : U32) (hW : W.val = 4 ∨ W.val = 5 ∨ W.val = 6) (s : mid.p256.Scalar) :
     mid.p256.Scalar.public_naf W s ⦃ ds =>
       nafVal ds.val = scNat s ∧ ∀ j < 257, nafDigit (2 ^ (W.val - 1)) (ds.val[j]!).val ⦄ := by
   unfold mid.p256.Scalar.public_naf
   step as ⟨sl, hsl⟩
   step as ⟨s1, back, hs1, hback⟩
-  step with naf_spec W (Or.inr (hW.imp_right Or.inl)) sl 256 (by rw [hsl]; simp) (by norm_num) (by rw [hsl]; simp) s1
+  step with naf_spec W (by omega) sl 256 (by rw [hsl]; simp) (by norm_num) (by rw [hsl]; simp) s1
       (by rw [Slice.length, hs1]; exact (Array.repeat 257#usize 0#i8).property) as
     ⟨s2, hl2, hv2, hd2⟩
   have hv : (back s2).val = s2.val := by
@@ -608,8 +631,8 @@ theorem negate_y_spec (pt : mid.p256.AffineMontPoint) (P : P256Point)
 theorem pairNat_take8 (l : List U64) : pairNat (l.take 8) = pairNat l := by
   simp [pairNat, List.take_take, List.drop_take]
 
-theorem lookup_spec (row : Slice U64) (hrow : 256 ≤ row.length) (idx : U8) (h1 : 1 ≤ idx.val)
-    (h32 : idx.val ≤ 32) :
+theorem lookup_spec (row : Slice U64) (idx : U8) (h1 : 1 ≤ idx.val)
+    (hrow : 8 * idx.val ≤ row.length) :
     mid.p256.AffineMontPoint.public_lookup row idx ⦃ pt =>
       pairNat pt.xy.val = pairNat (row.val.drop (8 * (idx.val - 1))) ⦄ := by
   unfold mid.p256.AffineMontPoint.public_lookup core.slice.Slice.as_chunks
@@ -630,11 +653,11 @@ instance : Inhabited mid.p256.AffineMontPoint := ⟨⟨Array.repeat 8#usize 0#u6
 def OddMultiples (Q : P256Point) (base : Nat) (odd : Std.Array mid.p256.AffineMontPoint 8#usize) : Prop :=
   ∀ i < 8, p256Represents2 (p256Pow Q (2 * i + base)) (pairNat (odd.val[i]!).xy.val)
 
-theorem i8_natAbs (d : I8) (A : Int) (hA : A = 16 ∨ A = 32) (hd : nafDigit A d.val) (hne : d.val ≠ 0) :
+theorem i8_natAbs (d : I8) (A : Int) (hd : nafDigit A d.val) (hne : d.val ≠ 0) :
     d.val.natAbs % 2 = 1 ∧ d.val.natAbs < A.toNat := by
   rcases hd with h | ⟨h1, h2, h3⟩
   · exact absurd h hne
-  · rcases hA with rfl | rfl <;> omega
+  · omega
 
 /-- The point a nonzero digit names, as the twin multiplication looks it up. -/
 theorem digit_point (P : P256Point) (hP : p256OnCurve P) (d : I8) (pt : mid.p256.AffineMontPoint)
@@ -654,25 +677,22 @@ theorem digit_point (P : P256Point) (hP : p256OnCurve P) (d : I8) (pt : mid.p256
 
 theorem twin_loop_spec (_hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
     (odd : Std.Array mid.p256.AffineMontPoint 8#usize) (hodd : OddMultiples Q 1 odd)
-    (more : Option (Std.Array mid.p256.AffineMontPoint 8#usize))
-    (hmore : ∀ m, more = some m → OddMultiples Q 17 m)
     (g p : Std.Array I8 257#usize) (hg : ∀ j < 257, nafDigit 32 (g.val[j]!).val)
-    (hp : ∀ j < 257, nafDigit (if more = none then 16 else 32) (p.val[j]!).val)
+    (hp : ∀ j < 257, nafDigit 16 (p.val[j]!).val)
     (gm : Slice U64) (hgm : p256GRow gm.val)
     (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Usize)) (hs : iter.iter.start.val = 0)
     (he : iter.iter.end.val ≤ 257) (result : mid.p256.JacobianMontPoint)
     (hres : jrep (twin p256G Q (nafVal (g.val.drop iter.iter.end.val)) (nafVal (p.val.drop iter.iter.end.val)))
       result) :
-    mid.p256.JacobianMontPoint.public_twin_multiply_loop iter odd more g p gm result ⦃ r =>
+    mid.p256.JacobianMontPoint.public_twin_multiply_loop iter odd g p gm result ⦃ r =>
       jrep (twin p256G Q (nafVal g.val) (nafVal p.val)) r ⦄ := by
   unfold mid.p256.JacobianMontPoint.public_twin_multiply_loop
   have hGc := p256OnCurve_G
   apply loop.spec_decr_nat (fun x => x.1.iter.end.val)
-    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 257 ∧ x.2.1 = more ∧
-      jrep (twin p256G Q (nafVal (g.val.drop x.1.iter.end.val)) (nafVal (p.val.drop x.1.iter.end.val))) x.2.2)
-  · rintro ⟨it, m1, res⟩ ⟨hs, he, hm1, hres⟩
-    simp only at hs he hm1 hres ⊢
-    rw [hm1]
+    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 257 ∧
+      jrep (twin p256G Q (nafVal (g.val.drop x.1.iter.end.val)) (nafVal (p.val.drop x.1.iter.end.val))) x.2)
+  · rintro ⟨it, res⟩ ⟨hs, he, hres⟩
+    simp only at hs he hres ⊢
     unfold mid.p256.JacobianMontPoint.public_twin_multiply_loop.body
     step as ⟨o, it1, hst, ho⟩
     split_ifs at ho with hlt
@@ -699,8 +719,7 @@ theorem twin_loop_spec (_hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
         · step with double_spec _hr res _ hres as ⟨r1, hr1⟩
           rwa [p256Laws.twin_double p256G Q hGc hQ] at hr1
       intro r1 hr1
-      apply WP.spec_bind (Pₘ := fun x : Option (Std.Array mid.p256.AffineMontPoint 8#usize) ×
-          mid.p256.JacobianMontPoint => x.1 = more ∧ jrep (twin p256G Q (2 * A) (2 * B + pd.val)) x.2)
+      apply WP.spec_bind (Pₘ := fun x => jrep (twin p256G Q (2 * A) (2 * B + pd.val)) x)
       · split
         · rename_i hpne
           have hpv : pd.val ≠ 0 := by
@@ -709,9 +728,8 @@ theorem twin_loop_spec (_hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
             simp [this] at hpne
           have hdig := hp it1.iter.end.val hi
           rw [← hpd'] at hdig
-          have hA' : (if more = none then (16 : Int) else 32) = 16 ∨ (if more = none then (16 : Int) else 32) = 32 := by
-            split <;> simp
-          obtain ⟨hodd', hlt'⟩ := i8_natAbs pd _ hA' hdig hpv
+          obtain ⟨hodd', hlt'⟩ := i8_natAbs pd 16 hdig hpv
+          norm_num at hlt'
           step as ⟨i1, hi1⟩
           step as ⟨i2, hi2⟩
           simp only [lift, bind_ok]
@@ -719,31 +737,11 @@ theorem twin_loop_spec (_hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
           have hi3v : i3.val = pd.val.natAbs / 2 := by
             rw [← hi3, core.convert.num.FromUsizeU8.from_val_eq, hi2, hi1]
           have h2i3 : 2 * i3.val + 1 = pd.val.natAbs := by omega
-          apply WP.spec_bind (Pₘ := fun tmp : mid.p256.AffineMontPoint =>
-            p256Represents2 (p256Pow Q pd.val.natAbs) (pairNat tmp.xy.val))
-          · rcases hmo : more with _ | m
-            · simp only [hmo, ↓reduceIte] at hlt'
-              have h8 : i3.val < 8 := by omega
-              step as ⟨tmp, htmp⟩
-              rw [htmp, getElem_eq_getElem! _ _ (by simp; omega), ← h2i3]
-              exact hodd _ h8
-            · simp only [hmo, reduceCtorEq, ↓reduceIte] at hlt'
-              simp only
-              split
-              · rename_i hge
-                have hge' : 8 ≤ i3.val := by simpa using hge
-                step as ⟨i4, hi4⟩
-                step as ⟨tmp, htmp⟩
-                rw [htmp, getElem_eq_getElem! _ _ (by simp; omega)]
-                have := hmore m hmo (i4.val) (by omega)
-                rwa [show 2 * i4.val + 17 = pd.val.natAbs by omega] at this
-              · rename_i hge
-                have h8 : i3.val < 8 := by simp at hge; omega
-                step as ⟨tmp, htmp⟩
-                rw [htmp, getElem_eq_getElem! _ _ (by simp; omega), ← h2i3]
-                exact hodd _ h8
-          intro tmp htmp
-          step with digit_point Q hQ pd tmp htmp as ⟨tmp1, htmp1⟩
+          step as ⟨tmp, htmp⟩
+          have hrep : p256Represents2 (p256Pow Q pd.val.natAbs) (pairNat tmp.xy.val) := by
+            rw [htmp, getElem_eq_getElem! _ _ (by simp; omega), ← h2i3]
+            exact hodd _ (by omega)
+          step with digit_point Q hQ pd tmp hrep as ⟨tmp1, htmp1⟩
           step with add_affine_spec _hr r1 tmp1 _ _ (hT _ _) (p256Laws.zpow_onCurve Q hQ _) hr1 htmp1 as ⟨r3, hr3⟩
           rw [p256Laws.twin_add_right p256G Q hGc hQ] at hr3
           exact hr3
@@ -751,10 +749,8 @@ theorem twin_loop_spec (_hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
           simp only [WP.spec_ok]
           have : pd.val = 0 := by simpa using hpe
           rw [this, add_zero]
-          exact ⟨trivial, hr1⟩
-      rintro ⟨m2, r2⟩ ⟨hm2, hr2⟩
-      simp only at hm2 hr2 ⊢
-      rw [hm2]
+          exact hr1
+      intro r2 hr2
       have hie : it1.iter.end.val + 1 = it.iter.end.val := he1
       have hA' : nafVal (g.val.drop it1.iter.end.val) = gd.val + 2 * A := by
         rw [nafVal_drop _ _ (by omega), hie, hgd']
@@ -775,9 +771,9 @@ theorem twin_loop_spec (_hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
           simp [this] at hgne
         have hdig := hg it1.iter.end.val hi
         rw [← hgd'] at hdig
-        obtain ⟨hodd', hlt'⟩ := i8_natAbs gd 32 (by simp) hdig hgv
+        obtain ⟨hodd', hlt'⟩ := i8_natAbs gd 32 hdig hgv
         step as ⟨i1, hi1⟩
-        step with lookup_spec gm hgm.1 i1 (by rw [hi1]; omega) (by rw [hi1]; simp at hlt'; omega) as ⟨tmp, htmp⟩
+        step with lookup_spec gm i1 (by rw [hi1]; omega) (by have := hgm.1; rw [hi1, Slice.length]; simp at hlt'; omega) as ⟨tmp, htmp⟩
         have htab0 := hgm.2 i1.val (by rw [hi1]; omega) (by rw [hi1]; simp at hlt'; omega)
         have hrep : p256Represents2 (p256Pow p256G gd.val.natAbs) (pairNat tmp.xy.val) := by
           rw [htmp, ← hi1]; exact htab0
@@ -790,33 +786,20 @@ theorem twin_loop_spec (_hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
       · rename_i hge
         have : gd.val = 0 := by simpa using hge
         have h := hfin r2 (by rw [this, add_zero]; exact hr2)
-        show WP.spec (ok (ControlFlow.cont (it1, more, r2))) _
-        rw [WP.spec_ok]
-        exact ⟨h.1, h.2.1, rfl, h.2.2⟩
+        simpa only [WP.spec_ok] using h
     · rw [ho]
       simp only [WP.spec_ok]
       have h0 : it.iter.end.val = 0 := by omega
       rwa [h0, List.drop_zero, List.drop_zero] at hres
-  · exact ⟨hs, he, rfl, hres⟩
+  · exact ⟨hs, he, hres⟩
 
 theorem twin_multiply_spec (_hr : Runs) (g p : mid.p256.Scalar) (Q : P256Point)
-    (hQ : p256OnCurve Q) (odd : Std.Array mid.p256.AffineMontPoint 8#usize) (hodd : OddMultiples Q 1 odd)
-    (more : Option (Std.Array mid.p256.AffineMontPoint 8#usize))
-    (hmore : ∀ m, more = some m → OddMultiples Q 17 m) :
-    mid.p256.JacobianMontPoint.public_twin_multiply g p odd more ⦃ r =>
+    (hQ : p256OnCurve Q) (odd : Std.Array mid.p256.AffineMontPoint 8#usize) (hodd : OddMultiples Q 1 odd) :
+    mid.p256.JacobianMontPoint.public_twin_multiply g p odd ⦃ r =>
       jrep (twin p256G Q (scNat g) (scNat p)) r ⦄ := by
   unfold mid.p256.JacobianMontPoint.public_twin_multiply
   step with scalar_naf_spec 6#u32 (by simp) g as ⟨gd, hgv, hgd⟩
-  apply WP.spec_bind (Pₘ := fun pd : Std.Array I8 257#usize => nafVal pd.val = scNat p ∧
-    ∀ j < 257, nafDigit (if more = none then 16 else 32) (pd.val[j]!).val)
-  · rcases more with _ | m
-    · simp only
-      apply WP.spec_mono (scalar_naf_spec 5#u32 (by simp) p)
-      intro pd hpd; simpa using hpd
-    · simp only
-      apply WP.spec_mono (scalar_naf_spec 6#u32 (by simp) p)
-      intro pd hpd; simpa using hpd
-  intro pd ⟨hpv, hpd⟩
+  step with scalar_naf_spec 5#u32 (by simp) p as ⟨pd, hpv, hpd⟩
   simp only [core.array.Array.index, core.ops.index.IndexSlice, core.slice.index.Slice.index,
     core.slice.index.SliceIndexRangeFullSlice, core.slice.index.SliceIndexRangeFullSlice.index]
   step as ⟨a1, ha1⟩
@@ -832,7 +815,7 @@ theorem twin_multiply_spec (_hr : Runs) (g p : mid.p256.Scalar) (Q : P256Point)
     simp only [Array.val_to_slice] at hl ⊢
     rw [hl]
     simp
-  apply WP.spec_mono (twin_loop_spec _hr Q hQ odd hodd more hmore gd pd hgd hpd a1.to_slice
+  apply WP.spec_mono (twin_loop_spec _hr Q hQ odd hodd gd pd hgd hpd a1.to_slice
     hrow iter (by rw [iter_post]; rfl)
     (by omega) result (by
       rw [hend, List.drop_of_length_le (by omega), List.drop_of_length_le (by omega)]
@@ -1066,25 +1049,25 @@ theorem as_affine_by_spec (_hr : Runs) (pt : mid.p256.JacobianMontPoint) (P : P2
 instance : Inhabited mid.p256.JacobianMontPoint := ⟨⟨Array.repeat 12#usize 0#u64⟩⟩
 
 /-- The value of the z of point `j`. -/
-abbrev zv (pts : Std.Array mid.p256.JacobianMontPoint 8#usize) (j : Nat) : ZMod p256 :=
+abbrev zv {N : Usize} (pts : Std.Array mid.p256.JacobianMontPoint N) (j : Nat) : ZMod p256 :=
   dec (tripleNat (pts.val[j]!).xyz.val).2.2
 
-theorem batch_loop0_spec (_hr : Runs) (pts : Std.Array mid.p256.JacobianMontPoint 8#usize)
-    (hz : ∀ j < 8, (tripleNat (pts.val[j]!).xyz.val).2.2 < p256)
-    (iter : core.ops.range.Range Usize) (pre : Std.Array mid.p256.FieldElement 8#usize)
-    (hs1 : 1 ≤ iter.start.val) (hs : iter.start.val ≤ 8) (he : iter.end.val = 8)
+theorem batch_loop0_spec (_hr : Runs) {N : Usize} (pts : Std.Array mid.p256.JacobianMontPoint N)
+    (hz : ∀ j < N.val, (tripleNat (pts.val[j]!).xyz.val).2.2 < p256)
+    (iter : core.ops.range.Range Usize) (pre : Std.Array mid.p256.FieldElement N)
+    (hs1 : 1 ≤ iter.start.val) (hs : iter.start.val ≤ N.val) (he : iter.end.val = N.val)
     (hpre : ∀ j < iter.start.val, feNat (pre.val[j]!) < p256 ∧ dec (feNat (pre.val[j]!)) = ∏ t ∈ Finset.range j, zv pts t) :
     mid.p256.JacobianMontPoint.public_batch_as_affine_loop0 iter pts pre ⦃ r =>
-      ∀ j < 8, feNat (r.val[j]!) < p256 ∧ dec (feNat (r.val[j]!)) = ∏ t ∈ Finset.range j, zv pts t ⦄ := by
+      ∀ j < N.val, feNat (r.val[j]!) < p256 ∧ dec (feNat (r.val[j]!)) = ∏ t ∈ Finset.range j, zv pts t ⦄ := by
   unfold mid.p256.JacobianMontPoint.public_batch_as_affine_loop0
-  apply loop.spec_decr_nat (fun x => 8 - x.1.start.val)
-    (fun x => 1 ≤ x.1.start.val ∧ x.1.start.val ≤ 8 ∧ x.1.end.val = 8 ∧
+  apply loop.spec_decr_nat (fun x => N.val - x.1.start.val)
+    (fun x => 1 ≤ x.1.start.val ∧ x.1.start.val ≤ N.val ∧ x.1.end.val = N.val ∧
       ∀ j < x.1.start.val, feNat (x.2.val[j]!) < p256 ∧ dec (feNat (x.2.val[j]!)) = ∏ t ∈ Finset.range j, zv pts t)
   · rintro ⟨it, pr⟩ ⟨hs1, hs, he, hpr⟩
     simp only at hs1 hs he hpr ⊢
     unfold mid.p256.JacobianMontPoint.public_batch_as_affine_loop0.body
-    have hprl : pr.val.length = 8 := pr.property
-    have hptl : pts.val.length = 8 := pts.property
+    have hprl : pr.val.length = N.val := pr.property
+    have hptl : pts.val.length = N.val := pts.property
     step as ⟨o, iter1, ho, he1⟩
     split_ifs at ho with hlt
     · obtain ⟨rfl, hst⟩ := ho
@@ -1107,7 +1090,7 @@ theorem batch_loop0_spec (_hr : Runs) (pts : Std.Array mid.p256.JacobianMontPoin
       by_cases hji : j = it.start.val
       · subst hji
         have : a.val[it.start.val]! = fe2 := by
-          rw [hav]; simp [hprl, show it.start.val < 8 by omega]
+          rw [hav]; simp [hprl, show it.start.val < N.val by omega]
         rw [this, hfe2]
         refine ⟨Nat.mod_lt _ p256_pos, ?_⟩
         rw [dec_mont_mul, hfev, hfzv, show it.start.val = (it.start.val - 1) + 1 by omega,
@@ -1121,38 +1104,38 @@ theorem batch_loop0_spec (_hr : Runs) (pts : Std.Array mid.p256.JacobianMontPoin
       intro j hj; exact hpr j (by omega)
   · exact ⟨hs1, hs, he, hpre⟩
 
-theorem zv_ne_zero (pts : Std.Array mid.p256.JacobianMontPoint 8#usize) (Ps : Nat → P256Point)
-    (h : ∀ j < 8, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) (j : Nat) (hj : j < 8) : zv pts j ≠ 0 :=
+theorem zv_ne_zero {N : Usize} (pts : Std.Array mid.p256.JacobianMontPoint N) (Ps : Nat → P256Point)
+    (h : ∀ j < N.val, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) (j : Nat) (hj : j < N.val) : zv pts j ≠ 0 :=
   (jrep_some _ _ (h j hj).1 (h j hj).2).2.2.2.1
 
-theorem batch_loop1_spec (_hr : Runs) (pts : Std.Array mid.p256.JacobianMontPoint 8#usize) (Ps : Nat → P256Point)
-    (h : ∀ j < 8, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) (pre : Std.Array mid.p256.FieldElement 8#usize)
-    (hpre : ∀ j < 8, feNat (pre.val[j]!) < p256 ∧ dec (feNat (pre.val[j]!)) = ∏ t ∈ Finset.range j, zv pts t)
+theorem batch_loop1_spec (_hr : Runs) {N : Usize} (pts : Std.Array mid.p256.JacobianMontPoint N) (Ps : Nat → P256Point)
+    (h : ∀ j < N.val, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) (pre : Std.Array mid.p256.FieldElement N)
+    (hpre : ∀ j < N.val, feNat (pre.val[j]!) < p256 ∧ dec (feNat (pre.val[j]!)) = ∏ t ∈ Finset.range j, zv pts t)
     (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Usize)) (hs : iter.iter.start.val = 0)
-    (he : iter.iter.end.val ≤ 8) (inv : mid.p256.FieldElement)
+    (he : iter.iter.end.val ≤ N.val) (inv : mid.p256.FieldElement)
     (hinv : feNat inv < p256 ∧ dec (feNat inv) = (∏ t ∈ Finset.range iter.iter.end.val, zv pts t)⁻¹)
-    (r : Std.Array mid.p256.AffineMontPoint 8#usize)
-    (hr : ∀ j, iter.iter.end.val ≤ j → j < 8 → p256Represents2 (Ps j) (pairNat (r.val[j]!).xy.val)) :
+    (r : Std.Array mid.p256.AffineMontPoint N)
+    (hr : ∀ j, iter.iter.end.val ≤ j → j < N.val → p256Represents2 (Ps j) (pairNat (r.val[j]!).xy.val)) :
     mid.p256.JacobianMontPoint.public_batch_as_affine_loop1 iter pts pre inv r ⦃ r' =>
-      ∀ j < 8, p256Represents2 (Ps j) (pairNat (r'.val[j]!).xy.val) ⦄ := by
+      ∀ j < N.val, p256Represents2 (Ps j) (pairNat (r'.val[j]!).xy.val) ⦄ := by
   unfold mid.p256.JacobianMontPoint.public_batch_as_affine_loop1
   have hlt : ∀ x, x % p256 < p256 := fun x => Nat.mod_lt _ p256_pos
   apply loop.spec_decr_nat (fun x => x.1.iter.end.val)
-    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 8 ∧
+    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ N.val ∧
       (feNat x.2.1 < p256 ∧ dec (feNat x.2.1) = (∏ t ∈ Finset.range x.1.iter.end.val, zv pts t)⁻¹) ∧
-      ∀ j, x.1.iter.end.val ≤ j → j < 8 → p256Represents2 (Ps j) (pairNat (x.2.2.val[j]!).xy.val))
+      ∀ j, x.1.iter.end.val ≤ j → j < N.val → p256Represents2 (Ps j) (pairNat (x.2.2.val[j]!).xy.val))
   · rintro ⟨it, iv, rr⟩ ⟨hs, he, ⟨hivl, hiv⟩, hrr⟩
     simp only at hs he hivl hiv hrr ⊢
     unfold mid.p256.JacobianMontPoint.public_batch_as_affine_loop1.body
-    have hrl : rr.val.length = 8 := rr.property
-    have hptl : pts.val.length = 8 := pts.property
-    have hprl : pre.val.length = 8 := pre.property
+    have hrl : rr.val.length = N.val := rr.property
+    have hptl : pts.val.length = N.val := pts.property
+    have hprl : pre.val.length = N.val := pre.property
     step as ⟨o, it1, hst, ho⟩
     split_ifs at ho with hlt'
     · obtain ⟨rfl, he1⟩ := ho
       simp only
       set i := it1.iter.end.val
-      have hi8 : i < 8 := by omega
+      have hi8 : i < N.val := by omega
       step as ⟨jmp, hjmp⟩
       step as ⟨fe, hfe⟩
       have hjmp' : jmp = pts.val[i]! := by rw [hjmp, getElem_eq_getElem! _ _ (by omega)]
@@ -1181,7 +1164,7 @@ theorem batch_loop1_spec (_hr : Runs) (pts : Std.Array mid.p256.JacobianMontPoin
           Finset.prod_ne_zero_iff.mpr fun t ht => zv_ne_zero pts Ps h t (by simp at ht; omega)
         field_simp
         try exact div_self this
-      have hfin : ∀ j, i ≤ j → j < 8 → p256Represents2 (Ps j) (pairNat (a.val[j]!).xy.val) := by
+      have hfin : ∀ j, i ≤ j → j < N.val → p256Represents2 (Ps j) (pairNat (a.val[j]!).xy.val) := by
         have hav : a.val = rr.val.set i amp := by rw [ha, Std.Array.set_val_eq]
         intro j hj1' hj8
         by_cases hji : j = i
@@ -1200,45 +1183,46 @@ theorem batch_loop1_spec (_hr : Runs) (pts : Std.Array mid.p256.JacobianMontPoin
       intro j hj; exact hrr j (by omega) hj
   · exact ⟨hs, he, hinv, hr⟩
 
-theorem batch_spec (_hr : Runs) (pts : Std.Array mid.p256.JacobianMontPoint 8#usize) (Ps : Nat → P256Point)
-    (h : ∀ j < 8, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) :
+theorem batch_spec (_hr : Runs) {N : Usize} (hN : 0 < N.val) (pts : Std.Array mid.p256.JacobianMontPoint N) (Ps : Nat → P256Point)
+    (h : ∀ j < N.val, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) :
     mid.p256.JacobianMontPoint.public_batch_as_affine pts ⦃ r =>
-      ∀ j < 8, p256Represents2 (Ps j) (pairNat (r.val[j]!).xy.val) ⦄ := by
+      ∀ j < N.val, p256Represents2 (Ps j) (pairNat (r.val[j]!).xy.val) ⦄ := by
   unfold mid.p256.JacobianMontPoint.public_batch_as_affine
   have hlt : ∀ x, x % p256 < p256 := fun x => Nat.mod_lt _ p256_pos
-  have hptl : pts.val.length = 8 := pts.property
-  have hz : ∀ j < 8, (tripleNat (pts.val[j]!).xyz.val).2.2 < p256 := fun j hj => (h j hj).1.2.2.1
+  have hptl : pts.val.length = N.val := pts.property
+  have hz : ∀ j < N.val, (tripleNat (pts.val[j]!).xyz.val).2.2 < p256 := fun j hj => (h j hj).1.2.2.1
   step as ⟨sl, hsl⟩
   step with batch_loop0_spec _hr pts hz { start := 1#usize, «end» := Slice.len sl }
-    (Array.repeat 8#usize mid.p256.CURVE_ONE_MONT) (by simp) (by simp) (by simp [hsl, Slice.len])
+    (Array.repeat N mid.p256.CURVE_ONE_MONT) (by simp) (by simp; omega) (by simp [hsl, Slice.len])
     (by
       intro j hj
       have hj0 : j = 0 := by simp at hj; omega
       subst hj0
-      have : (Array.repeat 8#usize mid.p256.CURVE_ONE_MONT).val[0]! = mid.p256.CURVE_ONE_MONT := by
-        simp [Array.repeat]
+      have : (Array.repeat N mid.p256.CURVE_ONE_MONT).val[0]! = mid.p256.CURVE_ONE_MONT := by
+        simp [Array.repeat, hN]
       rw [this, CURVE_ONE_MONT_val, dec_one]
       exact ⟨hlt _, by simp⟩) as ⟨pre, hpre⟩
+  step as ⟨last, hlast⟩
   step as ⟨fe, hfe⟩
   step as ⟨jmp, hjmp⟩
   step as ⟨fz, hfz⟩
-  have hfe' : fe = pre.val[7]! := by rw [hfe, getElem_eq_getElem! _ _ (by simp)]
-  have hjmp' : jmp = pts.val[7]! := by rw [hjmp, getElem_eq_getElem! _ _ (by simp)]
-  have hfzv : feNat fz = (tripleNat (pts.val[7]!).xyz.val).2.2 := by rw [← hjmp']; simp [tripleNat, feNat, hfz]
-  obtain ⟨hfel, hfev⟩ := hpre 7 (by norm_num)
+  have hfe' : fe = pre.val[N.val - 1]! := by rw [hfe, getElem_eq_getElem! _ _ (by simp; omega), hlast]
+  have hjmp' : jmp = pts.val[N.val - 1]! := by rw [hjmp, getElem_eq_getElem! _ _ (by simp; omega), hlast]
+  have hfzv : feNat fz = (tripleNat (pts.val[N.val - 1]!).xyz.val).2.2 := by rw [← hjmp']; simp [tripleNat, feNat, hfz]
+  obtain ⟨hfel, hfev⟩ := hpre (N.val - 1) (by omega)
   rw [← hfe'] at hfel hfev
-  step with mont_mul_spec _hr fe fz hfel (by rw [hfzv]; exact hz 7 (by norm_num)) as ⟨pr, hpr⟩
-  have hprv : dec (feNat pr) = ∏ t ∈ Finset.range 8, zv pts t := by
-    rw [hpr, dec_mont_mul, hfev, hfzv, Finset.prod_range_succ (fun t => zv pts t) 7]
-  have hp8 : ∏ t ∈ Finset.range 8, zv pts t ≠ 0 :=
+  step with mont_mul_spec _hr fe fz hfel (by rw [hfzv]; exact hz (N.val - 1) (by omega)) as ⟨pr, hpr⟩
+  have hprv : dec (feNat pr) = ∏ t ∈ Finset.range N.val, zv pts t := by
+    rw [hpr, dec_mont_mul, hfev, hfzv, ← Finset.prod_range_succ, Nat.sub_add_cancel hN]
+  have hp8 : ∏ t ∈ Finset.range N.val, zv pts t ≠ 0 :=
     Finset.prod_ne_zero_iff.mpr fun t ht => zv_ne_zero pts Ps h t (by simp at ht; omega)
   step with demont_spec _hr pr (by rw [hpr]; exact hlt _) as ⟨f2, hf2⟩
-  have hf2v : ((feNat f2 : Nat) : ZMod p256) = ∏ t ∈ Finset.range 8, zv pts t := by
+  have hf2v : ((feNat f2 : Nat) : ZMod p256) = ∏ t ∈ Finset.range N.val, zv pts t := by
     rw [hf2, cast_mod_p, ← hprv]; push_cast; rfl
   step as ⟨f3, hf3l, hf3, _⟩
   have hf2nz : feNat f2 % p256 ≠ 0 := by
     intro h0; apply hp8; rw [← hf2v, ← cast_mod_p, h0]; simp
-  have hf3v : ((feNat f3 : Nat) : ZMod p256) = (∏ t ∈ Finset.range 8, zv pts t)⁻¹ := by
+  have hf3v : ((feNat f3 : Nat) : ZMod p256) = (∏ t ∈ Finset.range N.val, zv pts t)⁻¹ := by
     have := congrArg (fun x : Nat => (x : ZMod p256)) (hf3 hf2nz)
     simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_one] at this
     rw [← hf2v]; exact (inv_eq_of_mul_eq_one_right this).symm
@@ -1320,8 +1304,8 @@ theorem odd_multiples_spec (_hr : Runs) (pt : mid.p256.AffineMontPoint) (Q : P25
       subst hj0
       have : (Array.repeat 8#usize p).val[0]! = p := by simp [Array.repeat]
       rw [this]; simpa using hp) as ⟨m, hm⟩
-  apply WP.spec_mono (batch_spec _hr m (fun j => p256ZPow Q (2 * j + 1))
-    (fun j hj => ⟨hm j hj, p256Laws.zpow_ne_none Q hQ hQo _ (by omega) (by omega)⟩))
+  apply WP.spec_mono (batch_spec _hr (by decide) m (fun j => p256ZPow Q (2 * j + 1))
+    (fun j hj => ⟨hm j hj, p256Laws.zpow_ne_none Q hQ hQo _ (by omega) (by simp at hj; omega)⟩))
   intro r hr j hj
   have := hr j hj
   rwa [show (2 * (j : Int) + 1) = ((2 * j + 1 : Nat) : Int) by push_cast; ring, P256Laws.zpow_natCast] at this
@@ -1382,51 +1366,532 @@ theorem map_spec {T F U : Type} [Inhabited T] [Inhabited U] {N : Usize} (inst : 
   have := hall i (by rw [a.property]; exact hi)
   simpa [Array.from_val] using this
 
-/-- The odd multiples a key's cache builds: 17Q to 31Q, from its Q to 15Q. -/
-theorem more_odd_spec (_hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q)
-    (odd : Std.Array mid.p256.AffineMontPoint 8#usize) (hodd : OddMultiples Q 1 odd) :
-    mid.p256.AffineMontPoint.public_more_odd_multiples odd ⦃ m => OddMultiples Q 17 m ⦄ := by
-  unfold mid.p256.AffineMontPoint.public_more_odd_multiples
-  have hn := n256_big
-  have hol : odd.val.length = 8 := odd.property
-  have hz : ∀ k : Nat, p256Pow Q k = p256ZPow Q k := fun k => (P256Laws.zpow_natCast Q k).symm
-  step as ⟨a7, ha7⟩
-  have h7 := hodd 7 (by norm_num)
-  rw [← getElem_eq_getElem! _ _ (by omega), ← ha7, hz] at h7
-  step with from_affine_spec a7 _ h7 as ⟨p16, hp16⟩
-  step as ⟨a0, ha0⟩
-  have h0 := hodd 0 (by norm_num)
-  rw [← getElem_eq_getElem! _ _ (by omega), ← ha0, hz] at h0
-  step with add_inplace_affine_spec _hr p16 a0 _ _ hp16 h0
-    (p256Laws.zpow_ne Q hQ hQo _ _ (by norm_num) (by norm_num; omega)) as ⟨p161, hp161⟩
-  rw [p256Laws.mul_zpow Q hQ] at hp161
-  have hadd : ∀ x, mid.p256.JacobianMontPoint.add_inplace_affine p161 x ⦃ r =>
-      ∀ k : Nat, 1 ≤ k → k ≤ 15 → p256Represents2 (p256ZPow Q k) (pairNat x.xy.val) →
-        jrep (p256ZPow Q (16 + k)) r ⦄ := by
-    intro x
-    unfold mid.p256.JacobianMontPoint.add_inplace_affine
-    step as ⟨inf, hinf⟩
+/-! ## Four slices of a public key
+
+Split the 257 digits of a single NAF. The three low slices each stop at
+their boundary, the fourth includes the carry. In `columns` subtract the
+suffix beyond each of those three boundaries, shifted by the number of
+columns still to process. At column zero the subtractions cancel exactly.
+-/
+
+/-- Scalar represented by columns 64 down to i. -/
+def columns (ds : List I8) (i : Nat) : Int :=
+  nafVal (ds.drop i) + 2^64 * nafVal (ds.drop (i+64)) +
+    2^128 * nafVal (ds.drop (i+128)) + 2^192 * nafVal (ds.drop (i+192)) -
+    2^(64-i) * (nafVal (ds.drop 64) + 2^64 * nafVal (ds.drop 128) + 2^128 * nafVal (ds.drop 192))
+
+theorem columns_zero (ds : List I8) : columns ds 0 = nafVal ds := by
+  simp only [columns, List.drop_zero, Nat.zero_add, Nat.sub_zero]
+  ring
+
+theorem columns_top (ds : List I8) (hl : ds.length = 257) :
+    columns ds 64 = 2^192 * (ds[256]!).val := by
+  have h := nafVal_drop ds 256 (by omega)
+  rw [List.drop_of_length_le (by omega : ds.length ≤ 256 + 1), nafVal] at h
+  unfold columns
+  norm_num [h]
+
+theorem columns_step (ds : List I8) (hl : ds.length = 257) (i : Nat) (hi : i < 64) :
+    columns ds i = 2 * columns ds (i+1) + (ds[i]!).val + 2^64 * (ds[i+64]!).val +
+      2^128 * (ds[i+128]!).val + 2^192 * (ds[i+192]!).val := by
+  unfold columns
+  rw [nafVal_drop ds i (by omega), nafVal_drop ds (i+64) (by omega),
+      nafVal_drop ds (i+128) (by omega), nafVal_drop ds (i+192) (by omega),
+      show 64-i = 64-(i+1)+1 by omega, pow_succ (2 : Int) (64-(i+1))]
+  simp only [show i+64+1 = i+1+64 by omega, show i+128+1 = i+1+128 by omega,
+    show i+192+1 = i+1+192 by omega]
+  ring
+
+/-- The scalar of the flat table's entry i. -/
+def sliceScalar (i : Nat) : Int := 2^(64 * (i / 4)) * (2 * (i % 4 : Nat) + 1 : Int)
+
+/-- Each of the 16 points is finite, including the largest, 7·2^192 Q. -/
+theorem sliceScalar_bound (i : Nat) (hi : i < 16) :
+    sliceScalar i ≠ 0 ∧ (sliceScalar i).natAbs < n256 := by
+  interval_cases i <;> unfold sliceScalar n256 <;> decide
+
+/-- What the cache holds, including the offset of each slice. -/
+def Slices (Q : P256Point) (t : Std.Array mid.p256.AffineMontPoint 16#usize) : Prop :=
+  ∀ i < 16, p256Represents2 (p256ZPow Q (sliceScalar i)) (pairNat (t.val[i]!).xy.val)
+
+theorem add_slice_digit_spec (hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
+    (table : Std.Array mid.p256.AffineMontPoint 16#usize) (ht : Slices Q table)
+    (pt : mid.p256.JacobianMontPoint) (v : Int) (hpt : jrep (p256ZPow Q v) pt)
+    (start : Usize) (j : Nat) (hj : j < 4) (hs : start.val = 4 * j)
+    (d : I8) (hd : nafDigit 8 d.val) :
+    mid.p256.JacobianMontPoint.public_add_slice_digit pt table start d ⦃ r =>
+      jrep (p256ZPow Q (v + 2^(64*j) * d.val)) r ⦄ := by
+  unfold mid.p256.JacobianMontPoint.public_add_slice_digit
+  split
+  · rename_i he
+    have : d.val = 0 := by rw [he]; rfl
+    simpa [this] using hpt
+  · rename_i hne
+    have hd0 : d.val ≠ 0 := by
+      intro h
+      exact hne ((IScalar.eq_equiv _ _).mpr (by rw [h]; rfl))
+    obtain ⟨ho, hb⟩ := i8_natAbs d 8 hd hd0
+    norm_num at hb
     step as ⟨a, ha⟩
-    intro k hk1 hk15 hrep
-    have := (ha _ _ hp161 hrep).1 (p256Laws.zpow_ne Q hQ hQo _ _ (by omega) (by omega))
-    rw [p256Laws.mul_zpow Q hQ] at this
-    exact this
-  step with map_spec
-    mid.p256.AffineMontPoint.public_more_odd_multiples.closure.Insts.CoreOpsFunctionFnMutTupleAffineMontPointJacobianMontPoint
-    odd p161 (fun x r => ∀ k : Nat, 1 ≤ k → k ≤ 15 → p256Represents2 (p256ZPow Q k) (pairNat x.xy.val) →
-      jrep (p256ZPow Q (16 + k)) r) (fun x _ => by
-    simp only [mid.p256.AffineMontPoint.public_more_odd_multiples.closure.Insts.CoreOpsFunctionFnMutTupleAffineMontPointJacobianMontPoint.call_mut]
-    step with hadd x as ⟨r, hr⟩
-    exact hr) as ⟨l, hl⟩
-  apply WP.spec_mono (batch_spec _hr l (fun j => p256ZPow Q (16 + (2 * j + 1))) (by
-    intro j hj
-    refine ⟨?_, p256Laws.zpow_ne_none Q hQ hQo _ (by omega) (by omega)⟩
-    have hj' := hodd j hj
-    rw [hz] at hj'
-    exact hl j (by simpa using hj) (2 * j + 1) (by omega) (by omega) (by push_cast at hj' ⊢; exact hj')))
-  intro r hr j hj
-  have := hr j hj
-  rwa [show (16 + (2 * (j : Int) + 1)) = ((2 * j + 17 : Nat) : Int) by push_cast; ring, ← hz] at this
+    step as ⟨b, hb'⟩
+    simp only [lift, bind_ok]
+    step as ⟨i, hi⟩
+    rw [core.convert.num.FromUsizeU8.from_val_eq, hb', ha, hs] at hi
+    step as ⟨p, hp⟩
+    have hrep : p256Represents2 (p256ZPow Q (sliceScalar i.val)) (pairNat p.xy.val) := by
+      rw [hp, getElem_eq_getElem! _ _ (by simp; omega)]
+      exact ht i.val (by omega)
+    have hscalar : sliceScalar i.val = 2^(64*j) * (d.val.natAbs : Int) := by
+      unfold sliceScalar
+      rw [show i.val / 4 = j by omega, show (2 * ((i.val % 4 : Nat) : Int) + 1) = d.val.natAbs by omega]
+    rw [hscalar] at hrep
+    apply WP.spec_bind (Pₘ := fun q : mid.p256.AffineMontPoint =>
+      p256Represents2 (p256ZPow Q (2^(64*j) * d.val)) (pairNat q.xy.val))
+    · split
+      · rename_i hn
+        have hn' : d.val < 0 := by simpa using (IScalar.lt_equiv _ _).mp hn
+        step with negate_y_spec _ _ hrep as ⟨q, hq⟩
+        rw [p256Laws.neg_zpow Q hQ, ← mul_neg, show -(d.val.natAbs : Int) = d.val by omega] at hq
+        exact hq
+      · rename_i hn
+        have hn' : ¬ d.val < 0 := by simpa using mt (IScalar.lt_equiv _ _).mpr hn
+        rw [show d.val = (d.val.natAbs : Int) by omega]
+        simpa only [WP.spec_ok] using hrep
+    intro q hq
+    rw [← p256Laws.mul_zpow Q hQ]
+    exact add_affine_spec hr pt q _ _ (p256Laws.zpow_onCurve Q hQ _) (p256Laws.zpow_onCurve Q hQ _) hpt hq
+
+theorem columns_spec (hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
+    (table : Std.Array mid.p256.AffineMontPoint 16#usize) (ht : Slices Q table)
+    (ds : Std.Array I8 257#usize) (hd : ∀ i < 257, nafDigit 8 (ds.val[i]!).val)
+    (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Usize))
+    (hs : iter.iter.start.val = 0) (he : iter.iter.end.val ≤ 64)
+    (pt : mid.p256.JacobianMontPoint) (hpt : jrep (p256ZPow Q (columns ds.val iter.iter.end.val)) pt) :
+    mid.p256.JacobianMontPoint.public_sliced_multiply_loop iter table ds pt ⦃ r =>
+      jrep (p256ZPow Q (nafVal ds.val)) r ⦄ := by
+  unfold mid.p256.JacobianMontPoint.public_sliced_multiply_loop
+  have hl : ds.val.length = 257 := ds.property
+  apply loop.spec_decr_nat (fun x => x.1.iter.end.val)
+    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 64 ∧
+      jrep (p256ZPow Q (columns ds.val x.1.iter.end.val)) x.2)
+  · rintro ⟨it, res⟩ ⟨hs, he, hres⟩
+    simp only at hs he hres ⊢
+    unfold mid.p256.JacobianMontPoint.public_sliced_multiply_loop.body
+    step as ⟨o, next, hst, ho⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hend⟩ := ho
+      simp only
+      have hi : next.iter.end.val < 64 := by omega
+      step with double_spec hr res _ hres as ⟨r, hr0⟩
+      rw [p256Laws.mul_zpow Q hQ, ← two_mul] at hr0
+      step as ⟨d0, hd0⟩
+      rw [getElem_eq_getElem! _ _ (by omega)] at hd0
+      subst d0
+      step with add_slice_digit_spec hr Q hQ table ht r _ hr0 0#usize 0 (by decide) rfl _
+        (hd (next.iter.end.val) (by omega))
+        as ⟨r1, hr1⟩
+      step as ⟨i1, hi1⟩
+      step as ⟨d1, hd1⟩
+      rw [getElem_eq_getElem! _ _ (by omega), hi1] at hd1
+      subst d1
+      step with add_slice_digit_spec hr Q hQ table ht r1 _ hr1 4#usize 1 (by decide) rfl _
+        (hd (next.iter.end.val+64) (by omega))
+        as ⟨r2, hr2⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨d2, hd2⟩
+      rw [getElem_eq_getElem! _ _ (by omega), hi2] at hd2
+      subst d2
+      step with add_slice_digit_spec hr Q hQ table ht r2 _ hr2 8#usize 2 (by decide) rfl _
+        (hd (next.iter.end.val+128) (by omega))
+        as ⟨r3, hr3⟩
+      step as ⟨i3, hi3⟩
+      step as ⟨d3, hd3⟩
+      rw [getElem_eq_getElem! _ _ (by omega), hi3] at hd3
+      subst d3
+      step with add_slice_digit_spec hr Q hQ table ht r3 _ hr3 12#usize 3 (by decide) rfl _
+        (hd (next.iter.end.val+192) (by omega))
+        as ⟨r4, hr4⟩
+      refine ⟨by rw [hst]; exact hs, by omega, ?_, by omega⟩
+      rw [columns_step ds.val hl _ hi, show next.iter.end.val + 1 = it.iter.end.val by omega]
+      simpa only [Nat.mul_zero, pow_zero, one_mul] using hr4
+    · rw [ho]
+      simp only [WP.spec_ok]
+      rwa [show it.iter.end.val = 0 by omega, columns_zero] at hres
+  · exact ⟨hs, he, hpt⟩
+
+/-- Successive doublings advance one slice without changing its odd digit. -/
+theorem double_n_spec (hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q)
+    (base : mid.p256.JacobianMontPoint) (v : Int) (hb : jrep (p256ZPow Q v) base) :
+    mid.p256.JacobianMontPoint.double_inplace_n base 64#usize ⦃ r =>
+      jrep (p256ZPow Q (2^64 * v)) r ⦄ := by
+  unfold mid.p256.JacobianMontPoint.double_inplace_n
+  unfold mid.p256.JacobianMontPoint.double_inplace_n_loop
+  apply loop.spec_decr_nat (fun x => 64 - x.1.start.val)
+    (fun x => x.1.start.val ≤ 64 ∧ x.1.end.val = 64 ∧
+      jrep (p256ZPow Q (2^x.1.start.val * v)) x.2)
+  · rintro ⟨it, pt⟩ ⟨hs, he, hpt⟩
+    simp only at hs he hpt ⊢
+    unfold mid.p256.JacobianMontPoint.double_inplace_n_loop.body
+    step as ⟨o, next, ho, he1⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hn⟩ := ho
+      simp only
+      step with double_spec hr pt _ hpt as ⟨q, hq⟩
+      refine ⟨by omega, by rw [he1]; exact he, ?_, by omega⟩
+      rw [p256Laws.mul_zpow Q hQ, ← two_mul, ← mul_assoc, ← pow_succ'] at hq
+      rwa [hn]
+    · obtain ⟨rfl, _⟩ := ho
+      rw [show it.start.val = 64 by omega] at hpt
+      simpa only [WP.spec_ok] using hpt
+  · simp [hb]
+
+/-- Adding 2B to B, 3B or 5B is within the unequal-point contract. -/
+theorem next_odd_spec (hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q)
+    (j : Nat) (hj : j < 4) (k : Nat) (hk : k < 3) (a b : mid.p256.JacobianMontPoint)
+    (ha : jrep (p256ZPow Q (sliceScalar (4*j+k))) a)
+    (hb : jrep (p256ZPow Q (2^(64*j) + 2^(64*j))) b) :
+    mid.p256.JacobianMontPoint.add a b ⦃ c =>
+      jrep (p256ZPow Q (sliceScalar (4*j+(k+1)))) c ⦄ := by
+  have hdiff : sliceScalar (4*j+k) ≠ 2^(64*j) + 2^(64*j) ∧
+      (sliceScalar (4*j+k) - (2^(64*j) + 2^(64*j))).natAbs < n256 ∧
+      sliceScalar (4*j+k) + (2^(64*j) + 2^(64*j)) = sliceScalar (4*j+(k+1)) := by
+    interval_cases j <;> interval_cases k <;> unfold sliceScalar n256 <;> decide
+  apply WP.spec_mono (jac_add_spec hr a b _ _ ha hb
+    (fun e => absurd e (p256Laws.zpow_ne Q hQ hQo _ _ hdiff.1 hdiff.2.1)))
+  intro c hc
+  rwa [p256Laws.mul_zpow Q hQ, hdiff.2.2] at hc
+
+/-- The completed prefix of the Jacobian table before batch normalization. -/
+def Built (Q : P256Point) (n : Nat) (a : Std.Array mid.p256.JacobianMontPoint 16#usize) : Prop :=
+  ∀ i < n, jrep (p256ZPow Q (sliceScalar i)) (a.val[i]!)
+
+theorem built_set (Q : P256Point) (n : Nat) (a : Std.Array mid.p256.JacobianMontPoint 16#usize)
+    (h : Built Q n a) (hn : n < 16) (b : mid.p256.JacobianMontPoint)
+    (hb : jrep (p256ZPow Q (sliceScalar n)) b)
+    (a' : Std.Array mid.p256.JacobianMontPoint 16#usize) (ha : a'.val = a.val.set n b) :
+    Built Q (n+1) a' := by
+  intro i hi
+  rw [ha]
+  have hl : a.val.length = 16 := a.property
+  by_cases e : n = i
+  · subst i; simpa [hl, hn] using hb
+  · simpa [List.getElem!_eq_getElem?_getD, e] using h i (by omega)
+
+theorem build_loop_spec (hr : Runs) (Q : P256Point) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q)
+    (iter : core.ops.range.Range Usize) (hs : iter.start.val = 0) (he : iter.end.val = 4)
+    (pt : mid.p256.JacobianMontPoint) (hpt : jrep Q pt) :
+    mid.p256.AffineMontPoint.build_slices_loop iter pt (Array.repeat 16#usize pt) ⦃ r =>
+      Built Q 16 r ⦄ := by
+  unfold mid.p256.AffineMontPoint.build_slices_loop
+  apply loop.spec_decr_nat (fun x => 4 - x.1.start.val)
+    (fun x => x.1.start.val ≤ 4 ∧ x.1.end.val = 4 ∧
+      jrep (p256ZPow Q (2^(64*(x.1.start.val-1)))) x.2.1 ∧ Built Q (4*x.1.start.val) x.2.2)
+  · rintro ⟨it, base, a⟩ ⟨hs, he, hb, ha⟩
+    simp only at hs he hb ha ⊢
+    unfold mid.p256.AffineMontPoint.build_slices_loop.body
+    step as ⟨o, next, ho, he1⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hn⟩ := ho
+      simp only
+      let j := it.start.val
+      have hj : j < 4 := by unfold j; omega
+      apply WP.spec_bind (Pₘ := fun b => jrep (p256ZPow Q (2^(64*j))) b)
+      · split
+        · rename_i hne
+          have hj0 : j ≠ 0 := by simpa [j] using hne
+          apply WP.spec_mono (double_n_spec hr Q hQ base _ hb)
+          intro b h
+          rwa [← pow_add, show 64 + 64*(it.start.val-1) = 64*j by unfold j at *; omega] at h
+        · rename_i hz
+          have hj0 : j = 0 := by simpa [j] using hz
+          simpa [j, show it.start.val = 0 from hj0] using hb
+      intro b hb'
+      step with double_spec hr b _ hb' as ⟨twice, ht⟩
+      rw [p256Laws.mul_zpow Q hQ] at ht
+      step as ⟨i, hi⟩
+      step as ⟨a0, ha0⟩
+      have hb0 : jrep (p256ZPow Q (sliceScalar (4*j))) b := by
+        simpa [sliceScalar] using hb'
+      have h0 := built_set Q (4*j) a ha (by omega) b hb0 a0 (by rw [ha0, Std.Array.set_val_eq, hi])
+      step with next_odd_spec hr Q hQ hQo j hj 0 (by decide) b twice hb0 ht as ⟨p1, hp1⟩
+      step as ⟨i1, hi1⟩
+      step as ⟨a1, ha1⟩
+      have h1 := built_set Q (4*j+1) a0 h0 (by omega) p1 hp1 a1
+        (by rw [ha1, Std.Array.set_val_eq, hi1, hi])
+      step as ⟨q1, hq1⟩
+      have eq1 : q1 = p1 := by
+        rw [hq1, getElem_eq_getElem! _ _ (by simp; omega), ha1, Std.Array.set_val_eq, hi1]
+        simp [show i.val + 1 < 16 by omega]
+      rw [eq1]
+      step with next_odd_spec hr Q hQ hQo j hj 1 (by decide) p1 twice hp1 ht as ⟨p2, hp2⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨a2, ha2⟩
+      have h2 := built_set Q (4*j+2) a1 h1 (by omega) p2 hp2 a2
+        (by rw [ha2, Std.Array.set_val_eq, hi2, hi])
+      step as ⟨q2, hq2⟩
+      have eq2 : q2 = p2 := by
+        rw [hq2, getElem_eq_getElem! _ _ (by simp; omega), ha2, Std.Array.set_val_eq, hi2]
+        simp [show i.val + 2 < 16 by omega]
+      rw [eq2]
+      step with next_odd_spec hr Q hQ hQo j hj 2 (by decide) p2 twice hp2 ht as ⟨p3, hp3⟩
+      step as ⟨i3, hi3⟩
+      step as ⟨a3, ha3⟩
+      have h3 := built_set Q (4*j+3) a2 h2 (by omega) p3 hp3 a3
+        (by rw [ha3, Std.Array.set_val_eq, hi3, hi])
+      refine ⟨by omega, by rw [he1]; exact he, ?_, ?_, by omega⟩
+      · rwa [show next.start.val - 1 = j by unfold j; omega]
+      · rwa [show 4*next.start.val = 4*j+3+1 by unfold j; omega]
+    · obtain ⟨rfl, _⟩ := ho
+      simp only [WP.spec_ok]
+      rwa [show 4*it.start.val = 16 by omega] at ha
+  · simp [hs, he, p256Laws.zpow_one Q hQ, hpt, Built]
+
+theorem build_slices_spec (hr : Runs) (pt : mid.p256.AffineMontPoint) (Q : P256Point)
+    (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (h : p256Represents2 Q (pairNat pt.xy.val)) :
+    mid.p256.AffineMontPoint.build_slices pt ⦃ r => Slices Q r ⦄ := by
+  unfold mid.p256.AffineMontPoint.build_slices
+  step with from_affine_spec pt Q h as ⟨p, hp⟩
+  step with build_loop_spec hr Q hQ hQo { start := 0#usize, «end» := 4#usize } rfl rfl p hp as ⟨a, ha⟩
+  exact batch_spec hr (by decide) a (fun i => p256ZPow Q (sliceScalar i)) fun i hi =>
+    ⟨ha i hi, p256Laws.zpow_ne_none Q hQ hQo _ (sliceScalar_bound i hi).1 (sliceScalar_bound i hi).2⟩
+
+/-! ## Signed generator windows -/
+
+open rind.spec.booth256
+
+/-- After i rows, the unprocessed part is the high bits plus the carry,
+at weight 2^(width*i). -/
+def generatorPrefix (g i carry : Nat) : Int :=
+  (g : Int) - 2^(rowBits*i) * ((g / 2^(rowBits*i) : Nat) + (carry : Int))
+
+theorem generator_step (g i c c' : Nat) (d : Int)
+    (hd : d = (↑(g / 2^(rowBits*i) % 2^rowBits) : Int) + c - 2^rowBits * c') :
+    generatorPrefix g (i+1) c' = generatorPrefix g i c + 2^(rowBits*i) * d := by
+  have h := congrArg (fun n : Nat => (n : Int)) (Nat.mod_add_div (g / 2^(rowBits*i)) (2^rowBits))
+  unfold generatorPrefix
+  rw [hd, Nat.mul_add, Nat.mul_one, pow_add, pow_add, ← Nat.div_div_eq_div_mul]
+  simp only [Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] at h
+  linear_combination -(2 : Int)^(rowBits*i) * h
+
+theorem generator_end (g : Nat) (hg : g < 2^256) (carry : Nat) (hc : carry ≤ 1) :
+    g / 2 ^ (rowBits * (rowCount - 1)) % 2^rowBits + carry ≤ 2^rowBits / 2 := by
+  norm_num [rowBits, rowCount] at *
+  omega
+
+theorem generator_start (g : Nat) : generatorPrefix g 0 0 = 0 := by simp [generatorPrefix]
+
+theorem generator_done (g : Nat) (hg : g < 2^256) : generatorPrefix g rowCount 0 = g := by
+  have h : g / 2^(rowBits*rowCount) = 0 := Nat.div_eq_of_lt (lt_of_lt_of_le hg (by decide))
+  simp [generatorPrefix, h]
+
+theorem low_window (a b s : Nat) (hs : s + rowBits ≤ 64) :
+    (a + 2^64 * b) / 2^s % 2^rowBits = a / 2^s % 2^rowBits := by
+  have hd : 2^s * 2^rowBits ∣ (2:Nat)^64 := by rw [← pow_add]; exact Nat.pow_dvd_pow 2 hs
+  rw [← Nat.mod_mul_right_div_self, ← Nat.mod_mul_right_div_self a, Nat.add_mod,
+    Nat.mod_eq_zero_of_dvd (dvd_mul_of_dvd_left hd b), add_zero, Nat.mod_mod]
+
+theorem public_bits (g bit a b : Nat)
+    (h : g / 2^(64*(bit/64)) % 2^128 = a + 2^64*b) :
+    g / 2^bit % 2^rowBits = (a + 2^64*b) / 2^(bit%64) % 2^rowBits := by
+  have hd : 2^rowBits ∣ (256:Nat) := by decide
+  rw [← Nat.mod_mod_of_dvd _ hd, window_bits g bit a b h, Nat.mod_mod_of_dvd _ hd]
+
+theorem window_hi (a b : BitVec 64) (s : Nat) (hs : s < 64) :
+    (a >>> s ||| b <<< (64-s)).toNat % 2^rowBits =
+      (a.toNat + 2^64*b.toNat) / 2^s % 2^rowBits := by
+  have h := bv_window_hi a b s hs
+  rw [BitVec.toNat_and, show (255#64).toNat = 2^8-1 from rfl, Nat.and_two_pow_sub_one_eq_mod] at h
+  have hd : 2^rowBits ∣ (256:Nat) := by decide
+  rw [← Nat.mod_mod_of_dvd _ hd, show (256:Nat) = 2^8 by decide, h, Nat.mod_mod_of_dvd _ hd]
+
+/-- A lookup uses only the public digit, and each row is already shifted. -/
+theorem public_row_spec (i : Nat) (hi : i < rowCount)
+    (row : Slice U64) (hr : row.val = (mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val)
+    (d : U8) (hd : d.val ≠ 0) (hb : d.val ≤ 2^rowBits / 2) :
+    mid.p256.AffineMontPoint.public_lookup row d ⦃ p =>
+      p256Represents2 (p256ZPow p256G (2^(rowBits*i) * d.val)) (pairNat p.xy.val) ⦄ := by
+  have hl : row.val.length = rowWords := by rw [hr]; exact (mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).property
+  have h : 8 * (2^rowBits / 2) = rowWords := by decide
+  apply WP.spec_mono (lookup_spec row d (by omega) (by unfold Slice.length; omega))
+  intro p hp
+  rw [hp, hr, show (2^(rowBits*i) * d.val : Int) = ((2^(rowBits*i)*d.val : Nat) : Int) by push_cast; rfl,
+    P256Laws.zpow_natCast]
+  exact generator_row i hi d.val (by omega) hb
+
+/-- A carry and the selected magnitude represent the original unsigned
+window plus its incoming carry. This includes a full radix, which selects
+nothing and carries one. -/
+theorem recode (g i c : Nat) (hc : c ≤ 1) (d : Nat)
+    (hd : d = g / 2^(rowBits*i) % 2^rowBits + c) (neg : Bool)
+    (hn : neg = true ↔ 2^rowBits / 2 < d) (m : Nat)
+    (hm : m = if neg then 2^rowBits - d else d) :
+    m ≤ 2^rowBits / 2 ∧
+    generatorPrefix g (i+1) neg.toNat = generatorPrefix g i c +
+      (if neg then -(2^(rowBits*i) * (m : Int)) else 2^(rowBits*i) * m) := by
+  have hb : d ≤ 2^rowBits := by
+    have h := Nat.mod_lt (g / 2^(rowBits*i)) (show 0 < 2^rowBits by positivity)
+    omega
+  cases neg <;> simp only [Bool.toNat, Bool.false_eq_true, false_iff, ↓reduceIte, true_iff] at *
+  · exact ⟨by omega, generator_step g i c 0 m (by rw [hm, hd]; simp)⟩
+  · rw [← mul_neg]
+    exact ⟨by omega, generator_step g i c 1 (-(m:Int)) (by rw [hm, Nat.cast_sub hb, hd, Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat]; ring)⟩
+
+theorem generator_loop_spec (hr : Runs) (g : mid.p256.Scalar) (Q : P256Point) (hQ : p256OnCurve Q)
+    (p : Int) (r : mid.p256.JacobianMontPoint) (hr0 : jrep (twin p256G Q 0 p) r)
+    (iter : core.ops.range.Range Usize) (hs : iter.start.val = 0) (he : iter.end.val = rowCount)
+    (radix : U8) (hrad : radix.val = 2^rowBits) :
+    mid.p256.JacobianMontPoint.public_add_generator_loop iter g
+      mid.p256.precomp.CURVE_GENERATOR_PRECOMP radix 0#u8 r ⦃ out =>
+      jrep (twin p256G Q (scNat g) p) out ⦄ := by
+  unfold mid.p256.JacobianMontPoint.public_add_generator_loop
+  have hl : g.val.length = 4 := g.property
+  have hg : scNat g < 2^256 := by simpa [hl] using rind.spec.rsa.wordsNat_lt' g.val
+  have hw67 : rowBits = 6 ∨ rowBits = 7 := by decide
+  have hlast : rowBits * (rowCount - 1) = 252 := by decide
+  have hrad' : 2^rowBits = (64:Nat) ∨ 2^rowBits = (128:Nat) := by decide
+  apply loop.spec_decr_nat (fun x => rowCount - x.1.start.val)
+    (fun x => x.1.start.val ≤ rowCount ∧ x.1.end.val = rowCount ∧ x.2.1 = g ∧ x.2.2.1.val ≤ 1 ∧
+      (x.1.start.val = rowCount → x.2.2.1.val = 0) ∧
+      jrep (twin p256G Q (generatorPrefix (scNat g) x.1.start.val x.2.2.1.val) p) x.2.2.2)
+  · rintro ⟨it, g1, c, pt⟩ ⟨hs, he, hg1, hc, hec, hpt⟩
+    simp only at hs he hg1 hc hec hpt ⊢
+    subst g1
+    unfold mid.p256.JacobianMontPoint.public_add_generator_loop.body
+    step as ⟨o, next, ho, he1⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hn⟩ := ho
+      simp only
+      have hi : it.start.val < rowCount := by omega
+      have hbound : it.start.val * rowBits ≤ 252 := by
+        rw [mul_comm, ← hlast]; exact Nat.mul_le_mul_left _ (by omega)
+      step as ⟨bit, hbit⟩
+      change bit.val = it.start.val * rowBits at hbit
+      step as ⟨word, hword⟩
+      step as ⟨shift, hshift⟩
+      step as ⟨a, ha⟩
+      step as ⟨value, hv0, hvalue⟩
+      have hchunk := wordsNat_chunk g.val hl word.val (by omega)
+      have hbits := public_bits (scNat g) bit.val _ _ (by rw [← hword]; exact hchunk)
+      have ha' : a = g.val[word.val]! := by rw [ha, getElem!_pos _ _ (by omega)]
+      step as ⟨s, hsum⟩
+      apply WP.spec_bind (Pₘ := fun x : core.ops.range.Range Usize × U64 =>
+        x.1 = next ∧ x.2.val % 2^rowBits = scNat g / 2^bit.val % 2^rowBits)
+      · rw [hbits, ← hshift, ← ha']
+        split
+        · split
+          · have hw3 : word.val < 3 := by scalar_tac
+            step as ⟨idx, hidx⟩
+            step as ⟨b, hb⟩
+            step as ⟨t, ht, _⟩
+            step as ⟨y, _, hy⟩
+            have hb' : b = g.val[word.val+1]! := by
+              rw [hb, getElem!_pos _ _ (by omega)]; simp only [hidx]
+            simp only [show word.val+1 < 4 by scalar_tac, ↓reduceIte]
+            show (value ||| y).bv.toNat % 2^rowBits = _
+            rw [UScalar.bv_or, hvalue, hy, ht, ← hb']
+            exact window_hi a.bv b.bv shift.val (by omega)
+          · simp only [bind_ok, WP.spec_ok, true_and, show ¬ word.val+1 < 4 by scalar_tac,
+              ↓reduceIte, mul_zero, add_zero]
+            rw [hv0, Nat.shiftRight_eq_div_pow]
+        · simp only [WP.spec_ok, true_and]
+          rw [low_window _ _ _ (by unfold rowBits; scalar_tac), hv0, Nat.shiftRight_eq_div_pow]
+      rintro ⟨it2, v⟩ ⟨heit, hv⟩
+      simp only at heit hv ⊢
+      subst it2
+      step as ⟨byte, hbyte⟩
+      step as ⟨mask, hmask⟩
+      step as ⟨win, hwin⟩
+      have hv' : win.val = scNat g / 2^(rowBits * it.start.val) % 2^rowBits := by
+        rw [hwin, UScalar.val_and, hmask, hrad, Nat.and_two_pow_sub_one_eq_mod, hbyte,
+          UScalar.cast_val_eq, Nat.mod_mod_of_dvd _ (show 2^rowBits ∣ 2^UScalarTy.U8.numBits by decide),
+          hv, hbit, mul_comm it.start.val]
+      have hwb : win.val < 2^rowBits := by rw [hv']; exact Nat.mod_lt _ (by positivity)
+      step as ⟨d, hd⟩
+      step as ⟨half, hhalf⟩
+      let neg := decide (d > half)
+      have hneg : neg = true ↔ 2^rowBits / 2 < d.val := by simp [neg, hhalf, hrad]
+      simp only [lift, bind_ok]
+      apply WP.spec_bind (Pₘ := fun m : U8 => m.val = if neg then 2^rowBits - d.val else d.val)
+      · split
+        · step as ⟨m, hm⟩
+          simp [neg, *]
+        · simp [neg, *]
+      intro m hm
+      obtain ⟨hmb, hprefix⟩ := recode (scNat g) it.start.val c.val hc d.val
+        (by rw [hd, hv']) neg hneg m.val hm
+      have hcarry : (core.convert.num.FromU8Bool.from (decide (d > half))).val = neg.toNat := by
+        unfold neg; cases decide (d > half) <;> rfl
+      have hfinish : next.start.val = rowCount → neg.toNat = 0 := by
+        intro h
+        have e : it.start.val = rowCount - 1 := by omega
+        have hle := generator_end (scNat g) hg c.val hc
+        rw [← e, ← hv', ← hd] at hle
+        have : neg = false := Bool.eq_false_iff.mpr (fun h => (not_lt_of_ge hle) (hneg.mp h))
+        rw [this]; rfl
+      split
+      · rename_i hm0
+        have hmn : m.val ≠ 0 := by simpa using hm0
+        step as ⟨row, hrow⟩
+        step with public_row_spec _ hi row.to_slice (by rw [Array.val_to_slice, hrow,
+          getElem_eq_getElem! _ _ (by simp [rowCount] at *; omega)]) m hmn hmb as ⟨q, hq⟩
+        apply WP.spec_bind (Pₘ := fun q' : mid.p256.AffineMontPoint =>
+          p256Represents2 (p256ZPow p256G (if neg then -(2^(rowBits*it.start.val) * (m.val : Int))
+            else 2^(rowBits*it.start.val) * m.val)) (pairNat q'.xy.val))
+        · split
+          · step with negate_y_spec _ _ hq as ⟨q', h⟩
+            rw [p256Laws.neg_zpow _ p256OnCurve_G] at h
+            simpa [neg, *] using h
+          · simpa [neg, *] using hq
+        intro q' hq'
+        step with add_affine_spec hr pt q' _ _ (p256Laws.twin_onCurve _ _ p256OnCurve_G hQ _ _)
+          (p256Laws.zpow_onCurve _ p256OnCurve_G _) hpt hq' as ⟨r', hr'⟩
+        rw [p256Laws.twin_add_left _ _ p256OnCurve_G hQ, ← hprefix] at hr'
+        simp only [hcarry]
+        exact ⟨by omega, by rw [he1]; exact he, by cases neg <;> decide, hfinish, by rwa [hn], by omega⟩
+      · rename_i hm0
+        have hz : m.val = 0 := by simpa using hm0
+        simp [hz] at hprefix
+        simp only [WP.spec_ok, hcarry]
+        exact ⟨by omega, by rw [he1]; exact he, trivial, by cases neg <;> decide, hfinish,
+          by rwa [hn, hprefix], by omega⟩
+    · obtain ⟨rfl, _⟩ := ho
+      have heq : it.start.val = rowCount := by omega
+      simp only [WP.spec_ok]
+      rwa [hec heq, heq, generator_done _ hg] at hpt
+  · simp [hs, he, generator_start, hr0, rowCount]
+
+theorem generator_spec (hr : Runs) (g : mid.p256.Scalar) (Q : P256Point) (hQ : p256OnCurve Q)
+    (p : Int) (r : mid.p256.JacobianMontPoint) (hr0 : jrep (p256ZPow Q p) r) :
+    mid.p256.JacobianMontPoint.public_add_generator r g ⦃ out =>
+      jrep (twin p256G Q (scNat g) p) out ⦄ := by
+  unfold mid.p256.JacobianMontPoint.public_add_generator
+  step as ⟨radix, hrad, _⟩
+  step as ⟨sl, hsl⟩
+  apply generator_loop_spec hr g Q hQ p r _ { start := 0#usize, «end» := Slice.len sl } rfl
+    (by simp [hsl, Slice.len, rowCount]) radix (by rw [hrad]; norm_num [U8.size, U8.numBits, rowBits, Nat.shiftLeft_eq])
+  rw [twin, show p256ZPow p256G 0 = none from p256Laws.pow_zero p256G, p256Laws.mul_none _ (p256Laws.zpow_onCurve Q hQ p)]
+  exact hr0
+
+theorem sliced_multiply_spec (hr : Runs) (g p : mid.p256.Scalar) (Q : P256Point) (hQ : p256OnCurve Q)
+    (table : Std.Array mid.p256.AffineMontPoint 16#usize) (ht : Slices Q table) :
+    mid.p256.JacobianMontPoint.public_sliced_multiply g p table ⦃ r =>
+      jrep (twin p256G Q (scNat g) (scNat p)) r ⦄ := by
+  unfold mid.p256.JacobianMontPoint.public_sliced_multiply
+  step with scalar_naf_spec 4#u32 (by simp) p as ⟨ds, hv, hd⟩
+  step with infinity_spec as ⟨zero, hz⟩
+  step as ⟨digit, hdigit⟩
+  rw [getElem_eq_getElem! _ _ (by simp)] at hdigit
+  subst digit
+  have hz' : jrep (p256ZPow Q 0) zero := by simpa [p256ZPow, p256Laws.pow_zero] using hz
+  step with add_slice_digit_spec hr Q hQ table ht zero 0 hz' 12#usize 3 (by decide) rfl _
+    (hd 256 (by decide)) as ⟨r, hr0⟩
+  step as ⟨it, hit⟩
+  step with columns_spec hr Q hQ table ht ds hd it (by rw [hit]; rfl) (by rw [hit]; decide) r
+    (by rw [hit]; change jrep (p256ZPow Q (columns ds.val 64)) r
+        rw [columns_top ds.val ds.property]; simpa using hr0) as ⟨q, hq⟩
+  rw [hv] at hq
+  exact generator_spec hr g Q hQ _ q hq
+
 
 /-! ## Raw verification, `VerifyingKey::raw_ecdsa_verify` -/
 
@@ -1436,54 +1901,50 @@ end P256
 as every caller holds one; release builds compile it out. -/
 def Held : Prop := low.entry.Entry.assert_held = ok ()
 
-/-- A verifying key's caches of P, ..., 15P and 17P, ..., 31P, and a signing
-key's cache of its encoded public key, whose atomics Aeneas cannot translate:
-`ReuseCache::new` returns a cache, each cache holds only what its build
-returns, built from the key's own point or scalar, which never changes after
-the key is made, so whatever every such build's value satisfies,
-`get_or_build_now`'s value does, and `get_or_build`'s, unless `None`, and a
-clone, which copies a built value, returns. `get_or_build_now` on a signing
-key's cache returns, whatever its build, if that build does: x86_64's key
-check stores an encoding it has checked, `Rind.X86_64.P256KeyCheck`. -/
-structure Cached : Prop where
-  new : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      (core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) = ok c
-  get_or_build_now : ∀ (key : mid.p256.VerifyingKey) (P : Std.Array mid.p256.AffineMontPoint 8#usize → Prop),
-    mid.p256.AffineMontPoint.public_odd_multiples key.point ⦃ P ⦄ →
-    low.generic.reuse_cache.ReuseCache.get_or_build_now
-      (Array.Insts.CoreMarkerCopy 8#usize mid.p256.AffineMontPoint.Insts.CoreMarkerCopy)
-      (core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault)
-      mid.p256.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint8
-      key.odd_multiples key ⦃ P ⦄
-  get_or_build : ∀ (key : mid.p256.VerifyingKey) (odd : Std.Array mid.p256.AffineMontPoint 8#usize)
-      (P : Std.Array mid.p256.AffineMontPoint 8#usize → Prop),
-    mid.p256.AffineMontPoint.public_odd_multiples key.point ⦃ o =>
-      mid.p256.AffineMontPoint.public_more_odd_multiples o ⦃ P ⦄ ⦄ →
-    mid.p256.AffineMontPoint.public_more_odd_multiples odd ⦃ P ⦄ →
-    low.generic.reuse_cache.ReuseCache.get_or_build
-      (core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault)
-      mid.p256.VerifyingKey.raw_ecdsa_verify.closure_1.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint8
-      key.more_odd_multiples odd ⦃ r => r = none ∨ ∃ m, r = some m ∧ P m ⦄
-  clone : ∀ c, ∃ c', low.generic.reuse_cache.ReuseCache.Insts.CoreCloneClone.clone
-      (Array.Insts.CoreMarkerCopy 8#usize mid.p256.AffineMontPoint.Insts.CoreMarkerCopy)
-      (core.default.DefaultArray 8#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) c = ok c'
-  point_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
-      high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c
-  point_get_or_build_now : ∀ (key : P256SigningKey) (P : high.ecdsa.EncodedPoint → Prop),
-    high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint.call_once
-      P256C key () ⦃ P ⦄ →
-    low.generic.reuse_cache.ReuseCache.get_or_build_now
-      high.ecdsa.EncodedPoint.Insts.CoreMarkerCopy high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault
-      (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P256C)
-      key.public_key key ⦃ P ⦄
-  point_get_or_build_now_any : ∀ {T : Type} (build : core.ops.function.FnOnce T Unit high.ecdsa.EncodedPoint)
-      (key : P256SigningKey) (t : T), build.call_once t () ⦃ _ => True ⦄ →
-    low.generic.reuse_cache.ReuseCache.get_or_build_now
-      high.ecdsa.EncodedPoint.Insts.CoreMarkerCopy high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault
-      build key.public_key t ⦃ _ => True ⦄
+/-- A signing key whose private scalar is `d`, in [1, n). -/
+def SigningKeyOf (key : P256SigningKey) (d : Nat) : Prop :=
+  P256.scNat key.private_key.scalar = d ∧ 0 < d ∧ d < n256 ∧
+    rind.reuseCache.Owns key.public_key
+      (fun ep => ep.len.val = 65 ∧ p256PublicKey d (ep.bytes.val.take 65))
+
+/-- A ready cache holds the four slices of `Q`. -/
+def Caches (key : mid.p256.VerifyingKey) (Q : P256Point) : Prop :=
+  rind.reuseCache.Owns key.slices (P256.Slices Q)
+
+/-- The default multiples a verifying key's cache starts from. -/
+theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
+    mid.p256.AffineMontPoint.Insts.CoreDefaultDefault).default = ok v :=
+  ⟨_, by
+    simp [core.default.DefaultArray.default, mid.p256.AffineMontPoint.Insts.CoreDefaultDefault.default]
+    rfl⟩
+
+/-- `ReuseCache::new` of a verifying key's multiples returns a cache that
+satisfies every invariant. -/
+theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+    (core.default.DefaultArray 16#usize mid.p256.AffineMontPoint.Insts.CoreDefaultDefault) = ok c ∧
+    ∀ b, rind.reuseCache.Owns c b :=
+  have ⟨v, hv⟩ := multiples_default
+  rind.reuseCache.new_exists _ v hv
+
+/-- `ReuseCache::new` of a signing key's encoded public key returns a cache
+that satisfies every invariant. -/
+theorem encoded_point_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
+    high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault = ok c ∧ ∀ b, rind.reuseCache.Owns c b :=
+  rind.reuseCache.new_exists _ _ (by simp [high.ecdsa.EncodedPoint.Insts.CoreDefaultDefault.default]; rfl)
+
+/-- A clone of a verifying key owns its cache as the key does. -/
+theorem vk_clone_spec (key : mid.p256.VerifyingKey) (Q : P256Point) (hc : Caches key Q) :
+    mid.p256.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
+      key'.point = key.point ∧ Caches key' Q ⦄ := by
+  obtain ⟨v, hv⟩ := multiples_default
+  unfold mid.p256.VerifyingKey.Insts.CoreCloneClone.clone
+  simp only [mid.p256.AffineMontPoint.Insts.CoreCloneClone.clone, bind_ok]
+  step with rind.reuseCache.clone_spec _ v hv key.slices _ hc as ⟨rc, hrc⟩
+  exact hrc
 
 namespace P256
 
+-- BEGIN vg
 /-- `vg_verify`: pyca/verified-garbage's ECDSA verification of `r`, `s`, and
 `e` under the point `Q`. -/
 theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p256.AffineMontPoint)
@@ -1530,10 +1991,11 @@ theorem vg_verify_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (point : mid.p2
       simpa using mt hiff.mp hv
     simp [this, hv]
 
+-- END vg
 /-- The ECDSA verification a key's raw check computes, for `r`, `s`, and
 `e` the signature's scalars and the hash's. -/
-theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (hc : Cached) (key : mid.p256.VerifyingKey)
-    (Q : P256Point) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
+theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (key : mid.p256.VerifyingKey) (Q : P256Point)
+    (hc : Caches key Q) (hQ : p256OnCurve Q) (hQo : P256OrderOf Q) (hpt : p256Represents2 Q (pairNat key.point.xy.val))
     (r s e : mid.p256.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n256) (hs0 : 0 < scNat s)
     (hs : scNat s < n256) (he : scNat e < n256) :
     mid.p256.VerifyingKey.raw_ecdsa_verify key r s e ⦃ res =>
@@ -1541,82 +2003,90 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP256) (hc : Cached) (key : mid.p
         (¬ ecdsaP256Verifies Q (scNat e) (scNat r) (scNat s) ∧
           res = core.result.Result.Err error.Error.BadSignature) ⦄ := by
   unfold mid.p256.VerifyingKey.raw_ecdsa_verify
+  have hbuild := build_slices_spec _hr key.point Q hQ hQo hpt
+  step with rind.reuseCache.get_or_build_spec
+    mid.p256.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffineMontPoint16
+    key.slices key _ hc hbuild as ⟨slices, hslices⟩
+-- BEGIN vg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
-  rcases t with _ | vg
-  swap
-  · exact vg_verify_spec _hr vg key.point Q hQ hpt r s e
-  simp only
-  have hlt : ∀ x, x % n256 < n256 := fun x => Nat.mod_lt _ n256_pos
-  step with scalar_inv_spec s hs0 hs as ⟨si, hsi, hssi⟩
-  step with scalar_as_mont_spec si hsi as ⟨sm, hsm⟩
-  step with scalar_as_mont_spec e he as ⟨em, hem⟩
-  step with scalar_mont_mul_spec sm em (by rw [hsm]; exact hlt _) (by rw [hem]; exact hlt _) as ⟨s3, hs3⟩
-  step as ⟨u1, hu1⟩
-  step with scalar_as_mont_spec r hr as ⟨rm, hrm⟩
-  step with scalar_mont_mul_spec sm rm (by rw [hsm]; exact hlt _) (by rw [hrm]; exact hlt _) as ⟨s5, hs5⟩
-  step as ⟨u2, hu2⟩
-  have hodd_spec := odd_multiples_spec _hr key.point Q hQ hQo hpt
-  step with hc.get_or_build_now key _ hodd_spec as ⟨odd, hodd⟩
-  step with hc.get_or_build key odd _ (WP.spec_mono hodd_spec fun o ho => more_odd_spec _hr Q hQ hQo o ho)
-    (more_odd_spec _hr Q hQ hQo odd hodd) as ⟨more, hmore⟩
-  have hs' : (scNat s : ZMod n256) ≠ 0 := by
-    rw [Ne, ZMod.natCast_eq_zero_iff]; exact Nat.not_dvd_of_pos_of_lt hs0 hs
-  have hsinv : (scNat si : ZMod n256) = (scNat s : ZMod n256)⁻¹ := by
-    have := congrArg (fun x : Nat => (x : ZMod n256)) hssi
-    simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_one] at this
-    exact (inv_eq_of_mul_eq_one_right this).symm
-  have hR := RInv_mul
-  push_cast at hR
-  have hu1v : scNat u1 = ((scNat e : ZMod n256) * (scNat s : ZMod n256)⁻¹).val := by
-    apply val_of_eq _ _ (by rw [hu1]; exact hlt _)
-    simp only [scNat] at *
-    rw [hu1, hs3, hsm, hem]
-    push_cast [ZMod.natCast_mod]
-    rw [hsinv]
-    set t : ZMod n256 := (2 ^ 256 : ZMod n256) * (n256RInv : ZMod n256)
-    linear_combination (scNat s : ZMod n256)⁻¹ * (scNat e : ZMod n256) * (t + 1) * hR
-  have hu2v : scNat u2 = ((scNat r : ZMod n256) * (scNat s : ZMod n256)⁻¹).val := by
-    apply val_of_eq _ _ (by rw [hu2]; exact hlt _)
-    simp only [scNat] at *
-    rw [hu2, hs5, hsm, hrm]
-    push_cast [ZMod.natCast_mod]
-    rw [hsinv]
-    set t : ZMod n256 := (2 ^ 256 : ZMod n256) * (n256RInv : ZMod n256)
-    linear_combination (scNat s : ZMod n256)⁻¹ * (scNat r : ZMod n256) * (t + 1) * hR
-  have hmore' : ∀ m, more = some m → OddMultiples Q 17 m := by
-    intro m hm
-    rcases hmore with h | ⟨m', h, hm'⟩
-    · rw [h] at hm; cases hm
-    · rw [h] at hm; cases hm; exact hm'
-  step with twin_multiply_spec _hr u1 u2 Q hQ odd hodd more hmore' as ⟨pt, hpt⟩
-  rw [twin, show ((scNat u1 : Nat) : Int) = Int.ofNat (scNat u1) from rfl, show ((scNat u2 : Nat) : Int) = Int.ofNat (scNat u2) from rfl] at hpt
-  simp only [p256ZPow] at hpt
-  rw [hu1v, hu2v] at hpt
-  unfold ecdsaP256Verifies nist.ecdsaVerifies
-  dsimp only [p256Add, p256Pow] at hpt
-  rcases hT : nist.add p256 (nist.pow p256 p256G ((scNat e : ZMod n256) * (scNat s : ZMod n256)⁻¹).val)
-      (nist.pow p256 Q ((scNat r : ZMod n256) * (scNat s : ZMod n256)⁻¹).val) with _ | ⟨x, y⟩
-  · rw [hT] at hpt
-    step with is_infinity_spec pt none hpt as ⟨b, hb⟩
-    rw [ite_eq_left (hb.mpr trivial)]
-    simp only [WP.spec_ok]
-    right
-    simp
-  · rw [hT] at hpt
-    step with is_infinity_spec pt _ hpt as ⟨b, hb⟩
-    have hbf : ¬ b = true := fun h => by cases hb.mp h
-    rw [ite_eq_right hbf]
-    step with x_is_spec _hr pt x y hpt r hr as ⟨b1, hb1⟩
-    split
-    · rename_i h1
-      rw [WP.spec_ok]
-      left
-      exact ⟨hr0, hr, hs0, hs, hb1.mp h1, rfl⟩
-    · rename_i h1
-      rw [WP.spec_ok]
+  split
+  case' isTrue =>
+    rcases t with _ | vg
+    case some => exact vg_verify_spec _hr vg key.point Q hQ hpt r s e
+  all_goals
+    try simp only
+-- END vg
+  -- armv7: simp only [low.generic.p256_vg.P256.check, bind_ok]
+  all_goals
+    have hlt : ∀ x, x % n256 < n256 := fun x => Nat.mod_lt _ n256_pos
+    step with scalar_inv_spec s hs0 hs as ⟨si, hsi, hssi⟩
+    step with scalar_as_mont_spec si hsi as ⟨sm, hsm⟩
+    step with scalar_as_mont_spec e he as ⟨em, hem⟩
+    step with scalar_mont_mul_spec sm em (by rw [hsm]; exact hlt _) (by rw [hem]; exact hlt _) as ⟨s3, hs3⟩
+    step with scalar_demont_spec s3 (by rw [hs3]; exact hlt _) as ⟨u1, hu1⟩
+    step with scalar_as_mont_spec r hr as ⟨rm, hrm⟩
+    step with scalar_mont_mul_spec sm rm (by rw [hsm]; exact hlt _) (by rw [hrm]; exact hlt _) as ⟨s5, hs5⟩
+    step with scalar_demont_spec s5 (by rw [hs5]; exact hlt _) as ⟨u2, hu2⟩
+    have hs' : (scNat s : ZMod n256) ≠ 0 := by
+      rw [Ne, ZMod.natCast_eq_zero_iff]; exact Nat.not_dvd_of_pos_of_lt hs0 hs
+    have hsinv : (scNat si : ZMod n256) = (scNat s : ZMod n256)⁻¹ := by
+      have := congrArg (fun x : Nat => (x : ZMod n256)) hssi
+      simp only [Nat.cast_mul, ZMod.natCast_mod, Nat.cast_one] at this
+      exact (inv_eq_of_mul_eq_one_right this).symm
+    have hR := RInv_mul
+    push_cast at hR
+    have hu1v : scNat u1 = ((scNat e : ZMod n256) * (scNat s : ZMod n256)⁻¹).val := by
+      apply val_of_eq _ _ (by rw [hu1]; exact hlt _)
+      simp only [scNat] at *
+      rw [hu1, hs3, hsm, hem]
+      push_cast [ZMod.natCast_mod]
+      rw [hsinv]
+      set t : ZMod n256 := (2 ^ 256 : ZMod n256) * (n256RInv : ZMod n256)
+      linear_combination (scNat s : ZMod n256)⁻¹ * (scNat e : ZMod n256) * (t + 1) * hR
+    have hu2v : scNat u2 = ((scNat r : ZMod n256) * (scNat s : ZMod n256)⁻¹).val := by
+      apply val_of_eq _ _ (by rw [hu2]; exact hlt _)
+      simp only [scNat] at *
+      rw [hu2, hs5, hsm, hrm]
+      push_cast [ZMod.natCast_mod]
+      rw [hsinv]
+      set t : ZMod n256 := (2 ^ 256 : ZMod n256) * (n256RInv : ZMod n256)
+      linear_combination (scNat s : ZMod n256)⁻¹ * (scNat r : ZMod n256) * (t + 1) * hR
+    apply WP.spec_bind (Pₘ := fun pt => jrep (twin p256G Q (scNat u1) (scNat u2)) pt)
+    · unfold mid.p256.AffineMontPoint.public_mul_base_add
+      rcases slices with _ | table
+      · simp only
+        step with odd_multiples_spec _hr key.point Q hQ hQo hpt as ⟨odd, hodd⟩
+        exact twin_multiply_spec _hr u1 u2 Q hQ odd hodd
+      · exact sliced_multiply_spec _hr u1 u2 Q hQ table (by simpa using hslices)
+    intro pt hpt
+    rw [twin, show ((scNat u1 : Nat) : Int) = Int.ofNat (scNat u1) from rfl, show ((scNat u2 : Nat) : Int) = Int.ofNat (scNat u2) from rfl] at hpt
+    simp only [p256ZPow] at hpt
+    rw [hu1v, hu2v] at hpt
+    unfold ecdsaP256Verifies nist.ecdsaVerifies
+    dsimp only [p256Add, p256Pow] at hpt
+    rcases hT : nist.add p256 (nist.pow p256 p256G ((scNat e : ZMod n256) * (scNat s : ZMod n256)⁻¹).val)
+        (nist.pow p256 Q ((scNat r : ZMod n256) * (scNat s : ZMod n256)⁻¹).val) with _ | ⟨x, y⟩
+    · rw [hT] at hpt
+      step with is_infinity_spec pt none hpt as ⟨b, hb⟩
+      rw [ite_eq_left (hb.mpr trivial)]
+      simp only [WP.spec_ok]
       right
-      exact ⟨fun h => h1 (hb1.mpr h.2.2.2.2), rfl⟩
+      simp
+    · rw [hT] at hpt
+      step with is_infinity_spec pt _ hpt as ⟨b, hb⟩
+      have hbf : ¬ b = true := fun h => by cases hb.mp h
+      rw [ite_eq_right hbf]
+      step with x_is_spec _hr pt x y hpt r hr as ⟨b1, hb1⟩
+      split
+      · rename_i h1
+        rw [WP.spec_ok]
+        left
+        exact ⟨hr0, hr, hs0, hs, hb1.mp h1, rfl⟩
+      · rename_i h1
+        rw [WP.spec_ok]
+        right
+        exact ⟨fun h => h1 (hb1.mpr h.2.2.2.2), rfl⟩
 
 /-! ## Verifying keys, `mid::p256::VerifyingKey` -/
 
@@ -1636,9 +2106,9 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : P256Point) (key : mid.p256.VerifyingKey) : Prop :=
-  p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val)
+  p256OnCurve Q ∧ Q ≠ none ∧ p256Represents2 Q (pairNat key.point.xy.val) ∧ Caches key Q
 
-theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice U8) :
+theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p256.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
       x962Outcome bytes.val (VKey (some (x962Coords bytes.val))) r ⦄ := by
   unfold mid.p256.VerifyingKey.from_x962_uncompressed
@@ -1656,10 +2126,10 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice
       · by_cases hon : p256OnCurve (some (x962Coords bytes.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
         · obtain ⟨pk, rfl, hpk⟩ := hr
           simp only
-          obtain ⟨c, hcv⟩ := hc.new
+          obtain ⟨c, hcv, hco⟩ := multiples_cache_new
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
-          exact ⟨_, rfl, hon, by simp, hpk⟩
+          exact ⟨_, rfl, hon, by simp, hpk, hco _⟩
         · subst hr; simp
       · subst hr; simp
     · subst hr; simp
@@ -1710,7 +2180,7 @@ theorem hash_to_scalar_spec (dg : Slice U8) (hdg : 32 ≤ dg.length) :
   rw [hh32] at he
   exact ⟨e, rfl, he⟩
 
-theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) (hc : Cached) {H Ctx St : Type}
+theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St)
     (key : high.ecdsa.VerifyingKey high.curve.P256 mid.p256.StaticPrivateKey mid.p256.VerifyingKey mid.p256.Scalar)
     (Q : P256Point) (hk : VKey Q key.public_key) (hQo : P256OrderOf Q) (msg sig dg : Slice U8)
@@ -1758,8 +2228,8 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) (hc : Cached) {H Ctx St : 
         step with hash_to_scalar_spec dg hdg as ⟨r4, e, hr4, he⟩
         subst hr4
         simp only [bind_ok, mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.raw_ecdsa_verify]
-        obtain ⟨hQ, -, hpt⟩ := hk
-        apply WP.spec_mono (raw_verify_spec h hvg hc key.public_key Q hQ hQo hpt scr scs e
+        obtain ⟨hQ, -, hpt, hc⟩ := hk
+        apply WP.spec_mono (raw_verify_spec h hvg key.public_key Q hc hQ hQo hpt scr scs e
           (by unfold scNat; rw [hscr]; exact hra.1) (by unfold scNat; rw [hscr]; exact hra.2)
           (by unfold scNat; rw [hscs]; exact hsa.1) (by unfold scNat; rw [hscs]; exact hsa.2)
           (by rw [he]; exact Nat.mod_lt _ n256_pos))
@@ -1785,7 +2255,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP256) (hc : Cached) {H Ctx St : 
     simp only [hne, ↓reduceIte, WP.spec_ok, hlen, false_and, not_false_eq_true, true_and, or_true]
 
 /-- `ecdsa::VerifyingKey::from_x962_uncompressed` at P-256. -/
-theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes : Slice U8) :
+theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     high.ecdsa.VerifyingKey.from_x962_uncompressed P256C bytes ⦃ r =>
       x962Outcome bytes.val (fun key => VKey (some (x962Coords bytes.val)) key.public_key) r ⦄ := by
   unfold high.ecdsa.VerifyingKey.from_x962_uncompressed
@@ -1793,7 +2263,7 @@ theorem ecdsa_vk_from_x962_spec (h : Runs) (hheld : Held) (hc : Cached) (bytes :
   simp only [P256C, 
     mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar,
     mid.p256.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.from_x962_uncompressed]
-  step with vk_from_x962_spec h hheld hc bytes as ⟨r, hr⟩
+  step with vk_from_x962_spec h hheld bytes as ⟨r, hr⟩
   simp only [core.result.Result.map,
     
     high.ecdsa.VerifyingKey.from_x962_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleClause0_PublicKeyVerifyingKey.call_once]
@@ -1812,6 +2282,7 @@ theorem x_scalar_spec (k : mid.p256.StaticPrivateKey) (h : Runs) (hvg : RunsP256
     mid.p256.StaticPrivateKey.public_key_x_scalar k ⦃ r => scNat r = x % n256 ⦄ := by
   unfold mid.p256.StaticPrivateKey.public_key_x_scalar mid.p256.AffineMontPoint.x_scalar
   step
+-- BEGIN vg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
@@ -1831,6 +2302,8 @@ theorem x_scalar_spec (k : mid.p256.StaticPrivateKey) (h : Runs) (hvg : RunsP256
     intro r hr
     rw [hr, hslv]
   simp only
+-- END vg
+  -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
   step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
   have hp : 0 < p256 := p256_pos
   step with as_bytes_uncompressed_spec h pt (by rw [hpt]; exact Nat.mod_lt _ hp)
@@ -1863,11 +2336,6 @@ theorem is_zero_spec (a : mid.p256.Scalar) :
   simp [scNat]
 
 end P256
-
-/-- A random source whose draws return without panicking, and fail only with
-`RngFailed`. -/
-def Draws {T : Type} (inst : mid.rng.RandomSource T) : Prop :=
-  ∀ rng s, inst.fill rng s ⦃ r => ∀ e, r.1 = .Err e → e = .RngFailed ⦄
 
 namespace P256
 
@@ -1989,19 +2457,17 @@ theorem encode_spec (k : mid.p256.StaticPrivateKey) (out : Slice U8) (hl : 32 �
 
 end P256
 
-/-- The HMAC-DRBG an ECDSA signature draws its nonces from, which the
-translation leaves opaque, since its update takes a slice of borrowed slices:
-it is seeded, and draws, without panicking, and a draw never fails. A draw
-asserts that its reseed counter, one more than the draws it has made, is below
-2⁴⁸. -/
+/-- The RFC 6979 generator an ECDSA signature draws its nonces from, which the
+translation leaves opaque, since the functional spec leaves randomness out:
+it is seeded, and draws, without panicking, and a draw never fails. -/
 structure Drbg : Prop where
   seeds : ∀ {H C S : Type} (inst : high.hash.Hash H C S) (a b c : Slice U8),
-    ∃ g, high.hmac_drbg.HmacDrbg.new inst a b c = ok g
+    ∃ g, high.hmac_drbg.Rfc6979.new inst a b c = ok g
   draws : ∀ {H C S : Type} (inst : high.hash.Hash H C S) g (s : Slice U8),
-    ∃ g' s', high.hmac_drbg.HmacDrbg.Insts.RindMidRngRandomSource.fill inst g s = ok (.Ok (), g', s')
+    ∃ g' s', high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill inst g s = ok (.Ok (), g', s')
 
 theorem Drbg.draws_spec (hdrbg : Drbg) {H C S : Type} (inst : high.hash.Hash H C S) :
-    Draws (high.hmac_drbg.HmacDrbg.Insts.RindMidRngRandomSource inst) := by
+    Draws (high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource inst) := by
   intro g s
   obtain ⟨g', s', hf⟩ := hdrbg.draws inst g s
   simp [hf]
@@ -2120,10 +2586,6 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) {H Ctx St : Type
     cases h; right; exact hr2err _ rfl
 
 end P256
-
-/-- The system random source, `getrandom::fill`, returns without panicking;
-what it draws the functional spec leaves out. -/
-def Fills : Prop := ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r
 
 namespace P256
 

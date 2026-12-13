@@ -1,7 +1,8 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384Ecdsa
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
 /-!
 # x86_64's check that a P-384 signing key's public key is an encoding
@@ -18,7 +19,7 @@ namespace rind.x86_64
 
 namespace P384
 
-theorem is_public_key_of (_h : Runs) (_hc : Cached) (key : P384SigningKey) (enc : Slice U8)
+theorem is_public_key_of (_h : Runs) (key : P384SigningKey) (enc : Slice U8)
     (_hk0 : 0 < scNat key.private_key.scalar) (_hk : scNat key.private_key.scalar < n384) (Post : Bool → Prop)
     (hsec1 : (do
       let ep ← high.ecdsa.SigningKey.public_key_uncompressed P384C key

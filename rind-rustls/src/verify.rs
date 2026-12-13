@@ -214,6 +214,11 @@ impl SignatureVerificationAlgorithm for Verify {
         signature: &[u8],
     ) -> Result<(), InvalidSignature> {
         match self.algorithm {
+            // RFC 5480 refuses a hybrid point in a certificate, as webpki
+            // does, though `PublicKey::new` takes one.
+            Algorithm::Ecdsa(_) if !matches!(public_key.first(), Some(0x02..=0x04)) => {
+                Err(rind::Error::BadSignature)
+            }
             Algorithm::Ecdsa(algorithm) => ecdsa::PublicKey::new(algorithm, public_key)
                 .and_then(|key| key.verify(message, signature)),
             Algorithm::Ed25519 => {
@@ -238,7 +243,6 @@ mod tests {
     use rind::ml_dsa::KeyPair as MlDsaKeyPair;
     use rind::rand;
     use rind::rsa::KeyPair as RsaKeyPair;
-    use rustls::SignatureScheme;
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     use wasm_bindgen_test::wasm_bindgen_test as test;
 
@@ -282,6 +286,19 @@ mod tests {
             algorithm
                 .verify_signature(public_key, &message, signature.as_ref())
                 .unwrap();
+            // Compressed verifies and hybrid is refused, as in webpki.
+            let parity = public_key[public_key.len() - 1] & 1;
+            let x = &public_key[1..public_key.len().div_ceil(2)];
+            let compressed = [&[0x02 | parity][..], x].concat();
+            algorithm
+                .verify_signature(&compressed, &message, signature.as_ref())
+                .unwrap();
+            let hybrid = [&[0x06 | parity][..], &public_key[1..]].concat();
+            assert!(
+                algorithm
+                    .verify_signature(&hybrid, &message, signature.as_ref())
+                    .is_err()
+            );
             for other in others {
                 assert!(
                     other
@@ -394,6 +411,8 @@ mod tests {
     #[cfg(not(target_family = "wasm"))]
     #[test]
     fn test_ml_dsa_verify_matches_aws_lc_rs() {
+        use rustls::SignatureScheme;
+
         fn check<P: ml_dsa::ParameterSet>(
             ours: &dyn SignatureVerificationAlgorithm,
             theirs: &dyn SignatureVerificationAlgorithm,

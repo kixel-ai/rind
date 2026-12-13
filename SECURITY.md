@@ -31,18 +31,17 @@ vulnerability on every target, wasm included:
 
 Out of scope:
 
-- The workspace's unpublished crates: rind-bench, rind-cpuid, rind-fips,
-  rind-timing, and the fuzz targets. A flaw in rind's own code that rind-fips
-  builds is a flaw in rind.
+- The workspace's unpublished crates: rind-bench, rind-cpuid, rind-timing,
+  and the fuzz targets.
 - What a wasm engine's compiler does to rind's constant-time code, which
-  [PLATFORMS.md](PLATFORMS.md) says is unchecked. A secret-dependent branch or
+  [docs/platforms.md](docs/platforms.md) says is unchecked. A secret-dependent branch or
   index in rind's own source is in scope.
 - A flaw in a crate an adapter plugs into, such as rustls: report it to that
   project.
 
 ## Reviewing rind
 
-[AUDIT.md](AUDIT.md) is where a security review of rind starts: its threat
+[docs/audit/overview.md](docs/audit/overview.md) is where a security review of rind starts: its threat
 model, where its code came from, what each check establishes, and where the
 checks are thinnest.
 
@@ -51,7 +50,7 @@ checks are thinnest.
 A confirmed vulnerability is fixed in the private GitHub security advisory
 its report opened, and rind requests its CVE through that advisory, from
 GitHub as the CVE Numbering Authority, before publishing it with the fixed
-releases. [security.txt](https://rind.kixel.ai/.well-known/security.txt)
+releases. [security.txt](https://rind.kixel.me/.well-known/security.txt)
 points scanners here.
 
 ## Supply chain
@@ -70,19 +69,16 @@ points scanners here.
   advisories, licenses, and sources.
 - **Provenance.** A release attests, through GitHub's artifact attestations
   (SLSA build provenance signed through Sigstore), the `.crate` files it
-  published to crates.io, pyrind's and pyrind-cryptography's files on PyPI,
-  and rind-dart's and rind-openssl's prebuilt libraries on their GitHub
-  releases. The provenance's first resolved dependency is the commit that
-  started the run, and a second, when present, is the ref and commit the file
-  was built from. Check a file with `gh attestation verify <file> --repo
-  kixel-ai/rind`; cargo keeps each crate it downloaded under
-  `~/.cargo/registry/cache/`.
-- **Reproducible builds.** Each build of rind-dart's and rind-openssl's
-  prebuilt libraries and pyrind's wheels, nightly and for a release, runs
-  twice from a clean target directory, and a release stops unless both match
-  bit for bit. Both builds run on one runner, at the same paths and with the
-  same toolchain: the Apple libraries record their build path, and the release
-  takes the Rust stable of its day.
+  published to crates.io after checking the registry archive against a
+  publisher-generated digest. The first resolved dependency names the commit that started the run.
+  A separate dependency, when present, names the artifact's source.
+  The predicate also maps archive names to source commits in `buildDefinition.externalParameters.crateSources`.
+  Check build provenance with `gh attestation verify <file> --repo kixel-ai/rind`.
+  Cargo keeps downloads under `~/.cargo/registry/cache/`. The separate Attest
+  crate workflow, which re-attests a published crate whose release never
+  signed it, records registry checksum verification under the distinct predicate
+  `https://github.com/kixel-ai/rind/attestations/crates-io-archive/v1`, which
+  can be passed to `gh attestation verify --predicate-type`.
 - **CI.** Every third-party GitHub Action is pinned to a commit, and a pull
   request's workflows get a read-only token. OpenSSF Scorecard scores the
   repository weekly:
@@ -91,28 +87,19 @@ points scanners here.
 ## Supported versions
 
 Below 1.0, only the latest release of each package rind publishes gets fixes:
-the `rind` crate and its `rind-<consumer>` adapter crates on crates.io, and its
-packages on pub.dev and PyPI. A fix lands on `main` and ships as a new release
+the `rind` crate and its `rind-<consumer>` adapter crates on crates.io.
+A fix lands on `main` and ships as a new release
 of each package it affects, through the release PR that release-plz opens from
-`main`. rind keeps no release branch below 1.0 except `rustcrypto-prev`, which
-backports fixes to `rind-digest` 0.10, `rind-aead` 0.5, and `rind-signature` 2
-(the RustCrypto trait majors `main` has left). Otherwise a fix is not
-backported: a user on an earlier minor, such as 0.3 once 0.4 is out, takes the
+`main`. Before 1.0, fixes are never backported. A user on an earlier minor,
+such as 0.3 once 0.4 is out, takes the
 fix by moving to the latest minor, which its changelog and
-[MIGRATING.md](MIGRATING.md) describe.
+[docs/migrating/guide.md](docs/migrating/guide.md) describe.
 
 From 1.0, the last minor of the previous major also gets security fixes for 6
 months after the new major's first release, on a `release/<major>.<minor>`
 branch, such as `release/1.4`, that release-plz opens its release PR from.
 Every other earlier release takes the fix by upgrading.
 
-A fix reaches crates.io, `pyrind` on PyPI, and rind-openssl's prebuilt
-libraries when the release PR merges.
-`pyrind-cryptography`'s version is bumped by hand, so a fix confined to it
-publishes once its version is bumped and the `pyrind` it requires is released.
-The Dart packages
-on pub.dev publish from their own `rind-dart-v<version>` and
-`rind-cryptography-v<version>` tags, so a fix reaches them once those tags'
-workflows finish.
+A fix reaches crates.io when the release PR merges.
 
 A fixed vulnerability gets a GitHub security advisory and a RustSec advisory.
