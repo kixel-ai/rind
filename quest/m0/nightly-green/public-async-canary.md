@@ -4,7 +4,7 @@
 
 `.github/workflows/lints.yml` (`powerset`) and `.github/workflows/prove.yml`'s existing Nix-backed x86_64 Linux jobs (`bytes`, `keys`, `hol-light-aarch64`, `hol-light-x86_64`, `hol-light-armv7`, `cosim`, `vg`'s x86_64 row, `spec-server-build`, and `spec-tests`) run on `azure-ci`'s self-hosted `[self-hosted, public-async]` runners for scheduled, push-to-`main`, and `main`-dispatch runs on `kixel-ai/rind`, while keeping GitHub's hosted runners on branches and forks. `.github/actions/nix` and `prove.yml`'s `vg` AppArmor `sysctl` step skip cleanly on self-hosted NixOS runners. Before-and-after measurements confirm the `lints.yml` canary (unblocking `kixel-ai/dotfiles`' `public-async-slots.md`) and `prove.yml` complete reliably on `public-async` without regressing `public` merge-queue latency (keeping `vg`'s x86_64 row hosted with the reason documented if Intel SDE hits a container restriction), and each switched job's `timeout-minutes` is sized from its measured duration.
 
-Non-goals: switching `prove.yml`'s `select` (non-Nix, always exits 1 on `main` when `inputs.jobs` is set) or `neon` (ARM, non-Nix); switching the remaining async workflows ([public-async-remaining](/quest/m0/nightly-green/public-async-remaining.md)); re-adding `prove.yml`'s `lean` job ([prove-lean-time-limit](/quest/m0/nightly-green/prove-lean-time-limit.md)); moving ARM/macOS/Windows legs, measurement jobs (`bench`, `timing`, `ctgrind`), or release/publishing workflows.
+Non-goals: switching `prove.yml`'s `select` (non-Nix, always exits 1 on `main` when `inputs.jobs` is set) or `neon` (ARM, non-Nix); switching the remaining async workflows ([public-async-remaining](/quest/m0/nightly-green/public-async-remaining.md)); re-adding `prove.yml`'s `lean` job ([prove-lean-time-limit](/quest/m0/nightly-green/prove-lean-time-limit.md)); moving ARM/macOS/Windows legs, measurement jobs (`bench` — later planned separately in [azure-bench-workflow](/quest/m5/bench/azure-bench-workflow.md) — `timing`, `ctgrind`), or release/publishing workflows.
 
 ## Plan
 
@@ -19,10 +19,6 @@ Decided 2026-12-12 (maintainer, `/quest-import` of [kixel-ai/rind#1863](https://
 - Verify the branch/fork fallback before merging by dispatching `lints.yml` (and a scoped `prove.yml`) on the PR branch and confirming both run on hosted Ubuntu runners.
 - After merging to `main`, dispatch `lints.yml` and `prove.yml` on `main` (and observe a push-to-`main` `prove.yml` run). Separate queue wait, wall runtime, peak memory (noting `ci-async.slice`'s `MemoryHigh=32G` aggregate across `kx-async`'s 6 runners), and timeout/lost-runner outcomes against the pre-switch hosted baseline (where hosted `prove` x86 jobs timed out ~290 times in 14 days).
 - Verify `public` merge-queue latency during concurrent `prove` load, set `timeout-minutes` on switched jobs from the measured durations, and update `TESTING.md` / workflow comments as needed.
-
-## Waiting
-
-- kixel-ai/dotfiles: [kixel-ai/dotfiles#994](https://github.com/kixel-ai/dotfiles/pull/994) merges and deploys the `public-async` slots to `azure-ci` so `kx-async` runners are online in `public-async`; check that `gh pr view 994 -R kixel-ai/dotfiles --json state --jq .state` prints `MERGED` and `gh api orgs/kixel-ai/actions/runners --jq '[.runners[] | select(.name | startswith("azure-ci-kixel-ai-public-async")) | select(.status == "online")] | length'` is greater than `0`.
 
 ## Related
 

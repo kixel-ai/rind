@@ -18,6 +18,7 @@ four lanes' products, each block's under the power for the blocks left.
 -/
 
 namespace rind.x86_64.aesgcmavx512asm
+open rind.x86_64.symmetric
 
 theorem zlane_flags (s : G) (x : BitVec 64) (cf ofl : Bool) (v : XReg) (i : Nat) :
     (arithFlags s x cf ofl).zlane v i = s.zlane v i := rfl

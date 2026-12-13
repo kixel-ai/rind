@@ -23,6 +23,7 @@ after it, as what it stores is the context of the key the invariant names.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- The cell holds no context, as `LazyVgKey::with` leaves it:
 

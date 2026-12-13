@@ -105,7 +105,7 @@ def export(report, output):
     for (files, function), name in zip(records, demangle([f["name"] for _, f in records])):
         # A test module's own functions, not the published ones a test
         # instantiates with its types or closures.
-        if "tests" in defining(name):
+        if any(part in ("test", "tests") for part in defining(name)):
             continue
         if published(files[0]):
             functions.append([files[0], function["regions"][0][0], name, function["count"]])

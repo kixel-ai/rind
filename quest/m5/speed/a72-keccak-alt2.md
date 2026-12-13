@@ -2,7 +2,7 @@
 
 ## Goal
 
-On Cortex-A72 (the Raspberry Pi 4 and CM4), a lone Keccak-f1600 state runs s2n-bignum's proven `sha3_keccak_f1600_alt2` instead of `sha3_keccak_f1600`, if the A72 check in the Plan shows `main` still loses to aws-lc-rs on SHA3-256 there and `_alt2` closes it. Every other core keeps the routine it runs now, the SHA-3 ✓ keeps covering every core, and BENCHMARKS.md's numbers show no regression. If the check shows [kixel-ai/rind#884](https://github.com/kixel-ai/rind/pull/884) and [kixel-ai/rind#851](https://github.com/kixel-ai/rind/pull/851) already cover it, this quest's PR records the measurement in ALGORITHMS.md and deletes the quest.
+On Cortex-A72 (the Raspberry Pi 4 and CM4), a lone Keccak-f1600 state runs s2n-bignum's proven `sha3_keccak_f1600_alt2` instead of `sha3_keccak_f1600`, if the A72 check in the Plan shows `main` still loses to aws-lc-rs on SHA3-256 there and `_alt2` closes it. Every other core keeps the routine it runs now, the SHA-3 ✓ keeps covering every core, and docs/benchmarks.md's numbers show no regression. If the check shows [kixel-ai/rind#884](https://github.com/kixel-ai/rind/pull/884) and [kixel-ai/rind#851](https://github.com/kixel-ai/rind/pull/851) already cover it, this quest's PR records the measurement in ALGORITHMS.md and deletes the quest.
 
 ## Plan
 
@@ -34,7 +34,7 @@ If taken, #223's Keccak change lands as it carries it, without its ML-KEM SHAKE 
 - `cpu::keccak_alt2` picks it only when `MIDR_EL1` names Cortex-A72 on a host known homogeneous (a mixed A72 and A53 host such as an RK3399 keeps the existing routine, since a process can migrate off the core it was identified on), cached, with `RIND_CPU_DISABLE_keccak_alt2` and `RIND_CPU_FORCE_keccak_alt2` as for the other overrides and `RIND_TEST_MIDR=a72` as a fixture. `sha3_keccak_f1600_mux` dispatches to it and `sha3_keccak_nof4_f1600` runs one to three states through that dispatch; four states keep #884's hybrid.
 - Lean, so the ✓ keeps covering every core: an opaque `keccak_alt2` in `proofs/Rind/Aarch64/FunsExternal.lean`, its contract as an axiom in `proofs/Rind/Aarch64/Axioms.lean` and `S2nBignum.lean` restating s2n-bignum's `_alt2` theorem the way the existing Keccak axioms do, and a branch in `KeccakDispatch.lean`. `admin/prove lean` must pass and the axiom list must grow by that one contract only.
 - `admin/ctgrind` forces `_alt2` in its narrow pass and each pass asserts which kernel ran (`detects_the_expected_cpu`). ct-qemu and BINSEC do not force it; ctgrind covers it because valgrind runs it natively on an A72.
-- ALGORITHMS.md's Keccak-f list, PLATFORMS.md, and BENCHMARKS.md say the A72 runs it, with the table above.
+- ALGORITHMS.md's Keccak-f list, docs/platforms.md, and docs/benchmarks.md say the A72 runs it, with the table above.
 
 ## Waiting
 

@@ -199,7 +199,7 @@ class RenderTests(unittest.TestCase):
             main()
         page.write_text(text)
         audit.write_text("[ledger](proofs/README.md)")
-        with self.assertRaisesRegex(SystemExit, r"AUDIT\.md does not link"):
+        with self.assertRaisesRegex(SystemExit, r"overview\.md does not link"):
             main()
 
     def test_rejects_unproven_steps(self):

@@ -13,6 +13,13 @@ define them, in the namespace above its own. -/
 
 namespace rind.x86_64.kdf
 
+-- BEGIN symmetric (x86_64 and aarch64 split symmetric ciphers into their own family)
+abbrev aead.quic.Algorithm := rind.x86_64.symmetric.aead.quic.Algorithm
+abbrev aead.quic.HeaderProtectionKey := rind.x86_64.symmetric.aead.quic.HeaderProtectionKey
+abbrev aead.Algorithm := rind.x86_64.symmetric.aead.Algorithm
+abbrev aead.Key := rind.x86_64.symmetric.aead.Key
+-- END symmetric
+
 -- BEGIN vg (x86_64 and portable only: aarch64 translates `mid::pbkdf2_vg`)
 /-- `mid::pbkdf2_vg::Algorithm` and `Key`: PBKDF2 on pyca/verified-garbage's
 routine, which no CPU of this target runs. -/

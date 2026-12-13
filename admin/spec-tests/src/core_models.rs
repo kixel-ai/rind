@@ -322,6 +322,12 @@ const MODELS: &[Model] = &[
     ("core.num.I32.wrapping_neg", |i| {
         number((i.x as i32).wrapping_neg() as u32)
     }),
+    ("core.num.U8.wrapping_neg", |i| {
+        number((i.x as u8).wrapping_neg())
+    }),
+    ("core.num.U32.wrapping_neg", |i| {
+        number((i.x as u32).wrapping_neg())
+    }),
     ("core.num.U64.wrapping_neg", |i| number(i.x.wrapping_neg())),
     ("core.num.I8.unsigned_abs", |i| {
         number((i.x as i8).unsigned_abs())
@@ -451,6 +457,9 @@ const MODELS: &[Model] = &[
     }),
     ("I32.Insts.CoreConvertFromU8.from", |i| {
         number(i32::from(i.y as u8))
+    }),
+    ("I64.Insts.CoreConvertFromU32.from", |i| {
+        number(i64::from(i.y as u32))
     }),
     (
         "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from",
