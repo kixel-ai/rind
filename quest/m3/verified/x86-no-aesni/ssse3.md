@@ -26,7 +26,3 @@ CPUs without the full hardware feature set. Use disjoint benchmark rows
   `admin/apple-bytes check` and the Linux bytes and relocations. Retire
   dedicated constant-time harnesses only where the remaining checks cover
   all surrounding Rust and key setup under the 2026-11-18 ruling.
-
-## Required
-
-- [SSE2 AES](/quest/m3/verified/x86-no-aesni/sse2.md) - the shared AES dispatch and composed GCM proofs

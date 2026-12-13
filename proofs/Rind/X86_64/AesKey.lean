@@ -873,13 +873,12 @@ private theorem expand_hw_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Sli
   · exact WP.spec_mono (expand_key256_mode_spec h key (by simpa [nk] using hk))
       fun k ⟨k256, hk1, hk2, hk3⟩ => ⟨_, hk1, ⟨rfl, hk2⟩, by simp [hwRounds, hk3, nr]⟩
 
-/-- Key expansion selects the same AES implementation as the CPU checks. -/
-theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
+/-- Without SSSE3 the expanded key has the compact FIPS 197 schedule. -/
+theorem expand_sse2_key_spec (h : AesSse2Checks) (alg : Algorithm) (key : Slice U8)
     (hk : key.length = 4 * nk alg) :
-    mid.aes.expand_key key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
-  have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
-  rcases h with ⟨he, hw | ⟨hhw, hss⟩⟩
-  · exact WP.spec_mono (expand_hw_mode_spec ⟨he, hw⟩ alg key hk) fun _ h => ⟨hl, .inr h⟩
+    mid.aes.expand_key key ⦃ k => ∃ nk, k = .Nohw nk ∧
+      low.x86_64.aes_nohw.KeyIs alg (seqNat8ToSeqNat32LE (bvs key.val)) nk ⦄ := by
+  obtain ⟨hhw, hss⟩ := h
   have hcopy : mid.aes.expand_key key = mid.aes.expand_copy key.len key := by
     cases alg <;> simp [nk] at hk <;>
       simp only [mid.aes.expand_key, Slice.len_val, hk] <;> congr 1 <;> scalar_tac
@@ -891,7 +890,16 @@ theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
   cases alg <;> simp only [nk, Nat.reduceMul]
   all_goals
     step with low.x86_64.aes_nohw.new_spec _ key hk as ⟨k, h⟩
-    exact ⟨hl, .inl ⟨k, rfl, h⟩⟩
+    exact ⟨k, rfl, h⟩
+
+/-- Key expansion selects the same AES implementation as the CPU checks. -/
+theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
+    (hk : key.length = 4 * nk alg) :
+    mid.aes.expand_key key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
+  have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
+  rcases h with ⟨he, hw | hs⟩
+  · exact WP.spec_mono (expand_hw_mode_spec ⟨he, hw⟩ alg key hk) fun _ h => ⟨hl, .inr h⟩
+  · exact WP.spec_mono (expand_sse2_key_spec hs alg key hk) fun _ h => ⟨hl, .inl h⟩
 
 /-- Decryption uses the same CPU checks and key size as encryption. -/
 theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)

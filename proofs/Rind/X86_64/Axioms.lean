@@ -244,8 +244,8 @@ change to the trust base.
 
 /-! The SSE2 key expansion and cipher proofs use Lean's axioms and
 the compiled certificate checker for bit identities. The mode proofs
-assume compact FIPS 197 round keys. GCM also assumes the whole-block
-GHASH contract. The CBC and GCM iterators are the quoted models in
+consume the key and GHASH contracts that setup establishes.
+The CBC and GCM iterators are the quoted models in
 `AesNohwCbcModel` and `AesGcmModel`. -/
 #bv_axioms low.x86_64.aes_nohw.new_spec
 #bv_axioms low.x86_64.aes_nohw.KeyIs.encrypt
@@ -253,6 +253,10 @@ GHASH contract. The CBC and GCM iterators are the quoted models in
 #bv_axioms low.x86_64.aes_nohw.KeyIs.cbc_encrypt
 #bv_axioms low.x86_64.aes_nohw.KeyIs.cbc_decrypt
 #bv_axioms nohw_ctr_apply_spec
+#bv_axioms gcm_mul64_wide_spec
+#bv_axioms integer.table_new_spec
+#bv_axioms integer.ghash_spec
+#bv_axioms aes_gcm_new_sse2
 #bv_axioms nohw_tagged_from
 
 /-- info: 'rind.x86_64.vrf_split_proof' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -3321,16 +3325,9 @@ GHASH contract. The CBC and GCM iterators are the quoted models in
 #guard_msgs in
 #print axioms kdf.prk_new_fill
 
-/-- info: 'rind.x86_64.kdf.aead_key_from_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms kdf.aead_key_from_spec
+#bv_axioms kdf.aead_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
+  sha512_block_data_order_avx2_generated
 
 /-- info: 'rind.x86_64.kdf.aead_key_from_chacha20_poly1305_spec' depends on axioms: [propext,
  Classical.choice,
@@ -3408,18 +3405,9 @@ GHASH contract. The CBC and GCM iterators are the quoted models in
 #guard_msgs in
 #print axioms kdf.exporter_schedule_spec
 
-/-- info: 'rind.x86_64.kdf.schedule_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated,
- vg_hmac_sha384_init_avx512_spec,
- vg_hmac_sha512_init_avx512_spec] -/
-#guard_msgs in
-#print axioms kdf.schedule_spec
+#bv_axioms kdf.schedule_spec compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
+  sha512_block_data_order_avx2_generated vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
 
 /-- info: 'rind.x86_64.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3524,139 +3512,35 @@ GHASH contract. The CBC and GCM iterators are the quoted models in
 #bv_axioms aes_header_mask
 #bv_axioms kdf.aes_header_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
   sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
-
-/-- info: 'rind.x86_64.aes_gcm_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_gcm_new
-
-/-- info: 'rind.x86_64.aes_gcm_seal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_seal
-
-/-- info: 'rind.x86_64.aes_gcm_seal_append_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_seal_append_tag
-
-/-- info: 'rind.x86_64.aes_gcm_seal_append_tag_vec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_seal_append_tag_vec
-
-/-- info: 'rind.x86_64.aes_gcm_open_separate_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_open_separate_tag
-
-/-- info: 'rind.x86_64.aes_gcm_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_open
-
-/-- info: 'rind.x86_64.gcm_key_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms gcm_key_new
-
-/-- info: 'rind.x86_64.gcm_key_seal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_seal
-
-/-- info: 'rind.x86_64.gcm_key_seal_append_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_seal_append_tag
-
-/-- info: 'rind.x86_64.gcm_key_open_separate_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_open_separate_tag
-
-/-- info: 'rind.x86_64.gcm_key_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_open
+#bv_axioms aes_gcm_new
+#bv_axioms aes_gcm_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
+  gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+#bv_axioms aes_gcm_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+#bv_axioms aes_gcm_seal_append_tag_vec avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+#bv_axioms aes_gcm_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+#bv_axioms aes_gcm_open avx2_update_spec avx512_update_spec counter_block_spec ct_compare_16_generated
+  ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+#bv_axioms gcm_key_new
+#bv_axioms gcm_key_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
+  gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+#bv_axioms gcm_key_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+#bv_axioms gcm_key_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+#bv_axioms gcm_key_open avx2_update_spec avx512_update_spec counter_block_spec ct_compare_16_generated
+  ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: 'rind.x86_64.ed25519_generate' depends on axioms: [propext,
  Classical.choice,
@@ -8550,65 +8434,18 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms rsa_pkcs1_verify_panic_free
 
-/-- info: 'rind.x86_64.aes_gcm_open_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_open_panic_free
-
-/-- info: 'rind.x86_64.aes_gcm_open_separate_tag_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_open_separate_tag_panic_free
-
-/-- info: 'rind.x86_64.gcm_key_open_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_open_panic_free
-
-/-- info: 'rind.x86_64.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_open_separate_tag_panic_free
+#bv_axioms aes_gcm_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+#bv_axioms aes_gcm_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+#bv_axioms gcm_key_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+#bv_axioms gcm_key_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

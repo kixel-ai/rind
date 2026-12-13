@@ -24,3 +24,8 @@ constant-time checks on Rust. Update the proof ledger, axiom checks and
 `benchmarks/verified.toml` for the actual measured operations (GCM seal/open
 and QUIC masks, no standalone CBC, CTR or KW rows). Offering the proofs
 upstream stays with [upstream reports](/quest/m5/upstream-reports.md).
+
+[The SSE2 proof](https://github.com/kixel-ai/rind/pull/1911) covers CPUs
+without SSSE3. The shared AES dispatch, GHASH padding and composed GCM
+proofs take the selected cipher and hash contracts. The measured CBC and
+GCM rewrites regressed, so the original loops use source-checked models.

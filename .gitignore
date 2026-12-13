@@ -255,6 +255,7 @@ proofs/Rind/Aarch64/PanicFree.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/AesQuicDispatch.lean
 proofs/Rind/Armv7/AesNohwCtrLoop.lean
+proofs/Rind/Armv7/GhashFold.lean
 proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean
 proofs/Rind/Armv7/P384Dispatch.lean

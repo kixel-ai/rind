@@ -5021,6 +5021,9 @@ sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d
     s/ctr_to_batch_spec/to_batch_spec/g
     s/ctr_from_batch_spec/from_batch_spec/g' \
     proofs/Rind/X86_64/AesNohwCtrLoop.lean >proofs/Rind/Armv7/AesNohwCtrLoop.lean
+# The word product differs, but both targets translate the same GHASH fold.
+sed 's/X86_64/Armv7/g; s/rind\.x86_64\.integer/rind.armv7/g; s/low\.x86_64/low.portable/g' \
+    proofs/Rind/X86_64/GhashFold.lean >proofs/Rind/Armv7/GhashFold.lean
 # armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts, and
 # MD5, whose proof is every target's.
 for file in Sha Md5; do
