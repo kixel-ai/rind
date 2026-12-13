@@ -1,9 +1,10 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.FrostApi
 public import Rind.X86_64.OprfRistretto
 public import Proofs.Curve25519.Edwards.Order
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.frost curve25519 curve25519.Ristretto TwistedEdwardsModel
+open Aeneas Aeneas.Std Result rind.spec rind.spec.frost curve25519 curve25519.Ristretto TwistedEdwardsModel rind.x86_64.curve25519 rind.x86_64.curves
 
 /-!
 # FROST(ristretto255, SHA-512) on x86_64

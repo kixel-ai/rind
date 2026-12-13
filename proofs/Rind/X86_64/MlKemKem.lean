@@ -383,6 +383,7 @@ theorem slice_ne_spec (x y : Slice U8) :
     core.cmp.impls.PartialEqShared.ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y ⦃ b =>
       b ↔ x.val ≠ y.val ⦄ := by
   unfold core.cmp.impls.PartialEqShared.ne
+  rw [slice_ne_uses_default]
   apply WP.spec_mono (core.cmp.PartialEq.ne.trait_default.spec (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y
     (core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 x y (fun a b => by simp [liftFun2])))
   intro b hb
@@ -477,13 +478,14 @@ theorem parse_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Pr
         cases hc : Encaps.KeyCheck ps (toVec _ input.val hil)
         · exact absurd (hkc.mpr hc) hbf
         · rfl
+      rw [MlKemSample.boxed_eq P hP, bind_ok]
       obtain ⟨a1, ha1, ha1v⟩ := try_from32 rho (by rw [hrl, hi1v]; simp [Slice.length, hs, hil])
       rw [ha1]
       simp only [core.result.Result.unwrap, bind_ok]
       have hρ : bv a1.val = (slice (toVec _ input.val hil) (384 * k ps) 32).toList := by
         rw [ha1v, hrv, hs, hi1v, slice_toVec, MlKemCbd.toVec_toList, sub,
           List.take_of_length_le (by simp [hil])]
-      step with sample_transposed_spec hv h ps h8x P.FixedArraySelf_MatrixMlkemPolyInst hP.mat a1 _ hρ (hH hkt)
+      step with sample_transposed_spec hv h ps h8x P.FixedArraySelf_MatrixMlkemPolyInst hP.mat (Std.Array.repeat (kkU ps) (Std.Array.repeat 256#usize 0#i16), ()) a1 _ hρ (hH hkt)
         as ⟨ta, hta⟩
       step with encap_key_new_spec h ps P hP input _ as ⟨ek, hb', hh', hs', hd'⟩
       have hh2 : bv ek.h_ek.val = sha3_256 (toVec _ ek.bytes.val (ek_length ps ek.bytes)).toList := by
@@ -525,13 +527,14 @@ theorem parse_rind_fips (hv : Simd) (h : RunsSha3) (ps : ParameterSet) (h8x : Pr
       have hkf := hkc.mp hbt
       rw [hkt] at hkf
       cases hkf
-    · obtain ⟨a1, ha1, ha1v⟩ := try_from32 rho (by rw [hrl, hi1v]; simp [Slice.length, hs, hil])
+    · rw [MlKemSample.boxed_eq P hP, bind_ok]
+      obtain ⟨a1, ha1, ha1v⟩ := try_from32 rho (by rw [hrl, hi1v]; simp [Slice.length, hs, hil])
       rw [ha1]
       simp only [core.result.Result.unwrap, bind_ok]
       have hρ : bv a1.val = (slice (toVec _ input.val hil) (384 * k ps) 32).toList := by
         rw [ha1v, hrv, hs, hi1v, slice_toVec, MlKemCbd.toVec_toList, sub,
           List.take_of_length_le (by simp [hil])]
-      step with sample_transposed_dspec hv h ps h8x P.FixedArraySelf_MatrixMlkemPolyInst hP.mat a1 _ hρ as ⟨_, hH⟩
+      step with sample_transposed_dspec hv h ps h8x P.FixedArraySelf_MatrixMlkemPolyInst hP.mat (Std.Array.repeat (kkU ps) (Std.Array.repeat 256#usize 0#i16), ()) a1 _ hρ as ⟨_, hH⟩
       exact absurd hH hn
 
 

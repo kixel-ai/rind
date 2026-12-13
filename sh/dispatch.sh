@@ -375,11 +375,10 @@ step() {
             # shellcheck disable=SC2206 # Quest's `-p <package ID>` pairs
             packages=(${QUEST_CARGO_PACKAGES:?})
             clippy_wrapper
-            # admin/test-scope.toml's [adapters] and [modules] against the
-            # crates depending on rind, which a crate edit can outdate and
-            # `just check` leans on to skip adapters. No diff, so it checks the
-            # map alone.
-            run python3 admin/test-scope adapters /dev/null ''
+            # admin/test-scope.toml's [modules] against rind's root, and
+            # sh/select.sh's selections against the families derived for each
+            # crate depending on rind, which a crate edit can change.
+            run python3 admin/test-scope selections
             # A unit test admin/test-scope.toml names may have been renamed by
             # an edit that selects no `scope` task. Listed with the run's
             # package and target arguments, so the two share a build.
@@ -605,11 +604,24 @@ step() {
             ;;
         check:vartime)
             run nix develop .#ct-vartime --command admin/ct-vartime-test
-            # The ESP32-S3's scan needs the esp toolchain, which its weekly
-            # workflow installs; its branch proof needs only Python.
+            # The ESP32-S3's scan needs the esp toolchain, which the
+            # esp32s3-poly1305 task's shell holds; its proofs of the scan's
+            # own logic need only Python.
             run nix develop .#ct-vartime --command admin/esp32s3-poly1305 --self-test
             # No target scans every one.
             run nix develop .#ct-vartime --command admin/ct-vartime
+            ;;
+        check:esp32s3-poly1305)
+            # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
+            # the esp toolchain flake.nix pins. Skipped in check.yml's nightly
+            # `just ci --all`, a nightly run with no base: the weekly
+            # esp32s3-sha256-layout workflow scans main in the same shell, so
+            # the nightly would only repeat it, from a cold Nix store.
+            if [[ "${QUEST_TIER:-}" == nightly && -z "${QUEST_BASE:-}" ]]; then
+                echo "esp32s3-poly1305: skipped in an --all run; the weekly esp32s3-sha256-layout workflow scans main" >&2
+            else
+                run nix develop .#esp32s3 --command admin/esp32s3-poly1305
+            fi
             ;;
         check:structure) run admin/structure ;;
         check:prebuilt)

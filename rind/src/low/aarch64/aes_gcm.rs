@@ -448,7 +448,8 @@ fn stitched<const ENC: bool>(
     // (`AES*_GCM_*_NOIBT_SUBROUTINE_{CORRECT,SAFE}`) take the input and
     // output either equal, as here, or disjoint, and every other buffer
     // is a separate borrow; `low` meets the `_alt` ones' address bound.
-    // aws-lc runs its AES-192 routines in place too.
+    // The AES-192 copies' Lean theorems (`KernelPre`) take them in place
+    // too, with no bound on their address.
     unsafe {
         match (key, ENC, table.eight_way) {
             (HwKey::Aes128(k), true, Some(_)) if low => {
@@ -488,20 +489,20 @@ fn stitched<const ENC: bool>(
     }
 }
 
-/// Defines a naked function running aws-lc's stitched AES-192-GCM, imported
-/// by `admin/import-aws-lc`: from the counter block `ivec`, it encrypts or
+/// Defines a naked function running rind's structured copy of aws-lc's
+/// stitched AES-192-GCM. From the counter block `ivec`, it encrypts or
 /// decrypts the `bits / 8` bytes at `input` into `output`, hashes the
 /// ciphertext into `xi`, the running GHASH in `Ghash::state`'s byte order,
 /// and advances `ivec` past them. `bits` is a whole number of blocks.
 ///
-/// The main loops of the aws-lc assembly, as rind's Linux build emits them,
-/// are proven in Lean (`proofs/Rind/Aarch64/AesGcm8x192MainLoop.lean`); the
-/// rest of it, and Apple's build, is not formally verified: its correctness rests on its use and testing in OpenSSL
-/// and aws-lc, and on rind's tests of it against vpaes and NEON GHASH,
-/// Wycheproof, and aws-lc-rs.
+/// The copies use unsigned pointer comparisons, duplicate the tail for
+/// each length and share one return so Lean's structured programs lay out
+/// the same bytes. Give each Apple function its own section so its initial
+/// `.align 4` cannot insert padding between the symbol and the first word.
 macro_rules! gcm_8x {
-    ($name:ident) => {
+    ($name:ident, $file:literal, $section:literal) => {
         #[unsafe(naked)]
+        #[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))]
         unsafe extern "C" fn $name(
             input: *const [u8; 16],
             bits: usize,
@@ -517,19 +518,19 @@ macro_rules! gcm_8x {
             #[cfg(not(target_vendor = "apple"))]
             core::arch::naked_asm!(
                 ".arch_extension aes",
-                include_str!(concat!("aws_lc/", stringify!($name), ".linux.s"))
+                include_str!(concat!("aes_gcm/", $file, ".linux.s"))
             );
             #[cfg(target_vendor = "apple")]
             core::arch::naked_asm!(
                 ".arch_extension aes",
-                include_str!(concat!("aws_lc/", stringify!($name), ".apple.s"))
+                include_str!(concat!("aes_gcm/", $file, ".apple.s"))
             );
         }
     };
 }
 
-gcm_8x!(aesv8_gcm_8x_enc_192);
-gcm_8x!(aesv8_gcm_8x_dec_192);
+gcm_8x!(aesv8_gcm_8x_enc_192, "enc192", "__TEXT,__text_192_enc");
+gcm_8x!(aesv8_gcm_8x_dec_192, "dec192", "__TEXT,__text_192_dec");
 
 /// AES-CTR and GHASH in separate passes over each eight blocks, for keys
 /// without the stitched kernels, as aws-lc composes vpaes and NEON GHASH.
@@ -690,8 +691,9 @@ mod tests {
     // kernels; `admin/ct-qemu` traces them here instead, under qemu-aarch64's
     // `max` CPU: key and GHASH table setup, then each key size both ways with
     // a secret key, nonce or IV, AAD, and message, at lengths that take the
-    // one-pass short path, and the kernels' eight-block loop with tails of
-    // seven blocks and a partial one, five blocks, and eight.
+    // one-pass short path, and the kernels' eight-block loop with a tail of
+    // seven blocks and a partial one, and with each whole tail of one to
+    // eight blocks, long enough that `open` runs the kernels too.
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_aes_gcm() {
@@ -713,12 +715,11 @@ mod tests {
 
             let nonce = bytes(12).try_into().unwrap();
             let iv = bytes(17);
-            for (aad_len, msg_len) in [
-                (13, 100),
-                (300, 128 * 3 + 16 * 7 + 5),
-                (0, 128 * 2 + 16 * 5),
-                (13, 1024),
-            ] {
+            let tails = (1..=8).map(|tail| (0, 16 * (SHORT_OPEN_BLOCKS + tail)));
+            for (aad_len, msg_len) in [(13, 100), (300, 128 * 3 + 16 * 7 + 5)]
+                .into_iter()
+                .chain(tails)
+            {
                 let aad = bytes(aad_len);
                 let mut msg = bytes(msg_len);
                 let tag = ct_qemu::traced(|| seal(&key, &table, &nonce, &aad, &mut msg));

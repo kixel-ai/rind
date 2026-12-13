@@ -121,9 +121,11 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaApi
 
-open MlKemCoding MlDsaVerify MlDsaVerifyFips
+open rind.Loop MlDsaVerify MlDsaVerifyFips
 
 /-- The translation's name for `Params`'s bound on the public key's array. -/
 theorem utilByteArrayInst_publicKey {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig) :

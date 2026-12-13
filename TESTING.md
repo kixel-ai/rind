@@ -129,11 +129,11 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | armv7 | NEON without the crypto extension | `just armv7`: qemu Cortex-A15 | denied | ctgrind on the arm64 runner, which valgrind hides the crypto extension from |
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, in release and debug builds; the schedule skips the 32-bit limbs' debug row, which a dispatch naming it runs |
-| portable | 32-bit x86 (`i686`) | `just qemu i686`: clippy and release vectors and differential tests, natively on an x86_64 host; `build.yml`'s `i686-windows` and `android` jobs | the forced run's, of the same code built for x86_64 | ctgrind's forced run, of the same code built for x86_64, whose test binary also compiles the 32-bit rolled HChaCha20 and checks it in `low::generic::chacha20::rolled_hchacha_matches_rounds` |
+| portable | 32-bit x86 (`i686`) | `build.yml`'s `i686-windows` and `android (i686-linux-android)` jobs | the forced run's, of the same code built for x86_64 | ctgrind's forced run, of the same code built for x86_64, whose test binary also compiles the 32-bit rolled HChaCha20 and checks it in `low::generic::chacha20::rolled_hchacha_matches_rounds` |
 | portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | ctgrind's forced run, of the same code built for x86_64 |
-| portable | riscv64gc Linux, glibc and musl | `just qemu riscv64` and `just qemu riscv64-musl`: as s390x | as above | as s390x |
-| portable | PowerPC Linux: powerpc64le, big-endian powerpc64 and powerpc | `just qemu powerpc64le`, `just qemu powerpc64`, and `just qemu powerpc`: as s390x | as above | as s390x; 32-bit powerpc's rolled HChaCha20 as i686 |
-| portable | ARM before ARMv7 (Raspberry Pi 1 and Zero) | `just qemu armv6` and `just qemu armv6-softfloat`: as s390x, on qemu's ARM1176; `build.yml`'s `android` job: ARMv5TE Android | as above | as i686 |
+| portable | riscv64gc Linux | `just qemu riscv64`: as s390x | as above | as s390x |
+| portable | big-endian 32-bit PowerPC Linux | `just qemu powerpc`: as s390x | as above | as s390x; its rolled HChaCha20 as i686 |
+| portable | ARMv5TE (Android) | `build.yml`'s `android (arm-linux-androideabi)` job. ARMv6 Linux (`arm-unknown-linux-gnueabihf`) is only compiled, by `admin/ct-vartime` | as above | as i686 |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
 
 ## Vector suites
@@ -388,11 +388,9 @@ On Linux, `just armv7` runs the nightly armv7 job: it builds and lints for
 32-bit ARM, then runs the tests with the ARMv8 crypto extension and with NEON
 denied, each natively on an aarch64 host whose AArch32 can run it and under
 qemu elsewhere, and under qemu's Cortex-A15 with NEON alone. `just qemu <shell>` runs an entry of
-the nightly `qemu` job, which lints and tests the portable backend: `s390x`
-(big-endian), `riscv64`, `riscv64-musl`, `loongarch64`, `armv6` and
-`armv6-softfloat` (the Raspberry Pi 1's core), or `powerpc64le`, `powerpc64`,
-and `powerpc` (the last two big-endian) under qemu, or `i686` (32-bit x86)
-natively.
+the nightly `qemu` job, which lints and tests the portable backend under
+qemu: `s390x` (64-bit big-endian), `powerpc` (32-bit big-endian), or
+`riscv64` (64-bit little-endian).
 `just powerset` runs the `lints` workflow's `powerset` job, nightly and on
 dispatch, never on pull requests: clippy over each published crate's library
 under every combination of its Cargo features, through cargo-hack, with the
@@ -430,12 +428,23 @@ on the widening multiply and does not pass `rind_mul16`, so these rows are
 the scan of that path.
 `admin/esp32s3-poly1305` is the ESP32-S3's row, which runs the 26-bit
 Poly1305, since rustc's LLVM cannot disassemble Xtensa: with the esp
-toolchain it builds rind at opt-level 3, s, and z, and fails on a division,
-floating-point arithmetic, or a call to a multiply, division, or
+toolchain (`nix develop .#esp32s3`, which `flake.nix` pins) it builds rind for
+`xtensa-esp32s3-none-elf` and for `xtensa-esp32s3-espidf`, the target
+firmware ships and the boards timed, at opt-level 3, s, and z, and fails on a
+division, floating-point arithmetic, or a call to a multiply, division, or
 floating-point routine in `Poly1305::blocks`, `finish`, and
-`poly1305_32::tag`, on any branch in `tag`, and on a branch in `blocks` on a
+`poly1305_32::tag` (a call's target is read from its literal, as Xtensa
+loads it), on any branch in `tag`, and on a branch in `blocks` on a
 value loaded from memory other than the stack, such as the carry of a
-`u64` add, which LLVM emits there as a branch.
+`u64` add, which LLVM emits there as a branch, followed through stores by
+registers derived from `a1` and around `loop`s, and on an indirect jump
+there, which it cannot follow. It must reject what
+`rind/src/low/vartime_planted.rs` plants for each of those. The `vartime` task
+runs only its self-test; a change to `poly1305_32.rs`, the helpers it
+inlines, the planted fixtures, the cfg that selects it, or the script runs the
+scan as the `esp32s3-poly1305` task, in the merge queue, and the weekly
+`esp32s3-sha256-layout` workflow runs it on main, which is why check.yml's
+nightly `--all` run skips it.
 The weekly `ctgrind` workflow's `profile` job reruns the valgrind suites and
 BINSEC on x86_64 as consumers often build rind: with thin LTO, and at
 `opt-level = "z"` with fat LTO and one codegen unit, where LLVM divides by a

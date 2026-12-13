@@ -1,10 +1,12 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256
+public import Rind.X86_64.Rng
 public import Rind.X86_64.EcdsaDispatch
 public import Rind.P256Multiples
 public import Rind.X86_64.Naf
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec)
 
 /-!
@@ -1864,11 +1866,6 @@ theorem is_zero_spec (a : mid.p256.Scalar) :
 
 end P256
 
-/-- A random source whose draws return without panicking, and fail only with
-`RngFailed`. -/
-def Draws {T : Type} (inst : mid.rng.RandomSource T) : Prop :=
-  ∀ rng s, inst.fill rng s ⦃ r => ∀ e, r.1 = .Err e → e = .RngFailed ⦄
-
 namespace P256
 
 /-- A generated key is in [1, n), and generation refuses only with `RngFailed`. -/
@@ -2118,19 +2115,6 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP256) (hdrbg : Drbg) {H Ctx St : Type
     cases h; right; exact hr2err _ rfl
 
 end P256
-
-/-- The system random source, `getrandom::fill`, returns without panicking;
-what it draws the functional spec leaves out. -/
-def Fills : Prop := ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r
-
-/-- The system source's draws: `getrandom::fill`'s failure is `RngFailed`. -/
-theorem system_draws (hfill : Fills) : Draws mid.rng.SystemRandom.Insts.RindMidRngRandomSource := by
-  intro rng s
-  obtain ⟨⟨fr, fs⟩, hf⟩ := hfill s
-  simp only [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill, hf, bind_ok]
-  rcases fr with _ | e <;>
-    simp [core.result.Result.map_err,
-      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
 
 namespace P256
 
