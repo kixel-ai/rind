@@ -13,7 +13,7 @@ SHA-256's routines on the SHA extensions are proven: `Rind.X86_64.Sha256Shaext`
 derives their contracts from generated axioms and proves the finish's padding. So is
 OpenSSL's AVX2 routine, `sha256_block_data_order_avx2`, which rind runs on CPUs
 with AVX2, BMI1, and BMI2 but not the SHA extensions: its HOL Light proof
-`SHA256_AVX2_SUBROUTINE_CORRECT`, in
+`SHA256_AVX2_SUBROUTINE_CORRECT_WORDS`, in
 `proofs/hol-light/x86_64/sha256_block_data_order_avx2.ml` at rind's commit, that
 rind's naked function, as rind's Linux build emits it, computes s2n-bignum's
 `sha256_hash_blocks`, from awslabs/s2n-bignum#415 as rind's fork carries it, is
@@ -51,7 +51,7 @@ structure Sha1Blocks : Prop where
   -- After `sha1_shaext`, whose `sha1.compress` would otherwise name this field.
   sha1 : Compresses sha1.compress low.x86_64.sha1_mux.sha1_compress_blocks
 
-/-- `SHA256_AVX2_SUBROUTINE_CORRECT`: for `n` blocks, at least one, whose `i`th
+/-- `SHA256_AVX2_SUBROUTINE_CORRECT_WORDS`: for `n` blocks, at least one, whose `i`th
 block's `j`th word, read big-endian, is the `j`th word of `m i`, the state's
 eight words, read little-endian, become `sha256_hash_blocks m state n`; for none,
 the function returns before the routine. The theorem's hypotheses hold for every
