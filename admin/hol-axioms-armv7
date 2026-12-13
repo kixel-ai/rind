@@ -27,13 +27,13 @@ class Binding:
             raise hol.Untranslatable("the wrapper is outside low::arm")
         file = Path(hol.ROOT, "rind/src/low/arm", module + ".rs")
         source = re.sub(r"//[^\n]*", "", file.read_text())
-        fn = re.search(
+        fns = re.findall(
             rf"\b(unsafe\s+)?fn\s+{name}\(([^()]*)\)\s*(?:->\s*([^{{]+?))?\s*\{{(.*?)\n\}}",
             source, re.S,
         )
-        if not fn:
-            raise hol.Untranslatable(f"no wrapper function {entry['wrapper']}")
-        unsafe, args, returns, body = fn.groups()
+        if len(fns) != 1:
+            raise hol.Untranslatable(f"no unique wrapper function {entry['wrapper']}")
+        (unsafe, args, returns, body), = fns
         returns = compact(returns or "")
         routine = entry["routine"]
         foreign = re.search(
@@ -199,17 +199,18 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             if not re.fullmatch(r"[\w-]+\.\.[\w]+", spec):
                 self.fail(f"{binary} is not extracted from {routine} or a symbol range")
             symbols = re.findall(
-                rf'let symbols =\s*String.trim \(Bytes.to_string \(load_file "armv7/{binary[:-4]}\.symbols"\)\) in\s*'
+                rf'(?m)^let \(\) =\s*let symbols =\s*String.trim \(Bytes.to_string \(load_file "armv7/{binary[:-4]}\.symbols"\)\) in\s*'
                 r'let expected = "([^"]+)" in\s*if symbols <> expected then\s+failwith [^;]+;;',
                 content,
             )
             if len(symbols) != 1:
                 self.fail(f"{binary} has no unique symbol assertion")
-            offsets = re.findall(rf"\b{re.escape(routine)} ([0-9]+)(?=\\n|$)", symbols[0])
-            if len(offsets) != 1 or not 0 <= int(offsets[0]) < size or int(offsets[0]) % 4:
+            rows = re.split(r"\\n(?:\\\s+)?", symbols[0])
+            offsets = [int(m[1]) for row in rows if (m := re.fullmatch(rf"{re.escape(routine)} ([0-9]+)", row))]
+            if len(offsets) != 1 or offsets[0] >= size or offsets[0] % 4:
                 self.fail(f"{binary} has no valid asserted entry for {routine}")
             alignment = re.findall(
-                rf'let alignment = String.trim \(Bytes.to_string \(load_file "armv7/{binary[:-4]}\.alignment"\)\) in\s*'
+                rf'(?m)^let \(\) =\s*let alignment = String.trim \(Bytes.to_string \(load_file "armv7/{binary[:-4]}\.alignment"\)\) in\s*'
                 r'if alignment <> "([1-9][0-9]*) ([0-9]+)" then failwith [^;]+;;', content,
             )
             if len(alignment) != 1:
@@ -220,7 +221,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             base_alignment = modulus if remainder == 0 else remainder & -remainder
             if base_alignment < 4:
                 self.fail(f"{binary} does not align its A32 code")
-            return name, size, int(offsets[0]), base_alignment
+            return name, size, offsets[0], base_alignment
 
         def register(self, conditions, state, reg):
             found = []
@@ -392,7 +393,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
                     or self.wrapper.elements[msg] != ("u8", None) or self.wrapper.args[msg][0] != "ref"
                     or size != 16 * width or width not in (4, 8)
                     or self.linear(at[0]) != (0, [(size, i), (width, j)])
-                    or list(map(lambda c: hol.app(c, "<", 2), hol.conjuncts(imp[0])))
+                    or [hol.app(c, "<", 2) for c in hol.conjuncts(imp[0])]
                     != [[i, self.count], [j, ("N", 16)]]
                     or word[1][0] != "A" or word[1][2] != i or word[1][1][0] != "V"):
                 self.fail(f"unsupported big-endian block observation {hol.show(t)}")
