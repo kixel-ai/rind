@@ -4633,17 +4633,21 @@ translating extract_argon2
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
-# HPKE's key schedule above HKDF, which the portable backend, having no AEAD
-# model, leaves out too: RFC 9180's `LabeledExtract` and `LabeledExpand`, a
-# DHKEM's `ExtractAndExpand`, and base mode's `KeySchedule` and `Export`,
-# which `proofs/Rind/X86_64/Hpke.lean` proves. The schedule starts with
-# the shared secret, so it reads only Kem.id and never calls the Ops table.
+# HPKE's schedule, contexts and PQ seed derivation beside HKDF. The portable
+# backend lacks an AEAD model. These roots use Kem.id without calling Ops.
 hpke=(
     --start-from crate::high::hpke::SharedSecret::dh
     --start-from crate::high::hpke::SharedSecret::kem
     --start-from crate::high::hpke::KeySchedule::new
     --start-from crate::high::hpke::KeySchedule::exporter
     --start-from crate::high::hpke::schedule
+    --start-from crate::high::hpke::Sender::schedule
+    --start-from crate::high::hpke::Sender::export
+    --start-from crate::high::hpke::Recipient::export
+    --start-from crate::high::hpke::Sealing::step
+    --start-from crate::high::hpke::Sender::seal_in_place_append_tag
+    --start-from crate::high::hpke::Recipient::open_in_place
+    --start-from crate::high::hpke::labeled_derive_seed
     --start-from crate::high::hpke::Exporter::schedule
     --start-from crate::high::hpke::Exporter::export
     --opaque crate::high::hpke::Ops

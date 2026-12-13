@@ -96,4 +96,32 @@ def secretExport (suiteId exporterSecret exporterContext : List Byte) (L : Nat) 
 
 end
 
+/-- RFC 9180 §5.2, with rind's 64-bit counter zero-extended to 96 bits. -/
+def computeNonce (base : List Byte) (seq : BitVec 64) : List Byte :=
+  List.zipWith (· ^^^ ·) base (List.replicate 4 0 ++ seq.toBEBytes)
+
+/-- The input to SHAKE256 for draft-ietf-hpke-pq's DeriveKeyPair. -/
+def deriveSeedInput (kemId : Nat) (ikm : List Byte) (n : Nat) : List Byte :=
+  ikm ++ version ++ kemSuiteId kemId ++ i2osp2 13 ++
+    ascii ['D','e','r','i','v','e','K','e','y','P','a','i','r'] ++ i2osp2 n
+
+/-- RFC 9180 §7.1.3, before X25519 clamps its scalar for multiplication. -/
+def deriveX25519 (prf : List Byte → List Byte → List Byte) (ikm : List Byte) : List Byte :=
+  let suite := kemSuiteId 32
+  let prk := labeledExtract prf suite [] (ascii ['d','k','p','_','p','r','k']) ikm
+  labeledExpand prf 32 suite prk (ascii ['s','k']) [] 32
+
+/-- RFC 9180 §7.1.3, the first nonzero candidate below the curve order.
+P-521 has only one significant bit in its first octet. -/
+def deriveNist (prf : List Byte → List Byte → List Byte) (nh kemId nsk order : Nat)
+    (ikm : List Byte) : Option (List Byte) :=
+  let suite := kemSuiteId kemId
+  let prk := labeledExtract prf suite [] (ascii ['d','k','p','_','p','r','k']) ikm
+  (List.range 256).findSome? fun i =>
+    let raw := labeledExpand prf nh suite prk (ascii ['c','a','n','d','i','d','a','t','e'])
+      [BitVec.ofNat 8 i] nsk
+    let sk := if kemId == 18 then raw.modify 0 (· &&& 1) else raw
+    let k := sk.foldl (fun a b => 256 * a + b.toNat) 0
+    if 0 < k ∧ k < order then some sk else none
+
 end rind.spec.hpke

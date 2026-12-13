@@ -3377,6 +3377,56 @@ change to the trust base.
 #guard_msgs in
 #print axioms kdf.exporter_export_spec
 
+/-- info: 'rind.x86_64.kdf.context_export_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
+#guard_msgs in
+#print axioms kdf.context_export_spec
+
+/-- info: 'rind.x86_64.kdf.sealing_step_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kdf.sealing_step_spec
+
+/-- info: 'rind.x86_64.kdf.labeled_derive_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms kdf.labeled_derive_seed_spec
+
+/-- info: 'rind.x86_64.kdf.sender_seal_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ gcm128_encrypt_opt_spec,
+ gcm256_encrypt_opt_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec,
+ vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms kdf.sender_seal_spec
+
+/-- info: 'rind.x86_64.kdf.recipient_open_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ gcm128_decrypt_opt_spec,
+ gcm256_decrypt_opt_spec,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms kdf.recipient_open_spec
+
 /-- info: 'rind.x86_64.kdf.exporter_schedule_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,

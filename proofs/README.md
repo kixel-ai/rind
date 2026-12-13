@@ -2636,11 +2636,11 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
 `Rind/X86_64/Kdf/FunsExternal.lean`'s `new` wrappers turn a model's refusal into the panic its `expect` makes, so
 each conversion panics exactly where its `expect` does.
 
-HPKE's key schedule (RFC 9180), in `Rind/X86_64/Hpke.lean` on x86_64 and
+HPKE's key schedule and contexts (RFC 9180), in `Rind/X86_64/Hpke.lean` on x86_64 and
 aarch64 (`admin/prove` writes the aarch64 file), against `Rind/HpkeSpec.lean`,
 RFC 9180's labeled functions transliterated over HKDF's spec, with its
 known-answer tests from RFC 9180's A.1.1 in `Rind/HpkeSpecTest.lean`. The
-second pass translates `high::hpke`'s key schedule beside HKDF, with
+second pass translates the schedule and context operations beside HKDF, with
 `high::agreement` and the AEAD opaque below it. Every caller-supplied input is
 taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
 
@@ -2656,13 +2656,27 @@ taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
   proofs in `HkdfAead.lean` for AES-128-GCM and AES-256-GCM under
   `RunsAesGcm`, and for ChaCha20-Poly1305. The resulting key satisfies
   `KeyReady` or `ChaChaKeyHolds` for those exact bytes;
-- `kdf.exporter_export_spec`: `Exporter::export` computes
+- `kdf.sealing_step_spec`: the sequence number is refused at 2^64 − 1.
+  Otherwise the nonce is the base nonce XOR the 96-bit big-endian sequence
+  number. The zip in `Nonce::from_sequence` is modelled in
+  `Kdf/FunsExternal.lean` against the Rust quote in `AeadDispatch.lean`.
+- `kdf.sender_seal_spec` and `kdf.recipient_open_spec` prove the translated
+  context operations against AES-GCM and ChaCha20-Poly1305, including tag
+  append on a vector with room and counter advancement only after success.
+  ChaCha20-Poly1305 requires `Seals` or `Opens`, discharged by `seals` and
+  `opens` on aarch64 and conditional on the one-pass proof on x86_64.
+- `kdf.labeled_derive_seed_spec` proves draft-ietf-hpke-pq's labeled SHAKE256
+  derivation through the translated sponge, including the KEM ID and seed length.
+- `kdf.exporter_export_spec` and `kdf.context_export_spec`: the exporter and
+  both context wrappers compute
   RFC 9180's `LabeledExpand(exporter_secret, "sec", exporter_context, L)`,
-  and refuses an `L` over `255 * Nh`.
+  and refuse an `L` over `255 * Nh`.
 
-`SetupBaseS`/`SetupBaseR`, seal and open, sequence-number overflow, the
-post-quantum KEMs' SHAKE256 derivation, and `DeriveKeyPair` remain unproven
-(`quest/m1/hpke.md`).
+The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
+and AEAD specs against RFC 9180 and draft-ietf-hpke-pq, exercises all twelve
+Wycheproof HPKE files including retries and replay, and compares random
+X25519 and ML-KEM-512 messages and NIST private key derivation with rind. The full KEM setup and key
+loading, serialization and derivation proofs remain in `quest/m1/hpke.md`.
 
 `hmac::Key` and `Context` reach each hash through function pointers, which
 `Rind/X86_64/HmacDispatch.lean` models. HKDF and PBKDF2 call that model, so
@@ -4733,7 +4747,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   VG's X25519 and byte encodings as those proofs read them, `Rind/X86_64/{Blockwise,Sha,Hmac}.lean`,
   SHA-1's, SHA-256's, and HMAC's, and
   `Rind/X86_64/{DigestApi,HmacApi,Hkdf,Pbkdf2}.lean`, the digest, HMAC, HKDF,
-  and PBKDF2 APIs'; `Rind/X86_64/Hpke.lean`, HPKE's key schedule;
+  and PBKDF2 APIs'; `Rind/X86_64/Hpke.lean`, HPKE's key schedule and contexts;
   `Rind/X86_64/HkdfAead.lean`, HKDF's conversion to AES-GCM
   and ChaCha20-Poly1305 keys, and `Rind/X86_64/HkdfAes.lean`, to AES
   header-protection keys; `Rind/Aes.lean`, FIPS 197's AES on bytes and its

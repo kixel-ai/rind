@@ -825,12 +825,13 @@ impl Sender {
         InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
     {
         let _entry = low::Entry::new_secret();
-        // Only the sequence number's step runs between encrypting and
-        // advancing it, so a panic in `in_out`'s `extend` cannot leave a used
-        // nonce to seal under again.
+        let (nonce, next) = self.sealing.step()?;
         let tag = self
             .sealing
-            .step(|key, nonce| key.seal_in_place_separate_tag(nonce, aad, in_out.as_mut()))?;
+            .key
+            .seal_in_place_separate_tag(nonce, aad, in_out.as_mut())?;
+        // Commit before calling user code: a panic in extend must not reuse a nonce.
+        self.sealing.seq = next;
         in_out.extend(tag.as_ref());
         Ok(())
     }
@@ -905,8 +906,16 @@ impl Recipient {
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
         let _entry = low::Entry::new_secret();
-        self.sealing
-            .step(|key, nonce| key.open_in_place(nonce, aad, in_out))
+        match self.sealing.step() {
+            Ok((nonce, next)) => {
+                let result = self.sealing.key.open_in_place(nonce, aad, in_out);
+                if result.is_ok() {
+                    self.sealing.seq = next;
+                }
+                result
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Fills `out` with the secret RFC 9180's `Export` derives for
@@ -1020,19 +1029,13 @@ struct Sealing {
 }
 
 impl Sealing {
-    /// Runs `f` with the next sequence number's nonce, advancing it only when
-    /// `f` succeeds.
-    fn step<T>(
-        &mut self,
-        f: impl FnOnce(&aead::Key, aead::Nonce) -> Result<T, Error>,
-    ) -> Result<T, Error> {
+    /// Returns the current nonce and the counter to commit on success.
+    fn step(&self) -> Result<(aead::Nonce, u64), Error> {
         // RFC 9180 allows 2^96 - 1 messages; a u64 counter stops at its own
         // limit, which no context reaches.
         let next = self.seq.checked_add(1).ok_or(Error::MessageLimitReached)?;
         let nonce = aead::Nonce::from_sequence(&self.base_nonce, self.seq);
-        let result = f(&self.key, nonce)?;
-        self.seq = next;
-        Ok(result)
+        Ok((nonce, next))
     }
 }
 
@@ -1295,17 +1298,13 @@ fn labeled_derive_seed(kem: &Kem, ikm: &[u8], out: &mut [u8]) -> Result<(), Erro
     let len = u16::try_from(out.len()).map_err(|_| Error::WrongLength)?;
     // The sponge's state is a copy inside the call, as `Labels::extract`'s.
     let mut shake = Shake256Sponge::new();
-    for part in [
-        ikm,
-        VERSION,
-        b"KEM",
-        &kem.id.to_be_bytes(),
-        &[0, 13],
-        LABEL,
-        &len.to_be_bytes(),
-    ] {
-        shake.absorb(part);
-    }
+    shake.absorb(ikm);
+    shake.absorb(VERSION);
+    shake.absorb(b"KEM");
+    shake.absorb(&kem.id.to_be_bytes());
+    shake.absorb(&[0, 13]);
+    shake.absorb(LABEL);
+    shake.absorb(&len.to_be_bytes());
     const { assert!(LABEL.len() == 13) };
     shake.finish().squeeze(out);
     Ok(())
