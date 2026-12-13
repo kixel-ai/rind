@@ -1,6 +1,6 @@
 # The decision on every gap: each operation where another library beats rind
 # by more than 10%, on a host in benchmarks/data or a CPU tier of the weekly
-# bench. BENCHMARKS.md lists them under Known gaps. `admin/bench-report
+# bench. docs/benchmarks.md lists them under Known gaps. `admin/bench-report
 # render` refuses a gap without an entry, and an entry that covers no gap, so
 # a refresh that opens or closes one must update this file.
 #
@@ -43,7 +43,7 @@ quest = "/quest/m5/speed/mlkem768-keygen-lazy-decode.md"
 [[gap]]
 operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
 on = ["kixtop", "mini"]
-quest = "/quest/m5/speed/aarch64-quic-header-protection.md"
+reason = "Decided 2026-12-13 (maintainer, /quest-run): `mini` now times rind's AES header-protection mask ahead of aws-lc-rs (3.10 against 3.23 ns for AES-128, paired `swole bench` in [kixel-ai/rind#1913](https://github.com/kixel-ai/rind/pull/1913)), so the quest was deleted and draft [kixel-ai/rind#1426](https://github.com/kixel-ai/rind/pull/1426) closed; the next refresh rechecks it."
 
 [[gap]]
 operations = ["aes256-gcm/1350B"]
@@ -67,7 +67,7 @@ operations = [
     "rustls-bulk/aes128-gcm", "rustls-bulk/aes256-gcm",
 ]
 on = ["desktop E-cores"]
-reason = "AES-256-GCM at 1350 B takes 1.12 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.23×. VG's 16 KB API rows here take 1.04 to 1.06× rind's time. The lead comes from aws-lc's 128-bit six-block stitched kernel: under rind's glue it took 0.73 to 0.82× the time of rind's BoringSSL VAES AVX2 kernel on the E-cores but 1.38 to 1.71× on the P-cores, and rind's HACL* Vale kernel of the same design behaved alike. A thread can run on either core type, so rind keeps BoringSSL's kernel. [kixel-ai/rind#1520](https://github.com/kixel-ai/rind/pull/1520)"
+reason = "AES-256-GCM at 1350 B takes 1.12 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.23×. The lead comes from aws-lc's 128-bit six-block stitched kernel: under rind's glue it took 0.73 to 0.82× the time of rind's BoringSSL VAES AVX2 kernel on the E-cores but 1.38 to 1.71× on the P-cores, and rind's HACL* Vale kernel of the same design behaved alike. A thread can run on either core type, so rind keeps BoringSSL's kernel. [kixel-ai/rind#1520](https://github.com/kixel-ai/rind/pull/1520)"
 
 [[gap]]
 operations = ["p384-ecdsa-sign"]
@@ -97,7 +97,7 @@ reason = "[kixel-ai/rind#1166](https://github.com/kixel-ai/rind/pull/1166) compa
 [[gap]]
 operations = ["sha512/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 on = ["desktop"]
-reason = "pyca/verified-garbage uses the SHA-512 instructions for SHA-512 and the SHA-384/512 HMACs that its HKDF rows use. On both types of Arrow Lake core, rind runs OpenSSL's AVX2 SHA-384/512 routine because Intel's data-independent-timing list omits `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2` (PLATFORMS.md). The HMAC key setup from [kixel-ai/rind#1261](https://github.com/kixel-ai/rind/pull/1261) needs AVX-512 VL and FP16, which Arrow Lake lacks."
+reason = "pyca/verified-garbage uses the SHA-512 instructions for SHA-512 and the SHA-384/512 HMACs that its HKDF rows use. On both types of Arrow Lake core, rind runs OpenSSL's AVX2 SHA-384/512 routine because Intel's data-independent-timing list omits `VSHA512RNDS2`, `VSHA512MSG1`, and `VSHA512MSG2` (docs/platforms.md). The HMAC key setup from [kixel-ai/rind#1261](https://github.com/kixel-ai/rind/pull/1261) needs AVX-512 VL and FP16, which Arrow Lake lacks."
 
 [[gap]]
 operations = ["dit-per-call/*"]

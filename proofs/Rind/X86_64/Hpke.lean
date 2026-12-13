@@ -16,10 +16,11 @@ mode's `KeySchedule` (`KeySchedule::new` and `KeySchedule::exporter`, and
 second Aeneas pass, with HKDF; the KEMs' agreement and the AEAD are the first
 pass's, opaque there. Every input the caller passes is taken to be at most
 2^56 bytes, far below the hashes' 2^61-byte limit. `admin/prove` writes the
-aarch64 proof from this file, specializing `RunsAesGcm` to the AES variant.
+aarch64 proof from this file with the target renamed.
 -/
 
 namespace rind.x86_64.kdf
+open rind.x86_64.symmetric (aead.AES_128_GCM aead.AES_256_GCM aead.CHACHA20_POLY1305)
 
 /-! ## Bytes -/
 
@@ -595,8 +596,8 @@ inductive HpkeAead : aead.Algorithm → (List Byte → aead.Key → Prop) → Pr
 /-- Each HPKE key fits the schedule's buffer and keys its AEAD. -/
 theorem HpkeAead.key_spec {algorithm : aead.Algorithm} {holds : List Byte → aead.Key → Prop}
     (haead : HpkeAead algorithm holds) :
-    (rind.x86_64.aead.Algorithm.key_len algorithm).val ≤ 32 ∧
-    ∀ key : Slice U8, key.length = (rind.x86_64.aead.Algorithm.key_len algorithm).val →
+    (rind.x86_64.symmetric.aead.Algorithm.key_len algorithm).val ≤ 32 ∧
+    ∀ key : Slice U8, key.length = (rind.x86_64.symmetric.aead.Algorithm.key_len algorithm).val →
       aead.Key.new algorithm key ⦃ r => ∃ k, r = .Ok k ∧ holds (bv key.val) k ⦄ := by
   cases haead with
   | aes alg h algorithm halg =>
@@ -615,7 +616,7 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
     high.hpke.schedule suite sh info ⦃ r =>
       holds
         (scheduleKey (hmacOf a) (tagLen a) (hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val)
-          ss (bv info.val) (rind.x86_64.aead.Algorithm.key_len suite.aead.algorithm).val) r.1.key ∧
+          ss (bv info.val) (rind.x86_64.symmetric.aead.Algorithm.key_len suite.aead.algorithm).val) r.1.key ∧
       bv r.1.base_nonce.val = scheduleBaseNonce (hmacOf a) (tagLen a)
         (hpkeSuiteId kem.id.val suite.kdf.id.val suite.aead.id.val) ss (bv info.val) 12 ∧
       r.1.seq = 0#u64 ∧
@@ -634,7 +635,7 @@ theorem schedule_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (suite : high.
   intro ks hks
   simp only [aead.Algorithm.key_len, bind_ok]
   apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 32#usize 0#u8)
-    { «end» := rind.x86_64.aead.Algorithm.key_len suite.aead.algorithm } (by scalar_tac))
+    { «end» := rind.x86_64.symmetric.aead.Algorithm.key_len suite.aead.algorithm } (by scalar_tac))
   rintro ⟨key1, back⟩ ⟨hk1, hk2, -⟩
   simp only at hk2
   simp only [lift, bind_ok]

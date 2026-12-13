@@ -1,15 +1,10 @@
 name: Install Nix
-description: Install Nix for jobs that enter the flake's dev shell, trusting the flake's own nixConfig, which names nix.kixel.quest.
+description: Install Nix for jobs that enter the flake's dev shell.
 
 runs:
   using: composite
   steps:
-    # Nix ignores a flake's `nixConfig` unless told to accept it, so without
-    # this every hosted job substituted only from cache.nixos.org and built the
-    # rest (the dev shell's Rust toolchain among it) from source. The flake is
-    # this checkout, which these jobs already run as code.
     - uses: DeterminateSystems/nix-installer-action@1d87d45818068401a10cf16bdc5f00b24994a83f # main
       with:
         determinate: false
-        extra-conf: |
-          accept-flake-config = true
+        extra-conf: accept-flake-config = true

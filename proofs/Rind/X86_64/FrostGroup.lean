@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.OprfGroup
 public import Rind.Frost
 public import Rind.FrostSort
 import all Aeneas.Std.Core.Cmp -- Unfold PartialEq.ne.default in lagrange_loop_spec and sign_with_spec.
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.frost
+open Aeneas Aeneas.Std Result rind.spec rind.spec.frost rind.x86_64.curves
 open rind.x86_64.Oprf (forall₂_zip_zip extend_u8_spec)
 
 /-!

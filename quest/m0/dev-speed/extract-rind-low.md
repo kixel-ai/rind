@@ -8,7 +8,7 @@ Non-goals: splitting `rind-low` into four crates (`rind-core` + 3 `rind-asm-*`),
 
 ## Plan
 
-Settled 2026-12-10 (maintainer, `/quest-plan` review): ✅ adopt the tiebreaker's simpler split: land the cheaper quests first, re-measure `rind --lib`, and extract ONE `rind-low` crate instead of four (`rind-core` + 3 `rind-asm-*`) while using family-to-adapter selection (`[adapters]` in `admin/test-scope.toml`, since replaced by `admin/test-scope adapters`, which derives each crate's families from its imports) instead of five family crates (rejected: splitting into 9 published crates up front without re-measuring).
+Settled 2026-12-10 (maintainer, `/quest-plan` review): ✅ adopt the tiebreaker's simpler split: land the cheaper quests first, re-measure `rind --lib`, and extract ONE `rind-low` crate instead of four (`rind-core` + 3 `rind-asm-*`) while using family-to-adapter selection (`[adapters]` in `admin/test-scope.toml`, since deleted: `just ci` and the merge queue test every dependent) instead of five family crates (rejected: splitting into 9 published crates up front without re-measuring).
 
 Measured baseline (2026-12-10):
 - `low/x86_64` (350,057 LOC), `low/aarch64` (188,518 LOC), `low/arm` (3,013 LOC), `low/generic` (14,946 LOC), and `low/portable` (1,898 LOC) make up **83% of `rind/src/`**.

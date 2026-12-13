@@ -24,6 +24,7 @@ aarch64 CPU.
 -/
 
 namespace rind.aarch64.neon
+open rind.aarch64.symmetric
 
 open core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.generated
 open vg (chunk_step encrypt_one)
@@ -802,6 +803,7 @@ theorem contract : Neon := by
 end rind.aarch64.neon
 
 namespace rind.aarch64
+open rind.aarch64.symmetric
 
 /-- ChaCha20 on any aarch64 CPU, at every length: RFC 8439's encryption of
 the buffer under the key, the block counter, and the nonce, if the counter
