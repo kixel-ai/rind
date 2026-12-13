@@ -14,7 +14,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ rename `rsa::PublicKey::new`
 - Update all callers and docs across `rind/src/lib.rs`, `rind/tests/`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-jsonwebtoken`, `rind-rcgen`, `rind-bench`, `fuzz`, `docs/architecture.md`, and `docs/migrating/guide.md`.
 - Update Lean proof references (`proofs/Rind/{X86_64,Aarch64}/RsaDispatch.lean` and related files) and verify with `admin/prove lean` and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
-
-## Required
-
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal

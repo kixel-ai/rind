@@ -976,14 +976,10 @@ theorem more_odd_spec (_hr : Runs) (Y : C) (hord : addOrderOf Y = n521)
 
 /-! ## Raw verification, `VerifyingKey::raw_ecdsa_verify` -/
 
-/-- A verifying key's caches of P, ..., 15P and 17P, ..., 31P own what
-builds from the key's point, which never changes after the key is made,
-return: `Rind.ReuseCache`'s invariant. -/
-def Caches (key : mid.p521.VerifyingKey) : Prop :=
-  rind.reuseCache.Owns key.odd_multiples (mid.p521.AffinePoint.public_odd_multiples key.point) ∧
-    rind.reuseCache.Owns key.more_odd_multiples (do
-      let o ← mid.p521.AffinePoint.public_odd_multiples key.point
-      mid.p521.AffinePoint.public_more_odd_multiples o)
+/-- Ready caches hold the odd multiples of `Y` from 1 to 15 and 17 to 31. -/
+def Caches (key : mid.p521.VerifyingKey) (Y : C) : Prop :=
+  rind.reuseCache.Owns key.odd_multiples (OddMultiples Y 1) ∧
+    rind.reuseCache.Owns key.more_odd_multiples (OddMultiples Y 17)
 
 /-- The default multiples a verifying key's caches start from. -/
 theorem multiples_default : ∃ v, (core.default.DefaultArray 8#usize
@@ -993,7 +989,7 @@ theorem multiples_default : ∃ v, (core.default.DefaultArray 8#usize
     rfl⟩
 
 /-- `ReuseCache::new` of a verifying key's multiples returns a cache that
-owns every build. -/
+satisfies every invariant. -/
 theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     (core.default.DefaultArray 8#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault) = ok c ∧
     ∀ b, rind.reuseCache.Owns c b :=
@@ -1001,9 +997,9 @@ theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
   rind.reuseCache.new_exists _ v hv
 
 /-- A clone of a verifying key owns its caches as the key does. -/
-theorem vk_clone_spec (key : mid.p521.VerifyingKey) (hc : Caches key) :
+theorem vk_clone_spec (key : mid.p521.VerifyingKey) (Y : C) (hc : Caches key Y) :
     mid.p521.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
-      key'.point = key.point ∧ Caches key' ⦄ := by
+      key'.point = key.point ∧ Caches key' Y ⦄ := by
   obtain ⟨v, hv⟩ := multiples_default
   unfold mid.p521.VerifyingKey.Insts.CoreCloneClone.clone
   simp only [mid.p521.AffinePoint.Insts.CoreCloneClone.clone, bind_ok]
@@ -1015,8 +1011,9 @@ theorem lt_2_521 (x : Nat) (h : x < n521) : x < 2 ^ 521 := lt_trans h (by unfold
 
 /-- `VerifyingKey::raw_ecdsa_verify`: ECDSA verification of `r`, `s`, and
 `e` under the key's point `Q`, by rind's twin multiplication. -/
-theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (hc : Caches key)
-    (Q : nist.Point) (hQ : p521OnCurve Q) (hQ0 : Q ≠ none) (hpt : p521Affine Q key.point.xy.val)
+theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (Q : nist.Point)
+    (hc : ∀ Y : C, nist.fromM Y = Q → Caches key Y)
+    (hQ : p521OnCurve Q) (hQ0 : Q ≠ none) (hpt : p521Affine Q key.point.xy.val)
     (r s e : mid.p521.Scalar) (hr0 : 0 < scNat r) (hr : scNat r < n521) (hs0 : 0 < scNat s)
     (hs : scNat s < n521) (he : scNat e < n521) :
     mid.p521.VerifyingKey.raw_ecdsa_verify key r s e ⦃ res =>
@@ -1027,6 +1024,7 @@ theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (hc : Caches 
   obtain ⟨Y, rfl⟩ := p521_exists_fromM Q hQ
   have hY0 : Y ≠ 0 := by rintro rfl; exact hQ0 rfl
   have hord := p521_addOrderOf Y hY0
+  have hc := hc Y rfl
   unfold mid.p521.VerifyingKey.raw_ecdsa_verify
   have hlt : ∀ x, x % n521 < n521 := fun x => Nat.mod_lt _ n521_pos
   step with scalar_inv_spec s hs0 hs as ⟨si, hsi, hssi⟩
@@ -1040,10 +1038,10 @@ theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (hc : Caches 
   have hodd_spec := odd_multiples_spec _hr key.point Y hord hpt
   step with rind.reuseCache.get_or_build_now_spec
     mid.p521.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint8
-    key.odd_multiples key _ hc.1 _ hodd_spec hodd_spec as ⟨odd, hodd⟩
+    key.odd_multiples key _ hc.1 hodd_spec as ⟨odd, hodd⟩
   step with rind.reuseCache.get_or_build_spec
     mid.p521.VerifyingKey.raw_ecdsa_verify.closure_1.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint8
-    key.more_odd_multiples odd _ hc.2 _ (WP.spec_bind hodd_spec fun o ho => more_odd_spec _hr Y hord o ho)
+    key.more_odd_multiples odd _ hc.2
     (more_odd_spec _hr Y hord odd hodd) as ⟨more, hmore⟩
   have hs' : (scNat s : ZMod n521) ≠ 0 := by
     rw [Ne, ZMod.natCast_eq_zero_iff]; exact Nat.not_dvd_of_pos_of_lt hs0 hs
@@ -1122,7 +1120,8 @@ def x962Outcome {α : Type} (bytes : List U8) (good : α → Prop) (r : core.res
 
 /-- A verifying key for the point `Q`. -/
 def VKey (Q : nist.Point) (key : mid.p521.VerifyingKey) : Prop :=
-  p521OnCurve Q ∧ Q ≠ none ∧ p521Affine Q key.point.xy.val ∧ Caches key
+  p521OnCurve Q ∧ Q ≠ none ∧ p521Affine Q key.point.xy.val ∧
+    ∀ Y : C, nist.fromM Y = Q → Caches key Y
 
 theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
     mid.p521.VerifyingKey.from_x962_uncompressed bytes ⦃ r =>
@@ -1145,7 +1144,7 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
           obtain ⟨c, hcv, hco⟩ := multiples_cache_new
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
-          exact ⟨_, rfl, hon, by simp, hpk, hco _, hco _⟩
+          exact ⟨_, rfl, hon, by simp, hpk, fun _ _ => ⟨hco _, hco _⟩⟩
         · subst hr; simp
       · subst hr; simp
     · subst hr; simp
@@ -1248,7 +1247,7 @@ theorem ecdsa_verify_spec (h : Runs) {H Ctx St : Type}
         subst hr4
         simp only [bind_ok, mid.p521.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.raw_ecdsa_verify]
         obtain ⟨hQ, hQ0, hpt, hc⟩ := hk
-        apply WP.spec_mono (raw_verify_spec h key.public_key hc Q hQ hQ0 hpt scr scs e
+        apply WP.spec_mono (raw_verify_spec h key.public_key Q hc hQ hQ0 hpt scr scs e
           (by unfold scNat; rw [hscr]; exact hra.1) (by unfold scNat; rw [hscr]; exact hra.2)
           (by unfold scNat; rw [hscs]; exact hsa.1) (by unfold scNat; rw [hscs]; exact hsa.2)
           (by rw [he]; exact Nat.mod_lt _ n521_pos))

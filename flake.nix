@@ -94,31 +94,6 @@
 
           quest-cli = quest.packages.${system}.default;
 
-          # admin/ scripts, and `sh/python.sh test`, which `admin/coverage`
-          # also runs.
-          python-shell = {
-            packages = [
-              # pyrind's tests and benchmarks check it against
-              # pyca/cryptography, and its type stubs with mypy's stubtest.
-              # pytest runs pyjwt's and joserfc's suites against
-              # pyrind-cryptography.
-              (pkgs.python3.withPackages (ps: [
-                ps.cryptography
-                ps.mypy
-                ps.pytest
-              ]))
-              # Builds pyrind (rind-python).
-              pkgs.maturin
-              pkgs.jq
-            ];
-            # The releases whose test suites `sh/python.sh test` runs against
-            # pyrind-cryptography, pinned with nixpkgs.
-            env = {
-              PYJWT_SRC = pkgs.python3Packages.pyjwt.src;
-              JOSERFC_SRC = pkgs.python3Packages.joserfc.src;
-            };
-          };
-
           # rind itself builds for armv7 without C. Only its tests need this
           # ARM C toolchain, for the aws-lc-rs dev-dependency they check
           # against, so it lives in `devShells.armv7` and nothing rind ships
@@ -709,6 +684,7 @@
                   just
                   git
                   jq
+                  python3
                   # aws-lc-rs (dev-dependency, the differential-test oracle),
                   # libfuzzer-sys, and the OpenSSL benchmarks build C.
                   cmake
@@ -741,13 +717,12 @@
                   # locks as admin/prove does.
                   flock
                 ]
-                ++ python-shell.packages
                 ++ pkgs.lib.optionals (!pkgs.stdenv.hostPlatform.isDarwin) [
                   # admin/ctgrind's constant-time checks.
                   valgrind
                 ];
 
-              env = python-shell.env // {
+              env = {
                 # What sh/dispatch.sh checks before a scoped `just check` or
                 # `just fix`. IN_NIX_SHELL would also pass inside another
                 # project's shell.
@@ -854,8 +829,9 @@
                 pkgs.cmake
                 pkgs.pkg-config
                 pkgs.git
+                pkgs.python3
+                pkgs.jq
               ]
-              ++ python-shell.packages
               # The armv7 compiler stays off PATH, where its setup hook would
               # make it every build's `cc`; the armv7 shell's variables name it
               # by path.
@@ -865,7 +841,7 @@
               ]
               ++ pkgs.lib.optionals (system == "x86_64-linux") [ sde ];
 
-              env = python-shell.env // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux armv7-shell.env;
+              env = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux armv7-shell.env;
 
               shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;
             };
