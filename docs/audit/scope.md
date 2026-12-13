@@ -114,8 +114,8 @@ Lean `axiom` declarations: 173 in 25 files. `sorry`: 0.
 | `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 255 | 0 |
 | `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 225 | 2,272 |
 | `mid`: KDF, hash-to-curve, and ristretto255 | 10 | 2,978 | 0 |
-| other `rind-<consumer>` adapters | 60 | 13,092 | 0 |
-| **Total** | **98** | **26,217** | **3,313** |
+| other `rind-<consumer>` adapters | 57 | 12,543 | 0 |
+| **Total** | **95** | **25,668** | **3,313** |
 
 ### Phase 1 in more detail
 

@@ -8,6 +8,7 @@
 # cache = false. `just check` keeps sh/dispatch.sh's own narrower map.
 
 [repo]
+cache = ["devShells.default", "devShells.hol-light", "devShells.prove"]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh"]
 
@@ -178,6 +179,7 @@ inputs = [
   "admin/dalek-closure",
   "admin/dalek-test",
   "admin/import-dalek",
+  "admin/import-fiat",
   "admin/import-hacl",
   "admin/import-proof-quotes",
   "admin/lean-modules",
@@ -284,8 +286,6 @@ paths = [
   "rind-str0m/Cargo.toml",
   "rind-object-store/README.md",
   "rind-object-store/Cargo.toml",
-  "rind-openmls/README.md",
-  "rind-openmls/Cargo.toml",
 ]
 run = "sh/dispatch.sh task site"
 
@@ -320,10 +320,6 @@ paths = [
   "rind-ring/src/",
   "rind-rustls/src/",
   "rind-aws-lc-rs/src/",
-  "rind-digest/src/",
-  "rind-aead/src/",
-  "rind-kem/src/",
-  "rind-signature/src/",
   "rind-*/Cargo.toml",
   "Cargo.toml",
   "Cargo.lock",

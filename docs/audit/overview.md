@@ -404,8 +404,6 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/high/opaque` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind/src/test.rs` | a test helper | `SAFETY:` comments |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
-| `rind-signature/src` | a cast that lends rind's public key, inside its key pair, as the `repr(transparent)` wrapper `VerifyingKey`, so `KeypairRef`'s `AsRef` borrows the copy the pair wipes on drop | `SAFETY:` comments, and `rind-signature/tests/it/zeroing.rs` |
-| `rind-kem/src` | a cast that lends rind's encapsulation key as its `repr(transparent)` wrapper | `SAFETY:` comment and `rind-kem/tests/it/zeroing.rs` |
 <!-- admin/audit unsafe: end -->
 
 The rest, in each crate's `tests`, the fuzz targets, `admin`, and the

@@ -35,7 +35,6 @@ Implementation steps:
 
 ## Required
 
-- [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning `rind-aead` and `rind-openmls` before their removal
 - [Make hkdf::Salt::extract and Prk::expand infallible and remove Okm](/quest/m4/api-cleanup/hkdf-infallible-and-no-okm.md) - lands `hkdf::KeyType::Output` first so `RandomizedNonceKey` implements it once without a throwaway `From<Okm>`
 
 ## Related

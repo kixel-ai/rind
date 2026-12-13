@@ -638,9 +638,8 @@
           '';
 
           # `msrv-<version>`, with `.` as `_`, for each rust-version a workspace
-          # member declares itself rather than inheriting rind's, such as
-          # rind-openmls's 1.91: `just ci`'s msrv module checks a published
-          # one there. Read from the manifests, so a new adapter with its own
+          # member declares itself. `just ci` checks each published member
+          # there. Read from the manifests, so a new adapter with its own
           # rust-version needs no edit here. Nix evaluates a shell only when
           # it is entered, so an unpublished member's version costs nothing.
           msrv-shells =

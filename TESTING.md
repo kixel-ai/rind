@@ -318,13 +318,6 @@ buffer.
 
 Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`.
 
-`rind-kem/tests/it/kem.rs` compares all three ML-KEM sets with RustCrypto's
-`ml-kem`, including decapsulation key equality, the FIPS 203 implicit-rejection
-secret, and the input length, modulus, and RNG request size checks.
-`tests/it/upstream.rs` builds RustCrypto's example with the crate path swapped.
-`tests/it/ctgrind.rs` covers key generation, cloning, equality, seed export,
-encapsulation, and decapsulation. `tests/it/zeroing.rs` checks both key types.
-
 ## Coverage
 
 `sh/subshell.sh coverage -- admin/coverage [TIER]` measures how much of
