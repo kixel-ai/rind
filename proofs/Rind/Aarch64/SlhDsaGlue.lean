@@ -721,7 +721,9 @@ theorem sha256FinishX8_spec (hb : Sha256Blocks) (P : List U8) (state : Std.Array
   obtain ⟨c, hc⟩ := hb.crypto
   unfold sha256FinishX8
   rw [hc, bind_ok]
-  exact finish_spec hb P state messages length hR hl heq
+  cases c
+  · exact sha256FinishGeneric_spec hb P state messages length hR hl.2
+  · exact finish_spec hb P state messages length hR hl heq
 
 /-- `sha3_keccak8x_available` returns, so SLH-DSA picks its lanes. -/
 theorem keccak8x_available_ok (_h : RunsSha3) :

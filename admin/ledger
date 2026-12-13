@@ -96,8 +96,8 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/Sha256Hw|X86_64/Generated/(Mul4x|Mulx4x|Sqr8x|Sqrx8x))\.lean",
-        "rind's Lean proofs of the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines",
+        r"(Aarch64/Generated/Sha256(Hw|Scalar)|X86_64/Generated/(Mul4x|Mulx4x|Sqr8x|Sqrx8x))\.lean",
+        "rind's Lean proofs of both AArch64 SHA-256 routines and the RSA 4x multiplication and 8x squaring routines",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
     ),
     (

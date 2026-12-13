@@ -408,7 +408,7 @@ theorem vg_routine_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
   · unfold low.aarch64.pbkdf2_vg.Pbkdf2.sha256
     obtain ⟨o, ho⟩ := hc.crypto
     rw [ho, bind_ok]
-    simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
+    cases o <;> simp [core.option.Option.Insts.CoreOpsTry_traitTry.branch,
       core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual]
   · unfold low.aarch64.pbkdf2_vg.Pbkdf2.sha384
     obtain ⟨o, ho⟩ := hc.2.2

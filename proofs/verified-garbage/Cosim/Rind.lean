@@ -43,6 +43,13 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
   for _ in [0:32] do
     let mut img ← randomImg
     match i with
+    | .ldrWPost _ n => img := img.setReg n (windowBase + (← below (windowLen - 3)))
+    | .ldpWPost _ _ n => img := img.setReg n (windowBase + (← below (windowLen - 7)))
+    | .ldpW _ _ n off | .stpW _ _ n off =>
+      img := img.setReg n (windowBase + (← below (windowLen - 7)) - 4 * off.val)
+    | .ldrFrame _ _ .fp _ | .strFrame _ _ .fp _ | .ldpFrame _ _ .fp _ | .stpFrameAt _ _ .fp _ =>
+      let fp ← spIn windowBase (windowBase + windowLen - 128)
+      img := { img with gpr := img.gpr.set! 29 (BitVec.ofNat 64 fp) }
     | .ld1 cnt _ _ n _ | .st1 cnt _ _ n _ =>
       img := img.setReg n (windowBase + (← below (windowLen - 16 * cnt + 1)))
     | .ldrQPost _ n _ | .strQPost _ n _ =>

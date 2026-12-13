@@ -2327,6 +2327,7 @@ hold lean
 
 source admin/check-quote.sh
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
+check_quote Aarch64/Sha256ScalarBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_nohw('
 admin/assembly-wrapper-bindings
 if [[ ${#modules[@]} -eq 0 ]]; then
     items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' \

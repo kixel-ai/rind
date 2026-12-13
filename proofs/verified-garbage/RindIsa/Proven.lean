@@ -5,6 +5,8 @@ public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.AArch64.Sha256Scalar
+public import RindIsa.AArch64.Vpaes
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
@@ -46,8 +48,18 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_init_neon", prog := GhashNeon.init, statics := [] },
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon", prog := GhashNeon.prog,
      statics := [(GhashNeon.masksName, "rind::low::aarch64::ghash_neon_armv8::MASKS", GhashNeon.masks)] },
+   { path := "rind::low::aarch64::sha256::sha256_block_data_order_nohw", prog := Sha256Scalar.prog,
+     statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Scalar.table)] },
    { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Hw.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_transform", prog := .block Vpaes.transform,
+     statics := [("VPAES_CONSTS", "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_192_smear", prog := .block Vpaes.smear,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_low_round", prog := .block Vpaes.lowRound,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_round", prog := .block Vpaes.scheduleRound,
+     statics := [] },
    { path := "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal",
      prog := ChaCha20Poly1305.sealProg,
      statics := [(ChaCha20Poly1305.constsName, "rind::low::aarch64::chacha20poly1305::CHACHA20_CONSTS",

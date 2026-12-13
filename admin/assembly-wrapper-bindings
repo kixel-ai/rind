@@ -60,14 +60,17 @@ def expect(name, rust, model):
 
 
 def sha():
-    name = "compress_hw"
     source = (ROOT / SHA_RUST).read_text()
-    src = compact(wrapper(source, name))
-    body, invocations = calls(src, {})
-    expect(name, body, "unsafefncompress_hw(_:HaveCryptoExt,state:&mut[u32;8],blocks:&[u8]){unsafe{CALL}}")
-    expect(name, invocations, [("C", "sha256_block_data_order_hw", ("state", "blocks.as_ptr()", "blocks.len()/64"))])
-    check_callee(source, "sha256_block_data_order_hw", "C", "state:*mut[u32;8],data:*constu8,blocks:usize")
-    return invocations[0]
+    parsed = []
+    for suffix, token in [("hw", "_:HaveCryptoExt,"), ("nohw", "")]:
+        name = f"compress_{suffix}"
+        symbol = f"sha256_block_data_order_{suffix}"
+        body, invocations = calls(compact(wrapper(source, name)), {})
+        expect(name, body, f"unsafefn{name}({token}state:&mut[u32;8],blocks:&[u8]){{unsafe{{CALL}}}}")
+        expect(name, invocations, [("C", symbol, ("state", "blocks.as_ptr()", "blocks.len()/64"))])
+        check_callee(source, symbol, "C", "state:*mut[u32;8],data:*constu8,blocks:usize")
+        parsed.append(invocations[0])
+    return parsed
 
 
 def rsa():
@@ -123,20 +126,23 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
 '''
 
 
-def emit(folder, sha_call, rsa_calls):
-    _, sha_symbol, args = sha_call
-    origins = dict(zip(args, AAPCS64))
-    block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
-    state, blocks, count = (origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
-    block_bytes = int(block_count.split("/")[1])
-    sha_module = "Rind.Aarch64.Sha256HwBinding"
-    sha_ns = "rind.aarch64.sha256hw"
-    sha_driver = declaration(
-        folder, "Aarch64", "Sha256Hw", sha_module, f"rind.aarch64.{sha_symbol}_spec_generated",
-        f"rind::low::aarch64::sha256::{sha_symbol}", f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.wrapperCall", "state",
-        f"{sha_ns}.binding .{state} .{blocks} .{count} {block_bytes}",
-    )
-    (folder / "generate-aarch64-axioms.lean").write_text(f"import {sha_module}\n\n{sha_driver}")
+def emit(folder, sha_calls, rsa_calls):
+    sha_imports, sha_drivers = [], []
+    for _, symbol, args in sha_calls:
+        origins = dict(zip(args, AAPCS64))
+        block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
+        state, blocks, count = (origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
+        block_bytes = int(block_count.split("/")[1])
+        stem, ns = ("Sha256Hw", "sha256hw") if symbol.endswith("_hw") else ("Sha256Scalar", "sha256Scalar")
+        module = f"Rind.Aarch64.{stem}Binding"
+        sha_imports.append(f"import {module}")
+        sha_drivers.append(declaration(
+            folder, "Aarch64", stem, module, f"rind.aarch64.{symbol}_spec_generated",
+            f"rind::low::aarch64::sha256::{symbol}", f"rind.aarch64.{ns}.{symbol}_correct",
+            f"rind.aarch64.{ns}.wrapperCall", "state",
+            f"rind.aarch64.{ns}.binding .{state} .{blocks} .{count} {block_bytes}",
+        ))
+    (folder / "generate-aarch64-axioms.lean").write_text("\n".join(sha_imports) + "\n\n" + "\n".join(sha_drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
     rsa_drivers = []
@@ -164,9 +170,9 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls = sha(), rsa()
+        sha_calls, rsa_calls = sha(), rsa()
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls)
+            emit(options.emit, sha_calls, rsa_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

@@ -14,7 +14,9 @@ register as an operand, post- and pre-indexed loads and stores, LDP and STP
 of `q` registers, LDR of a `d` register, CMP of two registers, UMOV of a
 byte, and B.cond. mlkem-native also uses LD2, the 8-byte ST1, MOVI
 of a byte and SQRDMULH of 32-bit lanes. ML-DSA uses post-indexed LDR and STR
-of `q` registers and signed widening vector products.
+of `q` registers and signed widening vector products. Scalar SHA-256
+uses shifted register operations, word loads and stores, and a 128-byte
+frame with four additional spill slots.
 The state adds `x29` to VG's. The
 instructions are VG's, run by VG's semantics on VG's part of the state, and
 those below, each transcribing the pseudocode of the Arm Architecture
@@ -53,7 +55,36 @@ def SMulLong.eval (op : SMulLong) (high : Bool) (d n m : BitVec 128) : BitVec 12
     | .smlsl => vdword d i - p
   ofVDwords (lane 0) (lane 1)
 
+/-- Base of a scalar access to the stack frame. -/
+inductive FrameBase | sp | fp
+  deriving DecidableEq, Repr
+
+def FrameBase.addr : FrameBase → State → Addr
+  | .sp, s => s.vg.sp
+  | .fp, s => s.x29
+
+def FrameBase.index : FrameBase → Nat
+  | .sp => 31
+  | .fp => 29
+
 inductive Instr
+  /-- BIC (32-bit, no shift), EOR (32-bit, LSR), ADD (64-bit, LSL). -/
+  | bicW (d n m : Reg)
+  | eorLsrW (d n m : Reg) (sh : Fin 32)
+  | addLsl (d n m : Reg) (sh : Fin 64)
+  /-- LDR W, post-increment by four. -/
+  | ldrWPost (t n : Reg)
+  /-- LDP W at a nonnegative word offset, or post-increment by eight. -/
+  | ldpW (t u n : Reg) (off : Fin 64)
+  | ldpWPost (t u n : Reg)
+  | stpW (t u n : Reg) (off : Fin 64)
+  /-- Frame accesses use scaled offsets, like their instruction fields. -/
+  | ldrFrame (sz : Size) (t : Reg) (base : FrameBase) (off : Fin 4096)
+  | strFrame (sz : Size) (t : Reg) (base : FrameBase) (off : Fin 4096)
+  | ldpFrame (t u : Reg) (base : FrameBase) (off : Fin 64)
+  | stpFrameAt (t u : Reg) (base : FrameBase) (off : Fin 64)
+  /-- Save/restore x29 and x30 with a 128-byte frame, or adjust SP by 16. -/
+  | saveFrame128 | restoreFrame128 | subSp16 | addSp16
   | smulLong (op : SMulLong) (high : Bool) (d n m : VReg)
   /-- LDR and STR (immediate, SIMD&FP), post-index by a nonnegative imm9. -/
   | ldrQPost (t : VReg) (n : Reg) (imm : BitVec 8)
@@ -228,6 +259,19 @@ def advance (g : VG.AArch64.State) (n : Reg) (base : Addr) (cnt : Nat) (post : B
     VG.AArch64.State :=
   if post then g.write .x n (base + BitVec.ofNat 64 (16 * cnt)) else g
 
+/-- DDI 0487 C6.2, LDP (32-bit). Overlapping destinations and
+writeback overlapping a destination are CONSTRAINED UNPREDICTABLE. -/
+def loadPairW (s : State) (t u n : Reg) (a : Addr) (post : Bool) : Option State := do
+  guard (t ≠ u ∧ (¬post ∨ (t ≠ n ∧ u ≠ n)))
+  let x ← s.vg.load a 4
+  let y ← s.vg.load (a + 4) 4
+  let g := (s.vg.write .w t x).write .w u y
+  return { s with vg := if post then g.write .x n (a + 8) else g }
+
+/-- CheckSPAlignment is required only for SP-relative addressing. -/
+def FrameBase.aligned (b : FrameBase) (s : State) : Bool :=
+  b == .fp || s.vg.sp.toNat % 16 == 0
+
 /-- Semantics:
 * VG's instructions: VG's `exec`, on VG's part of the state.
 * "LD1 (multiple structures)", "ST1 (multiple structures)", 1 to 4
@@ -283,6 +327,59 @@ An access through `sp` faults unless it is 16-byte aligned, as Linux's
 SCTLR_EL1.SA0 makes it (DDI 0487 D1.3.10, "SP alignment checking"), and
 AAPCS64 keeps it (§6.4.5.1, "SP mod 16 = 0"). -/
 def exec : Instr → State → Option State
+  -- DDI 0487 C6.2, shifted register operations. W writes zero-extend.
+  | .bicW d n m, s => some { s with vg := s.vg.write .w d (s.vg.read .w n &&& ~~~s.vg.read .w m) }
+  | .eorLsrW d n m k, s =>
+    some { s with vg := s.vg.write .w d (s.vg.read .w n ^^^ (s.vg.read .w m >>> k.val)) }
+  | .addLsl d n m k, s =>
+    some { s with vg := s.vg.write .x d (s.vg.gpr n + (s.vg.gpr m <<< k.val)) }
+  -- DDI 0487 C6.2, LDR/STR (immediate), LDP/STP. Read the bases before
+  -- writeback. A pair accesses two consecutive elements, lower address first.
+  | .ldrWPost t n, s =>
+    if t = n then none else
+    (s.vg.load (s.vg.gpr n) 4).map fun x =>
+      { s with vg := (s.vg.write .w t x).write .x n (s.vg.gpr n + 4) }
+  | .ldpW t u n off, s => loadPairW s t u n (s.vg.gpr n + BitVec.ofNat 64 (4 * off.val)) false
+  | .ldpWPost t u n, s => loadPairW s t u n (s.vg.gpr n) true
+  | .stpW t u n off, s =>
+    let a := s.vg.gpr n + BitVec.ofNat 64 (4 * off.val)
+    (s.vg.store a 4 (s.vg.read .w t)).bind fun g =>
+      (g.store (a + 4) 4 (s.vg.read .w u)).map fun g => { s with vg := g }
+  | .ldrFrame sz t b off, s =>
+    if b.aligned s then
+      (s.vg.load (b.addr s + BitVec.ofNat 64 (sz.bytes * off.val)) sz.bytes).map fun x =>
+        { s with vg := s.vg.write sz t (x.setWidth sz.bits) }
+    else none
+  | .strFrame sz t b off, s =>
+    if b.aligned s then
+      (s.vg.store (b.addr s + BitVec.ofNat 64 (sz.bytes * off.val)) sz.bytes
+        ((s.vg.read sz t).setWidth (8 * sz.bytes))).map fun g => { s with vg := g }
+    else none
+  | .ldpFrame t u b off, s =>
+    if b.aligned s ∧ t ≠ u then
+      let a := b.addr s + BitVec.ofNat 64 (8 * off.val)
+      (s.vg.load a 8).bind fun x => (s.vg.load (a + 8) 8).map fun y =>
+        { s with vg := (s.vg.write .x t x).write .x u y }
+    else none
+  | .stpFrameAt t u b off, s =>
+    if b.aligned s then
+      let a := b.addr s + BitVec.ofNat 64 (8 * off.val)
+      (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr u)).map fun g => { s with vg := g }
+    else none
+  | .saveFrame128, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      let a := s.vg.sp - 128
+      (s.vg.store a 8 s.x29).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr .x30)).map fun g => { s with vg := { g with sp := a } }
+    else none
+  | .restoreFrame128, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      (s.vg.load s.vg.sp 8).bind fun fp => (s.vg.load (s.vg.sp + 8) 8).map fun lr =>
+        { x29 := fp, vg := { s.vg.write .x .x30 lr with sp := s.vg.sp + 128 } }
+    else none
+  | .subSp16, s => some { s with vg := { s.vg with sp := s.vg.sp - 16 } }
+  | .addSp16, s => some { s with vg := { s.vg with sp := s.vg.sp + 16 } }
   | .vg i, s => (VG.AArch64.exec i s.vg).map fun g => { s with vg := g }
   | .ld1D t n post, s =>
     let base := s.vg.gpr n
@@ -418,6 +515,19 @@ def exec : Instr → State → Option State
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others each register's or doubleword's. -/
 def addrs : Instr → State → List Addr
+  | .bicW .., _ | .eorLsrW .., _ | .addLsl .., _ | .subSp16, _ | .addSp16, _ => []
+  | .ldrWPost _ n, s => [s.vg.gpr n]
+  | .ldpW _ _ n off, s | .stpW _ _ n off, s =>
+    let a := s.vg.gpr n + BitVec.ofNat 64 (4 * off.val)
+    [a, a + 4]
+  | .ldpWPost _ _ n, s => [s.vg.gpr n, s.vg.gpr n + 4]
+  | .ldrFrame sz _ b off, s | .strFrame sz _ b off, s =>
+    [b.addr s + BitVec.ofNat 64 (sz.bytes * off.val)]
+  | .ldpFrame _ _ b off, s | .stpFrameAt _ _ b off, s =>
+    let a := b.addr s + BitVec.ofNat 64 (8 * off.val)
+    [a, a + 8]
+  | .saveFrame128, s => [s.vg.sp - 128, s.vg.sp - 128 + 8]
+  | .restoreFrame128, s => [s.vg.sp, s.vg.sp + 8]
   | .vg i, s => VG.AArch64.addrs i s.vg
   | .ld1D _ n _, s | .st1B8Post _ n, s => [s.vg.gpr n]
   | .ld2Post _ _ n, s => [s.vg.gpr n, s.vg.gpr n + 16]
@@ -469,6 +579,7 @@ abbrev isa : ISA where
   ret _ _ := none
   retAddrs _ := []
   writesSp
+    | .saveFrame128 | .restoreFrame128 | .subSp16 | .addSp16 => true
     | .stpFrame | .ldrFp | .stpDPre .. | .ldpDPost .. => true
     | _ => false
   push _ _ := none
@@ -496,6 +607,26 @@ encoding of its own (`Instr.encode`); LD1 and ST1 (multiple structures),
 and `0 Q 0011001 L 0 11111 opcode size Rn Rt` post-index by the immediate,
 `L` 1 for LD1; and the frame's three fixed words. -/
 def Instr.encode : Instr → Option (List Nat)
+  -- DDI 0487 C6.2: shift field 01 for LSR, 00 for LSL.
+  | .bicW d n m => some [0x0A200000 ||| Enc.rdnm d.index n.index m.index]
+  | .eorLsrW d n m sh => some [0x4A400000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
+  | .addLsl d n m sh => some [0x8B000000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
+  -- The offsets in the signed imm7 fields here are nonnegative, except
+  -- the fixed pre-index of -128 (-16 doublewords) for the frame record.
+  | .ldrWPost t n => some [0xB8404400 ||| n.index <<< 5 ||| t.index]
+  | .ldpW t u n off => some [0x29400000 ||| off.val <<< 15 ||| u.index <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .ldpWPost t u n => some [0x28C10000 ||| u.index <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .stpW t u n off => some [0x29000000 ||| off.val <<< 15 ||| u.index <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .ldrFrame sz t b off =>
+    some [(if sz == .x then 0xF9400000 else 0xB9400000) ||| off.val <<< 10 ||| b.index <<< 5 ||| t.index]
+  | .strFrame sz t b off =>
+    some [(if sz == .x then 0xF9000000 else 0xB9000000) ||| off.val <<< 10 ||| b.index <<< 5 ||| t.index]
+  | .ldpFrame t u b off => some [0xA9400000 ||| off.val <<< 15 ||| u.index <<< 10 ||| b.index <<< 5 ||| t.index]
+  | .stpFrameAt t u b off => some [0xA9000000 ||| off.val <<< 15 ||| u.index <<< 10 ||| b.index <<< 5 ||| t.index]
+  | .saveFrame128 => some [0xA9B87BFD]
+  | .restoreFrame128 => some [0xA8C87BFD]
+  | .subSp16 => some [0xD10043FF]
+  | .addSp16 => some [0x910043FF]
   | .vg i => i.encode
   | .ld1D t n post =>
     some [(if post then 0x0CDF7C00 else 0x0C407C00) ||| n.index <<< 5 ||| t.index]
