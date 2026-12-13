@@ -79,7 +79,7 @@ impl Key {
 
     fn aes_gcm(&self) -> &AesGcm {
         match &self.key.0 {
-            Inner::AesGcm(sealer) => &sealer.key,
+            Inner::AesGcm(expanded) => &expanded.key,
             Inner::ChaCha20Poly1305(_) => unreachable!("`new` expands only AES"),
         }
     }
@@ -223,6 +223,7 @@ The model departs from the Rust in these ways, and adds no axiom:
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- `TagLength`. -/
 inductive aead.gcm.TagLength where

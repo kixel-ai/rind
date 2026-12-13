@@ -1,7 +1,8 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Ed25519Avx2Loop
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.simd rind.spec rind.spec.Avx2 rind.edwards
+open Aeneas Aeneas.Std Result rind.simd rind.spec rind.spec.Avx2 rind.edwards rind.x86_64.curve25519
 
 /-!
 # The AVX2 multiplication's word conversions

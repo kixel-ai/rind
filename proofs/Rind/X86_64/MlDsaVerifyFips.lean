@@ -15,9 +15,11 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaVerifyFips
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1 MlDsaVerify
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1 MlDsaVerify
 
 /-! ## `‖z‖∞` -/
 

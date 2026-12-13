@@ -21,9 +21,11 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaKeyPack
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaW1 MlDsaVerify
 
 theorem d_eq : mid.mldsa.D = 13#u32 := by unfold mid.mldsa.D; rfl
 

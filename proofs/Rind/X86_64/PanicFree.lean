@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.PanicFree
 public import Rind.Der.PanicFree
 public import Rind.X86_64.KeyLoad
@@ -30,7 +31,7 @@ public import Rind.X86_64.MlDsaLoad
 public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.symmetric rind.x86_64.mldsa rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # Hostile-input entry points never panic, on x86_64
@@ -504,7 +505,7 @@ end
 /-! ## ML-DSA -/
 
 section
-open VG.Spec.MlDsa rind.spec.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
+open VG.Spec.MlDsa rind.spec.mldsa rind.x86_64.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
 
 theorem mldsa_public_key_new_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} {n : Usize} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) SK Sig)

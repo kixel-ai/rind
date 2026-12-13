@@ -16,6 +16,7 @@ message length rind takes, which this file states for `AesGcm`, and
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- rind runs Vale's tier, its SSE tier, or a VAES tier of AES-GCM on this CPU. -/
 def RunsAesGcm : Prop := RunsValeAesGcm ∨ RunsClmulAesGcm ∨ RunsVaesAesGcm

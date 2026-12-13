@@ -56,7 +56,8 @@ pub(crate) fn first_key(pem: &[u8]) -> Result<Key, &'static str> {
     // it never reallocates, which would free an unwiped copy.
     let mut base64 = Zeroizing::new(Vec::with_capacity(pem.len().saturating_add(3)));
     loop {
-        let (kind, len) = next_section(&mut rest, &mut base64)?.ok_or("no items found")?;
+        let (kind, len) =
+            next_section(&mut rest, &mut base64, MAX_SECTION)?.ok_or("no items found")?;
         // Whole groups of four characters decode to three bytes each.
         #[expect(clippy::arithmetic_side_effects, reason = "shrinks the length")]
         let mut der = Zeroizing::new(vec![0; base64.len() / 4 * 3]);
@@ -83,6 +84,7 @@ pub(crate) fn first_key(pem: &[u8]) -> Result<Key, &'static str> {
 fn next_section(
     rest: &mut &[u8],
     base64: &mut Vec<u8>,
+    max_section: usize,
 ) -> Result<Option<(Kind, usize)>, &'static str> {
     base64.clear();
     let mut label = None;
@@ -111,7 +113,7 @@ fn next_section(
             return Ok(Some((kind, finish(base64)?)));
         }
         read = read.saturating_add(line.len());
-        if read > MAX_SECTION {
+        if read > max_section {
             return Err("section too large");
         }
         // `base64` holds at most the input's bytes, so this never reallocates.
@@ -186,3 +188,6 @@ fn finish(base64: &mut Vec<u8>) -> Result<usize, &'static str> {
     // Each character carries six bits; leftover bits make no byte.
     Ok(data * 6 / 8)
 }
+
+#[cfg(test)]
+mod test;

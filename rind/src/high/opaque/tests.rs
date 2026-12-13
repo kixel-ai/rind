@@ -308,6 +308,55 @@ impl Run<'_> {
     }
 }
 
+/// A random source that fails at any of its draws fails the call, whatever
+/// it drew before.
+#[test]
+fn every_draw_must_succeed() {
+    for suite in SUITES {
+        with_ake!(suite, G => failing_draws::<G>(suite));
+    }
+}
+
+fn failing_draws<G: Ake>(suite: &'static Suite)
+where
+    RegistrationInner: From<ClientState<G>>,
+    LoginInner: From<LoginState<G>>,
+{
+    let _entry = Entry::new_secret();
+    let session = Session::default();
+    let nh = G::LENS.nh;
+    /// Runs `call` on a source that holds `draws`, and on one that fails at
+    /// each of them.
+    fn check<T>(draws: &[usize], mut call: impl FnMut(&mut dyn RandomSource) -> Result<T, Error>) {
+        let random = vec![0x11; draws.iter().sum()];
+        for i in 0..draws.len() {
+            let drawn = draws[..i].iter().sum::<usize>();
+            let mut rng = SliceRandomSource(&random[..drawn]);
+            assert_eq!(call(&mut rng).err(), Some(Error::RngFailed), "draw {i}");
+        }
+        call(&mut SliceRandomSource(&random)).unwrap();
+    }
+
+    check(&[nh], |rng| ServerSetup::generate_with::<G>(suite, rng));
+    let server = ServerSetup::generate(suite).unwrap();
+    let blind = || scalar::<G>(&[1; NSK]);
+    let (client, request) =
+        ClientRegistration::start_with::<G>(suite, b"password", blind()).unwrap();
+    let response = server.register(&request, b"alice").unwrap();
+    check(&[NN], |rng| client.finish_with(&response, &session, rng));
+    check(&[NN, NSEED], |rng| {
+        ClientLogin::start_with::<G>(suite, b"password", blind(), rng)
+    });
+    let (_, ke1) = ClientLogin::start(suite, b"password").unwrap();
+    let credential = Credential {
+        identifier: b"alice",
+        record: None,
+    };
+    check(&[nh, NN, NN, NSEED], |rng| {
+        server.login_with(&ke1, &credential, &session, rng)
+    });
+}
+
 #[test]
 fn round_trip() {
     for suite in SUITES {

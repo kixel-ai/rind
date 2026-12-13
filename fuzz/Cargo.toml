@@ -148,6 +148,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "sealer"
+path = "fuzzer/sealer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "kx"
 path = "fuzzer/kx.rs"
 test = false

@@ -71,6 +71,28 @@ impl Argon2Kernel {
             Self::Neon => unsafe { neon::compress(x, y, out) },
         }
     }
+
+    /// Fetches `block`'s 16 cache lines toward L1, whatever its kernel.
+    #[inline(always)]
+    pub(in crate::low) fn prefetch(self, block: *const Argon2Block) {
+        prefetch_block(block);
+    }
+}
+
+/// Fetches `block`'s 16 cache lines toward L1 with `prfm pldl1keep`.
+#[inline(always)]
+fn prefetch_block(block: *const Argon2Block) {
+    for offset in (0..size_of::<Argon2Block>()).step_by(64) {
+        // SAFETY: a prefetch never faults and is not architecturally
+        // visible, whatever the address.
+        unsafe {
+            core::arch::asm!(
+                "prfm pldl1keep, [{ptr}]",
+                ptr = in(reg) block.cast::<u8>().wrapping_add(offset),
+                options(readonly, nostack, preserves_flags)
+            )
+        };
+    }
 }
 
 /// `x + y + 2 * (x mod 2^32) * (y mod 2^32)` for two pairs of lanes at once,
@@ -281,7 +303,6 @@ macro_rules! fill {
                 // steps form a single dependency chain, which a narrow core
                 // waits on. With `$scalar_rider`, rounds 6 and 7 of each pass
                 // run in scalar registers beside the first two pairs.
-                let words = |lanes: *mut MaybeUninit<uint64x2_t>| lanes.cast::<u64>();
                 for col in (0..if $scalar_rider { 6 } else { 8 }).step_by(2) {
                     let mut v = [[vdupq_n_u64(0); 8]; 2];
                     for (j, half) in v.iter_mut().enumerate() {
@@ -306,7 +327,7 @@ macro_rules! fill {
                         for (k, word) in s.iter_mut().enumerate() {
                             let r = *prev.0.get_unchecked(base + k)
                                 ^ *reference.0.get_unchecked(base + k);
-                            words(xy.as_mut_ptr()).add(base + k).write(if with_xor {
+                            xy.as_mut_ptr().cast::<u64>().add(base + k).write(if with_xor {
                                 r ^ next.add(base + k).read()
                             } else {
                                 r
@@ -315,7 +336,7 @@ macro_rules! fill {
                         }
                         round_with_scalar!(v, s);
                         for (k, word) in s.into_iter().enumerate() {
-                            words(state.as_mut_ptr()).add(base + k).write(word);
+                            state.as_mut_ptr().cast::<u64>().add(base + k).write(word);
                         }
                     } else {
                         round!(v);
@@ -338,7 +359,7 @@ macro_rules! fill {
                         let r = 6 + row / 2;
                         let mut s = [0u64; 16];
                         for (k, word) in s.iter_mut().enumerate() {
-                            *word = words(state.as_mut_ptr())
+                            *word = state.as_mut_ptr().cast::<u64>()
                                 .add(2 * (r + 8 * (k / 2)) + k % 2)
                                 .read();
                         }
@@ -346,7 +367,7 @@ macro_rules! fill {
                         for (k, word) in s.into_iter().enumerate() {
                             let w = 2 * (r + 8 * (k / 2)) + k % 2;
                             next.add(w)
-                                .write(word ^ words(xy.as_mut_ptr()).add(w).read());
+                                .write(word ^ xy.as_mut_ptr().cast::<u64>().add(w).read());
                         }
                     } else {
                         round!(v);
@@ -477,7 +498,14 @@ mod sha3 {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    use crate::low::abi::call;
     use crate::low::generic::argon2::assert_matches_portable;
+
+    #[test]
+    fn abi() {
+        let block = Argon2Block::ZERO;
+        call!(prefetch_block, &raw const block);
+    }
 
     #[test]
     fn neon_matches_portable() {
