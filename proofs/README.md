@@ -95,7 +95,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of AArch64 constant-time comparisons, the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MixAddP256`, `Aarch64/Generated/MixAddP384`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 
@@ -314,29 +314,13 @@ those inputs, in any worktree, restores in under a second.
   runs the code they are about. `ct_compare_bytes` saves R4 and LR in the
   8 bytes below SP, which its theorems assume aligned, below 2^32, and
   apart from the code and, for `CT_COMPARE_BYTES_CORRECT`, the strings.
-- `x86_64/p256_montjmixadd.ml`, `x86_64/p256_montjmixadd_alt.ml`, and
-  `aarch64/p256_montjmixadd.ml`: `P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`
-  and `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, rind's proofs that the
-  blocks in `low::x86_64::p256_montjmixadd::p256_montjmixadd`,
-  `low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt`, and
-  `low::aarch64::p256_montjmixadd::p256_montjmixadd`, which is s2n-bignum's
-  `p256_montjmixadd_alt`, leave the sum's z zero when the two points are
-  equal, which s2n-bignum's correctness theorem excludes, or opposite, whose
-  sum it states only as the point at infinity. Each
-  file carries s2n-bignum's definitions and lemmas for its routine and
-  replays its simulation: the routine's z is z1 times x2 z1² - x1, zero mod p
-  when the points' x's agree. `p256_montjmixadd_spec` in
-  `Rind/<Arch>/S2nNist.lean` restates it with s2n-bignum's theorem for
-  unequal points, so P-256 verification adds first and compares y's only
-  when z is zero.
-- `x86_64/p384_montjmixadd.ml`, `x86_64/p384_montjmixadd_alt.ml`, and
-  `aarch64/p384_montjmixadd.ml`: `P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`
-  and `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, the same for P-384's
-  blocks in `low::x86_64::p384_montjmixadd::p384_montjmixadd`,
-  `low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt`, and
-  `low::aarch64::p384_montjmixadd::p384_montjmixadd`, which is s2n-bignum's
-  `p384_montjmixadd_alt`, which `p384_montjmixadd_spec` in
-  `Rind/<Arch>/S2nNist.lean` restates.
+- `x86_64/p256_montjmixadd.ml`, `x86_64/p256_montjmixadd_alt.ml`, and their
+  P-384 counterparts prove that the mixed-addition blocks leave z zero for
+  equal or opposite points. Each replays s2n-bignum's simulation to show
+  that z is z1 times (x2 z1² - x1), zero mod p when the points' x's agree.
+  `Rind/X86_64/S2nNist.lean` combines this with s2n-bignum's correctness
+  theorem for unequal points. Verification can add first and compare y's
+  only when z is zero. AArch64 uses the Lean proof in `MixAsm.lean` below.
 - `<arch>/mldsa_pointwise_acc_l4.ml`, `<arch>/mldsa_pointwise_acc_l5.ml`, and
   `<arch>/mldsa_pointwise_acc_l7.ml`, on x86_64 and aarch64:
   `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and
@@ -1640,6 +1624,20 @@ none, do not.
   the compared length. `CompareBinding.lean` binds the register pairs and
   the byte reads to the Rust arguments and the low byte to the `u8` result.
 
+- `Rind/Aarch64/MixAsm.lean` proves the complete inline P-256 and P-384
+  mixed additions execute with an address trace determined by x0–x2 and SP.
+  The cores write only the result and six temporary field elements.
+  The surrounding blocks restore SP after using 192 or 352 bytes of stack,
+  including P-384's saves of x19–x26. `MixCore.lean` checks register, flag
+  and memory dependencies through every instruction. With the Jacobian
+  input and affine x fixed, the output z is independent of affine y.
+  `MixBinding.lean` binds this fact to the arrays in the Rust wrappers.
+  `Rind/NistMixAdd.lean` and `Rind/Aarch64/S2nNist.lean` use s2n-bignum's
+  unequal-point theorem, which accepts any reduced coordinates. For equal
+  or opposite inputs, change the affine y to a different decoded value at
+  the same x. The sum is then infinity, so its reduced z is zero, and the
+  original operation has the same z. This also covers y equal to zero.
+
 - `Rind/Aarch64/Sha256HwAsm.lean`: `sha256_block_data_order_hw_correct`,
   that `low::aarch64::sha256::sha256_block_data_order_hw`, aws-lc's routine
   for the SHA-256 instructions, run from a state its `Pre` holds of (at least
@@ -2338,7 +2336,7 @@ key caches, and `Rind/P384Multiples.lean` proves the laws by which its sum is
 e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
-rind's HOL Light lemma above proves equal or opposite points leave, and the
+the HOL Light proof on x86_64 and Lean proof on AArch64 establish for equal or opposite points, and the
 theorems assume `Drbg`, `Fills`, and `Held`, and correct cached odd
 multiples and public key encodings.
 

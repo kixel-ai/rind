@@ -124,9 +124,8 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
 '''
 
 
-def compares():
+def compares(hol):
     """Use the same inline operand and result reader as the HOL Light bindings."""
-    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
     parsed = []
     for suffix, result, size, inputs, writes, options in [
         ("16", "usize", 16, ["a as u64", "(a >> 64) as u64", "b as u64", "(b >> 64) as u64"],
@@ -153,7 +152,34 @@ def compares():
     return parsed
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks):
+def mixadds(hol):
+    """Validate the inline array wrappers, including the extra declared P-384 clobbers."""
+    parsed = []
+    for curve, limbs in [("p256", 4), ("p384", 6)]:
+        name = f"{curve}_montjmixadd"
+        path = f"rind::low::aarch64::{name}::{name}"
+        try:
+            block = hol["Wrapper"]("aarch64", path)
+        except hol["Untranslatable"] as e:
+            raise ValueError(str(e)) from e
+        expect(name, block.order, ["p3", "p1", "p2"])
+        expect(name, block.args, {"p3": ("mut", "u64", 3*limbs), "p1": ("ref", "u64", 3*limbs),
+                                  "p2": ("ref", "u64", 2*limbs)})
+        expect(name, (block.prepared, block.options, block.return_type), ({}, set(), None))
+        writes = {f"X{i}" for i in range(18)}
+        if curve == "p384":
+            writes.update(f"X{i}" for i in range(20, 27))
+        expect(name, block.written, writes)
+        inputs = ["p3.as_mut_ptr()", "p1.as_ptr()", "p2.as_ptr()"]
+        expect(name, sorted(block.inputs.values()), sorted(inputs))
+        registers = {expr: reg for reg, expr in block.inputs.items()}
+        roles = " ".join("." + registers[arg].lower() for arg in inputs)
+        clobbers = ", ".join(f".x{i}" for i in range(18))
+        parsed.append((curve, name, path, f"{3*limbs}#usize {2*limbs}#usize {roles} [{clobbers}]"))
+    return parsed
+
+
+def emit(folder, sha_call, rsa_calls, compare_blocks, mix_blocks):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -174,8 +200,15 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
             path, f"rind.aarch64.compare.{name}_correct", f"rind.aarch64.low.aarch64.cpu.{name}", "_",
             f"rind.aarch64.compare.{kind}Binding {roles}",
         ))
+    mix_module = "Rind.Aarch64.MixBinding"
+    for curve, name, path, roles in mix_blocks:
+        drivers.append(declaration(
+            folder, "Aarch64", f"MixAdd{curve.upper()}", mix_module, f"rind.aarch64.{name}_same_x_spec_generated",
+            path, f"rind.aarch64.mix.{curve}_correct", f"rind.aarch64.mix.{curve}Call", "p3",
+            f"rind.aarch64.mix.binding .{curve} {roles}",
+        ))
     (folder / "generate-aarch64-axioms.lean").write_text(
-        f"import {sha_module}\nimport {compare_module}\n\n" + "\n".join(drivers))
+        f"import {sha_module}\nimport {compare_module}\nimport {mix_module}\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
     rsa_drivers = []
@@ -203,9 +236,10 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares()
+        hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+        sha_call, rsa_calls, compare_blocks, mix_blocks = sha(), rsa(), compares(hol), mixadds(hol)
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks)
+            emit(options.emit, sha_call, rsa_calls, compare_blocks, mix_blocks)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 
