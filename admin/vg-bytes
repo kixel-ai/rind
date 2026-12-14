@@ -32,7 +32,7 @@ one line per distinct instruction of the model: its kind (`insn`, `branch`,
 `call`), its text (the lines of an instruction the printer prints as more
 than one, joined by `; `), and its machine code in hex. On AArch64 it also
 writes `imported.tsv` for the instruction inventory: only the functions
-admin/import-vg takes, including layout instructions and every distinct
+admin/import-vg takes, including every occurrence of layout instructions and each
 branch word before cosimulation redirects branches to its test address.
 
 Usage: admin/vg-bytes <vg-checkout> <x86_64|aarch64> <out-dir> [--progs <file>] [--vex-progs <file>]
@@ -767,14 +767,16 @@ def main():
     seen = {}
     counts = collections.Counter()
     imported = imported_aarch64(a.vg, text) if a.arch == "aarch64" else set()
-    inventory = set()
+    # Only the CPU cases are deduplicated here. Check every occurrence's
+    # operand restrictions in Lean before collapsing to constructor rows.
+    inventory = []
 
     # Adds a routine's cosimulation groups, each distinct one once.
     def add_groups(lines, insns, *, include=False):
         for kind, ls, code in groups(a.arch, lines, insns):
             counts[kind] += 1
             if include:
-                inventory.add((kind, "; ".join(ls), code))
+                inventory.append((kind, "; ".join(ls), code))
             if kind == "branch":
                 key = (kind, ls[0].split()[0] + (" " + ls[0].split()[1] if a.arch == "aarch64" else ""))
             elif kind == "call":
@@ -798,7 +800,7 @@ def main():
                     counts["align"] += 1
                     seen.setdefault(("insn", t), ("insn", [t], NOP))
                     if name in imported:
-                        inventory.add(("insn", t, NOP))
+                        inventory.append(("insn", t, NOP))
     printed = check_progs(a, text) if a.progs else {}
     # The Rust dispatchers' own statics, `CHOSEN` in each, are no routine's.
     vg_statics, _ = data_symbols(vg_obj, lambda path: "::dispatch::" not in path)

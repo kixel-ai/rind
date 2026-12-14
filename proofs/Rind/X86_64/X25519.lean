@@ -89,7 +89,7 @@ theorem diffie_hellman_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.
     rw [s_post, Array.val_to_slice, res1_post, hz] at b1_post
     simp_all
 
--- BEGIN xwing: X-Wing's key wrappers, which armv7's translation does not reach.
+-- BEGIN xwing: X-Wing's key wrappers, omitted from the 32-bit Arm assembly target.
 @[step]
 theorem private_from_array_spec (h : Runs) (b : Std.Array U8 32#usize) :
     mid.x25519.PrivateKey.from_array b ⦃ k => wordsNat k.val = leNat b.val ⦄ := by

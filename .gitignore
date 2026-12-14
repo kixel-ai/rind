@@ -188,6 +188,9 @@ proofs/Rind/Portable/MlKemKem.lean
 proofs/Rind/Portable/MlKemDecapKey.lean
 proofs/Rind/Portable/MlKemApi.lean
 proofs/Rind/Portable/MlKemApiWitnesses.lean
+proofs/Rind/Portable/XWingModel.lean
+proofs/Rind/Portable/XWing.lean
+proofs/Rind/Portable/XWingApi.lean
 proofs/Rind/Portable/Dispatch.lean
 proofs/Rind/Portable/X25519.lean
 proofs/Rind/Portable/X25519Witnesses.lean

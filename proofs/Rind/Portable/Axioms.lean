@@ -14,6 +14,7 @@ public import Rind.Portable.Pbkdf2
 public import Rind.Portable.ChaCha20
 public import Rind.Portable.Sha3
 public import Rind.Portable.MlKem
+public import Rind.Portable.XWingWitnesses
 public import Rind.Portable.RsaDispatch
 public import Rind.Portable.PanicFree
 public import Rind.Portable.Edwards.Ed25519Witnesses
@@ -24,7 +25,7 @@ open rind.portable
 
 /-!
 The axioms each theorem rests on: Lean's own, plus BAIF's
-RustAx.subtle and RustAx.zeroize for X25519. The SHA-2
+RustAx.subtle and RustAx.zeroize for X25519 and its use in X-Wing. The SHA-2
 block functions are proven here; `RunsSha512` and `Sha256Blocks`, hypotheses
 of the SHA-512 family's theorems and of HMAC's, HKDF's, and PBKDF2's, state
 only their entry checks, as `Runs` does for RSA verification's. The compares
@@ -624,6 +625,116 @@ A change here is a change to the trust base.
 /-- info: 'rind.portable.x25519_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms x25519_shared_secret
+
+/-- info: rind.portable.witness.xwingApi.generate witnesses rind.portable.XWingApi.keygen; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness XWingApi.keygen using witness.xwingApi.generate
+
+/-- info: 'rind.portable.XWingApi.keygen' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms XWingApi.keygen
+
+/-- info: rind.portable.witness.xwingApi.fromSeed witnesses rind.portable.XWingApi.from_seed; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness XWingApi.from_seed using witness.xwingApi.fromSeed
+
+/-- info: 'rind.portable.XWingApi.from_seed' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms XWingApi.from_seed
+
+/-- info: rind.portable.witness.xwingApi.parse witnesses rind.portable.XWingApi.parse_encapsulation_key; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness XWingApi.parse_encapsulation_key using witness.xwingApi.parse
+
+/-- info: 'rind.portable.XWingApi.parse_encapsulation_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWingApi.parse_encapsulation_key
+
+/-- info: rind.portable.witness.xwingApi.encapsulate witnesses rind.portable.XWingApi.encapsulate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness XWingApi.encapsulate using witness.xwingApi.encapsulate
+
+/-- info: 'rind.portable.XWingApi.encapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle,
+ RustAx.zeroize] -/
+#guard_msgs in
+#print axioms XWingApi.encapsulate
+
+/-- info: rind.portable.witness.xwingApi.decapsulate witnesses rind.portable.XWingApi.decapsulate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness XWingApi.decapsulate using witness.xwingApi.decapsulate
+
+/-- info: 'rind.portable.XWingApi.decapsulate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle,
+ RustAx.zeroize] -/
+#guard_msgs in
+#print axioms XWingApi.decapsulate
+
+/-- info: rind.portable.witness.xwingApi.fromSeed witnesses rind.portable.XWingApi.from_seed_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness XWingApi.from_seed_panic_free using witness.xwingApi.fromSeed
+
+/-- info: 'rind.portable.XWingApi.from_seed_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms XWingApi.from_seed_panic_free
+
+/-- info: rind.portable.witness.xwingApi.parse witnesses rind.portable.XWingApi.encapsulation_key_new_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness XWingApi.encapsulation_key_new_panic_free using witness.xwingApi.parse
+
+/-- info: 'rind.portable.XWingApi.encapsulation_key_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWingApi.encapsulation_key_new_panic_free
+
+/-- info: rind.portable.witness.xwingApi.decapsulate witnesses rind.portable.XWingApi.decapsulate_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness XWingApi.decapsulate_panic_free using witness.xwingApi.decapsulate
+
+/-- info: 'rind.portable.XWingApi.decapsulate_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle,
+ RustAx.zeroize] -/
+#guard_msgs in
+#print axioms XWingApi.decapsulate_panic_free
+
+/-- info: rind.portable.witness.xwingApi.ciphertext witnesses rind.portable.XWing.ciphertext_new; outside facts: [] -/
+#guard_msgs in
+#check_witness XWing.ciphertext_new using witness.xwingApi.ciphertext
+
+/-- info: 'rind.portable.XWing.ciphertext_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms XWing.ciphertext_new
 
 section
 open rind.portable.edwards
