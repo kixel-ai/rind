@@ -49,7 +49,7 @@ GROUPS = [
     (
         r"X86_64/Generated/S2n[A-Za-z0-9]*\.lean",
         "s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements",
-        "published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its vocabulary, dropped conjuncts, register checks, and the translations its `aes`, `sha` and `sampler` methods write for the AES modes, SHA-256's and SHA-512's block functions and the rejection samplers",
+        "published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks",
     ),
     (
         r"X86_64/MulP521\.lean",
@@ -92,8 +92,8 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/(CompareBytes|CompareFixed|Sha256Hw)|X86_64/Generated/(Mul4x|Mulx4x|Sqr8x|Sqrx8x))\.lean",
-        "rind's Lean proofs of AArch64 constant-time comparisons, the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines",
+        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MlDsaAccL[457]|Sha256Hw)|X86_64/Generated/(Affine|Affinex|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x))\.lean",
+        "rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 P-256 mixed addition and x86_64 RSA scalar and 4x multiplication and 8x squaring routines",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
     ),
     (

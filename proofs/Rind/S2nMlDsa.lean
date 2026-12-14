@@ -86,6 +86,84 @@ modulo `q`, in `[0, q)`. -/
 theorem montInv_mul : montInv * 2 ^ 32 % 8380417 = 1 ∧ 0 ≤ montInv ∧ montInv < 8380417 := by
   decide
 
+/-- A column of the row products before Montgomery reduction. -/
+def accSum (f g : ℕ → ℤ) (i : ℕ) : ℕ → ℤ
+  | 0 => 0
+  | n + 1 => accSum f g i n + f (i + 256 * n) * g (i + 256 * n)
+
+/-- Both instruction sets subtract the signed low word times q, then
+keep the high word. The low word vanishes because 58728449 inverts q. -/
+def accReduce (x : BitVec 64) : BitVec 32 :=
+  let t := x.extractLsb' 0 32 * 58728449
+  (x - t.signExtend 64 * 8380417).extractLsb' 32 32
+
+/-- Seven products of coefficients bounded by q − 1 and 9q − 1 fit this interval. -/
+theorem accReduce_correct (x : ℤ) (hx : |x| ≤ 4424576926285824) :
+    (accReduce (BitVec.ofInt 64 x)).toInt ≡ x * montInv [ZMOD 8380417] ∧
+    |(accReduce (BitVec.ofInt 64 x)).toInt| ≤ 8380416 := by
+  let t := BitVec.ofInt 32 (x * 58728449)
+  have ht : t.toInt ≡ x * 58728449 [ZMOD 4294967296] := by
+    unfold t
+    rw [BitVec.toInt_ofInt]
+    exact Int.bmod_emod
+  have hinv : (58728449 : ℤ) * 8380417 ≡ 1 [ZMOD 4294967296] := by decide
+  have hd : 4294967296 ∣ x - t.toInt * 8380417 := by
+    apply Int.modEq_iff_dvd.mp
+    apply (ht.mul_right 8380417).trans
+    simpa only [← mul_assoc, mul_one] using hinv.mul_left x
+  obtain ⟨y, hy⟩ := hd
+  have bound : |y| ≤ 8380416 := by
+    rw [abs_le] at hx ⊢
+    have := t.toInt_lt
+    have := t.le_toInt
+    omega
+  have low : (BitVec.ofInt 64 x).extractLsb' 0 32 * 58728449 = t := by
+    unfold t
+    rw [BitVec.ofInt_mul]
+    congr 1
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.extractLsb'_toNat, BitVec.toNat_ofInt, Nat.shiftRight_zero]
+    omega
+  have high : (accReduce (BitVec.ofInt 64 x)).toInt = y := by
+    simp only [accReduce]
+    rw [low, show t.signExtend 64 = BitVec.ofInt 64 t.toInt from rfl,
+      show (8380417 : BitVec 64) = BitVec.ofInt 64 8380417 from rfl,
+      ← BitVec.ofInt_mul, BitVec.sub_eq_add_neg, ← BitVec.ofInt_neg, ← BitVec.ofInt_add,
+      ← sub_eq_add_neg, hy]
+    have h : (BitVec.ofInt 64 (4294967296 * y)).extractLsb' 32 32 = BitVec.ofInt 32 y := by
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.extractLsb'_toNat, BitVec.toNat_ofInt, Nat.shiftRight_eq_div_pow]
+      omega
+    rw [h]
+    rw [abs_le] at bound
+    exact BitVec.toInt_ofInt_eq_self (by decide) (by omega) (by omega)
+  rw [high]
+  refine ⟨?_, bound⟩
+  have hq : 4294967296 * y ≡ x [ZMOD 8380417] :=
+    Int.modEq_iff_dvd.mpr ⟨t.toInt, by linarith⟩
+  have hi : montInv * 4294967296 ≡ 1 [ZMOD 8380417] := montInv_mul.1
+  simpa only [← mul_assoc, one_mul, mul_comm x montInv] using
+    ((hi.mul_right y).symm.trans (by rw [mul_assoc]; exact hq.mul_left montInv))
+
+theorem acc_correct (f g : ℕ → ℤ) (n i : ℕ) (hn : n ≤ 7) (hi : i < 256)
+    (hf : ∀ k < 256 * n, |f k| ≤ 8380416) (hg : ∀ k < 256 * n, |g k| ≤ 75423752) :
+    let x := accSum f g i n
+    (accReduce (BitVec.ofInt 64 x)).toInt ≡ x * montInv [ZMOD 8380417] ∧
+    |(accReduce (BitVec.ofInt 64 x)).toInt| ≤ 8380416 := by
+  apply accReduce_correct
+  have : |accSum f g i n| ≤ n * (632082418040832 : ℤ) := by
+    induction n with
+    | zero => simp [accSum]
+    | succ n ih =>
+      have prev := ih (by omega) (fun k hk => hf k (by omega)) (fun k hk => hg k (by omega))
+      have prod := mul_le_mul (hf (i + 256*n) (by omega)) (hg (i + 256*n) (by omega))
+        (abs_nonneg _) (by norm_num)
+      rw [accSum]
+      apply (abs_add_le _ _).trans
+      rw [abs_mul]
+      omega
+  omega
+
 /-- `mldsa_pointwise`. -/
 def pointwise (f g : ℕ → ℤ) (i : ℕ) : ℤ := (f i * g i * montInv) % 8380417
 
