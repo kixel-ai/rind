@@ -149,9 +149,9 @@ slow=(
     mid::p256::test::base_point_precomp
     mid::p256::test::multiply_matches_double_and_add
     mid::p256::test::twin_multiply_exceptional
-    mid::p384::tests::base_point_precomp_comb
-    mid::p384::tests::multiply_matches_double_and_add
-    mid::p384::tests::twin_multiply_exceptional
+    mid::p384::test::base_point_precomp_comb
+    mid::p384::test::multiply_matches_double_and_add
+    mid::p384::test::twin_multiply_exceptional
     mid::p521::tests::base_point_precomp_comb
     mid::p521::tests::multiplications_match_double_and_add
     mid::p521::tests::twin_multiply_exceptional

@@ -93,7 +93,8 @@ impl Ours {
             }
             Self::Rsa(algorithm) => {
                 // aws-lc-rs takes PKCS#1 or a `SubjectPublicKeyInfo`.
-                let key = rsa::PublicKey::new(key).or_else(|_| rsa::PublicKey::from_spki(key))?;
+                let key =
+                    rsa::PublicKey::from_pkcs1(key).or_else(|_| rsa::PublicKey::from_spki(key))?;
                 match key.verify(algorithm, message, signature) {
                     Err(Error::KeyRejected(e)) => return Err(Error::KeyRejected(e)),
                     verified => verified,

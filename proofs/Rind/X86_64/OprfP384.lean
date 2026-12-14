@@ -688,7 +688,7 @@ theorem public_mul_base_add (h : Runs) (g : Nat) (X : C) (e : mid.p384.Point) (p
     mid.p384.Point.public_mul_base_add
   step with odd_multiples_spec h e (nist.fromM X) hon (p384_order _ hon (fromM_ne_none hX))
     (erep_represents he hX) as ⟨odd, hodd⟩
-  step with twin_multiply_spec h sg sp (nist.fromM X) hon odd hodd none (by simp) as ⟨j, hj⟩
+  step with twin_multiply_spec h sg sp (nist.fromM X) hon odd hodd as ⟨j, hj⟩
   rw [twin_fromM] at hj
   step with is_infinity_spec j _ hj as ⟨b, hb⟩
   by_cases hz : scNat sg • gen + scNat sp • X = 0
