@@ -503,11 +503,14 @@ references with and without AVX-512. A recovery advances the reference to
 the current commit. For a deliberate slowdown, record the first slow commit
 and responsible PR in `benchmarks/gaps.toml` to compare against that commit
 instead. Each tier saves its references in `history.json` beside the usual
-times before the gate runs. The separate 10% gate against other libraries
-still checks two scheduled runs.
+times before the gate runs. If a paired build fails, the ordinary timings
+and previous references still upload. Swole releases have incompatible
+harness protocols, so each release keeps its own references. Swole includes
+the file name in each row's identity, so a moved benchmark starts a fresh
+reference when the base lacks its new name. The separate 10% gate against
+other libraries still checks two scheduled runs.
 
-A dispatched
-`ctgrind` runs every job unless `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`
+A dispatched `ctgrind` runs every job unless `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`
 names some, each whole or narrowed to the rows with the named matrix values,
 as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless
 `-f jobs='hol-light-armv7 cosim'` names some, which main refuses since a

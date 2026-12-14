@@ -848,7 +848,7 @@ class Gaps(unittest.TestCase):
             folder.mkdir(parents=True)
             gate = type("Args", (), dict(dir=folder.parent, previous=None, scheduled=42))
 
-            def week(head, groups, slow=(), *, avx512=True, fails=False, omitted=()):
+            def week(head, groups, slow=(), *, avx512=True, fails=False, omitted=(), moved=(), release="1"):
                 calls = {}
 
                 def bench(cmd, check):
@@ -862,6 +862,9 @@ class Gaps(unittest.TestCase):
                     # Raw changes disagree with the suite verdict in both directions.
                     rows = {name: {"change": {"value": 1.02, "verdict": "slower"} if name in slow else
                                    {"value": 1.3, "verdict": "unchanged"}} for name in selected if name not in omitted}
+                    for name in moved:
+                        if name in rows:
+                            rows[name] = {"head": {"time": {"value": 10}}}
                     pathlib.Path(cmd[cmd.index("--report") + 1]).write_text(json.dumps(
                         dict(mode="bench", base=base, benchmarks=rows)))
 
@@ -869,8 +872,12 @@ class Gaps(unittest.TestCase):
                 (folder / "bench-results.json").write_text(json.dumps(saved))
                 with contextlib.chdir(folder), mock.patch.object(br, "GAPS", gaps), mock.patch.object(
                     br.subprocess, "run", bench
-                ), mock.patch.object(br, "_is_ancestor", return_value=True):
+                ), mock.patch.object(br, "_is_ancestor", return_value=True), mock.patch.object(
+                    br, "swole_release", return_value=release
+                ), contextlib.redirect_stdout(io.StringIO()) as log:
                     br.pair(args)
+                if moved or release != "1":
+                    self.assertIn("::warning::", log.getvalue())
                 self.assertEqual(calls, {base: sorted(rows) for base, rows in groups.items()})
                 with mock.patch.object(br, "previous_run", return_value=None), contextlib.redirect_stdout(io.StringIO()) as out:
                     if fails:
@@ -897,9 +904,17 @@ class Gaps(unittest.TestCase):
             self.assertIn("first observation", week(e, {b: [short], d: [long]}, [short]))
             week(f, {b: [short], e: [long]}, [short], fails=True)
             week(a, {b: [short], f: [long]})  # Recovery releases the reference.
-            self.assertIn("first observation", week(b, {a: both}, [short]))
+            self.assertIn("first observation", week(c, {a: both}, [short]))
+            week(d, {}, release="2")  # No cross-release builds.
             with self.assertRaisesRegex(SystemExit, "report"):
-                week(c, {}, omitted=[short])
+                week(d, {}, omitted=[short])
+            # A failed pair publishes the last complete references with its timings.
+            (previous / "history.json").write_bytes((folder / "history.json").read_bytes())
+            week(e, {a: [short], c: [long]}, [short], moved=[long], fails=True)
+            week(f, {a: [short], e: [long]})
+            gaps.write_text(decision.replace("x86_64 AVX-512", "x86_64"))
+            with self.assertRaisesRegex(SystemExit, "slowdown"):
+                br.load_gaps({}, None, gaps)
             gaps.write_text(decision.replace(b, "123"))
             with self.assertRaisesRegex(SystemExit, "slowdown"):
                 week(c, {})
@@ -962,6 +977,14 @@ class Gaps(unittest.TestCase):
                 args.previous = None
                 with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
                     br.gate(args)
+                # No earlier schedule and a failed pair still allow the
+                # library gate to report this week's new gap.
+                args.scheduled = 1
+                pathlib.Path(args.dir, "bench-x", "history.json").write_text('{"references": {}}')
+                with mock.patch.object(br, "previous_run", return_value=False), contextlib.redirect_stdout(io.StringIO()) as out:
+                    br.gate(args)
+                    self.assertIn("Paired comparison failed", out.getvalue())
+                    self.assertIn("not in the previous run: chacha20poly1305", out.getvalue())
             finally:
                 br.GAPS = saved
 

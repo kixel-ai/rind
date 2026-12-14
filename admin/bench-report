@@ -2106,9 +2106,21 @@ def gaps_of(hosts, tiers):
     return out
 
 
-def gap_entries(path=GAPS):
+def gap_entries(path):
     with open(path, "rb") as f:
-        return tomllib.load(f).get("gap", [])
+        data = tomllib.load(f)
+    entries = data.get("slowdown", [])
+    columns = {tier_column(dict(target=target, portable=portable, tier=tier, avx512=avx512))
+               for (target, portable, tier), _ in TIERS for avx512 in (True, False)}
+    for i, entry in enumerate(entries, 1):
+        if (set(entry) != {"operations", "on", "first", "pr"}
+                or not all(isinstance(entry[k], list) and entry[k] and all(isinstance(v, str) and v for v in entry[k])
+                           for k in ("operations", "on"))
+                or not set(entry["on"]) <= columns
+                or not isinstance(entry["first"], str) or not re.fullmatch(r"[a-f0-9]{40}", entry["first"])
+                or not re.fullmatch(r"https://github.com/kixel-ai/rind/pull/[1-9][0-9]*", str(entry["pr"]))):
+            fail(f"benchmarks/gaps.toml: slowdown {i} needs operations, effective tiers, first slow SHA and a rind PR URL")
+    return data.get("gap", []), entries
 
 
 def load_gaps(hosts, tiers, path=GAPS):
@@ -2116,7 +2128,7 @@ def load_gaps(hosts, tiers, path=GAPS):
     without one and an entry that covers no gap where the data measures. A
     weekly gap can come and go with the runner's CPU, so an entry need not
     match a gap everywhere it names."""
-    entries = gap_entries(path)
+    entries, _ = gap_entries(path)
     found = gaps_of(hosts, tiers)
     places = {place for place, _ in views(hosts)}
     # A host and each core type of it.
@@ -3507,33 +3519,26 @@ def eligible(name):
     return key not in THREADED_TLS_ROWS and not re.match(RSA_KEY_GENERATION, key)
 
 
+def swole_release(commit):
+    """The runner only speaks the protocol of its own harness release."""
+    lock = tomllib.loads(output(["git", "-C", ROOT, "show", f"{commit}:Cargo.lock"]))
+    (release,) = [p["version"] for p in lock["package"] if p["name"] == "swole"]
+    return release
+
+
 def references(directory):
     history = directory / "history.json"
     if history.exists():
-        return json.loads(history.read_text())["tiers"]
+        return json.loads(history.read_text())["references"]
     # Bootstrap from the last standalone run. Only its commit and coverage
     # matter, since both sides will be measured afresh on the current runner.
     results = directory / "bench-results.json"
     if not results.exists():
         return {}
     saved = json.loads(results.read_text())
-    return {tier_column(saved): {r["id"]: {"base": saved["commit"]} for r in saved["results"] if eligible(r["id"])}}
-
-
-def acknowledgements():
-    with open(GAPS, "rb") as f:
-        entries = tomllib.load(f).get("slowdown", [])
-    columns = {tier_column(dict(target=target, portable=portable, tier=tier, avx512=avx512))
-               for (target, portable, tier), _ in TIERS for avx512 in (True, False)}
-    for i, entry in enumerate(entries, 1):
-        if (set(entry) != {"operations", "on", "first", "pr"}
-                or not all(isinstance(entry[k], list) and entry[k] and all(isinstance(v, str) and v for v in entry[k])
-                           for k in ("operations", "on"))
-                or not set(entry["on"]) <= columns
-                or not isinstance(entry["first"], str) or not re.fullmatch(r"[a-f0-9]{40}", entry["first"])
-                or not re.fullmatch(r"https://github.com/kixel-ai/rind/pull/[1-9][0-9]*", str(entry["pr"]))):
-            fail(f"benchmarks/gaps.toml: slowdown {i} needs operations, effective tiers, first slow SHA and a rind PR URL")
-    return entries
+    base = saved["commit"]
+    rows = {r["id"]: {"base": base} for r in saved["results"] if eligible(r["id"])}
+    return {swole_release(base): {tier_column(saved): rows}}
 
 
 def paired_changes(base, names, cargo_args):
@@ -3550,6 +3555,12 @@ def paired_changes(base, names, cargo_args):
     if data["mode"] != "bench" or data["base"] != base or data["benchmarks"].keys() != set(names):
         fail(f"unexpected paired report for {base}")
     for name, row in data["benchmarks"].items():
+        # The report names a benchmark by file too. Moving it can leave
+        # only a head measurement even when the weekly ID is unchanged.
+        if "head" in row and "base" not in row:
+            print(f"::warning::{name} absent at {base}, starting a new reference")
+            yield bench_id(name), None
+            continue
         change = row.get("change", {})
         if change.get("verdict") not in ("slower", "faster", "unchanged"):
             fail(f"no paired verdict for {name} in report against {base}")
@@ -3560,9 +3571,16 @@ def pair(args):
     """Advance each healthy row independently, keeping missing tiers and rows."""
     saved = json.loads(pathlib.Path("bench-results.json").read_text())
     column, head = tier_column(saved), saved["commit"]
-    tiers = references(args.previous)
-    rows = tiers.setdefault(column, {})
-    decisions = acknowledgements()
+    refs = references(args.previous)
+    # If a paired build fails, still publish the standalone times with the
+    # last complete references. Never count a partial suite as a recovery.
+    history = pathlib.Path("history.json")
+    history.write_text(json.dumps({"references": refs}))
+    release = swole_release("HEAD")
+    if refs and release not in refs:
+        print(f"::warning::Starting new paired references for Swole {release} (different harness protocol)")
+    rows = refs.setdefault(release, {}).setdefault(column, {})
+    _, decisions = gap_entries(GAPS)
     groups = collections.defaultdict(list)
     for name in args.names.read_text().splitlines():
         key = bench_id(name)
@@ -3579,12 +3597,15 @@ def pair(args):
     slower = {}
     for base, names in groups.items():
         for key, change in paired_changes(base, names, args.cargo_args):
-            if change["verdict"] == "slower":
-                slower[key] = {"ratio": change["value"], "confirmed": "first" in rows[key]}
+            if change and change["verdict"] == "slower":
+                confirmed = "first" in rows[key]
                 rows[key].setdefault("first", head)
+                slower[key] = dict(rows[key], ratio=change["value"], confirmed=confirmed)
             else:
                 rows[key] = {"base": head}
-    pathlib.Path("history.json").write_text(json.dumps(dict(tiers=tiers, column=column, slower=slower)))
+    complete = history.with_suffix(".tmp")
+    complete.write_text(json.dumps(dict(references=refs, column=column, slower=slower)))
+    complete.replace(history)
 
 
 def slowdowns(directory):
@@ -3592,13 +3613,15 @@ def slowdowns(directory):
     confirmed = 0
     for path in sorted(pathlib.Path(directory).glob("*/bench-results.json")):
         history = json.loads(path.with_name("history.json").read_text())
+        if "slower" not in history:
+            print(f"Paired comparison failed for {path.parent.name}. Saved the previous references.")
+            continue
         column = history["column"]
         for key, change in history["slower"].items():
-            row = history["tiers"][column][key]
             confirmed += change["confirmed"]
             status = "confirmed" if change["confirmed"] else "first observation"
             print(f"- Rind slowdown ({status}): `{key}` on {column}, {change['ratio']:.4g}× "
-                  f"against `{row['base']}` (first slow commit `{row['first']}`).")
+                  f"against `{change['base']}` (first slow commit `{change['first']}`).")
     return confirmed
 
 
@@ -3609,12 +3632,13 @@ def gate(args):
     confirmed = 0
     if args.scheduled:
         confirmed = slowdowns(args.dir)
+        previous = {}
         with tempfile.TemporaryDirectory() as directory:
             if previous_run(args.scheduled, directory):
                 previous = gaps_of({}, run_tiers(directory))
     elif args.previous:
         previous = gaps_of({}, run_tiers(args.previous))
-    entries = gap_entries(GAPS)
+    entries, _ = gap_entries(GAPS)
     # A benchmark only TIMED libraries rival, such as ChaCha20 without
     # Poly1305, has a measurement but no public comparison to gate on.
     unbaselined = sorted(
