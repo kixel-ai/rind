@@ -186,6 +186,7 @@ TLS = {
     },
     "Signatures and certificates": {
         "Ed25519": ["ed25519-sign/{lib}", "ed25519-verify/{lib}"],
+        "Ed448": [f"ed448-{step}/{{lib}}" for step in ["keygen", "sign", "verify"]],
         **{
             f"ECDSA P-{bits}": [f"p{bits}-ecdsa-{step}/{{lib}}" for step in ["sign", "verify", "verify-der"]]
             for bits in [256, 384, 521]
