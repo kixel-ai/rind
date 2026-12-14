@@ -124,6 +124,7 @@ slow=(
     high::signature::tests::ml_dsa_streams
     high::signature::tests::post_quantum_clones_verify
     high::signature::tests::rsa_public_key_components
+    high::signature::tests::slh_dsa_context
     high::signature::tests::slh_dsa_rfc9909
     high::spake2plus::tests::connectedhomeip
     high::spake2plus::tests::draft01
