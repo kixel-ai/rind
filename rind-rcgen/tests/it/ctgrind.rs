@@ -89,7 +89,7 @@ fn rsa() {
 
         let signature = rcgen::SigningKey::sign(&key, b"message").unwrap();
         public(&signature[..]);
-        rsa::PublicKey::new(key.der_bytes())
+        rsa::PublicKey::from_pkcs1(key.der_bytes())
             .unwrap()
             .verify(verification, b"message", &signature)
             .unwrap();

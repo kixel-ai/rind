@@ -4586,14 +4586,14 @@ the signature API's `rsa::PublicKey` to the Montgomery products, in
 `Rind/X86_64/RsaDispatch.lean`, against RFC 8017 as `Rind/Rsa.lean`
 transliterates it:
 
-- `rsa_signature_new_load_spec`, `rsa_signature_from_spki_load_spec`:
-  `PublicKey::new` and `PublicKey::from_spki` in full, as `rsaLoadDer`
+- `rsa_signature_from_pkcs1_load_spec`, `rsa_signature_from_spki_load_spec`:
+  `PublicKey::from_pkcs1` and `PublicKey::from_spki` in full, as `rsaLoadDer`
   states: refused unless `pkcs1Components` or `spkiComponents` decodes the
   DER, then refused only if the modulus N and exponent E it holds fail
   `KeyOk` or E takes more than eight bytes, and otherwise the key (N, E), of
   1017 to 8192 bits, which meets `KeyOk` with E in at most eight bytes, as
   `ecLoadDer` states EC keys' loading above;
-  `rsa_signature_new_spec` and `rsa_signature_from_spki_spec` state the key
+  `rsa_signature_from_pkcs1_spec` and `rsa_signature_from_spki_spec` state the key
   alone;
 - `rsa_signature_from_components_spec`: the same for a key
   `PublicKey::from_components` returns, with N and E its components read

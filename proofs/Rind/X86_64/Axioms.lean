@@ -6791,22 +6791,22 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new_asn1
 
-/-- info: rind.x86_64.witness.rsaNew witnesses rind.x86_64.rsa_signature_new_spec; outside facts: [(∃ e,
+/-- info: rind.x86_64.witness.rsaFromPkcs1 witnesses rind.x86_64.rsa_signature_from_pkcs1_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness rsa_signature_new_spec using witness.rsaNew
+#check_witness rsa_signature_from_pkcs1_spec using witness.rsaFromPkcs1
 
-/-- info: 'rind.x86_64.rsa_signature_new_spec' depends on axioms: [propext,
+/-- info: 'rind.x86_64.rsa_signature_from_pkcs1_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  bignum_negmodinv_unchecked_spec_generated,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
-#print axioms rsa_signature_new_spec
+#print axioms rsa_signature_from_pkcs1_spec
 
 /-- info: rind.x86_64.witness.rsaSpki witnesses rind.x86_64.rsa_signature_from_spki_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -6825,22 +6825,22 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms rsa_signature_from_spki_spec
 
-/-- info: rind.x86_64.witness.rsaLoad witnesses rind.x86_64.rsa_signature_new_load_spec; outside facts: [(∃ e,
+/-- info: rind.x86_64.witness.rsaLoad witnesses rind.x86_64.rsa_signature_from_pkcs1_load_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness rsa_signature_new_load_spec using witness.rsaLoad
+#check_witness rsa_signature_from_pkcs1_load_spec using witness.rsaLoad
 
-/-- info: 'rind.x86_64.rsa_signature_new_load_spec' depends on axioms: [propext,
+/-- info: 'rind.x86_64.rsa_signature_from_pkcs1_load_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  bignum_negmodinv_unchecked_spec_generated,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
-#print axioms rsa_signature_new_load_spec
+#print axioms rsa_signature_from_pkcs1_load_spec
 
 /-- info: rind.x86_64.witness.rsaLoad witnesses rind.x86_64.rsa_signature_from_spki_load_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -13441,22 +13441,22 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms p521_agree_panic_free
 
-/-- info: rind.x86_64.witness.rsaLoad witnesses rind.x86_64.rsa_signature_new_panic_free; outside facts: [(∃ e,
+/-- info: rind.x86_64.witness.rsaLoad witnesses rind.x86_64.rsa_signature_from_pkcs1_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness rsa_signature_new_panic_free using witness.rsaLoad
+#check_witness rsa_signature_from_pkcs1_panic_free using witness.rsaLoad
 
-/-- info: 'rind.x86_64.rsa_signature_new_panic_free' depends on axioms: [propext,
+/-- info: 'rind.x86_64.rsa_signature_from_pkcs1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  bignum_negmodinv_unchecked_spec_generated,
  rsa_vg_precompute_spec] -/
 #guard_msgs in
-#print axioms rsa_signature_new_panic_free
+#print axioms rsa_signature_from_pkcs1_panic_free
 
 /-- info: rind.x86_64.witness.rsaLoad witnesses rind.x86_64.rsa_signature_from_spki_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

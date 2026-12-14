@@ -48,11 +48,11 @@ private theorem decodeSpki : rind.der.spkiComponents spki.val = some (nBytes.val
     rfl
   simp [rind.der.spkiComponents, read, decodePkcs1]
 
-theorem rsaNew (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
-    hypotheses_of% rsa_signature_new_spec := by
-  obtain ⟨pk, hp⟩ := accepted (load := high.signature.rsa.PublicKey.new)
+theorem rsaFromPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% rsa_signature_from_pkcs1_spec := by
+  obtain ⟨pk, hp⟩ := accepted (load := high.signature.rsa.PublicKey.from_pkcs1)
     decodePkcs1
-    (rsa_signature_new_load_spec h held pkcs1)
+    (rsa_signature_from_pkcs1_load_spec h held pkcs1)
   exact ⟨h, held, pkcs1, pk, hp, trivial⟩
 
 theorem rsaSpki (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
@@ -72,7 +72,7 @@ theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
   | Err _ => exact absurd ⟨by decide, by decide, valid⟩ hp
 
 theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
-    hypotheses_of% rsa_signature_new_load_spec := ⟨h, held, pkcs1, trivial⟩
+    hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, pkcs1, trivial⟩
 
 private abbrev p : Nat := 2 ^ 1024 - 1
 private abbrev q : Nat := 2 ^ 1024 - 3

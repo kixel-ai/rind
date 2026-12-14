@@ -193,16 +193,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_mask
 
-/-- info: rind.portable.witness.rsaNew witnesses rind.portable.rsa_signature_new_spec; outside facts: [(∃ e,
+/-- info: rind.portable.witness.rsaFromPkcs1 witnesses rind.portable.rsa_signature_from_pkcs1_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness rsa_signature_new_spec using witness.rsaNew
+#check_witness rsa_signature_from_pkcs1_spec using witness.rsaFromPkcs1
 
-/-- info: 'rind.portable.rsa_signature_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.portable.rsa_signature_from_pkcs1_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms rsa_signature_new_spec
+#print axioms rsa_signature_from_pkcs1_spec
 
 /-- info: rind.portable.witness.rsaSpki witnesses rind.portable.rsa_signature_from_spki_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -497,16 +497,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlKemApi.shared_secret_as_ref_spec
 
-/-- info: rind.portable.witness.rsaLoad witnesses rind.portable.rsa_signature_new_panic_free; outside facts: [(∃ e,
+/-- info: rind.portable.witness.rsaLoad witnesses rind.portable.rsa_signature_from_pkcs1_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness rsa_signature_new_panic_free using witness.rsaLoad
+#check_witness rsa_signature_from_pkcs1_panic_free using witness.rsaLoad
 
-/-- info: 'rind.portable.rsa_signature_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.portable.rsa_signature_from_pkcs1_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms rsa_signature_new_panic_free
+#print axioms rsa_signature_from_pkcs1_panic_free
 
 /-- info: rind.portable.witness.rsaLoad witnesses rind.portable.rsa_signature_from_spki_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
