@@ -453,6 +453,19 @@ info: 'ArmPilot.skip_layout' depends on axioms: [propext,
 #print axioms ArmPilot.skip_layout
 
 /--
+info: 'ArmPilot.pairs_layout' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_16,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_22,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_28,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_33,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_42]
+-/
+#guard_msgs in
+#print axioms ArmPilot.pairs_layout
+
+/--
 info: 'ArmPilot.ite_layout' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,

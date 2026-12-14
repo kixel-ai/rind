@@ -29,25 +29,50 @@ theorem skip_layout (e : Prog) (o : Nat) (c : Rind.AArch64.Cond) {ws rs}
       BranchAt c (ws.length + 1 : Nat) w := by
   obtain ⟨w, enc, run⟩ := branch c (ws.length + 1 : Nat) (by omega)
   refine ⟨w, ?_, run⟩
-  rw [Rind.AArch64.layout.eq_4, bodyOk, Option.bind_eq_bind, Option.bind_some]
+  rw [Rind.AArch64.layout.eq_6, bodyOk, Option.bind_eq_bind, Option.bind_some]
   dsimp only
   rw [enc, Option.bind_eq_bind, Option.bind_some]
   rfl
 
+/-- The odd-block prologue and the even path share the same pair loop.
+The first branch skips its alignment padding, the second the entire loop. -/
+theorem pairs_layout (pairs odd rest : Prog) (o : Nat) {wo ro wp rp}
+    (ne : pairs ≠ .block []) (ho : layout odd (o+1) = some (wo, ro))
+    (hp : layout pairs (o+wo.length+2) = some (wp, rp))
+    (hr : layout rest (o+wo.length+2) = some (wp, rp))
+    (pad : Nat) (aligned : Rind.AArch64.pairPadding pairs (o+wo.length+2) = pad)
+    (reach : wo.length + 2 + pad < 2^18 ∧ wp.length + 1 < 2^18) :
+    ∃ b d : BitVec 32, layout (.ite (.flags .eq) pairs
+        (.seq odd (.ite (.flags .ls) (.block []) rest))) o =
+        some (b.toNat :: wo ++ d.toNat :: wp, ro ++ rp) ∧
+      BranchAt (.flags .eq) (wo.length + 2 + pad : Nat) b ∧
+      BranchAt (.flags .ls) (wp.length + 1 : Nat) d := by
+  obtain ⟨b, hb, rb⟩ := branch (.flags .eq) (wo.length + 2 + pad : Nat) (by omega)
+  obtain ⟨d, hd, rd⟩ := branch (.flags .ls) (wp.length + 1 : Nat) (by omega)
+  refine ⟨b, d, ?_, rb, rd⟩
+  rw [Rind.AArch64.layout.eq_7 o pairs odd rest ne, ho, Option.bind_eq_bind, Option.bind_some]
+  dsimp only
+  rw [hp, Option.bind_some, hr, Option.bind_some]
+  simp only [beq_self_eq_true, guard, ↓reduceIte, Option.pure_def, Option.bind_eq_bind, Option.bind_some]
+  rw [aligned, hb, Option.bind_some, hd, Option.bind_some]
+
 theorem ite_layout (t e : Prog) (o : Nat) (c : Rind.AArch64.Cond) {wt rt we re}
-    (ne : t ≠ .block []) (he : layout e (o+1) = some (we, re))
+    (ne : t ≠ .block [])
+    (ordinary : ∀ odd rest, c = .flags .eq → e = .seq odd (.ite (.flags .ls) (.block []) rest) → False)
+    (he : layout e (o+1) = some (we, re))
     (ht : layout t (o+we.length+2) = some (wt, rt))
-    (reach : we.length + 2 < 2^18 ∧ wt.length + 1 < 2^25) :
+    (pad : Nat) (aligned : Rind.AArch64.blockPadding t (o+we.length+2) = pad)
+    (reach : we.length + 2 + pad < 2^18 ∧ wt.length + 1 < 2^25) :
     ∃ b j : BitVec 32, layout (.ite c t e) o = some (b.toNat :: we ++ j.toNat :: wt, re ++ rt) ∧
-      BranchAt c (we.length + 2 : Nat) b ∧ JumpAt (wt.length + 1) j := by
-  obtain ⟨b, hb, rb⟩ := branch c (we.length + 2 : Nat) (by omega)
+      BranchAt c (we.length + 2 + pad : Nat) b ∧ JumpAt (wt.length + 1) j := by
+  obtain ⟨b, hb, rb⟩ := branch c (we.length + 2 + pad : Nat) (by omega)
   obtain ⟨j, hj, rj⟩ := jump (wt.length + 1) (by omega)
   refine ⟨b, j, ?_, rb, rj⟩
-  rw [Rind.AArch64.layout.eq_5 o c t e ne, he, Option.bind_eq_bind, Option.bind_some]
+  rw [Rind.AArch64.layout.eq_8 o c t e ne ordinary, he, Option.bind_eq_bind, Option.bind_some]
   dsimp only
   rw [ht, Option.bind_eq_bind, Option.bind_some]
   dsimp only
-  rw [hb, Option.bind_some, hj, Option.bind_some]
+  rw [aligned, hb, Option.bind_some, hj, Option.bind_some]
   rfl
 
 /-- The fixed jump returns to CMP. The initial EQ observation is unchanged.
@@ -66,7 +91,7 @@ theorem shared_layout (body : Prog) (o : Nat) (r : Reg) {ws rs}
   obtain ⟨b, hb, rb⟩ := branch (.flags .eq) (ws.length + 2 : Nat) (by omega)
   obtain ⟨j, hj, rj⟩ := jump (-((ws.length + 2 : Nat) : Int)) (by omega)
   refine ⟨b, j, _, rfl, ?_, rj, rb, ?_⟩
-  · rw [Rind.AArch64.layout.eq_2]
+  · rw [Rind.AArch64.layout.eq_4]
     simp only [beq_self_eq_true, guard, Rind.AArch64.Instr.encode,
       Enc.addSubImm, show 0 < 4096 by decide, ↓reduceIte, Option.map_some,
       Option.pure_def, Option.bind_eq_bind, Option.bind_some]

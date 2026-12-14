@@ -847,6 +847,18 @@ def address (ws : List Nat) (rs : List Reloc) (o : Nat) (d : Reg)
 /-- The number of NOPs from word `o` to the next 16-byte boundary. -/
 def pad16 (o : Nat) := (4 - o % 4) % 4
 
+/-- NOPs skipped by the even path into the shared CTR or CBC pair loop. -/
+def pairPadding (pairs : Prog isa) (start : Nat) : Nat :=
+  match pairs with
+  | .seq (.block [.vg (.align 4)]) _ => pad16 start
+  | _ => 0
+
+/-- NOPs skipped by a branch to an aligned block. -/
+def blockPadding (t : Prog isa) (start : Nat) : Nat :=
+  match t with
+  | .block (.vg (.align 4) :: _) => pad16 start
+  | _ => 0
+
 /-- The machine code of a program from word `o` on, as rind's build emits
 it, in a function that starts on a 64-byte boundary:
 
@@ -914,9 +926,7 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
   | .ite (.flags .eq) pairs (.seq odd (.ite (.flags .ls) (.block []) rest)), o => do
     let (wo, ro) ← layout odd (o + 1)
     let start := o + wo.length + 2
-    let pad := match pairs with
-      | .seq (.block [.vg (.align 4)]) _ => pad16 start
-      | _ => 0
+    let pad := pairPadding pairs start
     let (wp, rp) ← layout pairs start
     guard ((← layout rest start) == (wp, rp))
     let even ← branchWord (.flags .eq) (wo.length + 2 + pad : Nat)
@@ -925,9 +935,7 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
   | .ite c t e, o => do
     let (we, re) ← layout e (o + 1)
     let (wt, rt) ← layout t (o + we.length + 2)
-    let pad := match t with
-      | .block (.vg (.align 4) :: _) => pad16 (o + we.length + 2)
-      | _ => 0
+    let pad := blockPadding t (o + we.length + 2)
     let b ← branchWord c (we.length + 2 + pad : Nat)
     let j ← jumpWord (wt.length + 1)
     return (b :: we ++ j :: wt, re ++ rt)
