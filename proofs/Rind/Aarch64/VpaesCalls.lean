@@ -57,17 +57,22 @@ theorem CallFrame.schedule (f : CallFrame s u) (h : Schedule s n keys) : Schedul
 
 def preheatCode (dec : Bool) := if dec then decryptPreheat else encryptPreheat
 
+def preheatTrace (dec : Bool) (a : Addr) :=
+  let rows := if dec then [12,13,22,23,24,25,26,27,28,29,30,31,32,33] else [12,13,14,15,16,17,18,19,20,21]
+  rows.map fun i => Leak.addr (a + BitVec.ofNat 64 (16*i))
+
 theorem preheat_run (dec : Bool) (callee : String) (h : Constants s) :
-    ∃ t u, Exec I (.call callee (.block (preheatCode dec))) s t u ∧ CallFrame s u ∧
+    ∃ u, Exec I (.call callee (.block (preheatCode dec))) s (preheatTrace dec (s.vg.syms consts)) u ∧
+      CallFrame s u ∧
       Preheated dec u ∧ ∀ r : VReg, r.index < 17 → u.vg.v r = s.vg.v r := by
   have h' : Constants (jump s) := ⟨h.readable, h.row⟩
   cases dec
   · obtain ⟨u, e, a, m, f⟩ := encryptPreheat_correct (jump s) h'
-    refine ⟨_, u, called callee (.block e) (f.gpr .x30 (by decide)), callFrame f (by decide) m, a, ?_⟩
+    refine ⟨u, called callee (.block e) (f.gpr .x30 (by decide)), callFrame f (by decide) m, a, ?_⟩
     intro r hr
     exact f.v r (by cases r <;> first | decide | contradiction)
   · obtain ⟨u, e, a, m, f⟩ := decryptPreheat_correct (jump s) h'
-    refine ⟨_, u, called callee (.block e) (f.gpr .x30 (by decide)), callFrame f (by decide) m, a, ?_⟩
+    refine ⟨u, called callee (.block e) (f.gpr .x30 (by decide)), callFrame f (by decide) m, a, ?_⟩
     intro r hr
     exact f.v r (by cases r <;> first | decide | contradiction)
 
@@ -98,7 +103,7 @@ theorem two_calls (dec : Bool) (alg : Algorithm) (ks : List Quad32) (ht : Consta
       (.call (baseName dec ++ "_core") (coreCode dec false))) s t u ∧
       u.vg.v .v0 = aes dec alg ks (s.vg.v .v7) ∧ CallFrame s u ∧
       ∀ r ∈ preservedV, u.vg.v r = s.vg.v r := by
-  obtain ⟨_, a, ea, fa, tables, va⟩ := preheat_run dec (baseName dec ++ "_preheat") ht
+  obtain ⟨a, ea, fa, tables, va⟩ := preheat_run dec (baseName dec ++ "_preheat") ht
   have pre : CorePre dec a (nr alg - 1) (expanded dec alg ks) :=
     ⟨fa.constants ht, by rw [fa.syms, ha], tables, fa.schedule hk⟩
   obtain ⟨_, b, eb, out, _, fb, _, vb⟩ := core_call false (baseName dec ++ "_core") alg ks pre

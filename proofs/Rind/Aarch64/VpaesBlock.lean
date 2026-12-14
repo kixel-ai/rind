@@ -183,7 +183,7 @@ theorem block_ct (dec : Bool) (alg : Algorithm) :
   exact ct _ _ _ _ _ _ (safe h) (safe g) p e f
 
 /-- An in-place call on any expanded schedule. -/
-private def image (n : Nat) (keys : Nat → Quad32) : Mem := fun a =>
+def scheduleImage (n : Nat) (keys : Nat → Quad32) : Mem := fun a =>
   let i := a.toNat
   if i < 240 then byte (keys (i/16)) (i%16)
   else if i < 244 then (BitVec.ofNat 32 n).extractLsb' (8*(i-240)) 8
@@ -193,36 +193,36 @@ private def witness (dec : Bool) (alg : Algorithm) (ks : List Quad32) : S where
   vg := {
     gpr := fun r => if r = .x2 then 0 else 512
     sp := 4096
-    mem := image (nr alg - 1) (expanded dec alg ks)
+    mem := scheduleImage (nr alg - 1) (expanded dec alg ks)
     syms := fun _ => 1024
     rd := [⟨0,244⟩,⟨1024,752⟩]
     wr := [⟨512,16⟩,⟨4080,16⟩]}
   x29 := 0
 
-private theorem image_constants (n : Nat) (keys : Nat → Quad32) (j : Nat) (hj : j < 47) :
-    (image n keys).read (rowAddr 1024 j) 16 = rows[j]! := by
+theorem image_constants (n : Nat) (keys : Nat → Quad32) (j : Nat) (hj : j < 47) :
+    (scheduleImage n keys).read (rowAddr 1024 j) 16 = rows[j]! := by
   apply Mem.read_eq_of_bytes
   intro i hi
   have addr : (rowAddr 1024 j + BitVec.ofNat 64 i).toNat = 1024 + 16*j + i := by
     unfold rowAddr; bv_omega
-  simp only [image, addr, show ¬1024 + 16*j + i < 240 by omega, show ¬1024 + 16*j + i < 244 by omega,
+  simp only [scheduleImage, addr, show ¬1024 + 16*j + i < 240 by omega, show ¬1024 + 16*j + i < 244 by omega,
     show 1024 + 16*j + i < 1776 by omega, ↓reduceIte, show (1024 + 16*j + i - 1024)/16 = j by omega,
     show (1024 + 16*j + i - 1024)%16 = i by omega, byte]
 
-private theorem image_schedule (n : Nat) (keys : Nat → Quad32) (j : Nat) (hj : j ≤ 14) :
-    (image n keys).read (rowAddr 0 j) 16 = keys j := by
+theorem image_schedule (n : Nat) (keys : Nat → Quad32) (j : Nat) (hj : j ≤ 14) :
+    (scheduleImage n keys).read (rowAddr 0 j) 16 = keys j := by
   apply Mem.read_eq_of_bytes
   intro i hi
   have addr : (rowAddr 0 j + BitVec.ofNat 64 i).toNat = 16*j+i := by unfold rowAddr; bv_omega
-  simp only [image, addr, show 16*j+i < 240 by omega, ↓reduceIte, show (16*j+i)/16 = j by omega,
+  simp only [scheduleImage, addr, show 16*j+i < 240 by omega, ↓reduceIte, show (16*j+i)/16 = j by omega,
     show (16*j+i)%16 = i by omega, byte]
 
-private theorem image_rounds (n : Nat) (keys : Nat → Quad32) :
-    (image n keys).read 240 4 = BitVec.ofNat 32 n := by
+theorem image_rounds (n : Nat) (keys : Nat → Quad32) :
+    (scheduleImage n keys).read 240 4 = BitVec.ofNat 32 n := by
   apply Mem.read_eq_of_bytes
   intro i hi
   have addr : ((240 : Addr) + BitVec.ofNat 64 i).toNat = 240+i := by bv_omega
-  simp only [image, addr, show ¬240+i < 240 by omega, show 240+i < 244 by omega, ↓reduceIte,
+  simp only [scheduleImage, addr, show ¬240+i < 240 by omega, show 240+i < 244 by omega, ↓reduceIte,
     show 240+i-240 = i by omega]
 
 theorem block_witness (dec : Bool) (alg : Algorithm) (ks : List Quad32) :
