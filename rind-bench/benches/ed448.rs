@@ -22,7 +22,8 @@ fn seed() -> [u8; 57] {
     seed
 }
 
-// Generate a fresh key and make a PKCS#8 document of it.
+// Generate a fresh key and make a seed-only PKCS#8 v1 document of it, the
+// form RustCrypto's and OpenSSL's rows write.
 mod ed448_keygen {
     use swole::bench;
 
@@ -30,11 +31,26 @@ mod ed448_keygen {
 
     #[bench(setup = dit)]
     fn rind(_dit: &Dit<()>) {
-        black_box(rind::ed448::KeyPair::generate().unwrap().to_pkcs8());
+        black_box(rind::ed448::KeyPair::generate().unwrap().to_pkcs8v1());
     }
 
-    #[bench]
-    fn rustcrypto() {
+    /// Checks, once, that rind's row writes the same document RustCrypto's
+    /// does for one seed, so the rows time the same serialization.
+    fn same_format() {
+        use ed448_goldilocks_signing::SigningKey;
+        use ed448_goldilocks_signing::elliptic_curve::pkcs8::EncodePrivateKey;
+
+        let seed = seed();
+        let theirs = SigningKey::try_from(&seed[..]).unwrap();
+        let ours = rind::ed448::KeyPair::from_seed(&seed).unwrap();
+        assert_eq!(
+            theirs.to_pkcs8_der().unwrap().as_bytes(),
+            ours.to_pkcs8v1().as_ref()
+        );
+    }
+
+    #[bench(setup = same_format)]
+    fn rustcrypto(_: &()) {
         use ed448_goldilocks_signing::SigningKey;
         use ed448_goldilocks_signing::elliptic_curve::pkcs8::EncodePrivateKey;
 

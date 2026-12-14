@@ -925,8 +925,20 @@ fn ed448_seed_and_pkcs8_round_trip() {
     );
     let v2 = pair.to_pkcs8();
     assert_eq!(v2.as_ref()[v2.as_ref().len() - 57..], *public.as_ref());
+    // Encoding leaves each document public, so this marks the seed inside it
+    // secret again: ctgrind then checks the typed decoder's ASN.1 parsing
+    // too, not only what follows it.
+    let public_seed = low::ct::public_bytes(seed.as_ref());
     for der in [v1.as_ref(), v2.as_ref()] {
-        let reloaded = KeyPair::from_pkcs8(der).unwrap();
+        let mut der = der.to_vec();
+        low::ct::public_slice(&mut der);
+        let at = der
+            .windows(public_seed.len())
+            .position(|w| *w == *public_seed)
+            .unwrap();
+        low::ct::secret_slice(&mut der[at..at + public_seed.len()]);
+        let reloaded = KeyPair::from_pkcs8(&der).unwrap();
+        low::ct::public_slice(&mut der);
         assert_eq!(reloaded.public_key().as_ref(), public.as_ref());
     }
 
