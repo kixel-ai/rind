@@ -21,7 +21,7 @@ Landed:
 
 Remaining, so an edit to one algorithm's Rust rebuilds only its own proofs:
 1. **Curve25519 proofs that import NIST, through the agreement API.** Each curve's base proof imports `Curves.Funs` for its `high::agreement` wrapper: on x86_64, `X25519.lean` (and `Dispatch.lean`, which it imports), `P256Agree.lean`, `P256.lean`, `P384.lean`, `P384Keygen.lean`, `P521.lean`, and `P521Keygen.lean`; on aarch64, their copies. So a NIST edit still rebuilds `X25519`, `Ed25519`, the X-Wing proofs, and the reverse. Move each curve's agreement theorems into a layer above `Curves.Funs`, such as `<Curve>Agreement.lean`, and update `admin/prove`'s aarch64 copy list. Also cut the edges from NIST proofs into Curve25519 ones:
-   - `P256Signature` imports `Ed25519`. Move the helpers they take below both families, as #1825 moved `leNat_inj` into `Rind.Ed25519`.
+   - `P256Signature` and `P521Msm` import `Ed25519`. Move the helpers they take below both families, as #1825 moved `leNat_inj` into `Rind.Ed25519`.
 2. **AES and ChaCha20 share the Symmetric family.** A ChaCha20 edit rebuilds the AES proofs and the reverse. Split Symmetric into AES with AES-GCM, and ChaCha20 with ChaCha20-Poly1305, keeping what both reach (the AEAD dispatch, `Blockwise`, GHASH's callers) in the target or in a family both sit above, as Curves does.
 3. **Measure impact:** for a one-line semantic edit in each family's Rust, report `admin/prove lean`'s wall time and CPU seconds, and how many Lean modules re-elaborate, before and after.
 

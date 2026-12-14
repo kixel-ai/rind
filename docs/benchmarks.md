@@ -67,10 +67,6 @@ The versions of each library's crates that `rind-bench` built, from `Cargo.lock`
 | RustCrypto + dalek | `hpke` | 0.15.2 |
 | RustCrypto + dalek | `argon2` | 0.6.0 |
 | RustCrypto + dalek | `slh-dsa` | 0.2.0 |
-| RustCrypto + dalek | `blind-rsa-signatures` | 0.19.0 (rind's fork in `thirdparty/blind-rsa-signatures`) on `azure-x64`, `azure-arm` |
-| RustCrypto + dalek | `voprf` | 0.6.0-pre.2 on `azure-x64`, `azure-arm` |
-| RustCrypto + dalek | `vrf-rfc9381` | 0.0.7 on `azure-x64`, `azure-arm` |
-| RustCrypto + dalek | `spake2plus` | 0.1.0 on `azure-x64`, `azure-arm` |
 | libcrux | `libcrux-aes` | 0.0.10 |
 | libcrux | `libcrux-chacha20poly1305` | 0.0.10 |
 | libcrux | `libcrux-ecdh` | 0.0.9 |

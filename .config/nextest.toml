@@ -37,13 +37,6 @@ slow-timeout = { period = "300s", terminate-after = 10 }
 [profile.ctgrind-emulated]
 slow-timeout = { period = "300s", terminate-after = 24 }
 
-# The 65,536-element VOPRF batch alone ran past two hours on all three
-# emulated targets. Start it first so it has the full six-hour job window.
-[[profile.ctgrind-emulated.overrides]]
-filter = 'test(=high::oprf::voprf::tests::largest_batch)'
-priority = 100
-slow-timeout = { period = "300s", terminate-after = 60 }
-
 # Miri, nextest's profile under `cargo miri nextest` (sh/miri.sh). The slowest
 # measured, before rind dropped the VOPRF: its round trip on x86_64, 6332 s.
 [profile.default-miri]
