@@ -321,11 +321,11 @@ IMPORTS_64 = [
     # The mixed addition of P-256's generator multiplication, as aws-lc's
     # `ecp_nistz256_point_mul_base` runs it, with `mulq` or with BMI2 and ADX.
     # Each carries its field helpers, and `poly` runs on through `ONE_mont`,
-    # so a routine's object is one section of code reading one table, which
-    # its HOL Light proof in `proofs/hol-light/x86_64/` takes whole. The BMI2
-    # squaring pads two `mulx` with address-size prefixes, which a
-    # register-only `mulx` ignores and s2n-bignum's x86 model does not
-    # decode, so they are dropped.
+    # so Rind.X86_64.AffineProof covers one code section and one table.
+    # Drop the address-size prefixes padding two register-only `mulx`
+    # instructions in the BMI2 squaring. They have no effect and the
+    # encoder for RindIsa/X86_64/Affine.lean emits those instructions
+    # without them, as the release byte check requires.
     {
         "arch": "x86_64",
         "source": "p256-x86_64-asm.S",

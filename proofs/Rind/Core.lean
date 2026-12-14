@@ -10,7 +10,7 @@ Models of the standard-library items rind's translation and theorems use that
 Aeneas's library lacks, each following the Rust standard library, and opaque
 declarations for the random source and assertion formatting, both outside
 the functional spec.
-`Rind.X86_64.Simd` models the x86_64 intrinsics.
+`Rind.X86_64.Simd`, `Rind.X86_64.Argon2Simd` and `Rind.Aarch64.Neon` model intrinsics.
 -/
 
 /-- `Option::and_then`. -/
@@ -32,6 +32,18 @@ def core.result.Result.ok {T E : Type _} :
     core.result.Result T E → Result (Option T)
   | .Ok x => Std.Result.ok (some x)
   | .Err _ => Std.Result.ok none
+
+/-- Only the error variant is observed, not the error value. -/
+def core.result.Result.is_err {T E : Type _} : core.result.Result T E → Result Bool
+  | .Err _ => Std.Result.ok true
+  | .Ok _ => Std.Result.ok false
+
+/-- `Vec::try_reserve_exact` preserves the elements on either outcome. The caller
+supplies the allocator decision and observes only the error discriminant. -/
+def alloc.vec.Vec.try_reserve_exact {T : Type _} (granted : Nat → Nat → Bool)
+    (_A : Type _) (v : alloc.vec.Vec T) (n : Usize) :
+    Result (core.result.Result Unit Unit × alloc.vec.Vec T) :=
+  Std.Result.ok (if granted v.val.length n.val then .Ok () else .Err (), v)
 
 /-- `Result::map`. -/
 def core.result.Result.map {T E U F : Type _} (inst : core.ops.function.FnOnce F T U) :
@@ -67,6 +79,14 @@ def core.slice.Slice.split_last {T : Type _} (s : Slice T) : Result (Option (T �
   | some x => Std.Result.ok (some (x, .from s.val.dropLast (by
       have := s.property; simp only [List.length_dropLast]; omega)))
 
+/-- `Option::as_deref` borrows the contents through `Deref`. -/
+def core.option.Option.as_deref {T U : Type _} (inst : core.ops.deref.Deref T U) :
+    Option T → Result (Option U)
+  | none => Std.Result.ok none
+  | some x => do
+    let y ← inst.deref x
+    Std.Result.ok (some y)
+
 /-- `Option::as_deref_mut`: the contents' `deref_mut` borrow. Its write-back
 keeps the variant, which the borrow cannot change. -/
 def core.option.Option.as_deref_mut {T Target : Type _} (inst : core.ops.deref.DerefMut T Target) :
@@ -76,13 +96,22 @@ def core.option.Option.as_deref_mut {T Target : Type _} (inst : core.ops.deref.D
     let (y, back) ← inst.deref_mut x
     Std.Result.ok (some y, fun o => some (match o with | some y' => back y' | none => x))
 
+/-- `<&[T]>::default` is the empty slice. -/
+def Shared0Slice.Insts.CoreDefaultDefault.default (T : Type _) : Result (Slice T) :=
+  Std.Result.ok (Slice.new T)
+
 /-- `<&mut [T]>::default`: the empty slice. -/
 def Mut0Slice.Insts.CoreDefaultDefault.default (T : Type _) : Result (Slice T) :=
   Std.Result.ok (Slice.new T)
 
-/-- `Option::unwrap_or_default` of a mutable borrow, the one instance the
-translation reaches: the contents, or the default, whose write-back leaves
-`None`. -/
+/-- A shared borrow has no write-back. -/
+def core.option.Option.unwrap_or_default_shared {T : Type _} (inst : core.default.Default T) :
+    Option T → Result T
+  | some x => Std.Result.ok x
+  | none => inst.default
+
+/-- `Option::unwrap_or_default` of a mutable borrow returns the contents,
+or the default, whose write-back leaves `None`. -/
 def core.option.Option.unwrap_or_default {T : Type _} (inst : core.default.Default T) :
     Option T → Result (T × (T → Option T))
   | some x => Std.Result.ok (x, fun y => some y)
