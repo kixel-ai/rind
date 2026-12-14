@@ -1,6 +1,11 @@
 module
 import all Rind.FunsExternal
 import all Rind.Mcu.FunsExternal
+import Rind.BvAxioms
+-- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.Mcu.Poly1305Block
+import all Rind.Mcu.Poly1305Tag
+import all Rind.Mcu.Poly1305Words
 public import Rind.Mcu.ChaChaWitnesses
 public import Rind.Mcu.HashWitnesses
 public import Rind.Mcu.PolyWitnesses
@@ -164,15 +169,6 @@ allow the compiled LRAT checker's certificates and Lean's own axioms.
 The opaque alignment choice has no specification axiom. Both loads must
 give the same answer.
 -/
-
-open Lean Elab Command in
-elab "#bv_axioms " id:ident : command => do
-  let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let axs ← liftCoreM <| collectAxioms thm
-  let other := axs.filter fun a =>
-    a != ``propext && a != ``Classical.choice && a != ``Quot.sound &&
-      (a.toString.splitOn "._native.bv_decide.ax_").length != 2
-  unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
 
 #bv_axioms poly.mac_spec
 #bv_axioms chacha20poly1305.seal_spec

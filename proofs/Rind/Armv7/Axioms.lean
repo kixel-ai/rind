@@ -7,6 +7,20 @@ public import Rind.Armv7.DigestWitnesses
 public import Rind.Armv7.ChaChaWitnesses
 public import Rind.Armv7.ChaChaCipherWitnesses
 import Rind.BvAxioms
+-- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.AesInverse
+import all Rind.Armv7.AesGcm
+import all Rind.Armv7.AesHw
+import all Rind.Armv7.AesNohw
+import all Rind.Armv7.AesNohwBatch
+import all Rind.Armv7.AesNohwCtrLoop
+import all Rind.Armv7.AesNohwKey
+import all Rind.Armv7.AesNohwRound
+import all Rind.Armv7.GhashFold
+import all Rind.Armv7.GhashNohw
+import all Rind.Armv7.HaclPoly1305Block
+import all Rind.Armv7.Poly1305Bytes
+import all Rind.Armv7.Poly1305Key
 public import Rind.Armv7.Md5
 public import Rind.Armv7.ChaCha20
 public import Rind.Armv7.ChaCha20Api
@@ -29,6 +43,9 @@ public import Rind.Armv7.Poly1305Mac
 @[expose] public section
 set_option rind.requireWitness true
 open rind.armv7
+
+-- Keep the private names in the #print axioms pins fully qualified.
+set_option pp.privateNames true
 
 /-!
 The axioms each theorem rests on, beyond Lean's own. X25519's and
