@@ -2108,6 +2108,8 @@ iterator contract and the remaining assumptions `RustAx.subtle` and
 `RustAx.zeroize` from the [ledger](#tcb--axiom-ledger).
 The Ed25519 and X25519 public-key proofs use only `RustAx.subtle` of
 those two. X25519 agreement also uses `RustAx.zeroize` for the ladder.
+Portable X-Wing key generation uses only `RustAx.subtle`, while
+encapsulation and decapsulation use both contracts.
 These are functional contracts. They give no guarantee about timing or
 physical memory erasure.
 
@@ -3680,8 +3682,11 @@ and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
 1,088-byte ciphertext). All three proofs assume the entry guards in `Runs`
 and `RunsSha3`. The assembly targets use `cpuX25519Base o` for key expansion
 and encapsulation's `ct_X`, and `cpuX25519 o` for a peer share, under
-`CurveIfma o` and `CurveIfmaLadder o` respectively. Portable uses dalek's
-RFC 7748 ladder at both word widths, with no CPU probe.
+`CurveIfma o` and `CurveIfmaLadder o` respectively. At both word widths, portable
+uses dalek's `mul_base_clamped` for public shares (fixed-base Edwards
+multiplication followed by conversion to Montgomery form) and
+`mul_clamped` for peer shares (the Montgomery ladder). Both implement
+RFC 7748 without a CPU probe.
 
 - `xwing_generate` and `xwing_from_seed`: the key keeps its seed and is the
   draft's `expandDecapsulationKey` of it (`Expands`): ML-KEM-768's key from
@@ -5443,7 +5448,8 @@ Beyond Lean's kernel:
   own theorems, with the fork's additions to the x86 model, from
   awslabs/s2n-bignum#450 and rind's own, which
   `admin/prove cosim` checks against the CPU as s2n-bignum checks its own.
-- For armv7's X25519 and Ed25519 and portable X25519, BAIF's `RustAx.subtle` and
+- For armv7's X25519 and Ed25519 and portable X25519 and X-Wing, BAIF's
+  `RustAx.subtle` and
   `RustAx.zeroize` contracts and the translation and patches
   `admin/prove dalek` checks against the crates.io release. For armv7's X25519 NEON
   ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`

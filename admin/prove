@@ -5365,7 +5365,7 @@ sed '/^variable {o :/d
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 # The translated dalek calls are noncomputable, as in Portable/Dispatch.
-# Portable X25519 always runs the RFC 7748 ladder. Drop the assembly
+# Portable X25519 uses dalek for both fixed and peer bases. Drop the assembly
 # dispatch parameters from the shared composition and API proofs. Only
 # the target-independent little-endian byte lemmas need Ed25519.
 for file in XWingModel XWing; do
