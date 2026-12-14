@@ -25,6 +25,7 @@ Still red or failing time limits, on causes this epic's children and requirement
 - `build` (`voprf::tests::largest_batch` 900s timeout on AVX-512-denied debug tiers), `fuzz` (`replay-armv7` OPRF `BigUint` oracle timeout), and `miri` (`voprf::tests::round_trips` on `s390x`): all three paths leave `rind` when [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md) lands.
 - `coverage`: the x86 native timeout (`x86-coverage-scope.md`).
 - `prove`: `cosim` hits its 45-minute limit (`cosim-time-limit.md`), and `lean`, which hit its 90-minute limit on every run, left `prove.yml` on 2026-12-12 until a self-hosted runner can run it (`prove-lean-time-limit.md`).
+- The [x86_64 VG job](/quest/m0/nightly-green/prove-vg-time-limit.md) hits its 90-minute limit during instruction cosimulation.
 - `ctgrind` (`ct-binsec-stubs.md`) and `x86-cpu` (`x86-cpu-slhdsa-sde.md`), plus unifying scheduled runs under `one-nightly.md`.
 
 ## Required

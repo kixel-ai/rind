@@ -21,7 +21,8 @@
 # - the export holds every declaration the group names;
 # - every axiom in it is Lean's own (`propext`, `Classical.choice`,
 #   `Quot.sound`), one `bv_decide` adds for a certificate, or one that a pin
-#   in `Rind/`, `curve25519-dalek/` or `verified-garbage/` names, a `#print axioms` under
+#   in `Rind/`, `curve25519-dalek/` or rind's own part of `verified-garbage/`
+#   names, a `#print axioms` under
 #   `#guard_msgs` or armv7's `#bv_axioms` outside any comment, so no
 #   declaration rests on `sorryAx`, which no pin admits, or an axiom no pin
 #   names;
@@ -176,12 +177,13 @@ def prefixes(text):
 
 
 def pinned():
-    """The axioms a pin in `Rind/`, `curve25519-dalek/` or `verified-garbage/` names, each fully
-    qualified under every prefix it may be relative to."""
+    """Each pinned axiom qualified under every prefix it may be relative to."""
     names = set()
     trees = ("Rind", "curve25519-dalek", "verified-garbage")
     for path in sorted(p for tree in trees for p in pathlib.Path(tree).rglob("*.lean")):
-        if ".lake" in path.parts:
+        # VG's imported proofs cannot extend their own axiom allowance.
+        # Rind/VgAudit holds our pins for them.
+        if ".lake" in path.parts or path.is_relative_to("verified-garbage/VerifiedGarbage"):
             continue
         text = code(path.read_text())
         pins = [n for m in PIN.finditer(text) for n in m.group(1).split(",")]
@@ -346,6 +348,7 @@ def export(modules, roots, path):
     # con-ron's nat_op_deps requires Nat.mul before it can certify Nat.land,
     # even for a small export (such as Armv7.Md5's match lemma) that never
     # uses multiplication. Both kernels check Nat.mul like any other root.
+    # See UPSTREAM.md, con-ron.
     args = ["leanexport", *modules, "--", "Nat.mul", *roots]
     with open(path, "wb") as f:
         status, text = run(f"leanexport {path.name} ({len(roots)} roots)", args, stdout=f)

@@ -12,7 +12,7 @@ builds this module, and no proof can import it, so its axioms are no part
 of the trust base `admin/ledger` lists. `admin/prove` compiles it alone. -/
 
 -- Nat.land reaches division and remainder but does not itself import
--- the multiplication declaration con-ron needs to certify it.
+-- the multiplication declaration con-ron needs to certify it (UPSTREAM.md, con-ron).
 private theorem clean (x y : Nat) : Nat.land x y % 2 < 2 := Nat.mod_lt _ (by decide)
 
 open Lean in
