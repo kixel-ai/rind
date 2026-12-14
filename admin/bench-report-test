@@ -220,7 +220,7 @@ class Render(unittest.TestCase):
         self.assertEqual(br.bin_of(10, br.SPEED_BINS), len(br.SPEED_BINS))
 
     def test_tiers_only_rank_public_libraries(self):
-        table = br.tier_table(TIERS)
+        table = br.tier_table(TIERS, VERIFIED)
         self.assertEqual(table[0], "| Benchmark | x86_64 | no AES-NI | portable |")
         self.assertIn("| `sha256/*/64B` | 1.05 |  | 1.00 |", table)
         self.assertNotIn("chacha20", "\n".join(table))
@@ -229,6 +229,75 @@ class Render(unittest.TestCase):
         self.assertNotIn("verified-garbage", json.dumps(data))
         self.assertNotIn("chacha20/*/32B", x86["fastest"])
         self.assertEqual(portable["fastest"]["sha256/*/64B"], "rind")
+
+    def test_tier_cells_carry_the_proof_of_rinds_code_on_that_tier(self):
+        aes = {"aes128-cbc-encrypt/*/1200B": {"rind": 900.0, "aws-lc-rs": 1000.0}, "aes128-ctr/*/32B": {"rind": 90.0, "aws-lc-rs": 100.0}}
+        tiers = copy.deepcopy(TIERS)
+        tiers["tiers"] += [
+            {"target": "armv7-unknown-linux-gnueabihf", "portable": False, "tier": "", "cpu": "Neoverse-N2", "benchmarks": aes},
+            {"target": "armv7-unknown-linux-gnueabihf", "portable": True, "tier": "no-crypto", "cpu": "Neoverse-N2", "benchmarks": aes},
+        ]
+        tiers["tiers"][0]["benchmarks"] |= aes | {"md5/*/32B": {"rind": 90.0, "aws-lc-rs": 100.0}}
+        tiers["tiers"][2]["benchmarks"] |= aes | {"md5/*/32B": {"rind": 90.0, "aws-lc-rs": 100.0}}
+        verified = VERIFIED + [
+            {"library": "rind", "operations": ["aes128-cbc-encrypt/*"], "arch": "armv7", "proof": "cbc", "link": "l"},
+            {"library": "rind", "operations": ["aes128-ctr/*"], "arch": "armv7", "status": "assumed", "note": "n", "proof": "ctr", "link": "l"},
+            # A proof limited to some CPUs marks no tier, as the weekly results record no CPU features.
+            {"library": "rind", "operations": ["aes128-cbc-encrypt/*"], "arch": "x86_64", "cpu": ["aes"], "proof": "x86", "link": "l"},
+            # Neither does one of another library's code, as a cell is rind's time.
+            {"library": "aws-lc-rs", "operations": ["aes128-ctr/*"], "proof": "aws", "link": "l"},
+            # An entry with no arch holds on portable too; an arch-specific one does not.
+            {"library": "rind", "operations": ["md5/*"], "proof": "md5", "link": "l"},
+            {"library": "rind", "operations": ["aes128-ctr/*"], "arch": "x86_64", "proof": "x86 ctr", "link": "l"},
+        ]
+        table = br.tier_table(tiers, verified)
+        self.assertEqual(table[0], "| Benchmark | x86_64 | no AES-NI | armv7 | armv7 NEON | portable |")
+        self.assertIn("| `aes128-cbc-encrypt/*/1200B` | 0.90 |  | 0.90 ✓ | 0.90 ✓ | 0.90 |", table)
+        self.assertIn("| `aes128-ctr/*/32B` | 0.90 ✓ |  | 0.90 ? | 0.90 ? | 0.90 |", table)
+        self.assertIn("| `md5/*/32B` | 0.90 ✓ |  |  |  | 0.90 ✓ |", table)
+        data = br.site_data({}, tiers, verified, [])
+        columns = {c["name"]: c for c in data["tiers"]["columns"]}
+        index = {e["proof"]: i for i, e in enumerate(data["verified"])}
+        for name in ["armv7", "armv7 NEON"]:
+            self.assertEqual(
+                columns[name]["proofs"], {"aes128-cbc-encrypt/*/1200B": index["cbc"], "aes128-ctr/*/32B": index["ctr"]}
+            )
+        self.assertEqual(columns["portable"]["proofs"], {"md5/*/32B": index["md5"]})
+        self.assertEqual(columns["no AES-NI"]["proofs"], {})
+        md = br.report(hosts(), tiers, verified, [])[br.REPORT]
+        self.assertIn("| `aes128-cbc-encrypt/*/1200B` | 0.90 |  | 0.90 ✓ | 0.90 ✓ | 0.90 |", md)
+
+    def test_tier_marks_follow_the_proofs_since_date(self):
+        tiers = copy.deepcopy(TIERS)
+        tiers["tiers"][0]["benchmarks"] = {"md5/*/32B": {"rind": 90.0, "aws-lc-rs": 100.0}}
+        dated = [{"library": "rind", "operations": ["md5/*"], "since": "abc", "proof": "md5", "link": "l"}]
+        with mock.patch.object(br, "_git_commit", return_value=True):
+            for measured, cell in [(True, "0.90 ✓"), (False, "0.90")]:
+                with mock.patch.object(br, "_is_ancestor", return_value=measured) as ancestor:
+                    self.assertIn(f"| `md5/*/32B` | {cell} |  |  |", br.tier_table(tiers, dated))
+                    ancestor.assert_called_with("abc", TIERS["commit"])
+
+    def test_checked_in_armv7_aes_tier_cells_carry_their_marks(self):
+        with open(os.path.join(HERE, "..", "benchmarks", "data", "tiers.json"), encoding="utf-8") as f:
+            tiers = json.load(f)
+        # Dating each mark needs the full history, which a shallow checkout lacks.
+        with mock.patch.object(br, "_git_commit", return_value=True), mock.patch.object(br, "_is_ancestor", return_value=True):
+            verified = br.load_verified()
+            table = br.tier_table(tiers, verified)
+        columns = br.tier_columns(tiers)
+        rows = {}
+        for line in table[2:]:
+            key, *cells = (cell.strip() for cell in line.split("|")[1:-1])
+            rows[key.strip("`")] = cells
+        aes = [
+            k for k in rows if re.match(r"(aes(128|192|256)-(ctr|cbc-)|quic-header-protection/aes(128|256)/)", k)
+        ]
+        self.assertGreater(len(aes), 30)
+        for column in ["armv7", "armv7 NEON"]:
+            cells = {k: rows[k][columns.index(column)] for k in aes if rows[k][columns.index(column)]}
+            self.assertTrue(cells, column)
+            for key, cell in cells.items():
+                self.assertTrue(cell.endswith(" ✓"), f"{key} on {column}: {cell}")
 
     def test_public_report_recomputes_the_winner_without_the_internal_benchmark(self):
         h = hosts()
