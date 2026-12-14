@@ -1,5 +1,7 @@
 module
 public import Rind.X86_64.AesGcmVaes
+public import Rind.X86_64.AesGcmComposed
+public import Rind.X86_64.GhashFold
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -10,7 +12,8 @@ On CPUs with AVX and MOVBE but no VAES, rind seals and opens with Vale's
 routines, but hands `by8` what they do not take: seals under 129 bytes, and
 AAD or messages of 2^32 bytes or more. On CPUs with AES-NI and PCLMULQDQ but
 no AVX, it runs `by8` alone. On CPUs with VAES it runs a VAES tier, which
-`Rind.X86_64.AesGcmVaes` covers. Every tier is AES-GCM for every AAD and
+`Rind.X86_64.AesGcmVaes` covers. Without SSSE3 it composes bitsliced AES and
+integer GHASH. Every covered tier is AES-GCM for every AAD and
 message length rind takes, which this file states for `AesGcm`, and
 `Rind.X86_64.AesGcmApi` for its AEAD API.
 -/
@@ -18,8 +21,9 @@ message length rind takes, which this file states for `AesGcm`, and
 namespace rind.x86_64
 open rind.x86_64.symmetric
 
-/-- rind runs Vale's tier, its SSE tier, or a VAES tier of AES-GCM on this CPU. -/
-def RunsAesGcm : Prop := RunsValeAesGcm ∨ RunsClmulAesGcm ∨ RunsVaesAesGcm
+/-- The entry guard passes and the CPU selects a verified AES-GCM tier. -/
+def RunsAesGcm : Prop := RunsValeAesGcm ∨ RunsClmulAesGcm ∨ RunsVaesAesGcm ∨
+  ((∃ e, low.entry.Entry.new_secret = ok e) ∧ AesSse2Checks)
 
 /-- An AES-GCM key for the AES key `kw` and `alg`, on Vale's tier or the SSE
 tier: FIPS 197's round keys, by-8's table of the GHASH key's powers, and, on
@@ -30,9 +34,14 @@ def By8Ready (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) 
     TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t ∧
     ∀ kernel, g.gh = .Avx ⟨t⟩ kernel → alg = .AES_192 ∨ KernelKeys alg hk kw kernel
 
+/-- The compact AES schedule and the corresponding integer GHASH table. -/
+def Sse2Ready (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) : Prop :=
+  ∃ k t, g = ⟨.Nohw k, .Nohw t⟩ ∧ low.x86_64.aes_nohw.KeyIs alg kw k ∧
+    HashesBlocks (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.ghash
+
 /-- An AES-GCM key for the AES key `kw` and `alg`, on any tier. -/
 def GcmReady (alg : Algorithm) (kw : List (BitVec 32)) (g : mid.aes_gcm.AesGcm) : Prop :=
-  By8Ready alg kw g ∨ VaesReady alg kw g
+  By8Ready alg kw g ∨ VaesReady alg kw g ∨ Sse2Ready alg kw g
 
 /-- `AesGcm::new` on Vale's tier sets up Vale's AES-GCM: FIPS 197's round
 keys, `by8`'s table of the GHASH key's powers, and, unless the key is AES-192,
@@ -43,11 +52,7 @@ theorem aes_gcm_new_vale_spec (h : RunsValeAesGcm) (alg : Algorithm) (key : Slic
   have h' := h
   obtain ⟨⟨e, he⟩, ⟨hw, hhw⟩, -, h512, hvaes, ⟨tok, htok⟩⟩ := h'
   set kw := seqNat8ToSeqNat32LE (bvs key.val)
-  have hkey : mid.aes.expand_key key ⦃ k => ∃ hwk, k = .Hw hwk ∧ HwKeyIs alg kw hwk ⦄ := by
-    rcases hk with ⟨rfl, hl⟩ | ⟨rfl, hl⟩ | ⟨rfl, hl⟩
-    · exact WP.spec_mono (expand_key128_spec h.aesNi key hl) fun k ⟨k128, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
-    · exact WP.spec_mono (expand_key192_spec h.aesNi key hl) fun k ⟨k192, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
-    · exact WP.spec_mono (expand_key256_spec h.aesNi key hl) fun k ⟨k256, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
+  have hkey := expand_hw_key_spec h.aesNi alg key hk
   unfold mid.aes_gcm.AesGcm.new
   rw [he, bind_ok]
   apply WP.spec_bind hkey
@@ -73,21 +78,48 @@ theorem aes_gcm_new_vale_spec (h : RunsValeAesGcm) (alg : Algorithm) (key : Slic
         (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0)))).bv
       rw [from_be_bytes_store] at this ⊢; assumption
 
+/-- With neither hardware AES nor SSSE3, the table hashes with AES of the zero block. -/
+theorem aes_gcm_new_sse2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (hs : AesSse2Checks)
+    (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.length) :
+    mid.aes_gcm.AesGcm.new key ⦃ g => Sse2Ready alg (seqNat8ToSeqNat32LE (bvs key.val)) g ⦄ := by
+  obtain ⟨e, he⟩ := he
+  have hl : key.length = 4 * nk alg := by
+    rcases hk with ⟨rfl, hl⟩ | ⟨rfl, hl⟩ | ⟨rfl, hl⟩ <;> exact hl
+  unfold mid.aes_gcm.AesGcm.new
+  rw [he, bind_ok]
+  apply WP.spec_bind (expand_sse2_key_spec hs alg key hl)
+  rintro _ ⟨k, rfl, hkey⟩
+  simp only [low.x86_64.aes.AesKey.encrypt_block]
+  apply WP.spec_bind (hkey.encrypt _)
+  rintro _ rfl
+  simp only [load_zero, lift, bind_ok, low.x86_64.ghash.GhashTable.new, hs.1, hs.2, Std.bind_assoc]
+  apply WP.spec_bind (integer.table_new_spec _)
+  intro t ht
+  rw [blockBE_to_be, from_be_bytes_store] at ht
+  exact (WP.spec_ok _).2 ⟨k, t, rfl, hkey, integer.ghash_spec _ (small_toPoly _) t ht⟩
+
 /-- `AesGcm::new` sets up AES-GCM on every tier. -/
 theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.length) :
     mid.aes_gcm.AesGcm.new key ⦃ g => GcmReady alg (seqNat8ToSeqNat32LE (bvs key.val)) g ⦄ := by
-  rcases h with h | h | h
+  rcases h with h | h | h | ⟨he, hs⟩
   · exact WP.spec_mono (aes_gcm_new_vale_spec h alg key hk) fun _ => .inl
   · refine WP.spec_mono (aes_gcm_new_clmul_spec h alg key hk) ?_
     rintro g ⟨hk, t, hkey, hhk, hgt, ht⟩
     exact .inl ⟨hk, t, hkey, hhk, Or.inl hgt, ht, fun kernel h => by rw [hgt] at h; cases h⟩
-  · exact WP.spec_mono (aes_gcm_new_vaes_spec h alg key hk) fun _ => .inr
+  · exact WP.spec_mono (aes_gcm_new_vaes_spec h alg key hk) fun _ h => .inr (.inl h)
+  · exact WP.spec_mono (aes_gcm_new_sse2 he hs alg key hk) fun _ h => .inr (.inr h)
 
 /-- `aes_gcm::seal` and `open` never run Vale's routines for an AES-192 key,
 which they do not take. -/
 theorem vale_192_none (enc : Bool) (k : low.x86_64.aes.AesKey192) (gh : low.x86_64.ghash.GhashTable)
     (aad inout : Slice U8) :
     low.x86_64.aes_gcm.vale enc (.Hw (.Aes192 k)) gh aad inout ⦃ o => o = none ⦄ := by
+  unfold low.x86_64.aes_gcm.vale
+  cases enc <;> step*
+
+private theorem vale_nohw (enc : Bool) (k : low.x86_64.aes_nohw.NohwKey)
+    (t : low.x86_64.ghash_nohw.NohwTable) (aad input : Slice U8) :
+    low.x86_64.aes_gcm.vale enc (.Nohw k) (.Nohw t) aad input ⦃ o => o = none ⦄ := by
   unfold low.x86_64.aes_gcm.vale
   cases enc <;> step*
 
@@ -126,9 +158,12 @@ theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
       else
         r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
           gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
-  rcases hg with hg | hg
-  swap
-  · exact aes_gcm_encrypt_vaes he alg kw g hg nonce aad inout tag
+  rcases hg with hg | hg | ⟨k, t, rfl, hk, ht⟩
+  case inr.inl => exact aes_gcm_encrypt_vaes he alg kw g hg nonce aad inout tag
+  case inr.inr =>
+    apply aes_gcm_encrypt_tagged he alg kw (.Nohw k) (.Nohw t) nonce aad inout tag
+      (vale_nohw true k t aad inout) ((WP.spec_ok _).2 rfl)
+    exact fun hin y hy => nohw_tagged_from true hk t ht _ y hy aad inout hin
   rcases hg.cases true aad inout with ⟨hr, h1, h2, h3⟩ | ⟨hk, t, hkey, hhk, hgt, ht, hv⟩
   · apply WP.spec_mono (aes_gcm_encrypt_vale he alg kw g hr nonce aad inout tag h1 h2 (h3 rfl))
     intro r hr'
@@ -151,9 +186,12 @@ theorem aes_gcm_decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
           (bvs tag.val)
         if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
-  rcases hg with hg | hg
-  swap
-  · exact aes_gcm_decrypt_vaes he hheld alg kw g hg nonce aad inout tag
+  rcases hg with hg | hg | ⟨k, t, rfl, hk, ht⟩
+  case inr.inl => exact aes_gcm_decrypt_vaes he hheld alg kw g hg nonce aad inout tag
+  case inr.inr =>
+    apply aes_gcm_decrypt_tagged he hheld alg kw (.Nohw k) (.Nohw t) nonce aad inout tag
+      (vale_nohw false k t aad inout) ((WP.spec_ok _).2 rfl)
+    exact fun hin y hy => nohw_tagged_from false hk t ht _ y hy aad inout hin
   rcases hg.cases false aad inout with ⟨hr, h1, h2, -⟩ | ⟨hk, t, hkey, hhk, hgt, ht, hv⟩
   · apply WP.spec_mono (aes_gcm_decrypt_vale he alg kw g hr nonce aad inout tag h1 h2)
     intro r hr'
