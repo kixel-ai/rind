@@ -4843,7 +4843,8 @@ portable backend's in their place:
   x86_64's s2n-bignum axioms.
 
 `Rind/Portable/HashAxioms.lean` and `Rind/Portable/Axioms.lean` check the
-axioms each theorem rests on: none beyond Lean's own.
+each theorem's axioms. Ed25519 uses BAIF's `RustAx.subtle` contract. The
+other portable proofs use only Lean's own axioms.
 
 The [32-bit microcontroller proofs](#32-bit-microcontrollers) cover the
 ESP32-S3 AEADs separately. These quests cover the remaining portable
@@ -4939,7 +4940,8 @@ on this translation with their namespace renamed.
 `Rind/Sha2Rounds.lean` holds the round, schedule, and compression lemmas
 these proofs share with the portable backend's. `Rind/Mcu/HashAxioms.lean`
 and `Rind/Mcu/Axioms.lean` check each theorem's axioms. The hashes and
-ChaCha20 use Lean's own. Poly1305 and the AEADs also use `bv_decide`'s
+ChaCha20 use Lean's own. Ed25519 also uses BAIF's `RustAx.subtle`.
+Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
 16-bit multiplies are outside this translation. The portable benchmark
@@ -5447,9 +5449,15 @@ Beyond Lean's kernel:
   own theorems, with the fork's additions to the x86 model, from
   awslabs/s2n-bignum#450 and rind's own, which
   `admin/prove cosim` checks against the CPU as s2n-bignum checks its own.
-- For armv7's X25519 and Ed25519, BAIF's `RustAx.subtle` and
-  `RustAx.zeroize` contracts and the translation and patches
-  `admin/prove dalek` checks against the crates.io release. For X25519's NEON
+- For armv7's X25519 and for Ed25519 on armv7 and the portable backend
+  (including microcontrollers), BAIF's `RustAx.subtle` contract and the
+  translation and patches `admin/prove dalek` checks against the crates.io
+  release. For 64-bit Ed25519 this includes folding `SIXTEEN_P` to literal
+  limbs and trusting rustc's compile-time equality check. The ordinary
+  portable caller translation is shared across limb widths and assumes
+  the Rust above dalek is width-independent. The microcontroller callers
+  are translated separately. X25519 agreement also relies on BAIF's
+  `RustAx.zeroize`. For X25519's NEON
   ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`
   checks against qemu-arm.
 - The translation ignores drops, which here wipe keys and keyed state and

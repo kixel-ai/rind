@@ -458,7 +458,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Ed25519.lea
 library = "rind"
 operations = ["ed25519-sign", "ed25519-verify"]
 arch = "portable"
-proof = "rind's Lean proof through Aeneas of Ed25519 key generation, loading, signing and verification from the signature API, including small-order and canonical encoding checks, over Beneficial AI Foundation's vendored Lean proofs of curve25519-dalek's serial 32-bit and 64-bit arithmetic with precomputed tables and rind's Lean proofs of both ordinary and rolled SHA-512 compression. The dalek proofs use BAIF's subtle contract. admin/prove dalek checks the definitions against the crates.io release"
+proof = "rind's Lean proof through Aeneas of Ed25519 key generation, loading, signing and verification from the signature API, including small-order and canonical encoding checks, over Beneficial AI Foundation's vendored Lean proofs of curve25519-dalek's serial 32-bit and 64-bit arithmetic with precomputed tables and rind's Lean proofs of both ordinary and rolled SHA-512 compression. This covers the serial backend with the target's default limb width. The dalek proofs use BAIF's subtle contract. admin/prove dalek checks the definitions against the crates.io release"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/README.md#curve25519-daleks-proofs"
 
 [[verified]]
