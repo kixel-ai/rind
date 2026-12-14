@@ -1,6 +1,6 @@
 module
 public import Rind.Slice
-public import Rind.X86_64.AesDispatch
+public import Rind.X86_64.AesKey
 public import Rind.X86_64.AesQuicDispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -8,8 +8,8 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd
 /-!
 # `cipher::Aes` and AES header protection
 
-`Rind.X86_64.AesDispatch` supplies the key and block contracts for each
-supported CPU path. These theorems compose the two through `mid::aes`,
+`Rind.X86_64.AesKey` proves key expansion and block encryption for the
+backends in `RunsAes` against FIPS 197. These theorems compose them through `mid::aes`,
 for AES-128, AES-192, and AES-256, and, for header protection, which RFC 9001
 defines for AES-128 and AES-256 alone, through `Rind.X86_64.QuicDispatch`'s
 model of `aead::quic`'s dispatch. `admin/prove` writes the aarch64 copy of
@@ -37,9 +37,9 @@ theorem aes_new (h : RunsAes) (alg : Algorithm) (algorithm : cipher.Algorithm)
   · have hne : ¬ (Slice.len key != algorithm.key_len) = true := by
       simp only [bne_iff_ne, ne_eq, not_not]; scalar_tac
     simp only [hne, ite_eq_left hk]
-    apply WP.spec_bind (aes_expand_spec h alg key hk)
+    apply WP.spec_bind (expand_key_mode_spec h alg key hk)
     intro k hkey
-    exact (WP.spec_ok _).2 ⟨_, rfl, hkey⟩
+    exact (WP.spec_ok _).2 ⟨k, rfl, hkey⟩
   · have hne : (Slice.len key != algorithm.key_len) = true := by
       simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
     simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]

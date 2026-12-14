@@ -3,7 +3,6 @@ module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 public import Rind.Aes
-public import Rind.AesInverseSbox
 public import Rind.S2nGcm
 @[expose] public section
 open rind.vale rind.s2n
@@ -99,6 +98,12 @@ def aesimc (op : Quad32) : Quad32 :=
      aesInvMixWord op 72 80 88 64, aesInvMixWord op 64 72 80 88, aesInvMixWord op 56 32 40 48,
      aesInvMixWord op 48 56 32 40, aesInvMixWord op 40 48 56 32, aesInvMixWord op 32 40 48 56,
      aesInvMixWord op 24 0 8 16, aesInvMixWord op 16 24 0 8, aesInvMixWord op 8 16 24 0, aesInvMixWord op 0 8 16 24]
+
+-- The forward S-box proof has already checked the field inverse on every
+-- byte. Undo its affine transformation to use those same checked values.
+private theorem invSbox_eq_tree (b : BitVec 8) :
+    invSbox b = invAffine (sboxTree (invAffine b)) := by
+  rw [← sbox_eq_tree, invSbox_eq_invAffine]
 
 private def inverseTablesAgree (n : Nat) : Bool :=
   let b := BitVec.ofNat 8 n

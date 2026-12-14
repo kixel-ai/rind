@@ -230,9 +230,9 @@ restated as a work list:
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
    ALGORITHMS.md, such as parts of P-384 and P-521, x86_64 SHA-256, and the
    portable RSA multiplication but its Montgomery products on 64-bit limbs.
-2. Code ported by hand from C or from another Rust backend: aws-lc's
-   constant-time SSE2 AES and integer GHASH, and curve25519-dalek's AVX2
-   backend, ported to intrinsics.
+2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
+   AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
+   Lean covers their functional correctness on x86_64.
 3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
    `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
    armv7's but its NEON GHASH, its NEON AES's

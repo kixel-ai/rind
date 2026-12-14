@@ -528,22 +528,6 @@ theorem hw_encrypt_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) 
   · simp
   · refine ⟨rfl, rfl, blockBytes iv, by simp, by simp [loadBytes], by simp⟩
 
-/-! ## The keys -/
-
-abbrev ModeKeyIs := AesIs
-
-def ModeDecKeyIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey) : Prop :=
-  key.length = 4 * nk alg ∧ AesDecIs alg key k
-
-theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
-    mid.aes.expand_key key ⦃ k => ModeKeyIs alg (bvs key.val) k ⦄ :=
-  aes_expand_spec h alg key hk
-
-theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8)
-    (hk : key.length = 4 * nk alg) :
-    low.aarch64.aes.AesDecKey.new key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ :=
-  WP.spec_mono (aes_dec_new_spec h alg key hk) fun _ h => ⟨by simpa using hk, h⟩
-
 namespace vpaes
 open low.aarch64.vpaes_armv8
 
@@ -584,7 +568,7 @@ end vpaes
 /-- `low::aarch64::aes_cbc::encrypt` is SP 800-38A's CBC encryption of the
 blocks, chained from `iv`. -/
 theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)
-    (hk : ModeKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hk : AesIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
     low.aarch64.aes_cbc.encrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcEncrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
@@ -1072,7 +1056,7 @@ theorem hw_decrypt_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) 
 /-- `low::aarch64::aes_cbc::decrypt` is SP 800-38A's CBC decryption of the
 blocks, chained from `iv`. -/
 theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey)
-    (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hk : AesDecIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
     low.aarch64.aes_cbc.decrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
@@ -1548,7 +1532,7 @@ theorem aes_ctr_apply_dispatch (alg : Algorithm) (key : List (BitVec 8)) (k : lo
       getElem!_pos r.val j (by rw [hrl]; exact hj')]
 
 theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)
-    (hk : ModeKeyIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    (hk : AesIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
     low.aarch64.aes_ctr.apply k nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ :=
   aes_ctr_apply_dispatch alg key k hk.2 nonce counter inout

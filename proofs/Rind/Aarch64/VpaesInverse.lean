@@ -1,6 +1,5 @@
 module
 public import Rind.Aarch64.VpaesRound
-public import Rind.AesInverseSbox
 @[expose] public section
 
 /-! The inverse cipher uses a second linear basis. The input includes
@@ -51,7 +50,7 @@ theorem inverse_byte (x : BitVec 8) :
     dsByte 30 y = dBasis (gfMul z 11) ∧ dsByte 32 y = dBasis (gfMul z 14) := by
   have h := List.all_eq_true.1 inverse_all x.toNat (List.mem_range.2 x.isLt)
   simpa only [testInverse, BitVec.ofNat_toNat, BitVec.setWidth_eq, Bool.and_eq_true, beq_iff_eq,
-    invSbox_eq_tree, and_assoc] using h
+    invSbox_eq_invAffine, sbox_eq_tree, and_assoc] using h
 
 private def testKeys (i : Nat) : Bool :=
   let x := BitVec.ofNat 8 i

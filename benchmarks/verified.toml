@@ -98,9 +98,11 @@
 # Rust `proofs/` proves against s2n-bignum's and
 # aws-lc-verification's theorems, ChaCha20 header protection, whose Rust
 # `proofs/` proves against RFC 8439, HACL*'s rounds included, AES header
-# protection on x86_64 with AES-NI and aarch64,
+# protection on x86_64 with AES-NI or without SSSE3 and on aarch64,
 # whose Rust `proofs/` proves against Vale's FIPS 197 spec, and AES-GCM on
-# x86_64 with AES-NI but no VAES, whose Rust, key setup and by-8 kernels
+# x86_64 without SSSE3, where the bitsliced SSE2 AES and integer GHASH
+# have functional proofs but no constant-time proof, on x86_64 with
+# AES-NI but no VAES, whose Rust, key setup and by-8 kernels
 # included, `proofs/` proves against Vale's specs, and with AVX and MOVBE
 # against Vale's theorems for its routines, and on aarch64 with VPAES and NEON GHASH or the
 # crypto extension, whose Rust `proofs/` proves against Vale's specs and s2n-bignum's
@@ -951,6 +953,22 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.l
 library = "rind"
 operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
 arch = "x86_64"
+cpu = ["!ssse3"]
+proof = "rind's Lean proof of RFC 9001 header protection through key setup and the five-byte mask, using Aeneas's translation of the bitsliced SSE2 cipher, models of the register operations and the function-pointer dispatch, and Vale's AES specification. The dispatch model assumes each key uses its own cipher's mask, the only pairing rind builds. SSE2 AES has no constant-time proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean"
+
+[[verified]]
+library = "rind"
+operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes192-gcm/*", "aes192-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
+arch = "x86_64"
+cpu = ["!ssse3"]
+proof = "rind's Lean proof of AEAD key setup, seal and open against Vale's AES-GCM specification for every accepted length, through Aeneas's translation of bitsliced SSE2 AES, CTR and integer GHASH, with hand models of register operations, dispatch, padding and the composed loop, and the HOL Light proofs of tag comparison. SSE2 AES and integer GHASH have constant-time checks but no constant-time proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean"
+
+[[verified]]
+library = "rind"
+operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
+arch = "x86_64"
 cpu = ["aes", "pclmulqdq", "ssse3", "sse4.1"]
 proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, and of the SIMD intrinsics as Intel's manual defines them, of its header-protection API's AES-128 and AES-256 against RFC 9001 and Vale's FIPS 197 spec"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean"
@@ -969,7 +987,7 @@ operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
 arch = "aarch64"
 os = "linux"
 proof = "rind's Lean proof of RFC 9001 header protection for either CPU check result. Aeneas and the model of the mask function pointer compose the API with the AES instruction proof or the Linux vpaes_set_encrypt_key and vpaes_encrypt machine code proofs against FIPS 197. The proof relates the hand model of the raw-pointer calls to the assembly stores. It checks the quoted Rust source and trusts that the wrappers pass the modeled arguments."
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesDispatch.lean"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean"
 
 [[verified]]
 library = "rind"
