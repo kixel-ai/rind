@@ -823,62 +823,92 @@ class Gaps(unittest.TestCase):
         self.assertEqual([g["quest"] and g["quest"]["path"] for g in data["gaps"]], ["/quest/m3/README.md", None])
         self.assertEqual(data["gaps"][1]["reason"], "r")
 
-    def test_slowdown_acknowledgement_expires_with_the_baseline(self):
-        key = ("aes128-gcm/rind/32B", "x86_64 AVX-512")
-        now = {key: (14, "c" * 40)}
-        before = 10
-        with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
-            gaps = os.path.join(d, "gaps.toml")
-            with open(gaps, "w") as f:
-                f.write(f'[[slowdown]]\nid = "{key[0]}"\non = "{key[1]}"\nbaseline = "{"a" * 40}"\n'
-                        'pr = "https://github.com/kixel-ai/rind/pull/1615"\n')
-            with mock.patch.object(br, "GAPS", gaps):
-                self.assertEqual(br.slowdowns(now, now, {key: (before, "a" * 40)}), 0)
-                self.assertEqual(br.slowdowns(now, now, {key: (before, "b" * 40)}), 1)
-
     def test_weekly_self_regressions(self):
+        key = ("aes128-gcm/rind/32B", "x86_64 AVX-512", "Xeon")
+        history = {}
+
+        def check(run, ns, expected, cpu="Xeon", tier=key[1], decisions=()):
+            row = (key[0], tier, cpu)
+            with contextlib.redirect_stdout(io.StringIO()) as summary:
+                count = br.slowdowns(history, run, {row: ns}, decisions)
+            self.assertEqual(count, int(expected == "confirmed"), summary.getvalue())
+            self.assertEqual(bool(summary.getvalue()), bool(expected))
+            if expected:
+                self.assertIn(expected, summary.getvalue())
+
+        check(1, 10, None)
+        check(2, 14, "first")
+        check(3, 14, None, cpu="EPYC")
+        check(4, 14, None, tier="x86_64 VAES AVX2")
+        check(5, 14, "confirmed")
+        check(6, 14, "confirmed")
+        check(7, 11, None)  # Recovery, exactly on the margin.
+        check(8, 12.101, "first")  # Compare before rounding.
+        check(9, 10, None)
+        check(10, 8, None)  # One unusually fast sample cannot set the reference.
+        check(11, 10, None)
+        check(12, 10, None)
+
+        history.clear()
+        check(1, 10, None)
+        check(2, 14, "first")
+        decisions = {(*key, 2)}
+        check(3, 18, "first", decisions=decisions)  # 14 -> 18 still warns.
+        check(4, 18, "confirmed", decisions=decisions)
+        check(5, 14, None, decisions=decisions)
+        check(6, 18, "first", decisions=decisions)
+        check(7, 18, "confirmed", decisions=decisions)
+
+    def test_scheduled_gate_keeps_failed_runs(self):
         with tempfile.TemporaryDirectory() as d:
-            def run(name, ns, avx512=True, ring=50):
-                directory = os.path.join(d, name)
-                os.makedirs(os.path.join(directory, "bench-x"), exist_ok=True)
-                rind = {"id": "aes128-gcm/rind/32B", "ns": ns}
-                saved = dict(target="x86_64-unknown-linux-gnu", portable=False, tier="", avx512=avx512,
-                             commit=name * 40, results=[rind, {"id": "aes128-gcm/ring/32B", "ns": ring}])
-                saved["results"].append({"id": "rsa2048-key-generation/rind", "ns": 10 if name == "a" else 30})
+            runs = []
+            artifacts = {}
+
+            def gh(cmd):
+                if cmd[1:3] == ["run", "list"]:
+                    self.assertIn("completed", cmd)
+                    return json.dumps(runs)
+                if cmd[1] == "api":
+                    run = int(cmd[2].split("/")[-2])
+                    return json.dumps({"artifacts": [{"name": name, "expired": False} for name in artifacts[run]]})
+                self.assertEqual(cmd[1:3], ["run", "download"])
+                directory = cmd[cmd.index("--dir") + 1]
+                for name, files in artifacts[int(cmd[3])].items():
+                    for filename, contents in files.items():
+                        path = os.path.join(directory, name, filename)
+                        os.makedirs(os.path.dirname(path), exist_ok=True)
+                        with open(path, "w") as f:
+                            f.write(contents)
+
+            def week(run, ns, ring):
+                directory = os.path.join(d, str(run))
+                os.makedirs(os.path.join(directory, "bench-x"))
+                results = [{"id": "aes128-gcm/rind/32B", "ns": ns}, {"id": "aes128-gcm/ring/32B", "ns": ring}]
+                for name in ("rsa2048-key-generation/rind", "rustls-full-handshake-threads/x25519/rind"):
+                    results.append({"id": name, "ns": run * 10})
+                saved = dict(target="x86_64-unknown-linux-gnu", portable=False, tier="", avx512=True,
+                             cpu="Xeon", commit="a" * 40, results=results)
                 with open(os.path.join(directory, "bench-x", "bench-results.json"), "w") as f:
                     json.dump(saved, f)
-                return directory
+                args = type("Args", (), {"dir": directory, "previous": None, "scheduled": run})
+                with mock.patch.object(br, "output", gh), contextlib.redirect_stdout(io.StringIO()) as summary:
+                    with self.assertRaises(SystemExit) as err:
+                        br.gate(args)
+                with open(os.path.join(directory, "history.json")) as f:
+                    artifacts[run] = {"bench-x": {"bench-results.json": json.dumps(saved)},
+                                      "gate-history": {"history.json": f.read()}}
+                runs.insert(0, {"databaseId": run, "conclusion": "failure"})
+                self.assertNotIn("key-generation", summary.getvalue())
+                self.assertNotIn("handshake-threads/x25519/rind", summary.getvalue())
+                return str(err.exception)
 
-            baseline = run("a", 10)
-            previous = run("b", 14)
-            current = run("c", 14)
-            args = [os.path.join(HERE, "bench-report"), "gate", current, "--previous", previous, "--baseline", baseline]
-
-            def check(status, signal):
-                result = subprocess.run([sys.executable, *args], capture_output=True, text=True)
-                self.assertEqual(result.returncode, status, result.stderr)
-                self.assertEqual("aes128-gcm/rind/32B" in result.stdout, signal, result.stdout)
-                self.assertNotIn("rsa2048-key-generation/rind", result.stdout)
-
-            check(1, True)  # 10 -> 14 -> 14, still faster than ring.
-            run("b", 11)
-            check(0, True)  # Exactly 10% does not confirm.
-            run("b", 11.001)
-            check(1, True)  # Compare before rounding for the report.
-            run("b", 14, ring=70)
-            run("c", 14, ring=70)
-            check(0, False)  # A slower runner moved both libraries together.
-            run("b", 14, False)
-            run("c", 14)
-            check(0, False)  # The previous native tier differed.
-            run("b", 14)
-            run("c", 11)
-            check(0, False)
-            run("c", 10)
-            check(0, False)
-            run("a", 10, False)
-            run("c", 16)
-            check(0, True)  # Only the adjacent run has the same tier.
+            self.assertIn("1 gaps", week(1, 10, 5))
+            del artifacts[1]["gate-history"]  # Bootstrap from pre-gate measurements.
+            self.assertIn("1 gaps", week(2, 14, 5))
+            runs.insert(0, {"databaseId": 3, "conclusion": "cancelled"})
+            self.assertIn("1 confirmed", week(4, 14, 50))
+            del artifacts[2]
+            self.assertIn("1 confirmed", week(5, 14, 50))
 
     def test_gate_fails_only_on_an_undecided_gap_two_runs_show(self):
         def run(directory, sha256, chacha, avx512):
@@ -913,7 +943,7 @@ class Gaps(unittest.TestCase):
                 # The ChaCha20-Poly1305 gap is new tonight, and the SHA-256
                 # one decided on whichever CPU the runner drew, so this
                 # passes; a single run fails.
-                args = type("Args", (), {"dir": os.path.join(d, "now"), "previous": os.path.join(d, "then"), "baseline": None})
+                args = type("Args", (), {"dir": os.path.join(d, "now"), "previous": os.path.join(d, "then"), "scheduled": None})
                 with io.StringIO() as out, contextlib.redirect_stdout(out):
                     br.gate(args)
                     self.assertIn("x25519-ecdh/* on x86_64 AVX-512", out.getvalue())

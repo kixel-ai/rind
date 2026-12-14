@@ -484,8 +484,8 @@ jobs:
   # Fails the scheduled run, and so alerts, on a gap over 10% that
   # benchmarks/gaps.toml holds no decision for and that the previous
   # scheduled run showed too: GitHub draws a different CPU each run, so one
-  # run's gap may be the runner's. Also compare both weeks to rind's own
-  # median the week before them. A dispatched run is an experiment.
+  # run's gap may be the runner's. Compare rind to its own history
+  # only on matching CPU models and tiers. A dispatched run is an experiment.
   gate:
     needs: native
     if: github.event_name == 'schedule'
@@ -503,16 +503,17 @@ jobs:
           pattern: bench-*
           path: .tmp/run
 
-      - name: Download the two preceding scheduled runs
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow bench.yml --branch main --event schedule \
-            --status completed --limit 3 --json databaseId --jq "map(select(.databaseId < $GITHUB_RUN_ID)) | .[].databaseId")
-          mapfile -t ids <<<"$runs"
-          gh run download "${ids[0]}" --repo "$GITHUB_REPOSITORY" --pattern 'bench-*' --dir .tmp/previous
-          gh run download "${ids[1]}" --repo "$GITHUB_REPOSITORY" --pattern 'bench-*' --dir .tmp/baseline
-
       - name: Gate
         shell: bash
-        run: admin/bench-report gate .tmp/run --previous .tmp/previous --baseline .tmp/baseline | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: admin/bench-report gate .tmp/run --scheduled "$GITHUB_RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Either gate can fail with valid measurements. Carry the reference
+      # forward even when the original measurement artifacts expire.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && hashFiles('.tmp/run/history.json') != ''
+        with:
+          name: gate-history
+          path: .tmp/run/history.json
+          overwrite: true

@@ -21,12 +21,13 @@
 #   reason      why it stays
 
 # A deliberate rind slowdown is independent of gaps against other libraries.
-# Copy the exact row, tier and pre-change commit from the gate summary so the
+# Copy the exact row, tier, CPU and first slow run ID from the gate summary so the
 # decision cannot excuse another slowdown after the baseline moves.
 # [[slowdown]]
 # id = "aes128-gcm/rind/32B"
 # on = "x86_64 AVX-512"
-# baseline = "<full commit SHA>"
+# cpu = "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz"
+# first = 49067817658
 # pr = "https://github.com/kixel-ai/rind/pull/<number>"
 
 [[gap]]
