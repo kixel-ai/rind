@@ -8,7 +8,8 @@
 //! The Lean proofs in `proofs/Rind/Aarch64/Sha256HwAsm.lean` and
 //! `proofs/Rind/Aarch64/Sha256ScalarAsm.lean` cover the Linux build's
 //! instructions, including both routines' branch and address traces.
-//! `admin/apple-bytes` compares Apple's copies.
+//! `admin/apple-bytes` compares Apple's copy of the hardware routine.
+//! The Apple build omits the scalar routine.
 
 use super::cpu::HaveCryptoExt;
 

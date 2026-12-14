@@ -677,9 +677,9 @@ IMPORTS_64 = [
         ],
         "inner": ["_vpaes_schedule_low_round"],
         "carries": {"vpaes_cbc_encrypt": ["vpaes_cbc_decrypt"]},
-        # The key schedule's zeroing of v0 through v7 after its last store, as
-        # for armv7's: rind wipes no temporaries (AGENTS.md), and the routine
-        # is unproven. Each line is unique to it, comment included.
+        # As on armv7, omit the key schedule's wipe of v0 through v7 after
+        # its last store. These are temporaries (AGENTS.md). Each line is
+        # unique to the wipe, comment included.
         "drops": {
             "vpaes_schedule_core": ["// cleanup"]
             + [f"eor v{i}.16b, v{i}.16b, v{i}.16b // vpxor %xmm{i}, %xmm{i}, %xmm{i}" for i in range(8)],

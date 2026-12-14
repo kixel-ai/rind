@@ -949,7 +949,7 @@ library = "rind"
 operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
 arch = "aarch64"
 os = "linux"
-proof = "rind's Lean proof of RFC 9001 header protection for either CPU check result. Aeneas and the model of the mask function pointer compose the API with the AES instruction proof or the Linux vpaes_set_encrypt_key and vpaes_encrypt machine code proofs against FIPS 197. The raw-pointer wrapper model is checked against the Rust source and the assembly stores."
+proof = "rind's Lean proof of RFC 9001 header protection for either CPU check result. Aeneas and the model of the mask function pointer compose the API with the AES instruction proof or the Linux vpaes_set_encrypt_key and vpaes_encrypt machine code proofs against FIPS 197. The proof relates the hand model of the raw-pointer calls to the assembly stores. It checks the quoted Rust source and trusts that the wrappers pass the modeled arguments."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesDispatch.lean"
 
 [[verified]]
@@ -1000,7 +1000,7 @@ arch = "aarch64"
 os = "linux"
 # The verified CTR routine keeps the block count in x12 across helper calls.
 since = { added = "proofs/Rind/Aarch64/VpaesModes.lean" }
-proof = "rind's Lean proof through Aeneas of AES-GCM key setup, seal and open against Vale's SP 800-38D spec at every accepted length. Without the crypto extension it composes vpaes_set_encrypt_key, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, gcm_init_neon and gcm_ghash_neon over eight-block chunks and a tail. The wrapper and chunking models quote the Rust. VpaesBinding relates their results to the Linux machine code on rind's cosimulated extension of VG's AArch64 model. With the extension it uses PMULL and the short path, s2n-bignum or the AES-192 kernels, including VG's contracts on cores without SHA3."
+proof = "rind's Lean proof through Aeneas of AES-GCM key setup, seal and open against Vale's SP 800-38D spec at every accepted length. Without the crypto extension it composes vpaes_set_encrypt_key, vpaes_encrypt, vpaes_ctr32_encrypt_blocks, gcm_init_neon and gcm_ghash_neon over eight-block chunks and a tail. The hand models quote the Rust. The proof checks those quotes and trusts that the wrappers pass the modeled arguments. VpaesBinding relates the modeled results to the Linux machine code on rind's cosimulated extension of VG's AArch64 model. With the extension it uses PMULL and the short path, s2n-bignum or the AES-192 kernels, including VG's contracts on cores without SHA3."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesGcmAead.lean"
 
 [[verified]]

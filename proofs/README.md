@@ -2676,7 +2676,7 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
   `chacha20_poly1305_new`;
 - `aes_header_key_from_spec`: AES-128 or AES-256 header protection holds
   FIPS 197's round keys for the `4 * nk` bytes of HKDF-Expand, under
-  `RunsAesHw`, through `aes_header_new_spec` over `aes_header_new`.
+  `RunsAes`, through `aes_header_new_spec` over `aes_header_new`.
 
 `Rind/X86_64/Kdf/FunsExternal.lean`'s `new` wrappers turn a model's refusal into the panic its `expect` makes, so
 each conversion panics exactly where its `expect` does.
