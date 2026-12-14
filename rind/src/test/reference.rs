@@ -7,7 +7,7 @@
 //! differential tests take it as the independent oracle where every such
 //! crate runs what rind runs: fiat-crypto's NIST field arithmetic and
 //! curve25519-dalek on armv7 and the portable backend. It hashes with
-//! RustCrypto's `sha2`. It is slow, not constant time, and refuses nothing but what the
+//! RustCrypto's `sha2` and `shake`. It is slow, not constant time, and refuses nothing but what the
 //! standards refuse.
 //!
 //! `rind`'s unit tests, `tests/crosschecks_curves.rs`, and the fuzz targets
@@ -850,4 +850,184 @@ pub(crate) fn x448(scalar: &[u8; 56], peer: &[u8; 56]) -> [u8; 56] {
     let mut out = [0; 56];
     out[..bytes.len()].copy_from_slice(&bytes);
     out
+}
+
+/// RFC 8032's Ed448 over integers, with the empty context: edwards448's
+/// affine addition law, and double-and-add in extended coordinates with the
+/// Explicit-Formulas Database's unified add-2008-hwcd for a = 1, hashing
+/// with RustCrypto's `shake`.
+pub(crate) mod ed448 {
+    use num_bigint::BigUint;
+
+    use super::{Field, dec};
+
+    /// Section 5.2's `dom4(0, "")`.
+    const DOM4: &[u8] = b"SigEd448\0\0";
+
+    /// An affine point; the identity is (0, 1).
+    type Point = (BigUint, BigUint);
+
+    /// `(X : Y : Z : T)`, with `T = XY / Z`.
+    type Extended = (BigUint, BigUint, BigUint, BigUint);
+
+    struct Curve {
+        f: Field,
+        d: BigUint,
+        l: BigUint,
+        base: Point,
+    }
+
+    fn curve() -> Curve {
+        let one = BigUint::from(1u32);
+        let f = Field {
+            p: (&one << 448) - (&one << 224) - &one,
+        };
+        let d = f.neg(&BigUint::from(39081u32));
+        let l = (&one << 446)
+            - dec("13818066809895115352007386748515426880336692474882178609894547503885");
+        let base = (
+            dec(
+                "224580040295924300187604334099896036246789641632564134246125461686950415467406032909029192869357953282578032075146446173674602635247710",
+            ),
+            dec(
+                "298819210078481492676017930443930673437544040154080242095928241372331506189835876003536878655418784733982303233503462500531545062832660",
+            ),
+        );
+        Curve { f, d, l, base }
+    }
+
+    impl Curve {
+        fn add(&self, (x1, y1): &Point, (x2, y2): &Point) -> Point {
+            let f = &self.f;
+            let one = BigUint::from(1u32);
+            let dxxyy = f.mul(&self.d, &f.mul(&f.mul(x1, x2), &f.mul(y1, y2)));
+            let x3 = f.div(&f.add(&f.mul(x1, y2), &f.mul(y1, x2)), &f.add(&one, &dxxyy));
+            let y3 = f.div(&f.sub(&f.mul(y1, y2), &f.mul(x1, x2)), &f.sub(&one, &dxxyy));
+            (x3, y3)
+        }
+
+        fn mul(&self, k: &BigUint, (x, y): &Point) -> Point {
+            let f = &self.f;
+            let add = |(x1, y1, z1, t1): &Extended, (x2, y2, z2, t2): &Extended| -> Extended {
+                let a = f.mul(x1, x2);
+                let b = f.mul(y1, y2);
+                let c = f.mul(&f.mul(t1, &self.d), t2);
+                let d = f.mul(z1, z2);
+                let e = f.sub(&f.sub(&f.mul(&f.add(x1, y1), &f.add(x2, y2)), &a), &b);
+                let (ff, g, h) = (f.sub(&d, &c), f.add(&d, &c), f.sub(&b, &a));
+                (f.mul(&e, &ff), f.mul(&g, &h), f.mul(&ff, &g), f.mul(&e, &h))
+            };
+            let one = BigUint::from(1u32);
+            let base = (x.clone(), y.clone(), one.clone(), f.mul(x, y));
+            let mut acc = (BigUint::ZERO, one.clone(), one, BigUint::ZERO);
+            for i in (0..k.bits()).rev() {
+                acc = add(&acc, &acc);
+                if k.bit(i) {
+                    acc = add(&acc, &base);
+                }
+            }
+            let z_inv = f.inv(&acc.2);
+            (f.mul(&acc.0, &z_inv), f.mul(&acc.1, &z_inv))
+        }
+
+        /// Section 5.2.2's encoding.
+        fn encode(&self, (x, y): &Point) -> [u8; 57] {
+            let mut out = [0; 57];
+            let bytes = y.to_bytes_le();
+            out[..bytes.len()].copy_from_slice(&bytes);
+            out[56] |= u8::from(x.bit(0)) << 7;
+            out
+        }
+
+        /// Section 5.2.3's decoding, which refuses a `y` of `p` or more, and
+        /// `x = 0` with the sign bit set.
+        fn decode(&self, bytes: &[u8]) -> Option<Point> {
+            let f = &self.f;
+            let mut y: [u8; 57] = bytes.try_into().ok()?;
+            let sign = y[56] >> 7 == 1;
+            y[56] &= 0x7f;
+            let y = BigUint::from_bytes_le(&y);
+            if y >= f.p {
+                return None;
+            }
+            let one = BigUint::from(1u32);
+            let yy = f.mul(&y, &y);
+            let xx = f.div(&f.sub(&yy, &one), &f.sub(&f.mul(&self.d, &yy), &one));
+            let mut x = f.sqrt_3_mod_4(&xx)?;
+            if x == BigUint::ZERO && sign {
+                return None;
+            }
+            if x.bit(0) != sign {
+                x = f.neg(&x);
+            }
+            Some((x, y))
+        }
+
+        /// SHAKE256 of `parts`, an integer modulo `l`.
+        fn hash(&self, parts: &[&[u8]]) -> BigUint {
+            BigUint::from_bytes_le(&shake256(parts)) % &self.l
+        }
+    }
+
+    fn shake256(parts: &[&[u8]]) -> [u8; 114] {
+        use shake::{ExtendableOutput, Update, XofReader};
+        let mut h = shake::Shake256::default();
+        for part in parts {
+            h.update(part);
+        }
+        let mut out = [0; 114];
+        h.finalize_xof().read(&mut out);
+        out
+    }
+
+    /// Section 5.2.5: the secret scalar, pruned, and the prefix.
+    fn expand(seed: &[u8; 57]) -> (BigUint, Vec<u8>) {
+        let h = shake256(&[seed]);
+        let mut s = BigUint::from_bytes_le(&h[..57]);
+        for bit in [0, 1].into_iter().chain(448..456) {
+            s.set_bit(bit, false);
+        }
+        s.set_bit(447, true);
+        (s, h[57..].to_vec())
+    }
+
+    pub(crate) fn public_key(seed: &[u8; 57]) -> [u8; 57] {
+        let c = curve();
+        c.encode(&c.mul(&expand(seed).0, &c.base))
+    }
+
+    /// Section 5.2.6.
+    pub(crate) fn sign(seed: &[u8; 57], message: &[u8]) -> [u8; 114] {
+        let c = curve();
+        let (s, prefix) = expand(seed);
+        let a = c.encode(&c.mul(&s, &c.base));
+        let r = c.hash(&[DOM4, &prefix, message]);
+        let big_r = c.encode(&c.mul(&r, &c.base));
+        let k = c.hash(&[DOM4, &big_r, &a, message]);
+        let big_s = (r + k * s) % &c.l;
+        let mut out = [0; 114];
+        out[..57].copy_from_slice(&big_r);
+        let bytes = big_s.to_bytes_le();
+        out[57..57 + bytes.len()].copy_from_slice(&bytes);
+        out
+    }
+
+    /// Section 5.2.7, with the check it calls sufficient, [S]B = R + [k]A,
+    /// as points.
+    pub(crate) fn verify(public_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+        let c = curve();
+        if signature.len() != 114 {
+            return false;
+        }
+        let (r_bytes, s) = signature.split_at(57);
+        let (Some(a), Some(r)) = (c.decode(public_key), c.decode(r_bytes)) else {
+            return false;
+        };
+        let s = BigUint::from_bytes_le(s);
+        if s >= c.l {
+            return false;
+        }
+        let k = c.hash(&[DOM4, r_bytes, public_key, message]);
+        c.mul(&s, &c.base) == c.add(&r, &c.mul(&k, &a))
+    }
 }

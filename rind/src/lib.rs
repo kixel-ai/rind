@@ -572,6 +572,27 @@ pub mod ed25519 {
     pub use crate::high::signature::ed25519::{KeyPair, PublicKey, Seed, Signature};
 }
 
+/// Ed448 signatures ([RFC 8032]): pure Ed448 with the empty context, the
+/// form TLS, X.509, JOSE, and COSE use.
+///
+/// ```
+/// # fn main() -> Result<(), rind::Error> {
+/// use rind::ed448::{KeyPair, PublicKey};
+///
+/// let key_pair = KeyPair::generate()?;
+/// let signature = key_pair.sign(b"hello");
+///
+/// let public_key = PublicKey::new(key_pair.public_key().as_ref())?;
+/// public_key.verify(b"hello", signature.as_ref())?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// [RFC 8032]: https://www.rfc-editor.org/rfc/rfc8032.html
+pub mod ed448 {
+    pub use crate::high::signature::ed448::{KeyPair, PublicKey, Seed, Signature};
+}
+
 /// ML-DSA signatures (FIPS 204): ML-DSA-44, ML-DSA-65, and ML-DSA-87, pure,
 /// signed and verified under a context string of up to 255 bytes.
 ///

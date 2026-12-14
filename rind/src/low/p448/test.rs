@@ -14,9 +14,14 @@ fn field_boundaries() {
     p[0] -= 1;
     let minus_one = Field::canonical(&p).unwrap();
     assert_eq!(minus_one.ct_eq(one.neg()), 1);
-    assert_eq!(minus_one.sqrt().1, 0);
+    assert_eq!(Field::sqrt_ratio(minus_one, one).1, 0);
+    let three = Field::small(3);
     for x in [Field::ZERO, one, minus_one, Field::decode(&[0xff; 56])] {
-        let (root, square) = x.mul(x).sqrt();
+        let (root, square) = Field::sqrt_ratio(x.mul(x), one);
+        assert_eq!(square, 1);
+        assert_eq!(root.ct_eq(x) | root.ct_eq(x.neg()), 1);
+        // The ratio's denominator divides out: x^2 * 9 / 9.
+        let (root, square) = Field::sqrt_ratio(x.mul(x).mul(three.mul(three)), three.mul(three));
         assert_eq!(square, 1);
         assert_eq!(root.ct_eq(x) | root.ct_eq(x.neg()), 1);
         assert_eq!(x.mul(x.invert()).ct_eq(one), 1 - x.is_zero());

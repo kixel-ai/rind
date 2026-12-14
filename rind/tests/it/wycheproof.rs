@@ -12,7 +12,7 @@ use rind::cipher::{
 use rind::key_wrap::{self, AesKek, Mode};
 use rind::rsa::verify::legacy;
 use rind::rsa::{self, DecryptingKey, OaepAlgorithm};
-use rind::{ecdsa, ed25519, hkdf, hmac, ml_dsa, pbkdf2};
+use rind::{ecdsa, ed448, ed25519, hkdf, hmac, ml_dsa, pbkdf2};
 use serde::Deserialize;
 
 use crate::common::der;
@@ -1200,6 +1200,34 @@ fn test_ed25519_verify() {
                     ExpectedResult::Invalid | ExpectedResult::Acceptable,
                     Err(Error::BadSignature),
                 ) => {}
+                _ => panic!("expected {:?} got {:?}", test.result, result.err()),
+            }
+        }
+    }
+}
+
+/// Wycheproof has no small-order or mixed-order Ed448 key, and no vector
+/// it finds acceptable.
+#[test]
+fn test_ed448_verify() {
+    let data_file = File::open(vectors("ed448_test.json")).expect("failed to open data file");
+    let tests: TestFile = serde_json::from_reader(BufReader::new(data_file)).unwrap();
+    let mut summary = Summary::new();
+
+    for group in tests.groups {
+        summary.group(&group);
+
+        let key = ed448::PublicKey::new(&group.public_key.pk).unwrap();
+        let from_spki = ed448::PublicKey::from_spki(&group.public_key_der).unwrap();
+        assert_eq!(from_spki.as_ref(), key.as_ref());
+        assert_eq!(key.to_spki().as_ref(), &group.public_key_der[..]);
+
+        for test in group.tests {
+            summary.start(&test);
+            let result = key.verify(&test.msg, &test.sig);
+            match (test.result, result) {
+                (ExpectedResult::Valid, Ok(())) => {}
+                (ExpectedResult::Invalid, Err(Error::BadSignature)) => {}
                 _ => panic!("expected {:?} got {:?}", test.result, result.err()),
             }
         }

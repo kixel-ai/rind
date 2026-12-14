@@ -139,13 +139,16 @@ impl Loose {
     }
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "Ed448 point decoding needs these operations, tested here before the decoder lands"
-    )
-)]
+impl Loose {
+    /// Restores the tight bounds without a product, for a sum or difference
+    /// that feeds another.
+    pub(crate) fn carry(self) -> Field {
+        let mut x = Field::ZERO;
+        fiat_p448_carry(&mut x, &self);
+        x
+    }
+}
+
 impl Field {
     pub(crate) fn canonical(bytes: &[u8; 56]) -> Option<Self> {
         let x = Self::decode(bytes);
@@ -155,9 +158,7 @@ impl Field {
     pub(crate) fn neg(self) -> Self {
         let mut neg = Loose([0; LIMBS]);
         fiat_p448_opp(&mut neg, &self);
-        let mut result = Self::ZERO;
-        fiat_p448_carry(&mut result, &neg);
-        result
+        neg.carry()
     }
 
     pub(crate) fn ct_eq(self, other: Self) -> u64 {
@@ -168,9 +169,14 @@ impl Field {
         self.ct_eq(Self::ZERO)
     }
 
-    pub(crate) fn sqrt(self) -> (Self, u64) {
-        let root = self.inverse_sqrt().mul(self);
-        (root, root.mul(root).ct_eq(self))
+    /// A square root of u/v and whether it is one, from RFC 8032 section
+    /// 5.2.3's single exponentiation: u^3 v (u^5 v^3)^((p-3)/4).
+    pub(crate) fn sqrt_ratio(u: Self, v: Self) -> (Self, u64) {
+        let u2 = u.mul(u);
+        let u3 = u2.mul(u);
+        let v3 = v.mul(v).mul(v);
+        let root = u3.mul(v).mul(u3.mul(u2).mul(v3).inverse_sqrt());
+        (root, v.mul(root.mul(root)).ct_eq(u))
     }
 }
 

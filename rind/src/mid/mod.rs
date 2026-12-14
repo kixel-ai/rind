@@ -29,6 +29,7 @@ pub(super) mod argon2;
 pub(super) mod blake2b;
 pub(super) mod chacha20;
 pub(super) mod chacha20poly1305;
+pub(super) mod ed448;
 #[cfg_attr(
     any(rind_backend = "arm", rind_backend = "portable"),
     path = "portable/edwards25519.rs"
