@@ -111,6 +111,39 @@ theorem loaded (d : Width) (h : st.length = 16) (source : Source d s.vg st i) :
       fun n => fixed h n 0 (by decide), fun n => fixed h n 1 (by decide), fun n => fixed h n 2 (by decide)]
     rfl
 
+/-- Full batches and the widest tails load all four register groups
+before writing any counter slot, so the previous counter is still live. -/
+def wideLoad (p : Bool) :=
+  if p then SealAvx2.tail512.take 17 else SealSse.mainLoop.take 20
+
+theorem load_sse (h : st.length = 16) (source : Sse s.vg st i) :
+    ∃ t w, execBlock I (wideLoad false) s = some (t,w) ∧ WideFeed.four t.vg st i id ∧
+      novec t.vg = novec s.vg ∧ t.lo = s.lo ∧ t.k = s.k := by
+  obtain ⟨sigma, inc, k0, k1, ctr, al, step, align⟩ := source
+  rw [execBlock_acc]
+  vec_run [wideLoad, SealSse.mainLoop, List.take_succ_cons, List.take_zero,
+    ea_rbp, ea_op_rbp, gpr_setXmm, spillAt_fold, sigma, inc, k0, k1, ctr, al, step,
+    align 48 (by decide), align 64 (by decide), align 96 (by decide), reduceCtorEq, next h,
+    Bool.false_eq_true]
+  refine ⟨_, _, rfl, ?_, by simp only [novec_setXmm], rfl, rfl⟩
+  simp only [WideFeed.four, Rows4, Rows, id_eq, xmm_setXmm, reduceCtorEq, ↓reduceIte,
+    fun n => fixed h n 0 (by decide), fun n => fixed h n 1 (by decide), fun n => fixed h n 2 (by decide),
+    and_self]
+
+theorem load_avx (h : st.length = 16) (source : Avx s.vg st i) :
+    ∃ t w, execBlock I (wideLoad true) s = some (t,w) ∧ WideFeed.eight t.vg st i id ∧
+      novec t.vg = novec s.vg ∧ t.lo = s.lo ∧ t.k = s.k := by
+  obtain ⟨prev, sigma, inc, k0, k1, ctr, al, step, align⟩ := source
+  rw [execBlock_acc]
+  vec_run [wideLoad, SealAvx2.tail512, List.take_succ_cons, List.take_zero,
+    ea_rbp, ea_op_rbp, gpr_setV, spillAt_fold, sigma, inc, k0, k1, ctr, al, step,
+    align 64 (by decide), align 96 (by decide), reduceCtorEq, append_lo, append_hi, pair h,
+    show i - 1 + 2 = i + 1 by omega]
+  refine ⟨_, _, rfl, ?_, by simp only [novec_setV], rfl, rfl⟩
+  simp only [WideFeed.eight, Rows8, Rows2, Rows, id_eq, xmm_setV, ymmHi_setV256, reduceCtorEq,
+    ↓reduceIte, fun n => fixed h n 0 (by decide), fun n => fixed h n 1 (by decide),
+    fun n => fixed h n 2 (by decide), and_self]
+
 end rind.x86_64.chacha20poly1305asm.Interleave.Small.Init
 
 /-- info: 'rind.x86_64.chacha20poly1305asm.Interleave.Small.Init.loaded' depends on axioms: [propext,

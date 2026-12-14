@@ -72,7 +72,7 @@ theorem StateAt.tested (h : StateAt p s b st i kp r0 r1 key aad rest) (k : Nat) 
     StateAt p (test s k) b st i kp r0 r1 key aad rest :=
   ⟨h.batch.same ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩ rfl rfl rfl, h.dst, h.acc.lt, h.acc.mod⟩
 
-private theorem empty (h : StateAt p s b st i kp r0 r1 key aad rest) (eq : b.len = 64*i) :
+theorem empty (h : StateAt p s b st i kp r0 r1 key aad rest) (eq : b.len = 64*i) :
     ∃ t, Runs (Finish.code false p) s t ∧ b.Returned false s t key aad rest := by
   have full : b.full = 64*i := by unfold Buffer.full; omega
   have c : b.Cursor b.full s := by
@@ -108,34 +108,4 @@ theorem small (h : StateAt p s b st i kp r0 r1 key aad rest) (ks : b.ks = ksOf s
   rw [Small.OpenTail.small_eq] at e
   exact ⟨t, rejoin flag ⟨_, e⟩, Small.OpenTail.returned_test ret⟩
 
-theorem through_return (h : StateAt p s b st i kp r0 r1 key aad rest) (ks : b.ks = ksOf st n)
-    (bound : (s.vg.gpr .rbx).toNat ≤ 3 * unitBytes p) :
-    ∃ t, Runs (.seq (code p) (Finish.code false p)) s t ∧ b.Returned false s t key aad rest := by
-  obtain ⟨u, e, flag, ctrl, a⟩ := h.checked
-  have back {t} (ret : b.Returned false u t key aad rest) :=
-    ret.before h.batch.frame.stack h.batch.done a.batch.done ctrl
-  by_cases eq : b.len = 64*i
-  · rw [decide_eq_true eq] at flag
-    obtain ⟨t, finish, ret⟩ := empty a eq
-    exact ⟨t, Runs.seq ⟨_, Exec.seq (Exec.block e) (Exec.iteT flag (Exec.block rfl))⟩ finish, back ret⟩
-  rw [decide_eq_false eq] at flag
-  obtain ⟨t, run, ret⟩ := small a ks (by rw [a.batch.len, ← h.batch.len]; exact bound)
-  obtain ⟨_, ⟨_, body⟩, finish⟩ := run.split
-  exact ⟨t, Runs.seq ⟨_, Exec.seq (Exec.block e) (Exec.iteF flag body)⟩ finish, back ret⟩
-
 end rind.x86_64.chacha20poly1305asm.Interleave.OpenExit
-
-/-- info: 'rind.x86_64.chacha20poly1305asm.Interleave.OpenExit.through_return' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45] -/
-#guard_msgs in
-#print axioms rind.x86_64.chacha20poly1305asm.Interleave.OpenExit.through_return
