@@ -2493,8 +2493,8 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind's HOL Light lemma above proves equal or opposite points leave, and the
-theorems assume `Drbg`, `Fills`, and `Held`, and correct cached odd
-multiples and public key encodings.
+theorems assume `Drbg`, `Fills`, and `Held`, and correct cached slices
+and public key encodings.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
