@@ -24,9 +24,10 @@ backends because it carries counter and GHASH state between calls.
   setup, both block directions, CBC, CTR, key wrap, QUIC masks and one-shot
   GCM including custom IVs, truncated tags and failed opens.
 - For 32-bit buffer growth keep the generic contract assuming successful
-  `Extend`. A concrete `Vec<u8>` theorem must also bound the grown length
-  by `isize::MAX`. The x86_64 proofs' `Usize.max` bound alone permits
-  capacity overflow.
+  `Extend`. For concrete `Vec<u8>` appends use the MCU
+  [growth bound](/proofs/Rind/Mcu/ChaCha20Poly1305Api.lean#L225) of at most
+  `2^30` bytes after extension so even doubling the old capacity fits
+  `isize::MAX`. The x86_64 proofs' `Usize.max` bound alone is insufficient.
 - Apply the [composition rule](/quest/m2/verified/README.md#composition-rule)
   to both translations. Pin each API theorem's axioms and update the proof
   ledger and coverage for measured operations.

@@ -1,26 +1,24 @@
-# [XL] Prove incremental AES-GCM sealing across backends
+# [XL] Prove incremental AES-GCM sealing on cold tiers
 
 ## Goal
 
-Prove that `aead::Sealer` under every AES-GCM key produces the one-shot
-ciphertext and tag for any partition of a message, including empty pieces
-and splits inside a block. Cover every backend and both portable word widths.
+Prove that `aead::Sealer` produces the one-shot AES-GCM ciphertext and tag
+for every partition on armv7, both portable widths and the remaining
+x86_64 and aarch64 tiers.
 
 ## Plan
 
-Decided 2026-12-14 (afk, /quest-afk): prove the stateful path separately
-from one-shot AES-GCM. `mid::GcmSealer` calls CTR and GHASH independently
-and can stop partway through a keystream block.
+Decided 2026-12-14 (afk, /quest-afk): instantiate the shared incremental
+proof here so the hot tiers can land in m2 ahead of the cold tiers.
 
-- Translate the exported `new`, `update` and consuming `finish` through
-  `rind/src/mid/gcm_sealer.rs`. Induct over updates with a common invariant
-  for the next counter, lengths, GHASH of padded AAD and complete ciphertext
-  blocks, and the partial block's ciphertext prefix and unused keystream.
-- Prove final padding, length encoding and tag masking against the one-shot
-  specification. Cover AAD and cumulative message limits, including that
-  rejected updates preserve both the buffer and sealer state. On 32-bit
-  targets the whole stream need never fit in one slice.
-- Compose each backend's CTR and GHASH proofs under the
-  [composition rule](/quest/m2/verified/README.md#composition-rule).
-  Pin the API axioms and update the proof ledger and coverage for the AES
-  rows in `rind-bench/benches/aead_sealer.rs`.
+Compose the translated API and partial-block invariant with each tier's
+CTR and GHASH proofs. Keep cumulative lengths independent of slice size
+on 32-bit targets. Pin the API axioms and extend the proof ledger and
+sealer benchmark coverage.
+
+## Required
+
+- [Hot-tier sealer](/quest/m2/verified/gcm-sealer.md) - shared invariant and API proofs
+- [Portable AES](/quest/m3/verified/aes-portable.md) - both portable widths and, transitively, armv7's portable CTR
+- [SSSE3](/quest/m3/verified/x86-no-aesni/ssse3.md) - x86_64 fallback
+- [aarch64 without crypto](/quest/m3/verified/aarch64-no-crypto.md) - aarch64 fallback
