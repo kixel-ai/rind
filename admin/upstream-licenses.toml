@@ -418,6 +418,8 @@ files = ["rind/src/low/arm/poly1305_arm.rs"]
 license = "ISC"
 copyright = ["Copyright (c) 2019, Google Inc."]
 files = [
+  "proofs/Rind/X86_64/AesNohwCbcModel.lean",
+  "proofs/Rind/X86_64/AesNohwModel.lean",
   "rind/src/low/generic/aes_nohw.rs",
   "rind/src/low/generic/ghash_nohw.rs",
 ]
