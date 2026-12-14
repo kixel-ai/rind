@@ -1245,6 +1245,24 @@ arch = "armv7"
 proof = "rind's Lean proof, through Aeneas and a hand model of RandomizedNonceKey's seal and open bodies, of its XChaCha20-Poly1305 seal into a Vec<u8> of at most 2^30 - 16 bytes, whose tag append rind's model of Vec's extend states, and open, against draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, down to the same ChaCha20 and Poly1305 code as ChaCha20-Poly1305's, composed with the same HOL Light proofs. Separate HOL Light proofs establish those routines' secret-independent traces"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Poly1305.lean"
 
+# Argon2id's proof (kixel-ai/rind#1900) changes the Rust it proves, so its
+# squash commit dates both entries.
+[[verified]]
+library = "rind"
+operations = ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]
+arch = "x86_64"
+since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
+proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the memory wrapper, whose MaybeUninit reservations and raw-pointer reads Aeneas cannot translate, as a count of set blocks per lane, of the scalar output writes word by word, since Set writes through a raw pointer into MaybeUninit, of the SSSE3, AVX2, and AVX-512F drivers' loads and stores, of the kernel dispatch on the borrowed output, and of the scratch wipe's stores, and of the intrinsics, which rind tests against the CPU, of its public Argon2id derive and verify against RFC 9106, with empty secret and associated data, for every cost Params::new accepts, wrong lengths and refused allocations included. It covers the streaming BLAKE2b against RFC 7693, H0, H', the memory traversal, the final xor, and G for Set and Xor on whichever of the scalar kernel and rind's ports of Argon2's reference SSSE3, AVX2, and AVX-512F rounds the CPU's features select. Verify also uses rind's Lean proof of its constant-time compare over the generated assembly comparison contracts. The proof needs a 64-bit platform, and its functional model covers neither physical memory effects nor Rust destructors"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Argon2.lean"
+
+[[verified]]
+library = "rind"
+operations = ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]
+arch = "aarch64"
+since = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
+proof = "rind's Lean proof, through Aeneas and quote-checked hand models of the memory wrapper, whose MaybeUninit reservations and raw-pointer reads Aeneas cannot translate, as a count of set blocks per lane, of the scalar output writes word by word, since Set writes through a raw pointer into MaybeUninit, of the NEON driver's contiguous and strided accesses, inline UMLAL assembly, and table loads, of the kernel dispatch on the borrowed output, and of the scratch wipe's stores, and of the NEON intrinsics, which rind tests against the CPU, of its public Argon2id derive and verify against RFC 9106, with empty secret and associated data, for every cost Params::new accepts, wrong lengths and refused allocations included. It covers the streaming BLAKE2b against RFC 7693, H0, H', the memory traversal, the final xor, and G for Set and Xor on rind's port of libsodium's NEON rounds with or without SHA3. Verify also uses rind's Lean proof of its constant-time compare over the generated assembly comparison contracts. The proof needs a 64-bit platform, and its functional model covers neither physical memory effects nor Rust destructors"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Argon2.lean"
+
 # Where rind's code below proven glue has no proof, the glue earns a ◐ on
 # every CPU, and the entries above that cover the rest of the code a ✓ where
 # they hold.
