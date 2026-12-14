@@ -53,14 +53,14 @@ private theorem p384KeyPair : ∃ kp, EcdsaKeyPairOf384 kp 1 := by
   obtain ⟨pc, -, hp⟩ := P384.multiples_cache_new
   let signing : P384SigningKey := ⟨⟨scalarOne 6#usize⟩, c⟩
   let point : mid.p384.AffineMontPoint := ⟨Array.from (montCoords 6 p384 p384G) (by decide)⟩
-  let vk : P384VerifyingKey := ⟨⟨point, pc, pc⟩⟩
+  let vk : P384VerifyingKey := ⟨⟨point, pc⟩⟩
   let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 48 p384G ++ List.replicate 36 0#u8) (by decide), 97#usize⟩
   have hs : P384.scNat (scalarOne 6#usize) = 1 := by decide
   refine ⟨⟨.P384Sha384Fixed signing, ⟨.P384Sha384Fixed vk, ep⟩⟩,
     ⟨⟨signing, rfl, hs, by decide, by decide, hc _⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
   · unfold P384.VKey
     rw [show p384Pow p384G 1 = p384G from rfl]
-    refine ⟨?_, by decide, ?_, hp _, hp _⟩
+    refine ⟨?_, by decide, ?_, hp _⟩
     · unfold p384OnCurve nist.OnCurve p384G
       dsimp only
       decide
