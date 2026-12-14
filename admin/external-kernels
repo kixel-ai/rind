@@ -341,8 +341,12 @@ class ExportFailed(Exception):
 
 def export(modules, roots, path):
     """Exports `roots` of `modules`, which fit one command line, to `path`."""
+    # con-ron's nat_op_deps requires Nat.mul before it can certify Nat.land,
+    # even for a small export (such as Armv7.Md5's match lemma) that never
+    # uses multiplication. Both kernels check Nat.mul like any other root.
+    args = ["leanexport", *modules, "--", "Nat.mul", *roots]
     with open(path, "wb") as f:
-        status, text = run(f"leanexport {path.name} ({len(roots)} roots)", ["leanexport", *modules, "--", *roots], stdout=f)
+        status, text = run(f"leanexport {path.name} ({len(roots)} roots)", args, stdout=f)
     if status != 0:
         sys.stderr.write(text)
         raise ExportFailed(f"leanexport failed on {path.name}")

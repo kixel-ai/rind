@@ -9,7 +9,9 @@ every kernel allowed the axiom must reject. No library builds it, and no proof c
 is no part of the trust base `admin/ledger` lists; `admin/prove` compiles it
 alone. -/
 
-private theorem clean (x : Nat) : x % 2 < 2 := Nat.mod_lt _ (by decide)
+-- Nat.land reaches division and remainder but does not itself import
+-- the multiplication declaration con-ron needs to certify it.
+private theorem clean (x y : Nat) : Nat.land x y % 2 < 2 := Nat.mod_lt _ (by decide)
 
 open Lean in
 run_meta addDecl <| .axiomDecl {
