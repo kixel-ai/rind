@@ -220,7 +220,7 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-binsec runs it under BINSEC"]
     fn ct_binsec_p256_ifma_ecdh() {
-        use crate::agreement::{ECDH_P256, PrivateKey};
+        use crate::agreement::{ECDH_P256, PrivateKey, PublicKey};
 
         crate::low::force_vg_contracts();
         let vg = P256::check().expect("BMI2, ADX, AVX, and AVX2");
@@ -228,10 +228,11 @@ mod tests {
             matches!(vg.width(), Width::Ifma(_)),
             "the IFMA check is forced"
         );
+        let peer = PublicKey::new(&ECDH_P256, &G).unwrap();
         crate::low::ct_binsec::checked(|| {
             let scalar = ct::into_secret([1u8; 32]);
             let key = PrivateKey::from_scalar(&ECDH_P256, &scalar).unwrap();
-            core::hint::black_box(key.agree(&G).is_ok())
+            core::hint::black_box(key.agree(&peer).is_ok())
         });
     }
 }

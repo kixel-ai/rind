@@ -22,7 +22,7 @@ mod x448_ecdh {
         use rind::agreement::*;
         let key = PrivateKey::generate(&X448).unwrap();
         black_box(key.public_key());
-        black_box(key.agree(&PEER).unwrap());
+        black_box(key.agree(&PublicKey::new(&X448, &PEER).unwrap()).unwrap());
     }
 
     #[bench]

@@ -362,7 +362,7 @@ fn agreement() {
     let public = key.public_key();
     let bytes = format!("{:?}", public.as_ref());
     assert_eq!(format!("{public:?}"), format!("PublicKey({bytes})"));
-    let secret = key.agree(public.as_ref()).unwrap();
+    let secret = key.agree(public).unwrap();
     assert_eq!(format!("{secret:?}"), "SharedSecret(..)");
 }
 

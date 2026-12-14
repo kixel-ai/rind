@@ -413,7 +413,7 @@ where
     if peer.alg != my_private_key.alg {
         return Err(error_value);
     }
-    match my_private_key.key.agree(peer.key.as_ref()) {
+    match my_private_key.key.agree(&peer.key) {
         Some(secret) => kdf(secret.as_ref()),
         None => Err(error_value),
     }

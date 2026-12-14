@@ -379,7 +379,8 @@ fn ecdh() {
             uncompressed(&test, "X", "Y"),
             "{test}"
         );
-        let secret = key.agree(&uncompressed(&test, "PeerX", "PeerY")).unwrap();
+        let peer = agreement::PublicKey::new(algorithm, &uncompressed(&test, "PeerX", "PeerY"));
+        let secret = key.agree(&peer.unwrap()).unwrap();
         assert_eq!(secret.as_ref(), test.bytes("Z"), "{test}");
     }
 }
@@ -890,7 +891,7 @@ fn evp() {
                 };
                 let private = agreement::PrivateKey::from_pkcs8(algorithm, &pkcs8).unwrap();
                 let result = agreement::PublicKey::from_spki(algorithm, &peer)
-                    .and_then(|peer| private.agree(peer.as_ref()))
+                    .and_then(|peer| private.agree(&peer))
                     .map(|secret| secret.as_ref().to_vec());
                 *ran.entry("Derive").or_default() += 1;
                 match test.get("Error") {

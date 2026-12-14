@@ -49,6 +49,11 @@ impl PublicKey {
         output.copy_from_slice(&point.as_bytes_uncompressed());
         Ok(output)
     }
+
+    /// The key's X9.62 uncompressed encoding.
+    pub(crate) fn as_bytes_uncompressed(&self) -> [u8; Self::BYTES] {
+        self.point.as_bytes_uncompressed()
+    }
 }
 
 /// A P-384 public key for ECDSA verification.
@@ -175,14 +180,14 @@ impl PrivateKey {
         Self::generate(&mut SystemRandom)
     }
 
-    /// Derive the corresponding public key, and return it in
-    /// X9.62 uncompressed encoding.
-    pub(crate) fn public_key_uncompressed(&self) -> [u8; PublicKey::BYTES] {
+    /// Derive the corresponding public key.
+    pub(crate) fn public_key(&self) -> PublicKey {
         let _entry = low::Entry::new_secret();
-        if let Some(vg) = low::p384_vg::MulBase::check() {
-            return self.vg_public_key(vg);
-        }
-        self.public_point().as_bytes_uncompressed()
+        let point = match low::p384_vg::MulBase::check() {
+            Some(vg) => self.vg_public(vg).1,
+            None => self.public_point(),
+        };
+        PublicKey { point }
     }
 
     /// Do the Diffie-Hellman operation.
@@ -204,11 +209,16 @@ impl PrivateKey {
 
     /// The public key's X9.62 uncompressed encoding, by
     /// pyca/verified-garbage's `d·G`, which measured faster than rind's comb.
+    fn vg_public_key(&self, vg: low::p384_vg::MulBase) -> [u8; PublicKey::BYTES] {
+        self.vg_public(vg).0
+    }
+
+    /// [`Self::vg_public_key`], with the point that checks it on the curve.
     #[expect(
         clippy::panic,
         reason = "only a fault reaches either panic: `Scalar` holds a value in [1, n), for which the routine returns a point on the curve"
     )]
-    fn vg_public_key(&self, vg: low::p384_vg::MulBase) -> [u8; PublicKey::BYTES] {
+    fn vg_public(&self, vg: low::p384_vg::MulBase) -> ([u8; PublicKey::BYTES], AffineMontPoint) {
         // It fails only for a scalar outside [1, n), which `Scalar`'s
         // checked decoding refuses.
         let encoded = match vg.public_key(&self.scalar.as_bytes()) {
@@ -217,7 +227,7 @@ impl PrivateKey {
         };
         // Checked on the curve, as `public_point` checks rind's.
         match AffineMontPoint::from_x962_uncompressed(&encoded) {
-            Ok(_) => encoded,
+            Ok(point) => (encoded, point),
             Err(_) => panic!("internal fault"),
         }
     }
@@ -1492,7 +1502,7 @@ mod tests {
             let comb = key.0.public_point();
             assert_eq!(key.public_key_uncompressed(), comb.as_bytes_uncompressed());
             assert_eq!(
-                key.0.public_key_uncompressed(),
+                key.0.public_key().as_bytes_uncompressed(),
                 comb.as_bytes_uncompressed()
             );
             assert_eq!(key.public_key_x_scalar().as_bytes(), {
@@ -1682,7 +1692,7 @@ mod tests {
     fn generate_key_known_answer() {
         let bytes = b"\x76\x6e\x61\x42\x5b\x2d\xa9\xf8\x46\xc0\x9f\xc3\x56\x4b\x93\xa6\xf8\x60\x3b\x73\x92\xc7\x85\x16\x5b\xf2\x0d\xa9\x48\xc4\x9f\xd1\xfb\x1d\xee\x4e\xdd\x64\x35\x6b\x9f\x21\xc5\x88\xb7\x5d\xfd\x81";
         let private = PrivateKey::from_bytes(bytes).unwrap();
-        let public = private.public_key_uncompressed();
+        let public = private.public_key().as_bytes_uncompressed();
         const EXPECTED: &[u8; 97] = &[
             0x04, 0x7a, 0x6e, 0xc8, 0xd3, 0x11, 0xd5, 0xca, 0x58, 0x8b, 0xae, 0xd4, 0x1b, 0xe3,
             0xe9, 0x8f, 0x30, 0xc9, 0x29, 0x48, 0x44, 0xec, 0xbb, 0x62, 0x99, 0x95, 0x65, 0x36,
@@ -1780,7 +1790,7 @@ mod tests {
         let mut private = [0u8; Scalar::BYTES];
         private[Scalar::BYTES - 1] = 7;
         let public = PrivateKey::from_bytes(&private).unwrap();
-        let public = public.public_key_uncompressed();
+        let public = public.public_key().as_bytes_uncompressed();
         let mut compressed = public[..49].to_vec();
         compressed[0] = 2 | public[97 - 1] & 1;
         let mut output = [0u8; PublicKey::BYTES];

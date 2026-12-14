@@ -34,10 +34,10 @@ impl PrivateEngine {
         PublicEngine(self.0.public_key().clone())
     }
 
-    /// Agrees with the peer's encoded public key, returning the secret, or
-    /// `None` if the agreement fails.
-    pub(super) fn agree(&self, peer: &[u8]) -> Option<rind::agreement::SharedSecret> {
-        self.0.agree(peer).ok()
+    /// Agrees with the peer's public key, returning the secret, or `None` if
+    /// the agreement fails.
+    pub(super) fn agree(&self, peer: &PublicEngine) -> Option<rind::agreement::SharedSecret> {
+        self.0.agree(&peer.0).ok()
     }
 
     pub(super) fn to_pkcs8(&self) -> Vec<u8> {

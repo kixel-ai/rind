@@ -110,7 +110,8 @@ fn check(
     assert_eq!(ours_public.as_ref(), independent.public_key(scalar));
 
     // Both accept or refuse the same peer key, and agree on the secret.
-    let ours_secret = ours_key.agree(peer);
+    let ours_secret =
+        ours::PublicKey::new(ours_algorithm, peer).and_then(|peer| ours_key.agree(&peer));
     let theirs_secret = theirs::agree(
         &theirs_key,
         theirs::UnparsedPublicKey::new(theirs_algorithm, peer),

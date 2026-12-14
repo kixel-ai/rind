@@ -6,6 +6,7 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 
 /// The agreement API wipes this key and the shared secret on drop.
 pub(crate) struct PrivateKey([u8; 56]);
+#[derive(Clone)]
 pub(crate) struct PublicKey([u8; 56]);
 pub(crate) struct SharedSecret(pub(crate) [u8; 56]);
 

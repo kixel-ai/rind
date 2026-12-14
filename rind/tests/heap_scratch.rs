@@ -520,7 +520,7 @@ fn ecdh() {
         let keys = pkcs8.map(|der| PrivateKey::from_pkcs8(algorithm, &der).unwrap());
         assert_independent("ECDH export", keys.each_ref(), |key| key.to_pkcs8());
         assert_independent("ECDH agreement", keys.each_ref(), |key| {
-            key.agree(peer.public_key().as_ref()).unwrap()
+            key.agree(peer.public_key()).unwrap()
         });
     }
 }

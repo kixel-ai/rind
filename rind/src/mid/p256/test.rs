@@ -168,7 +168,7 @@ fn twin_multiply_exceptional() {
 fn generate_key_known_answer() {
     let bytes = b"\x1F\x55\x45\x23\x08\x50\x8C\x6B\x24\x37\x0F\x22\x1E\xF1\xB3\xF9\x54\x46\xBE\x4F\x8A\x4B\x42\x8A\x5B\x51\xB7\x10\xC2\x68\x4C\x03";
     let private = PrivateKey::from_bytes(bytes).unwrap();
-    let public = private.public_key_uncompressed();
+    let public = private.public_key().as_bytes_uncompressed();
     const EXPECTED: &[u8; 65] = b"\x04\xcb\x8a\x14\x1c\xd7\xe4\x07\xaf\x69\xa5\x01\x88\xe9\x1c\xe5\x5d\xcc\xfd\x33\x48\xda\xba\x4a\x9c\x46\x64\x33\x2e\x95\x59\xb6\x81\x44\xfc\x1a\x61\xd8\x41\xe4\xdb\x80\x1b\x33\x51\x20\x12\x1d\x0b\xa4\x84\xb3\xc9\x53\xb3\x1d\x35\x1d\x7f\xa2\x13\x97\xd1\x25\x47";
     assert_eq!(&public, EXPECTED);
     PublicKey::from_x962_uncompressed(&public).unwrap();
@@ -505,7 +505,7 @@ fn decompress_needs_room_for_the_point() {
     let mut private = [0u8; Scalar::BYTES];
     private[Scalar::BYTES - 1] = 7;
     let public = PrivateKey::from_bytes(&private).unwrap();
-    let public = public.public_key_uncompressed();
+    let public = public.public_key().as_bytes_uncompressed();
     let mut compressed = public[..33].to_vec();
     compressed[0] = 2 | public[65 - 1] & 1;
     let mut output = [0u8; PublicKey::BYTES];

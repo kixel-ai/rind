@@ -282,7 +282,7 @@ fn ct_binsec_x25519() {
     use crate::agreement::*;
 
     let peer = PrivateKey::from_scalar(&X25519, &[7; 32]).unwrap();
-    let peer = peer.public_key().as_ref().to_vec();
+    let peer = peer.public_key().clone();
     checked(|| {
         let key = PrivateKey::from_scalar(&X25519, &[1; 32]).unwrap();
         black_box(key.agree(&peer).is_ok());
@@ -296,7 +296,7 @@ fn ecdh(algorithm: &'static crate::agreement::Algorithm, len: usize) {
     let mut scalar = vec![1; len];
     scalar[len - 1] = 2;
     let peer = PrivateKey::from_scalar(algorithm, &scalar).unwrap();
-    let peer = peer.public_key().as_ref().to_vec();
+    let peer = peer.public_key().clone();
     checked(|| {
         let key = PrivateKey::from_scalar(algorithm, &vec![1; len]).unwrap();
         black_box(key.agree(&peer).is_ok());

@@ -100,15 +100,14 @@ pub mod doc {
 /// let alice = PrivateKey::generate(&X25519).unwrap();
 /// let bob = PrivateKey::generate(&X25519).unwrap();
 ///
-/// let alice_pub = alice.public_key();
-/// let bob_pub = bob.public_key();
+/// // Each side sends its public key's bytes, which the other parses.
+/// let alice_sends = alice.public_key().as_ref();
+/// let bob_sends = bob.public_key().as_ref();
+/// let bob_pub = PublicKey::new(&X25519, bob_sends).expect("bob sent an invalid public key");
+/// let alice_pub = PublicKey::new(&X25519, alice_sends).expect("alice sent an invalid public key");
 ///
-/// let alice_secret = alice
-///     .agree(bob_pub.as_ref())
-///     .expect("bob gave an invalid public key");
-/// let bob_secret = bob
-///     .agree(alice_pub.as_ref())
-///     .expect("alice gave an invalid public key");
+/// let alice_secret = alice.agree(&bob_pub).unwrap();
+/// let bob_secret = bob.agree(&alice_pub).unwrap();
 ///
 /// // Each side derives the same key from its secret and the handshake's salt.
 /// let salt = hkdf::Salt::new(&hkdf::HKDF_SHA256, b"handshake salt");

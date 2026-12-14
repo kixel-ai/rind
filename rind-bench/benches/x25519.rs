@@ -30,7 +30,10 @@ fn vg_agrees_with_rind() {
     );
     assert_eq!(
         key.exchange(&PublicKey::from_bytes(PUBLIC_KEY)).unwrap()[..],
-        *rind_key.agree(PUBLIC_KEY).unwrap().as_ref()
+        *rind_key
+            .agree(&rind::agreement::PublicKey::new(&rind::agreement::X25519, PUBLIC_KEY).unwrap())
+            .unwrap()
+            .as_ref()
     );
 }
 
@@ -39,7 +42,8 @@ fn rind_ecdh() {
     use rind::agreement::*;
     let our_private_key = PrivateKey::generate(&X25519).unwrap();
     black_box(our_private_key.public_key());
-    black_box(our_private_key.agree(PUBLIC_KEY).unwrap());
+    let peer = PublicKey::new(&X25519, PUBLIC_KEY).unwrap();
+    black_box(our_private_key.agree(&peer).unwrap());
 }
 
 mod x25519_ecdh {
@@ -263,7 +267,8 @@ mod x25519_ecdh_stored {
     #[bench(setup = rind_key)]
     fn rind(key: &Dit<rind::agreement::PrivateKey>) {
         let public_key: &[u8] = PUBLIC_KEY;
-        black_box(key.agree(public_key).unwrap());
+        let peer = rind::agreement::PublicKey::new(&rind::agreement::X25519, public_key);
+        black_box(key.agree(&peer.unwrap()).unwrap());
     }
 
     fn vg_key() -> verified_garbage::x25519::PrivateKey {

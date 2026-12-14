@@ -537,9 +537,9 @@ impl PrivateKey {
                 let dh = dh.get();
                 // RFC 9180 serializes a point uncompressed, but a compressed
                 // or hybrid one is taken too, as aws-lc-rs takes it;
-                // `kem_context` hashes `enc` as sent.
+                // `kem_context` hashes `enc` as sent, not as parsed.
                 let peer = agreement::PublicKey::new(dh.agreement, enc)?;
-                let shared = key.agree(peer.as_ref())?;
+                let shared = key.agree(&peer)?;
                 Ok(SharedSecret::dh(
                     kem,
                     dh.kdf,
@@ -634,6 +634,10 @@ pub struct PublicKey {
 }
 
 // As `Decap`.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a DHKEM's key stays inline, which boxing would allocate for"
+)]
 #[derive(Clone)]
 #[repr(u8)]
 enum Encap {
@@ -687,7 +691,7 @@ impl PublicKey {
         ephemeral: &agreement::PrivateKey,
     ) -> Result<(EncapsulatedKey, SharedSecret), Error> {
         let kem = self.kem();
-        let shared = ephemeral.agree(peer.as_ref())?;
+        let shared = ephemeral.agree(peer)?;
         let enc = ephemeral.public_key();
         let secret = SharedSecret::dh(kem, dh.kdf, shared.as_ref(), enc.as_ref(), peer.as_ref());
         Ok((EncapsulatedKey(Enc::Dh(enc.clone())), secret))
@@ -750,7 +754,11 @@ impl fmt::Debug for PublicKey {
 pub struct EncapsulatedKey(Enc);
 
 /// A DHKEM's ephemeral public key, or a post-quantum KEM's ciphertext, boxed
-/// so a DHKEM's stays small.
+/// so a DHKEM's stays inline.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a DHKEM's ephemeral key stays inline, which boxing would allocate for"
+)]
 #[derive(Clone)]
 enum Enc {
     Dh(agreement::PublicKey),
@@ -2251,7 +2259,8 @@ mod tests {
             let pk_rm = private_key.public_key();
             let ephemeral = PrivateKey::generate(kem).unwrap();
             let enc = compressed(ephemeral.public_key().as_ref());
-            let shared = dh_key(&ephemeral).agree(pk_rm.as_ref()).unwrap();
+            let peer = agreement::PublicKey::new(dh.agreement, pk_rm.as_ref()).unwrap();
+            let shared = dh_key(&ephemeral).agree(&peer).unwrap();
             let mut sender = {
                 let _entry = low::Entry::new_secret();
                 let secret = SharedSecret::dh(kem, dh.kdf, shared.as_ref(), &enc, pk_rm.as_ref());
