@@ -84,11 +84,6 @@ theorem run_key {s : State} {d : XReg} {is : List Instr} {v : Quad32}
   simp only [isa, Rind.X86_64.exec, VG.X86_64.exec, VG.X86_64.State.ea, m,
     show BitVec.ofInt 64 0 = 0#64 by decide, BitVec.add_zero, h, Option.map_some, Option.bind_some]
 
-theorem move_eq (a b : Quad32) : XBinOp.eval .movdqa a b = b := rfl
-theorem xor_eq (a b : Quad32) : XBinOp.eval .pxor a b = a ^^^ b := rfl
-theorem and_eq (a b : Quad32) : XBinOp.eval .pand a b = a &&& b := rfl
-theorem andn_eq (a b : Quad32) : XBinOp.eval .pandn a b = ~~~a &&& b := rfl
-
 theorem zf_set (g : VG.X86_64.State) (d : XReg) (v : Quad32) :
     (g.setXmm d v).zf = g.zf := rfl
 

@@ -15,6 +15,13 @@ round counter, flags and other live vector registers survive these calls.
 namespace Rind.X86_64.Vpaes
 open VG VG.X86_64 Rind.X86_64.Ssse3
 
+-- Keep the instruction equations in the proof term. A reflexive simp
+-- proof makes nanoda reduce nested PSHUFBs while checking MOVDQA.
+theorem move_eq (a b : BitVec 128) : XBinOp.eval .movdqa a b = b := by rw [XBinOp.eval]
+theorem xor_eq (a b : BitVec 128) : XBinOp.eval .pxor a b = a ^^^ b := by rw [XBinOp.eval]
+theorem and_eq (a b : BitVec 128) : XBinOp.eval .pand a b = a &&& b := by rw [XBinOp.eval]
+theorem andn_eq (a b : BitVec 128) : XBinOp.eval .pandn a b = ~~~a &&& b := by rw [XBinOp.eval]
+
 /-- One aligned row in the static checked against the object. -/
 def row (i : Nat) : BitVec 128 :=
   consts.getD (2 * i + 1) 0 ++ consts.getD (2 * i) 0
@@ -134,10 +141,7 @@ theorem transform_spec (s : State) (lo hi : BitVec 128)
   repeat' refine WP.block_cons_iff.mpr ⟨_, rfl, ?_⟩
   apply WP.block_nil
   simp only [XOp.exec, VG.X86_64.State.setXmm, hm, ite_true, reduceCtorEq, ite_false,
-    show ∀ a b, XBinOp.eval .movdqa a b = b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pandn a b = ~~~a &&& b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pand a b = a &&& b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pxor a b = a ^^^ b from fun _ _ => rfl,
+    move_eq, andn_eq, and_eq, xor_eq,
     high_nibbles, lookup_eq]
   congr 2
   funext r

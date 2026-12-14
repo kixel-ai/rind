@@ -60,8 +60,7 @@ private theorem mangle_enc (s : State) (hs : Constants s) (h5 : s.vg.xmm .xmm5 =
     some (a + 16 == 0), some (a + 16).msb, ?_⟩
   simp only [XOp.exec, xmm_set, reduceCtorEq, ite_false, ite_true, VG.X86_64.State.setReg,
     arithFlags, VG.X86_64.State.setFlags, h5,
-    show ∀ a b, XBinOp.eval .movdqa a b = b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pxor a b = a ^^^ b from fun _ _ => rfl]
+    move_eq, xor_eq]
   simp only [VG.X86_64.State.setXmm]
   congr 2
   · funext r; cases r <;> rfl
@@ -113,10 +112,7 @@ private theorem mangle_dec (s : State) (hs : Constants s) (h5 : s.vg.xmm .xmm5 =
      run_key_row (disp := 96) (i := 35) (by decide) rfl,
      run_key_row (disp := 112) (i := 36) (by decide) rfl]
   simp only [XOp.exec, xmm_set, reduceCtorEq, ite_false, ite_true, VG.X86_64.State.setReg, h5, h9,
-    show ∀ a b, XBinOp.eval .movdqa a b = b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pxor a b = a ^^^ b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pandn a b = ~~~a &&& b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pand a b = a &&& b from fun _ _ => rfl,
+    move_eq, xor_eq, andn_eq, and_eq,
     high_nibbles, lookup_eq]
   rw [dec_ptr]
   simp only [gpr_set, reduceCtorEq, ite_false]
@@ -226,7 +222,7 @@ theorem mangle_spec (s : State) (dec : Bool) (j : Nat) (hj : j < 4)
   rintro t ⟨a, b, c, r, cf, ofl, zf, sf, rfl⟩
   simp only [XOp.exec, VG.X86_64.State.setXmm, VG.X86_64.State.setReg, arithFlags,
     VG.X86_64.State.setFlags, reduceCtorEq, ite_true, ite_false,
-    show ∀ a b, XBinOp.eval .movdqa a b = b from fun _ _ => rfl]
+    move_eq]
   refine WP.block_cons_iff.mpr ⟨_, load (v := row (19 + j)) (shift_mask _ j hj ?_ ?_ ?_), ?_⟩
   · exact hs
   · exact h8

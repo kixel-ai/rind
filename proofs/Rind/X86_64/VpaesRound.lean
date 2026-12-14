@@ -93,10 +93,7 @@ theorem low_round_spec (s : State) (old : Quad32) (w : BitVec 32)
   let v := encode (replicateWord w)
   refine ⟨(v >>> 4) &&& row 2, (indices v).1, (indices v).2, selectRow 5 (indices v).1, ?_⟩
   simp only [XOp.exec, xmm_set, ite_true, reduceCtorEq, ite_false,
-    show ∀ a b, XBinOp.eval .movdqa a b = b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pandn a b = ~~~a &&& b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pand a b = a &&& b from fun _ _ => rfl,
-    show ∀ a b, XBinOp.eval .pxor a b = a ^^^ b from fun _ _ => rfl,
+    move_eq, andn_eq, and_eq, xor_eq,
     h.mask, h.inv, h.inva, h.sblo, h.sbhi, h0, h7, high_nibbles, pre]
   rw [← low_eq]
   simp only [VG.X86_64.State.setXmm]
