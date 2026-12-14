@@ -118,7 +118,6 @@ DROPPED = {
     "riprel": "`riprel32_within_bounds tables (pc + n)`: the table is within reach of the block's RIP-relative reference, which the linker's resolution of that 32-bit PC-relative relocation guarantees, or the build fails",
     "df": "Rust’s inline assembly contract clears the direction flag on entry and requires it clear on exit",
     "sysv_stack": "`aligned 16 (word_add stackpointer (word 8))` at a System V call: the caller aligns the stack to 16 before CALL pushes its 8-byte return address",
-    "sysv_frame": "the call's frame fits below RSP, which Aeneas assumes for every call, and user stacks on Linux and macOS start above page zero",
     "user": "a live slice and at most one additional SHA block fit below 2^64 in the low canonical half of x86_64's user address space on Linux and macOS",
     "arm_pc": "`read PC s = word pc` on entry and `read PC s = word (pc + n)` at the end of the block: the assembler places the block at the entry and its final return is the surrounding Rust function's",
     "arm_arguments": "`C_ARGUMENTS` maps its eight argument positions to X0–X7, whose operands the wrapper declares",
@@ -374,7 +373,6 @@ class Wrapper:
         self.copies = {}
         self.checked = unchecked
         self.types = {}
-        self.dispatch = False
         self.assertions = []
         mont = arch == "aarch64" and (module[-1], name) == ("mont", "mul_mont")
         self.gcm = arch == "aarch64" and module[-1] == name and re.fullmatch(r"aes(128|256)_gcm_(enc|dec)(_alt)?", name)
@@ -678,31 +676,17 @@ class Wrapper:
                     raise Untranslatable(f"unsupported length assertion {test}")
             body = body[guard.end():]
         single = re.fullmatch(r"\s*unsafe\s*\{\s*(\w+_unchecked)\((.*?)\)\s*\}\s*", body, re.S)
-        choice = re.fullmatch(r"\s*unsafe\s*\{\s*match (Have\w+)::check\(\)\s*\{\s*"
-                              r"Some\(_\)\s*=>\s*(\w+_unchecked)\((.*?)\),\s*"
-                              r"None\s*=>\s*(\w+_unchecked)\((.*?)\),\s*\}\s*\}\s*", body, re.S)
-        calls = []
         if single:
             if single[1] != self.name + "_unchecked":
                 raise Untranslatable(f"{self.path} forwards to another function")
-            calls = [single.groups()]
-        if choice:
-            if not re.search(r"^use super::cpu::" + choice[1] + ";$", text, re.M):
-                raise Untranslatable("unknown CPU dispatch token")
-            calls = [choice.group(2, 3), choice.group(4, 5)]
-        targets = {}
-        for name, actual in calls:
+            name, actual = single.groups()
             fn = re.search(r"^unsafe fn " + name + r"\(([^)]*)\) \{(.*?)\n\}", source, re.S | re.M)
             if not fn or " ".join(fn[1].split()).rstrip(",") != signature or split_top(actual) != formals:
                 raise Untranslatable(f"{self.path} does not forward its arguments to {name} intact")
-            callee, operands = self.call(fn[2])
-            targets[callee] = operands
-        if calls:
-            if routine not in targets or len(targets) != len(calls):
+            self.naked, args = self.call(fn[2])
+            if self.naked != routine:
                 raise Untranslatable(f"{self.path} does not call {routine} exactly once")
             self.checked = True
-            self.dispatch = frozenset(targets) if choice else None
-            self.naked, args = routine, targets[routine]
         else:
             self.naked, args = self.call(body)
         self.inputs = {}
@@ -719,8 +703,6 @@ class Wrapper:
                 self.copies[name] = copy[1]
                 self.args[name] = ("mut", *self.args[copy[1]][1:])
                 x = name + ".as_mut_ptr()"
-            elif (raw := re.fullmatch(r"&raw mut \*(\w+)", x)):
-                x = raw[1] + ".as_mut_ptr()"
             elif x in self.args and self.args[x][0] in ("ref", "mut"):
                 x += ".as_mut_ptr()" if self.args[x][0] == "mut" else ".as_ptr()"
             self.inputs[reg] = x.removesuffix(".cast::<u8>()")
@@ -1279,7 +1261,7 @@ class Axiom:
             self.fail(f"unsupported rind proof path {file}")
         obj = file.removesuffix(".ml") + ".bin"
         catalog = os.path.join(ROOT, "proofs", "hol-light", "objects.txt")
-        if self.wrapper.naked or self.wrapper.dispatch:
+        if self.wrapper.naked:
             obj = file.removesuffix(".ml") + ".o"
             path = self.wrapper.path.rsplit("::", 1)[0] + "::" + self.routine
             if self.arch == "aarch64":
@@ -1556,12 +1538,6 @@ class Axiom:
                 self.fail("unexpected AArch64 Montgomery stack range")
             # k < 2^58, so even the largest frame is shorter than 2^63.
             return "stack", -(1 << 63), 1 << 63
-        if (below := app(a[0], "word_sub", 2)) and below[0] == env.get("stackpointer") and (w := app(below[1], "word", 1)) and w[0] in env.get("frames", {}):
-            offset, terms = self.linear(a[1])
-            size, expected = env["frames"][w[0]]
-            if terms != expected or offset - size not in (0, 8):
-                self.fail(f"unexpected stack range {show(t)}")
-            return "stack", -(1 << 62), (1 << 62) + offset - size
         alloc, off = self.resolve(a[0], env)
         if alloc == "code" and (l := app(a[1], "LENGTH", 1)) is not None:
             name, n = env["code"]
@@ -1676,7 +1652,7 @@ class Axiom:
         if a is None or (n := numeral(a[0])) is None:
             return False
         alloc, off = self.resolve(a[1], env)
-        if alloc == "stack" and (self.wrapper.naked or self.wrapper.dispatch):
+        if alloc == "stack" and self.wrapper.naked:
             return n == 16 and off == 8
         if alloc == "table" and self.table:
             return self.table[2] % n == 0 and off % n == 0
@@ -1777,7 +1753,7 @@ class Axiom:
         alloc, off = self.resolve(addr, env)
         if start is not None and (off or alloc not in self.wrapper.args or self.size(alloc) is not None or parts != 1):
             self.fail(f"cannot read {show(t)} at a variable offset")
-        if (self.arch == "aarch64" or self.wrapper.prepared or self.wrapper.dispatch) and (read := self.arm_read(t, r[1], alloc, off, env, result, parts, elem, number)) is not None:
+        if (self.arch == "aarch64" or self.wrapper.prepared) and (read := self.arm_read(t, r[1], alloc, off, env, result, parts, elem, number)) is not None:
             return read
         k = numeral(r[1])
         if number == "(rind.spec.leNat {})" and alloc in self.wrapper.args and (have := self.wrapper.args[alloc][1]) != "u8":
@@ -2169,9 +2145,7 @@ class Axiom:
             return False
         a = app(c, "<=", 2)
         if a and app(a[1], "val", 1) == [env.get("stackpointer")]:
-            if (n := numeral(a[0])) is not None:
-                return n <= 4096
-            return a[0] in env.get("frames", {})
+            return (n := numeral(a[0])) is not None and n <= 4096
         neg = app(c, "~", 1)
         eq = app(neg[0] if neg else c, "=", 2)
         val = eq and app(eq[0], "val", 1)
@@ -2292,14 +2266,6 @@ class Axiom:
             self.fail("unpaired schedule length")
         if self.inline and self.table and env["tables"] != {env.get("table_arg")}:
             self.fail("the checked table is not passed at the loaded address")
-        # A dynamic stack allocation needs the corresponding length bound.
-        for c in ant:
-            a = app(c, "<=", 2)
-            if a and app(a[1], "val", 1) == [env.get("stackpointer")] and self.wrapper.naked:
-                extra, terms = self.linear(a[0])
-                if len(terms) == 1 and terms[0][0] == 8 and terms[0][1] in env["counts"] and extra <= 4096:
-                    if any(matches(h, parse_shape("(< ?0 (EXP 2 32))"), {0: terms[0][1]}) for h in ant):
-                        env.setdefault("frames", {})[a[0]] = extra, terms
         if self.inline:
             if "stackpointer" in env:
                 self.fail("the inline block must not depend on RSP")
@@ -3579,9 +3545,6 @@ class Axiom:
             binders.extend([(["tag0"], "BitVec 128"), (["nonce"], "BitVec 96"), (["c"], "Nat"),
                             (["rk"], "List (BitVec 128)"), (["inblock"], "Nat → BitVec 128")])
         cites = [f"`{self.citations[0][0]}`,\n{self.url}#L{self.citations[0][1]}"]
-        if w.dispatch:
-            thm, line, url = self.alternative
-            cites.append(f"and `{thm}`,\n{url}#L{line}")
         for thm, line in self.citations[1:]:
             cites.append(f"whose registers `{thm}` bounds,\n{self.url}#L{line}")
         target = f"{self.arch}-unknown-linux-gnu"
@@ -3863,7 +3826,6 @@ def generate(stmts, m=None):
             for name in re.findall(r"^opaque (\S+)", text, re.M):
                 family[name] = module
         groups = {}
-        dispatch = {}
         for entry in m["axiom"]:
             if entry_arch(entry) != arch:
                 continue
@@ -3872,18 +3834,6 @@ def generate(stmts, m=None):
                 raise Untranslatable(f"{entry['name']}: invalid module name {mod_name}")
             try:
                 ax = Axiom(entry, stmts, vocabulary(m, arch), arch, unchecked, changed, base, prove_bytes)
-                if ax.wrapper.dispatch:
-                    dispatch_group = dispatch.setdefault(ax.wrapper.path, {})
-                    if ax.routine in dispatch_group:
-                        ax.fail(f"duplicate dispatch target {ax.routine}")
-                    dispatch_group[ax.routine] = ax
-                    if len(dispatch_group) == 1:
-                        continue
-                    other = next(iter(dispatch_group.values()))
-                    if (ax.hyps, ax.results, ax.linux) != (other.hyps, other.results, other.linux):
-                        ax.fail("the dispatch targets have different contracts")
-                    ax.alternative = (*other.citations[0], other.url)
-                    ax.name = ax.wrapper.name + "_generated"
                 ax.lean = ax.render()
             except Untranslatable as e:
                 raise Untranslatable(f"{entry['name']}: {e}")
@@ -3893,9 +3843,6 @@ def generate(stmts, m=None):
             imports |= ax.imports
             if ax.wrapper.lean in family:
                 imports.add(family[ax.wrapper.lean])
-        for path, group in dispatch.items():
-            if any(group.keys() != ax.wrapper.dispatch for ax in group.values()):
-                raise Untranslatable(f"{path} needs proofs of both dispatch targets")
         for mod_name, (axioms, checks, imports) in groups.items():
             needs_base_funs = any(ax.wrapper.lean not in family for ax in axioms)
             out = [

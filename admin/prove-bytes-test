@@ -6,6 +6,7 @@ import importlib.machinery
 import importlib.util
 import io
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,27 @@ sys.dont_write_bytecode = True
 loader = importlib.machinery.SourceFileLoader("prove_bytes", str(CHECK))
 pb = importlib.util.module_from_spec(importlib.util.spec_from_loader(loader.name, loader))
 loader.exec_module(pb)
+
+
+class AffineBindingTests(unittest.TestCase):
+    def test_sysv_operands(self):
+        affine = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["affine"]
+        source = (ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text()
+        self.assertEqual([regs for _, _, regs in affine(source)], [".rdi .rsi .rdx"] * 2)
+        for old, new in [
+            ("&raw mut *p1, &raw mut *p1", "&raw mut *p1, p2"),
+            ("_: HaveBmi2Adx", "_: ()"),
+            ("None => affine_call", "None => affinex_call"),
+            ("ecp_nistz256_point_add_affinex(", "ecp_nistz256_point_add_affine("),
+            ("align(16)", "align(8)"),
+            ('static POLY: Poly = Poly(include!("aws_lc/p256-x86_64-asm.poly.rs"));',
+             'static POLY: [u8; 200] = include!("aws_lc/p256-x86_64-asm.poly.rs");'),
+        ]:
+            with self.subTest(change=old):
+                changed = source.replace(old, new, 1)
+                self.assertNotEqual(changed, source)
+                with self.assertRaisesRegex(ValueError, "unsupported Rust wrapper binding"):
+                    affine(changed)
 
 
 class BlockTests(unittest.TestCase):

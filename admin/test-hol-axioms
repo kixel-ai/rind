@@ -523,14 +523,6 @@ def arm_short_read(stmts):
     stmts[key] = replace(th, read, replace(read, regs[2], regs[0]))
 
 
-def repeated_pointer(stmts):
-    """One target of the P-256 dispatch requires p1 to be disjoint
-    from itself. Its axiom must retain that impossible condition."""
-    key = ("theorem", "ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT")
-    th = stmts[key]
-    stmts[key] = replace(th, range_of(th, "p2"), range_of(th, "p1"))
-
-
 def overrun_tobytes(stmts):
     """Restore the upstream proof's 512-byte stack exclusion for 384 bytes."""
     key = ("theorem", "MLKEM_TOBYTES_SUBROUTINE_CORRECT")
@@ -661,11 +653,6 @@ CASES = [
         "a prefix length outside the approved vocabulary",
         change("x86_64", "MLDSA_REJ_UNIFORM_PREFIX", 256, 257),
         "not in",
-    ),
-    (
-        "an impossible nonoverlap on one of two P-256 dispatch targets",
-        lambda s, m: repeated_pointer(s),
-        "the dispatch targets have different contracts",
     ),
     (
         "a loose return-slot frame without a core confined to the output",

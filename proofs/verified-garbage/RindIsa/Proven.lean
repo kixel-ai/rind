@@ -6,12 +6,14 @@ public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MlDsa
+public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
@@ -83,9 +85,16 @@ structure Proven where
   prog : VG.Prog isa
   ret : List Nat
   statics : List (String × String × List (BitVec 64))
+  locals : List Local := []
 
 def proven : List Proven :=
-  [{ path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d4_avx2_asm",
+  [{ path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
+     prog := Affine.prog false, ret := repRet, locals := Affine.locals,
+     statics := [(Affine.polyName, "rind::low::x86_64::ecp_nistz256::POLY", Affine.poly)] },
+   { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affinex",
+     prog := Affine.prog true, ret := repRet, locals := Affine.locals,
+     statics := [(Affine.polyName, "rind::low::x86_64::ecp_nistz256::POLY", Affine.poly)] },
+   { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d4_avx2_asm",
      prog := MlKemCompress.d4, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d5_avx2_asm",
      prog := MlKemCompress.d5, ret := plainRet, statics := [] },
@@ -93,6 +102,7 @@ def proven : List Proven :=
      prog := MlKemCompress.d10, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d11_avx2_asm",
      prog := MlKemCompress.d11, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::mont::bn_mul_mont_nohw", prog := MontNohw.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mul4x_mont", prog := Mul4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mulx4x_mont", prog := Mulx4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes", prog := AesCbcVaes.prog,
