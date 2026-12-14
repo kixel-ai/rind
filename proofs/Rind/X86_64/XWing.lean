@@ -28,11 +28,10 @@ companion `*_div` theorems that propagate divergence when ML-KEM's `SampleNTT`
 does not finish; encapsulation's contract (`EncapsHolds`) is a terminating
 triple, which `Rind.X86_64.XWingApi` discharges from its key invariant.
 
-X25519 is `cpuX25519 o` and, of the base point, `cpuX25519Base o`, the
-X25519 the CPU runs where `CurveIfma o`, and the peer-share ladder needs
-`CurveIfmaLadder o`; SHA-3's sponge needs
-`RunsSha3`; and the entry guards and the random source need `Runs`.
-`admin/prove` writes the aarch64 proof from this file by renaming the target.
+The assembly targets need `CurveIfma` for fixed-base multiplication and
+`CurveIfmaLadder` for peer shares. Portable uses dalek without a CPU probe.
+SHA-3's sponge needs `RunsSha3`, and the entry guards and random source
+need `Runs`. `admin/prove` generates the aarch64 and portable copies.
 -/
 
 namespace rind.x86_64

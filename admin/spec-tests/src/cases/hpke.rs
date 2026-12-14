@@ -120,13 +120,28 @@ pub(super) fn run(run: &mut Run) {
                             Vector,
                             &[op, key, &nonce, &jh(msg, "aad"), &hex(c), &hex(tag)],
                         );
-                        answer.strip_suffix(" 1").map(str::to_owned)
+                        let (pt, ok) = answer.split_once(' ').unwrap();
+                        assert!(
+                            pt == "-"
+                                || (pt.len() == 2 * n && pt.bytes().all(|b| b.is_ascii_hexdigit())),
+                            "{label}: {answer}"
+                        );
+                        match ok {
+                            "1" => Some(pt.to_owned()),
+                            "0" => None,
+                            _ => panic!("{label}: {answer}"),
+                        }
                     });
-                    if got.is_some() {
-                        seq += 1;
+                    match (js(msg, "result"), got) {
+                        ("valid" | "acceptable", Some(pt)) => {
+                            assert_eq!(pt, jh(msg, "pt"), "{label} at {seq}");
+                            seq += 1;
+                        }
+                        ("invalid" | "acceptable", None) => {}
+                        (expected, got) => {
+                            panic!("{label} at {seq}: expected {expected}, got {got:?}")
+                        }
                     }
-                    let want = (js(msg, "result") != "invalid").then(|| jh(msg, "pt"));
-                    assert_eq!(got, want, "{label} at {seq}");
                 }
             }
         }
