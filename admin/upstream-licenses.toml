@@ -132,25 +132,6 @@ files = [
 ]
 
 [[source]]
-license = "Apache-2.0"
-copyright = [
-  "Copyright (c) 2014, Intel Corporation. All Rights Reserved.",
-  "Copyright (c) 2015 CloudFlare, Inc.",
-  "Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved.",
-  "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
-]
-files = ["proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml"]
-
-[[source]]
-license = "Apache-2.0"
-copyright = [
-  "Copyright (c) 2014, Intel Corporation. All Rights Reserved.",
-  "Copyright (c) 2015 CloudFlare, Inc.",
-  "Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved.",
-]
-files = ["proofs/hol-light/x86_64/ecp_nistz256_point_add_affinex.ml"]
-
-[[source]]
 license = "Apache-2.0 OR ISC"
 copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
 files = [
@@ -747,6 +728,7 @@ copyright = [
   "Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved.",
 ]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/Affine.lean",
   "rind/src/low/x86_64/aws_lc/ecp_nistz256_point_add_affine.*.s",
   "rind/src/low/x86_64/aws_lc/ecp_nistz256_point_add_affinex.*.s",
   "rind/src/low/x86_64/aws_lc/p256-x86_64-asm.poly.rs",
