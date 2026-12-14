@@ -115,8 +115,9 @@ def lean_name(name):
 PIN = re.compile(r"/--\s*info:\s*'[^\n]*?' depends on axioms:\s*\[([^\]]*)\]\s*-/\s*#guard_msgs\s+in\s+#print\s+axioms\s")
 BV_AXIOMS = re.compile(r"^#bv_axioms\s+\S+((?:[ \t]+[^\s-]\S*|\n[ \t]+[^\s-]\S*)*)", re.M)
 # The axioms `bv_decide` adds, one a certificate Lean's compiled LRAT checker
-# accepted, which `#bv_axioms` admits by this name as `x86_64`'s pins list them.
+# accepted. Match both the name and the type, as in Rind.BvAxioms.
 BV_DECIDE = "._native.bv_decide.ax_"
+VERIFY = ("Std", "Tactic", "BVDecide", "Reflect", "verifyBVExpr")
 
 
 LEXEME = re.compile(r'--|/-|"')
@@ -190,8 +191,8 @@ def pinned():
     return names
 
 
-def is_allowed(axiom, allowed):
-    return axiom != ("sorryAx",) and (axiom in allowed or len(render(axiom).split(BV_DECIDE)) == 2)
+def permitted_axioms(axioms, allowed, certificates):
+    return ((axioms & allowed) | certificates) - {("sorryAx",)}
 
 
 def parse_size(text, what):
@@ -349,7 +350,15 @@ def export(modules, roots, path):
 
 
 def audit(path):
-    """The names an export declares, and those of its axioms."""
+    """Declarations, axioms and the subset stating a bv_decide check."""
+    # Records refer back to earlier IDs. Keep just the subterms of
+    # @Eq.{1} Bool (verifyBVExpr exprDef certDef) Bool.true, never the
+    # whole expression graph. Both arguments are monomorphic constants.
+    one, constants = set(), set()
+    eq, boolean, true, verify = set(), set(), set(), set()
+    partial, checks = set(), set()
+    eq_bool, lhs, statements = set(), set(), set()
+    certificates = set()
     names, declared, axioms = {0: ()}, set(), set()
     with open(path) as f:
         for line in f:
@@ -359,6 +368,33 @@ def audit(path):
                     names[rec["in"]] = names[rec["str"]["pre"]] + (rec["str"]["str"],)
                 else:
                     names[rec["in"]] = names[rec["num"]["pre"]] + (rec["num"]["i"],)
+            elif "il" in rec and rec.get("succ") == 0:
+                one.add(rec["il"])
+            elif "const" in rec:
+                c = rec["const"]
+                name = names[c["name"]]
+                if not c["us"]:
+                    constants.add(rec["ie"])
+                    if name == ("Bool",):
+                        boolean.add(rec["ie"])
+                    elif name == ("Bool", "true"):
+                        true.add(rec["ie"])
+                    elif name == VERIFY:
+                        verify.add(rec["ie"])
+                elif name == ("Eq",) and len(c["us"]) == 1 and c["us"][0] in one:
+                    eq.add(rec["ie"])
+            elif "app" in rec:
+                fn, arg = rec["app"]["fn"], rec["app"]["arg"]
+                if fn in verify and arg in constants:
+                    partial.add(rec["ie"])
+                elif fn in partial and arg in constants:
+                    checks.add(rec["ie"])
+                elif fn in eq and arg in boolean:
+                    eq_bool.add(rec["ie"])
+                elif fn in eq_bool and arg in checks:
+                    lhs.add(rec["ie"])
+                elif fn in lhs and arg in true:
+                    statements.add(rec["ie"])
             elif "inductive" in rec:
                 for kind in ("types", "ctors", "recs"):
                     declared |= {names[d["name"]] for d in rec["inductive"][kind]}
@@ -367,8 +403,12 @@ def audit(path):
                     if kind in rec:
                         declared.add(names[rec[kind]["name"]])
                         if kind == "axiom":
-                            axioms.add(names[rec[kind]["name"]])
-    return declared, axioms
+                            ax = rec["axiom"]
+                            name = names[ax["name"]]
+                            axioms.add(name)
+                            if not ax["levelParams"] and ax["type"] in statements and render(name).count(BV_DECIDE) == 1:
+                                certificates.add(name)
+    return declared, axioms, certificates
 
 
 def jobs():
@@ -446,6 +486,7 @@ class Group:
     failures."""
 
     def __init__(self, group, scratch, allowed):
+        self.refused = set()
         self.group, self.scratch, self.allowed = group, scratch, allowed
         self.declared, self.axioms, self.failures, self.exports = set(), set(), [], 0
 
@@ -478,12 +519,14 @@ class Group:
         path = self.scratch / f"{self.group.stem}.{label}.ndjson"
         try:
             export(modules, roots, path)
-            declared, axioms = audit(path)
+            declared, axioms, certificates = audit(path)
             self.declared |= declared
             self.axioms |= axioms
             # The kernels enforce the pins too: an axiom the audit refuses is
             # one neither kernel may install.
-            self.kernels(path, {a for a in axioms if is_allowed(a, self.allowed)}, which)
+            permitted = permitted_axioms(axioms, self.allowed, certificates)
+            self.refused |= axioms - permitted
+            self.kernels(path, permitted, which)
             return
         except ResourceLimit as e:
             # A limit in `leanexport` names no kernel, and stops both.
@@ -551,9 +594,8 @@ def check_group(group, allowed, scratch):
     # kernel stopped on still counts its declarations.
     if missing:
         g.failures.append(f"group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
-    bad = {a for a in g.axioms if not is_allowed(a, allowed)}
-    if bad:
-        names = ", ".join(sorted(render(a) for a in bad))
+    if g.refused:
+        names = ", ".join(sorted(render(a) for a in g.refused))
         g.failures.append(f"group {group.stem}'s declarations rest on axioms no pin in Rind/ or verified-garbage/ names: {names}")
     log(f"group {group.stem}: {len(g.declared)} declarations in {g.exports} exports, axioms beyond Lean's own: {len(g.axioms - STANDARD)}")
     for f in g.failures:
@@ -611,7 +653,14 @@ def con_ron_rejects(path, decl, permitted):
 
 def fixtures(dir):
     """The negative tests `--fixtures` describes."""
-    pin = STANDARD | {("pinnedAssumption",)}
+    fake = parse_name("fake._native.bv_decide.ax_1_5")
+    _, axioms, certificates = audit(fixture(dir, "ExternalKernelFixture", "usesFake"))
+    expect(
+        fake in axioms and fake not in permitted_axioms(axioms, STANDARD, certificates),
+        "the audit refuses a forged bv_decide axiom",
+    )
+    _, axioms, certificates = audit(fixture(dir, "ExternalKernelFixture", "checkedBV"))
+    expect(certificates and axioms - STANDARD == certificates, "the audit recognizes a real bv_decide certificate")
     unchecked = fixture(dir, "KernelReplayFixture", "unchecked")
     nanoda_rejects(unchecked, "unchecked", STANDARD)
     con_ron_rejects(unchecked, "unchecked", STANDARD)
@@ -620,6 +669,7 @@ def fixtures(dir):
     expect(status == 0 and NANODA_OK.search(text) is not None, "nanoda_bin accepts the clean theorem", text)
     status, text = con_ron(clean, STANDARD, "clean")
     expect(status == 0 and CON_RON_OK.search(text) is not None, "con-ron accepts the clean theorem", text)
+    pin = STANDARD | {("pinnedAssumption",)}
     uses = fixture(dir, "ExternalKernelFixture", "usesPin")
     status, text = nanoda(uses, STANDARD, "usesPin without the axiom allowed")
     expect(status != 0 and 'unpermitted axiom "pinnedAssumption"' in text, "nanoda_bin refuses the axiom it was not allowed", text)
