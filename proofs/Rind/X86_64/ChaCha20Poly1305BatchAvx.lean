@@ -25,29 +25,35 @@ def loads : Nat → List XReg → List Ins
   | _, [] => []
   | k, r :: rs => .vg (.vbinLoad .vpxor .l256 r r (m .rsi k)) :: loads (k+32) rs
 
-def perm (r : Group) := r.apply fun a b c d tmp =>
+/-- The initial seal batch keeps the first data block in YMM3 and
+uses YMM15 for the first lane of each intervening pair. -/
+def temp (initial : Bool) := if initial then XReg.xmm15 else XReg.xmm3
+
+def perm (r : Group) (initial : Bool) := r.apply fun a b c d _ =>
+  let tmp := temp initial
   [v (.vperm2i128 tmp b a 2), v (.vperm2i128 b b a 19),
     v (.vperm2i128 a d c 2), v (.vperm2i128 c d c 19)]
 
-def regs (r : Group) := r.apply fun a b c _ tmp => [tmp, a, b, c]
+def regs (r : Group) (initial : Bool) := r.apply fun a b c _ _ => [temp initial, a, b, c]
 
-def avx (r : Group) (o : Nat) := perm r ++ loads o (regs r) ++ stores true o (regs r)
+def avx (r : Group) (o : Nat) (initial : Bool := false) :=
+  perm r initial ++ loads o (regs r initial) ++ stores true o (regs r initial)
 
 example : (OpenAvx2.tail256Done.drop 8).take 12 = avx .second 0 := rfl
 example : (OpenAvx2.tail384Done.drop 12).take 24 = avx .third 0 ++ avx .second 128 := rfl
 example : (SealAvx2.tail384RoundsAnd2xhash_2.drop 12).take 24 = avx .third 0 ++ avx .second 128 := rfl
 example : (OpenAvx2.tail512Done.drop 30).take 24 = avx .third 128 ++ avx .second 256 := rfl
 
-variable {b : Buffer} {j o i k n : Nat} {s t : S} {r : Group} {st : Block}
+variable {b : Buffer} {j o i k n input : Nat} {s t : S} {r : Group} {st : Block}
 
 def Same (s t : S) (rs : List XReg) :=
   ∀ x ∉ rs, t.vg.xmm x = s.vg.xmm x ∧ t.vg.ymmHi x = s.vg.ymmHi x
 
-private theorem one (h : At b j o s) (fit : j + k + 32 ≤ b.len) (le : o ≤ k) (r : XReg)
-    (row : (s.vg.ymm r).toLEBytes = (b.ks.drop (j+k)).take 32) :
+private theorem one (h : At b j o s input) (fit : input + k + 32 ≤ b.len) (le : j + o ≤ input + k) (r : XReg)
+    (row : (s.vg.ymm r).toLEBytes = (b.ks.drop (input+k)).take 32) :
     ∃ t w, execBlock I [.vg (.vbinLoad .vpxor .l256 r r (m .rsi k))] s = some (t,w) ∧
-      At b j o t ∧ Buffer.Keeps s t ∧ Same s t [r] ∧
-      (t.vg.ymm r).toLEBytes = (b.output.drop (j+k)).take 32 := by
+      At b j o t input ∧ Buffer.Keeps s t ∧ Same s t [r] ∧
+      (t.vg.ymm r).toLEBytes = (b.output.drop (input+k)).take 32 := by
   have rd : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .rsi k)) 32 := by
     rw [ea h.src]; exact inRegions_rw (Buffer.access h.wr fit)
   let u := s.vg.mem.readW (s.vg.ea (m .rsi k)) 256
@@ -78,10 +84,10 @@ theorem Chunks.congr {p : Bool} {rs : List XReg} {l : List VG.Byte}
     refine ⟨?_, ih h.2 (fun x hx => same x (List.mem_cons_of_mem _ hx))⟩
     exact (congrArg BitVec.toLEBytes (same r (by simp))).trans h.1
 
-private theorem read_all (h : At b j o s) (rs : List XReg) (unique : rs.Nodup) (le : o ≤ k)
-    (fit : j + k + 32 * rs.length ≤ b.len) (rows : Chunks true b.ks j (OpenXor.data true s.vg) k rs) :
-    ∃ t w, execBlock I (loads k rs) s = some (t,w) ∧ At b j o t ∧ Buffer.Keeps s t ∧ Same s t rs ∧
-      Chunks true b.output j (OpenXor.data true t.vg) k rs := by
+theorem read_all (h : At b j o s input) (rs : List XReg) (unique : rs.Nodup) (le : j + o ≤ input + k)
+    (fit : input + k + 32 * rs.length ≤ b.len) (rows : Chunks true b.ks input (OpenXor.data true s.vg) k rs) :
+    ∃ t w, execBlock I (loads k rs) s = some (t,w) ∧ At b j o t input ∧ Buffer.Keeps s t ∧ Same s t rs ∧
+      Chunks true b.output input (OpenXor.data true t.vg) k rs := by
   induction rs generalizing k s with
   | nil => exact ⟨s, [], rfl, h, .refl _, fun _ _ => ⟨rfl,rfl⟩, trivial⟩
   | cons r rs ih =>
@@ -117,25 +123,26 @@ theorem packed_store (h : At b j o s) (rs : List XReg) (unique : rs.Nodup)
   rw [lo, hi]
   exact same x hx
 
-private def packed (g : State) (r : Group) : State :=
-  r.apply fun a b c d tmp =>
+private def packed (g : State) (r : Group) (initial : Bool) : State :=
+  r.apply fun a b c d _ =>
+    let tmp := temp initial
     let g₁ := g.setV .l256 tmp (g.xmm a) (g.xmm b)
     let g₂ := g₁.setV .l256 b (g.ymmHi a) (g.ymmHi b)
     let g₃ := g₂.setV .l256 a (g.xmm c) (g.xmm d)
     g₃.setV .l256 c (g.ymmHi c) (g.ymmHi d)
 
-private theorem perm_eq (s : S) (r : Group) :
-    execBlock I (perm r) s = some ({s with vg := packed s.vg r}, []) := by
-  cases r <;> rfl
+private theorem perm_eq (s : S) (r : Group) (initial : Bool) :
+    execBlock I (perm r initial) s = some ({s with vg := packed s.vg r initial}, []) := by
+  cases r <;> cases initial <;> rfl
 
-private theorem pack_frame (h : At b j o s) (r : Group) :
-    let t := {s with vg := packed s.vg r}
+private theorem pack_frame (h : At b j o s) (r : Group) (initial : Bool) :
+    let t := {s with vg := packed s.vg r initial}
     At b j o t ∧ Buffer.Keeps s t ∧ Other r s t := by
-  have eq : novec (packed s.vg r) = novec s.vg := by
+  have eq : novec (packed s.vg r initial) = novec s.vg := by
     cases r <;> simp only [packed, Group.apply, novec_setV]
-  have regs : (packed s.vg r).gpr = s.vg.gpr := by have e := congrArg State.gpr eq; exact e
-  have wr : (packed s.vg r).wr = s.vg.wr := by have e := congrArg State.wr eq; exact e
-  have mem : (packed s.vg r).mem = s.vg.mem := by have e := congrArg State.mem eq; exact e
+  have regs : (packed s.vg r initial).gpr = s.vg.gpr := by have e := congrArg State.gpr eq; exact e
+  have wr : (packed s.vg r initial).wr = s.vg.wr := by have e := congrArg State.wr eq; exact e
+  have mem : (packed s.vg r initial).mem = s.vg.mem := by have e := congrArg State.mem eq; exact e
   dsimp only
   refine ⟨⟨by rw [regs]; exact h.src, by rw [regs]; exact h.dst, by rw [regs]; exact h.len,
     by rw [wr]; exact h.wr, by rw [mem]; exact h.done⟩,
@@ -144,13 +151,13 @@ private theorem pack_frame (h : At b j o s) (r : Group) :
   · have e := congrArg State.syms eq; exact e
   · have e := congrArg State.mxcsr eq; exact e
   · intro q ne hi
-    cases r <;> cases q <;> cases hi <;> first | contradiction |
-      simp [Interleave.Small.get, Interleave.Small.lane, packed, Group.apply, xmm_setV, ymmHi_setV256]
+    cases initial <;> cases r <;> cases q <;> cases hi <;> first | contradiction |
+      simp [temp, Interleave.Small.get, Interleave.Small.lane, packed, Group.apply, xmm_setV, ymmHi_setV256]
 
-private theorem pack_rows (fit : j + o + 128 ≤ b.len) (len : st.length = 16)
+private theorem pack_rows (initial : Bool) (fit : j + o + 128 ≤ b.len) (len : st.length = 16)
     (ks : b.ks = ksOf st n) (idx : j + o = 64 * i)
     (rows : ∀ hi : Bool, get hi r s.vg = words (keyBlock (bump st (i + 1 + hi.toNat)))) :
-    Chunks true b.ks j (OpenXor.data true (packed s.vg r)) o (regs r) := by
+    Chunks true b.ks j (OpenXor.data true (packed s.vg r initial)) o (regs r initial) := by
   have bound := b.enough
   rw [ks, length_ksOf _ len] at bound
   have lo := rows false
@@ -159,8 +166,8 @@ private theorem pack_rows (fit : j + o + 128 ≤ b.len) (len : st.length = 16)
   have c := OpenXor.chunk32 (i := i) (n := n) len (by omega) 1 (by decide)
   have d := OpenXor.chunk32 (i := i+1) (n := n) len (by omega) 0 (by decide)
   have e := OpenXor.chunk32 (i := i+1) (n := n) len (by omega) 1 (by decide)
-  cases r <;>
-    simp only [Interleave.Small.get, Bool.false_eq_true, ↓reduceIte, Interleave.Small.lane, Group.apply, words,
+  cases initial <;> cases r <;>
+    simp only [temp, Interleave.Small.get, Bool.false_eq_true, ↓reduceIte, Interleave.Small.lane, Group.apply, words,
       Prod.mk.injEq, Bool.toNat_false, Bool.toNat_true, Nat.add_zero, regs, Chunks, OpenXor.width, OpenXor.data,
       and_true, State.ymm, packed, xmm_setV, ymmHi_setV256, reduceCtorEq] at lo hi ⊢
   all_goals
@@ -170,28 +177,29 @@ private theorem pack_rows (fit : j + o + 128 ≤ b.len) (len : st.length = 16)
       show j + (o+32) = 64 * i + 32 * 1 by omega, idx]
     exact ⟨a, c, d, e⟩
 
-private theorem same_other (f : Same s t (regs r)) : Other r s t := by
+private theorem same_other {initial : Bool} (f : Same s t (regs r initial)) : Other r s t := by
   intro q ne hi
-  have h (x : XReg) (hx : x ∉ regs r) :
+  have h (x : XReg) (hx : x ∉ regs r initial) :
       (if hi then t.vg.ymmHi else t.vg.xmm) x = (if hi then s.vg.ymmHi else s.vg.xmm) x := by
     cases hi
     · exact (f x hx).1
     · exact (f x hx).2
-  cases r <;> cases q <;> first | contradiction |
-    simp [Interleave.Small.get, Interleave.Small.lane, Group.apply, h, regs] at *
+  cases initial <;> cases r <;> cases q <;> first | contradiction |
+    simp [temp, Interleave.Small.get, Interleave.Small.lane, Group.apply, h, regs] at *
 
 theorem avx_eq (h : At b j o s) (fit : j + o + 128 ≤ b.len) (len : st.length = 16)
     (ks : b.ks = ksOf st n) (idx : j + o = 64 * i)
-    (rows : ∀ hi : Bool, get hi r s.vg = words (keyBlock (bump st (i + 1 + hi.toNat)))) :
-    ∃ t w, execBlock I (avx r o) s = some (t, w) ∧ At b j (o+128) t ∧ Buffer.Keeps s t ∧ Other r s t := by
-  have size : (regs r).length = 4 := by cases r <;> rfl
-  have uniq : (regs r).Nodup := by cases r <;> decide
-  obtain ⟨hp, f, other⟩ := pack_frame h r
+    (rows : ∀ hi : Bool, get hi r s.vg = words (keyBlock (bump st (i + 1 + hi.toNat))))
+    (initial : Bool := false) :
+    ∃ t w, execBlock I (avx r o initial) s = some (t, w) ∧ At b j (o+128) t ∧ Buffer.Keeps s t ∧ Other r s t := by
+  have size : (regs r initial).length = 4 := by cases r <;> cases initial <;> rfl
+  have uniq : (regs r initial).Nodup := by cases r <;> cases initial <;> decide
+  obtain ⟨hp, f, other⟩ := pack_frame h r initial
   obtain ⟨t, _, e, ht, g, same⟩ := packed_store hp _ uniq (by rw [size]; exact fit)
-    (pack_rows fit len ks idx rows)
+    (pack_rows initial fit len ks idx rows)
   rw [size] at ht
   rw [avx, List.append_assoc]
-  refine ⟨t, _, execBlock_append_of (perm_eq s r) e, ht, f.trans g, ?_⟩
+  refine ⟨t, _, execBlock_append_of (perm_eq s r initial) e, ht, f.trans g, ?_⟩
   intro q ne high
   rw [same_other same q ne high, other q ne high]
 

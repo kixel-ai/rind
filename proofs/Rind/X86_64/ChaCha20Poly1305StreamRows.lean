@@ -78,7 +78,7 @@ private theorem sse (h : GroupRows false g st i) (len : st.length = 16) (ks : b.
   · exact congrArg BitVec.toLEBytes eq.2.2.1
   · exact congrArg BitVec.toLEBytes eq.2.2.2
 
-private theorem avx_rows (h : GroupRows true g st i) (len : st.length = 16) (ks : b.ks = ksOf st n)
+theorem avx_rows (h : GroupRows true g st i) (len : st.length = 16) (ks : b.ks = ksOf st n)
     (a : t.vg.ymm .xmm0 = g.xmm .xmm4 ++ g.xmm .xmm0)
     (c : t.vg.ymm .xmm4 = g.xmm .xmm12 ++ g.xmm .xmm8)
     (d : t.vg.ymm .xmm8 = g.ymmHi .xmm4 ++ g.ymmHi .xmm0)

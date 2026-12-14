@@ -92,7 +92,7 @@ theorem catch_up (h : WideInit.Ready p s b st i kp r0 r1 key aad rest)
   · rw [ptr, q.dst]
     change b.atByte j + _ = b.atByte (64*i)
     rw [Buffer.atByte, Buffer.atByte, ← bytes, BitVec.ofNat_add, BitVec.add_assoc]
-  · rw [q.dst, SealHash.hash_prefix h.done h.le bytes (by omega)] at a
+  · rw [q.dst, SealHash.hash_prefix h.done h.le (le_refl _) bytes (by omega)] at a
     rw [value, Buffer.refresh_output h.frame.stack]
     exact a
 

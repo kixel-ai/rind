@@ -21,7 +21,8 @@ namespace SealHash
 
 variable {b : Buffer} {s u : S} {j n k : Nat}
 
-theorem hash_prefix (done : b.Done s.vg.mem k) (le : k ≤ b.len) (gap : j + 16*n = k)
+theorem hash_prefix {written : Nat} (done : b.Done s.vg.mem written) (le : written ≤ b.len)
+    (fit : k ≤ written) (gap : j + 16*n = k)
     (aligned : j % 16 = 0) (r0 r1 : Addr) (aad : List VG.Byte) :
     Interleave.hashed s (b.atByte j) r0 r1 (value b r0 r1 aad j) n = value b r0 r1 aad k := by
   have bound := b.bound
@@ -118,7 +119,7 @@ theorem through_return (h : Entry d initial s b st i j kp r0 r1 key aad rest) (k
     · rw [ready.keep .rbx (by decide)]; exact h.len
   have acc : Acc u (value (b.refresh s u) r0 r1 aad (64*i)) := by
     have out := ready.acc
-    rw [h.dst, SealHash.hash_prefix h.done (by omega) gap (by omega)] at out
+    rw [h.dst, SealHash.hash_prefix h.done (by omega) (le_refl _) gap (by omega)] at out
     rw [value, Buffer.refresh_output h.frame.stack]
     exact out
   obtain ⟨v, _, store, pending⟩ := to_loop c frame.writable fit left h.start.len (n := n) ks ready.blocks acc

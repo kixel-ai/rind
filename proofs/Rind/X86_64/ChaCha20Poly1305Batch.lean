@@ -18,15 +18,16 @@ namespace rind.x86_64.chacha20poly1305asm.Batch
 
 open OpenXor (data width)
 
-/-- The pointers remain at byte j while the store displacement advances to o. -/
-structure At (b : Buffer) (j o : Nat) (s : S) : Prop where
-  src : s.vg.gpr .rsi = b.atByte j
+/-- RDI stays at byte j and the store displacement advances to o.
+RSI and the remaining length may already have advanced in seal. -/
+structure At (b : Buffer) (j o : Nat) (s : S) (input : Nat := j) : Prop where
+  src : s.vg.gpr .rsi = b.atByte input
   dst : s.vg.gpr .rdi = b.atByte j
-  len : (s.vg.gpr .rbx).toNat = b.len - j
+  len : (s.vg.gpr .rbx).toNat = b.len - input
   wr : InRegions s.vg.wr b.ptr b.len
   done : b.Done s.vg.mem (j + o)
 
-variable {b : Buffer} {j o n : Nat} {s t : S} {avx : Bool}
+variable {b : Buffer} {j o n input : Nat} {s t : S} {avx : Bool}
 
 theorem start (c : b.Cursor j s) (wr : InRegions s.vg.wr b.ptr b.len) : At b j 0 s :=
   ⟨c.src, c.dst, c.len, wr, c.done⟩
@@ -36,14 +37,14 @@ theorem ea {r : Reg} (ptr : s.vg.gpr r = b.atByte j) (o : Nat) :
   change s.vg.gpr r + BitVec.ofInt 64 ↑o = _
   rw [ptr, BitVec.ofInt_natCast, Buffer.atByte, Buffer.atByte, BitVec.ofNat_add, BitVec.add_assoc]
 
-theorem At.read (h : At b j o s) {k : Nat} (le : o ≤ k) (fit : j + k + n ≤ b.len)
-    (ks : BitVec (8 * n)) (row : ks.toLEBytes = (b.ks.drop (j + k)).take n) :
-    (ks ^^^ s.vg.mem.readW (s.vg.ea (m .rsi k)) (8 * n)).toLEBytes = (b.output.drop (j + k)).take n := by
-  have read : s.vg.mem.readW (b.atByte (j + k)) (8 * n) = s.vg.mem.read (b.atByte (j + k)) n := by
+theorem At.read (h : At b j o s input) {k : Nat} (le : j + o ≤ input + k) (fit : input + k + n ≤ b.len)
+    (ks : BitVec (8 * n)) (row : ks.toLEBytes = (b.ks.drop (input + k)).take n) :
+    (ks ^^^ s.vg.mem.readW (s.vg.ea (m .rsi k)) (8 * n)).toLEBytes = (b.output.drop (input + k)).take n := by
+  have read : s.vg.mem.readW (b.atByte (input + k)) (8 * n) = s.vg.mem.read (b.atByte (input + k)) n := by
     rw [Mem.readW, Nat.mul_div_cancel_left _ (by decide : 0 < 8)]
     simp
   rw [ea h.src, read, BitVec.xor_comm, rind.vale.toLEBytes_xor, read_bytes, row, b.chunk fit]
-  have agree : Agree s.vg.mem b.mem (b.atByte (j + k)) n := by
+  have agree : Agree s.vg.mem b.mem (b.atByte (input + k)) n := by
     apply MemOut.agree h.done
     intro i hi
     have bound := b.bound
@@ -64,7 +65,7 @@ def Chunks (avx : Bool) (out : List VG.Byte) (j : Nat) (f : XReg → BitVec (8 *
   | o, r :: rs => (f r).toLEBytes = (out.drop (j + o)).take (width avx) ∧
     Chunks avx out j f (o + width avx) rs
 
-private theorem put (avx : Bool) (h : At b j o s) (r : XReg) (fit : j + o + width avx ≤ b.len) :
+private theorem put (avx : Bool) (h : At b j o s input) (r : XReg) (fit : j + o + width avx ≤ b.len) :
     let v := data avx s.vg r
     let mem := s.vg.mem.writeW (b.atByte (j + o)) v
     execBlock I [store avx o r] s = some ({s with vg := s.vg.withMem mem}, [.addr (b.atByte (j + o))]) := by
@@ -80,9 +81,9 @@ private theorem put (avx : Bool) (h : At b j o s) (r : XReg) (fit : j + o + widt
     rfl
 
 /-- Consume the prepared rows in order, without re-reading memory between stores. -/
-theorem write (h : At b j o s) (rs : List XReg) (fit : j + o + width avx * rs.length ≤ b.len)
+theorem write (h : At b j o s input) (rs : List XReg) (fit : j + o + width avx * rs.length ≤ b.len)
     (rows : Chunks avx b.output j (data avx s.vg) o rs) :
-    ∃ t w, execBlock I (stores avx o rs) s = some (t, w) ∧ At b j (o + width avx * rs.length) t ∧
+    ∃ t w, execBlock I (stores avx o rs) s = some (t, w) ∧ At b j (o + width avx * rs.length) t input ∧
       Buffer.Keeps s t ∧ t.vg.xmm = s.vg.xmm ∧ t.vg.ymmHi = s.vg.ymmHi := by
   induction rs generalizing s o with
   | nil => exact ⟨s, [], rfl, by simpa using h, .refl _, rfl, rfl⟩
@@ -92,7 +93,7 @@ theorem write (h : At b j o s) (rs : List XReg) (fit : j + o + width avx * rs.le
     let v := data avx s.vg r
     let mem := s.vg.mem.writeW (b.atByte (j + o)) v
     let u : S := {s with vg := s.vg.withMem mem}
-    have next : At b j (o + width avx) u := by
+    have next : At b j (o + width avx) u input := by
       refine ⟨h.src, h.dst, h.len, h.wr, ?_⟩
       rw [← Nat.add_assoc]
       exact h.done.write (by omega) v rows.1
