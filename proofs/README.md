@@ -844,10 +844,9 @@ both against hardware.
 
 `admin/import-vg-models` copies the models, specs, artifact registrations
 and proofs under `verified-garbage/VerifiedGarbage/` from the commit
-`admin/import-vg` pins for the assembly. The only change is a
-[hash-pinned proof of the AES-CTR carry](verified-garbage/RIND.md).
-For each architecture and
-symbol in that importer's roots, it also generates a pin under
+`admin/import-vg` pins for the assembly. The importer applies
+[hash-pinned proof changes for AES-CTR, Ed25519 and RSA](verified-garbage/RIND.md).
+For each architecture and symbol in that importer's roots, it also generates a pin under
 `Rind/VgAudit/`. Lean looks up the emitted name in the architecture's
 registration list and takes that artifact's `VerifiedScrubbed` proof, with
 its instances supplied. The internal RSA variants and SHA-512 compression

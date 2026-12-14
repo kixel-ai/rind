@@ -115,10 +115,20 @@ theorem wsNew_ok {s : State} {B : Addr} {Z o len : Nat} {slotWs slotLen : Nat} (
       t.gpr .x12 = BitVec.ofNat 64 (wsWords len) ∧
       t.mem = ((s.mem.writeW (off B (8 * slotWs)) (off B o)).writeW (off (off B o) (8 * sLink)) B).writeW
         (off (off B o) (8 * sW)) (BitVec.ofNat 64 (wsWords len)))
-    (by brun [h0, h4, hdr_enc hws, hdr_enc hsl, hdr_enc (show sLink < 32 by decide), hdr_enc (show sW < 32 by decide),
-      hs.st (d := 8 * slotWs) (by omega_arith), hs.ld (d := 8 * slotLen) (by omega_arith), hX, ofNat_add_ofNat,
-      shr_ofNat (show len + 7 < 2 ^ 64 by omega_arith), csel_max2 (show (len + 7) / 2 ^ 3 < 2 ^ 64 by omega_arith),
-      hst sLink (by decide), hst sW (by decide), off_off]; unfold wsWords; exact ⟨rfl, rfl⟩) rfl rfl rfl)
+    (by
+      -- Modified by rind to keep the carry out of the two stores' state projections.
+      apply (WP.block_append_iff (M := isa) (l₁ := (wsNew slotWs slotLen).take 9)
+        (l₂ := [sth .x1 sLink, sth .x12 sW])).mpr
+      simp only [wsNew, List.cons_append, List.nil_append, List.take_succ_cons, List.take_zero]
+      refine WP.mono (M := isa) (Q := fun t => t.gpr .x0 = off B o ∧ t.gpr .x1 = B ∧
+        t.gpr .x12 = BitVec.ofNat 64 (wsWords len) ∧ t.wr = s.wr ∧
+        t.mem = s.mem.writeW (off B (8 * slotWs)) (off B o)) ?_ fun t ⟨t0, t1, t12, tw, tm⟩ => ?_
+      · brun [h0, h4, hdr_enc hws, hdr_enc hsl,
+          hs.st (d := 8 * slotWs) (by omega_arith), hs.ld (d := 8 * slotLen) (by omega_arith), hX, ofNat_add_ofNat,
+          shr_ofNat (show len + 7 < 2 ^ 64 by omega_arith), csel_max2 (show (len + 7) / 2 ^ 3 < 2 ^ 64 by omega_arith)]
+        unfold wsWords; rfl
+      · brun [t0, t1, t12, tw, tm, hdr_enc (show sLink < 32 by decide), hdr_enc (show sW < 32 by decide),
+          hst sLink (by decide), hst sW (by decide), off_off]) rfl rfl rfl)
     fun t₃ ⟨⟨h0₃, h1₃, h12₃, hm₃⟩, k₃⟩ => ?_
   have hs₃' := hs'.congr k₃.wr
   refine WP.mono (setBases_ok hs₃' h0₃ h12₃ (by unfold sArr; omega_arith)) fun t₄ ⟨harr₄, ho₄, k₄⟩ => ?_

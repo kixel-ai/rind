@@ -47,10 +47,12 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### con-ron
 
-The pinned fork also overflows its stack checking VG's x86_64 AES-CTR
-`carry_ok` ([kixel-ai/rind#1994](https://github.com/kixel-ai/rind/pull/1994)).
-The [VG importer patch](/proofs/verified-garbage/RIND.md) keeps unrelated
-state fields folded. Drop it when the original proof passes verified replay.
+The pinned fork also overflows its stack checking VG's x86_64 AES-CTR and
+Ed25519 proofs and the AArch64 RSA workspace proof
+([kixel-ai/rind#1994](https://github.com/kixel-ai/rind/pull/1994)).
+The [VG importer patches](/proofs/verified-garbage/RIND.md) keep unrelated
+state fields folded and rewrite field powers explicitly. Drop each patch
+when the original proofs pass verified replay.
 
 - **Breaks:** the `con-ron` that `leanprover/lean4:v4.36.0` bundles, which `proofs/lean-toolchain` pins, was built from a September 2026 revision of upstream, before its checker's loops got 2^62 fuel. On the first batch of the kernel replay's group 1 it exits 3 with `fuel exhausted: whnfCore [at thm curve25519.Ristretto.mapRepField_equation, fold position 47141] (--verified)`, and it has no fuel setting.
 - **Fork:** [kixel-ai/con-ron](https://github.com/kixel-ai/con-ron), not vendored, since rind only builds it as a tool (maintainer, 2026-12-11, on [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543#issuecomment-7607293213)). Its branch `rind/<base>` holds rind's changes over upstream's base, and `flake.nix` pins that branch's head by revision and hash; the fetch leaves out upstream's Aeneas submodule, which only upstream's proof build reads. The `prove` dev shell builds its `con-ron`, and `admin/external-kernels` runs that binary on every group, with rind's `--permitted-axioms`. To bump, branch from upstream's new revision, cherry-pick the old branch's commits, and repin. Found in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543).

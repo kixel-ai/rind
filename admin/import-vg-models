@@ -11,7 +11,7 @@ that rind can run against the CPU through those models, so a proof of VG's
 about a routine rind vendors rests on a model this has checked. This copies
 the modules the cosimulation and those theorems need, `ROOTS`, the proof
 of each assembly root and every module they import at REV, with the
-proof-only patch in proofs/verified-garbage/RIND.md. It also writes the
+proof-only patches in proofs/verified-garbage/RIND.md. It also writes the
 corresponding axiom pins in Rind/VgAudit/.
 `--tables` generates the two P-256 tables locally, and `--check` compares
 the generated text.
@@ -351,12 +351,60 @@ def patch_carry(src):
     return patched.replace("rd_setReg, rd_arithFlags, wr_setReg,", "rd_setReg, wr_setReg,").encode()
 
 
+def patch_crt(src):
+    """Split wsNew before the final two stores, which do not use the carry."""
+    text = src.decode()
+    start = text.index("    (by brun [h0, h4, hdr_enc hws")
+    end = text.index(" rfl rfl rfl)", start)
+    return (text[:start] + """    (by
+      -- Modified by rind to keep the carry out of the two stores' state projections.
+      apply (WP.block_append_iff (M := isa) (l₁ := (wsNew slotWs slotLen).take 9)
+        (l₂ := [sth .x1 sLink, sth .x12 sW])).mpr
+      simp only [wsNew, List.cons_append, List.nil_append, List.take_succ_cons, List.take_zero]
+      refine WP.mono (M := isa) (Q := fun t => t.gpr .x0 = off B o ∧ t.gpr .x1 = B ∧
+        t.gpr .x12 = BitVec.ofNat 64 (wsWords len) ∧ t.wr = s.wr ∧
+        t.mem = s.mem.writeW (off B (8 * slotWs)) (off B o)) ?_ fun t ⟨t0, t1, t12, tw, tm⟩ => ?_
+      · brun [h0, h4, hdr_enc hws, hdr_enc hsl,
+          hs.st (d := 8 * slotWs) (by omega_arith), hs.ld (d := 8 * slotLen) (by omega_arith), hX, ofNat_add_ofNat,
+          shr_ofNat (show len + 7 < 2 ^ 64 by omega_arith), csel_max2 (show (len + 7) / 2 ^ 3 < 2 ^ 64 by omega_arith)]
+        unfold wsWords; rfl
+      · brun [t0, t1, t12, tw, tm, hdr_enc (show sLink < 32 by decide), hdr_enc (show sW < 32 by decide),
+          hst sLink (by decide), hst sW (by decide), off_off])""" + text[end:]).encode()
+
+
+def patch_decode(src):
+    """Rewrite the powers before reducing the field programs."""
+    proof = "congrArg (rootU (e 1) * ·) (pow_seven _)"
+    patched = src.decode().replace("""  refine ⟨rfl, rfl, rfl, ?_, rfl⟩
+  exact pow_three _""", """  -- Modified by rind to rewrite the power before reducing the field program.
+  rw [← pow_three]
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩""")
+    return patched.replace(
+        f":=\n  {proof}", """:= by
+  -- Modified by rind to rewrite the power before reducing the field program.
+  rw [← pow_seven]
+  rfl"""
+    ).replace(f":=\n  ⟨{proof}, rfl⟩", """:= by
+  rw [← pow_seven]
+  exact ⟨rfl, rfl⟩""").encode()
+
+
 # Review both sides of each patch before changing either digest.
 PATCHES = {
     "VerifiedGarbage.Proof.AesCtr.X86_64.Body": (
         "f4a5d3a5367d8b348ec180b71f72163eb928c980a37e5f583bbda7ac5c12bd90",
         patch_carry,
         "31a6b9dd23adc7ee19b9fcfcf959e92f827f9343bdadfe61c416bf56e557d3db",
+    ),
+    "VerifiedGarbage.Proof.Bignum.AArch64.CrtWs": (
+        "8feac31a6efc182e6bccdfcf31afdae3eef38fe3a661bf6e9eab9a7bba9568ce",
+        patch_crt,
+        "ff9a6c8c724b6050d75d5bd75f99abe6c41a5c77a2e7acd302da72fea9a99d4e",
+    ),
+    "VerifiedGarbage.Proof.Ed25519.X86_64.DecodePowers": (
+        "bb1a1a71c962f9618b533a945d9ffbecb372adc38a098f8352b65dd844fa2be4",
+        patch_decode,
+        "6b9b4c62047468637b7110cb42a586cf4d8693723cae652ec77e8478c46988f6",
     ),
 }
 
