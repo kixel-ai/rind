@@ -15,8 +15,8 @@ for all following iterations intact.
 
 namespace rind.x86_64.chacha20poly1305asm.SealHash
 
-def Mode.hash (d : Mode) :=
-  if d.wide then block false 0 ++ block false 16 else block d.later 0
+def Mode.hash (d : Mode) (product : List Ins := Rind.X86_64.PolyHashAd.mul) :=
+  if d.wide then block false 0 product ++ block false 16 product else block d.later 0 product
 
 def Mode.body (d : Mode) := d.store ++ d.hash
 
@@ -27,23 +27,24 @@ private theorem twice (f : Step false s u) (g : Step false u t) : Step false s t
   ⟨f.toControl.trans g.toControl, g.src.trans f.src, g.dst.trans f.dst, g.len.trans f.len, g.cnt.trans f.cnt,
     g.mem.trans f.mem, g.xmm.trans f.xmm, g.hi.trans f.hi⟩
 
-private theorem hashes (d : Mode) (dst : s.vg.gpr .rdi = b.atByte j)
-    (done : b.Done s.vg.mem (j+d.size)) (le : j+d.size ≤ b.len) (aligned : j % 16 = 0)
+theorem hashes {product : List Ins} {trace : Addr → List Leak} (M : Multiplies product trace)
+    {n : Nat} (d : Mode) (dst : s.vg.gpr .rdi = b.atByte j)
+    (done : b.Done s.vg.mem n) (endAt : j+d.size ≤ n) (le : n ≤ b.len) (aligned : j % 16 = 0)
     (frame : b.Frame s kp r0 r1 key aad rest) (acc : Acc s (value b r0 r1 aad j)) :
-    ∃ t w, execBlock I d.hash s = some (t,w) ∧ Step d.later s t ∧ Acc t (value b r0 r1 aad (j+d.size)) := by
+    ∃ t w, execBlock I (d.hash product) s = some (t,w) ∧ Step d.later s t ∧ Acc t (value b r0 r1 aad (j+d.size)) := by
   have ea : s.vg.ea (m .rdi 0) = b.atByte j := (BitVec.add_zero _).trans dst
   have fit : j + 16 ≤ j + d.size := by cases d <;> simp [Mode.size, Mode.wide, OpenXor.width]
-  obtain ⟨u, _, e, f, out⟩ := run d.later 0 ea done fit le aligned frame acc
+  obtain ⟨u, _, e, f, out⟩ := run M d.later 0 ea done (fit.trans endAt) le aligned frame acc
   cases d
   · exact ⟨u, _, e, f, out⟩
-  · have done' : b.Done u.vg.mem (j+32) := by rw [f.mem]; exact done
+  · have done' : b.Done u.vg.mem n := by rw [f.mem]; exact done
     have ea' : u.vg.ea (m .rdi 16) = b.atByte (j+16) := by
       change u.vg.gpr .rdi + 16 = _
       rw [f.dst]
       change s.vg.gpr .rdi + 16 = _
       rw [dst, Buffer.atByte, Buffer.atByte, BitVec.ofNat_add, BitVec.add_assoc]
       rfl
-    obtain ⟨t, _, e', g, last⟩ := run false 16 ea' done' (by omega) le (by omega)
+    obtain ⟨t, _, e', g, last⟩ := run M false 16 ea' done' endAt le (by omega)
       (frame.after done done' f.toControl) out
     exact ⟨t, _, execBlock_append_of e e', twice f g, last⟩
   · exact ⟨u, _, e, f, out⟩
@@ -62,7 +63,7 @@ theorem step (d : Mode) (c : b.Cursor j s) (fit : j+d.size ≤ b.len) (aligned :
     ∃ t w, execBlock I d.body s = some (t,w) ∧ Hashed d b j s t ∧ Acc t (value b r0 r1 aad (j+d.size)) := by
   obtain ⟨u, _, e, f, done, len⟩ := store c frame.writable fit row
   have keep := f.toKeeps.control
-  obtain ⟨t, _, run, g, out⟩ := hashes d (f.dst.trans c.dst) done fit aligned
+  obtain ⟨t, _, run, g, out⟩ := hashes mul_multiplies d (f.dst.trans c.dst) done le_rfl fit aligned
     (frame.after c.done done keep) (f.toKeeps.acc acc)
   refine ⟨t, _, execBlock_append_of e run, ⟨keep.trans g.toControl, ?_, ?_, by rw [g.len]; exact len,
     by rw [g.mem]; exact done, ?_⟩, out⟩

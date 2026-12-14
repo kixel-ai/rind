@@ -25,7 +25,7 @@ def value (b : Buffer) (r0 r1 : Addr) (aad : List VG.Byte) (j : Nat) :=
 def move (advance : Bool) : List Ins :=
   if advance then [.lea .rsi (m .rsi 16), .lea .rdi (m .rdi 16)] else []
 
-def block (advance : Bool) (o : Nat) := addAt (m .rdi o) ++ move advance ++ mul
+def block (advance : Bool) (o : Nat) (product : List Ins := mul) := addAt (m .rdi o) ++ move advance ++ product
 
 def next (advance : Bool) (x : Addr) := if advance then x + 16 else x
 
@@ -75,10 +75,11 @@ private theorem move_eq (s : S) (a : Bool) :
     simp [moved, hr.1, hr.2.1]
 
 /-- One generated add and multiply, with the optional intervening LEAs. -/
-theorem run (advance : Bool) (o : Nat) (ea : s.vg.ea (m .rdi o) = b.atByte j)
+theorem run {product : List Ins} {trace : Addr → List Leak} (M : Multiplies product trace)
+    (advance : Bool) (o : Nat) (ea : s.vg.ea (m .rdi o) = b.atByte j)
     (done : b.Done s.vg.mem n) (fit : j + 16 ≤ n) (le : n ≤ b.len) (aligned : j % 16 = 0)
     (frame : b.Frame s kp r0 r1 key aad rest) (acc : Acc s (value b r0 r1 aad j)) :
-    ∃ t w, execBlock I (block advance o) s = some (t, w) ∧ Step advance s t ∧
+    ∃ t w, execBlock I (block advance o product) s = some (t, w) ∧ Step advance s t ∧
       Acc t (value b r0 r1 aad (j+16)) := by
   have rd : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.ea (m .rdi o)) 16 := by
     rw [ea]; exact inRegions_rw (Buffer.access frame.writable (by omega))
@@ -86,7 +87,7 @@ theorem run (advance : Bool) (o : Nat) (ea : s.vg.ea (m .rdi o) = b.atByte j)
     (by simpa using InRegions.sub rd 0 8 (by decide)) (InRegions.sub rd 8 8 (by decide))
   obtain ⟨step, g, mem', src, dst⟩ := move_eq u advance
   have k := (frame.slots.r.frame f (by decide) mem).frame g (by decide) mem'
-  obtain ⟨t, run, out, mt, h⟩ := addMul_ok mul_multiplies s (moved u advance) _ _ _ acc
+  obtain ⟨t, run, out, mt, h⟩ := addMul_ok M s (moved u advance) _ _ _ acc
     ((g.gpr _ (by decide)).trans a) ((g.gpr _ (by decide)).trans c) ((g.gpr _ (by decide)).trans d)
     kp r0 r1 k frame.slots.lo frame.slots.hi
   rw [block16_val, ea] at out

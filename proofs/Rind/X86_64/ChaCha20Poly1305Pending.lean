@@ -64,7 +64,7 @@ private theorem step (h : Pending p b s r0 r1 aad n j t) (frame : b.Frame t kp r
     (le : n ≤ b.len) (fit : j + 16 ≤ n) :
     ∃ u w, execBlock I (chunk p) t = some (u,w) ∧ Pending p b s r0 r1 aad n (j+16) u := by
   have ea : t.vg.ea (m .rdi 0) = b.atByte j := (BitVec.add_zero _).trans h.dst
-  obtain ⟨u, _, e, f, out⟩ := run false 0 ea h.done fit le h.aligned frame h.acc
+  obtain ⟨u, _, e, f, out⟩ := run mul_multiplies false 0 ea h.done fit le h.aligned frame h.acc
   obtain ⟨v, move, g, src, dst, len, cnt, mem, lo, hi, acc⟩ := bump_eq p u
   rw [chunk_eq]
   refine ⟨v, _, execBlock_append_of e move, h.keep.trans (f.toControl.trans g),

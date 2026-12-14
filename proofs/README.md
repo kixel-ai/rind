@@ -1983,6 +1983,15 @@ none, do not.
   ciphertext, registers, key, frame and masks, with the same length
   limits as open.
 
+- `ChaCha20Poly1305TailLayout`, `ChaCha20Poly1305Table` and
+  `ChaCha20Poly1305Previous` derive the counter slots, vector loads and
+  mask addresses from the caller's regions, the generated static and
+  the previous batch's saved rows. `ChaCha20Poly1305TailEntry` uses
+  these to supply the smaller tails' setup. `ChaCha20Poly1305Handoff`
+  proves seal's pending counts from the pointer updates and the two
+  extra AVX2 hashes. `ChaCha20Poly1305OpenExit` runs open's post-batch
+  zero test and width comparison through return for the same limits.
+
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext
   blocks, the frame contents and memory bounds, `Finish.correct` proves
