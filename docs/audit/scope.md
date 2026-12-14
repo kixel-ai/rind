@@ -54,7 +54,13 @@ packages. They count physical lines of tracked files. Rerun the command
 at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
 lines, and whether it is generated, tab-separated, for an auditor's own
-spreadsheet. "Generated" is code an importer or `admin/parse-asm` writes, or
+spreadsheet. The VG importer owns both `VerifiedGarbage/` and the
+`Rind/VgAudit/` pins. Both count as generated. Review the imported `TCB/`
+instruction models and `Spec/` contracts as assumptions even though the
+importer checks their provenance. The kernels check the implementations,
+registrations and proofs against them.
+
+"Generated" is code an importer or `admin/parse-asm` writes, or
 an imported `.s` file; `admin/regenerate` fails if it differs from what the
 importer writes at its pin, so a reviewer reads the importer and its pin
 ([docs/audit/overview.md's Provenance](overview.md#provenance)), not the output. rind's
