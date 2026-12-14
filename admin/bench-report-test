@@ -326,7 +326,7 @@ class Render(unittest.TestCase):
         linux = dict(h["mini"], os="Linux 6.18")
         self.assertIsNotNone(br.proof_for(VERIFIED, "rind", "dit-per-call/x25519-ecdh", linux))
         titles = squares(br.overview_svg(h, VERIFIED, "light"))
-        self.assertIn("X25519, DIT set per call, rind on mini: 50.00 µs, 1.25× the fastest", titles)
+        self.assertIn("X25519, without a DIT guard, rind on mini: 50.00 µs, 1.25× the fastest", titles)
         mini = next(x for x in br.site_data(h, None, VERIFIED, [])["hosts"] if x["name"] == "mini")
         self.assertEqual(mini["fastest"]["dit-per-call/x25519-ecdh"], "ring")
         # nixos's x25519 proof doesn't reach a DIT row it never runs.
@@ -346,8 +346,8 @@ class Render(unittest.TestCase):
         self.assertNotIn("more a call than holding it", br.report(hidden, None, VERIFIED, [])[br.REPORT])
         # Only aarch64 has DIT, so an x86_64 host never lists the rows as untimed.
         nixos = md.split("### `nixos`")[1].split("### `desktop`")[0]
-        self.assertNotIn("DIT set per call", nixos)
-        self.assertIn("DIT set per call", re.search(r"Not timed on `mini`: (.*)", md).group(1))
+        self.assertNotIn("without a DIT guard", nixos)
+        self.assertIn("without a DIT guard", re.search(r"Not timed on `mini`: (.*)", md).group(1))
         self.assertIsNone(br.tier_row("dit-per-call/x25519-ecdh/*"))
         # Trailing the held row's fastest rival is a gap that needs a decision.
         self.assertEqual(br.gaps_of(h, None)[("dit-per-call/x25519-ecdh", "mini")], (1.25, "ring"))
@@ -367,7 +367,7 @@ class Render(unittest.TestCase):
         untimed = next(line for line in md.splitlines() if line.startswith("Not timed on `mini`: "))
         self.assertIn("AES-128-GCM seal, 32 B", untimed)
         self.assertIn("full handshake, X25519MLKEM768", untimed)
-        self.assertIn("Not measured yet: `fedora`.", md)
+        self.assertIn("Not measured yet: `fedora`, `azure-x64`, `azure-arm`.", md)
         self.assertNotIn("`fedora` |", md)
         self.assertIn("No weekly results yet.", md)
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
@@ -933,6 +933,15 @@ class HostScript(unittest.TestCase):
 
 
 class Platform(unittest.TestCase):
+    def test_linux_cpu_without_model_name(self):
+        with (
+            mock.patch.object(sys, "platform", "linux"),
+            mock.patch("builtins.open", mock.mock_open(read_data="processor : 0\nCPU part : 0xd84\n")),
+            mock.patch.object(br, "output", return_value="Architecture: aarch64\nModel name:   Neoverse-V3"),
+            mock.patch.object(br.platform, "processor", return_value="aarch64"),
+        ):
+            self.assertEqual(br.cpu_model(), "Neoverse-V3")
+
     def test_loads_without_the_unix_only_modules(self):
         with mock.patch.dict(sys.modules, {"fcntl": None, "resource": None}):
             load()

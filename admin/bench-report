@@ -100,18 +100,28 @@ HOSTS = {
     "fedora": {
         "jobs": 16,
         "reserve": True,
-        "note": "The maintainer's Fedora workstation and the report's only AVX-512 host, so the one whose table "
-        "times rind's AVX-512 AES-GCM, IFMA RSA, and 8-way ML-KEM sampler against every library. Zen 5 keeps its "
-        "clock with 512-bit vectors, so this host cannot show what they cost on the Intel cores that slow down.",
+        "note": "The maintainer's AMD Zen 5 workstation. Compare its AVX-512 AES-GCM, IFMA RSA, "
+        "and 8-way ML-KEM sampler timings with Granite Rapids on `azure-x64`.",
     },
     "mini": {
         "jobs": 8,
         "reserve": True,
         "note": "The maintainer's Mac mini, the report's Apple silicon host. "
-        "Except in rows marked DIT set per call, rind holds `rind::cpu::Dit::hold()` across calls, as MoQ does. "
+        "Except in rows marked without a DIT guard, rind holds `rind::cpu::Dit::hold()` across calls, as MoQ does. "
         "The Mac runs the "
         "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
         "timed.",
+    },
+    "azure-x64": {
+        "jobs": 16,
+        "reserve": True,
+        "note": "The Intel AVX-512 server host (Granite Rapids), alongside AMD Zen 5 on `fedora`.",
+    },
+    "azure-arm": {
+        "jobs": 16,
+        "reserve": True,
+        "note": "The Linux aarch64 server host (Microsoft Cobalt 200). Unlike the Mac mini, "
+        "this VM does not expose DIT, so `rind::cpu::Dit::hold()` has no effect.",
     },
 }
 
@@ -250,7 +260,7 @@ OTHER = {
     ],
     "Argon2id": ["argon2id-16MiB-t1-p1/{lib}", "argon2id-64MiB-t3-p4/{lib}"],
     # On aarch64, repeat these calls without holding Dit::hold() across calls.
-    "DIT per call": [
+    "Without a DIT guard": [
         *(f"{DIT_PER_CALL}{aead}/{{lib}}/{size}" for aead in ["aes128-gcm", "chacha20poly1305"] for size in ["32B", "1350B"]),
         f"{DIT_PER_CALL}x25519-ecdh/{{lib}}",
         f"{DIT_PER_CALL}ed25519-sign/{{lib}}",
@@ -906,6 +916,10 @@ def cpu_model():
     with open("/proc/cpuinfo") as f:
         for line in f:
             if line.startswith(("model name", "Model")):
+                return line.split(":", 1)[1].strip()
+    with contextlib.suppress(FileNotFoundError, subprocess.CalledProcessError):
+        for line in output(["lscpu"], env={**os.environ, "LC_ALL": "C"}).splitlines():
+            if line.startswith("Model name:"):
                 return line.split(":", 1)[1].strip()
     return platform.processor()
 
@@ -1660,8 +1674,8 @@ UNRANKED = [
     ),
     (
         re.escape(DIT_PER_CALL),
-        "DIT set per call: rind's rows timed again without holding DIT, on aarch64, which only rind "
-        "is timed in, so they compare with its rows holding it",
+        "Without a DIT guard: rind alone repeats these aarch64 rows without holding a guard across calls. "
+        "Only hosts that expose DIT pay to toggle it per call",
     ),
 ]
 
@@ -1698,7 +1712,7 @@ def row_name(op):
 
 def label(row):
     if row.startswith(DIT_PER_CALL):
-        return f"{label(row.removeprefix(DIT_PER_CALL))}, DIT set per call"
+        return f"{label(row.removeprefix(DIT_PER_CALL))}, without a DIT guard"
     m = re.fullmatch(r"(.+)/(\d+)(K?B)", row)
     if m:
         return f"{NAMES[m.group(1)]}, {m.group(2)} {m.group(3)}"
@@ -1715,8 +1729,7 @@ def host_arch(host):
 
 
 def applies(host, op):
-    """Whether a host can time an operation: only aarch64 has DIT, so only it
-    times the DIT-per-call rows."""
+    """Only the aarch64 harness repeats rows without a DIT guard, even on VMs that hide DIT."""
     return host_arch(host) == "aarch64" or not op.startswith(DIT_PER_CALL)
 
 
@@ -3033,12 +3046,11 @@ def methodology(hosts, shown):
             else []
         ),
         "",
-        "On aarch64, every rind row except those marked *DIT set per call* holds a `rind::cpu::Dit::hold()` guard "
-        "across its calls "
-        "(`Dit` in `rind-bench/benches/common/mod.rs`), so it pays for turning DIT on and off once, as "
-        "a caller holding the guard around a batch of calls does. A caller holding none pays it on every call: "
-        "the rows marked *DIT set per call* time rind that way. On x86_64 the guard does nothing, and no other "
-        "library sets DIT.",
+        "On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls "
+        "(`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. "
+        "Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch "
+        "instead of once per call. Elsewhere, including on x86_64, the guard does nothing. "
+        "No other library sets DIT.",
         "",
         "To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here "
         "AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, "
