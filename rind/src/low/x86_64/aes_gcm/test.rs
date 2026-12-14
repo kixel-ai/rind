@@ -191,9 +191,20 @@ fn counter_wraps() {
         paths.push((fast, GhashTable::new(u128::from_be_bytes(h))));
 
         for (key, table) in &paths {
-            let starts = [0xffff_ffffu32, 0xffff_fffe, 0xffff_ff00, 0xffff_f000, 7];
+            // Starting at ffffff3f makes the first block after a 3 KiB
+            // composed stride the one whose counter wraps to zero.
+            let starts = [
+                0xffff_ffffu32,
+                0xffff_fffe,
+                0xffff_ff3f,
+                0xffff_ff00,
+                0xffff_f000,
+                7,
+            ];
             for start in starts.map(Some).into_iter().chain([None]) {
-                for msg_len in [16, 17, 47, 63, 64, 65, 100, 128, 300, 1000, 2400, 5000] {
+                for msg_len in [
+                    16, 17, 47, 63, 64, 65, 100, 128, 300, 1000, 2400, 3071, 3072, 3073, 5000,
+                ] {
                     let y0 = match start {
                         Some(start) => {
                             let mut y0: [u8; 16] = bytes(16, msg_len as u32).try_into().unwrap();
