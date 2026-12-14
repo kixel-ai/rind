@@ -70,9 +70,9 @@
 #
 # ring, RustCrypto + dalek, and OpenSSL have none: for ring and OpenSSL at most
 # their field arithmetic is verified, under unverified point formulas or
-# ladders; Beneficial AI Foundation proves curve25519-dalek's serial 32-bit
-# point formulas and ladders (which rind's armv7 X25519 and Ed25519 ✓s rest
-# on), but the separately benchmarked RustCrypto + dalek rows are not proven
+# ladders; Beneficial AI Foundation proves curve25519-dalek's serial
+# point formulas and ladders (which rind's armv7 X25519 and Ed25519 and
+# portable Ed25519 ✓s rest on), but the separately benchmarked RustCrypto + dalek rows are not proven
 # end to end on the builds and backends they run.
 #
 # graviola has no ✓. Its X25519 and Ed25519 run only s2n-bignum's verified
@@ -119,7 +119,8 @@
 # s2n-bignum's theorems, where its SHA-256 has the ✓, below. On the portable
 # backend, SHA-256 and the SHA-512 family, with HMAC and HKDF over them, whose
 # Rust `proofs/` proves against FIPS 180-4, block functions included, SHA-3,
-# ChaCha20 header protection, and ML-KEM key generation, encapsulation and
+# Ed25519 over both dalek limb widths, ChaCha20 header protection, and
+# ML-KEM key generation, encapsulation and
 # decapsulation over the portable polynomial routines and sponge. On AMD's x86_64 CPUs without AVX2, rind runs aws-lc's
 # unproven scalar SHA-512, which is faster there, so SHA-512 does not earn the
 # ✓ there, nor does Ed25519 unless the CPU has AVX-512 IFMA. CPUs with the
@@ -452,6 +453,13 @@ operations = ["ed25519-sign", "ed25519-verify"]
 arch = "armv7"
 proof = "rind's Lean proof, through Aeneas, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal and the canonical y check included, down to curve25519-dalek's serial 32-bit backend and its SHA-512 down to aws-lc's sha512_block_data_order_neon, which rind runs on CPUs with NEON, and sha512_block_data_order_nohw, which it runs without, composed with Beneficial AI Foundation's Lean proofs of dalek's CompressedEdwardsY::decompress, EdwardsPoint::compress, its negation, mul_base, and vartime_double_scalar_mul_basepoint, and Scalar's from_bytes_mod_order, from_bytes_mod_order_wide, from_canonical_bytes, multiplication, and addition, which rind vendors and kernel-checks against the definitions admin/prove dalek compares with the crates.io release, and rind's HOL Light proofs of those SHA-512 routines, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Ed25519.lean"
+
+[[verified]]
+library = "rind"
+operations = ["ed25519-sign", "ed25519-verify"]
+arch = "portable"
+proof = "rind's Lean proof through Aeneas of Ed25519 key generation, loading, signing and verification from the signature API, including small-order and canonical encoding checks, over Beneficial AI Foundation's vendored Lean proofs of curve25519-dalek's serial 32-bit and 64-bit arithmetic with precomputed tables and rind's Lean proofs of both ordinary and rolled SHA-512 compression. The dalek proofs use BAIF's subtle contract. admin/prove dalek checks the definitions against the crates.io release"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/README.md#curve25519-daleks-proofs"
 
 [[verified]]
 library = "rind"

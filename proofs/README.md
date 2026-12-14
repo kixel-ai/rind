@@ -2089,8 +2089,8 @@ its verification, for the wrappers in `low::x86_64::curve25519_avx_ifma`.
 
 [Beneficial AI Foundation](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork)
 (BAIF) proves curve25519-dalek's serial backends in Lean, through Charon and
-Aeneas. rind vendors and checks the proofs of the twelve operations armv7's
-X25519 and Ed25519 call. `admin/import-dalek` follows the imports of the
+Aeneas. rind vendors and checks the proofs of the operations armv7's
+X25519 and both armv7's and the portable backend's Ed25519 call. `admin/import-dalek` follows the imports of the
 individual proof modules and copies the translation, specs, lemmas and
 license into [curve25519-dalek/](curve25519-dalek/RIND.md). Its hash-pinned edits
 isolate external models that also occur in `Rind/Core.lean`, prove
@@ -2131,7 +2131,11 @@ matches Lake's Aeneas library. BAIF used an older translator for its fork.
 Both translations use BAIF's patches, Charon options, four configurations
 and the features rind's manifest asks of dalek. `admin/dalek-closure`
 checks every definition these functions reach on armv7 (32-bit with
-precomputed tables) against the vendored translation Lake compiles.
+precomputed tables) and portable Ed25519 (32- and 64-bit with precomputed
+tables) against the vendored translation Lake compiles. For the 64-bit
+field, the release computes the limbs of 16p with a const function. Before
+translation, the driver writes the limbs out as BAIF does and adds a Rust
+const assertion checking each limb against the original initializer.
 There are no exceptions to the text comparison. A patch
 that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
@@ -3832,6 +3836,16 @@ for the dalek functions each calls, which
 [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and those
 that hash on `Rind/Armv7/Sha512Entry.lean`'s restatements of the two SHA-512 theorems.
 
+Portable Ed25519 uses those six theorems over the same signature API.
+`admin/prove` translates its callers separately from the hash, leaving
+dalek's point type and operations external. It instantiates that translation
+with both serial backends in `Rind/Portable/Edwards` (64-bit) and
+`Rind/Portable/Edwards32` (32-bit), over `Rind/Portable/Sha512Compress.lean`.
+The 32-bit microcontroller translation in `Rind/Mcu/Edwards` uses the
+32-bit backend and `Rind/Mcu/Sha512Rolled.lean`. Each target's `Axioms.lean`
+checks that only Lean's own axioms and BAIF's `RustAx.subtle` are needed.
+The entry guard and random source are explicit hypotheses.
+
 Ed25519 on x86_64 CPUs with AVX-512 IFMA, from the same API to
 pyca/verified-garbage's key-pair derivation, signing, and verification, in
 `Rind/X86_64/Ed25519Ifma.lean`, stated in VG's RFC 8032 spec,
@@ -4841,8 +4855,6 @@ operations and the code they share with other targets.
   `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH.
 - X25519: [its own quest](/quest/m3/verified/x25519-portable.md), over armv7's
   proof and the vendored dalek theorems;
-- Ed25519: armv7's proof, `Rind/Armv7/Ed25519.lean`, over the same dalek
-  theorems, with the translation check extended to the portable configuration;
 - P-256, P-384, and P-521: [armv7's NIST curves](/quest/m3/verified-armv7/nist/README.md),
   whose point arithmetic `low/generic/limb64.rs` builds again over
   fiat-crypto's 64-bit field and scalar arithmetic;

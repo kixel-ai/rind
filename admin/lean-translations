@@ -82,6 +82,8 @@ while ((${#stack[@]} > 0)); do
         Aarch64.Curves.*) echo Aarch64.Curves Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
         X86_64.Kdf.*) echo X86_64.Symmetric Sha256x8Ops X86_64 Der ;;
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64 Der ;;
+        Portable.Edwards*.*) echo Portable.Edwards Portable Der ;;
+        Mcu.Edwards.*) echo Mcu.Edwards Mcu ;;
         Portable.MlKem.*) echo Portable.MlKem Portable Der ;;
         X86_64.*) echo Sha256x8Ops X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;
