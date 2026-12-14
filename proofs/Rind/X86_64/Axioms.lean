@@ -73,8 +73,8 @@ public import Rind.X86_64.S2nKeccakCt
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.VpaesCt
-public import Rind.X86_64.VpaesDecrypt
-public import Rind.X86_64.VpaesPair
+public import Rind.X86_64.VpaesCbc
+public import Rind.X86_64.VpaesCtr
 public import Rind.X86_64.GhashSsse3Ffi
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
@@ -295,6 +295,13 @@ The CBC and GCM iterators are the quoted models in
 #bv_axioms Rind.X86_64.Vpaes.encrypt_core_spec
 #bv_axioms Rind.X86_64.Vpaes.decrypt_core_spec
 #bv_axioms Rind.X86_64.Vpaes.encrypt_core_2x_spec
+#bv_axioms Rind.X86_64.Vpaes.schedule_core_spec
+#bv_axioms Rind.X86_64.Vpaes.set_encrypt_key_spec
+#bv_axioms Rind.X86_64.Vpaes.set_decrypt_key_spec
+#bv_axioms Rind.X86_64.Vpaes.encrypt_spec
+#bv_axioms Rind.X86_64.Vpaes.decrypt_spec
+#bv_axioms Rind.X86_64.Vpaes.cbc_spec
+#bv_axioms Rind.X86_64.Vpaes.ctr_spec
 #bv_axioms aes_gcm_new_sse2
 #bv_axioms nohw_tagged_from
 
