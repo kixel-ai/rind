@@ -276,7 +276,7 @@ theorem x25519_public_key (key : high.agreement.PrivateKey) (d : Nat) (hkey : x2
 /-- An X25519 agreement with the peer's public key: refused unless it is an
 X25519 key, refused for the all-zero output of a small-order point, and
 otherwise RFC 7748's X25519 of this key's scalar and the peer's u-coordinate,
-which `mid::x25519::PublicKey::try_from_slice` reads from its 32 bytes. -/
+which `x25519_parse_agree` shows X25519's parser reads from its 32 bytes. -/
 theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
     (peer : high.agreement.PublicKey) :
@@ -295,6 +295,127 @@ theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.P
   · split_ifs at hr ⊢ <;> first
       | (subst hr; simp)
       | (obtain ⟨s, rfl, hs⟩ := hr; simp [hs])
+
+/-! ## The peer's key, from its bytes to the secret
+
+`PublicKey::new` reaches X25519's parser, `montgomery_curve!`'s `$parse`,
+through `Algorithm`'s `parse_public`, a function pointer Aeneas cannot
+translate, so `high.agreement.x25519_public_key` models it by hand.
+`Rind.X86_64.Dispatch` gives `X25519`'s `parse_public` as
+`x25519_public_key`. `admin/prove` fails unless this quote is still that Rust,
+so a change to it is a change to this model:
+
+```rust
+        fn $parse(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
+            let point = $curve::PublicKey::try_from_slice(bytes)?;
+            Ok(PublicKey::from_encoding(
+                algorithm,
+                bytes,
+                Point::$variant(point),
+            ))
+        }
+
+montgomery_curve!(
+    x25519,
+    X25519,
+    X25519Curve,
+    32,
+    id_X25519,
+    x25519_public_key,
+    x25519_from_pkcs8,
+    x25519_to_pkcs8
+);
+
+```
+
+The model departs from the Rust only in writing `?` as a `match`, since the
+error it passes on is already an `Error`; drops are not modelled, as
+everywhere in the translation. It adds no axiom.
+
+`x25519_parse_agree` composes `try_from_slice_spec` with `x25519_agree`
+through it: a peer key read from untrusted bytes is refused unless they are
+32 bytes, and otherwise agrees on their little-endian value.
+`Rind.X86_64.AgreePublicKey` lifts this to `PublicKey::new` and `from_spki`.
+-/
+
+/-- `montgomery_curve!`'s `$parse` for X25519, `x25519_public_key`. -/
+def high.agreement.x25519_public_key (algorithm : high.agreement.Algorithm) (bytes : Slice Std.U8) :
+    Result (core.result.Result high.agreement.PublicKey error.Error) := do
+  let r ← mid.x25519.PublicKey.try_from_slice bytes
+  match r with
+  | .Err e => ok (.Err e)
+  | .Ok point =>
+    let pk ← high.agreement.PublicKey.from_encoding algorithm bytes (.X25519 point)
+    ok (.Ok pk)
+
+/-- `PublicKey::from_encoding`: a key holding `point`, whose bytes are
+`encoded`. -/
+theorem from_encoding_spec (algorithm : high.agreement.Algorithm) (encoded : Slice U8)
+    (point : high.agreement.Point) (hl : encoded.length ≤ 133) :
+    high.agreement.PublicKey.from_encoding algorithm encoded point ⦃ pk =>
+      pk.point = point ∧ high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
+        b.val = encoded.val ⦄ ⦄ := by
+  unfold high.agreement.PublicKey.from_encoding low.generic.zeroise.ZeroableRef.new
+  step as ⟨s, back, hs, hsl, hback⟩
+  step as ⟨x', hx⟩
+  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
+  step as ⟨b, hb, hbl⟩
+  have hz : (Array.repeat 133#usize 0#u8).val.length = 133 := (Array.repeat 133#usize 0#u8).property
+  have := take_setSlice! (Array.repeat 133#usize 0#u8).val encoded.val 0
+    (by simp only [Slice.length] at hl; omega)
+  rw [hb, Array.val_to_slice, hback, hx]
+  simp only [Nat.zero_add, List.take_zero, List.nil_append] at this
+  simp only [List.slice, Slice.len_val, List.drop_zero, Nat.sub_zero]
+  exact this
+
+/-- `peer` holds the X25519 u-coordinate `u`, as `x25519_agree` takes it, and
+its bytes are `u`'s 32 little-endian bytes. -/
+def x25519Parsed (u : Nat) (peer : high.agreement.PublicKey) : Prop :=
+  x25519Peer peer = some u ∧ high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref peer ⦃ b =>
+    b.length = 32 ∧ leNat b.val = u ⦄
+
+/-- X25519's parser: refused unless `bytes` is 32 bytes, and otherwise a key
+holding their little-endian value, whose bytes are `bytes`. -/
+theorem x25519_parse_spec (h : Runs) (algorithm : high.agreement.Algorithm) (bytes : Slice U8) :
+    high.agreement.x25519_public_key algorithm bytes ⦃ r =>
+      if bytes.length = 32 then ∃ peer, r = .Ok peer ∧ x25519Parsed (leNat bytes.val) peer
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.agreement.x25519_public_key
+  apply WP.spec_bind (try_from_slice_spec h bytes)
+  intro r hr
+  by_cases hl : bytes.length = 32 <;> simp only [hl, ↓reduceIte] at hr ⊢
+  · obtain ⟨pt, rfl, hpt⟩ := hr
+    simp only
+    apply WP.spec_bind (from_encoding_spec algorithm bytes (.X25519 pt) (by omega))
+    rintro peer ⟨hp, has⟩
+    simp only [WP.spec_ok]
+    refine ⟨peer, rfl, by simp [x25519Peer, hp, hpt], WP.spec_mono has fun b hb => ?_⟩
+    simp only [Slice.length] at hl
+    simp only [Slice.length, hb, hl, true_and]
+  · subst hr
+    simp
+
+/-- An X25519 agreement with the key X25519's parser, which `PublicKey::new`
+calls, reads from the peer's bytes: refused unless they are 32 bytes, refused
+for the all-zero output of a small-order point, and otherwise RFC 7748's
+X25519 of this key's scalar and those bytes read little-endian. -/
+theorem x25519_parse_agree (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
+    (algorithm : high.agreement.Algorithm) (bytes : Slice U8) :
+    high.agreement.x25519_public_key algorithm bytes ⦃ r =>
+      if bytes.length = 32 then ∃ peer, r = .Ok peer ∧ x25519Parsed (leNat bytes.val) peer ∧
+        high.agreement.PrivateKey.agree key peer ⦃ s =>
+          if cpuX25519 o (wordsNat k.key.val) (leNat bytes.val) = 0 then s = .Err (.KeyRejected .SmallOrder)
+          else ∃ ss, s = .Ok (.X25519 ss) ∧ leNat ss.val = cpuX25519 o (wordsNat k.key.val) (leNat bytes.val) ⦄
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  apply WP.spec_mono (x25519_parse_spec h algorithm bytes)
+  intro r hr
+  by_cases hl : bytes.length = 32 <;> simp only [hl, ↓reduceIte] at hr ⊢
+  · obtain ⟨peer, rfl, hp⟩ := hr
+    have ha := x25519_agree h hi key k hk peer
+    rw [hp.1] at ha
+    exact ⟨peer, rfl, hp, ha⟩
+  · exact hr
 
 /-- The shared secret's bytes are the ones `x25519_agree` states. -/
 theorem x25519_shared_secret (s : mid.x25519.SharedSecret) :

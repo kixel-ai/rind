@@ -288,6 +288,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_agree
 
+/-- info: 'rind.armv7.x25519_parse_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ dalek_mul_clamped_spec,
+ ladder_neon_spec_generated] -/
+#guard_msgs in
+#print axioms x25519_parse_agree
+
 /-- info: 'rind.armv7.x25519_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms x25519_shared_secret
@@ -570,6 +578,14 @@ HACL*'s Rust, proven with no axiom. -/
  ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree_panic_free
+
+/-- info: 'rind.armv7.x25519_parse_agree_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ dalek_mul_clamped_spec,
+ ladder_neon_spec_generated] -/
+#guard_msgs in
+#print axioms x25519_parse_agree_panic_free
 
 /-- info: 'rind.armv7.ed25519_verify_panic_free' depends on axioms: [propext,
  Classical.choice,

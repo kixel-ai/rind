@@ -13,7 +13,7 @@ open Aeneas Aeneas.Std Result rind.spec
 # Hostile-input entry points never panic, on armv7
 
 As `Rind/X86_64/PanicFree.lean` states x86_64's: X25519 agreement with any
-peer key, Ed25519 public-key parsing with verification under any key it
+peer key, and X25519's parser, which `PublicKey::new` calls, on any bytes, Ed25519 public-key parsing with verification under any key it
 returns, from their total-correctness theorems over curve25519-dalek's, and
 AES-GCM, GCM, ChaCha20-Poly1305, and XChaCha20-Poly1305 opening. The
 ChaCha20-Poly1305 opens take `JointInputs`, that the AAD, message, and HACL*
@@ -28,6 +28,16 @@ theorem x25519_agree_panic_free {o : Option low.arm.cpu.HaveNeon} (h : Runs) (hi
     (peer : high.agreement.PublicKey) :
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (x25519_agree h hi key k hk peer)
+
+/-- X25519's parser, which `PublicKey::new` calls, never panics on any bytes,
+and an X25519 key agrees without panicking with every key it returns. -/
+theorem x25519_parse_agree_panic_free {o : Option low.arm.cpu.HaveNeon} (h : Runs) (hi : NeonCheck o)
+    (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
+    (algorithm : high.agreement.Algorithm) (bytes : Slice U8) :
+    high.agreement.x25519_public_key algorithm bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (x25519_parse_spec h algorithm bytes) fun _ _ peer _ => x25519_agree_panic_free h hi key k hk peer
 
 /-- `PublicKey::new` for Ed25519 never panics, and neither does `verify` with
 any key it returns. -/

@@ -4,8 +4,9 @@ public import Rind.X86_64.DerDecode
 public import Rind.X86_64.P256Agree
 public import Rind.X86_64.P384
 public import Rind.X86_64.P521
+public import Rind.X86_64.X25519
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # The agreement API's peer keys, from their bytes to the secret
@@ -56,14 +57,15 @@ nist_curve!(p521, P521, curve::P521, p521_public_key);
 
 `Rind.X86_64.Dispatch` gives the statics' `parse_public`, which this model
 names `Algorithm.parse_public`: `p256_public_key`, `p384_public_key`, and
-`p521_public_key` for the NIST curves. The model departs from the Rust in
-four ways, and adds no axiom:
+`p521_public_key` for the NIST curves, and `x25519_public_key` for X25519,
+which `Rind.X86_64.X25519` models and quotes. The model departs from the Rust
+in four ways, and adds no axiom:
 
 - `nistPublicKey` is the macro's `$public_key`, over the curve's
   `decompress`, buffer length (`PublicKey::BYTES`: 65, 97, 133), parser,
   and `Point` variant; `sec1::uncompressed` is `Rind.X86_64.EcdsaDispatch`'s
   model, which hands back the buffer it may write.
-- X25519's and X448's parsers are opaque: no theorem here is about them.
+- X448's parser is opaque: no theorem here is about it.
 - `spki::decode` is `Rind.Der`'s, through `DerLink.lean`'s error
   conversion, and the object identifiers it is given are written as their
   DER bytes, since the translations hold no `id_ecDH`, `id_X25519`, or
@@ -80,6 +82,8 @@ the point, on the curve, that the agreement theorems take, whose bytes are
 that point uncompressed. `p256_new_agree`, `p256_from_spki_agree`, and their
 P-384 and P-521 twins compose them with `p256_agree`, `p384_agree`, and
 `p521_agree`, so a peer key read from untrusted bytes agrees as those state.
+`x25519_public_key_new`, `x25519_new_agree`, and `x25519_from_spki_agree` do
+the same for X25519, through `Rind.X86_64.X25519`'s `x25519_parse_agree`.
 -/
 
 noncomputable section
@@ -127,11 +131,6 @@ def high.agreement.p521_public_key :
       Result (core.result.Result high.agreement.PublicKey error.Error) :=
   high.agreement.nistPublicKey mid.p521.PublicKey.decompress 133#usize
     mid.p521.PublicKey.from_x962_uncompressed .P521
-
-/-- Opaque boundary for X25519's parser, which no theorem here is about. -/
-opaque high.agreement.x25519_public_key : high.agreement.Algorithm → Slice Std.U8 →
-    Result (core.result.Result high.agreement.PublicKey error.Error) :=
-  fun _ _ => fail .panic
 
 /-- Opaque boundary for X448's parser, which no theorem here is about. -/
 opaque high.agreement.x448_public_key : high.agreement.Algorithm → Slice Std.U8 →
@@ -209,26 +208,6 @@ def p521Parsed (Q : nist.Point) (peer : high.agreement.PublicKey) : Prop :=
     b.length = 133 ∧ b.val.head? = some 4#u8 ∧ Q = some (p521Coords b.val) ⦄
 
 /-! ## The proofs -/
-
-/-- `PublicKey::from_encoding`: a key holding `point`, whose bytes are
-`encoded`. -/
-theorem from_encoding_spec (algorithm : high.agreement.Algorithm) (encoded : Slice U8)
-    (point : high.agreement.Point) (hl : encoded.length ≤ 133) :
-    high.agreement.PublicKey.from_encoding algorithm encoded point ⦃ pk =>
-      pk.point = point ∧ high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref pk ⦃ b =>
-        b.val = encoded.val ⦄ ⦄ := by
-  unfold high.agreement.PublicKey.from_encoding low.generic.zeroise.ZeroableRef.new
-  step as ⟨s, back, hs, hsl, hback⟩
-  step as ⟨x', hx⟩
-  unfold high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  step as ⟨b, hb, hbl⟩
-  have hz : (Array.repeat 133#usize 0#u8).val.length = 133 := (Array.repeat 133#usize 0#u8).property
-  have := take_setSlice! (Array.repeat 133#usize 0#u8).val encoded.val 0
-    (by simp only [Slice.length] at hl; omega)
-  rw [hb, Array.val_to_slice, hback, hx]
-  simp only [Nat.zero_add, List.take_zero, List.nil_append] at this
-  simp only [List.slice, Slice.len_val, List.drop_zero, Nat.sub_zero]
-  exact this
 
 /-- What `nist_curve!`'s `$public_key` makes of an uncompressed point, given
 its curve parser's theorem. -/
@@ -427,6 +406,52 @@ theorem p521_from_spki_agree (h : Runs) (key : high.agreement.PrivateKey)
       ∀ peer, r = .Ok peer → ∃ Q, p521Parsed Q peer ∧
         high.agreement.PrivateKey.agree key peer ⦃ s => p521Agreement (wordsNat k.key.scalar.val) Q s ⦄ ⦄ :=
   from_spki_of _ (p521_new_agree h key k hk) der
+
+/-- `PublicKey::new` for `X25519`: refused unless `bytes` is 32 bytes, and
+otherwise a key holding their little-endian value, as `x25519_agree` takes
+it, whose bytes are `bytes`. -/
+theorem x25519_public_key_new (h : Runs) (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.X25519 bytes ⦃ r =>
+      if bytes.length = 32 then ∃ peer, r = .Ok peer ∧ x25519Parsed (leNat bytes.val) peer
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.agreement.PublicKey.new high.agreement.X25519 high.agreement.Algorithm.parse_public
+  exact x25519_parse_spec h _ bytes
+
+/-- An X25519 key agrees with the key `PublicKey::new` reads from the peer's
+bytes as `x25519_parse_agree` states: refused unless they are 32 bytes, and
+otherwise RFC 7748's X25519 of this key's scalar and their little-endian
+value, refused if that is zero. -/
+theorem x25519_new_agree {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs)
+    (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
+    (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.X25519 bytes ⦃ r =>
+      if bytes.length = 32 then ∃ peer, r = .Ok peer ∧ x25519Parsed (leNat bytes.val) peer ∧
+        high.agreement.PrivateKey.agree key peer ⦃ s =>
+          if cpuX25519 o (wordsNat k.key.val) (leNat bytes.val) = 0 then s = .Err (.KeyRejected .SmallOrder)
+          else ∃ ss, s = .Ok (.X25519 ss) ∧ leNat ss.val = cpuX25519 o (wordsNat k.key.val) (leNat bytes.val) ⦄
+      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+  unfold high.agreement.PublicKey.new high.agreement.X25519 high.agreement.Algorithm.parse_public
+  exact x25519_parse_agree h hi key k hk _ bytes
+
+/-- As `x25519_new_agree`, for a key `PublicKey::from_spki` returns: it holds
+the little-endian value of its 32 bytes, and agrees on it. -/
+theorem x25519_from_spki_agree {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs)
+    (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
+    (der : Slice U8) :
+    high.agreement.PublicKey.from_spki high.agreement.X25519 der ⦃ r =>
+      ∀ peer, r = .Ok peer → ∃ u, x25519Parsed u peer ∧
+        high.agreement.PrivateKey.agree key peer ⦃ s =>
+          if cpuX25519 o (wordsNat k.key.val) u = 0 then s = .Err (.KeyRejected .SmallOrder)
+          else ∃ ss, s = .Ok (.X25519 ss) ∧ leNat ss.val = cpuX25519 o (wordsNat k.key.val) u ⦄ ⦄ :=
+  from_spki_of _ (fun bytes => WP.spec_mono (x25519_new_agree h hi key k hk bytes) fun r hr peer hpeer => by
+    subst hpeer
+    by_cases hl : bytes.length = 32 <;> simp only [hl, ↓reduceIte] at hr
+    · obtain ⟨peer', hpe, hp, ha⟩ := hr
+      cases hpe
+      exact ⟨_, hp, ha⟩
+    · cases hr) der
 
 end rind.x86_64
 

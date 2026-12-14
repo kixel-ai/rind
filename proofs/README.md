@@ -2008,9 +2008,17 @@ also writes for aarch64:
   bytes of `cpuX25519Base o scalar`;
 - `x25519_agree`: a peer key of another algorithm is refused, so is an
   all-zero result, and otherwise the secret is the 32 little-endian bytes of
-  `cpuX25519 o (scalar, u)`, for the u-coordinate `u` the peer key holds,
-  which `PublicKey::new` reads little-endian from its 32 bytes;
+  `cpuX25519 o (scalar, u)`, for the u-coordinate `u` the peer key holds;
+- `x25519_parse_agree`: X25519's parser, which `PublicKey::new` reaches
+  through a function pointer and the file models above it with a quote check
+  in `admin/prove`, refuses peer bytes unless they are 32, and otherwise
+  returns a key holding their little-endian value, with which a key agrees as
+  `x25519_agree` states;
 - `x25519_shared_secret`: the secret's bytes are those.
+
+`x25519_public_key_new`, `x25519_new_agree`, and `x25519_from_spki_agree`, in
+`Rind/X86_64/AgreePublicKey.lean`, lift `x25519_parse_agree` to
+`PublicKey::new` and `from_spki`.
 
 `cpuX25519 o` is `rind.spec.rfcx25519` for every dispatch path covered by
 the proofs. The x86_64 IFMA axioms `vg_x25519_base_spec` and
@@ -2027,7 +2035,7 @@ from rind's proof that the re-encoding meets VG's contract
 `CurveIfma o`, since both base-point routines have proofs. On aarch64
 `CurveIfmaLadder o` is `CurveIfma o` alone.
 
-On armv7, `admin/prove` writes the same five theorems from
+On armv7, `admin/prove` writes the same six theorems from
 `Rind/X86_64/X25519.lean` over `Rind/Armv7/Curve25519.lean`'s dispatch and
 `NeonCheck o`. The shared secret runs on BoringSSL's NEON ladder when the
 CPU has NEON and on curve25519-dalek's serial 32-bit backend otherwise.
@@ -4554,8 +4562,8 @@ stated within that constructor's post, for every key it returns.
 - x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
   PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
   and DER verification under them; Ed25519 public keys and verification under
-  them on every CPU tier; X25519 and NIST ECDH with any peer key, and NIST
-  ECDH with every peer key `PublicKey::new` and `from_spki` read; RSA public
+  them on every CPU tier; X25519 and NIST ECDH with any peer key, and X25519
+  and NIST ECDH with every peer key `PublicKey::new` and `from_spki` read; RSA public
   keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
   under them, and RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
@@ -4574,7 +4582,8 @@ stated within that constructor's post, for every key it returns.
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
 - the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
   and their SHA-256 verification;
-- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
+- armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, including with
+  every key X25519's parser reads, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening.
 

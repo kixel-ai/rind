@@ -217,6 +217,26 @@ theorem x25519_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve2551
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (x25519_agree h hi key k hk peer)
 
+/-! `PublicKey::new` and `PublicKey::from_spki` for X25519 never panic on any
+bytes, and an X25519 key agrees without panicking with every key they return. -/
+
+theorem x25519_new_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs)
+    (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
+    (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.X25519 bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (x25519_public_key_new h bytes) fun _ _ peer _ => x25519_agree_panic_free h hi key k hk peer
+
+theorem x25519_from_spki_agree_panic_free {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma} (h : Runs)
+    (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
+    (der : Slice U8) :
+    high.agreement.PublicKey.from_spki high.agreement.X25519 der ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  from_spki_of (good := fun peer => PanicFree (high.agreement.PrivateKey.agree key peer)) _
+    (fun bytes => x25519_new_agree_panic_free h hi key k hk bytes) der
+
 /-! A NIST key agrees without panicking with any peer key whose point is on
 its curve, as every key `PublicKey::new` and `PrivateKey::public_key` build
 holds, and refuses every other curve's key. -/

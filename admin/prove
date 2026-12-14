@@ -2527,6 +2527,7 @@ check_quote X86_64/QuicDispatch cat "$out/zeroise.rs" "$out/quic.rs"
 check_quote X86_64/AgreePublicKey items rind/src/high/agreement.rs '        fn $public_key(' \
     'nist_curve!(p256,' 'nist_curve!(p384,' 'nist_curve!(p521,' '    pub fn new(algorithm: &'"'"'static Algorithm,' \
     '    pub fn from_spki(algorithm: &'"'"'static Algorithm,'
+check_quote X86_64/X25519 items rind/src/high/agreement.rs '        fn $parse(' 'montgomery_curve!('
 p256_items() {
     items rind/src/mid/p256.rs '    pub(crate) fn new_random(' '    pub(crate) fn generate(rng: &mut dyn'
     items rind/src/mid/rng.rs 'impl RandomSource for SystemRandom {'
