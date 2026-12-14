@@ -7,10 +7,11 @@ open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
 open rind.x86_64.kdf rind.x86_64.symmetric
 
-private abbrev dhKem : high.hpke.Kem :=
-  ⟨0x12#u16, toStr "DHKEM(P-521, HKDF-SHA512)", .Dh ⟨.ECDH_P521, .HMAC_SHA512, 133#usize, 66#usize, some 1#u8⟩⟩
+private abbrev kem (id : U16) (label : Str) (privateLen : Usize) : high.hpke.Kem :=
+  ⟨id, label, high.hpke.tables.2 id, privateLen⟩
 
-private abbrev mlKem : high.hpke.Kem := ⟨0x41#u16, toStr "ML-KEM-768", .MlKem768⟩
+private abbrev dhKem := kem 0x12#u16 (toStr "DHKEM(P-521, HKDF-SHA512)") 66#usize
+private abbrev mlKem := kem 0x41#u16 (toStr "ML-KEM-768") 64#usize
 private abbrev sha512Kdf : high.hpke.Kdf := ⟨3#u16, .HMAC_SHA512⟩
 private abbrev suite : high.hpke.Suite := ⟨sha512Kdf, ⟨3#u16, aead.CHACHA20_POLY1305⟩⟩
 private abbrev secret := (Array.repeat 32#usize 0#u8).to_slice

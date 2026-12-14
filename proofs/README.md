@@ -2663,7 +2663,10 @@ aarch64 (`admin/prove` writes the aarch64 file), against `Rind/HpkeSpec.lean`,
 RFC 9180's labeled functions transliterated over HKDF's spec, with its
 known-answer tests from RFC 9180's A.1.1 in `Rind/HpkeSpecTest.lean`. The
 second pass translates `high::hpke`'s key schedule beside HKDF, with
-`high::agreement` and the AEAD opaque below it. Every caller-supplied input is
+`high::agreement` and the AEAD opaque below it. The KEM statics supply
+constructor tables. `Kdf/TypesExternal.lean` keeps the table type and a
+table for each identifier opaque together. The schedule reads the identifier
+and never calls the constructors. Every caller-supplied input is
 taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
 
 - `kdf.shared_secret_dh_spec`, `kdf.shared_secret_kem_spec`:
