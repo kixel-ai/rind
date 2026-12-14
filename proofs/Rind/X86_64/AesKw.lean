@@ -875,8 +875,7 @@ theorem kwpAD_eq (alg : Algorithm) (key c : List (BitVec 8)) :
       if ap.1.take 4 = icv2 ∧ 8 * (c.length / 8 - 1 - 1) < ofBe (ap.1.drop 4) ∧
         ofBe (ap.1.drop 4) ≤ 8 * (c.length / 8 - 1) ∧ ∀ b ∈ ap.2.drop (ofBe (ap.1.drop 4)), b = 0
       then some (ap.2.take (ofBe (ap.1.drop 4))) else none) (kwpDec alg key c) := by
-  dsimp only [kwpAD, kwpDec]
-  split <;> rfl
+  dsimp only [kwpAD, kwpDec] <;> split <;> rfl
 
 /-- `unwrap_padded`'s result, once its lengths pass: KWP-AD's plaintext, or
 `DecryptFailed` with the key cleared. -/
