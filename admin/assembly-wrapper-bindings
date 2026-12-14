@@ -91,6 +91,38 @@ def sha2():
     return parsed
 
 
+def affine(source):
+    model = (ROOT / "proofs/Rind/X86_64/FunsExternal.lean").read_text()
+    name = "p256_point_add_affine"
+    dispatch = re.findall(rf"^pub\(crate\) fn {name}\(.*?^\}}", source, re.M | re.S)
+    quotes = re.findall(rf"^```rust\n(pub\(crate\) fn {name}\(.*?^\}})\n\n```$", model, re.M | re.S)
+    expect(name, dispatch, quotes)
+    expect(name, list(map(compact, dispatch)), [
+        "pub(crate)fnp256_point_add_affine(p1:&mut[u64;12],p2:&[u64;8]){matchHaveBmi2Adx::check(){"
+        "Some(token)=>affinex_call(p1,p2,token),None=>affine_call(p1,p2),}}"
+    ])
+    expect(name, re.findall(r"^use super::cpu::HaveBmi2Adx;$", source, re.M), ["use super::cpu::HaveBmi2Adx;"])
+    signature = re.findall(r'^ +unsafe extern .* fn \$name\(.*$', source, re.M)
+    expect(name, list(map(compact, signature)), [
+        'unsafeextern"sysv64"fn$name(r:*mut[u64;12],a:*const[u64;12],b:*const[u64;8]){'
+    ])
+    table = "#[repr(C,align(16))]structPoly([u8;200]);staticPOLY:Poly=Poly("
+    expect(name, compact(source).count(table), 1)
+    parsed = []
+    for variant, token in [("affine", ""), ("affinex", ",_:HaveBmi2Adx")]:
+        call = variant + "_call"
+        symbol = "ecp_nistz256_point_add_" + variant
+        body, invocations = calls(compact(wrapper(source, call)), {})
+        expect(call, body, f"fn{call}(p1:&mut[u64;12],p2:&[u64;8]{token}){{unsafe{{CALL}}}}")
+        expect(call, invocations, [("sysv64", symbol, ("&rawmut*p1", "&rawmut*p1", "p2"))])
+        # Keep both occurrences of p1. A map keyed by expression loses the output register.
+        _, _, args = invocations[0]
+        jac = [reg for reg, arg in zip(SYSV64, args) if arg == "&rawmut*p1"]
+        aff = SYSV64[args.index("p2")]
+        parsed.append((variant, symbol, f".{jac[0]} .{jac[1]} .{aff}"))
+    return parsed
+
+
 def rsa():
     parsed = []
     source = (ROOT / RSA_RUST).read_text()
@@ -203,7 +235,7 @@ def accumulations():
     return parsed
 
 
-def emit(folder, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks):
+def emit(folder, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, affine_calls):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -267,8 +299,17 @@ def emit(folder, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks):
             f"rind.x86_64.{source_ns}.{symbol}_correct",
             f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
+    affine_module = "Rind.X86_64.AffineBinding"
+    ns = "rind.x86_64.affine"
+    for variant, symbol, regs in affine_calls:
+        binding = "bindingX" if variant == "affinex" else "binding"
+        x86_drivers.append(declaration(
+            folder, "X86_64", variant.capitalize(), affine_module,
+            f"rind.x86_64.{variant}_spec_generated", f"rind::low::x86_64::ecp_nistz256::{symbol}",
+            f"{ns}.{variant}_correct", f"{ns}.{variant}Call", "p1", f"{ns}.{binding} {regs}",
+        ))
     (folder / "generate-x86_64-axioms.lean").write_text(
-        f"import {rsa_module}\nimport {sha2_module}\n\n" + "\n".join(x86_drivers))
+        f"import {rsa_module}\nimport {sha2_module}\nimport {affine_module}\n\n" + "\n".join(x86_drivers))
 
 
 def main():
@@ -276,9 +317,10 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
+        affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks = sha(), sha2(), rsa(), compares(), accumulations()
         if options.emit is not None:
-            emit(options.emit, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks)
+            emit(options.emit, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, affine_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 
