@@ -61,10 +61,10 @@ The modules:
   recipient's keys, and sender, recipient, and export-only contexts.
 - `rsa`: RSA PKCS#1 v1.5 and PSS signatures, with SHA-1 and 1024-bit keys
   under `verify::legacy` for old signatures, and RSA-OAEP encryption and
-  decryption, with SHA-1 under `legacy`. A public key, from PKCS#1, a
-  `SubjectPublicKeyInfo`, or its components, takes the verification
-  algorithm as it verifies, which refuses a modulus below the algorithm's
-  floor.
+  decryption, with SHA-1 under `legacy`. Both `PublicKey` and `EncryptingKey`
+  load PKCS#1 DER with `from_pkcs1`, a `SubjectPublicKeyInfo` with `from_spki`,
+  or a modulus and exponent with `from_components`. `PublicKey::verify`
+  refuses a modulus below the verification algorithm's floor.
 - `blind_rsa`: RFC 9474's four RSABSSA-SHA384 variants: a server's key pair
   that signs blinded messages, and a public key that blinds a message,
   finalizes the reply into a signature, and verifies it, as Privacy Pass's

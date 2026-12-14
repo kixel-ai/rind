@@ -800,7 +800,7 @@ fn test_rsa_pkcs1_verify() {
                 e: &group.public_key.public_exponent[..],
             };
 
-            let key = rsa::PublicKey::new(&group.public_key_asn).unwrap();
+            let key = rsa::PublicKey::from_pkcs1(&group.public_key_asn).unwrap();
             let from_components = rsa::PublicKey::from_components(&components).unwrap();
             assert_eq!(from_components.as_ref(), key.as_ref());
             let from_spki = rsa::PublicKey::from_spki(&group.public_key_der).unwrap();
@@ -808,7 +808,7 @@ fn test_rsa_pkcs1_verify() {
             assert_eq!(from_spki.to_spki().as_ref(), &group.public_key_der[..]);
             // Neither parser takes the other's encoding.
             assert!(rsa::PublicKey::from_spki(&group.public_key_asn).is_err());
-            assert!(rsa::PublicKey::new(&group.public_key_der).is_err());
+            assert!(rsa::PublicKey::from_pkcs1(&group.public_key_der).is_err());
 
             // The modulus with its sign byte is not minimal.
             let signed = rsa::PublicKeyComponents {
@@ -891,7 +891,7 @@ fn test_rsa_pkcs1_legacy_verify() {
                     }
                 };
 
-            let key = rsa::PublicKey::new(&group.key_asn).unwrap();
+            let key = rsa::PublicKey::from_pkcs1(&group.key_asn).unwrap();
             for &(algorithm, min_bits) in algorithms {
                 for test in &group.tests {
                     summary.start(test);

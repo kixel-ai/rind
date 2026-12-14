@@ -110,6 +110,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
 | BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
+| BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
@@ -312,8 +313,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   `admin/apple-bytes` checks Apple's build holds too, through the trusted
   restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim that
   the wrappers meet the proofs' `Pre` is the point to read. Its
-  copies of aws-lc's x86_64 seal and open are proven constant-time but not
-  correct, and aws-lc-rs's originals check them. Its copies of BoringSSL's AVX2
+  copies of aws-lc's x86_64 seal and open have functional and constant-time
+  proofs for SSE4.1 and AVX2. Read `one_pass_abi` against the SysV calls,
+  the in-place slice, the key block and the returned tag. The Linux byte
+  check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for
   the Linux build's bytes, which `admin/apple-bytes` also checks in Apple's build.
   The trusted restatements `avx2_update_spec` and `avx512_update_spec`
@@ -333,20 +336,21 @@ Hand-written arithmetic no proof covers, by where it came from:
   multiplication on x86_64 without ADX and on Zen 3 (`proofs/` proves the
   port's multi-scalar multiplication, which Ed25519 verification runs there
   and on Coffee Lake U0); and aws-lc's
-  constant-time SSE2 AES and integer GHASH. armv7's no-NEON ports of the
-  integer AES and GHASH have functional proofs in Lean but still lack a
+  constant-time SSE2 AES and integer GHASH. Both these x86_64 ports and
+  armv7's no-NEON ports have functional proofs in Lean. Neither has a
   constant-time proof.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
 - **curve25519-dalek's serial backend**, ristretto255 and ECVRF's and
-  FROST's edwards25519 arithmetic on armv7 and the portable backend, and
-  X25519 and Ed25519 on the portable backend; armv7's
-  X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
-  earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
-  restates as axioms, cover the functions armv7's X25519 and Ed25519 call,
-  and armv7's Ed25519, whose proof covers every armv7 CPU, earns its ✓. Nothing
-  checks that the portable backend's 64-bit build is the code those proofs
-  are about. On both, ristretto255's differential test compares dalek with
+  FROST's edwards25519 arithmetic on armv7 and the portable backend.
+  rind [vendors and checks](../../proofs/README.md#curve25519-daleks-proofs)
+  Beneficial AI Foundation's Lean proofs for X25519 and Ed25519 on armv7
+  and the portable backend. The [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean)
+  uses those X25519 contracts with portable ML-KEM-768, SHAKE256 and SHA3-256
+  for key generation, encapsulation and decapsulation. rind compares the translated definitions with
+  the crates.io release at both word widths. A HOL Light proof covers
+  armv7's NEON ladder.
+  On both backends, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
   reference in `rind/src/test/reference.rs` checks it.
 

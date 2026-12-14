@@ -576,19 +576,25 @@ class Verified(unittest.TestCase):
     def test_checked_in_table_loads(self):
         br.load_verified()
 
-    def test_x86_ifma_chacha20poly1305_has_full_proof_at_long_report_sizes(self):
-        ifma = dict.fromkeys([
-            "avx", "avx2", "avx512f", "avx512vl", "avx512ifma",
-            "bmi1", "bmi2", "popcnt", "ssse3", "sse4.1",
-        ], 1)
+    def test_x86_chacha20poly1305_proofs_follow_the_selected_path(self):
         table = br.load_verified()
-        for cpu in ["intel", "zen4", "zen5"]:
-            h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": ifma | {cpu: 1}}}
-            for aead in ["chacha20poly1305", "xchacha20poly1305"]:
-                for size, status in [("32B", "partial"), ("1350B", "full"), ("16KB", "full")]:
-                    row = f"{aead}/{size}"
-                    with self.subTest(cpu=cpu, row=row):
-                        self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
+        sse = {"ssse3": 1, "sse4.1": 1}
+        avx2 = sse | dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt"], 1)
+        ifma = avx2 | dict.fromkeys(["avx512f", "avx512vl", "avx512ifma"], 1)
+        copies = "972eecc8f4bc1b6531286db5ff44bcffd3c2e31b"
+        for os_name in ["Linux", "macOS"]:
+            host = {"cpu": {"arch": "x86_64"}, "os": os_name, "rind_cpu": {"cpuid": sse}}
+            for revision, covered in [(copies + "^", False), (copies, True)]:
+                entry = br.proof_for(table, "rind", "chacha20poly1305/32B", host | {"main": revision})
+                self.assertEqual(entry is not None and br.status_of(entry) == "full", covered)
+            for cpu in [sse, avx2, *(ifma | {name: 1} for name in ["intel", "zen4", "zen5"]), {"ssse3": 1, "sse4.1": 0}]:
+                h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": os_name, "rind_cpu": {"cpuid": cpu}}
+                status = "partial" if os_name == "macOS" and not cpu["sse4.1"] else "full"
+                for aead in ["chacha20poly1305", "xchacha20poly1305"]:
+                    for size in ["32B", "1350B", "16KB"]:
+                        row = f"{aead}/{size}"
+                        with self.subTest(os=os_name, cpu=cpu, row=row):
+                            self.assertEqual(br.status_of(br.proof_for(table, "rind", row, h)), status)
 
     def test_intel_mac_uses_the_proofs_for_its_cpu(self):
         table = br.load_verified()
@@ -1120,6 +1126,18 @@ class Comparison(unittest.TestCase):
         # An entry with no arch runs the same code on every one.
         self.assertIn("[all: X25519]", rows["ring"][2])
         self.assertIn("[none]", rows["RustCrypto + dalek"][2])
+
+    def test_composite_inherits_cpu_limits_through_its_components_by_arch(self):
+        verified = [
+            {"library": "rind", "operations": ["xwing-*"], "arch": arch, "needs": ["ed25519-sign"]}
+            for arch in ("portable", "x86_64")
+        ] + [
+            {"library": "rind", "operations": ["ed25519-*"], "needs": ["x25519-ecdh"]},
+            {"library": "rind", "operations": ["x25519-*"], "arch": "portable"},
+            {"library": "rind", "operations": ["x25519-*"], "arch": "x86_64", "cpu": ["adx"]},
+        ]
+        table = br.comparison_table(hosts(), verified)
+        self.assertIn("portable: X25519, X-Wing; x86_64: X25519 (some CPUs), X-Wing (some CPUs)]", table[2])
 
     def test_a_cpu_limit_on_one_operation_marks_its_algorithm(self):
         # Ed25519's sign proof runs everywhere, its verify proof only with ADX.
