@@ -248,7 +248,7 @@ pub mod hpke {
 /// let key_pair = KeyPair::generate(KeySize::Rsa2048)?;
 /// let signature = key_pair.sign(&sign::PSS_SHA256, b"hello")?;
 ///
-/// let public_key = PublicKey::new(key_pair.public_key().as_ref())?;
+/// let public_key = PublicKey::from_pkcs1(key_pair.public_key().as_ref())?;
 /// public_key.verify(&verify::PSS_SHA256, b"hello", signature.as_ref())?;
 /// # Ok(())
 /// # }
