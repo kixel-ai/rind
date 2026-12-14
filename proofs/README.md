@@ -57,7 +57,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
-| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) checks that all 211 current rows have an [EL0 Sail refinement](#the-aarch64-sail-pilot), subject to the stated memory, linker and ABI assumptions |
+| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) checks the forms in use and their operand restrictions. [Lean theorems](#the-aarch64-sail-pilot) establish EL0 Sail refinement under the stated memory, linker and ABI assumptions |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
 
@@ -888,14 +888,16 @@ CPU cases. `vg-cosim aarch64 --inventory` checks the compiled word against
 every matching model encoder, including both interpretations of a load
 that can also read a static table. It re-encodes conditional and
 unconditional branches and BL at their original signed offsets, checks the
-return word and checks both symbol relocation sites before linking. The bytes check
-independently compares their targets. For RindIsa it checks layout and
+return word and checks each ADRP or ADD relocation placeholder separately
+before linking. Applying the symbol theorem requires adjacent sites using the
+same register and symbol. The bytes check independently compares relocation
+targets. For RindIsa the inventory checks layout and
 word bounds and walks the original programs. Before grouping operands
 by constructor, the inventory rejects any instance of a covered form
 outside its theorem's domain. When a form appears or disappears, inspect
 the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
-All 211 current source and constructor rows are marked `sail`. Each has
+All current source and constructor rows are marked `sail`. Each has
 an encoded-word refinement. The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1403,7 +1405,9 @@ RET through x30 reaches the saved link on a successful VG return.
 Call entry instantiates VG's unknown link, x16, x17 and NZCV with the
 observed values. A linker veneer must reach the intended callee,
 preserve the link and other registers, and add no data accesses.
-The projection excludes guarded pages, GCS and pointer authentication.
+The projection assumes `AArch64_BranchAddr` leaves every target unchanged,
+as when instruction address top-byte ignore is disabled. It excludes
+guarded pages, GCS and pointer authentication.
 
 [Symbol.lean](verified-garbage/ArmPilot/Symbol.lean) checks the ADRP
 and ADD placeholders and the register and PC after each relocated word.
@@ -1480,7 +1484,12 @@ change, inspect the output of `admin/sail-snapshot` with `--write`, including
 the decoder and EL0 assumptions. `admin/import-sail --write` regenerates the
 slice alone. Sail, OCaml and the lean-sail runtime are absent from both
 the regeneration shell and proof builds. Trust includes ASL-to-Sail, the
-Sail Lean backend, Python slicing, and the EL0 interface. The
+Sail Lean backend, the Python importer and the EL0 interface. The importer
+checks source patterns and emits hand-written Lean replacements for
+operations including register extension, bit masks, polynomial products,
+MixColumns, table lookup, doubling multiplies and SHA rounds. The proofs
+compare VG and RindIsa with the emitted slice. The correspondence of these
+replacements to the captured Sail definitions remains trusted. The
 [BSD 3-Clause Clear notice](../admin/sail/LICENSE) covers the snapshot and
 generated files and grants no patent rights.
 
@@ -1489,8 +1498,10 @@ library and replays the pilot and all local imports through a fresh Lean
 kernel. Full `admin/prove lean` and AArch64 `admin/prove vg` run it too.
 Strict `admin/prove lean` on Linux and macOS also sends the standalone
 replay's declarations through both external kernels.
-The axiom check pins the exact dependencies including Lean's native LRAT
-checks through `Lean.ofReduceBool`. The axiom ledger alone cannot
+The axiom check pins the exact dependencies. For each native LRAT check
+in `bv_decide`, Lean 4.36's `Lean.Meta.nativeEqTrue` adds a separate
+`_native.bv_decide.ax_…` axiom stating that the certificate checker
+returns true. The axiom ledger alone cannot
 establish instruction coverage.
 
 ### rind's own proofs on VG's models
