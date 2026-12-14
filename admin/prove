@@ -4871,6 +4871,11 @@ translating extract_family armv7 Armv7 Nist "${ecdsa_p256[@]}" \
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${quic[@]}" --include crate::low::portable::sha \
+    --start-from crate::mid::xwing::combiner \
+    --start-from crate::mid::xwing::Ciphertext::from_slice \
+    --start-from crate::mid::x25519::PrivateKey::from_array \
+    --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked \
+    --start-from crate::mid::x25519::PublicKey::from_array \
     --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
     --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
     --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
@@ -5088,11 +5093,8 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 # Both targets use the four-way sampler at every rank. Only x86_64 has
 # Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
 # encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
-# X-Wing's API proof has no portable copy.
-mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
+mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi XWingApi)
 for dir in Aarch64 Portable; do
-    files=("${mlkem_copies[@]}")
-    [[ $dir == Portable ]] || files+=(XWingApi)
     edits=()
     if [[ $dir == Portable ]]; then
         edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
@@ -5100,14 +5102,14 @@ for dir in Aarch64 Portable; do
             s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g
             s/^public import Rind\.X86_64\.S2nBignum$/public import Rind.X86_64.Entry/')
     fi
-    for file in "${files[@]}"; do
+    for file in "${mlkem_copies[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
             s/ (h8x : Probes8x (k ps))//g
             s/ (h8x : Probes8x k)//g
             s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
-    copies=("${files[@]/#/proofs/Rind/$dir/}")
+    copies=("${mlkem_copies[@]/#/proofs/Rind/$dir/}")
     if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
         echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
         exit 1
@@ -5343,9 +5345,6 @@ for file in HmacApi RsaPss; do
         exit 1
     fi
 done
-# armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
-# key wrappers, so its X25519 copy leaves out their theorems.
-sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
 # Portable uses the same agreement model, but only translates X25519.
 sed -E '/^public import .*P(256|384|521)Dispatch/d
     /^open /s/ rind\.armv7\.nist//
@@ -5362,6 +5361,31 @@ sed '/^variable {o :/d
     s/ (o : Option low.arm.cpu.HaveNeon)//
     s/x25519Key o/x25519Key/g; s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
     s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519.lean >proofs/Rind/Portable/X25519.lean
+# armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
+# key wrappers, so its X25519 copy leaves out their theorems.
+sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
+# The translated dalek calls are noncomputable, as in Portable/Dispatch.
+# Portable X25519 always runs the RFC 7748 ladder. Drop the assembly
+# dispatch parameters from the shared composition and API proofs. Only
+# the target-independent little-endian byte lemmas need Ed25519.
+for file in XWingModel XWing; do
+    sed 's/X86_64/Portable/g; s/x86_64/portable/g
+        s/Rind.Portable.Ed25519/Rind.Ed25519/
+        s/Rind.Portable.Curve25519.Funs/Rind.Portable.Funs/
+        s/ rind\.portable\.curve25519$//' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+done
+sed -i '/^@\[expose\] public section/a noncomputable section' proofs/Rind/Portable/XWing{Model,Api}.lean
+sed -i -E '
+    /^variable \{o : [^}]*\}$/d
+    s/^variable \{o : [^}]*\} /variable /
+    /have hbase : CurveIfma/d
+    s/ \(h[ibc] : CurveIfma(Ladder)? o\)//g
+    s/ \(o := o\)//g
+    s/ h h3 (hb |hbase )?h[ic] / h h3 /g
+    s/ hvg hc input/ hvg input/
+    s/(_spec h) h[ib] /\1 /g
+    s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
+' proofs/Rind/Portable/XWing{,Api}.lean
 # Both translations run low::portable::bignum_eq for all-zero rejection.
 sed '/^public import/c\public import Rind.Portable.CtEqual
     /^\/-!/,/^namespace rind.armv7/c\namespace rind.portable
