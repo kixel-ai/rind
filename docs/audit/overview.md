@@ -345,7 +345,9 @@ Hand-written arithmetic no proof covers, by where it came from:
   FROST's edwards25519 arithmetic on armv7 and the portable backend.
   rind [vendors and checks](../../proofs/README.md#curve25519-daleks-proofs)
   Beneficial AI Foundation's Lean proofs for X25519 and Ed25519 on armv7
-  and the portable backend. It compares the translated definitions with
+  and the portable backend. The [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean)
+  uses those X25519 contracts with portable ML-KEM-768, SHAKE256 and SHA3-256
+  for key generation, encapsulation and decapsulation. rind compares the translated definitions with
   the crates.io release at both word widths. A HOL Light proof covers
   armv7's NEON ladder.
   On both backends, ristretto255's differential test compares dalek with

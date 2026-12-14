@@ -2109,6 +2109,8 @@ iterator contract and the remaining assumptions `RustAx.subtle` and
 `RustAx.zeroize` from the [ledger](#tcb--axiom-ledger).
 The Ed25519 and X25519 public-key proofs use only `RustAx.subtle` of
 those two. X25519 agreement also uses `RustAx.zeroize` for the ladder.
+Portable X-Wing key generation uses only `RustAx.subtle`, while
+encapsulation and decapsulation use both contracts.
 These are functional contracts. They give no guarantee about timing or
 physical memory erasure.
 
@@ -3661,10 +3663,10 @@ which the spec writes as loops, and `Compress_val` and `Decompress_val` give
 `Compress` and `Decompress`, which it writes as rounded rationals, as
 quotients of naturals. K-PKE calls them, and so do x86_64's routine specs.
 
-X-Wing's construction on x86_64 and aarch64, against
+X-Wing's construction on x86_64, aarch64 and the portable backend, against
 draft-connolly-cfrg-xwing-kem as rind pins it, transliterated in
 `Rind/XWing.lean` over SymCrypt's FIPS 202 and FIPS 203 specs, in
-`Rind/X86_64/XWing.lean`, which `admin/prove` also writes for aarch64.
+`Rind/X86_64/XWing.lean`, which `admin/prove` also writes for aarch64 and portable.
 Aeneas cannot translate `mid::xwing`'s keys or `impl Algorithm for XWing`,
 which are generic over `MlKem768: Params`, so
 `Rind/X86_64/XWingModel.lean` models them over the translated combiner,
@@ -3678,10 +3680,14 @@ FIPS 203's `ML-KEM.KeyGen_internal`), `PublicHolds` (its encapsulation key
 and that key's bytes), `FromBytesHolds` (parsing accepts exactly the keys
 `Encaps.KeyCheck` does), `EncapsHolds` (`ML-KEM.Encaps_internal`), and
 `CiphertextHolds` and `DecapsHolds` (`ML-KEM.Decaps_internal` of every
-1,088-byte ciphertext). The rest is X25519's, as `cpuX25519Base o` of the base point, in key
-expansion and encapsulation's `ct_X`, and `cpuX25519 o` of a peer share, and the SHA-3 sponge's, under
-`Runs`, `RunsSha3`, `CurveIfma o`, and, where a secret is agreed,
-`CurveIfmaLadder o`:
+1,088-byte ciphertext). All three proofs assume the entry guards in `Runs`
+and `RunsSha3`. The assembly targets use `cpuX25519Base o` for key expansion
+and encapsulation's `ct_X`, and `cpuX25519 o` for a peer share, under
+`CurveIfma o` and `CurveIfmaLadder o` respectively. At both word widths, portable
+uses dalek's `mul_base_clamped` for public shares (fixed-base Edwards
+multiplication followed by conversion to Montgomery form) and
+`mul_clamped` for peer shares (the Montgomery ladder). Both implement
+RFC 7748 without a CPU probe.
 
 - `xwing_generate` and `xwing_from_seed`: the key keeps its seed and is the
   draft's `expandDecapsulationKey` of it (`Expands`): ML-KEM-768's key from
@@ -3701,9 +3707,9 @@ expansion and encapsulation's `ct_X`, and `cpuX25519 o` of a peer share, and the
   `ss_M ‖ ss_X ‖ ct_X ‖ pk_X ‖ XWingLabel`, with the transmitted `ct_X` and
   `pk_X` bytes.
 
-`Rind/X86_64/XWingApi.lean`, which `admin/prove` also writes for aarch64,
+`Rind/X86_64/XWingApi.lean`, which `admin/prove` also writes for aarch64 and portable,
 discharges the ML-KEM-768 contracts with `MlKemApi`, `MlKemKem` and
-`MlKemDecapKey`. Both axiom ledgers pin the five public operations.
+`MlKemDecapKey`. All three axiom ledgers pin the five public operations.
 The three timed in `rind-bench/benches/xwing.rs` use `rind::kem::XWing`.
 TLS's `X25519MLKEM768` concatenates shares and secrets separately.
 
@@ -3743,7 +3749,8 @@ A decoded key uses rind's arithmetic directly. An undecoded key first tries
 VG where available. The second always returns a token for VG's modulus
 check and encapsulation on x86_64. `Rind/Aarch64/XWingDispatch.lean`
 shows that aarch64 never uses VG for key generation or decapsulation and
-selects it for parsing and encapsulation exactly with SHA3. The arithmetic,
+selects it for parsing and encapsulation exactly with SHA3. On portable, `MlKemApi.portable_dispatch .ML_KEM_768`
+discharges both checks with `none`. The arithmetic,
 Keccak, X25519 and VG contracts have the same object-code and model
 boundaries as the individual proofs above.
 
@@ -4776,7 +4783,8 @@ stated within that constructor's post, for every key it returns.
   IFMA sections, which aarch64 has no proof of yet, and its copy of
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
 - the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
-  and their SHA-256 verification;
+  and their SHA-256 verification. Its copy of `XWingApi.lean` covers seed
+  import, encapsulation key parsing and decapsulation over portable ML-KEM-768;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening.
@@ -4792,7 +4800,7 @@ verification with the digests no theorem models, HPKE, and aarch64's RSA.
 rind_portable`, the cfg CI's portable jobs build with, on x86_64, into
 `Rind/Portable/`: the hash, HMAC, KDF, and header-protection paths, down to
 the SHA-2 block functions, RSA verification, down to `low::generic`'s word
-routines and Montgomery products, X25519 down to dalek, and ML-KEM and
+routines and Montgomery products, X25519 down to dalek, and X-Wing over ML-KEM and
 the SHA-3 sponge down to the Keccak-f above. None of that Rust picks by CPU, and Aeneas's `usize` is either width, so the
 theorems hold on every target the backend builds for, but RSA's on 32-bit
 limbs, which most 32-bit targets run and the translation, on x86_64, leaves
@@ -4832,7 +4840,7 @@ portable backend's in their place:
 - `Rind/Portable/RsaMont.lean`: `mont_mul` and `mont_sqr` return
   `MontResult` at every width to 128 words, so `mont_products` discharges
   the `MontProducts` hypothesis RSA's theorems take.
-- `Rind/Portable/Entry.lean` gives RSA, X25519, Ed25519 and ML-KEM their entry checks (`Runs`).
+- `Rind/Portable/Entry.lean` gives RSA, X25519, Ed25519, ML-KEM and X-Wing their entry checks (`Runs`).
 - `Rind/Portable/MlKemLayout.lean` connects the portable translation of
   `low::generic::{mlkem, mlkem_poly}` to the shared construction. Its
   NTTs keep FIPS 203 order and its sampler runs four lanes at every rank.
@@ -4846,16 +4854,16 @@ portable backend's in their place:
   length, and `-n⁻¹ mod 2^64` by Newton's iteration, proven in the shapes of
   x86_64's s2n-bignum axioms.
 
-`Rind/Portable/HashAxioms.lean` and `Rind/Portable/Axioms.lean` check the
+`Rind/Portable/HashAxioms.lean` and `Rind/Portable/Axioms.lean` check
 each theorem's axioms. X25519 and Ed25519 use BAIF's `RustAx.subtle`
-contract and X25519 agreement also uses `RustAx.zeroize`. The other
+contract and X25519 agreement also uses `RustAx.zeroize`. X-Wing inherits
+both [dalek contracts](#curve25519-daleks-proofs) through X25519. The other
 portable proofs use only Lean's own axioms.
 
 The [32-bit microcontroller proofs](#32-bit-microcontrollers) cover the
 ESP32-S3 AEADs separately. These quests cover the remaining portable
 operations and the code they share with other targets.
 
-- [X-Wing](/quest/m3/verified/xwing-portable.md) over ML-KEM-768 and X25519.
 - [AES and AES-GCM](/quest/m3/verified/aes-portable.md) still need the portable backend's translation and glue.
   `Rind/X86_64/` proves SSE2 AES and 64-bit integer GHASH.
   `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH.
@@ -5181,9 +5189,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   ML-KEM-1024.
 - `Rind/XWing.lean`: draft-connolly-cfrg-xwing-kem, transliterated;
   `Rind/X86_64/XWingModel.lean`: the hand model of X-Wing's keys and
-  `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on both targets:
+  `impl Algorithm for XWing`; `Rind/X86_64/XWing.lean`, on all three targets:
   X-Wing's construction and public KEM wrappers, given ML-KEM-768's
-  contracts. `Rind/X86_64/XWingApi.lean` instantiates them on both targets.
+  contracts. `Rind/X86_64/XWingApi.lean` instantiates them on all three targets.
   `Rind/Aarch64/XWingDispatch.lean` proves the SHA3 dispatch.
 - `Rind/<Arch>/ShaBlocks.lean`: SHA-1 and SHA-256's block
   functions, SHA-1's padded last blocks, and SHA-256's padded last blocks and
@@ -5459,7 +5467,7 @@ Beyond Lean's kernel:
   limbs and trusting rustc's compile-time equality check. The ordinary
   portable Ed25519 caller translation is shared across limb widths and assumes
   the Rust above dalek is width-independent. The microcontroller callers
-  are translated separately. X25519 agreement also relies on BAIF's
+  are translated separately. X25519 agreement, including its use in portable X-Wing, also relies on BAIF's
   `RustAx.zeroize`. For X25519's NEON
   ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`
   checks against qemu-arm.
