@@ -157,11 +157,14 @@ ristretto255-SHA512's OPRF and VOPRF take both, since its group contract
 bundles every group operation, and so does FROST(Ed25519, SHA-512), whose
 element decoding multiplies by a scalar to check the subgroup;
 FROST(ristretto255, SHA-512) takes `MsmRuns`.
-ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
-seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
-takes them on CPUs without IFMA, and below the family cutoffs
-`check_seal` and `check_open` select (see ALGORITHMS.md), and the AEAD API above it takes the one pass
-as the hypotheses `Seals` and `Opens`. The separate-pass theorems
+ChaCha20-Poly1305's one pass takes the feature and entry checks in
+`RunsSeal` and `RunsOpen`. Where `check_seal` or `check_open` declines IFMA
+and SSE4.1 is available, `one_pass_abi` restates the selected SysV call
+using the corresponding machine-code theorem from
+`Rind.X86_64.ChaCha20Poly1305Correct`. Its lane identities use the
+`bv_decide` certificates below. The AEAD API takes `Seals` and `Opens`,
+which `seals` and `opens` discharge for this dispatch.
+The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
 `RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
 run. Both depend on the ChaCha20 cipher's axioms, and open also on
@@ -3683,7 +3686,38 @@ change to the trust base.
 #guard_msgs in
 #print axioms randomized_nonce_key_open
 
-/-- info: 'rind.x86_64.seals' depends on axioms: [propext, Classical.choice, Quot.sound, vg_chacha20_poly1305_seal_ifma_spec] -/
+/-- info: 'rind.x86_64.one_pass' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ one_pass_abi,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
+#guard_msgs in
+#print axioms one_pass
+
+/-- info: 'rind.x86_64.seals' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ one_pass_abi,
+ vg_chacha20_poly1305_seal_ifma_spec,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
 #guard_msgs in
 #print axioms seals
 
@@ -3692,7 +3726,18 @@ change to the trust base.
  Quot.sound,
  ct_compare_16_generated,
  ct_compare_bytes_generated,
- vg_chacha20_poly1305_open_ifma_spec] -/
+ one_pass_abi,
+ vg_chacha20_poly1305_open_ifma_spec,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
 #guard_msgs in
 #print axioms opens
 
