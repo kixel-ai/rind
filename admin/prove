@@ -2714,6 +2714,10 @@ check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
+check_quote X86_64/Curve448Ifma items rind/src/low/x86_64/curve448_ifma.rs \
+    'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
+    'fn tw4_to_projective_niels(' 'pub(crate) fn ed448_base_mul_compress(' \
+    'pub(crate) fn ed448_base_mul_keypair(' 'pub(crate) fn ed448_verify_vartime('
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
 # `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
 slhdsa_params_items() {
@@ -4326,6 +4330,62 @@ extract_argon2() {
     done
 }
 
+# Standalone x86_64 Ed448 translation: translates the shared `low::p448` field
+# (with fiat-crypto's generated routines opaque, as `Armv7.Nist` does, and
+# `low::p448::openssl` transparent), scalar, half-GCD, precomputed tables,
+# Edwards point, and mid-level Ed448 wrappers plus the IFMA limb converters into
+# `proofs/Rind/X86_64/Curve448/{Types,Funs}.lean`.
+extract_curve448() {
+    local dest="$out/x86_64-curve448"
+    translates X86_64.Curve448 || return 0
+    (cd rind && charon cargo --preset=aeneas --opaque crate --include crate::error \
+        --include crate::low::p448 \
+        --opaque crate::low::p448::fiat \
+        --include crate::low::p448::fiat::fiat_p448_tight_field_element \
+        --include crate::low::p448::fiat::fiat_p448_loose_field_element \
+        --include crate::low::ct::is_zero \
+        --include crate::low::ct::opaque \
+        --opaque crate::low::ct::opaque_u32 \
+        --opaque crate::low::ct::opaque_u64 \
+        --include crate::low::generic::ct_equal::ct_equal_word \
+        --include crate::low::generic::curve448 \
+        --include crate::low::generic::curve448_tables \
+        --include crate::low::x86_64::curve448_ifma::MASK45 \
+        --include crate::low::x86_64::curve448_ifma::MASK44 \
+        --include crate::low::x86_64::curve448_ifma::fe8_to_limbs10 \
+        --include crate::low::x86_64::curve448_ifma::limbs10_to_fe8 \
+        --include crate::mid::ed448 \
+        --start-from crate::low::generic::curve448::ed448_base_mul_compress \
+        --start-from crate::low::generic::curve448::ed448_base_mul_keypair \
+        --start-from crate::low::generic::curve448::ed448_decode_public_key \
+        --start-from crate::low::generic::curve448::ed448_verify_vartime \
+        --start-from crate::low::generic::curve448::scalar_reduce_wide_114 \
+        --start-from crate::low::generic::curve448::scalar_madd \
+        --start-from crate::low::generic::curve448::scalar_mul_mod_l \
+        --start-from crate::low::generic::curve448::scalar_neg_mod_l \
+        --start-from crate::low::generic::curve448::scalar_div_by_4 \
+        --start-from crate::low::generic::curve448::scalar_is_canonical \
+        --start-from crate::low::generic::curve448::half_gcd_split_448 \
+        --start-from crate::low::generic::curve448::non_adjacent_form_224 \
+        --start-from crate::low::generic::curve448::recode_signed_comb \
+        --start-from crate::low::x86_64::curve448_ifma::fe8_to_limbs10 \
+        --start-from crate::low::x86_64::curve448_ifma::limbs10_to_fe8 \
+        --start-from crate::mid::ed448::SigningKey::from_seed \
+        --start-from crate::mid::ed448::SigningKey::verifying_key \
+        --start-from crate::mid::ed448::SigningKey::sign \
+        --start-from crate::mid::ed448::VerifyingKey::from_bytes \
+        --start-from crate::mid::ed448::VerifyingKey::as_bytes \
+        --start-from crate::mid::ed448::VerifyingKey::verify \
+        --dest-file "$PWD/../$dest.llbc" \
+        -- -p rind --lib --target x86_64-unknown-linux-gnu)
+    aeneas_lean x86_64-curve448 Rind/X86_64/Curve448 rind.x86_64.curve448
+    mkdir -p proofs/Rind/X86_64/Curve448
+    for file in Types Funs; do
+        install_lean "$out/lean-x86_64-curve448/Rind/X86_64/Curve448/$file.lean" \
+            "proofs/Rind/X86_64/Curve448/$file.lean"
+    done
+}
+
 # Charon's builds take target directories of their own, the portable
 # translation's apart from x86_64's: Cargo can reuse a build script's output
 # across builds whose cfgs differ, such as `just ci`'s portable cross builds,
@@ -4350,7 +4410,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4774,6 +4834,7 @@ translating extract aarch64 Argon2Neon \
     --opaque crate::low::aarch64::argon2::neon::xor_rotr24
 translating extract x86_64 Argon2Ssse3 \
     --start-from crate::low::x86_64::argon2_ssse3::ssse3_round
+translating extract_curve448
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')

@@ -12,6 +12,7 @@ CHECK = runpy.run_path(str(ROOT / "admin/proof-quotes"))
 MODULE = Path("proofs/Rind/X86_64/ValeAesGcm.lean")
 WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
 FIAT = Path("proofs/Rind/Armv7/Nist/Fiat.lean")
+FIAT_P448 = Path("proofs/Rind/X86_64/Curve448Fiat.lean")
 FIAT_SRC = Path("rind/src/low/generic/fiat")
 
 
@@ -47,7 +48,13 @@ class QuoteTests(unittest.TestCase):
             self.check(self.symbols)
 
     def test_fiat_contracts(self):
-        for file in (FIAT, Path("admin/import-fiat"), *(FIAT_SRC / f"{curve}_32.rs" for curve in CHECK["FIAT_OPS"])):
+        for file in (
+            FIAT,
+            FIAT_P448,
+            Path("admin/import-fiat"),
+            FIAT_SRC / "p448_solinas_64.rs",
+            *(FIAT_SRC / f"{curve}_32.rs" for curve in CHECK["FIAT_OPS"]),
+        ):
             (self.root / file).parent.mkdir(parents=True, exist_ok=True)
             (self.root / file).write_bytes((ROOT / file).read_bytes())
         check = CHECK["check_fiat"]
@@ -64,6 +71,16 @@ class QuoteTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, error):
                     check()
                 (self.root / FIAT).write_bytes((ROOT / FIAT).read_bytes())
+        for before, after, error in (
+            ("eval out1 mod m = (eval arg1 + eval arg2) mod m", "eval out1 mod m = (eval arg1 - eval arg2) mod m", "quote differs"),
+            ("fiat_p448_add z x y", "fiat_p448_sub z x y", "Lean wrapper"),
+            ("carry_correct", "mul_correct", "missing citation"),
+        ):
+            with self.subTest(before=before):
+                self.replace(FIAT_P448, before, after)
+                with self.assertRaisesRegex(ValueError, error):
+                    check()
+                (self.root / FIAT_P448).write_bytes((ROOT / FIAT_P448).read_bytes())
 
     def test_fiat_import(self):
         importer = runpy.run_path(str(ROOT / "admin/import-fiat"))
