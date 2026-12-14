@@ -344,48 +344,12 @@ theorem = "SHA256_AVX2_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
-name = "p384_montjmixadd_alt_same_x_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt"
-file = "x86_64/p384_montjmixadd_alt.ml"
-theorem = "P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
-frame = "P384_MONTJMIXADD_ALT_CORRECT"
-rind = true
-
-[[axiom]]
-name = "p384_montjmixadd_same_x_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::p384_montjmixadd::p384_montjmixadd"
-file = "x86_64/p384_montjmixadd.ml"
-theorem = "P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT"
-frame = "P384_MONTJMIXADD_CORRECT"
-rind = true
-
-[[axiom]]
 name = "sha512_block_data_order_avx2_generated"
 wrapper = "rind::low::x86_64::sha512::compress_avx2"
 file = "x86_64/sha512_block_data_order_avx2.ml"
 table = "sha512_avx2_k512"
 statics = ["K512"]
 theorem = "SHA512_AVX2_SUBROUTINE_CORRECT_WORDS"
-rind = true
-
-[[axiom]]
-name = "p256_montjmixadd_alt_same_x_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt"
-file = "x86_64/p256_montjmixadd_alt.ml"
-theorem = "P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
-frame = "P256_MONTJMIXADD_ALT_CORRECT"
-rind = true
-
-[[axiom]]
-name = "p256_montjmixadd_same_x_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
-file = "x86_64/p256_montjmixadd.ml"
-theorem = "P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT"
-frame = "P256_MONTJMIXADD_CORRECT"
 rind = true
 
 [[axiom]]
@@ -425,16 +389,6 @@ module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_cbc::hw_decrypt"
 file = "x86_64/aes_hw_cbc_encrypt.ml"
 theorem = "AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT_WORDS"
-rind = true
-
-[[axiom]]
-name = "chacha20_ctr32_ssse3_4x_generated"
-module = "S2nSymmetric"
-wrapper = "rind::low::x86_64::chacha20::cipher_ssse3_4x"
-file = "x86_64/chacha20_ctr32_ssse3_4x.ml"
-table = "chacha20_ssse3_4x_data"
-statics = ["ZERO", "ROT16"]
-theorem = "CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT"
 rind = true
 
 [[axiom]]
@@ -553,12 +507,6 @@ hol = "="
 type = "((8)word)list->((8)word)list->bool"
 lean = "({0} = {1})"
 why = "equality of byte strings"
-
-[[vocab]]
-hol = "chacha20_encrypt"
-type = "((8)word)list->(32)word->((8)word)list->((8)word)list->((8)word)list"
-lean = "(rind.spec.chacha20.encrypt {0} {1} {2} {3})"
-why = "`Rind.Spec` transliterates the same ChaCha20 stream XOR with the counter in word 12"
 
 [[vocab]]
 hol = "sha256_hash_blocks"

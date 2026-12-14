@@ -16,7 +16,8 @@ on x86_64 one line
 `text <offset> <bytes>` for each 16 bytes of its section, in hex, one `reloc <byte offset>
 <type> <symbol><addend>` for each relocation, its addend as `llvm-objdump`
 prints it (`-0x4`), and the statics as on aarch64, a call's relocation
-naming the callee by its Rust path. Both targets also print each inline
+naming the callee by its Rust path. An `align <Rust path> <bytes>` line
+requires that alignment for the static. Both targets also print each inline
 assembly block as `block <Rust path>` followed by its `text` lines. It fails if an instruction reads a
 static the function does not list with its words, or if a call is of other
 than a function it proves, by the same program.
@@ -61,7 +62,22 @@ def addend (a : Int) : String :=
   let h := String.ofList (Nat.toDigits 16 a.natAbs)
   if a < 0 then s!"-0x{h}" else if a = 0 then "" else s!"+0x{h}"
 
+def printFunction (path : String) (bs : List Nat) (rs : List Rind.X86_64.Reloc)
+    (tables : List (String × String × List (BitVec 64))) : IO Unit := do
+  IO.println s!"function {path}"
+  printText bs
+  for r in rs do
+    IO.println s!"reloc {r.off} {r.type} {r.sym}{addend r.addend}"
+  for (sym, table, words) in tables do
+    IO.println s!"static {sym} {table} {leHex 8 words}"
+
+open Rind.X86_64.ChaCha20Ssse3 in
 def x86_64 : IO UInt32 := do
+  let some (text, relocs) := code
+    | IO.eprintln s!"rind-asm: {path} does not encode"; return 1
+  printFunction path text relocs tables
+  for (_, table, _) in tables do
+    IO.println s!"align {table} 16"
   for p in Rind.X86_64.proven do
     let some (bs, rs) := Rind.X86_64.function p.prog p.ret p.locals
       | IO.eprintln s!"rind-asm: {p.path} does not encode"; return 1
@@ -74,12 +90,7 @@ def x86_64 : IO UInt32 := do
         | IO.eprintln s!"rind-asm: {p.path} calls {n}, which rind does not prove"; return 1
       if Rind.X86_64.function b q.ret q.locals != Rind.X86_64.function q.prog q.ret q.locals then
         IO.eprintln s!"rind-asm: {p.path} calls {n} as a program other than its own"; return 1
-    IO.println s!"function {p.path}"
-    printText bs
-    for r in rs do
-      IO.println s!"reloc {r.off} {r.type} {r.sym}{addend r.addend}"
-    for (sym, path, words) in p.statics do
-      IO.println s!"static {sym} {path} {leHex 8 words}"
+    printFunction p.path bs rs p.statics
   for (path, prog) in Rind.X86_64.provenBlocks do
     let some (bs, []) := Rind.X86_64.layout prog 0
       | IO.eprintln s!"rind-asm: the block in {path} does not encode without relocations"; return 1

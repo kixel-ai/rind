@@ -419,6 +419,9 @@ const MODELS: &[Model] = &[
             pair(number(before), number(ManuallyDrop::into_inner(value)))
         },
     ),
+    ("BoxSlice.Insts.CoreConvertFromShared0Slice.from", |i| {
+        hex(&Box::<[u8]>::from(i.a.as_slice()))
+    }),
     ("core.slice.Slice.last", |i| opt(i.a.last(), number)),
     ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
         number(<&u64>::shr(&i.x, i.y as usize))

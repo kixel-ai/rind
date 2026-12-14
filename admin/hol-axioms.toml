@@ -16,9 +16,9 @@
 # - `theorem`: the theorem the axiom restates.
 # - `core`: for a block inlined without its `ret`, the routine's core theorem,
 #   whose frame names the registers its body writes.
-# - `frame`: reuse an unchanged upstream block's frame. For a corollary
-#   printed with its upstream theorem, `fold` lists definitions to fold
-#   after expanding lets and before projecting the returned equalities.
+# - `frame` is used only with `fold` and names the original theorem whose
+#   frame the corollary must match. `fold` lists definitions to fold after
+#   expanding lets and before projecting the returned equalities.
 # - `table` and `statics`: a checked read-only section and the Rust statics
 #   that fix its size and alignment. `shared` names a shared instruction list.
 # - `peephole`: the Lean contract for a block marked as rewritten by RindIsa.

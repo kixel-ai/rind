@@ -129,7 +129,10 @@ them. Builds for `x86_64` macOS are untested.
   `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
   scalar crypto extensions), on big-endian 32-bit `powerpc` Linux, on
   `arm-linux-androideabi`, which Rust builds for ARMv5TE, and on `x86_64`,
-  where `--cfg rind_portable` forces it. `just ci --all`, nightly, also compiles the
+  where `--cfg rind_portable` forces it. ctgrind checks the release builds for
+  `i686`, `s390x`, `riscv64gc`, 32-bit `powerpc`, and hard-float ARMv6
+  ([TESTING.md](../TESTING.md#tiers)).
+  `just ci --all`, nightly, also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and
   rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`
@@ -277,8 +280,12 @@ runs it, also branch in X25519's ladder, on each scalar bit's test against
 `Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace
 builds it (`Cargo.toml`).
 rind's own portable code compiles without a secret branch on `powerpc`,
-`riscv64gc`, and `s390x`, as ctgrind checks under qemu in release
-and debug builds, though only from Rust 1.95 on PowerPC, whose inline assembly
+`riscv64gc`, and `s390x`, as ctgrind checked under qemu in release
+and debug builds, and `ctgrind.yml`'s `portable-targets` job checks it weekly on
+`powerpc`, `riscv64gc`, and `s390x` in release builds, with 32-bit
+`powerpc`'s conditional branches under curve25519-dalek suppressed
+(`admin/ctgrind-powerpc.supp`), including any new branches there,
+though only from Rust 1.95 on PowerPC, whose inline assembly
 rind's value barrier needs: before it, the barrier is `core::hint::black_box`,
 which LLVM honors only as a hint.
 

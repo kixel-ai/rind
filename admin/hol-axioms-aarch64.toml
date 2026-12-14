@@ -851,24 +851,6 @@ type = "(int#int)option"
 lean = "none"
 why = "the point at infinity"
 
-[[axiom]]
-name = "p256_montjmixadd_same_x_spec_generated"
-module = "S2nNist"
-wrapper = "rind::low::aarch64::p256_montjmixadd::p256_montjmixadd"
-file = "aarch64/p256_montjmixadd.ml"
-rind = true
-theorem = "P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
-core = "P256_MONTJMIXADD_ALT_SAME_X_CORRECT"
-
-[[axiom]]
-name = "p384_montjmixadd_same_x_spec_generated"
-module = "S2nNist"
-wrapper = "rind::low::aarch64::p384_montjmixadd::p384_montjmixadd"
-file = "aarch64/p384_montjmixadd.ml"
-rind = true
-theorem = "P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT"
-core = "P384_MONTJMIXADD_ALT_SAME_X_CORRECT"
-
 [[vocab]]
 hol = "val"
 type = "(64)word->num"
