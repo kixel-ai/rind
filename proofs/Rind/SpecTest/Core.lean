@@ -249,6 +249,8 @@ def answer (hex : List (BitVec 8) → String)
   | "core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut" =>
     encode (fun (view, put) => pair (u8n view) (u8n (put (changed view))))
       (core.mem.manually_drop.ManuallyDrop.Insts.CoreOpsDerefDerefMut.deref_mut (byte x))
+  | "BoxSlice.Insts.CoreConvertFromShared0Slice.from" =>
+    encode (fun s => bytes s.val) (BoxSlice.Insts.CoreConvertFromShared0Slice.from core.clone.CloneU8 a)
   | "core.slice.Slice.last" => encode (optional u8n) (core.slice.Slice.last a)
   | "Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr" =>
     encode (fun u => number u.val) (Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr x64 sy)

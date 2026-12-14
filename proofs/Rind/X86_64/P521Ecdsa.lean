@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P521Keygen
-public import Rind.X86_64.NistScalars
+public import Rind.X86_64.P384Ecdsa
 public import Rind.X86_64.P256Ecdsa
 public import Rind.P521Multiples
 @[expose] public section
@@ -28,6 +28,9 @@ namespace rind.x86_64
 namespace P521
 
 /-! ## Scalars mod n, `mid::p521::Scalar` -/
+
+/-- The number a scalar's limbs hold. -/
+abbrev scNat (s : mid.p521.Scalar) := wordsNat s.val
 
 /-- HOL Light's `inverse_mod n_521 (2 EXP 576)`. -/
 def n521RInv : Nat :=

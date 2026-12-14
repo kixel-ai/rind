@@ -18,7 +18,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`, replacing `quest/m4/hkdf-extract-
 - Update callers across the workspace (`rind/src/high/hpke.rs`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m`, `rind-bench`, `fuzz`, `rind/tests/`, `docs/migrating/guide.md`).
 - Update Lean proofs (`proofs/Rind/{X86_64,Aarch64}/Hkdf.lean`, `HkdfAead.lean`, `HkdfAes.lean`, and `proofs/README.md`) to prove `Prk::expand` directly for each `KeyType` instead of `From<Okm>`, and verify with `admin/prove lean`, `admin/ctgrind`, `tests/zeroing.rs`, and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
-
-## Required
-
-- [Remove the six unused niche protocols and dead group internals from rind](/quest/m0/slim-down/remove-niche-protocols.md) - removes `spake2plus`/`opaque` callers of `hkdf::Salt::extract` first

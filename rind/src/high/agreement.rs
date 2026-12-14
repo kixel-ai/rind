@@ -397,7 +397,9 @@ macro_rules! montgomery_curve {
             }
 
             fn encode_scalar<'a>(key: &Self::Key, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
-                let output = output.get_mut(..$len).ok_or(Error::WrongLength)?;
+                let Some(output) = output.get_mut(..$len) else {
+                    return Err(Error::WrongLength);
+                };
                 output.copy_from_slice(&key.secret_bytes());
                 Ok(output)
             }
@@ -541,9 +543,9 @@ macro_rules! nist_curve {
             }
 
             fn encode_scalar<'a>(key: &Self::Key, output: &'a mut [u8]) -> Result<&'a [u8], Error> {
-                let output = output
-                    .get_mut(..$curve::Scalar::BYTES)
-                    .ok_or(Error::WrongLength)?;
+                let Some(output) = output.get_mut(..$curve::Scalar::BYTES) else {
+                    return Err(Error::WrongLength);
+                };
                 output.copy_from_slice(&key.secret_bytes());
                 Ok(output)
             }

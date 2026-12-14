@@ -40,6 +40,5 @@ opaque mid.p521.PrivateKey.new_random
 opaque mid.p384.PrivateKey.new_random
   : Result (core.result.Result mid.p384.PrivateKey error.Error)
 
-opaque mid.p521.Scalar.random : Result (core.result.Result mid.p521.Scalar error.Error)
 
 end rind.x86_64

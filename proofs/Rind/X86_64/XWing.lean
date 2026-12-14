@@ -821,6 +821,32 @@ theorem encapsulation_key_new_div (h : Runs) (input : Slice U8) (hl : input.leng
   unfold high.kem.EncapsulationKey.new
   exact WP.dspec_bind (xwing_parse_encapsulation_key_div M h input hl hdiv) (fun _ h => h.elim)
 
+/-- The X25519 prefix finishes before ML-KEM samples a received key's matrix. -/
+theorem encapsulate_api_div (h : Runs) (hb : CurveIfma o) (hi : CurveIfmaLadder o)
+    (ek : high.kem.EncapsulationKey (high.kem.xwing M)) (out : Slice U8)
+    (hfill : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (.Ok (), out))
+    (hd : ∀ m, M.encaps_internal ek.key.mlkem m ⦃ _ => False ⦄div) :
+    high.kem.EncapsulationKey.encapsulate (high.kem.xwing M) ek ⦃ _ => False ⦄div := by
+  unfold high.kem.EncapsulationKey.encapsulate
+  suffices high.kem.XWing.encapsulate M ek.key ⦃ _ => False ⦄div from
+    WP.dspec_bind this (fun _ hf => hf.elim)
+  change mid.xwing.EncapKey.encaps M ek.key ⦃ _ => False ⦄div
+  obtain ⟨e, he⟩ := h.1
+  unfold mid.xwing.EncapKey.encaps
+  rw [he, bind_ok]
+  step with Std.Array.to_slice_mut_spec (Std.Array.repeat 64#usize 0#u8) as ⟨sl, back, hsl, hback⟩
+  have hs : sl = (Std.Array.repeat 64#usize 0#u8).to_slice := by
+    rw [Slice.eq_iff, hsl, Std.Array.val_to_slice]
+  unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  rw [hs, hfill, bind_ok]
+  simp only [core.result.Result.map_err, mid.xwing.EncapKey.encaps_internal]
+  step with private_from_array_spec h _ as ⟨x, _⟩
+  step with public_key_spec h hb x as ⟨cpk, _⟩
+  step with as_bytes_spec h cpk as ⟨_, _⟩
+  step with public_from_array_spec h _ as ⟨peer, _⟩
+  step with diffie_hellman_unchecked_spec h hi x peer as ⟨_, _⟩
+  step with hd _ as ⟨_, hf⟩
+
 theorem encapsulate_api (h : Runs) (h3 : RunsSha3) (hb : CurveIfma o) (hi : CurveIfmaLadder o)
     (ek : high.kem.EncapsulationKey (high.kem.xwing M)) (pk : 𝔹 1216) (hek : EncapsAs M EkHolds ek.key pk)
     (r : core.result.Result Unit getrandom.error.Error) (out : Slice U8) (hout : out.length = 64)

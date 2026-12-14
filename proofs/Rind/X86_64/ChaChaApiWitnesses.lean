@@ -24,7 +24,7 @@ theorem sealsZero (h : SealFacts) : Seals 0 := by
   simp only [low.x86_64.chacha20poly1305.seal, hlen, ht, hs, bind_ok]
   exact seal_ifma_spec t key nonce aad inout
 
-private theorem opensZero (h : OpenFacts) : Opens 0 := by
+theorem opensZero (h : OpenFacts) : Opens 0 := by
   obtain ⟨he, ⟨s, hs⟩, t, ht⟩ := h
   refine ⟨he, ?_⟩
   intro key nonce aad inout tag hl _
@@ -42,7 +42,7 @@ theorem sealsZero (h : SealFacts) : Seals 0 := by
   exact ⟨he, fun key nonce aad inout _ _ =>
     chacha20_poly1305_seal_sve2_spec t ht key nonce aad inout⟩
 
-private theorem opensZero (h : OpenFacts) : Opens 0 := by
+theorem opensZero (h : OpenFacts) : Opens 0 := by
   obtain ⟨he, t, ht⟩ := h
   exact ⟨he, fun key nonce aad inout tag _ _ =>
     WP.spec_mono (chacha20_poly1305_open_sve2_spec t ht key nonce aad inout tag)

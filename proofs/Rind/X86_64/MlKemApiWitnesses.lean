@@ -76,7 +76,12 @@ private theorem keyHoldsOf (key : DecapKey ps X) {e : 𝔹 (384 * k ps + 32)}
 
 private theorem keyHolds : KeyHolds ps sk D := keyHoldsOf dk has rfl
 
-private theorem simd (h : RunsSha3) : Simd := by
+/-- The same ML-KEM-512 key and both its encodings for the HPKE wrappers. -/
+theorem key512 : ∃ key : high.kem.DecapsulationKey (alg .ML_KEM_512),
+    (∃ e, EkHas .ML_KEM_512 key.public.key e) ∧ ∃ d, KeyHolds .ML_KEM_512 key d :=
+  ⟨sk, ⟨E, has⟩, D, keyHolds⟩
+
+theorem simd (h : RunsSha3) : Simd := by
   unfold RunsSha3 at h
   unfold Simd
   tauto

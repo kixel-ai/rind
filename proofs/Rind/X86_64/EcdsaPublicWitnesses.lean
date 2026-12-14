@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.CurveWitnesses
+public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.HashWitnesses
 public import Rind.X86_64.Rfc6979
 public import Rind.X86_64.EcdsaPublicKey

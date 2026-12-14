@@ -126,20 +126,20 @@ theorem rsaPkcs1 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa_pkcs1_sha256_verify_spec := by
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
   have runs : Runs := ⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩
-  have blocks : Sha256Blocks := ⟨secret, held, .Shaext sha, hsha, trivial⟩
+  have blocks : Sha256Blocks := ⟨secret, held, .Shaext sha, hsha⟩
   exact ⟨runs, blocks, signatureKey, modulus, 5, loaded,
     rsa2048_mont_products _ hadx rfl modulus (by decide +kernel), hi, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 theorem rsaVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
     hypotheses_of% rsa_sha256_verify_panic_free := by
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
-  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, ⟨secret, held, .Shaext sha, hsha, trivial⟩,
+  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, ⟨secret, held, .Shaext sha, hsha⟩,
     some adx, hadx, fun _ => hl, hi, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 theorem rsaLoadVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
     hypotheses_of% rsa_spki_verify_panic_free := by
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
-  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, held, ⟨secret, held, .Shaext sha, hsha, trivial⟩,
+  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, held, ⟨secret, held, .Shaext sha, hsha⟩,
     some adx, hadx, fun _ => hl, hi, spki, trivial⟩
 
 theorem rsaPss (hc : SignatureChecks) (hi : IfmaCheckReturns) :
@@ -184,7 +184,7 @@ private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq ((p - 1) / 2) :
 theorem sign2048 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa2048_pkcs1_sha256_sign_spec := by
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
-  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, ⟨secret, held, .Shaext sha, hsha, trivial⟩,
+  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, ⟨secret, held, .Shaext sha, hsha⟩,
     adx, hadx, hi, pair, _, _, _, _, _, _, _, _, pairOf, by decide +kernel, by decide +kernel,
     by decide +kernel, emptyBytes, emptyBound, trivial⟩
 

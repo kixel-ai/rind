@@ -132,7 +132,8 @@
           # aws-lc-rs dev-dependency builds with; rind itself needs none.
           # `rustflags`, if set, is passed to every build for `target`, its
           # doctests included.
-          qemu-shell =
+          qemu-shell = args: mkDevShell (qemu-shell-attrs args);
+          qemu-shell-attrs =
             {
               target,
               cross,
@@ -145,7 +146,7 @@
               lower = builtins.replaceStrings [ "-" ] [ "_" ] target;
               native = pkgs.stdenv.hostPlatform.canExecute cross.stdenv.hostPlatform;
             in
-            mkDevShell {
+            {
               packages = [
                 (rust-stable.minimal.override {
                   extensions = [ "clippy" ];
@@ -174,6 +175,102 @@
                 RUSTDOCFLAGS = rustflags;
               };
             };
+
+          # Toolchains shared by the portable tests and ctgrind.
+          portable = {
+            s390x = {
+              target = "s390x-unknown-linux-gnu";
+              cross = pkgs.pkgsCross.s390x;
+            };
+            i686 = {
+              target = "i686-unknown-linux-gnu";
+              cross = pkgs.pkgsCross.gnu32;
+            };
+            riscv64 = {
+              target = "riscv64gc-unknown-linux-gnu";
+              cross = pkgs.pkgsCross.riscv64;
+            };
+            powerpc = {
+              target = "powerpc-unknown-linux-gnu";
+              cross = pkgs.pkgsCross.ppc32;
+              rustflags = "-C link-arg=-fuse-ld=bfd";
+            };
+          };
+
+          # `qemu-shell`'s, with the valgrind `admin/ctgrind` runs the
+          # target's tests under: the target's own, run through qemu-user
+          # when the host cannot run it, which valgrind's JIT survives.
+          # nixpkgs caches no valgrind for these targets, and its own pulls
+          # in gdb and perl built for the target, so this one leaves them,
+          # and its self-tests, out. s390x's needs z196 instructions, which
+          # the cross compiler's default CPU lacks (see UPSTREAM.md, "nixpkgs'
+          # valgrind cannot be cross-built for s390x"). Valgrind's header is
+          # the same on every architecture, so crabgrind takes the host's
+          # rather than its own stub, whose requests do nothing.
+          ctgrind-shell =
+            args@{ cross, ... }:
+            let
+              base = qemu-shell-attrs args;
+              # qemu-arm cannot run memcheck. The workflow checks that the
+              # arm64 runner can execute AArch32 before entering this shell.
+              arm = cross.stdenv.hostPlatform.isAarch32;
+              native = arm || pkgs.stdenv.hostPlatform.canExecute cross.stdenv.hostPlatform;
+              built = (cross.valgrind.override { gdb = null; }).overrideAttrs (
+                prev:
+                {
+                  buildInputs = [ ];
+                  doCheck = false;
+                  separateDebugInfo = false;
+                  outputs = [ "out" ];
+                  postInstall = "";
+                }
+                // pkgs.lib.optionalAttrs arm {
+                  # GCC probes below SP before allocating even small frames.
+                  # See UPSTREAM.md, "Memcheck flags its own armhf stack probes".
+                  hardeningDisable = prev.hardeningDisable ++ [ "stackclashprotection" ];
+
+                  # Rust's ARMv6 compare_exchange emits a predicated DMB.
+                  # Keep its predicate visible to memcheck, as for a load.
+                  postPatch = ''
+                    substituteInPlace VEX/priv/guest_arm_toIR.c --replace-fail \
+                      'if (0xEE070FBA == (insn & 0xFFFF0FFF)) {' \
+                      'if (INSN_COND != 15 && 0x0E070FBA == (insn & 0x0FFF0FFF)) {
+                        if (condT != IRTemp_INVALID)
+                           mk_skip_over_A32_if_cond_is_false(condT);'
+                  '';
+                }
+                // pkgs.lib.optionalAttrs cross.stdenv.hostPlatform.isS390x {
+                  env.NIX_CFLAGS_COMPILE = "-march=z196";
+                }
+              );
+              # qemu-user cannot follow the launcher's exec of the tool, so
+              # this runs memcheck's tool directly, telling it the launcher
+              # it would have come from.
+              emulated = pkgs.runCommand "valgrind-qemu" { } ''
+                tool=$(echo ${built}/libexec/valgrind/memcheck-*-linux)
+                mkdir -p $out/bin
+                cat >$out/bin/valgrind <<EOF
+                #!${pkgs.runtimeShell}
+                export VALGRIND_LIB=${built}/libexec/valgrind VALGRIND_LAUNCHER=${built}/bin/valgrind
+                exec ${pkgs.qemu-user}/bin/qemu-${cross.stdenv.hostPlatform.qemuArch} $tool --vgdb=no "\$@"
+                EOF
+                chmod +x $out/bin/valgrind
+              '';
+            in
+            mkDevShell (
+              base
+              // {
+                packages = base.packages ++ [ (if native then built else emulated) ];
+                env =
+                  base.env
+                  // {
+                    LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
+                    VALGRIND_INCLUDE = "${pkgs.valgrind.dev}/include";
+                  }
+                  # admin/ctgrind's longer hang bound for valgrind under qemu.
+                  // pkgs.lib.optionalAttrs (!native) { NEXTEST_PROFILE = "ctgrind-emulated"; };
+              }
+            );
 
           # The tracer `admin/ct-qemu` loads into qemu-arm or qemu-aarch64,
           # built against the plugin API of the qemu-user its shells run.
@@ -1061,17 +1158,19 @@
 
             # `just qemu s390x` tests the portable backend on big-endian
             # s390x in it.
-            s390x = qemu-shell {
-              target = "s390x-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.s390x;
+            s390x = qemu-shell portable.s390x;
+            ctgrind-s390x = ctgrind-shell portable.s390x;
+
+            ctgrind-armv6 = ctgrind-shell {
+              target = "arm-unknown-linux-gnueabihf";
+              cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
             };
+            ctgrind-i686 = ctgrind-shell portable.i686;
 
             # `just qemu riscv64` tests the portable backend on riscv64gc
             # Linux in it.
-            riscv64 = qemu-shell {
-              target = "riscv64gc-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.riscv64;
-            };
+            riscv64 = qemu-shell portable.riscv64;
+            ctgrind-riscv64 = ctgrind-shell portable.riscv64;
 
             # `just qemu powerpc` tests the portable backend on big-endian
             # 32-bit PowerPC Linux in it. Rust links the target with its own
@@ -1082,11 +1181,8 @@
             # handles it. gcc obeys the last `-fuse-ld`, so a trailing one
             # picks GNU ld. See UPSTREAM.md, "lld links BSS-PLT objects into
             # a crashing ppc32 binary".
-            powerpc = qemu-shell {
-              target = "powerpc-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.ppc32;
-              rustflags = "-C link-arg=-fuse-ld=bfd";
-            };
+            powerpc = qemu-shell portable.powerpc;
+            ctgrind-powerpc = ctgrind-shell portable.powerpc;
 
             # `admin/ct-binsec` runs in it: the release tests under gdb, which
             # dumps each at its region, and BINSEC on the dump.

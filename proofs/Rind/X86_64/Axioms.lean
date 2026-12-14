@@ -1,29 +1,19 @@
 module
--- Keep the private mixed-addition dependencies in scope for the axiom guards.
-import Rind.X86_64.Generated.MixAddP256
-import Rind.X86_64.Generated.MixAddP256Alt
-import Rind.X86_64.Generated.MixAddP384
-import Rind.X86_64.Generated.MixAddP384Alt
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import all Rind.X86_64.Rsa.AssemblyExternal
 public import Rind.X86_64.AssemblyWitnesses
 public import Rind.X86_64.ChaChaApiWitnesses
-public import Rind.X86_64.VrfWitnesses
-public import Rind.X86_64.FrostWitnesses
-public import Rind.X86_64.OprfWitnesses
 public import Rind.X86_64.MlDsaWitnesses
 public import Rind.X86_64.MlDsaApiWitnesses
 public import Rind.X86_64.SlhDsaWitnesses
 public import Rind.X86_64.MlKemAvx2Witnesses
 public import Rind.X86_64.EcdsaPublicWitnesses
-public import Rind.X86_64.SwuWitnesses
 public import Rind.X86_64.AgreementWitnesses
 public import Rind.X86_64.ChaChaDispatchWitnesses
 public import Rind.X86_64.Ed25519Witnesses
 public import Rind.X86_64.GcmWitnesses
 public import Rind.X86_64.KwWitnesses
-public import Rind.X86_64.CurveWitnesses
 public import Rind.X86_64.AesWitnesses
 public import Rind.SpecWitnesses
 public import Rind.X86_64.DispatchWitnesses
@@ -39,6 +29,14 @@ public import Rind.X86_64.Sha3Witnesses
 public import Rind.X86_64.XWingWitnesses
 public import Rind.X86_64.ShakeWitnesses
 import all Rind.X86_64.Symmetric.FunsExternal
+import Rind.X86_64.Generated.MixAddP256
+import Rind.X86_64.Generated.MixAddP256Alt
+import Rind.X86_64.Generated.MixAddP384
+import Rind.X86_64.Generated.MixAddP384Alt
+import Rind.X86_64.Generated.Sha256Avx
+import Rind.X86_64.Generated.Sha256Nohw
+import Rind.X86_64.Generated.Sha256Ssse3
+import Rind.X86_64.Generated.Sha512Nohw
 import Rind.BvAxioms
 -- Inspect the private bv_decide declarations behind the exported proofs.
 import all Rind.Aes
@@ -60,19 +58,11 @@ import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3
 import Rind.X86_64.Generated.S2nSymmetric
+import Rind.X86_64.Generated.ChaCha20Ssse3
 public import Rind.X86_64.Argon2
 public import Rind.X86_64.Md5
-public import Rind.X86_64.RistrettoMul
 public import Rind.X86_64.PanicFree
-public import Rind.X86_64.NistKeys
-public import Rind.X86_64.NistSuites
-public import Rind.X86_64.NistScalars
-public import Rind.X86_64.RistrettoHash
-public import Rind.X86_64.Xmd
 public import Rind.X86_64.X25519
-public import Rind.X86_64.HashToCurve
-public import Rind.X86_64.Ristretto255
-public import Rind.Ristretto255
 public import Rind.X86_64.P256Agree
 public import Rind.X86_64.P256
 public import Rind.X86_64.P256Base
@@ -92,20 +82,11 @@ public import Rind.X86_64.ChaCha20Poly1305Separate
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.HkdfAead
 public import Rind.X86_64.HkdfAes
-public import Rind.X86_64.Hpke
+public import Rind.X86_64.HpkeConstructors
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
 public import Rind.X86_64.Ed25519Verify
-public import Rind.X86_64.Vrf
-public import Rind.X86_64.VrfEdwards
-public import Rind.X86_64.VrfP256
-public import Rind.X86_64.OprfRistretto
-public import Rind.X86_64.OprfP384
-public import Rind.X86_64.OprfP256
-public import Rind.X86_64.FrostP256
-public import Rind.X86_64.FrostEd25519
-public import Rind.X86_64.FrostRistretto
 public import Rind.X86_64.RsaDispatch
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaPrivKey
@@ -162,10 +143,11 @@ private operation, and the Keccak-f of SHA-3 and ML-KEM's SHAKE; for the SHA-512
 family, for HMAC, HKDF,
 and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes, aws-lc's
 AVX routine's in `Rind.X86_64.AwsLc` and rind's HOL Light proof there of
-OpenSSL's AVX2 routine; for SHA-256, which the theorems over every HMAC algorithm cover,
+OpenSSL's AVX2 routine, and the scalar routine from `Rind.X86_64.Sha2Proof`; for SHA-256, which the theorems over every HMAC algorithm cover,
 rind's HOL Light proofs of its routines for the SHA extensions in
 `Rind.X86_64.Sha256Shaext` and of OpenSSL's AVX2 routine in
-`Rind.X86_64.ShaBlocks`; Vale's in
+`Rind.X86_64.ShaBlocks` and the AVX, SSSE3 and scalar routines from
+`Rind.X86_64.Sha2Proof`; Vale's in
 `Rind.X86_64.ValeAesGcm` for AES-GCM, with, on CPUs with VAES, rind's Lean
 proofs of its copies of BoringSSL's update kernels in `Rind.X86_64.VaesUpdate`
 and, on Zen 5, pyca/verified-garbage's of its routines in
@@ -182,8 +164,9 @@ operation on AVX-512 IFMA, which
 verification and the private operation's fault check run,
 pyca/verified-garbage's Lean proof of its routine, which
 `Rind.X86_64.VgRsa` restates; pyca/verified-garbage's for ChaCha20's
-`apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's HOL Light proof of
-aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Cipher`, for X25519 and Ed25519 on
+`apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's Lean proof of
+aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Ssse3Proof` through its
+generated binding in `Rind.X86_64.Generated.ChaCha20Ssse3`, for X25519 and Ed25519 on
 AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and with AVX-IFMA alone, for
 X25519's ladder and Ed25519 verification of a loaded key, rind's re-encoding
 of those in `Rind.X86_64.AvxIfmaCurve25519`, and for P-256's public key, ECDH,
@@ -201,16 +184,11 @@ check, `z` unpacking, and rejection sampling, s2n-bignum's contracts, and for
 its multiply-accumulates rind's HOL Light proofs, in `Rind.X86_64.MlDsaRoutines`.
 Eight-way SHA-256 compression uses the `bv_decide` compiled-checker axioms
 pinned below.
-Ed25519 verification and ECVRF-EDWARDS25519 verification take the hypothesis
+Ed25519 verification takes the hypothesis
 `MsmRuns`, that `HaveAvx2::check_ed25519_verify` answers and `Mcdt::enter`
 returns, which no axiom states: its multi-scalar multiplication is proven on
 curve25519-dalek's AVX2 port and on s2n-bignum's point routines alike, in
-`Rind.X86_64.Ed25519MsmDispatch`. ECVRF-EDWARDS25519 proving takes
-`MulAvx2`, that the AVX2 multiplication by a scalar multiplies every point.
-ristretto255-SHA512's OPRF and VOPRF take both, since its group contract
-bundles every group operation, and so does FROST(Ed25519, SHA-512), whose
-element decoding multiplies by a scalar to check the subgroup;
-FROST(ristretto255, SHA-512) takes `MsmRuns`.
+`Rind.X86_64.Ed25519MsmDispatch`.
 ChaCha20-Poly1305's one pass takes the feature and entry checks in
 `RunsSeal` and `RunsOpen`. Where `check_seal` or `check_open` declines IFMA
 and SSE4.1 is available, `one_pass_abi` restates the selected SysV call
@@ -224,9 +202,8 @@ The separate-pass theorems
 run. Both depend on the ChaCha20 cipher's axioms, and open also on
 the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
-either, where `new` picks no VG routine and finds SSSE3, since rind's HOL Light
-proof of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` build's object,
-whose two tables share one read-only section. RSA's `mont_products` needs
+either, where `new` picks no VG routine and finds SSSE3, since the Lean proof
+of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` object. RSA's `mont_products` needs
 `LinuxBuild` on CPUs with BMI2 and ADX for `bn_mulx4x_mont` alone.
 `admin/apple-bytes` checks the other Montgomery routines and the AES-CTR
 and AES-CBC routines against Apple's build.
@@ -281,15 +258,12 @@ SLH-DSA's key generation, signing, private key loading, and verification,
 for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
 axioms above and the eight-way SHA-256 compression's `bv_decide` axioms. They
 take as hypotheses, which no axiom states, that each hash's dispatch runs
-those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`; on a CPU whose
-SHA-256 dispatch picks neither the SHA extensions' nor the AVX2 routine,
-`Sha256Blocks` assumes the SSSE3, AVX, or no-hardware routine it picks
-computes FIPS 180-4's block function, `Sha256Routine`), that the entry
+those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`), that the entry
 guard returns, what the parameter set's `Params` impl is (`Consts`,
-`IsBytes`), since Aeneas cannot translate it. The translation installs
-the multilane hash models directly, even on unequal lanes. `admin/prove`
-checks the quotes in `Rind.X86_64.SlhDsaGlue` against Rust. Callers
-prove `PartsAgree` to apply the SHAKE256 specification. The random draws `KeyPair::generate` and `KeyPair::sign` take are
+`IsBytes`), since Aeneas cannot translate it, and that the multilane hash
+glue, which Aeneas cannot translate either, is its models in
+`Rind.X86_64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
+the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
 hypotheses, outside the functional spec.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
@@ -376,3691 +350,6 @@ The CBC and GCM iterators are the quoted models in
     rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
     rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5]
 #bv_axioms nohw_tagged_from
-
-/-- info: rind.x86_64.witness.vrfSplitProof witnesses rind.x86_64.vrf_split_proof; outside facts: [] -/
-#guard_msgs in
-#check_witness vrf_split_proof using witness.vrfSplitProof
-
-/-- info: 'rind.x86_64.vrf_split_proof' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms vrf_split_proof
-
-/-- info: rind.x86_64.witness.vrfEdwardsResponse witnesses rind.x86_64.vrf_edwards_response; outside facts: [] -/
-#guard_msgs in
-#check_witness vrf_edwards_response using witness.vrfEdwardsResponse
-
-/-- info: 'rind.x86_64.vrf_edwards_response' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated] -/
-#guard_msgs in
-#print axioms vrf_edwards_response
-
-/-- info: rind.x86_64.witness.vrfEdwardsChallenge witnesses rind.x86_64.vrf_edwards_challenge; outside facts: [] -/
-#guard_msgs in
-#check_witness vrf_edwards_challenge using witness.vrfEdwardsChallenge
-
-/-- info: 'rind.x86_64.vrf_edwards_challenge' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated] -/
-#guard_msgs in
-#print axioms vrf_edwards_challenge
-
-/-- info: rind.x86_64.witness.vrfP256Response witnesses rind.x86_64.vrf_p256_response; outside facts: [] -/
-#guard_msgs in
-#check_witness vrf_p256_response using witness.vrfP256Response
-
-/-- info: 'rind.x86_64.vrf_p256_response' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_eq_spec_generated,
- bignum_mod_n256_spec_generated] -/
-#guard_msgs in
-#print axioms vrf_p256_response
-
-/-- info: rind.x86_64.witness.vrfEdwards.encodeToCurve witnesses rind.x86_64.Edwards25519.encode_to_curve_spec; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness Edwards25519.encode_to_curve_spec using witness.vrfEdwards.encodeToCurve
-
-/-- info: 'rind.x86_64.Edwards25519.encode_to_curve_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms Edwards25519.encode_to_curve_spec
-
-/-- info: rind.x86_64.witness.vrfEdwards.proofToHash witnesses rind.x86_64.Edwards25519.proof_to_hash_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness Edwards25519.proof_to_hash_spec using witness.vrfEdwards.proofToHash
-
-/-- info: 'rind.x86_64.Edwards25519.proof_to_hash_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms Edwards25519.proof_to_hash_spec
-
-/-- info: rind.x86_64.witness.vrfEdwards.fromSeed witnesses rind.x86_64.Edwards25519.from_seed_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness Edwards25519.from_seed_spec using witness.vrfEdwards.fromSeed
-
-/-- info: 'rind.x86_64.Edwards25519.from_seed_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mod_n25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms Edwards25519.from_seed_spec
-
-/-- info: rind.x86_64.witness.vrfEdwards.publicKeyNew witnesses rind.x86_64.Edwards25519.public_key_new_spec; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness Edwards25519.public_key_new_spec using witness.vrfEdwards.publicKeyNew
-
-/-- info: 'rind.x86_64.Edwards25519.public_key_new_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_eq_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated] -/
-#guard_msgs in
-#print axioms Edwards25519.public_key_new_spec
-
-/-- info: rind.x86_64.witness.vrfEdwards.prove witnesses rind.x86_64.Edwards25519.prove_spec; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness Edwards25519.prove_spec using witness.vrfEdwards.prove
-
-/-- info: 'rind.x86_64.Edwards25519.prove_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms Edwards25519.prove_spec
-
-/-- info: rind.x86_64.witness.vrfEdwards.verify witnesses rind.x86_64.Edwards25519.verify_spec; outside facts: [((∃ e,
-       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g]; additional axioms: [rind.x86_64.bignum_eq_spec_generated] -/
-#guard_msgs in
-#check_witness Edwards25519.verify_spec using witness.vrfEdwards.verify with [rind.x86_64.bignum_eq_spec_generated]
-
-/-- info: 'rind.x86_64.Edwards25519.verify_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms Edwards25519.verify_spec
-
-/-- info: rind.x86_64.witness.vrfP256.encodeToCurve witnesses rind.x86_64.VrfP256.encode_to_curve_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness VrfP256.encode_to_curve_spec using witness.vrfP256.encodeToCurve
-
-/-- info: 'rind.x86_64.VrfP256.encode_to_curve_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms VrfP256.encode_to_curve_spec
-
-/-- info: rind.x86_64.witness.vrfP256.proofToHash witnesses rind.x86_64.VrfP256.proof_to_hash_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness VrfP256.proof_to_hash_spec using witness.vrfP256.proofToHash
-
-/-- info: 'rind.x86_64.VrfP256.proof_to_hash_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms VrfP256.proof_to_hash_spec
-
-/-- info: rind.x86_64.witness.vrfP256.fromSeed witnesses rind.x86_64.VrfP256.from_seed_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness VrfP256.from_seed_spec using witness.vrfP256.fromSeed
-
-/-- info: 'rind.x86_64.VrfP256.from_seed_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated] -/
-#guard_msgs in
-#print axioms VrfP256.from_seed_spec
-
-/-- info: rind.x86_64.witness.vrfP256.publicKeyNew witnesses rind.x86_64.VrfP256.public_key_new_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness VrfP256.public_key_new_spec using witness.vrfP256.publicKeyNew
-
-/-- info: 'rind.x86_64.VrfP256.public_key_new_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated] -/
-#guard_msgs in
-#print axioms VrfP256.public_key_new_spec
-
-/-- info: rind.x86_64.witness.vrfP256.prove witnesses rind.x86_64.VrfP256.prove_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness VrfP256.prove_spec using witness.vrfP256.prove
-
-/-- info: 'rind.x86_64.VrfP256.prove_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms VrfP256.prove_spec
-
-/-- info: rind.x86_64.witness.vrfP256.verify witnesses rind.x86_64.VrfP256.verify_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness VrfP256.verify_spec using witness.vrfP256.verify
-
-/-- info: 'rind.x86_64.VrfP256.verify_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms VrfP256.verify_spec
-
-/-- info: rind.x86_64.witness.oprf.ristrettoServerDerive witnesses rind.x86_64.OprfRistretto.server_derive; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.server_derive using witness.oprf.ristrettoServerDerive
-
-/-- info: 'rind.x86_64.OprfRistretto.server_derive' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.server_derive
-
-/-- info: rind.x86_64.witness.oprf.ristrettoServerBlindEvaluate witnesses rind.x86_64.OprfRistretto.server_blind_evaluate; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.server_blind_evaluate using witness.oprf.ristrettoServerBlindEvaluate
-
-/-- info: 'rind.x86_64.OprfRistretto.server_blind_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.server_blind_evaluate
-
-/-- info: rind.x86_64.witness.oprf.ristrettoServerEvaluate witnesses rind.x86_64.OprfRistretto.server_evaluate; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.server_evaluate using witness.oprf.ristrettoServerEvaluate
-
-/-- info: 'rind.x86_64.OprfRistretto.server_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.server_evaluate
-
-/-- info: rind.x86_64.witness.oprf.ristrettoBlindFinalize witnesses rind.x86_64.OprfRistretto.blind_finalize; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.blind_finalize using witness.oprf.ristrettoBlindFinalize
-
-/-- info: 'rind.x86_64.OprfRistretto.blind_finalize' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.blind_finalize
-
-/-- info: rind.x86_64.witness.oprf.ristrettoBlindNew witnesses rind.x86_64.OprfRistretto.blind_new; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none,
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfRistretto.blind_new using witness.oprf.ristrettoBlindNew
-
-/-- info: 'rind.x86_64.OprfRistretto.blind_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.blind_new
-
-/-- info: rind.x86_64.witness.oprf.ristrettoVoprfServerDerive witnesses rind.x86_64.OprfRistretto.voprf_server_derive; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.voprf_server_derive using witness.oprf.ristrettoVoprfServerDerive
-
-/-- info: 'rind.x86_64.OprfRistretto.voprf_server_derive' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.voprf_server_derive
-
-/-- info: rind.x86_64.witness.oprf.ristrettoVBlindEvaluate witnesses rind.x86_64.OprfRistretto.voprf_server_blind_evaluate; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none,
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfRistretto.voprf_server_blind_evaluate using witness.oprf.ristrettoVBlindEvaluate
-
-/-- info: 'rind.x86_64.OprfRistretto.voprf_server_blind_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.voprf_server_blind_evaluate
-
-/-- info: rind.x86_64.witness.oprf.ristrettoVEvaluate witnesses rind.x86_64.OprfRistretto.voprf_server_evaluate; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.voprf_server_evaluate using witness.oprf.ristrettoVEvaluate
-
-/-- info: 'rind.x86_64.OprfRistretto.voprf_server_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.voprf_server_evaluate
-
-/-- info: rind.x86_64.witness.oprf.ristrettoPublicKeyNew witnesses rind.x86_64.OprfRistretto.public_key_new; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.public_key_new using witness.oprf.ristrettoPublicKeyNew
-
-/-- info: 'rind.x86_64.OprfRistretto.public_key_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.public_key_new
-
-/-- info: rind.x86_64.witness.oprf.ristrettoBlindNew witnesses rind.x86_64.OprfRistretto.voprf_blind_new; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none,
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfRistretto.voprf_blind_new using witness.oprf.ristrettoBlindNew
-
-/-- info: 'rind.x86_64.OprfRistretto.voprf_blind_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.voprf_blind_new
-
-/-- info: rind.x86_64.witness.oprf.ristrettoVBatch witnesses rind.x86_64.OprfRistretto.voprf_blind_finalize_batch; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.voprf_blind_finalize_batch using witness.oprf.ristrettoVBatch
-
-/-- info: 'rind.x86_64.OprfRistretto.voprf_blind_finalize_batch' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.voprf_blind_finalize_batch
-
-/-- info: rind.x86_64.witness.oprf.ristrettoVFinalize witnesses rind.x86_64.OprfRistretto.voprf_blind_finalize; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness OprfRistretto.voprf_blind_finalize using witness.oprf.ristrettoVFinalize
-
-/-- info: 'rind.x86_64.OprfRistretto.voprf_blind_finalize' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfRistretto.voprf_blind_finalize
-
-/-- info: rind.x86_64.witness.oprf.p384ServerDerive witnesses rind.x86_64.OprfP384.server_derive; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.server_derive using witness.oprf.p384ServerDerive
-
-/-- info: 'rind.x86_64.OprfP384.server_derive' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.server_derive
-
-/-- info: rind.x86_64.witness.oprf.p384ServerBlindEvaluate witnesses rind.x86_64.OprfP384.server_blind_evaluate; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.server_blind_evaluate using witness.oprf.p384ServerBlindEvaluate
-
-/-- info: 'rind.x86_64.OprfP384.server_blind_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.server_blind_evaluate
-
-/-- info: rind.x86_64.witness.oprf.p384ServerEvaluate witnesses rind.x86_64.OprfP384.server_evaluate; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.server_evaluate using witness.oprf.p384ServerEvaluate
-
-/-- info: 'rind.x86_64.OprfP384.server_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.server_evaluate
-
-/-- info: rind.x86_64.witness.oprf.p384BlindFinalize witnesses rind.x86_64.OprfP384.blind_finalize; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.blind_finalize using witness.oprf.p384BlindFinalize
-
-/-- info: 'rind.x86_64.OprfP384.blind_finalize' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.blind_finalize
-
-/-- info: rind.x86_64.witness.oprf.p384BlindNew witnesses rind.x86_64.OprfP384.blind_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfP384.blind_new using witness.oprf.p384BlindNew
-
-/-- info: 'rind.x86_64.OprfP384.blind_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.blind_new
-
-/-- info: rind.x86_64.witness.oprf.p384VoprfServerDerive witnesses rind.x86_64.OprfP384.voprf_server_derive; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.voprf_server_derive using witness.oprf.p384VoprfServerDerive
-
-/-- info: 'rind.x86_64.OprfP384.voprf_server_derive' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.voprf_server_derive
-
-/-- info: rind.x86_64.witness.oprf.p384VoprfBlindEvaluate witnesses rind.x86_64.OprfP384.voprf_server_blind_evaluate; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfP384.voprf_server_blind_evaluate using witness.oprf.p384VoprfBlindEvaluate
-
-/-- info: 'rind.x86_64.OprfP384.voprf_server_blind_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.voprf_server_blind_evaluate
-
-/-- info: rind.x86_64.witness.oprf.p384VoprfServerEvaluate witnesses rind.x86_64.OprfP384.voprf_server_evaluate; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.voprf_server_evaluate using witness.oprf.p384VoprfServerEvaluate
-
-/-- info: 'rind.x86_64.OprfP384.voprf_server_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.voprf_server_evaluate
-
-/-- info: rind.x86_64.witness.oprf.p384PublicKeyNew witnesses rind.x86_64.OprfP384.public_key_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.public_key_new using witness.oprf.p384PublicKeyNew
-
-/-- info: 'rind.x86_64.OprfP384.public_key_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.public_key_new
-
-/-- info: rind.x86_64.witness.oprf.p384BlindNew witnesses rind.x86_64.OprfP384.voprf_blind_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfP384.voprf_blind_new using witness.oprf.p384BlindNew
-
-/-- info: 'rind.x86_64.OprfP384.voprf_blind_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.voprf_blind_new
-
-/-- info: rind.x86_64.witness.oprf.p384VBatch witnesses rind.x86_64.OprfP384.voprf_blind_finalize_batch; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.voprf_blind_finalize_batch using witness.oprf.p384VBatch
-
-/-- info: 'rind.x86_64.OprfP384.voprf_blind_finalize_batch' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.voprf_blind_finalize_batch
-
-/-- info: rind.x86_64.witness.oprf.p384VFinalize witnesses rind.x86_64.OprfP384.voprf_blind_finalize; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness OprfP384.voprf_blind_finalize using witness.oprf.p384VFinalize
-
-/-- info: 'rind.x86_64.OprfP384.voprf_blind_finalize' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_alt_z_generated,
- p384_montjmixadd_spec_generated,
- p384_montjmixadd_z_generated,
- p384_montjscalarmul_alt_spec_generated,
- p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms OprfP384.voprf_blind_finalize
-
-/-- info: rind.x86_64.witness.oprf.p256ServerDerive witnesses rind.x86_64.OprfP256.server_derive; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.server_derive using witness.oprf.p256ServerDerive
-
-/-- info: 'rind.x86_64.OprfP256.server_derive' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.server_derive
-
-/-- info: rind.x86_64.witness.oprf.p256ServerBlindEvaluate witnesses rind.x86_64.OprfP256.server_blind_evaluate; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.server_blind_evaluate using witness.oprf.p256ServerBlindEvaluate
-
-/-- info: 'rind.x86_64.OprfP256.server_blind_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.server_blind_evaluate
-
-/-- info: rind.x86_64.witness.oprf.p256ServerEvaluate witnesses rind.x86_64.OprfP256.server_evaluate; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.server_evaluate using witness.oprf.p256ServerEvaluate
-
-/-- info: 'rind.x86_64.OprfP256.server_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.server_evaluate
-
-/-- info: rind.x86_64.witness.oprf.p256BlindFinalize witnesses rind.x86_64.OprfP256.blind_finalize; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.blind_finalize using witness.oprf.p256BlindFinalize
-
-/-- info: 'rind.x86_64.OprfP256.blind_finalize' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.blind_finalize
-
-/-- info: rind.x86_64.witness.oprf.p256BlindNew witnesses rind.x86_64.OprfP256.blind_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfP256.blind_new using witness.oprf.p256BlindNew
-
-/-- info: 'rind.x86_64.OprfP256.blind_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.blind_new
-
-/-- info: rind.x86_64.witness.oprf.p256VoprfServerDerive witnesses rind.x86_64.OprfP256.voprf_server_derive; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.voprf_server_derive using witness.oprf.p256VoprfServerDerive
-
-/-- info: 'rind.x86_64.OprfP256.voprf_server_derive' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.voprf_server_derive
-
-/-- info: rind.x86_64.witness.oprf.p256VoprfBlindEvaluate witnesses rind.x86_64.OprfP256.voprf_server_blind_evaluate; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfP256.voprf_server_blind_evaluate using witness.oprf.p256VoprfBlindEvaluate
-
-/-- info: 'rind.x86_64.OprfP256.voprf_server_blind_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.voprf_server_blind_evaluate
-
-/-- info: rind.x86_64.witness.oprf.p256VoprfServerEvaluate witnesses rind.x86_64.OprfP256.voprf_server_evaluate; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.voprf_server_evaluate using witness.oprf.p256VoprfServerEvaluate
-
-/-- info: 'rind.x86_64.OprfP256.voprf_server_evaluate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.voprf_server_evaluate
-
-/-- info: rind.x86_64.witness.oprf.p256PublicKeyNew witnesses rind.x86_64.OprfP256.public_key_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.public_key_new using witness.oprf.p256PublicKeyNew
-
-/-- info: 'rind.x86_64.OprfP256.public_key_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.public_key_new
-
-/-- info: rind.x86_64.witness.oprf.p256BlindNew witnesses rind.x86_64.OprfP256.voprf_blind_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
- ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
-#guard_msgs in
-#check_witness OprfP256.voprf_blind_new using witness.oprf.p256BlindNew
-
-/-- info: 'rind.x86_64.OprfP256.voprf_blind_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.voprf_blind_new
-
-/-- info: rind.x86_64.witness.oprf.p256VBatch witnesses rind.x86_64.OprfP256.voprf_blind_finalize_batch; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.voprf_blind_finalize_batch using witness.oprf.p256VBatch
-
-/-- info: 'rind.x86_64.OprfP256.voprf_blind_finalize_batch' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.voprf_blind_finalize_batch
-
-/-- info: rind.x86_64.witness.oprf.p256VFinalize witnesses rind.x86_64.OprfP256.voprf_blind_finalize; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness OprfP256.voprf_blind_finalize using witness.oprf.p256VFinalize
-
-/-- info: 'rind.x86_64.OprfP256.voprf_blind_finalize' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_scalarmul_alt_spec_generated,
- p256_scalarmul_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms OprfP256.voprf_blind_finalize
-
-/-- info: rind.x86_64.witness.frostP256.dealWith witnesses rind.x86_64.FrostP256.deal_with; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness FrostP256.deal_with using witness.frostP256.dealWith
-
-/-- info: 'rind.x86_64.FrostP256.deal_with' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms FrostP256.deal_with
-
-/-- info: rind.x86_64.witness.frostP256.commitWith witnesses rind.x86_64.FrostP256.commit_with; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness FrostP256.commit_with using witness.frostP256.commitWith
-
-/-- info: 'rind.x86_64.FrostP256.commit_with' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms FrostP256.commit_with
-
-/-- info: rind.x86_64.witness.frostP256.packageNew witnesses rind.x86_64.FrostP256.package_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness FrostP256.package_new using witness.frostP256.packageNew
-
-/-- info: 'rind.x86_64.FrostP256.package_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms FrostP256.package_new
-
-/-- info: rind.x86_64.witness.frostP256.sign witnesses rind.x86_64.FrostP256.sign; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness FrostP256.sign using witness.frostP256.sign
-
-/-- info: 'rind.x86_64.FrostP256.sign' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms FrostP256.sign
-
-/-- info: rind.x86_64.witness.frostP256.verifyShare witnesses rind.x86_64.FrostP256.verify_share; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness FrostP256.verify_share using witness.frostP256.verifyShare
-
-/-- info: 'rind.x86_64.FrostP256.verify_share' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms FrostP256.verify_share
-
-/-- info: rind.x86_64.witness.frostP256.aggregate witnesses rind.x86_64.FrostP256.aggregate; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness FrostP256.aggregate using witness.frostP256.aggregate
-
-/-- info: 'rind.x86_64.FrostP256.aggregate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms FrostP256.aggregate
-
-/-- info: rind.x86_64.witness.frostP256.verify witnesses rind.x86_64.FrostP256.verify; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness FrostP256.verify using witness.frostP256.verify
-
-/-- info: 'rind.x86_64.FrostP256.verify' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms FrostP256.verify
-
-/-- info: rind.x86_64.witness.frostP256.publicKeyNew witnesses rind.x86_64.FrostP256.public_key_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness FrostP256.public_key_new using witness.frostP256.publicKeyNew
-
-/-- info: 'rind.x86_64.FrostP256.public_key_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_eq_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated] -/
-#guard_msgs in
-#print axioms FrostP256.public_key_new
-
-/-- info: rind.x86_64.witness.frostP256.vssNew witnesses rind.x86_64.FrostP256.vss_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness FrostP256.vss_new using witness.frostP256.vssNew
-
-/-- info: 'rind.x86_64.FrostP256.vss_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_eq_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated] -/
-#guard_msgs in
-#print axioms FrostP256.vss_new
-
-/-- info: rind.x86_64.witness.frostP256.fromScalar witnesses rind.x86_64.FrostP256.from_scalar; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness FrostP256.from_scalar using witness.frostP256.fromScalar
-
-/-- info: 'rind.x86_64.FrostP256.from_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- affine_spec_generated,
- affinex_spec_generated,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_demont_unchecked_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_alt_z_generated,
- p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated] -/
-#guard_msgs in
-#print axioms FrostP256.from_scalar
-
-/-- info: rind.x86_64.witness.frostP256.publicKeyNew witnesses rind.x86_64.FrostP256.commitments_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness FrostP256.commitments_new using witness.frostP256.publicKeyNew
-
-/-- info: 'rind.x86_64.FrostP256.commitments_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_eq_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated] -/
-#guard_msgs in
-#print axioms FrostP256.commitments_new
-
-/-- info: rind.x86_64.witness.frostP256.publicKeyNew witnesses rind.x86_64.FrostP256.share_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness FrostP256.share_new using witness.frostP256.publicKeyNew
-
-/-- info: 'rind.x86_64.FrostP256.share_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_eq_spec_generated,
- bignum_mod_n256_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated] -/
-#guard_msgs in
-#print axioms FrostP256.share_new
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoDealWith witnesses rind.x86_64.FrostRistretto.deal_with; outside facts: [((∃
-       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
-#guard_msgs in
-#check_witness FrostRistretto.deal_with using witness.frostEdwards.ristrettoDealWith
-
-/-- info: 'rind.x86_64.FrostRistretto.deal_with' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.deal_with
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoCommitWith witnesses rind.x86_64.FrostRistretto.commit_with; outside facts: [((∃
-       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
-#guard_msgs in
-#check_witness FrostRistretto.commit_with using witness.frostEdwards.ristrettoCommitWith
-
-/-- info: 'rind.x86_64.FrostRistretto.commit_with' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.commit_with
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoPackageNew witnesses rind.x86_64.FrostRistretto.package_new; outside facts: [((∃
-       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
-#guard_msgs in
-#check_witness FrostRistretto.package_new using witness.frostEdwards.ristrettoPackageNew
-
-/-- info: 'rind.x86_64.FrostRistretto.package_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.package_new
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoPackage.ristrettoSign witnesses rind.x86_64.FrostRistretto.sign; outside facts: [((∃
-       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness FrostRistretto.sign using witness.frostEdwards.ristrettoPackage.ristrettoSign
-
-/-- info: 'rind.x86_64.FrostRistretto.sign' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.sign
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoPackage.ristrettoVerifyShare witnesses rind.x86_64.FrostRistretto.verify_share; outside facts: [((∃
-       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
-#guard_msgs in
-#check_witness FrostRistretto.verify_share using witness.frostEdwards.ristrettoPackage.ristrettoVerifyShare
-
-/-- info: 'rind.x86_64.FrostRistretto.verify_share' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.verify_share
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoPackage.ristrettoAggregate witnesses rind.x86_64.FrostRistretto.aggregate; outside facts: [((∃
-       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
-#guard_msgs in
-#check_witness FrostRistretto.aggregate using witness.frostEdwards.ristrettoPackage.ristrettoAggregate
-
-/-- info: 'rind.x86_64.FrostRistretto.aggregate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.aggregate
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoVerify witnesses rind.x86_64.FrostRistretto.verify; outside facts: [((∃ e,
-       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
-#guard_msgs in
-#check_witness FrostRistretto.verify using witness.frostEdwards.ristrettoVerify
-
-/-- info: 'rind.x86_64.FrostRistretto.verify' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.verify
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoPublicKeyNew witnesses rind.x86_64.FrostRistretto.public_key_new; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness FrostRistretto.public_key_new using witness.frostEdwards.ristrettoPublicKeyNew
-
-/-- info: 'rind.x86_64.FrostRistretto.public_key_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.public_key_new
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoVssNew witnesses rind.x86_64.FrostRistretto.vss_new; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness FrostRistretto.vss_new using witness.frostEdwards.ristrettoVssNew
-
-/-- info: 'rind.x86_64.FrostRistretto.vss_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.vss_new
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoFromScalar witnesses rind.x86_64.FrostRistretto.from_scalar; outside facts: [((∃
-       e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g] -/
-#guard_msgs in
-#check_witness FrostRistretto.from_scalar using witness.frostEdwards.ristrettoFromScalar
-
-/-- info: 'rind.x86_64.FrostRistretto.from_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.from_scalar
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoPublicKeyNew witnesses rind.x86_64.FrostRistretto.commitments_new; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness FrostRistretto.commitments_new using witness.frostEdwards.ristrettoPublicKeyNew
-
-/-- info: 'rind.x86_64.FrostRistretto.commitments_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.commitments_new
-
-/-- info: rind.x86_64.witness.frostEdwards.ristrettoPublicKeyNew witnesses rind.x86_64.FrostRistretto.share_new; outside facts: [(∃
-     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness FrostRistretto.share_new using witness.frostEdwards.ristrettoPublicKeyNew
-
-/-- info: 'rind.x86_64.FrostRistretto.share_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated] -/
-#guard_msgs in
-#print axioms FrostRistretto.share_new
-
-/-- info: rind.x86_64.witness.frostEdwards.edDealWith witnesses rind.x86_64.FrostEd25519.deal_with; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.deal_with using witness.frostEdwards.edDealWith
-
-/-- info: 'rind.x86_64.FrostEd25519.deal_with' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.deal_with
-
-/-- info: rind.x86_64.witness.frostEdwards.edCommitWith witnesses rind.x86_64.FrostEd25519.commit_with; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.commit_with using witness.frostEdwards.edCommitWith
-
-/-- info: 'rind.x86_64.FrostEd25519.commit_with' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.commit_with
-
-/-- info: rind.x86_64.witness.frostEdwards.edPackageNew witnesses rind.x86_64.FrostEd25519.package_new; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.package_new using witness.frostEdwards.edPackageNew
-
-/-- info: 'rind.x86_64.FrostEd25519.package_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.package_new
-
-/-- info: rind.x86_64.witness.frostEdwards.edSign witnesses rind.x86_64.FrostEd25519.sign; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness FrostEd25519.sign using witness.frostEdwards.edSign
-
-/-- info: 'rind.x86_64.FrostEd25519.sign' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.sign
-
-/-- info: rind.x86_64.witness.frostEdwards.edVerifyShare witnesses rind.x86_64.FrostEd25519.verify_share; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.verify_share using witness.frostEdwards.edVerifyShare
-
-/-- info: 'rind.x86_64.FrostEd25519.verify_share' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.verify_share
-
-/-- info: rind.x86_64.witness.frostEdwards.edAggregate witnesses rind.x86_64.FrostEd25519.aggregate; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.aggregate using witness.frostEdwards.edAggregate
-
-/-- info: 'rind.x86_64.FrostEd25519.aggregate' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_modinv_unchecked_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.aggregate
-
-/-- info: rind.x86_64.witness.frostEdwards.edVerify witnesses rind.x86_64.FrostEd25519.verify; outside facts: [((∃ e,
-       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-       (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-         ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-   ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-         ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-           ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-     (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-       ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
- low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
- low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.verify using witness.frostEdwards.edVerify
-
-/-- info: 'rind.x86_64.FrostEd25519.verify' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_mod_n25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_neg_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.verify
-
-/-- info: rind.x86_64.witness.frostEdwards.edPublicKeyNew witnesses rind.x86_64.FrostEd25519.public_key_new; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.public_key_new using witness.frostEdwards.edPublicKeyNew
-
-/-- info: 'rind.x86_64.FrostEd25519.public_key_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.public_key_new
-
-/-- info: rind.x86_64.witness.frostEdwards.edVssNew witnesses rind.x86_64.FrostEd25519.vss_new; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.vss_new using witness.frostEdwards.edVssNew
-
-/-- info: 'rind.x86_64.FrostEd25519.vss_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.vss_new
-
-/-- info: rind.x86_64.witness.frostEdwards.edFromScalar witnesses rind.x86_64.FrostEd25519.from_scalar; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.from_scalar using witness.frostEdwards.edFromScalar
-
-/-- info: 'rind.x86_64.FrostEd25519.from_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_madd_n25519_alt_spec_generated,
- bignum_madd_n25519_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.from_scalar
-
-/-- info: rind.x86_64.witness.frostEdwards.edPublicKeyNew witnesses rind.x86_64.FrostEd25519.commitments_new; outside facts: [(((∃
-         e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.commitments_new using witness.frostEdwards.edPublicKeyNew
-
-/-- info: 'rind.x86_64.FrostEd25519.commitments_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.commitments_new
-
-/-- info: rind.x86_64.witness.frostEdwards.edPublicKeyNew witnesses rind.x86_64.FrostEd25519.share_new; outside facts: [(((∃ e,
-         low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-       (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-         (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-           ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
-     ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-         low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-           ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-             ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))) ∧
-       (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
-         ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g) ∧
-   low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness FrostEd25519.share_new using witness.frostEdwards.edPublicKeyNew
-
-/-- info: 'rind.x86_64.FrostEd25519.share_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_modsub_unchecked_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- edwards25519_decode_alt_spec_generated,
- edwards25519_decode_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated] -/
-#guard_msgs in
-#print axioms FrostEd25519.share_new
 
 /-- info: rind.x86_64.witness.sha256Compress witnesses rind.x86_64.sha256x8.compress_spec; outside facts: [] -/
 #guard_msgs in
@@ -4537,7 +826,8 @@ The CBC and GCM iterators are the quoted models in
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha512_family_digest
 
@@ -4553,64 +843,10 @@ The CBC and GCM iterators are the quoted models in
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha512_family_context
-
-open Aeneas Aeneas.Std Result in
-theorem rind.x86_64.witness.xmd256
-    (he : ∃ e, low.entry.Entry.new_secret = ok e) (hh : low.entry.Entry.assert_held = ok ())
-    (hc : ∃ t, low.x86_64.sha256_mux.path = ok (.Shaext t)) : hypotheses_of% expand_message_xmd_sha256 := by
-  obtain ⟨t, ht⟩ := hc
-  exact witness.xmd256Args ⟨he, hh, ⟨.Shaext t, ht, trivial⟩⟩
-
-/-- info: rind.x86_64.witness.xmd256 witnesses rind.x86_64.expand_message_xmd_sha256; outside facts: [∃ e,
-   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness expand_message_xmd_sha256 using witness.xmd256
-
-/-- info: 'rind.x86_64.expand_message_xmd_sha256' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms expand_message_xmd_sha256
-
-/-- info: rind.x86_64.witness.xmd384 witnesses rind.x86_64.expand_message_xmd_sha384; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness expand_message_xmd_sha384 using witness.xmd384
-
-/-- info: 'rind.x86_64.expand_message_xmd_sha384' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms expand_message_xmd_sha384
-
-/-- info: rind.x86_64.witness.xmd512 witnesses rind.x86_64.expand_message_xmd_sha512; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness expand_message_xmd_sha512 using witness.xmd512
-
-/-- info: 'rind.x86_64.expand_message_xmd_sha512' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms expand_message_xmd_sha512
 
 /-- info: rind.x86_64.witness.newKey witnesses rind.x86_64.key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4625,9 +861,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -4646,9 +886,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sign_spec
 
@@ -4667,9 +911,13 @@ theorem rind.x86_64.witness.xmd256
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms verify_spec
 
@@ -4686,9 +934,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_with_key_spec
 
@@ -4705,9 +957,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_update_spec'
 
@@ -4724,9 +980,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_sign_spec
 
@@ -4743,9 +1003,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -4764,9 +1028,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
 
@@ -4783,9 +1051,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -4804,13 +1076,18 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
+
 
 /-- info: rind.x86_64.witness.hkdfAesGcm witnesses rind.x86_64.kdf.aead_key_from_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4827,8 +1104,10 @@ theorem rind.x86_64.witness.xmd256
 #guard_msgs in
 #check_witness kdf.aead_key_from_spec using witness.hkdfAesGcm
 #bv_axioms kdf.aead_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
-  sha512_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated
 
 /-- info: rind.x86_64.witness.hkdfChaCha witnesses rind.x86_64.kdf.aead_key_from_chacha20_poly1305_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4843,9 +1122,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_chacha20_poly1305_spec
 
@@ -4862,9 +1145,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
 
@@ -4883,9 +1170,13 @@ theorem rind.x86_64.witness.xmd256
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
 
@@ -4902,9 +1193,13 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -4931,11 +1226,206 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.exporter_export_spec
+
+/-- info: rind.x86_64.witness.hpke.context_export_spec witnesses rind.x86_64.kdf.context_export_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness kdf.context_export_spec using witness.hpke.context_export_spec
+
+/-- info: 'rind.x86_64.kdf.context_export_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms kdf.context_export_spec
+
+/-- info: rind.x86_64.witness.hpke.sealing_step_spec witnesses rind.x86_64.kdf.sealing_step_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness kdf.sealing_step_spec using witness.hpke.sealing_step_spec
+
+/-- info: 'rind.x86_64.kdf.sealing_step_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kdf.sealing_step_spec
+
+/-- info: rind.x86_64.witness.hpke.labeled_derive_seed_spec witnesses rind.x86_64.kdf.labeled_derive_seed_spec; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness kdf.labeled_derive_seed_spec using witness.hpke.labeled_derive_seed_spec
+
+/-- info: 'rind.x86_64.kdf.labeled_derive_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms kdf.labeled_derive_seed_spec
+
+/-- info: rind.x86_64.witness.hpke.sender_seal_spec witnesses rind.x86_64.kdf.sender_seal_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.x86_64.compress_avx_spec,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sha512_block_data_order_avx2_generated,
+ rind.x86_64.sha512_block_data_order_nohw_spec_generated,
+ rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec,
+ rind.x86_64.vg_hmac_sha384_init_avx512_spec,
+ rind.x86_64.vg_hmac_sha512_init_avx512_spec,
+ _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness kdf.sender_seal_spec using witness.hpke.sender_seal_spec with [
+    compress_avx_spec,
+    sha256_block_data_order_avx2_generated,
+    sha256_block_data_order_avx_spec_generated,
+    sha256_block_data_order_nohw_spec_generated,
+    sha256_block_data_order_ssse3_spec_generated,
+    sha256_compress_blocks_shaext_generated,
+    sha256_finish_shaext_generated,
+    sha512_block_data_order_avx2_generated,
+    sha512_block_data_order_nohw_spec_generated,
+    vg_chacha20_poly1305_seal_ifma_spec,
+    vg_hmac_sha384_init_avx512_spec,
+    vg_hmac_sha512_init_avx512_spec,
+    rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+    rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+    rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+#bv_axioms kdf.sender_seal_spec avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+
+/-- info: rind.x86_64.witness.hpke.recipient_open_spec witnesses rind.x86_64.kdf.recipient_open_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.x86_64.compress_avx_spec,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sha512_block_data_order_avx2_generated,
+ rind.x86_64.sha512_block_data_order_nohw_spec_generated,
+ rind.x86_64.vg_chacha20_poly1305_open_ifma_spec,
+ rind.x86_64.vg_hmac_sha384_init_avx512_spec,
+ rind.x86_64.vg_hmac_sha512_init_avx512_spec,
+ _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness kdf.recipient_open_spec using witness.hpke.recipient_open_spec with [
+    compress_avx_spec,
+    sha256_block_data_order_avx2_generated,
+    sha256_block_data_order_avx_spec_generated,
+    sha256_block_data_order_nohw_spec_generated,
+    sha256_block_data_order_ssse3_spec_generated,
+    sha256_compress_blocks_shaext_generated,
+    sha256_finish_shaext_generated,
+    sha512_block_data_order_avx2_generated,
+    sha512_block_data_order_nohw_spec_generated,
+    vg_chacha20_poly1305_open_ifma_spec,
+    vg_hmac_sha384_init_avx512_spec,
+    vg_hmac_sha512_init_avx512_spec,
+    rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+    rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+    rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+#bv_axioms kdf.recipient_open_spec avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
+  gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.hpkeExporterSchedule witnesses rind.x86_64.kdf.exporter_schedule_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4950,13 +1440,18 @@ theorem rind.x86_64.witness.xmd256
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
 #print axioms kdf.exporter_schedule_spec
+
 
 /-- info: rind.x86_64.witness.hpkeSchedule witnesses rind.x86_64.kdf.schedule_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4966,8 +1461,1405 @@ theorem rind.x86_64.witness.xmd256
 #guard_msgs in
 #check_witness kdf.schedule_spec using witness.hpkeSchedule
 #bv_axioms kdf.schedule_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
-  sha512_block_data_order_avx2_generated vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated
+  vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
+
+/-- info: rind.x86_64.witness.hpke.sender_result witnesses rind.x86_64.setup.sender_result; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness setup.sender_result using witness.hpke.sender_result
+#bv_axioms setup.sender_result compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_spec
+  vg_hmac_sha512_init_avx512_spec
+
+/-- info: rind.x86_64.witness.hpke.recipient_result witnesses rind.x86_64.setup.recipient_result; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness setup.recipient_result using witness.hpke.recipient_result
+#bv_axioms setup.recipient_result compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_spec
+  vg_hmac_sha512_init_avx512_spec
+
+/-- info: rind.x86_64.witness.hpke.x25519_parse witnesses rind.x86_64.setup.x25519_parse; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness setup.x25519_parse using witness.hpke.x25519_parse
+
+/-- info: 'rind.x86_64.setup.x25519_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.x25519_parse
+
+/-- info: rind.x86_64.witness.hpke.p256_parse witnesses rind.x86_64.setup.p256_parse; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness setup.p256_parse using witness.hpke.p256_parse
+
+/-- info: 'rind.x86_64.setup.p256_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p256_parse
+
+/-- info: rind.x86_64.witness.hpke.x25519_parse witnesses rind.x86_64.setup.p384_parse; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness setup.p384_parse using witness.hpke.x25519_parse
+
+/-- info: 'rind.x86_64.setup.p384_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p384_parse
+
+/-- info: rind.x86_64.witness.hpke.x25519_parse witnesses rind.x86_64.setup.p521_parse; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness setup.p521_parse using witness.hpke.x25519_parse
+
+/-- info: 'rind.x86_64.setup.p521_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p521_parse
+
+/-- info: rind.x86_64.witness.hpke.recipient_length witnesses rind.x86_64.setup.recipient_length; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.recipient_length using witness.hpke.recipient_length
+
+/-- info: 'rind.x86_64.setup.recipient_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_length
+
+/-- info: rind.x86_64.witness.hpke.recipient_hybrid witnesses rind.x86_64.setup.recipient_hybrid; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.recipient_hybrid using witness.hpke.recipient_hybrid
+
+/-- info: 'rind.x86_64.setup.recipient_hybrid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_hybrid
+
+/-- info: rind.x86_64.witness.hpke.dh_pair witnesses rind.x86_64.setup.dh_pair; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.dh_pair using witness.hpke.dh_pair
+
+/-- info: 'rind.x86_64.setup.dh_pair' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.dh_pair
+
+/-- info: rind.x86_64.witness.hpke.dh_derive_x25519 witnesses rind.x86_64.setup.dh_derive_x25519; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness setup.dh_derive_x25519 using witness.hpke.dh_derive_x25519
+
+/-- info: 'rind.x86_64.setup.dh_derive_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_x25519
+
+/-- info: rind.x86_64.witness.hpke.dh_derive_p256 witnesses rind.x86_64.setup.dh_derive_p256; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness setup.dh_derive_p256 using witness.hpke.dh_derive_p256
+
+/-- info: 'rind.x86_64.setup.dh_derive_p256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p256
+
+/-- info: rind.x86_64.witness.hpke.dh_derive_p384 witnesses rind.x86_64.setup.dh_derive_p384; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness setup.dh_derive_p384 using witness.hpke.dh_derive_p384
+
+/-- info: 'rind.x86_64.setup.dh_derive_p384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_alt_z_generated,
+ p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p384
+
+/-- info: rind.x86_64.witness.hpke.dh_derive_p521 witnesses rind.x86_64.setup.dh_derive_p521; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness setup.dh_derive_p521 using witness.hpke.dh_derive_p521
+
+/-- info: 'rind.x86_64.setup.dh_derive_p521' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p521
+
+/-- info: rind.x86_64.witness.hpke.recipient_parse witnesses rind.x86_64.setup.recipient_parse; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness setup.recipient_parse using witness.hpke.recipient_parse
+
+/-- info: 'rind.x86_64.setup.recipient_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_parse
+
+/-- info: rind.x86_64.witness.hpke.dh_decap_result witnesses rind.x86_64.setup.dh_decap_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness setup.dh_decap_result using witness.hpke.dh_decap_result
+
+/-- info: 'rind.x86_64.setup.dh_decap_result' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_decap_result
+
+/-- info: rind.x86_64.witness.hpke.dh_encap_result witnesses rind.x86_64.setup.dh_encap_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness setup.dh_encap_result using witness.hpke.dh_encap_result
+
+/-- info: 'rind.x86_64.setup.dh_encap_result' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_encap_result
+
+/-- info: rind.x86_64.witness.hpke.pq_public witnesses rind.x86_64.setup.pq_public; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.pq_public using witness.hpke.pq_public
+
+/-- info: 'rind.x86_64.setup.pq_public' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_public
+
+/-- info: rind.x86_64.witness.hpke.pq_ciphertext witnesses rind.x86_64.setup.pq_ciphertext; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.pq_ciphertext using witness.hpke.pq_ciphertext
+
+/-- info: 'rind.x86_64.setup.pq_ciphertext' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_ciphertext
+
+/-- info: rind.x86_64.witness.hpke.pq_public witnesses rind.x86_64.setup.pq_encap_result; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.pq_encap_result using witness.hpke.pq_public
+
+/-- info: 'rind.x86_64.setup.pq_encap_result' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_encap_result
+
+/-- info: rind.x86_64.witness.hpke.pq_decap_result witnesses rind.x86_64.setup.pq_decap_result; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.pq_decap_result using witness.hpke.pq_decap_result
+
+/-- info: 'rind.x86_64.setup.pq_decap_result' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_decap_result
+
+/-- info: rind.x86_64.witness.hpke.mlkem_seed witnesses rind.x86_64.setup.mlkem_seed; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness setup.mlkem_seed using witness.hpke.mlkem_seed
+
+/-- info: 'rind.x86_64.setup.mlkem_seed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.mlkem_seed
+
+/-- info: rind.x86_64.witness.hpke.xwing_seed witnesses rind.x86_64.setup.xwing_seed; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness setup.xwing_seed using witness.hpke.xwing_seed
+
+/-- info: 'rind.x86_64.setup.xwing_seed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.xwing_seed
+
+/-- info: rind.x86_64.witness.hpke.mlkem_bad_length witnesses rind.x86_64.setup.mlkem_bad_length; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.mlkem_bad_length using witness.hpke.mlkem_bad_length
+
+/-- info: 'rind.x86_64.setup.mlkem_bad_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.mlkem_bad_length
+
+/-- info: rind.x86_64.witness.hpke.xwing_bad_length witnesses rind.x86_64.setup.xwing_bad_length; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.xwing_bad_length using witness.hpke.xwing_bad_length
+
+/-- info: 'rind.x86_64.setup.xwing_bad_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.xwing_bad_length
+
+/-- info: rind.x86_64.witness.hpke.scalar_bytes witnesses rind.x86_64.setup.scalar_bytes; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_secret_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness setup.scalar_bytes using witness.hpke.scalar_bytes
+
+/-- info: 'rind.x86_64.setup.scalar_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.scalar_bytes
+
+/-- info: rind.x86_64.witness.hpke.dh_private witnesses rind.x86_64.setup.dh_private; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_secret_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness setup.dh_private using witness.hpke.dh_private
+
+/-- info: 'rind.x86_64.setup.dh_private' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.dh_private
+
+/-- info: rind.x86_64.witness.hpke.first_seal witnesses rind.x86_64.setup.first_seal; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.x86_64.compress_avx_spec,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sha512_block_data_order_avx2_generated,
+ rind.x86_64.sha512_block_data_order_nohw_spec_generated,
+ rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec,
+ rind.x86_64.vg_hmac_sha384_init_avx512_spec,
+ rind.x86_64.vg_hmac_sha512_init_avx512_spec,
+ _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness setup.first_seal using witness.hpke.first_seal with [
+    compress_avx_spec,
+    sha256_block_data_order_avx2_generated,
+    sha256_block_data_order_avx_spec_generated,
+    sha256_block_data_order_nohw_spec_generated,
+    sha256_block_data_order_ssse3_spec_generated,
+    sha256_compress_blocks_shaext_generated,
+    sha256_finish_shaext_generated,
+    sha512_block_data_order_avx2_generated,
+    sha512_block_data_order_nohw_spec_generated,
+    vg_chacha20_poly1305_seal_ifma_spec,
+    vg_hmac_sha384_init_avx512_spec,
+    vg_hmac_sha512_init_avx512_spec,
+    rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+    rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+    rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+#bv_axioms setup.first_seal avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+
+/-- info: rind.x86_64.witness.hpke.first_open witnesses rind.x86_64.setup.first_open; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok
+           (some
+             t)]; additional axioms: [rind.x86_64.compress_avx_spec,
+ rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated,
+ rind.x86_64.sha512_block_data_order_avx2_generated,
+ rind.x86_64.sha512_block_data_order_nohw_spec_generated,
+ rind.x86_64.vg_chacha20_poly1305_open_ifma_spec,
+ rind.x86_64.vg_hmac_sha384_init_avx512_spec,
+ rind.x86_64.vg_hmac_sha512_init_avx512_spec,
+ _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness setup.first_open using witness.hpke.first_open with [
+    compress_avx_spec,
+    sha256_block_data_order_avx2_generated,
+    sha256_block_data_order_avx_spec_generated,
+    sha256_block_data_order_nohw_spec_generated,
+    sha256_block_data_order_ssse3_spec_generated,
+    sha256_compress_blocks_shaext_generated,
+    sha256_finish_shaext_generated,
+    sha512_block_data_order_avx2_generated,
+    sha512_block_data_order_nohw_spec_generated,
+    vg_chacha20_poly1305_open_ifma_spec,
+    vg_hmac_sha384_init_avx512_spec,
+    vg_hmac_sha512_init_avx512_spec,
+    rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+    rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+    rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+#bv_axioms setup.first_open avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
+  gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_prepare_vpclmul_avx512_spec
+
+/-- info: rind.x86_64.witness.hpke.export_context witnesses rind.x86_64.setup.export_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness setup.export_context using witness.hpke.export_context
+
+/-- info: 'rind.x86_64.setup.export_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms setup.export_context
+
+/-- info: rind.x86_64.witness.hpke.export_only witnesses rind.x86_64.setup.export_only; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.vg_hmac_sha384_init_avx512_spec,
+ rind.x86_64.vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#check_witness setup.export_only using witness.hpke.export_only with [
+    vg_hmac_sha384_init_avx512_spec,
+    vg_hmac_sha512_init_avx512_spec]
+
+/-- info: 'rind.x86_64.setup.export_only' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms setup.export_only
+
+/-- info: rind.x86_64.witness.hpke.generate_result witnesses rind.x86_64.constructors.generate_result; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness constructors.generate_result using witness.hpke.generate_result
+
+/-- info: 'rind.x86_64.constructors.generate_result' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.generate_result
+
+/-- info: rind.x86_64.witness.hpke.parse witnesses rind.x86_64.constructors.parse; outside facts: [] -/
+#guard_msgs in
+#check_witness constructors.parse using witness.hpke.parse
+
+/-- info: 'rind.x86_64.constructors.parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse
+
+/-- info: rind.x86_64.witness.hpke.from_bytes witnesses rind.x86_64.constructors.from_bytes; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t,
+         low.x86_64.cpu.HaveAvx2.check =
+           Aeneas.Std.Result.ok
+             t]; additional axioms: [rind.x86_64.bignum_add_p521_spec_generated,
+ rind.x86_64.bignum_eq_spec_generated,
+ rind.x86_64.bignum_inv_p521_spec_generated,
+ rind.x86_64.bignum_mod_n521_alt_spec_generated,
+ rind.x86_64.bignum_mod_n521_spec_generated,
+ rind.x86_64.bignum_mul_p521_alt_spec_generated,
+ rind.x86_64.bignum_mul_p521_hol,
+ rind.x86_64.bignum_mul_p521_models,
+ rind.x86_64.bignum_mul_p521_spec_generated,
+ rind.x86_64.bignum_mux_unchecked_spec_generated,
+ rind.x86_64.bignum_neg_p521_spec_generated,
+ rind.x86_64.bignum_sqr_p521_alt_spec_generated,
+ rind.x86_64.bignum_sqr_p521_spec_generated,
+ rind.x86_64.p521_jdouble_alt_spec_generated,
+ rind.x86_64.p521_jdouble_spec_generated,
+ rind.x86_64.p521_jmixadd_alt_spec_generated,
+ rind.x86_64.p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#check_witness constructors.from_bytes using witness.hpke.from_bytes with [
+    bignum_add_p521_spec_generated,
+    bignum_eq_spec_generated,
+    bignum_inv_p521_spec_generated,
+    bignum_mod_n521_alt_spec_generated,
+    bignum_mod_n521_spec_generated,
+    bignum_mul_p521_alt_spec_generated,
+    bignum_mul_p521_hol,
+    bignum_mul_p521_models,
+    bignum_mul_p521_spec_generated,
+    bignum_mux_unchecked_spec_generated,
+    bignum_neg_p521_spec_generated,
+    bignum_sqr_p521_alt_spec_generated,
+    bignum_sqr_p521_spec_generated,
+    p521_jdouble_alt_spec_generated,
+    p521_jdouble_spec_generated,
+    p521_jmixadd_alt_spec_generated,
+    p521_jmixadd_spec_generated]
+
+/-- info: 'rind.x86_64.constructors.from_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.from_bytes
+
+/-- info: rind.x86_64.witness.hpke.load_x25519 witnesses rind.x86_64.constructors.load_x25519; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness constructors.load_x25519 using witness.hpke.load_x25519
+
+/-- info: 'rind.x86_64.constructors.load_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.load_x25519
+
+/-- info: rind.x86_64.witness.hpke.load_nist witnesses rind.x86_64.constructors.load_nist; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t,
+         low.x86_64.cpu.HaveAvx2.check =
+           Aeneas.Std.Result.ok
+             t]; additional axioms: [rind.x86_64.bignum_add_p521_spec_generated,
+ rind.x86_64.bignum_eq_spec_generated,
+ rind.x86_64.bignum_inv_p521_spec_generated,
+ rind.x86_64.bignum_mod_n521_alt_spec_generated,
+ rind.x86_64.bignum_mod_n521_spec_generated,
+ rind.x86_64.bignum_mul_p521_alt_spec_generated,
+ rind.x86_64.bignum_mul_p521_hol,
+ rind.x86_64.bignum_mul_p521_models,
+ rind.x86_64.bignum_mul_p521_spec_generated,
+ rind.x86_64.bignum_mux_unchecked_spec_generated,
+ rind.x86_64.bignum_neg_p521_spec_generated,
+ rind.x86_64.bignum_sqr_p521_alt_spec_generated,
+ rind.x86_64.bignum_sqr_p521_spec_generated,
+ rind.x86_64.p521_jdouble_alt_spec_generated,
+ rind.x86_64.p521_jdouble_spec_generated,
+ rind.x86_64.p521_jmixadd_alt_spec_generated,
+ rind.x86_64.p521_jmixadd_spec_generated] -/
+#guard_msgs in
+#check_witness constructors.load_nist using witness.hpke.load_nist with [
+    bignum_add_p521_spec_generated,
+    bignum_eq_spec_generated,
+    bignum_inv_p521_spec_generated,
+    bignum_mod_n521_alt_spec_generated,
+    bignum_mod_n521_spec_generated,
+    bignum_mul_p521_alt_spec_generated,
+    bignum_mul_p521_hol,
+    bignum_mul_p521_models,
+    bignum_mul_p521_spec_generated,
+    bignum_mux_unchecked_spec_generated,
+    bignum_neg_p521_spec_generated,
+    bignum_sqr_p521_alt_spec_generated,
+    bignum_sqr_p521_spec_generated,
+    p521_jdouble_alt_spec_generated,
+    p521_jdouble_spec_generated,
+    p521_jmixadd_alt_spec_generated,
+    p521_jmixadd_spec_generated]
+
+/-- info: 'rind.x86_64.constructors.load_nist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_nist
+
+/-- info: rind.x86_64.witness.hpke.load_pq_result witnesses rind.x86_64.constructors.load_pq_result; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness constructors.load_pq_result using witness.hpke.load_pq_result
+
+/-- info: 'rind.x86_64.constructors.load_pq_result' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_pq_result
+
+/-- info: rind.x86_64.witness.hpke.parse_pq_result witnesses rind.x86_64.constructors.parse_pq_result; outside facts: [] -/
+#guard_msgs in
+#check_witness constructors.parse_pq_result using witness.hpke.parse_pq_result
+
+/-- info: 'rind.x86_64.constructors.parse_pq_result' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse_pq_result
+
+/-- info: rind.x86_64.witness.hpke.derive_x25519 witnesses rind.x86_64.constructors.derive_x25519; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.derive_x25519 using witness.hpke.derive_x25519
+
+/-- info: 'rind.x86_64.constructors.derive_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_x25519
+
+/-- info: rind.x86_64.witness.hpke.derive_p256 witnesses rind.x86_64.constructors.derive_p256; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.derive_p256 using witness.hpke.derive_p256
+
+/-- info: 'rind.x86_64.constructors.derive_p256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p256
+
+/-- info: rind.x86_64.witness.hpke.derive_p384 witnesses rind.x86_64.constructors.derive_p384; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
+   ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.derive_p384 using witness.hpke.derive_p384
+
+/-- info: 'rind.x86_64.constructors.derive_p384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_alt_z_generated,
+ p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p384
+
+/-- info: rind.x86_64.witness.hpke.derive_p521 witnesses rind.x86_64.constructors.derive_p521; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.derive_p521 using witness.hpke.derive_p521
+
+/-- info: 'rind.x86_64.constructors.derive_p521' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p521
+
+/-- info: rind.x86_64.witness.hpke.derive_mlkem_result witnesses rind.x86_64.constructors.derive_mlkem_result; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness constructors.derive_mlkem_result using witness.hpke.derive_mlkem_result
+
+/-- info: 'rind.x86_64.constructors.derive_mlkem_result' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_mlkem_result
+
+/-- info: rind.x86_64.witness.hpke.derive_xwing_result witnesses rind.x86_64.constructors.derive_xwing_result; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ ∃ o, low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok o,
+ ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
+ ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness constructors.derive_xwing_result using witness.hpke.derive_xwing_result
+
+/-- info: 'rind.x86_64.constructors.derive_xwing_result' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_xwing_result
+
+/-- info: rind.x86_64.witness.hpke.encap_dh witnesses rind.x86_64.constructors.encap_dh; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.encap_dh using witness.hpke.encap_dh
+
+/-- info: 'rind.x86_64.constructors.encap_dh' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ avx_ifma_x25519_spec,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ p256_scalarmul_alt_spec_generated,
+ p256_scalarmul_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_alt_z_generated,
+ p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
+ p384_montjscalarmul_alt_spec_generated,
+ p384_montjscalarmul_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ p521_jscalarmul_alt_spec_generated,
+ p521_jscalarmul_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_ecdh_spec,
+ vg_p256_public_key_spec,
+ vg_p384_public_key_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.encap_dh
+
+/-- info: rind.x86_64.witness.hpke.decap_dh witnesses rind.x86_64.constructors.decap_dh; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.decap_dh using witness.hpke.decap_dh
+
+/-- info: 'rind.x86_64.constructors.decap_dh' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ p256_scalarmul_alt_spec_generated,
+ p256_scalarmul_spec_generated,
+ p384_montjscalarmul_alt_spec_generated,
+ p384_montjscalarmul_spec_generated,
+ p521_jscalarmul_alt_spec_generated,
+ p521_jscalarmul_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_ecdh_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.decap_dh
+
+/-- info: rind.x86_64.witness.hpke.mlkem_encap_result witnesses rind.x86_64.constructors.mlkem_encap_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness constructors.mlkem_encap_result using witness.hpke.mlkem_encap_result
+
+/-- info: 'rind.x86_64.constructors.mlkem_encap_result' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_encap_result
+
+/-- info: rind.x86_64.witness.hpke.mlkem_decap_result witnesses rind.x86_64.constructors.mlkem_decap_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness constructors.mlkem_decap_result using witness.hpke.mlkem_decap_result
+
+/-- info: 'rind.x86_64.constructors.mlkem_decap_result' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_decap_result
+
+/-- info: rind.x86_64.witness.hpke.xwing_encap_result witnesses rind.x86_64.constructors.xwing_encap_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
+ ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
+ ∃ o, low.x86_64.mlkem768_vg.Encaps.check = Aeneas.Std.Result.ok o,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.mlkem_tobytes_generated,
+ rind.x86_64.mlkem_tomont_generated,
+ rind.x86_64.vg_mlkem768_keygen_spec] -/
+#guard_msgs in
+#check_witness constructors.xwing_encap_result using witness.hpke.xwing_encap_result with [
+    mlkem_tobytes_generated,
+    mlkem_tomont_generated,
+    vg_mlkem768_keygen_spec]
+
+/-- info: 'rind.x86_64.constructors.xwing_encap_result' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_encap_result
+
+/-- info: rind.x86_64.witness.hpke.xwing_decap witnesses rind.x86_64.constructors.xwing_decap; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
+ low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none,
+ ∃ o, low.x86_64.mlkem768_vg.KeyPair.check = Aeneas.Std.Result.ok o,
+ ∃ o,
+   low.x86_64.mlkem768_vg.Encaps.check =
+     Aeneas.Std.Result.ok
+       o]; additional axioms: [rind.x86_64.curve25519_x25519base_alt_spec_generated,
+ rind.x86_64.curve25519_x25519base_spec_generated,
+ rind.x86_64.mlkem_tobytes_generated,
+ rind.x86_64.mlkem_tomont_generated,
+ rind.x86_64.vg_mlkem768_keygen_spec,
+ rind.x86_64.vg_x25519_base_spec] -/
+#guard_msgs in
+#check_witness constructors.xwing_decap using witness.hpke.xwing_decap with [
+    curve25519_x25519base_alt_spec_generated,
+    curve25519_x25519base_spec_generated,
+    mlkem_tobytes_generated,
+    mlkem_tomont_generated,
+    vg_mlkem768_keygen_spec,
+    vg_x25519_base_spec]
+
+/-- info: 'rind.x86_64.constructors.xwing_decap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_decap
 
 /-- info: rind.x86_64.witness.chachaKey witnesses rind.x86_64.chacha20_new; outside facts: [] -/
 #guard_msgs in
@@ -5161,9 +3053,6 @@ theorem rind.x86_64.witness.randomNonceSeal
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
@@ -5187,9 +3076,6 @@ theorem rind.x86_64.witness.randomNonceSeal
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
@@ -5215,9 +3101,6 @@ theorem rind.x86_64.witness.randomNonceSeal
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
  _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
@@ -5270,6 +3153,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms opens_separate
 
+
 /-- info: rind.x86_64.witness.aesNew witnesses rind.x86_64.aes_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
@@ -5315,7 +3199,10 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness kdf.aes_header_key_from_spec using witness.hkdfAesHeader
 #bv_axioms kdf.aes_header_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated
 
 /-- info: rind.x86_64.witness.aesGcmNew witnesses rind.x86_64.aes_gcm_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5487,7 +3374,8 @@ theorem rind.x86_64.witness.randomNonceSeal
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -5510,7 +3398,8 @@ theorem rind.x86_64.witness.randomNonceSeal
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -5535,7 +3424,8 @@ theorem rind.x86_64.witness.randomNonceSeal
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -5580,7 +3470,8 @@ theorem rind.x86_64.witness.randomNonceSeal
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -5620,7 +3511,8 @@ theorem rind.x86_64.witness.randomNonceSeal
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -5915,6 +3807,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_public_key_spec] -/
@@ -5969,6 +3864,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -6017,6 +3915,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -6121,6 +4022,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -6326,6 +4230,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjmixadd_spec_generated,
  p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_sign
@@ -6380,6 +4285,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjmixadd_spec_generated,
  p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_key_pair_verify
@@ -6428,6 +4334,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjmixadd_spec_generated,
  p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new
@@ -6476,6 +4383,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p384_montjmixadd_spec_generated,
  p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
@@ -6669,7 +4577,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_sign
 
@@ -6717,7 +4626,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_key_pair_verify
 
@@ -6759,7 +4669,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new
 
@@ -6801,7 +4712,8 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new_asn1
 
@@ -6918,6 +4830,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_negmodinv_unchecked_spec_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -6953,6 +4868,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ct_compare_bytes_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -7103,6 +5021,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -7146,6 +5067,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -7183,6 +5107,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -7221,6 +5148,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -7571,6 +5501,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms kek_new_spec
 
+
 /-- info: rind.x86_64.witness.kekWrap witnesses rind.x86_64.kek_wrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
@@ -7692,6 +5623,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.vg_aes_ctr_vaes_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_aes_ctr_vaes_ct] -/
 #guard_msgs in
 #print axioms vg_aes_ctr_vaes_ct
+
 
 /-- info: rind.x86_64.witness.aesCbcNew witnesses rind.x86_64.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -9029,209 +6961,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms MlKemSample8x.sample_ntt_fips
 
-/-- info: rind.witness.ristrettoDecode witnesses rind.spec.ristretto255.decode_with_invsqrt; outside facts: [] -/
-#guard_msgs in
-#check_witness rind.spec.ristretto255.decode_with_invsqrt using rind.witness.ristrettoDecode
-
-/-- info: 'rind.spec.ristretto255.decode_with_invsqrt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.spec.ristretto255.decode_with_invsqrt
-
-/-- info: rind.witness.ristrettoEncode witnesses rind.spec.ristretto255.encode_even; outside facts: [] -/
-#guard_msgs in
-#check_witness rind.spec.ristretto255.encode_even using rind.witness.ristrettoEncode
-
-/-- info: 'rind.spec.ristretto255.encode_even' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.spec.ristretto255.encode_even
-
-/-- info: rind.witness.ristrettoSqrtRatio witnesses rind.spec.ristretto255.sqrt_ratio_m1; outside facts: [] -/
-#guard_msgs in
-#check_witness rind.spec.ristretto255.sqrt_ratio_m1 using rind.witness.ristrettoSqrtRatio
-
-/-- info: 'rind.spec.ristretto255.sqrt_ratio_m1' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.spec.ristretto255.sqrt_ratio_m1
-
-/-- info: rind.witness.ristrettoMap witnesses rind.spec.ristretto255.map_extended; outside facts: [] -/
-#guard_msgs in
-#check_witness rind.spec.ristretto255.map_extended using rind.witness.ristrettoMap
-
-/-- info: 'rind.spec.ristretto255.map_extended' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.spec.ristretto255.map_extended
-
-/-- info: rind.x86_64.witness.ristrettoEqual witnesses rind.spec.ristretto255.equal_iff; outside facts: [] -/
-#guard_msgs in
-#check_witness rind.spec.ristretto255.equal_iff using witness.ristrettoEqual
-
-/-- info: 'rind.spec.ristretto255.equal_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.spec.ristretto255.equal_iff
-
-/-- info: rind.x86_64.witness.ristrettoRadix witnesses rind.x86_64.Radix16.recode; outside facts: [] -/
-#guard_msgs in
-#check_witness Radix16.recode using witness.ristrettoRadix
-
-/-- info: 'rind.x86_64.Radix16.recode' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Radix16.recode
-
-/-- info: rind.x86_64.witness.ristrettoMulS2n witnesses rind.x86_64.RistrettoMul.mul_s2n; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
-#guard_msgs in
-#check_witness RistrettoMul.mul_s2n using witness.ristrettoMulS2n
-
-/-- info: 'rind.x86_64.RistrettoMul.mul_s2n' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated] -/
-#guard_msgs in
-#print axioms RistrettoMul.mul_s2n
-
-/-- info: rind.x86_64.witness.ristrettoMul witnesses rind.x86_64.RistrettoMul.mul; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- low.x86_64.cpu.HaveAvx2.check_edwards25519 = Aeneas.Std.Result.ok none] -/
-#guard_msgs in
-#check_witness RistrettoMul.mul using witness.ristrettoMul
-
-/-- info: 'rind.x86_64.RistrettoMul.mul' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- edwards25519_epdouble_alt_spec_generated,
- edwards25519_epdouble_spec_generated,
- edwards25519_pdouble_alt_spec_generated,
- edwards25519_pdouble_spec_generated] -/
-#guard_msgs in
-#print axioms RistrettoMul.mul
-
-/-- info: rind.x86_64.witness.p256HashKey witnesses rind.x86_64.P256.Swu.hash_to_key; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness P256.Swu.hash_to_key using witness.p256HashKey
-
-/-- info: 'rind.x86_64.P256.Swu.hash_to_key' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p256_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms P256.Swu.hash_to_key
-
-/-- info: rind.x86_64.witness.p384HashKey witnesses rind.x86_64.P384.Swu.hash_to_key; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness P384.Swu.hash_to_key using witness.p384HashKey
-
-/-- info: 'rind.x86_64.P384.Swu.hash_to_key' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p384_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms P384.Swu.hash_to_key
-
-/-- info: rind.x86_64.witness.p521HashKey witnesses rind.x86_64.P521.Swu.hash_to_key; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness P521.Swu.hash_to_key using witness.p521HashKey
-
-/-- info: 'rind.x86_64.P521.Swu.hash_to_key' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_inv_p521_spec_generated,
- bignum_mul_p521_alt_spec_generated,
- bignum_mul_p521_hol,
- bignum_mul_p521_models,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_alt_spec_generated,
- bignum_sqr_p521_spec_generated,
- compress_avx_spec,
- p521_jadd_alt_spec_generated,
- p521_jadd_spec_generated,
- p521_jdouble_alt_spec_generated,
- p521_jdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms P521.Swu.hash_to_key
-
 /-- info: rind.x86_64.witness.p521AffineOfJacobian witnesses rind.x86_64.P521.Swu.as_affine_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
@@ -9419,370 +7148,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms p521_public_key
 
-/-- info: rind.x86_64.witness.ristrettoDecode witnesses rind.x86_64.ristretto255_from_bytes; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness ristretto255_from_bytes using witness.ristrettoDecode
-
-/-- info: 'rind.x86_64.ristretto255_from_bytes' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated] -/
-#guard_msgs in
-#print axioms ristretto255_from_bytes
-
-/-- info: rind.x86_64.witness.ristrettoEncode witnesses rind.x86_64.ristretto255_to_bytes; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness ristretto255_to_bytes using witness.ristrettoEncode
-
-/-- info: 'rind.x86_64.ristretto255_to_bytes' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_invsqrt_p25519_alt_spec_generated,
- bignum_invsqrt_p25519_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated] -/
-#guard_msgs in
-#print axioms ristretto255_to_bytes
-
-/-- info: rind.x86_64.witness.ristrettoMulBase witnesses rind.x86_64.ristretto255_mul_base; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness ristretto255_mul_base using witness.ristrettoMulBase
-
-/-- info: 'rind.x86_64.ristretto255_mul_base' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- edwards25519_scalarmulbase_alt_spec_generated,
- edwards25519_scalarmulbase_spec_generated] -/
-#guard_msgs in
-#print axioms ristretto255_mul_base
-
-/-- info: rind.x86_64.witness.ristrettoFromUniform witnesses rind.x86_64.ristretto255_from_uniform_bytes; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
-#guard_msgs in
-#check_witness ristretto255_from_uniform_bytes using witness.ristrettoFromUniform
-
-/-- info: 'rind.x86_64.ristretto255_from_uniform_bytes' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated] -/
-#guard_msgs in
-#print axioms ristretto255_from_uniform_bytes
-
-/-- info: rind.x86_64.witness.ristrettoHashScalar witnesses rind.x86_64.ristretto255_hash_to_scalar; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness ristretto255_hash_to_scalar using witness.ristrettoHashScalar
-
-/-- info: 'rind.x86_64.ristretto255_hash_to_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mod_n25519_spec_generated,
- compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms ristretto255_hash_to_scalar
-
-/-- info: rind.x86_64.witness.ristrettoHashGroup witnesses rind.x86_64.ristretto255_hash_to_group; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness ristretto255_hash_to_group using witness.ristrettoHashGroup
-
-/-- info: 'rind.x86_64.ristretto255_hash_to_group' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p25519_spec_generated,
- bignum_cmp_lt_spec_generated,
- bignum_eq_spec_generated,
- bignum_mul_p25519_alt_spec_generated,
- bignum_mul_p25519_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p25519_spec_generated,
- bignum_sqr_p25519_alt_spec_generated,
- bignum_sqr_p25519_spec_generated,
- bignum_sub_p25519_spec_generated,
- compress_avx_spec,
- edwards25519_epadd_alt_spec_generated,
- edwards25519_epadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms ristretto255_hash_to_group
-
-/-- info: rind.x86_64.witness.p256HashCurve witnesses rind.x86_64.P256.Swu.hash_to_curve; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness P256.Swu.hash_to_curve using witness.p256HashCurve
-
-/-- info: 'rind.x86_64.P256.Swu.hash_to_curve' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p256_spec_generated,
- bignum_demont_p256_alt_spec_generated,
- bignum_demont_p256_spec_generated,
- bignum_eq_spec_generated,
- bignum_montmul_p256_alt_spec_generated,
- bignum_montmul_p256_spec_generated,
- bignum_montsqr_p256_alt_spec_generated,
- bignum_montsqr_p256_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_montjadd_alt_spec_generated,
- p256_montjadd_spec_generated,
- p256_montjdouble_alt_spec_generated,
- p256_montjdouble_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms P256.Swu.hash_to_curve
-
-/-- info: rind.x86_64.witness.p256HashScalar witnesses rind.x86_64.P256.hash_to_scalar; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
-#guard_msgs in
-#check_witness P256.hash_to_scalar using witness.p256HashScalar
-
-/-- info: 'rind.x86_64.P256.hash_to_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mod_n256_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated] -/
-#guard_msgs in
-#print axioms P256.hash_to_scalar
-
-/-- info: rind.x86_64.witness.p384HashCurve witnesses rind.x86_64.P384.Swu.hash_to_curve; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness P384.Swu.hash_to_curve using witness.p384HashCurve
-
-/-- info: 'rind.x86_64.P384.Swu.hash_to_curve' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p384_spec_generated,
- bignum_demont_p384_alt_spec_generated,
- bignum_demont_p384_spec_generated,
- bignum_eq_spec_generated,
- bignum_montmul_p384_alt_spec_generated,
- bignum_montmul_p384_spec_generated,
- bignum_montsqr_p384_alt_spec_generated,
- bignum_montsqr_p384_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p384_spec_generated,
- bignum_tomont_p384_alt_spec_generated,
- bignum_tomont_p384_spec_generated,
- compress_avx_spec,
- p384_montjadd_alt_spec_generated,
- p384_montjadd_spec_generated,
- p384_montjdouble_alt_spec_generated,
- p384_montjdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms P384.Swu.hash_to_curve
-
-/-- info: rind.x86_64.witness.p384HashScalar witnesses rind.x86_64.P384.hash_to_scalar; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness P384.hash_to_scalar using witness.p384HashScalar
-
-/-- info: 'rind.x86_64.P384.hash_to_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mod_n384_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms P384.hash_to_scalar
-
-/-- info: rind.x86_64.witness.p521HashCurve witnesses rind.x86_64.P521.Swu.hash_to_curve; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness P521.Swu.hash_to_curve using witness.p521HashCurve
-
-/-- info: 'rind.x86_64.P521.Swu.hash_to_curve' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_add_p521_spec_generated,
- bignum_eq_spec_generated,
- bignum_mul_p521_alt_spec_generated,
- bignum_mul_p521_hol,
- bignum_mul_p521_models,
- bignum_mul_p521_spec_generated,
- bignum_mux_unchecked_spec_generated,
- bignum_neg_p521_spec_generated,
- bignum_sqr_p521_alt_spec_generated,
- bignum_sqr_p521_spec_generated,
- compress_avx_spec,
- p521_jadd_alt_spec_generated,
- p521_jadd_spec_generated,
- p521_jdouble_alt_spec_generated,
- p521_jdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms P521.Swu.hash_to_curve
-
-/-- info: rind.x86_64.witness.p521HashScalar witnesses rind.x86_64.P521.hash_to_scalar; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
-     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
-       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
- (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
-#guard_msgs in
-#check_witness P521.hash_to_scalar using witness.p521HashScalar
-
-/-- info: 'rind.x86_64.P521.hash_to_scalar' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- bignum_mod_n521_alt_spec_generated,
- bignum_mod_n521_spec_generated,
- bignum_modadd_unchecked_spec_generated,
- bignum_montmul_unchecked_spec_generated,
- compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms P521.hash_to_scalar
-
-/-- info: rind.witness.noArguments witnesses rind.x86_64.ristretto255_constants; outside facts: [] -/
-#guard_msgs in
-#check_witness ristretto255_constants using rind.witness.noArguments
-
-/-- info: 'rind.x86_64.ristretto255_constants' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms ristretto255_constants
-
-/-- info: rind.x86_64.witness.swuSqrtRatio witnesses rind.x86_64.sqrt_ratio_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness sqrt_ratio_spec using witness.swuSqrtRatio
-
-/-- info: 'rind.x86_64.sqrt_ratio_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms sqrt_ratio_spec
-
-/-- info: rind.x86_64.witness.swuMap witnesses rind.x86_64.map_to_curve_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness map_to_curve_spec using witness.swuMap
-
-/-- info: 'rind.x86_64.map_to_curve_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms map_to_curve_spec
-
-/-- info: rind.x86_64.witness.swuSum witnesses rind.x86_64.sum_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness sum_spec using witness.swuSum
-
-/-- info: 'rind.x86_64.sum_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms sum_spec
-
-/-- info: rind.x86_64.witness.swuAffine witnesses rind.x86_64.affine_or_small_order_spec; outside facts: [] -/
-#guard_msgs in
-#check_witness affine_or_small_order_spec using witness.swuAffine
-
-/-- info: 'rind.x86_64.affine_or_small_order_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms affine_or_small_order_spec
-
 /-- info: rind.x86_64.witness.xwingCombiner witnesses rind.x86_64.XWing.combiner_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
@@ -9891,11 +7256,6 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.XWing.xwing_parse_encapsulation_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms XWing.xwing_parse_encapsulation_key
-
-theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
-    (hc : NoCurveIfma) (ha : NoAvxIfma) (hf : getrandom.Returns 64#usize) :
-    hypotheses_of% XWing.xwing_encapsulate :=
-  xwingEncapsulateOf (o := none) h h3 hc ⟨hc, fun _ => ⟨none, ha⟩⟩ hf
 
 /-- info: rind.x86_64.witness.xwingEncapsulate witnesses rind.x86_64.XWing.xwing_encapsulate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -12454,11 +9814,15 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -12492,11 +9856,15 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -12530,11 +9898,15 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -12567,11 +9939,15 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -13038,6 +10414,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -13086,6 +10465,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -13136,6 +10518,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjmixadd_spec_generated,
  p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_panic_free
@@ -13184,6 +10567,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjmixadd_spec_generated,
  p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_asn1_panic_free
@@ -13226,7 +10610,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_panic_free
 
@@ -13268,7 +10653,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_asn1_panic_free
 
@@ -13308,7 +10694,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
 
@@ -13593,6 +10980,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  nohw_spec_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
@@ -13631,6 +11021,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  rsa_ifma_public_spec,
  rsa_vg_precompute_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
@@ -13669,12 +11062,16 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  rsa_ifma_public_spec,
  rsa_vg_precompute_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
  sqrx8x_spec_generated] -/
 #guard_msgs in
 #print axioms rsa_pkcs1_verify_panic_free
+
 
 /-- info: rind.x86_64.witness.aesGcmOpen witnesses rind.x86_64.aes_gcm_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -13773,6 +11170,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.randomized_nonce_key_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open_panic_free
+
 
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -14183,11 +11581,15 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
