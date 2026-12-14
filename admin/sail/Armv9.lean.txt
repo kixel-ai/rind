@@ -9,6 +9,12 @@ def ROR (x : (BitVec k_N)) (shift : Nat) : (BitVec k_N) :=
     (let m := (Nat.mod shift (Sail.BitVec.length x))
     ((x >>> m) ||| (x <<< ((Sail.BitVec.length x) -i m))))
 
+def ROL (x : (BitVec k_N)) (shift : Int) : SailM (BitVec k_N) := do
+  assert ((shift ≥b 0) && (shift ≤b (Sail.BitVec.length x))) "src/v8_base.sail:252.35-252.36"
+  if ((shift == 0) : Bool)
+  then (pure x)
+  else (pure (ROR x ((Sail.BitVec.length x) -i shift)))
+
 def Elem_read (vector_name : (BitVec k_N)) (e : Int) (size : Nat) : SailM (BitVec size) := do
   assert ((e ≥b 0) && (((e +i 1) *i size) ≤b (Sail.BitVec.length vector_name))) "src/builtins.sail:195.40-195.41"
   (pure (Sail.BitVec.extractLsb vector_name (((e *i size) +i size) -i 1) (e *i size)))
@@ -69,8 +75,38 @@ def ShiftReg (reg : Int) (shiftype : ShiftType) (amount : Int) (N : Nat) : SailM
   | .ShiftType_ASR => (pure (BitVec.sshiftRight result amount))
   | .ShiftType_ROR =>
     (do
-      assert ((N >b 0) && (amount ≥b 0)) "src/v8_base.sail:289.52-289.53"
+      assert ((N >b 0) && (amount ≥b 0)) "src/v8_base.sail:371.52-371.53"
       (pure (ROR result amount)))
+
+def ConditionHolds (cond : (BitVec 4)) : SailM Bool := do
+  let result ← (( do (undefined_bool ()) ) : SailM Bool )
+  let result ← (( do
+    match (Sail.BitVec.extractLsb cond 3 1) with
+    | 0b000 =>
+      (do
+        (pure ((← readReg PSTATE).Z == 1#1)))
+    | 0b001 =>
+      (do
+        (pure ((← readReg PSTATE).C == 1#1)))
+    | 0b010 =>
+      (do
+        (pure ((← readReg PSTATE).N == 1#1)))
+    | 0b011 =>
+      (do
+        (pure ((← readReg PSTATE).V == 1#1)))
+    | 0b100 =>
+      (do
+        (pure (((← readReg PSTATE).C == 1#1) && ((← readReg PSTATE).Z == 0#1))))
+    | 0b101 =>
+      (do
+        (pure ((← readReg PSTATE).N == (← readReg PSTATE).V)))
+    | 0b110 =>
+      (do
+        (pure (((← readReg PSTATE).N == (← readReg PSTATE).V) && ((← readReg PSTATE).Z == 0#1))))
+    | _ => (pure true) ) : SailM Bool )
+  if ((((BitVec.join1 [(BitVec.access cond 0)]) == 1#1) && (cond != 0b1111#4)) : Bool)
+  then (pure (! result))
+  else (pure result)
 
 def __DecodeA64 (pc : Int) (opcode : (BitVec 32)) : SailM Unit := do
   let v__0 := opcode
@@ -111,22 +147,185 @@ def __DecodeA64 (pc : Int) (opcode : (BitVec 32)) : SailM Unit := do
                                   else (__DecodeA64_DataProcFPSIMD pc opcode)))))))))
 
 def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
-  if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b1101011#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 17)) : Bool)
+  if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011010000#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000000#6 : (BitVec 6)))) && ((← readReg SEE) <b 6)) : Bool)
   then
     (do
-      writeReg SEE 17
+      writeReg SEE 6
       let Rd := (BitVec.slice __opcode 0 5)
       let Rn := (BitVec.slice __opcode 5 5)
-      let imm6 := (BitVec.slice __opcode 10 6)
       let Rm := (BitVec.slice __opcode 16 5)
-      let shift := (BitVec.slice __opcode 22 2)
       let S := (BitVec.slice __opcode 29 1)
       let op := (BitVec.slice __opcode 30 1)
       let sf := (BitVec.slice __opcode 31 1)
-      (decode_subs_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg Rd Rn imm6 Rm shift S op sf))
-  else sailThrow ((Error_Undefined ()))
+      (decode_adc_aarch64_instrs_integer_arithmetic_add_sub_carry Rd Rn Rm S op sf))
+  else
+    (do
+      if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0111010000#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000000#6 : (BitVec 6)))) && ((← readReg SEE) <b 7)) : Bool)
+      then
+        (do
+          writeReg SEE 7
+          let Rd := (BitVec.slice __opcode 0 5)
+          let Rn := (BitVec.slice __opcode 5 5)
+          let Rm := (BitVec.slice __opcode 16 5)
+          let S := (BitVec.slice __opcode 29 1)
+          let op := (BitVec.slice __opcode 30 1)
+          let sf := (BitVec.slice __opcode 31 1)
+          (decode_adcs_aarch64_instrs_integer_arithmetic_add_sub_carry Rd Rn Rm S op sf))
+      else
+        (do
+          if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1011010000#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000000#6 : (BitVec 6)))) && ((← readReg SEE) <b 8)) : Bool)
+          then
+            (do
+              writeReg SEE 8
+              let Rd := (BitVec.slice __opcode 0 5)
+              let Rn := (BitVec.slice __opcode 5 5)
+              let Rm := (BitVec.slice __opcode 16 5)
+              let S := (BitVec.slice __opcode 29 1)
+              let op := (BitVec.slice __opcode 30 1)
+              let sf := (BitVec.slice __opcode 31 1)
+              (decode_sbc_aarch64_instrs_integer_arithmetic_add_sub_carry Rd Rn Rm S op sf))
+          else
+            (do
+              if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1111010000#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000000#6 : (BitVec 6)))) && ((← readReg SEE) <b 9)) : Bool)
+              then
+                (do
+                  writeReg SEE 9
+                  let Rd := (BitVec.slice __opcode 0 5)
+                  let Rn := (BitVec.slice __opcode 5 5)
+                  let Rm := (BitVec.slice __opcode 16 5)
+                  let S := (BitVec.slice __opcode 29 1)
+                  let op := (BitVec.slice __opcode 30 1)
+                  let sf := (BitVec.slice __opcode 31 1)
+                  (decode_sbcs_aarch64_instrs_integer_arithmetic_add_sub_carry Rd Rn Rm S op sf))
+              else
+                (do
+                  if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0001011#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 14)) : Bool)
+                  then
+                    (do
+                      writeReg SEE 14
+                      let Rd := (BitVec.slice __opcode 0 5)
+                      let Rn := (BitVec.slice __opcode 5 5)
+                      let imm6 := (BitVec.slice __opcode 10 6)
+                      let Rm := (BitVec.slice __opcode 16 5)
+                      let shift := (BitVec.slice __opcode 22 2)
+                      let S := (BitVec.slice __opcode 29 1)
+                      let op := (BitVec.slice __opcode 30 1)
+                      let sf := (BitVec.slice __opcode 31 1)
+                      (decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg Rd Rn imm6 Rm shift S op sf))
+                  else
+                    (do
+                      if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0101011#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 15)) : Bool)
+                      then
+                        (do
+                          writeReg SEE 15
+                          let Rd := (BitVec.slice __opcode 0 5)
+                          let Rn := (BitVec.slice __opcode 5 5)
+                          let imm6 := (BitVec.slice __opcode 10 6)
+                          let Rm := (BitVec.slice __opcode 16 5)
+                          let shift := (BitVec.slice __opcode 22 2)
+                          let S := (BitVec.slice __opcode 29 1)
+                          let op := (BitVec.slice __opcode 30 1)
+                          let sf := (BitVec.slice __opcode 31 1)
+                          (decode_adds_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg Rd Rn imm6 Rm shift S op sf))
+                      else
+                        (do
+                          if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b1001011#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 16)) : Bool)
+                          then
+                            (do
+                              writeReg SEE 16
+                              let Rd := (BitVec.slice __opcode 0 5)
+                              let Rn := (BitVec.slice __opcode 5 5)
+                              let imm6 := (BitVec.slice __opcode 10 6)
+                              let Rm := (BitVec.slice __opcode 16 5)
+                              let shift := (BitVec.slice __opcode 22 2)
+                              let S := (BitVec.slice __opcode 29 1)
+                              let op := (BitVec.slice __opcode 30 1)
+                              let sf := (BitVec.slice __opcode 31 1)
+                              (decode_sub_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg Rd Rn imm6 Rm shift S op sf))
+                          else
+                            (do
+                              if (((((Sail.BitVec.extractLsb __opcode 30 24) == (0b1101011#7 : (BitVec 7))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 17)) : Bool)
+                              then
+                                (do
+                                  writeReg SEE 17
+                                  let Rd := (BitVec.slice __opcode 0 5)
+                                  let Rn := (BitVec.slice __opcode 5 5)
+                                  let imm6 := (BitVec.slice __opcode 10 6)
+                                  let Rm := (BitVec.slice __opcode 16 5)
+                                  let shift := (BitVec.slice __opcode 22 2)
+                                  let S := (BitVec.slice __opcode 29 1)
+                                  let op := (BitVec.slice __opcode 30 1)
+                                  let sf := (BitVec.slice __opcode 31 1)
+                                  (decode_subs_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg Rd Rn imm6 Rm shift S op sf))
+                              else sailThrow ((Error_Undefined ())))))))))
 
-def decode_subs_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm6 : (BitVec 6)) (Rm : (BitVec 5)) (shift : (BitVec 2)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+def decode_adc_aarch64_instrs_integer_arithmetic_add_sub_carry (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_carry d datasize m n setflags sub_op)
+
+def execute_aarch64_instrs_integer_arithmetic_add_sub_carry (d : Nat) (datasize : Nat) (m : Nat) (n : Nat) (setflags : Bool) (sub_op : Bool) : SailM Unit := do
+  let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )
+  let operand2 ← (( do (X_read m datasize) ) : SailM (BitVec datasize) )
+  let operand2 : (BitVec datasize) :=
+    if (sub_op : Bool)
+    then (Complement.complement operand2)
+    else operand2
+  let (result, nzcv) ← do (pure (AddWithCarry operand1 operand2 (← readReg PSTATE).C))
+  if (setflags : Bool)
+  then
+    (do
+      writeReg PSTATE { (← readReg PSTATE) with N := (Sail.BitVec.extractLsb nzcv 3 3) }
+      writeReg PSTATE { (← readReg PSTATE) with Z := (Sail.BitVec.extractLsb nzcv 2 2) }
+      writeReg PSTATE { (← readReg PSTATE) with C := (Sail.BitVec.extractLsb nzcv 1 1) }
+      writeReg PSTATE { (← readReg PSTATE) with V := (Sail.BitVec.extractLsb nzcv 0 0) })
+  else (pure ())
+  (X_set d datasize result)
+
+def decode_adcs_aarch64_instrs_integer_arithmetic_add_sub_carry (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_carry d datasize m n setflags sub_op)
+
+def decode_sbc_aarch64_instrs_integer_arithmetic_add_sub_carry (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_carry d datasize m n setflags sub_op)
+
+def decode_sbcs_aarch64_instrs_integer_arithmetic_add_sub_carry (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_carry d datasize m n setflags sub_op)
+
+def decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm6 : (BitVec 6)) (Rm : (BitVec 5)) (shift : (BitVec 2)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
   let n := (BitVec.toNat Rn)
   let m := (BitVec.toNat Rm)
@@ -170,6 +369,66 @@ def execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg (d : Nat) (data
   else (pure ())
   (X_set d datasize result)
 
+def decode_adds_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm6 : (BitVec 6)) (Rm : (BitVec 5)) (shift : (BitVec 2)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  if ((shift == 0b11#2) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  if (((sf == 0#1) && ((BitVec.join1 [(BitVec.access imm6 5)]) == 1#1)) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  let shift_type ← (( do (DecodeShift shift) ) : SailM ShiftType )
+  let shift_amount := (BitVec.toNat imm6)
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg d datasize m n setflags shift_amount shift_type sub_op)
+
+def decode_sub_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm6 : (BitVec 6)) (Rm : (BitVec 5)) (shift : (BitVec 2)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  if ((shift == 0b11#2) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  if (((sf == 0#1) && ((BitVec.join1 [(BitVec.access imm6 5)]) == 1#1)) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  let shift_type ← (( do (DecodeShift shift) ) : SailM ShiftType )
+  let shift_amount := (BitVec.toNat imm6)
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg d datasize m n setflags shift_amount shift_type sub_op)
+
+def decode_subs_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm6 : (BitVec 6)) (Rm : (BitVec 5)) (shift : (BitVec 2)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  if ((shift == 0b11#2) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  if (((sf == 0#1) && ((BitVec.join1 [(BitVec.access imm6 5)]) == 1#1)) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  let shift_type ← (( do (DecodeShift shift) ) : SailM ShiftType )
+  let shift_amount := (BitVec.toNat imm6)
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg d datasize m n setflags shift_amount shift_type sub_op)
+
 def __DecodeA64_DataProcImm (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
   if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0x22#8 : (BitVec 8))) && ((← readReg SEE) <b 18)) : Bool)
   then
@@ -183,7 +442,49 @@ def __DecodeA64_DataProcImm (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
       let op := (BitVec.slice __opcode 30 1)
       let sf := (BitVec.slice __opcode 31 1)
       (decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate Rd Rn imm12 sh S op sf))
-  else sailThrow ((Error_Undefined ()))
+  else
+    (do
+      if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0x62#8 : (BitVec 8))) && ((← readReg SEE) <b 19)) : Bool)
+      then
+        (do
+          writeReg SEE 19
+          let Rd := (BitVec.slice __opcode 0 5)
+          let Rn := (BitVec.slice __opcode 5 5)
+          let imm12 := (BitVec.slice __opcode 10 12)
+          let sh := (BitVec.slice __opcode 22 1)
+          let S := (BitVec.slice __opcode 29 1)
+          let op := (BitVec.slice __opcode 30 1)
+          let sf := (BitVec.slice __opcode 31 1)
+          (decode_adds_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate Rd Rn imm12 sh S op sf))
+      else
+        (do
+          if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0xA2#8 : (BitVec 8))) && ((← readReg SEE) <b 20)) : Bool)
+          then
+            (do
+              writeReg SEE 20
+              let Rd := (BitVec.slice __opcode 0 5)
+              let Rn := (BitVec.slice __opcode 5 5)
+              let imm12 := (BitVec.slice __opcode 10 12)
+              let sh := (BitVec.slice __opcode 22 1)
+              let S := (BitVec.slice __opcode 29 1)
+              let op := (BitVec.slice __opcode 30 1)
+              let sf := (BitVec.slice __opcode 31 1)
+              (decode_sub_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate Rd Rn imm12 sh S op sf))
+          else
+            (do
+              if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0xE2#8 : (BitVec 8))) && ((← readReg SEE) <b 21)) : Bool)
+              then
+                (do
+                  writeReg SEE 21
+                  let Rd := (BitVec.slice __opcode 0 5)
+                  let Rn := (BitVec.slice __opcode 5 5)
+                  let imm12 := (BitVec.slice __opcode 10 12)
+                  let sh := (BitVec.slice __opcode 22 1)
+                  let S := (BitVec.slice __opcode 29 1)
+                  let op := (BitVec.slice __opcode 30 1)
+                  let sf := (BitVec.slice __opcode 31 1)
+                  (decode_subs_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate Rd Rn imm12 sh S op sf))
+              else sailThrow ((Error_Undefined ())))))
 
 def decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (sh : (BitVec 1)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -231,6 +532,57 @@ def execute_aarch64_instrs_integer_arithmetic_add_sub_immediate (d : Nat) (datas
   then (SP_set (Sail.BitVec.zeroExtend result 64))
   else (X_set d datasize result)
 
+def decode_adds_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (sh : (BitVec 1)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  let imm ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let imm : (BitVec datasize) :=
+    match sh with
+    | 0 => (Sail.BitVec.zeroExtend imm12 datasize)
+    | _ => (Sail.BitVec.zeroExtend (imm12 +++ (Zeros (n := 12))) datasize)
+  let imm := imm
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_immediate d datasize imm n setflags sub_op)
+
+def decode_sub_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (sh : (BitVec 1)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  let imm ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let imm : (BitVec datasize) :=
+    match sh with
+    | 0 => (Sail.BitVec.zeroExtend imm12 datasize)
+    | _ => (Sail.BitVec.zeroExtend (imm12 +++ (Zeros (n := 12))) datasize)
+  let imm := imm
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_immediate d datasize imm n setflags sub_op)
+
+def decode_subs_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (sh : (BitVec 1)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let sub_op : Bool := (op == 1#1)
+  let setflags : Bool := (S == 1#1)
+  let imm ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let imm : (BitVec datasize) :=
+    match sh with
+    | 0 => (Sail.BitVec.zeroExtend imm12 datasize)
+    | _ => (Sail.BitVec.zeroExtend (imm12 +++ (Zeros (n := 12))) datasize)
+  let imm := imm
+  (execute_aarch64_instrs_integer_arithmetic_add_sub_immediate d datasize imm n setflags sub_op)
+
 def __DecodeA64_DataProcFPSIMD (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
   if ((((Sail.BitVec.extractLsb __opcode 31 10) == (0b0100111000101000010010#22 : (BitVec 22))) && ((← readReg SEE) <b 37)) : Bool)
   then
@@ -240,7 +592,146 @@ def __DecodeA64_DataProcFPSIMD (pc : Int) (__opcode : (BitVec 32)) : SailM Unit 
       let Rn := (BitVec.slice __opcode 5 5)
       let D := (BitVec.slice __opcode 12 1)
       (decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round Rd Rn D))
-  else sailThrow ((Error_Undefined ()))
+  else
+    (do
+      if (((((Sail.BitVec.extractLsb __opcode 31 31) == (0#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b001110001#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000111#6 : (BitVec 6))))) && ((← readReg SEE) <b 44)) : Bool)
+      then
+        (do
+          writeReg SEE 44
+          let Rd := (BitVec.slice __opcode 0 5)
+          let Rn := (BitVec.slice __opcode 5 5)
+          let Rm := (BitVec.slice __opcode 16 5)
+          let size := (BitVec.slice __opcode 22 2)
+          let Q := (BitVec.slice __opcode 30 1)
+          (decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q))
+      else
+        (do
+          if (((((Sail.BitVec.extractLsb __opcode 31 31) == (0#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b001110011#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000111#6 : (BitVec 6))))) && ((← readReg SEE) <b 45)) : Bool)
+          then
+            (do
+              writeReg SEE 45
+              let Rd := (BitVec.slice __opcode 0 5)
+              let Rn := (BitVec.slice __opcode 5 5)
+              let Rm := (BitVec.slice __opcode 16 5)
+              let size := (BitVec.slice __opcode 22 2)
+              let Q := (BitVec.slice __opcode 30 1)
+              (decode_bic_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q))
+          else
+            (do
+              if (((((Sail.BitVec.extractLsb __opcode 31 31) == (0#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b001110111#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000111#6 : (BitVec 6))))) && ((← readReg SEE) <b 46)) : Bool)
+              then
+                (do
+                  writeReg SEE 46
+                  let Rd := (BitVec.slice __opcode 0 5)
+                  let Rn := (BitVec.slice __opcode 5 5)
+                  let Rm := (BitVec.slice __opcode 16 5)
+                  let size := (BitVec.slice __opcode 22 2)
+                  let Q := (BitVec.slice __opcode 30 1)
+                  (decode_orn_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q))
+              else
+                (do
+                  if (((((Sail.BitVec.extractLsb __opcode 31 31) == (0#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b001110101#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000111#6 : (BitVec 6))))) && ((← readReg SEE) <b 47)) : Bool)
+                  then
+                    (do
+                      writeReg SEE 47
+                      let Rd := (BitVec.slice __opcode 0 5)
+                      let Rn := (BitVec.slice __opcode 5 5)
+                      let Rm := (BitVec.slice __opcode 16 5)
+                      let size := (BitVec.slice __opcode 22 2)
+                      let Q := (BitVec.slice __opcode 30 1)
+                      (decode_orr_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q))
+                  else
+                    (do
+                      if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b11001110001#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 15 15) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 71)) : Bool)
+                      then
+                        (do
+                          writeReg SEE 71
+                          let Rd := (BitVec.slice __opcode 0 5)
+                          let Rn := (BitVec.slice __opcode 5 5)
+                          let Ra := (BitVec.slice __opcode 10 5)
+                          let Rm := (BitVec.slice __opcode 16 5)
+                          (decode_bcax_advsimd_aarch64_instrs_vector_crypto_sha3_bcax Rd Rn Ra Rm))
+                      else
+                        (do
+                          if (((((Sail.BitVec.extractLsb __opcode 31 31) == (0#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b101110111#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000111#6 : (BitVec 6))))) && ((← readReg SEE) <b 86)) : Bool)
+                          then
+                            (do
+                              writeReg SEE 86
+                              let Rd := (BitVec.slice __opcode 0 5)
+                              let Rn := (BitVec.slice __opcode 5 5)
+                              let Rm := (BitVec.slice __opcode 16 5)
+                              let opc2 := (BitVec.slice __opcode 22 2)
+                              let Q := (BitVec.slice __opcode 30 1)
+                              (decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor Rd Rn Rm opc2 Q))
+                          else
+                            (do
+                              if (((((Sail.BitVec.extractLsb __opcode 31 31) == (0#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b101110101#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000111#6 : (BitVec 6))))) && ((← readReg SEE) <b 87)) : Bool)
+                              then
+                                (do
+                                  writeReg SEE 87
+                                  let Rd := (BitVec.slice __opcode 0 5)
+                                  let Rn := (BitVec.slice __opcode 5 5)
+                                  let Rm := (BitVec.slice __opcode 16 5)
+                                  let opc2 := (BitVec.slice __opcode 22 2)
+                                  let Q := (BitVec.slice __opcode 30 1)
+                                  (decode_bit_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor Rd Rn Rm opc2 Q))
+                              else
+                                (do
+                                  if (((((Sail.BitVec.extractLsb __opcode 31 31) == (0#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b101110011#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000111#6 : (BitVec 6))))) && ((← readReg SEE) <b 88)) : Bool)
+                                  then
+                                    (do
+                                      writeReg SEE 88
+                                      let Rd := (BitVec.slice __opcode 0 5)
+                                      let Rn := (BitVec.slice __opcode 5 5)
+                                      let Rm := (BitVec.slice __opcode 16 5)
+                                      let opc2 := (BitVec.slice __opcode 22 2)
+                                      let Q := (BitVec.slice __opcode 30 1)
+                                      (decode_bsl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor Rd Rn Rm opc2 Q))
+                                  else
+                                    (do
+                                      if (((((Sail.BitVec.extractLsb __opcode 31 31) == (0#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b101110001#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b000111#6 : (BitVec 6))))) && ((← readReg SEE) <b 89)) : Bool)
+                                      then
+                                        (do
+                                          writeReg SEE 89
+                                          let Rd := (BitVec.slice __opcode 0 5)
+                                          let Rn := (BitVec.slice __opcode 5 5)
+                                          let Rm := (BitVec.slice __opcode 16 5)
+                                          let opc2 := (BitVec.slice __opcode 22 2)
+                                          let Q := (BitVec.slice __opcode 30 1)
+                                          (decode_eor_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor Rd Rn Rm opc2 Q))
+                                      else
+                                        (do
+                                          if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b11001110000#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 15 15) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 202)) : Bool)
+                                          then
+                                            (do
+                                              writeReg SEE 202
+                                              let Rd := (BitVec.slice __opcode 0 5)
+                                              let Rn := (BitVec.slice __opcode 5 5)
+                                              let Ra := (BitVec.slice __opcode 10 5)
+                                              let Rm := (BitVec.slice __opcode 16 5)
+                                              (decode_eor3_advsimd_aarch64_instrs_vector_crypto_sha3_eor3 Rd Rn Ra Rm))
+                                          else
+                                            (do
+                                              if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b11001110011#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b100011#6 : (BitVec 6)))) && ((← readReg SEE) <b 717)) : Bool)
+                                              then
+                                                (do
+                                                  writeReg SEE 717
+                                                  let Rd := (BitVec.slice __opcode 0 5)
+                                                  let Rn := (BitVec.slice __opcode 5 5)
+                                                  let Rm := (BitVec.slice __opcode 16 5)
+                                                  (decode_rax1_advsimd_aarch64_instrs_vector_crypto_sha3_rax1 Rd Rn Rm))
+                                              else
+                                                (do
+                                                  if ((((Sail.BitVec.extractLsb __opcode 31 21) == (0b11001110100#11 : (BitVec 11))) && ((← readReg SEE) <b 1031)) : Bool)
+                                                  then
+                                                    (do
+                                                      writeReg SEE 1031
+                                                      let Rd := (BitVec.slice __opcode 0 5)
+                                                      let Rn := (BitVec.slice __opcode 5 5)
+                                                      let imm6 := (BitVec.slice __opcode 10 6)
+                                                      let Rm := (BitVec.slice __opcode 16 5)
+                                                      (decode_xar_advsimd_aarch64_instrs_vector_crypto_sha3_xar Rd Rn imm6 Rm))
+                                                  else sailThrow ((Error_Undefined ()))))))))))))))
 
 def decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round (Rd : (BitVec 5)) (Rn : (BitVec 5)) (D : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -266,18 +757,547 @@ def execute_aarch64_instrs_vector_crypto_aes_round (d : Nat) (decrypt : Bool) (n
         (AESSubBytes (AESShiftRows result))) ) : SailM (BitVec 128) )
   (V_set d 128 result)
 
-def __DecodeA64_LoadStore (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
-  if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && ((Sail.BitVec.extractLsb __opcode 29 22) == (0xE5#8 : (BitVec 8)))) && ((← readReg SEE) <b 630)) : Bool)
+def decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (size : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let esize := 8
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let elements := (Int.ediv datasize esize)
+  let invert : Bool := ((BitVec.join1 [(BitVec.access size 0)]) == 1#1)
+  let op : LogicalOp :=
+    if (((BitVec.join1 [(BitVec.access size 1)]) == 1#1) : Bool)
+    then LogicalOp_ORR
+    else LogicalOp_AND
+  (execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr d datasize invert m n op)
+
+def execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (d : Nat) (datasize : Nat) (invert : Bool) (m : Nat) (n : Nat) (op : LogicalOp) : SailM Unit := do
+  (CheckFPAdvSIMDEnabled64 ())
+  let operand1 ← (( do (V_read n datasize) ) : SailM (BitVec datasize) )
+  let operand2 ← (( do (V_read m datasize) ) : SailM (BitVec datasize) )
+  let result ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let operand2 : (BitVec datasize) :=
+    if (invert : Bool)
+    then (Complement.complement operand2)
+    else operand2
+  let result : (BitVec datasize) :=
+    match op with
+    | .LogicalOp_AND => (operand1 &&& operand2)
+    | .LogicalOp_ORR => (operand1 ||| operand2)
+    | _ => result
+  (V_set d datasize result)
+
+def decode_bic_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (size : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let esize := 8
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let elements := (Int.ediv datasize esize)
+  let invert : Bool := ((BitVec.join1 [(BitVec.access size 0)]) == 1#1)
+  let op : LogicalOp :=
+    if (((BitVec.join1 [(BitVec.access size 1)]) == 1#1) : Bool)
+    then LogicalOp_ORR
+    else LogicalOp_AND
+  (execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr d datasize invert m n op)
+
+def decode_orn_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (size : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let esize := 8
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let elements := (Int.ediv datasize esize)
+  let invert : Bool := ((BitVec.join1 [(BitVec.access size 0)]) == 1#1)
+  let op : LogicalOp :=
+    if (((BitVec.join1 [(BitVec.access size 1)]) == 1#1) : Bool)
+    then LogicalOp_ORR
+    else LogicalOp_AND
+  (execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr d datasize invert m n op)
+
+def decode_orr_advsimd_reg_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (size : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let esize := 8
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let elements := (Int.ediv datasize esize)
+  let invert : Bool := ((BitVec.join1 [(BitVec.access size 0)]) == 1#1)
+  let op : LogicalOp :=
+    if (((BitVec.join1 [(BitVec.access size 1)]) == 1#1) : Bool)
+    then LogicalOp_ORR
+    else LogicalOp_AND
+  (execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr d datasize invert m n op)
+
+def __DecodeA64_BranchExcSys (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
+  if ((((Sail.BitVec.extractLsb __opcode 31 26) == (0b000101#6 : (BitVec 6))) && ((← readReg SEE) <b 67)) : Bool)
   then
     (do
-      writeReg SEE 630
+      writeReg SEE 67
+      let imm26 := (BitVec.slice __opcode 0 26)
+      let op := (BitVec.slice __opcode 31 1)
+      (decode_b_uncond_aarch64_instrs_branch_unconditional_immediate imm26 op))
+  else
+    (do
+      if (((((Sail.BitVec.extractLsb __opcode 31 24) == (0x54#8 : (BitVec 8))) && ((Sail.BitVec.extractLsb __opcode 4 4) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 69)) : Bool)
+      then
+        (do
+          writeReg SEE 69
+          let cond := (BitVec.slice __opcode 0 4)
+          let imm19 := (BitVec.slice __opcode 5 19)
+          (decode_b_cond_aarch64_instrs_branch_conditional_cond cond imm19))
+      else
+        (do
+          if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110101#7 : (BitVec 7))) && ((← readReg SEE) <b 117)) : Bool)
+          then
+            (do
+              writeReg SEE 117
+              let Rt := (BitVec.slice __opcode 0 5)
+              let imm19 := (BitVec.slice __opcode 5 19)
+              let op := (BitVec.slice __opcode 24 1)
+              let sf := (BitVec.slice __opcode 31 1)
+              (decode_cbnz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf))
+          else
+            (do
+              if ((((Sail.BitVec.extractLsb __opcode 30 24) == (0b0110100#7 : (BitVec 7))) && ((← readReg SEE) <b 118)) : Bool)
+              then
+                (do
+                  writeReg SEE 118
+                  let Rt := (BitVec.slice __opcode 0 5)
+                  let imm19 := (BitVec.slice __opcode 5 19)
+                  let op := (BitVec.slice __opcode 24 1)
+                  let sf := (BitVec.slice __opcode 31 1)
+                  (decode_cbz_aarch64_instrs_branch_conditional_compare Rt imm19 op sf))
+              else sailThrow ((Error_Undefined ())))))
+
+def decode_b_uncond_aarch64_instrs_branch_unconditional_immediate (imm26 : (BitVec 26)) (op : (BitVec 1)) : SailM Unit := do
+  let branch_type : BranchType :=
+    if ((op == 1#1) : Bool)
+    then BranchType_DIRCALL
+    else BranchType_DIR
+  let offset : (BitVec 64) := (sign_extend (imm26 +++ 0b00#2) 64)
+  (execute_aarch64_instrs_branch_unconditional_immediate branch_type offset)
+
+def execute_aarch64_instrs_branch_unconditional_immediate (branch_type : BranchType) (offset : (BitVec 64)) : SailM Unit := do
+  if ((BEq.beq branch_type BranchType_DIRCALL) : Bool)
+  then
+    (do
+      if (((← (HaveGCS ())) && (← (GCSPCREnabled (← readReg PSTATE).EL))) : Bool)
+      then (AddGCSRecord (BitVec.addInt (← (PC_read ())) 4))
+      else (pure ())
+      (X_set 30 64 (BitVec.addInt (← (PC_read ())) 4)))
+  else (pure ())
+  let branch_conditional : Bool := false
+  (BranchTo ((← (PC_read ())) + offset) branch_type branch_conditional)
+
+def decode_b_cond_aarch64_instrs_branch_conditional_cond (cond : (BitVec 4)) (imm19 : (BitVec 19)) : SailM Unit := do
+  let offset : (BitVec 64) := (sign_extend (imm19 +++ 0b00#2) 64)
+  let condition : (BitVec 4) := cond
+  (execute_aarch64_instrs_branch_conditional_cond condition offset)
+
+def execute_aarch64_instrs_branch_conditional_cond (condition : (BitVec 4)) (offset : (BitVec 64)) : SailM Unit := do
+  let branch_conditional : Bool := true
+  if ((← (ConditionHolds condition)) : Bool)
+  then (BranchTo ((← (PC_read ())) + offset) BranchType_DIR branch_conditional)
+  else (BranchNotTaken BranchType_DIR branch_conditional)
+
+def decode_bcax_advsimd_aarch64_instrs_vector_crypto_sha3_bcax (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Ra : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  if ((! (← (HaveSHA3Ext ()))) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let a := (BitVec.toNat Ra)
+  (execute_aarch64_instrs_vector_crypto_sha3_bcax a d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha3_bcax (a : Nat) (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  (AArch64_CheckFPAdvSIMDEnabled ())
+  let Vm ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let Vn ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let Va ← (( do (V_read a 128) ) : SailM (BitVec 128) )
+  (V_set d 128 (Vn ^^^ (Vm &&& (Complement.complement Va))))
+
+def decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (opc2 : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let esize := 8
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let elements := (Int.ediv datasize esize)
+  let op ← (( do (undefined_VBitOp ()) ) : SailM VBitOp )
+  let op : VBitOp :=
+    match opc2 with
+    | 0b00 => VBitOp_VEOR
+    | 0b01 => VBitOp_VBSL
+    | 0b10 => VBitOp_VBIT
+    | _ => VBitOp_VBIF
+  let op := op
+  (execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor d datasize m n op)
+
+def execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (d : Nat) (datasize : Nat) (m : Nat) (n : Nat) (op : VBitOp) : SailM Unit := do
+  (CheckFPAdvSIMDEnabled64 ())
+  let operand1 ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let operand2 ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let operand3 ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let operand4 ← (( do (V_read n datasize) ) : SailM (BitVec datasize) )
+  let (operand1, operand2, operand3) ← (( do
+    match op with
+    | .VBitOp_VEOR =>
+      (do
+        let operand1 ← (V_read m datasize)
+        let operand2 : (BitVec datasize) := (Zeros (n := datasize))
+        let operand3 : (BitVec datasize) := (Ones (n := datasize))
+        (pure (operand1, operand2, operand3)))
+    | .VBitOp_VBSL =>
+      (do
+        let operand1 ← (V_read m datasize)
+        let operand2 : (BitVec datasize) := operand1
+        let operand3 ← (V_read d datasize)
+        (pure (operand1, operand2, operand3)))
+    | .VBitOp_VBIT =>
+      (do
+        let operand1 ← (V_read d datasize)
+        let operand2 : (BitVec datasize) := operand1
+        let operand3 ← (V_read m datasize)
+        (pure (operand1, operand2, operand3)))
+    | .VBitOp_VBIF =>
+      (do
+        let operand1 ← (V_read d datasize)
+        let operand2 : (BitVec datasize) := operand1
+        let operand3 ← (pure (Complement.complement (← (V_read m datasize))))
+        (pure (operand1, operand2, operand3))) ) : SailM ((BitVec datasize) × (BitVec datasize) × (BitVec datasize)) )
+  let operand3 := operand3
+  let operand2 := operand2
+  let operand1 := operand1
+  (V_set d datasize (operand1 ^^^ ((operand2 ^^^ operand4) &&& operand3)))
+
+def decode_bit_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (opc2 : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let esize := 8
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let elements := (Int.ediv datasize esize)
+  let op ← (( do (undefined_VBitOp ()) ) : SailM VBitOp )
+  let op : VBitOp :=
+    match opc2 with
+    | 0b00 => VBitOp_VEOR
+    | 0b01 => VBitOp_VBSL
+    | 0b10 => VBitOp_VBIT
+    | _ => VBitOp_VBIF
+  let op := op
+  (execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor d datasize m n op)
+
+def decode_bsl_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (opc2 : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let esize := 8
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let elements := (Int.ediv datasize esize)
+  let op ← (( do (undefined_VBitOp ()) ) : SailM VBitOp )
+  let op : VBitOp :=
+    match opc2 with
+    | 0b00 => VBitOp_VEOR
+    | 0b01 => VBitOp_VBSL
+    | 0b10 => VBitOp_VBIT
+    | _ => VBitOp_VBIF
+  let op := op
+  (execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor d datasize m n op)
+
+def decode_eor_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (opc2 : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let esize := 8
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let elements := (Int.ediv datasize esize)
+  let op ← (( do (undefined_VBitOp ()) ) : SailM VBitOp )
+  let op : VBitOp :=
+    match opc2 with
+    | 0b00 => VBitOp_VEOR
+    | 0b01 => VBitOp_VBSL
+    | 0b10 => VBitOp_VBIT
+    | _ => VBitOp_VBIF
+  let op := op
+  (execute_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor d datasize m n op)
+
+def decode_cbnz_aarch64_instrs_branch_conditional_compare (Rt : (BitVec 5)) (imm19 : (BitVec 19)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let iszero : Bool := (op == 0#1)
+  let offset : (BitVec 64) := (sign_extend (imm19 +++ 0b00#2) 64)
+  (execute_aarch64_instrs_branch_conditional_compare datasize iszero offset t)
+
+def execute_aarch64_instrs_branch_conditional_compare (datasize : Nat) (iszero : Bool) (offset : (BitVec 64)) (t : Nat) : SailM Unit := do
+  let operand1 ← (( do (X_read t datasize) ) : SailM (BitVec datasize) )
+  let branch_conditional : Bool := true
+  if (((IsZero operand1) == iszero) : Bool)
+  then (BranchTo ((← (PC_read ())) + offset) BranchType_DIR branch_conditional)
+  else (BranchNotTaken BranchType_DIR branch_conditional)
+
+def decode_cbz_aarch64_instrs_branch_conditional_compare (Rt : (BitVec 5)) (imm19 : (BitVec 19)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let iszero : Bool := (op == 0#1)
+  let offset : (BitVec 64) := (sign_extend (imm19 +++ 0b00#2) 64)
+  (execute_aarch64_instrs_branch_conditional_compare datasize iszero offset t)
+
+def decode_eor3_advsimd_aarch64_instrs_vector_crypto_sha3_eor3 (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Ra : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  if ((! (← (HaveSHA3Ext ()))) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let a := (BitVec.toNat Ra)
+  (execute_aarch64_instrs_vector_crypto_sha3_eor3 a d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha3_eor3 (a : Nat) (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  (AArch64_CheckFPAdvSIMDEnabled ())
+  let Vm ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let Vn ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let Va ← (( do (V_read a 128) ) : SailM (BitVec 128) )
+  (V_set d 128 ((Vn ^^^ Vm) ^^^ Va))
+
+def __DecodeA64_LoadStore (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
+  if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000010#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2))))) && ((← readReg SEE) <b 628)) : Bool)
+  then
+    (do
+      writeReg SEE 628
       let Rt := (BitVec.slice __opcode 0 5)
       let Rn := (BitVec.slice __opcode 5 5)
-      let imm12 := (BitVec.slice __opcode 10 12)
+      let imm9 := (BitVec.slice __opcode 12 9)
       let opc := (BitVec.slice __opcode 22 2)
       let size := (BitVec.slice __opcode 30 2)
-      (decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
-  else sailThrow ((Error_Undefined ()))
+      (decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx Rt Rn imm9 opc size))
+  else
+    (do
+      if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && ((Sail.BitVec.extractLsb __opcode 29 22) == (0xE5#8 : (BitVec 8)))) && ((← readReg SEE) <b 630)) : Bool)
+      then
+        (do
+          writeReg SEE 630
+          let Rt := (BitVec.slice __opcode 0 5)
+          let Rn := (BitVec.slice __opcode 5 5)
+          let imm12 := (BitVec.slice __opcode 10 12)
+          let opc := (BitVec.slice __opcode 22 2)
+          let size := (BitVec.slice __opcode 30 2)
+          (decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
+      else
+        (do
+          if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && (((Sail.BitVec.extractLsb __opcode 29 21) == (0b111000000#9 : (BitVec 9))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b11#2 : (BitVec 2))))) && ((← readReg SEE) <b 647)) : Bool)
+          then
+            (do
+              writeReg SEE 647
+              let Rt := (BitVec.slice __opcode 0 5)
+              let Rn := (BitVec.slice __opcode 5 5)
+              let imm9 := (BitVec.slice __opcode 12 9)
+              let opc := (BitVec.slice __opcode 22 2)
+              let size := (BitVec.slice __opcode 30 2)
+              (decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx Rt Rn imm9 opc size))
+          else
+            (do
+              if (((((Sail.BitVec.extractLsb __opcode 31 31) == (1#1 : (BitVec 1))) && ((Sail.BitVec.extractLsb __opcode 29 22) == (0xE4#8 : (BitVec 8)))) && ((← readReg SEE) <b 648)) : Bool)
+              then
+                (do
+                  writeReg SEE 648
+                  let Rt := (BitVec.slice __opcode 0 5)
+                  let Rn := (BitVec.slice __opcode 5 5)
+                  let imm12 := (BitVec.slice __opcode 10 12)
+                  let opc := (BitVec.slice __opcode 22 2)
+                  let size := (BitVec.slice __opcode 30 2)
+                  (decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned Rt Rn imm12 opc size))
+              else sailThrow ((Error_Undefined ())))))
+
+def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := true
+  let scale := (BitVec.toNat size)
+  let offset : (BitVec 64) := (sign_extend imm9 64)
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let nontemporal : Bool := false
+  let memop ← (( do (undefined_MemOp ()) ) : SailM MemOp )
+  let is_signed ← (( do (undefined_bool ()) ) : SailM Bool )
+  let regsize : Int := 32
+  let (is_signed, memop, regsize) ← (( do
+    if (((BitVec.join1 [(BitVec.access opc 1)]) == 0#1) : Bool)
+    then
+      (let memop : MemOp :=
+        if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+        then MemOp_LOAD
+        else MemOp_STORE
+      let regsize : Int :=
+        if ((size == 0b11#2) : Bool)
+        then 64
+        else 32
+      let is_signed : Bool := false
+      (pure (is_signed, memop, regsize)))
+    else
+      (do
+        let (is_signed, memop, regsize) ← (( do
+          if ((size == 0b11#2) : Bool)
+          then sailThrow ((Error_Undefined ()))
+          else
+            (do
+              let memop : MemOp := MemOp_LOAD
+              if (((size == 0b10#2) && ((BitVec.join1 [(BitVec.access opc 0)]) == 1#1)) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              let regsize : Int :=
+                if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+                then 32
+                else 64
+              let is_signed : Bool := true
+              (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+        (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+  let regsize := regsize
+  let datasize := (Int.shiftl 8 scale)
+  let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
+  let wb_unknown : Bool := false
+  let rt_unknown : Bool := false
+  let c ← (( do (undefined_Constraint ()) ) : SailM Constraint )
+  let (c, wb_unknown, wback) ← (( do
+    if (((((BEq.beq memop MemOp_LOAD) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32921.113-32921.114"
+        let (wb_unknown, wback) ← (( do
+          match c with
+          | .Constraint_WBSUPPRESS =>
+            (let wback : Bool := false
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNKNOWN =>
+            (let wb_unknown : Bool := true
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+          | .Constraint_NOP =>
+            (do
+              (EndOfInstruction ())
+              (pure (wb_unknown, wback)))
+          | _ => (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+        (pure (c, wb_unknown, wback)))
+    else (pure (c, wb_unknown, wback)) ) : SailM (Constraint × Bool × Bool) )
+  let rt_unknown ← (( do
+    if (((((BEq.beq memop MemOp_STORE) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32940.107-32940.108"
+        match c with
+        | .Constraint_NONE => (pure false)
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
+          (do
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  (execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
+
+def execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx (datasize : Nat) (memop : MemOp) (n : Nat) (nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (regsize : Nat) (rt_unknown : Bool) (is_signed : Bool) (t : Nat) (tagchecked : Bool) (wb_unknown : Bool) (wback : Bool) : SailM Unit := do
+  let address ← (( do (undefined_bitvector 64) ) : SailM (BitVec 64) )
+  let data ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  let privileged ← (( do (pure ((← readReg PSTATE).EL != EL0)) ) : SailM Bool )
+  let accdesc ← (( do (CreateAccDescGPR memop nontemporal privileged tagchecked) ) : SailM AccessDescriptor )
+  let address ← (( do
+    if ((n == 31) : Bool)
+    then
+      (do
+        if ((bne memop MemOp_PREFETCH) : Bool)
+        then (CheckSPAlignment ())
+        else (pure ())
+        (SP_read ()))
+    else
+      (do
+        (X_read n 64)) ) : SailM (BitVec 64) )
+  let address : (BitVec 64) :=
+    if ((! postindex) : Bool)
+    then (address + offset)
+    else address
+  match memop with
+  | .MemOp_STORE =>
+    (do
+      let data ← (( do
+        if (rt_unknown : Bool)
+        then
+          (do
+            (__UNKNOWN_bits datasize))
+        else
+          (do
+            (X_read t datasize)) ) : SailM (BitVec datasize) )
+      if ((! wback) : Bool)
+      then (AArch64_SetLSInstructionSyndrome (Int.ediv datasize 8) false t (regsize == 64) false)
+      else (pure ())
+      (Mem_set address (Int.ediv datasize 8) accdesc data))
+  | .MemOp_LOAD =>
+    (do
+      if ((! wback) : Bool)
+      then (AArch64_SetLSInstructionSyndrome (Int.ediv datasize 8) is_signed t (regsize == 64) false)
+      else (pure ())
+      let data ← (( do (Mem_read address (Int.ediv datasize 8) accdesc) ) : SailM (BitVec datasize) )
+      if (is_signed : Bool)
+      then
+        (do
+          assert ((datasize >b 0) && (regsize ≥b datasize)) "src/instrs64.sail:32855.72-32855.73"
+          (X_set t regsize (sign_extend data regsize)))
+      else
+        (do
+          assert ((datasize ≥b 0) && (regsize ≥b datasize)) "src/instrs64.sail:32858.73-32858.74"
+          (X_set t regsize (Sail.BitVec.zeroExtend data regsize))))
+  | .MemOp_PREFETCH => (Prefetch address (integer_subrange t 4 0))
+  if (wback : Bool)
+  then
+    (do
+      let address ← (( do
+        if (wb_unknown : Bool)
+        then
+          (do
+            (__UNKNOWN_bits 64))
+        else
+          (if (postindex : Bool)
+          then (pure (address + offset))
+          else (pure address)) ) : SailM (BitVec 64) )
+      if ((n == 31) : Bool)
+      then (SP_set address)
+      else (X_set n 64 address))
+  else (pure ())
+  if ((← readReg SPESampleInFlight) : Bool)
+  then (SPESampleGeneralPurposeLoadStore ())
+  else (pure ())
 
 def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
   let wback : Bool := false
@@ -367,76 +1387,212 @@ def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned (
     else (pure rt_unknown) ) : SailM Bool )
   (execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
 
-def execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx (datasize : Nat) (memop : MemOp) (n : Nat) (nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (regsize : Nat) (rt_unknown : Bool) (is_signed : Bool) (t : Nat) (tagchecked : Bool) (wb_unknown : Bool) (wback : Bool) : SailM Unit := do
-  let address ← (( do (undefined_bitvector 64) ) : SailM (BitVec 64) )
-  let data ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
-  let privileged ← (( do (pure ((← readReg PSTATE).EL != EL0)) ) : SailM Bool )
-  let accdesc ← (( do (CreateAccDescGPR memop nontemporal privileged tagchecked) ) : SailM AccessDescriptor )
-  let address ← (( do
-    if ((n == 31) : Bool)
+def decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := false
+  let scale := (BitVec.toNat size)
+  let offset : (BitVec 64) := (sign_extend imm9 64)
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let nontemporal : Bool := false
+  let memop ← (( do (undefined_MemOp ()) ) : SailM MemOp )
+  let is_signed ← (( do (undefined_bool ()) ) : SailM Bool )
+  let regsize : Int := 32
+  let (is_signed, memop, regsize) ← (( do
+    if (((BitVec.join1 [(BitVec.access opc 1)]) == 0#1) : Bool)
     then
-      (do
-        if ((bne memop MemOp_PREFETCH) : Bool)
-        then (CheckSPAlignment ())
-        else (pure ())
-        (SP_read ()))
+      (let memop : MemOp :=
+        if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+        then MemOp_LOAD
+        else MemOp_STORE
+      let regsize : Int :=
+        if ((size == 0b11#2) : Bool)
+        then 64
+        else 32
+      let is_signed : Bool := false
+      (pure (is_signed, memop, regsize)))
     else
       (do
-        (X_read n 64)) ) : SailM (BitVec 64) )
-  let address : (BitVec 64) :=
-    if ((! postindex) : Bool)
-    then (address + offset)
-    else address
-  match memop with
-  | .MemOp_STORE =>
-    (do
-      let data ← (( do
-        if (rt_unknown : Bool)
-        then
+        let (is_signed, memop, regsize) ← (( do
+          if ((size == 0b11#2) : Bool)
+          then sailThrow ((Error_Undefined ()))
+          else
+            (do
+              let memop : MemOp := MemOp_LOAD
+              if (((size == 0b10#2) && ((BitVec.join1 [(BitVec.access opc 0)]) == 1#1)) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              let regsize : Int :=
+                if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+                then 32
+                else 64
+              let is_signed : Bool := true
+              (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+        (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+  let regsize := regsize
+  let datasize := (Int.shiftl 8 scale)
+  let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
+  let wb_unknown : Bool := false
+  let rt_unknown : Bool := false
+  let c ← (( do (undefined_Constraint ()) ) : SailM Constraint )
+  let (c, wb_unknown, wback) ← (( do
+    if (((((BEq.beq memop MemOp_LOAD) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34555.113-34555.114"
+        let (wb_unknown, wback) ← (( do
+          match c with
+          | .Constraint_WBSUPPRESS =>
+            (let wback : Bool := false
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNKNOWN =>
+            (let wb_unknown : Bool := true
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+          | .Constraint_NOP =>
+            (do
+              (EndOfInstruction ())
+              (pure (wb_unknown, wback)))
+          | _ => (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+        (pure (c, wb_unknown, wback)))
+    else (pure (c, wb_unknown, wback)) ) : SailM (Constraint × Bool × Bool) )
+  let rt_unknown ← (( do
+    if (((((BEq.beq memop MemOp_STORE) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34574.107-34574.108"
+        match c with
+        | .Constraint_NONE => (pure false)
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
           (do
-            (__UNKNOWN_bits datasize))
-        else
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  (execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
+
+def decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := false
+  let postindex : Bool := false
+  let scale := (BitVec.toNat size)
+  let offset : (BitVec 64) := ((Sail.BitVec.zeroExtend imm12 64) <<< scale)
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let nontemporal : Bool := false
+  let memop ← (( do (undefined_MemOp ()) ) : SailM MemOp )
+  let is_signed ← (( do (undefined_bool ()) ) : SailM Bool )
+  let regsize : Int := 32
+  let (is_signed, memop, regsize) ← (( do
+    if (((BitVec.join1 [(BitVec.access opc 1)]) == 0#1) : Bool)
+    then
+      (let memop : MemOp :=
+        if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+        then MemOp_LOAD
+        else MemOp_STORE
+      let regsize : Int :=
+        if ((size == 0b11#2) : Bool)
+        then 64
+        else 32
+      let is_signed : Bool := false
+      (pure (is_signed, memop, regsize)))
+    else
+      (do
+        let (is_signed, memop, regsize) ← (( do
+          if ((size == 0b11#2) : Bool)
+          then sailThrow ((Error_Undefined ()))
+          else
+            (do
+              let memop : MemOp := MemOp_LOAD
+              if (((size == 0b10#2) && ((BitVec.join1 [(BitVec.access opc 0)]) == 1#1)) : Bool)
+              then sailThrow ((Error_Undefined ()))
+              else (pure ())
+              let regsize : Int :=
+                if (((BitVec.join1 [(BitVec.access opc 0)]) == 1#1) : Bool)
+                then 32
+                else 64
+              let is_signed : Bool := true
+              (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+        (pure (is_signed, memop, regsize))) ) : SailM (Bool × MemOp × Int) )
+  let regsize := regsize
+  let datasize := (Int.shiftl 8 scale)
+  let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
+  let wb_unknown : Bool := false
+  let rt_unknown : Bool := false
+  let c ← (( do (undefined_Constraint ()) ) : SailM Constraint )
+  let (c, wb_unknown, wback) ← (( do
+    if (((((BEq.beq memop MemOp_LOAD) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34641.113-34641.114"
+        let (wb_unknown, wback) ← (( do
+          match c with
+          | .Constraint_WBSUPPRESS =>
+            (let wback : Bool := false
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNKNOWN =>
+            (let wb_unknown : Bool := true
+            (pure (wb_unknown, wback)))
+          | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+          | .Constraint_NOP =>
+            (do
+              (EndOfInstruction ())
+              (pure (wb_unknown, wback)))
+          | _ => (pure (wb_unknown, wback)) ) : SailM (Bool × Bool) )
+        (pure (c, wb_unknown, wback)))
+    else (pure (c, wb_unknown, wback)) ) : SailM (Constraint × Bool × Bool) )
+  let rt_unknown ← (( do
+    if (((((BEq.beq memop MemOp_STORE) && wback) && (n == t)) && (n != 31)) : Bool)
+    then
+      (do
+        let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34660.107-34660.108"
+        match c with
+        | .Constraint_NONE => (pure false)
+        | .Constraint_UNKNOWN => (pure true)
+        | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
+        | .Constraint_NOP =>
           (do
-            (X_read t datasize)) ) : SailM (BitVec datasize) )
-      if ((! wback) : Bool)
-      then (AArch64_SetLSInstructionSyndrome (Int.ediv datasize 8) false t (regsize == 64) false)
-      else (pure ())
-      (Mem_set address (Int.ediv datasize 8) accdesc data))
-  | .MemOp_LOAD =>
-    (do
-      if ((! wback) : Bool)
-      then (AArch64_SetLSInstructionSyndrome (Int.ediv datasize 8) is_signed t (regsize == 64) false)
-      else (pure ())
-      let data ← (( do (Mem_read address (Int.ediv datasize 8) accdesc) ) : SailM (BitVec datasize) )
-      if (is_signed : Bool)
-      then
-        (do
-          assert ((datasize >b 0) && (regsize ≥b datasize)) "src/instrs64.sail:32855.72-32855.73"
-          (X_set t regsize (sign_extend data regsize)))
-      else
-        (do
-          assert ((datasize ≥b 0) && (regsize ≥b datasize)) "src/instrs64.sail:32858.73-32858.74"
-          (X_set t regsize (Sail.BitVec.zeroExtend data regsize))))
-  | .MemOp_PREFETCH => (Prefetch address (integer_subrange t 4 0))
-  if (wback : Bool)
-  then
-    (do
-      let address ← (( do
-        if (wb_unknown : Bool)
-        then
-          (do
-            (__UNKNOWN_bits 64))
-        else
-          (if (postindex : Bool)
-          then (pure (address + offset))
-          else (pure address)) ) : SailM (BitVec 64) )
-      if ((n == 31) : Bool)
-      then (SP_set address)
-      else (X_set n 64 address))
+            (EndOfInstruction ())
+            (pure rt_unknown))
+        | _ => (pure rt_unknown))
+    else (pure rt_unknown) ) : SailM Bool )
+  (execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx datasize memop n nontemporal offset postindex regsize rt_unknown is_signed t tagchecked wb_unknown wback)
+
+def decode_rax1_advsimd_aarch64_instrs_vector_crypto_sha3_rax1 (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  if ((! (← (HaveSHA3Ext ()))) : Bool)
+  then sailThrow ((Error_Undefined ()))
   else (pure ())
-  if ((← readReg SPESampleInFlight) : Bool)
-  then (SPESampleGeneralPurposeLoadStore ())
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  (execute_aarch64_instrs_vector_crypto_sha3_rax1 d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha3_rax1 (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  (AArch64_CheckFPAdvSIMDEnabled ())
+  let Vm ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let Vn ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  (V_set d 128 (Vn ^^^ ((← (ROL (Sail.BitVec.extractLsb Vm 127 64) 1)) +++ (← (ROL (Sail.BitVec.extractLsb Vm 63 0) 1)))))
+
+def decode_xar_advsimd_aarch64_instrs_vector_crypto_sha3_xar (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm6 : (BitVec 6)) (Rm : (BitVec 5)) : SailM Unit := do
+  if ((! (← (HaveSHA3Ext ()))) : Bool)
+  then sailThrow ((Error_Undefined ()))
   else (pure ())
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  (execute_aarch64_instrs_vector_crypto_sha3_xar d imm6 m n)
+
+def execute_aarch64_instrs_vector_crypto_sha3_xar (d : Nat) (imm6 : (BitVec 6)) (m : Nat) (n : Nat) : SailM Unit := do
+  (AArch64_CheckFPAdvSIMDEnabled ())
+  let Vm ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let Vn ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let tmp : (BitVec 128) := (Vn ^^^ Vm)
+  (V_set d 128 ((ROR (Sail.BitVec.extractLsb tmp 127 64) (BitVec.toNat imm6)) +++ (ROR (Sail.BitVec.extractLsb tmp 63 0) (BitVec.toNat imm6))))
 
 def __DecodeA64_SVE (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := do
   if (((((Sail.BitVec.extractLsb __opcode 31 24) == (0x04#8 : (BitVec 8))) && (((Sail.BitVec.extractLsb __opcode 21 21) == (1#1 : (BitVec 1))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b001101#6 : (BitVec 6))))) && ((← readReg SEE) <b 1772)) : Bool)

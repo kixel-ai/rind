@@ -25,8 +25,8 @@ private theorem sub_bytes (x : BitVec 128) :
 
 theorem aese_refines (d n : VReg) :
     Refines execute (.vop (.aese d n)) := by
-  apply (aese_word d n).refines
-  intro s a t h ok
+  apply (aese_word d n).refines rfl
+  intro s a t h _ ok
   simp only [exec, VOp.eval, Option.map_some, Option.some.injEq] at ok
   subst t
   let x := AESShiftRows ((a.z d.index).setWidth 128 ^^^ (a.z n.index).setWidth 128)
@@ -65,7 +65,7 @@ private theorem low_lanes (f : Nat → BitVec 32) (n : Nat) (hn : 3 ≤ n) :
       bv_decide
     rw [lanes, BitVec.setWidth_cast, BitVec.setWidth_append, dite_eq_left (by omega), ih (by omega)]
 
-private theorem rotate (x : BitVec 32) (r : Nat) : ROR x r = x.rotateRight r := by
+theorem rotate {w} (x : BitVec w) (r : Nat) : ROR x r = x.rotateRight r := by
   by_cases h : r = 0
   · simp [ROR, h, BitVec.rotateRight_def]
   · simp only [ROR, beq_iff_eq, ite_eq_right h, BitVec.rotateRight_def]
@@ -90,8 +90,8 @@ private theorem low_result {s a} (h : Related s a) (d m : VReg) (rot : Nat) :
 
 theorem xar_refines (d m : VReg) (rot : Nat) (hl : 1 ≤ rot ∧ rot ≤ 32) :
     Refines execute (.vop (.xarS d m rot)) := by
-  apply (xar_word d m rot hl).refines
-  intro s a t h ok
+  apply (xar_word d m rot hl).refines rfl
+  intro s a t h _ ok
   simp only [exec, VOp.eval, ite_eq_left hl, Option.map_some, Option.some.injEq] at ok
   subst t
   refine ⟨a.writeZ d.index (resultZ a d m rot), ?_, ?_⟩

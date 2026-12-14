@@ -1,7 +1,7 @@
 module
-public import ArmPilot.Scalar
-public import ArmPilot.Vector
+public import ArmPilot.Rind
 public import ArmPilot.Scope
+public import ArmPilot.Layout
 
 public section
 namespace ArmPilot
@@ -15,10 +15,60 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   unfold covered at hc
   split at hc
   · exact add_refines _ _ _ _ hl
+  · exact subImm_refines _ _ _ _ hl
+  · exact addSp_refines _ _ hl
+  · exact (reg_refines _ _ _ _).1
+  · exact (reg_refines _ _ _ _).2
+  · exact adds_refines _ _ _ _
   · exact subs_refines _ _ _ _
+  · exact (carry_refines _ _ _ _).1
+  · exact (carry_refines _ _ _ _).2.1
+  · exact (carry_refines _ _ _ _).2.2.1
+  · exact (carry_refines _ _ _ _).2.2.2
   · exact ldr_refines _ _ _ _ hl
+  · exact str_refines _ _ _ _ hl
+  · exact ldrSp_refines _ _ hl
+  · exact strSp_refines _ _ hl
+  · exact mov_refines _ _
+  · exact logic_refines _ _ _ _
+  · exact bsel_refines _ _ _ _
+  · exact eor3_refines _ _ _ _
+  · exact bcax_refines _ _ _ _
+  · exact rax1_refines _ _ _
+  · exact xarD_refines _ _ _ _ hl
   · exact aese_refines _ _
   · exact xar_refines _ _ _ hl
+  · contradiction
+
+theorem framePilot (i : Instr) (hc : frame i) (hl : Legal i) :
+    match i with
+    | .push _ => Enters i 16
+    | .pop _ => Leaves i 16
+    | .alloc n => Enters i n
+    | .free n => Leaves i n
+    | _ => False := by
+  unfold frame at hc
+  split at hc
+  · exact push_refines _
+  · exact pop_refines _
+  · exact alloc_refines _ hl.2.1
+  · exact free_refines _ hl.2.1
+  · contradiction
+
+theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal i) :
+    RindRefines execute i := by
+  unfold rindCovered at hc
+  split at hc
+  · exact movFp_refines
+  · exact ldrFp_refines
+  · exact cmpImm_refines _ _ hl
+  · exact cmpReg_refines _ _
+  · exact (flags_refine _ _ _ hl).1
+  · exact (flags_refine _ _ _ hl).2
+  · exact neg_refines _ _
+  · exact addLsr_refines _ _ _ _
+  · exact adcZr_refines _ _
+  · exact eor8_refines _ _ _
   · contradiction
 
 end ArmPilot

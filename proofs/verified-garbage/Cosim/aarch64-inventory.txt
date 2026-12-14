@@ -1,11 +1,11 @@
-rind Rind.AArch64.Instr.adcZr
-rind Rind.AArch64.Instr.addLsr
-rind Rind.AArch64.Instr.addsImm
+rind Rind.AArch64.Instr.adcZr sail
+rind Rind.AArch64.Instr.addLsr sail
+rind Rind.AArch64.Instr.addsImm sail
 rind Rind.AArch64.Instr.andImm
-rind Rind.AArch64.Instr.cmpImm
-rind Rind.AArch64.Instr.cmpReg
+rind Rind.AArch64.Instr.cmpImm sail
+rind Rind.AArch64.Instr.cmpReg sail
 rind Rind.AArch64.Instr.cselZr
-rind Rind.AArch64.Instr.eor8
+rind Rind.AArch64.Instr.eor8 sail
 rind Rind.AArch64.Instr.ext8
 rind Rind.AArch64.Instr.ld1
 rind Rind.AArch64.Instr.ld1D
@@ -17,17 +17,17 @@ rind Rind.AArch64.Instr.ldpPost
 rind Rind.AArch64.Instr.ldpQ
 rind Rind.AArch64.Instr.ldpQPost
 rind Rind.AArch64.Instr.ldrD
-rind Rind.AArch64.Instr.ldrFp
+rind Rind.AArch64.Instr.ldrFp sail
 rind Rind.AArch64.Instr.ldrQPost
 rind Rind.AArch64.Instr.ldrbPreDec
 rind Rind.AArch64.Instr.ldrbReg
 rind Rind.AArch64.Instr.lsrv
-rind Rind.AArch64.Instr.movFp
+rind Rind.AArch64.Instr.movFp sail
 rind Rind.AArch64.Instr.movReg
 rind Rind.AArch64.Instr.moviB
 rind Rind.AArch64.Instr.moviZero8
 rind Rind.AArch64.Instr.mvnZr
-rind Rind.AArch64.Instr.neg
+rind Rind.AArch64.Instr.neg sail
 rind Rind.AArch64.Instr.smulLong
 rind Rind.AArch64.Instr.sqrdmulhS
 rind Rind.AArch64.Instr.st1
@@ -39,25 +39,25 @@ rind Rind.AArch64.Instr.stpQPost
 rind Rind.AArch64.Instr.stpZr
 rind Rind.AArch64.Instr.strQPost
 rind Rind.AArch64.Instr.strbPostInc
-rind Rind.AArch64.Instr.subsImm
+rind Rind.AArch64.Instr.subsImm sail
 rind Rind.AArch64.Instr.umovB
-rind VG.AArch64.Cond.nonzero
-rind VG.AArch64.Cond.zero
-rind VG.AArch64.CondCode.eq
-rind VG.AArch64.CondCode.ge
-rind VG.AArch64.CondCode.gt
-rind VG.AArch64.CondCode.hi
-rind VG.AArch64.CondCode.hs
-rind VG.AArch64.CondCode.le
-rind VG.AArch64.CondCode.lo
-rind VG.AArch64.CondCode.lt
-rind VG.AArch64.CondCode.ne
-rind VG.AArch64.Instr.adc
-rind VG.AArch64.Instr.adcs
-rind VG.AArch64.Instr.add
+rind VG.AArch64.Cond.nonzero sail
+rind VG.AArch64.Cond.zero sail
+rind VG.AArch64.CondCode.eq sail
+rind VG.AArch64.CondCode.ge sail
+rind VG.AArch64.CondCode.gt sail
+rind VG.AArch64.CondCode.hi sail
+rind VG.AArch64.CondCode.hs sail
+rind VG.AArch64.CondCode.le sail
+rind VG.AArch64.CondCode.lo sail
+rind VG.AArch64.CondCode.lt sail
+rind VG.AArch64.CondCode.ne sail
+rind VG.AArch64.Instr.adc sail
+rind VG.AArch64.Instr.adcs sail
+rind VG.AArch64.Instr.add sail
 rind VG.AArch64.Instr.addImm sail
-rind VG.AArch64.Instr.addSp
-rind VG.AArch64.Instr.adds
+rind VG.AArch64.Instr.addSp sail
+rind VG.AArch64.Instr.adds sail
 rind VG.AArch64.Instr.adrSym
 rind VG.AArch64.Instr.align
 rind VG.AArch64.Instr.csel
@@ -70,25 +70,25 @@ rind VG.AArch64.Instr.lsr
 rind VG.AArch64.Instr.movk
 rind VG.AArch64.Instr.movz
 rind VG.AArch64.Instr.mul
-rind VG.AArch64.Instr.sbcs
+rind VG.AArch64.Instr.sbcs sail
 rind VG.AArch64.Instr.stp
 rind VG.AArch64.Instr.strq
-rind VG.AArch64.Instr.sub
-rind VG.AArch64.Instr.subImm
+rind VG.AArch64.Instr.sub sail
+rind VG.AArch64.Instr.subImm sail
 rind VG.AArch64.Instr.subs sail
 rind VG.AArch64.Instr.umov
 rind VG.AArch64.Instr.umulh
 rind VG.AArch64.VOp.add
 rind VG.AArch64.VOp.aese sail
 rind VG.AArch64.VOp.aesmc
-rind VG.AArch64.VOp.bsel
+rind VG.AArch64.VOp.bsel sail
 rind VG.AArch64.VOp.dup
-rind VG.AArch64.VOp.eor3
+rind VG.AArch64.VOp.eor3 sail
 rind VG.AArch64.VOp.ext
 rind VG.AArch64.VOp.ins
 rind VG.AArch64.VOp.insE
-rind VG.AArch64.VOp.logic
-rind VG.AArch64.VOp.mov
+rind VG.AArch64.VOp.logic sail
+rind VG.AArch64.VOp.mov sail
 rind VG.AArch64.VOp.movi0
 rind VG.AArch64.VOp.mul
 rind VG.AArch64.VOp.mulH
@@ -104,18 +104,18 @@ rind VG.AArch64.VOp.sha256su1
 rind VG.AArch64.VOp.shift
 rind VG.AArch64.VOp.sub
 rind VG.AArch64.VOp.tbl
-rind layout.jump
+rind layout.jump sail
 rind layout.ret
-vg VG.AArch64.Cond.nonzero
-vg VG.AArch64.Cond.zero
-vg VG.AArch64.Instr.adc
-vg VG.AArch64.Instr.adcs
-vg VG.AArch64.Instr.add
+vg VG.AArch64.Cond.nonzero sail
+vg VG.AArch64.Cond.zero sail
+vg VG.AArch64.Instr.adc sail
+vg VG.AArch64.Instr.adcs sail
+vg VG.AArch64.Instr.add sail
 vg VG.AArch64.Instr.addImm sail
-vg VG.AArch64.Instr.addSp
-vg VG.AArch64.Instr.adds
+vg VG.AArch64.Instr.addSp sail
+vg VG.AArch64.Instr.adds sail
 vg VG.AArch64.Instr.align
-vg VG.AArch64.Instr.alloc
+vg VG.AArch64.Instr.alloc sail
 vg VG.AArch64.Instr.bicRor
 vg VG.AArch64.Instr.blr
 vg VG.AArch64.Instr.ccmp
@@ -123,10 +123,10 @@ vg VG.AArch64.Instr.csel
 vg VG.AArch64.Instr.cselc
 vg VG.AArch64.Instr.csneg
 vg VG.AArch64.Instr.extr
-vg VG.AArch64.Instr.free
+vg VG.AArch64.Instr.free sail
 vg VG.AArch64.Instr.ldp
 vg VG.AArch64.Instr.ldr sail
-vg VG.AArch64.Instr.ldrSp
+vg VG.AArch64.Instr.ldrSp sail
 vg VG.AArch64.Instr.ldrTbl
 vg VG.AArch64.Instr.ldrb
 vg VG.AArch64.Instr.ldrq
@@ -139,20 +139,20 @@ vg VG.AArch64.Instr.madd
 vg VG.AArch64.Instr.movk
 vg VG.AArch64.Instr.movz
 vg VG.AArch64.Instr.mul
-vg VG.AArch64.Instr.pop
-vg VG.AArch64.Instr.push
+vg VG.AArch64.Instr.pop sail
+vg VG.AArch64.Instr.push sail
 vg VG.AArch64.Instr.rev
 vg VG.AArch64.Instr.rev32
 vg VG.AArch64.Instr.ror
-vg VG.AArch64.Instr.sbc
-vg VG.AArch64.Instr.sbcs
+vg VG.AArch64.Instr.sbc sail
+vg VG.AArch64.Instr.sbcs sail
 vg VG.AArch64.Instr.stp
-vg VG.AArch64.Instr.str
-vg VG.AArch64.Instr.strSp
+vg VG.AArch64.Instr.str sail
+vg VG.AArch64.Instr.strSp sail
 vg VG.AArch64.Instr.strb
 vg VG.AArch64.Instr.strq
-vg VG.AArch64.Instr.sub
-vg VG.AArch64.Instr.subImm
+vg VG.AArch64.Instr.sub sail
+vg VG.AArch64.Instr.subImm sail
 vg VG.AArch64.Instr.subs sail
 vg VG.AArch64.Instr.tst
 vg VG.AArch64.Instr.umov
@@ -161,27 +161,27 @@ vg VG.AArch64.VOp.add
 vg VG.AArch64.VOp.addv
 vg VG.AArch64.VOp.aese sail
 vg VG.AArch64.VOp.aesmc
-vg VG.AArch64.VOp.bcax
-vg VG.AArch64.VOp.bsel
+vg VG.AArch64.VOp.bcax sail
+vg VG.AArch64.VOp.bsel sail
 vg VG.AArch64.VOp.cmeq
 vg VG.AArch64.VOp.cmp
 vg VG.AArch64.VOp.dup
 vg VG.AArch64.VOp.dupE
 vg VG.AArch64.VOp.dupS
-vg VG.AArch64.VOp.eor3
+vg VG.AArch64.VOp.eor3 sail
 vg VG.AArch64.VOp.ext
 vg VG.AArch64.VOp.ins
-vg VG.AArch64.VOp.logic
+vg VG.AArch64.VOp.logic sail
 vg VG.AArch64.VOp.mla
 vg VG.AArch64.VOp.mls
-vg VG.AArch64.VOp.mov
+vg VG.AArch64.VOp.mov sail
 vg VG.AArch64.VOp.movi0
 vg VG.AArch64.VOp.mul
 vg VG.AArch64.VOp.mulH
 vg VG.AArch64.VOp.mulHE
 vg VG.AArch64.VOp.perm
 vg VG.AArch64.VOp.pmull
-vg VG.AArch64.VOp.rax1
+vg VG.AArch64.VOp.rax1 sail
 vg VG.AArch64.VOp.rev
 vg VG.AArch64.VOp.sha1
 vg VG.AArch64.VOp.sha1h
@@ -203,9 +203,9 @@ vg VG.AArch64.VOp.tblN
 vg VG.AArch64.VOp.uaddlv
 vg VG.AArch64.VOp.umin
 vg VG.AArch64.VOp.umlalH
-vg VG.AArch64.VOp.xar
+vg VG.AArch64.VOp.xar sail
 vg VG.AArch64.VOp.xarS sail
 vg layout.call
-vg layout.jump
+vg layout.jump sail
 vg layout.ret
 vg layout.sym

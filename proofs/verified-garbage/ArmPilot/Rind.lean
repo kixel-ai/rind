@@ -1,0 +1,185 @@
+module
+public import ArmPilot.Frame
+public import ArmPilot.Carry
+public import ArmPilot.Simd
+
+public section
+namespace ArmPilot
+open VG.AArch64
+
+private structure RindResult (s : Rind.AArch64.State) (a b : Machine) (xs : List VG.Addr) : Prop
+    extends RindRelated s b, Effects a b xs a.pc
+
+private theorem RindDecodes.refines {i f} (word : RindDecodes i f) (seq : f.branch = false)
+    (run : ∀ s a t, RindRelated s a → Rind.AArch64.exec i s = some t →
+      ∃ b, execute f a = some b ∧ RindResult t a b (accesses i (Rind.AArch64.addrs i s))) :
+    RindRefines execute i := by
+  obtain ⟨w, enc, dec⟩ := word
+  refine ⟨w, enc, ?_⟩
+  intro s a t h _ ok
+  obtain ⟨b, hb, r⟩ := run s a t h ok
+  exact ⟨_, stepped dec seq hb, ⟨⟨r.gpr, r.sp, r.nzcv, r.dit, r.low, r.mem⟩, r.fp⟩,
+    ⟨r.x18, r.vl, congrArg (· + 4) r.pc, r.trace⟩⟩
+
+private theorem liftResult {s : Rind.AArch64.State} {a b t xs} (h : RindRelated s a)
+    (r : Result t a b xs) : RindResult { s with vg := t } a b xs :=
+  ⟨⟨r.toRelated, r.x29.trans h.fp⟩, r.toEffects⟩
+
+private theorem writeFP {s a} (h : RindRelated s a) (x : BitVec 64) :
+    RindResult { s with x29 := x } a (a.writeX 29 x) [] where
+  gpr r := by
+    have ne : r.index ≠ 29 := by cases r <;> decide
+    simp [Machine.writeX, ne, h.gpr]
+  sp := h.sp
+  nzcv := h.nzcv
+  dit := h.dit
+  low := h.low
+  mem := h.mem
+  fp := by simp [Machine.writeX]
+  x18 := rfl
+  vl := rfl
+  pc := rfl
+  trace := by simp [Machine.writeX]
+
+theorem movFp_refines : RindRefines execute .movFp := by
+  have word : RindDecodes .movFp (.add 29 31 0 0 0 0 1) := ⟨0x910003fd, rfl, rfl⟩
+  apply word.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, writeFP h s.vg.sp⟩
+  change some (a.writeX 29 ((AddWithCarry (a.sp.setWidth 64) 0 0).1.setWidth 64)) = _
+  rw [plus]
+  simp [h.sp]
+
+theorem ldrFp_refines : RindRefines execute .ldrFp := by
+  have word : RindDecodes .ldrFp (.ldrPost 29 31 16 1 3) := ⟨0xf84107fd, rfl, rfl⟩
+  apply word.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.ite_none_right_eq_some, Option.map_eq_some_iff,
+    State.load, Option.some.injEq] at ok
+  obtain ⟨aligned, _, ⟨_, rfl⟩, rfl⟩ := ok
+  have run := load_post a 29 (by decide) (by rw [h.sp, aligned])
+  rw [h.sp, h.mem] at run
+  have r := writeFP h (s.vg.mem.read s.vg.sp 8)
+  exact ⟨_, run, ⟨⟨⟨r.gpr, rfl, r.nzcv, r.dit, r.low, r.mem⟩, r.fp⟩,
+    ⟨r.x18, r.vl, r.pc, rfl⟩⟩⟩
+
+private theorem compare {s a} (h : RindRelated s a) (x y : BitVec 64) :
+    RindResult { s with vg := s.vg.flagsAdd x (~~~y) true } a
+      { a with nzcv := (AddWithCarry x (~~~y) 1).2 } [] :=
+  ⟨⟨⟨h.gpr, h.sp, nzcv_sum s.vg x (~~~y) true, h.dit, h.low, h.mem⟩, h.fp⟩,
+    ⟨rfl, rfl, rfl, by simp⟩⟩
+
+theorem cmpImm_refines (n : Reg) (imm : Nat) (hi : imm < 4096) :
+    RindRefines execute (.cmpImm n imm) := by
+  apply (flags_words n n imm hi).2.2.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, ite_eq_left hi, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, compare h (s.vg.gpr n) (.ofNat 64 imm)⟩
+  simp only [execute, run, decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate,
+    execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, reg_nat, X_read, normal]
+  change some { a with nzcv := (AddWithCarry ((a.x n.index).setWidth 64)
+    (~~~(extend (BitVec.ofNat 12 imm) 64)) 1).2 } = _
+  rw [h.gpr, BitVec.setWidth_eq, show extend (BitVec.ofNat 12 imm) 64 = BitVec.ofNat 64 imm from
+    BitVec.setWidth_ofNat_of_le_of_lt (by decide) hi]
+
+theorem cmpReg_refines (n m : Reg) : RindRefines execute (.cmpReg n m) := by
+  apply (cmp_word n m).1.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, compare h (s.vg.gpr n) (s.vg.gpr m)⟩
+  simp only [execute, run, decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg,
+    execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg, ShiftReg, reg_nat, X_read, normal]
+  change some { a with nzcv := (AddWithCarry ((a.x n.index).setWidth 64)
+    (~~~(((a.x m.index).setWidth 64) <<< 0)) 1).2 } = _
+  simp [h.gpr]
+
+theorem addLsr_refines (d n m : Reg) (sh : Fin 64) : RindRefines execute (.addLsr d n m sh) := by
+  apply (addLsr_word d n m sh).refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, liftResult h (h.write .x d (s.vg.gpr n + (s.vg.gpr m >>> sh.val)))⟩
+  simp only [execute, run, decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg,
+    execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal]
+  change some (a.writeX d.index ((AddWithCarry ((a.x n.index).setWidth 64)
+    (((a.x m.index).setWidth 64) >>> (BitVec.ofNat 6 sh.val).toNat) 0).1.setWidth 64)) = _
+  rw [plus, BitVec.toNat_ofNat, Nat.mod_eq_of_lt sh.isLt]
+  simp [h.gpr]
+
+theorem neg_refines (d m : Reg) : RindRefines execute (.neg d m) := by
+  apply (cmp_word d m).2.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, liftResult h (h.write .x d (0 - s.vg.gpr m))⟩
+  simp only [execute, run, decode_add_addsub_shift_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg,
+    execute_aarch64_instrs_integer_arithmetic_add_sub_shiftedreg, ShiftReg, reg_nat, X_read, X_set, normal]
+  change some (a.writeX d.index ((AddWithCarry 0
+    (~~~(((a.x m.index).setWidth 64) <<< 0)) 1).1.setWidth 64)) = _
+  rw [minus]
+  simp [h.gpr]
+
+theorem flags_refine (d n : Reg) (imm : Nat) (hi : imm < 4096) :
+    RindRefines execute (.addsImm d n imm) ∧ RindRefines execute (.subsImm d n imm) := by
+  have ex : extend (BitVec.ofNat 12 imm) 64 = BitVec.ofNat 64 imm :=
+    BitVec.setWidth_ofNat_of_le_of_lt (by decide) hi
+  constructor
+  · apply (flags_words d n imm hi).1.refines rfl
+    intro s a t h ok
+    simp only [Rind.AArch64.exec, ite_eq_left hi, Option.some.injEq] at ok
+    subst t
+    refine ⟨_, ?_, liftResult h (h.withCarry .x d (s.vg.gpr n) (.ofNat 64 imm) false)⟩
+    simp only [execute, run, decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate,
+      execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, reg_nat, X_read, X_set, normal]
+    let res := AddWithCarry ((a.x n.index).setWidth 64) (extend (BitVec.ofNat 12 imm) 64) 0
+    change some ({ a with nzcv := res.2 }.writeX d.index (res.1.setWidth 64)) = _
+    unfold res
+    rw [h.gpr, BitVec.setWidth_eq (x := s.vg.gpr n), ex]
+    rfl
+  · apply (flags_words d n imm hi).2.1.refines rfl
+    intro s a t h ok
+    simp only [Rind.AArch64.exec, ite_eq_left hi, Option.some.injEq] at ok
+    subst t
+    refine ⟨_, ?_, liftResult h (h.withCarry .x d (s.vg.gpr n) (~~~(.ofNat 64 imm)) true)⟩
+    simp only [execute, run, decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate,
+      execute_aarch64_instrs_integer_arithmetic_add_sub_immediate, reg_nat, X_read, X_set, normal]
+    let res := AddWithCarry ((a.x n.index).setWidth 64) (~~~(extend (BitVec.ofNat 12 imm) 64)) 1
+    change some ({ a with nzcv := res.2 }.writeX d.index (res.1.setWidth 64)) = _
+    unfold res
+    rw [h.gpr, BitVec.setWidth_eq (x := s.vg.gpr n), ex]
+    rfl
+
+theorem adcZr_refines (d n : Reg) : RindRefines execute (.adcZr d n) := by
+  apply (adcZr_word d n).refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, liftResult h (h.write .x d (s.vg.gpr n + BitVec.ofNat 64 s.vg.c.toNat))⟩
+  simp only [execute, run, decode_adc_aarch64_instrs_integer_arithmetic_add_sub_carry,
+    execute_aarch64_instrs_integer_arithmetic_add_sub_carry, reg_nat, X_read, X_set, normal]
+  change some (a.writeX d.index ((AddWithCarry ((a.x n.index).setWidth 64) 0#64
+    (a.nzcv.extractLsb' 1 1)).1.setWidth 64)) = _
+  rw [h.gpr, h.carryBit, carry_sum, BitVec.add_zero]
+  simp only [BitVec.setWidth_eq]
+
+theorem eor8_refines (d n m : VReg) : RindRefines execute (.eor8 d n m) := by
+  apply (eor8_word d n m).refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  let v := ((s.vg.v n ^^^ s.vg.v m).setWidth 64)
+  have hv := liftResult h (h.setV d (v.setWidth 2048))
+  rw [BitVec.setWidth_setWidth_of_le _ (by decide)] at hv
+  refine ⟨_, ?_, hv⟩
+  simp only [execute, run, decode_bif_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_bsl_eor,
+    vec_nat]
+  change some (a.writeZ d.index (((a.z m.index).setWidth 64 ^^^
+    ((0#64 ^^^ (a.z n.index).setWidth 64) &&& BitVec.allOnes 64)).setWidth 2048)) = _
+  rw [BitVec.zero_xor, BitVec.and_allOnes, BitVec.xor_comm]
+  simp (disch := decide) only [v, ← h.low, BitVec.setWidth_xor, BitVec.setWidth_setWidth_of_le]
+
+end ArmPilot

@@ -4,7 +4,7 @@ module
 /-!
 The EL0 interface to the Sail slice. Instruction fetch and data accesses
 succeed in ordinary, flat, little-endian memory. No asynchronous events,
-translation, tag checks, debug or profiling. FP, AdvSIMD, AES and SVE2
+translation, tag checks, debug or profiling. FP, AdvSIMD, AES, SHA3 and SVE2
 are enabled, SM = A = E0E = 0, SA0 = 1. No VG definitions enter this module.
 -/
 
@@ -64,6 +64,18 @@ def V_set (r n : Nat) (v : BitVec n) : SailM Unit := fun s => some ((), s.writeZ
 def CurrentVL_read (_ : Unit) : SailM Nat := fun s => some (s.vl.bits, s)
 def Mem_read (a : BitVec 64) (n : Nat) : SailM (BitVec (8*n)) := fun s =>
   some (readLE s.mem a n, { s with trace := s.trace ++ [a] })
+def Mem_set (a : BitVec 64) (n : Nat) (v : BitVec (8*n)) : SailM Unit := fun s =>
+  some ((), { s with trace := s.trace ++ [a], mem := fun p =>
+    let i := (p - a).toNat
+    if i < n then v.extractLsb' (8*i) 8 else s.mem p })
+
+inductive BranchType | BranchType_DIR | BranchType_DIRCALL deriving BEq
+
+def PC_read (_ : Unit) : SailM (BitVec 64) := fun s => some (s.pc, s)
+def BranchTo (pc : BitVec 64) (_ : BranchType) (_ : Bool) : SailM Unit := fun s =>
+  some ((), { s with pc })
+def BranchNotTaken (_ : BranchType) (_ : Bool) : SailM Unit := fun s =>
+  some ((), { s with pc := s.pc + 4 })
 
 /-- Pack the inclusive range [0, last] of a Sail loop writing disjoint lanes. -/
 def lanes {w : Nat} (f : Nat → BitVec w) : (last : Nat) → BitVec (w * (last+1))
