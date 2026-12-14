@@ -442,7 +442,8 @@ provides what the `prove` dev shell does, Charon and Aeneas from
 kixel-ai/aeneas's Windows builds of the pinned releases
 ([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
 translations as Linux and runs the intrinsic vectors, so it runs every Lean
-check, `dalek` too. Like macOS, it computes no cache key. The HOL Light proofs, `vg`, the
+check, `dalek` too, but the external kernels (`nanoda_bin` and `con-ron`),
+which `admin/windows-shell` does not provide. Like macOS, it computes no cache key. The HOL Light proofs, `vg`, the
 cosimulation, and `bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
@@ -452,7 +453,8 @@ A module whose imports reach only committed `Rind` modules, such as
 `Rind.X86_64.Simd` or the assembly proofs over `RindIsa`, selects none.
 Copy guards run only for selected architectures.
 Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
-and the rest of the proof suite.
+the external kernels (over an hour more; `admin/prove --fast lean` skips them
+and records no pass), and the rest of the proof suite.
 
 ## Scheduled workflows
 
