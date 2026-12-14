@@ -64,37 +64,12 @@ opaque low.x86_64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime 
 opaque low.x86_64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime :
   Array I32 256#usize → Array U8 272#usize → Array U8 2048#usize → Result (U64 × Array I32 256#usize)
 
-/-! ML-DSA's portable routines, which only a CPU without AVX2 runs, and which no
-theorem covers: each takes AVX2 as a hypothesis. -/
+/-! ML-DSA's portable NTTs, which only a CPU without AVX2 runs, and which no
+theorem covers yet: each wrapper spec takes AVX2 as a hypothesis. The other
+portable routines are translated, and `MlDsaPortable` proves them. -/
 
 opaque low.generic.mldsa_poly.mldsa_ntt : Array I32 256#usize → Result (Array I32 256#usize)
 
 opaque low.generic.mldsa_poly.mldsa_intt : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_nttunpack : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_reduce : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_caddq : Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_pointwise : Array I32 256#usize → Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_pointwise_acc :
-  Array I32 256#usize → Slice low.generic.mldsa_poly.MldsaPoly →
-    Slice low.generic.mldsa_poly.MldsaPoly → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_chknorm : Array I32 256#usize → U64 → Result U64
-
-opaque low.generic.mldsa_poly.mldsa_decompose_32 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_decompose_88 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize × Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_poly_use_hint_32 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_poly_use_hint_88 : Array I32 256#usize → Array I32 256#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_polyz_unpack_17 : Array I32 256#usize → Array U8 576#usize → Result (Array I32 256#usize)
-
-opaque low.generic.mldsa_poly.mldsa_polyz_unpack_19 : Array I32 256#usize → Array U8 640#usize → Result (Array I32 256#usize)
 
 end rind.x86_64
