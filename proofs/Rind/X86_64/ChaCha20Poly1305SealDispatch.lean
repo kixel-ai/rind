@@ -45,7 +45,7 @@ def arms (p : Bool) : Prog I :=
 theorem small_eq (p : Bool) : small (if p then sealAvx2 else sealSse) = [arms p] := by
   cases p <;> rfl
 
-private theorem below (s : S) (k : Nat) (bound : k < 2^64) :
+theorem below (s : S) (k : Nat) (bound : k < 2^64) :
     I.eval .be (test s k) = some (decide ((s.vg.gpr .rbx).toNat ≤ k)) := by
   have eq : I.eval .be (test s k) = (I.eval .a (test s k)).map (!·) := by
     let x := s.vg.gpr .rbx

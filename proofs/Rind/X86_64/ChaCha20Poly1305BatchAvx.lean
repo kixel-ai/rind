@@ -40,7 +40,7 @@ example : (OpenAvx2.tail512Done.drop 30).take 24 = avx .third 128 ++ avx .second
 
 variable {b : Buffer} {j o i k n : Nat} {s t : S} {r : Group} {st : Block}
 
-private def Same (s t : S) (rs : List XReg) :=
+def Same (s t : S) (rs : List XReg) :=
   ∀ x ∉ rs, t.vg.xmm x = s.vg.xmm x ∧ t.vg.ymmHi x = s.vg.ymmHi x
 
 private theorem one (h : At b j o s) (fit : j + k + 32 ≤ b.len) (le : o ≤ k) (r : XReg)
@@ -67,14 +67,15 @@ private theorem one (h : At b j o s) (fit : j + k + 32 ≤ b.len) (le : o ≤ k)
     rw [eq]
     exact h.read le fit _ row
 
-private theorem congr_chunks {rs : List XReg} (same : ∀ r ∈ rs, t.vg.ymm r = s.vg.ymm r)
-    (h : Chunks true b.ks j (OpenXor.data true s.vg) k rs) :
-    Chunks true b.ks j (OpenXor.data true t.vg) k rs := by
+theorem Chunks.congr {p : Bool} {rs : List XReg} {l : List VG.Byte}
+    (h : Chunks p l j (OpenXor.data p s.vg) k rs)
+    (same : ∀ r ∈ rs, OpenXor.data p t.vg r = OpenXor.data p s.vg r) :
+    Chunks p l j (OpenXor.data p t.vg) k rs := by
   induction rs generalizing k with
   | nil => trivial
   | cons r rs ih =>
     rw [Chunks] at h ⊢
-    refine ⟨?_, ih (fun x hx => same x (List.mem_cons_of_mem _ hx)) h.2⟩
+    refine ⟨?_, ih h.2 (fun x hx => same x (List.mem_cons_of_mem _ hx))⟩
     exact (congrArg BitVec.toLEBytes (same r (by simp))).trans h.1
 
 private theorem read_all (h : At b j o s) (rs : List XReg) (unique : rs.Nodup) (le : o ≤ k)
@@ -92,7 +93,7 @@ private theorem read_all (h : At b j o s) (rs : List XReg) (unique : rs.Nodup) (
       have a := keep x (by simp; rintro rfl; contradiction)
       rw [State.ymm, a.1, a.2]; rfl
     obtain ⟨t, _, run, ht, g, rest, out⟩ := ih hu uniq (k := k+32) (by omega) (by omega)
-      (congr_chunks (b := b) same rows.2)
+      (rows.2.congr same)
     refine ⟨t, _, execBlock_append_of e run, ht, f.trans g, ?_, ?_⟩
     · intro x hx
       obtain ⟨a, c⟩ := not_or.mp (mt List.mem_cons.mpr hx)
@@ -103,6 +104,18 @@ private theorem read_all (h : At b j o s) (rs : List XReg) (unique : rs.Nodup) (
       have a := rest r nr
       have eq : t.vg.ymm r = u.vg.ymm r := by rw [State.ymm, a.1, a.2]; rfl
       exact ⟨(congrArg BitVec.toLEBytes eq).trans val, out⟩
+
+/-- Load every input before writing the first result. Only the listed registers change. -/
+theorem packed_store (h : At b j o s) (rs : List XReg) (unique : rs.Nodup)
+    (fit : j + o + 32 * rs.length ≤ b.len) (rows : Chunks true b.ks j (OpenXor.data true s.vg) o rs) :
+    ∃ t w, execBlock I (loads o rs ++ stores true o rs) s = some (t,w) ∧
+      At b j (o+32*rs.length) t ∧ Buffer.Keeps s t ∧ Same s t rs := by
+  obtain ⟨u, _, e, hu, g, same, out⟩ := read_all h rs unique le_rfl fit rows
+  obtain ⟨t, _, run, ht, f, lo, hi⟩ := write (avx := true) hu rs fit out
+  refine ⟨t, _, execBlock_append_of e run, ht, g.trans f, ?_⟩
+  intro x hx
+  rw [lo, hi]
+  exact same x hx
 
 private def packed (g : State) (r : Group) : State :=
   r.apply fun a b c d tmp =>
@@ -174,13 +187,13 @@ theorem avx_eq (h : At b j o s) (fit : j + o + 128 ≤ b.len) (len : st.length =
   have size : (regs r).length = 4 := by cases r <;> rfl
   have uniq : (regs r).Nodup := by cases r <;> decide
   obtain ⟨hp, f, other⟩ := pack_frame h r
-  obtain ⟨u, _, e, hu, g, same, out⟩ := read_all hp _ uniq le_rfl (by rw [size]; exact fit)
+  obtain ⟨t, _, e, ht, g, same⟩ := packed_store hp _ uniq (by rw [size]; exact fit)
     (pack_rows fit len ks idx rows)
-  obtain ⟨t, _, stores, ht, k, lo, hi⟩ := write hu (regs r) (by rw [size]; exact fit) out
   rw [size] at ht
-  refine ⟨t, _, execBlock_append_of (execBlock_append_of (perm_eq s r) e) stores, ht, (f.trans g).trans k, ?_⟩
+  rw [avx, List.append_assoc]
+  refine ⟨t, _, execBlock_append_of (perm_eq s r) e, ht, f.trans g, ?_⟩
   intro q ne high
-  rw [← other q ne high, ← same_other same q ne high, Interleave.Small.get, Interleave.Small.get, lo, hi]
+  rw [same_other same q ne high, other q ne high]
 
 end rind.x86_64.chacha20poly1305asm.Batch
 
