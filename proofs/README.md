@@ -95,7 +95,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine and the x86_64 RSA scalar and 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MixAddP256`, `Aarch64/Generated/MixAddP384`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 P-256 mixed addition and x86_64 RSA scalar and 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MixAddP256`, `Aarch64/Generated/MixAddP384`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 
@@ -701,22 +701,6 @@ those inputs, in any worktree, restores in under a second.
   arguments, and frame, or, for the key setup, the code's round constants.
   Each loop's trace is `ENUMERATEL` of its iterations' traces, each a
   function of the iteration's addresses and of whether it is the last.
-- `x86_64/ecp_nistz256_point_add_affine.ml` and
-  `x86_64/ecp_nistz256_point_add_affinex.ml`:
-  `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT` and
-  `ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT`, rind's proofs that
-  aws-lc's mixed additions in `low::x86_64::ecp_nistz256`, its mulq routine
-  and its BMI2 and ADX one, called in place, add an affine point to a
-  Jacobian one in Montgomery form, as s2n-bignum's `p256_montjmixadd`
-  states it, and return either input for the other's infinity. Each proves
-  its four field helpers from entry to return, then the body over 17 calls
-  to them, with s2n-bignum's field algebra. They assume a 16-byte aligned
-  stack at the call, as the System V ABI gives, since the body's MOVDQA
-  stores require it, and read the field constants from the static
-  `POLY`, whose `align(16)` the body's two PANDs from it require. Each
-  Apple routine starts its own section so the helpers' 32-byte alignment
-  also aligns the entry. `admin/apple-bytes` checks both copies against
-  their Linux objects, including the calls' offsets and `POLY`.
 - `armv7/chacha_armv4.ml`: `CHACHA20_CTR32_NOHW_SUBROUTINE_CORRECT` and
   `CHACHA20_CTR32_NEON_SUBROUTINE_CORRECT` prove aws-lc's ChaCha20 routines
   in `low::arm::chacha_armv4` from entry to return for an A32 or T32
@@ -1412,7 +1396,12 @@ registers `k1`–`k7` its masked `vmovdqu8` loads, stores, and moves read and
 `vpextrw`, `vpackuswb`, `vpmaddubsw` and `vpblendvb`. For s2n-bignum's ML-KEM
 and Keccak it adds `endbr64`, `mov` and `and` into `rsp`, `not`, `xchg`, `rol`,
 `vmovsldup`, register `vmovdqu`, loads with `vmovq`, `vpinsrq`, `vpbroadcastq`,
-`vpermd` and `vpermq`, and stores with `vmovq` and `vmovhpd`.
+`vpermd` and `vpermq`, and stores with `vmovq` and `vmovhpd`. P-256 mixed
+addition uses `bt`, a memory multiplier and RIP-relative loads from `POLY`.
+For its local calls, `function` appends the helpers in the registered order,
+aligns each entry to 32 bytes and resolves the relative displacements.
+It takes each helper from the calls themselves and rejects calls that give
+the same label different bodies. Cosimulation follows those calls too.
 
 `admin/prove lean` compares each naked x86_64 function's bytes and
 relocations with the Linux build the same
@@ -2045,7 +2034,7 @@ generator as each target's `Rind/<Arch>/P256Base.lean` states it: aarch64 by
 s2n-bignum's `p256_scalarmulbase`, and x86_64 by rind's Booth driver, which
 selects each table row's point by rind's Rust select and adds it by aws-lc's
 mixed addition, `ecp_nistz256_point_add_affine` or its BMI2 and ADX form,
-which rind proves in HOL Light:
+which `Rind/X86_64/AffineProof.lean` proves. The API proofs cover
 
 - `p256_generate`: the key's scalar is the first of up to 64 draws whose
   bytes, read big-endian, are in [1, n), it holds its public key, and the key
@@ -2492,14 +2481,18 @@ conversion): `Rind/P256Booth.lean` proves the recoded digits sum to k and that
 no addition doubles, and `Rind/X86_64/P256Table.lean` that its 37-row table
 holds j·2⁷ⁱ·G. Its table select is rind's Rust, which
 `Rind/X86_64/PointSelect.lean` proves on both the AVX2 and SSE2 paths, under
-`RunsSelect`, that `HaveAvx2::check` returns, which `Runs` includes. aws-lc's
-mixed addition, both its mulq and its BMI2 and ADX routines, is proven in
-HOL Light of the object code rind's Linux build emits, in
-`proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml` and
-`ecp_nistz256_point_add_affinex.ml`, which `p256_point_add_affine_spec` in
-`Rind/X86_64/S2nNist.lean` restates. The proofs reuse s2n-bignum's
-`p256_montjmixadd` field algebra and also cover the two infinities the
-driver starts from.
+`RunsSelect`, that `HaveAvx2::check` returns, which `Runs` includes. `Runs` also supplies
+the result of `HaveBmi2Adx::check` to `p256_point_add_affine_spec` in
+`Rind/X86_64/S2nNist.lean`. The two generated bindings connect its in-place
+calls to `Rind/X86_64/AffineProof.lean`. For both aws-lc routines (mulq and
+BMI2/ADX), Lean proves the four local helpers and all 17 calls. The public
+trace tracks the output pointer through XMM0. The System V stack is aligned
+to 16 bytes at the call and the 200-byte `POLY` table has the same alignment.
+Each Apple routine starts its own section so the helpers' 32-byte alignment
+also aligns the entry. `admin/apple-bytes` checks the calls and table against
+the Linux objects. The proofs handle either infinity and unequal finite
+points, including inverses, by the same field argument as Armv7 in
+`Rind/NistJacobian.lean`.
 `Rind/<Arch>/Axioms.lean` checks the axioms each theorem rests on.
 
 SHA-1 and SHA-256's padding and finalization, and HMAC's keyed states over
@@ -5084,7 +5077,9 @@ Beyond Lean's kernel:
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. Only
+  its ABI register and wrapper argument to the Lean generator. For x86_64 P-256
+  it checks that both RDI and RSI receive the mutable Jacobian pointer
+  and RDX receives the affine pointer. Only
   `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the remaining
   wrappers, `admin/apple-bytes` checks the Apple assembly against the
   GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
@@ -5389,9 +5384,8 @@ The x86_64 and AArch64 rules rely on the following.
   be removed from the subroutine theorem's ABI frame by this check.
 - **x86_64 bindings.** The generator reads the register operands and
   results of inline assembly and the System V argument order of naked
-  function calls, including CPU tokens in the Lean call. The two P-256
-  mixed additions must yield identical contracts after substituting the
-  repeated pointer. SHA-256 finalization reads both digest registers.
+  function calls, including CPU tokens in the Lean call. SHA-256
+  finalization reads both digest registers.
   Of these HOL Light routines, only SSSE3 ChaCha20 requires `LinuxBuild`.
   Its two tables must share a section, which Mach-O does not guarantee.
   System V calls start with an aligned stack and room for the callee's

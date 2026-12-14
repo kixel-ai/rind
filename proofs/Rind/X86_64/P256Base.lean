@@ -22,9 +22,9 @@ The driver Booth-recodes k into 37 signed 7-bit digits (`booth_w7_spec`,
 whose arithmetic `Rind.P256Booth` proves), selects each digit's multiple of
 2⁷ʷ·G from row w of the generator table, which `Rind.X86_64.P256Table` checks,
 and adds it with aws-lc's mixed addition, which never doubles (`booth_ne`).
-The select is rind's Rust, which `Rind.X86_64.PointSelect` proves; the addition
-is opaque, and `S2nBignum.lean`'s `p256_point_add_affine_spec` restates
-rind's HOL Light proofs of what it computes.
+`Rind.X86_64.PointSelect` proves the Rust selection and
+`Rind.X86_64.S2nNist.p256_point_add_affine_spec` uses the Lean proofs
+of both assembly routines the BMI2/ADX check selects between.
 -/
 
 set_option exponentiation.threshold 400
@@ -371,7 +371,7 @@ theorem select_entry (hc : RunsSelect) (X : p256Curve.Point) (hX : nist.fromM X 
 
 /-- The loop adds windows 1 to 36: each adds its digit's multiple of G to the
 accumulator, which holds the sum of the windows below it. -/
-theorem loop_spec (hc : RunsSelect) (X : p256Curve.Point) (hX : nist.fromM X = p256G) (hord : addOrderOf X = n256)
+theorem loop_spec (hr : Runs) (X : p256Curve.Point) (hX : nist.fromM X = p256G) (hord : addOrderOf X = n256)
     (k : Nat) (hk : k < n256) (windows : Std.Array (U8 × U8) 37#usize) (hw : WindowsOk k windows 37)
     (iter : core.ops.range.Range Usize) (hs1 : 1 ≤ iter.start.val) (hs : iter.start.val ≤ 37)
     (he : iter.end.val = 37) (point : mid.p256.AffineMontPoint) (a : Std.Array U64 12#usize)
@@ -405,7 +405,7 @@ theorem loop_spec (hc : RunsSelect) (X : p256Curve.Point) (hX : nist.fromM X = p
       have hd64 : dg.val ≤ 64 := by rw [hdg]; exact boothD_le _ (window_lt _ _)
       have hrow' : row = mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[w]! := by
         rw [hrow, getElem!_pos _ _ (by rw [Std.Array.property]; scalar_tac)]
-      step with select_entry hc X hX w (by omega) pt row hrow' dg sg hd64 as ⟨pt1, hz, hP2⟩
+      step with select_entry (runsSelect_of_runs hr) X hX w (by omega) pt row hrow' dg sg hd64 as ⟨pt1, hz, hP2⟩
       step as ⟨r1, hr1⟩
       obtain ⟨hX1, hY1, hZ1, -⟩ := id hres
       have hacc : acc (digit k) iter1.start.val = acc (digit k) w + digit k w * 128 ^ w := by
@@ -442,7 +442,7 @@ theorem loop_spec (hc : RunsSelect) (X : p256Curve.Point) (hX : nist.fromM X = p
   · exact ⟨hs1, hs, he, ha⟩
 
 /-- x86_64's Jacobian `base_multiply` represents k·G, for k below n. -/
-theorem jac_base_multiply_spec (hc : RunsSelect) (k : mid.p256.Scalar) (hk : wordsNat k.val < n256) :
+theorem jac_base_multiply_spec (hr : Runs) (k : mid.p256.Scalar) (hk : wordsNat k.val < n256) :
     mid.p256.JacobianMontPoint.base_multiply k ⦃ r =>
       p256Represents (p256Pow p256G (wordsNat k.val)) (tripleNat r.xyz.val) ⦄ := by
   obtain ⟨X, hX, hX0, hn⟩ := fromM_G
@@ -464,7 +464,7 @@ theorem jac_base_multiply_spec (hc : RunsSelect) (k : mid.p256.Scalar) (hk : wor
   have hd64 : dg.val ≤ 64 := by rw [hdg]; exact boothD_le _ (window_lt _ _)
   have hrow' : row = mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]! := by
     rw [hrow, getElem!_pos _ _ (by rw [Std.Array.property]; scalar_tac)]
-  step with select_entry hc X hX 0 (by norm_num) _ row hrow' dg sg hd64 as ⟨pt1, hz, hP2⟩
+  step with select_entry (runsSelect_of_runs hr) X hX 0 (by norm_num) _ row hrow' dg sg hd64 as ⟨pt1, hz, hP2⟩
   step with from_affine_val pt1 as ⟨res, hres⟩
   step*
   · simp [mid.p256.JacobianMontPoint.Z]
@@ -510,7 +510,7 @@ theorem jac_base_multiply_spec (hc : RunsSelect) (k : mid.p256.Scalar) (hk : wor
         have := hP2 hd0
         simp only [pow_zero, mul_one] at this
         exact rep_one _ _ this
-    step with loop_spec hc X hX hord (wordsNat k.val) hk windows hw { start := 1#usize, «end» := 37#usize }
+    step with loop_spec hr X hX hord (wordsNat k.val) hk windows hw { start := 1#usize, «end» := 37#usize }
       (by simp) (by simp) (by simp) pt1 (index_mut_back s3) (by simpa using hinit)
       as ⟨a4, ha4⟩
     rw [show acc (digit (wordsNat k.val)) 37 = wordsNat k.val from booth_sum _ hk256] at ha4
@@ -530,7 +530,7 @@ theorem base_multiply_spec (_hr : Runs) (k : mid.p256.Scalar) (hk : wordsNat k.v
       ∃ rx ry, p256AffineZ (rx, ry) (p256Pow p256G (wordsNat k.val)) ∧
         pairNat q.xy.val = (2 ^ 256 * rx % p256, 2 ^ 256 * ry % p256) ⦄ := by
   unfold mid.p256.AffineMontPoint.base_multiply
-  step with jac_base_multiply_spec (runsSelect_of_runs _hr) k hk as ⟨jac, hjac⟩
+  step with jac_base_multiply_spec _hr k hk as ⟨jac, hjac⟩
   exact as_affine_spec _hr jac _ hjac (pow_onCurve _)
 
 end P256Base
