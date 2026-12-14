@@ -140,6 +140,44 @@ theorem sse_eq (h : At b j o s) (fit : j + o + 64 ≤ b.len) (len : st.length = 
   intro q ne high
   rw [← other q ne high, Interleave.Small.get, Interleave.Small.get, lo, hi]
 
+/-- Open's full batch reads the last row directly from the spill. -/
+def fromSpill (o : Nat) : List Ins := inputs o ++
+  [x (.bin .pxor .xmm0 .xmm3), x (.bin .pxor .xmm4 .xmm7), x (.bin .pxor .xmm8 .xmm11),
+    .xload .pxor .xmm15 (.op (m .rbp 80))] ++ stores false o (dest .first)
+
+private theorem xor_spill (s : S) (d : BitVec 128)
+    (aligned : (spillAt s.vg 80).toNat % 16 = 0) (slot : s.vg.load128 (spillAt s.vg 80) = some d) :
+    ∃ t w, execBlock I [x (.bin .pxor .xmm0 .xmm3), x (.bin .pxor .xmm4 .xmm7),
+      x (.bin .pxor .xmm8 .xmm11), .xload .pxor .xmm15 (.op (m .rbp 80))]
+      s = some (t,w) ∧ Buffer.Keeps s t ∧ t.vg.mem = s.vg.mem ∧ t.vg.gpr = s.vg.gpr ∧
+      t.vg.xmm .xmm0 = s.vg.xmm .xmm0 ^^^ s.vg.xmm .xmm3 ∧
+      t.vg.xmm .xmm4 = s.vg.xmm .xmm4 ^^^ s.vg.xmm .xmm7 ∧
+      t.vg.xmm .xmm8 = s.vg.xmm .xmm8 ^^^ s.vg.xmm .xmm11 ∧
+      t.vg.xmm .xmm15 = s.vg.xmm .xmm15 ^^^ d := by
+  rw [execBlock_acc]
+  vec_run [ea_op_rbp,spillAt_fold,spillAt_setXmm,aligned,slot,reduceCtorEq]
+  exact ⟨_,_,rfl,⟨fun _ _ => rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+theorem fromSpill_eq (h : At b j o s) (fit : j + o + 64 ≤ b.len) (len : st.length = 16)
+    (ks : b.ks = ksOf st n) (idx : j + o = 64 * i) (d : BitVec 128)
+    (aligned : (spillAt s.vg 80).toNat % 16 = 0) (slot : s.vg.load128 (spillAt s.vg 80) = some d)
+    (rows : (s.vg.xmm .xmm0,s.vg.xmm .xmm4,s.vg.xmm .xmm8,d) = words (keyBlock (bump st (i + 1)))) :
+    ∃ t w, execBlock I (fromSpill o) s = some (t, w) ∧ At b j (o+64) t ∧ Buffer.Keeps s t := by
+  obtain ⟨_, e⟩ := inputs_eq h fit
+  let v := {s with vg := load s.vg o}
+  obtain ⟨u, _, run, f, mem, regs, xor⟩ := xor_spill v d aligned slot
+  have same : Buffer.Keeps s v := ⟨fun _ _ => rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  have keep := same.trans f
+  let ref := {s with vg := s.vg.setXmm .xmm12 d}
+  have href : At b j o ref := ⟨h.src,h.dst,h.len,h.wr,h.done⟩
+  have hu : At b j o u := ⟨by rw [regs]; exact h.src, by rw [regs]; exact h.dst,
+    by rw [regs]; exact h.len, by rw [keep.wr]; exact h.wr, by rw [mem]; exact h.done⟩
+  have out := chunks (r := .first) (t := u) href fit len ks idx
+    (by simpa [ref,Interleave.Small.get,Interleave.Small.lane,Group.apply,xmm_setXmm] using rows)
+    (by simpa [ref,v,load,Group.apply,xmm_setXmm,read,State.ea,gpr_setXmm,mem_setXmm] using xor)
+  obtain ⟨t, _, stores, ht, f, _⟩ := write (avx := false) hu (dest .first) fit out
+  exact ⟨t, _, execBlock_append_of (execBlock_append_of e run) stores, ht, keep.trans f⟩
+
 end rind.x86_64.chacha20poly1305asm.Batch
 
 /-- info: 'rind.x86_64.chacha20poly1305asm.Batch.sse_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/

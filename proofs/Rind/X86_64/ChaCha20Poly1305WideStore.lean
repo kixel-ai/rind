@@ -60,7 +60,7 @@ private theorem saves_eq (isSeal : Bool) (layout : Layout s) (frame : b.Frame s 
     rw [show spilled false (spilled false s .xmm14) .xmm14 = _ from eq] at run
     exact ⟨_, execBlock_append_of e run⟩
 
-private theorem sse_rows (rows : WideFeed.four s.vg st i keyBlock)
+theorem sse_rows (rows : WideFeed.four s.vg st i keyBlock)
     (keep : ∀ x ≠ XReg.xmm12, t.vg.xmm x = s.vg.xmm x) :
     get false .third t.vg = words (keyBlock (bump st (i+2))) ∧
     get false .second t.vg = words (keyBlock (bump st (i+3))) := by
