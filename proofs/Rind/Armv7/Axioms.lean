@@ -219,8 +219,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.armv7.witness.digest witnesses rind.armv7.sha512_family_digest; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness sha512_family_digest using witness.digest
 
@@ -234,8 +233,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.armv7.witness.digestContext witnesses rind.armv7.sha512_family_context; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness sha512_family_context using witness.digestContext
 
