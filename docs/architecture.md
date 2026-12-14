@@ -27,9 +27,10 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
 - Key pairs name the DER format they load or encode (`from_pkcs8`,
   `from_sec1`, `to_pkcs8`), and every private key lends its public half
   from `public_key()`, which encodes itself (`to_spki`).
-- Encodings, signatures, and shared secrets are owned values of fixed
-  capacity, such as `encoding::Pkcs8`, rather than caller buffers or
-  allocations. Keys wipe their secrets on drop, and
+- Encodings, signatures, and shared secrets are owned values rather than
+  caller buffers: `encoding::Pkcs8` and `encoding::Spki`, whose longest are
+  kilobytes, allocated to their length, and the rest of fixed capacity. Keys
+  wipe their secrets on drop, and
   their `Debug` shows only their algorithm.
 - No call takes a random source: rind draws from the system's by default when
   it needs one, and `rand::fill` gives callers the same. Every draw goes through

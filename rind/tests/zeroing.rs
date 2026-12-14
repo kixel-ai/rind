@@ -96,6 +96,9 @@ static ALLOCATOR: HeapCheck = HeapCheck;
 /// a context made on first use, is wiped and freed, not leaked, however the
 /// key is held.
 fn check_heap_wiped(f: impl FnOnce()) {
+    // The first print on a thread allocates the buffer the test harness
+    // captures it in, which outlives `f`.
+    println!("checking the heap");
     let live = LIVE.get();
     HEAP.set(true);
     f();
@@ -109,7 +112,7 @@ fn rsa() {
     let rsa = KeyPair::from_pkcs1(include_bytes!("../src/high/rsa/rsa8192.der")).unwrap();
     // Encode the public key, which some targets do only on first use.
     rsa.public_key().as_ref();
-    check_zeroed_on_drop(Box::pin(rsa.to_pkcs8()));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(rsa.to_pkcs8())));
     check_zeroed_on_drop(Box::pin(rsa));
 }
 
@@ -155,7 +158,7 @@ fn ecdsa() {
         ),
     ] {
         let key = KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
-        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
         check_zeroed_on_drop(Box::pin(key.to_sec1()));
         check_zeroed_on_drop(Box::pin(key));
@@ -167,8 +170,8 @@ fn ed25519() {
     use rind::ed25519::KeyPair;
     let ed25519 =
         KeyPair::from_pkcs8(include_bytes!("../src/high/asn1/testdata/ed25519-p8v2.bin")).unwrap();
-    check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8()));
-    check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8v1()));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8())));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8v1())));
     check_zeroed_on_drop(Box::pin(ed25519.to_seed()));
     let seed = ed25519.to_seed();
     check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_ref()).unwrap()));
@@ -180,7 +183,7 @@ fn ml_dsa() {
     use rind::ml_dsa::{KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
     fn check<P: ParameterSet>() {
         let key = KeyPair::<P>::generate().unwrap();
-        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         check_zeroed_on_drop(Box::pin(key.to_seed().unwrap()));
         let seed = key.to_seed().unwrap();
         check_zeroed_on_drop(Box::pin(KeyPair::<P>::from_seed(seed.as_ref()).unwrap()));
@@ -208,7 +211,7 @@ fn slh_dsa() {
     // The f sets, whose keys are quick to make, cover each key size.
     fn check<P: ParameterSet>() {
         let key = KeyPair::<P>::generate().unwrap();
-        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         let pkcs8 = key.to_pkcs8();
         check_zeroed_on_drop(Box::pin(KeyPair::<P>::from_pkcs8(pkcs8.as_ref()).unwrap()));
         check_zeroed_on_drop(Box::pin(key));
@@ -286,7 +289,7 @@ fn ecdh() {
             .clone();
         check_zeroed_on_drop(Box::pin(key.agree(peer.as_ref()).unwrap()));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
-        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         let loaded = PrivateKey::from_pkcs8(algorithm, key.to_pkcs8().as_ref()).unwrap();
         check_zeroed_on_drop(Box::pin(loaded));
         check_zeroed_on_drop(Box::pin(key));

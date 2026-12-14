@@ -163,7 +163,7 @@ impl KeyPair {
 
     /// Encodes the private key as PKCS#8, naming `rsaEncryption`.
     pub fn to_pkcs8(&self) -> Pkcs8 {
-        Pkcs8(Buffer::encode(|output| self.key.to_pkcs8_der(output)))
+        Pkcs8::encode::<{ rsa::MAX_PKCS8_LEN }>(|output| self.key.to_pkcs8_der(output))
     }
 }
 
@@ -307,7 +307,7 @@ impl PublicKey {
     /// with the algorithm's parameters, as RFC 9578 does: Privacy Pass's
     /// `token_key_id` is its SHA-256 digest.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| {
+        Spki::encode::<{ rsa::MAX_SPKI_LEN }>(|output| {
             let mut pkcs1 = [0; rsa::MAX_PUBLIC_KEY_LEN];
             let pkcs1 = self.key.to_pkcs1_der(&mut pkcs1)?;
             let len = pkix::FixedAlgorithmPublicKeyInfo {
@@ -317,7 +317,7 @@ impl PublicKey {
             .encode(&mut asn1::Encoder::new(output))
             .map_err(|_| Error::WrongLength)?;
             output.get(..len).ok_or(Error::WrongLength)
-        }))
+        })
     }
 }
 

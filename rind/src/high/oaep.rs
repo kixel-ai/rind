@@ -125,7 +125,7 @@ impl DecryptingKey {
 
     /// Encodes the private key as PKCS#8.
     pub fn to_pkcs8(&self) -> Pkcs8 {
-        Pkcs8(Buffer::encode(|output| self.key.to_pkcs8_der(output)))
+        Pkcs8::encode::<{ rsa::MAX_PKCS8_LEN }>(|output| self.key.to_pkcs8_der(output))
     }
 }
 
@@ -229,7 +229,7 @@ impl EncryptingKey {
     /// Encodes the key as a `SubjectPublicKeyInfo` naming `rsaEncryption`
     /// with `NULL` parameters.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| self.key.to_spki_der(output)))
+        Spki::encode::<{ rsa::MAX_SPKI_LEN }>(|output| self.key.to_spki_der(output))
     }
 }
 
