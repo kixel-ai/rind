@@ -313,9 +313,9 @@ opaque low.aarch64.edwards25519_pdouble.edwards25519_pdouble
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
 
-/-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
-31P, the signing key's of its encoded public key, and ML-DSA's verifying
-key's of its expansion: `Rind.ReuseCache`'s quoted model. -/
+/-! `Rind.ReuseCache` models the four slices of an ECDSA verification
+key, the encoded public key of a signing key and the expansion of an
+ML-DSA verification key. The model quotes the Rust source. -/
 
 abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
     (coredefaultDefaultInst : core.default.Default T) :=

@@ -77,14 +77,14 @@ private theorem p521KeyPair : ∃ kp, EcdsaKeyPairOf521 kp 1 := by
   obtain ⟨pc, -, hp⟩ := P521.multiples_cache_new
   let signing : P521SigningKey := ⟨⟨scalarOne 9#usize⟩, c⟩
   let point : mid.p521.AffinePoint := ⟨Array.from (coords 9 id p521G) (by decide)⟩
-  let vk : P521VerifyingKey := ⟨⟨point, pc, pc⟩⟩
+  let vk : P521VerifyingKey := ⟨⟨point, pc⟩⟩
   let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 66 p521G) (by decide), 133#usize⟩
   have hs : P521.scNat (scalarOne 9#usize) = 1 := by decide
   refine ⟨⟨.P521Sha512Fixed signing, ⟨.P521Sha512Fixed vk, ep⟩⟩,
     ⟨⟨signing, rfl, hs, by decide, by decide, hc _⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
   · unfold P521.VKey
     rw [show p521Pow p521G 1 = p521G from rfl]
-    refine ⟨?_, by decide, ?_, fun _ _ => ⟨hp _, hp _⟩⟩
+    refine ⟨?_, by decide, ?_, fun _ _ => hp _⟩
     · unfold p521OnCurve nist.OnCurve p521G
       dsimp only
       decide
