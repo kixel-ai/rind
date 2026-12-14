@@ -10,8 +10,9 @@ models, and encodes it. `admin/prove vg` checks each instruction of VG's code
 that rind can run against the CPU through those models, so a proof of VG's
 about a routine rind vendors rests on a model this has checked. This copies
 the modules the cosimulation and those theorems need, `ROOTS`, the proof
-of each assembly root and every module they import, byte for byte as REV
-holds them. It also writes the corresponding axiom pins in Rind/VgAudit/.
+of each assembly root and every module they import at REV, with the
+proof-only patch in proofs/verified-garbage/RIND.md. It also writes the
+corresponding axiom pins in Rind/VgAudit/.
 `--tables` generates the two P-256 tables locally, and `--check` compares
 the generated text.
 The import reads the pinned Git objects, whatever the clone's
@@ -38,6 +39,7 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+from hashlib import sha256
 from pathlib import Path
 
 ADMIN = Path(__file__).resolve().parent
@@ -335,6 +337,30 @@ public theorem {name} :
     return ["VerifiedGarbage." + module for module in groups], audits
 
 
+def patch_carry(src):
+    """Keep store64's untouched fields folded, as VG does for store128."""
+    helper = "import VerifiedGarbage.Proof.Framework.X86_64.RegUpd"
+    start = "  refine ⟨_, by\n    simp only [reduceCtorEq, ↓reduceIte, carry,"
+    patched = src.decode().replace(helper, "import VerifiedGarbage.Proof.Framework.X86_64.Avx\n" + helper)
+    patched = patched.replace(start, """  -- Modified by rind to keep unrelated flags folded during external kernel replay.
+  have store (t : State) (a : Addr) (v : BitVec 64) :
+      t.store64 a v = if InRegions t.wr a 8 then some (t.setMem (t.mem.writeW a v)) else none := rfl
+""" + start)
+    patched = patched.replace("State.load64, State.store64, State.ea,",
+                              "State.load64, store, State.setMem_gpr, State.setMem_mem, State.setMem_wr,\n      State.ea,")
+    return patched.replace("rd_setReg, rd_arithFlags, wr_setReg,", "rd_setReg, wr_setReg,").encode()
+
+
+# Review both sides of each patch before changing either digest.
+PATCHES = {
+    "VerifiedGarbage.Proof.AesCtr.X86_64.Body": (
+        "f4a5d3a5367d8b348ec180b71f72163eb928c980a37e5f583bbda7ac5c12bd90",
+        patch_carry,
+        "31a6b9dd23adc7ee19b9fcfcf959e92f827f9343bdadfe61c416bf56e557d3db",
+    ),
+}
+
+
 def closure(clone, roots):
     """Read one frontier per Git process, instead of one process per module."""
     want = {}
@@ -354,8 +380,18 @@ def closure(clone, roots):
             want[module] = data.read(int(header[2]))
             if data.read(1) != b"\n":
                 sys.exit(f"admin/import-vg-models: truncated Git object for {module}")
+            # Follow the patched proof's imports too.
+            if module in PATCHES:
+                before, patch, after = PATCHES[module]
+                if sha256(want[module]).hexdigest() != before:
+                    sys.exit(f"admin/import-vg-models: review patch for changed {module} at {REV}")
+                want[module] = patch(want[module])
+                if sha256(want[module]).hexdigest() != after:
+                    sys.exit(f"admin/import-vg-models: unexpected patch output for {module}")
             todo.update(IMPORT.findall(want[module].decode()))
         todo.difference_update(want)
+    if unused := PATCHES.keys() - want.keys():
+        sys.exit(f"admin/import-vg-models: unused patches for {', '.join(sorted(unused))}")
     return want
 
 

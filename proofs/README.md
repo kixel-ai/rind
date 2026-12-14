@@ -843,8 +843,10 @@ tests, so before a routine rind takes from VG counts as proven, rind checks
 both against hardware.
 
 `admin/import-vg-models` copies the models, specs, artifact registrations
-and proofs under `verified-garbage/VerifiedGarbage/` byte for byte from the
-commit `admin/import-vg` pins for the assembly. For each architecture and
+and proofs under `verified-garbage/VerifiedGarbage/` from the commit
+`admin/import-vg` pins for the assembly. The only change is a
+[hash-pinned proof of the AES-CTR carry](verified-garbage/RIND.md).
+For each architecture and
 symbol in that importer's roots, it also generates a pin under
 `Rind/VgAudit/`. Lean looks up the emitted name in the architecture's
 registration list and takes that artifact's `VerifiedScrubbed` proof, with

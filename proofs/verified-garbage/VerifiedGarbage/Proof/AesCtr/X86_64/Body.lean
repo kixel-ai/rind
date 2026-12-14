@@ -13,6 +13,7 @@ import VerifiedGarbage.Proof.Aes.X86_64.Lit
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.RegionsSub
 import Lean.DocString.Parser
+import VerifiedGarbage.Proof.Framework.X86_64.Avx
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 public import VerifiedGarbage.Proof.Framework.Block
 public import VerifiedGarbage.TCB.X86_64.Target
@@ -92,10 +93,14 @@ theorem carry_ok (s : State) {Q : Addr} (hq : s.gpr .r12 = Q)
       (∀ r, r ≠ .rax → r ≠ .rcx → r ≠ .rdx → s'.gpr r = s.gpr r) ∧
       bytesAt s'.mem Q 16 = Spec.Ctr.ofNat (Spec.Ctr.toNat (bytesAt s.mem Q 16) + 2 ^ 32) 16 ∧
       Frame [⟨Q, 16⟩] s.mem s'.mem ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
+  -- Modified by rind to keep unrelated flags folded during external kernel replay.
+  have store (t : State) (a : Addr) (v : BitVec 64) :
+      t.store64 a v = if InRegions t.wr a 8 then some (t.setMem (t.mem.writeW a v)) else none := rfl
   refine ⟨_, by
     simp only [reduceCtorEq, ↓reduceIte, carry, runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc,
-      State.load64, State.store64, State.ea, offset_nat, execAlu, Option.bind_some, Option.map_some,
-      gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags, rd_setReg, rd_arithFlags, wr_setReg,
+      State.load64, store, State.setMem_gpr, State.setMem_mem, State.setMem_wr,
+      State.ea, offset_nat, execAlu, Option.bind_some, Option.map_some,
+      gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags, rd_setReg, wr_setReg,
       wr_arithFlags, cf_setReg, cf_arithFlags, hq, BitVec.add_zero, r0, r8, w0, w8]
     exact rfl, ?_, ?_, ?_, ?_, ?_⟩
   · intro r h₁ h₂ h₃
