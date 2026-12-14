@@ -816,9 +816,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.digest witnesses rind.x86_64.sha512_family_digest; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness sha512_family_digest using witness.digest
 
@@ -833,9 +831,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.digestContext witnesses rind.x86_64.sha512_family_context; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness sha512_family_context using witness.digestContext
 
@@ -850,9 +846,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.newKey witnesses rind.x86_64.key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness key_new_spec using witness.newKey
 
@@ -875,9 +869,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.sign witnesses rind.x86_64.sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness sign_spec using witness.sign
 
@@ -898,9 +890,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.verify witnesses rind.x86_64.verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness verify_spec using witness.verify
 
@@ -923,9 +913,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.withKey witnesses rind.x86_64.context_with_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness context_with_key_spec using witness.withKey
 
@@ -946,9 +934,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.update witnesses rind.x86_64.context_update_spec'; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness context_update_spec' using witness.update
 
@@ -969,9 +955,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.finish witnesses rind.x86_64.context_sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness context_sign_spec using witness.finish
 
@@ -992,9 +976,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.sign witnesses rind.x86_64.kdf.salt_extract_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.salt_extract_spec using witness.sign
 
@@ -1017,9 +999,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.prk witnesses rind.x86_64.kdf.prk_fill_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.prk_fill_spec using witness.prk
 
@@ -1040,9 +1020,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.expand witnesses rind.x86_64.kdf.hkdf_fill; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.hkdf_fill using witness.expand
 
@@ -1065,9 +1043,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.newPrk witnesses rind.x86_64.kdf.prk_new_fill; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.prk_new_fill using witness.newPrk
 
@@ -1091,9 +1067,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.hkdfAesGcm witnesses rind.x86_64.kdf.aead_key_from_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
@@ -1111,9 +1085,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.hkdfChaCha witnesses rind.x86_64.kdf.aead_key_from_chacha20_poly1305_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.aead_key_from_chacha20_poly1305_spec using witness.hkdfChaCha
 
@@ -1134,9 +1106,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.derive witnesses rind.x86_64.kdf.derive_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.derive_spec using witness.derive
 
@@ -1157,9 +1127,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.derive witnesses rind.x86_64.kdf.verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.verify_spec using witness.derive
 
@@ -1182,9 +1150,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.hpkeDh witnesses rind.x86_64.kdf.shared_secret_dh_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.shared_secret_dh_spec using witness.hpkeDh
 
@@ -1215,9 +1181,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.hpkeExport witnesses rind.x86_64.kdf.exporter_export_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.exporter_export_spec using witness.hpkeExport
 
@@ -1429,9 +1393,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.hpkeExporterSchedule witnesses rind.x86_64.kdf.exporter_schedule_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.exporter_schedule_spec using witness.hpkeExporterSchedule
 
@@ -1455,9 +1417,7 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.hpkeSchedule witnesses rind.x86_64.kdf.schedule_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness kdf.schedule_spec using witness.hpkeSchedule
 #bv_axioms kdf.schedule_spec compress_avx_spec sha256_block_data_order_avx2_generated
@@ -3188,9 +3148,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.hkdfAesHeader witnesses rind.x86_64.kdf.aes_header_key_from_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
@@ -3360,9 +3318,7 @@ theorem rind.x86_64.witness.randomNonceSeal
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
@@ -3385,9 +3341,7 @@ theorem rind.x86_64.witness.randomNonceSeal
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness ed25519_from_seed_and_public_key using witness.ed25519Load
@@ -3409,9 +3363,7 @@ theorem rind.x86_64.witness.randomNonceSeal
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness ed25519_sign using witness.edSign
 
@@ -3445,9 +3397,7 @@ theorem rind.x86_64.witness.randomNonceSeal
  (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
    ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness ed25519_key_pair_verify using witness.edVerify
 
@@ -3483,9 +3433,7 @@ theorem rind.x86_64.witness.randomNonceSeal
  (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
    ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
@@ -3777,8 +3725,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 16#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p256_ecdsa_sign using witness.p256EcdsaSign
@@ -3832,8 +3779,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p256_ecdsa_key_pair_verify using witness.p256EcdsaVerify
 
@@ -3881,8 +3827,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p256_ecdsa_public_key_new using witness.p256EcdsaNew
 
@@ -3988,8 +3933,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p256_ecdsa_public_key_new_asn1 using witness.p256EcdsaNewAsn1
 
@@ -4192,9 +4136,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 16#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok p]; additional axioms: [rind.x86_64.vg_hmac_sha384_init_avx512_spec] -/
@@ -4251,9 +4193,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p384_ecdsa_key_pair_verify using witness.p384EcdsaVerify
 
@@ -4298,9 +4238,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p384_ecdsa_public_key_new using witness.p384EcdsaNew
 
@@ -4347,9 +4285,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p384_ecdsa_public_key_new_asn1 using witness.p384EcdsaNewAsn1
 
@@ -4543,9 +4479,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 16#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok p]; additional axioms: [rind.x86_64.vg_hmac_sha512_init_avx512_spec] -/
@@ -4596,9 +4530,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p521_ecdsa_key_pair_verify using witness.p521EcdsaVerify
 
@@ -4637,9 +4569,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p521_ecdsa_public_key_new using witness.p521EcdsaNew
 
@@ -4680,9 +4610,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p521_ecdsa_public_key_new_asn1 using witness.p521EcdsaNew
 
@@ -9794,13 +9722,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.slh.verify witnesses rind.x86_64.SlhDsaApi.api_verify_spec; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-       ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p) ∧
    ∃ t, low.x86_64.cpu.HaveSha256.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
@@ -9836,13 +9761,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.slh.sign witnesses rind.x86_64.SlhDsaSign.api_sign_spec; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-       ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p) ∧
    ∃ t, low.x86_64.cpu.HaveSha256.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
@@ -9878,13 +9800,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.slh.generate witnesses rind.x86_64.SlhDsaSign.api_generate_spec; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-       ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p) ∧
    ∃ t, low.x86_64.cpu.HaveSha256.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
@@ -9920,13 +9839,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.slh.load witnesses rind.x86_64.SlhDsaSign.from_secret_key_spec; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-       ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p) ∧
    ∃ t, low.x86_64.cpu.HaveSha256.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
@@ -10380,8 +10296,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p256_ecdsa_verify_panic_free using witness.p256EcdsaNew
 
@@ -10431,8 +10346,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  (∃ t, low.x86_64.p256_vg.P256.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p256_ecdsa_verify_asn1_panic_free using witness.p256EcdsaNew
 
@@ -10482,9 +10396,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p384_ecdsa_verify_panic_free using witness.p384EcdsaNew
 
@@ -10531,9 +10443,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  (∃ t, low.x86_64.p384_vg.MulBase.check = Aeneas.Std.Result.ok t) ∧
    ∃ t, low.x86_64.p384_vg.Verify.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p384_ecdsa_verify_asn1_panic_free using witness.p384EcdsaNew
 
@@ -10578,9 +10488,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p521_ecdsa_verify_panic_free using witness.p521EcdsaNew
 
@@ -10621,9 +10529,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p521_ecdsa_verify_asn1_panic_free using witness.p521EcdsaNew
 
@@ -10666,9 +10572,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  (∃ o, low.x86_64.cpu.HaveAvx2.check_ed25519_verify = Aeneas.Std.Result.ok o) ∧
    ∃ g, low.mcdt.Mcdt.enter = Aeneas.Std.Result.ok g,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  low.x86_64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.check = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
@@ -11561,13 +11465,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.slh.verify witnesses rind.x86_64.slhdsa_verify_panic_free; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-       ∃ t, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok (low.x86_64.sha256_mux.Path.Shaext t)) ∧
+     low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p) ∧
    ∃ t, low.x86_64.cpu.HaveSha256.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
-       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
      (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
