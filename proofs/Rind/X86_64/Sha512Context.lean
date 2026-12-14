@@ -14,9 +14,8 @@ compressed and its buffer the rest (`Hashed`), and finishing pads that rest
 and compresses it as FIPS 180-4 does, through `Rind.X86_64.Blockwise`'s
 padding and buffering, which SHA-1 and SHA-256 share. `Rind.X86_64.Sha512`
 builds the digest API's SHA-512 family on this. `admin/prove` writes the
-aarch64, portable, and armv7 proofs from this file by renaming the target;
-armv7 translates SHA-512's context, which Ed25519 hashes with, but not yet
-the digest API.
+aarch64, portable, and armv7 proofs from this file by renaming the target.
+On armv7, Ed25519 also hashes through this context.
 -/
 
 namespace rind.x86_64

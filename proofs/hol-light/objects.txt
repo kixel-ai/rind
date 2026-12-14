@@ -55,6 +55,8 @@ proof x86_64 sha256_compress_blocks_shaext.bin rind::low::x86_64::sha256::sha256
 proof x86_64 ct_compare_16.bin rind::low::x86_64::cpu::ct_compare_16
 
 proof armv7 x25519_neon.bin x25519_NEON
+proof armv7 bn_mul_mont_nohw.bin bn_mul_mont_nohw
+proof armv7 bn_mul8x_mont_neon.bin bn_mul8x_mont_neon
 proof armv7 sha256_armv4.bin K256..sha256_block_data_order_hw
 proof armv7 sha512_armv4.bin K512..sha512_block_data_order_neon
 proof armv7 vpaes_decrypt_key_to_bsaes.ml

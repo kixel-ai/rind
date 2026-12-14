@@ -295,6 +295,15 @@ proofs/Rind/Armv7/Hmac.lean
 proofs/Rind/Armv7/HmacDispatch.lean
 proofs/Rind/Armv7/HmacApi.lean
 proofs/Rind/Armv7/Sha512Context.lean
+proofs/Rind/Armv7/Sha512.lean
+proofs/Rind/Armv7/Bignum.lean
+proofs/Rind/Armv7/RsaPublic.lean
+proofs/Rind/Armv7/RsaBytes.lean
+proofs/Rind/Armv7/RsaIfma.lean
+proofs/Rind/Armv7/RsaVerify.lean
+proofs/Rind/Armv7/RsaPss.lean
+proofs/Rind/Armv7/RsaKey.lean
+proofs/Rind/Armv7/RsaDispatch.lean
 proofs/Rind/Armv7/AeadDispatch.lean
 proofs/Rind/Armv7/AeadVec.lean
 proofs/Rind/Armv7/AesGcmApi.lean
