@@ -154,6 +154,10 @@ unsafe extern "sysv64" fn sha512_block_data_order_avx(
 }
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha512_n")
+)]
 unsafe extern "sysv64" fn sha512_block_data_order_nohw(
     state: *mut [u64; 8],
     data: *const u8,
@@ -167,6 +171,7 @@ unsafe extern "sysv64" fn sha512_block_data_order_nohw(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("aws_lc/sha512_block_data_order_nohw.apple.s"),
         K512 = sym K512,
         options(att_syntax),

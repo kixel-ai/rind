@@ -50,7 +50,10 @@ open Path
 
 def Path.bytes (p : Path) : Nat := if p = scalar512 then 8 else 4
 
-def Path.name (p : Path) : String := if p = scalar512 then "K512" else "K256"
+def k256Name := "K256"
+def k512Name := "K512"
+
+def Path.name (p : Path) : String := if p = scalar512 then k512Name else k256Name
 
 def m (base : Reg) (disp : Nat) : MemOp := { base, disp := disp }
 
