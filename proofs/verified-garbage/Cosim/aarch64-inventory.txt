@@ -7,6 +7,7 @@ rind Rind.AArch64.Instr.adrOffset
 rind Rind.AArch64.Instr.andImm
 rind Rind.AArch64.Instr.bicW
 rind Rind.AArch64.Instr.cmpImm
+rind Rind.AArch64.Instr.cmpImmW
 rind Rind.AArch64.Instr.cmpReg
 rind Rind.AArch64.Instr.cselZr
 rind Rind.AArch64.Instr.eor8
@@ -58,6 +59,7 @@ rind Rind.AArch64.Instr.strQPost
 rind Rind.AArch64.Instr.strbPostInc
 rind Rind.AArch64.Instr.subSp16
 rind Rind.AArch64.Instr.subsImm
+rind Rind.AArch64.Instr.tstBit
 rind Rind.AArch64.Instr.umovB
 rind VG.AArch64.Cond.nonzero
 rind VG.AArch64.Cond.zero
@@ -68,6 +70,7 @@ rind VG.AArch64.CondCode.hi
 rind VG.AArch64.CondCode.hs
 rind VG.AArch64.CondCode.le
 rind VG.AArch64.CondCode.lo
+rind VG.AArch64.CondCode.ls
 rind VG.AArch64.CondCode.lt
 rind VG.AArch64.CondCode.ne
 rind VG.AArch64.Instr.adc
@@ -95,6 +98,7 @@ rind VG.AArch64.Instr.rev32
 rind VG.AArch64.Instr.ror
 rind VG.AArch64.Instr.sbcs
 rind VG.AArch64.Instr.stp
+rind VG.AArch64.Instr.str
 rind VG.AArch64.Instr.strq
 rind VG.AArch64.Instr.sub
 rind VG.AArch64.Instr.subImm

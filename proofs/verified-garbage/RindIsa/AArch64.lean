@@ -125,6 +125,10 @@ inductive Instr
   | ld4r (t : VReg) (n : Reg) (post : Bool)
   /-- `cmp xn, #imm` (alias of SUBS (immediate), 64-bit, `Rd = 31`, no shift) -/
   | cmpImm (n : Reg) (imm : Nat)
+  /-- CMP (immediate) with 32-bit operands. -/
+  | cmpImmW (n : Reg) (imm : Fin 4096)
+  /-- TST (immediate), a single bit in an X register. -/
+  | tstBit (n : Reg) (bit : Fin 64)
   /-- `subs xd, xn, #imm` (SUBS (immediate), 64-bit, no shift) -/
   | subsImm (d n : Reg) (imm : Nat)
   /-- `adds xd, xn, #imm` (ADDS (immediate), 64-bit, no shift), which the
@@ -310,7 +314,10 @@ def FrameBase.aligned (b : FrameBase) (s : State) : Bool :=
 * "SUBS (immediate)", "ADDS (immediate)", 64-bit, `sh = 0`, `imm12 = imm`:
   `(result, nzcv) = AddWithCarry(X[n], NOT(imm), '1')` or `AddWithCarry(X[n],
   imm, '0')`, `PSTATE.<N,Z,C,V> = nzcv`, `X[d] = result` unless `d = 31`
-  (`cmpImm`), VG's `flagsAdd` and `addWithCarry`.
+  (`cmpImm`), VG's `flagsAdd` and `addWithCarry`. `cmpImmW` takes the low
+  32 bits and computes all four flags at that width.
+* "ANDS (immediate)", 64-bit, Rd = 31, N = 1, imms = 0: set N and Z
+  from the single-bit result and clear C and V.
 * "AND (immediate)", 64-bit, `N = 1`: `X[d] = X[n] AND imm`, `imm` from
   `DecodeBitMasks` (`bitMask`).
 * "ADC", `Rm = 31`: `X[d] = X[n] + 0 + PSTATE.C`; "SUB (shifted register)",
@@ -477,6 +484,11 @@ def exec : Instr → State → Option State
   | .cmpImm n imm, s =>
     if imm < 4096 then some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~(BitVec.ofNat 64 imm)) true }
     else none
+  | .cmpImmW n imm, s =>
+    some { s with vg := s.vg.flagsAdd (s.vg.read .w n) (~~~(BitVec.ofNat 32 imm.val)) true }
+  | .tstBit n bit, s =>
+    let v := s.vg.gpr n &&& ((1 : BitVec 64) <<< bit.val)
+    some { s with vg := { s.vg with nf := v.msb, zf := decide (v = 0), c := false, vf := false } }
   | .subsImm d n imm, s =>
     if imm < 4096 then some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) (~~~(BitVec.ofNat 64 imm)) true }
     else none
@@ -607,6 +619,7 @@ def addrs : Instr → State → List Addr
   | .ldpQPost _ _ n _, s | .stpQPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + BitVec.ofNat 64 16]
   | .ldrD _ n, s => [s.vg.gpr n]
   | .moviZero8 .., _ | .mvnZr .., _ | .lsrv .., _ | .addLsr .., _ | .cselZr .., _
+  | .cmpImmW .., _ | .tstBit .., _
   | .cmpImm .., _ | .subsImm .., _ | .addsImm .., _ | .andImm .., _ | .eorImm .., _ | .adcZr .., _ | .neg .., _
   | .movReg .., _ | .umovB .., _ | .cmpReg .., _ => []
 
@@ -721,6 +734,9 @@ def Instr.encode : Instr → Option (List Nat)
   | .ld4r t n post => some [(if post then 0x4DFFE800 else 0x4D60E800) ||| n.index <<< 5 ||| t.index]
   -- SUBS (immediate), ADDS (immediate): `sf op 1 100010 0 imm12 Rn Rd`.
   | .cmpImm n imm => (Enc.addSubImm 0x71000000 .x Enc.r31 n.index imm).map ([·])
+  | .cmpImmW n imm => (Enc.addSubImm 0x71000000 .w Enc.r31 n.index imm.val).map ([·])
+  -- ANDS XZR, Xn, #mask. ROR of a single one by -bit mod 64.
+  | .tstBit n bit => some [0xF240001F ||| ((64 - bit.val) % 64) <<< 16 ||| n.index <<< 5]
   | .subsImm d n imm => (Enc.addSubImm 0x71000000 .x d.index n.index imm).map ([·])
   | .addsImm d n imm => (Enc.addSubImm 0x31000000 .x d.index n.index imm).map ([·])
   -- AND (immediate), 64-bit: `1 00 100100 N immr imms Rn Rd`, `N = 1`.
@@ -828,6 +844,9 @@ def address (ws : List Nat) (rs : List Reloc) (o : Nat) (d : Reg)
     rs ++ [⟨pos, "R_AARCH64_ADR_PREL_PG_HI21", name, off⟩,
       ⟨pos + 4, "R_AARCH64_ADD_ABS_LO12_NC", name, off⟩])
 
+/-- The number of NOPs from word `o` to the next 16-byte boundary. -/
+def pad16 (o : Nat) := (4 - o % 4) % 4
+
 /-- The machine code of a program from word `o` on, as rind's build emits
 it, in a function that starts on a 64-byte boundary:
 
@@ -868,7 +887,7 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
   | .call name _, o => some ([0x94000000], [⟨4 * o, "R_AARCH64_CALL26", name, 0⟩])
   | .seq (.block entry) (.ite c (.loop (.seq (.block body) (.block tail)) test) (.block [])), o => do
     guard (entry == tail && c == test)
-    let pad := (4 - (o + 1) % 4) % 4
+    let pad := pad16 (o + 1)
     let (wb, rb) ← layout (.block body) (o + 1 + pad)
     let (we, re) ← layout (.block tail) (o + 1 + pad + wb.length)
     let j ← jumpWord (1 + pad + wb.length)
@@ -890,10 +909,26 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
     let (we, re) ← layout e (o + 1)
     let b ← branchWord c (we.length + 1 : Nat)
     return (b :: we, re)
+  -- Odd-length prologue: B.EQ pairs; odd; B.LS done; pairs.
+  -- The CBC loop is aligned, so B.EQ must skip any alignment NOPs.
+  | .ite (.flags .eq) pairs (.seq odd (.ite (.flags .ls) (.block []) rest)), o => do
+    let (wo, ro) ← layout odd (o + 1)
+    let start := o + wo.length + 2
+    let pad := match pairs with
+      | .seq (.block [.vg (.align 4)]) _ => pad16 start
+      | _ => 0
+    let (wp, rp) ← layout pairs start
+    guard ((← layout rest start) == (wp, rp))
+    let even ← branchWord (.flags .eq) (wo.length + 2 + pad : Nat)
+    let done ← branchWord (.flags .ls) (wp.length + 1 : Nat)
+    return (even :: wo ++ done :: wp, ro ++ rp)
   | .ite c t e, o => do
     let (we, re) ← layout e (o + 1)
     let (wt, rt) ← layout t (o + we.length + 2)
-    let b ← branchWord c (we.length + 2 : Nat)
+    let pad := match t with
+      | .block (.vg (.align 4) :: _) => pad16 (o + we.length + 2)
+      | _ => 0
+    let b ← branchWord c (we.length + 2 + pad : Nat)
     let j ← jumpWord (wt.length + 1)
     return (b :: we ++ j :: wt, re ++ rt)
   | .loop body c, o => do
@@ -902,8 +937,62 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
     return (wb ++ [b], rb)
   | _, _ => none
 
+/-- A loop with a conditional exit between its head and tail. The
+duplicated head must encode identically at the shared address. Both
+tests in the model use CBNZ, the inverse of the CBZ to the shared exit. -/
+def scheduleArm (arm : Prog isa) (o : Nat) :
+    Option (Nat × List Reloc × (Nat → Option (List Nat))) := do
+  let .seq init (.seq head (.ite (.vg (.nonzero .x r))
+      (.loop (.seq tail again) (.vg (.nonzero .x r'))) (.block []))) := arm | none
+  guard (r == r')
+  let (wi, ri) ← layout init o
+  let start := o + wi.length
+  let (wh, rh) ← layout head start
+  guard ((← layout again start) == (wh, rh))
+  let test := start + wh.length
+  let (wt, rt) ← layout tail (test + 1)
+  let back ← jumpWord (-((wh.length + wt.length + 1 : Nat) : Int))
+  let stop := test + wt.length + 2
+  let pad := pad16 stop
+  return (stop + pad, ri ++ rh ++ rt, fun exit => do
+    let out ← branchWord (.vg (.zero .x r)) ((exit : Int) - test)
+    return wi ++ wh ++ out :: wt ++ back :: List.replicate pad nopWord)
+
+/-- Function-level layouts where multiple branches share a return or
+final block. Each subprogram uses its real word offset for relocations. -/
+def functionBody : Prog isa → Option (List Nat × List Reloc)
+  -- Three aligned key schedules all exit to the same final transform.
+  | .seq init (.seq (.ite (.flags .hi) large (.ite (.flags .eq) medium small)) last) => do
+    let (wi, ri) ← layout init 0
+    let (m, rs, smallWords) ← scheduleArm small (wi.length + 2)
+    let (l, rm, mediumWords) ← scheduleArm medium m
+    let (exit, rl, largeWords) ← scheduleArm large l
+    let hi ← branchWord (.flags .hi) ((l : Int) - wi.length)
+    let eq ← branchWord (.flags .eq) ((m : Int) - wi.length - 1)
+    let (wf, rf) ← layout last exit
+    return (wi ++ [hi, eq] ++ (← smallWords exit) ++ (← mediumWords exit) ++
+      (← largeWords exit) ++ wf, ri ++ rs ++ rm ++ rl ++ rf)
+  -- CBC: the empty case returns at the end of the encryption arm.
+  -- Encryption unconditionally jumps over padding to its loop.
+  | .ite (.vg (.zero .x r)) (.block []) (.seq (.block [.cmpImmW d 0])
+      (.ite (.flags .eq) dec (.seq init enc))) => do
+    let cmp ← Instr.encode (.cmpImmW d 0)
+    let (wi, ri) ← layout init 3
+    let pad := pad16 (4 + wi.length)
+    let j ← jumpWord (pad + 1)
+    let start := 4 + wi.length + pad
+    let (we, re) ← layout enc start
+    let abort := start + we.length
+    let skip := pad16 (abort + 1)
+    let empty ← branchWord (.vg (.zero .x r)) abort
+    let decrypt ← branchWord (.flags .eq) ((abort : Int) + 1 + skip - 2)
+    let (wd, rd) ← layout dec (abort + 1 + skip)
+    return (empty :: cmp ++ [decrypt] ++ wi ++ j :: List.replicate pad nopWord ++ we ++
+      retWord :: List.replicate skip nopWord ++ wd, ri ++ re ++ rd)
+  | c => layout c 0
+
 /-- The machine code of a function whose body is `c`: the body, then `ret`. -/
 def function (c : Prog isa) : Option (List Nat × List Reloc) :=
-  (layout c 0).map fun (ws, rs) => (ws ++ [retWord], rs)
+  (functionBody c).map fun (ws, rs) => (ws ++ [retWord], rs)
 
 end Rind.AArch64

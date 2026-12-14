@@ -129,14 +129,9 @@ private theorem direct {s u : S} {t : List Leak} {p : Prog I} {n : String}
     (e : Exec I (.call n p) s t u) :
     ∃ a, Exec I p a t u ∧ a.vg.gpr .x1 = s.vg.gpr .x1 ∧ a.vg.gpr .x2 = s.vg.gpr .x2 ∧
       a.vg.sp = s.vg.sp ∧ a.vg.syms = s.vg.syms ∧ count a = count s := by
-  cases e with | @call _ _ _ a b _ t₀ h f r =>
-  refine ⟨a, ?_⟩
-  simp only [I, Rind.AArch64.isa, VG.AArch64.call, VG.AArch64.ret, Option.map_some,
-    Option.some.injEq] at h r
-  subst h
-  split at r <;> simp only [Option.map_some, Option.map_none, Option.some.injEq, reduceCtorEq] at r
-  subst r
-  exact ⟨by simpa [I, Rind.AArch64.isa] using f, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨a, f, g, sp, syms, mem⟩ := direct_call e
+  have k := g .x2 (by decide) (by decide) (by decide)
+  exact ⟨a, f, g .x1 (by decide) (by decide) (by decide), k, sp, syms, by rw [count, mem, k]; rfl⟩
 
 private theorem ld_mem {g g' : VG.AArch64.State} {a : Addr} {r : VReg} {n : Nat}
     (h : Rind.AArch64.ldVecs g a r n = some g') : g'.mem = g.mem ∧ g'.gpr = g.gpr := by
@@ -230,7 +225,19 @@ theorem decrypt_constant_time : ConstantTime I FrameSafe Public decrypt :=
   wrapper _ _ _ ⟨0xc06, false⟩ (by decide) (by decide +kernel) (by decide) (by decide)
     (cores_checked _ (by simp))
 
+/-- For either key setup, only x0, x1 and x2 (input address, bit
+length and output address), the stack pointer and the table address
+need to agree. Even the initial contents of the table may differ. -/
+theorem setKey_constant_time (dec : Bool) :
+    ConstantTime I (fun _ => True) (Agree [consts] ⟨7, false⟩) (setKey dec) := by
+  apply constantTime_of_check (a' := ⟨0xf0f, false⟩)
+  cases dec <;> decide +kernel
+
 end rind.aarch64.vpaes
+
+/-- info: 'rind.aarch64.vpaes.setKey_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.aarch64.vpaes.setKey_constant_time
 
 /-- info: 'rind.aarch64.vpaes.cores_checked' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -257,4 +257,163 @@ def oneBlock (dir : String) (preheat : List Instr) (cipher : Prog isa) : Prog is
 def encrypt := oneBlock "encrypt" encryptPreheat encryptOne
 def decrypt := oneBlock "decrypt" decryptPreheat decryptOne
 
+def helper (name : String) (body : Prog isa) : Prog isa :=
+  .call ("rind::low::aarch64::vpaes_armv8::vpaes_" ++ name) body
+
+def seqs : List (Prog isa) → Prog isa
+  | [] => .block []
+  | [a] => a
+  | a :: r => .seq a (seqs r)
+
+def mangleEnc : List Instr :=
+  [vop (.logic .eor .v4 .v0 .v16), .vg (.addImm .x .x2 .x2 16), vop (.tbl .v4 .v4 .v9),
+   vop (.tbl .v1 .v4 .v9), vop (.tbl .v3 .v1 .v9), vop (.logic .eor .v4 .v4 .v1),
+   .ld1 1 .d2 .v1 .x8 false, vop (.logic .eor .v3 .v3 .v4)]
+
+def mangleDec : List Instr :=
+  [.vg (.align 4), vop (.shift .ushr .b16 .v1 .v4 4), vop (.logic .and .v4 .v4 .v17),
+   vop (.tbl .v2 .v24 .v4), vop (.tbl .v3 .v25 .v1), vop (.logic .eor .v3 .v3 .v2),
+   vop (.tbl .v3 .v3 .v9), vop (.tbl .v2 .v26 .v4), vop (.logic .eor .v2 .v2 .v3),
+   vop (.tbl .v3 .v27 .v1), vop (.logic .eor .v3 .v3 .v2), vop (.tbl .v3 .v3 .v9),
+   vop (.tbl .v2 .v28 .v4), vop (.logic .eor .v2 .v2 .v3), vop (.tbl .v3 .v29 .v1),
+   vop (.logic .eor .v3 .v3 .v2), vop (.tbl .v2 .v30 .v4), vop (.tbl .v3 .v3 .v9),
+   vop (.tbl .v4 .v31 .v1), .ld1 1 .d2 .v1 .x8 false, vop (.logic .eor .v2 .v2 .v3),
+   vop (.logic .eor .v3 .v4 .v2), .vg (.subImm .x .x2 .x2 16)]
+
+def mangleStore : List Instr :=
+  [vop (.tbl .v3 .v3 .v1), .vg (.addImm .x .x8 .x8 48), .andImm .x8 .x8 63 57,
+   .st1 1 .d2 .v3 .x2 false]
+
+def decrypting : Rind.AArch64.Cond := .vg (.nonzero .w .x3)
+
+def scheduleMangle : Prog isa :=
+  seqs [.block [vop (.mov .v4 .v0)], .ite decrypting (.block mangleDec) (.block mangleEnc),
+    .block mangleStore]
+
+def transformCall := helper "schedule_transform" (.block transform)
+def mangleCall := helper "schedule_mangle" scheduleMangle
+def smearCall := helper "schedule_192_smear" (.block smear)
+def roundCall := helper "schedule_round" (.block scheduleRound)
+
+/-- The first key is stored before dispatch on the public key size. -/
+def scheduleInit : Prog isa :=
+  seqs [.block [.stpFrame, .movFp], helper "key_preheat" (.block keyPreheat),
+    .block [.ld1 1 .b16 .v0 .x0 true, vop (.mov .v3 .v0)], transformCall,
+    .block [vop (.mov .v7 .v0), .adrOffset .x10 consts 128, .vg (.add .x .x8 .x8 .x10)],
+    .ite decrypting
+      (.block [.ld1 1 .d2 .v1 .x8 false, vop (.tbl .v3 .v3 .v1), .st1 1 .d2 .v3 .x2 false,
+        .eorImm .x8 .x8 2 60])
+      (.block [.st1 1 .d2 .v0 .x2 false]),
+    .block [.cmpImmW .x1 192]]
+
+def scheduleLoop (init head tail : Prog isa) : Prog isa :=
+  let more : Rind.AArch64.Cond := .vg (.nonzero .x .x0)
+  .seq init (.seq head (.ite more (.loop (.seq tail head) more) (.block [])))
+
+def decrement : Prog isa := .block [.vg (.subImm .x .x0 .x0 1)]
+
+def schedule128 : Prog isa :=
+  scheduleLoop (.block [.vg (.movz .x .x0 10 0)]) (.seq decrement roundCall) mangleCall
+
+def schedule192 : Prog isa :=
+  scheduleLoop
+    (seqs [.block [.vg (.subImm .x .x0 .x0 8), .ld1 1 .b16 .v0 .x0 false], transformCall,
+      .block [vop (.mov .v6 .v0), vop (.logic .eor .v4 .v4 .v4), vop (.insE .d2 .v6 0 .v4 0),
+        .vg (.movz .x .x0 4 0)]])
+    (seqs [decrement, roundCall, .block [vop (.ext .v0 .v6 .v0 8)], mangleCall, smearCall,
+      mangleCall, roundCall])
+    (.seq mangleCall smearCall)
+
+def schedule256 : Prog isa :=
+  scheduleLoop
+    (seqs [.block [.ld1 1 .b16 .v0 .x0 false], transformCall, .block [.vg (.movz .x .x0 7 0)]])
+    (seqs [decrement, mangleCall, .block [vop (.mov .v6 .v0)], roundCall])
+    (seqs [mangleCall, .block [vop (.dupE .s4 .v0 .v0 3), .moviB .v4 0, vop (.mov .v5 .v7),
+      vop (.mov .v7 .v6)], helper "schedule_low_round" (.block lowRound), .block [vop (.mov .v7 .v5)]])
+
+def scheduleLast : Prog isa :=
+  seqs [.block [.adrOffset .x11 consts 720],
+    .ite decrypting (.block []) (.block [.ld1 1 .d2 .v1 .x8 false, .adrOffset .x11 consts 688,
+      .vg (.addImm .x .x2 .x2 32), vop (.tbl .v0 .v0 .v1)]),
+    .block [.ld1 2 .d2 .v20 .x11 false, .vg (.subImm .x .x2 .x2 16), vop (.logic .eor .v0 .v0 .v16)],
+    transformCall, .block [.st1 1 .d2 .v0 .x2 false, .restoreFrame16]]
+
+def scheduleCore : Prog isa :=
+  seqs [scheduleInit, .ite (.flags .hi) schedule256 (.ite (.flags .eq) schedule192 schedule128), scheduleLast]
+
+def setKey (dec : Bool) : Prog isa :=
+  seqs [.block [.stpFrame, .movFp, .stpDPre .v8 .v9 16, .vg (.lsr .w .x9 .x1 5),
+      .vg (.addImm .w .x9 .x9 5), .vg (.str .w .x9 .x2 240)],
+    .block (if dec then [.vg (.lsl .w .x9 .x9 4), .vg (.addImm .x .x2 .x2 16),
+        .vg (.add .x .x2 .x2 .x9), .vg (.movz .w .x3 1 0), .vg (.lsr .w .x8 .x1 1),
+        .andImm .x8 .x8 1 59, .eorImm .x8 .x8 1 59]
+      else [.vg (.movz .w .x3 0 0), .vg (.movz .x .x8 48 0)]),
+    helper "schedule_core" scheduleCore,
+    .block ((if dec then [] else [.vg (.logic .eor .x .x0 .x0 .x0)]) ++
+      [.ldpDPost .v8 .v9 16, .restoreFrame16])]
+
+/-- The pair cores use v8 through v15. Save the low 64 bits required by AAPCS64. -/
+def savePairs : List Instr :=
+  [.stpFrame, .movFp, .stpDPre .v8 .v9 16, .stpDPre .v10 .v11 16,
+    .stpDPre .v12 .v13 16, .stpDPre .v14 .v15 16]
+
+def restorePairs : List Instr :=
+  [.ldpDPost .v14 .v15 16, .ldpDPost .v12 .v13 16, .ldpDPost .v10 .v11 16,
+    .ldpDPost .v8 .v9 16, .restoreFrame16]
+
+def oddFirst (odd pairs : Prog isa) : Prog isa :=
+  .ite (.flags .eq) pairs (.seq odd (.ite (.flags .ls) (.block []) pairs))
+
+def copyCount : List Instr := [.movReg .x12 .x2, .movReg .x2 .x3]
+
+def ctrOdd : Prog isa :=
+  seqs [.block [.ld1 1 .b16 .v6 .x0 true], helper "encrypt_core" encryptOne,
+    .block [vop (.logic .eor .v0 .v0 .v6), .st1 1 .b16 .v0 .x1 true, .subsImm .x12 .x12 1,
+      .vg (.addImm .w .x6 .x6 1), .vg (.rev32 .x7 .x6), vop (.ins .s4 .v7 3 .x7)]]
+
+def ctrPair : Prog isa :=
+  seqs [.block [.ld1 2 .b16 .v6 .x0 true], helper "encrypt_2x" encryptPair,
+    .block [vop (.logic .eor .v0 .v0 .v6), vop (.logic .eor .v1 .v1 .v7), .st1 2 .b16 .v0 .x1 true,
+      .subsImm .x12 .x12 2, .vg (.addImm .w .x7 .x6 1), .vg (.addImm .w .x6 .x6 2),
+      .vg (.rev32 .x7 .x7), vop (.ins .s4 .v14 3 .x7), .vg (.rev32 .x7 .x6), vop (.ins .s4 .v15 3 .x7)]]
+
+def ctrPairs : Prog isa :=
+  .seq (.block [vop (.mov .v15 .v7), vop (.mov .v14 .v7), .vg (.addImm .w .x6 .x6 1),
+      .vg (.rev32 .x7 .x6), vop (.ins .s4 .v15 3 .x7)]) (.loop ctrPair (.flags .hi))
+
+def ctr : Prog isa :=
+  seqs [.block savePairs, .ite (.vg (.zero .x .x2)) (.block [])
+    (seqs [.block (copyCount ++ [.vg (.ldr .w .x6 .x4 12), .ld1 1 .b16 .v7 .x4 false]),
+      helper "encrypt_preheat" (.block encryptPreheat), .block [.tstBit .x12 0, .vg (.rev32 .x6 .x6)],
+      oddFirst ctrOdd ctrPairs]), .block restorePairs]
+
+def cbcEncStep : Prog isa :=
+  seqs [.block [.ld1 1 .b16 .v7 .x0 true, vop (.logic .eor .v7 .v7 .v0)],
+    helper "encrypt_core" encryptOne, .block [.st1 1 .b16 .v0 .x1 true, .subsImm .x12 .x12 16]]
+
+def cbcEnc : Prog isa :=
+  .seq (.seq (.block ([.stpFrame, .movFp] ++ copyCount ++ [.ld1 1 .b16 .v0 .x4 false]))
+      (helper "encrypt_preheat" (.block encryptPreheat)))
+    (.seq (.loop cbcEncStep (.flags .hi)) (.block [.st1 1 .b16 .v0 .x4 false, .restoreFrame16]))
+
+def cbcOdd : Prog isa :=
+  seqs [.block [.ld1 1 .b16 .v7 .x0 true], helper "decrypt_core" decryptOne,
+    .block [vop (.logic .eor .v0 .v0 .v6), vop (.logic .orr .v6 .v7 .v7), .st1 1 .b16 .v0 .x1 true,
+      .subsImm .x12 .x12 16]]
+
+def cbcPair : Prog isa :=
+  seqs [.block [.ld1 2 .b16 .v14 .x0 true], helper "decrypt_2x" decryptPair,
+    .block [vop (.logic .eor .v0 .v0 .v6), vop (.logic .eor .v1 .v1 .v14), vop (.logic .orr .v6 .v15 .v15),
+      .st1 2 .b16 .v0 .x1 true, .subsImm .x12 .x12 32]]
+
+def cbcDec : Prog isa :=
+  seqs [.block (savePairs ++ copyCount ++ [.ld1 1 .b16 .v6 .x4 false]),
+    helper "decrypt_preheat" (.block decryptPreheat), .block [.tstBit .x12 4],
+    oddFirst cbcOdd (.seq (.block [.vg (.align 4)]) (.loop cbcPair (.flags .hi))),
+    .block (.st1 1 .b16 .v6 .x4 false :: restorePairs)]
+
+def cbc : Prog isa :=
+  .ite (.vg (.zero .x .x2)) (.block [])
+    (.seq (.block [.cmpImmW .x5 0]) (.ite (.flags .eq) cbcDec cbcEnc))
+
 end Rind.AArch64.Vpaes

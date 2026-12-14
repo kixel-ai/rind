@@ -63,10 +63,9 @@ structure DecTables (s : S) : Prop where
   dsbe0 : s.vg.v .v30 = rows[32]!
   dsbe1 : s.vg.v .v31 = rows[33]!
 
-/-- In addition to the substitution tables the schedule uses Rcon, the
+/-- In addition to the substitution tables the schedule uses the
 MixColumns permutation and the tables for mangling decryption keys. -/
 structure KeyTables (s : S) : Prop extends Tables s where
-  rc : s.vg.v .v8 = rcon 0
   mc : s.vg.v .v9 = rows[0]!
   ipt0 : s.vg.v .v20 = rows[14]!
   ipt1 : s.vg.v .v21 = rows[15]!
@@ -113,7 +112,7 @@ theorem decryptPreheat_correct (s : S) (h : Constants s) :
 set_option maxHeartbeats 2500000 in
 theorem keyPreheat_correct (s : S) (h : Constants s) :
     ∃ u, execBlock I keyPreheat s = some (u, loads s [12,13,14,15,18,19,34,35,36,37,38,39,40,41,42,0]) ∧
-      KeyTables u ∧ u.vg.mem = s.vg.mem ∧
+      KeyTables u ∧ u.vg.v .v8 = rcon 0 ∧ u.vg.mem = s.vg.mem ∧
       Frame s u [.v8,.v9,.v16,.v17,.v18,.v19,.v20,.v21,.v22,.v23,.v24,.v25,.v26,.v27,.v28,.v29,.v30,.v31]
         [.x10,.x11] := by
   have h0 : InRegions (s.vg.rd ++ s.vg.wr) (s.vg.syms consts) 16 := by simpa using h.read 0 (by decide)
