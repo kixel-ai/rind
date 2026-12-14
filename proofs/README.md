@@ -116,7 +116,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
@@ -135,13 +135,16 @@ retires stay until Aeneas translates the Rust they quote: the dispatch models,
 slice of borrowed slices
 ([#1186](https://github.com/AeneasVerif/aeneas/issues/1186));
 `SignatureBuffer` on a closure that returns a borrow of its argument, which no
-issue reports; `X86_64`'s `AesGcmModel`, `Portable`'s `Compare`, and `X86_64`'s
+issue reports; `X86_64`'s `AesGcmModel` and `AesNohwModel`, `Portable`'s `Compare`, and `X86_64`'s
 `FunsExternal`'s Keccak and ML-KEM sampler loads and stores, `zeroise`, and
 Ed25519's AVX2 `v` and `lanes` on raw pointers, whose model is merged only
 into a side branch
 ([#1428](https://github.com/AeneasVerif/aeneas/pull/1428)), `ptr::eq`,
 `transmute`, and zipped iterators
-([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)); `X86_64/MlKem`'s
+([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)).
+`X86_64`'s `AesNohwCbcModel` and the composed loop in `AesGcmModel` also
+depend on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
+`X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
 literal for Lean to elaborate; `ReuseCache` on atomics and `UnsafeCell`
@@ -2588,14 +2591,17 @@ them, through `sbox_eq` and `mixColumns_eq`, and `Rind/AesSbox.lean` has the
 kernel check the S-box table against a decision tree on its input's bits.
 
 AES-GCM on that tier, `mid/portable/aes_gcm.rs`'s `Portable`, is proven from
-the key to the API. `Rind/Armv7/AesNohwCtr.lean` proves that `ctr32` XORs in
+the key to the API. `admin/prove` specializes the shared
+`Rind/X86_64/AesNohwCtrLoop.lean` proof for Armv7's two-block batches.
+`Rind/Armv7/AesNohwCtr.lean` uses it to prove that `ctr32` XORs in
 GCTR's keystream from the counter block it is handed (`ctr32_spec`,
-`aes_key_ctr32_spec`), and `Rind/Armv7/GhashNohw.lean` that `ghash_nohw.rs`'s
-32-bit Karatsuba multiply and reduction fold blocks into GHASH, against
-`Rind/Gf128.lean`, and `Rind/Armv7/GhashNeon.lean` that NEON's `NeonTable`
-does, over the HOL Light proofs of its routines, as `Rind/Armv7/AesHw.lean`
-and `Rind/Armv7/GhashV8.lean` restate those of the crypto extension's AES and
-GHASH. `Rind/Armv7/AesGcm.lean` proves `Parts::tagged`, which
+`aes_key_ctr32_spec`). `Rind/Armv7/GhashNohw.lean` proves the 32-bit
+Karatsuba multiply. The shared `Rind/X86_64/GhashFold.lean`, copied into
+`Rind/Armv7/`, proves the reduction and GHASH fold against
+`Rind/Gf128.lean`. `Rind/Armv7/GhashNeon.lean` proves the same GHASH
+contract for NEON's `NeonTable` using the HOL Light proofs of its routines.
+`Rind/Armv7/AesHw.lean` and `Rind/Armv7/GhashV8.lean` restate the crypto
+extension's AES and GHASH proofs. `Rind/Armv7/AesGcm.lean` proves `Parts::tagged`, which
 encrypt and decrypt share, for any `Parts` whose table hashes, whose
 `encrypt_block` is AES, and whose `ctr` is GCTR (`PartsFor`, `tagged_spec`),
 `portable_partsFor` that `Portable` is one, and `arm_partsFor` that any
@@ -2774,7 +2780,7 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
   `chacha20_poly1305_new`;
 - `aes_header_key_from_spec`: AES-128 or AES-256 header protection holds
   FIPS 197's round keys for the `4 * nk` bytes of HKDF-Expand, under
-  `RunsAesHw`, through `aes_header_new_spec` over `aes_header_new`.
+  `RunsAes`, through `aes_header_new_spec` over `aes_header_new`.
 
 `Rind/X86_64/Kdf/FunsExternal.lean`'s `new` wrappers turn a model's refusal into the panic its `expect` makes, so
 each conversion panics exactly where its `expect` does.
@@ -3845,10 +3851,10 @@ what `ed25519_public_key_new_ifma` does, assuming `NoCurveIfma` and
 pairs there sign and verify on rind's own arithmetic, as the theorems above
 state.
 
-AES-128, AES-192, and AES-256 on x86_64 CPUs with AES-NI and aarch64 CPUs
-with the crypto extension, from `cipher::Aes` and the header-protection API's
-`HeaderProtectionKey` to rind's key expansion and block cipher on the AES
-instructions, in `Rind/X86_64/AesCipher.lean`, over each target's
+AES-128, AES-192, and AES-256 on x86_64's AES-NI and SSE2 paths and on
+aarch64 CPUs with the crypto extension, from `cipher::Aes` and the
+header-protection API's `HeaderProtectionKey` to rind's key expansion and
+block cipher in `Rind/X86_64/AesCipher.lean`, over each target's
 `Rind/<Arch>/AesKey.lean`:
 
 - `aes_new`: a `cipher::Aes` key that is not the algorithm's length is
@@ -3866,15 +3872,48 @@ Each `AesKey.lean` also proves the decryption key `AesDecKey`, which AES-KW
 unwraps with, against FIPS 197's equivalent inverse cipher, which
 `Rind/AesInverse.lean` transliterates since Vale's spec only encrypts:
 
-- `dec_key_new_spec`: a key of the algorithm's length holds `KeyExpansionEIC`'s
-  round keys, reversed, which `invert_round_keys` computes from the cipher's;
-- `hw_decrypt_block_spec`: the block becomes `EqInvCipher` of it under them.
+- `dec_key_new_mode_spec` proves that a key of the algorithm's length
+  holds the forward round keys on SSE2. On the AES instructions it holds
+  `KeyExpansionEIC`'s round keys in reverse, computed by `invert_round_keys`.
+- `aes_decrypt` proves that both compute `EqInvCipher`.
+
+On x86_64 CPUs without SSSE3,
+`Rind/X86_64/AesNohwBatch.lean` proves that the three masked
+swaps transpose eight blocks into bit planes and back. `AesNohw.lean` and
+`AesNohwRound.lean` prove SubBytes, ShiftRows and MixColumns in both
+directions and AddRoundKey on every block. `AesNohwCipher.lean` proves
+the round loops, including the reverse traversal of the encryption keys
+against FIPS 197's equivalent inverse cipher. `AesNohwBlock.lean` and
+`AesNohwSchedule.lean` prove block encryption and decryption given the
+compact FIPS 197 round keys, including replication into each batch lane.
+`AesNohwKey.lean` proves that the translated key expansions produce those
+keys at all three sizes. `AesNohwCbc.lean` proves CBC in both directions
+over the quoted iterators, and `AesNohwCtr.lean` and `AesModesLow.lean`
+prove wrapping CTR down to the final byte over the translation.
+
+`Rind/X86_64/AesGcmClmul.lean` proves the GHASH callback's padding, byte
+order and length block given a correct whole-block hash.
+`AesGcmComposed.lean` uses that contract to prove GCTR and the tag from
+any initial counter, including ciphertext hashing on both paths, groups
+of up to 24 × 128 bytes, and the final remainder. `GhashWide.lean` proves
+that each masked integer product has at most 15 contributions per nibble,
+so no carry reaches a retained bit. It restores the four low bits separately.
+`GhashNohw.lean` proves the translated multiply against that polynomial
+product. `GhashFold.lean` proves the reduction, key shift and whole-block
+fold shared with Armv7. `aes_gcm_new_sse2` establishes both the compact
+schedule and the whole-block contract from the key bytes. The correspondence
+of the quoted CBC and GCM iterators and SSE2 register models to Rust remains
+trusted. The proofs establish functional correctness. The SSE2 AES and
+integer GHASH paths have constant-time checks but no constant-time proof.
+The x86_64 theorems that cover both hardware and SSE2 also rely on
+`bv_decide`'s compiled certificate checker through the bitsliced cipher.
 
 `aesBlock`, `aesHeaderMask`, and `aesBlockDecrypt` are those specs on bytes,
 which `#guard`s check against FIPS 197's and RFC 9001's vectors. The theorems
-assume `RunsAesHw`, or for a key already made only its entry guard: rind's
-CPU-feature checks find AES-NI, or on aarch64 the crypto extension, which no
-input affects.
+assume `RunsAes`, or for a key already made only its entry guard.
+On x86_64 the CPU checks select AES-NI or find neither the hardware
+bundle nor SSSE3. On aarch64 they find the crypto extension. The checks
+are opaque and independent of the input.
 
 AES-CTR and AES-CBC on aarch64 CPUs with the crypto extension, from
 `cipher::AesCtr`, `AesCbcEncryptingKey`, and `AesCbcDecryptingKey` down to
@@ -3918,7 +3957,8 @@ rind's `aes_cbc_decrypt_vaes`, which `Rind/X86_64/AesCbcVaesCorrect.lean`
 proves meets `Rind.Spec.Cbc.aesDecryptInvContract` and
 `Rind/X86_64/AesCbcVaesFfi.lean` binds to its Rust call. The CPU checks that
 pick either path are opaque in `Rind/X86_64/AesModesCpu.lean`, so the theorems
-hold on every CPU with AES-NI.
+cover either choice on the AES-NI path. On the SSE2 path the same API
+proofs use the bitsliced mode proofs above.
 
 AES key wrap on both targets, from `key_wrap::AesKek` to the block cipher and
 its inverse, in `Rind/<Arch>/AesKw.lean`, against `Rind/AesKw.lean`'s SP 800-38F
@@ -3942,25 +3982,27 @@ transliteration, whose `#guard`s check RFC 3394's and RFC 5649's vectors:
   four above state, and `unwrap_key` returns the unwrapped key.
 
 The unwraps' integrity check rests on the constant-time compares' contracts
-(`Rind/X86_64/CtEqual.lean` and `Rind/Aarch64/CtEqualBindings.lean`); the
-rest rests on nothing.
+(`Rind/X86_64/CtEqual.lean` and `Rind/Aarch64/CtEqualBindings.lean`).
+On x86_64, KW and KWP also rely on `bv_decide`'s compiled certificate
+checker through SSE2 AES.
 
-AES-128-GCM, AES-192-GCM, and AES-256-GCM on x86_64 CPUs with AES-NI and
-PCLMULQDQ, from the AEAD API's `Key` down to HACL*'s Vale AES-GCM routines on
-CPUs with AVX and MOVBE but no VAES, and to rind's own SSE AES-CTR and GHASH
-on CPUs without AVX and for what Vale's routines do not take; on CPUs with
-VAES, down to rind's copies of BoringSSL's update kernels, with short and by-8, by-16 on
-AVX-512, Vale's routines for short opens without AVX-512, and
-verified-garbage's on Zen 5 for the lengths the selector leaves them
-(`Rind/X86_64/AesGcmVaes.lean`); in
-`Rind/X86_64/AesGcmAead.lean` and, above `AesGcm`, `Rind/X86_64/AesGcmApi.lean`,
-which `admin/prove` copies to armv7 without the `Vec<u8>` specialization:
+On x86_64, `Rind/X86_64/AesGcmAead.lean` and `Rind/X86_64/AesGcmApi.lean`
+prove AES-128-GCM, AES-192-GCM and AES-256-GCM from the AEAD API's `Key`
+down to the SSE2 and integer path above on CPUs without SSSE3. With AES-NI,
+PCLMULQDQ, SSSE3 and SSE4.1, the proof covers HACL*'s Vale routines on
+CPUs with AVX and MOVBE but no VAES, and rind's own SSE AES-CTR and GHASH
+on CPUs without AVX and for what Vale's routines do not take. On VAES it
+covers rind's copies of BoringSSL's update kernels, the short and by-8
+paths, by-16 on AVX-512, Vale's routines for short opens without AVX-512,
+and verified-garbage's on Zen 5 for the lengths the selector leaves them
+(`Rind/X86_64/AesGcmVaes.lean`). `admin/prove` copies the API proofs
+to armv7 without the `Vec<u8>` specialization.
 
 - `aes_gcm_new`: a key that is not the algorithm's length is refused, and
   otherwise the key holds FIPS 197's round keys for its bytes, as Vale's
   `key_to_round_keys_LE` lays them out, and the GHASH key powers Vale's
   `hkeys_reqs_pub` requires of `E_K(0)`, or by-8's table of its first eight
-  powers, or, on a VAES tier, the kernel's table made from `E_K(0)` and by-8's;
+  powers, the VAES kernel's table and by-8's, or the integer table for `E_K(0)`;
 - `aes_gcm_seal`: AAD of 2^61 bytes or more, or a message past 2^36 - 32
   bytes, is refused with `WrongLength`, the message left as it is; for the
   lengths rind takes, the ciphertext in place and the tag are Vale's
@@ -4018,7 +4060,8 @@ blocks and picks the six-block loop's share, as EverCrypt's proven Low*
 wrapper does. It pads them with GHASH's `load_partial` and `store_partial`,
 whose overlapping loads and stores `Rind/X86_64/PartialBlock.lean` proves are
 the bytes at every length. The theorems assume `RunsAesGcm`: rind's
-CPU-feature checks pick Vale's tier (`RunsValeAesGcm`), the SSE tier
+entry guard passes and the CPU-feature checks pick the SSE2 fallback
+(`AesSse2Checks`), Vale's tier (`RunsValeAesGcm`), the PCLMULQDQ tier
 (`RunsClmulAesGcm`), or a VAES tier (`RunsVaesAesGcm`), which also holds that
 the AVX-512 tier's Zen 5 test and lazy verified-garbage key, opaque functions,
 succeed, and the opens that `ct_equal`'s entry guard passes.
@@ -4769,9 +4812,9 @@ ESP32-S3 AEADs separately. These quests cover the remaining portable
 operations and the code they share with other targets.
 
 - [X-Wing](/quest/m3/verified/xwing-portable.md) over ML-KEM-768 and X25519.
-- AES and AES-GCM: rind's `aes_nohw.c` and `gcm_nohw.c` ports, in
-  [x86_64 without AES-NI](/quest/m3/verified/x86-no-aesni.md), whose source
-  `Rind/Armv7/` proves in 32-bit words;
+- [AES and AES-GCM](/quest/m3/verified/aes-portable.md) still need the portable backend's translation and glue.
+  `Rind/X86_64/` proves SSE2 AES and 64-bit integer GHASH.
+  `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH.
 - X25519: [its own quest](/quest/m3/verified/x25519-portable.md), over armv7's
   proof and its dalek axioms;
 - Ed25519: armv7's proof, `Rind/Armv7/Ed25519.lean`, over the same dalek
@@ -4923,7 +4966,11 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas
-  cannot translate; `Rind/X86_64/Avx512Vectors.lean`, the vectors
+  cannot translate. Its composed GCM loop groups up to 24 whole 128-byte
+  chunks and calls the translated CTR driver, including on the remainder.
+  `Rind/X86_64/AesNohwCbcModel.lean` models CBC iteration and chaining
+  over the translated packing, rounds and unpacking.
+  `Rind/X86_64/Avx512Vectors.lean`, the vectors
   `admin/avx512-vectors.rs` tests the AVX-512, VAES, and VPCLMULQDQ models
   with; `Rind/X86_64/Lanes512.lean`, those intrinsics lane by lane;
   `Rind/X86_64/PointSelectModel.lean`, of its AVX2 and SSE2 point selects,

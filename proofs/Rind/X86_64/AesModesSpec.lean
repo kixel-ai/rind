@@ -44,22 +44,10 @@ require them: `r + 2` round keys, `r` being 9, 11, or 13. -/
 def HwSchedule (ks : List Quad32) (r : Nat) : Prop :=
   ks.length = r + 2 ∧ (r = 9 ∨ r = 11 ∨ r = 13)
 
-/-- An AES-NI encryption key's `rounds`, its `AES_KEY`'s round count. -/
-def hwRounds : low.x86_64.aes.HwKey → Nat
-  | .Aes128 k => k.rounds.val
-  | .Aes192 k => k.rounds.val
-  | .Aes256 k => k.rounds.val
-
 /-- The round keys an AES-NI decryption key holds, as its `AES_KEY` holds them. -/
 def hwDecRoundKeys : low.x86_64.aes.HwDecKey → List Quad32
   | .Aes128 k => k.round_keys.val
   | .Aes192 k => k.round_keys.val
   | .Aes256 k => k.round_keys.val
-
-/-- An AES-NI decryption key's `rounds`, its `AES_KEY`'s round count. -/
-def hwDecRounds : low.x86_64.aes.HwDecKey → Nat
-  | .Aes128 k => k.rounds.val
-  | .Aes192 k => k.rounds.val
-  | .Aes256 k => k.rounds.val
 
 end rind.x86_64

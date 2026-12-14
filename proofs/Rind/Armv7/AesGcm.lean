@@ -1,7 +1,7 @@
 module
 public import Rind.Slice
 public import Rind.Armv7.AesNohwCtr
-public import Rind.Armv7.GhashNohw
+public import Rind.Armv7.GhashFold
 public import Rind.Armv7.CtEqual
 public import Rind.Armv7.AesHw
 public import Rind.Armv7.GhashV8
@@ -15,7 +15,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
 `mid/portable/aes_gcm.rs`'s `Portable`: aws-lc's bitsliced AES in 32-bit
 words, `Rind.Armv7.AesNohwCtr`'s counter mode, and its integer GHASH,
-`Rind.Armv7.GhashNohw`'s, composed by `Parts::tagged`. `tagged_spec` proves
+`Rind.Armv7.GhashFold`'s, composed by `Parts::tagged`. `tagged_spec` proves
 `tagged` for any `Parts` whose table hashes, whose `encrypt_block` is AES, whose
 `ctr` is GCTR, and whose `pass` is the trait's default; `Portable` is proven to
 be one, and so is any `Arm` whose block key encrypts and counts as AES and
