@@ -257,11 +257,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_public_key
 
-/-- info: 'rind.portable.x25519_agree' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- RustAx.subtle,
- RustAx.zeroize] -/
+/-- info: 'rind.portable.x25519_agree' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle, RustAx.zeroize] -/
 #guard_msgs in
 #print axioms x25519_agree
 
