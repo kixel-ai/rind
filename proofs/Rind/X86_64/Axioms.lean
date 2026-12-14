@@ -1427,10 +1427,56 @@ The CBC and GCM iterators are the quoted models in
   sha512_block_data_order_nohw_spec_generated
   vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
 
-/-- info: rind.x86_64.witness.hpke.sender_result witnesses rind.x86_64.setup.sender_result; outside facts: [∃ e,
-   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+/-- info: rind.x86_64.witness.hpke.sender_result witnesses rind.x86_64.setup.sender_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.mlkem_basemul_k2_generated,
+ rind.x86_64.mlkem_basemul_k3_generated,
+ rind.x86_64.mlkem_basemul_k4_generated,
+ rind.x86_64.mlkem_compress_d10_generated,
+ rind.x86_64.mlkem_compress_d11_generated,
+ rind.x86_64.mlkem_compress_d4_generated,
+ rind.x86_64.mlkem_compress_d5_generated,
+ rind.x86_64.mlkem_frombytes_generated,
+ rind.x86_64.mlkem_intt_generated,
+ rind.x86_64.mlkem_mulcache_compute_generated,
+ rind.x86_64.mlkem_ntt_generated,
+ rind.x86_64.mlkem_reduce_generated,
+ rind.x86_64.mlkem_rej_uniform_vartime_unchecked_generated,
+ rind.x86_64.mlkem_unpack_generated,
+ rind.x86_64.sha3_keccak4_f1600_spec_generated,
+ rind.x86_64.sha3_keccak_f1600_spec_generated,
+ rind.x86_64.vg_mlkem768_encaps_spec] -/
 #guard_msgs in
-#check_witness setup.sender_result using witness.hpke.sender_result
+#check_witness setup.sender_result using witness.hpke.sender_result with [
+    mlkem_basemul_k2_generated,
+    mlkem_basemul_k3_generated,
+    mlkem_basemul_k4_generated,
+    mlkem_compress_d10_generated,
+    mlkem_compress_d11_generated,
+    mlkem_compress_d4_generated,
+    mlkem_compress_d5_generated,
+    mlkem_frombytes_generated,
+    mlkem_intt_generated,
+    mlkem_mulcache_compute_generated,
+    mlkem_ntt_generated,
+    mlkem_reduce_generated,
+    mlkem_rej_uniform_vartime_unchecked_generated,
+    mlkem_unpack_generated,
+    sha3_keccak4_f1600_spec_generated,
+    sha3_keccak_f1600_spec_generated,
+    vg_mlkem768_encaps_spec]
 #bv_axioms setup.sender_result compress_avx_spec sha256_block_data_order_avx2_generated
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
@@ -1438,10 +1484,60 @@ The CBC and GCM iterators are the quoted models in
   sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_spec
   vg_hmac_sha512_init_avx512_spec
 
-/-- info: rind.x86_64.witness.hpke.recipient_result witnesses rind.x86_64.setup.recipient_result; outside facts: [∃ e,
-   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+/-- info: rind.x86_64.witness.hpke.recipient_result witnesses rind.x86_64.setup.recipient_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.mlkem_basemul_k2_generated,
+ rind.x86_64.mlkem_basemul_k3_generated,
+ rind.x86_64.mlkem_basemul_k4_generated,
+ rind.x86_64.mlkem_compress_d10_generated,
+ rind.x86_64.mlkem_compress_d11_generated,
+ rind.x86_64.mlkem_compress_d4_generated,
+ rind.x86_64.mlkem_compress_d5_generated,
+ rind.x86_64.mlkem_frombytes_generated,
+ rind.x86_64.mlkem_intt_generated,
+ rind.x86_64.mlkem_mulcache_compute_generated,
+ rind.x86_64.mlkem_ntt_generated,
+ rind.x86_64.mlkem_reduce_generated,
+ rind.x86_64.mlkem_rej_uniform_vartime_unchecked_generated,
+ rind.x86_64.mlkem_unpack_generated,
+ rind.x86_64.sha3_keccak4_f1600_spec_generated,
+ rind.x86_64.sha3_keccak_f1600_spec_generated,
+ rind.x86_64.vg_mlkem768_decaps_spec] -/
 #guard_msgs in
-#check_witness setup.recipient_result using witness.hpke.recipient_result
+#check_witness setup.recipient_result using witness.hpke.recipient_result with [
+    ct_compare_16_generated,
+    ct_compare_bytes_generated,
+    mlkem_basemul_k2_generated,
+    mlkem_basemul_k3_generated,
+    mlkem_basemul_k4_generated,
+    mlkem_compress_d10_generated,
+    mlkem_compress_d11_generated,
+    mlkem_compress_d4_generated,
+    mlkem_compress_d5_generated,
+    mlkem_frombytes_generated,
+    mlkem_intt_generated,
+    mlkem_mulcache_compute_generated,
+    mlkem_ntt_generated,
+    mlkem_reduce_generated,
+    mlkem_rej_uniform_vartime_unchecked_generated,
+    mlkem_unpack_generated,
+    sha3_keccak4_f1600_spec_generated,
+    sha3_keccak_f1600_spec_generated,
+    vg_mlkem768_decaps_spec]
 #bv_axioms setup.recipient_result compress_avx_spec sha256_block_data_order_avx2_generated
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
@@ -1747,9 +1843,46 @@ The CBC and GCM iterators are the quoted models in
 
 /-- info: rind.x86_64.witness.hpke.dh_decap_result witnesses rind.x86_64.setup.dh_decap_result; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha512.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.bignum_add_p384_spec_generated,
+ rind.x86_64.bignum_demont_p384_alt_spec_generated,
+ rind.x86_64.bignum_demont_p384_spec_generated,
+ rind.x86_64.bignum_eq_spec_generated,
+ rind.x86_64.bignum_inv_p384_spec_generated,
+ rind.x86_64.bignum_montmul_p384_alt_spec_generated,
+ rind.x86_64.bignum_montmul_p384_spec_generated,
+ rind.x86_64.bignum_montsqr_p384_alt_spec_generated,
+ rind.x86_64.bignum_montsqr_p384_spec_generated,
+ rind.x86_64.bignum_mux_unchecked_spec_generated,
+ rind.x86_64.bignum_neg_p384_spec_generated,
+ rind.x86_64.bignum_tomont_p384_alt_spec_generated,
+ rind.x86_64.bignum_tomont_p384_spec_generated,
+ rind.x86_64.p384_montjscalarmul_alt_spec_generated,
+ rind.x86_64.p384_montjscalarmul_spec_generated] -/
 #guard_msgs in
-#check_witness setup.dh_decap_result using witness.hpke.dh_decap_result
+#check_witness setup.dh_decap_result using witness.hpke.dh_decap_result with [
+    bignum_add_p384_spec_generated,
+    bignum_demont_p384_alt_spec_generated,
+    bignum_demont_p384_spec_generated,
+    bignum_eq_spec_generated,
+    bignum_inv_p384_spec_generated,
+    bignum_montmul_p384_alt_spec_generated,
+    bignum_montmul_p384_spec_generated,
+    bignum_montsqr_p384_alt_spec_generated,
+    bignum_montsqr_p384_spec_generated,
+    bignum_mux_unchecked_spec_generated,
+    bignum_neg_p384_spec_generated,
+    bignum_tomont_p384_alt_spec_generated,
+    bignum_tomont_p384_spec_generated,
+    p384_montjscalarmul_alt_spec_generated,
+    p384_montjscalarmul_spec_generated]
 
 /-- info: 'rind.x86_64.setup.dh_decap_result' depends on axioms: [propext,
  Classical.choice,

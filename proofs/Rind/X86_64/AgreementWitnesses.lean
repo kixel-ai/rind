@@ -55,8 +55,12 @@ private theorem pk384Holds : p384Key 1 ⟨.P384 p384k, pk384⟩ := by
 theorem p256Public : hypotheses_of% p256_public_key :=
   ⟨⟨.P256 p256k, pk256⟩, 1, pk256Holds, trivial⟩
 
-theorem p384Public : hypotheses_of% p384_public_key :=
-  ⟨⟨.P384 p384k, pk384⟩, 1, pk384Holds, trivial⟩
+/-- Scalar one lets HPKE check agreement with the generator directly. -/
+theorem p384One : ∃ k, p384Key 1 k := ⟨_, pk384Holds⟩
+
+theorem p384Public : hypotheses_of% p384_public_key := by
+  obtain ⟨k, hk⟩ := p384One
+  exact ⟨k, 1, hk, trivial⟩
 
 theorem p256Agree (h : Runs) (hc : RunsP256) : hypotheses_of% p256_agree :=
   ⟨h, hc, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, peer, trivial⟩

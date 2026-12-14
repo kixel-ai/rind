@@ -1005,10 +1005,56 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms kdf.schedule_spec
 
-/-- info: rind.aarch64.witness.hpke.sender_result witnesses rind.aarch64.setup.sender_result; outside facts: [∃ e,
-   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+/-- info: rind.aarch64.witness.hpke.sender_result witnesses rind.aarch64.setup.sender_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.aarch64.mlkem_basemul_k2_generated,
+ rind.aarch64.mlkem_basemul_k3_generated,
+ rind.aarch64.mlkem_basemul_k4_generated,
+ rind.aarch64.mlkem_compress_d10_generated,
+ rind.aarch64.mlkem_compress_d11_generated,
+ rind.aarch64.mlkem_compress_d4_generated,
+ rind.aarch64.mlkem_compress_d5_generated,
+ rind.aarch64.mlkem_intt_generated,
+ rind.aarch64.mlkem_mulcache_compute_generated,
+ rind.aarch64.mlkem_ntt_generated,
+ rind.aarch64.mlkem_reduce_generated,
+ rind.aarch64.mlkem_rej_uniform_vartime_generated,
+ rind.aarch64.sha3_keccak2_f1600_spec_generated,
+ rind.aarch64.sha3_keccak4_f1600_alt_spec_generated,
+ rind.aarch64.sha3_keccak4_f1600_spec_generated,
+ rind.aarch64.sha3_keccak_f1600_alt_spec_generated,
+ rind.aarch64.sha3_keccak_f1600_spec_generated,
+ rind.aarch64.vg_mlkem768_encaps_spec] -/
 #guard_msgs in
-#check_witness setup.sender_result using witness.hpke.sender_result
+#check_witness setup.sender_result using witness.hpke.sender_result with [
+    mlkem_basemul_k2_generated,
+    mlkem_basemul_k3_generated,
+    mlkem_basemul_k4_generated,
+    mlkem_compress_d10_generated,
+    mlkem_compress_d11_generated,
+    mlkem_compress_d4_generated,
+    mlkem_compress_d5_generated,
+    mlkem_intt_generated,
+    mlkem_mulcache_compute_generated,
+    mlkem_ntt_generated,
+    mlkem_reduce_generated,
+    mlkem_rej_uniform_vartime_generated,
+    sha3_keccak2_f1600_spec_generated,
+    sha3_keccak4_f1600_alt_spec_generated,
+    sha3_keccak4_f1600_spec_generated,
+    sha3_keccak_f1600_alt_spec_generated,
+    sha3_keccak_f1600_spec_generated,
+    vg_mlkem768_encaps_spec]
 
 /-- info: 'rind.aarch64.setup.sender_result' depends on axioms: [propext,
  Classical.choice,
@@ -1019,10 +1065,58 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms setup.sender_result
 
-/-- info: rind.aarch64.witness.hpke.recipient_result witnesses rind.aarch64.setup.recipient_result; outside facts: [∃ e,
-   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+/-- info: rind.aarch64.witness.hpke.recipient_result witnesses rind.aarch64.setup.recipient_result; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.aarch64.cpu.HaveSha3.check_fast = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok t,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ c,
+       low.aarch64.cpu.HaveSha3.check =
+         Aeneas.Std.Result.ok
+           c]; additional axioms: [rind.aarch64.ct_compare_16_spec_generated,
+ rind.aarch64.ct_compare_bytes_spec_generated,
+ rind.aarch64.mlkem_basemul_k2_generated,
+ rind.aarch64.mlkem_basemul_k3_generated,
+ rind.aarch64.mlkem_basemul_k4_generated,
+ rind.aarch64.mlkem_compress_d10_generated,
+ rind.aarch64.mlkem_compress_d11_generated,
+ rind.aarch64.mlkem_compress_d4_generated,
+ rind.aarch64.mlkem_compress_d5_generated,
+ rind.aarch64.mlkem_intt_generated,
+ rind.aarch64.mlkem_mulcache_compute_generated,
+ rind.aarch64.mlkem_ntt_generated,
+ rind.aarch64.mlkem_reduce_generated,
+ rind.aarch64.mlkem_rej_uniform_vartime_generated,
+ rind.aarch64.sha3_keccak2_f1600_spec_generated,
+ rind.aarch64.sha3_keccak4_f1600_alt_spec_generated,
+ rind.aarch64.sha3_keccak4_f1600_spec_generated,
+ rind.aarch64.sha3_keccak_f1600_alt_spec_generated,
+ rind.aarch64.sha3_keccak_f1600_spec_generated] -/
 #guard_msgs in
-#check_witness setup.recipient_result using witness.hpke.recipient_result
+#check_witness setup.recipient_result using witness.hpke.recipient_result with [
+    ct_compare_16_spec_generated,
+    ct_compare_bytes_spec_generated,
+    mlkem_basemul_k2_generated,
+    mlkem_basemul_k3_generated,
+    mlkem_basemul_k4_generated,
+    mlkem_compress_d10_generated,
+    mlkem_compress_d11_generated,
+    mlkem_compress_d4_generated,
+    mlkem_compress_d5_generated,
+    mlkem_intt_generated,
+    mlkem_mulcache_compute_generated,
+    mlkem_ntt_generated,
+    mlkem_reduce_generated,
+    mlkem_rej_uniform_vartime_generated,
+    sha3_keccak2_f1600_spec_generated,
+    sha3_keccak4_f1600_alt_spec_generated,
+    sha3_keccak4_f1600_spec_generated,
+    sha3_keccak_f1600_alt_spec_generated,
+    sha3_keccak_f1600_spec_generated]
 
 /-- info: 'rind.aarch64.setup.recipient_result' depends on axioms: [propext,
  Classical.choice,
@@ -1247,9 +1341,34 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.hpke.dh_decap_result witnesses rind.aarch64.setup.dh_decap_result; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ c,
+       low.aarch64.cpu.HaveSha3.check =
+         Aeneas.Std.Result.ok
+           c]; additional axioms: [rind.aarch64.bignum_add_p384_spec_generated,
+ rind.aarch64.bignum_demont_p384_spec_generated,
+ rind.aarch64.bignum_eq_spec_generated,
+ rind.aarch64.bignum_inv_p384_spec_generated,
+ rind.aarch64.bignum_montmul_p384_spec_generated,
+ rind.aarch64.bignum_montsqr_p384_spec_generated,
+ rind.aarch64.bignum_mux_unchecked_spec_generated,
+ rind.aarch64.bignum_neg_p384_spec_generated,
+ rind.aarch64.bignum_tomont_p384_spec_generated,
+ rind.aarch64.p384_montjscalarmul_spec_generated] -/
 #guard_msgs in
-#check_witness setup.dh_decap_result using witness.hpke.dh_decap_result
+#check_witness setup.dh_decap_result using witness.hpke.dh_decap_result with [
+    bignum_add_p384_spec_generated,
+    bignum_demont_p384_spec_generated,
+    bignum_eq_spec_generated,
+    bignum_inv_p384_spec_generated,
+    bignum_montmul_p384_spec_generated,
+    bignum_montsqr_p384_spec_generated,
+    bignum_mux_unchecked_spec_generated,
+    bignum_neg_p384_spec_generated,
+    bignum_tomont_p384_spec_generated,
+    p384_montjscalarmul_spec_generated]
 
 /-- info: 'rind.aarch64.setup.dh_decap_result' depends on axioms: [propext,
  Classical.choice,

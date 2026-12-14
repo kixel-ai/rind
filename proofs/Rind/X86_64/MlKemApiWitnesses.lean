@@ -76,10 +76,17 @@ private theorem keyHoldsOf (key : DecapKey ps X) {e : 𝔹 (384 * k ps + 32)}
 
 private theorem keyHolds : KeyHolds ps sk D := keyHoldsOf dk has rfl
 
-/-- The same ML-KEM-512 key and both its encodings for the HPKE wrappers. -/
+/-- The same ML-KEM-512 key for both HPKE directions. Its public seed is
+zero, so all four matrix entries finish rejection sampling. -/
 theorem key512 : ∃ key : high.kem.DecapsulationKey (alg .ML_KEM_512),
-    (∃ e, EkHas .ML_KEM_512 key.public.key e) ∧ ∃ d, KeyHolds .ML_KEM_512 key d :=
-  ⟨sk, ⟨E, has⟩, D, keyHolds⟩
+    ∃ d, KeyHolds .ML_KEM_512 key d ∧ ∀ i : ℕ, i < 2 → ∀ j : ℕ, j < 2 →
+      Halts (Vector.append (Vector.append (slice (dkEk .ML_KEM_512 d) 768 32)
+        #v[(i : Byte)]) #v[(j : Byte)]).toList := by
+  refine ⟨sk, D, keyHolds, ?_⟩
+  have he : dkEk ps D = E := keyHolds.public.bytes.symm
+  rw [he, show E = Vector.replicate _ 0 from zeros _ _ _, sliceZeros]
+  intro i hi j hj
+  exact zeroHalts i (by omega) j (by omega)
 
 theorem simd (h : RunsSha3) : Simd := by
   unfold RunsSha3 at h

@@ -148,7 +148,8 @@ theorem derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
   rintro _ ⟨_, ⟨k, rfl, hk⟩, rfl⟩
   exact ⟨k, rfl, hk⟩
 
-private theorem returned {α : Type} {m : Result α} {P : α → Prop}
+/-- Recover a concrete return and its postcondition from a terminating call. -/
+theorem returned {α : Type} {m : Result α} {P : α → Prop}
     (h : WP.spec m P) : ∃ x, m = ok x ∧ P x := by
   cases m with
   | ret x => exact ⟨x, rfl, (WP.spec_ok x).mp h⟩
