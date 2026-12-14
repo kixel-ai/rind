@@ -324,6 +324,28 @@ class Render(unittest.TestCase):
                 self.assertIn("| [ring](https://github.com/briansmith/ring) | [cc]", readme)
                 self.assertIn("| rind | [none]", readme)
 
+    def test_build_cost_from_before_its_mode_renders_as_dedicated(self):
+        h = hosts()
+        legacy = build_cost("dedicated")
+        for field in ("mode", "commit"):
+            del legacy[field]
+        del legacy["host"]["target"]
+        h["nixos"]["build_cost"] = legacy
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "nixos.json"), "w", encoding="utf-8") as f:
+                json.dump(h["nixos"], f)
+            h = br.load_hosts(d)
+        files = br.report(h, TIERS, VERIFIED, [])
+        commit = h["nixos"]["commit"]
+        self.assertIn(
+            f"Measured 2026-12-01 at [`{commit[:8]}`](https://github.com/kixel-ai/rind/commit/{commit}) "
+            "for `unknown`, with rustc 1.98.1, clang version 21.1.8, and 4 jobs.",
+            files[br.REPORT],
+        )
+        self.assertIn("| rind | 6.9 (6.7 to 7.0) | 16 | 0.86 | none | 2 |", files[br.REPORT])
+        build = json.loads(files[br.SITE_DATA])["hosts"][0]["build"]
+        self.assertEqual((build["mode"], build["commit"], build["target"]), ("dedicated", commit, "unknown"))
+
     def test_build_cost_reads_unmeasured_without_any_host_measuring_it(self):
         files = br.report(hosts(), TIERS, VERIFIED, [])
         section = files[br.REPORT].split("## Build cost")[1].split("## CPU tiers")[0]

@@ -1917,8 +1917,19 @@ def load_hosts(directory):
         path = os.path.join(directory, f"{name}.json")
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
-                hosts[name] = json.load(f)
+                hosts[name] = with_build_mode(json.load(f))
     return hosts
+
+
+def with_build_mode(host):
+    """A host with its build cost in the current shape. One collected before
+    build-cost recorded its mode, commit and target came only from a dedicated
+    host, at the host's commit, for a target nobody captured."""
+    cost = host.get("build_cost")
+    if not cost or cost["status"] != "ok" or "mode" in cost:
+        return host
+    legacy = {"mode": "dedicated", "commit": host["commit"], "host": {"target": "unknown", **cost["host"]}}
+    return host | {"build_cost": cost | legacy}
 
 
 def views(hosts):
@@ -3396,7 +3407,7 @@ def import_hosts(directory):
             continue
         if "match" in host:
             fail(f"{path} times only the rows matching {host['match']!r}, so it cannot replace the host's data")
-        measured.append((name, with_main(host)))
+        measured.append((name, with_main(with_build_mode(host))))
     # Only once every host passes, so a refused collection changes nothing.
     os.makedirs(DATA_DIR, exist_ok=True)
     for name, host in measured:
