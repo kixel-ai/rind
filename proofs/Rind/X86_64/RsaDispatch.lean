@@ -1,8 +1,8 @@
 module
-public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaKey
 public import Rind.Der.Keys
 -- BEGIN x86_64
+public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaSign
 -- END x86_64
 @[expose] public section
@@ -784,7 +784,7 @@ RSASSA-PKCS1-V1_5-VERIFY with SHA-256, over Montgomery products at its
 width, on any CPU whose check for AVX-512 IFMA returns. -/
 theorem rsa_pkcs1_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rsa.PublicKey)
     (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
-    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message signature ⦃ r =>
       if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
       else (r = .Ok () ↔ rsassaPkcs1v15Verify N E sha256.hash digestInfoSha256 (bv message.val)
@@ -793,7 +793,7 @@ theorem rsa_pkcs1_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.s
   obtain ⟨hinv, hN, hE, hused⟩ := hk
   dsimp only [high.signature.rsa.verify.PKCS1_SHA256]
   rw [← hN, ← hE]
-  exact verify_pkcs1_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma signature message hm
+  exact verify_pkcs1_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma signature message hm /- armv7: hm32 -/
 
 /-- `PublicKey::verify(&verify::PSS_SHA256, ..)` with a loaded `(N, E)` key:
 refused if the modulus is under 2048 bits, and otherwise RSASSA-PSS-VERIFY
@@ -801,7 +801,7 @@ with SHA-256, MGF1 with SHA-256, and a 32-byte salt, over Montgomery
 products at its width, on any CPU whose check for AVX-512 IFMA returns. -/
 theorem rsa_pss_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rsa.PublicKey)
     (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
-    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message signature ⦃ r =>
       if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
       else (r = .Ok () ↔ RsassaPss N E sha256.hash 32 (bv message.val) (bv signature.val) (some 32)) ⦄ := by
@@ -810,7 +810,7 @@ theorem rsa_pss_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.sig
   dsimp only [high.signature.rsa.verify.PSS_SHA256]
   rw [← hN, ← hE]
   have := verify_pss_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma (some .Hash)
-    signature message hm
+    signature message hm /- armv7: hm32 -/
   simpa [pssSaltLen] using this
 
 -- BEGIN x86_64

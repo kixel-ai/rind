@@ -22,6 +22,7 @@ public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Sha512
 public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
@@ -215,6 +216,36 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_context
+
+/-- info: rind.armv7.witness.digest witnesses rind.armv7.sha512_family_digest; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha512_family_digest using witness.digest
+
+/-- info: 'rind.armv7.sha512_family_digest' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha512_family_digest
+
+/-- info: rind.armv7.witness.digestContext witnesses rind.armv7.sha512_family_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha512_family_context using witness.digestContext
+
+/-- info: 'rind.armv7.sha512_family_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha512_family_context
 
 /-- info: rind.armv7.witness.hmacHash witnesses rind.armv7.hmac_sha1_sign; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

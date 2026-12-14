@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Sha512
 public import Rind.Armv7.Md5
 public import Rind.Armv7.HmacApi
 @[expose] public section
@@ -39,6 +40,12 @@ abbrev HashChecks :=
 private theorem blocks (h : HashChecks) : Sha256Blocks := sha256Blocks h.1 h.2.1 h.2.2.1 h.2.2.2
 private abbrev emptyBytes := (Array.repeat 0#usize 0#u8).to_slice
 private theorem blockBound : 64 ≤ maxInput := by unfold maxInput; scalar_tac
+
+theorem digest (h : RunsSha512) : hypotheses_of% sha512_family_digest :=
+  ⟨h, .SHA512, _, rfl, emptyBytes, trivial⟩
+
+theorem digestContext (h : RunsSha512) : hypotheses_of% sha512_family_context :=
+  ⟨h, .SHA512, _, rfl, [], by decide, trivial⟩
 
 theorem hmacHash (h : HashChecks) : hypotheses_of% hmac_sha256_sign :=
   ⟨blocks h, emptyBytes, emptyBytes, by decide, by decide, blockBound, by decide, trivial⟩
