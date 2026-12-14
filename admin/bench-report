@@ -1675,7 +1675,7 @@ UNRANKED = [
     (
         re.escape(DIT_PER_CALL),
         "Without a DIT guard: rind alone repeats these aarch64 rows without holding a guard across calls. "
-        "Only hosts that expose DIT pay to toggle it per call.",
+        "Only hosts that expose DIT pay to toggle it per call",
     ),
 ]
 

@@ -1682,7 +1682,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 - RSA key generation: its time varies too much from run to run to rank.
 - RSA SPKI and PKCS#8 key loading: only rind is timed, as no other library's load does its work: aws-lc-rs and OpenSSL defer the Montgomery constants to the first use, ring and RustCrypto check PKCS#8's CRT values differently, and OpenSSL's PKCS#8 decoding checks nothing.
 - A JWT's `load` rows: aws-lc-rs's provider parses the key only when it signs or verifies, so only `token`, which includes loading, compares.
-- Without a DIT guard: rind alone repeats these aarch64 rows without holding a guard across calls. Only hosts that expose DIT pay to toggle it per call..
+- Without a DIT guard: rind alone repeats these aarch64 rows without holding a guard across calls. Only hosts that expose DIT pay to toggle it per call.
 
 | Operation | On | rind's time over the fastest | Decision |
 |---|---|---|---|
