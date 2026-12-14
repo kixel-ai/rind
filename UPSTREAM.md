@@ -234,7 +234,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Aeneas's Lean iterator model lacks the ristretto255 table scan's `zip` of a mutable accumulator with a shared row. `Rind/RistrettoSelect.lean` models the elementwise update. Aeneas also cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
 - **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In `low/generic/p256.rs` and `p256_mul32.rs`, fixed loops avoid zipped borrows, and the product and order reduction share an eight-word multiply-add loop so the translator sees the same carry step at every word. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
-- **Reported:** per limitation, in that quest.
+- **Reported:** per limitation, in that quest. No upstream report for the `reduce_rest` loan join. Posting to Aeneas requires maintainer approval.
 - **Goes when:** each limitation lifts, model by model.
 
 ### Aeneas cannot translate an array tail bound by a pattern

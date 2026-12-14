@@ -1187,7 +1187,8 @@ let NOHW_FIRST_PASS = prove
 
 (* ------------------------------------------------------------------------- *)
 (* The final reduction, 0x160 to 0x1c8: subtracts m from the accumulator t   *)
-(* into z, then keeps t where that borrowed, wiping t as it goes.            *)
+(* into z, then keeps t on borrow. The copy overwrites only the low k words *)
+(* of t with the stack pointer, leaving the top word untouched.             *)
 (* ------------------------------------------------------------------------- *)
 
 (* At word j of the subtraction: z's low j words are t - m's, less the
