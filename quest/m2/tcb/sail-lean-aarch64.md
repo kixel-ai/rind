@@ -57,7 +57,3 @@ Lean kernel replay as coverage grows.
    independent kernels as well as Lean's, accounting for LRAT checker axioms
    (`Lean.ofReduceBool`). Update the instruction-model row in
    `proofs/README.md` to describe only the guarantees actually checked.
-
-## Related
-
-- [Vendor and check VG proofs](/quest/m1/vg-proofs/vendor-and-check.md) - proves routines against the models grounded here
