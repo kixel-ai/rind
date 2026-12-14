@@ -491,7 +491,22 @@ under Valgrind (so `swole sim` refuses a set `OPENSSL_ia32cap`), so each count
 repeats exactly on one commit, RSA key generation's included. The job lists the benchmarks natively and counts them
 under Valgrind, so it leaves out by name the rows a count would get wrong:
 the Graviola handshakes, which assert ADX, and the threaded handshakes,
-which count what the scheduler runs. A dispatched
+which count what the scheduler runs.
+
+On a schedule each tier also runs `swole bench <base> --report` once per
+reference commit, pairing rind with itself on the same runner. Random RSA
+key generation and threaded TLS handshakes sit out. The first suite-adjusted
+`slower` verdict warns. A second consecutive one against that commit fails
+the gate, even if rind still leads the other libraries. Missing rows and
+weeks on another tier leave the warning in place. Native x86_64 keeps separate
+references with and without AVX-512. A recovery advances the reference to
+the current commit. For a deliberate slowdown, record the first slow commit
+and responsible PR in `benchmarks/gaps.toml` to compare against that commit
+instead. Each tier saves its references in `history.json` beside the usual
+times before the gate runs. The separate 10% gate against other libraries
+still checks two scheduled runs.
+
+A dispatched
 `ctgrind` runs every job unless `-f jobs='x86_64-sde:rsa4096 armv7:no-neon'`
 names some, each whole or narrowed to the rows with the named matrix values,
 as `sh/select-jobs.sh` describes, and a dispatched `prove` every job unless

@@ -11,6 +11,7 @@ import importlib.util
 import io
 import json
 import os
+import pathlib
 import re
 import subprocess
 import sys
@@ -823,92 +824,100 @@ class Gaps(unittest.TestCase):
         self.assertEqual([g["quest"] and g["quest"]["path"] for g in data["gaps"]], ["/quest/m3/README.md", None])
         self.assertEqual(data["gaps"][1]["reason"], "r")
 
-    def test_weekly_self_regressions(self):
-        key = ("aes128-gcm/rind/32B", "x86_64 AVX-512", "Xeon")
-        history = {}
+    def test_weekly_pairs(self):
+        short = "rind-bench/benches/sha2.rs::sha256::rind[64B]"
+        long = short.replace("64B", "8KB")
+        names = [short, long, "rind-bench/benches/sha2.rs::sha256::ring[64B]",
+                 "rind-bench/benches/rsa_gen.rs::rsa2048_key_generation::rind",
+                 "rind-bench/benches/rustls.rs::rustls_full_handshake_threads[x25519/rind]"]
+        a, b, c, d, e, f = (x * 40 for x in "abcdef")
+        saved = dict(target="x86_64-unknown-linux-gnu", portable=False, tier="", avx512=True,
+                     cpu="Xeon", commit=a, results=[dict(id=br.bench_id(n), ns=10) for n in names])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            previous = root / "previous"
+            previous.mkdir()
+            (previous / "bench-results.json").write_text(json.dumps(saved))
+            gaps = root / "gaps.toml"
+            gaps.write_text("")
+            listed = root / "names"
+            listed.write_text("\n".join(names))
+            cargo = ["--bench", "sha2", "--target", saved["target"]]
+            args = type("Args", (), dict(previous=previous, names=listed, cargo_args=cargo))
+            folder = root / "now" / "bench-x"
+            folder.mkdir(parents=True)
+            gate = type("Args", (), dict(dir=folder.parent, previous=None, scheduled=42))
 
-        def check(run, ns, expected, cpu="Xeon", tier=key[1], decisions=()):
-            row = (key[0], tier, cpu)
-            with contextlib.redirect_stdout(io.StringIO()) as summary:
-                count = br.slowdowns(history, run, {row: ns}, decisions)
-            self.assertEqual(count, int(expected == "confirmed"), summary.getvalue())
-            self.assertEqual(bool(summary.getvalue()), bool(expected))
-            if expected:
-                self.assertIn(expected, summary.getvalue())
+            def week(head, groups, slow=(), *, avx512=True, fails=False, omitted=()):
+                calls = {}
 
-        check(1, 10, None)
-        check(2, 14, "first")
-        check(3, 14, None, cpu="EPYC")
-        check(4, 14, None, tier="x86_64 VAES AVX2")
-        check(5, 14, "confirmed")
-        check(6, 14, "confirmed")
-        check(7, 11, None)  # Recovery, exactly on the margin.
-        check(8, 12.101, "first")  # Compare before rounding.
-        check(9, 10, None)
-        check(10, 8, None)  # One unusually fast sample cannot set the reference.
-        check(11, 10, None)
-        check(12, 10, None)
+                def bench(cmd, check):
+                    self.assertTrue(check)
+                    self.assertEqual(cmd[:2], ["swole", "bench"])
+                    base = cmd[2]
+                    self.assertNotIn(base, calls)
+                    self.assertEqual(cmd[cmd.index("--") + 1:], ["-p", "rind-bench", *cargo])
+                    selected = pathlib.Path(cmd[cmd.index("--benchmarks") + 1]).read_text().splitlines()
+                    calls[base] = sorted(selected)
+                    # Raw changes disagree with the suite verdict in both directions.
+                    rows = {name: {"change": {"value": 1.02, "verdict": "slower"} if name in slow else
+                                   {"value": 1.3, "verdict": "unchanged"}} for name in selected if name not in omitted}
+                    pathlib.Path(cmd[cmd.index("--report") + 1]).write_text(json.dumps(
+                        dict(mode="bench", base=base, benchmarks=rows)))
 
-        history.clear()
-        check(1, 10, None)
-        check(2, 14, "first")
-        decisions = {(*key, 2)}
-        check(3, 18, "first", decisions=decisions)  # 14 -> 18 still warns.
-        check(4, 18, "confirmed", decisions=decisions)
-        check(5, 14, None, decisions=decisions)
-        check(6, 18, "first", decisions=decisions)
-        check(7, 18, "confirmed", decisions=decisions)
+                saved.update(commit=head, cpu="EPYC", avx512=avx512)
+                (folder / "bench-results.json").write_text(json.dumps(saved))
+                with contextlib.chdir(folder), mock.patch.object(br, "GAPS", gaps), mock.patch.object(
+                    br.subprocess, "run", bench
+                ), mock.patch.object(br, "_is_ancestor", return_value=True):
+                    br.pair(args)
+                self.assertEqual(calls, {base: sorted(rows) for base, rows in groups.items()})
+                with mock.patch.object(br, "previous_run", return_value=None), contextlib.redirect_stdout(io.StringIO()) as out:
+                    if fails:
+                        with self.assertRaisesRegex(SystemExit, "1 confirmed"):
+                            br.gate(gate)
+                    else:
+                        br.gate(gate)
+                (previous / "history.json").write_bytes((folder / "history.json").read_bytes())
+                return out.getvalue()
 
-    def test_scheduled_gate_keeps_failed_runs(self):
-        with tempfile.TemporaryDirectory() as d:
-            runs = []
-            artifacts = {}
+            both = [short, long]
+            self.assertIn("first observation", week(b, {a: both}, [short]))
+            self.assertNotIn("slowdown", week(c, {}, avx512=False))
+            summary = week(c, {a: [short], b: [long]}, [short], fails=True)
+            for text in ("confirmed", a, b, "sha256/rind/64B", "x86_64 AVX-512"):
+                self.assertIn(text, summary)
+            # The same head on another schedule still confirms against a.
+            week(c, {a: [short]}, [short], fails=True)
+            decision = ('[[slowdown]]\noperations = ["sha256/rind/*"]\non = ["x86_64 AVX-512"]\n'
+                        f'first = "{b}"\npr = "https://github.com/kixel-ai/rind/pull/123"\n')
+            gaps.write_text(decision.replace(b, c))
+            week(d, {a: [short], c: [long]}, [short], fails=True)
+            gaps.write_text(decision)
+            self.assertIn("first observation", week(e, {b: [short], d: [long]}, [short]))
+            week(f, {b: [short], e: [long]}, [short], fails=True)
+            week(a, {b: [short], f: [long]})  # Recovery releases the reference.
+            self.assertIn("first observation", week(b, {a: both}, [short]))
+            with self.assertRaisesRegex(SystemExit, "report"):
+                week(c, {}, omitted=[short])
+            gaps.write_text(decision.replace(b, "123"))
+            with self.assertRaisesRegex(SystemExit, "slowdown"):
+                week(c, {})
 
-            def gh(cmd):
-                if cmd[1:3] == ["run", "list"]:
-                    self.assertIn("completed", cmd)
-                    return json.dumps(runs)
-                if cmd[1] == "api":
-                    run = int(cmd[2].split("/")[-2])
-                    return json.dumps({"artifacts": [{"name": name, "expired": False} for name in artifacts[run]]})
-                self.assertEqual(cmd[1:3], ["run", "download"])
-                directory = cmd[cmd.index("--dir") + 1]
-                for name, files in artifacts[int(cmd[3])].items():
-                    for filename, contents in files.items():
-                        path = os.path.join(directory, name, filename)
-                        os.makedirs(os.path.dirname(path), exist_ok=True)
-                        with open(path, "w") as f:
-                            f.write(contents)
+    def test_scheduled_history_skips_missing_tier_and_cancelled_runs(self):
+        def gh(cmd):
+            if cmd[1:3] == ["run", "list"]:
+                return json.dumps([{"databaseId": i, "conclusion": "cancelled" if i == 3 else "failure"}
+                                   for i in (5, 4, 3, 2, 1)])
+            if cmd[1] == "api":
+                run = int(cmd[2].split("/")[-2])
+                self.assertIn(run, (1, 2))
+                return json.dumps({"artifacts": [{"name": "bench-x" if run == 1 else "bench-y", "expired": False}]})
+            self.assertEqual(cmd[1:4], ["run", "download", "1"])
+            self.assertIn("bench-x", cmd)
 
-            def week(run, ns, ring):
-                directory = os.path.join(d, str(run))
-                os.makedirs(os.path.join(directory, "bench-x"))
-                results = [{"id": "aes128-gcm/rind/32B", "ns": ns}, {"id": "aes128-gcm/ring/32B", "ns": ring}]
-                for name in ("rsa2048-key-generation/rind", "rustls-full-handshake-threads/x25519/rind"):
-                    results.append({"id": name, "ns": run * 10})
-                saved = dict(target="x86_64-unknown-linux-gnu", portable=False, tier="", avx512=True,
-                             cpu="Xeon", commit="a" * 40, results=results)
-                with open(os.path.join(directory, "bench-x", "bench-results.json"), "w") as f:
-                    json.dump(saved, f)
-                args = type("Args", (), {"dir": directory, "previous": None, "scheduled": run})
-                with mock.patch.object(br, "output", gh), contextlib.redirect_stdout(io.StringIO()) as summary:
-                    with self.assertRaises(SystemExit) as err:
-                        br.gate(args)
-                with open(os.path.join(directory, "history.json")) as f:
-                    artifacts[run] = {"bench-x": {"bench-results.json": json.dumps(saved)},
-                                      "gate-history": {"history.json": f.read()}}
-                runs.insert(0, {"databaseId": run, "conclusion": "failure"})
-                self.assertNotIn("key-generation", summary.getvalue())
-                self.assertNotIn("handshake-threads/x25519/rind", summary.getvalue())
-                return str(err.exception)
-
-            self.assertIn("1 gaps", week(1, 10, 5))
-            del artifacts[1]["gate-history"]  # Bootstrap from pre-gate measurements.
-            self.assertIn("1 gaps", week(2, 14, 5))
-            runs.insert(0, {"databaseId": 3, "conclusion": "cancelled"})
-            self.assertIn("1 confirmed", week(4, 14, 50))
-            del artifacts[2]
-            self.assertIn("1 confirmed", week(5, 14, 50))
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(br, "output", gh):
+            self.assertTrue(br.previous_run(4, tmp, "bench-x"))
 
     def test_gate_fails_only_on_an_undecided_gap_two_runs_show(self):
         def run(directory, sha256, chacha, avx512):
