@@ -22,7 +22,7 @@ Decided 2026-12-08 (maintainer, `/quest-plan`): ✅ enforce strict rules on `pro
     - `proofs/Rind/SpecTest/Keccak.lean`'s 10 kernel-checked `@[csimp]` theorems;
     - `proofs/Rind/X86_64/Acct.lean`'s `partial def innermost` and `proofs/Rind/X86_64/Sqrx8xTriProof.lean`'s `meta partial def wordTerms` (tactic-only helpers);
     - `proofs/verified-garbage/Cosim/PrintMain.lean`'s `private partial def routineConstants` (CLI printer helper);
-    - `proofs/verified-garbage/VerifiedGarbage/Proof/Framework/`'s existing 21 tactic `@[implemented_by]` entries, existing `partial def` tactic helpers, and `Framework/Lit.lean`'s two elaboration-only `unsafe` helpers (`meta unsafe def evalOnce` at line 46 and `meta unsafe def codeToExprUnsafe` at line 1311);
+    - Reconcile the December 8 inventory with the [full VG proof import](https://github.com/kixel-ai/rind/pull/1994). `VerifiedGarbage/Proof/Framework/` now has 30 `@[implemented_by]` declarations, including helpers in `Bitslice/Anf`, `AArch64/ResidueWin`, `TaintCT` and `X86_64/TaintErase`. Check the additional `topAll` override in `Proof/Ecdsa/AArch64/Abi.lean` separately. Verify which overrides and `partial` or `unsafe` helpers (including `Framework/Lit.lean`'s `evalOnce` and `codeToExprUnsafe`) run only at elaboration before pinning them.
     - zero `@[extern]`, `@[init]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, or `unsafe` definitions permitted in `proofs/Rind/`.
 - **Fast PR gate in `admin/ledger` (`sh/dispatch.sh`'s `check:ledger`):**
   - Scope the production source scan to `proofs/Rind/` and `proofs/verified-garbage/` (explicitly excluding `proofs/KernelReplayFixture.lean` and `proofs/ExternalKernelFixture.lean`, which deliberately set `debug.skipKernelTC` to test the kernels).

@@ -803,12 +803,28 @@ and prints each routine from the same Lean code twice: as assembly text, and
 as a Rust naked function of machine code from its own encoder. Those models
 are VG's trusted base, and VG's CI checks its encoder only against golden
 tests, so before a routine rind takes from VG counts as proven, rind checks
-both against hardware. `verified-garbage/` holds the models, which
-`admin/import-vg-models` copies byte for byte from VG at the commit
-`admin/import-vg` pins for VG's code,
-and the cosimulation over them, a Lake package of its own, since the models
-import only Lean core. `sh/subshell.sh vg -- admin/prove vg` checks,
-for this CPU's target:
+both against hardware.
+
+`admin/import-vg-models` copies the models, specs, artifact registrations
+and proofs under `verified-garbage/VerifiedGarbage/` from the commit
+`admin/import-vg` pins for the assembly. The importer applies
+[hash-pinned proof changes for AES-CTR, Ed25519 and RSA](verified-garbage/RIND.md).
+For each architecture and symbol in that importer's roots, it also generates a pin under
+`Rind/VgAudit/`. Lean looks up the emitted name in the architecture's
+registration list and takes that artifact's `VerifiedScrubbed` proof, with
+its instances supplied. The internal RSA variants and SHA-512 compression
+have their own proofs. Each `#print axioms` admits only `propext`,
+`Classical.choice` and `Quot.sound`.
+
+The default `Rind` target imports these modules, so `admin/prove lean`
+includes them in Lean's kernel replay and the nanoda and con-ron checks.
+The wrapper axioms still restate what those proofs establish.
+Run `admin/upstream verified-garbage` and then
+`admin/import-vg-models --check .tmp/upstream/verified-garbage` to compare
+both the sources and the pins. Omit `--check` to refresh them.
+
+The cosimulation is a Lake package of its own. Its models import only Lean
+core. For this CPU's target, `sh/subshell.sh vg -- admin/prove vg` checks
 
 - that every instruction of VG's compiled naked functions, and of each `vg_*`
   routine rind vendors, is the instruction its assembly text gives, which
@@ -5019,9 +5035,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
 - `hol-light/<arch>/`: rind's HOL Light proofs, one file per routine, on
   rind's fork of s2n-bignum in `thirdparty/s2n-bignum`. Shared specs and
   tactics that supplement the fork's `common/` live in `hol-light/common/`.
-- `verified-garbage/VerifiedGarbage/`: VG's ISA models, the `Spec` modules
-  its theorems state, and the memory lemmas (`Proof/Framework/`) rind's
-  proofs of BoringSSL's AES-GCM update kernels use, copied;
+- `verified-garbage/VerifiedGarbage/`: VG's ISA models, specs, implementations,
+  registrations and proofs, with the axiom pins in `Rind/VgAudit/`;
   `verified-garbage/RindIsa/`, rind's extension of them and its programs,
   with `rind-asm`; and `verified-garbage/Cosim/`, the cosimulation of both,
   which [verified-garbage's models](#verified-garbages-models) describes.
