@@ -169,18 +169,4 @@ axiom bignum_copy_row_from_table_unchecked_spec_generated (z table : Slice U64) 
       (r.val.length = z.val.length) ∧
       ((rind.spec.wordsNat r.val) = (rind.spec.wordsNat ((table.val.drop (index.val * width.val)).take (width.val)))) ⦄
 
-/-- `BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/bn_mul_mont_nohw.ml#L1478.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom bn_mul_mont_nohw_generated (z x y m : Slice U64) (n0 : U64) :
-    z.val.length = m.val.length →
-    x.val.length = m.val.length →
-    y.val.length = m.val.length →
-    2 ≤ m.val.length →
-    m.val.length < (2 ^ 32) →
-    (Nat.ModEq (2 ^ 64)) (((rind.spec.wordsNat m.val) * n0.val) + 1) 0 →
-    low.x86_64.mont.nohw z x y m n0 ⦃ r =>
-      (r.val.length = z.val.length) ∧
-      ((((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) ≤ ((2 ^ (64 * m.val.length)) * (rind.spec.wordsNat m.val))) → ((rind.spec.wordsNat r.val) = (((rind.spec.holInverseMod (rind.spec.wordsNat m.val) (2 ^ (64 * m.val.length))) * ((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val))) % (rind.spec.wordsNat m.val)))) ⦄
-
 end rind.x86_64

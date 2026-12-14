@@ -5,10 +5,14 @@
 //! has it and the width is a multiple of eight 32-bit words, and integer
 //! code otherwise.
 //!
-//! The assembly is aws-lc's, imported by `admin/import-aws-lc`. It is not
-//! formally verified: its correctness rests on its use and testing in
-//! OpenSSL, BoringSSL, and aws-lc, and on rind's tests of it against the
-//! portable Montgomery reduction.
+//! The assembly is aws-lc's, imported by `admin/import-aws-lc`.
+//! `proofs/hol-light/armv7/bn_mul_mont_nohw.ml` and `bn_mul8x_mont_neon.ml`
+//! prove, on s2n-bignum's AArch32 model, that for `k` 32-bit words and
+//! `x * y <= 2^(32k) * m` both routines leave `x * y / 2^(32k) mod m`: the
+//! integer one for `k >= 2`, and the NEON one for `k` a multiple of eight
+//! below 8192. For both, branches and memory accesses from entry to return
+//! depend only on the public addresses and width. `proofs/Rind/Armv7/Mont.lean`
+//! proves the dispatch and the extra reduction through the 8192-bit RSA limit.
 //!
 //! The routines take 32-bit words. A little-endian slice of 64-bit words is
 //! the same bytes as twice as many 32-bit words, and the low half of
@@ -61,29 +65,55 @@ core::arch::global_asm!(
 pub(crate) fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
     let k = m.len();
     assert!(k >= 1 && z.len() == k && x.len() == k && y.len() == k);
-    let (rp, ap, bp, np, num) = (z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), k * 2);
+    let num = k * 2;
     match HaveNeon::check() {
-        // SAFETY: `z`, `x`, `y`, and `m` are each `num` 32-bit words, which
-        // the routines read and write, `num` is at least two and a multiple
-        // of eight, they read `n0`'s low word, and the token proves the CPU
-        // has NEON.
-        Some(_) if num.is_multiple_of(8) => unsafe {
-            asm_call!(unsafe extern "C" bn_mul8x_mont_neon(rp, ap, bp, np, &n0, num))
-        },
+        // SAFETY: the slices each span num words and num is a positive multiple of eight.
+        Some(neon) if num.is_multiple_of(8) => unsafe { mul_neon(neon, z, x, y, m, n0, num) },
         // Where m's top 32 bits are zero, as for a 2056-bit key's 1028-bit
         // primes, so are x's and y's, and the integer routine runs a word
         // narrower, as aws-lc's does at the modulus's own width; one more
         // reduction step then divides by the word it left out. The modulus's
         // width is public: the key's encoding gives it.
-        _ if k > 1 && ct::into_public(m[k - 1] >> 32 == 0) => {
-            // SAFETY: as above, for `num - 1` words, at least two.
-            unsafe { asm_call!(unsafe extern "C" bn_mul_mont_nohw(rp, ap, bp, np, &n0, num - 1)) };
+        _ if k > 1 && ct::into_public(fits_limb(m[k - 1])) => {
+            // SAFETY: each slice spans num words and num - 1 is at least three.
+            unsafe { mul_nohw(z, x, y, m, n0, num - 1) };
             reduce_limb(z, m, n0 as u32);
         }
-        // SAFETY: as above, from two words.
-        _ => unsafe {
-            asm_call!(unsafe extern "C" bn_mul_mont_nohw(rp, ap, bp, np, &n0, num));
-        },
+        // SAFETY: each slice spans num words, at least two.
+        _ => unsafe { mul_nohw(z, x, y, m, n0, num) },
+    }
+}
+
+// Give the comparison a bool type before the generic into_public call
+// (UPSTREAM.md, "Aeneas types a comparison by its use").
+fn fits_limb(top: u64) -> bool {
+    top >> 32 == 0
+}
+
+// Keep the raw pointers at the assembly boundary so Aeneas translates the dispatch.
+// SAFETY: each slice must span at least num 32-bit words and num must be at least two.
+#[inline(always)]
+unsafe fn mul_nohw(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, num: usize) {
+    // SAFETY: the caller supplies the lengths and n0 contains the required low word.
+    unsafe {
+        asm_call!(unsafe extern "C" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, num));
+    }
+}
+
+// SAFETY: each slice must span at least num 32-bit words and num must be a positive multiple of eight.
+#[inline(always)]
+unsafe fn mul_neon(
+    _: HaveNeon,
+    z: &mut [u64],
+    x: &[u64],
+    y: &[u64],
+    m: &[u64],
+    n0: u64,
+    num: usize,
+) {
+    // SAFETY: as for mul_nohw, with the multiple of eight and the CPU token.
+    unsafe {
+        asm_call!(unsafe extern "C" bn_mul8x_mont_neon(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, num))
     }
 }
 
@@ -91,6 +121,24 @@ pub(crate) fn mont_mul(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) 
 /// length of each and `n0` is `-m^-1 mod 2^64`.
 pub(crate) fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
     mont_mul(z, x, x, m, n0);
+}
+
+const LOW: u64 = u32::MAX as u64;
+
+// The two halves of one word of z + u * m, before discarding the low
+// half of each carry. Each sum is at most (2^32 - 1)^2 + 2 (2^32 - 1)
+// = 2^64 - 1. Wrapping avoids a secret-dependent debug overflow check.
+#[inline(always)]
+fn reduce_word(z: u64, m: u64, u: u64, carry: u64) -> (u64, u64) {
+    let lo = u
+        .wrapping_mul(m & LOW)
+        .wrapping_add(z & LOW)
+        .wrapping_add(carry);
+    let hi = u
+        .wrapping_mul(m >> 32)
+        .wrapping_add(z >> 32)
+        .wrapping_add(lo >> 32);
+    (lo, hi)
 }
 
 /// `z := z / 2^32 mod m`, for `z` below the odd `m`, whose top 32 bits are
@@ -102,34 +150,35 @@ pub(crate) fn mont_sqr(z: &mut [u64], x: &[u64], m: &[u64], n0: u64) {
 #[expect(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects,
-    reason = "mont_mul passes z and m of equal length k > 1, so j < k and k - 1 index both"
+    reason = "mont_mul passes z and m of equal length k > 1, so 0 and k - 1 index both"
 )]
 fn reduce_limb(z: &mut [u64], m: &[u64], n0: u32) {
-    const LOW: u64 = u32::MAX as u64;
     let k = m.len();
     z[k - 1] &= LOW;
     let u = u64::from((z[0] as u32).wrapping_mul(n0));
 
-    // Each word's two limbs of `z + u * m`, the low then the high, each at
-    // most (2^32 - 1)^2 + 2 (2^32 - 1) = 2^64 - 1. Wrapping, as a debug
-    // build's overflow check would branch on the values. The sum moves down
-    // a limb, so each word is written once the next word's low limb is known.
-    let (mut carry, mut high) = (0, 0);
-    for j in 0..k {
-        let lo = u
-            .wrapping_mul(m[j] & LOW)
-            .wrapping_add(z[j] & LOW)
-            .wrapping_add(carry);
-        let hi = u
-            .wrapping_mul(m[j] >> 32)
-            .wrapping_add(z[j] >> 32)
-            .wrapping_add(lo >> 32);
-        if let Some(below) = j.checked_sub(1) {
-            z[below] = high | lo << 32;
-        }
-        (high, carry) = (hi & LOW, hi >> 32);
+    // The first low limb vanishes. Write each shifted word when its
+    // upper half becomes available, keeping the next half and carry in hi.
+    let (_, hi) = reduce_word(z[0], m[0], u, 0);
+    reduce_rest(z, m, u, hi);
+}
+
+// A fresh mutable borrow here lets Aeneas join the loop back edge after
+// the shared read of z[0] above (UPSTREAM.md, "Aeneas cannot translate several kinds of Rust").
+#[inline(always)]
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "reduce_limb passes equal lengths k > 1 and 1 <= j < k"
+)]
+fn reduce_rest(z: &mut [u64], m: &[u64], u: u64, mut hi: u64) {
+    let k = m.len();
+    for j in 1..k {
+        let (lo, next) = reduce_word(z[j], m[j], u, hi >> 32);
+        z[j - 1] = (hi & LOW) | lo << 32;
+        hi = next;
     }
-    z[k - 1] = high;
+    z[k - 1] = hi & LOW;
 }
 
 #[cfg(test)]
@@ -166,22 +215,27 @@ mod tests {
                 asm_call!(unsafe extern "C" bn_mul8x_mont_neon(z, x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, num))
             });
         }
-        let mut z = vec![0; k];
+        // Prefill the output to check that the extra reduction clears the
+        // stale high half left by the shortened call.
+        let mut z = vec![u64::MAX; k];
         mont_mul(&mut z, x, y, m, n0);
         out.push(("mont_mul", z));
         out
     }
 
-    /// A modulus of a width each routine takes, in 32-bit limbs, the
-    /// routines' own, with its top word zero at times, and two values below
-    /// it.
+    /// A modulus in the routines' 32-bit limbs, sometimes with one or two
+    /// leading zero limbs, and two values below it.
     fn operands() -> impl Strategy<Value = (Vec<u64>, Vec<u64>, Vec<u64>)> {
         const WIDTHS: &[usize] = &[1, 2, 3, 4, 5, 8, 12, 16, 17, 24, 32, 64];
-        (prop::sample::select(WIDTHS), any::<bool>())
-            .prop_flat_map(|(k, zero_top)| {
+        (prop::sample::select(WIDTHS), 0..=2u32)
+            .prop_flat_map(|(k, zero_limbs)| {
                 modulus(32, k).prop_map(move |mut m| {
-                    if zero_top && k > 1 {
-                        m[k - 1] = 0;
+                    if k > 1 {
+                        m[k - 1] = match zero_limbs {
+                            1 => (m[k - 1] & u64::from(u32::MAX)).max(1),
+                            2 => 0,
+                            _ => m[k - 1],
+                        };
                     }
                     m
                 })

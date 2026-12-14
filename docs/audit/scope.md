@@ -248,8 +248,8 @@ restated as a work list:
    the integer routine), its AES and GHASH with the crypto extension (functional and
    constant-time proofs, its decryption shown in Lean to be FIPS 197's
    equivalent inverse cipher), and BoringSSL's NEON X25519; its copies of aws-lc's x86_64 AVX2 and SSE4.1
-   seal and open, read through `admin/chacha20poly1305-x86/generate`, which
-   Lean proves constant-time but not that they compute the AEAD.
+   seal and open, read through `admin/chacha20poly1305-x86/generate`, whose
+   generated programs Lean proves correct and constant-time.
 4. The Lean trust base: for each restated axiom, that it is the upstream
    theorem at the pinned revision, or for a proof rind's fork changes, as
    [`thirdparty/s2n-bignum/RIND.md`](../../thirdparty/s2n-bignum/RIND.md) lists,
@@ -258,7 +258,9 @@ restated as a work list:
    `seal_aws_lc_spec` and `open_aws_lc_spec`, which restate rind's own Lean
    proofs of its aarch64 ChaCha20-Poly1305 copy, `seal_correct` and
    `open_correct`, that they state those theorems and that the wrappers meet
-   their precondition, `Pre`; and likewise for `avx2_update_spec` and
+   their precondition, `Pre`. Check `one_pass_abi` against the x86_64 SysV
+   wrapper and `Entry.Pre`, including the aliasing pointers, zero counter,
+   static, available stack and tag in rdx:rax. Check `avx2_update_spec` and
    `avx512_update_spec`, which restate rind's proofs of its copies of
    BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`
    and `aesgcmavx512asm.update`, that they state those theorems and that
