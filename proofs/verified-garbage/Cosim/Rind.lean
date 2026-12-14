@@ -65,7 +65,7 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
       img := img.setReg n (windowBase + (← below (windowLen - 16 + 1)))
     | .ld1D _ n _ =>
       img := img.setReg n (windowBase + (← below (windowLen - 8 + 1)))
-    | .stpFrame =>
+    | .stpFrame | .savePair .. =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase + 16) (windowBase + windowLen)) }
     | .ldrFp =>
       img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 8)) }
@@ -78,9 +78,12 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
       img := img.setReg n (((a : Int) - (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
     | .stpDPre _ _ imm =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase + imm) (windowBase + windowLen)) }
+    | .ldpSp _ _ k | .stpSp _ _ k =>
+      let off := 8 * k.val
+      img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
     | .stpZr _ off | .stpD _ _ off | .ldpD _ _ off =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
-    | .ldpDPost .. | .restoreFrame16 =>
+    | .ldpDPost .. | .restoreFrame16 | .restorePair .. =>
       img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 16)) }
     | .ldpQ _ _ n off =>
       let addr := windowBase + (← below (windowLen - 32 + 1))

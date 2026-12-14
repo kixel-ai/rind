@@ -186,6 +186,36 @@ inductive Instr
   | addLsr (d n m : Reg) (sh : Fin 64)
   /-- `csel xd, xn, xzr, cc` (CSEL, 64-bit). -/
   | cselZr (d n : Reg) (cc : CondCode)
+  /-- DDI 0487 C6.2, ADD/SUB immediate on SP inside an inline block.
+  The block's precondition supplies the writable region, as for stpFrame. -/
+  | subSp (bytes : Fin 4096)
+  | addSp (bytes : Fin 4096)
+  /-- LDP/STP, signed offset from SP, in doublewords. -/
+  | ldpSp (t u : Reg) (off : Fin 64)
+  | stpSp (t u : Reg) (off : Fin 64)
+  /-- STP pre-index -16 and LDP post-index 16 on SP. -/
+  | savePair (t u : Reg)
+  | restorePair (t u : Reg)
+  /-- ADDS with the second source shifted left. -/
+  | addsLsl (d n m : Reg) (shift : Fin 64)
+  /-- ORR Xd, XZR, #mask, N = 1, imms = len - 1, immr = rot. -/
+  | movMask (d : Reg) (imms : Fin 63) (rot : Fin 64)
+  /-- MOVN, unshifted. -/
+  | movn (d : Reg) (imm : BitVec 16)
+  /-- The carry bit as a word, via CSINC Xd, XZR, XZR, CC or ADC Xd, XZR, XZR. -/
+  | csetCs (d : Reg)
+  | adcZero (d : Reg)
+  /-- CSINV Xd, XZR, XZR, CS gives the borrow mask. -/
+  | csetmCc (d : Reg)
+  /-- CSEL Xd, XZR, Xm, cc. -/
+  | cselZeroLeft (d m : Reg) (cc : CondCode)
+  /-- Add/subtract with carry, Rm = XZR. -/
+  | adcsZr (d n : Reg)
+  | sbcsZr (d n : Reg)
+  | sbcZr (d n : Reg)
+  /-- SBCS XZR, Xn, XZR and CMP Xn, XZR only set flags. -/
+  | sbcsFlags (n : Reg)
+  | cmpZr (n : Reg)
   /-- `cmp xn, xm` (alias of SUBS (shifted register), 64-bit, `Rd = 31`, no shift) -/
   | cmpReg (n m : Reg)
   deriving DecidableEq, Repr
@@ -575,6 +605,49 @@ def exec : Instr → State → Option State
     some { s with vg := s.vg.write .x d (s.vg.gpr n + (s.vg.gpr m >>> sh.val)) }
   | .cselZr d n cc, s =>
     some { s with vg := s.vg.write .x d (if cc.holds s.vg then s.vg.gpr n else 0) }
+  | .subSp k, s => some { s with vg := { s.vg with sp := s.vg.sp - BitVec.ofNat 64 k.val } }
+  | .addSp k, s => some { s with vg := { s.vg with sp := s.vg.sp + BitVec.ofNat 64 k.val } }
+  | .ldpSp t u off, s =>
+    if s.vg.sp.toNat % 16 = 0 ∧ t ≠ u then
+      let a := s.vg.sp + BitVec.ofNat 64 (8 * off.val)
+      (s.vg.load a 8).bind fun x => (s.vg.load (a + 8) 8).map fun y =>
+        { s with vg := (s.vg.write .x t x).write .x u y }
+    else none
+  | .stpSp t u off, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      let a := s.vg.sp + BitVec.ofNat 64 (8 * off.val)
+      (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr u)).map fun g => { s with vg := g }
+    else none
+  | .savePair t u, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      let a := s.vg.sp - 16
+      (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr u)).map fun g => { s with vg := { g with sp := a } }
+    else none
+  | .restorePair t u, s =>
+    if s.vg.sp.toNat % 16 = 0 ∧ t ≠ u then
+      (s.vg.load s.vg.sp 8).bind fun x => (s.vg.load (s.vg.sp + 8) 8).map fun y =>
+        { s with vg := { (s.vg.write .x t x).write .x u y with sp := s.vg.sp + 16 } }
+    else none
+  | .addsLsl d n m sh, s =>
+    some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) (s.vg.gpr m <<< sh.val) false }
+  | .movMask d len rot, s => some { s with vg := s.vg.write .x d (bitMask (len.val + 1) rot.val) }
+  | .movn d imm, s => some { s with vg := s.vg.write .x d (~~~(imm.setWidth 64)) }
+  | .csetCs d, s | .adcZero d, s => some { s with vg := s.vg.write .x d (BitVec.ofNat 64 s.vg.c.toNat) }
+  | .csetmCc d, s => some { s with vg := s.vg.write .x d (if s.vg.c then 0 else ~~~0#64) }
+  | .cselZeroLeft d m cc, s =>
+    some { s with vg := s.vg.write .x d (if cc.holds s.vg then 0 else s.vg.gpr m) }
+  | .adcsZr d n, s => some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) 0 s.vg.c }
+  | .sbcsZr d n, s => some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) (~~~0#64) s.vg.c }
+  | .sbcZr d n, s =>
+    some { s with vg := s.vg.write .x d (s.vg.gpr n + ~~~0#64 + BitVec.ofNat 64 s.vg.c.toNat) }
+  | .sbcsFlags n, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~0#64) s.vg.c }
+  -- Xn - 0 never borrows or overflows. Keep the zero operand out of
+  -- flagsAdd: reducing the complemented constant in proofs expands 2^64-1.
+  | .cmpZr n, s =>
+    let x := s.vg.gpr n
+    some { s with vg := { s.vg with nf := x.msb, zf := decide (x = 0), c := true, vf := false } }
   | .cmpReg n m, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~(s.vg.gpr m)) true }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
@@ -602,6 +675,14 @@ def addrs : Instr → State → List Addr
   | .eor8 .., _ | .ext8 .., _ | .smulLong .., _ => []
   | .ld1 cnt _ _ n _, s | .st1 cnt _ _ n _, s =>
     (List.range cnt).map fun j => s.vg.gpr n + BitVec.ofNat 64 (16 * j)
+  | .ldpSp _ _ off, s | .stpSp _ _ off, s =>
+    let a := s.vg.sp + BitVec.ofNat 64 (8 * off.val)
+    [a, a + 8]
+  | .restorePair .., s => [s.vg.sp, s.vg.sp + 8]
+  | .savePair .., s => [s.vg.sp - 16, s.vg.sp - 16 + 8]
+  | .subSp .., _ | .addSp .., _ | .addsLsl .., _ | .movMask .., _ | .movn .., _
+  | .csetCs .., _ | .adcZero .., _ | .csetmCc .., _ | .cselZeroLeft .., _
+  | .adcsZr .., _ | .sbcsZr .., _ | .sbcZr .., _ | .sbcsFlags .., _ | .cmpZr .., _ => []
   | .stpFrame, s => [s.vg.sp - 16, s.vg.sp - 8]
   | .ldrFp, s => [s.vg.sp]
   | .movFp, _ => []
@@ -648,6 +729,7 @@ abbrev isa : ISA where
   retAddrs _ := []
   writesSp
     | .saveFrame128 | .restoreFrame128 | .restoreFrame16 | .subSp16 | .addSp16 => true
+    | .subSp .. | .addSp .. | .savePair .. | .restorePair .. => true
     | .stpFrame | .ldrFp | .stpDPre .. | .ldpDPost .. => true
     | _ => false
   push _ _ := none
@@ -792,7 +874,24 @@ def Instr.encode : Instr → Option (List Nat)
   | .lsrv d n m => some [0x9AC02400 ||| Enc.rdnm d.index n.index m.index]
   | .addLsr d n m sh => some [0x8B400000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
   | .cselZr d n cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index n.index Enc.r31]
-  -- SUBS (shifted register), 64-bit: `1 1 1 01011 00 0 Rm 000000 Rn Rd`, `Rd = 31`.
+  | .subSp k => some [0xD10003FF ||| k.val <<< 10]
+  | .addSp k => some [0x910003FF ||| k.val <<< 10]
+  | .ldpSp t u off => some [0xA94003E0 ||| off.val <<< 15 ||| u.index <<< 10 ||| t.index]
+  | .stpSp t u off => some [0xA90003E0 ||| off.val <<< 15 ||| u.index <<< 10 ||| t.index]
+  | .savePair t u => some [0xA9BF03E0 ||| u.index <<< 10 ||| t.index]
+  | .restorePair t u => some [0xA8C103E0 ||| u.index <<< 10 ||| t.index]
+  | .addsLsl d n m sh => some [0xAB000000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
+  | .movMask d len rot => some [0xB24003E0 ||| rot.val <<< 16 ||| len.val <<< 10 ||| d.index]
+  | .movn d imm => some [0x92800000 ||| imm.toNat <<< 5 ||| d.index]
+  | .csetCs d => some [0x9A9F37E0 ||| d.index]
+  | .adcZero d => some [0x9A1F03E0 ||| d.index]
+  | .csetmCc d => some [0xDA9F23E0 ||| d.index]
+  | .cselZeroLeft d m cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index Enc.r31 m.index]
+  | .adcsZr d n => some [0xBA1F0000 ||| n.index <<< 5 ||| d.index]
+  | .sbcsZr d n => some [0xFA1F0000 ||| n.index <<< 5 ||| d.index]
+  | .sbcZr d n => some [0xDA1F0000 ||| n.index <<< 5 ||| d.index]
+  | .sbcsFlags n => some [0xFA1F001F ||| n.index <<< 5]
+  | .cmpZr n => some [0xEB1F001F ||| n.index <<< 5]
   | .cmpReg n m => some [0xEB000000 ||| Enc.rdnm Enc.r31 n.index m.index]
 where
   /-- An STP or LDP (SIMD&FP) through `sp` with `imm7`. -/

@@ -25,8 +25,7 @@ shape the second.
   formal-verification trusted computing base (what a proof assumes rather than
   proves).
 - **Phase 2** is the rest of what rind publishes: ML-DSA, SLH-DSA,
-  Argon2id, ristretto255, hash-to-curve, the protocols (OPRF, FROST,
-  SPAKE2+, OPAQUE, ECVRF, blind RSA), and the other adapters.
+  Argon2id, PBKDF2, and the other adapters.
 
 The ML-DSA and SLH-DSA PKCS#8 loaders are in Phase 1: `rind-rustls` enables
 rind's `ml-dsa` feature and loads every PKCS#8 key through rind, so a hostile
@@ -44,12 +43,12 @@ backs rustls's HPKE trait with rind's `hpke` module, which a client using
 Encrypted ClientHello runs.
 
 Phase 1 comes first because a flaw there reaches every user, and because Phase
-2's protocols and adapters call Phase 1's code: an auditor who has read it
+2's algorithms and adapters call Phase 1's code: an auditor who has read it
 reads them faster.
 
 ### Inventory
 
-Counts come from `admin/audit-scope table` at `4f4909ef`, excluding removed
+Counts come from `admin/audit-scope table` at `b240e961`, excluding removed
 packages. They count physical lines of tracked files. Rerun the command
 at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
@@ -80,42 +79,43 @@ is authoritative.
 
 | Area | Files | Hand-written lines | Generated lines |
 |---|---:|---:|---:|
-| HOL Light: rind's proofs of its own assembly | 18 | 23,357 | 0 |
-| HOL Light: rind-authored models and specs in its s2n-bignum fork | 10 | 4,429 | 0 |
-| Lean TCB: files that state axioms | 25 | 5,913 | 0 |
-| Lean TCB: hand models, ISA models, and transliterated specs | 136 | 37,651 | 0 |
-| Lean: proofs and Aeneas glue (machine-checked) | 129 | 52,436 | 0 |
-| `high`: HPKE, for `rind-rustls`'s Encrypted ClientHello | 1 | 1,792 | 0 |
-| `high`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 562 | 0 |
-| `high`: keys, signatures, encodings, and hashing | 26 | 16,019 | 0 |
-| `low/aarch64` | 280 | 6,462 | 206,151 |
-| `low/aarch64`: ML-DSA kernels key loading reaches | 11 | 1,100 | 3,133 |
-| `low/arm` | 31 | 2,716 | 15,599 |
-| `low/generic` | 40 | 11,379 | 0 |
-| `low/generic`: ML-DSA kernels key loading reaches | 1 | 632 | 0 |
-| `low/portable` | 12 | 1,106 | 0 |
-| `low/x86_64` | 449 | 15,596 | 408,678 |
-| `low/x86_64`: ML-DSA kernels key loading reaches | 14 | 827 | 9,557 |
-| `low` shared files | 15 | 5,297 | 0 |
-| `mid`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 3,035 | 0 |
-| `mid`: primitives and constructions | 34 | 16,008 | 42,161 |
-| `rind-rustls`: the TLS provider | 13 | 3,600 | 0 |
-| `rind` crate root: public API and errors | 7 | 2,641 | 0 |
-| **Total** | **1,256** | **212,558** | **685,279** |
+| HOL Light: rind's proofs of its own assembly | 78 | 93,034 | 0 |
+| HOL Light: rind-authored models and specs in its s2n-bignum fork | 11 | 6,474 | 0 |
+| Lean TCB: files that state axioms | 67 | 11,102 | 0 |
+| Lean TCB: hand models, ISA models, and transliterated specs | 666 | 170,675 | 340 |
+| Lean: proofs and Aeneas glue (machine-checked) | 735 | 261,157 | 0 |
+| `high`: HPKE, for `rind-rustls`'s Encrypted ClientHello | 1 | 2,545 | 0 |
+| `high`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 688 | 0 |
+| `high`: keys, signatures, encodings, and hashing | 26 | 17,800 | 0 |
+| `low/aarch64` | 303 | 14,409 | 192,691 |
+| `low/aarch64`: ML-DSA kernels key loading reaches | 11 | 1,102 | 3,208 |
+| `low/arm` | 31 | 3,094 | 15,600 |
+| `low/generic` | 63 | 14,165 | 48,525 |
+| `low/generic`: ML-DSA kernels key loading reaches | 1 | 692 | 0 |
+| `low/portable` | 13 | 1,961 | 0 |
+| `low/x86_64` | 496 | 20,810 | 413,285 |
+| `low/x86_64`: ML-DSA kernels key loading reaches | 14 | 841 | 9,613 |
+| `low` shared files | 19 | 6,932 | 0 |
+| `mid`: ML-DSA and SLH-DSA keys, for their PKCS#8 loaders | 2 | 3,824 | 0 |
+| `mid`: primitives and constructions | 40 | 16,962 | 42,138 |
+| `rind-rustls`: the TLS provider | 14 | 4,449 | 0 |
+| `rind` build script: backend and limb-width selection | 1 | 277 | 0 |
+| `rind` crate root: public API and errors | 7 | 2,580 | 0 |
+| **Total** | **2,601** | **655,573** | **725,400** |
 
-Lean `axiom` declarations: 173 in 25 files. `sorry`: 0.
+Lean `axiom` declarations: 407 in 65 files. `sorry`: 0.
 
 **Phase 2: follow-on**
 
 | Area | Files | Hand-written lines | Generated lines |
 |---|---:|---:|---:|
-| `high`: protocols (OPRF, FROST, SPAKE2+, VRF, blind RSA, KDFs) | 12 | 9,667 | 0 |
-| `low/aarch64`: ML-DSA signing and verifying, and Argon2, kernels | 7 | 0 | 1,041 |
-| `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 255 | 0 |
-| `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 225 | 2,272 |
-| `mid`: KDF, hash-to-curve, and ristretto255 | 10 | 2,978 | 0 |
-| other `rind-<consumer>` adapters | 57 | 12,543 | 0 |
-| **Total** | **95** | **25,668** | **3,313** |
+| `high`: KDFs and HMAC_DRBG | 3 | 1,154 | 0 |
+| `low/aarch64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 551 | 1,076 |
+| `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 381 | 0 |
+| `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 10 | 797 | 2,311 |
+| `mid`: KDFs | 3 | 1,049 | 0 |
+| other `rind-<consumer>` adapters | 65 | 13,761 | 0 |
+| **Total** | **90** | **17,693** | **3,387** |
 
 ### Phase 1 in more detail
 
@@ -190,7 +190,7 @@ error, never a panic or an unbounded cost; secret-dependent code is constant
 time; results are correct; and keys, keyed state, and heap scratch derived
 from a private key are wiped. A finding against any of the four is a finding.
 The constant-time rule has one exception: Argon2id's data-dependent addressing
-after the first half of its first pass, which RFC 9106 and RFC 9807 accept.
+after the first half of its first pass, which RFC 9106 specifies.
 rind declassifies each such index, so ctgrind checks the rest of Argon2id.
 
 Outside it, as docs/audit/overview.md lists: fault injection, power and electromagnetic
@@ -215,8 +215,8 @@ by property.
 | Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/README.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
 | Constant time | valgrind, SDE, qemu, BINSEC, and `ct-vartime` over the paths each can run; s2n-bignum's `_SAFE` theorems for the routines it proves; a Lean trace proof for aarch64 NEON GHASH called from BINSEC | Whatever no tool reaches: wasm; macOS, iOS, Windows, and Android builds; every secret the tests do not mark; the `Mcdt` and DIT handling around the multiplier and the Apple speculation barrier. |
-| Memory safety | [`unsafe` inventory](overview.md#unsafe) checked in CI; Miri and sanitizers on the portable backend and Rust code; guard pages on kernels | Assembly, which none of the dynamic tools instrument. |
-| Hostile input | Wycheproof and fuzzing against aws-lc-rs, adapter fuzz targets that edit handshakes in flight | Cost bounds "by design": that no parser, loop, or allocation scales with attacker-chosen length beyond what the API documents; the protocols whose only oracles are other Rust crates, not aws-lc (ECVRF, OPRF, blind RSA, SPAKE2+, FROST, OPAQUE). |
+| Memory safety | CI checks the [`unsafe` inventory](overview.md#unsafe). Miri and sanitizers check portable and Rust code. Guard pages check kernel accesses. | Assembly, which the dynamic tools do not instrument. |
+| Hostile input | Wycheproof, fuzzing against aws-lc-rs and adapter fuzzers that edit handshakes in flight | Verify that no parser, loop or allocation scales with attacker-controlled lengths beyond the documented API bounds. |
 | Wiping | `rind/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
 | API misuse resistance | Types make some misuse a compile error; `admin/adapter-api` checks the adapters' public items against upstream | Whether a caller can still do the unsafe thing by the API's intended route: nonce handling, key reuse, error types that distinguish what they should not (oracles in RSA, ECDSA, and AEAD failures). |
 | Randomness | Random bytes have neither vectors nor a differential test | The `getrandom` use and behavior across `fork`. |
@@ -228,13 +228,13 @@ In this order, which is [docs/audit/overview.md's "Where the checks are thinnest
 restated as a work list:
 
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
-   ALGORITHMS.md, such as parts of P-384 and P-521, x86_64 SHA-256, and the
+   ALGORITHMS.md, such as parts of P-384 and P-521 and the
    portable RSA multiplication but its Montgomery products on 64-bit limbs.
 2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
    AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
    Lean covers their functional correctness on x86_64.
 3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
-   `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
+   `bn_power5` and `bn_powerx5`, and all of
    armv7's but its NEON GHASH, its NEON AES's
    `vpaes_set_encrypt_key`,
    `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
@@ -295,8 +295,8 @@ For both phases:
 - Performance.
 
 Phase 1 also leaves out Phase 2's code, apart from the PKCS#8 loaders above:
-the ML-DSA signing and verifying kernels, Argon2id, ristretto255, hash-to-curve, the
-protocols other than HPKE and the other adapters.
+the ML-DSA signing and verifying kernels, Argon2id, PBKDF2, and the other
+adapters.
 
 ## What an engagement delivers
 

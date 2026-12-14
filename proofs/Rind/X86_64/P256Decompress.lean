@@ -4,9 +4,9 @@ public import Rind.X86_64.P256Ecdsa
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
-/-! P-256 compressed point decoding for SEC 1 and OPRF. -/
+/-! P-256 compressed point decoding for SEC 1. -/
 
-namespace rind.x86_64.OprfP256
+namespace rind.x86_64.P256Decompress
 open P256
 
 /-- The curve's points, Mathlib's group. -/
@@ -253,4 +253,4 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     exact ⟨by simpa [feNat] using ZMod.val_lt (X * Swu.R),
       by simpa [feNat] using ZMod.val_lt (ys * Swu.R), rfl⟩
 
-end rind.x86_64.OprfP256
+end rind.x86_64.P256Decompress

@@ -3,6 +3,7 @@ public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.ChaCha20Poly1305
 public import RindIsa.AArch64.Compare
 public import RindIsa.AArch64.GhashNeon
+public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
@@ -13,7 +14,9 @@ public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.MulP521
+public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
 public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.Mul4x
@@ -21,6 +24,7 @@ public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
 public import RindIsa.X86_64.MlKemCompress
 public import RindIsa.X86_64.Mulx4x
+public import RindIsa.X86_64.Sha2
 public import RindIsa.X86_64.Sqrx8x
 public import RindIsa.X86_64.Sqrx8xMont
 public import RindIsa.X86_64.Sqr8x
@@ -110,6 +114,8 @@ def proven : List Proven :=
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
    ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::aarch64::p256_montjmixadd::p256_montjmixadd", MixAdd.program .p256),
+   ("rind::low::aarch64::p384_montjmixadd::p384_montjmixadd", MixAdd.program .p384),
    ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
    ("rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
    ("rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
@@ -185,7 +191,39 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqrx8x_internal", prog := Sqrx8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqrx8x_mont", prog := Sqrx8xMont.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
-   { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
+   { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_nohw", prog := Sha2.prog .scalar256,
+     ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_ssse3", prog := Sha2.prog .ssse3,
+     ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_avx", prog := Sha2.prog .avx,
+     ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha512::sha512_block_data_order_nohw", prog := Sha2.prog .scalar512,
+     ret := repRet, statics := [(Sha2.k512Name, "rind::low::x86_64::sha512::K512", Sha2.table512)] }]
+
+namespace ChaCha20Ssse3
+
+def path := "rind::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x"
+
+def tables : List (String × String × List (BitVec 64)) :=
+  [(rotName, "rind::low::x86_64::chacha20::ROT16", rot16),
+   (zeroName, "rind::low::x86_64::chacha20::ZERO", zero)]
+
+/-- The graph's trace includes the return address read after restoring RSP. -/
+def GraphCT (pre : State → Prop) (pub : State → State → Prop) : Prop :=
+  ∀ s s' t t' u u', pre s → pre s' → pub s s' →
+    Run (some .start) s t u → Run (some .start) s' t' u' →
+    t ++ (isa.retAddrs u).map VG.Leak.addr = t' ++ (isa.retAddrs u').map VG.Leak.addr
+
+/-- Cosimulate the pieces and the conditional branches between them. -/
+def pieces : List (VG.Prog isa) :=
+  order.map fun l =>
+    let (body, exit) := piece l
+    match exit with
+    | .branch c .. => .seq body (.ite c (.block []) (.block []))
+    | _ => body
+
+end ChaCha20Ssse3
 
 /-- Inline assembly blocks with a proven rewrite. The HOL Light object
 ends in a return, which the Rust wrapper supplies separately. -/
@@ -217,6 +255,10 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::mlkem_frombytes::mlkem_frombytes", S2nMlKem.fromBytes),
    ("rind::low::x86_64::mlkem_tobytes::mlkem_tobytes", S2nMlKem.toBytes),
    ("rind::low::x86_64::mlkem_unpack::mlkem_unpack", S2nMlKem.unpack),
+   ("rind::low::x86_64::p256_montjmixadd::p256_montjmixadd", MixAdd.block256 MixAdd.p256),
+   ("rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt", MixAdd.block256 MixAdd.p256Alt),
+   ("rind::low::x86_64::p384_montjmixadd::p384_montjmixadd", MixAdd.block384 MixAdd.p384),
+   ("rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt", MixAdd.block384 MixAdd.p384Alt),
    ("rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", S2nKeccak.prog),
    ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
   rewrites.map fun p => (p.blockPath, p.rewritten)

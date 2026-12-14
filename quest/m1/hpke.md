@@ -1,16 +1,17 @@
-# [M] HPKE (including post-quantum KEMs) is proven
+# [S] Credit the verified HPKE paths on measurements of the proven Rust
 
 ## Goal
 
-`rind::hpke` (RFC 9180 base mode and secret export over X25519, P-256, P-384, and P-521, plus `draft-ietf-hpke-pq`'s ML-KEM-512, ML-KEM-768, ML-KEM-1024, and MLKEM768-X25519/X-Wing, with HKDF-SHA256/384/512 and AES-128/256-GCM or ChaCha20-Poly1305) earns `benchmarks/verified.toml`'s strict `✓` in Lean via Aeneas on x86_64 and aarch64, composing directly on top of rind's proven KEM/ECDH, HKDF, and AEAD theorems without waiting on RSA proofs.
+Give the four registered HPKE rows their composite verification marks on x86_64 and aarch64 only for measurements containing [the HPKE proofs and Rust changes](https://github.com/kixel-ai/rind/pull/1965). Keep earlier measurements unmarked.
 
 ## Plan
 
-Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ split HPKE out of `protocols-hpke-blind-rsa.md` into `m1` so TLS ECH and post-quantum HPKE proofs are not blocked behind RSA signing and aarch64 RSA proofs (rejected: keeping HPKE bundled with Blind RSA; deferring cold-tier PQ proofs).
+Use the squash commit of that PR on `main` as `since` in `benchmarks/verified.toml`. A branch SHA would disappear from history. Cite `proofs/Rind/X86_64/HpkeConstructors.lean` for the two X25519 setup rows and `Hpke.lean` for the two timed context operations. Both targets use the same statements.
 
-[#1827](https://github.com/kixel-ai/rind/pull/1827) proved the key schedule and exporter (`proofs/Rind/X86_64/Hpke.lean`) and checked RFC 9180 A.1.1 (`Rind/HpkeSpecTest.lean`).
+- `hpke-x25519-setup-sender` and `hpke-x25519-setup-recipient` need `x25519-ecdh`, `hkdf-sha256/extract-expand`, `hkdf-sha256/expand` and `aes128-gcm/1350B` (includes AES key setup, which has no separate registered row).
+- `hpke-x25519-aes128-gcm-seal/1350B` needs `aes128-gcm/1350B`. `hpke-x25519-aes128-gcm-open/1350B` needs `aes128-gcm-open/1350B`. Setup is outside both timed loops.
+- Check the marks with `admin/bench-report render` against the saved measurements and a fixture at the new revision. No post-quantum HPKE rows are registered.
 
-- Prove `SetupBaseS` and `SetupBaseR` (including KEM encapsulation, decapsulation and `DeriveKeyPair`), the sender and recipient export wrappers, `Sealing::step` (sequence overflow and nonce XOR), context and single-shot seal/open against RFC 9180 and `draft-ietf-hpke-pq`. Include the PQ KEMs' SHAKE256 labeled derivation (`labeled_derive_seed`).
-- Compose with `X25519.lean`, `P256.lean` and `P256Agree.lean`, `P384.lean` and `P384Keygen.lean`, `P521.lean` and `P521Keygen.lean`, `Hkdf.lean`, `AesGcmApi.lean`, `ChaCha20Poly1305Api.lean`, `MlKemApi.lean`, and `XWingApi.lean`.
-- Add executable Lean HPKE spec tests in `admin/spec-tests` against RFC 9180, Wycheproof HPKE, and `draft-ietf-hpke-pq` Appendix A vectors.
-- Pin the remaining top-level HPKE theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document all proven suites in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the four existing `admin/bench-report` HPKE rows (X25519 sender and recipient setup, AES-128-GCM seal and open) and any registered PQ HPKE rows.
+## Waiting
+
+- kixel-ai/rind: [The proof PR](https://github.com/kixel-ai/rind/pull/1965) must land before its squash SHA exists. Check its merge commit on `main`.
