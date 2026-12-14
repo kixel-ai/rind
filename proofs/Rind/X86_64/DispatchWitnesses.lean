@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.HashWitnesses
 public import Rind.X86_64.HkdfAead
+public import Rind.X86_64.HkdfAes
 public import Rind.X86_64.PointSelect
 public import Rind.X86_64.P256Base
 public import Rind.X86_64.P256Table
@@ -21,6 +22,12 @@ theorem hkdfAesGcm (h : RunsSha512) (hg : RunsClmulAesGcm) :
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, .AES_128,
     Or.inr (Or.inl hg), aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, trivial⟩
+
+theorem hkdfAesHeader (h : RunsSha512) (ha : RunsAes) :
+    hypotheses_of% kdf.aes_header_key_from_spec := by
+  obtain ⟨k, hk⟩ := key h
+  exact ⟨ha, .HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, .AES_128,
+    aead.quic.AES_128, Or.inl ⟨rfl, rfl⟩, trivial⟩
 
 theorem hkdfChaCha (h : RunsSha512) : hypotheses_of% kdf.aead_key_from_chacha20_poly1305_spec := by
   obtain ⟨k, hk⟩ := key h

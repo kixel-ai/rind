@@ -13,38 +13,38 @@ private theorem maxBuffer : 32 ≤ Usize.max := by
 
 private abbrev kekBytes := bvs (bytes 16#usize).val
 
-private theorem kek (h : RunsAesHw) : ∃ k, KekIs .AES_128 kekBytes k := by
+private theorem kek (h : RunsAes) : ∃ k, KekIs .AES_128 kekBytes k := by
   obtain ⟨res, hr⟩ := WP.spec_exists (kek_new_spec h .AES_128 cipher.AES_128 rfl (bytes 16#usize))
   rw [ite_eq_left (by decide : (bytes 16#usize).length = 4 * nk .AES_128)] at hr
   obtain ⟨k, -, hk⟩ := hr
   exact ⟨k, hk⟩
 
-theorem kekNew (h : RunsAesHw) : hypotheses_of% kek_new_spec :=
+theorem kekNew (h : RunsAes) : hypotheses_of% kek_new_spec :=
   ⟨h, .AES_128, cipher.AES_128, rfl, bytes 16#usize, trivial⟩
 
-theorem kekWrap (h : RunsAesHw) : hypotheses_of% kek_wrap_spec := by
+theorem kekWrap (h : RunsAes) : hypotheses_of% kek_wrap_spec := by
   obtain ⟨k, hk⟩ := kek h
   exact ⟨h, .AES_128, kekBytes, k, hk, bytes 16#usize, bytes 24#usize, Nat.le_trans (by decide : 24 ≤ 32) maxBuffer, trivial⟩
 
-theorem kekUnwrap (h : RunsAesHw) (held : low.entry.Entry.assert_held = ok ()) :
+theorem kekUnwrap (h : RunsAes) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% kek_unwrap_spec := by
   obtain ⟨k, hk⟩ := kek h
   exact ⟨h, held, .AES_128, kekBytes, k, hk, bytes 24#usize, bytes 16#usize, trivial⟩
 
-theorem kekWrapPadded (h : RunsAesHw) : hypotheses_of% kek_wrap_padded_spec := by
+theorem kekWrapPadded (h : RunsAes) : hypotheses_of% kek_wrap_padded_spec := by
   obtain ⟨k, hk⟩ := kek h
   exact ⟨h, .AES_128, kekBytes, k, hk, bytes 8#usize, bytes 16#usize, Nat.le_trans (by decide : 23 ≤ 32) maxBuffer, trivial⟩
 
-theorem kekUnwrapPadded (h : RunsAesHw) (held : low.entry.Entry.assert_held = ok ()) :
+theorem kekUnwrapPadded (h : RunsAes) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% kek_unwrap_padded_spec := by
   obtain ⟨k, hk⟩ := kek h
   exact ⟨h, held, .AES_128, kekBytes, k, hk, bytes 16#usize, bytes 8#usize, trivial⟩
 
-theorem kekWrapKey (h : RunsAesHw) : hypotheses_of% kek_wrap_key_spec := by
+theorem kekWrapKey (h : RunsAes) : hypotheses_of% kek_wrap_key_spec := by
   obtain ⟨k, hk⟩ := kek h
   exact ⟨h, .AES_128, kekBytes, k, hk, .Kw, bytes 16#usize, bytes 24#usize, Nat.le_trans (by decide : 31 ≤ 32) maxBuffer, trivial⟩
 
-theorem kekUnwrapKey (h : RunsAesHw) (held : low.entry.Entry.assert_held = ok ()) :
+theorem kekUnwrapKey (h : RunsAes) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% kek_unwrap_key_spec := by
   obtain ⟨k, hk⟩ := kek h
   exact ⟨h, held, .AES_128, kekBytes, k, hk, .Kw, bytes 24#usize, bytes 16#usize, trivial⟩

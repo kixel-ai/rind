@@ -14,7 +14,7 @@ private abbrev block := Array.repeat 16#usize 0#u8
 private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 
 private theorem modeKey (h : RunsAesHw) :
-    ∃ k, ModeKeyIs .AES_128 keyBytes k :=
+    ∃ k, AesIs .AES_128 keyBytes k :=
   WP.spec_exists (expand_key_mode_spec h .AES_128 aesBytes (by decide))
 
 theorem aesModeNew (h : RunsAesHw) : hypotheses_of% expand_key_mode_spec :=
@@ -33,7 +33,7 @@ theorem aesCbcDecNew (h : RunsAesHw) : hypotheses_of% aes_cbc_decrypting_key_new
   aesCbcNew h
 
 private theorem modeDecKey (h : RunsAesHw) :
-    ∃ k, ModeDecKeyIs .AES_128 keyBytes k :=
+    ∃ k, AesDecIs .AES_128 keyBytes k :=
   WP.spec_exists (dec_key_new_mode_spec h .AES_128 aesBytes (by decide))
 
 theorem aesCtr (h : RunsAesHw) : hypotheses_of% aes_ctr_apply_spec := by

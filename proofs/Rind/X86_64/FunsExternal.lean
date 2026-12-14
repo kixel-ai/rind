@@ -6,6 +6,8 @@ public import Rind.Xmd.Model
 public import Rind.SumPasses
 public import Rind.X86_64.DerLink
 public import Rind.X86_64.MlKem.TypesExternal
+public import Rind.X86_64.AesModesCpu
+public import Rind.X86_64.AesNohwModel
 public import Rind.X86_64.PointSelectModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -13,7 +15,8 @@ set_option linter.dupNamespace false
 
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
-`Rind.X86_64.AesGcmModel` and `Rind.X86_64.PointSelectModel` model, and the
+`Rind.X86_64.AesNohwModel`, `Rind.X86_64.AesModesCpu` and
+`Rind.X86_64.PointSelectModel` model, and the
 eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
@@ -46,6 +49,21 @@ given on the `i`th draw of one key generation, and whether it failed. Opaque:
 the functional spec leaves the draws out. -/
 opaque mid.p256.PrivateKey.draw :
     Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+opaque low.x86_64.vpaes_x86_64.VpaesKey.ctr32
+  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
+    Result (Slice (Std.Array Std.U8 16#usize))
+
+/-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesLow`
+restates its HOL Light theorem. -/
+opaque low.x86_64.aes_ctr.hw_ctr32
+  : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
+    Result (Slice (Std.Array Std.U8 16#usize))
+
+/-- One call to pyca/verified-garbage's VAES CTR routine on whole blocks. -/
+opaque low.x86_64.aes_ctr.vg_ctr128
+  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
+    Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
 three digest implementations write into a 64-byte buffer and return its prefix. -/

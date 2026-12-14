@@ -19,12 +19,15 @@ private abbrev buffer : alloc.vec.Vec U8 := ⟨data⟩
 private theorem maxBuffer : 32 ≤ Usize.max := by
   rcases Usize.bounds_eq with h | h <;> simp [h, U32.max_eq, U64.max_eq]
 
+theorem aesGcmNewSse2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (hs : AesSse2Checks) :
+    hypotheses_of% aes_gcm_new_sse2 :=
+  ⟨he, hs, .AES_128, data, .inl ⟨rfl, rfl⟩, trivial⟩
+
 private theorem keyReady (h : RunsClmulAesGcm) : ∃ k, KeyReady .AES_128 key k := by
-  obtain ⟨r, hr⟩ := WP.spec_exists
-    (aes_gcm_new (Or.inr (Or.inl h)) .AES_128 aead.AES_128_GCM (Or.inl ⟨rfl, rfl⟩) (bytes 16#usize))
-  rw [ite_eq_left (by decide : (bytes 16#usize).length = 4 * nk .AES_128)] at hr
-  obtain ⟨k, -, hk⟩ := hr
-  exact ⟨k, hk⟩
+  obtain ⟨g, hk, t, hkey, hhk, hgt, ht⟩ := WP.spec_exists
+    (aes_gcm_new_clmul_spec h .AES_128 data (.inl ⟨rfl, rfl⟩))
+  exact ⟨.AesGcm g, by decide, g, rfl,
+    .inl ⟨hk, t, hkey, hhk, .inl hgt, ht, fun _ h => by rw [hgt] at h; cases h⟩⟩
 
 theorem aesGcmNew (h : RunsClmulAesGcm) : hypotheses_of% aes_gcm_new :=
   ⟨Or.inr (Or.inl h), .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, trivial⟩

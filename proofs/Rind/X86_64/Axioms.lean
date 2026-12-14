@@ -2,6 +2,9 @@ module
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import all Rind.X86_64.Rsa.AssemblyExternal
+import all Rind.X86_64.GhashWide
+import all Rind.X86_64.GhashNohw
+import all Rind.X86_64.GhashFold
 public import Rind.X86_64.AssemblyWitnesses
 public import Rind.X86_64.ChaChaApiWitnesses
 public import Rind.X86_64.VrfWitnesses
@@ -34,6 +37,10 @@ public import Rind.X86_64.Sha3Witnesses
 public import Rind.X86_64.XWingWitnesses
 public import Rind.X86_64.ShakeWitnesses
 import all Rind.X86_64.Symmetric.FunsExternal
+import Rind.BvAxioms
+public import Rind.X86_64.AesGcmComposed
+public import Rind.X86_64.AesNohwCbc
+public import Rind.X86_64.AesNohwKey
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
@@ -70,6 +77,7 @@ public import Rind.X86_64.ChaCha20Cipher
 public import Rind.X86_64.ChaCha20Poly1305Separate
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.HkdfAead
+public import Rind.X86_64.HkdfAes
 public import Rind.X86_64.Hpke
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Ifma
@@ -127,6 +135,7 @@ public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaSign
 @[expose] public section
 set_option rind.requireWitness true
+set_option rind.requireBvWitness true
 open rind.x86_64
 
 /-!
@@ -274,6 +283,85 @@ its entry checks.
 A change here is a
 change to the trust base.
 -/
+
+/-! The SSE2 key expansion and cipher proofs use Lean's axioms and
+the compiled certificate checker for bit identities. The mode proofs
+consume the key and GHASH contracts that setup establishes.
+The CBC and GCM iterators are the quoted models in
+`AesNohwCbcModel` and `AesGcmModel`. -/
+
+/-- info: rind.x86_64.witness.nohwNew witnesses rind.x86_64.low.x86_64.aes_nohw.new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness low.x86_64.aes_nohw.new_spec using witness.nohwNew
+#bv_axioms low.x86_64.aes_nohw.new_spec
+
+/-- info: rind.x86_64.witness.nohwEncrypt witnesses rind.x86_64.low.x86_64.aes_nohw.KeyIs.encrypt; outside facts: [] -/
+#guard_msgs in
+#check_witness low.x86_64.aes_nohw.KeyIs.encrypt using witness.nohwEncrypt
+#bv_axioms low.x86_64.aes_nohw.KeyIs.encrypt
+
+/-- info: rind.x86_64.witness.nohwDecrypt witnesses rind.x86_64.low.x86_64.aes_nohw.KeyIs.decrypt; outside facts: [] -/
+#guard_msgs in
+#check_witness low.x86_64.aes_nohw.KeyIs.decrypt using witness.nohwDecrypt
+#bv_axioms low.x86_64.aes_nohw.KeyIs.decrypt
+
+/-- info: rind.x86_64.witness.nohwCbcEncrypt witnesses rind.x86_64.low.x86_64.aes_nohw.KeyIs.cbc_encrypt; outside facts: [] -/
+#guard_msgs in
+#check_witness low.x86_64.aes_nohw.KeyIs.cbc_encrypt using witness.nohwCbcEncrypt
+#bv_axioms low.x86_64.aes_nohw.KeyIs.cbc_encrypt
+
+/-- info: rind.x86_64.witness.nohwCbcDecrypt witnesses rind.x86_64.low.x86_64.aes_nohw.KeyIs.cbc_decrypt; outside facts: [] -/
+#guard_msgs in
+#check_witness low.x86_64.aes_nohw.KeyIs.cbc_decrypt using witness.nohwCbcDecrypt
+#bv_axioms low.x86_64.aes_nohw.KeyIs.cbc_decrypt
+
+/-- info: rind.x86_64.witness.nohwCtr witnesses rind.x86_64.nohw_ctr_apply_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness nohw_ctr_apply_spec using witness.nohwCtr
+#bv_axioms nohw_ctr_apply_spec
+
+/-- info: rind.x86_64.witness.gcmMulWide witnesses rind.x86_64.gcm_mul64_wide_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness gcm_mul64_wide_spec using witness.gcmMulWide
+#bv_axioms gcm_mul64_wide_spec
+
+/-- info: rind.x86_64.witness.integerTable witnesses rind.x86_64.integer.table_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness integer.table_new_spec using witness.integerTable
+#bv_axioms integer.table_new_spec
+
+/-- info: rind.x86_64.witness.integerGhash witnesses rind.x86_64.integer.ghash_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness integer.ghash_spec using witness.integerGhash
+#bv_axioms integer.ghash_spec
+
+/-- info: rind.x86_64.witness.aesGcmNewSse2 witnesses rind.x86_64.aes_gcm_new_sse2; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+   low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness aes_gcm_new_sse2 using witness.aesGcmNewSse2
+#bv_axioms aes_gcm_new_sse2
+
+/-- info: rind.x86_64.witness.nohwTagged witnesses rind.x86_64.nohw_tagged_from; outside facts: []; additional axioms: [_private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness nohw_tagged_from using witness.nohwTagged
+  with [rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5]
+#bv_axioms nohw_tagged_from
 
 /-- info: rind.x86_64.witness.vrfSplitProof witnesses rind.x86_64.vrf_split_proof; outside facts: [] -/
 #guard_msgs in
@@ -4724,17 +4812,9 @@ theorem rind.x86_64.witness.xmd256
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kdf.aead_key_from_spec using witness.hkdfAesGcm
-
-/-- info: 'rind.x86_64.kdf.aead_key_from_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
-#guard_msgs in
-#print axioms kdf.aead_key_from_spec
+#bv_axioms kdf.aead_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
+  sha512_block_data_order_avx2_generated
 
 /-- info: rind.x86_64.witness.hkdfChaCha witnesses rind.x86_64.kdf.aead_key_from_chacha20_poly1305_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4871,19 +4951,9 @@ theorem rind.x86_64.witness.xmd256
        ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t))] -/
 #guard_msgs in
 #check_witness kdf.schedule_spec using witness.hpkeSchedule
-
-/-- info: 'rind.x86_64.kdf.schedule_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated,
- vg_hmac_sha384_init_avx512_spec,
- vg_hmac_sha512_init_avx512_spec] -/
-#guard_msgs in
-#print axioms kdf.schedule_spec
+#bv_axioms kdf.schedule_spec compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
+  sha512_block_data_order_avx2_generated vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
 
 /-- info: rind.x86_64.witness.chachaKey witnesses rind.x86_64.chacha20_new; outside facts: [] -/
 #guard_msgs in
@@ -5188,47 +5258,50 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesNew witnesses rind.x86_64.aes_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_new using witness.aesNew
+#bv_axioms aes_new
 
-/-- info: 'rind.x86_64.aes_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_new
-
-/-- info: rind.x86_64.witness.aesEncrypt witnesses rind.x86_64.aes_encrypt_block; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+/-- info: rind.x86_64.witness.aesEncrypt witnesses rind.x86_64.aes_encrypt_block; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness aes_encrypt_block using witness.aesEncrypt
-
-/-- info: 'rind.x86_64.aes_encrypt_block' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_encrypt_block
+#bv_axioms aes_encrypt_block
 
 /-- info: rind.x86_64.witness.aesHeaderNew witnesses rind.x86_64.aes_header_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_header_new using witness.aesHeaderNew
+#bv_axioms aes_header_new
 
-/-- info: 'rind.x86_64.aes_header_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_header_new
-
-/-- info: rind.x86_64.witness.aesHeaderMask witnesses rind.x86_64.aes_header_mask; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+/-- info: rind.x86_64.witness.aesHeaderMask witnesses rind.x86_64.aes_header_mask; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness aes_header_mask using witness.aesHeaderMask
+#bv_axioms aes_header_mask
 
-/-- info: 'rind.x86_64.aes_header_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: rind.x86_64.witness.hkdfAesHeader witnesses rind.x86_64.kdf.aes_header_key_from_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ((∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx t)) ∨
+       ∃ t, low.x86_64.sha512.path = Aeneas.Std.Result.ok (low.x86_64.sha512.Path.Avx2 t)),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
-#print axioms aes_header_mask
+#check_witness kdf.aes_header_key_from_spec using witness.hkdfAesHeader
+#bv_axioms kdf.aes_header_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
 
 /-- info: rind.x86_64.witness.aesGcmNew witnesses rind.x86_64.aes_gcm_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5240,10 +5313,7 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
-
-/-- info: 'rind.x86_64.aes_gcm_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_gcm_new
+#bv_axioms aes_gcm_new
 
 /-- info: rind.x86_64.witness.aesGcmSeal witnesses rind.x86_64.aes_gcm_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5255,19 +5325,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_seal using witness.aesGcmSeal
-
-/-- info: 'rind.x86_64.aes_gcm_seal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_seal
+#bv_axioms aes_gcm_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
+  gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.aesGcmAppend witnesses rind.x86_64.aes_gcm_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5279,19 +5339,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag using witness.aesGcmAppend
-
-/-- info: 'rind.x86_64.aes_gcm_seal_append_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_seal_append_tag
+#bv_axioms aes_gcm_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.aesGcmSealVec witnesses rind.x86_64.aes_gcm_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5303,19 +5353,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag_vec using witness.aesGcmSealVec
-
-/-- info: 'rind.x86_64.aes_gcm_seal_append_tag_vec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_seal_append_tag_vec
+#bv_axioms aes_gcm_seal_append_tag_vec avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5327,21 +5367,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag using witness.aesGcmOpenTag
-
-/-- info: 'rind.x86_64.aes_gcm_open_separate_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_open_separate_tag
+#bv_axioms aes_gcm_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.aesGcmOpen witnesses rind.x86_64.aes_gcm_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5353,21 +5381,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open using witness.aesGcmOpen
-
-/-- info: 'rind.x86_64.aes_gcm_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_open
+#bv_axioms aes_gcm_open avx2_update_spec avx512_update_spec counter_block_spec ct_compare_16_generated
+  ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.gcmNew witnesses rind.x86_64.gcm_key_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5379,10 +5395,7 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
-
-/-- info: 'rind.x86_64.gcm_key_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms gcm_key_new
+#bv_axioms gcm_key_new
 
 /-- info: rind.x86_64.witness.gcmSeal witnesses rind.x86_64.gcm_key_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5394,19 +5407,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_seal using witness.gcmSeal
-
-/-- info: 'rind.x86_64.gcm_key_seal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_seal
+#bv_axioms gcm_key_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
+  gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.gcmAppend witnesses rind.x86_64.gcm_key_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5418,19 +5421,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_seal_append_tag using witness.gcmAppend
-
-/-- info: 'rind.x86_64.gcm_key_seal_append_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_seal_append_tag
+#bv_axioms gcm_key_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5442,21 +5435,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag using witness.gcmOpenTag
-
-/-- info: 'rind.x86_64.gcm_key_open_separate_tag' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_open_separate_tag
+#bv_axioms gcm_key_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5468,21 +5449,9 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open using witness.gcmOpen
-
-/-- info: 'rind.x86_64.gcm_key_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_open
+#bv_axioms gcm_key_open avx2_update_spec avx512_update_spec counter_block_spec ct_compare_16_generated
+  ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.ed25519Generate witnesses rind.x86_64.ed25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -7577,8 +7546,10 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekNew witnesses rind.x86_64.kek_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness kek_new_spec using witness.kekNew
 
@@ -7588,173 +7559,121 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekWrap witnesses rind.x86_64.kek_wrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness kek_wrap_spec using witness.kekWrap
-
-/-- info: 'rind.x86_64.kek_wrap_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms kek_wrap_spec
+#bv_axioms kek_wrap_spec
 
 /-- info: rind.x86_64.witness.kekUnwrap witnesses rind.x86_64.kek_unwrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_spec using witness.kekUnwrap
-
-/-- info: 'rind.x86_64.kek_unwrap_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
-#guard_msgs in
-#print axioms kek_unwrap_spec
+#bv_axioms kek_unwrap_spec ct_compare_16_generated ct_compare_bytes_generated
 
 /-- info: rind.x86_64.witness.kekWrapPadded witnesses rind.x86_64.kek_wrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness kek_wrap_padded_spec using witness.kekWrapPadded
-
-/-- info: 'rind.x86_64.kek_wrap_padded_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms kek_wrap_padded_spec
+#bv_axioms kek_wrap_padded_spec
 
 /-- info: rind.x86_64.witness.kekUnwrapPadded witnesses rind.x86_64.kek_unwrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_padded_spec using witness.kekUnwrapPadded
-
-/-- info: 'rind.x86_64.kek_unwrap_padded_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
-#guard_msgs in
-#print axioms kek_unwrap_padded_spec
+#bv_axioms kek_unwrap_padded_spec ct_compare_16_generated ct_compare_bytes_generated
 
 /-- info: rind.x86_64.witness.kekWrapKey witnesses rind.x86_64.kek_wrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness kek_wrap_key_spec using witness.kekWrapKey
-
-/-- info: 'rind.x86_64.kek_wrap_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms kek_wrap_key_spec
+#bv_axioms kek_wrap_key_spec
 
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_key_spec using witness.kekUnwrapKey
-
-/-- info: 'rind.x86_64.kek_unwrap_key_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
-#guard_msgs in
-#print axioms kek_unwrap_key_spec
+#bv_axioms kek_unwrap_key_spec ct_compare_16_generated ct_compare_bytes_generated
 
 /-- info: rind.x86_64.witness.aesModeNew witnesses rind.x86_64.expand_key_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness expand_key_mode_spec using witness.aesModeNew
-
-/-- info: 'rind.x86_64.expand_key_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms expand_key_mode_spec
+#bv_axioms expand_key_mode_spec
 
 /-- info: rind.x86_64.witness.aesModeDecNew witnesses rind.x86_64.dec_key_new_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness dec_key_new_mode_spec using witness.aesModeDecNew
+#bv_axioms dec_key_new_mode_spec
 
-/-- info: 'rind.x86_64.dec_key_new_mode_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms dec_key_new_mode_spec
-
-/-- info: rind.x86_64.witness.aesCtr witnesses rind.x86_64.aes_ctr_apply_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+/-- info: rind.x86_64.witness.aesCtr witnesses rind.x86_64.aes_ctr_apply_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_ctr_apply_spec using witness.aesCtr
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_spec
 
-/-- info: 'rind.x86_64.aes_ctr_apply_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes_hw_ctr32_encrypt_blocks_generated,
- vg_aes_ctr_vaes_spec] -/
-#guard_msgs in
-#print axioms aes_ctr_apply_spec
-
-/-- info: rind.x86_64.witness.aesCbcEncrypt witnesses rind.x86_64.aes_cbc_encrypt_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+/-- info: rind.x86_64.witness.aesCbcEncrypt witnesses rind.x86_64.aes_cbc_encrypt_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_spec using witness.aesCbcEncrypt
+#bv_axioms aes_cbc_encrypt_spec hw_encrypt_generated
 
-/-- info: 'rind.x86_64.aes_cbc_encrypt_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_encrypt_generated] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_spec
-
-/-- info: rind.x86_64.witness.aesCbcDecrypt witnesses rind.x86_64.aes_cbc_decrypt_spec; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+/-- info: rind.x86_64.witness.aesCbcDecrypt witnesses rind.x86_64.aes_cbc_decrypt_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_spec using witness.aesCbcDecrypt
-
-/-- info: 'rind.x86_64.aes_cbc_decrypt_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- hw_decrypt_generated,
- vaes_cbc_decrypt_ffi] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypt_spec
+#bv_axioms aes_cbc_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
 
 /-- info: rind.x86_64.witness.aesCtrNew witnesses rind.x86_64.aes_ctr_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aesCtrNew
-
-/-- info: 'rind.x86_64.aes_ctr_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_ctr_new_spec
+#bv_axioms aes_ctr_new_spec
 
 /-- info: rind.x86_64.witness.aesCtrApi witnesses rind.x86_64.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_ctr_apply_keystream_spec using witness.aesCtrApi
-
-/-- info: 'rind.x86_64.aes_ctr_apply_keystream_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- aes_hw_ctr32_encrypt_blocks_generated,
- vg_aes_ctr_vaes_spec] -/
-#guard_msgs in
-#print axioms aes_ctr_apply_keystream_spec
+#bv_axioms aes_ctr_apply_keystream_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_spec
 
 /-- info: 'rind.x86_64.vg_aes_ctr_vaes_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_aes_ctr_vaes_ct] -/
 #guard_msgs in
@@ -7762,80 +7681,63 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCbcNew witnesses rind.x86_64.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aesCbcNew
-
-/-- info: 'rind.x86_64.aes_cbc_encrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypting_key_new_spec
+#bv_axioms aes_cbc_encrypting_key_new_spec
 
 /-- info: rind.x86_64.witness.aesCbcDecNew witnesses rind.x86_64.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aesCbcDecNew
-
-/-- info: 'rind.x86_64.aes_cbc_decrypting_key_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypting_key_new_spec
+#bv_axioms aes_cbc_decrypting_key_new_spec
 
 /-- info: rind.x86_64.witness.aesCbcEncryptBlocks witnesses rind.x86_64.aes_cbc_encrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_blocks_spec using witness.aesCbcEncryptBlocks
-
-/-- info: 'rind.x86_64.aes_cbc_encrypt_blocks_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- hw_encrypt_generated] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_blocks_spec
+#bv_axioms aes_cbc_encrypt_blocks_spec hw_encrypt_generated
 
 /-- info: rind.x86_64.witness.aesCbcDecryptBlocks witnesses rind.x86_64.aes_cbc_decrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_blocks_spec using witness.aesCbcDecryptBlocks
-
-/-- info: 'rind.x86_64.aes_cbc_decrypt_blocks_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- hw_decrypt_generated,
- vaes_cbc_decrypt_ffi] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypt_blocks_spec
+#bv_axioms aes_cbc_decrypt_blocks_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
 
 /-- info: rind.x86_64.witness.aesCbcEncryptVec witnesses rind.x86_64.aes_cbc_encrypt_vec_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_vec_spec using witness.aesCbcEncryptVec
-
-/-- info: 'rind.x86_64.aes_cbc_encrypt_vec_spec' depends on axioms: [propext, Classical.choice, Quot.sound, hw_encrypt_generated] -/
-#guard_msgs in
-#print axioms aes_cbc_encrypt_vec_spec
+#bv_axioms aes_cbc_encrypt_vec_spec hw_encrypt_generated
 
 /-- info: rind.x86_64.witness.aesCbcDecryptApi witnesses rind.x86_64.aes_cbc_decrypting_key_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
-
-/-- info: 'rind.x86_64.aes_cbc_decrypting_key_decrypt_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- hw_decrypt_generated,
- vaes_cbc_decrypt_ffi] -/
-#guard_msgs in
-#print axioms aes_cbc_decrypting_key_decrypt_spec
+#bv_axioms aes_cbc_decrypting_key_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
 
 /-- info: rind.x86_64.witness.p256Select witnesses rind.x86_64.bignum_aff_point_select_p256_spec; outside facts: [∃ t,
    low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
@@ -13770,21 +13672,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open_panic_free using witness.aesGcmOpen
-
-/-- info: 'rind.x86_64.aes_gcm_open_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_open_panic_free
+#bv_axioms aes_gcm_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -13796,21 +13686,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag_panic_free using witness.aesGcmOpenTag
-
-/-- info: 'rind.x86_64.aes_gcm_open_separate_tag_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms aes_gcm_open_separate_tag_panic_free
+#bv_axioms aes_gcm_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -13822,21 +13700,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open_panic_free using witness.gcmOpen
-
-/-- info: 'rind.x86_64.gcm_key_open_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_open_panic_free
+#bv_axioms gcm_key_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -13848,21 +13714,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag_panic_free using witness.gcmOpenTag
-
-/-- info: 'rind.x86_64.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms gcm_key_open_separate_tag_panic_free
+#bv_axioms gcm_key_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: rind.x86_64.witness.chachaOpen witnesses rind.x86_64.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -13908,19 +13762,14 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
-     ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s,
+   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+       ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
+     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_panic_free using witness.kekUnwrapKey
-
-/-- info: 'rind.x86_64.kek_unwrap_panic_free' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- ct_compare_16_generated,
- ct_compare_bytes_generated] -/
-#guard_msgs in
-#print axioms kek_unwrap_panic_free
+#bv_axioms kek_unwrap_panic_free ct_compare_16_generated ct_compare_bytes_generated
 
 /-- info: rind.x86_64.witness.kem.ciphertextNew witnesses rind.x86_64.mlkem_ciphertext_new_panic_free; outside facts: [] -/
 #guard_msgs in

@@ -1,6 +1,6 @@
 module
 import all Rind.FunsExternal
-public import Rind.HypothesisWitness
+public import Rind.BvAxioms
 public import Rind.Core
 @[expose] public section
 
@@ -62,6 +62,16 @@ set_option rind.requireWitness true
 /-- error: missing hypothesis witness for rind.witness.test.incompatible -/
 #guard_msgs in
 #print axioms incompatible
+
+set_option rind.requireBvWitness true
+
+/-- error: missing hypothesis witness for rind.witness.noArguments -/
+#guard_msgs in
+#bv_axioms noArguments
+
+/-- error: rind.witness.noArguments no longer depends on axioms: [propext] -/
+#guard_msgs in
+#bv_axioms noArguments propext
 
 end rind.witness.test
 
