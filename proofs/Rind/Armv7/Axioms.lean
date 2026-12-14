@@ -16,6 +16,7 @@ public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Sha512
 public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
@@ -135,6 +136,22 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_context
+
+/-- info: 'rind.armv7.sha512_family_digest' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha512_family_digest
+
+/-- info: 'rind.armv7.sha512_family_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha512_family_context
 
 /-- info: 'rind.armv7.hmac_sha1_sign' depends on axioms: [propext,
  Classical.choice,

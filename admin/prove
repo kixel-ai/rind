@@ -2741,6 +2741,7 @@ nist_funs_external_items() {
     items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
 }
 check_quote X86_64/DerLink nist_funs_external_items
+check_quote Armv7/Rsa/FunsExternal items rind/src/low/arm/mont.rs 'unsafe fn mul_nohw(' 'unsafe fn mul_neon('
 check_quote X86_64/Rsa/AssemblyExternal items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x(' 'fn nohw('
 slhdsa_assembly_external_items() {
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
@@ -3960,6 +3961,15 @@ extract_armv7() {
         --start-from crate::high::agreement::AlgorithmId \
         "${ed25519[@]}" \
         --start-from crate::high::digest::Context \
+        --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha384Context}' \
+        --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha512Context}' \
+        --start-from '{impl crate::high::digest::Variant for crate::high::digest::Sha512_256Context}' \
+        --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha384}' \
+        --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha512}' \
+        --start-from crate::mid::sha2::Sha512_256Context::truncate \
+        --opaque crate::high::digest::SHA384 \
+        --opaque crate::high::digest::SHA512 \
+        --opaque crate::high::digest::SHA512_256 \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha256Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha256}' \
@@ -4019,6 +4029,7 @@ extract_armv7() {
         --include crate::low::generic::ct_equal \
         --include crate::low::generic::blockwise \
         --include crate::low::generic::md5 \
+        --include crate::low::generic::hmac_vg \
         --include crate::low::generic::ctr \
         --include crate::low::arm::aes \
         --include crate::low::arm::aes_ctr \
@@ -4299,7 +4310,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Portable Portable.Rsa Portable.MlKem Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Mcu)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4747,6 +4758,13 @@ translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --inc
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
 translating extract_armv7
+translating extract_family armv7 Armv7 Rsa "${rsa[@]}" \
+    --include crate::low::generic::rsa_vg \
+    --include crate::low::generic::bignum \
+    --include crate::low::portable::bignum_eq \
+    --include crate::low::arm::mont \
+    --opaque crate::low::arm::mont::mul_nohw \
+    --opaque crate::low::arm::mont::mul_neon
 # P-256 agreement and ECDSA through the 32-bit field, point and scalar operations.
 # Keep the key type in the shared agreement enum. Follow the order
 # dispatch through the n_256 branch only, down to fiat-crypto's generated
@@ -4873,6 +4891,7 @@ family_lean X86_64 SlhDsa
 family_lean Aarch64 SlhDsa
 family_lean X86_64 Rsa
 family_lean Portable Rsa
+family_lean Armv7 Rsa
 family_lean X86_64 Symmetric
 family_lean Aarch64 Symmetric
 family_lean X86_64 Curve25519
@@ -5127,15 +5146,17 @@ makes the following simplifications and adds no axiom.' \
     proofs/Rind/X86_64/AeadDispatch.lean >proofs/Rind/Mcu/AeadDispatch.lean
 sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
     proofs/Rind/X86_64/AeadVec.lean >proofs/Rind/Mcu/AeadVec.lean
-# So are RSA verification's, over its own `RsaMont.lean`, without the sections
-# marked as x86_64's alone, its AVX-512 IFMA public operation and
-# pyca/verified-garbage's R² mod n, and with the lines marked as the portable
-# backend's in their place. Without that IFMA path its theorems take no
-# `IfmaCheckReturns`.
-for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey SignatureBuffer RsaDispatch; do
-    sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- portable: /\1/' \
-        -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e 's/X86_64/Portable/g; s/x86_64/portable/g' \
-        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+# Both targets use the same generic bignum routines and the verification
+# proofs over their own Montgomery products. Neither has x86_64's IFMA or
+# VG precomputation. Only the signing sections need SignatureBuffer here.
+sed 's/Portable/Armv7/g; s/portable/armv7/g' proofs/Rind/Portable/Bignum.lean >proofs/Rind/Armv7/Bignum.lean
+sed 's/X86_64/Portable/g; s/x86_64/portable/g' proofs/Rind/X86_64/SignatureBuffer.lean >proofs/Rind/Portable/SignatureBuffer.lean
+for dir in Portable Armv7; do
+    for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch; do
+        sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- portable: /\1/' \
+            -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+            "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
+    done
 done
 # On armv7 the NIST family owns the NAF code, Buffer and the system
 # random source's trait implementation.
@@ -5154,7 +5175,7 @@ done
 # its own `CtEqual.lean`, over its generated axioms. The agreement model
 # calls P-256 through its Nist translation and the rest through Armv7.
 for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
-    Sha512Context AeadDispatch AeadVec AesGcmApi GcmKey; do
+    Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
         s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
@@ -5211,32 +5232,33 @@ sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g
     proofs/Rind/Aarch64/P256Base.lean >proofs/Rind/Armv7/P256Base.lean
 sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g' \
     proofs/Rind/Aarch64/P256KeyCheck.lean >proofs/Rind/Armv7/P256KeyCheck.lean
-# armv7 translates the SHA-1 and SHA-256 Hash impls and their contexts, and
+# armv7 translates the SHA-1 and SHA-2 Hash impls and their contexts, and
 # MD5, whose proof is every target's.
 for file in Sha Md5; do
     sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# Keep the shared digest dispatch model's SHA-1, SHA-256, and MD5 paths and fail outside them.
+# RSA verification also reaches SHA-384 and SHA-512. Only SHA-3 stays outside this model.
 sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
 # HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over
 # those two hashes' `HashSpec`s above. Its dispatch model and API proof keep
-# only the SHA-1 and SHA-256 statics, keys, and computations: armv7's
-# translation reaches no SHA-384 or SHA-512 `Hash` impl.
+# only the SHA-1 and SHA-256 statics, keys, and computations.
 sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' proofs/Rind/X86_64/Hmac.lean >proofs/Rind/Armv7/Hmac.lean
 for file in HmacDispatch HmacApi; do
     sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
-# armv7's `ct_equal_spec` takes the length fitting the 32-bit argument
-# register, which `verify` discharges from the digest's length of at most 64.
-sed -i 's/(ct_equal_spec hh s t)/(ct_equal_spec hh s t (by obtain ⟨_, -, hnv, hn64⟩ := output_len_eq d.algorithm; omega))/' \
-    proofs/Rind/Armv7/HmacApi.lean
-if ! grep -q 'ct_equal_spec hh s t (by' proofs/Rind/Armv7/HmacApi.lean; then
-    echo "admin/prove: proofs/Rind/X86_64/HmacApi.lean no longer calls ct_equal_spec as armv7's copy rewrites" >&2
-    exit 1
-fi
+# ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
+# both discharge that extra premise from the same 64-byte bound.
+for file in HmacApi RsaPss; do
+    copy=proofs/Rind/Armv7/$file.lean
+    sed -i -E 's/\((ct_equal_spec hh? s (t|other))\)/(\1 (by obtain ⟨_, -, hnv, hn64⟩ := output_len_eq d.algorithm; omega))/' "$copy"
+    if ! grep -Eq 'ct_equal_spec hh? s (t|other) \(by' "$copy"; then
+        echo "admin/prove: proofs/Rind/X86_64/$file.lean no longer calls ct_equal_spec as armv7's copy rewrites" >&2
+        exit 1
+    fi
+done
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
