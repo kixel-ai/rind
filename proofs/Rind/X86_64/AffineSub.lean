@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.AffineField
 public import Rind.X86_64.Mul4xRun
+public import Rind.X86_64.Mulx4xModel
 public import RindIsa.X86_64.Affine
 @[expose] public section
 
@@ -31,8 +32,7 @@ def modulus : Words := ⟨-1, 0xffffffff, 0, 0xffffffff00000001⟩
 
 theorem modulus_val : modulus.val = p256 := by decide +kernel
 
-def adc (x y : W) (c : Bool) : W × Bool :=
-  (x + y + (BitVec.ofBool c).setWidth 64, decide (2^64 ≤ x.toNat + y.toNat + c.toNat))
+export mulx4x (adc adc_nat)
 
 def sbb (x y : W) (c : Bool) : W × Bool :=
   (x - y - (BitVec.ofBool c).setWidth 64, decide (x.toNat < y.toNat + c.toNat))
@@ -43,12 +43,6 @@ def chain (f : W → W → Bool → W × Bool) (x y : Words) : Words × Bool :=
   let c := f x.c y.c b.2
   let d := f x.d y.d c.2
   (⟨a.1, b.1, c.1, d.1⟩, d.2)
-
-theorem adc_nat (x y : W) (c : Bool) :
-    (adc x y c).1.toNat + 2^64 * (adc x y c).2.toNat = x.toNat + y.toNat + c.toNat := by
-  simp only [adc, BitVec.toNat_add, ofBool_toNat]
-  have := c.toNat_le
-  by_cases h : 2^64 ≤ x.toNat + y.toNat + c.toNat <;> simp only [h, decide_true, decide_false, Bool.toNat_true, Bool.toNat_false] <;> omega
 
 theorem sbb_nat (x y : W) (c : Bool) :
     (sbb x y c).1.toNat + y.toNat + c.toNat = x.toNat + 2^64 * (sbb x y c).2.toNat := by
@@ -108,7 +102,7 @@ set_option linter.unusedSimpArgs false
 
 open Words
 
-private theorem cmov (cc : Cond) (dst src : Reg) (s : VG.X86_64.State) :
+theorem cmov (cc : Cond) (dst src : Reg) (s : VG.X86_64.State) :
     execCmov cc dst (.reg src) s = (VG.X86_64.eval cc s).map fun c =>
       s.setReg dst (if c then s.gpr src else s.gpr dst) := by
   simp only [execCmov, readSrc, Option.bind_some]
@@ -128,11 +122,11 @@ private theorem maskZero (c : Bool) :
 private theorem maskBit (c : Bool) :
     ((0 : W) - (BitVec.ofBool c).setWidth 64).getLsbD 0 = c := by cases c <;> rfl
 
-private theorem subZero (x : W) : x - 0 = x := BitVec.sub_zero _
+theorem subZero (x : W) : x - 0 = x := BitVec.sub_zero _
 
-private theorem minusOne : (-1 : BitVec 32).signExtend 64 = (-1 : W) := by decide
+theorem minusOne : (-1 : BitVec 32).signExtend 64 = (-1 : W) := by decide
 
-private theorem zeroBit : (BitVec.ofBool false).setWidth 64 = 0 := by decide
+theorem zeroBit : (BitVec.ofBool false).setWidth 64 = 0 := by decide
 
 private theorem sub_eq (x y : Words) :
     x.sub y =
@@ -187,5 +181,89 @@ theorem subFrom_ok (adx : Bool) (s : S) (p q : Addr) (a t : Region)
     mul4x_block [subFromX, subFromQ, h14, h15, hp, hq, cmov, VG.X86_64.eval, zf_setReg, zf_arithFlags,
       zf_setMem, cf_setFlags, zeroBit, subZero, BitVec.sub_self, Bool.toNat_false, BitVec.and_self,
       maskZero, maskBit, Bool.not_not, Nat.reduceLT, minusOne, cmovNeg]
+
+namespace Words
+
+/-- The last subtraction in a product, a square or the inline doubling.
+The fifth word participates in the borrow, but is never stored. -/
+def reduce (x : Words) (hi : W) : Words :=
+  let d := chain sbb x modulus
+  if (sbb hi 0 d.2).2 then x else d.1
+
+theorem reduce_val (x : Words) (hi : W) (h : x.val + 2^256 * hi.toNat < 2 * p256) :
+    (reduce x hi).val = (x.val + 2^256 * hi.toNat) % p256 := by
+  have hs := sub_nat x modulus
+  rw [modulus_val] at hs
+  have h₁ := x.lt
+  have h₂ := (chain sbb x modulus).1.lt
+  have h₃ := (chain sbb x modulus).2.toNat_le
+  have hz : (0 : W).toNat = 0 := rfl
+  simp only [reduce, sbb, hz, BitVec.toNat_zero, Nat.zero_add, decide_eq_true_eq]
+  unfold p256 at *
+  split
+  · rw [Nat.mod_eq_of_lt (by omega)]
+    omega
+  · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+    omega
+
+theorem reduce_eq (x : Words) (hi : W) :
+    reduce x hi =
+    let d := chain sbb x modulus
+    let b := (sbb hi 0 d.2).2
+    ⟨if b then x.a else d.1.a, if b then x.b else d.1.b,
+     if b then x.c else d.1.c, if b then x.d else d.1.d⟩ := by
+  simp only [reduce]
+  split <;> rfl
+
+def double (x : Words) : Words :=
+  let d := chain adc x x
+  reduce d.1 ((BitVec.ofBool d.2).setWidth 64)
+
+theorem double_val (x : Words) (h : x.val < p256) : x.double.val = 2 * x.val % p256 := by
+  have he := add_nat x x
+  rw [double, two_mul, reduce_val] <;> rw [ofBool_toNat, he]
+  omega
+
+/-- A four-word Montgomery quotient witness suffices for the common
+reduction at the end of the multiply and square helpers. -/
+theorem mont_val (x y m t : Words) (hi : W) (hx : x.val < p256) (hy : y.val < p256)
+    (he : 2^256 * (t.val + 2^256 * hi.toNat) = x.val * y.val + m.val * p256) :
+    (reduce t hi).val = p256RInv * x.val * y.val % p256 := by
+  have hxy := Nat.mul_lt_mul'' hx hy
+  have hm := Nat.mul_lt_mul_of_pos_right m.lt (show 0 < p256 by decide)
+  have ht : t.val + 2^256 * hi.toNat < 2 * p256 := by
+    have hp : p256 < 2^256 := by decide
+    have hpp := Nat.mul_lt_mul_of_pos_right hp (show 0 < p256 by decide)
+    omega
+  rw [reduce_val t hi ht, ← ZMod.val_natCast, ← ZMod.val_natCast]
+  have h := congrArg (fun n : Nat => (n : F)) he
+  simp only [Nat.cast_add, Nat.cast_mul, ZMod.natCast_self, mul_zero, add_zero, Nat.cast_pow, Nat.cast_ofNat] at h ⊢
+  rw [mul_assoc (p256RInv : F), ← h, ← mul_assoc, mul_comm (p256RInv : F), inverse, one_mul]
+
+end Words
+
+/-- Doubling W also sets up the next register subtraction with R² from
+the stack, where R is the difference of the scaled Y coordinates. -/
+theorem twice_ok (s : S) (p : Addr) (n : Nat)
+    (rA : (⟨p, n⟩ : Region) ∈ s.vg.rd ++ s.vg.wr) (hn : 224 ≤ n)
+    (hp : s.vg.gpr .rsp = p)
+    (h14 : s.vg.gpr .r14 = 0xffffffff) (h15 : s.vg.gpr .r15 = 0xffffffff00000001) :
+    ∃ u, execBlock I twice s = some (u, accesses (wa p 24)) ∧
+      result u = (result s).double ∧ lhs u = load s.vg.mem (wa p 24) ∧
+      u.vg.mem = s.vg.mem ∧ Frame s u (.rsi :: subClobbers) := by
+  simp only [double, reduce_eq, result, lhs, load, chain, sbb, adc, modulus, zeroBit, subZero,
+    add_zero', Nat.reducePow, decide_carry', Bool.toNat_false, Nat.add_zero, subClobbers]
+  apply ex_of_eq
+  · rw [execBlock_acc]
+    mul4x_run [twice, h14, h15, hp, cmov, VG.X86_64.eval, zeroBit, subZero, minusOne]
+    rfl
+  · simp only [accesses, wa, ea_comb, BitVec.reduceAdd]
+  · repeat' apply And.intro
+    all_goals try refine Frame.mk (fun r hr => ?_) ?_ ?_ ?_ rfl
+    all_goals try simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    all_goals simp only [gpr_setReg, mem_setReg, wr_setReg, xmm_setReg, others_setReg,
+          gpr_arithFlags, mem_arithFlags, wr_arithFlags, xmm_arithFlags, others_arithFlags,
+          gpr_setFlags, mem_setFlags, wr_setFlags, xmm_setFlags, others_setFlags, reduceCtorEq, ↓reduceIte, carry, Nat.reducePow, wa, ea_comb, BitVec.reduceAdd, *]
+    rfl
 
 end rind.x86_64.affine
