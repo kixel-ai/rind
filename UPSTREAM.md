@@ -216,8 +216,8 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### Aeneas cannot translate several kinds of Rust
 
 - **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
-- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead: `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each.
-- **Reported:** per limitation, in that quest.
+- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In `low/generic/p256.rs` and `p256_mul32.rs`, fixed loops avoid zipped borrows, and the product and order reduction share an eight-word multiply-add loop so the translator sees the same carry step at every word. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
+- **Reported:** per limitation, in that quest. No upstream report for the `reduce_rest` loan join. Posting to Aeneas requires maintainer approval.
 - **Goes when:** each limitation lifts, model by model.
 
 ### Aeneas cannot translate an array tail bound by a pattern
@@ -317,7 +317,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Aeneas writes a comparison as Lean's `Prop`, which Lean turns into a `Bool` where the argument it fills is one; passed to a generic function, such as `low::ct::into_public`, it stays a `Prop`, and Lean cannot branch on the result: ``failed to synthesize `Decidable b` ``.
 - **Reproduce:** write `low::ct::into_public(lo < bound)` in `low::generic::mldsa_poly::rej_eta` and run `admin/prove lean`: `Aarch64/Funs.lean` fails.
-- **Workaround:** `rej_eta` compares in `below`, which returns a `bool`.
+- **Workaround:** `rej_eta` compares in `below` and ARMv7 Montgomery dispatch in `fits_limb`, both returning a `bool`.
 - **Reported:** [AeneasVerif/aeneas#920](https://github.com/AeneasVerif/aeneas/issues/920).
 - **Goes when:** Aeneas writes comparisons as `decide`.
 
@@ -356,9 +356,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### s2n-bignum's ML-DSA pointwise multiplication theorems assume disjoint inputs
 
 - **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, x86_64's `MLDSA_POINTWISE_CORRECT`, and every theorem built on them, assume the two input rows or polynomials do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m2/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
-- **Workaround:** `proofs/hol-light/x86_64/` and `proofs/hol-light/aarch64/` hold rind's own `mldsa_pointwise_acc_l4.ml`, `mldsa_pointwise_acc_l5.ml`, and `mldsa_pointwise_acc_l7.ml`, and `proofs/hol-light/x86_64/` its own `mldsa_pointwise.ml`, upstream's correctness proofs without that hypothesis, on rind's bytes, which `admin/prove hol-light` checks; upstream's tactic proves `mldsa_pointwise.ml` unchanged but for the two steps x86_64's blocks add, and the multiply-accumulate proofs, instead of stepping through upstream's 16 unrolled iterations, step through one iteration of each block's loop and carry it around the loop by an invariant, with `common/mldsa_pointwise_acc.ml` and each target's `mldsa_pointwise_acc_lib.ml`. The upstream `_SAFE` theorems keep the hypothesis. rind's `proofs/Rind/<Arch>/MlDsaCt.lean` proves constant time for the same blocks with overlapping inputs.
+- **Workaround:** rind proves the blocks on its own bytes with both inputs free to alias. `proofs/Rind/Aarch64/MlDsaAccAsm.lean` covers the three NEON multiply-accumulates. The AVX2 proofs in `proofs/hol-light/x86_64/` use upstream's tactic for `mldsa_pointwise.ml` and a 16-iteration loop invariant for the three multiply-accumulates. The upstream `_SAFE` theorems keep the hypothesis. rind's `proofs/Rind/<Arch>/MlDsaCt.lean` proves constant time with overlapping inputs.
 - **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
-- **Goes when:** s2n-bignum drops the hypothesis and the fork's base moves past it, so the axioms can restate upstream's theorems, as they do the other routines', the seven proofs leave each target's HOL Light job along with `common/mldsa_pointwise_acc.ml` and the `mldsa_pointwise_acc_lib.ml` files, and ALGORITHMS.md's note goes.
+- **Goes when:** the pinned s2n-bignum revision drops the hypothesis, so the wrappers' contracts can also follow from upstream's theorems.
 
 ### s2n-bignum's ML-DSA ETA proofs leave `type_invention_error` enabled
 

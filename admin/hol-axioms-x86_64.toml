@@ -380,26 +380,6 @@ frame = "P256_MONTJMIXADD_ALT_CORRECT"
 rind = true
 
 [[axiom]]
-name = "ecp_nistz256_point_add_affinex_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
-file = "x86_64/ecp_nistz256_point_add_affinex.ml"
-table = "ecp_nistz256_point_add_affinex_poly"
-statics = ["POLY"]
-theorem = "ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
-name = "ecp_nistz256_point_add_affine_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
-file = "x86_64/ecp_nistz256_point_add_affine.ml"
-table = "ecp_nistz256_point_add_affine_poly"
-statics = ["POLY"]
-theorem = "ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
 name = "p256_montjmixadd_same_x_generated"
 module = "S2nNist"
 wrapper = "rind::low::x86_64::p256_montjmixadd::p256_montjmixadd"
@@ -445,14 +425,6 @@ module = "S2nSymmetric"
 wrapper = "rind::low::x86_64::aes_cbc::hw_decrypt"
 file = "x86_64/aes_hw_cbc_encrypt.ml"
 theorem = "AES_HW_CBC_ENCRYPT_DECRYPT_SUBROUTINE_CORRECT_WORDS"
-rind = true
-
-[[axiom]]
-name = "bn_mul_mont_nohw_generated"
-module = "S2nRsa"
-wrapper = "rind::low::x86_64::mont::nohw"
-file = "x86_64/bn_mul_mont_nohw.ml"
-theorem = "BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT"
 rind = true
 
 [[axiom]]

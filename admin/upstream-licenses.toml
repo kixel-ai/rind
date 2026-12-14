@@ -54,8 +54,6 @@ copyright = [
   "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
 ]
 files = [
-  "proofs/hol-light/aarch64/mldsa_pointwise_acc_l[457].ml",
-  "proofs/hol-light/aarch64/mldsa_pointwise_acc_lib.ml",
   "proofs/hol-light/common/mldsa_pointwise_acc.ml",
 ]
 
@@ -106,11 +104,12 @@ copyright = ["Copyright (c) 2014, Google Inc."]
 files = ["proofs/hol-light/armv7/poly1305_arm.ml"]
 
 [[source]]
-# arm/aws_lc/sha1-armv4-large.s, arm/aws_lc/sha256-armv4.s, and
-# arm/aws_lc/sha512-armv4.s.
+# arm/aws_lc/armv4-mont.s, sha1-armv4-large.s, sha256-armv4.s and sha512-armv4.s.
 license = "Apache-2.0"
 copyright = ["Copyright 2007-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/hol-light/armv7/bn_mul8x_mont_neon.ml",
+  "proofs/hol-light/armv7/bn_mul_mont_nohw.ml",
   "proofs/hol-light/armv7/sha1_armv4.ml",
   "proofs/hol-light/armv7/sha256_armv4.ml",
   "proofs/hol-light/armv7/sha512_armv4.ml",
@@ -132,30 +131,6 @@ files = [
   "proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml",
   "proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml",
 ]
-
-[[source]]
-license = "Apache-2.0"
-copyright = ["Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["proofs/hol-light/x86_64/bn_mul_mont_nohw.ml"]
-
-[[source]]
-license = "Apache-2.0"
-copyright = [
-  "Copyright (c) 2014, Intel Corporation. All Rights Reserved.",
-  "Copyright (c) 2015 CloudFlare, Inc.",
-  "Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved.",
-  "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
-]
-files = ["proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml"]
-
-[[source]]
-license = "Apache-2.0"
-copyright = [
-  "Copyright (c) 2014, Intel Corporation. All Rights Reserved.",
-  "Copyright (c) 2015 CloudFlare, Inc.",
-  "Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved.",
-]
-files = ["proofs/hol-light/x86_64/ecp_nistz256_point_add_affinex.ml"]
 
 [[source]]
 license = "Apache-2.0 OR ISC"
@@ -263,6 +238,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2005-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/MontNohw.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Mul4x.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Mulx4x.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Sqr8xMont.lean",
@@ -749,6 +725,7 @@ copyright = [
   "Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved.",
 ]
 files = [
+  "proofs/verified-garbage/RindIsa/X86_64/Affine.lean",
   "rind/src/low/x86_64/aws_lc/ecp_nistz256_point_add_affine.*.s",
   "rind/src/low/x86_64/aws_lc/ecp_nistz256_point_add_affinex.*.s",
   "rind/src/low/x86_64/aws_lc/p256-x86_64-asm.poly.rs",

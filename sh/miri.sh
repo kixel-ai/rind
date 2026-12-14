@@ -88,7 +88,7 @@ slow=(
     high::signature::any::tests::loads_each_type_as_its_own_loader_does
     high::signature::tests::ecdsa_generated_public_key_agrees_whichever_reads_first
     high::signature::tests::ecdsa_private_key_round_trips
-    high::signature::tests::ecdsa_signs_and_verifies_any_digest
+    high::signature::tests::ecdsa_pins_the_digest_hash
     high::signature::tests::ecdsa_verifies_only_under_its_algorithm
     high::signature::tests::encodings_fit_the_largest_keys
     high::signature::tests::keys_shared_across_threads

@@ -82,7 +82,7 @@ GROUPS = [
         "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
     ),
     (
-        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
+        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),
@@ -92,9 +92,14 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/(CompareBytes|CompareFixed|Sha256Hw)|X86_64/Generated/(Mul4x|Mulx4x|Sqr8x|Sqrx8x))\.lean",
-        "rind's Lean proofs of AArch64 constant-time comparisons, the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines",
+        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MlDsaAccL[457]|Sha256Hw)|X86_64/Generated/(Affine|Affinex|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x))\.lean",
+        "rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 P-256 mixed addition and x86_64 RSA scalar and 4x multiplication and 8x squaring routines",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
+    ),
+    (
+        r"X86_64/ChaCha20Poly1305\.lean",
+        "the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64)",
+        "`one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies",
     ),
     (
         r"Aarch64/ChaCha20Poly1305\.lean",
