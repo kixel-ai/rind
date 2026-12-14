@@ -782,6 +782,10 @@ does. Variable point multiplication is s2n-bignum's `p521_jscalarmul`.
 s2n-bignum's P521 point addition requires points that are not at infinity,
 equal, or opposite, so the comb keeps to that, selecting around the cases
 it reaches.
+Reused P-521 keys use the same four slices as P-384, spaced 131 bits
+apart. The top slice includes the carry at bit 521 and three trailing
+zeros through bit 524. The shared chain skips doubling at infinity.
+Nonzero Booth digits can select any of the 16 entries in a generator row.
 
 On Arrow Lake's E-cores (Skymont) rind's P-521 takes 2.3 to 2.8 times its
 P-core time, against 1.2 for all of OpenSSL's and 1.8 for
@@ -804,16 +808,14 @@ Outside VG and the four-slice paths, ECDSA verification computes
 `u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
 over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
-P-521 can also cache 17Q to 31Q for a width-6 NAF of `u2` on
-reused keys. s2n-bignum's point
+s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. For P-256 and P-384, rind proves in
 Lean on AArch64 and HOL Light on x86_64 that mixed addition leaves z zero
 for equal or opposite points. The formulas over fiat-crypto's fields on
 armv7 and the portable backend do this by construction. These curves add
 first and compare y's only when z is zero. The portable
-backend's P521 runs the whole chain in fiat-crypto's limbs, rather than
-converting each coordinate to and from words at every point routine, and
+backend keeps P-521's accumulator in fiat-crypto's limbs on both paths and
 reads the x's difference from the addition's own first steps. Each curve
 then checks `r` against `X / Z²` as `r Z² = X`, and `(r + n) Z² = X` when
 `r + n < p`, without an inversion.
