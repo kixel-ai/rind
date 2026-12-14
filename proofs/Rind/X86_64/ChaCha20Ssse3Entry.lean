@@ -100,6 +100,24 @@ theorem Pre.context (h : Pre s) : Context (base s) (len s) := by
     · exact ⟨m16.2.2.2.1.sub_left sub,m16.2.2.2.2⟩
     · exact ⟨h.mask8.2.2.2.1.sub_left sub,h.mask8.2.2.2.2⟩
 
+/-- Keep the saved vectors abstract while carrying the scratch frame
+through the first iteration. -/
+theorem expanded_loop {b : S} {x : Words} {n : Nat} (ctx : Context b n)
+    (pos : 0 < n) (size : x.length = 16) :
+    ∃ w, Path .core .done (expanded b (packed (series x 0))) w ∧ Complete b w (series x 0) n := by
+  let u := expanded b (packed (series x 0))
+  have change : Change b u 0 := by
+    refine ⟨fun _ _ => rfl,rfl,rfl,rfl,(bank_frame _ _ _).mono ?_⟩
+    intro r hr; obtain rfl := List.mem_singleton.mp hr; exact List.mem_cons_self ..
+  have c := ctx.same change (fun _ _ => rfl)
+  have ready := c.ready (p := packed (series x 0)) rfl (bank_read _ _ _)
+  obtain ⟨w,path,done⟩ := loop_run c pos size ready
+  exact ⟨w,path,done.before ctx change rfl⟩
+
+theorem start_edge {u : S} (h : Steps init s u) : Path .start .core s u := by
+  obtain ⟨t,hr⟩ := h
+  exact edge (t := t) (.block hr) (b := []) rfl
+
 theorem start_run (h : Pre s) :
     ∃ w, Path .start .done s w ∧ Complete (base s) w (series (initialWords s) 0) (len s) := by
   obtain ⟨rest,hw,_⟩ := h.wr
@@ -117,16 +135,9 @@ theorem start_run (h : Pre s) :
       change (⟨sp s-328+d,16⟩ : Region).Contains y 1 at hy
       exact Region.Contains.byte (b := sp s-328+d) (n := 16)
         (by simp [stack,Region.Contains]; omega) (by simp only [Region.Contains] at hy; omega))
-  let u := expanded (base s) (packed (series (initialWords s) 0))
-  obtain ⟨t,hr⟩ := (hp.append hf).append hs
-  have run : Exec I (piece .start).1 s t u := .block hr
-  have change : Change (base s) u 0 := by
-    refine ⟨fun _ _ => rfl,rfl,rfl,rfl,(bank_frame _ _ _).mono ?_⟩
-    intro r hr; obtain rfl := List.mem_singleton.mp hr; exact List.mem_cons_self ..
-  have c := ctx.same change (fun _ _ => rfl)
-  have ready := c.ready (p := packed (series (initialWords s) 0)) rfl (bank_read _ _ _)
-  obtain ⟨w,path,done⟩ := loop_run c h.pos size ready
-  exact ⟨w,Path.trans (edge run (b := []) (dst := .core) rfl) path,done.before ctx change rfl⟩
+  have initPath := start_edge ((hp.append hf).append hs)
+  obtain ⟨w,path,done⟩ := expanded_loop ctx h.pos size
+  exact ⟨w,initPath.trans path,done⟩
 
 end rind.x86_64.chacha20ssse3
 
