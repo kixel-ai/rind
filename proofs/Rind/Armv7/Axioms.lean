@@ -437,7 +437,7 @@ transliterations of their specs are proven Vale's with none.
 #bv_axioms vpaes_add32_spec
 #bv_axioms neon_ctr32_vale neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated
 #bv_axioms neon_partsFor neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated
-  neon_ctr32_vpaes_spec_generated neon_table_ghash_spec
+  neon_ctr32_vpaes_spec_generated
 #bv_axioms neon_new_spec vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
   vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated neon_encrypt_block_spec_generated
   neon_table_new_spec neon_table_ghash_spec

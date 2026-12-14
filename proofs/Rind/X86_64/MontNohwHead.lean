@@ -1,18 +1,15 @@
 module
+public import RindIsa.X86_64.MontNohw
 public import Rind.X86_64.Mul4xHead
 @[expose] public section
 
 /-! The scalar Montgomery routine's stack setup, from
-[aws-lc's x86_64-mont.pl](https://github.com/aws/aws-lc/blob/d313cb9ce0014174205d54dce2fbd70b694afb8f/crypto/fipsmodule/bn/asm/x86_64-mont.pl)
-and the frame arithmetic in rind's HOL Light proof of `bn_mul_mont_nohw`. -/
+[aws-lc's x86_64-mont.pl](https://github.com/aws/aws-lc/blob/d313cb9ce0014174205d54dce2fbd70b694afb8f/crypto/fipsmodule/bn/asm/x86_64-mont.pl). -/
 
 open VG VG.X86_64 Rind.X86_64.Mul4x rind.x86_64.asm rind.x86_64.mul4x
+open Rind.X86_64.MontNohw
 
 namespace rind.x86_64.montNohw
-
-/-- The part before the first spill to the scratch area. -/
-def head : Prog I :=
-  .seq (.block (montPrologue 16)) (.ite .a (.loop (.block (.align 16 :: walk)) .a) (.block []))
 
 /-- The stack addresses and branches taken during setup. -/
 def headTrace (sp0 : Addr) (k : Nat) : List Leak :=
