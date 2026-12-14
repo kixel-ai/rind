@@ -102,7 +102,8 @@ theorem low_round_spec (s : State) (old : Quad32) (w : BitVec 32)
   simp only [VG.X86_64.State.setXmm]
   congr 2
   funext r
-  cases r <;> rfl
+  -- Reduce the register choices explicitly so replay need not normalize the shuffle circuit.
+  cases r <;> simp only [ite_true, reduceCtorEq, ite_false, v, substitute, indices, selectRow]
 
 /-- Row 23, rotated once per full schedule round. -/
 def rcon : Nat → Quad32
