@@ -2524,6 +2524,9 @@ fi
 check_quote X86_64/Dispatch cat "$out/agreement.rs" "$out/zeroise.rs"
 check_quote X86_64/AesQuicDispatch cat "$out/quic-aes.rs" "$out/cipher.rs"
 check_quote X86_64/QuicDispatch cat "$out/zeroise.rs" "$out/quic.rs"
+check_quote X86_64/AgreePublicKey items rind/src/high/agreement.rs '        fn $public_key(' \
+    'nist_curve!(p256,' 'nist_curve!(p384,' 'nist_curve!(p521,' '    pub fn new(algorithm: &'"'"'static Algorithm,' \
+    '    pub fn from_spki(algorithm: &'"'"'static Algorithm,'
 p256_items() {
     items rind/src/mid/p256.rs '    pub(crate) fn new_random(' '    pub(crate) fn generate(rng: &mut dyn'
     items rind/src/mid/rng.rs 'impl RandomSource for SystemRandom {'
@@ -3958,6 +3961,7 @@ extract_armv7() {
         --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
         --start-from crate::high::agreement::PrivateKey \
         --start-from crate::high::agreement::AlgorithmId \
+        --start-from crate::mid::x25519::PublicKey::try_from_slice \
         "${ed25519[@]}" \
         --start-from crate::high::digest::Context \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha384Context}' \
@@ -4011,6 +4015,8 @@ extract_armv7() {
         --opaque crate::mid::p521 \
         --include crate::mid::p256::Scalar \
         --include crate::mid::p256::PrivateKey \
+        --include crate::mid::p256::PublicKey \
+        --include crate::mid::p256::AffineMontPoint \
         --include crate::mid::p256::SharedSecret \
         --include crate::mid::p384::SharedSecret \
         --include crate::mid::p521::SharedSecret \
@@ -4936,7 +4942,7 @@ sed 's/P-256/P-384/g; s/P256/P384/g; s/p256/p384/g; s/257/385/g; s/ 256 / 384 /
     s/^renaming the curve, and each aarch64 copy by renaming the target\.$/curve, and its aarch64 copy by renaming the target./' \
     proofs/Rind/X86_64/P256Sum.lean >proofs/Rind/X86_64/P384Sum.lean
 for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Agree P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
-    P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
+    P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm AgreePublicKey \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng EcdsaDispatch Naf P256Ecdsa P256Signature \

@@ -175,12 +175,15 @@ pub fn agree_ephemeral<B: AsRef<[u8]>, R>(
     if peer_public_key.algorithm != my_private_key.algorithm {
         return Err(error::Unspecified);
     }
-    // ring takes a NIST point only uncompressed, whose parsed encoding is
-    // itself, unlike the compressed and hybrid ones `PublicKey::new` takes.
+    // ring takes a NIST point only uncompressed, so the compressed and hybrid
+    // ones `PublicKey::new` also takes are refused by their tag, before a
+    // compressed one costs a square root.
     let bytes = peer_public_key.as_ref();
+    if my_private_key.algorithm.curve != CurveId::Curve25519 && bytes.first() != Some(&0x04) {
+        return Err(error::Unspecified);
+    }
     let secret = rind::agreement::PublicKey::new(my_private_key.key.algorithm(), bytes)
         .ok()
-        .filter(|peer| peer.as_ref() == bytes)
         .and_then(|peer| my_private_key.key.agree(&peer).ok())
         .ok_or(error::Unspecified)?;
     Ok(kdf(secret.as_ref()))

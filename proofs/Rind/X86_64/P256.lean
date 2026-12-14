@@ -205,7 +205,7 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p2
     mid.p256.PrivateKey.vg_public_key k vg ⦃ b =>
       b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ := by
   unfold mid.p256.PrivateKey.vg_public_key
-  step with vg_public_spec h vg k hk x y hq hc as ⟨r, h4, hxy, -⟩
+  step with vg_public_spec h vg k hk x y hq hc as ⟨b, pt, h4, hxy, _⟩
   simpa using And.intro h4 hxy
 
 -- END vg
@@ -222,14 +222,13 @@ theorem public_key_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (h
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
-  · step with vg_public_spec h vg k hk x y hq hc as ⟨r, -, -, hr⟩
+  · step with vg_public_spec h vg k hk x y hq hc as ⟨b, pt, _, _, hr⟩
     simpa using hr
-  simp only
 -- END vg
   -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
   step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
   have hp : 0 < p256 := by simp [p256]
-  simp only [WP.spec_ok]
+  unfold p256Represents2
   refine ⟨by rw [hpt]; exact Nat.mod_lt _ hp, by rw [hpt]; exact Nat.mod_lt _ hp, ?_⟩
   rw [hpt]
   simp only [rinv_tomont _ hc.1, rinv_tomont _ hc.2.1]
@@ -269,7 +268,8 @@ theorem encode_public_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey)
   unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref low.generic.zeroise.ZeroableRef.new
     mid.p256.PublicKey.as_bytes_uncompressed
-  step with public_key_spec h hvg k hk x y hq hc as ⟨pk, hpx, hpy, hpk⟩
+  step with public_key_spec h hvg k hk x y hq hc as ⟨pk, hrep⟩
+  obtain ⟨hpx, hpy, hpk⟩ := hrep
   step with as_bytes_uncompressed_spec h pk.point hpx hpy as ⟨a, ha4, hac⟩
   have hac : x962Coords a.val = (x, y) := by
     rw [hac]; exact Option.some.inj hpk

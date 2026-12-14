@@ -2088,6 +2088,13 @@ which `Rind/X86_64/AffineProof.lean` proves. The API proofs cover
   `PublicKey::new` parses holds, the secret is the 32 big-endian bytes of the
   x-coordinate of the scalar times that point, or a fault unless that is a
   finite point on the curve; `p256_agree_other` refuses another curve's key;
+- `p256_public_key_new`, in `Rind/X86_64/AgreePublicKey.lean`, which models
+  `PublicKey::new` and `from_spki` above their function pointers: a peer key
+  read from X9.62 bytes, uncompressed, compressed, or hybrid, is refused as
+  ECDSA's `P256.sec1Outcome` states, and otherwise holds the point they name,
+  on the curve, as `p256_agree` takes it, and its bytes are that point
+  uncompressed; `p256_new_agree` and `p256_from_spki_agree` compose it with
+  `p256_agree` for every key `PublicKey::new` or `from_spki` returns;
 - `p256_shared_secret`: the secret's bytes are those.
 
 On those two targets every P-256 API theorem, ECDSA's below included, covers pyca/verified-garbage's
@@ -2241,6 +2248,8 @@ writes for aarch64:
   `PublicKey::new` parses holds, the secret is the 48 big-endian bytes of the
   x-coordinate of the scalar times that point, or a fault unless that is a
   finite point on the curve; `p384_agree_other` refuses another curve's key;
+- `p384_public_key_new`, `p384_new_agree`, `p384_from_spki_agree`: as
+  P-256's, in `Rind/X86_64/AgreePublicKey.lean`;
 - `p384_shared_secret`: the secret's bytes are those.
 
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
@@ -2253,6 +2262,8 @@ coordinates:
   `PublicKey::new` parses holds, the secret is the 66 big-endian bytes of the
   x-coordinate of the scalar times that point, or a fault unless that is a
   finite point on the curve; `p521_agree_other` refuses another curve's key;
+- `p521_public_key_new`, `p521_new_agree`, `p521_from_spki_agree`: as
+  P-256's, in `Rind/X86_64/AgreePublicKey.lean`;
 - `p521_shared_secret`: the secret's bytes are those.
 
 P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Keygen.lean`
@@ -4543,7 +4554,8 @@ stated within that constructor's post, for every key it returns.
 - x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
   PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
   and DER verification under them; Ed25519 public keys and verification under
-  them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
+  them on every CPU tier; X25519 and NIST ECDH with any peer key, and NIST
+  ECDH with every peer key `PublicKey::new` and `from_spki` read; RSA public
   keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
   under them, and RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and

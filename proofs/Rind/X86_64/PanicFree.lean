@@ -17,6 +17,7 @@ public import Rind.X86_64.X25519
 public import Rind.X86_64.P256Agree
 public import Rind.X86_64.P384
 public import Rind.X86_64.P521
+public import Rind.X86_64.AgreePublicKey
 public import Rind.X86_64.AesKw
 -- BEGIN x86_64
 public import Rind.X86_64.AesGcmApi
@@ -102,30 +103,6 @@ theorem p521_ecdsa_from_sec1_panic_free (h : Runs) (hheld : Held) (der : Slice U
   .of_spec (p521_ecdsa_from_sec1 h hheld der)
 
 /-! ## ECDSA public keys and verification -/
-
-theorem P256.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P256.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P256.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
-
-theorem P384.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P384.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P384.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold P384.x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
-
-theorem P521.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P521.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P521.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold P521.x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
 
 /-- `PublicKey::new` for P-256 never panics, and neither does `verify` with
 any key it returns. -/
@@ -247,7 +224,7 @@ holds, and refuses every other curve's key. -/
 theorem p256_agree_panic_free (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
     (hd : wordsNat k.key.scalar.val < n256) (peer : high.agreement.PublicKey)
-    (hpeer : ∀ pk, peer.point = .P256 pk → ∃ P, p256Peer peer P) :
+    (hpeer : ∀ pk, peer.point = .P256 pk → ∃ P, P256.p256Peer peer P) :
     PanicFree (high.agreement.PrivateKey.agree key peer) := by
   by_cases hx : ∃ pk, peer.point = .P256 pk
   · obtain ⟨pk, hpk⟩ := hx
@@ -274,6 +251,57 @@ theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
     obtain ⟨P, hP⟩ := hpeer pk hpk
     exact .of_spec (p521_agree h key k hk peer P hP)
   · exact .of_spec (p521_agree_other key k hk peer fun pk hpk => hx ⟨pk, hpk⟩)
+
+/-! A NIST key agrees without panicking with every key `PublicKey::new` and
+`PublicKey::from_spki` return for its curve, from any bytes. -/
+
+theorem p256_new_agree_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
+    (key : high.agreement.PrivateKey) (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey)
+    (hk : key.«private» = .P256 k) (hd : wordsNat k.key.scalar.val < n256) (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.ECDH_P256 bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (p256_new_agree h hvg hheld key k hk hd bytes) fun _ hr peer hp =>
+    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
+
+theorem p256_from_spki_agree_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
+    (key : high.agreement.PrivateKey) (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey)
+    (hk : key.«private» = .P256 k) (hd : wordsNat k.key.scalar.val < n256) (der : Slice U8) :
+    high.agreement.PublicKey.from_spki high.agreement.ECDH_P256 der ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (p256_from_spki_agree h hvg hheld key k hk hd der) fun _ hr peer hp =>
+    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
+
+theorem p384_new_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
+    (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.ECDH_P384 bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (p384_new_agree h key k hk bytes) fun _ hr peer hp =>
+    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
+
+theorem p384_from_spki_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
+    (der : Slice U8) :
+    high.agreement.PublicKey.from_spki high.agreement.ECDH_P384 der ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (p384_from_spki_agree h key k hk der) fun _ hr peer hp =>
+    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
+
+theorem p521_new_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
+    (bytes : Slice U8) :
+    high.agreement.PublicKey.new high.agreement.ECDH_P521 bytes ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (p521_new_agree h key k hk bytes) fun _ hr peer hp =>
+    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
+
+theorem p521_from_spki_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P521 mid.p521.PrivateKey) (hk : key.«private» = .P521 k)
+    (der : Slice U8) :
+    high.agreement.PublicKey.from_spki high.agreement.ECDH_P521 der ⦃ r =>
+      ∀ peer, r = .Ok peer → PanicFree (high.agreement.PrivateKey.agree key peer) ⦄ :=
+  WP.spec_mono (p521_from_spki_agree h key k hk der) fun _ hr peer hp =>
+    let ⟨_, _, ha⟩ := hr peer hp; .of_spec ha
 
 -- BEGIN x86_64
 /-! ## RSA keys and verification -/

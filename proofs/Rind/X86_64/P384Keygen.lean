@@ -988,7 +988,7 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid
     mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
       b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
   unfold mid.p384.PrivateKey.vg_public_key
-  step with vg_public_spec h vg k hk x y hq hc as ⟨r, h4, hxy, -⟩
+  step with vg_public_spec h vg k hk x y hq hc as ⟨b, pt, h4, hxy, _⟩
   simpa using And.intro h4 hxy
 
 /-- `PrivateKey::public_key`: the point of the scalar times G, in Montgomery
@@ -1004,12 +1004,11 @@ theorem public_key_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (x
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
-  · step with vg_public_spec h vg k hk x y hq hc as ⟨r, -, -, hr⟩
+  · step with vg_public_spec h vg k hk x y hq hc as ⟨b, pt, _, _, hr⟩
     simpa using hr
-  simp only
-  step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hxy⟩
-  simp only [WP.spec_ok]
-  exact ⟨hx, hy, congrArg some hxy⟩
+  step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
+  unfold p384Represents2
+  exact ⟨hx, hy, by rw [hpx, hpy]⟩
 
 theorem encode_public_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (algorithm : high.agreement.Algorithm)
     (x y : Nat) (hk : wordsNat k.scalar.val < n384) (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y))
@@ -1020,7 +1019,8 @@ theorem encode_public_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey)
   unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref low.generic.zeroise.ZeroableRef.new
     mid.p384.PublicKey.as_bytes_uncompressed
-  step with public_key_spec h hvg k x y hk hq hc as ⟨pk, hpx, hpy, hpk⟩
+  step with public_key_spec h hvg k x y hk hq hc as ⟨pk, hrep⟩
+  obtain ⟨hpx, hpy, hpk⟩ := hrep
   step with as_bytes_uncompressed_spec h pk.point hpx hpy as ⟨a, ha4, hac⟩
   have hac : p384Coords a.val = (x, y) := hac.trans (Option.some.inj hpk)
   step as ⟨sl, hsl⟩

@@ -93,13 +93,17 @@ impl crypto::ActiveKeyExchange for Active {
     fn complete(self: Box<Self>, peer: &[u8]) -> Result<crypto::SharedSecret, rustls::Error> {
         // TLS 1.3 sends a NIST point uncompressed (RFC 8446 section
         // 4.2.8.2), so the compressed and hybrid ones `PublicKey::new` also
-        // takes, whose parsed encoding differs, are refused as rustls's own
-        // providers refuse them.
-        let shared_secret = agreement::PublicKey::new(self.priv_key.algorithm(), peer)
+        // takes are refused, as rustls's own providers refuse them, by their
+        // tag before a compressed one costs a square root.
+        let invalid = rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare);
+        let algorithm = self.priv_key.algorithm();
+        if *algorithm != agreement::X25519 && peer.first() != Some(&0x04) {
+            return Err(invalid);
+        }
+        let shared_secret = agreement::PublicKey::new(algorithm, peer)
             .ok()
-            .filter(|parsed| parsed.as_ref() == peer)
             .and_then(|parsed| self.priv_key.agree(&parsed).ok())
-            .ok_or(rustls::Error::from(rustls::PeerMisbehaved::InvalidKeyShare))?;
+            .ok_or(invalid)?;
         Ok(crypto::SharedSecret::from(shared_secret.as_ref()))
     }
 

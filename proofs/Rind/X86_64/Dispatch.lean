@@ -227,8 +227,8 @@ The model departs from the Rust in seven ways, and adds no axiom:
   that static giving the function the static names: `Algorithm`'s fields are
   private to `high::agreement`, which builds no other. `admin/prove` checks
   that the quote holds every `= Algorithm {` there. `parse_public`, which only
-  `PublicKey::new` and `from_spki` read, is left out: no theorem is about
-  loading a peer's key, and `agree` takes the peer's key parsed.
+  `PublicKey::new` and `from_spki` read, is `Algorithm.parse_public` in
+  `Rind.X86_64.AgreePublicKey`, which models those two.
 - X448's `Agree` implementation is opaque. No theorem here claims
   anything about X448.
 - P-256's `random` is `p256::PrivateKey::generate`, which

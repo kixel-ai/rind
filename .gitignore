@@ -233,6 +233,7 @@ proofs/Rind/Aarch64/P521Ecdsa.lean
 proofs/Rind/Aarch64/P521Signature.lean
 proofs/Rind/Aarch64/KeyLoad.lean
 proofs/Rind/Aarch64/EcdsaPublicKey.lean
+proofs/Rind/Aarch64/AgreePublicKey.lean
 proofs/Rind/Aarch64/P384Sum.lean
 proofs/Rind/Aarch64/P521Msm.lean
 proofs/Rind/X86_64/P384Sum.lean
