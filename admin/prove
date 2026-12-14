@@ -2691,6 +2691,14 @@ slhdsa_glue_aarch64_items() {
 check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
     'const fn u32_slice_to_uint32x4_t('
+aarch64_neon_items() {
+    items rind/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
+    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' rind/src/low/aarch64/vpaes_armv8.rs) \
+        '#[repr(C, align(16))]'
+    items rind/src/low/aarch64/vpaes_armv8.rs 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
+    items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'impl NeonTable {'
+}
+check_quote Aarch64/NeonModel aarch64_neon_items
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn one_block(' '    fn eight_blocks(' \
@@ -4845,6 +4853,10 @@ for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# Both Arm targets use the same generic CTR loop and tail.
+sed 's/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Funs/Aarch64.Symmetric.Funs/
+    s/namespace rind.armv7/namespace rind.aarch64\nopen rind.aarch64.symmetric/; s/end rind.armv7/end rind.aarch64/' \
+    proofs/Rind/Armv7/CtrBlocks.lean >proofs/Rind/Aarch64/CtrBlocks.lean
 # AArch64 derives the assembly contracts from its own theorems and shares
 # the proofs of `low::ct::is_zero` and of `ct_equal`, which applies them.
 {
