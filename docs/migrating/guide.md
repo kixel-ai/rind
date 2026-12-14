@@ -18,7 +18,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
 | An allocated `Document`, `Vec`, or `Box` output | an owned value of fixed capacity, such as `encoding::Pkcs8` |
 | `error::Unspecified`, `error::KeyRejected` | `rind::Error`, by kind of call (see [error](#error)) |
-| One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
+| One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ed448](#ed448), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
 | aws-lc-rs wipes keys and keyed state on drop; ring doesn't | rind wipes them too, always, and its `zeroize` feature marks each such type `zeroize::ZeroizeOnDrop` |
 
 ## digest
@@ -197,8 +197,8 @@ its bytes through `AsRef<[u8]>`.
 ## signature
 
 rind has no `signature` module: each algorithm is a module of its own,
-[ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa),
-and [slh_dsa](#slh_dsa), each with a `KeyPair`, a `PublicKey`, and a
+[ecdsa](#ecdsa), [ed25519](#ed25519), [ed448](#ed448), [ml_dsa](#ml_dsa),
+[rsa](#rsa), and [slh_dsa](#slh_dsa), each with a `KeyPair`, a `PublicKey`, and a
 `Signature`.
 A key's type names its algorithm, so a key of one cannot reach a call of
 another, and a program links only the algorithms it names. A protocol that
@@ -277,6 +277,18 @@ takes, and `from_spki` takes it. Both refuse a key of small order, as
 libsodium does, which aws-lc-rs and ring take: with the identity as the key,
 `R` the identity and `S = 0` verify any message. No honest key has small
 order.
+
+## ed448
+
+aws-lc-rs and ring lack Ed448. `ed448` offers pure Ed448 (RFC 8032) with
+the empty context, the form TLS, X.509, JOSE, and COSE use, with the same
+calls as [ed25519](#ed25519): `KeyPair::generate`, `from_seed`,
+`from_seed_and_public_key`, `from_pkcs8` (v1 and v2), `sign`, `to_seed`,
+`to_pkcs8`, and `to_pkcs8v1`, and `PublicKey::new`, `from_spki`, `to_spki`,
+and `verify`. Seeds and public keys are 57 bytes, signatures 114, and the
+encodings use RFC 8410's id-Ed448. `PublicKey::new` refuses a key of small
+order, as `ed25519::PublicKey::new` does. Ed448ph and other contexts are
+not offered.
 
 ## ml_dsa
 
