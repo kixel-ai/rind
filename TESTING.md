@@ -129,11 +129,11 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | armv7 | NEON without the crypto extension | `just armv7`: qemu Cortex-A15 | denied | ctgrind on the arm64 runner, which valgrind hides the crypto extension from |
 | armv7 | no NEON | `just armv7`: denied, natively on an aarch64 host that runs AArch32 code, else on qemu Cortex-A15 | denied | ctgrind: denied (`no-neon`) |
 | portable | forced on x86_64 (`--cfg rind_portable`) | `just portable`: clippy and release vectors and differential tests | `fuzz.yml`'s `fuzz-portable` job: every target, from the x86_64 corpus and a corpus of its own | ctgrind: the `portable` job forces this backend, in release and debug builds; the schedule skips the 32-bit limbs' debug row, which a dispatch naming it runs |
-| portable | 32-bit x86 (`i686`) | `build.yml`'s `i686-windows` and `android (i686-linux-android)` jobs | the forced run's, of the same code built for x86_64 | ctgrind's forced run, of the same code built for x86_64, whose test binary also compiles the 32-bit rolled HChaCha20 and checks it in `low::generic::chacha20::rolled_hchacha_matches_rounds` |
-| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | ctgrind's forced run, of the same code built for x86_64 |
+| portable | 32-bit x86 (`i686`) | `build.yml`'s `i686-windows` and `android (i686-linux-android)` jobs | the forced run's, of the same code built for x86_64 | ctgrind's unit suite, natively (`portable-targets`) |
+| portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | ctgrind's unit suite under the target's valgrind on qemu (`portable-targets`) |
 | portable | riscv64gc Linux | `just qemu riscv64`: as s390x | as above | as s390x |
-| portable | big-endian 32-bit PowerPC Linux | `just qemu powerpc`: as s390x | as above | as s390x; its rolled HChaCha20 as i686 |
-| portable | ARMv5TE (Android) | `build.yml`'s `android (arm-linux-androideabi)` job. ARMv6 Linux (`arm-unknown-linux-gnueabihf`) is only compiled, by `admin/ct-vartime` | as above | as i686 |
+| portable | big-endian 32-bit PowerPC Linux | `just qemu powerpc`: as s390x | as above | as s390x, with conditional branches under curve25519-dalek suppressed ([platforms](docs/platforms.md)) |
+| portable | ARMv5TE (Android) and ARMv6 Linux | `build.yml`'s `android (arm-linux-androideabi)` job for ARMv5TE, unit tests only for ARMv6 | as above | ctgrind's unit suite on hard-float ARMv6 on the arm64 runner (`armv6`), forced x86_64 portable build for ARMv5TE |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
 
 ## Vector suites
@@ -371,8 +371,17 @@ names, toggled together as one.
 `just miri` runs the weekly `miri` job, the portable backend's tests under
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
+For ARMv6, use [the armv6 job](.github/workflows/ctgrind.yml) on an arm64
+host that runs AArch32. It uses `ctgrind-armv6`'s patched armhf Valgrind
+natively and Ubuntu's armhf compiler and runtime because the Nix armhf
+loader faults under Memcheck.
+
 `sh/subshell.sh ctgrind -- admin/ctgrind` runs the weekly
-constant-time checks under valgrind, `sh/subshell.sh sde --
+constant-time checks under valgrind, and `sh/subshell.sh ctgrind-<shell>
+-- sh -c 'admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release'`
+those of the portable backend built for `i686`, `s390x`, `riscv64`, or
+`powerpc`, under that target's valgrind on qemu, or natively for `i686`;
+`sh/subshell.sh sde --
 admin/ct-sde` those of the AVX-512, VAES, and SHA extension code
 valgrind cannot run, under Intel SDE, and `sh/subshell.sh ct-qemu --
 admin/ct-qemu` those of the armv7 crypto extension code valgrind hides, under
@@ -463,7 +472,9 @@ and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, and the
 ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
-GitHub delays most. `build`, `sanitizers`, `coverage`, `lints`, `prove`,
+GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
+Its six-hour portable jobs can overlap `bench`, which starts five hours later.
+`build`, `sanitizers`, `coverage`, `lints`, `prove`,
 and `regenerate` run daily, and `Check` runs
 `just ci --all` on main's head daily as the backstop for the local `just ci`'s
 and the merge queue's diff-scoped gate, and the one run of the `quest.toml`

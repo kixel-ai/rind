@@ -4547,6 +4547,9 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --start-from crate::mid::sha3::shake128_keygen_row_noise \
     --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
+    --include crate::low::x86_64::sha256::sha256_compress_blocks_avx \
+    --include crate::low::x86_64::sha256::sha256_compress_blocks_ssse3 \
+    --include crate::low::x86_64::sha256::sha256_compress_blocks_nohw \
     --include crate::low::x86_64::sha256::sha256_finish_shaext \
     --include crate::low::x86_64::sha256::Padded \
     --include crate::low::x86_64::sha256::padded \

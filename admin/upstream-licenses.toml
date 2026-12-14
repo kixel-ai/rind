@@ -240,6 +240,7 @@ files = [
   "proofs/verified-garbage/RindIsa/X86_64/MontNohw.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Mul4x.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Mulx4x.lean",
+  "proofs/verified-garbage/RindIsa/X86_64/Sha2.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Sqr8xMont.lean",
   "proofs/verified-garbage/RindIsa/X86_64/Sqrx8xMont.lean",
   "rind/src/low/x86_64/sqr8x_mont.s",

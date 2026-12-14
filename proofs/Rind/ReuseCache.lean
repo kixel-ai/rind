@@ -6,7 +6,7 @@ open Aeneas Aeneas.Std Result
 /-!
 # `ReuseCache`, modelled by hand
 
-Aeneas cannot translate `ReuseCache`'s `AtomicU8` and `UnsafeCell`, so the
+Aeneas cannot translate `ReuseCache`'s `AtomicU32` and `UnsafeCell`, so the
 translation leaves its type and functions opaque and this file models them
 by hand, quoting their Rust, which `admin/prove` checks against the source.
 Each target's `TypesExternal` and `FunsExternal` name this model.
@@ -28,23 +28,23 @@ storing a checked P-256 encoding also preserves the signing key's invariant.
 The return specifications cover every state satisfying the invariant.
 
 ```rust
-const UNUSED: u8 = 0;
+const UNUSED: u32 = 0;
 
-const USED_ONCE: u8 = 1;
+const USED_ONCE: u32 = 1;
 
-const BUILDING: u8 = 2;
+const BUILDING: u32 = 2;
 
-const READY: u8 = 3;
+const READY: u32 = 3;
 
 pub(crate) struct ReuseCache<T> {
-    state: AtomicU8,
+    state: AtomicU32,
     value: UnsafeCell<T>,
 }
 
 impl<T: Default> ReuseCache<T> {
     pub(crate) fn new() -> Self {
         Self {
-            state: AtomicU8::new(UNUSED),
+            state: AtomicU32::new(UNUSED),
             value: UnsafeCell::new(T::default()),
         }
     }
@@ -109,7 +109,7 @@ impl<T: Copy + Default> Clone for ReuseCache<T> {
     fn clone(&self) -> Self {
         match self.get() {
             Some(value) => Self {
-                state: AtomicU8::new(READY),
+                state: AtomicU32::new(READY),
                 value: UnsafeCell::new(*value),
             },
             None => Self::new(),
