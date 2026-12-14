@@ -1781,6 +1781,15 @@ def load_verified(path=VERIFIED):
         for suffix in ["", "-open"]
         for size in ["32B", "1200B", "1350B", "16KB", "quic-32B", "quic-64B", "quic-128B", "quic-256B", "quic-512B"]
     )
+    # The weekly-only AES-CTR and AES-CBC rows use SIZES in rind-bench/benches/common
+    # through rind-bench/benches/cipher.rs, plus its CBC decrypting-key benchmark.
+    rows.extend(
+        f"aes{bits}-{mode}/{size}"
+        for bits in [128, 192, 256]
+        for mode in ["ctr", "cbc-encrypt", "cbc-decrypt"]
+        for size in ["32B", "1200B", "1350B", "16KB"]
+    )
+    rows.extend(f"aes{bits}-cbc-key/decrypt" for bits in [128, 192, 256])
     required = {"library", "operations", "proof", "link"}
     optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs"}
     dependencies = graphlib.TopologicalSorter()
