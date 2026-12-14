@@ -280,7 +280,7 @@ value from memory or a vector register is taken to differ. -/
 def step (names : List String) : Rind.AArch64.Instr → Taint → Option Taint
   | .vg (.vop _), a | .vg (.align _), a => some a
   | .vg (.add .x d n m), a | .vg (.sub .x d n m), a | .vg (.mul .x d n m), a
-  | .vg (.logic _ .x d n m), a | .vg (.umulh d n m), a => some (a.set d (a.pub n && a.pub m))
+  | .vg (.logic _ _ d n m), a | .vg (.umulh d n m), a => some (a.set d (a.pub n && a.pub m))
   | .vg (.extr .x d n m _), a => some (a.set d (a.pub n && a.pub m))
   | .addsLsl d n m _, a | .vg (.adds .x d n m), a | .vg (.subs .x d n m), a =>
     some { a.set d (a.pub n && a.pub m) with flags := a.pub n && a.pub m }
@@ -295,7 +295,6 @@ def step (names : List String) : Rind.AArch64.Instr → Taint → Option Taint
   | .vg (.movk _ d _ _), a => some (a.set d (a.pub d))
   | .vg (.adrSym d name), a | .adrOffset d name _, a => some (a.set d (names.contains name))
   | .vg (.umov .x d _ _), a => some (a.set d false)
-  | .vg (.logic _ _ d n m), a => some (a.set d (a.pub n && a.pub m))
   | .vg (.str _ _ n _), a | .vg (.stp _ _ n _), a | .vg (.ldrq _ n _), a | .vg (.strq _ n _), a => if a.pub n then some a else none
   | .moviZero8 .., a | .eor8 .., a | .ext8 .., a | .smulLong .., a | .moviB .., a | .sqrdmulhS .., a => some a
   | .ldrQPost _ n _, a | .strQPost _ n _, a
@@ -422,7 +421,7 @@ theorem vg_sound {names : List String} {a a' : Taint} {j : VG.AArch64.Instr}
     cases sz <;> simp only [step, Option.some.injEq, reduceCtorEq] at h; subst h
     simp only [VG.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.write d fun hp => by rw [hA.read (and_pub hp).1, hA.read (and_pub hp).2]⟩
-  case mul sz d n m | logic _ sz d n m =>
+  case mul sz d n m =>
     cases sz <;> simp only [step, Option.some.injEq, reduceCtorEq] at h; subst h
     simp only [VG.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.write d fun hp => by rw [hA.read (and_pub hp).1, hA.read (and_pub hp).2]⟩
