@@ -329,8 +329,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   proofs; curve25519-dalek's AVX2 backend, whose multi-scalar
   multiplication Ed25519 verification runs on x86_64 without ADX, on Zen 3,
   and on Coffee Lake U0 (`proofs/` proves the port); and aws-lc's
-  constant-time SSE2 AES and integer GHASH. armv7's no-NEON ports of the
-  integer AES and GHASH have functional proofs in Lean but still lack a
+  constant-time SSE2 AES and integer GHASH. Both these x86_64 ports and
+  armv7's no-NEON ports have functional proofs in Lean. Neither has a
   constant-time proof.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
