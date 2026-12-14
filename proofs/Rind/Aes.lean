@@ -532,6 +532,55 @@ theorem eqInvRounds_foldl (dw : List Quad32) (s : Quad32) (n : Nat) (h : n + 1 �
       (by simp; omega), List.reverse_append, List.getElem?_eq_getElem (show n + 1 < dw.length by omega)]
     simp [eqInvRound, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem (show n + 1 < dw.length by omega)]
 
+private theorem gfMul_xor (a b c : BitVec 8) : gfMul (a ^^^ b) c = gfMul a c ^^^ gfMul b c := by
+  simp only [gfMul, show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] by decide,
+    List.foldl_cons, List.foldl_nil, xtime]
+  bv_decide
+
+/-- Moving a key addition through InvMixColumns transforms the key as in
+FIPS 197's KeyExpansionEIC. -/
+theorem invMixColumns_xor (x y : Quad32) :
+    invMixColumns (x ^^^ y) = invMixColumns x ^^^ invMixColumns y := by
+  apply eq_of_byte_eq
+  intro i hi
+  simp only [invMixColumns_eq, fips197InvMixColumns, byte_ofBytes _ hi, byte_xor, gfMul_xor]
+  ac_rfl
+
+/-- The bitsliced decryption loop uses the encryption keys in reverse. It
+starts after the first InvShiftRows and InvSubBytes, so the next key
+addition precedes InvMixColumns. -/
+def invRound (x k : Quad32) : Quad32 :=
+  invSubBytes (invShiftRows (invMixColumns (x ^^^ k)))
+
+theorem invRounds_foldl (alg : Algorithm) (w : List Quad32) (x : Quad32) (n : Nat)
+    (hw : w.length = nr alg + 1) (hn : n < nr alg) :
+    ((w.take (n + 1)).drop 1).reverse.foldl invRound (invSubBytes (invShiftRows x)) =
+      invSubBytes (invShiftRows (eqInvRounds (eqInvRoundKeys alg w) x n)) := by
+  induction n generalizing x with
+  | zero => simp [eqInvRounds]
+  | succ n ih =>
+    rw [List.take_add_one (i := n + 1), List.drop_append_of_le_length (by simp; omega),
+      List.reverse_append, List.getElem?_eq_getElem (show n + 1 < w.length by omega), eqInvRounds]
+    have key : (eqInvRoundKeys alg w)[n + 1]! = invMixColumns w[n + 1]! := by
+      rw [eqInvRoundKeys, getElem!_range_map _ (by omega), ite_eq_right (by omega)]
+    rw [key, ← invSubBytes_invShiftRows x, ← invMixColumns_xor, ← ih _ (by omega),
+      getElem!_pos w (n + 1) (by omega)]
+    rfl
+
+/-- Decrypt using only the forward schedule, as the bitsliced cipher does. -/
+theorem eqInvCipher_forward_keys (alg : Algorithm) (w : List Quad32) (x : Quad32)
+    (hw : w.length = nr alg + 1) :
+    eqInvCipher alg x (eqInvRoundKeys alg w) =
+      ((w.take (nr alg)).drop 1).reverse.foldl invRound (invSubBytes (invShiftRows (x ^^^ w[nr alg]!))) ^^^ w[0]! := by
+  have hn : 0 < nr alg := by cases alg <;> decide
+  have last : (eqInvRoundKeys alg w)[nr alg]! = w[nr alg]! := by
+    rw [eqInvRoundKeys, getElem!_range_map _ (by omega), ite_eq_left (Or.inr rfl)]
+  have first : (eqInvRoundKeys alg w)[0]! = w[0]! := by
+    rw [eqInvRoundKeys, getElem!_range_map _ (by omega), ite_eq_left (Or.inl rfl)]
+  have loop := invRounds_foldl alg w (x ^^^ w[nr alg]!) (nr alg - 1) hw (by omega)
+  rw [Nat.sub_add_cancel hn, invSubBytes_invShiftRows (eqInvRounds _ _ _)] at loop
+  rw [eqInvCipher, last, first, loop]
+
 /-- The round keys reversed, less the first and last: those `EqInvCipher`'s
 rounds take, in the order they take them. -/
 theorem reverse_slice (l : List Quad32) {n : Nat} (hl : l.length = n + 1) :

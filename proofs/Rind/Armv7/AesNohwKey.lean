@@ -980,4 +980,20 @@ theorem new_schedule_spec (alg : Algorithm) (key : Slice U8) (h : KeyLen alg key
   refine ⟨by rw [hs, hk], fun q hq i hi => ?_⟩
   rw [hsq q (by omega) i hi, hkq q hq]
 
+/-- A schedule holding the round keys of `kw` under `alg` in both lanes. -/
+def Keyed (alg : Algorithm) (kw : List (BitVec 32)) (s : Schedule) : Prop :=
+  s.rounds.val = nr alg ∧ ∀ q ≤ nr alg, ∀ i < 2, (s.keys.val[q]!).block i = roundKey alg kw q
+
+/-- A keyed schedule encrypts both blocks of a batch with FIPS 197's cipher. -/
+theorem encrypt_batch_aes (alg : Algorithm) (kw : List (BitVec 32)) (s : Schedule) (hs : Keyed alg kw s)
+    (b : Batch) : s.encrypt_batch b ⦃ r => ∀ i < 2, r.block i = aesEncrypt alg kw (b.block i) ⦄ := by
+  have hn : 1 ≤ nr alg ∧ nr alg ≤ 14 := by cases alg <;> decide
+  have hr := hs.1
+  apply WP.spec_mono (encrypt_batch_spec s b (by omega) (by omega))
+  intro r h i hi
+  rw [h i hi, aesEncrypt, evalCipher_eq, hs.1]
+  apply cipherRounds_congr
+  intro q hq
+  rw [roundKeys_get s i q (by omega), hs.2 q hq i hi, keyToRoundKeys_eq, getElem!_range_map _ (by omega)]
+
 end rind.armv7

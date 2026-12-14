@@ -11,9 +11,9 @@ open rind.armv7
 #guard_msgs in
 #print axioms mont_products
 
-/-- info: 'rind.armv7.rsa_signature_new_load_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.armv7.rsa_signature_from_pkcs1_load_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms rsa_signature_new_load_spec
+#print axioms rsa_signature_from_pkcs1_load_spec
 
 /-- info: 'rind.armv7.rsa_signature_from_spki_load_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -58,10 +58,6 @@ Lean kernel replay as coverage grows.
    (`Lean.ofReduceBool`). Update the instruction-model row in
    `proofs/README.md` to describe only the guarantees actually checked.
 
-## Required
-
-- [Independent Lean kernels](/quest/m1/external-lean-kernels.md) - adds strict replay with `nanoda_bin` and `con-ron`
-
 ## Related
 
 - [Vendor and check VG proofs](/quest/m1/vg-proofs/vendor-and-check.md) - proves routines against the models grounded here
