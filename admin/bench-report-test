@@ -600,6 +600,23 @@ class Verified(unittest.TestCase):
                     self.assertIsNotNone(entry)
                     self.assertEqual(br.status_of(entry), status)
 
+    def test_aarch64_without_crypto(self):
+        table = br.load_verified()
+        host = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux"}
+        for missing in ["aes", "pmull", "sha2"]:
+            cpu = dict.fromkeys(["aes", "pmull", "sha2"], 1) | {missing: 0}
+            h = host | {"rind_cpu": {"cpuid": cpu}}
+            for row in ["sha256/16KB", "sha256-updates/1B", "hmac-sha256/1350B", "hkdf-sha256/expand",
+                        "quic-header-protection/aes128", "aes128-gcm/32B", "aes192-gcm-open/16KB", "aes256-gcm/key"]:
+                with self.subTest(missing=missing, row=row):
+                    entry = br.proof_for(table, "rind", row, h)
+                    self.assertIsNotNone(entry)
+                    self.assertEqual(br.status_of(entry), "full")
+                    self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
+            # The old CTR kept its remaining block count in x17 across calls.
+            before = h | {"main": "3d6fec26c"}
+            self.assertIsNone(br.proof_for(table, "rind", "aes128-gcm/32B", before))
+
     def test_aarch64_sha512_with_and_without_sha3_is_full(self):
         table = br.load_verified()
         for sha3, status in [(1, "full"), (0, "full")]:

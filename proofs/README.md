@@ -101,7 +101,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
-- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
+- `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
 - `Aarch64/Symmetric`: `TypesExternal`
@@ -1663,6 +1663,25 @@ none, do not.
   address of VPAES_CONSTS may be public. The cores share a loop entry
   and tail, which the encoder checks are identical before emitting the
   jump to the shared code.
+
+- `Rind/Aarch64/VpaesSetKey.lean` proves that both key setup calls return
+  zero and store the public round count and every round key in the layout
+  the cores read. `VpaesBlock.lean` proves the single-block calls against
+  FIPS 197, including in-place decryption. `VpaesModes.lean` proves the
+  in-place CTR and CBC calls for zero, odd and even block counts. It
+  tracks the wrapping big-endian counter or CBC chain and the stack frame
+  across the one- and two-block helpers. The public layout determines the
+  trace. The helper calls allow linker veneers to clobber x16, x17 and
+  flags. The count lives in x12, which the importer checks no helper uses.
+
+- `Rind/Aarch64/NeonModel.lean` quotes the raw-pointer wrappers, modelling
+  a schedule by its AES key and direction and a twisted table by H.
+  `VpaesBinding.lean` relates the model's expansion, block, mode and GHASH
+  results to the bytes stored by each assembly call. The model trusts
+  the wrapper's argument layout, Rust borrows, slice bounds, aligned
+  constants and the AAPCS64 stack. The assembly proofs cover Linux
+  objects. Apple's release targets enable crypto at compile time and
+  omit the software key setup and scalar SHA-256.
 
 - `Rind/Aarch64/Taint.lean`: `constantTime_of_check`, that a program of
   rind's AArch64 model that `check` accepts is constant-time (VG's
@@ -3635,11 +3654,10 @@ what `ed25519_public_key_new_ifma` does, assuming `NoCurveIfma` and
 pairs there sign and verify on rind's own arithmetic, as the theorems above
 state.
 
-AES-128, AES-192, and AES-256 on x86_64 CPUs with AES-NI and aarch64 CPUs
-with the crypto extension, from `cipher::Aes` and the header-protection API's
-`HeaderProtectionKey` to rind's key expansion and block cipher on the AES
-instructions, in `Rind/X86_64/AesCipher.lean`, over each target's
-`Rind/<Arch>/AesKey.lean`:
+AES-128, AES-192, and AES-256 on x86_64 CPUs with AES-NI and on aarch64,
+from `cipher::Aes` and the header-protection API's `HeaderProtectionKey` to
+key expansion and the block cipher, in `Rind/X86_64/AesCipher.lean` and its
+aarch64 copy, over each target's `Rind/<Arch>/AesDispatch.lean`:
 
 - `aes_new`: a `cipher::Aes` key that is not the algorithm's length is
   refused, and otherwise the key holds FIPS 197's round keys for its bytes,
@@ -3662,13 +3680,14 @@ unwraps with, against FIPS 197's equivalent inverse cipher, which
 
 `aesBlock`, `aesHeaderMask`, and `aesBlockDecrypt` are those specs on bytes,
 which `#guard`s check against FIPS 197's and RFC 9001's vectors. The theorems
-assume `RunsAesHw`, or for a key already made only its entry guard: rind's
-CPU-feature checks find AES-NI, or on aarch64 the crypto extension, which no
-input affects.
+assume `RunsAes`, or for a key already made only its entry guard. On
+x86_64 this requires AES-NI. On aarch64 either CPU check result is covered.
+`AesDispatch.lean` relates both schedules to the same key bytes and selects
+the AES instruction proof or the VPAES result for encryption and decryption.
 
-AES-CTR and AES-CBC on aarch64 CPUs with the crypto extension, from
+AES-CTR and AES-CBC on aarch64, from
 `cipher::AesCtr`, `AesCbcEncryptingKey`, and `AesCbcDecryptingKey` down to
-rind's NEON CTR by 8 and CBC on the AES instructions, in
+VPAES or rind's NEON CTR by 8 and CBC on the AES instructions, in
 `Rind/Aarch64/AesModesApi.lean` over `Rind/Aarch64/AesModesLow.lean`, against
 `Rind/AesModes.lean`'s SP 800-38A modes:
 
@@ -3821,8 +3840,8 @@ tier too.
 (`Algorithm`'s `expand` and `Expanded`'s `Ops`), and `seal_in_place_append_tag`,
 which is generic over its buffer.
 
-On aarch64, AES-GCM is proven from the AEAD API down on CPUs with the
-crypto extension, for the AAD below 2^61 bytes and the message lengths the
+On aarch64, AES-GCM is proven from the AEAD API down for either result
+of the crypto extension check, for the AAD below 2^61 bytes and the message lengths the
 API takes (up to 2^36 - 32 bytes), with AES-128, AES-192, and AES-256 keys.
 `tagged_from` and `tagged` below it are proven at every length below 2^61
 bytes with the same keys. Its GHASH key setup and hashing are proven at every
@@ -3903,19 +3922,19 @@ and `aes_gcm_clone_spec` takes that its clone keeps the invariant
 three routines, which no theorem about rind's wrappers uses yet;
 `admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
 `ct_qemu_aes_gcm_vg` compares its traces under different secrets for each
-authentication outcome. `composed`, rind's AES-CTR and
-then GHASH over each 128-byte chunk, which AES-192 ran there before and runs
-no more past the short path, stays proven:
-`Rind/Aarch64/AesGcmComposed.lean` proves it GCTR and GHASH
-(`composed_spec`) from `Rind/Aarch64/AesModesLow.lean`'s CTR proof and
-`ghash_add_spec`, so `cipher_spec` and the theorems above it take AES-192 on a
-table without `eight_way` as on one with it. `Rind/Aarch64/AesGcmAead.lean` and
+authentication outcome. Without the crypto extension all three key sizes
+run `composed` at every length, alternating CTR and GHASH over 128-byte
+chunks and a final remainder. `Rind/Aarch64/AesGcmComposed.lean` proves it
+GCTR and GHASH (`composed_spec`) from `AesModesLow.lean`'s CTR proof and
+`GhashDispatch.lean`'s `add_dispatch`, which covers empty input, whole
+blocks and zero-padded tails. `PairFor` ties the table and cipher to the
+same CPU check and key. `cipher_dispatch` combines both paths. `Rind/Aarch64/AesGcmAead.lean` and
 `Rind/Aarch64/AesGcmAny.lean` state `AesGcm`'s key setup, `encrypt`,
 `decrypt`, `encrypt_any`, and `decrypt_any`, and the AEAD API above them,
 refusals included, as x86_64's `AesGcmAead`, `AesGcmApi`, and `AesGcmAny`
 do, under `RunsAesGcm`: the entry guard
-passes, the CPU-feature checks find the crypto extension, and the check for
-SHA3 returns, for every key size.
+passes and the crypto extension check returns. Only the hardware path
+needs the SHA3 check to return and the lazy VG cell to start empty.
 
 `aead::gcm::Key`, which takes an IV of any length and tags of any
 `TagLength`, is proven on the same tiers, in `Rind/X86_64/GcmKey.lean`, a
@@ -4778,7 +4797,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/GhashSpec.lean` and
   `Rind/X86_64/{Ghash,PartialBlock,AesGcmGlue,AesGcm,GhashClmul,AesGcmBy8,AesGcmClmul,AesGcmAead,AesGcmApi,AesGcmAny,GhashAvx512,AesGcmAvx512,AesGcmVaes}.lean`:
   the AES-GCM proof, on x86_64 alone; `Rind/Aarch64/{AesGcmModel,GhashPmull,AesGcmShort,AesGcm,AesGcmComposed,AesGcmLong,AesGcmAead,AesGcmAny}.lean`,
-  aarch64's hand model and its PMULL GHASH and AES-GCM proofs;
+  aarch64's hand model and its GHASH and AES-GCM proofs with
+  `Rind/Aarch64/{NeonModel,VpaesBinding,GhashDispatch}.lean`;
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
   GCM-AD, and AES key schedules, likewise; `Rind/X86_64/GcmKey.lean`, the hand model
@@ -5123,8 +5143,8 @@ Beyond Lean's kernel:
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
   its ABI register and wrapper argument to the Lean generator. Only
   `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines,
-  AArch64 comparisons and SHA-256, `admin/apple-bytes` checks the Apple assembly against
-  the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
+  AArch64 comparisons and hardware SHA-256, `admin/apple-bytes` checks the Apple
+  assembly against the GNU/Linux build. The Apple release build omits scalar SHA-256. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
   compares both generated directories against the committed files owned by
   the Lean assembly generator, including when Lake reused the proof.

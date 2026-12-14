@@ -14,7 +14,6 @@ Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ add an explicit cold-tier SL
 ## Required
 
 - [x86_64 SHA-2 without AVX2 is proven](/quest/m3/verified/sha2-x86-no-avx2.md) - supplies the x86_64 `!avx2` SHA-256/SHA-512 proofs for SHA-2 SLH-DSA sets
-- [aarch64 without the crypto extension is proven](/quest/m3/verified/aarch64-no-crypto.md) - supplies the aarch64 `!crypto` SHA-256 proof for SHA-2 SLH-DSA sets
 
 ## Related
 
