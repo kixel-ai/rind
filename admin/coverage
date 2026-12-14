@@ -82,9 +82,10 @@ cargo llvm-cov clean --workspace
 # bound is the whole run's, about twice the slowest healthy one: the full
 # workspace under SDE, 61 minutes on an ubuntu-latest runner.
 tests=(--workspace --exclude rind-bench --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
-# The adapters sh/portable.sh and sh/armv7.sh test on those backends.
-portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
-armv7=("${portable[@]}" -p rind-aws-lc-rs -p rind-str0m)
+# rind and its adapters, which sh/portable.sh and sh/armv7.sh test on those
+# backends.
+list=$(sh/crates.sh)
+read -ra published <<<"$list"
 
 case $tier in
     native)
@@ -114,14 +115,14 @@ case $tier in
         esac
         ;;
     portable)
-        env SLOW_TESTS=1 timeout 2h cargo test --locked "${cargo_args[@]}" "${portable[@]}"
+        env SLOW_TESTS=1 timeout 2h cargo test --locked "${cargo_args[@]}" "${published[@]}"
         ;;
     armv7)
         # shellcheck source=sh/armv7-tiers.sh
         source sh/armv7-tiers.sh
-        "${crypto[@]}" timeout 2h cargo test --locked "${cargo_args[@]}" "${armv7[@]}"
-        "${cortex_a15[@]}" timeout 2h cargo test --locked "${cargo_args[@]}" "${armv7[@]}"
-        "${no_neon[@]}" RIND_CPU_DISABLE_neon=1 timeout 2h cargo test --locked "${cargo_args[@]}" "${armv7[@]}"
+        "${crypto[@]}" timeout 2h cargo test --locked "${cargo_args[@]}" "${published[@]}"
+        "${cortex_a15[@]}" timeout 2h cargo test --locked "${cargo_args[@]}" "${published[@]}"
+        "${no_neon[@]}" RIND_CPU_DISABLE_neon=1 timeout 2h cargo test --locked "${cargo_args[@]}" "${published[@]}"
         ;;
 esac
 

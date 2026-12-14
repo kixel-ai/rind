@@ -110,6 +110,8 @@
               armv7-cc
               pkgs.qemu-user
               pkgs.cargo-nextest
+              # sh/crates.sh lists the crates to test.
+              pkgs.jq
             ]
             # sh/armv7.sh asks setarch whether the host runs AArch32 code.
             ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.util-linux ];
@@ -154,6 +156,8 @@
                 })
                 cc
                 pkgs.cargo-nextest
+                # sh/crates.sh lists the crates to test.
+                pkgs.jq
               ]
               ++ pkgs.lib.optional (!native) pkgs.qemu-user;
 

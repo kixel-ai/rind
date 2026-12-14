@@ -1,21 +1,21 @@
 [workspace]
 resolver = "2"
 members = [
+  "admin/spec-tests",
+  "admin/wasm-fixture",
+  "fuzz",
   "rind",
   "rind-aws-lc-rs",
   "rind-bench",
   "rind-cpuid",
-  "rind-timing",
   "rind-dimpl",
+  "rind-jsonwebtoken",
   "rind-object-store",
   "rind-rcgen",
   "rind-ring",
   "rind-rustls",
   "rind-str0m",
-  "rind-jsonwebtoken",
-  "fuzz",
-  "admin/spec-tests",
-  "admin/wasm-fixture"
+  "rind-timing"
 ]
 
 [workspace.dependencies]

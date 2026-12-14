@@ -546,11 +546,10 @@ step() {
             done
             ;;
         task:wasm-fixture | check:wasm)
-            # Each published adapter, as sh/adapter-versions.sh finds them.
+            # Each published adapter.
             local adapters adapter_args
-            adapter_args=$(cargo metadata --format-version 1 --no-deps --locked |
-                jq -er '.packages[] | select((.name | startswith("rind-")) and .publish == null) | "-p", .name')
-            mapfile -t adapters <<<"$adapter_args"
+            adapter_args=$(sh/crates.sh adapter)
+            read -ra adapters <<<"$adapter_args"
             # The fixture adds the browser features a caller supplies.
             run cargo clippy -p wasm-fixture "${adapters[@]}" --lib --locked --target wasm32-unknown-unknown -- --deny warnings
             [[ "$2" != wasm-fixture ]] || return 0

@@ -4,6 +4,9 @@ version = "0.0.0"
 edition = "2024"
 publish = false
 
+[package.metadata.rind]
+role = "internal"
+
 # What a browser caller of the adapters adds, as their upstreams require of
 # any provider: the random sources of rind, jsonwebtoken, and str0m's rand,
 # and rustls's clock.
