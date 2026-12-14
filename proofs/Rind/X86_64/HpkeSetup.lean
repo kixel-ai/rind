@@ -612,7 +612,7 @@ theorem scalar_bytes (he : ∃ e, low.entry.Entry.new_secret = ok e)
     | .P256 x => high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
     | .P384 x => high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
     | .P521 x => high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar x.key
-    | .X448 _ => fun _ => fail .panic) (Array.repeat 66#usize 0#u8).to_slice ⦃ r =>
+    | .X448 _ => encodeX448 k) (Array.repeat 66#usize 0#u8).to_slice ⦃ r =>
       ∃ b, r.1 = .Ok b ∧ b.length ≤ 66 ∧ r.2.length = 66 ∧
         r.2.val.take b.length = b.val ∧ ScalarOf k.private b.val ⦄ := by
     cases hkey : k.private <;> rw [hkey] at hk

@@ -218,6 +218,8 @@ def pq (A : high.kem.Algorithm) (sk : high.kem.DecapsulationKey A → high.hpke.
     load
     parse := fun b => liftKey (fun k => ok (pk k)) (high.kem.EncapsulationKey.new A b) }
 
+opaque otherTable : Nat → Table := fun _ => ⟨.div, fun _ _ => .div, fun _ => .div, fun _ => .div⟩
+
 def table (id : Nat) : Table :=
   match id with
   | 32 => dh ⟨.X25519, .HMAC_SHA256, 32#usize, 32#usize, none⟩
@@ -228,7 +230,7 @@ def table (id : Nat) : Table :=
   | 65 => pq (MlKemApi.alg .ML_KEM_768) .MlKem768 .MlKem768
   | 66 => pq (MlKemApi.alg .ML_KEM_1024) .MlKem1024 .MlKem1024
   | 0x647a => pq XWingApi.xwing .XWing .XWing
-  | _ => ⟨fail .panic, fun _ _ => fail .panic, fun _ => fail .panic, fun _ => fail .panic⟩
+  | _ => otherTable id
 
 def high.hpke.Kem.generate_pair (k : high.hpke.Kem) := (table k.id.val).generate
 def high.hpke.Kem.derive_pair (k : high.hpke.Kem) := (table k.id.val).derive k

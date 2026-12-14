@@ -3247,6 +3247,142 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms constructors.xwing_decap
 
+/-- info: 'rind.aarch64.constructors.generate_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.generate_pq_div
+
+/-- info: 'rind.aarch64.constructors.load_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_pq_div
+
+/-- info: 'rind.aarch64.constructors.parse_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse_pq_div
+
+/-- info: 'rind.aarch64.constructors.derive_mlkem_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ sha3_keccak2_f1600_spec_generated,
+ sha3_keccak4_f1600_alt_spec_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_alt_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms constructors.derive_mlkem_div
+
+/-- info: 'rind.aarch64.constructors.derive_xwing_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ sha3_keccak2_f1600_spec_generated,
+ sha3_keccak4_f1600_alt_spec_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_alt_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms constructors.derive_xwing_div
+
+/-- info: 'rind.aarch64.constructors.mlkem_encap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_generated,
+ sha3_keccak2_f1600_spec_generated,
+ sha3_keccak4_f1600_alt_spec_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_alt_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_encap_div
+
+/-- info: 'rind.aarch64.constructors.mlkem_decap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_generated,
+ sha3_keccak2_f1600_spec_generated,
+ sha3_keccak4_f1600_alt_spec_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_alt_spec_generated,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms constructors.mlkem_decap_div
+
+/-- info: 'rind.aarch64.constructors.xwing_encap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_generated,
+ sha3_keccak2_f1600_spec_generated,
+ sha3_keccak4_f1600_alt_spec_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_alt_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_encap_div
+
+/-- info: 'rind.aarch64.constructors.sender_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.sender_div
+
+/-- info: 'rind.aarch64.constructors.recipient_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.recipient_div
+
 /-- info: 'rind.aarch64.kdf.secret_new_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,

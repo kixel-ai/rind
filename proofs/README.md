@@ -2875,8 +2875,10 @@ boxed key to its KEM, allocation and drop remain trusted.
   `parse_pq` lift the seed loader and public parser contracts through the
   public wrappers. `mlkem_encap`, `mlkem_decap`, `xwing_encap` and
   `xwing_decap` instantiate the KEM operations, including implicit
-  rejection, under the same CPU, random draw and SampleNTT termination
-  conditions as the primitive proofs.
+  rejection, under the primitive CPU and random draw conditions.
+  The `_div` theorems propagate nonterminating SampleNTT through the
+  constructors, sender and recipient setup and export-only setup. A parsed
+  X-Wing key with a decoded matrix needs no new sampler witness.
 
 The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
 and AEAD specs against RFC 9180 and draft-ietf-hpke-pq, exercises all twelve
@@ -4812,7 +4814,10 @@ stated within that constructor's post, for every key it returns.
 Not covered yet, since no theorem states the entry point:
 `rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, and SLH-DSA
 SPKI and PKCS#8 wrappers, ML-DSA's PKCS#8 wrapper, X25519's PKCS#8 loading, RSA and ECDSA
-verification with the digests no theorem models, HPKE, and aarch64's RSA.
+verification with the digests no theorem models, and aarch64's RSA.
+
+HPKE has entry-point theorems in `HpkeConstructors.lean`, `HpkeSetup.lean`
+and `Hpke.lean`. Their `PanicFree` corollaries remain to be added.
 
 ## The portable backend
 
@@ -5346,8 +5351,9 @@ Beyond Lean's kernel:
   compiled checker accepted a SAT solver's certificate.
 - That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321, RFC 2104,
   RFC 5869, and RFC 8018.
-- That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1
-  and 5.3 for base mode and secret export.
+- That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1–5.3
+  and 7.1.3 for base mode, nonces, secret export and scalar derivation,
+  and draft-ietf-hpke-pq for labeled SHAKE256 seed derivation.
 - **HOL Light X25519 definition equivalence.** For the little-endian
   numbers of the scalar and coordinate, HOL Light's
   [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608) and Lean's

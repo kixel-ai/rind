@@ -230,7 +230,8 @@ variable {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
 
 theorem xwing_encap (kem : high.hpke.Kem) (h : Runs) (h3 : RunsSha3)
     (hc : CurveIfmaLadder o) (hv : VgEncapsChecks .ML_KEM_768)
-    (ek : high.kem.EncapsulationKey xwing) (pk : 𝔹 1216) (hk : EncapsAs mlkem EkAs ek.key pk)
+    (ek : high.kem.EncapsulationKey xwing) (pk : 𝔹 1216) (hk : EncapsAs mlkem (EkHas .ML_KEM_768) ek.key pk)
+    (halts : ek.key.mlkem.decoded = none → ParseHalts (slice pk 0 1184))
     (out : Slice U8) (hout : out.length = 64)
     (hf : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (.Ok (), out)) :
     high.hpke.PublicKey.encapsulate ⟨kem, .XWing ek⟩ ⦃ r => ∃ ct sh,
@@ -239,7 +240,7 @@ theorem xwing_encap (kem : high.hpke.Kem) (h : Runs) (h3 : RunsSha3)
       bv ct.val = pair.2.toList ∧ SharedSecretOf kem pair.1.toList sh ⦄ := by
   have hb : CurveIfma o := by unfold CurveIfmaLadder at hc; tauto
   obtain ⟨_, he, c, s, rfl, hp⟩ := returned
-    (XWing.encapsulate_api mlkem EkAs h h3 hb hc ek pk hk (.Ok ()) out hout hf
+    (XWing.encapsulate_api mlkem CanEncap h h3 hb hc ek pk ⟨hk.1, hk.2.1, hk.2.2, halts⟩ (.Ok ()) out hout hf
       (fun m _ => encaps_holds h3 hv _ m))
   apply WP.spec_mono (pq_encap (kem := kem) (.xwing ek) c.bytes.to_slice s.to_slice
     (by simp [Slice.length]) (by
@@ -559,7 +560,7 @@ theorem load_dh (he : ∃ e, low.entry.Entry.new_secret = ok e)
   obtain ⟨e, he⟩ := he
   cases x <;> simp only [high.hpke.PrivateKey.from_bytes, he, bind_ok, high.hpke.Kem.load,
     ht, dh, liftKey, hx, high.hpke.DhKem.pair, high.agreement.PrivateKey.public_key,
-    setup.high.agreement.PublicKey.Insts.CoreCloneClone.clone, Std.uncurry_apply_pair,
+    curves.high.agreement.PublicKey.Insts.CoreCloneClone.clone, Std.uncurry_apply_pair,
     high.hpke.PrivateKey.new, low.generic.zeroise.ZeroableRef.new,
     core.result.Result.Insts.CoreOpsTry.branch, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
     core.convert.FromSame.from, bind_tc_ok, WP.spec_ok] <;> exact ⟨_, hp, rfl⟩
@@ -681,5 +682,162 @@ theorem derive_xwing (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o)
   have hh := (XWingApi.from_seed h h3 hkc hv hc seed).1 (fun len =>
     halts _ (by rw [MlKemCbd.toVec_toList]; exact hv'))
   simpa only [hn, ↓reduceIte] using hh
+
+/-! ## Nonterminating SampleNTT
+
+The primitive contracts distinguish divergence from a panic. No key wrapping,
+key schedule or export follows a divergent operation. -/
+
+private theorem divergent {α : Type} {m : Result α} (h : m ⦃ _ => False ⦄div) : m = .div := by
+  cases m with
+  | ret x => exact ((WP.dspec_ok x).mp h).elim
+  | vis e k => exact ((WP.dspec_vis e k).mp h).elim
+  | div => rfl
+
+theorem generate_pq_div (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (ht : table kem.id.val = pq A sk pk)
+    (hd : high.kem.DecapsulationKey.generate A ⦃ _ => False ⦄div) :
+    high.hpke.PrivateKey.generate kem ⦃ _ => False ⦄div := by
+  obtain ⟨_, he⟩ := he
+  simp only [high.hpke.PrivateKey.generate, he, bind_ok, high.hpke.Kem.generate_pair,
+    ht, pq, liftKey, divergent hd, bind_div, WP.dspec_div]
+
+theorem load_pq_div (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (ht : table kem.id.val = pq A sk pk)
+    (hd : high.kem.DecapsulationKey.from_seed A b ⦃ _ => False ⦄div) :
+    high.hpke.PrivateKey.from_bytes kem b ⦃ _ => False ⦄div := by
+  obtain ⟨_, he⟩ := he
+  simp only [high.hpke.PrivateKey.from_bytes, he, bind_ok, high.hpke.Kem.load,
+    ht, pq, liftKey, divergent hd, bind_div, WP.dspec_div]
+
+theorem parse_pq_div (ht : table kem.id.val = pq A sk pk)
+    (hd : high.kem.EncapsulationKey.new A b ⦃ _ => False ⦄div) :
+    high.hpke.PublicKey.new kem b ⦃ _ => False ⦄div := by
+  simp only [high.hpke.PublicKey.new, high.hpke.Kem.parse, ht, pq, liftKey,
+    divergent hd, bind_div, WP.dspec_div]
+
+private theorem derive_pq_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (h3 : RunsSha3)
+    (ht : table kem.id.val = pq A sk pk) (hl : kem.private_len.val ≤ 66)
+    (hd : ∀ seed : Slice U8, seed.length = kem.private_len.val →
+      bv seed.val = seedBytes kem b seed.length →
+      high.kem.DecapsulationKey.from_seed A seed ⦃ _ => False ⦄div) :
+    high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div := by
+  obtain ⟨_, he⟩ := he
+  let out := (Array.repeat kem.private_len 0#u8).to_slice
+  have ho : out.length = kem.private_len.val := by simp [out, Slice.length]
+  obtain ⟨⟨_, seed⟩, hs, h⟩ := returned (labeled_derive_seed_spec h3 kem b out (by omega))
+  simp only at h
+  obtain ⟨rfl, hlen, hv⟩ := h
+  rw [← hlen] at hv
+  simp only [high.hpke.PrivateKey.derive, he, bind_ok, high.hpke.Kem.derive_pair, ht, pq,
+    ite_eq_right (not_lt.mpr hl), show (Array.repeat kem.private_len 0#u8).to_slice = out from rfl, hs,
+    liftKey]
+  apply WP.dspec_bind (Pₘ := fun _ => False)
+  · exact WP.dspec_bind (hd seed (hlen.trans ho) hv) (fun _ hf => hf.elim)
+  exact fun _ hf => hf.elim
+
+theorem derive_mlkem_div (h : Runs) (hs : Simd) (h3 : RunsSha3) (ps : ParameterSet) (h8x : Probes8x (k ps))
+    (hkc : VgKeyPairChecks ps) (hv : VgEncapsChecks ps)
+    (sk : high.kem.DecapsulationKey (alg ps) → high.hpke.Decap)
+    (pk : high.kem.EncapsulationKey (alg ps) → high.hpke.Encap)
+    (ht : table kem.id.val = pq (alg ps) sk pk) (hl : kem.private_len.val = 64)
+    (s : Std.Array U8 64#usize) (he : bv s.val = seedBytes kem b 64)
+    (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts (Vector.append (Vector.append (kgG ps (seedD s)).1 #v[(j : Byte)]) #v[(i : Byte)]).toList)) :
+    high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div := by
+  apply derive_pq_div h.1 h3 ht (by omega)
+  intro seed len hv'
+  rw [len, hl, ← he] at hv'
+  apply (from_seed_fips h hs h3 ps h8x hkc hv seed).2 s _ hn
+  rw [← ofBv_bv s.val, ← hv', ofBv_bv]
+
+theorem derive_xwing_div (h : Runs) (h3 : RunsSha3) (hc : CurveIfma o)
+    (hkc : VgKeyPairChecks .ML_KEM_768) (hv : VgEncapsChecks .ML_KEM_768)
+    (hid : kem.id.val = 0x647a) (hl : kem.private_len.val = 32)
+    (s : 𝔹 32) (he : s.toList = seedBytes kem b 32)
+    (hn : ¬ KeygenHalts (slice (expanded s) 0 32)) :
+    high.hpke.PrivateKey.derive kem b ⦃ _ => False ⦄div := by
+  apply derive_pq_div (A := xwing) (sk := .XWing) (pk := .XWing) h.1 h3 (by rw [hid]; rfl) (by omega)
+  intro seed len hv'
+  rw [hl] at len
+  rw [len, ← he] at hv'
+  apply (XWingApi.from_seed h h3 hkc hv hc seed).2 len
+  have eq : toVec 32 seed.val len = s := by
+    apply XWing.vec_eq
+    rwa [MlKemCbd.toVec_toList]
+  rwa [eq]
+
+private theorem pq_encap_div {ek : high.kem.EncapsulationKey A}
+    (handle : PublicHandle A ek sender)
+    (hd : high.kem.EncapsulationKey.encapsulate A ek ⦃ _ => False ⦄div) :
+    high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ _ => False ⦄div := by
+  have hp : setup.encap A ek kem ⦃ _ => False ⦄div := WP.dspec_bind hd (fun _ hf => hf.elim)
+  cases handle <;> simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
+    setup.low.generic.zeroise.ZeroableRef.get, bind_ok, divergent hp, bind_div, WP.dspec_div]
+
+theorem mlkem_encap_div (kem : high.hpke.Kem) (h : Runs) (hs : Simd) (h3 : RunsSha3)
+    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hv : VgEncapsChecks ps)
+    (ek : high.kem.EncapsulationKey (alg ps)) (handle : PublicHandle (alg ps) ek sender)
+    (E : 𝔹 (384 * k ps + 32)) (he : EkHas ps ek.key E)
+    (out : Slice U8) (hout : out.length = 32)
+    (hf : getrandom.fill (Std.Array.repeat 32#usize 0#u8).to_slice = ok (.Ok (), out))
+    (hd : ek.key.decoded = none)
+    (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts (Vector.append (Vector.append (slice E (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList)) :
+    high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ _ => False ⦄div :=
+  pq_encap_div handle ((encapsulate_fips h hs h3 ps h8x hv ek E he (.Ok ()) out hout hf).2 rfl hd hn)
+
+private theorem pq_decap_div {dk : high.kem.DecapsulationKey A} {pub : high.hpke.PublicKey}
+    (handle : PrivateHandle A dk recipient) (hd : setup.decap A dk pub.kem b ⦃ _ => False ⦄div) :
+    high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ _ => False ⦄div := by
+  simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+    setup.low.generic.zeroise.ZeroableRef.get, bind_ok]
+  cases handle <;> exact hd
+
+theorem mlkem_decap_div (h : Runs) (hs : Simd) (h3 : RunsSha3)
+    (ps : ParameterSet) (h8x : Probes8x (k ps)) (hkc : VgKeyPairChecks ps)
+    (sk : high.kem.DecapsulationKey (alg ps)) (handle : PrivateHandle (alg ps) sk recipient)
+    (pub : high.hpke.PublicKey) (D : 𝔹 (768 * k ps + 96)) (hk : KeyHolds ps sk D)
+    (hl : b.length = 32 * (dᵤ ps * k ps + dᵥ ps))
+    (hd : sk.key.ek_pke.decoded = none) (hp : sk.public.key.decoded = none)
+    (hn : ¬ (∀ i : ℕ, i < k ps → ∀ j : ℕ, j < k ps →
+      Halts (Vector.append (Vector.append (slice (dkEk ps D) (384 * k ps) 32) #v[(i : Byte)]) #v[(j : Byte)]).toList)) :
+    high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ b ⦃ _ => False ⦄div := by
+  obtain ⟨_, hc, hx⟩ := returned (ciphertext_new_spec ps b)
+  rw [ite_eq_left hl] at hx
+  obtain ⟨c, rfl, _⟩ := hx
+  have hdec := (decapsulate_fips h hs h3 ps sk (fun _ _ => hkc)
+    -- BEGIN x86_64
+    (fun _ _ => h8x)
+    -- END x86_64
+    D hk c).2 hd hp hn
+  apply pq_decap_div handle
+  simp only [setup.decap, hc, bind_ok, divergent hdec, bind_div, WP.dspec_div]
+
+theorem xwing_encap_div (kem : high.hpke.Kem) (h : Runs) (h3 : RunsSha3)
+    (hc : CurveIfmaLadder o) (hv : VgEncapsChecks .ML_KEM_768)
+    (ek : high.kem.EncapsulationKey xwing) (pk : 𝔹 1216)
+    (hk : EncapsAs mlkem (EkHas .ML_KEM_768) ek.key pk)
+    (out : Slice U8) (hf : getrandom.fill (Std.Array.repeat 64#usize 0#u8).to_slice = ok (.Ok (), out))
+    (hd : ek.key.mlkem.decoded = none) (hn : ¬ ParseHalts (slice pk 0 1184)) :
+    high.hpke.PublicKey.encapsulate ⟨kem, .XWing ek⟩ ⦃ _ => False ⦄div := by
+  have hb : CurveIfma o := by unfold CurveIfmaLadder at hc; tauto
+  exact pq_encap_div (.xwing ek) (XWing.encapsulate_api_div mlkem h hb hc ek out hf
+    (encaps_div h3 hv _ _ hk.2.2 hd hn))
+
+theorem sender_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (suite : high.hpke.Suite)
+    (pk : high.hpke.PublicKey) (info : Slice U8) (hd : high.hpke.PublicKey.encapsulate pk ⦃ _ => False ⦄div) :
+    high.hpke.Sender.new suite pk info ⦃ _ => False ⦄div ∧
+    high.hpke.Exporter.sender suite.kdf pk info ⦃ _ => False ⦄div := by
+  obtain ⟨_, he⟩ := he
+  simp [high.hpke.Sender.new, high.hpke.Exporter.sender, he, divergent hd, WP.dspec_div]
+
+theorem recipient_div (he : ∃ e, low.entry.Entry.new_secret = ok e) (suite : high.hpke.Suite)
+    (sk : high.hpke.PrivateKey) (wire info : Slice U8)
+    (hd : high.hpke.PrivateKey.decapsulate sk wire ⦃ _ => False ⦄div) :
+    high.hpke.Recipient.new suite sk wire info ⦃ _ => False ⦄div ∧
+    high.hpke.Exporter.recipient suite.kdf sk wire info ⦃ _ => False ⦄div := by
+  obtain ⟨_, he⟩ := he
+  simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, divergent hd, WP.dspec_div]
 
 end rind.x86_64.constructors
