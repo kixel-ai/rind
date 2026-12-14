@@ -14,7 +14,9 @@ the low-level modes alone: `expand_key_mode_spec`, `dec_key_new_mode_spec`,
 `aes_ctr_apply_spec`, `aes_cbc_encrypt_spec`, and `aes_cbc_decrypt_spec`, and
 the predicates `ModeKeyIs` and `ModeDecKeyIs`. `admin/prove`
 writes the aarch64 copy of this file, whose `Rind.Aarch64.AesModesLow` proves
-the same names on that target.
+the same names on that target, and the armv7 copy, over
+`Rind.Armv7.AesModes`, which proves `expand_dec_key_spec` itself for every
+tier.
 -/
 
 namespace rind.x86_64
@@ -69,9 +71,9 @@ theorem flatMap_bvs_blocks (l : List (Std.Array U8 16#usize)) :
     l.flatMap (fun b => bvs b.val) = bvs (l.flatMap (·.val)) := by
   simp [bvs, List.map_flatMap]
 
-/-- The low-level CBC encryption as this file's callers use it. On x86_64 the
-routine needs the blocks' byte count to fit a `usize` and on aarch64 it does
-not, so the first form applies on one target and the second on the other. -/
+/-- The low-level CBC encryption as this file's callers use it. Each target's
+routine bounds the blocks' byte count differently, or not at all, so each
+form below applies on some target. -/
 theorem cbc_encrypt_low (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
     (hk : ModeKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
     (hn : 16 * blocks.length ≤ Usize.max) :
@@ -139,12 +141,14 @@ theorem aes_cbc_encrypting_key_new_spec (h : RunsAesHw) (alg : Algorithm) (algor
       simp only [bne_iff_ne, ne_eq]; intro he; apply hk; rw [← hlen, ← he]; simp
     simp only [hne, ite_true, ite_eq_right hk, WP.spec_ok]
 
+-- BEGIN dec key
 /-- `expand_dec_key` of a key of `alg`'s length holds the inverse cipher's round keys of its bytes. -/
 theorem expand_dec_key_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
     (hk : key.length = 4 * nk alg) :
     mid.aes.expand_dec_key key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
   rw [expand_dec_key_eq key (by cases alg <;> simp only [nk] at hk <;> omega)]
   exact dec_key_new_mode_spec h alg key hk
+-- END dec key
 
 /-- A CBC decryption key is refused unless it is the algorithm's length, and
 otherwise holds the inverse cipher's round keys of its bytes. -/
@@ -249,8 +253,8 @@ theorem aes_cbc_encrypt_blocks_spec (h : RunsAesHw) (alg : Algorithm) (key : Lis
 
 /-- CBC decryption of whole blocks: refused unless the buffer is whole
 blocks, and otherwise SP 800-38A's CBC decryption of it. `hobj` is Rust's
-bound on any object, `isize::MAX` bytes, which x86_64's VAES routine needs to
-fit beside its other buffers. -/
+bound on any object, `isize::MAX` bytes, which the VAES routine needs to fit
+beside its other buffers. -/
 theorem aes_cbc_decrypt_blocks_spec (h : RunsAesHw) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcDecryptingKey) (hk : ModeDecKeyIs alg key k.key) (iv : Std.Array U8 16#usize)
     (in_out : Slice U8) (hobj : in_out.length ≤ Usize.max / 2) :

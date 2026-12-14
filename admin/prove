@@ -3872,8 +3872,10 @@ translated() {
     fi
 }
 
-# armv7's translation reaches the header-protection API, AES block
-# encryption, the backend's AES-CTR and AES-CBC dispatch, the ChaCha20 stream
+# armv7's translation reaches the header-protection API, the cipher API's
+# AES, AES-CTR, and AES-CBC, from `mid::aes` and `mid::aes_cbc` through the
+# backend's dispatch to the portable modes over the bitsliced AES, its inverse
+# cipher included, the ChaCha20 stream
 # cipher down to its integer and NEON assembly wrappers, and the AES-GCM API, from
 # its `aead::Key` cipher impl down to the bitsliced AES and integer GHASH a
 # CPU with neither NEON nor the crypto extension runs and the wrappers around
@@ -3931,6 +3933,15 @@ extract_armv7() {
         --start-from crate::low::arm::aes_ctr::apply \
         --start-from crate::low::arm::aes_cbc::encrypt \
         --start-from crate::low::arm::aes_cbc::decrypt \
+        --start-from crate::mid::aes::AesCtr::new \
+        --start-from crate::mid::aes::AesCtr::apply_keystream \
+        --include crate::mid::aes_cbc \
+        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::new \
+        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt \
+        --start-from crate::mid::aes_cbc::AesCbcEncryptingKey::encrypt_blocks \
+        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::new \
+        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt \
+        --start-from crate::mid::aes_cbc::AesCbcDecryptingKey::decrypt_blocks \
         --start-from crate::error::Error \
         --start-from crate::mid::aes_gcm::AesGcm::new \
         --start-from crate::mid::aes_gcm::AesGcm::encrypt \
@@ -4042,7 +4053,8 @@ extract_armv7() {
         --include subtle::CtOption \
         --include '{impl core::convert::From<subtle::CtOption<_>> for core::option::Option<_>}' \
         --include crate::low::portable::aes \
-        --opaque 'crate::low::portable::aes::_::decrypt_block' \
+        --include crate::low::portable::aes_ctr \
+        --include crate::low::portable::aes_cbc \
         --include crate::low::portable::aes_nohw \
         --include crate::low::portable::ghash_nohw \
         --include crate::low::arm::curve25519 \
@@ -5156,6 +5168,20 @@ for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch
         s/rind\.armv7\.symmetric/rind.armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# armv7's CTR and CBC APIs are x86_64's over `Rind/Armv7/AesModes.lean`,
+# which proves `expand_dec_key_spec` itself and whose `RunsAes` covers every
+# tier. Its assembly takes 32-bit byte counts, which the 32-bit address space
+# `RunsAes` states bounds, so the low-level CBC wrappers take it too.
+sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
+    s/Rind\.Armv7\.AesModesLow\>/Rind.Armv7.AesModes/g
+    /^open rind\.armv7\.symmetric$/d
+    s/low\.armv7\.aes\(_cbc\)\?\./low.arm.aes\1./g
+    s/RunsAesHw/RunsAes/g
+    /^-- BEGIN dec key$/,/^-- END dec key$/d
+    s/^theorem cbc_\(en\|de\)crypt_low (alg/theorem cbc_\1crypt_low (h : RunsAes) (alg/
+    s/\<cbc_\(en\|de\)crypt_low alg/cbc_\1crypt_low h alg/g
+    s/| exact aes_cbc_\(en\|de\)crypt_spec alg key k hk iv blocks \(hn\|(by omega)\)$/| simp only [flatMap_bvs_blocks]; exact aes_cbc_\1crypt_spec alg key k hk iv blocks (by have := h.2.2; omega)/' \
+    proofs/Rind/X86_64/AesModesApi.lean >proofs/Rind/Armv7/AesModesApi.lean
 # The generic backend never enters verified-garbage. Its field arithmetic
 # takes reduced operands and its variable-base multiplication uses the
 # same Rust affine conversion as x86_64's generator multiplication.

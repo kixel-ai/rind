@@ -12,6 +12,7 @@ public import Rind.Armv7.Ed25519
 public import Rind.Armv7.PanicFree
 public import Rind.Armv7.AesNohwKey
 public import Rind.Armv7.AesModes
+public import Rind.Armv7.AesModesApi
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
@@ -394,6 +395,47 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
 #bv_axioms encrypt_block_spec
 #bv_axioms new_schedule_spec
 #bv_axioms schedule_encrypt_block
+#bv_axioms rind.vale.invSbox_eq_affine
+#bv_axioms rind.vale.invMixColumns_xor
+#bv_axioms rind.vale.invCipher_eq
+#bv_axioms decrypt_batch_spec
+#bv_axioms decrypt_block_spec
+#bv_axioms decrypt_batch_aes
+#bv_axioms dec_key_new_spec
+#bv_axioms portable_decrypt_block_spec
+#bv_axioms portable_cbc_encrypt_spec
+#bv_axioms portable_cbc_decrypt_spec
+#bv_axioms portable_ctr_apply_spec
+
+/-!
+The cipher API's AES-CTR and AES-CBC theorems dispatch to the bitsliced AES's
+modes above and also rest on the crypto extension's and NEON's axioms below
+for the routines each tier runs.
+-/
+
+#bv_axioms mode_key_new aes_hw_key_new_spec_generated vpaes_encrypt_key_to_bsaes_generated
+  vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated
+#bv_axioms mode_dec_key_new aes_hw_dec_key_new_spec_generated vpaes_decrypt_key_to_bsaes_generated
+  vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated vpaes_set_decrypt_key_256_generated
+#bv_axioms aes_cbc_encrypt_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
+#bv_axioms aes_cbc_decrypt_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
+  neon_decrypt_block_spec_generated
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_spec_generated neon_ctr32_bsaes_spec_generated
+  neon_ctr32_vpaes_spec_generated
+#bv_axioms aes_ctr_new_spec aes_hw_key_new_spec_generated vpaes_encrypt_key_to_bsaes_generated
+  vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated
+#bv_axioms aes_ctr_apply_keystream_spec aes_hw_ctr32_spec_generated neon_ctr32_bsaes_spec_generated
+  neon_ctr32_vpaes_spec_generated
+#bv_axioms aes_cbc_encrypting_key_new_spec aes_hw_key_new_spec_generated vpaes_encrypt_key_to_bsaes_generated
+  vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated
+#bv_axioms aes_cbc_decrypting_key_new_spec aes_hw_dec_key_new_spec_generated vpaes_decrypt_key_to_bsaes_generated
+  vpaes_set_decrypt_key_128_generated vpaes_set_decrypt_key_192_generated vpaes_set_decrypt_key_256_generated
+#bv_axioms aes_cbc_encrypt_blocks_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
+#bv_axioms aes_cbc_encrypt_vec_spec aes_hw_cbc_encrypt_spec_generated neon_encrypt_block_spec_generated
+#bv_axioms aes_cbc_decrypt_blocks_spec aes_hw_cbc_decrypt_spec_generated neon_cbc_decrypt_bsaes_spec_generated
+  neon_decrypt_block_spec_generated
+#bv_axioms aes_cbc_decrypting_key_decrypt_spec aes_hw_cbc_decrypt_spec_generated
+  neon_cbc_decrypt_bsaes_spec_generated neon_decrypt_block_spec_generated
 #bv_axioms aes_gcm_new_spec aes_hw_key_new_spec_generated aes_hw_encrypt_block_spec_generated
   aes_hw_ctr32_spec_generated ghashv8_table_new_spec ghashv8_table_ghash_spec vpaes_set_encrypt_key_128_generated
   vpaes_set_encrypt_key_192_generated vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated

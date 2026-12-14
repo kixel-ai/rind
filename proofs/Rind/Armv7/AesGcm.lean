@@ -43,8 +43,6 @@ open low.portable.aes_nohw low.portable.ghash_nohw
 
 /-! ## Blocks -/
 
-theorem blockQ_load (a : Std.Array U8 16#usize) : blockQ a = loadBytes a.val := blockQ_eq a
-
 theorem blockBE_blockQ (a : Std.Array U8 16#usize) : blockBE a.val = reverseBytesQuad32 (blockQ a) := by
   rw [blockBE, blockQ_load]
 

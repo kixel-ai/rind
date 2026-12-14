@@ -306,6 +306,7 @@ proofs/Rind/Armv7/RsaDispatch.lean
 proofs/Rind/Armv7/AeadDispatch.lean
 proofs/Rind/Armv7/AeadVec.lean
 proofs/Rind/Armv7/AesGcmApi.lean
+proofs/Rind/Armv7/AesModesApi.lean
 proofs/Rind/Armv7/GcmKey.lean
 patch/*/Cargo.lock
 __pycache__/

@@ -2411,8 +2411,7 @@ no axiom stands in for HACL*'s proof of them. `chacha20_mask` assumes only
 `RunsChaCha20`, that the entry guard admits it, which each target's `Runs`
 implies.
 
-On armv7 with the crypto extension, and with NEON but not the crypto
-extension, `Rind/Armv7/AesModes.lean` proves `mid::aes::Aes` key expansion
+On armv7 on every tier, `Rind/Armv7/AesModes.lean` proves `mid::aes::Aes` key expansion
 and block encryption against FIPS 197, and AES QUIC header protection
 against the first five bytes of the encrypted sample. It proves that
 `low::arm::aes_ctr::apply` increments the low 32 bits in big-endian order,
@@ -2430,10 +2429,21 @@ chains the first single-block decryption. The empty prefix preserves the IV.
 `neon_dec_key_new_vale` relates both stored schedules to Vale's equivalent
 inverse schedule. The block and bulk proofs use the corresponding
 restatements of the HOL Light theorems in `Rind/Armv7/AesNeon.lean`.
-Both mode key constructors assume `CpuAsm`, that the CPU checks find the
-crypto extension or NEON. `aes_new` assumes `RunsAesAsm`, which also
-requires the entry guard to pass. The CBC theorems require the buffer's byte length to fit in the target's
-32-bit address space.
+On the bitsliced tier, `Rind/Armv7/AesNohwModes.lean` proves the portable
+modes: `portable_cbc_encrypt_spec` chains single blocks, and
+`portable_cbc_decrypt_spec` decrypts two blocks a batch and XORs each with
+the ciphertext before it, through the IV each batch returns. Its
+`AesDecKey` holds the cipher's schedule, and `Rind/Armv7/AesNohwInverse.lean`
+proves that `decrypt_batch` runs FIPS 197's `InvCipher` under it, with the
+inverse S-box built from the forward circuit between two inverse affine maps
+and `InvMixColumns` as `MixColumns` after a `[05 00 04 00]` step, which
+`Rind/AesInvCipher.lean` proves against FIPS 197, `InvCipher` included, as
+`aesDecrypt`'s equivalent inverse cipher.
+Both mode key constructors assume `CpuChecks`, that the CPU checks return.
+`aes_new` assumes `RunsAes`, which also requires the entry guard to pass and
+the 32-bit address space the CBC theorems' byte lengths fit in.
+`Rind/Armv7/AesModesApi.lean`, which `admin/prove` writes from x86_64's,
+proves the cipher API's AES-CTR and AES-CBC over these theorems.
 
 The bitsliced AES armv7 runs with neither NEON nor the crypto extension,
 `low/generic/aes_nohw.rs` in 32-bit words, is proven from the key to the
@@ -4820,8 +4830,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   9180's labeled key schedule, and `Rind/HpkeSpecTest.lean`, its known-answer
   tests; `Rind/Vale.lean`,
   `Rind/ValeBytes.lean`, and `Rind/Gf128.lean`: Vale's AES and GF(2^128) specs
-  and their lemmas, and `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
-  cipher.
+  and their lemmas, `Rind/AesInverse.lean`, FIPS 197's equivalent inverse
+  cipher, and `Rind/AesInvCipher.lean`, its `InvCipher` and round functions
+  as the bitsliced AES builds them.
 - `Rind/SpecTest/`: the spec tests' executable twins proven equal to their
   specs, the executable Ed25519 group operations in `Upstream.lean`, and
   `Server.lean`, the executable `admin/spec-tests` drives. See

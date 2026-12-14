@@ -69,6 +69,8 @@ theorem ctr_blockQ (J : Quad32) (ivec a : Std.Array U8 16#usize) (hiv : blockQ i
 
 /-! ## The keystream -/
 
+theorem blockQ_load (a : Std.Array U8 16#usize) : blockQ a = loadBytes a.val := blockQ_eq a
+
 /-- A schedule holding the round keys of `kw` under `alg` in both lanes. -/
 def Keyed (alg : Algorithm) (kw : List (BitVec 32)) (s : Schedule) : Prop :=
   s.rounds.val = nr alg ∧ ∀ q ≤ nr alg, ∀ i < 2, (s.keys.val[q]!).block i = roundKey alg kw q
