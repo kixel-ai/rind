@@ -22,17 +22,17 @@ open WideFeed (Block)
 variable {s t : S} {b : Buffer} {st : Block} {i j n o k : Nat} {kp r0 r1 : Addr}
   {key aad : List VG.Byte} {rest : List Region}
 
-private theorem input (h : Batch.At b j o s) (le : o ≤ k) (fit : j+k+16 ≤ b.len) :
+private theorem input (h : b.Done s.vg.mem (j+o)) (le : o ≤ k) (fit : j+k+16 ≤ b.len) :
     bytesAt s.vg.mem (b.atByte (j+k)) 16 = bytesAt b.mem (b.atByte (j+k)) 16 := by
   apply bytesAt_agree
-  apply MemOut.agree h.done
+  apply MemOut.agree h
   intro x hx
   have bound := b.bound
   rw [Buffer.atByte, BitVec.add_assoc, ← BitVec.ofNat_add, Mem.sub_ofNat_toNat _ (by omega),
     List.length_take]
   omega
 
-private theorem update (h : Batch.At b j o s) (le : o ≤ k) (fit : j+k+16 ≤ b.len)
+theorem update (h : b.Done s.vg.mem (j+o)) (le : o ≤ k) (fit : j+k+16 ≤ b.len)
     (aligned : (j+k) % 16 = 0)
     (acc : Acc t ((b.openPrefix (j+k) r0 r1 aad + leNum (bytesAt s.vg.mem (b.atByte (j+k)) 16) +
       2^128) * (r0.toNat + 2^64 * r1.toNat))) : Acc t (b.openPrefix (j+k+16) r0 r1 aad) := by
@@ -55,7 +55,7 @@ structure Scalar (s t : S) : Prop extends Buffer.Control s t where
   loVec : t.vg.xmm = s.vg.xmm
   hiVec : t.vg.ymmHi = s.vg.ymmHi
 
-private theorem scalar (f : Frame s t hashClobbers) (mem : t.vg.mem = s.vg.mem) : Scalar s t :=
+theorem scalar (f : Frame s t hashClobbers) (mem : t.vg.mem = s.vg.mem) : Scalar s t :=
   ⟨⟨f.gpr _ (by decide),f.gpr _ (by decide),f.rd,f.wr,congrArg (fun v => v.2.2.2.2.2.2.2) f.others,
     f.lo,congrArg (fun v => v.2.2.2.2.1) f.others⟩,f.gpr _ (by decide),f.gpr _ (by decide),
     f.gpr _ (by decide),mem,f.xmm,congrArg Prod.fst f.others⟩
@@ -103,6 +103,6 @@ theorem hash_across {ops : List Ins} {rs : List Group} (h : Batch.At b j o s) (l
   rw [block16_val, ea] at out
   have post := scalar ft mt
   exact ⟨t, _, execBlock_append_of (execBlock_append_of e run) last, post.atByte hv,
-    ctrl.trans post.toControl,post.available rows,update h le fit aligned out⟩
+    ctrl.trans post.toControl,post.available rows,update h.done le fit aligned out⟩
 
 end rind.x86_64.chacha20poly1305asm.Interleave.OpenExit

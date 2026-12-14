@@ -100,6 +100,23 @@ theorem rejoin_suffix (run : Runs (SealHash.suffix true) s t) : Runs suffix s t 
   obtain ⟨_,g,h⟩ := f.split
   exact a.seq (b.seq (c.seq (d.seq (e.seq (g.seq (h.seq finish))))))
 
+theorem short_after_ad (c : b.Cursor 0 s) (frame : b.Frame s kp r0 r1 key aad rest)
+    (mask : 0 < b.len % 16 → SealHash.Mask b s) (acc : Acc s (value b r0 r1 aad 0))
+    (rows : SealHash.Stream true b s 0 (.xmm0 :: SealHash.rest true)) :
+    ∃ u z, Runs (.block shortAfterAd) s u ∧ Runs suffix u z ∧ b.Returned true s z key aad rest := by
+  have start : ∃ u, execBlock I shortAfterAd s = some (u,[]) ∧
+      SealHash.Pending true b s r0 r1 aad 0 0 u := by
+    refine ⟨?_,?_,?_⟩
+    pick_goal 2
+    · rfl
+    refine ⟨⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,c.src,c.dst,c.len,?_,c.done,rfl,⟨acc.lt,acc.mod⟩,?_⟩
+    · change (s.vg.gpr .rcx ^^^ s.vg.gpr .rcx).toNat = _
+      rw [BitVec.xor_self]; rfl
+    · exact rows.congr (fun _ _ => rfl)
+  obtain ⟨u,e,h⟩ := start
+  obtain ⟨z,_,run,ret⟩ := h.finish frame c.done (Nat.zero_le _) le_rfl rfl mask
+  exact ⟨u,z,⟨_,Exec.block e⟩,rejoin_suffix ⟨_,run⟩,ret⟩
+
 theorem rejoin {u v w z : S} (setup : Runs (.block begin_2) s t)
     (rounds : Runs (.loop (.block initRounds) (.vg .ne)) t u)
     (feed : Runs (.block initRounds_1) u v) (ad : Runs Rind.X86_64.PolyHashAd.prog v w)

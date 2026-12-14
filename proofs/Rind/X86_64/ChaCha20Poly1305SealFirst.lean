@@ -95,6 +95,25 @@ theorem sealSse_eq : sealSse = seqs [.block SealSse.prologue, .block SealSse.ent
 
 /-- The generated long branch puts the first stores in the AAD block
 and joins the short branch just before the vector loop. -/
+theorem finish_sse {z : S} (xor : Runs (SealHash.xorCode false) s t)
+    (final : Runs (Finish.code true false) t z) : Runs finishSse s z := by
+  obtain ⟨_, vectors, ⟨_, empty⟩⟩ := Runs.split (a := OpenXor.vectorLoop false (SealHash.body false))
+    (b := .block []) xor
+  cases empty with
+  | block e =>
+    simp only [execBlock, Option.some.injEq, Prod.mk.injEq] at e
+    obtain ⟨rfl, _⟩ := e
+    exact vectors.seq final
+
+theorem short_after_ad (c : b.Cursor 0 s) (frame : b.Frame s kp r0 r1 key aad rest)
+    (mask : 0 < b.len % 16 → SealHash.Mask b s) (acc : Acc s (value b r0 r1 aad 0))
+    (rows : SealHash.Stream false b s 0 (.xmm0 :: SealHash.rest false)) :
+    ∃ z, Runs finishSse s z ∧ b.Returned true s z key aad rest := by
+  have h : SealHash.Inv false b s r0 r1 aad 0 s := ⟨.refl _,c,rfl,acc,rows⟩
+  obtain ⟨z,_,run,ret⟩ := SealHash.through_return h frame c.done (Nat.zero_le _) mask
+  obtain ⟨_,xor,final⟩ := Runs.split ⟨_,run⟩
+  exact ⟨z,finish_sse xor final,ret⟩
+
 theorem rejoin {u v w z : S} (setup : Runs (.block SealSse.entry_2) s t)
     (rounds : Runs (.loop (.block SealSse.initRounds) (.vg .ne)) t u)
     (feed : Runs (.block SealSse.initRounds_1) u v) (ad : Runs Rind.X86_64.PolyHashAd.prog v w)
@@ -105,13 +124,7 @@ theorem rejoin {u v w z : S} (setup : Runs (.block SealSse.entry_2) s t)
   obtain ⟨_, pending, last⟩ := Runs.split (a := SealHash.Pending.code false)
     (b := .seq (SealHash.xorCode false) (Finish.code true false)) suffix
   obtain ⟨_, xor, final⟩ := last.split
-  obtain ⟨_, vectors, ⟨_, empty⟩⟩ := Runs.split (a := OpenXor.vectorLoop false (SealHash.body false))
-    (b := .block []) xor
-  cases empty with
-  | block e =>
-    simp only [execBlock, Option.some.injEq, Prod.mk.injEq] at e
-    obtain ⟨rfl, _⟩ := e
-    exact (setup.seq (rounds.seq ((feed.seq (ad.seq first)).seq (branch.seq pending)))).seq (vectors.seq final)
+  exact (setup.seq (rounds.seq ((feed.seq (ad.seq first)).seq (branch.seq pending)))).seq (finish_sse xor final)
 
 end rind.x86_64.chacha20poly1305asm.Interleave.Small.Seal
 
