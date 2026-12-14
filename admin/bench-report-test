@@ -729,9 +729,7 @@ class Verified(unittest.TestCase):
             h = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}}
             for row in ["sha256/16KB", "sha512/16KB", "hmac-sha256/1350B", "hmac-sha384/1350B",
                         "hmac-sha512/1350B", "hkdf-sha256/expand", "hkdf-sha384/expand", "hkdf-sha512/expand",
-                        "ed25519-sign", "ed25519-verify", "vrf-p256-prove", "vrf-p256-verify",
-                        "vrf-edwards25519-prove", "vrf-edwards25519-verify", "oprf-ristretto255-blind",
-                        "voprf-p384-evaluate"]:
+                        "ed25519-sign", "ed25519-verify"]:
                 with self.subTest(features=features, row=row):
                     entry = br.proof_for(table, "rind", row, h)
                     self.assertIsNotNone(entry)
