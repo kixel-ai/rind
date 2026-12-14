@@ -55,8 +55,10 @@ to [the measured base](https://github.com/kixel-ai/rind/commit/5763e4dab2e7c8284
 Use the pinned Swole in the dev shell. The run included aws-lc-rs as a
 control. Swole restores ciphertext outside the timer and each open must
 authenticate, including aws-lc-rs opening rind's output. All 90 rows per
-host completed without errors, with at least eight pairs per row. Linux
-used logical CPU 15 on AMD and 7 on Intel. macOS scheduled freely. Zen 3 was unavailable for this run.
+host completed without errors, with at least eight pairs per row. On Linux,
+Swole automatically leased logical CPU 15 on AMD and 7 on Intel. Check
+its timing log for the CPU selected on a rerun. macOS scheduled freely.
+Zen 3 was unavailable for this run.
 
 ```sh
 quest gate nix run .#swole -- list -- -p rind-bench --bench aes_gcm > all
