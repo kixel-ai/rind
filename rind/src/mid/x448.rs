@@ -6,8 +6,13 @@ use crate::mid::rng::{RandomSource, SystemRandom};
 
 /// The agreement API wipes this key and the shared secret on drop.
 pub(crate) struct PrivateKey([u8; 56]);
+/// Holds the peer's u-coordinate decoded, so each agreement reuses it,
+/// and its bytes as given, for serialization.
 #[derive(Clone)]
-pub(crate) struct PublicKey([u8; 56]);
+pub(crate) struct PublicKey {
+    bytes: [u8; 56],
+    u: Field,
+}
 pub(crate) struct SharedSecret(pub(crate) [u8; 56]);
 
 impl PrivateKey {
@@ -31,12 +36,12 @@ impl PrivateKey {
 
     pub(crate) fn public_key(&self) -> PublicKey {
         let _entry = Entry::new_secret();
-        PublicKey(ct::into_public(self.multiply(Field::small(5))))
+        PublicKey::from_array(ct::into_public(self.multiply(Field::small(5))))
     }
 
     pub(crate) fn diffie_hellman(&self, peer: &PublicKey) -> Result<SharedSecret, Error> {
         let _entry = Entry::new_secret();
-        let shared = self.multiply(Field::decode(&peer.0));
+        let shared = self.multiply(peer.u);
         if ct_equal(&shared, &[0; 56]) {
             return Err(KeyFormatError::SmallOrder.into());
         }
@@ -86,13 +91,21 @@ fn swap_if(a: Field, b: Field, bit: u8) -> (Field, Field) {
 
 impl PublicKey {
     pub(crate) fn try_from_slice(bytes: &[u8]) -> Result<Self, Error> {
-        Ok(Self(
-            bytes.try_into().map_err(|_| KeyFormatError::WrongLength)?,
-        ))
+        let bytes = bytes.try_into().map_err(|_| KeyFormatError::WrongLength)?;
+        Ok(Self::from_array(bytes))
+    }
+
+    /// RFC 7748 takes every 56 bytes, so this cannot fail.
+    fn from_array(bytes: [u8; 56]) -> Self {
+        let _entry = Entry::new_public();
+        Self {
+            bytes,
+            u: Field::decode(&bytes),
+        }
     }
 
     pub(crate) fn as_bytes(&self) -> [u8; 56] {
-        self.0
+        self.bytes
     }
 }
 

@@ -633,6 +633,54 @@ mod p521_ecdh_stored {
     }
 }
 
+// Agree with a stored key and a peer key parsed once, as a server reusing a
+// peer's key does: the multiplication without validating the peer's point.
+mod p521_ecdh_parsed {
+    use swole::bench;
+
+    use super::*;
+
+    fn aws_key() -> (
+        aws_lc_rs::agreement::PrivateKey,
+        aws_lc_rs::agreement::ParsedPublicKey,
+    ) {
+        use aws_lc_rs::agreement;
+        let key = agreement::PrivateKey::from_private_key(&agreement::ECDH_P521, &SCALAR).unwrap();
+        let peer = agreement::UnparsedPublicKey::new(&agreement::ECDH_P521, public_key());
+        (key, peer.try_into().unwrap())
+    }
+
+    #[bench(setup = aws_key)]
+    fn aws_lc_rs(
+        (key, peer): &(
+            aws_lc_rs::agreement::PrivateKey,
+            aws_lc_rs::agreement::ParsedPublicKey,
+        ),
+    ) {
+        use aws_lc_rs::{agreement, error};
+
+        // `agree` consumes the key it takes, so aws-lc-rs reuses one by
+        // cloning it: an EVP_PKEY reference and a copy of its encoding.
+        agreement::agree(key, peer.clone(), error::Unspecified, |key_material| {
+            black_box(key_material);
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    fn rind_key() -> Dit<(rind::agreement::PrivateKey, rind::agreement::PublicKey)> {
+        use rind::agreement::*;
+        let key = PrivateKey::from_scalar(&ECDH_P521, &SCALAR).unwrap();
+        Dit::hold((key, PublicKey::new(&ECDH_P521, &public_key()).unwrap()))
+    }
+
+    #[bench(setup = rind_key)]
+    fn rind(input: &Dit<(rind::agreement::PrivateKey, rind::agreement::PublicKey)>) {
+        let (key, peer) = &**input;
+        black_box(key.agree(peer).unwrap());
+    }
+}
+
 // Checks verified-garbage's public key and exchange against rind's, from a
 // fixed scalar, before any of its rows times them.
 fn vg_agrees_with_rind() {
