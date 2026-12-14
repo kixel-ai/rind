@@ -213,9 +213,9 @@ key pair before freeing the heap block, which moving the key pair out would not.
 |---|---|
 | `UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, bytes).verify(m, s)` | `ecdsa::PublicKey::new(&ecdsa::verify::P256_SHA256_ASN1, bytes)?.verify(m, s)` |
 | `UnparsedPublicKey::new(&ED25519, bytes).verify(m, s)` | `ed25519::PublicKey::new(bytes)?.verify(m, s)` |
-| `UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, der).verify(m, s)` | `rsa::PublicKey::new(der)?.verify(&rsa::verify::PKCS1_SHA256, m, s)` |
+| `UnparsedPublicKey::new(&RSA_PKCS1_2048_8192_SHA256, der).verify(m, s)` | `rsa::PublicKey::from_pkcs1(der)?.verify(&rsa::verify::PKCS1_SHA256, m, s)` |
 | `UnparsedPublicKey::new(&ML_DSA_65, bytes).verify(m, s)` | `ml_dsa::PublicKey::<MlDsa65>::new(bytes)?.verify(&[], m, s)` |
-| `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | the module's `PublicKey::new`, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
+| `UnparsedPublicKey::parse`, `ParsedPublicKey::new(alg, bytes)`, `verify_sig` | `PublicKey::new` for raw keys, `rsa::PublicKey::from_pkcs1` for PKCS#1, or `PublicKey::from_spki` for a `SubjectPublicKeyInfo`, then `verify` |
 | `VerificationAlgorithm` trait, `&'static dyn VerificationAlgorithm` | none: each module's own algorithm type, or none for Ed25519 and ML-DSA |
 | `ParsedPublicKey::as_der()` | `PublicKey::to_spki()` |
 | `ParsedPublicKey::algorithm()`, `KeyPair::algorithm()` | none |
@@ -320,7 +320,7 @@ encryption.
 |---|---|
 | `RsaKeyPair`, `RsaEncoding`, `RsaSignatureEncoding` | `rsa::KeyPair`, `rsa::SigningAlgorithm` |
 | `RsaParameters` | `rsa::VerificationAlgorithm`, which `rsa::PublicKey::verify` takes |
-| `rsa::PublicKey::from_der`, which takes PKCS#1 or a `SubjectPublicKeyInfo` | `rsa::PublicKey::new(der)` for PKCS#1, `rsa::PublicKey::from_spki(der)` for a `SubjectPublicKeyInfo` |
+| `rsa::PublicKey::from_der`, which takes PKCS#1 or a `SubjectPublicKeyInfo` | `rsa::PublicKey::from_pkcs1(der)` for PKCS#1, `rsa::PublicKey::from_spki(der)` for a `SubjectPublicKeyInfo` |
 | `RsaPublicKeyComponents::verify(alg, m, s)`, `to_parsed_public_key(alg)` | `rsa::PublicKey::from_components(&rsa::PublicKeyComponents { n, e })?.verify(&alg, m, s)` |
 | `RSA_PKCS1_SHA256`, `RSA_PSS_SHA256`, and their SHA-384 and SHA-512 | `rsa::sign::PKCS1_SHA256`, `rsa::sign::PSS_SHA256`, and so on |
 | `RSA_PKCS1_2048_8192_SHA256`, `RSA_PSS_2048_8192_SHA256`, and their SHA-384 and SHA-512 | `rsa::verify::PKCS1_SHA256`, `rsa::verify::PSS_SHA256`, and so on |
@@ -345,7 +345,7 @@ encryption.
 | `PublicEncryptingKey`, then `OaepPublicEncryptingKey::new(key)` | `EncryptingKey`, which encrypts OAEP itself |
 | `PrivateDecryptingKey::from_pkcs8(der)`, `generate(size)`, `as_der()` | `DecryptingKey::from_pkcs8(alg, der)`, `from_pkcs1(alg, der)`, `generate(alg, size)`, `to_pkcs8()`, each key bound to one algorithm |
 | `PrivateDecryptingKey::public_key()` | `public_key()`, a borrowed `EncryptingKey` bound to the same algorithm; `to_spki()` for its `SubjectPublicKeyInfo` |
-| `PublicEncryptingKey::from_der(spki)` | `EncryptingKey::from_spki(alg, der)`, `EncryptingKey::new(alg, der)` for a PKCS#1 `RSAPublicKey`, or `EncryptingKey::from_components(alg, &PublicKeyComponents { n, e })` |
+| `PublicEncryptingKey::from_der(spki)` | `EncryptingKey::from_spki(alg, der)`, `EncryptingKey::from_pkcs1(alg, der)` for a PKCS#1 `RSAPublicKey`, or `EncryptingKey::from_components(alg, &PublicKeyComponents { n, e })` |
 | `PublicEncryptingKey::as_der()` | `EncryptingKey::to_spki()` |
 | `OAEP_SHA256_MGF1SHA256`, `OAEP_SHA384_MGF1SHA384`, `OAEP_SHA512_MGF1SHA512` | `OAEP_SHA256`, `OAEP_SHA384`, `OAEP_SHA512` |
 | `OAEP_SHA1_MGF1SHA1` | `legacy::OAEP_SHA1` |

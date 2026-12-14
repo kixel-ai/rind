@@ -524,45 +524,12 @@ theorem hw_encrypt_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) 
   · simp
   · refine ⟨rfl, rfl, blockBytes iv, by simp, by simp [loadBytes], by simp⟩
 
-/-! ## The keys -/
-
-/-- `k` holds FIPS 197's round keys, on the crypto extension's AES
-instructions, for the AES key bytes `key`, which `alg` sizes. -/
-def ModeKeyIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey) : Prop :=
-  key.length = 4 * nk alg ∧ ∃ hk, k = .Hw hk ∧ HwKeyIs alg (seqNat8ToSeqNat32LE key) hk
-
-/-- `k` holds `KeyExpansionEIC`'s round keys, in reverse, on the crypto
-extension's AES instructions, for the AES key bytes `key`, which `alg` sizes. -/
-def ModeDecKeyIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey) : Prop :=
-  key.length = 4 * nk alg ∧ ∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk
-
-/-- `mid::aes::expand_key` expands an AES key of the algorithm's length on the
-crypto extension. -/
-theorem expand_key_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
-    mid.aes.expand_key key ⦃ k => ModeKeyIs alg (bvs key.val) k ⦄ := by
-  have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
-  cases alg
-  · exact WP.spec_mono (expand_key128_spec h key (by simpa [nk] using hk))
-      fun k ⟨k128, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-  · exact WP.spec_mono (expand_key192_spec h key (by simpa [nk] using hk))
-      fun k ⟨k192, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-  · exact WP.spec_mono (expand_key256_spec h key (by simpa [nk] using hk))
-      fun k ⟨k256, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-
-/-- `AesDecKey::new` expands an AES key of the algorithm's length on the
-crypto extension. -/
-theorem dec_key_new_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
-    (hk : key.length = 4 * nk alg) :
-    low.aarch64.aes.AesDecKey.new key ⦃ k => ModeDecKeyIs alg (bvs key.val) k ⦄ := by
-  have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
-  exact WP.spec_mono (dec_key_new_spec h alg key hk) fun k ⟨hwk, hk1, hk2⟩ => ⟨hl, hwk, hk1, hk2⟩
-
 /-! ## CBC -/
 
 /-- `low::aarch64::aes_cbc::encrypt` is SP 800-38A's CBC encryption of the
 blocks, chained from `iv`. -/
 theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)
-    (hk : ModeKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hk : AesIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
     low.aarch64.aes_cbc.encrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcEncrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
@@ -1048,7 +1015,7 @@ theorem hw_decrypt_spec {N : Usize} (alg : Algorithm) (hN : N.val = nr alg + 1) 
 /-- `low::aarch64::aes_cbc::decrypt` is SP 800-38A's CBC decryption of the
 blocks, chained from `iv`. -/
 theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey)
-    (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
+    (hk : AesDecIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) :
     low.aarch64.aes_cbc.decrypt k iv blocks ⦃ r =>
       r.val.flatMap (fun b => bvs b.val) =
         cbcDecrypt alg key (bvs iv.val) (blocks.val.flatMap fun b => bvs b.val) ⦄ := by
@@ -1506,7 +1473,7 @@ theorem aes_ctr_apply_hw_spec (alg : Algorithm) (key : List (BitVec 8)) (hwk : l
 /-- `low::aarch64::aes_ctr::apply` is SP 800-38A's CTR mode with the nonce
 and counter as the first counter block, counting in its last four bytes. -/
 theorem aes_ctr_apply_spec (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey)
-    (hk : ModeKeyIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
+    (hk : AesIs alg key k) (nonce : Std.Array U8 12#usize) (counter : U32) (inout : Slice U8) :
     low.aarch64.aes_ctr.apply k nonce counter inout ⦃ r =>
       bvs r.val = aesCtr alg key 32 (bvs nonce.val ++ be32 counter.val) (bvs inout.val) ⦄ := by
   obtain ⟨-, hwk, rfl, hwk_is⟩ := hk

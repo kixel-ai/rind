@@ -2,8 +2,8 @@
 
 //! The s2n-bignum routines `mid::p521` uses, with their contracts, over
 //! fiat-crypto's P-521 field arithmetic on the parent module's limbs, and
-//! rind's arithmetic mod the group order, plus the public twin
-//! multiplication that `mid::p521` composes from them on other backends.
+//! rind's arithmetic mod the group order, plus a public accumulator
+//! that keeps the coordinates in field limbs across point operations.
 //!
 //! fiat-crypto proves each field operation correct, and emits it as
 //! straight-line code with no secret-dependent branch or index.  Mod n,
@@ -290,75 +290,87 @@ fn jmixadd_finish([x1, y1, z1]: &[Fe; 3], MixAddStart { x2a, xd, yd }: &MixAddSt
     [x3, y3, z3]
 }
 
-/// A public scalar's NAF digits, low first, and the odd multiples of its
-/// point they pick: digit d picks `odd_multiples[|d| / 2]`, negated when d
-/// is negative.
-pub(crate) struct Naf<'a> {
-    pub(crate) digits: &'a [i8; 522],
-    /// Affine points, x then y, at most 16.
-    pub(crate) odd_multiples: &'a [[u64; 18]],
-}
+/// A public sum in fiat-crypto's limbs, with `None` for infinity.
+/// Keep it in this form across the entire chain of doublings and additions.
+#[derive(Clone, Copy)]
+pub(crate) struct PublicSum(Option<[Fe; 3]>);
 
-/// res := g * G + p * P, for public scalars g and p given as NAFs over
-/// odd multiples of G and P, as `mid::p521` composes it from s2n-bignum's
-/// point routines on the other backends.
-///
-/// This keeps the coordinates in fiat-crypto's limbs throughout, sparing
-/// a conversion of each at every doubling and addition.  Any sum is
-/// handled: the accumulator at infinity, equal to the point added, which
-/// doubles, or opposite it, which gives infinity, with a zero z.
-pub(crate) fn p521_public_twin_multiply(res: &mut [u64; 27], g: &Naf<'_>, p: &Naf<'_>) {
+impl PublicSum {
+    pub(crate) fn infinity() -> Self {
+        Self(None)
+    }
+
+    pub(crate) fn public_is_infinity(&self) -> bool {
+        self.0.is_none()
+    }
+
+    pub(crate) fn double(&self) -> Self {
+        Self(self.0.map(|acc| jdouble(&acc)))
+    }
+
+    /// A pair of public width-5 NAFs with their eight odd multiples.
+    pub(crate) fn from_nafs(
+        g_digits: &[i8; 522],
+        g: &[[u64; 18]; 8],
+        p_digits: &[i8; 522],
+        p: &[[u64; 18]; 8],
+    ) -> Self {
+        let g = g.each_ref().map(Self::affine);
+        let p = p.each_ref().map(Self::affine);
+        let mut sum = Self::infinity();
+        for (&gd, &pd) in g_digits.iter().zip(p_digits).rev() {
+            sum = sum.double();
+            for (digit, table) in [(pd, &p), (gd, &g)] {
+                if digit == 0 {
+                    continue;
+                }
+                #[expect(
+                    clippy::indexing_slicing,
+                    reason = "a width-5 NAF digit has magnitude at most 15"
+                )]
+                let [x, mut y] = table[usize::from(digit.unsigned_abs() / 2)];
+                if digit < 0 {
+                    y = fe_opp(&y);
+                }
+                sum = sum.add_limbs(x, y);
+            }
+        }
+        sum
+    }
+
     #[expect(
         clippy::indexing_slicing,
-        reason = "each odd multiple is 18 words, two chunks of 9"
+        reason = "an affine point is two chunks of 9 words"
     )]
-    let table = |naf: &Naf<'_>| {
-        let mut table = [[Fe([0; FE_LIMBS]); 2]; 16];
-        for (entry, point) in table.iter_mut().zip(naf.odd_multiples) {
-            let (xy, _) = point.as_chunks::<9>();
-            *entry = [fe(&xy[0]), fe(&xy[1])];
-        }
-        table
-    };
-    let (g_table, p_table) = (table(g), table(p));
-    let one = fe(&ONE);
+    fn affine(p: &[u64; 18]) -> [Fe; 2] {
+        let (xy, _) = p.as_chunks::<9>();
+        [fe(&xy[0]), fe(&xy[1])]
+    }
 
-    // `None` at infinity.
-    let mut acc: Option<[Fe; 3]> = None;
-    for i in (0..522).rev() {
-        acc = acc.map(|acc| jdouble(&acc));
-        #[expect(
-            clippy::indexing_slicing,
-            reason = "i < 522 = digits.len(), and a NAF digit is odd and below 32 in magnitude, so its half indexes the 16 multiples"
-        )]
-        for (digit, table) in [(p.digits[i], &p_table), (g.digits[i], &g_table)] {
-            if digit == 0 {
-                continue;
-            }
-            let [x, mut y] = table[usize::from(digit.unsigned_abs() / 2)];
-            if digit < 0 {
-                y = fe_opp(&y);
-            }
-            acc = match acc {
-                None => Some([x, y, one]),
-                Some(acc) => {
-                    let start = jmixadd_start(&acc, &x, &y);
-                    if !public_is_zero(&start.xd) {
-                        Some(jmixadd_finish(&acc, &start))
-                    } else if public_is_zero(&start.yd) {
-                        Some(jdouble(&acc))
-                    } else {
-                        None
-                    }
-                }
-            };
+    pub(crate) fn add(&self, p: &[u64; 18]) -> Self {
+        let [x, y] = Self::affine(p);
+        self.add_limbs(x, y)
+    }
+
+    /// Complete mixed addition. Reuse the coordinate differences from
+    /// the first half of the formula to recognize equal and opposite points.
+    fn add_limbs(&self, x: Fe, y: Fe) -> Self {
+        let Some(acc) = self.0 else {
+            return Self(Some([x, y, fe(&ONE)]));
+        };
+        let start = jmixadd_start(&acc, &x, &y);
+        if !public_is_zero(&start.xd) {
+            Self(Some(jmixadd_finish(&acc, &start)))
+        } else if public_is_zero(&start.yd) {
+            self.double()
+        } else {
+            Self::infinity()
         }
     }
 
-    *res = match acc {
-        Some(acc) => point(&acc),
-        None => [0; 27],
-    };
+    pub(crate) fn into_words(self) -> [u64; 27] {
+        self.0.map_or([0; 27], |acc| point(&acc))
+    }
 }
 
 /// Whether `x` is zero mod p, for a public `x`.
@@ -873,434 +885,5 @@ const C: [u64; 5] = [
 #[cfg(test)]
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
-mod tests {
-    use proptest::prelude::*;
-
-    use super::*;
-    use crate::low;
-    use crate::low::ct::{into_public, into_secret};
-
-    const P: [u64; 9] = [
-        u64::MAX,
-        u64::MAX,
-        u64::MAX,
-        u64::MAX,
-        u64::MAX,
-        u64::MAX,
-        u64::MAX,
-        u64::MAX,
-        0x1ff,
-    ];
-
-    /// Any 576-bit value, biased towards the moduli's edges.
-    fn raw() -> impl Strategy<Value = [u64; 9]> {
-        prop_oneof![
-            8 => any::<[u64; 9]>(),
-            1 => prop_oneof![
-                Just([0; 9]),
-                Just([1, 0, 0, 0, 0, 0, 0, 0, 0]),
-                Just(add_small(P, -1)),
-                Just(P),
-                Just(add_small(N, -1)),
-                Just(N),
-                Just(add_small(N, 1)),
-                Just(HALF_N),
-                Just(add_small(HALF_N, 1)),
-                Just([u64::MAX; 9]),
-            ],
-        ]
-    }
-
-    /// `x + d`, for a low word that neither carries nor borrows.
-    fn add_small(mut x: [u64; 9], d: i64) -> [u64; 9] {
-        x[0] = x[0].checked_add_signed(d).unwrap();
-        x
-    }
-
-    /// A field element below p, including 0, 1, and p - 1.
-    fn field() -> impl Strategy<Value = [u64; 9]> {
-        prop_oneof![
-            8 => any::<[u64; 9]>().prop_map(|mut x| {
-                x[8] &= 0x1ff;
-                if x == P { [0; 9] } else { x }
-            }),
-            1 => prop_oneof![
-                Just([0; 9]),
-                Just([1, 0, 0, 0, 0, 0, 0, 0, 0]),
-                Just(add_small(P, -1)),
-            ],
-        ]
-    }
-
-    /// A scalar below n, including 0, 1, and n - 1.
-    fn scalar() -> impl Strategy<Value = [u64; 9]> {
-        raw().prop_map(|x| {
-            let mut r = [0; 9];
-            low::bignum_mod_n521(&mut r, &x);
-            r
-        })
-    }
-
-    /// A Jacobian point: a multiple of G with a random nonzero z.
-    fn point() -> impl Strategy<Value = [u64; 27]> {
-        (0..64u32, field()).prop_map(|(doublings, lambda)| {
-            let mut p = GENERATOR;
-            for _ in 0..doublings {
-                let q = p;
-                low::p521_jdouble(&mut p, &q);
-            }
-            let lambda = if lambda == [0; 9] {
-                [1, 0, 0, 0, 0, 0, 0, 0, 0]
-            } else {
-                lambda
-            };
-            rescale(&p, &lambda)
-        })
-    }
-
-    /// (x * l^2, y * l^3, z * l), the same point for a nonzero l.
-    fn rescale(p: &[u64; 27], lambda: &[u64; 9]) -> [u64; 27] {
-        let mut l2 = [0; 9];
-        low::bignum_sqr_p521(&mut l2, lambda);
-        let mut l3 = [0; 9];
-        low::bignum_mul_p521(&mut l3, &l2, lambda);
-        let mut r = [0; 27];
-        let (out, _) = r.as_chunks_mut::<9>();
-        let (coords, _) = p.as_chunks::<9>();
-        low::bignum_mul_p521(&mut out[0], &coords[0], &l2);
-        low::bignum_mul_p521(&mut out[1], &coords[1], &l3);
-        low::bignum_mul_p521(&mut out[2], &coords[2], lambda);
-        r
-    }
-
-    /// (x / z^2, y / z^3), or `None` at infinity.
-    fn affine(p: &[u64; 27]) -> Option<[u64; 18]> {
-        let (coords, _) = p.as_chunks::<9>();
-        if coords[2] == [0; 9] {
-            return None;
-        }
-        let mut z = [0; 9];
-        low::bignum_inv_p521(&mut z, &coords[2]);
-        let (mut z2, mut z3) = ([0; 9], [0; 9]);
-        low::bignum_sqr_p521(&mut z2, &z);
-        low::bignum_mul_p521(&mut z3, &z2, &z);
-        let mut r = [0; 18];
-        let (out, _) = r.as_chunks_mut::<9>();
-        low::bignum_mul_p521(&mut out[0], &coords[0], &z2);
-        low::bignum_mul_p521(&mut out[1], &coords[1], &z3);
-        Some(r)
-    }
-
-    fn same_point(a: &[u64; 27], b: &[u64; 27]) -> bool {
-        affine(a) == affine(b)
-    }
-
-    // The reference results are public but marked so anyway: memcheck can
-    // count the secret arithmetic's stale flags against a flag a reference
-    // routine sets itself, such as the `stc` before `bignum_add_p521`'s
-    // `adc` chain on x86_64. See UPSTREAM.md, "Memcheck blames a public
-    // flag on a secret carry".
-    proptest! {
-        #[test]
-        fn field_ops(x in field(), y in field()) {
-            let (sx, sy) = (into_secret(x), into_secret(y));
-            let (mut ours, mut theirs) = ([0; 9], [0; 9]);
-
-            bignum_mul_p521(&mut ours, &sx, &sy);
-            low::bignum_mul_p521(&mut theirs, &x, &y);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-
-            bignum_sqr_p521(&mut ours, &sx);
-            low::bignum_sqr_p521(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-
-            bignum_add_p521(&mut ours, &sx, &sy);
-            low::bignum_add_p521(&mut theirs, &x, &y);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-
-            bignum_neg_p521(&mut ours, &sx);
-            low::bignum_neg_p521(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-        }
-
-        #[test]
-        fn field_inv(x in raw()) {
-            // s2n-bignum leaves the inverse of a multiple of p unspecified.
-            let mut low = x;
-            low[8] &= 0x1ff;
-            let high = [x[8] >> 9, 0, 0, 0, 0, 0, 0, 0, 0];
-            prop_assume!(words(&fe_add(&fe(&low), &fe(&high))) != [0; 9]);
-            let (mut ours, mut theirs) = ([0; 9], [0; 9]);
-            bignum_inv_p521(&mut ours, &into_secret(x));
-            low::bignum_inv_p521(&mut theirs, &x);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-        }
-
-        #[test]
-        fn point_add(p in point(), q in point()) {
-            prop_assume!(!same_point(&p, &q));
-            let mut neg_q = q;
-            low::bignum_neg_p521(&mut neg_q.as_chunks_mut::<9>().0[1], &q.as_chunks::<9>().0[1]);
-            prop_assume!(!same_point(&p, &neg_q));
-            let (sp, sq) = (into_secret(p), into_secret(q));
-            let (mut ours, mut theirs) = ([0; 27], [0; 27]);
-            p521_jadd(&mut ours, &sp, &sq);
-            low::p521_jadd(&mut theirs, &p, &q);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-        }
-
-        #[test]
-        fn point_mixadd(p in point(), q in point()) {
-            prop_assume!(!same_point(&p, &q));
-            let q = affine(&q).unwrap();
-            let mut neg = [0; 27];
-            neg[..18].copy_from_slice(&q);
-            neg[18] = 1;
-            low::bignum_neg_p521(&mut neg.as_chunks_mut::<9>().0[1], &q.as_chunks::<9>().0[1]);
-            prop_assume!(!same_point(&p, &neg));
-            let (sp, sq) = (into_secret(p), into_secret(q));
-            let (mut ours, mut theirs) = ([0; 27], [0; 27]);
-            p521_jmixadd(&mut ours, &sp, &sq);
-            low::p521_jmixadd(&mut theirs, &p, &q);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-        }
-
-        #[test]
-        fn point_double(p in point()) {
-            let sp = into_secret(p);
-            let (mut ours, mut theirs) = ([0; 27], [0; 27]);
-            p521_jdouble(&mut ours, &sp);
-            low::p521_jdouble(&mut theirs, &p);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-        }
-
-        #[test]
-        fn point_select(table in prop::collection::vec(any::<u64>(), 288), index: u8) {
-            let index = index % 20;
-            let (mut ours, mut theirs) = ([0; 18], [0; 18]);
-            bignum_aff_point_select_p521(&mut ours, &table, into_secret(index));
-            low::bignum_aff_point_select_p521(&mut theirs, &table, index);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-        }
-    }
-
-    // Each case scalar-multiplies or inverts, which is slow in a debug build.
-    proptest! {
-        #![proptest_config(ProptestConfig::with_cases(32))]
-
-        #[test]
-        fn scalar_multiply(k in raw(), p in point()) {
-            let (mut ours, mut theirs) = ([0; 27], [0; 27]);
-            p521_jscalarmul(&mut ours, &into_secret(k), &into_secret(p));
-            low::p521_jscalarmul(&mut theirs, &k, &p);
-            let ours = into_public(ours);
-            prop_assert!(same_point(&ours, &into_public(theirs)));
-        }
-
-        #[test]
-        fn twin_multiply(g in scalar(), p in scalar(), c in 1..40u64, wide: bool) {
-            check_twin_multiply(&g, &p, c, wide);
-        }
-
-        #[test]
-        fn scalar_ops(x in scalar(), y in scalar(), raw in raw()) {
-            let (sx, sy, sraw) = (into_secret(x), into_secret(y), into_secret(raw));
-            let (mut ours, mut theirs) = ([0; 9], [0; 9]);
-
-            bignum_mod_n521(&mut ours, &sraw);
-            low::bignum_mod_n521(&mut theirs, &raw);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-
-            bignum_montmul(&mut ours, &sx, &sy, &N);
-            low::bignum_montmul(&mut theirs, &x, &y, &N);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-
-            bignum_demont(&mut ours, &sx, &N);
-            low::bignum_demont(&mut theirs, &x, &N);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-
-            bignum_modadd(&mut ours, &sx, &sy, &N);
-            low::bignum_modadd(&mut theirs, &x, &y, &N);
-            prop_assert_eq!(into_public(ours), into_public(theirs));
-
-            // s2n-bignum leaves the inverse of zero unspecified.
-            if x != [0; 9] {
-                bignum_modinv(&mut ours, &sx, &N, &mut [0; 27]);
-                low::bignum_modinv(&mut theirs, &x, &N, &mut [0; 27]);
-                prop_assert_eq!(into_public(ours), into_public(theirs));
-            }
-        }
-    }
-
-    #[test]
-    fn scalar_multiply_edges() {
-        // Zero, n, and either side of n / 2, where the scalar is negated.
-        for k in [
-            [0; 9],
-            N,
-            HALF_N,
-            add_small(HALF_N, 1),
-            add_small(N, -1),
-            [1, 0, 0, 0, 0, 0, 0, 0, 0],
-        ] {
-            let (mut ours, mut theirs) = ([0; 27], [0; 27]);
-            p521_jscalarmul(&mut ours, &k, &GENERATOR);
-            low::p521_jscalarmul(&mut theirs, &k, &GENERATOR);
-            assert!(same_point(&ours, &theirs), "{k:x?}");
-        }
-    }
-
-    /// The width-`w` NAF of `k`, low first.
-    fn naf(k: &[u64; 9], w: u32) -> [i8; 522] {
-        let mut k = *k;
-        let mut digits = [0; 522];
-        for digit in &mut digits {
-            if k[0] & 1 == 1 {
-                let low = (k[0] & ((1 << w) - 1)) as i64;
-                let d = if low >= 1 << (w - 1) {
-                    low - (1 << w)
-                } else {
-                    low
-                };
-                // k - d, which clears the low bits or carries out of them.
-                let mut carry = d.unsigned_abs();
-                for word in &mut k {
-                    let (sum, c) = match d < 0 {
-                        true => word.overflowing_add(carry),
-                        false => word.overflowing_sub(carry),
-                    };
-                    (*word, carry) = (sum, u64::from(c));
-                }
-                *digit = d as i8;
-            }
-            for i in 0..9 {
-                k[i] = (k[i] >> 1) | (k.get(i + 1).map_or(0, |w| w << 63));
-            }
-        }
-        assert_eq!(k, [0; 9]);
-        digits
-    }
-
-    /// Checks `p521_public_twin_multiply` for g * G + p * P, with P = c * G,
-    /// against s2n-bignum's scalar multiplication by g + c * p.
-    fn check_twin_multiply(g: &[u64; 9], p: &[u64; 9], c: u64, wide: bool) {
-        let multiple = |k: u64, point: &[u64; 27]| {
-            let mut r = [0; 27];
-            low::p521_jscalarmul(&mut r, &[k, 0, 0, 0, 0, 0, 0, 0, 0], point);
-            affine(&r).unwrap()
-        };
-        let mut point = [0; 27];
-        point[..18].copy_from_slice(&multiple(c, &GENERATOR));
-        point[18] = 1;
-        let rows = if wide { 16 } else { 8 };
-        let g_multiples: Vec<_> = (0..8).map(|i| multiple(2 * i + 1, &GENERATOR)).collect();
-        let p_multiples: Vec<_> = (0..rows).map(|i| multiple(2 * i + 1, &point)).collect();
-        let (g_digits, p_digits) = (naf(g, 5), naf(p, if wide { 6 } else { 5 }));
-
-        let mut ours = [0; 27];
-        p521_public_twin_multiply(
-            &mut ours,
-            &Naf {
-                digits: &g_digits,
-                odd_multiples: &g_multiples,
-            },
-            &Naf {
-                digits: &p_digits,
-                odd_multiples: &p_multiples,
-            },
-        );
-
-        let (mut cp, mut k) = ([0; 9], [0; 9]);
-        low::bignum_montmul(&mut cp, &[c, 0, 0, 0, 0, 0, 0, 0, 0], p, &N);
-        let cp_mont = cp;
-        low::bignum_montmul(&mut cp, &cp_mont, &MM, &N);
-        low::bignum_modadd(&mut k, g, &cp, &N);
-        let mut theirs = [0; 27];
-        low::p521_jscalarmul(&mut theirs, &k, &GENERATOR);
-        assert!(same_point(&ours, &theirs), "{g:x?} {p:x?} {c}");
-    }
-
-    #[test]
-    fn twin_multiply_exceptional() {
-        // With P = G or 2G, the accumulator meets the point it adds: equal,
-        // which must double, or opposite, which must give infinity.
-        let small = |k: u64| [k, 0, 0, 0, 0, 0, 0, 0, 0];
-        let n_minus = |k: i64| add_small(N, -k);
-        for c in [1, 2] {
-            for (g, p) in [
-                (small(0), small(0)),
-                (small(1), small(0)),
-                (small(0), small(1)),
-                (small(1), small(1)),
-                (small(3), small(3)),
-                (small(2), small(1)),
-                (small(6), small(3)),
-                (small(1), n_minus(1)),
-                (n_minus(5), small(5)),
-                (n_minus(2), small(1)),
-                (n_minus(1), n_minus(1)),
-            ] {
-                for wide in [false, true] {
-                    check_twin_multiply(&g, &p, c, wide);
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn montifier() {
-        let (mut ours, mut theirs) = ([0; 9], [0; 9]);
-        bignum_montifier(&mut ours, &N, &mut [0; 9]);
-        low::bignum_montifier(&mut theirs, &N, &mut [0; 27]);
-        assert_eq!(ours, theirs);
-    }
-
-    // Only the top bit set is where an exclusive or of `x` and `-x` would
-    // drop it, and only words sharing a bit cancel in an exclusive or.
-    #[test]
-    fn nonzero_at_the_top_bit() {
-        assert_eq!(nonzero(&fe(&[0; 9])), 0);
-        assert_eq!(nonzero(&fe(&[1 << 63, 0, 0, 0, 0, 0, 0, 0, 0])), 1);
-        assert_eq!(nonzero(&fe(&[1, 1, 0, 0, 0, 0, 0, 0, 0])), 1);
-        assert_eq!((nonzero_u8(0), nonzero_u8(1), nonzero_u8(0x80)), (0, 1, 1));
-        assert_eq!(mask_nonzero(0), 0);
-        assert_eq!(mask_nonzero(1 << 63), u64::MAX);
-    }
-
-    #[test]
-    #[should_panic]
-    fn other_modulus_refused() {
-        bignum_modadd(&mut [0; 9], &[1; 9], &[1; 9], &P);
-    }
-
-    /// G, with z = 1.
-    const GENERATOR: [u64; 27] = [
-        0xf97e_7e31_c2e5_bd66,
-        0x3348_b3c1_856a_429b,
-        0xfe1d_c127_a2ff_a8de,
-        0xa14b_5e77_efe7_5928,
-        0xf828_af60_6b4d_3dba,
-        0x9c64_8139_053f_b521,
-        0x9e3e_cb66_2395_b442,
-        0x858e_06b7_0404_e9cd,
-        0x0000_0000_0000_00c6,
-        0x88be_9476_9fd1_6650,
-        0x353c_7086_a272_c240,
-        0xc550_b901_3fad_0761,
-        0x97ee_7299_5ef4_2640,
-        0x17af_bd17_273e_662c,
-        0x98f5_4449_579b_4468,
-        0x5c8a_5fb4_2c7d_1bd9,
-        0x3929_6a78_9a3b_c004,
-        0x0000_0000_0000_0118,
-        1,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
-}
+#[path = "p521/test.rs"]
+mod test;

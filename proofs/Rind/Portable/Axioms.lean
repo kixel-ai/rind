@@ -91,9 +91,9 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_mask
 
-/-- info: 'rind.portable.rsa_signature_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.portable.rsa_signature_from_pkcs1_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms rsa_signature_new_spec
+#print axioms rsa_signature_from_pkcs1_spec
 
 /-- info: 'rind.portable.rsa_signature_from_spki_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -215,9 +215,9 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms MlKemApi.shared_secret_as_ref_spec
 
-/-- info: 'rind.portable.rsa_signature_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+/-- info: 'rind.portable.rsa_signature_from_pkcs1_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms rsa_signature_new_panic_free
+#print axioms rsa_signature_from_pkcs1_panic_free
 
 /-- info: 'rind.portable.rsa_signature_from_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
