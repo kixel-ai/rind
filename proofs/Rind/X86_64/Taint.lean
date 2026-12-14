@@ -505,6 +505,12 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
   | .mul r, a =>
     let p := a.pub .rax && a.pub r
     some (((a.flags p p).set .rax p).set .rdx p)
+  | .adcx d src, a =>
+    let p := a.pub d && srcVal a src && a.cf
+    if srcAddr a src then some ((a.flags p a.zso).set d p) else none
+  | .adox d src, a =>
+    let p := a.pub d && srcVal a src && a.zso
+    if srcAddr a src then some ((a.flags a.cf p).set d p) else none
   | .imul d r, a | .shld d r _, a =>
     let p := a.pub d && a.pub r
     some ((a.flags p p).set d p)
@@ -531,6 +537,8 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .endbr64, a | .movd .., a | .mulD .., a | .vmovsdup .., a => some a
   | .vpbroadcastdLoad _ m, a | .vpermqLoad _ m _, a => if memPub a m then some a else none
   | .notReg _, a => some a
+  | .mulMem m, a =>
+    if memPub a m then some (((a.flags false false).set .rax false).set .rdx false) else none
   | .notMem m, a | .vload _ _ m, a | .vstoreQ _ m _, a => if memPub a m then some a else none
   | .movRsp r, a => if a.pub r then some a else none
   | .leaRsp m, a => if memPub a m then some a else none
@@ -795,6 +803,25 @@ theorem vg_sound {a' : Taint} {j : VG.X86_64.Instr} {g₁' g₂' : VG.X86_64.Sta
       rw [hA.gpr (and_pub hp).1, hA.gpr (and_pub hp).2]
     refine ((hA.setFlags (fun h => by rw [hp h]) fun h => by rw [hp h]; exact ⟨rfl, rfl, rfl⟩).setReg
       .rax fun h => by rw [hp h]).setReg .rdx fun h => by rw [hp h]
+  case adcx d src | adox d src =>
+    simp only [vgStep] at h; obtain ⟨hs, rfl⟩ := ite_some h
+    refine ⟨by simp only [VG.X86_64.addrs]; exact hA.srcAddrs hs, ?_⟩
+    simp only [VG.X86_64.exec, execAdcx, execAdox] at h₁ h₂
+    cases src <;> try contradiction
+    all_goals
+      simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
+      obtain ⟨_, hb₁, _, hc₁, rfl⟩ := h₁; obtain ⟨_, hb₂, _, hc₂, rfl⟩ := h₂
+      refine hA.flagsReg d ?_ ?_ ?_ <;> intro hp
+      all_goals first
+        | exact hA.cf hp
+        | exact ⟨(hA.zso hp).2.2, (hA.zso hp).1, (hA.zso hp).2.1⟩
+        | (obtain ⟨hd, hv, hf⟩ := and3_pub hp
+           have eb := hA.readSrc hv
+           rw [hb₁, hb₂] at eb
+           first | have ec := hA.cf hf | have ec := (hA.zso hf).2.2
+           rw [hc₁, hc₂] at ec
+           rw [hA.gpr hd, Option.some.inj eb, Option.some.inj ec] <;>
+             exact ⟨rfl, (hA.zso hf).1, (hA.zso hf).2.1⟩)
   case imul d r =>
     simp only [vgStep, Option.some.injEq] at h; subst h
     simp only [VG.X86_64.exec, execImul, Option.some.injEq] at h₁ h₂; subst h₁ h₂
@@ -941,6 +968,16 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
   case leaRsp m =>
     simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
     exact ⟨rfl, moveSp_agree hA (fun _ => hA.ea hm) h₁ h₂⟩
+  case mulMem m =>
+    simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨_, -, rfl⟩ := h₁; obtain ⟨_, -, rfl⟩ := h₂
+    refine ⟨by simp only [Rind.X86_64.addrs, hA.ea hm], ?_⟩
+    refine ⟨fun r hr => ?_, by simp [Taint.flags], by simp [Taint.flags], hA.2.2.2⟩
+    simp only [Taint.pub_set, Taint.pub_flags] at hr
+    split at hr <;> try contradiction
+    split at hr <;> try contradiction
+    simp_all only [execMul, VG.X86_64.State.setReg, VG.X86_64.State.setFlags, ite_false, hA.gpr hr]
   case movRsp r =>
     simp only [step] at h; obtain ⟨hr, rfl⟩ := ite_some h
     exact ⟨rfl, moveSp_agree hA (fun _ => hA.gpr hr) h₁ h₂⟩
