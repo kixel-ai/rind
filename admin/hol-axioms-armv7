@@ -538,6 +538,11 @@ class Binding:
             if isinstance(a, Int):
                 if p not in INTS:
                     self.fail(f"passes an integer as `{p}`")
+                # AAPCS passes a by-value u64 in an aligned register pair or
+                # an 8-aligned stack slot, which the one-slot-per-argument
+                # binding below does not model.
+                if INTS[p] > 4:
+                    self.fail(f"passes an integer as `{p}`, wider than one 32-bit argument slot")
                 continue
             if not isinstance(a, Ptr):
                 self.fail(f"passes no pointer as `{p}`")

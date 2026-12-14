@@ -636,6 +636,12 @@ ARMV7_WRAPPERS = [
     # A literal limb count, which neither the frame bound nor the spans name.
     armv7_wrapper_edited("mont.rs", "&n0, num))\n    }\n}", "&n0, 8))\n    }\n}",
                          "mul_neon_spec_generated", "no by-value integer"),
+    # A by-value u64 limb count, which AAPCS places at sp + 8, not the
+    # theorem's sp + 4.
+    armv7_wrapper_edited("mont.rs", "num: usize,\n    ) -> i32;", "num: u64,\n    ) -> i32;",
+                         "mul_nohw_spec_generated", "wider than one 32-bit argument slot"),
+    armv7_wrapper_edited("mont.rs", "num: usize,\n    );\n}", "num: u64,\n    );\n}",
+                         "mul_neon_spec_generated", "wider than one 32-bit argument slot"),
 ]
 
 
