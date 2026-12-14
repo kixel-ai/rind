@@ -59,7 +59,7 @@
 # AArch64 refinement build and kernel replay.
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
-# which armv7's restate, are about, as `dalek` below describes. After the
+# which armv7's import, are about, as `dalek` below describes. After the
 # build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
 # describes, and through the external kernels too, unless `--fast`, as
@@ -1547,7 +1547,7 @@ vg_part() {
 }
 
 # The functions of curve25519-dalek whose theorems in Beneficial AI
-# Foundation's Lean proofs `proofs/Rind/Armv7/Dalek.lean` restates as axioms,
+# Foundation's Lean proofs `proofs/Rind/Armv7/Dalek.lean` imports,
 # as BAIF's translation names them.
 dalek_roots=(
     montgomery.MontgomeryPoint.mul_clamped
@@ -1613,10 +1613,10 @@ dalek_translate() {
     # Unset, not empty: cargo takes an empty CARGO_ENCODED_RUSTFLAGS over
     # each configuration's flags.
     (cd "$dir/work/curve25519-dalek" && env -u RUSTFLAGS -u CARGO_ENCODED_RUSTFLAGS CARGO_TARGET_DIR=$PWD/../target \
-        "$DALEK_AENEAS/charon" cargo --preset=aeneas "$@" "${charon_opts[@]}" \
+        charon cargo --preset=aeneas "$@" "${charon_opts[@]}" \
         --dest-file "$PWD/../../curve25519_dalek.llbc" \
         -- --locked --no-default-features --features alloc,zeroize -Zjson-target-spec -Zbuild-std=core,alloc) &&
-        "$DALEK_AENEAS/aeneas" -backend lean -split-files -namespace Curve25519Dalek \
+        aeneas -backend lean -split-files -namespace Curve25519Dalek \
             -dest "$dir/lean" -subdir Curve25519Dalek "$dir/curve25519_dalek.llbc"
 }
 
@@ -1643,9 +1643,8 @@ fork_unchanged() {
 # Checks that the curve25519-dalek rind builds on armv7 is the code BAIF's
 # proofs at `admin/import-dalek`'s REV are about, in every definition
 # `dalek_roots` reach: that it is the crates.io release Cargo.lock pins with
-# the features BAIF's proofs build it with, and that BAIF's own translation,
-# its patches applied and run with the Charon and Aeneas its
-# `AENEAS_VERSION.txt` names, `$DALEK_AENEAS`, gives that release the Lean
+# the features BAIF's proofs build it with, and that rind's Charon and
+# Aeneas, with BAIF's patches and options, give that release the Lean
 # BAIF's proofs read, `admin/dalek-closure` comparing each definition, and
 # that each function `dalek_copied` names is the fork's source. The
 # proofs' configurations are 32- and 64-bit limbs, with and without
@@ -1677,8 +1676,10 @@ dalek() {
         echo "admin/prove: BAIF's lake-manifest.json pins another elliptic-curve than proofs/elliptic-curve/RIND.md's base, $ec_base" >&2
         return 1
     fi
-    if [[ "$("$DALEK_AENEAS/aeneas" -version)" != "aeneas $(<"$lean/AENEAS_VERSION.txt")" ]]; then
-        echo "admin/prove: BAIF's proofs pin Aeneas $(<"$lean/AENEAS_VERSION.txt"); bump flake.nix's aeneas-dalek-release, with kixel-ai/aeneas's Windows release of it and aeneas-dalek-windows-hash (UPSTREAM.md's Charon and Aeneas)" >&2
+    local aeneas_rev
+    aeneas_rev=$(python3 -c 'import json; print(next(p["rev"] for p in json.load(open("proofs/lake-manifest.json"))["packages"] if p["name"] == "aeneas"))')
+    if [[ $(aeneas -version) != *-"${aeneas_rev:0:7}" ]]; then
+        echo "admin/prove: the Aeneas translator must match the Lean library at $aeneas_rev" >&2
         return 1
     fi
     # The release rind depends on for armv7, and the features rind asks of it,
@@ -1736,7 +1737,7 @@ PY
     for bits in 64:x86_64-unknown-linux-gnu 32:i686-unknown-linux-gnu; do
         triple=${bits#*:} bits=${bits%%:*}
         for spec in "${bits}bit-tables" "${bits}bit-notables"; do
-            "$("$DALEK_AENEAS/charon" toolchain-path)/bin/rustc" -Z unstable-options --print target-spec-json \
+            "$(charon toolchain-path)/bin/rustc" -Z unstable-options --print target-spec-json \
                 --target "$triple" >"$dir/$spec.json"
             targets+=(--targets "$PWD/$dir/$spec.json")
         done
@@ -1749,7 +1750,7 @@ PY
     # toolchain, so they key it, Charon's build included: `$dir` starts empty,
     # so that build is cold every run.
     key=$({
-        realpath -e "$DALEK_AENEAS"
+        realpath -e "$(command -v charon)" "$(command -v aeneas)"
         declare -f dalek_translate
         declare -p charon_opts
         env | grep '^CARGO_TARGET_.*BIT_.*TABLES_RUSTFLAGS=' | LC_ALL=C sort
@@ -1757,7 +1758,7 @@ PY
     } | sha256sum | cut -d' ' -f1)
     cached "$key" "$dir/lean" dalek_translate "$dir" "${targets[@]}" >"$dir/translate.log" 2>&1 ||
         { tail -20 "$dir/translate.log" >&2; return 1; }
-    admin/dalek-closure "$lean/Curve25519Dalek" "$dir/lean/Curve25519Dalek" 32bit-tables "${dalek_roots[@]}"
+    admin/dalek-closure proofs/curve25519-dalek/Curve25519Dalek "$dir/lean/Curve25519Dalek" 32bit-tables "${dalek_roots[@]}"
     release dalek
 }
 
@@ -3957,7 +3958,7 @@ translated() {
 # restates; and the signature API's Ed25519, down
 # to dalek's point and scalar functions and the wrappers around aws-lc's
 # SHA-512 routines, which `Rind/Armv7/Sha512Entry.lean` states.
-# `Rind/Armv7/Dalek.lean` restates BAIF's theorems about those dalek
+# `Rind/Armv7/Dalek.lean` applies BAIF's theorems about those dalek
 # functions. Of dalek's and subtle's code, the translation reads `Scalar`,
 # `CtOption`, and the trivial functions Ed25519 calls, which need no theorem,
 # but not the bodies of three getters, which `FunsExternal` models and quotes.
@@ -4380,7 +4381,7 @@ if [[ ${#modules[@]} -gt 0 ]]; then
                     exit 1
                 fi
                 ;;
-            ForHumans.* | Proofs.*)
+            ForHumans.* | Proofs.* | Curve25519Dalek.*)
                 if [[ ! -f "proofs/curve25519-dalek/${module//./\/}.lean" ]]; then
                     echo "admin/prove: no Lean module $module in proofs/" >&2
                     exit 1

@@ -21,7 +21,7 @@
 # - the export holds every declaration the group names;
 # - every axiom in it is Lean's own (`propext`, `Classical.choice`,
 #   `Quot.sound`), one `bv_decide` adds for a certificate, or one that a pin
-#   in `Rind/` or `verified-garbage/` names, a `#print axioms` under
+#   in `Rind/`, `curve25519-dalek/` or `verified-garbage/` names, a `#print axioms` under
 #   `#guard_msgs` or armv7's `#bv_axioms` outside any comment, so no
 #   declaration rests on `sorryAx`, which no pin admits, or an axiom no pin
 #   names;
@@ -177,10 +177,11 @@ def prefixes(text):
 
 
 def pinned():
-    """The axioms a pin in `Rind/` or `verified-garbage/` names, each fully
+    """The axioms a pin in `Rind/`, `curve25519-dalek/` or `verified-garbage/` names, each fully
     qualified under every prefix it may be relative to."""
     names = set()
-    for path in sorted([*pathlib.Path("Rind").rglob("*.lean"), *pathlib.Path("verified-garbage").rglob("*.lean")]):
+    trees = ("Rind", "curve25519-dalek", "verified-garbage")
+    for path in sorted(p for tree in trees for p in pathlib.Path(tree).rglob("*.lean")):
         if ".lake" in path.parts:
             continue
         text = code(path.read_text())
@@ -601,7 +602,7 @@ def check_group(group, allowed, scratch):
         g.failures.append(f"group {group.stem}'s export lacks {len(missing)} of its declarations, such as {render(min(missing, key=str))}")
     if g.refused:
         names = ", ".join(sorted(render(a) for a in g.refused))
-        g.failures.append(f"group {group.stem}'s declarations rest on axioms no pin in Rind/ or verified-garbage/ names: {names}")
+        g.failures.append(f"group {group.stem}'s declarations rest on unpermitted axioms: {names}")
     log(f"group {group.stem}: {len(g.declared)} declarations in {g.exports} exports, axioms beyond Lean's own: {len(g.axioms - STANDARD)}")
     for f in g.failures:
         log(f)

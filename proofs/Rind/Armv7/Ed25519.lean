@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result rind.spec
 
 On armv7, rind's Ed25519 is `mid::ed25519`'s portable code over
 curve25519-dalek's point and scalar arithmetic, whose Beneficial AI
-Foundation (BAIF) theorems `Rind.Armv7.Dalek` restates, and SHA-512, which
+Foundation (BAIF) theorems `Rind.Armv7.Dalek` applies, and SHA-512, which
 `Rind.Armv7.Sha512Context` proves down to aws-lc's integer and NEON
 routines. `Rind.Armv7.Sha512Entry` restates their HOL Light theorems.
 The `ed25519_*` theorems state what the signature API's

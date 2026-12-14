@@ -110,6 +110,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
 | BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
+| BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
@@ -344,9 +345,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   FROST's edwards25519 arithmetic on armv7 and the portable backend, and
   X25519 and Ed25519 on the portable backend; armv7's
   X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
-  earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
-  restates as axioms, cover the functions armv7's X25519 and Ed25519 call,
-  and armv7's Ed25519, whose proof covers every armv7 CPU, earns its ✓. Nothing
+  earns its ✓. rind [vendors and checks](../../proofs/README.md#curve25519-daleks-proofs)
+  Beneficial AI Foundation's Lean proofs for armv7's X25519 and Ed25519,
+  comparing the translated definitions with the crates.io release.
+  Ed25519's proof covers every armv7 CPU. Nothing
   checks that the portable backend's 64-bit build is the code those proofs
   are about. On both, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
