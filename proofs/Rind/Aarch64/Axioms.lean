@@ -5,6 +5,8 @@ public import Rind.Aarch64.PanicFree
 public import Rind.Aarch64.RistrettoMul
 import Rind.Aarch64.Generated.CompareBytes
 import Rind.Aarch64.Generated.CompareFixed
+import Rind.Aarch64.Generated.MixAddP256
+import Rind.Aarch64.Generated.MixAddP384
 public import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Aarch64.Generated.S2nCurve25519
 public import Rind.Aarch64.Generated.S2nNist
@@ -115,6 +117,10 @@ for ML-KEM-768, s2n-bignum's and mlkem-native's contracts for its routines in
 instructions. `Rind.VgMlKemSpec` proves that a successful matrix sample
 witnesses termination on every entry, so the fallback needs no termination
 assumption.
+For mixed addition, `Rind.Aarch64.S2nNist` combines the unequal-point
+contracts with `Generated.MixAddP256` and `Generated.MixAddP384`, derived
+from the Lean proofs in `Rind.Aarch64.MixAsm`, to cover equal and opposite
+inputs too.
 P-384's comb table select rests on no axiom, only on the hand model in
 `Rind.Aarch64.PointSelectModel`. The PMULL GHASH's table and `Ghash::add`, and
 AES-GCM's counter blocks and its `tagged_from` and `tagged` on short messages

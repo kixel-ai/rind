@@ -523,6 +523,7 @@ license = "Apache-2.0 OR ISC OR MIT-0"
 copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
 files = [
   "rind/src/low/x86_64/sha3_keccak4_f1600_alt.rs",
+  "proofs/verified-garbage/RindIsa/AArch64/MixAdd.lean",
   "proofs/verified-garbage/RindIsa/X86_64/S2nKeccak4.lean",
 ]
 

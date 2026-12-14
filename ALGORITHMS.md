@@ -810,11 +810,11 @@ over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
 s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
-and settles equal or opposite points by cases. For P-256 and P-384, rind
-proves in Lean on x86_64 and HOL Light on aarch64 that mixed addition leaves
-z zero for equal or opposite points. Rind's own formulas over fiat-crypto's
-fields on armv7 and the portable backend do so by construction. These paths
-add first and compare y's only when z is zero. The portable
+and settles equal or opposite points by cases. For P-256 and P-384, rind proves in
+Lean on AArch64 and x86_64 that mixed addition leaves z zero
+for equal or opposite points. The formulas over fiat-crypto's fields on
+armv7 and the portable backend do this by construction. These curves add
+first and compare y's only when z is zero. The portable
 backend keeps P-521's accumulator in fiat-crypto's limbs on both paths and
 reads the x's difference from the addition's own first steps. Each curve
 then checks `r` against `X / Z²` as `r Z² = X`, and `(r + n) Z² = X` when
