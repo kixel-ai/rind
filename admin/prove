@@ -1975,16 +1975,14 @@ rind_text() {
 # the machine code its theorem is about: `rind-asm` prints each function's
 # words and relocations on aarch64, and its bytes on x86_64, from the program
 # the theorem names, and the words each static it reads begins with; this
-# prints the same of rind's release build, from the object `asm_function`
-# writes, or on x86_64 the function's own section, inline assembly blocks
-# from `asm_block` (including every byte, rejecting relocations), and the statics
+# prints the same of rind's release build, from the function's own section,
+# inline assembly blocks from `asm_block` (including every byte, rejecting
+# relocations), and the statics
 # `rind_static` writes, and fails unless the two are the same. Every
-# relocation must reach a static the program names: on aarch64 the start of
-# the one read-only section `asm_function` keeps, and on x86_64 a read-only
-# section of the function's object, with the addend relative to the
-# named static's offset in it, or a call (`R_X86_64_PLT32`) of a function rind
-# defines, printed by its Rust path, which `rind-asm` checks is one it
-# proves, of the same program as the call names.
+# data relocation must reach a read-only section of the function's
+# object containing a static the program names, with the specified
+# addend. A call names a function rind defines by its Rust path, which
+# `rind-asm` checks against the program in the call.
 rind_isa() {
     local dir=$out/rind-isa kind a b c n=0 rodata obj sym arch section size secsize off type target base callee
     local func table offset addend
@@ -2030,28 +2028,32 @@ rind_isa() {
                 rind_text "$dir/$n.text"
                 continue
             fi
+            read -r obj sym <<<"$(rind_symbol "$arch" "$a")"
+            read -r section _ size < <(symbol_bounds "$obj" "$sym")
+            secsize=$("$tools/llvm-objdump" -h "$obj" | awk -v s="$section" '$2 == s { print $3 }')
+            if [[ $section != ".text.$sym" || $((16#$size)) != $((16#${secsize:-0})) ]]; then
+                echo "admin/prove: $a is not the whole of its own section" >&2
+                return 1
+            fi
+            "$tools/llvm-objcopy" --dump-section="$section=$dir/$n.text" "$obj" "$dir/$n.o"
             if [[ $arch == x86_64 ]]; then
-                read -r obj sym <<<"$(rind_symbol x86_64 "$a")"
-                read -r section _ size < <(symbol_bounds "$obj" "$sym")
-                secsize=$("$tools/llvm-objdump" -h "$obj" | awk -v s="$section" '$2 == s { print $3 }')
-                if [[ $section != ".text.$sym" || $((16#$size)) != $((16#${secsize:-0})) ]]; then
-                    echo "admin/prove: $a is not the whole of its own section" >&2
-                    return 1
-                fi
-                "$tools/llvm-objcopy" --dump-section="$section=$dir/$n.text" "$obj" "$dir/$n.o"
                 rind_text "$dir/$n.text"
-                relocations "$obj" "$section" | while read -r off type target; do
-                    base=${target%%[-+]0x*} rodata=
-                    if [[ $type == R_X86_64_PLT32 ]]; then
-                        # A call of a local function may name its section, which holds it alone.
-                        callee=$(awk -F '\t' -v s="${base#.text.}" '$2 == s { print $3 }' "$(rind_index x86_64)")
-                        if [[ -z $callee || $(wc -l <<<"$callee") != 1 ]]; then
-                            echo "admin/prove: $a calls $target, which is not one function rind defines" >&2
-                            exit 1
-                        fi
-                        echo "reloc $((16#$off)) $type $callee${target#"$base"}"
-                        continue
+            else
+                od -An -v -tx4 -w4 "$dir/$n.text" | awk '{ print "insn " $1 }'
+            fi
+            relocations "$obj" "$section" | while read -r off type target; do
+                base=${target%%[-+]0x*} rodata=
+                if [[ $type == R_X86_64_PLT32 || $type == R_AARCH64_CALL26 ]]; then
+                    # A call of a local function may name its section, which holds it alone.
+                    callee=$(awk -F '\t' -v s="${base#.text.}" '$2 == s { print $3 }' "$(rind_index "$arch")")
+                    if [[ -z $callee || $(wc -l <<<"$callee") != 1 ]]; then
+                        echo "admin/prove: $a calls $target, which is not one function rind defines" >&2
+                        exit 1
                     fi
+                    echo "reloc $((16#$off)) $type $callee${target#"$base"}"
+                    continue
+                fi
+                if [[ $arch == x86_64 ]]; then
                     table=${targets[$a,$((16#$off))]:-}
                     sym=${statics[$a,$table]:-}
                     offset=$("$tools/llvm-objdump" -t "$obj" | awk -v s="$base" -v t="$sym" '$3 == "O" && $4 == s && $NF == t { print $1 }')
@@ -2069,19 +2071,15 @@ rind_isa() {
                     if ((addend < 0)); then printf -- '-0x%x' "$((-addend))"; fi
                     if ((addend > 0)); then printf '+0x%x' "$addend"; fi
                     echo
-                done
-                continue
-            fi
-            asm_function aarch64 "$a" "$dir/$n.o"
-            "$tools/llvm-objcopy" -O binary --only-section=.text "$dir/$n.o" "$dir/$n.text"
-            od -An -v -tx4 -w4 "$dir/$n.text" | awk '{ print "insn " $1 }'
-            rodata=$("$tools/llvm-objdump" -t "$dir/$n.o" | awk '$1 ~ /^0+$/ && $3 == "O" && $4 == ".rodata" { print $NF }')
-            relocations "$dir/$n.o" .text | while read -r off type target; do
-                if [[ $target != .rodata || -z $rodata || -z ${statics[$rodata]:-} ]]; then
+                    continue
+                fi
+                [[ $base != .rodata.* ]] ||
+                    rodata=$("$tools/llvm-objdump" -t "$obj" | awk -v s="$base" '$1 ~ /^0+$/ && $3 == "O" && $4 == s { print $NF }')
+                if [[ -z $rodata || -z ${statics[$(stable_name <<<"$rodata")]:-} ]]; then
                     echo "admin/prove: $a relocates against $target, which starts no static its program names" >&2
                     exit 1
                 fi
-                echo "reloc $((16#$off)) $type ${statics[$rodata]}"
+                echo "reloc $((16#$off)) $type ${statics[$(stable_name <<<"$rodata")]}${target#"$base"}"
             done
             ;;
         align)
@@ -2598,6 +2596,7 @@ hold lean
 
 source admin/check-quote.sh
 check_quote Aarch64/Sha256HwBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_hw('
+check_quote Aarch64/Sha256ScalarBinding items rind/src/low/aarch64/sha256.rs 'unsafe fn compress_nohw('
 admin/assembly-wrapper-bindings
 if [[ ${#modules[@]} -eq 0 ]]; then
     items rind/src/high/agreement.rs 'pub struct Algorithm ' 'pub static X25519:' 'pub static X448:' \
@@ -2812,6 +2811,14 @@ slhdsa_glue_aarch64_items() {
 check_quote Aarch64/SlhDsaGlue slhdsa_glue_aarch64_items
 check_quote Aarch64/ChaCha20NeonModel items rind/src/low/aarch64/chacha20.rs 'const ROTATE_LEFT_8:' '    fn xor(' \
     'const fn u32_slice_to_uint32x4_t('
+aarch64_neon_items() {
+    items rind/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
+    items <(sed -n '/^impl low::generic::zeroise::Zeroable for VpaesKey/,$p' rind/src/low/aarch64/vpaes_armv8.rs) \
+        '#[repr(C, align(16))]'
+    items rind/src/low/aarch64/vpaes_armv8.rs 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
+    items rind/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'impl NeonTable {'
+}
+check_quote Aarch64/NeonModel aarch64_neon_items
 aarch64_aes_gcm_items() {
     items rind/src/low/aarch64/ghash.rs 'macro_rules! mul {' 'macro_rules! reduce {' \
         '    pub(crate) fn add(&mut self, bytes: &[u8]) {' '    fn one_block(' '    fn eight_blocks(' \
@@ -5022,6 +5029,10 @@ for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
+# Both Arm targets use the same generic CTR loop and tail.
+sed 's/Armv7.AesHw/Aarch64.AesKey/; s/Armv7.Funs/Aarch64.Symmetric.Funs/
+    s/namespace rind.armv7/namespace rind.aarch64\nopen rind.aarch64.symmetric/; s/end rind.armv7/end rind.aarch64/' \
+    proofs/Rind/Armv7/CtrBlocks.lean >proofs/Rind/Aarch64/CtrBlocks.lean
 # AArch64 derives the assembly contracts from its own theorems and shares
 # the proofs of `low::ct::is_zero` and of `ct_equal`, which applies them.
 {

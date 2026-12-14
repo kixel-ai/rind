@@ -10,7 +10,7 @@ open VG.AArch64
 theorem symbol_layout (d : Reg) (name : String) (o : Nat) :
     Rind.AArch64.layout (.block [.vg (.adrSym d name)]) o =
       some ([0x90000000 ||| d.index, 0x91000000 ||| d.index <<< 5 ||| d.index],
-        [⟨4 * o, "R_AARCH64_ADR_PREL_PG_HI21", name⟩, ⟨4 * (o+1), "R_AARCH64_ADD_ABS_LO12_NC", name⟩]) ∧
+        [⟨4 * o, "R_AARCH64_ADR_PREL_PG_HI21", name, 0⟩, ⟨4 * (o+1), "R_AARCH64_ADD_ABS_LO12_NC", name, 0⟩]) ∧
     printer.symLines (.adrSym d name) = some [.sym s!"adrp {d.name .x}, " .page name,
       .sym s!"add {d.name .x}, {d.name .x}, " .pageOff name] ∧
     (0x90000000 ||| d.index) < 2^32 ∧ (0x91000000 ||| d.index <<< 5 ||| d.index) < 2^32 := by

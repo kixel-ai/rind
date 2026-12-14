@@ -1776,6 +1776,24 @@ def load_verified(path=VERIFIED):
                         dependencies.add((e["library"], row), (e["library"], need.removeprefix(DIT_PER_CALL)))
         if not e["link"].startswith("https://"):
             fail(f"{where}: the link is not https")
+        # A proof and the code it covers can land in the same squash.
+        # Its SHA is unknown until then. Resolve the file's introduction
+        # in this history, which also works on the unsquashed PR branch.
+        if isinstance(e.get("since"), dict):
+            match e["since"]:
+                case {"added": str(file)} if len(e["since"]) == 1 and file:
+                    history = subprocess.run(
+                        ["git", "-C", ROOT, "--literal-pathspecs", "log", "-1", "--diff-filter=A", "--format=%H", "--", file],
+                        capture_output=True,
+                        text=True,
+                    )
+                    if history.returncode:
+                        fail(f"{where}: cannot read history of {file}: {history.stderr.strip()}")
+                    e["since"] = history.stdout.strip()
+                    if not e["since"]:
+                        fail(f"{where}: no commit added {file}")
+                case _:
+                    fail(f"{where}: since needs a commit or an added file")
         if "since" in e and not _git_commit(e["since"]):
             fail(f"{where}: since {e['since']} is no commit this checkout has; fetch its full history")
         if status_of(e) not in MARKS:

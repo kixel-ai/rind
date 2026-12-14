@@ -147,6 +147,7 @@ public import Rind.X86_64.RsaSign
     write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Symmetric.Funs\n")
     write(rind / "X86_64/Hkdf.lean", "module\npublic import Rind.X86_64.Kdf.Funs\n")
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
+    assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Symmetric", "Der"]
     assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Symmetric", "Der"]
     assert select("Rind.X86_64.Hkdf") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Symmetric", "Der"]
