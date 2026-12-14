@@ -29,7 +29,7 @@ def KeyCall.rounds (c : KeyCall) := BitVec.ofNat 32 (nr c.alg - 1)
 def KeyCall.writer (c : KeyCall) (dec : Bool) (s : State) : Writer :=
   ⟨c.stack.enter s, c.stack.down, c.out, c.key, dec⟩
 
-structure KeyCall.Valid (c : KeyCall) : Prop where
+structure KeyCall.Layout (c : KeyCall) : Prop where
   stack : c.stack.At c.start
   room : c.start.lo.toNat + 16 ≤ c.stack.sp.toNat
   size : (c.start.vg.gpr .rsi).setWidth 32 = bits c.alg
@@ -38,6 +38,8 @@ structure KeyCall.Valid (c : KeyCall) : Prop where
   sep : ∀ r ∈ [c.count, c.array], ∀ slot ∈ [c.stack.slot, c.stack.down.slot], r.Disjoint slot
   tables : Tables c.start
   apart : ∀ r ∈ c.changes, Apart (c.start.vg.syms constsName) r
+
+structure KeyCall.Valid (c : KeyCall) : Prop extends c.Layout where
   input : Input c.start c.changes c.alg c.key
 
 structure KeyCall.Result (c : KeyCall) (keys : Nat → Quad32) (s : State) : Prop where

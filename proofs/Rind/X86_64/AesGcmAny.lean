@@ -89,14 +89,13 @@ theorem GcmReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_g
           bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
           bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0))
             (bvs aad.val) (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-  rcases hg with ⟨hk, t, hkey, hhk, hgt, ht, -⟩ | hg | ⟨k, t, rfl, hk, ht⟩
+  rcases hg with ⟨hk, t, hkey, hhk, hgt, ht, -⟩ | hg | ⟨b, ht⟩
   · refine ⟨(hgt.clmulOf.ghashOf (small_toPoly _) ht).onSlices, lengthsOf_clmul ht (.inl hgt.clmulOf), ?_⟩
     rw [hkey]
     exact fun ENC j0 y0 hy aad inout _ hin => tagged_from_spec ENC hk alg kw hhk t ht _ hgt j0 y0 hy aad inout hin
   · obtain ⟨hk, t, hkey, -, ht, hcl, hgh, htag⟩ := hg.tagged
     exact ⟨hgh.onSlices, lengthsOf_clmul ht hcl, by rw [hkey]; exact fun enc j y hy a i _ => htag enc j y hy a i⟩
-  · obtain ⟨hh, hl⟩ := nohw_hashes _ t ht
-    exact ⟨hh, hl, fun enc => nohw_tagged_from enc hk t ht⟩
+  · exact ⟨ht, .inr ⟨b.no_clmul, ht⟩, fun enc => composed_tagged_from enc b ht⟩
 
 /-- A slice of `tag` up to `n`, at most 16, is its first `n` bytes. -/
 theorem index_tag (tag : Std.Array U8 16#usize) (n : Usize) (hn : n.val ≤ 16) :

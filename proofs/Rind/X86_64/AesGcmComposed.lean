@@ -33,17 +33,22 @@ private theorem advance (n : Std.Array U8 12#usize) (c step : U32) :
 
 /-- The byte-level contract needed from each call to `aes_ctr::apply`. -/
 def Counts (alg : Algorithm) (kw : List (BitVec 32)) (k : low.x86_64.aes.AesKey) : Prop :=
-  ∀ n c (input : Slice U8), low.x86_64.aes_ctr.apply k n c input ⦃ out =>
+  ∀ n c (input : Slice U8), input.length < 2 ^ 63 → low.x86_64.aes_ctr.apply k n c input ⦃ out =>
     bvs out.val = gctrEncrypt (counter n c) (bvs input.val) alg kw ⦄
 
-theorem nohw_counts {alg : Algorithm} {kw : List (BitVec 32)} {k : low.x86_64.aes_nohw.NohwKey}
-    (hk : low.x86_64.aes_nohw.KeyIs alg kw k) : Counts alg kw (.Nohw k) := by
-  intro n c input
-  have hk' : low.x86_64.aes_nohw.KeyIs alg (seqNat8ToSeqNat32LE (seqNat32ToSeqNat8LE kw)) k := by
-    rwa [seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]
-  simp only [low.x86_64.aes_ctr.apply]
-  apply WP.spec_mono (ctr_blocks_spec (alg := alg) (key := seqNat32ToSeqNat8LE kw) (k := k)
-    (inst := low.x86_64.aes_nohw.NohwKey.Insts.RindLowGenericCtrCtr32) hk'.ctr32 n c input)
+/-- The two schedule/table pairs used by the composed implementation. -/
+inductive Backend (alg : Algorithm) (kw : List (BitVec 32)) :
+    low.x86_64.aes.AesKey → low.x86_64.ghash.GhashTable → Prop where
+  | sse2 {k t} (hk : low.x86_64.aes_nohw.KeyIs alg kw k) : Backend alg kw (.Nohw k) (.Nohw t)
+  | ssse3 {k t} (hk : vpaes.KeyIs alg kw k) : Backend alg kw (.Vpaes k) (.Ssse3 t)
+
+private theorem counts_of_ctr {alg : Algorithm} {kw : List (BitVec 32)} {k : low.x86_64.aes.AesKey}
+    {T : Type} (inst : low.generic.ctr.Ctr32 T) (key : T)
+    (run : low.x86_64.aes_ctr.apply k = low.generic.ctr.blocks inst key)
+    (dispatch : Ctr32Is inst key alg (seqNat32ToSeqNat8LE kw)) : Counts alg kw k := by
+  intro n c input hobj
+  rw [run]
+  apply WP.spec_mono (ctr_blocks_spec dispatch n c input hobj)
   rintro out ⟨hl, h⟩
   have hl' : out.val.length = input.val.length := hl
   apply eq_gctr _ _ _ _ _ (by simp [hl'])
@@ -55,6 +60,28 @@ theorem nohw_counts {alg : Algorithm} {kw : List (BitVec 32)} {k : low.x86_64.ae
     counter, reverseBytesQuad32_involutive]
 
 variable {alg : Algorithm} {kw : List (BitVec 32)} {k : low.x86_64.aes.AesKey} {H : P}
+  {t : low.x86_64.ghash.GhashTable}
+
+theorem Backend.counts (b : Backend alg kw k t) : Counts alg kw k := by
+  cases b with
+  | sse2 hk =>
+    apply counts_of_ctr low.x86_64.aes_nohw.NohwKey.Insts.RindLowGenericCtrCtr32 _ rfl
+    intro iv bs hn _
+    rw [seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]
+    exact hk.ctr32 iv bs hn
+  | ssse3 hk =>
+    apply counts_of_ctr low.x86_64.vpaes_x86_64.VpaesKey.Insts.RindLowGenericCtrCtr32 _ rfl
+    intro iv bs _ hb
+    rw [seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]
+    exact hk.ctr32 iv bs hb
+
+theorem Backend.encrypt (b : Backend alg kw k t) (y : Std.Array U8 16#usize) :
+    low.x86_64.aes.AesKey.encrypt_block k y ⦃ r => r = storeBytes (aesEncrypt alg kw (loadBytes y.val)) ⦄ := by
+  cases b with
+  | sse2 hk => exact hk.encrypt y
+  | ssse3 hk => exact hk.encrypt y
+
+theorem Backend.no_clmul (b : Backend alg kw k t) : t.clmul = ok none := by cases b <;> rfl
 
 private def Update (enc : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (H : P) (J : Quad32)
     (g : low.x86_64.ghash.Ghash) (input : List U8) (r : low.x86_64.ghash.Ghash × List U8) : Prop :=
@@ -71,11 +98,11 @@ private theorem run_spec (enc : Bool) (hk : Counts alg kw k) (n : Std.Array U8 1
     simp only [low.x86_64.ghash.Ghash.add, Slice.from_val] at hhash
     apply WP.spec_bind hhash
     rintro g' ⟨ht, hh⟩
-    apply WP.spec_bind (hk n c _)
+    apply WP.spec_bind (hk n c (Slice.from input hi) (by simpa only [Slice.length, Slice.from_val] using hobj))
     intro out ho
     rw [Slice.from_val] at ho
     exact (WP.spec_ok _).mpr ⟨ht, ho, hh⟩
-  · apply WP.spec_bind (hk n c _)
+  · apply WP.spec_bind (hk n c (Slice.from input hi) (by simpa only [Slice.length, Slice.from_val] using hobj))
     intro out ho
     have hlen : out.val.length = input.length := by
       simpa [length_gctrEncrypt, Slice.from_val] using congrArg List.length ho
@@ -196,37 +223,36 @@ theorem spec (enc : Bool) (hk : Counts alg kw k) (g : low.x86_64.ghash.Ghash)
 
 end composed
 
-/-- Under the compact expansion and whole-block GHASH contracts, the SSE2
-branch of `tagged_from` implements GCTR and the SP 800-38D tag from any J₀. -/
-theorem nohw_tagged_from (enc : Bool) {alg : Algorithm} {kw : List (BitVec 32)}
-    {k : low.x86_64.aes_nohw.NohwKey} (hk : low.x86_64.aes_nohw.KeyIs alg kw k)
-    (t : low.x86_64.ghash_nohw.NohwTable)
-    (ht : HashesBlocks (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t.ghash)
+/-- Both software tiers implement GCTR and the SP 800-38D tag from any J₀. -/
+theorem composed_tagged_from (enc : Bool) {alg : Algorithm} {kw : List (BitVec 32)}
+    {k : low.x86_64.aes.AesKey} {t : low.x86_64.ghash.GhashTable}
+    (b : composed.Backend alg kw k t)
+    (hg : GhashOnSlices (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (J : Quad32) (y : Std.Array U8 16#usize) (hy : loadBytes y.val = reverseBytesQuad32 J)
     (aad input : Slice U8) (ha : aad.length < 2 ^ 61) (hin : input.length < 2 ^ 61) :
-    low.x86_64.aes_gcm.tagged_from enc (.Nohw k) (.Nohw t) y aad input ⦃ r =>
+    low.x86_64.aes_gcm.tagged_from enc k t y aad input ⦃ r =>
       r.2.length = input.length ∧
       bvs r.2.val = gctrEncrypt (inc32 J 1) (bvs input.val) alg kw ∧
       bvs r.1.val = gctrEncrypt J (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if enc then r.2.val else input.val)))) alg kw ⦄ := by
   set hLE := aesEncrypt alg kw (mkfour 0 0 0 0)
-  obtain ⟨hg, hl⟩ := nohw_hashes _ t ht
+  have hl : LengthsOf (polyLE hLE) t := .inr ⟨b.no_clmul, hg⟩
+  have hc := composed.spec enc b.counts ⟨t, 0⟩ hg J y hy aad input (by omega) (by omega)
+  have hm := b.encrypt y
   unfold low.x86_64.aes_gcm.tagged_from
-  simp only [low.x86_64.ghash.GhashTable.clmul, bind_ok, core.num.Usize.div_ceil,
-    show ¬ (16#usize : Usize).val = 0 by decide, _root_.dite_false]
-  split
-  step as ⟨total, htotal⟩
+  cases b <;> simp only [low.x86_64.ghash.GhashTable.clmul, bind_ok, core.num.Usize.div_ceil,
+    show ¬ (16#usize : Usize).val = 0 by decide, _root_.dite_false] <;> split
+  all_goals try step as ⟨total, htotal⟩
   all_goals
     simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128,
       bind_ok, low.x86_64.aes_gcm.cipher]
-    apply WP.spec_bind (composed.spec enc (composed.nohw_counts hk) ⟨.Nohw t, 0⟩ hg J y hy aad input (by omega) (by omega))
+    apply WP.spec_bind hc
     rintro ⟨g, out⟩ ⟨hgt, hlen, hout, hgh⟩
     simp only [uncurry_apply_pair] at hgt hlen hout hgh ⊢
     apply WP.spec_bind (add_lengths_spec g (polyLE hLE) (small_toPoly _)
       (by rw [hgt]; exact hl) _ _ (by rw [Slice.len_val, hlen]; exact hin))
     rintro g' ⟨-, hg'⟩
-    simp only [low.x86_64.aes.AesKey.encrypt_block]
-    apply WP.spec_bind (hk.encrypt y)
+    apply WP.spec_bind hm
     intro mask hm
     simp only [hm, low.x86_64.ghash.Ghash.tag, byte_reverse_eq, bind_ok,
       core.core_arch.x86.sse2._mm_xor_si128, load_store, WP.spec_ok]

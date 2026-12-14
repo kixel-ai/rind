@@ -2579,6 +2579,8 @@ vaes_key_items() {
         '    pub(crate) fn powers(&self)' '    pub(crate) fn low_powers(' '    fn halves('
 }
 check_quote X86_64/VaesKeyModel vaes_key_items
+check_quote X86_64/VpaesModel items rind/src/low/x86_64/vpaes_x86_64.rs \
+    'impl VpaesKey {' 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
 check_quote X86_64/AesNohwCbcModel items rind/src/low/generic/aes_nohw.rs \
     '    pub(crate) fn cbc_encrypt_blocks(' '    pub(crate) fn cbc_decrypt_blocks('
 vg_aes_gcm_items() {

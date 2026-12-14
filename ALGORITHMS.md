@@ -1266,8 +1266,9 @@ bitslices eight blocks into SSE2 registers and computes the S-box as a
 circuit, and `gcm_nohw.c`, which multiplies with integer multiplies of
 operands masked to every fourth bit, so no carry reaches a bit it keeps.
 Neither branches or indexes memory by a secret. [Lean](proofs/README.md)
-proves the SSE2 cipher and modes and integer GHASH through the AES-GCM
-and QUIC header protection APIs. Composed the same way,
+proves both the SSSE3 and SSE2 paths through the AES-GCM and QUIC header
+protection APIs, including the assembly's branch and address traces.
+Composed the same way,
 AES-GCM and AES-CTR measured 0.82-0.92x aws-lc's time; libcrux's portable
 AES-GCM measured 3-7x slower. With AES-NI and PCLMULQDQ, AES-CTR runs aws-lc's
 `aes_hw_ctr32_encrypt_blocks`, 1.1-2x faster than rind's by-8 intrinsics at

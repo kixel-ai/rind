@@ -3,6 +3,7 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.Symmetric.Types
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.AesNohwCbcModel
+public import Rind.X86_64.VpaesModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -27,29 +28,6 @@ opaque low.x86_64.aes_gcm_avx.aead
   low.x86_64.aes.HwKey → Std.Array core.core_arch.x86.__m128i 8#usize →
     low.x86_64.aes_gcm_avx.Buffers → low.x86_64.cpu.HaveAvxMovbeForAesGcm →
     Result (Std.U64 × low.x86_64.aes_gcm_avx.Buffers)
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.new
-  : Slice Std.U8 → low.x86_64.cpu.HaveSsse3 → Result low.x86_64.vpaes_x86_64.VpaesKey
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.Insts.CoreCloneClone.clone
-  : low.x86_64.vpaes_x86_64.VpaesKey → Result low.x86_64.vpaes_x86_64.VpaesKey
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.encrypt_block
-  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Result (Std.Array Std.U8 16#usize)
-
-opaque low.x86_64.vpaes_x86_64.VpaesDecKey.new
-  : Slice Std.U8 → low.x86_64.cpu.HaveSsse3 → Result low.x86_64.vpaes_x86_64.VpaesDecKey
-
-opaque low.x86_64.vpaes_x86_64.VpaesDecKey.decrypt_block
-  : low.x86_64.vpaes_x86_64.VpaesDecKey → Std.Array Std.U8 16#usize → Result (Std.Array Std.U8 16#usize)
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.cbc_encrypt
-  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
-
-opaque low.x86_64.vpaes_x86_64.VpaesDecKey.cbc_decrypt
-  : low.x86_64.vpaes_x86_64.VpaesDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
 
 /-- One call to rind's VAES CBC decryption program on whole blocks. -/
 opaque low.x86_64.aes_cbc.vaes_decrypt

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! AES on SSSE3 alone, using aws-lc's `vpaes-x86_64` routines, for CPUs
-//! without AES-NI.
+//! missing any of AES-NI, PCLMULQDQ or SSE4.1.
 //!
 //! The assembly is aws-lc's, imported by `admin/import-aws-lc`. Its S-box is
 //! Mike Hamburg's vector permutation AES, which computes with `pshufb` lookups
 //! into registers, never memory, so its timing is independent of the key and
-//! data. It is not formally verified: its correctness rests on its use and
-//! testing in OpenSSL, BoringSSL, and aws-lc, and on rind's tests of it
-//! against AES-NI, Wycheproof, and aws-lc-rs.
+//! data. The Lean proofs in `proofs/Rind/X86_64/Vpaes*.lean` cover both
+//! schedules, block encryption and decryption, CTR32, CBC and the assembly's
+//! branch and address traces.
 
 use super::cpu::HaveSsse3;
 use crate::low;
