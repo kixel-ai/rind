@@ -1137,6 +1137,18 @@ class Comparison(unittest.TestCase):
         self.assertIn("[all: X25519]", rows["ring"][2])
         self.assertIn("[none]", rows["RustCrypto + dalek"][2])
 
+    def test_composite_inherits_cpu_limits_through_its_components_by_arch(self):
+        verified = [
+            {"library": "rind", "operations": ["xwing-*"], "arch": arch, "needs": ["ed25519-sign"]}
+            for arch in ("portable", "x86_64")
+        ] + [
+            {"library": "rind", "operations": ["ed25519-*"], "needs": ["x25519-ecdh"]},
+            {"library": "rind", "operations": ["x25519-*"], "arch": "portable"},
+            {"library": "rind", "operations": ["x25519-*"], "arch": "x86_64", "cpu": ["adx"]},
+        ]
+        table = br.comparison_table(hosts(), verified)
+        self.assertIn("portable: X25519, X-Wing; x86_64: X25519 (some CPUs), X-Wing (some CPUs)]", table[2])
+
     def test_a_cpu_limit_on_one_operation_marks_its_algorithm(self):
         # Ed25519's sign proof runs everywhere, its verify proof only with ADX.
         verified = [

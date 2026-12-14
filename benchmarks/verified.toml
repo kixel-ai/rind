@@ -70,10 +70,9 @@
 #
 # ring, RustCrypto + dalek, and OpenSSL have none: for ring and OpenSSL at most
 # their field arithmetic is verified, under unverified point formulas or
-# ladders; Beneficial AI Foundation proves curve25519-dalek's serial 32-bit
-# point formulas and ladders (which rind's armv7 X25519 and Ed25519 ✓s rest
-# on), but the separately benchmarked RustCrypto + dalek rows are not proven
-# end to end on the builds and backends they run.
+# ladders; Beneficial AI Foundation proves curve25519-dalek's serial 32-bit and
+# 64-bit point formulas and ladders (used on armv7 and portable), but the separately
+# benchmarked RustCrypto + dalek rows are not proven end to end on the builds and backends they run.
 #
 # graviola has no ✓. Its X25519 and Ed25519 run only s2n-bignum's verified
 # routines, but convert between bytes and limbs in unverified Rust, a ◐.
@@ -116,7 +115,8 @@
 # s2n-bignum's theorems, where its SHA-256 has the ✓, below. On the portable
 # backend, SHA-256 and the SHA-512 family, with HMAC and HKDF over them, whose
 # Rust `proofs/` proves against FIPS 180-4, block functions included, SHA-3,
-# ChaCha20 header protection, and ML-KEM key generation, encapsulation and
+# Ed25519 over both dalek limb widths, ChaCha20 header protection, and
+# ML-KEM key generation, encapsulation and
 # decapsulation over the portable polynomial routines and sponge. CPUs with the
 # SHA512 instructions run the proven AVX2 routine when they have its whole
 # feature set, below. Ed25519's verification on x86_64 CPUs with AVX2 but
@@ -295,7 +295,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lea
 library = "rind"
 operations = ["x25519-ecdh"]
 arch = "armv7"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's dispatch table holds its own curve's functions, the only table rind builds, of its agreement API's X25519 down to curve25519-dalek's serial 32-bit backend, which rind runs for the public key and, on CPUs without NEON, the shared secret, and BoringSSL's NEON ladder, which it runs for the shared secret on CPUs with NEON, composed with Beneficial AI Foundation's Lean proofs of dalek's mul_base_clamped and mul_clamped, of its fork's source, which admin/prove dalek checks the crates.io release rind builds translates to, and rind's HOL Light proof of x25519_NEON, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against HOL Light's RFC 7748 spec rather than BAIF's"
+proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's dispatch table holds its own curve's functions, the only table rind builds, of its agreement API's X25519 down to curve25519-dalek's serial 32-bit backend, which rind runs for the public key and, on CPUs without NEON, the shared secret, and BoringSSL's NEON ladder, which it runs for the shared secret on CPUs with NEON, composed with Beneficial AI Foundation's Lean proofs of dalek's mul_base_clamped and mul_clamped, which rind vendors and kernel-checks against the definitions admin/prove dalek compares with the crates.io release, and rind's HOL Light proof of x25519_NEON, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against HOL Light's RFC 7748 spec rather than BAIF's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.lean"
 
 [[verified]]
@@ -436,8 +436,15 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ver
 library = "rind"
 operations = ["ed25519-sign", "ed25519-verify"]
 arch = "armv7"
-proof = "rind's Lean proof, through Aeneas, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal and the canonical y check included, down to curve25519-dalek's serial 32-bit backend and its SHA-512 down to aws-lc's sha512_block_data_order_neon, which rind runs on CPUs with NEON, and sha512_block_data_order_nohw, which it runs without, composed with Beneficial AI Foundation's Lean proofs of dalek's CompressedEdwardsY::decompress, EdwardsPoint::compress, its negation, mul_base, and vartime_double_scalar_mul_basepoint, and Scalar's from_bytes_mod_order, from_bytes_mod_order_wide, from_canonical_bytes, multiplication, and addition, of its fork's source, which admin/prove dalek checks the crates.io release rind builds translates to, and rind's HOL Light proofs of those SHA-512 routines, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's"
+proof = "rind's Lean proof, through Aeneas, of its signature API's Ed25519 key pair generation, loading, signing, and verification, small-order key refusal and the canonical y check included, down to curve25519-dalek's serial 32-bit backend and its SHA-512 down to aws-lc's sha512_block_data_order_neon, which rind runs on CPUs with NEON, and sha512_block_data_order_nohw, which it runs without, composed with Beneficial AI Foundation's Lean proofs of dalek's CompressedEdwardsY::decompress, EdwardsPoint::compress, its negation, mul_base, and vartime_double_scalar_mul_basepoint, and Scalar's from_bytes_mod_order, from_bytes_mod_order_wide, from_canonical_bytes, multiplication, and addition, which rind vendors and kernel-checks against the definitions admin/prove dalek compares with the crates.io release, and rind's HOL Light proofs of those SHA-512 routines, of the object code rind's build emits, on rind's AArch32 model, which rind cosimulates against qemu-arm, against s2n-bignum's FIPS 180-4 spec from awslabs/s2n-bignum#420, unmerged, which rind pins at 7ef7ba7c and proves FIPS 180-4's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Ed25519.lean"
+
+[[verified]]
+library = "rind"
+operations = ["ed25519-sign", "ed25519-verify"]
+arch = "portable"
+proof = "rind's Lean proof through Aeneas of Ed25519 key generation, loading, signing and verification from the signature API, including small-order and canonical encoding checks, over Beneficial AI Foundation's vendored Lean proofs of curve25519-dalek's serial 32-bit and 64-bit arithmetic with precomputed tables and rind's Lean proofs of both ordinary and rolled SHA-512 compression. This covers the serial backend with the target's default limb width. The dalek proofs use BAIF's subtle contract. admin/prove dalek checks the definitions against the crates.io release"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/README.md#curve25519-daleks-proofs"
 
 [[verified]]
 library = "rind"
@@ -1321,6 +1328,30 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.le
 
 [[verified]]
 library = "rind"
+operations = ["xwing-keygen"]
+arch = "portable"
+needs = ["mlkem768-keygen", "x25519-ecdh"]
+proof = "rind's Lean proof against draft-connolly-cfrg-xwing-kem through Aeneas and hand models of the KEM API, X-Wing keys and ML-KEM-768 parameters. SHAKE256 expands the random seed. Key generation caches the public key exactly when all nine SampleNTT calls finish and otherwise diverges without panicking."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean"
+
+[[verified]]
+library = "rind"
+operations = ["xwing-encaps"]
+arch = "portable"
+needs = ["mlkem768-encaps", "x25519-ecdh"]
+proof = "rind's Lean proof against draft-connolly-cfrg-xwing-kem through Aeneas and hand models of the KEM API, X-Wing keys and ML-KEM-768 parameters. Encapsulation exports and reparses the cached public key before drawing randomness. Generation witnesses termination of all nine samples. SHA3-256 combines the secrets."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean"
+
+[[verified]]
+library = "rind"
+operations = ["xwing-decaps"]
+arch = "portable"
+needs = ["mlkem768-decaps", "x25519-ecdh"]
+proof = "rind's Lean proof against draft-connolly-cfrg-xwing-kem through Aeneas and hand models of the KEM API, X-Wing keys and ML-KEM-768 parameters. Decapsulation parses the ciphertext and uses the loaded key, including ML-KEM implicit rejection and the SHA3-256 combiner."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean"
+
+[[verified]]
+library = "rind"
 operations = ["sha256/*", "sha512/*", "hmac-sha256/*", "hkdf-sha256/*", "hmac-sha384/*", "hmac-sha512/*", "hkdf-sha384/*", "hkdf-sha512/*"]
 arch = "portable"
 proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch and of HKDF-Expand's loop over its info slices, which Aeneas cannot translate, of its digest, HMAC, and HKDF APIs' SHA-256, SHA-384, and SHA-512 against FIPS 180-4, RFC 2104, and RFC 5869, padding and the block functions low::generic::sha256 and low::generic::sha512 (aws-lc's C, ported to Rust) included; on 32-bit microcontrollers, the digest and HMAC APIs over the bodies those run, rind's rolled SHA-512 and ESP-IDF Xtensa's IRAM SHA-256, the latter trusting its asm rotates and block load to compute what their Rust fallbacks do, but not HKDF"
@@ -1332,6 +1363,13 @@ operations = ["quic-header-protection/chacha20"]
 arch = "portable"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean"
+
+[[verified]]
+library = "rind"
+operations = ["x25519-ecdh"]
+arch = "portable"
+proof = "rind's Lean proof of its agreement API's X25519 against RFC 7748, including all-zero rejection, through Aeneas and a hand model of the function pointers that dispatch each key to its own curve. It uses Beneficial AI Foundation's checked proofs of mul_base_clamped and mul_clamped on curve25519-dalek's serial 32-bit and 64-bit backends with precomputed tables."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Curve25519.lean"
 
 # graviola: a ◐ for X25519 and Ed25519, which run only s2n-bignum's verified
 # routines under unverified Rust.
