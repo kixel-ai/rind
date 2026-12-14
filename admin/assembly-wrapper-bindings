@@ -71,6 +71,26 @@ def sha():
     return invocations[0]
 
 
+def sha2():
+    parsed = []
+    for bits, suffix, path, token in [
+        (256, "nohw", "scalar256", ""),
+        (256, "ssse3", "ssse3", ",_token:super::cpu::HaveSsse3"),
+        (256, "avx", "avx", ",_token:super::cpu::HaveAvx"),
+        (512, "nohw", "scalar512", ""),
+    ]:
+        source = (ROOT / f"rind/src/low/x86_64/sha{bits}.rs").read_text()
+        name = f"compress_{suffix}"
+        symbol = f"sha{bits}_block_data_order_{suffix}"
+        word = f"u{bits // 8}"
+        body, invocations = calls(compact(wrapper(source, name)), {})
+        expect(name, body, f"unsafefn{name}(state:&mut[{word};8],blocks:&[u8]{token}){{unsafe{{CALL}}}}")
+        expect(name, invocations, [("sysv64", symbol, ("state", "blocks.as_ptr()", f"blocks.len()/{bits // 4}"))])
+        check_callee(source, symbol, "sysv64", f"state:*mut[{word};8],data:*constu8,blocks:usize")
+        parsed.append((bits, path, invocations[0]))
+    return parsed
+
+
 def affine(source):
     model = (ROOT / "proofs/Rind/X86_64/FunsExternal.lean").read_text()
     name = "p256_point_add_affine"
@@ -268,7 +288,7 @@ def accumulations(hol):
     return parsed
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls):
+def emit(folder, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -307,7 +327,20 @@ def emit(folder, sha_call, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_m
         f"import {sha_module}\nimport {compare_module}\nimport {mix_module}\nimport {acc_module}\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
+    sha2_module = "Rind.X86_64.Sha2Binding"
+    sha2_ns = "rind.x86_64.sha2Binding"
     x86_drivers = []
+    for bits, path, (_, symbol, args) in sha2_calls:
+        origins = dict(zip(args, SYSV64))
+        block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
+        roles = " ".join("." + origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
+        stride = int(block_count.split("/")[1])
+        stem = f"Sha{bits}" + symbol.rsplit("_", 1)[1].capitalize()
+        x86_drivers.append(declaration(
+            folder, "X86_64", stem, sha2_module, f"rind.x86_64.{symbol}_spec_generated",
+            f"rind::low::x86_64::sha{bits}::{symbol}", f"rind.x86_64.sha2asm.{symbol}_correct",
+            f"{sha2_ns}.{path}Call", "state", f"{sha2_ns}.{path}Binding {roles} {stride}",
+        ))
     for symbol, args, parameters in rsa_calls:
         name = "nohw" if symbol == "bn_mul_mont_nohw" else symbol.removeprefix("bn_").removesuffix("_mont")
         origins = {arg: reg for reg, arg in zip(SYSV64, args, strict=True)}
@@ -346,7 +379,7 @@ def emit(folder, sha_call, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_m
             f"{ns}.{variant}_correct", f"{ns}.{variant}Call", "p1", f"{ns}.{binding} {regs}",
         ))
     (folder / "generate-x86_64-axioms.lean").write_text(
-        f"import {rsa_module}\nimport {mix_module}\nimport {affine_module}\n\n" + "\n".join(x86_drivers))
+        f"import {rsa_module}\nimport {sha2_module}\nimport {mix_module}\nimport {affine_module}\n\n" + "\n".join(x86_drivers))
 
 
 def main():
@@ -356,11 +389,11 @@ def main():
     try:
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
-        sha_call, rsa_calls, compare_blocks = sha(), rsa(), compares(hol)
+        sha_call, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), compares(hol)
         acc_blocks = accumulations(hol)
         arm_mix, x86_mix = arm_mix_adds(hol), x86_mix_adds(hol)
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls)
+            emit(options.emit, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

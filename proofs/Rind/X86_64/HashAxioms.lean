@@ -1,4 +1,7 @@
 module
+import Rind.X86_64.Generated.Sha256Avx
+import Rind.X86_64.Generated.Sha256Nohw
+import Rind.X86_64.Generated.Sha256Ssse3
 import Rind.X86_64.Generated.S2nBignum
 public import Rind.X86_64.Hmac
 public import Rind.X86_64.DigestApi
@@ -8,8 +11,8 @@ open rind.x86_64
 /-!
 The axioms the SHA-1, SHA-256, HMAC, and digest API theorems rest on, beyond
 Lean's own. The generated axioms for SHA extensions and AVX2 come
-from rind's HOL Light proofs, and `admin/apple-bytes` checks the AVX2
-routine's Apple copy. `Axioms` pins the theorems over every HMAC
+from rind's HOL Light proofs. The scalar, SSSE3 and AVX SHA-256 axioms
+come from `Sha2Proof`. `admin/apple-bytes` checks the Apple copies. `Axioms` pins the theorems over every HMAC
 algorithm, which rest on SHA-512's. A change here is a change to the trust base.
 -/
 
@@ -17,6 +20,9 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -30,6 +36,9 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -55,6 +64,9 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -68,6 +80,9 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -77,6 +92,9 @@ algorithm, which rest on SHA-512's. A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
