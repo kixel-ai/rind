@@ -11,7 +11,17 @@ import all Rind.X86_64.AesNohwKey
 import all Rind.X86_64.AesNohwRound
 import all Rind.X86_64.GhashFold
 import all Rind.X86_64.GhashNohw
+import all Rind.X86_64.GhashSsse3
+import all Rind.X86_64.GhashSsse3Product
+import all Rind.X86_64.GhashSsse3Reduce
+import all Rind.X86_64.GhashSsse3Table
 import all Rind.X86_64.GhashWide
+import all Rind.X86_64.VpaesBasis
+import all Rind.X86_64.VpaesCipher
+import all Rind.X86_64.VpaesCtr
+import all Rind.X86_64.VpaesHelpers
+import all Rind.X86_64.VpaesKeys
+import all Rind.X86_64.VpaesRound
 public import Rind.X86_64.AesGcmComposed
 public import Rind.X86_64.AesNohwCbc
 public import Rind.X86_64.AesNohwKey
