@@ -2,9 +2,6 @@ module
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import all Rind.X86_64.Rsa.AssemblyExternal
-import all Rind.X86_64.GhashWide
-import all Rind.X86_64.GhashNohw
-import all Rind.X86_64.GhashFold
 public import Rind.X86_64.AssemblyWitnesses
 public import Rind.X86_64.ChaChaApiWitnesses
 public import Rind.X86_64.VrfWitnesses

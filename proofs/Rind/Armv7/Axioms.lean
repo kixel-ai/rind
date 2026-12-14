@@ -1,7 +1,6 @@
 module
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
-import all Rind.Armv7.AesHw
 public import Rind.Armv7.RngWitnesses
 public import Rind.Armv7.DigestWitnesses
 public import Rind.Armv7.ChaChaWitnesses
