@@ -2,12 +2,13 @@
 # commands. The pr tier is exactly the merge queue's set (queue-build.yml), so
 # a Kixel Quest merge queue's gate run adds nothing to it. `just ci` (sh/ci.sh)
 # adds the nightly tasks it names, and check.yml's nightly run takes every task
-# with --all and --no-cache. Paths and inputs list everything a task reads, as
+# with --all and cached passes. Paths and inputs list everything a task reads, as
 # Quest keys a pass on them; a task that reads more than its paths say, or
 # reads the Git base, the network, or a dev shell other than the default, sets
 # cache = false. `just check` keeps sh/dispatch.sh's own narrower map.
 
 [repo]
+task_cache = "public"
 cache = ["devShells.default", "devShells.hol-light", "devShells.prove"]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh"]
@@ -25,12 +26,13 @@ run = "sh/dispatch.sh task format"
 # by clippy as they build. A change to the map itself runs scope, which checks
 # it whole, so the map is no input that would rerun every crate. Its paths
 # name every member crate's directory, which selects the task, and the files
-# outside them its tests read. Quest keeps each batch's pass on this host
-# only, since it keys a pass on the CPU architecture, not on the
-# runtime-dispatched features (AVX-512, VAES, IFMA) the tests exercise.
+# outside them its tests read.
+# Both Rust suites execute runtime-dispatched code. Reuse their passes only
+# across hosts with matching CPU features (AVX-512, VAES, IFMA, etc.).
 [tests.rs]
 tier = "pr"
 workspace = "cargo"
+cpu_features = true
 paths = [
   "rind*/**",
   "admin/spec-tests/",
@@ -180,6 +182,8 @@ inputs = [
   "admin/assembly-wrapper-bindings",
   "admin/check-quote-test",
   "admin/check-quote.sh",
+  "admin/external-kernels",
+  "admin/external-kernels-test",
   "admin/dalek-closure",
   "admin/dalek-test",
   "admin/import-dalek",
@@ -232,6 +236,7 @@ run = "sh/dispatch.sh task license"
 [tests.rs-extended]
 tier = "nightly"
 workspace = "cargo"
+cpu_features = true
 paths = [
   "rind*/**",
   "admin/spec-tests/",

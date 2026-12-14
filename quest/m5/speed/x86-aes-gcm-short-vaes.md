@@ -2,31 +2,55 @@
 
 ## Goal
 
-Extend the single-reduction short AES-GCM path on x86_64 beyond the SSE
-kernel's 64-byte limit for messages of 65–255 bytes on `VaesAvx2` and
-`Avx512`, using VAES and VPCLMULQDQ. Where it wins, drop Vale's 128-byte
-`AvxKernel` from `GhashTable::VaesAvx2`. Otherwise, record the measured loss
-in `ALGORITHMS.md`. Keep the Lean, ctgrind and SDE coverage the SSE kernel has.
+Speed up 65–255 byte AES-GCM seals and opens on `VaesAvx2` and `Avx512`
+without growing the GHASH key tables. Keep only measured wins. Drop Vale's
+128-byte `AvxKernel` from `GhashTable::VaesAvx2` only if its replacement
+wins across the full range Vale serves on all three AVX2 core types.
+Otherwise keep Vale and record the measured losses in `ALGORITHMS.md`.
 
 ## Plan
 
-[kixel-ai/rind#1865](https://github.com/kixel-ai/rind/pull/1865) landed the
-four-counter SSE kernel for messages of at most 64 bytes, with at most eight
-GHASH blocks in total. The maintainer deferred wider kernels on 2026-12-12.
-An SSE prototype covering 19 blocks lost to Vale at some lengths. Sharing
-`by8`'s eight-lane tail cost up to 24% on P-core seals. No VAES variant was
-written or measured: messages of 65–255 bytes still run `by8`'s serial tail
-with three reductions, or Vale on `VaesAvx2` opens.
+[The SSE kernel](https://github.com/kixel-ai/rind/pull/1865) handles up to
+64 message bytes and eight total GHASH blocks. The maintainer deferred wider
+kernels on 2026-12-12. A 19-block SSE prototype lost to Vale at some lengths,
+and sharing `by8`'s eight-lane tail cost up to 24% on P-core seals.
 
-Write YMM VAES and VPCLMULQDQ for `[y0, ctr+1, ...]` with aggregated GHASH.
-On `Avx512`, also measure a masked ZMM variant. Measure seals and opens at
-block boundaries ±1 from 65 to 255 bytes, with 0, 13 and 32 bytes of AAD, for
-AES-128/192/256, against the base and Vale. Run the measurements on Zen 5
-(`fedora`), Zen 3 (`nixos`) and Arrow Lake P- and E-cores (`desktop`). Keep
-Vale unless the new kernel beats it on all three AVX2 core types. Keep only
-measured wins.
+Decided 2026-12-13 (afk, /quest-afk): keep the full size range and measure
+grouped reductions where one reduction would require more powers of H.
+Expanding the tables would increase key setup work and change the proven
+layout in `VaesKeyModel.lean`. Count separately padded AAD and ciphertext
+blocks plus one length block. The sweep needs 6–19 blocks. Use one reduction
+up to eight blocks on `VaesAvx2` or sixteen on `Avx512`, then measure groups
+of at most eight or sixteen respectively.
+
+Benchmark the proven BoringSSL update kernels first. Try earlier dispatch
+to VAES-AVX2 for whole blocks with the existing partial tail, and to VAES-AVX512
+through `use_avx512_kernel`. Compare with the masked tail results from
+[the AVX-512 threshold work](https://github.com/kixel-ai/rind/pull/1951),
+which owns that crossover. Only then prototype fused YMM VAES and VPCLMULQDQ
+for the tag mask and message counters where there is room to improve.
+
+Measure both directions for AES-128/192/256 at 16-byte boundaries and their
+neighbors from 65 through 255 bytes with 0, 13 and 32 bytes of AAD. Compare
+against base, aws-lc-rs and Vale where applicable. Cover desktop Zen 5 and
+Granite Rapids for AVX-512, and Zen 3 and Arrow Lake P- and E-cores for AVX2.
+[Mobile Zen 5 measurements](https://github.com/kixel-ai/rind/pull/1955)
+stay separate.
+
+Before removing Vale, also compare AES-128/256 opens at 0–64 bytes with the
+same AAD sizes and at 0–255 bytes with larger AAD (>32 bytes, partial and
+whole blocks). Vale runs before the short path for these opens. Keep it if
+any of the three AVX2 core types loses or lacks measurements.
+
+Exercise `VaesAvx2` explicitly even on AVX-512 hosts in `paths_match` and
+`counter_wraps`, including non-96-bit IVs that wrap the low 32 bits through
+`tagged_from`. Cover the new crossovers and reduction boundaries in both
+directions. Keep `admin/ctgrind` for paths Valgrind can execute. Add 65–255
+byte cases to `ct_sde_aes_gcm_vaes_avx2` and `trace_avx512` for `admin/ct-sde`
+and run `admin/ct-vartime`. Prove changed dispatch and kernels in Lean,
+including CPU-checked SIMD models for any new YMM intrinsics.
 
 ## Related
 
-- [AVX-512 masked tail threshold](/quest/m5/speed/x86-aes-gcm-masked-tail.md) - the same range on AVX-512 through the existing masked tail; measure the two against each other
-- [Mobile Zen 5 measures its 512-bit kernels and both core types](/quest/m5/speed/zen5-mobile-512.md) - 512-bit vs 256-bit short-record dispatch on Zen 5
+- [AVX-512 masked tail threshold](/quest/m5/speed/x86-aes-gcm-masked-tail.md) - supplies the masked baseline
+- [Mobile Zen 5 measurements](/quest/m5/speed/zen5-mobile-512.md) - compares vector widths on both mobile core types
