@@ -702,8 +702,8 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms XWingApi.from_seed_panic_free
 
-/-- info: rind.portable.witness.xwingApi.parse witnesses rind.portable.XWingApi.encapsulation_key_new_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.portable.witness.xwingApi.parse witnesses rind.portable.XWingApi.encapsulation_key_new_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -713,8 +713,8 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms XWingApi.encapsulation_key_new_panic_free
 
-/-- info: rind.portable.witness.xwingApi.decapsulate witnesses rind.portable.XWingApi.decapsulate_panic_free; outside facts: [(∃ e,
-     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+/-- info: rind.portable.witness.xwingApi.decapsulate witnesses rind.portable.XWingApi.decapsulate_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
