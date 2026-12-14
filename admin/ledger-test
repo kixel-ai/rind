@@ -180,7 +180,8 @@ class RenderTests(unittest.TestCase):
         path = root / "proofs/verified-garbage/VerifiedGarbage/Proof/Planted.lean"
         path.parent.mkdir(parents=True)
         render = LEDGER["render"]
-        self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], QUOTED={}, hand_models=lambda: {}))
+        self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], DALEK={},
+                                     QUOTED={}, hand_models=lambda: {}))
         self.enterContext(patch("subprocess.check_output", return_value=""))
         for source, error in [("axiom extra : True", "axioms in a file no group"),
                               ("theorem extra : True := by sorry", "sorry in")]:
