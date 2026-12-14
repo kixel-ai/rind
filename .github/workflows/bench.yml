@@ -227,10 +227,21 @@ jobs:
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
+      actions: read
+    env:
+      ARTIFACT: bench-${{ matrix.target }}${{ matrix.portable && '-portable' || '' }}${{ matrix.cpu && format('-{0}', matrix.cpu) || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # Swole builds each reference commit in its own checkout.
+          fetch-depth: ${{ github.event_name == 'schedule' && '0' || '1' }}
+
+      - name: Download the previous scheduled results for this tier
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: admin/bench-report previous "$GITHUB_RUN_ID" "$RUNNER_TEMP/previous" "$ARTIFACT"
 
       - name: Install stable toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
@@ -309,7 +320,9 @@ jobs:
       # another every CPU with it has, such as ADX without AVX2. On armv7 it
       # detects no NEON or crypto extension, so those tiers name nothing.
       - name: Run benchmarks
+        id: measure
         if: steps.select.outputs.skip != 'true'
+        shell: bash
         run: |
           vg_deny() {
             local flags name flag names allowed=()
@@ -426,19 +439,7 @@ jobs:
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})
           admin/bench-report names --match "$filter" "${cargo[@]}" >"$RUNNER_TEMP/benchmarks"
           swole bench --benchmarks "$RUNNER_TEMP/benchmarks" --out "$RUNNER_TEMP/times.json" -- -p rind-bench "${cargo[@]}"
-        env:
-          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
-          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
-          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
-          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_INCLUDE_DIR: /usr/include
-          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_LIB_DIR: /usr/lib/arm-linux-gnueabihf
 
-      # Every benchmark's time by ID, which the gate job checks and
-      # `admin/bench-report weekly` saves for docs/benchmarks.md's CPU-tier table.
-      - name: Save results
-        if: steps.select.outputs.skip != 'true'
-        shell: bash
-        run: |
           # Whether the runner has the features rind's AVX-512 AES-GCM needs, so
           # the native x86_64 column names the tier it drew.
           avx512=true
@@ -451,16 +452,32 @@ jobs:
               --argjson avx512 "$avx512" \
               '{schema: 1, target: $target, portable: $portable, tier: $tier, cpu: $cpu, avx512: $avx512, commit: $commit, results: .}' \
               >bench-results.json
+          echo "measured=true" >>"$GITHUB_OUTPUT"
+
+          # Remeasure both commits under this job's CPU masks and Cargo settings.
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            admin/bench-report pair "$RUNNER_TEMP/previous" "$RUNNER_TEMP/benchmarks" "${cargo[@]}"
+          fi
         env:
+          CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+          CC_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-gcc
+          CXX_armv7_unknown_linux_gnueabihf: arm-linux-gnueabihf-g++
+          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_INCLUDE_DIR: /usr/include
+          ARMV7_UNKNOWN_LINUX_GNUEABIHF_OPENSSL_LIB_DIR: /usr/lib/arm-linux-gnueabihf
           TARGET: ${{ matrix.target }}
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
           TIER: ${{ matrix.cpu }}
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: steps.select.outputs.skip != 'true'
+        # A paired build can fail after the ordinary measurements succeeded.
+        if: "!cancelled() && steps.measure.outputs.measured == 'true'"
         with:
-          name: bench-${{ matrix.target }}${{ matrix.portable && '-portable' || '' }}${{ matrix.cpu && format('-{0}', matrix.cpu) || '' }}
-          path: bench-results.json
+          name: ${{ env.ARTIFACT }}
+          path: |
+            bench-results.json
+            history.json
+          overwrite: true
+          if-no-files-found: error
 
       # One row per benchmark, with rind's time over the fastest baseline's,
       # and over verified-garbage's. RustCrypto is a baseline only
@@ -484,10 +501,12 @@ jobs:
   # Fails the scheduled run, and so alerts, on a gap over 10% that
   # benchmarks/gaps.toml holds no decision for and that the previous
   # scheduled run showed too: GitHub draws a different CPU each run, so one
-  # run's gap may be the runner's. A dispatched run is an experiment.
+  # run's gap may be the runner's. Also fail on two paired slowdowns
+  # against the same commit on one tier. Dispatches are experiments.
   gate:
     needs: native
-    if: github.event_name == 'schedule'
+    # A failed sibling must not hide a warning from a tier that uploaded.
+    if: "!cancelled() && github.event_name == 'schedule'"
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -502,14 +521,8 @@ jobs:
           pattern: bench-*
           path: .tmp/run
 
-      - name: Download the previous scheduled run's results
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow bench.yml --branch main --event schedule \
-            --status completed --limit 2 --json databaseId --jq "map(select(.databaseId != $GITHUB_RUN_ID))[0].databaseId")
-          gh run download "$previous" --repo "$GITHUB_REPOSITORY" --pattern 'bench-*' --dir .tmp/previous
-
       - name: Gate
         shell: bash
-        run: admin/bench-report gate .tmp/run --previous .tmp/previous | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: admin/bench-report gate .tmp/run --scheduled "$GITHUB_RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"
