@@ -132,7 +132,8 @@ private meta def registeredProgram (path : String) : MetaM (Expr × Expr) := do
   for (registry, ctor, arity, isa) in
       [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, ``Rind.AArch64.isa),
        (``Rind.AArch64.provenBlocks, ``Prod.mk, 4, ``Rind.AArch64.isa),
-       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 5, ``Rind.X86_64.isa)] do
+       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 5, ``Rind.X86_64.isa),
+       (``Rind.X86_64.provenBlocks, ``Prod.mk, 4, ``Rind.X86_64.isa)] do
     for entry in ← elems (mkConst registry) do
       let fields ← app (← withTransparency .default <| whnf entry) ctor arity
       let first := if ctor == ``Prod.mk then 2 else 0

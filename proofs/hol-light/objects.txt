@@ -37,11 +37,7 @@ proof aarch64 bn_mul_mont.o rind::low::aarch64::mont::bn_mul_mont
 proof aarch64 bignum_eq.bin rind::low::aarch64::bignum_eq::bignum_eq
 
 proof x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2
-proof x86_64 p384_montjmixadd_alt.bin rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt
-proof x86_64 p384_montjmixadd.bin rind::low::x86_64::p384_montjmixadd::p384_montjmixadd
 proof x86_64 sha512_block_data_order_avx2.o rind::low::x86_64::sha512::sha512_block_data_order_avx2
-proof x86_64 p256_montjmixadd_alt.bin rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt
-proof x86_64 p256_montjmixadd.bin rind::low::x86_64::p256_montjmixadd::p256_montjmixadd
 proof x86_64 mldsa_pointwise.bin rind::low::x86_64::mldsa_pointwise::mldsa_pointwise
 proof x86_64 aes_hw_ctr32_encrypt_blocks.o rind::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks
 proof x86_64 ct_compare_bytes.bin rind::low::x86_64::cpu::ct_compare_bytes
