@@ -111,17 +111,26 @@ def deriveX25519 (prf : List Byte → List Byte → List Byte) (ikm : List Byte)
   let prk := labeledExtract prf suite [] (ascii ['d','k','p','_','p','r','k']) ikm
   labeledExpand prf 32 suite prk (ascii ['s','k']) [] 32
 
+/-- The big-endian integer represented by a candidate scalar. -/
+def scalarValue (sk : List Byte) : Nat :=
+  sk.foldl (fun a b => 256 * a + b.toNat) 0
+
+/-- One RFC 9180 §7.1.3 attempt, including the P-521 mask. -/
+def candidate (prf : List Byte → List Byte → List Byte) (nh kemId nsk order : Nat)
+    (prk : List Byte) (i : Nat) : Option (List Byte) :=
+  let suite := kemSuiteId kemId
+  let raw := labeledExpand prf nh suite prk (ascii ['c','a','n','d','i','d','a','t','e'])
+    [BitVec.ofNat 8 i] nsk
+  let sk := if kemId == 18 then raw.modify 0 (· &&& 1) else raw
+  let k := scalarValue sk
+  if 0 < k ∧ k < order then some sk else none
+
 /-- RFC 9180 §7.1.3, the first nonzero candidate below the curve order.
 P-521 has only one significant bit in its first octet. -/
 def deriveNist (prf : List Byte → List Byte → List Byte) (nh kemId nsk order : Nat)
     (ikm : List Byte) : Option (List Byte) :=
   let suite := kemSuiteId kemId
   let prk := labeledExtract prf suite [] (ascii ['d','k','p','_','p','r','k']) ikm
-  (List.range 256).findSome? fun i =>
-    let raw := labeledExpand prf nh suite prk (ascii ['c','a','n','d','i','d','a','t','e'])
-      [BitVec.ofNat 8 i] nsk
-    let sk := if kemId == 18 then raw.modify 0 (· &&& 1) else raw
-    let k := sk.foldl (fun a b => 256 * a + b.toNat) 0
-    if 0 < k ∧ k < order then some sk else none
+  (List.range 256).findSome? (candidate prf nh kemId nsk order prk)
 
 end rind.spec.hpke

@@ -3615,6 +3615,116 @@ The CBC and GCM iterators are the quoted models in
 #guard_msgs in
 #print axioms setup.dh_pair
 
+/-- info: 'rind.x86_64.setup.dh_derive_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_x25519
+
+/-- info: 'rind.x86_64.setup.dh_derive_p256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p256
+
+/-- info: 'rind.x86_64.setup.dh_derive_p384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p384
+
+/-- info: 'rind.x86_64.setup.dh_derive_p521' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p521
+
 /-- info: 'rind.x86_64.setup.recipient_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms setup.recipient_parse

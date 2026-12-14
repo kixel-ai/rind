@@ -4755,6 +4755,7 @@ aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
 # HPKE's schedule, contexts and PQ seed derivation beside HKDF. The portable
 # backend lacks an AEAD model. These roots use Kem.id without calling Ops.
 hpke=(
+    --start-from crate::high::hpke::Labels::expand_scalar
     --start-from crate::high::hpke::SharedSecret::dh
     --start-from crate::high::hpke::SharedSecret::kem
     --start-from crate::high::hpke::KeySchedule::new
@@ -4780,6 +4781,9 @@ translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --inc
 # matches, parsing, DHKEM transcript, serialization and setup in the translation.
 # See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
 setup=(
+    --include 'crate::high::hpke::_::derive_dh'
+    --include crate::high::hpke::derive_nist
+    --start-from crate::high::hpke::DhKem::derive_dh
     --include crate::high::hpke::Decap
     --include crate::high::hpke::Encap
     --include crate::high::hpke::Enc

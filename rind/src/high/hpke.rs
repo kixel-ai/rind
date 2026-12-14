@@ -32,7 +32,7 @@ pub struct Kem {
     private_len: usize,
 }
 
-type Derive = fn(&'static Kem, &[u8], &mut [u8]) -> Result<PrivateKey, Error>;
+type Derive = fn(&'static Kem, &[u8]) -> Result<(Decap, Encap), Error>;
 type Load = fn(&[u8]) -> Result<(Decap, Encap), Error>;
 
 // Only a KEM's static names its constructors. Once built, agreement keys
@@ -77,7 +77,7 @@ macro_rules! dhkem {
             public_len: DH.public_len,
             ops: &Ops {
                 generate: || Ok(DH.pair(agreement::PrivateKey::generate(DH.agreement)?)),
-                derive: |kem, ikm, bytes| DH.derive(kem, ikm, bytes),
+                derive: |kem, ikm| DH.derive_dh(kem, ikm),
                 load: |bytes| Ok(DH.pair(agreement::PrivateKey::from_scalar(DH.agreement, bytes)?)),
                 parse: |bytes| DH.parse(bytes),
             },
@@ -137,9 +137,11 @@ macro_rules! pqkem {
             public_len: $public_len,
             ops: &Ops {
                 generate: || Ok(pair(kem::DecapsulationKey::generate()?)),
-                derive: |kem, ikm, bytes| {
+                derive: |kem, ikm| {
+                    let mut bytes = [0u8; MAX_PRIVATE_LEN];
+                    let bytes = bytes.get_mut(..kem.private_len).ok_or(Error::WrongLength)?;
                     labeled_derive_seed(kem, ikm, bytes)?;
-                    PrivateKey::from_bytes(kem, bytes)
+                    Ok(pair(kem::DecapsulationKey::from_seed(bytes)?))
                 },
                 load: |bytes| Ok(pair(kem::DecapsulationKey::from_seed(bytes)?)),
                 parse: |bytes| {
@@ -381,29 +383,45 @@ impl DhKem {
         ))
     }
 
-    fn derive(&self, kem: &'static Kem, ikm: &[u8], bytes: &mut [u8]) -> Result<PrivateKey, Error> {
-        let labels = Labels::kem(kem, self.kdf);
-        let dkp_prk = labels.extract_prk(b"", b"dkp_prk", ikm);
-        let Some(mask) = self.candidate_mask else {
-            labels.expand(&dkp_prk, b"sk", b"", b"", bytes)?;
-            return PrivateKey::from_bytes(kem, bytes);
+    fn derive_dh(&'static self, kem: &'static Kem, ikm: &[u8]) -> Result<(Decap, Encap), Error> {
+        let labels = Labels::for_kem(kem, self.kdf);
+        let prk = labels.extract_prk(b"", b"dkp_prk", ikm);
+        let key = match self.candidate_mask {
+            None => {
+                let bytes = labels.expand_scalar(&prk, b"sk", b"", self.scalar_len, 0xff);
+                #[expect(
+                    clippy::indexing_slicing,
+                    reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
+                )]
+                agreement::PrivateKey::from_scalar(self.agreement, &bytes[..self.scalar_len])?
+            }
+            Some(mask) => derive_nist(self.agreement, labels, prk, self.scalar_len, mask)?,
         };
-
-        // Whether a candidate is below the group order is public, as for an
-        // ECDSA nonce: a rejected one says nothing of the one kept.
-        let mut result: Result<PrivateKey, Error> = Err(KeyFormatError::ScalarOutOfRange.into());
-        for counter in 0..=255u8 {
-            labels.expand(&dkp_prk, b"candidate", &[counter], b"", bytes)?;
-            if let Some(first) = bytes.first_mut() {
-                *first &= mask;
-            }
-            result = PrivateKey::from_bytes(kem, bytes);
-            if result.is_ok() {
-                break;
-            }
-        }
-        result
+        Ok(self.pair(key))
     }
+}
+
+fn derive_nist(
+    agreement: &'static agreement::Algorithm,
+    labels: Labels,
+    prk: Prk,
+    len: usize,
+    mask: u8,
+) -> Result<agreement::PrivateKey, Error> {
+    // Whether a candidate is below the group order is public, as for an
+    // ECDSA nonce: a rejected one says nothing of the one kept.
+    // Capture the descriptor as a handle so Aeneas can end the closure borrow.
+    let agreement = low::ZeroableRef::new(agreement);
+    (0..=u8::MAX)
+        .find_map(move |counter| {
+            let bytes = labels.expand_scalar(&prk, b"candidate", &[counter], len, mask);
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
+            )]
+            agreement::PrivateKey::from_scalar(agreement.get(), &bytes[..len]).ok()
+        })
+        .ok_or(KeyFormatError::ScalarOutOfRange.into())
 }
 
 // Rust's implicit drop glue for an enum would otherwise reference every
@@ -548,9 +566,7 @@ impl PrivateKey {
     /// derives keys from 64 bytes, needs.
     pub fn derive(kem: &'static Kem, ikm: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let mut bytes = [0u8; MAX_PRIVATE_LEN];
-        let bytes = bytes.get_mut(..kem.private_len).ok_or(Error::WrongLength)?;
-        (kem.ops.derive)(kem, ikm, bytes)
+        Ok(Self::new(kem, (kem.ops.derive)(kem, ikm)?))
     }
 
     /// Loads a key for `kem` from its serialization (RFC 9180 section
@@ -1128,7 +1144,7 @@ impl SharedSecret {
         enc: &[u8],
         pk_rm: &[u8],
     ) -> Self {
-        let labels = Labels::kem(kem, kdf);
+        let labels = Labels::for_kem(kem, kdf);
         let eae_prk = labels.extract_prk(b"", b"eae_prk", dh);
         let mut bytes = [0u8; MAX_HASH_LEN];
         let len = kdf.hash_len();
@@ -1268,7 +1284,7 @@ struct Labels {
 
 impl Labels {
     /// `"KEM" || I2OSP(kem_id, 2)`, with a DHKEM's own KDF.
-    fn kem(kem: &Kem, kdf: &'static hkdf::Algorithm) -> Self {
+    fn for_kem(kem: &Kem, kdf: &'static hkdf::Algorithm) -> Self {
         let mut suite_id = [0u8; 10];
         suite_id[..3].copy_from_slice(b"KEM");
         suite_id[3..5].copy_from_slice(&kem.id.to_be_bytes());
@@ -1317,6 +1333,29 @@ impl Labels {
     /// `LabeledExtract(salt, label, ikm)`, as a key to expand.
     fn extract_prk(&self, salt: &[u8], label: &[u8], ikm: &[u8]) -> Prk {
         Prk::new(self.kdf, self.extract(salt, label, ikm).as_ref())
+    }
+
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
+    )]
+    #[expect(
+        clippy::expect_used,
+        reason = "at most 66 bytes, below every KDF's 255-block limit"
+    )]
+    fn expand_scalar(
+        &self,
+        prk: &Prk,
+        label: &[u8],
+        info: &[u8],
+        len: usize,
+        mask: u8,
+    ) -> [u8; MAX_PRIVATE_LEN] {
+        let mut bytes = [0u8; MAX_PRIVATE_LEN];
+        self.expand(prk, label, info, b"", &mut bytes[..len])
+            .expect("DHKEM scalar fits in 255 hash outputs");
+        bytes[0] &= mask;
+        bytes
     }
 
     /// `LabeledExpand(prk, label, info || info_tail, len(out))`, as
@@ -1972,7 +2011,7 @@ mod tests {
         assert_eq!(kem.id, DHKEM_P256_HKDF_SHA256.id);
         let ikm = hex::decode(v.ikm_r).unwrap();
         let dh = kem.dh.unwrap();
-        let labels = Labels::kem(kem, dh.kdf);
+        let labels = Labels::for_kem(kem, dh.kdf);
         let dkp_prk = {
             let _entry = low::Entry::new_secret();
             labels.extract_prk(b"", b"dkp_prk", &ikm)

@@ -1,6 +1,11 @@
 module
+public import Rind.Iter
+public import Rind.Bytes
 public import Rind.X86_64.Hpke
 public import Rind.X86_64.X25519
+public import Rind.X86_64.P256
+public import Rind.X86_64.P384Keygen
+public import Rind.X86_64.P521Keygen
 public import Rind.X86_64.Setup.Funs
 public import Rind.X86_64.EcdsaPublicKey
 @[expose] public section
@@ -15,8 +20,7 @@ open rind.x86_64.curves rind.x86_64.kdf rind.x86_64.nist
 The KEM lemmas take the underlying primitive's result as a hypothesis.
 `PublicHandle` and `PrivateHandle` identify the boxed keys whose dispatch
 `Setup/FunsExternal` models. The descriptors and matching keys are inputs.
-The public constructors' operation tables and DH rejection sampling remain
-outside this translation.
+The public constructors' operation tables remain outside this translation.
 -/
 
 namespace rind.x86_64.setup
@@ -736,5 +740,229 @@ theorem export_only (k : high.hpke.Kdf) (hr : RunsHmac k.hkdf)
     high.hpke.Exporter.export ex ctx out ⦃ r =>
       Exported k (hpkeSuiteId kem.id.val k.id.val 0xffff) ss (bv info.val) ctx out r ⦄ :=
   exporter_export_spec _ hr _ _ _ h ctx out hc
+
+private theorem scalarValue_bv (l : List U8) : scalarValue (bv l) = beNat l := by
+  induction l using List.reverseRecOn with
+  | nil => rfl
+  | append_singleton l b ih =>
+    simp only [bv, List.map_append, List.map_cons, List.map_nil] at ih ⊢
+    rw [scalarValue, List.foldl_append, ← scalarValue, ih, beNat_append]
+    simp [beNat, leNat, Nat.mul_comm]
+
+private theorem full_mask (xs : List Byte) : xs.modify 0 (· &&& 255) = xs := by
+  cases xs with
+  | nil => rfl
+  | cons x xs =>
+    change (x &&& 255) :: xs = x :: xs
+    congr 1
+    bv_decide
+
+/-- The scalar loader accepts exactly the nonzero integers below the group order. -/
+def LoadsScalar (alg : high.agreement.Algorithm) (n order : Nat)
+    (holds : Nat → high.agreement.PrivateKey → Prop) : Prop :=
+  ∀ b : Slice U8, high.agreement.PrivateKey.from_scalar alg b ⦃ key =>
+    if b.length = n then
+      if 0 < beNat b.val ∧ beNat b.val < order then
+        ∃ k, key = .Ok k ∧ holds (beNat b.val) k
+      else key = .Err (.KeyRejected .ScalarOutOfRange)
+    else key = .Err (.KeyRejected .WrongLength) ⦄
+
+private theorem candidate_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+    (id order : Nat) (l : high.hpke.Labels) (hl : LabelsOf a (kemSuiteId id) l)
+    (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k)
+    (n : Usize) (hn : n.val ≤ 66) (mask : U8) (hm : mask = if id == 18 then 1#u8 else 255#u8)
+    (alg : high.agreement.Algorithm) (holds : Nat → high.agreement.PrivateKey → Prop)
+    (load : LoadsScalar alg n.val order holds) (i : U8) :
+    high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey.call_mut
+      (l, k, n, mask, alg) i ⦃ r => r.2 = (l, k, n, mask, alg) ∧
+        Option.Rel (fun sk key => holds (scalarValue sk) key)
+          (candidate (hmacOf a) (tagLen a) id n.val order prk i.val) r.1 ⦄ := by
+  unfold high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey.call_mut
+  simp only [lift, bind_ok, low.generic.zeroise.ZeroableRef.get]
+  apply WP.spec_bind (labels_expand_scalar_spec a hr _ l hl _ k hk _ _ n mask
+    (by simp [Slice.length]) (by simp [Slice.length]) hn)
+  intro bytes hv
+  rw [Array.index_SliceIndexRangeToUsizeSlice]
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec as ⟨s, hs, hlen⟩
+  apply WP.spec_bind (load s)
+  intro r h
+  rw [ite_eq_left hlen] at h
+  have he : bv s.val = bv (bytes.val.take n.val) := by
+    rw [hs]; simp [List.slice, Array.val_to_slice]
+  have hi : BitVec.ofNat 8 i.val = i.bv := by change BitVec.ofNat 8 i.bv.toNat = i.bv; simp
+  unfold candidate
+  simp only [hi]
+  have hsk : bv s.val =
+      (let raw := labeledExpand (hmacOf a) (tagLen a) (kemSuiteId id) prk
+        (ascii ['c','a','n','d','i','d','a','t','e']) [i.bv] n.val
+       if id == 18 then raw.modify 0 (· &&& 1) else raw) := by
+    rw [he, hv, hm]
+    split
+    · rfl
+    · exact full_mask _
+  rw [← hsk, scalarValue_bv]
+  split at h
+  · rename_i hvalid
+    obtain ⟨key, rfl, hkey⟩ := h
+    simp only [ite_eq_left hvalid, core.result.Result.ok, bind_ok, WP.spec_ok]
+    exact ⟨rfl, Option.Rel.some (by rwa [scalarValue_bv])⟩
+  · rename_i hinvalid
+    subst r
+    simp only [ite_eq_right hinvalid, core.result.Result.ok, bind_ok, WP.spec_ok]
+    exact ⟨rfl, Option.Rel.none⟩
+
+/-- The translated iterator stops at the first valid scalar, including counter 255. -/
+theorem derive_nist_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+    (id order : Nat) (l : high.hpke.Labels) (hl : LabelsOf a (kemSuiteId id) l)
+    (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k)
+    (n : Usize) (hn : n.val ≤ 66) (mask : U8) (hm : mask = if id == 18 then 1#u8 else 255#u8)
+    (alg : high.agreement.Algorithm) (holds : Nat → high.agreement.PrivateKey → Prop)
+    (load : LoadsScalar alg n.val order holds) :
+    high.hpke.derive_nist alg l k n mask ⦃ r =>
+      match (List.range 256).findSome? (candidate (hmacOf a) (tagLen a) id n.val order prk) with
+      | some sk => ∃ key, r = .Ok key ∧ holds (scalarValue sk) key
+      | none => r = .Err (.KeyRejected .ScalarOutOfRange) ⦄ := by
+  unfold high.hpke.derive_nist
+  simp only [low.generic.zeroise.ZeroableRef.new, bind_ok]
+  step with core.ops.range.RangeInclusive.new_spec as ⟨r, hs, he, hx⟩
+  step with find_map_u8_spec
+    high.hpke.derive_nist.closure.Insts.CoreOpsFunctionFnMutTupleU8OptionPrivateKey
+    (l, k, n, mask, alg) _ _ (candidate_spec a hr id order l hl prk k hk n hn mask hm alg holds load) r
+    as ⟨o, it, ho⟩
+  rw [hx, hs, he] at ho
+  have h : Option.Rel (fun sk key => holds (scalarValue sk) key)
+      ((List.range 256).findSome? (candidate (hmacOf a) (tagLen a) id n.val order prk)) o := by
+    simpa [List.range_eq_range', core.num.U8.MAX, U8.rMax] using ho
+  generalize (List.range 256).findSome? _ = result at h ⊢
+  simp only [error.Error.Insts.CoreConvertFromKeyFormatError.from,
+    bind_ok]
+  cases h with
+  | none => simp [core.option.Option.ok_or]
+  | some hkey => simp [core.option.Option.ok_or, hkey]
+
+/-- DeriveKeyPair returns the matching agreement keys or exhausts all 256 counters. -/
+def Derived (d : high.hpke.DhKem) (holds : Nat → high.agreement.PrivateKey → Prop)
+    (expected : Option (List Byte)) (r : core.result.Result (high.hpke.Decap × high.hpke.Encap)
+      error.Error) : Prop :=
+  match expected with
+  | none => r = .Err (.KeyRejected .ScalarOutOfRange)
+  | some sk => ∃ key, r = .Ok (.Dh key d, .Dh key.public d) ∧ holds (scalarValue sk) key
+
+/-- RFC 9180 §7.1.3 for the NIST DHKEMs, including rejection and exhaustion. -/
+theorem dh_derive_nist (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
+    (hn : d.scalar_len.val ≤ 66)
+    (hm : d.candidate_mask = some (if kem.id.val == 18 then 1#u8 else 255#u8))
+    (order : Nat) (holds : Nat → high.agreement.PrivateKey → Prop)
+    (load : LoadsScalar d.agreement d.scalar_len.val order holds)
+    (ikm : Slice U8) (hi : ikm.length ≤ 2 ^ 56) :
+    high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
+      Derived d holds (deriveNist (hmacOf d.kdf) (tagLen d.kdf) kem.id.val d.scalar_len.val
+        order (bv ikm.val)) r ⦄ := by
+  unfold high.hpke.DhKem.derive_dh
+  apply WP.spec_bind (labels_kem_spec kem d.kdf)
+  intro l hl
+  simp only [lift, bind_ok]
+  apply WP.spec_bind (labels_extract_prk_spec _ hr _ l hl _ _ ikm (by simp [Slice.length])
+    (by simp [Slice.length]) hi)
+  intro k hk
+  rw [hm]
+  apply WP.spec_bind (derive_nist_spec _ hr kem.id.val order l hl _ k hk _ hn _ rfl _ _ load)
+  intro r h
+  change (match deriveNist (hmacOf d.kdf) (tagLen d.kdf) kem.id.val d.scalar_len.val order
+      (bv ikm.val) with
+    | some sk => ∃ key, r = .Ok key ∧ holds (scalarValue sk) key
+    | none => r = .Err (.KeyRejected .ScalarOutOfRange)) at h
+  unfold Derived
+  split at h
+  · rename_i sk he
+    obtain ⟨key, rfl, hkey⟩ := h
+    rw [he]
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.DhKem.pair,
+      low.generic.zeroise.ZeroableRef.new, high.agreement.PrivateKey.public_key,
+      high.agreement.PublicKey.Insts.CoreCloneClone.clone, Std.uncurry_apply_pair, WP.spec_ok]
+    exact ⟨key, rfl, hkey⟩
+  · rename_i he
+    subst r
+    rw [he]
+    simp [core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
+/-- DHKEM(P-256) derives the RFC scalar and its matching public key. -/
+theorem dh_derive_p256 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
+    (h : Runs) (hvg : RunsP256) (ha : d.agreement = high.agreement.ECDH_P256)
+    (hn : d.scalar_len.val = 32) (hm : d.candidate_mask = some 255#u8)
+    (hid : kem.id.val = 16) (ikm : Slice U8) (hi : ikm.length ≤ 2 ^ 56) :
+    high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
+      Derived d p256Key (deriveNist (hmacOf d.kdf) (tagLen d.kdf) 16 32 n256 (bv ikm.val)) r ⦄ := by
+  have load : LoadsScalar d.agreement d.scalar_len.val n256 p256Key := by
+    rw [ha, hn]
+    exact p256_from_scalar h hvg
+  simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
+    (by rw [hid, hm]; rfl) n256 p256Key load ikm hi
+
+/-- DHKEM(P-384) derives the RFC scalar and its matching public key. -/
+theorem dh_derive_p384 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
+    (h : Runs) (hvg : RunsP384) (ha : d.agreement = high.agreement.ECDH_P384)
+    (hn : d.scalar_len.val = 48) (hm : d.candidate_mask = some 255#u8)
+    (hid : kem.id.val = 17) (ikm : Slice U8) (hi : ikm.length ≤ 2 ^ 56) :
+    high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
+      Derived d p384Key (deriveNist (hmacOf d.kdf) (tagLen d.kdf) 17 48 n384 (bv ikm.val)) r ⦄ := by
+  have load : LoadsScalar d.agreement d.scalar_len.val n384 p384Key := by
+    rw [ha, hn]
+    exact p384_from_scalar h hvg
+  simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
+    (by rw [hid, hm]; rfl) n384 p384Key load ikm hi
+
+/-- DHKEM(P-521) derives the RFC scalar and its matching public key. -/
+theorem dh_derive_p521 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
+    (h : Runs) (ha : d.agreement = high.agreement.ECDH_P521)
+    (hn : d.scalar_len.val = 66) (hm : d.candidate_mask = some 1#u8)
+    (hid : kem.id.val = 18) (ikm : Slice U8) (hi : ikm.length ≤ 2 ^ 56) :
+    high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
+      Derived d p521Key (deriveNist (hmacOf d.kdf) (tagLen d.kdf) 18 66 n521 (bv ikm.val)) r ⦄ := by
+  have load : LoadsScalar d.agreement d.scalar_len.val n521 p521Key := by
+    rw [ha, hn]
+    exact p521_from_scalar h
+  simpa only [hid, hn] using dh_derive_nist (kem := kem) d hr (by omega)
+    (by rw [hid, hm]; rfl) n521 p521Key load ikm hi
+
+/-- RFC 9180 §7.1.3 for X25519 loads all 32 expanded bytes without rejection. -/
+theorem dh_derive_x25519 {o : Option low.x86_64.curve25519_ifma.Curve25519Ifma}
+    (d : high.hpke.DhKem) (hr : RunsHmac d.kdf) (h : Runs) (hi : CurveIfma o)
+    (ha : d.agreement = high.agreement.X25519)
+    (hn : d.scalar_len.val = 32) (hm : d.candidate_mask = none)
+    (hid : kem.id.val = 32) (ht : tagLen d.kdf = 32)
+    (ikm : Slice U8) (hlen : ikm.length ≤ 2 ^ 56) :
+    high.hpke.DhKem.derive_dh d kem ikm ⦃ r =>
+      ∃ key, r = .Ok (.Dh key d, .Dh key.public d) ∧
+        x25519Key o (leNat (ofBv (deriveX25519 (hmacOf d.kdf) (bv ikm.val)))) key ⦄ := by
+  unfold high.hpke.DhKem.derive_dh
+  apply WP.spec_bind (labels_kem_spec kem d.kdf)
+  intro l hl
+  simp only [lift, bind_ok]
+  apply WP.spec_bind (labels_extract_prk_spec _ hr _ l hl _ _ ikm (by simp [Slice.length])
+    (by simp [Slice.length]) hlen)
+  intro k hk
+  simp only [hm]
+  apply WP.spec_bind (labels_expand_scalar_spec _ hr _ l hl _ k hk _ _ d.scalar_len 255#u8
+    (by simp [Slice.length]) (by simp [Slice.length]) (by omega))
+  intro bytes hv
+  rw [Array.index_SliceIndexRangeToUsizeSlice]
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec as ⟨s, hs, hsl⟩
+  rw [ha]
+  apply WP.spec_bind (x25519_from_scalar h hi s)
+  intro r hr'
+  rw [ite_eq_left (by omega)] at hr'
+  obtain ⟨key, rfl, hkey⟩ := hr'
+  have he : bv s.val = bv (bytes.val.take d.scalar_len.val) := by
+    rw [hs]; simp [List.slice, Array.val_to_slice]
+  have heq : bv s.val = deriveX25519 (hmacOf d.kdf) (bv ikm.val) := by
+    rw [he, hv, hid, ht, hn]
+    exact full_mask _
+  rw [← heq, ofBv_bv]
+  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.DhKem.pair,
+    low.generic.zeroise.ZeroableRef.new, high.agreement.PrivateKey.public_key,
+    high.agreement.PublicKey.Insts.CoreCloneClone.clone, Std.uncurry_apply_pair, WP.spec_ok]
+  exact ⟨key, rfl, hkey⟩
 
 end rind.x86_64.setup

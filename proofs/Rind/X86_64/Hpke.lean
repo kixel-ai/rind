@@ -116,10 +116,10 @@ theorem suite_id_spec (a : high.hmac.Algorithm) (sid : List Byte) (l : high.hpke
     · rw [hs1, ← hb, hlen]; simp [List.slice, Array.val_to_slice]
     · rw [hs2, hlen]
 
-/-- `Labels::kem`: `suite_id` is `"KEM" || I2OSP(kem_id, 2)`. -/
+/-- `Labels::for_kem`: `suite_id` is `"KEM" || I2OSP(kem_id, 2)`. -/
 theorem labels_kem_spec (kem : high.hpke.Kem) (a : high.hmac.Algorithm) :
-    high.hpke.Labels.kem kem a ⦃ l => LabelsOf a (kemSuiteId kem.id.val) l ⦄ := by
-  unfold high.hpke.Labels.kem
+    high.hpke.Labels.for_kem kem a ⦃ l => LabelsOf a (kemSuiteId kem.id.val) l ⦄ := by
+  unfold high.hpke.Labels.for_kem
   step as ⟨s, back, hs1, hs2, hback⟩
   step as ⟨s1, hs1v⟩
   step as ⟨s2, hs2v⟩
@@ -308,6 +308,50 @@ theorem labels_expand_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sid : Li
     (by rw [hsl]; exact hl.2.2.1) hlab hinfo htail
   rw [hsv] at this
   exact this
+
+private theorem mask_prefix (xs : List U8) (n : Nat) (mask : U8) (h : 0 < xs.length) :
+    bv ((xs.set 0 (xs[0] &&& mask)).take n) =
+      (bv (xs.take n)).modify 0 (· &&& mask.bv) := by
+  cases xs with
+  | nil => simp at h
+  | cons x xs => cases n <;> rfl
+
+/-- Expand exactly the scalar width and mask its most significant octet. -/
+theorem labels_expand_scalar_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (sid : List Byte)
+    (l : high.hpke.Labels) (hl : LabelsOf a sid l) (prk : List Byte)
+    (k : high.hmac.Key) (hk : KeyOf a prk k) (label info : Slice U8) (len : Usize) (mask : U8)
+    (hlab : label.length ≤ 2 ^ 56) (hinfo : info.length ≤ 2 ^ 56) (hlen : len.val ≤ 66) :
+    high.hpke.Labels.expand_scalar l k label info len mask ⦃ out =>
+      bv (out.val.take len.val) =
+        (labeledExpand (hmacOf a) (tagLen a) sid prk (bv label.val) (bv info.val) len.val).modify
+          0 (· &&& mask.bv) ⦄ := by
+  unfold high.hpke.Labels.expand_scalar
+  simp only [lift, bind_ok]
+  apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 66#usize 0#u8)
+    { «end» := len } (by scalar_tac))
+  rintro ⟨out, back⟩ ⟨_, ho, hb⟩
+  apply WP.spec_bind (labels_expand_spec a hr _ l hl _ k hk label info _ out
+    hlab hinfo (by simp [Slice.length]))
+  rintro ⟨r, bytes⟩ hs
+  have := tagLen_pos a
+  simp only at ho
+  rw [ite_eq_left (by rw [ho]; omega)] at hs
+  obtain ⟨h, hlen', hv⟩ := hs
+  simp only at h hlen' hv
+  subst h
+  simp only [Std.uncurry_apply_pair, core.result.Result.expect, bind_ok]
+  apply WP.spec_bind (Array.index_usize_spec (back bytes) 0#usize (by simp))
+  rintro i rfl
+  apply WP.spec_mono (Array.update_spec (back bytes) 0#usize _ (by simp))
+  rintro x rfl
+  rw [lit_empty, List.append_nil, ho] at hv
+  rw [← hv]
+  rw [Array.set_val_eq]
+  simp only [show (0#usize).val = 0 by rfl]
+  rw [mask_prefix _ _ _ (by simp), hb]
+  rw [ho] at hlen'
+  rw [take_set _ _ _ _ (by simp [Slice.length] at hlen' ⊢; omega) (by simp; omega)]
+  simp
 
 /-! ## `Export` -/
 

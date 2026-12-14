@@ -2817,7 +2817,8 @@ taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
   context operations against AES-GCM and ChaCha20-Poly1305, including tag
   append on a vector with room and counter advancement only after success.
   ChaCha20-Poly1305 requires `Seals` or `Opens`, discharged by `seals` and
-  `opens` on aarch64 and conditional on the one-pass proof on x86_64.
+  `opens` on aarch64 and by the same theorems on x86_64 under
+  `RunsSeal` or `RunsOpen` for the selected CPU and message length.
 - `kdf.labeled_derive_seed_spec` proves draft-ietf-hpke-pq's labeled SHAKE256
   derivation through the translated sponge, including the KEM ID and seed length.
 - `kdf.exporter_export_spec` and `kdf.context_export_spec`: the exporter and
@@ -2837,6 +2838,13 @@ the underlying agreement or KEM operations.
   `recipient_hybrid` and `recipient_parse` cover the stricter DH recipient
   key parser. `dh_encap` and `dh_decap` use the KEM's KDF and hash the
   original encapsulation followed by the recipient's public encoding.
+- `setup.dh_derive_x25519` connects the expanded bytes to X25519 scalar
+  loading. `dh_derive_p256`, `dh_derive_p384` and `dh_derive_p521` connect
+  the translated `find_map` to `deriveNist` through `find_map_u8_spec`.
+  Each attempt expands the one-byte counter, masks the first octet and
+  invokes the curve's scalar loader. The result is the first accepted
+  key pair or `ScalarOutOfRange` after all 256 attempts. These statements
+  take the selected DH descriptor and KDF as inputs.
 - `setup.dh_private` proves scalar serialization, including the P-521 order
   bound. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
   `PublicHandle` and `PrivateHandle` associate each concrete variant with
@@ -2849,9 +2857,9 @@ the underlying agreement or KEM operations.
 
 `Setup/FunsExternal.lean` models the opaque function-table calls and agreement
 callbacks over live keys. Its Rust quotes check for source changes. They do
-not prove the representation mapping, allocation or drop. Public key loading
-through the KEM operation tables, derivation through the DH candidate loop
-and end-to-end instantiation of the KEM contracts remain in
+not prove the representation mapping, allocation or drop. The public constructors'
+dispatch through the KEM operation tables and end-to-end instantiation
+of the KEM contracts remain in
 `quest/m1/hpke.md`. These partial proofs grant no benchmark credit.
 
 The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
