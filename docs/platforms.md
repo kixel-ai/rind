@@ -272,14 +272,9 @@ core, in compiled code that is not rind's: LLVM compiles curve25519-dalek
 5.1.0's table lookup (`LookupTable::select`, `window.rs`), through subtle
 2.6.1's `u16::ct_eq`, to a compare and branch on the secret window, since the
 target has no conditional move (UPSTREAM.md, "subtle's comparisons branch
-on 32-bit PowerPC"). That lookup runs in every Edwards and
-ristretto255 multiplication, fixed-base and variable-base: Ed25519 key
-derivation and signing, X25519 public-key derivation, and ristretto255's for
-FROST, OPRF and VOPRF, and ECVRF-edwards25519. Its field-element `ct_eq`
-branches the same way inside `sqrt_ratio_i`, which ristretto255's encoding and
-hash-to-group run on secret elements, such as an OPRF's input and output, and
-inside ristretto255's equality, which hash-to-group's identity check runs on
-its secret result.
+on 32-bit PowerPC"). That lookup runs in every Edwards multiplication,
+fixed-base and variable-base: Ed25519 key derivation and signing and X25519
+public-key derivation.
 Unoptimized builds of curve25519-dalek, wherever armv7 or the portable backend
 runs it, also branch in X25519's ladder, on each scalar bit's test against
 `Option`'s niche, which `opt-level = 3` folds away, as rind's own workspace

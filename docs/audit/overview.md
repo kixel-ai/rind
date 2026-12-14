@@ -127,15 +127,11 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
-| RFC 9380 | `664b13592116` | `admin/sync-vectors` | hash-to-curve test vectors |
 | blind-rsa-signatures | `910a4d905ba2` | `admin/sync-vectors` | RFC 9474 test vectors |
-| RFC 9497 | `5d7d94c8dc75` | `admin/sync-vectors` | OPRF test vectors |
-| RFC 9591 | `127452b93acb` | `admin/sync-vectors` | FROST test vectors |
-| RFC 9807 | `78597fc81b79` | `admin/sync-vectors` | OPAQUE test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
-| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519, Ed25519, ristretto255, and ECVRF's and FROST's edwards25519 arithmetic on armv7 and the portable backend |
+| curve25519-dalek | 5.1.0 | `Cargo.lock` | X25519 and Ed25519 arithmetic on armv7 and the portable backend |
 | getrandom | 0.4.3 | `Cargo.lock` | the random source: the operating system's by default |
 | libc | 0.2.191 | `Cargo.lock` | `getauxval`, for armv7's crypto extension bits |
 | libcrux-hacl-rs | 0.0.7 | `Cargo.lock` | the runtime of the HACL\* ChaCha20 setup and Poly1305 rind copied |
@@ -200,9 +196,8 @@ establishes, and what it does not:
   wasm runs none, since aws-lc does not build
   for it.
 - **Fuzz targets**, weekly for twenty minutes each against aws-lc-rs,
-  replayed on every tier and against the portable backend. The ECVRF, OPRF,
-  and blind RSA targets compare rind with itself, so they find panics and
-  hangs, not wrong answers. Coverage does not measure what fuzzing reaches.
+  replayed on every tier and against the portable backend. Coverage does
+  not measure what fuzzing reaches.
   [OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) is not running yet.
 - **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
   included) runs the unit tests under valgrind, failing on a branch or address
@@ -332,17 +327,15 @@ Hand-written arithmetic no proof covers, by where it came from:
   portable arithmetic on edge-case limbs, as
   [TESTING.md](../../TESTING.md#vector-suites) describes.
 - **Ports to Rust**: mlkem-native's and mldsa-native's C, outside their CBMC
-  proofs; curve25519-dalek's AVX2 backend, for edwards25519's constant-time
-  multiplication on x86_64 without ADX and on Zen 3 (`proofs/` proves the
-  port's multi-scalar multiplication, which Ed25519 verification runs there
-  and on Coffee Lake U0); and aws-lc's
+  proofs; curve25519-dalek's AVX2 backend, whose multi-scalar
+  multiplication Ed25519 verification runs on x86_64 without ADX, on Zen 3,
+  and on Coffee Lake U0 (`proofs/` proves the port); and aws-lc's
   constant-time SSE2 AES and integer GHASH. Both these x86_64 ports and
   armv7's no-NEON ports have functional proofs in Lean. Neither has a
   constant-time proof.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
-- **curve25519-dalek's serial backend**, ristretto255 and ECVRF's and
-  FROST's edwards25519 arithmetic on armv7 and the portable backend.
+- **curve25519-dalek's serial backend**, X25519 and Ed25519 on armv7 and the portable backend.
   rind [vendors and checks](../../proofs/README.md#curve25519-daleks-proofs)
   Beneficial AI Foundation's Lean proofs for X25519 and Ed25519 on armv7
   and the portable backend. The [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean)
@@ -350,25 +343,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   for key generation, encapsulation and decapsulation. rind compares the translated definitions with
   the crates.io release at both word widths. A HOL Light proof covers
   armv7's NEON ladder.
-  On both backends, ristretto255's differential test compares dalek with
-  itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
-  reference in `rind/src/test/reference.rs` checks it.
 
-Primitives whose reference is weak: ECVRF, OPRF, VOPRF, blind RSA, SPAKE2+,
-FROST, OPAQUE, and HPKE have no aws-lc-rs counterpart, so their differential
-tests and fuzz targets compare with other Rust crates, HPKE's fuzz target with
-rustls's aws-lc-rs provider: `akd_core` and `vrf-rfc9381` for ECVRF, `voprf`,
-`blind-rsa-signatures`, `pakery-spake2plus` for RFC 9383's SPAKE2+ suite only
-(Matter's differs in its key schedule, which its vectors check), the Zcash
-Foundation's `frost-*`, which share no code with rind on x86_64 and aarch64,
-and `opaque-ke`. Where such a crate runs rind's own arithmetic, as `voprf`'s
-group operations do on armv7 and the portable backend, only the textbook
-reference in `rind/src/test/reference.rs` checks it. The OPAQUE fuzz target
-runs rind's client with the identity function in place of Argon2id, as the
-shipped suites' 2 GiB makes a call take seconds (`rind::opaque::fuzzing_suite`,
-built only under `cfg(fuzzing)`), so its Argon2id is checked by
-`high::opaque::tests::matches_opaque_ke`'s small one and the Argon2id row's
-own fuzz target.
+Primitives whose reference is weak: HPKE has no aws-lc-rs counterpart, so its
+differential tests compare with `hpke-rs`, another Rust crate, and its fuzz
+target with rustls's aws-lc-rs provider and `hpke-rs`.
 
 Constant time is checked by no tool on:
 
@@ -404,9 +382,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
 | other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
-| `rind/src/mid` | a test's call into aws-lc | test code |
-| `rind/src/high/opaque` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
-| `rind/src/test.rs` | a test helper | `SAFETY:` comments |
+| `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 <!-- admin/audit unsafe: end -->
 

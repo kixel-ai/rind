@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every public hostile-input parser and verification, decapsulation, agreement, AEAD open, and key-unwrap entry point that `rind` keeps has a Lean theorem over Aeneas's translation proving `PanicFree` (`Rind/PanicFree.lean`: `∀ e, f args ≠ .fail e`, ruling out every Aeneas failure constructor and allowing `Ok`, `Err`, and divergence) for every input of its translated parameter types, pinned in `Rind/<Arch>/Axioms.lean`, on every target that proves the entry point. Non-goal: adapter crates outside `rind`, allocator OOM freedom, and the niche protocols [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md) deletes (FROST, OPRF/VOPRF, OPAQUE, ECVRF, SPAKE2+, blind RSA).
+Every public hostile-input parser and verification, decapsulation, agreement, AEAD open, and key-unwrap entry point that `rind` keeps has a Lean theorem over Aeneas's translation proving `PanicFree` (`Rind/PanicFree.lean`: `∀ e, f args ≠ .fail e`, ruling out every Aeneas failure constructor and allowing `Ok`, `Err`, and divergence) for every input of its translated parameter types, pinned in `Rind/<Arch>/Axioms.lean`, on every target that proves the entry point. Non-goal: adapter crates outside `rind` and allocator OOM freedom.
 
 ## Plan
 

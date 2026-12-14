@@ -491,20 +491,21 @@ mod test {
     ];
 
     /// RFC 8032's check as written, `[S]B - [k]A` encoding as `R`, over
-    /// `mid::edwards25519`'s constant-time multiplication rather than
-    /// `verify`'s half-size one.
+    /// curve25519-dalek's group arithmetic rather than `verify`'s half-size
+    /// check. Comparing the canonical encoding with `R`'s bytes refuses any
+    /// non-canonical `R`.
     fn verify_reference(vk: &VerifyingKey, sig: &[u8; 64], msg: &[u8]) -> bool {
-        use mid::edwards25519::{Point, Scalar as S};
+        use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
+        use curve25519_dalek::scalar::Scalar as D;
         let (r_sig, s) = sig.split_at(32);
         let Some(s) = Scalar::try_from_le_bytes(s.try_into().unwrap()) else {
             return false;
         };
         let k = Scalar::reduce_from_le_bytes(&ed25519_digest(r_sig, &vk.bytes, msg));
-        let a = Point::from_bytes(&vk.bytes).unwrap();
-        Point::mul_base(&S(s.0))
-            .add(&a.neg().mul(&S(k.0)))
-            .to_bytes()
-            == r_sig
+        let a = CompressedEdwardsY(vk.bytes).decompress().unwrap();
+        let s = D::from_bytes_mod_order(s.to_le_bytes());
+        let k = D::from_bytes_mod_order(k.to_le_bytes());
+        (EdwardsPoint::mul_base(&s) - a * k).compress().0 == r_sig
     }
 
     /// Keys and commitments with every torsion component, whose
@@ -515,7 +516,9 @@ mod test {
     #[cfg(not(any(miri, target_family = "wasm")))]
     fn half_size_check_matches_the_plain_one_with_torsion() {
         use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
-        use mid::edwards25519::{Point, Scalar as S};
+        use curve25519_dalek::edwards::{CompressedEdwardsY, EdwardsPoint};
+        use curve25519_dalek::scalar::Scalar as D;
+        use curve25519_dalek::traits::Identity;
         let _entry = low::Entry::new_public();
         let mut rng = TestRng::new(202611131);
         let random_scalar = |rng: &mut TestRng| {
@@ -525,25 +528,32 @@ mod test {
         };
 
         // A point of order 8, and its multiples: the torsion subgroup.
-        let t8 = Point::from_bytes(&[
+        let t8 = CompressedEdwardsY([
             0x26, 0xe8, 0x95, 0x8f, 0xc2, 0xb2, 0x27, 0xb0, 0x45, 0xc3, 0xf4, 0x89, 0xf2, 0xef,
             0x98, 0xf0, 0xd5, 0xdf, 0xac, 0x05, 0xd3, 0xc6, 0x33, 0x39, 0xb1, 0x38, 0x02, 0x88,
             0x6d, 0x53, 0xfc, 0x05,
         ])
+        .decompress()
         .unwrap();
-        let mut torsion = [Point::IDENTITY; 8];
+        let mut torsion = [EdwardsPoint::identity(); 8];
         for i in 1..8 {
-            torsion[i] = torsion[i - 1].add(&t8);
+            torsion[i] = torsion[i - 1] + t8;
         }
 
         let (mut accepted, mut torsion_accepted) = (0, 0);
         for round in 0..512 {
             let (i, j) = (round % 8, round / 8 % 8);
             let a = random_scalar(&mut rng);
-            let a_bytes = Point::mul_base(&S(a.0)).add(&torsion[i]).to_bytes();
+            let a_bytes = (EdwardsPoint::mul_base(&D::from_bytes_mod_order(a.to_le_bytes()))
+                + torsion[i])
+                .compress()
+                .0;
             let vk = VerifyingKey::from_bytes(&a_bytes).unwrap();
             let r = random_scalar(&mut rng);
-            let r_bytes = Point::mul_base(&S(r.0)).add(&torsion[j]).to_bytes();
+            let r_bytes = (EdwardsPoint::mul_base(&D::from_bytes_mod_order(r.to_le_bytes()))
+                + torsion[j])
+                .compress()
+                .0;
             let msg = rng.next::<16>();
             let k = Scalar::reduce_from_le_bytes(&ed25519_digest(&r_bytes, &a_bytes, &msg));
 
