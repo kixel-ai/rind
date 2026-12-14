@@ -69,6 +69,7 @@ const SPECS: &[&str] = &[
     "shake128-symcrypt",
     "hmac",
     "hkdf",
+    "hpke",
     "xmd",
     "xmd-p384-field",
     "pbkdf2",

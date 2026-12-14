@@ -57,7 +57,7 @@ slow=(
     high::hpke::tests::derives_from_any_length
     high::hpke::tests::every_suite_round_trips
     high::hpke::tests::hpke_pq
-    high::hpke::tests::opens_compressed_enc
+    high::hpke::tests::opens_noncanonical_enc
     high::hpke::tests::rfc9180
     high::hpke::tests::secret_decapsulation
     high::hpke::tests::wycheproof_decrypt

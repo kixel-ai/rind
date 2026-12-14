@@ -1288,9 +1288,6 @@ class Axiom:
             self.fail(f"{obj} is not the block {self.wrapper.path} in proofs/hol-light/objects.txt")
         proof = os.path.join(ROOT, "proofs", "hol-light", file)
         load = r'\(load_file "' + re.escape(obj) + r'"\)'
-        if self.arch == "aarch64":
-            appended = r'\(Bytes\.cat\s+' + load + r'\s*\(Bytes\.of_string "\\xc0\\x03\\x5f\\xd6"\)\)'
-            load = rf'(?:(?P<appended>{appended})|{load})'
         pattern = (r'let (\w+_mc) =\s*define_assert_word_list "\1"\s*\(term_of_bytes\s*'
                    rf'{load}\)\s*\(?(?P<bytes>\[.*?\])\)?;;')
         match = re.search(pattern, open(proof).read(), re.S)
@@ -1316,8 +1313,6 @@ class Axiom:
             if match[1] != self.symbol + "_mc":
                 self.fail(f"{file}'s byte assertion is not for {self.routine}_mc")
             self.inline = True
-        elif match["appended"] and insns[-1].data != list(prove_bytes.ARM_RET):
-            self.fail(f"{file}'s asserted word list does not end in the appended ret")
         return proof, insns
 
     def table_layout(self):

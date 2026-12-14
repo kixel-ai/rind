@@ -87,8 +87,8 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MlDsaAccL[457]|Sha256Hw)|X86_64/Generated/(Affine|Affinex|ChaCha20Ssse3|MixAddP(256|384)(Alt)?|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x))\.lean",
-        "rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), and RSA scalar and 4x multiplication and 8x squaring",
+        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MixAddP(256|384)|MlDsaAccL[457]|Sha256Hw)|X86_64/Generated/(Affine|Affinex|ChaCha20Ssse3|MixAddP(256|384)(Alt)?|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x))\.lean",
+        "rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), and RSA scalar and 4x multiplication and 8x squaring",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
     ),
     (
