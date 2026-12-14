@@ -630,6 +630,12 @@ ARMV7_WRAPPERS = [
                          "neon_cbc_decrypt_bsaes_spec_generated", "mutability"),
     armv7_wrapper_edited("vpaes_armv7.rs", "chain,\n                0,", "chain,\n                1,",
                          "neon_cbc_decrypt_bsaes_spec_generated", "not 0"),
+    # A dropped return word the theorem does not fix.
+    armv7_wrapper_edited("mont.rs", "num: usize,\n    );\n}", "num: usize,\n    ) -> i32;\n}",
+                         "mul_neon_spec_generated", "does not fix"),
+    # A literal limb count, which neither the frame bound nor the spans name.
+    armv7_wrapper_edited("mont.rs", "&n0, num))\n    }\n}", "&n0, 8))\n    }\n}",
+                         "mul_neon_spec_generated", "no by-value integer"),
 ]
 
 
@@ -684,6 +690,20 @@ CASES = [
         "an ARMv7 routine reaching below the stack its caller leaves it",
         lambda s, m: armv7_widened("X25519_NEON_SUBROUTINE_CORRECT",
                                    lambda t: ha.app(t, "word_sub", 2) is not None, 832, 836)(s),
+        "stack access exceeds the callee's frame",
+    ),
+    (
+        "an ARMv7 integer Montgomery frame beyond its `4 * num + 52` bytes",
+        lambda s, m: armv7_widened("BN_MUL_MONT_NOHW_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aarch32_nowrap", 2)) is not None
+                                   and ha.app(a[0], "word_sub", 2) is not None, 52, 56)(s),
+        "stack access exceeds the callee's frame",
+    ),
+    (
+        "an ARMv7 NEON Montgomery frame beyond its `16 * num + 288` bytes",
+        lambda s, m: armv7_widened("BN_MUL8X_MONT_NEON_SUBROUTINE_CORRECT",
+                                   lambda t: (a := ha.app(t, "aarch32_nowrap", 2)) is not None
+                                   and ha.app(a[0], "word_sub", 2) is not None, 288, 292)(s),
         "stack access exceeds the callee's frame",
     ),
     (
