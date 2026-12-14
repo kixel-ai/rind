@@ -70,10 +70,9 @@
 #
 # ring, RustCrypto + dalek, and OpenSSL have none: for ring and OpenSSL at most
 # their field arithmetic is verified, under unverified point formulas or
-# ladders; Beneficial AI Foundation proves curve25519-dalek's serial 32-bit
-# point formulas and ladders (which rind's armv7 X25519 and Ed25519 ✓s rest
-# on), but the separately benchmarked RustCrypto + dalek rows are not proven
-# end to end on the builds and backends they run.
+# ladders; Beneficial AI Foundation proves curve25519-dalek's serial 32-bit and
+# 64-bit point formulas and ladders (used on armv7 and portable), but the separately
+# benchmarked RustCrypto + dalek rows are not proven end to end on the builds and backends they run.
 #
 # graviola has no ✓. Its X25519 and Ed25519 run only s2n-bignum's verified
 # routines, but convert between bytes and limbs in unverified Rust, a ◐.
@@ -1364,6 +1363,13 @@ operations = ["quic-header-protection/chacha20"]
 arch = "portable"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean"
+
+[[verified]]
+library = "rind"
+operations = ["x25519-ecdh"]
+arch = "portable"
+proof = "rind's Lean proof of its agreement API's X25519 against RFC 7748, including all-zero rejection, through Aeneas and a hand model of the function pointers that dispatch each key to its own curve. It uses Beneficial AI Foundation's checked proofs of mul_base_clamped and mul_clamped on curve25519-dalek's serial 32-bit and 64-bit backends with precomputed tables."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Curve25519.lean"
 
 # graviola: a ◐ for X25519 and Ed25519, which run only s2n-bignum's verified
 # routines under unverified Rust.
