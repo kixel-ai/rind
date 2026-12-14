@@ -73,8 +73,9 @@ public import Rind.X86_64.S2nKeccakCt
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemCompressCt
 public import Rind.X86_64.VpaesCt
-public import Rind.X86_64.VpaesHelpers
-public import Rind.X86_64.GhashSsse3Table
+public import Rind.X86_64.VpaesDecrypt
+public import Rind.X86_64.VpaesPair
+public import Rind.X86_64.GhashSsse3Ffi
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
@@ -262,10 +263,38 @@ The CBC and GCM iterators are the quoted models in
 #bv_axioms integer.table_new_spec
 #bv_axioms integer.ghash_spec
 #bv_axioms ssse3.table_new_spec
+#bv_axioms ssse3.TableFor.rows
+#bv_axioms ssse3.product_spec
+#bv_axioms ssse3.ghash_spec
+#bv_axioms ssse3.new_hashes ssse3.ghash_ffi
 #bv_axioms ssse3_hashes
 #bv_axioms Rind.X86_64.Vpaes.preheat_spec
 #bv_axioms Rind.X86_64.Vpaes.smear_spec
 #bv_axioms Rind.X86_64.Vpaes.transform_spec
+#bv_axioms Rind.X86_64.Vpaes.transform_encode
+#bv_axioms Rind.X86_64.Vpaes.transform_decode
+#bv_axioms Rind.X86_64.Vpaes.transform_inverse
+#bv_axioms Rind.X86_64.Vpaes.substitute_encode
+#bv_axioms Rind.X86_64.Vpaes.substitute_double
+#bv_axioms Rind.X86_64.Vpaes.substitute_last
+#bv_axioms Rind.X86_64.Vpaes.inverse_substitute
+#bv_axioms Rind.X86_64.Vpaes.low_round_spec
+#bv_axioms Rind.X86_64.Vpaes.round_spec
+#bv_axioms Rind.X86_64.Vpaes.mangle_spec
+#bv_axioms Rind.X86_64.Vpaes.byte_permute
+#bv_axioms Rind.X86_64.Vpaes.byte_forwardKey
+#bv_axioms Rind.X86_64.Vpaes.backwardKey_encode
+#bv_axioms Rind.X86_64.Vpaes.expand128
+#bv_axioms Rind.X86_64.Vpaes.expand192
+#bv_axioms Rind.X86_64.Vpaes.expand192_tail
+#bv_axioms Rind.X86_64.Vpaes.expand256_even
+#bv_axioms Rind.X86_64.Vpaes.expand256_odd
+#bv_axioms Rind.X86_64.Vpaes.inverse_mask
+#bv_axioms Rind.X86_64.Vpaes.encrypt_result
+#bv_axioms Rind.X86_64.Vpaes.decrypt_result
+#bv_axioms Rind.X86_64.Vpaes.encrypt_core_spec
+#bv_axioms Rind.X86_64.Vpaes.decrypt_core_spec
+#bv_axioms Rind.X86_64.Vpaes.encrypt_core_2x_spec
 #bv_axioms aes_gcm_new_sse2
 #bv_axioms nohw_tagged_from
 

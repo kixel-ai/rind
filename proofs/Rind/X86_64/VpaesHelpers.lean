@@ -1,6 +1,6 @@
 module
 public import RindIsa.X86_64.Vpaes
-public import VerifiedGarbage.Proof.Framework.Block
+public import Rind.X86_64.Ssse3Exec
 import VerifiedGarbage.Proof.Gcm.X86_64.Rev
 import Std.Tactic.BVDecide
 @[expose] public section
@@ -13,24 +13,15 @@ round counter, flags and other live vector registers survive these calls.
 -/
 
 namespace Rind.X86_64.Vpaes
-open VG VG.X86_64
+open VG VG.X86_64 Rind.X86_64.Ssse3
 
 /-- One aligned row in the static checked against the object. -/
 def row (i : Nat) : BitVec 128 :=
   consts.getD (2 * i + 1) 0 ++ consts.getD (2 * i) 0
 
-/-- The two obligations of MOVDQA, including the value at the address. -/
-def ReadRow (s : State) (a : Addr) (v : BitVec 128) : Prop :=
-  a.toNat % 16 = 0 ∧ s.vg.load128 a = some v
-
 /-- All 52 rows of VPAES_CONSTS are aligned and readable. -/
 def Constants (s : State) : Prop :=
   ∀ i < 52, ReadRow s (s.vg.syms constsName + BitVec.ofNat 64 (16 * i)) (row i)
-
-private theorem load {s : State} {d : XReg} {a : MemOp} {v : BitVec 128}
-    (h : ReadRow s (s.vg.ea a) v) :
-    isa.exec (.movdqaLoad d a) s = some { s with vg := s.vg.setXmm d v } := by
-  simp only [isa, Rind.X86_64.exec, h.1, ite_true, h.2, Option.map_some]
 
 private theorem via_r10 {s : State} {disp : Int} {i : Nat} (h : Constants s)
     (hr : s.vg.gpr .r10 = s.vg.syms constsName + 32#64)
@@ -96,7 +87,7 @@ theorem smear_spec (s : State) (ha : qword (s.vg.xmm .xmm6) 0 = 0) :
 def lookup (table v : BitVec 128) : BitVec 128 :=
   ofBytes fun i => byte table ((byte v i).extractLsb' 0 4).toNat
 
-private theorem lookup_eq (table v : BitVec 128) :
+theorem lookup_eq (table v : BitVec 128) :
     XBinOp.eval .pshufb table (v &&& row 2) = lookup table v := by
   apply VG.Proof.Gcm.X86_64.ext_byte
   intro i hi
@@ -113,7 +104,7 @@ private theorem lookup_eq (table v : BitVec 128) :
   have high (a : BitVec 8) : (a &&& 0x0f#8).msb = false := by bv_decide
   simp [high, low]
 
-private theorem high_nibbles (v : BitVec 128) :
+theorem high_nibbles (v : BitVec 128) :
     XShiftOp.eval .psrld (~~~(row 2) &&& v) 4 = (v >>> 4) &&& row 2 := by
   rw [show row 2 = 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f#128 by decide +kernel]
   simp only [XShiftOp.eval, ofDwords, dword]
