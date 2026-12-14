@@ -75,7 +75,7 @@ def affine(source):
     model = (ROOT / "proofs/Rind/X86_64/FunsExternal.lean").read_text()
     name = "p256_point_add_affine"
     dispatch = re.findall(rf"^pub\(crate\) fn {name}\(.*?^\}}", source, re.M | re.S)
-    quotes = re.findall(rf"^```rust\n(pub\(crate\) fn {name}\(.*?^\}})\n```$", model, re.M | re.S)
+    quotes = re.findall(rf"^```rust\n(pub\(crate\) fn {name}\(.*?^\}})\n\n```$", model, re.M | re.S)
     expect(name, dispatch, quotes)
     expect(name, list(map(compact, dispatch)), [
         "pub(crate)fnp256_point_add_affine(p1:&mut[u64;12],p2:&[u64;8]){matchHaveBmi2Adx::check(){"
@@ -86,7 +86,8 @@ def affine(source):
     expect(name, list(map(compact, signature)), [
         'unsafeextern"sysv64"fn$name(r:*mut[u64;12],a:*const[u64;12],b:*const[u64;8]){'
     ])
-    expect(name, compact(source).count("#[repr(C,align(16))]structPoly([u8;200]);"), 1)
+    table = "#[repr(C,align(16))]structPoly([u8;200]);staticPOLY:Poly=Poly("
+    expect(name, compact(source).count(table), 1)
     parsed = []
     for variant, token in [("affine", ""), ("affinex", ",_:HaveBmi2Adx")]:
         call = variant + "_call"

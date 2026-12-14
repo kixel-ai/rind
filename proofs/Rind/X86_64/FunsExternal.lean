@@ -672,6 +672,7 @@ pub(crate) fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
         None => affine_call(p1, p2),
     }
 }
+
 ```
 -/
 

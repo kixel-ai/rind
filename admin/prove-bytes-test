@@ -33,6 +33,8 @@ class AffineBindingTests(unittest.TestCase):
             ("None => affine_call", "None => affinex_call"),
             ("ecp_nistz256_point_add_affinex(", "ecp_nistz256_point_add_affine("),
             ("align(16)", "align(8)"),
+            ('static POLY: Poly = Poly(include!("aws_lc/p256-x86_64-asm.poly.rs"));',
+             'static POLY: [u8; 200] = include!("aws_lc/p256-x86_64-asm.poly.rs");'),
         ]:
             with self.subTest(change=old):
                 changed = source.replace(old, new, 1)
