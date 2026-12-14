@@ -406,6 +406,17 @@ impl HaveIfmaForCurve25519 {
     }
 }
 
+/// Proof that the CPU has what rind's 4-lane AVX-512 IFMA Ed448 kernels run:
+/// AVX, AVX2, AVX-512 F, DQ, VL, and IFMA.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct HaveIfmaForCurve448(());
+
+impl HaveIfmaForCurve448 {
+    pub(crate) fn check() -> Option<Self> {
+        has(AVX | AVX2 | AVX512F | AVX512DQ | AVX512VL | AVX512IFMA).then_some(Self(()))
+    }
+}
+
 /// Token type reflecting the check for CPU features needed for SHA1 using SHA-NI,
 /// and the SSSE3 and SSE4.1 its rounds also use
 ///

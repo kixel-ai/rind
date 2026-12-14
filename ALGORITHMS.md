@@ -69,8 +69,9 @@ verified-garbage's routines re-encoded for it ✓.
 | SPAKE2+ | rind, over P-256 |  |  |  |  |
 | OPAQUE, over the rows it builds on | rind |  |  |  |  |
 | X25519 | verified-garbage ✓ |  |  |  |  |
-| X448 | OpenSSL ⚡ + fiat-crypto ✓ + rind |  |  |  |  |
+| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  |  |  |  |
 | Ed25519 | verified-garbage ✓ |  |  |  |  |
+| Ed448 | rind ⚡ + OpenSSL ✓ + fiat-crypto ✓ + rind ✓ | OpenSSL ✓ + fiat-crypto ✓ + rind ✓ |  |  |  |
 | ristretto255 | s2n-bignum ✓ + rind, or on Zen 3 curve25519-dalek ⚡ + rind |  |  |  |  |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ✓ + Graviola ✓ + verified-garbage ✓ |  |  |  |  |
@@ -189,8 +190,9 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | SPAKE2+ | rind, over P-256 |  |  |  |
 | OPAQUE, over the rows it builds on | rind |  |  |  |
 | X25519 | s2n-bignum ✓ |  | BoringSSL ✓ + curve25519-dalek ✓ | curve25519-dalek ⚡ |
-| X448 | OpenSSL ⚡ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ⚡ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
+| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | Ed25519 | s2n-bignum ✓ + Graviola ✓ + rind ✓ |  | curve25519-dalek ✓ + rind ✓ | curve25519-dalek ⚡ + rind ⚡ |
+| Ed448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | ristretto255 | s2n-bignum ✓ + rind |  | curve25519-dalek | curve25519-dalek |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ✓ + Graviola ✓ + verified-garbage ✓ |  | fiat-crypto ✓ + rind ⚡ | fiat-crypto ✓ + rind |
@@ -858,6 +860,18 @@ fiat-crypto throughout. Its Coq proof covers only its own operations.
 Differential tests check the port's
 residues and bounds and the whole ladder against big-integer arithmetic.
 DHKEM(X448, HKDF-SHA512) uses this agreement with RFC 9180's KEM ID 0x0021.
+
+Ed448 (RFC 8032, pure with empty context) shares `low::p448` with X448.
+Arithmetic runs on the 4-isogenous twisted Edwards curve (`a = -1`, `d' = d - 1`),
+using a constant-time signed 9×5 comb for base-point multiplication and
+half-GCD 4-point Straus verification (`[S']B - [c0]A - [c1]R = O` with ~224-bit
+scalars) for signature verification, refusing small-order public keys.
+On x86_64 CPUs with AVX-512 IFMA, base-point multiplication and verification
+dispatch to 4-way 10×45-bit IFMA kernels (`low::x86_64::curve448_ifma`).
+[`proofs/`](proofs/README.md) proves `low::p448::openssl::{mul, square}`, the
+precomputed tables, the portable Ed448 signing and verification path over
+fiat-crypto's quote-checked 64-bit Solinas contracts, and the IFMA limb
+conversions and kernel models against RFC 8032.
 
 On x86_64 and aarch64, X25519 directly uses the s2n-bignum implementation,
 but on x86_64 CPUs with AVX-512 IFMA, which run verified-garbage's (see above).

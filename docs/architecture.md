@@ -80,6 +80,8 @@ The modules:
   and export as PKCS#8, SEC1, and a scalar.
 - `ed25519`: Ed25519 key pairs, from a seed or PKCS#8, and public keys,
   which refuse a point of small order.
+- `ed448`: Pure Ed448 (RFC 8032, empty context) key pairs, from a seed or
+  PKCS#8, and public keys, which refuse a point of small order.
 - `ml_dsa`: ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure, under a
   context string), whose parameter set is a type, so a key of one set fails to
   compile where another's is expected and a signature is a fixed-size
