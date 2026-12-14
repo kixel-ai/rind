@@ -7,7 +7,7 @@ use alloc::boxed::Box;
 use core::fmt;
 use core::marker::PhantomData;
 
-use super::{Buffer, Pkcs8, Spki};
+use super::{Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1;
 use crate::high::{pkcs8, spki};
@@ -36,6 +36,14 @@ fn pure_prefix(context: &[u8]) -> Option<([u8; 257], usize)> {
     prefix[2..end].copy_from_slice(context);
     Some((prefix, end))
 }
+
+/// The longest `SubjectPublicKeyInfo`: an n = 32 public key, `2n` bytes,
+/// after its algorithm identifier.
+const MAX_SPKI_LEN: usize = 2 * SlhDsaShake256s::N + 32;
+
+/// The longest PKCS#8 private key: an n = 32 private key, `4n` bytes, after
+/// its version and algorithm identifier.
+const MAX_PKCS8_LEN: usize = 4 * SlhDsaShake256s::N + 32;
 
 /// An SLH-DSA parameter set, as FIPS 205 standardises them, such as
 /// [`SlhDsaSha2_128s`] or [`SlhDsaShake256f`], which fixes its hash and the
@@ -104,9 +112,9 @@ impl<P: ParameterSet> PublicKey<P> {
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming its
     /// parameter set.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| {
+        Spki::encode::<MAX_SPKI_LEN>(|output| {
             spki::encode(self.as_ref(), P::ALGORITHM.oid, None, output)
-        }))
+        })
     }
 
     /// Verifies `signature` over `message` and `context`, using pure SLH-DSA
@@ -199,7 +207,7 @@ impl<P: ParameterSet> KeyPair<P> {
     /// Encodes the private key as PKCS#8 v1 (RFC 9909).
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let _entry = low::Entry::new_secret();
-        Pkcs8(Buffer::encode(|output| {
+        Pkcs8::encode::<MAX_PKCS8_LEN>(|output| {
             let bytes = pkcs8::Key::construct(
                 self.pair.secret_key().as_ref(),
                 None,
@@ -209,7 +217,7 @@ impl<P: ParameterSet> KeyPair<P> {
             .encode(output)?;
             low::ct::public_slice(bytes);
             Ok(bytes)
-        }))
+        })
     }
 
     /// Returns the public key, which verifies what this key pair signs.

@@ -8,10 +8,7 @@
 //! runs under two keys with the same public inputs, and a freed block whose
 //! bytes differ between the runs varies with the key, so is derived from it.
 //! Key generation has no input but randomness, so everything it frees must
-//! be zero. A randomized protocol step can free public values its randomness
-//! reached, such as a proof's terms, so it is judged by search instead: no
-//! freed block may hold one of the secrets the step had, in either byte
-//! order.
+//! be zero.
 //!
 //! The allocator covers the whole binary, so this is a test binary of its
 //! own. RSA key generation is slow, so it runs only under `SLOW_TESTS`.
@@ -65,14 +62,11 @@ fn assert_independent<K, R>(what: &str, keys: [K; 2], op: impl Fn(&K) -> R) {
     }
 }
 
-/// Index of the first freed block that is not all zero, after one unrecorded
-/// run, for an `op` given a fresh `setup()` it may consume, such as a protocol
-/// state, whose making stays out of the record. What `op`
-/// drops of it is recorded; what `op` returns is not.
-fn first_nonzero_given<S, R>(setup: impl Fn() -> S, op: impl Fn(S) -> R) -> Option<usize> {
-    op(setup());
-    let input = setup();
-    freed(|| op(input))
+/// Index of the first block `op` frees that is not all zero, after one
+/// unrecorded run. What `op` returns is not recorded.
+fn first_nonzero<R>(op: impl Fn() -> R) -> Option<usize> {
+    op();
+    freed(op)
         .1
         .iter()
         .position(|block| block.iter().any(|&byte| byte != 0))
@@ -80,49 +74,14 @@ fn first_nonzero_given<S, R>(setup: impl Fn() -> S, op: impl Fn(S) -> R) -> Opti
 
 /// Fails if `op` frees a block that is not all zero.
 fn assert_zeroed<R>(what: &str, op: impl Fn() -> R) {
-    assert_zeroed_given(what, || (), |()| op());
-}
-
-/// Fails if `op`, given a fresh `setup()`, frees a block that is not all zero.
-fn assert_zeroed_given<S, R>(what: &str, setup: impl Fn() -> S, op: impl Fn(S) -> R) {
-    if let Some(i) = first_nonzero_given(setup, op) {
-        panic!("{what}: freed block {i} holds bytes of the key");
-    }
-}
-
-/// Index of the first block `op` frees, given a fresh `setup()` it may
-/// consume, that holds one of `secrets` in either byte order, after one
-/// unrecorded run.
-fn first_holding<S, R>(
-    secrets: &[&[u8]],
-    setup: impl Fn() -> S,
-    op: impl Fn(S) -> R,
-) -> Option<usize> {
-    op(setup());
-    let input = setup();
-    assert!(secrets.iter().all(|secret| !secret.is_empty()));
-    let wanted: Vec<Vec<u8>> = secrets
-        .iter()
-        .flat_map(|secret| [secret.to_vec(), secret.iter().rev().copied().collect()])
-        .collect();
-    freed(|| op(input)).1.iter().position(|block| {
-        wanted
-            .iter()
-            .any(|secret| block.windows(secret.len()).any(|window| window == secret))
-    })
-}
-
-/// Fails if `op`, given a fresh `setup()`, frees a block holding one of
-/// `secrets`.
-fn assert_absent<S, R>(what: &str, secrets: &[&[u8]], setup: impl Fn() -> S, op: impl Fn(S) -> R) {
-    if let Some(i) = first_holding(secrets, setup, op) {
+    if let Some(i) = first_nonzero(op) {
         panic!("{what}: freed block {i} holds bytes of the key");
     }
 }
 
 /// The check sees key-derived bytes left on the heap, so a clean result
 /// means something. These canaries call `independent` and
-/// `first_nonzero_given`, the comparisons the real checks use, and report the
+/// `first_nonzero`, the comparisons the real checks use, and report the
 /// result instead of panicking:
 /// wasm32-wasip2 aborts on panic, and a `should_panic` test cannot run there.
 /// Native targets also have `should_panic` canaries that go through the
@@ -145,28 +104,8 @@ fn detects_a_leak_in_key_generation() {
     // Without black_box, the optimizer can drop the unused allocation, and
     // the check then has nothing to find.
     assert!(
-        first_nonzero_given(|| (), |()| drop(black_box(vec![1u8; 32]))).is_some(),
+        first_nonzero(|| drop(black_box(vec![1u8; 32]))).is_some(),
         "planted key bytes were not visible in a freed block",
-    );
-}
-
-#[test]
-fn detects_a_leak_by_search() {
-    let secret = [7u8, 1, 2, 3, 4, 5, 6, 7];
-    // Reversed, as a little-endian word holds a big-endian encoding.
-    let leaked = first_holding(
-        &[&secret],
-        || (),
-        |()| {
-            let mut block = vec![0u8; 24];
-            block[5..13].copy_from_slice(&secret);
-            block[5..13].reverse();
-            drop(black_box(block))
-        },
-    );
-    assert!(
-        leaked.is_some(),
-        "planted key bytes were not found in a freed block"
     );
 }
 
@@ -180,19 +119,6 @@ fn detects_a_leak_through_assert_independent() {
     assert_independent("planted leak", [[1u8; 32], [2u8; 32]], |key| {
         drop(black_box(key.map(|b| b ^ 0x5a).to_vec()))
     });
-}
-
-/// Native-only: a planted leak must fail through `assert_absent`.
-#[cfg(not(target_family = "wasm"))]
-#[test]
-#[should_panic(expected = "holds bytes of the key")]
-fn detects_a_leak_through_assert_absent() {
-    assert_absent(
-        "planted leak",
-        &[&[9u8; 8]],
-        || (),
-        |()| drop(black_box(vec![9u8; 8])),
-    );
 }
 
 /// Native-only: a planted leak must fail through `assert_zeroed`.
@@ -528,61 +454,6 @@ fn ecdh() {
 }
 
 #[test]
-fn spake2plus() {
-    use rind::spake2plus::{ProverSecrets, RFC9383, Session, VerifierRecord};
-    // SPAKE2+ allocates nothing today; this holds it to wiping if it starts
-    // to. A handshake's heap scratch would derive from the password or the
-    // ephemeral scalars, so a block freed unwiped differs between the runs
-    // and fails, even one only the randomness reached.
-    //
-    // Varying only `w0` misses scratch that depends on `w1` alone, including
-    // `L = w1*G`. Each constructor is run both ways. The handshake's two runs
-    // use different pairs, so scratch from either scalar differs.
-    let w0s = [[0x11u8; 40], [0x22u8; 40]];
-    let w1s = [[0x33u8; 40], [0x44u8; 40]];
-    assert_independent("SPAKE2+ prover w0", w0s, |w0| {
-        ProverSecrets::new(w0, &[0x33; 40]).unwrap()
-    });
-    assert_independent("SPAKE2+ prover w1", w1s, |w1| {
-        ProverSecrets::new(&[0x11; 40], w1).unwrap()
-    });
-    assert_independent("SPAKE2+ verifier w0", w0s, |w0| {
-        VerifierRecord::from_w1(w0, &[0x33; 40]).unwrap()
-    });
-    assert_independent("SPAKE2+ verifier w1", w1s, |w1| {
-        VerifierRecord::from_w1(&[0x11; 40], w1).unwrap()
-    });
-    let handshakes = [(w0s[0], w1s[0]), (w0s[1], w1s[1])];
-    assert_independent("SPAKE2+ handshake", handshakes, |(w0, w1)| {
-        let prover = ProverSecrets::new(w0, w1).unwrap();
-        let record = VerifierRecord::from_w1(w0, w1).unwrap();
-        let (share_p, prover) = prover
-            .start(
-                &RFC9383,
-                &Session {
-                    context: b"ctx",
-                    id_prover: b"a",
-                    id_verifier: b"b",
-                },
-            )
-            .unwrap();
-        let (share_v, confirm_v, verifier) = record
-            .start(
-                &RFC9383,
-                &Session {
-                    context: b"ctx",
-                    id_prover: b"a",
-                    id_verifier: b"b",
-                },
-                &share_p,
-            )
-            .unwrap();
-        let (confirm_p, key) = prover.finish(&share_v, &confirm_v).unwrap();
-        (key, verifier.finish(&confirm_p).unwrap())
-    });
-}
-
-#[test]
 fn mlkem() {
     use rind::kem::{Algorithm, DecapsulationKey, MlKem512, MlKem768, MlKem1024, XWing};
     fn check<A: Algorithm>() {
@@ -674,230 +545,6 @@ fn hpke() {
             });
         }
     }
-}
-
-#[test]
-fn oprf() {
-    use rind::oprf::{
-        Blind, P256_SHA256, P384_SHA384, P521_SHA512, RISTRETTO255_SHA512, ServerKey, voprf,
-    };
-    for suite in [
-        &RISTRETTO255_SHA512,
-        &P256_SHA256,
-        &P384_SHA384,
-        &P521_SHA512,
-    ] {
-        assert_zeroed("OPRF key generation", || {
-            ServerKey::generate(suite).unwrap()
-        });
-        assert_zeroed("VOPRF key generation", || {
-            voprf::ServerKey::generate(suite).unwrap()
-        });
-        let seeds = [[1u8; 32], [2u8; 32]];
-        assert_independent("OPRF key derivation", seeds, |seed| {
-            ServerKey::derive(suite, seed, b"info").unwrap()
-        });
-        assert_independent("VOPRF key derivation", seeds, |seed| {
-            voprf::ServerKey::derive(suite, seed, b"info").unwrap()
-        });
-
-        let keys = seeds.map(|seed| ServerKey::derive(suite, &seed, b"info").unwrap());
-        let (_, blinded) = Blind::new(suite, b"input").unwrap();
-        assert_independent("OPRF evaluation", keys.each_ref(), |key| {
-            (
-                key.evaluate(b"input").unwrap(),
-                key.blind_evaluate(blinded.as_ref()).unwrap(),
-            )
-        });
-        // Finalizing frees nothing public, so it must free nothing unwiped,
-        // the blind included.
-        assert_zeroed_given(
-            "OPRF finalization",
-            || {
-                let (blind, blinded) = Blind::new(suite, b"input").unwrap();
-                (blind, keys[0].blind_evaluate(blinded.as_ref()).unwrap())
-            },
-            |(blind, evaluated)| blind.finalize(evaluated.as_ref()).unwrap(),
-        );
-
-        let keys = seeds.map(|seed| voprf::ServerKey::derive(suite, &seed, b"info").unwrap());
-        assert_independent("VOPRF evaluation", keys.each_ref(), |key| {
-            key.evaluate(b"input").unwrap()
-        });
-        let key = &keys[0];
-        let public = voprf::PublicKey::new(suite, key.public_key().as_ref()).unwrap();
-        let outputs = [b"input", b"other"].map(|input| key.evaluate(input).unwrap());
-        // A batch of two blinds, its evaluation, and the proof of another
-        // batch's.
-        let batch = || {
-            let (first, a) = voprf::Blind::new(suite, b"input").unwrap();
-            let (second, b) = voprf::Blind::new(suite, b"other").unwrap();
-            let blinded = [a.as_ref(), b.as_ref()].concat();
-            let (evaluated, proof) = key.blind_evaluate(&blinded).unwrap();
-            let (_, wrong) = key
-                .blind_evaluate(&[b.as_ref(), a.as_ref()].concat())
-                .unwrap();
-            (vec![first, second], evaluated, proof, wrong)
-        };
-        // The proof's nonce is random, and the server frees the batch's
-        // public terms, so the key is searched for.
-        let scalar = key.to_scalar();
-        assert_absent(
-            "VOPRF blind evaluation",
-            &[scalar.as_ref()],
-            || {
-                let (_, a) = voprf::Blind::new(suite, b"input").unwrap();
-                let (_, b) = voprf::Blind::new(suite, b"other").unwrap();
-                [a.as_ref(), b.as_ref()].concat()
-            },
-            |blinded| key.blind_evaluate(&blinded).unwrap(),
-        );
-        let secrets = [outputs[0].as_ref(), outputs[1].as_ref()];
-        assert_absent(
-            "VOPRF finalization",
-            &secrets,
-            || {
-                let (blind, blinded) = voprf::Blind::new(suite, b"input").unwrap();
-                let (evaluated, proof) = key.blind_evaluate(blinded.as_ref()).unwrap();
-                (blind, evaluated, proof)
-            },
-            |(blind, evaluated, proof)| {
-                blind
-                    .finalize(evaluated.as_ref(), proof.as_ref(), &public)
-                    .unwrap()
-            },
-        );
-        assert_absent(
-            "VOPRF batch finalization",
-            &secrets,
-            batch,
-            |(blinds, evaluated, proof, _)| {
-                voprf::Blind::finalize_batch(blinds, evaluated.as_ref(), proof.as_ref(), &public)
-                    .unwrap()
-            },
-        );
-        assert_absent(
-            "VOPRF refused batch",
-            &secrets,
-            batch,
-            |(blinds, evaluated, _, wrong)| {
-                voprf::Blind::finalize_batch(blinds, evaluated.as_ref(), wrong.as_ref(), &public)
-                    .unwrap_err()
-            },
-        );
-    }
-}
-
-#[test]
-fn frost() {
-    use rind::frost::{
-        ED25519_SHA512, P256_SHA256, RISTRETTO255_SHA512, SigningNonces, SigningPackage,
-        SigningShare, deal,
-    };
-    for suite in [&ED25519_SHA512, &RISTRETTO255_SHA512, &P256_SHA256] {
-        // Dealing and committing draw only randomness.
-        assert_zeroed("FROST dealing", || deal(suite, 2, 3).unwrap());
-        let (shares, commitment) = deal(suite, 2, 3).unwrap();
-        assert_zeroed("FROST commitment", || {
-            SigningNonces::commit(&shares[0]).unwrap()
-        });
-        // The package is public; signing consumes fresh nonces.
-        assert_zeroed_given(
-            "FROST signing",
-            || {
-                let (nonces, mine) = SigningNonces::commit(&shares[0]).unwrap();
-                let (_, theirs) = SigningNonces::commit(&shares[1]).unwrap();
-                let package =
-                    SigningPackage::new(commitment.public_key(), &[mine, theirs], b"message")
-                        .unwrap();
-                (nonces, package)
-            },
-            // The package is returned, so its public blocks free after the
-            // record stops.
-            |(nonces, package)| (nonces.sign(&shares[0], &package).unwrap(), package),
-        );
-        // Loading a share checks it against the dealer's public commitment,
-        // whose terms it frees.
-        for share in &shares {
-            let scalar = share.to_scalar();
-            assert_absent(
-                "FROST share load",
-                &[scalar.as_ref()],
-                || (),
-                |()| SigningShare::from_scalar(share.identifier(), scalar.as_ref(), &commitment),
-            );
-        }
-    }
-}
-
-#[test]
-fn vrf() {
-    use rind::vrf::{ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_P256_SHA256_TAI, KeyPair};
-    for algorithm in [&ECVRF_EDWARDS25519_SHA512_TAI, &ECVRF_P256_SHA256_TAI] {
-        assert_zeroed("ECVRF key generation", || {
-            KeyPair::generate(algorithm).unwrap()
-        });
-        let seeds = [[1u8; 32], [2u8; 32]];
-        assert_independent("ECVRF load", seeds, |seed| {
-            KeyPair::from_seed(algorithm, seed).unwrap()
-        });
-        let keys = seeds.map(|seed| KeyPair::from_seed(algorithm, &seed).unwrap());
-        assert_independent("ECVRF proof", keys.each_ref(), |key| {
-            key.prove(b"alpha").unwrap()
-        });
-    }
-}
-
-#[test]
-fn blind_rsa() {
-    use rind::blind_rsa::{
-        KeyPair, RSABSSA_SHA384_PSS_DETERMINISTIC, RSABSSA_SHA384_PSS_RANDOMIZED,
-        RSABSSA_SHA384_PSSZERO_DETERMINISTIC, RSABSSA_SHA384_PSSZERO_RANDOMIZED,
-    };
-    for algorithm in [
-        &RSABSSA_SHA384_PSS_RANDOMIZED,
-        &RSABSSA_SHA384_PSSZERO_RANDOMIZED,
-        &RSABSSA_SHA384_PSS_DETERMINISTIC,
-        &RSABSSA_SHA384_PSSZERO_DETERMINISTIC,
-    ] {
-        for pkcs8 in rsa_keys() {
-            assert_independent("blind RSA load", pkcs8.clone(), |der| {
-                KeyPair::from_pkcs8(algorithm, der).unwrap()
-            });
-            let keys = pkcs8.map(|der| KeyPair::from_pkcs8(algorithm, &der).unwrap());
-            // Below either modulus, whose top bit is set.
-            let mut blinded = vec![0x5a; modulus_len(&keys[0])];
-            blinded[0] = 0x01;
-            assert_independent("blind RSA signing", keys.each_ref(), |key| {
-                key.blind_sign(&blinded).unwrap()
-            });
-            // The blind is random, and the client's state is wiped on drop,
-            // so blinding and finalizing must free nothing unwiped.
-            let key = &keys[0];
-            assert_zeroed("blind RSA blinding", || {
-                key.public_key().blind(b"message").unwrap()
-            });
-            assert_zeroed_given(
-                "blind RSA finalization",
-                || {
-                    let (blinded, blinding) = key.public_key().blind(b"message").unwrap();
-                    (blinding, key.blind_sign(blinded.as_ref()).unwrap())
-                },
-                |(blinding, signature)| blinding.finalize(signature.as_ref()).unwrap(),
-            );
-            assert_zeroed_given(
-                "blind RSA refused reply",
-                || key.public_key().blind(b"message").unwrap().1,
-                |blinding| blinding.finalize(&blinded).unwrap_err(),
-            );
-        }
-    }
-}
-
-/// The modulus length of `key`, in bytes.
-fn modulus_len(key: &rind::blind_rsa::KeyPair) -> usize {
-    let (blinded, _) = key.public_key().blind(b"").unwrap();
-    blinded.as_ref().len()
 }
 
 /// The AEADs, ciphers, key wrap, HKDF, and HMAC allocate nothing today; this

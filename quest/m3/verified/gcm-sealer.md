@@ -20,4 +20,3 @@ sealer benchmark coverage.
 
 - [Hot-tier sealer](/quest/m2/verified/gcm-sealer.md) - shared invariant and API proofs
 - [Portable AES](/quest/m3/verified/aes-portable.md) - both portable widths and, transitively, armv7's portable CTR
-- [aarch64 without crypto](/quest/m3/verified/aarch64-no-crypto.md) - aarch64 fallback

@@ -9,7 +9,7 @@ Prints the machine code of each function rind proves in its model of the
 target its argument names, `aarch64` or `x86_64`, and the statics it reads,
 for `admin/prove lean` to compare with rind's build: for each, a line
 `function <Rust path>`, then on aarch64 one line `insn <word>` for each
-instruction word, in hex, one `reloc <byte offset> <type> <symbol>` for each
+instruction word, in hex, one `reloc <byte offset> <type> <symbol><addend>` for each
 relocation, and one `static <symbol> <Rust path> <bytes>` for each static,
 the bytes it must begin with, in hex;
 on x86_64 one line
@@ -38,15 +38,33 @@ def printText (bytes : List Nat) : IO Unit := do
     let row := bs.extract i (i + 16)
     IO.println s!"text {hex 4 i} {String.join (row.toList.map (hex 2))}"
 
+/-- A relocation's addend as `llvm-objdump -r` prints it after its target:
+`+0x6c`, `-0x4`, or nothing for 0. -/
+def addend (a : Int) : String :=
+  let h := String.ofList (Nat.toDigits 16 a.natAbs)
+  if a < 0 then s!"-0x{h}" else if a = 0 then "" else s!"+0x{h}"
+
+/-- The calls in `c`: each callee's name and program. -/
+def calls {I C : Type} : VG.Code I C → List (String × VG.Code I C)
+  | .seq a b | .ite _ a b => calls a ++ calls b
+  | .loop b _ => calls b
+  | .call n b => (n, b) :: calls b
+  | _ => []
+
 def aarch64 : IO UInt32 := do
   for p in Rind.AArch64.proven do
     let some (ws, rs) := Rind.AArch64.function p.prog
       | IO.eprintln s!"rind-asm: {p.path} does not encode"; return 1
+    for (n, b) in calls p.prog do
+      let some q := Rind.AArch64.proven.find? (·.path == n)
+        | IO.eprintln s!"rind-asm: {p.path} calls {n}, which rind does not prove"; return 1
+      unless Rind.AArch64.function b == Rind.AArch64.function q.prog do
+        IO.eprintln s!"rind-asm: {p.path} calls {n} as a program other than its own"; return 1
     IO.println s!"function {p.path}"
     for w in ws do
       IO.println s!"insn {hex 8 w}"
     for r in rs do
-      IO.println s!"reloc {r.off} {r.type} {r.sym}"
+      IO.println s!"reloc {r.off} {r.type} {r.sym}{addend r.addend}"
     for (sym, path, words) in p.statics do
       IO.println s!"static {sym} {path} {leHex 4 words}"
   for (path, prog) in Rind.AArch64.provenBlocks do
@@ -55,12 +73,6 @@ def aarch64 : IO UInt32 := do
     IO.println s!"block {path}"
     printText (ws.flatMap (VG.X86_64.Enc.le 4))
   return 0
-
-/-- A relocation's addend as `llvm-objdump -r` prints it after its target:
-`+0x6c`, `-0x4`, or nothing for 0. -/
-def addend (a : Int) : String :=
-  let h := String.ofList (Nat.toDigits 16 a.natAbs)
-  if a < 0 then s!"-0x{h}" else if a = 0 then "" else s!"+0x{h}"
 
 def printFunction (path : String) (bs : List Nat) (rs : List Rind.X86_64.Reloc)
     (tables : List (String × String × List (BitVec 64))) : IO Unit := do

@@ -43,28 +43,6 @@ frame = "MLKEM_REJ_UNIFORM_SUBROUTINE_CORRECT"
 fold = ["REJ_SAMPLE"]
 session = "isolated"
 
-# Library/jacobi.ml changes untyped arithmetic to real. Load it last
-# in this session so that bignum_modinv sees natural-number subtraction.
-# See UPSTREAM.md, "HOL Light's Jacobi library makes untyped arithmetic
-# real".
-[[axiom]]
-name = "bignum_invsqrt_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_invsqrt_p25519::bignum_invsqrt_p25519"
-file = "x86/proofs/bignum_invsqrt_p25519.ml"
-theorem = "BIGNUM_INVSQRT_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_INVSQRT_P25519_CORRECT"
-session = "isolated"
-
-[[axiom]]
-name = "bignum_invsqrt_p25519_alt_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_invsqrt_p25519_alt::bignum_invsqrt_p25519_alt"
-file = "x86/proofs/bignum_invsqrt_p25519_alt.ml"
-theorem = "BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT"
-core = "BIGNUM_INVSQRT_P25519_ALT_CORRECT"
-session = "isolated"
-
 [[axiom]]
 name = "mlkem_tobytes_generated"
 module = "S2nMlKem"

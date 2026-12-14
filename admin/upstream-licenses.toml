@@ -223,7 +223,10 @@ files = ["proofs/verified-garbage/RindIsa/AArch64/GhashNeon.lean"]
 [[source]]
 license = "Apache-2.0"
 copyright = ["Copyright 2014-2020 The OpenSSL Project Authors. All Rights Reserved."]
-files = ["proofs/verified-garbage/RindIsa/AArch64/Sha256Hw.lean"]
+files = [
+  "proofs/verified-garbage/RindIsa/AArch64/Sha256Hw.lean",
+  "proofs/verified-garbage/RindIsa/AArch64/Sha256Scalar.lean",
+]
 
 [[source]]
 license = "Apache-2.0 OR BSD-3-Clause"
@@ -557,6 +560,7 @@ files = [
 license = "Apache-2.0"
 copyright = ["Copyright 2015-2016 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
+  "proofs/verified-garbage/RindIsa/AArch64/Vpaes.lean",
   "rind/src/low/aarch64/aws_lc/bn_mul_mont.*.s",
   "rind/src/low/aarch64/aws_lc/vpaes-armv8.vpaes_consts.rs",
   "rind/src/low/aarch64/aws_lc/vpaes_cbc_encrypt.*.s",

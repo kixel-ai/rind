@@ -19,15 +19,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Offered:** no. #415, #420, and #450 are upstream's own open pull requests; rind's own changes need the maintainer's approval to post ([kixel-ai/rind#448](https://github.com/kixel-ai/rind/pull/448)), which [upstream-reports](/quest/m5/upstream-reports.md) asks for. The `mlkem_tobytes` bound is reported as [awslabs/s2n-bignum#531](https://github.com/awslabs/s2n-bignum/issues/531) (maintainer, 2026-12-12, on [kixel-ai/rind#1807](https://github.com/kixel-ai/rind/pull/1807)).
 - **Goes when:** s2n-bignum merges each change and the fork's base moves past it.
 
-### blind-rsa-signatures
-
-- **Breaks:** blind-rsa-signatures 0.19.0, the latest release, serializes through `to_bytes_be_padded`, which returns a `BoxedUint`'s whole limbs when they are longer than the length it asks for. For a modulus whose size is not a multiple of 64 bits, such as 2056 bits, a blinded message comes out 264 bytes for a 257-byte modulus, and its own `blind_sign` refuses it with `UnsupportedParameters`; RFC 9474 and rind refuse such values too. The `blind_rsa` fuzz target checks rind against it with a 2056-bit key. Reproduce with `SecretKey::<Sha384, PSS, Randomized>::from_der` on `rind/src/high/rsa/rsa2056.pkcs8.der`, then `blind` and `blind_sign`.
-- **Fork:** `thirdparty/blind-rsa-signatures`, upstream's whole tree at the base its `RIND.md` names, which rind, rind-bench, and fuzz take by path.
-- **Changes:** listed in [its `RIND.md`](/thirdparty/blind-rsa-signatures/RIND.md).
-- **Reported:** [jedisct1/rust-blind-rsa-signatures#19](https://github.com/jedisct1/rust-blind-rsa-signatures/issues/19).
-- **Offered:** no; offering the fork's patch needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
-- **Goes when:** a blind-rsa-signatures release pads to the modulus length.
-
 ### elliptic-curve
 
 - **Breaks:** Beneficial AI Foundation's elliptic-curve, which the curve25519-dalek specs in `proofs/curve25519-dalek` import whole, fails to build on Mathlib v4.36, which Aeneas pins: Mathlib made `Polynomial` an `AddMonoidAlgebra`, so `Weierstrass/Generic.lean`'s and `Weierstrass/Iso.lean`'s bare `coeff` under `open Polynomial` is an unknown identifier. Its newest revision (2026-12-01) still builds on v4.35.
@@ -46,6 +37,10 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Goes when:** the Lean toolchain rind pins bundles a `nanoda_bin` that checks every group inside the cap, `rind.x86_64.mulx4x.sub_ok` included, and `admin/external-kernels` calls that binary.
 
 ### con-ron
+
+- **Verified replay:** the pinned fork's `nat_op_deps` needs `Nat.mul` to certify `Nat.land` even when the proof itself never uses multiplication. `admin/external-kernels` exports `Nat.mul` before the roots. Drop the extra root when the clean `ExternalKernelFixture` and Armv7 MD5 exports pass without it.
+- **VG proofs:** the fork overflows its stack checking x86_64 AES-CTR and Ed25519 and the AArch64 RSA workspace proof. The [importer patches](/proofs/verified-garbage/RIND.md) keep unrelated state fields folded and rewrite field powers explicitly. Drop each patch when the original proofs pass verified replay.
+- **Reported:** neither replay issue from [kixel-ai/rind#1994](https://github.com/kixel-ai/rind/pull/1994) has been reported to the upstream project. Posting there requires maintainer approval.
 
 - **Breaks:** the `con-ron` that `leanprover/lean4:v4.36.0` bundles, which `proofs/lean-toolchain` pins, was built from a September 2026 revision of upstream, before its checker's loops got 2^62 fuel. On the first batch of the kernel replay's group 1 it exits 3 with `fuel exhausted: whnfCore [at thm curve25519.Ristretto.mapRepField_equation, fold position 47141] (--verified)`, and it has no fuel setting.
 - **Fork:** [kixel-ai/con-ron](https://github.com/kixel-ai/con-ron), not vendored, since rind only builds it as a tool (maintainer, 2026-12-11, on [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543#issuecomment-7607293213)). Its branch `rind/<base>` holds rind's changes over upstream's base, and `flake.nix` pins that branch's head by revision and hash; the fetch leaves out upstream's Aeneas submodule, which only upstream's proof build reads. The `prove` dev shell builds its `con-ron`, and `admin/external-kernels` runs that binary on every group, with rind's `--permitted-axioms`. To bump, branch from upstream's new revision, cherry-pick the old branch's commits, and repin. Found in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543).
@@ -287,20 +282,12 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [sourceware bug 33855](https://sourceware.org/bugzilla/show_bug.cgi?id=33855), fixed in gdb 18.1.
 - **Goes when:** the flake's gdb is 18.1 or later ([gdb-guard-regions](/quest/m4/gdb-guard-regions.md)).
 
-### BINSEC stalls on s2n-bignum's P-384 arithmetic of a hashed value
-
-- **Breaks:** BINSEC 0.11.3 visits under 20,000 instructions in 480 s once s2n-bignum's x86_64 `bignum_tomont_p384` takes a field element hashed from a secret, as the VOPRF client's hash to the curve does, and likewise `bignum_modsub` on a scalar hashed from secret points. It sends the solver no query: the hash's term is too large to build on.
-- **Reproduce:** `admin/ct-binsec --timeout 60 ct_binsec_voprf_client` on x86_64 with the harness's `cfg` removed.
-- **Workaround:** the VOPRF server declassifies its proof's challenge, which the proof publishes anyway, before it computes `s`; `ct_binsec_voprf_client` runs only on the portable backend, whose hash to the curve is the same code over fiat-crypto's arithmetic.
-- **Reported:** [binsec/binsec#73](https://github.com/binsec/binsec/issues/73), with a standalone reproducer: SHA-512 rounds feeding `bignum_tomont_p384`.
-- **Goes when:** BINSEC builds those terms without the stall; the client harness may then run on every backend.
-
 ### BINSEC stalls on some ML-KEM ciphertexts
 
 - **Breaks:** `ct_binsec_mlkem*` decapsulates a ciphertext, and for about one in a hundred of them BINSEC 0.11.3 stops making progress inside `kpke_encrypt`'s re-encryption: it sends the solver no query and visits no more than a few hundred thousand instructions in 480 s, where the others finish in under ten seconds. A sampled `gdb` backtrace caught it building a term, inside `Term.sizeof`, but one sample does not show where the time goes. A given ciphertext always stalls, so it is the input, not the runner, and swapping one half of a stalling ciphertext for another's makes it finish.
 - **Reproduce:** run `admin/ct-binsec --timeout 60 ct_binsec_mlkem512` on the portable backend a few hundred times with a random `encaps()` message, as the check did before it pinned one.
 - **Workaround:** the harness encapsulates a fixed message, so every run explores a ciphertext that finishes on every backend. Which ciphertexts stall moves with the compiled code: [kixel-ai/rind#870](https://github.com/kixel-ai/rind/pull/870)'s counted loops made the pinned `0x5a` message stall ML-KEM-768 on the portable backend, and `0x00` stall ML-KEM-1024, so the harness now pins `0x01`, which finishes every parameter set on x86_64 and portable in under ten seconds. A change that stalls the pinned message picks another, rather than raising the timeout.
-- **Reported:** no; it has no minimal reproducer. It may share [binsec/binsec#73](https://github.com/binsec/binsec/issues/73)'s cause.
+- **Reported:** no; it has no minimal reproducer. It may share the cause of [binsec/binsec#73](https://github.com/binsec/binsec/issues/73), which rind reported for SHA-512 rounds feeding s2n-bignum's `bignum_tomont_p384`.
 - **Goes when:** BINSEC builds that term without the stall; the harness may then draw random messages again.
 
 ### BINSEC stalls on aws-lc's NEON GHASH
@@ -325,7 +312,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **x86_64 AES:** The SSE2 mask transmute and unaligned loads and stores use the quote-checked `Rind/X86_64/AesNohwModel.lean`. Aeneas lacks a library model of `RangeToInclusive` slice indexing, so `decrypt_batch` uses the same exclusive end as the key schedule.
 - **Reproduce the loop failures:** In `admin/prove`'s x86_64 symmetric pass, remove the `aes_nohw::_::cbc_decrypt_blocks` exclusion and run `admin/prove lean Rind.X86_64.AesNohwCbc`. The mutable chunk loop stops in `InterpBorrows.ml`. Removing the `aes_gcm::composed` exclusion separately generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`. The CBC loops also need [zipped iterators](https://github.com/AeneasVerif/aeneas/issues/1053).
 - **x86_64 workaround:** The indexed CBC loops and a single-stride GCM loop translate but regress at some sizes (see [the measurements](https://github.com/kixel-ai/rind/pull/1911)). `AesNohwCbcModel.lean` and `AesGcmModel.lean` quote the retained loops and call translated AES and CTR. In the indexed decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
-- **Breaks:** Aeneas's Lean iterator model lacks the ristretto255 table scan's `zip` of a mutable accumulator with a shared row. `Rind/RistrettoSelect.lean` models the elementwise update. Aeneas also cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
+- **Breaks:** Aeneas cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
 - **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In `low/generic/p256.rs` and `p256_mul32.rs`, fixed loops avoid zipped borrows, and the product and order reduction share an eight-word multiply-add loop so the translator sees the same carry step at every word. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
 - **Reported:** per limitation, in that quest. No upstream report for the `reduce_rest` loan join. Posting to Aeneas requires maintainer approval.
 - **Goes when:** each limitation lifts, model by model.
@@ -470,13 +457,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
 - **Goes when:** the pinned s2n-bignum revision drops the hypothesis, so the wrappers' contracts can also follow from upstream's theorems.
 
-### HOL Light's Jacobi library makes untyped arithmetic real
-
-- **Breaks:** HOL Light's `Library/jacobi.ml` runs `prioritize_real()`, which leaves the parser reading untyped arithmetic as real numbers for every file loaded after it in the same session, so a later proof's natural-number subtraction parses as real and fails.
-- **Workaround:** `admin/hol-axioms-x86_64.toml` cites `bignum_invsqrt_p25519` and its `_alt`, whose proofs load `Library/jacobi.ml`, last in their `isolated` print session.
-- **Reported:** no; the library sets the parser's priority on purpose, as HOL Light's libraries do.
-- **Goes when:** each cited proof loads in a session of its own, or HOL Light's library restores the priority it changes.
-
 ### s2n-bignum's ML-DSA ETA proofs leave `type_invention_error` enabled
 
 - **Breaks:** s2n-bignum's x86_64 `mldsa_rej_uniform_eta2_VARIABLE_TIME.ml` and `mldsa_rej_uniform_eta4_VARIABLE_TIME.ml` set `type_invention_error := true` globally and leave it set. `keccak_spec.ml`, loaded after them in the same session, then fails on its polymorphic shift lemma.
@@ -527,8 +507,8 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### fiat-crypto's Rust selects with no value barrier
 
-- **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field operation, and every P-256 and P-384 scalar one, reaches one. Its `subborrowx` borrows are open too, and once a field addition is inlined, as P-256's is into hash-to-curve, LLVM rebuilds its conditional subtraction of the modulus, with the addition's carry out, as a comparison and branches on it on s390x. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- hash_to_curve` in `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
+- **Breaks:** fiat-crypto's printed Rust computes each `cmovznz` mask in the open, and its C printer's `--use-value-barrier` has no Rust counterpart, so LLVM turns the select into a branch on the secret flag where the target has no conditional move: riscv64 without Zicond, s390x before z196, and PowerPC without `isel`. Every NIST curve field operation, and every P-256 and P-384 scalar one, reaches one. Its `subborrowx` borrows are open too, and once a field addition is inlined into its caller, LLVM rebuilds its conditional subtraction of the modulus, with the addition's carry out, as a comparison and branches on it on s390x. As rind's own code, its unwrapped `+`, `-`, and `*` would also branch on secret carries in debug builds.
+- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-riscv64`, with the `fiat-crypto` 0.3.0 crate in place of `low/generic/fiat/`.
 - **Workaround:** `admin/import-fiat` vendors fiat-crypto's `fiat-rust/src` into `rind/src/low/generic/fiat/`, with each mask and each `subborrowx` borrow behind `low::ct::opaque`, and the arithmetic wrapping; `admin/import-fiat --check` undoes the edits to upstream's files.
 - **Reported:** no.
 - **Goes when:** fiat-crypto's Rust printer emits a value barrier and wrapping arithmetic, and a release carries them.
@@ -545,7 +525,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 - **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.1.0's `LookupTable::select` so branches on the secret window, as docs/platforms.md details, as do its field-element `ct_eq` in `sqrt_ratio_i`, `Scalar::is_canonical`, and its `Scalar == Scalar`, on each byte compared.
 - **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-powerpc`, with `admin/ctgrind`'s `powerpc-*` suppressions removed.
-- **Workaround:** `Scalar::is_zero`, `Scalar::invert`, and `Scalar::from_canonical_bytes` in `rind/src/mid/portable/edwards25519.rs` test for zero and canonicity without dalek's `==` or `is_canonical`; the table lookup and `sqrt_ratio_i` have none, and [docs/platforms.md](docs/platforms.md) states that residual. `admin/ctgrind` suppresses only memcheck's conditional-branch reports with a curve25519-dalek frame on 32-bit PowerPC only (`admin/ctgrind-powerpc.supp`), so `ctgrind.yml`'s `powerpc` rows check rind's own code in the same tests.
+- **Workaround:** none needed for the comparisons: rind's portable Ed25519 runs dalek's `is_canonical` and `sqrt_ratio_i` only on public signatures and keys it verifies or decodes. The table lookup has none, and [docs/platforms.md](docs/platforms.md) states that residual. `admin/ctgrind` suppresses only memcheck's conditional-branch reports with a curve25519-dalek frame on 32-bit PowerPC only (`admin/ctgrind-powerpc.supp`), so `ctgrind.yml`'s `powerpc` rows check rind's own code in the same tests.
 - **Reported:** no.
 - **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there; then `admin/ctgrind-powerpc.supp` goes too.
 

@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.Types
+public import Rind.Vale
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -11,7 +12,12 @@ in `Rind.Aarch64.Types`. -/
 namespace rind.aarch64.symmetric
 
 /-- The NEON AES keys aarch64 CPUs without the crypto extension run. -/
-opaque low.aarch64.vpaes_armv8.VpaesKey : Type
+structure low.aarch64.vpaes_armv8.Key (inverse : Bool) where
+  alg : rind.vale.Algorithm
+  kw : List (BitVec 32)
+
+abbrev low.aarch64.vpaes_armv8.VpaesKey := low.aarch64.vpaes_armv8.Key false
+abbrev low.aarch64.vpaes_armv8.VpaesDecKey := low.aarch64.vpaes_armv8.Key true
 
 /-- pyca/verified-garbage's AES-192-GCM key context, which a key makes on its
 first long message on a core without SHA-3, and the cell that holds it. -/
@@ -19,8 +25,7 @@ opaque low.aarch64.aes_gcm_vg.LazyVgKey : Type
 opaque low.aarch64.aes_gcm_vg.VgKey : Type
 
 /-- aws-lc's NEON GHASH table, which aarch64 CPUs without the crypto extension run. -/
-opaque low.aarch64.ghash_neon_armv8.NeonTable : Type
-opaque low.aarch64.vpaes_armv8.VpaesDecKey : Type
+abbrev low.aarch64.ghash_neon_armv8.NeonTable := BitVec 128
 
 /-- The token proving the CPU has SVE2, on which ChaCha20-Poly1305's one pass
 and `cipher::ChaCha20` run pyca/verified-garbage's routines. -/

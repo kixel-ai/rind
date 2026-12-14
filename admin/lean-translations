@@ -55,13 +55,6 @@ while ((${#stack[@]} > 0)); do
             stack+=("${dep/#Rind.X86_64./Rind.$target.}")
         done
     fi
-    # Both targets' P-384 sums are P-256's with the curve renamed.
-    if [[ ${module#Rind.*.} == P384Sum ]]; then
-        for dep in $(imports proofs/Rind/X86_64/P256Sum.lean); do
-            dep=${dep//P256/P384}
-            stack+=("${dep/#Rind.X86_64./Rind.$target.}")
-        done
-    fi
     # Add a family here when a namespace's translation gains an import of
     # another's. A target's ML-KEM family imports the target's translation.
     case "${module#Rind.}" in
@@ -73,7 +66,7 @@ while ((${#stack[@]} > 0)); do
         Aarch64.SlhDsa.*) echo Aarch64.SlhDsa Aarch64 Der ;;
         X86_64.Rsa.*) echo X86_64.Rsa Sha256x8Ops X86_64 Der ;;
         X86_64.Symmetric.*) echo X86_64.Symmetric Sha256x8Ops X86_64 Der ;;
-        Aarch64.Symmetric.*) echo Aarch64.Symmetric Aarch64 Der ;;
+        Aarch64.Symmetric.*|Aarch64.CtrBlocks) echo Aarch64.Symmetric Aarch64 Der ;;
         X86_64.Curve25519.*) echo X86_64.Curve25519 Sha256x8Ops X86_64 Der ;;
         Aarch64.Curve25519.*) echo Aarch64.Curve25519 Aarch64 Der ;;
         X86_64.Nist.*) echo X86_64.Nist Sha256x8Ops X86_64 Der ;;

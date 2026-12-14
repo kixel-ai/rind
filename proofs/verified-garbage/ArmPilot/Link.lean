@@ -57,7 +57,7 @@ theorem alignment (s : Rind.AArch64.State) (a : Machine) (h : RindRelated s a)
   rw [List.length_replicate]
   exact r
 
-theorem ret_layout (c : VG.Prog Rind.AArch64.isa) {ws rs} (h : layout c 0 = some (ws, rs)) :
+theorem ret_layout (c : VG.Prog Rind.AArch64.isa) {ws rs} (h : Rind.AArch64.functionBody c = some (ws, rs)) :
     Rind.AArch64.function c = some (ws ++ [retWord], rs) ∧
     printer.ret = [.text "// ret", .text (instLine retWord)] ∧
     ∃ w : BitVec 32, retWord = w.toNat ∧ ∀ a, step execute w a = some { a with pc := a.x 30 } :=
@@ -138,5 +138,39 @@ theorem enter (s : State) (a : Machine) (h : Related s a) (via dest ip0 ip1 : Bi
     cases r <;> first | rfl | exact same
   · simp [flags, veneer, u]
     bv_decide
+
+/-- A direct call has a zero-addend CALL26 relocation at the BL itself.
+The linker resolves its offset to the callee or to a veneer. -/
+theorem call_layout (name : String) (body : VG.Prog Rind.AArch64.isa) (o : Nat)
+    (off : Int) (reach : -2^25 ≤ off ∧ off < 2^25) :
+    layout (.call name body) o =
+      some ([0x94000000], [⟨4 * o, "R_AARCH64_CALL26", name, 0⟩]) ∧
+    callWord 0 = some 0x94000000 ∧
+    ∃ w : BitVec 32, callWord off = some w.toNat ∧
+      ∀ a, step execute w a = some (linked a (a.pc + BitVec.ofInt 64 (4 * off))) :=
+  ⟨rfl, rfl, (direct off reach).2⟩
+
+/-- The veneer preserves RindIsa's frame pointer as well as the VG state
+outside the permitted clobbers. -/
+theorem rind_enter (s : Rind.AArch64.State) (a : Machine) (h : RindRelated s a)
+    (via dest ip0 ip1 : BitVec 64) (bits : BitVec 4) :
+    let b := veneer (linked a via) dest ip0 ip1 bits
+    ∃ u t, Rind.AArch64.isa.call { s with vg.unknowns := u } = some t ∧
+      t.vg.unknowns = s.vg.unknowns ∧ RindRelated t b ∧
+      Effects a b (Rind.AArch64.isa.callAddrs s) dest := by
+  obtain ⟨u, g, ok, rest, run⟩ := enter s.vg a h.toRelated via dest ip0 ip1 bits
+  refine ⟨u, { s with vg := g }, ?_, rest, ⟨run.toRelated, run.x29.trans h.fp⟩, run.toEffects⟩
+  exact congrArg (Option.map (fun v => { s with vg := v })) ok
+
+/-- RET uses the link register checked against entry and carries the
+callee's final x29, which may differ from the entry value. -/
+theorem rind_returns (entry s t : Rind.AArch64.State) (a : Machine) (h : RindRelated s a)
+    (ok : Rind.AArch64.isa.ret entry s = some t) :
+    ∃ b, step execute (.ofNat 32 retWord) a = some b ∧ RindRelated t b ∧
+      Effects a b (Rind.AArch64.isa.retAddrs s) (entry.vg.gpr .x30) := by
+  change (ret entry.vg s.vg).map (fun g => { s with vg := g }) = some t at ok
+  obtain ⟨g, hr, rfl⟩ := Option.map_eq_some_iff.mp ok
+  obtain ⟨b, stepOk, run⟩ := returns entry.vg s.vg g a h.toRelated hr
+  exact ⟨b, stepOk, ⟨run.toRelated, run.x29.trans h.fp⟩, run.toEffects⟩
 
 end ArmPilot
