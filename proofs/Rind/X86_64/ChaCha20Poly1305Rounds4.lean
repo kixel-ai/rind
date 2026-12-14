@@ -31,9 +31,9 @@ permissions, and its distance from the masks, as hypotheses (`Spill`,
 The seals' init rounds run the halves whole, ten double rounds on four
 blocks with SSE4.1 (`initRoundsSse_loop`) and on eight with AVX2
 (`initRoundsAvx2_loop`), leaving `innerBlock^[10]` of each block in its
-rows (`rows_*_iter`). The main loops and the AVX2 512-byte tails run the
-same instructions with Poly1305's spread among them, which a later step
-separates, then runs by these theorems.
+rows (`rows_*_iter`). The main loops and the AVX2 512-byte tails interleave
+these instructions with Poly1305's. `ChaCha20Poly1305Schedule` separates
+the two sequences and applies the same half-round theorems.
 -/
 
 namespace rind.x86_64.chacha20poly1305asm

@@ -188,11 +188,14 @@ ristretto255-SHA512's OPRF and VOPRF take both, since its group contract
 bundles every group operation, and so does FROST(Ed25519, SHA-512), whose
 element decoding multiplies by a scalar to check the subgroup;
 FROST(ristretto255, SHA-512) takes `MsmRuns`.
-ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
-seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
-takes them on CPUs without IFMA, and below the family cutoffs
-`check_seal` and `check_open` select (see ALGORITHMS.md), and the AEAD API above it takes the one pass
-as the hypotheses `Seals` and `Opens`. The separate-pass theorems
+ChaCha20-Poly1305's one pass takes the feature and entry checks in
+`RunsSeal` and `RunsOpen`. Where `check_seal` or `check_open` declines IFMA
+and SSE4.1 is available, `one_pass_abi` restates the selected SysV call
+using the corresponding machine-code theorem from
+`Rind.X86_64.ChaCha20Poly1305Correct`. Its lane identities use the
+`bv_decide` certificates below. The AEAD API takes `Seals` and `Opens`,
+which `seals` and `opens` discharge for this dispatch.
+The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
 `RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
 run. Both depend on the ChaCha20 cipher's axioms, and open also on
@@ -4944,11 +4947,10 @@ theorem rind.x86_64.witness.xmd256
 
 /-- info: rind.x86_64.witness.chachaSeal witnesses rind.x86_64.chacha20_poly1305_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
-           Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal using witness.chachaSeal
   with [vg_chacha20_poly1305_seal_ifma_spec]
@@ -4959,11 +4961,10 @@ theorem rind.x86_64.witness.xmd256
 
 /-- info: rind.x86_64.witness.chachaSealAppendTag witnesses rind.x86_64.chacha20_poly1305_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
-           Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag using witness.chachaSealAppendTag
   with [vg_chacha20_poly1305_seal_ifma_spec]
@@ -4974,11 +4975,10 @@ theorem rind.x86_64.witness.xmd256
 
 /-- info: rind.x86_64.witness.chachaSealVec witnesses rind.x86_64.chacha20_poly1305_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
-           Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag_vec using witness.chachaSealVec
   with [vg_chacha20_poly1305_seal_ifma_spec]
@@ -4989,18 +4989,13 @@ theorem rind.x86_64.witness.xmd256
 
 /-- info: rind.x86_64.witness.chachaOpenTag witnesses rind.x86_64.chacha20_poly1305_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-           Aeneas.Std.Result.ok
-             (some
-               t)]; additional axioms: [rind.x86_64.ct_compare_16_generated,
- rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
-  with [vg_chacha20_poly1305_open_ifma_spec, ct_compare_16_generated, ct_compare_bytes_generated]
+  with [vg_chacha20_poly1305_open_ifma_spec]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open_separate_tag' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -5008,18 +5003,13 @@ theorem rind.x86_64.witness.xmd256
 
 /-- info: rind.x86_64.witness.chachaOpen witnesses rind.x86_64.chacha20_poly1305_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-           Aeneas.Std.Result.ok
-             (some
-               t)]; additional axioms: [rind.x86_64.ct_compare_16_generated,
- rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open using witness.chachaOpen
-  with [vg_chacha20_poly1305_open_ifma_spec, ct_compare_16_generated, ct_compare_bytes_generated]
+  with [vg_chacha20_poly1305_open_ifma_spec]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -5035,14 +5025,11 @@ theorem rind.x86_64.witness.xmd256
 
 open Aeneas Aeneas.Std Result rind.x86_64.symmetric in
 theorem rind.x86_64.witness.randomNonceSeal
-    (he : ∃ e, low.entry.Entry.new_secret = ok e) (hh : low.entry.Entry.assert_held = ok ())
+    (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hc : ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t))
     (hs : ∃ s, low.x86_64.cpu.HaveSse41.check = ok s) (hf : getrandom.Returns 24#usize) :
     hypotheses_of% randomized_nonce_key_seal_append_tag_vec := by
-  obtain ⟨t, ht⟩ := hc
-  have h : Seals 0 := seals 0 ⟨he, hh, Or.inl ⟨⟨t, fun l hl => by
-    have hl' : l = 0#usize := UScalar.val_eq_imp _ _ hl
-    simpa [hl'] using ht⟩, hs⟩⟩
+  have h := witness.sealsZero ⟨he, hs, hc⟩
   obtain ⟨r, out, hr⟩ := getrandom.fill_returns hf
   have room : 16 ≤ Usize.max := by
     rcases Usize.bounds_eq with w | w <;> simp [w, U32.max_eq, U64.max_eq]
@@ -5051,7 +5038,6 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.randomNonceSeal witnesses rind.x86_64.randomized_nonce_key_seal_append_tag_vec; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
  ∃ t, symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok (some t),
  ∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
  ∃ p,
@@ -5067,22 +5053,39 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.randomNonceOpen witnesses rind.x86_64.randomized_nonce_key_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-           Aeneas.Std.Result.ok
-             (some
-               t)]; additional axioms: [rind.x86_64.ct_compare_16_generated,
- rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open using witness.randomNonceOpen
-  with [vg_chacha20_poly1305_open_ifma_spec, ct_compare_16_generated, ct_compare_bytes_generated]
+  with [vg_chacha20_poly1305_open_ifma_spec]
 
 /-- info: 'rind.x86_64.randomized_nonce_key_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open
+
+/-- info: rind.x86_64.witness.onePass witnesses rind.x86_64.one_pass; outside facts: [∃ s,
+   symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok (some s)] -/
+#guard_msgs in
+#check_witness one_pass using witness.onePass
+
+/-- info: 'rind.x86_64.one_pass' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ one_pass_abi,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
+#guard_msgs in
+#print axioms one_pass
 
 /-- info: rind.x86_64.witness.sealsDispatch witnesses rind.x86_64.seals; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
@@ -5092,7 +5095,21 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #check_witness seals using witness.sealsDispatch
 
-/-- info: 'rind.x86_64.seals' depends on axioms: [propext, Classical.choice, Quot.sound, vg_chacha20_poly1305_seal_ifma_spec] -/
+/-- info: 'rind.x86_64.seals' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ one_pass_abi,
+ vg_chacha20_poly1305_seal_ifma_spec,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
 #guard_msgs in
 #print axioms seals
 
@@ -5109,7 +5126,18 @@ theorem rind.x86_64.witness.randomNonceSeal
  Quot.sound,
  ct_compare_16_generated,
  ct_compare_bytes_generated,
- vg_chacha20_poly1305_open_ifma_spec] -/
+ one_pass_abi,
+ vg_chacha20_poly1305_open_ifma_spec,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
 #guard_msgs in
 #print axioms opens
 
@@ -13838,18 +13866,13 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.chachaOpen witnesses rind.x86_64.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-           Aeneas.Std.Result.ok
-             (some
-               t)]; additional axioms: [rind.x86_64.ct_compare_16_generated,
- rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
-  with [vg_chacha20_poly1305_open_ifma_spec, ct_compare_16_generated, ct_compare_bytes_generated]
+  with [vg_chacha20_poly1305_open_ifma_spec]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -13857,18 +13880,13 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.chachaOpenTag witnesses rind.x86_64.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-           Aeneas.Std.Result.ok
-             (some
-               t)]; additional axioms: [rind.x86_64.ct_compare_16_generated,
- rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
-  with [vg_chacha20_poly1305_open_ifma_spec, ct_compare_16_generated, ct_compare_bytes_generated]
+  with [vg_chacha20_poly1305_open_ifma_spec]
 
 /-- info: 'rind.x86_64.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -13876,18 +13894,13 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.randomNonceOpen witnesses rind.x86_64.randomized_nonce_key_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
-       ∃ t,
-         symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
-           Aeneas.Std.Result.ok
-             (some
-               t)]; additional axioms: [rind.x86_64.ct_compare_16_generated,
- rind.x86_64.ct_compare_bytes_generated,
- rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
+   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+     ∃ t,
+       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+         Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_spec] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open_panic_free using witness.randomNonceOpen
-  with [vg_chacha20_poly1305_open_ifma_spec, ct_compare_16_generated, ct_compare_bytes_generated]
+  with [vg_chacha20_poly1305_open_ifma_spec]
 
 /-- info: 'rind.x86_64.randomized_nonce_key_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

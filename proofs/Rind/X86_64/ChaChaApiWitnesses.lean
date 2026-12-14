@@ -12,20 +12,25 @@ open rind.x86_64.symmetric
 abbrev SealIfma := ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t)
 abbrev OpenIfma := ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = ok (some t)
 
-abbrev SealFacts := Entry ∧ Held ∧ Sse41 ∧ SealIfma
-abbrev OpenFacts := Entry ∧ Held ∧ Sse41 ∧ OpenIfma
+abbrev SealFacts := Entry ∧ Sse41 ∧ SealIfma
+abbrev OpenFacts := Entry ∧ Sse41 ∧ OpenIfma
 
-private theorem sealsZero (h : SealFacts) : Seals 0 := by
-  obtain ⟨he, hh, hs, t, ht⟩ := h
-  refine seals 0 ⟨he, hh, Or.inl ⟨⟨t, ?_⟩, hs⟩⟩
-  intro l hl
-  simpa [UScalar.val_eq_imp l 0#usize hl] using ht
+-- The IFMA branch needs neither the other one-pass ABI nor its lane certificates.
+theorem sealsZero (h : SealFacts) : Seals 0 := by
+  obtain ⟨he, ⟨s, hs⟩, t, ht⟩ := h
+  refine ⟨he, ?_⟩
+  intro key nonce aad inout hl _
+  have hlen : inout.len = 0#usize := UScalar.val_eq_imp _ _ hl
+  simp only [low.x86_64.chacha20poly1305.seal, hlen, ht, hs, bind_ok]
+  exact seal_ifma_spec t key nonce aad inout
 
 private theorem opensZero (h : OpenFacts) : Opens 0 := by
-  obtain ⟨he, hh, hs, t, ht⟩ := h
-  refine opens 0 ⟨he, hh, Or.inl ⟨⟨t, ?_⟩, hs⟩⟩
-  intro l hl
-  simpa [UScalar.val_eq_imp l 0#usize hl] using ht
+  obtain ⟨he, ⟨s, hs⟩, t, ht⟩ := h
+  refine ⟨he, ?_⟩
+  intro key nonce aad inout tag hl _
+  have hlen : inout.len = 0#usize := UScalar.val_eq_imp _ _ hl
+  simp only [low.x86_64.chacha20poly1305.open, hlen, ht, hs, bind_ok]
+  exact open_ifma_dispatch_spec t key nonce aad inout tag
 -- END x86_64
 
 /- BEGIN aarch64
