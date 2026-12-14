@@ -63,7 +63,10 @@ private theorem mangle_enc (s : State) (hs : Constants s) (h5 : s.vg.xmm .xmm5 =
     show ∀ a b, XBinOp.eval .movdqa a b = b from fun _ _ => rfl,
     show ∀ a b, XBinOp.eval .pxor a b = a ^^^ b from fun _ _ => rfl]
   simp only [VG.X86_64.State.setXmm]
-  congr 2 <;> funext r <;> cases r <;> rfl
+  congr 2
+  · funext r; cases r <;> rfl
+  · funext r
+    cases r <;> simp only [ite_true, reduceCtorEq, ite_false, w, forwardKey, spin]
 
 theorem gpr_set (g : VG.X86_64.State) (d : XReg) (v : Quad32) :
     (g.setXmm d v).gpr = g.gpr := rfl
@@ -127,7 +130,7 @@ private theorem mangle_dec (s : State) (hs : Constants s) (h5 : s.vg.xmm .xmm5 =
   simp only [VG.X86_64.State.setXmm, VG.X86_64.State.setReg, arithFlags, VG.X86_64.State.setFlags, BitVec.sub_eq_add_neg]
   congr 2
   funext r
-  cases r <;> rfl
+  cases r <;> simp only [ite_true, reduceCtorEq, ite_false, v, backwardKey, partialKey, spin]
 
 /-- Select the representation for the direction of traversal. -/
 def middle (dec : Bool) (v : Quad32) : Quad32 := if dec then backwardKey v else forwardKey v
@@ -238,7 +241,7 @@ theorem mangle_spec (s : State) (dec : Bool) (j : Nat) (hj : j < 4)
   · exact hw
   refine ⟨_, rfl, b, c, r, ?_⟩
   simp only [XOp.exec, VG.X86_64.State.setXmm, VG.X86_64.State.setReg, arithFlags,
-    VG.X86_64.State.setFlags, reduceCtorEq, ite_true, ite_false]
-  congr 2 <;> funext x <;> cases x <;> rfl
+    VG.X86_64.State.setFlags, reduceCtorEq, ite_true, ite_false, permute]
+  congr 2 <;> funext x <;> cases x <;> simp only [ite_true, reduceCtorEq, ite_false]
 
 end Rind.X86_64.Vpaes
