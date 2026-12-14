@@ -148,10 +148,10 @@ class NameTests(unittest.TestCase):
 class PinTests(unittest.TestCase):
     """`pinned` reads a pin only where Lean checks it."""
 
-    def pinned(self, source):
+    def pinned(self, source, tree="Rind"):
         with tempfile.TemporaryDirectory() as dir:
-            (Path(dir) / "Rind").mkdir()
-            (Path(dir) / "Rind/Pins.lean").write_text(source)
+            (Path(dir) / tree).mkdir()
+            (Path(dir) / tree / "Pins.lean").write_text(source)
             cwd = os.getcwd()
             os.chdir(dir)
             try:
@@ -167,6 +167,10 @@ class PinTests(unittest.TestCase):
             "end Foo\n"
         )
         self.assertTrue({("a",), ("Foo", "a"), ("b",), ("Foo", "b")} <= self.pinned(source))
+
+    def test_dalek_pin(self):
+        source = "/-- info: 't' depends on axioms: [RustAx.subtle] -/\n#guard_msgs in\n#print axioms t\n"
+        self.assertEqual(self.pinned(source, "curve25519-dalek"), {("RustAx", "subtle")})
 
     def test_ignores_a_pin_in_a_comment(self):
         source = (

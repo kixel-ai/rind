@@ -328,25 +328,21 @@
           };
           isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
 
-          # The nightly a Charon's driver links against, given its
-          # `rust-toolchain`'s date.
-          mk-rust-charon =
-            date:
-            pkgs.rust-bin.nightly.${date}.minimal.override {
-              extensions = [
-                "rustc-dev"
-                "rust-src"
-                "llvm-tools"
-                "miri"
-              ];
-              targets = [
-                "x86_64-unknown-linux-gnu"
-                "aarch64-unknown-linux-gnu"
-                "armv7-unknown-linux-gnueabihf"
-                "armv7a-none-eabi"
-              ];
-            };
-          rust-charon = mk-rust-charon "2026-11-25";
+          # The nightly Charon's driver links, from its `rust-toolchain`.
+          rust-charon = pkgs.rust-bin.nightly."2026-11-25".minimal.override {
+            extensions = [
+              "rustc-dev"
+              "rust-src"
+              "llvm-tools"
+              "miri"
+            ];
+            targets = [
+              "x86_64-unknown-linux-gnu"
+              "aarch64-unknown-linux-gnu"
+              "armv7-unknown-linux-gnueabihf"
+              "armv7a-none-eabi"
+            ];
+          };
 
           # The standard library with full MIR, which Charon reads, for the
           # targets `admin/prove` translates; as Charon's own flake builds it.
@@ -371,9 +367,9 @@
           # fallback path. Not `DYLD_LIBRARY_PATH`, which also reaches the
           # build scripts' linker and makes it load Rust's `libLLVM`, which
           # aborts.
-          darwin-install = rust: ''
+          darwin-install = ''
             cp -r libs $out/bin/libs
-            wrapProgram $out/bin/charon --set DYLD_FALLBACK_LIBRARY_PATH ${rust}/lib
+            wrapProgram $out/bin/charon --set DYLD_FALLBACK_LIBRARY_PATH ${rust-charon}/lib
           '';
 
           # The Linux release is patched to Nix's loader; the macOS one needs
@@ -414,7 +410,7 @@
                 buildInputs = [ ];
                 # Stripping would invalidate the release's signatures.
                 dontStrip = true;
-                installPhase = old.installPhase + darwin-install rust-charon;
+                installPhase = old.installPhase + darwin-install;
               })
             else
               aeneas-linux;
@@ -498,48 +494,6 @@
                 "ocamlfind ocamlmktop -package zarith -o ocaml-hol" \
                 "ocamlfind ocamlmktop -package zarith,findlib -o ocaml-hol"
             '';
-          });
-
-          # The Charon and Aeneas that Beneficial AI Foundation's Lean proofs
-          # of curve25519-dalek translate it with, the tag their
-          # `curve25519-dalek/lean/AENEAS_VERSION.txt` names at
-          # `admin/import-dalek`'s REV, with the nightly its Charon's
-          # `rust-toolchain` names. `admin/prove dalek` runs them, from
-          # `$DALEK_AENEAS`, to check that the dalek rind builds translates
-          # to the code those proofs are about. Bump it with
-          # `aeneas-dalek-windows-hash`, from kixel-ai/aeneas's Windows release
-          # of the new tag.
-          aeneas-dalek-release = "nightly-2026.11.10-0d21a9e";
-          # Windows' build of it, as `aeneas-windows-hash` describes.
-          aeneas-dalek-windows-hash = "sha256-bXBc3k0ncmUqzKWhLdVN51s0zXyMClP1Ix57H3SLn4U=";
-          rust-charon-dalek = mk-rust-charon "2026-09-17";
-          aeneas-dalek = aeneas.overrideAttrs (old: {
-            version = aeneas-dalek-release;
-            src = pkgs.fetchurl {
-              url = "https://github.com/AeneasVerif/aeneas/releases/download/${aeneas-dalek-release}/aeneas-${
-                aeneas-tarball.${system}.target
-              }.tar.gz";
-              hash =
-                {
-                  x86_64-linux = "sha256-n5v1/VJwy4NAdAcrJGiukKTFptUDx2IpOkGakowt9Zs=";
-                  aarch64-linux = "sha256-EgRADVVDMHQzbaicKb404sha+A9ukeSiZ6skiJcAoAI=";
-                  aarch64-darwin = "sha256-4eH+c3qB6VT5ikslnin49OczZXkRJkg4dODHbGGxUio=";
-                }
-                .${system};
-            };
-            buildInputs = pkgs.lib.optionals (!isDarwin) [
-              rust-charon-dalek
-              pkgs.stdenv.cc.cc.lib
-            ];
-            # BAIF's translation builds `core` and `alloc` for its own target
-            # specs, so it needs no sysroot of rind's.
-            installPhase = ''
-              install -Dm755 -t $out/bin aeneas charon charon-driver
-              wrapProgram $out/bin/charon \
-                --set CHARON_TOOLCHAIN_IS_IN_PATH 1 \
-                --prefix PATH : ${rust-charon-dalek}/bin
-            ''
-            + pkgs.lib.optionalString isDarwin (darwin-install rust-charon-dalek);
           });
 
           # `admin/prove hol-light` and `admin/prove bytes` run in it: HOL
@@ -966,7 +920,6 @@
                 pkgs.gnused
                 pkgs.gnutar
               ];
-              DALEK_AENEAS = "${aeneas-dalek}/bin";
               RIND_NANODA_BIN = "${nanoda}/bin/nanoda_bin";
               RIND_CON_RON_BIN = "${con-ron}/bin/con-ron";
             };

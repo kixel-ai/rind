@@ -10,8 +10,8 @@ open Aeneas Aeneas.Std
 /-!
 # Beneficial AI Foundation's curve25519-dalek specs, as rind's proofs read them
 
-What each target's restatement of Beneficial AI Foundation's (BAIF's)
-curve25519-dalek theorems and the proofs over it share: RFC 7748's X25519 as
+The bridge from Beneficial AI Foundation's (BAIF's) curve25519-dalek
+theorems to rind's agreement proofs uses RFC 7748's X25519 as
 BAIF's spec, `curve25519.X25519`, states it, read as a function of numbers the
 way `Rind.Spec`'s `rfcx25519` is, `dalekX25519`. Its byte encodings are BAIF's
 own, `curve25519.decodeLittleEndian` and `curve25519.encodeLittleEndian`, which
