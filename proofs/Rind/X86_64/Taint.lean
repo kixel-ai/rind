@@ -550,6 +550,7 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
     if memPub a m then some (((a.flags false false).set .rax false).set .rdx false) else none
   | .notMem m, a | .vload _ _ m, a | .vstoreQ _ m _, a => if memPub a m then some a else none
   | .movRsp r, a => if a.pub r then some a else none
+  | .leaRsp m, a => if memPub a m then some a else none
   | .xchg d r, a => some ((a.set d (a.pub r)).set r (a.pub d))
   | .rol d _, a => some (a.flags (a.pub d) false)
   | .push _, a => if a.pub .rsp then some a else none
@@ -558,7 +559,7 @@ def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .lea d m, a => some (a.set d (memPub a m))
   | .leaSym d m, a => some (a.set d (names.contains m.name))
   | .neg d, a => some ((a.flags (a.pub d) (a.pub d)).set d (a.pub d))
-  | .dec d, a | .inc d, a => some (a.flags a.cf (a.pub d))
+  | .dec d, a | .dec32 d, a | .inc d, a => some (a.flags a.cf (a.pub d))
   | .shrd32Self .., a => some (a.flags false false)
   | .cmpByteZero m, a => if memPub a m then some (a.flags false false) else none
   | .shrd d r _, a =>
@@ -998,6 +999,9 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨g₁, hg₁, rfl⟩ := h₁; obtain ⟨g₂, hg₂, rfl⟩ := h₂
     exact vg_sound h hA hg₁ hg₂
+  case leaRsp m =>
+    simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
+    exact ⟨rfl, moveSp_agree hA (fun _ => hA.ea hm) h₁ h₂⟩
   case mulMem m =>
     simp only [step] at h; obtain ⟨hm, rfl⟩ := ite_some h
     simp only [Rind.X86_64.exec, Option.map_eq_some_iff] at h₁ h₂
@@ -1094,6 +1098,13 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     refine ⟨rfl, ?_⟩
     dsimp only
     rw [decIncFlags, decIncFlags, ← Taint.set_self (a := a.flags a.cf (a.pub d)) (r := d) rfl]
+    exact hA.flagsReg d (fun hc => hA.cf hc) (fun hp => by rw [hA.gpr hp]; exact ⟨rfl, rfl, rfl⟩)
+      (fun hp => by rw [hA.gpr hp])
+  case dec32 d =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    refine ⟨rfl, ?_⟩
+    rw [← Taint.set_self (a := a.flags a.cf (a.pub d)) (r := d) rfl]
     exact hA.flagsReg d (fun hc => hA.cf hc) (fun hp => by rw [hA.gpr hp]; exact ⟨rfl, rfl, rfl⟩)
       (fun hp => by rw [hA.gpr hp])
   case inc d =>

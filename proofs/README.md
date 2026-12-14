@@ -97,7 +97,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MixAddP256`, `Aarch64/Generated/MixAddP384`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/MixAddP256`, `X86_64/Generated/MixAddP256Alt`, `X86_64/Generated/MixAddP384`, `X86_64/Generated/MixAddP384Alt`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MixAddP256`, `Aarch64/Generated/MixAddP384`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/ChaCha20Ssse3`, `X86_64/Generated/MixAddP256`, `X86_64/Generated/MixAddP256Alt`, `X86_64/Generated/MixAddP384`, `X86_64/Generated/MixAddP384Alt`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64) | `X86_64/ChaCha20Poly1305` | `one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
@@ -226,23 +226,6 @@ those inputs, in any worktree, restores in under a second.
   stores it to the state, as `sha512`'s above, on the same model; the proof
   checks its round constants against FIPS 180-4's. Its stack frame, which the routine aligns down to 1024
   bytes, lies in the 1648 bytes below the stack pointer.
-- `x86_64/chacha20_ctr32_ssse3_4x.ml`:
-  `CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT`, rind's proof that the naked
-  function `low::x86_64::chacha20::chacha20_ctr32_ssse3_4x`, aws-lc's SSSE3
-  ChaCha20, called in place on a nonempty buffer, as `cipher_ssse3_4x`
-  calls it, leaves the buffer s2n-bignum's RFC 8439 spec,
-  `chacha20_encrypt`, under the key, the 32-bit block counter, which wraps,
-  and the nonce, on the same model. Its stack frame lies in the 320 bytes
-  from 328 below the stack pointer, which needs the stack pointer plus 8 to be
-  16-byte aligned at entry, as the ABI leaves it; its table, which `admin/prove` extracts
-  with the code since the build places it in the function's own read-only
-  section on Linux, must be 16-byte aligned. Its other premises, the buffer's
-  disjointness from the code, table, and frame and its end at or below 2^64,
-  are listed in `Rind/X86_64/ChaCha20Cipher.lean`'s module doc. It is of the
-  `x86_64-unknown-linux-gnu` build's object, not musl's or Apple's:
-  Apple's `aws_lc/ChaCha20_ctr32_ssse3_4x.apple.s` lacks the entry's
-  `.align 32`, so its branches can land at other offsets, and its two tables
-  are separate statics, not one section, so no proof covers it.
 - `x86_64/aes_hw_ctr32_encrypt_blocks.ml` and `x86_64/aes_hw_cbc_encrypt.ml`:
   `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`,
   `AES_HW_CBC_ENCRYPT_ENCRYPT_SUBROUTINE_CORRECT`, and
@@ -2164,18 +2147,26 @@ none, do not.
   return to the caller. `ChaCha20Poly1305Partial` runs the byte loops and
   `ChaCha20Poly1305Epilogue` proves the register restores and stack release.
 
-- `Rind/X86_64/ChaCha20Ssse3Tail.lean` proves the XOR writes and branch
-  and address trace of the final byte loop in the Linux four-way SSSE3
-  ChaCha20 routine. Correctness requires a positive remaining length in
-  `rdx`, the keystream already at `rsp + r10`, and `TailBounds`, which
-  permits each byte access and excludes overwriting input or keystream
-  bytes read in later iterations. Constant time requires both runs to
-  enter with the same input, output and stack pointers (`rsi`, `rdi`,
-  `rsp`), byte index (`r10`), and remaining length (`rdx`). Establishing
-  those premises from the enclosing routine remains open. The loop has no
-  symbol of its own, so `RindIsa/Proven.lean` does not check its 26 bytes
-  against the release object yet; they were compared by hand, and the
-  check comes with registering the whole routine.
+- `Rind/X86_64/ChaCha20Ssse3.lean` proves equal branch and address traces
+  for the Linux four-way SSSE3 ChaCha20 routine, including the byte loop
+  and REP RET's stack read. The public inputs are the five argument
+  registers, stack pointer, and two table addresses. The model uses VG
+  loops inside a graph because the first group skips the reload and all
+  partial-block paths share a byte loop. `RindIsa/Proven.lean` registers
+  the graph for the release-object check and instruction cosimulation.
+  The object check covers the 2,516 bytes of code, five relocations, and
+  the alignment and used bytes of ZERO and ROT16.
+
+  `ChaCha20Ssse3Core.lean` proves the common path from four initial
+  states through the ten double rounds, feed-forward, transpose, and
+  length comparison. `ChaCha20Ssse3Bytes.lean` applies
+  `ChaCha20Ssse3Tail.lean` to an in-place fragment of 1 to 63 bytes with
+  index zero and a disjoint stack block. `ChaCha20Ssse3Proof.lean`
+  composes the initial broadcasts, counter reloads, complete-block
+  stores and tail setup by induction over the four-block groups. It
+  proves the exact RFC 8439 XOR and System V frame through stack
+  restoration and supplies an entry witness. `ChaCha20Ssse3Binding.lean`
+  binds that theorem and trace to the in-place Rust call.
 
 ### The AVX-IFMA re-encoding
 
@@ -4650,7 +4641,7 @@ feeds, reduces and adds `s`, its carries and borrows from the top bits as
 `Rind/Poly1305Limbs.lean` proves without `bv_decide`.
 `seals_separate` and `opens_separate` are `Seals` and `Opens`, and the AEAD
 API, XChaCha included, follows, so those CPUs earn the ✓, the ones with SSSE3
-on `x86_64-unknown-linux-gnu` only, whose SSSE3 ChaCha20 object the HOL Light
+on `x86_64-unknown-linux-gnu` only, whose SSSE3 ChaCha20 object the Lean
 proof covers. `AeadDispatch` models
 `RandomizedNonceKey`, which reaches the system's random source, and
 `Rind/ChaCha20Poly1305Test.lean` checks `Rind/Spec.lean`'s transliterations
@@ -4708,9 +4699,8 @@ kernel, aws-lc's SSSE3 routine, and HACL*'s rounds, in
 It rests on the axioms `vg_chacha20_init_spec`,
 `vg_chacha20_apply_avx2_spec`, and `vg_chacha20_apply_avx512vl_spec` in
 `Rind/X86_64/VgChaCha20.lean`, which restate VG's theorems, and
-`chacha20_ctr32_ssse3_4x_spec`, which restates rind's HOL Light proof of
-aws-lc's SSSE3 routine, `CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT` in
-`hol-light/x86_64/chacha20_ctr32_ssse3_4x.ml`, and composes them
+`chacha20_ctr32_ssse3_4x_spec`, derived from the generated binding to
+`Rind/X86_64/ChaCha20Ssse3Proof.lean`, and composes them
 as `cipher` does: VG's routines from 256 bytes over the whole buffer, or,
 when what follows its last whole 512-byte group is 65 to 255 bytes, over the
 groups, and the kernel over that remainder from the block counter past them;
@@ -4721,14 +4711,14 @@ below. `Rind/X86_64/ChaCha20Avx2.lean` proves the kernel, `kernel`, over
 block on both blocks' states at once, and the stored and XORed keystream is
 the two blocks'. Where `new` picked no VG routine but found SSSE3 (a CPU
 without AVX2, or with AVX2 but not the BMI2 VG needs), `cipher` runs aws-lc's
-`ChaCha20_ctr32_ssse3_4x` from 129 bytes, in place, whose HOL Light proof
+`ChaCha20_ctr32_ssse3_4x` from 129 bytes, in place, whose Lean proof
 steps its setup, the four blocks' rounds, each 256-byte group's XOR, and the
 tail of fewer than 256 bytes, by induction over the groups.
 `chacha20_apply_keystream` assumes `RunsCipher`: the entry guard admits the
 call, constructing the VG state succeeds (the model leaves `VgState::uninit`
 opaque), the CPU-feature checks return, whatever they find, and, where `new`
 picks no VG routine and finds SSSE3, so that `cipher` can run the SSSE3 routine,
-rind's build assembled the `x86_64-unknown-linux-gnu` object the HOL Light proof covers
+rind's build assembled the `x86_64-unknown-linux-gnu` object the Lean proof covers
 (`LinuxBuild`, which no axiom states). A CPU where either VG feature check returns a token needs no such
 premise.
 
@@ -5644,8 +5634,9 @@ Beyond Lean's kernel:
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
   its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
-  and RDX receives the affine pointer. Only
-  `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the remaining
+  and RDX receives the affine pointer. The statements
+  for `bn_mulx4x_mont` and `chacha20_ctr32_ssse3_4x` take `LinuxBuild`.
+  For the remaining
   wrappers, `admin/apple-bytes` checks the Apple assembly against the
   GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
@@ -5955,8 +5946,6 @@ The x86_64 and AArch64 rules rely on the following.
   results of inline assembly and the System V argument order of naked
   function calls, including CPU tokens in the Lean call. SHA-256
   finalization reads both digest registers.
-  Of these HOL Light routines, only SSSE3 ChaCha20 requires `LinuxBuild`.
-  Its two tables must share a section, which Mach-O does not guarantee.
   System V calls start with an aligned stack and room for the callee's
   frame. Linux and macOS reserve page zero and the upper canonical half
   of the address space, so the SHA address bounds hold on both.

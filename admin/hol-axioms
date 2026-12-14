@@ -350,7 +350,7 @@ class Wrapper:
     """A Rust function whose body is one `asm!` block: its arguments, the
     block's register operands, and its options."""
 
-    def __init__(self, arch, path, entry=None):
+    def __init__(self, arch, path, entry=None, *, sysv_symbol=None):
         crate, *module, name = path.split("::")
         if crate != "rind" or module[:2] != ["low", arch]:
             raise Untranslatable(f"{path} is not in rind::low::{arch}")
@@ -364,8 +364,13 @@ class Wrapper:
         unchecked = name.endswith("_unchecked")
         visibility = r"pub\((?:crate|in crate::low)\)"
         local = arch == "x86_64" and entry and entry.get("rind")
-        naked = local and re.search(r'^proof x86_64 ' + re.escape(Path(entry["file"]).stem) + r'\.o ',
-                                     Path(ROOT, "proofs/hol-light/objects.txt").read_text(), re.M)
+        # Lean supplies the naked callee directly, HOL through its object manifest.
+        if local:
+            symbol = Path(entry["file"]).stem
+            if re.search(r'^proof x86_64 ' + re.escape(symbol) + r'\.o ',
+                         Path(ROOT, "proofs/hol-light/objects.txt").read_text(), re.M):
+                sysv_symbol = symbol
+        naked = sysv_symbol is not None
         inline = local and not naked and "fold" not in entry
         self.stores = {}
         self.fields = {}
@@ -486,7 +491,7 @@ class Wrapper:
         if naked:
             if m[3]:
                 raise Untranslatable(f"{path} returns a value outside its mutable borrows")
-            self.sysv(text, body, signature, Path(entry["file"]).stem)
+            self.sysv(text, body, signature, sysv_symbol)
             return
         if inline:
             if "use core::arch::asm;" in text:
@@ -1301,8 +1306,6 @@ class Axiom:
             self.symbol = os.path.basename(file).removesuffix(".ml")
             if "table" in self.entry:
                 self.table = self.table_layout()
-                if len(self.entry["statics"]) != 1:
-                    self.fail("expected one inline table static")
                 static, = self.entry["statics"]
                 path = self.wrapper.path.rsplit("::", 1)[0] + "::" + static
                 if f"data x86_64 {self.table[0]}.bin {path}" not in open(catalog).read().splitlines():
@@ -1313,23 +1316,18 @@ class Axiom:
         return proof, insns
 
     def table_layout(self):
-        if not self.entry.get("table") or not self.entry.get("statics"):
-            self.fail("missing checked table or its statics")
+        if not self.entry.get("table") or len(self.entry.get("statics", [])) != 1:
+            self.fail("expected one checked table static")
+        static, = self.entry["statics"]
         rust = open(self.wrapper.file).read()
-        size, align = 0, None
-        for static in self.entry["statics"]:
-            decl = re.search(r"^static " + static + r": (\w+) = \1\(", rust, re.M)
-            if not decl:
-                self.fail(f"unknown static {static}")
-            ty = decl[1]
-            layout = re.search(r"^#\[repr\(C, align\((\d+)\)\)\]\nstruct " + ty + r"\(\[(\w+); (\d+)\]\);", rust, re.M)
-            if not layout:
-                self.fail(f"unknown layout for {static}")
-            n = int(layout[1])
-            if align and align != n:
-                self.fail("table alignment differs within the read-only section")
-            align = n
-            size += ((int(layout[3]) * ELEMENTS[layout[2]] + n - 1) // n) * n
+        decl = re.search(r"^static " + static + r": (\w+) = \1\(", rust, re.M)
+        if not decl:
+            self.fail(f"unknown static {static}")
+        layout = re.search(r"^#\[repr\(C, align\((\d+)\)\)\]\nstruct " + decl[1] + r"\(\[(\w+); (\d+)\]\);", rust, re.M)
+        if not layout:
+            self.fail(f"unknown layout for {static}")
+        align = int(layout[1])
+        size = ((int(layout[3]) * ELEMENTS[layout[2]] + align - 1) // align) * align
         return self.entry["table"], size, align
 
     def naked_object(self, proof, obj, prove_bytes):
