@@ -1013,7 +1013,8 @@ library = "rind"
 operations = ["chacha20poly1305/*", "xchacha20poly1305/*"]
 arch = "x86_64"
 cpu = ["sse4.1"]
-proof = "rind's Lean proof of the AEAD API, HChaCha20, seal and open against RFC 8439 and draft-irtf-cfrg-xchacha-03 for every AAD and message length it accepts. Aeneas and a hand model of function-pointer dispatch connect the API to the one pass. Where CPU and length select VG's IFMA routines, rind imports VG's proofs and proves the specs agree. Otherwise rind proves its SSE4.1 and AVX2 copies of aws-lc's seal and open on its extension of VG's model, including in-place output, tag and public trace. The proof trusts the SysV wrapper and checks the Linux code and the Apple copies."
+since = "972eecc8f4bc1b6531286db5ff44bcffd3c2e31b"
+proof = "rind's Lean proof of the AEAD API, HChaCha20, seal and open against RFC 8439 and draft-irtf-cfrg-xchacha-03 for every AAD and message length it accepts. Aeneas and a hand model of function-pointer dispatch connect the API to the one pass. Where CPU and length select VG's IFMA routines, rind imports VG's proofs and proves the specs agree. Otherwise rind proves its copies of aws-lc's seal and open (seal_sse, open_sse, seal_avx2 and open_avx2) on its extension of VG's model, including in-place output, tag and public trace. The proof trusts the SysV wrapper and checks the Linux code and the Apple copies."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean"
 
 # x86_64 CPUs without SSE4.1 run ChaCha20 and Graviola's scalar Poly1305 in
@@ -1254,8 +1255,8 @@ cpu = ["!sse4.1", "ssse3"]
 os = "macos"
 status = "partial"
 note = "the separate ChaCha20 pass above 128 bytes uses an SSSE3 routine whose proof covers only the Linux object"
-proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, of its AEAD API's ChaCha20-Poly1305 and XChaCha20-Poly1305 key setup, seal, and open against RFC 8439 and draft-irtf-cfrg-xchacha-03, HChaCha20 over HACL*'s rounds included, given that the seal or open the dispatch runs computes RFC 8439's AEAD"
-link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Api.lean"
+proof = "rind's Lean proof of the separate ChaCha20 and Poly1305 passes covers the AEAD API, HChaCha20, scalar Poly1305 and ChaCha20 through 128 bytes. For longer messages the SSSE3 proof covers the Linux object only."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean"
 
 # aws-lc-rs: a ✓ for SHA-512 on Intel x86_64 alone. On aarch64, NSym's proof
 # of sha512_block_data_order_hw asserts the digest in registers at its loop's

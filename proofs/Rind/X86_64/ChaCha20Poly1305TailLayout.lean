@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.ChaCha20Poly1305SealDispatch
+public import Rind.X86_64.ChaCha20Poly1305SealBranches
 @[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.polyhashad

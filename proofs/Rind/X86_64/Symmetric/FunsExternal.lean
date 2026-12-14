@@ -146,8 +146,9 @@ opaque low.x86_64.aes_gcm_vg.VgKey.open
 
 /-! `Rind.X86_64.VgChaCha20Poly1305` restates the contracts of
 pyca/verified-garbage's AVX-512 IFMA seal and open wrappers.
-`Rind.X86_64.ChaCha20Poly1305` assumes `OnePass` for the wrapper around
-rind's copies of aws-lc's SSE4.1 and AVX2 routines.
+`Rind.X86_64.ChaCha20Poly1305` proves `OnePass` from the four SSE4.1 and
+AVX2 theorems in `Rind.X86_64.ChaCha20Poly1305Correct` and the trusted
+SysV wrapper binding `one_pass_abi`.
 When dispatch selects neither IFMA nor SSE4.1, the separate passes use the
 translated glue and Graviola's scalar Poly1305.
 `Rind.X86_64.ChaCha20Poly1305Separate` proves the glue from

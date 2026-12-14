@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.ChaCha20Poly1305SealPath
-public import Rind.X86_64.ChaCha20Poly1305OpenDispatch
+public import Rind.X86_64.ChaCha20Poly1305OpenBranches
 @[expose] public section
 
 open VG VG.X86_64 rind.x86_64.asm rind.x86_64.polyhashad

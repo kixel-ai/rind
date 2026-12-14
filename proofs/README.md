@@ -1946,7 +1946,7 @@ none, do not.
   frame across the counter stores. `ChaCha20Poly1305OpenPath`,
   `ChaCha20Poly1305OpenGroups` and `ChaCha20Poly1305OpenBranch` join
   these proofs to the generated branches. `OpenTail.dispatch` in
-  `ChaCha20Poly1305OpenDispatch` runs the smaller open tails' unsigned
+  `ChaCha20Poly1305OpenBranches` runs the smaller open tails' unsigned
   comparisons through return, given the preceding batch's counter,
   cursor, authenticated prefix, key and frame, with at most 192 bytes
   left on SSE4.1 or 384 on AVX2.
@@ -1959,7 +1959,7 @@ none, do not.
   `ChaCha20Poly1305Pending` proves that the hash loop closes the gap
   between RDI and RSI. `ChaCha20Poly1305SealGroups` and
   `ChaCha20Poly1305SealPath` join both loops to the stores.
-  `Seal.dispatch` in `ChaCha20Poly1305SealDispatch` proves the smaller
+  `Seal.dispatch` in `ChaCha20Poly1305SealBranches` proves the smaller
   seal branches through return given the preceding batch's pending
   ciphertext, registers, key, frame and masks, with the same length
   limits as open.
