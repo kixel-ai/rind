@@ -802,6 +802,19 @@ class Verified(unittest.TestCase):
                         proof = br.proof_for(table, "rind", row, h)
                         self.assertEqual(br.mark_of(proof) if proof else None, mark)
 
+    def test_argon2id_earns_its_tick_only_when_measured_since_its_proof(self):
+        # kixel-ai/rind#1900 proved Argon2id and changed the Rust it proves.
+        proven = "d5bef85ceac5703dc72a676a13346881f2f1cd56"
+        table = br.load_verified()
+        for arch in ["x86_64", "aarch64", "armv7"]:
+            for commit in [f"{proven}^", proven, "HEAD"]:
+                h = {"main": commit, "cpu": {"arch": arch}, "os": "Linux"}
+                mark = "✓" if arch != "armv7" and commit != f"{proven}^" else None
+                for row in ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]:
+                    with self.subTest(arch=arch, commit=commit, row=row):
+                        proof = br.proof_for(table, "rind", row, h)
+                        self.assertEqual(br.mark_of(proof) if proof else None, mark)
+
     def test_dates_a_result_by_its_main_commit_alone(self):
         # The timed commit, once its refresh branch is deleted, is in no
         # checkout, so neither it nor its absence may change a mark.
