@@ -1331,8 +1331,6 @@ class Axiom:
             self.symbol = os.path.basename(file).removesuffix(".ml")
             if "table" in self.entry:
                 self.table = self.table_layout()
-                if len(self.entry["statics"]) != 1:
-                    self.fail("expected one inline table static")
                 static, = self.entry["statics"]
                 path = self.wrapper.path.rsplit("::", 1)[0] + "::" + static
                 if f"data x86_64 {self.table[0]}.bin {path}" not in open(catalog).read().splitlines():
@@ -1350,23 +1348,18 @@ class Axiom:
         return proof, insns
 
     def table_layout(self):
-        if not self.entry.get("table") or not self.entry.get("statics"):
-            self.fail("missing checked table or its statics")
+        if not self.entry.get("table") or len(self.entry.get("statics", [])) != 1:
+            self.fail("expected one checked table static")
+        static, = self.entry["statics"]
         rust = open(self.wrapper.file).read()
-        size, align = 0, None
-        for static in self.entry["statics"]:
-            decl = re.search(r"^static " + static + r": (\w+) = \1\(", rust, re.M)
-            if not decl:
-                self.fail(f"unknown static {static}")
-            ty = decl[1]
-            layout = re.search(r"^#\[repr\(C, align\((\d+)\)\)\]\nstruct " + ty + r"\(\[(\w+); (\d+)\]\);", rust, re.M)
-            if not layout:
-                self.fail(f"unknown layout for {static}")
-            n = int(layout[1])
-            if align and align != n:
-                self.fail("table alignment differs within the read-only section")
-            align = n
-            size += ((int(layout[3]) * ELEMENTS[layout[2]] + n - 1) // n) * n
+        decl = re.search(r"^static " + static + r": (\w+) = \1\(", rust, re.M)
+        if not decl:
+            self.fail(f"unknown static {static}")
+        layout = re.search(r"^#\[repr\(C, align\((\d+)\)\)\]\nstruct " + decl[1] + r"\(\[(\w+); (\d+)\]\);", rust, re.M)
+        if not layout:
+            self.fail(f"unknown layout for {static}")
+        align = int(layout[1])
+        size = ((int(layout[3]) * ELEMENTS[layout[2]] + align - 1) // align) * align
         return self.entry["table"], size, align
 
     def naked_object(self, proof, obj, prove_bytes):

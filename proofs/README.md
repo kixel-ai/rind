@@ -5072,8 +5072,9 @@ Beyond Lean's kernel:
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. Only
-  `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines,
+  its ABI register and wrapper argument to the Lean generator. The statements
+  for `bn_mulx4x_mont` and `chacha20_ctr32_ssse3_4x` take `LinuxBuild`.
+  For the other RSA routines,
   AArch64 comparisons and SHA-256, `admin/apple-bytes` checks the Apple assembly against
   the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run

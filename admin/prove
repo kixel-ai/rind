@@ -1998,7 +1998,10 @@ rind_isa() {
                         exit 1
                     fi
                     addend=${target#"$base"}
-                    [[ $addend =~ ^([+-]0x[0-9a-f]+)?$ ]] || exit 1
+                    if [[ ! $addend =~ ^([+-]0x[0-9a-f]+)?$ ]]; then
+                        echo "admin/prove: $a relocates against $target with an unexpected addend" >&2
+                        exit 1
+                    fi
                     addend=$((${addend:-0} - 16#$offset))
                     printf 'reloc %d %s %s' "$((16#$off))" "$type" "$table"
                     if ((addend < 0)); then printf -- '-0x%x' "$((-addend))"; fi

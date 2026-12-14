@@ -123,8 +123,9 @@ operation on AVX-512 IFMA, which
 verification and the private operation's fault check run,
 pyca/verified-garbage's Lean proof of its routine, which
 `Rind.X86_64.VgRsa` restates; pyca/verified-garbage's for ChaCha20's
-`apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's HOL Light proof of
-aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Cipher`, for X25519 and Ed25519 on
+`apply_keystream` in `Rind.X86_64.VgChaCha20`, with rind's Lean proof of
+aws-lc's SSSE3 routine in `Rind.X86_64.ChaCha20Ssse3Proof` through its
+generated binding in `Rind.X86_64.Generated.ChaCha20Ssse3`, for X25519 and Ed25519 on
 AVX-512 IFMA in `Rind.X86_64.VgCurve25519`, and with AVX-IFMA alone, for
 X25519's ladder and Ed25519 verification of a loaded key, rind's re-encoding
 of those in `Rind.X86_64.AvxIfmaCurve25519`, and for P-256's public key, ECDH,
