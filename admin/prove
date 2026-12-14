@@ -3272,7 +3272,6 @@ curve25519=(
     --include crate::low::generic::edwards25519_msm
     --include crate::mid::rng
     "${ed25519[@]}"
-    --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
     --start-from crate::mid::x25519::PrivateKey::secret_bytes
     --start-from crate::mid::x25519::PrivateKey::from_array
     --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
