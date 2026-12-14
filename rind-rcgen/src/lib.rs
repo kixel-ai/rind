@@ -408,7 +408,7 @@ impl TryFrom<&PrivateKeyDer<'_>> for KeyPair {
             Ok(rind::KeyPair::EcdsaP256(key)) => (Key::Ecdsa(key), &PKCS_ECDSA_P256_SHA256),
             Ok(rind::KeyPair::EcdsaP384(key)) => (Key::Ecdsa(key), &PKCS_ECDSA_P384_SHA384),
             Ok(rind::KeyPair::Rsa(key)) if pkcs8 && rsa_floor(&key) => {
-                (Key::Rsa(key, &rsa::sign::PKCS1_SHA256), &PKCS_RSA_SHA256)
+                (Key::Rsa(*key, &rsa::sign::PKCS1_SHA256), &PKCS_RSA_SHA256)
             }
             // rcgen names P-521 only with its `aws_lc_rs` feature.
             Ok(rind::KeyPair::EcdsaP521(_)) => return Err(Error::CouldNotParseKeyPair),

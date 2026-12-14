@@ -2,6 +2,7 @@
 
 //! A signing key pair of whichever type a PKCS#8 document holds.
 
+use alloc::boxed::Box;
 use core::fmt;
 
 #[cfg(feature = "ml-dsa")]
@@ -22,15 +23,21 @@ use crate::mid::slhdsa::{
 };
 
 /// Declares [`KeyPair`] with one variant per ML-DSA and SLH-DSA parameter
-/// set built in, each named after its Cargo feature, and the table that loads
-/// each by its OID.
+/// set built in, each named after its Cargo feature and boxed if marked so,
+/// and the table that loads each by its OID.
 macro_rules! key_pair {
-    ($($feature:literal $variant:ident($module:ident::<$set:ident>) = $oid:ident,)*) => {
+    (@field boxed $key:ty) => { Box<$key> };
+    (@field $key:ty) => { $key };
+    (@new boxed $key:expr) => { Box::new($key) };
+    (@new $key:expr) => { $key };
+    ($($feature:literal $variant:ident($module:ident::<$set:ident>) $($boxed:ident)? = $oid:ident,)*) => {
         /// A signing key pair of whichever type a PKCS#8 document holds, as
         /// [`KeyPair::from_pkcs8`] loads it.
         ///
         /// Each variant holds that type's own key pair, which a caller moves
-        /// out to sign with. Each wipes itself on drop.
+        /// out to sign with. Each wipes itself on drop. RSA and ML-DSA key
+        /// pairs, many times the others' size, are boxed, so the enum is
+        /// about an ECDSA key pair's size.
         ///
         /// ```
         /// # fn main() -> Result<(), rind::Error> {
@@ -43,10 +50,6 @@ macro_rules! key_pair {
         /// # }
         /// ```
         #[non_exhaustive]
-        #[allow(
-            clippy::large_enum_variant,
-            reason = "boxing would allocate per key and change the public type's layout"
-        )]
         pub enum KeyPair {
             /// An ECDSA key on P-256, which signs with
             /// [`P256_SHA256_ASN1`](crate::ecdsa::sign::P256_SHA256_ASN1).
@@ -60,11 +63,11 @@ macro_rules! key_pair {
             /// An Ed25519 key.
             Ed25519(ed25519::KeyPair),
             /// An RSA key.
-            Rsa(rsa::KeyPair),
+            Rsa(Box<rsa::KeyPair>),
             $(
                 #[cfg(feature = $feature)]
                 #[doc = concat!("A key of parameter set [`", stringify!($set), "`](crate::", stringify!($module), "::", stringify!($set), ").")]
-                $variant($module::KeyPair<$set>),
+                $variant(key_pair!(@field $($boxed)? $module::KeyPair<$set>)),
             )*
         }
 
@@ -73,7 +76,10 @@ macro_rules! key_pair {
             #[cfg(feature = $feature)]
             (
                 $module::KeyPair::<$set>::oid(),
-                |der| $module::KeyPair::<$set>::from_pkcs8(der).map(KeyPair::$variant),
+                |der| {
+                    let key = $module::KeyPair::<$set>::from_pkcs8(der)?;
+                    Ok(KeyPair::$variant(key_pair!(@new $($boxed)? key)))
+                },
             ),
         )*];
 
@@ -105,9 +111,9 @@ macro_rules! key_pair {
 }
 
 key_pair! {
-    "ml-dsa" MlDsa44(ml_dsa::<MlDsa44>) = id_ml_dsa_44,
-    "ml-dsa" MlDsa65(ml_dsa::<MlDsa65>) = id_ml_dsa_65,
-    "ml-dsa" MlDsa87(ml_dsa::<MlDsa87>) = id_ml_dsa_87,
+    "ml-dsa" MlDsa44(ml_dsa::<MlDsa44>) boxed = id_ml_dsa_44,
+    "ml-dsa" MlDsa65(ml_dsa::<MlDsa65>) boxed = id_ml_dsa_65,
+    "ml-dsa" MlDsa87(ml_dsa::<MlDsa87>) boxed = id_ml_dsa_87,
     "slh-dsa" SlhDsaSha2_128s(slh_dsa::<SlhDsaSha2_128s>) = id_slh_dsa_sha2_128s,
     "slh-dsa" SlhDsaSha2_128f(slh_dsa::<SlhDsaSha2_128f>) = id_slh_dsa_sha2_128f,
     "slh-dsa" SlhDsaSha2_192s(slh_dsa::<SlhDsaSha2_192s>) = id_slh_dsa_sha2_192s,
@@ -121,6 +127,11 @@ key_pair! {
     "slh-dsa" SlhDsaShake256s(slh_dsa::<SlhDsaShake256s>) = id_slh_dsa_shake_256s,
     "slh-dsa" SlhDsaShake256f(slh_dsa::<SlhDsaShake256f>) = id_slh_dsa_shake_256f,
 }
+
+// Every variant left inline is no larger than an ECDSA key pair, so the boxed
+// ones keep the enum to that size and a tag.
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(size_of::<KeyPair>() <= size_of::<ecdsa::KeyPair>() + 32);
 
 impl KeyPair {
     /// Loads a PKCS#8 private key of any type rind signs with, read from its
@@ -161,7 +172,7 @@ impl KeyPair {
             return ed25519::KeyPair::from_pkcs8(der).map(Self::Ed25519);
         }
         if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
-            return rsa::KeyPair::from_pkcs8(der).map(Self::Rsa);
+            return Ok(Self::Rsa(Box::new(rsa::KeyPair::from_pkcs8(der)?)));
         }
         if let Some((_, load)) = POST_QUANTUM.iter().find(|(oid, _)| *oid == id) {
             return load(der);

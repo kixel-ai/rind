@@ -20,13 +20,13 @@ pub fn any_supported_type(der: &PrivateKeyDer<'_>) -> Result<Arc<dyn SigningKey>
     match der {
         PrivateKeyDer::Pkcs8(pkcs8) => match load_pkcs8(der, pkcs8)? {
             rind::KeyPair::Ed25519(key) => Ok(Arc::new(Ed25519(Arc::new(key)))),
-            rind::KeyPair::Rsa(key) => Ok(Arc::new(RsaSigningKey::checked(der, key)?)),
+            rind::KeyPair::Rsa(key) => Ok(Arc::new(RsaSigningKey::checked(der, *key)?)),
             // Each ML-DSA parameter set's one scheme, which only a PKCS#8 key
             // (RFC 9881) comes in. Like aws-lc-rs's provider, only
             // `any_supported_type` loads them.
-            rind::KeyPair::MlDsa44(key) => Ok(ml_dsa(key, SignatureScheme::ML_DSA_44)),
-            rind::KeyPair::MlDsa65(key) => Ok(ml_dsa(key, SignatureScheme::ML_DSA_65)),
-            rind::KeyPair::MlDsa87(key) => Ok(ml_dsa(key, SignatureScheme::ML_DSA_87)),
+            rind::KeyPair::MlDsa44(key) => Ok(ml_dsa(*key, SignatureScheme::ML_DSA_44)),
+            rind::KeyPair::MlDsa65(key) => Ok(ml_dsa(*key, SignatureScheme::ML_DSA_65)),
+            rind::KeyPair::MlDsa87(key) => Ok(ml_dsa(*key, SignatureScheme::ML_DSA_87)),
             key => ecdsa_key(der, key, "which rind-rustls does not sign with"),
         },
         PrivateKeyDer::Pkcs1(_) => Ok(Arc::new(RsaSigningKey::new(der)?)),

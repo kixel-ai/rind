@@ -205,7 +205,8 @@ another, and a program links only the algorithms it names. A protocol that
 picks the algorithm at run time, as TLS and JWS do, holds an enum of the
 modules' public keys, as [rind-rustls](../../rind-rustls/src/verify.rs) does.
 A PKCS#8 private key of unknown type loads in one call, `rind::KeyPair::from_pkcs8`,
-an enum over the modules' key pairs.
+an enum over the modules' key pairs, which boxes the large RSA and ML-DSA ones:
+move one out with `*key`.
 
 | aws-lc-rs | rind |
 |---|---|

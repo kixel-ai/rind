@@ -230,8 +230,9 @@ fn key_pair() {
     use rind::ml_dsa::{self, MlDsa44, MlDsa87};
     use rind::slh_dsa::{self, SlhDsaShake128f};
     // The enum has no drop of its own, so a caller can move its key out:
-    // each variant's key pair wipes its whole value in place, leaving only
-    // the tag that names the algorithm.
+    // each inline variant's key pair wipes its whole value in place, leaving
+    // only the tag that names the algorithm, and each boxed one wipes its
+    // heap block, leaving the pointer to it.
     let keys = [
         include_bytes!("../src/high/ecdsa/secp256r1.pkcs8.der").to_vec(),
         include_bytes!("../src/high/ecdsa/secp384r1.pkcs8.der").to_vec(),
@@ -255,22 +256,30 @@ fn key_pair() {
             .to_vec(),
     ];
     for der in keys {
-        let key = Box::pin(KeyPair::from_pkcs8(&der).unwrap());
-        let (at, len) = match &*key {
-            KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
-            KeyPair::Ed25519(k) => span(k),
-            KeyPair::Rsa(k) => {
-                k.public_key().as_ref();
-                span(k)
-            }
-            KeyPair::MlDsa44(k) => span(k),
-            KeyPair::MlDsa87(k) => span(k),
-            KeyPair::SlhDsaShake128f(k) => span(k),
-            other => panic!("no span for {other:?}"),
-        };
-        let at = at - key.deref() as *const KeyPair as usize;
-        check_span_zeroed_on_drop(key, at, len);
+        check_heap_wiped(|| {
+            let key = Box::pin(KeyPair::from_pkcs8(&der).unwrap());
+            let (at, len) = match &*key {
+                KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
+                KeyPair::Ed25519(k) => span(k),
+                KeyPair::Rsa(k) => {
+                    k.public_key().as_ref();
+                    boxed(k)
+                }
+                KeyPair::MlDsa44(k) => boxed(k),
+                KeyPair::MlDsa87(k) => boxed(k),
+                KeyPair::SlhDsaShake128f(k) => span(k),
+                other => panic!("no span for {other:?}"),
+            };
+            let at = at - key.deref() as *const KeyPair as usize;
+            check_span_zeroed_on_drop(key, at, len);
+        });
     }
+}
+
+/// Where the pointer `value` is, and nothing of it: it is no secret, and
+/// [`check_heap_wiped`] checks the block it points to.
+fn boxed<T>(value: &T) -> (usize, usize) {
+    (span(value).0, 0)
 }
 
 /// Where `value` starts, and its length.
@@ -686,7 +695,8 @@ fn check_span_zeroed_on_drop<T: Unpin + Wipes>(value: Pin<Box<T>>, at: usize, le
     assert!(at + len <= size_of::<T>());
     // SAFETY: `at + len` is within `value`.
     let ptr = unsafe { (value.deref() as *const T as *const u8).add(at) };
-    assert_ne!(len, 0);
+    // Nothing in place to check is a boxed value, whose heap block is.
+    assert!(len != 0 || HEAP.get(), "nothing checked");
     println!("this value is {len} bytes in length");
     let before_drop = read_into_vec(ptr, len);
 
