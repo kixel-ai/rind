@@ -73,6 +73,7 @@ verified-garbage's routines re-encoded for it ✓.
 | X25519 | verified-garbage ✓ |  |  |  |  |
 | X448 | OpenSSL ⚡ + fiat-crypto ✓ + rind |  |  |  |  |
 | Ed25519 | verified-garbage ✓ |  |  |  |  |
+| Ed448 | OpenSSL ⚡ + fiat-crypto ✓ + rind |  |  |  |  |
 | ristretto255 | s2n-bignum ✓ + rind, or on Zen 3 curve25519-dalek ⚡ + rind |  |  |  |  |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ✓ + Graviola ✓ + verified-garbage ✓ |  |  |  |  |
@@ -193,6 +194,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | X25519 | s2n-bignum ✓ |  | BoringSSL ✓ + curve25519-dalek ✓ | curve25519-dalek ✓ |
 | X448 | OpenSSL ⚡ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ⚡ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | Ed25519 | s2n-bignum ✓ + Graviola ✓ + rind ✓ |  | curve25519-dalek ✓ + rind ✓ | curve25519-dalek ✓ + rind ✓ |
+| Ed448 | OpenSSL ⚡ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ⚡ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | ristretto255 | s2n-bignum ✓ + rind |  | curve25519-dalek | curve25519-dalek |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ✓ + Graviola ✓ + verified-garbage ✓ |  | fiat-crypto ✓ + rind ⚡ | fiat-crypto ✓ + rind |
@@ -863,6 +865,19 @@ Fiat-crypto's Coq proof covers only its own operations.
 Differential tests check the port's
 residues and bounds and the whole ladder against big-integer arithmetic.
 DHKEM(X448, HKDF-SHA512) uses this agreement with RFC 9180's KEM ID 0x0021.
+
+Ed448 (RFC 8032, pure, with the empty context) runs on the same field.
+Points use RFC 8032 section 5.2.4's projective formulas, which are
+complete on edwards448, so no input needs a special case. Signing
+multiplies the base in constant time with signed radix-16 digits and a
+masked lookup over 1 to 8 times the point, and reduces scalars modulo L
+a 32-bit limb at a time by folding the top limb with 2^446 = C mod L.
+Verification takes width-5 NAFs of `S` and `k` in variable time over
+public inputs, computes [S]B - [k]A without the cofactor, and compares its
+encoding with `R`'s bytes, which also refuses a non-canonical `R`.
+Differential tests check the scalar arithmetic and whole signatures against
+textbook arithmetic over `num-bigint`. The group law and scalar code are
+rind's own and have no proof yet.
 
 On x86_64 and aarch64, X25519 directly uses the s2n-bignum implementation,
 but on x86_64 CPUs with AVX-512 IFMA, which run verified-garbage's (see above).

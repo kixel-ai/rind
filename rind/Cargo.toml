@@ -104,6 +104,9 @@ pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
 sha1 = { version = "0.11", default-features = false, features = ["oid"] }
 sha2 = { version = "0.11", default-features = false }
 sha3 = { version = "0.12", default-features = false }
+# SHAKE256, which `sha3` 0.12 leaves to this crate, for Ed448's reference in
+# `src/test/reference.rs`.
+shake = { version = "0.1", default-features = false }
 # ML-KEM's and ML-DSA's: `hazmat` encapsulates with a given message.
 ml-dsa = { version = "0.1", default-features = false }
 ml-kem = { version = "0.3", default-features = false, features = ["hazmat"] }

@@ -342,6 +342,7 @@ pub(crate) use generic::edwards25519_msm::edwards25519_sum;
 #[cfg(test)]
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use generic::ghash::gcm_model;
+pub(crate) use generic::hide::hide;
 #[cfg(feature = "slh-dsa")]
 pub(crate) use generic::keccak4x::{
     sha3_keccak4x_shake256, sha3_keccak8x_available, sha3_keccak8x_shake256,

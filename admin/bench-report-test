@@ -505,6 +505,10 @@ class Render(unittest.TestCase):
             with self.assertRaises(SystemExit, msg=name):
                 br.bench_id(name)
         self.assertEqual(br.operation_of("p256-ecdh/p256-rustcrypto"), ("p256-ecdh/{lib}", "p256-rustcrypto"))
+        # Every operation a bench target times, so `run --match` selects it.
+        for step in ["keygen", "sign", "verify"]:
+            for lib in ["rind", "rustcrypto", "openssl"]:
+                self.assertEqual(br.operation_of(f"ed448-{step}/{lib}"), (f"ed448-{step}/{{lib}}", lib))
         for row in ["x25519-ecdh/rind/extra", "slhdsa-sha2-128s-sign/fips205"]:
             self.assertIsNone(br.operation_of(row), row)
 

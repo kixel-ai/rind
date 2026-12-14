@@ -186,6 +186,7 @@ TLS = {
     },
     "Signatures and certificates": {
         "Ed25519": ["ed25519-sign/{lib}", "ed25519-verify/{lib}"],
+        "Ed448": [f"ed448-{step}/{{lib}}" for step in ["keygen", "sign", "verify"]],
         **{
             f"ECDSA P-{bits}": [f"p{bits}-ecdsa-{step}/{{lib}}" for step in ["sign", "verify", "verify-der"]]
             for bits in [256, 384, 521]
@@ -979,7 +980,12 @@ def bench_versions(lock):
         if "source" in p:
             stack += [resolve(d) for d in p.get("dependencies", [])]
     versions = {name: ", ".join(sorted(v)) for name, v in reached.items()}
-    return versions | {p["name"]: version(p) for p in direct}
+    # A crate rind-bench names twice, such as ed448-goldilocks for X448 and
+    # Ed448, records both versions.
+    named = {}
+    for p in direct:
+        named.setdefault(p["name"], set()).add(version(p))
+    return versions | {name: ", ".join(sorted(v)) for name, v in named.items()}
 
 
 def toolchain(env):
@@ -1395,6 +1401,9 @@ NAMES = {
     "p256-ecdh": "P-256 ECDH",
     "ed25519-sign": "Ed25519 sign",
     "ed25519-verify": "Ed25519 verify",
+    "ed448-keygen": "Ed448 key generation",
+    "ed448-sign": "Ed448 sign",
+    "ed448-verify": "Ed448 verify",
     "p256-ecdsa-sign": "P-256 ECDSA sign",
     "p256-ecdsa-verify": "P-256 ECDSA verify",
     "p256-ecdsa-verify-der": "P-256 ECDSA verify, DER signature",
@@ -1524,6 +1533,7 @@ ALGORITHMS = [
     ("X25519", r"x25519-"),
     ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
+    ("Ed448", r"ed448-"),
     ("P-256", r"p256-"),
     ("P-384", r"p384-"),
     ("P-521", r"p521-"),
@@ -1602,7 +1612,7 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, the protocols, X448 and X-Wing, which neither of the
+# for Argon2id, SLH-DSA, the protocols, Ed448, X448 and X-Wing, which neither of the
 # others offers.
 BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
 
@@ -1630,6 +1640,7 @@ TIER_ROWS = [
     ("X25519", r"x25519-"),
     ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
+    ("Ed448", r"ed448-"),
     ("P-256 ECDH, ECDSA", r"p256-"),
     ("P-384 ECDH, ECDSA", r"p384-"),
     ("P-521 ECDH, ECDSA", r"p521-"),

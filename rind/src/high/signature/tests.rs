@@ -16,7 +16,7 @@ use crate::slh_dsa::{
     self, SlhDsaSha2_128f, SlhDsaSha2_128s, SlhDsaSha2_192f, SlhDsaSha2_256f, SlhDsaShake128f,
     SlhDsaShake192f, SlhDsaShake256f,
 };
-use crate::{ecdsa, ed25519, rsa};
+use crate::{ecdsa, ed448, ed25519, rsa};
 
 const ECDSA_SIGNING: [&ecdsa::SigningAlgorithm; 6] = [
     &ecdsa::sign::P256_SHA256_ASN1,
@@ -377,7 +377,8 @@ fn ecdsa_key_is_bound_to_its_curve() {
 #[test]
 fn key_loaders_refuse_trailing_bytes() {
     type Load = fn(&[u8]) -> Result<(), Error>;
-    let cases: [(&[u8], Load); 8] = [
+    let ed448 = ed448::KeyPair::generate().unwrap().to_pkcs8();
+    let cases: [(&[u8], Load); 9] = [
         (include_bytes!("../ecdsa/secp256r1.pkcs8.der"), |der| {
             ecdsa::KeyPair::from_pkcs8(&ecdsa::sign::P256_SHA256_ASN1, der).map(drop)
         }),
@@ -401,6 +402,9 @@ fn key_loaders_refuse_trailing_bytes() {
         }),
         (include_bytes!("../asn1/testdata/ed25519-p8v2.bin"), |der| {
             ed25519::KeyPair::from_pkcs8(der).map(drop)
+        }),
+        (ed448.as_ref(), |der| {
+            ed448::KeyPair::from_pkcs8(der).map(drop)
         }),
     ];
     for (der, load) in cases {
@@ -895,6 +899,74 @@ fn ed25519_seed_loads_alone() {
 }
 
 #[test]
+fn ed448_seed_and_pkcs8_round_trip() {
+    use crate::ed448::KeyPair;
+
+    // The seed stays secret, so ctgrind checks key generation, the copy out,
+    // the loads back in, signing, and both PKCS#8 encodings.
+    let pair = KeyPair::generate().unwrap();
+    let seed = pair.to_seed();
+    let public = pair.public_key();
+    let reloaded = KeyPair::from_seed_and_public_key(seed.as_ref(), public.as_ref()).unwrap();
+    assert_eq!(reloaded.to_pkcs8().as_ref(), pair.to_pkcs8().as_ref());
+    let signature = reloaded.sign(b"message");
+    assert_eq!(signature.as_ref(), pair.sign(b"message").as_ref());
+    public.verify(b"message", signature.as_ref()).unwrap();
+
+    // v1 is RFC 8410's prefix and the seed; v2 adds the public key.
+    let v1 = pair.to_pkcs8v1();
+    assert_eq!(v1.as_ref().len(), 16 + 57);
+    assert_eq!(
+        v1.as_ref()[..16],
+        [
+            0x30, 0x47, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x71, 0x04, 0x3b,
+            0x04, 0x39
+        ]
+    );
+    let v2 = pair.to_pkcs8();
+    assert_eq!(v2.as_ref()[v2.as_ref().len() - 57..], *public.as_ref());
+    // Encoding leaves each document public, so this marks the seed inside it
+    // secret again: ctgrind then checks the typed decoder's ASN.1 parsing
+    // too, not only what follows it.
+    let public_seed = low::ct::public_bytes(seed.as_ref());
+    for der in [v1.as_ref(), v2.as_ref()] {
+        let mut der = der.to_vec();
+        low::ct::public_slice(&mut der);
+        let at = der
+            .windows(public_seed.len())
+            .position(|w| *w == *public_seed)
+            .unwrap();
+        low::ct::secret_slice(&mut der[at..at + public_seed.len()]);
+        let reloaded = KeyPair::from_pkcs8(&der).unwrap();
+        low::ct::public_slice(&mut der);
+        assert_eq!(reloaded.public_key().as_ref(), public.as_ref());
+    }
+
+    // A v2 whose public key is another's.
+    let mut wrong = v2.as_ref().to_vec();
+    let last = wrong.len() - 1;
+    wrong[last] ^= 1;
+    assert_eq!(
+        rejected(KeyPair::from_pkcs8(&wrong)),
+        KeyFormatError::MismatchedPkcs8PublicKey.into()
+    );
+
+    let other = KeyPair::generate().unwrap();
+    for public in [other.public_key().as_ref(), &public.as_ref()[..56]] {
+        assert_eq!(
+            rejected(KeyPair::from_seed_and_public_key(seed.as_ref(), public)),
+            KeyFormatError::MismatchedPublicKey.into()
+        );
+    }
+    for seed in [&[0; 56][..], &[0; 58]] {
+        assert_eq!(
+            rejected(KeyPair::from_seed(seed)),
+            KeyFormatError::WrongLength.into()
+        );
+    }
+}
+
+#[test]
 fn ecdsa_sec1_round_trips() {
     for signing in ECDSA_SIGNING {
         // The key is secret, so ctgrind checks the encoding.
@@ -921,6 +993,7 @@ fn public_keys_round_trip_through_spki() {
 
     let rsa = rsa::KeyPair::from_pkcs1(include_bytes!("../rsa/rsa2048.der")).unwrap();
     let ed25519 = ed25519::KeyPair::generate().unwrap();
+    let ed448 = ed448::KeyPair::generate().unwrap();
     // Each kind of key: its encoding, its SPKI, and its parser.
     let mut keys: Vec<(String, Vec<u8>, Vec<u8>, Parse)> = vec![
         (
@@ -934,6 +1007,12 @@ fn public_keys_round_trip_through_spki() {
             ed25519.public_key().as_ref().to_vec(),
             ed25519.public_key().to_spki().as_ref().to_vec(),
             |der| ed25519::PublicKey::from_spki(der).map(|key| key.as_ref().to_vec()),
+        ),
+        (
+            "Ed448".into(),
+            ed448.public_key().as_ref().to_vec(),
+            ed448.public_key().to_spki().as_ref().to_vec(),
+            |der| ed448::PublicKey::from_spki(der).map(|key| key.as_ref().to_vec()),
         ),
     ];
     #[cfg(feature = "ml-dsa")]

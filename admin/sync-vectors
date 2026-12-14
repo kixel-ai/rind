@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Copy the vector files rind's tests read from aws-lc, BoringSSL,
-# Wycheproof, CAVP, and CCTV, and RFC 6979's deterministic ECDSA, RFC 9180's
+# Wycheproof, CAVP, and CCTV, and RFC 6979's deterministic ECDSA, RFC 8032's
+# Ed448, RFC 9180's
 # HPKE, RFC 9380's hash-to-curve, RFC 9474's blind RSA, RFC 9497's OPRF,
 # RFC 9591's FROST, RFC 9807's OPAQUE, and the X-Wing and HPKE post-quantum
 # drafts' vectors, into thirdparty/vectors, from the revisions pinned here.
@@ -111,6 +112,7 @@ wycheproof_files=(
     testvectors_v1/ecdsa_secp521r1_sha512_p1363_test.json
     testvectors_v1/ecdsa_secp521r1_sha512_test.json
     testvectors_v1/ed25519_test.json
+    testvectors_v1/ed448_test.json
     testvectors_v1/hkdf_sha1_test.json
     testvectors_v1/hkdf_sha256_test.json
     testvectors_v1/hkdf_sha384_test.json
@@ -329,6 +331,12 @@ stage rfc6979
 curl --fail --silent --show-error --location --output rfc6979.new/rfc6979.txt \
     https://www.rfc-editor.org/rfc/rfc6979.txt
 swap rfc6979
+
+# The RFC's text, whose section 7.4 the Ed448 tests parse.
+stage rfc8032
+curl --fail --silent --show-error --location --output rfc8032.new/rfc8032.txt \
+    https://www.rfc-editor.org/rfc/rfc8032.txt
+swap rfc8032
 
 stage rfc9474
 curl --fail --silent --show-error --location --output rfc9474.new/test-vectors.json \

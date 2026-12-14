@@ -1256,6 +1256,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ed448"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae112a25f86ae3598d4e8533ed1e65149cec6eb21918e7a6f4c06dddec370263"
+dependencies = [
+ "pkcs8 0.11.0",
+ "signature 3.0.0",
+]
+
+[[package]]
 name = "ed448-goldilocks"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1264,6 +1274,22 @@ dependencies = [
  "fiat-crypto 0.1.20",
  "hex",
  "rand_core 0.6.4",
+ "subtle",
+]
+
+[[package]]
+name = "ed448-goldilocks"
+version = "0.14.0-pre.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b805154de2e68f59874ec217ca36790dcffe500cd872c60fe509d28d0814a74d"
+dependencies = [
+ "ed448",
+ "elliptic-curve 0.14.3",
+ "hash2curve",
+ "rand_core 0.10.1",
+ "serdect",
+ "shake",
+ "signature 3.0.0",
  "subtle",
 ]
 
@@ -4353,6 +4379,7 @@ dependencies = [
  "sha2 0.10.9",
  "sha2 0.11.3",
  "sha3 0.12.0",
+ "shake",
  "slh-dsa",
  "voprf 0.5.0",
  "vrf-rfc9381",
@@ -4392,7 +4419,9 @@ dependencies = [
  "blind-rsa-signatures",
  "chacha20poly1305",
  "ed25519-dalek 3.0.0",
- "ed448-goldilocks",
+ "ed448",
+ "ed448-goldilocks 0.14.0-pre.15",
+ "ed448-goldilocks 0.9.0",
  "fips205",
  "foreign-types",
  "getrandom 0.4.3",
@@ -4529,6 +4558,7 @@ dependencies = [
  "sha2 0.10.9",
  "sha2 0.11.3",
  "sha3 0.12.0",
+ "shake",
  "slh-dsa",
  "str0m",
  "str0m-aws-lc-rs",

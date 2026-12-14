@@ -119,6 +119,7 @@ slow=(
     high::signature::tests::ecdsa_private_key_round_trips
     high::signature::tests::ecdsa_pins_the_digest_hash
     high::signature::tests::ecdsa_verifies_only_under_its_algorithm
+    high::signature::tests::ed448_seed_and_pkcs8_round_trip
     high::signature::tests::encodings_fit_the_largest_keys
     high::signature::tests::keys_shared_across_threads
     high::signature::tests::ml_dsa_streams
@@ -145,6 +146,10 @@ slow=(
     mid::argon2::tests::reference_kat
     mid::blake2b::tests::matches_rustcrypto
     mid::aes::tests::srtp_aes_cm
+    mid::ed448::test::constants
+    mid::ed448::test::refuses_bad_public_keys
+    mid::ed448::test::refuses_malformed_signatures
+    mid::ed448::test::rfc8032_vectors
     mid::mldsa::tests::wycheproof
     mid::p256::test::base_point_precomp
     mid::p256::test::multiply_matches_double_and_add

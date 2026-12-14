@@ -1,4 +1,4 @@
-//! Differential tests of ECDSA, ECDH, Ed25519, X25519, X448, and PKCS#8 key
+//! Differential tests of ECDSA, ECDH, Ed25519, Ed448, X25519, X448, and PKCS#8 key
 //! encodings against aws-lc and independent oracles, which Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]
 
@@ -646,6 +646,69 @@ mod ed25519 {
                 (0x01 | 0xec, 0x80..) | (0xed | 0xee, _)
             );
             assert_eq!(forged, canonical, "{public:x?}");
+        }
+    }
+}
+
+/// Ed448, which aws-lc-rs lacks, against `reference`'s textbook arithmetic,
+/// and RustCrypto's readings of its encodings.
+mod ed448 {
+    use proptest::collection::vec;
+    use proptest::prelude::*;
+    use proptest::sample::Index;
+    use rind::ed448 as ours;
+
+    use crate::reference::ed448 as oracle;
+
+    proptest! {
+        // Each case runs the oracle's five scalar multiplications.
+        #![proptest_config(ProptestConfig::with_cases(32))]
+
+        #[test]
+        fn sign_verify(
+            seed in any::<[u8; 57]>(),
+            message in vec(any::<u8>(), 0..300),
+            flip in any::<Option<Index>>(),
+        ) {
+            let ours = ours::KeyPair::from_seed(&seed).unwrap();
+            let public = ours.public_key();
+            prop_assert_eq!(public.as_ref(), &oracle::public_key(&seed)[..]);
+            let signature = ours.sign(&message);
+            prop_assert_eq!(signature.as_ref(), &oracle::sign(&seed, &message)[..]);
+
+            // Both verify it, and refuse it with any one bit flipped.
+            let mut signature = signature.as_ref().to_vec();
+            if let Some(flip) = flip {
+                let bit = flip.index(signature.len() * 8);
+                signature[bit / 8] ^= 1 << (bit % 8);
+            }
+            prop_assert_eq!(public.verify(&message, &signature).is_ok(), flip.is_none());
+            prop_assert_eq!(oracle::verify(public.as_ref(), &message, &signature), flip.is_none());
+        }
+
+        /// RFC 8410 wraps the seed in an OCTET STRING of its own, in PKCS#8
+        /// v1 and v2, and each loads back.
+        #[test]
+        fn encodings(seed in any::<[u8; 57]>()) {
+            let ours = ours::KeyPair::from_seed(&seed).unwrap();
+            let public = ours.public_key();
+            let wrapped = [&[0x04, 57][..], &seed].concat();
+            for pkcs8 in [ours.to_pkcs8(), ours.to_pkcs8v1()] {
+                prop_assert_eq!(
+                    crate::rustcrypto_pkcs8(pkcs8.as_ref()),
+                    ("1.3.101.113".into(), wrapped.clone())
+                );
+                let loaded = ours::KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+                prop_assert_eq!(loaded.public_key().as_ref(), public.as_ref());
+            }
+            let ours_seed = ours.to_seed();
+            prop_assert_eq!(ours_seed.as_ref(), &seed[..]);
+
+            let spki = public.to_spki();
+            let wanted = ("1.3.101.113".into(), public.as_ref().to_vec());
+            prop_assert_eq!(crate::rustcrypto_spki(spki.as_ref()), wanted);
+            let parsed = ours::PublicKey::from_spki(spki.as_ref()).unwrap();
+            prop_assert_eq!(parsed.as_ref(), public.as_ref());
         }
     }
 }
