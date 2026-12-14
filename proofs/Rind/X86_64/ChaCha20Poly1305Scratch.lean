@@ -19,13 +19,7 @@ namespace rind.x86_64.chacha20poly1305asm.Buffer
 
 /-- The scratch area ends before the six callee saves. The first 48 bytes
 at RBP hold the Poly1305 key, pad and length pair. -/
-structure Scratch (s u : S) : Prop where
-  bp : u.vg.gpr .rbp = s.vg.gpr .rbp
-  sp : u.vg.gpr .rsp = s.vg.gpr .rsp
-  rd : u.vg.rd = s.vg.rd
-  wr : u.vg.wr = s.vg.wr
-  lo : u.lo = s.lo
-  mxcsr : u.vg.mxcsr = s.vg.mxcsr
+structure Scratch (s u : S) : Prop extends Control s u where
   mem : ∀ x, (x - s.vg.gpr .rbp).toNat < 48 ∨ 320 ≤ (x - s.vg.gpr .rsp).toNat → u.vg.mem x = s.vg.mem x
 
 def refresh (b : Buffer) (s u : S) : Buffer :=
@@ -107,9 +101,10 @@ private theorem miss {bp sp x off : Addr} {size : Nat} (base : (bp - sp).toNat �
 theorem Ready.scratch {d : Width} {s u : S} {st : WideFeed.Block} {i a n : Nat} {src r0 r1 dst : Addr}
     (h : Ready d s u st i src r0 r1 a n dst) (base : (s.vg.gpr .rbp - s.vg.gpr .rsp).toNat ≤ 32) :
     Buffer.Scratch s u := by
-  refine ⟨h.keep _ (by decide), h.keep _ (by decide), ?_, ?_, h.lo, ?_, ?_⟩
+  refine ⟨⟨h.keep _ (by decide), h.keep _ (by decide), ?_, ?_, ?_, h.lo, ?_⟩, ?_⟩
   · have eq := congrArg State.rd h.data; exact eq
   · have eq := congrArg State.wr h.data; exact eq
+  · have eq := congrArg State.syms h.data; exact eq
   · have eq := congrArg State.mxcsr h.data; exact eq
   intro x hx
   rw [← Init.read_byte u.vg.mem x, ← Init.read_byte s.vg.mem x]

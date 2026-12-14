@@ -36,7 +36,7 @@ structure Last (b : Buffer) (s : S) (j : Nat) (t : S) : Prop where
 
 variable {b : Buffer} {s t : S} {j : Nat} {avx : Bool}
 
-private theorem low (h : Rows avx b j t.vg) (lt : j < b.len) :
+theorem low (h : Rows avx b j t.vg) (lt : j < b.len) :
     (t.vg.xmm .xmm0).toLEBytes = (b.ks.drop j).take 16 := by
   have first := h 0 (by decide) (by simpa using lt)
   simp only [Nat.mul_zero, Nat.add_zero, reg] at first
@@ -47,7 +47,7 @@ private theorem low (h : Rows avx b j t.vg) (lt : j < b.len) :
     rw [State.ymm, bytes_pair, List.take_left' (by simp [BitVec.toLEBytes_length]), List.take_take] at e
     exact e
 
-private theorem high (h : Rows true b j t.vg) (lt : j + 16 < b.len) :
+theorem high (h : Rows true b j t.vg) (lt : j + 16 < b.len) :
     (t.vg.ymmHi .xmm0).toLEBytes = (b.ks.drop (j + 16)).take 16 := by
   have first := h 0 (by decide) (by omega)
   simp only [Nat.mul_zero, Nat.add_zero, reg] at first

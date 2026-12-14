@@ -119,9 +119,9 @@ theorem finish_open {j : Nat} (inv : Inv avx b s (64 * i) t) (le : 64 * i ≤ b.
     (done : b.Done s.vg.mem j) (frame : b.Frame s kp r0 r1 key aad rest) (acc : Acc s (b.accValue false r0 r1 aad)) :
     ∃ u w, Exec I (suffix avx) t w u ∧ b.Returned false s u key aad rest := by
   obtain ⟨u, _, e, out⟩ := correct inv frame.writable le (by omega)
-  have f := frame.after done out.cursor.done out.keep
+  have f := frame.after done out.cursor.done out.keep.control
   obtain ⟨z, _, run, ret⟩ := Buffer.finish false avx out.cursor out.key f (by simp) (out.keep.acc acc)
-  exact ⟨z, _, Exec.seq e run, ret.before frame.stack done out.cursor.done out.keep⟩
+  exact ⟨z, _, Exec.seq e run, ret.before frame.stack done out.cursor.done out.keep.control⟩
 
 /-- Open's last feed-forward group through the tag and stack release. -/
 theorem from_rows (h : GroupRows avx s.vg st i) (len : st.length = 16) (ks : b.ks = ksOf st n)

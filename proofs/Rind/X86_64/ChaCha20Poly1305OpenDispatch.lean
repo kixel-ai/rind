@@ -24,7 +24,7 @@ def test (s : S) (k : Nat) : S :=
   let y := BitVec.ofNat 64 k
   {s with vg := arithFlags s.vg (x - y) (x.toNat < y.toNat) (subOverflow x y (x-y))}
 
-private theorem compare (s : S) (k : Nat) (bound : k < 2^64) :
+theorem compare (s : S) (k : Nat) (bound : k < 2^64) :
     I.eval .a (test s k) = some (decide (k < (s.vg.gpr .rbx).toNat)) := by
   let x := s.vg.gpr .rbx
   let y := BitVec.ofNat 64 k
@@ -42,17 +42,17 @@ private theorem compare (s : S) (k : Nat) (bound : k < 2^64) :
 private theorem key_test {k : Nat} (h : Key s kp r0 r1) : Key (test s k) kp r0 r1 :=
   ⟨h.rbp, h.rd0, h.rd1, h.m0, h.m1⟩
 
-theorem Entry.tested (h : Entry q s b st i kp r0 r1 key aad rest) (k : Nat) :
-    Entry q (test s k) b st i kp r0 r1 key aad rest := by
-  have a := h.start
-  have f := h.frame
+theorem frame_test {k : Nat} (f : b.Frame s kp r0 r1 key aad rest) :
+    b.Frame (test s k) kp r0 r1 key aad rest :=
+  let w := f.slots
+  ⟨f.aadLen, ⟨key_test w.r, w.lo, w.hi, w.readable, w.clamped, w.pad, w.lengths⟩,
+    f.sep, f.writable, f.wr, f.stack, f.bound⟩
+
+theorem start_test {k x : Nat} {d : Width} {ptr : Addr}
+    (a : Init.Start d s st i ptr r0 r1 x n) : Init.Start d (test s k) st i ptr r0 r1 x n := by
   have v := a.setup
-  have w := f.slots
-  refine ⟨⟨a.len, ?_, ⟨a.dest.align, a.dest.wr, a.dest.sigma⟩, ⟨a.apart.mask, a.apart.input⟩,
-    ⟨key_test v.key, v.hr0, v.hr1, ?_, v.read⟩, ⟨a.acc.lt, a.acc.mod⟩⟩,
-    ⟨h.cursor.src, h.cursor.dst, h.cursor.len, h.cursor.done⟩, h.le, h.base,
-    ⟨f.aadLen, ⟨key_test w.r, w.lo, w.hi, w.readable, w.clamped, w.pad, w.lengths⟩,
-      f.sep, f.writable, f.wr, f.stack, f.bound⟩⟩
+  refine ⟨a.len, ?_, ⟨a.dest.align, a.dest.wr, a.dest.sigma⟩, ⟨a.apart.mask, a.apart.input⟩,
+    ⟨key_test v.key, v.hr0, v.hr1, ?_, v.read⟩, ⟨a.acc.lt, a.acc.mod⟩⟩
   · have src := a.source
     unfold Init.Source at src ⊢
     split at src <;> rename_i p
@@ -61,7 +61,11 @@ theorem Entry.tested (h : Entry q s b st i kp r0 r1 key aad rest) (k : Nat) :
     · rw [ite_eq_right p]
       exact ⟨src.sigma, src.inc, src.key0, src.key1, src.ctr, src.aligned, src.step, src.align⟩
   · have masks' := v.mask
-    cases hq : width q <;> rw [hq] at masks' <;> first | exact ⟨masks'.1, masks'.2, masks'.3, masks'.4⟩ | exact ⟨masks'.1, masks'.2⟩
+    cases d <;> first | exact ⟨masks'.1, masks'.2, masks'.3, masks'.4⟩ | exact ⟨masks'.1, masks'.2⟩
+
+theorem Entry.tested (h : Entry q s b st i kp r0 r1 key aad rest) (k : Nat) :
+    Entry q (test s k) b st i kp r0 r1 key aad rest :=
+  ⟨start_test h.start, ⟨h.cursor.src, h.cursor.dst, h.cursor.len, h.cursor.done⟩, h.le, h.base, frame_test h.frame⟩
 
 theorem returned_test {p : Bool} {k : Nat} (h : b.Returned p (test s k) t key aad rest) :
     b.Returned p s t key aad rest :=
@@ -77,18 +81,20 @@ def low (p : Bool) := if p then OpenTail.indexed .a128 else .indexed .s64
 def choose (p : Bool) (n : Nat) :=
   if 2 * unitBytes p < n then high p else if unitBytes p < n then middle p else low p
 
+theorem chosen_range (p : Bool) {m : Nat} (len : m = b.len - 64*i) (le : 64*i ≤ b.len)
+    (pick : choose p m = q) (bound : m ≤ 3 * unitBytes p) :
+    paired (width q) = p ∧ range m q ∧ fits q b i := by
+  subst q
+  unfold choose
+  split <;> [skip; split] <;> cases p <;>
+    simp [unitBytes, high, middle, low, range, Indexed.upper, Cursor.lower, fits, width, Indexed.width,
+      Cursor.width, Batch.count, Batch.leading, Batch.stride, paired, OpenXor.width] at * <;> omega
+
 private theorem selected (p : Bool) (h : Entry q s b st i kp r0 r1 key aad rest)
     (ks : b.ks = ksOf st n) (pick : choose p (s.vg.gpr .rbx).toNat = q)
     (bound : (s.vg.gpr .rbx).toNat ≤ 3 * unitBytes p) :
     ∃ t, Runs (.seq (branch q) (OpenXor.suffix p)) s t ∧ b.Returned false s t key aad rest := by
-  have ok : paired (width q) = p ∧ range (s.vg.gpr .rbx).toNat q ∧ fits q b i := by
-    have len := h.cursor.len
-    have le := h.le
-    subst q
-    unfold choose
-    split <;> [skip; split] <;> cases p <;>
-      simp [unitBytes, high, middle, low, range, Indexed.upper, Cursor.lower, fits, width, Indexed.width,
-        Cursor.width, Batch.count, Batch.leading, Batch.stride, paired, OpenXor.width] at * <;> omega
+  have ok := chosen_range p h.cursor.len h.le pick bound
   obtain ⟨t, _, e, ret⟩ := correct h ks ok.2.1 ok.2.2
   rw [ok.1] at e
   exact ⟨t, ⟨_, e⟩, ret⟩

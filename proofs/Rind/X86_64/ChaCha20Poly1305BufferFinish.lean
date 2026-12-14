@@ -61,7 +61,7 @@ private theorem ct_eq (c : b.Cursor j s) (endAt : j + n = b.len) (short : n < 16
     exact (bytesAt_add b.mem b.ptr j n).symm.trans (by rw [endAt])
   · simp only [ciphertext, ↓reduceIte, ← List.take_add, endAt, List.take_of_length_le b.length.le]
 
-private theorem suffix_sep {a : Addr} {k : Nat} (sep : Mem.Sep a k b.ptr b.len) (endAt : j + n = b.len) :
+theorem suffix_sep {a : Addr} {k : Nat} (sep : Mem.Sep a k b.ptr b.len) (endAt : j + n = b.len) :
     Mem.Sep a k (b.atByte j) n := by
   intro x hx
   have bound := b.bound
@@ -152,7 +152,7 @@ theorem finish (isSeal avx : Bool) (c : b.Cursor b.full s)
 
 variable {kp r0 r1 : Addr} {key aad : List VG.Byte} {rest : List Region}
 
-private theorem outside {m : Mem} {size : Nat} (done : b.Done m j) (sep : Mem.Sep kp size b.ptr b.len)
+theorem outside {m : Mem} {size : Nat} (done : b.Done m j) (sep : Mem.Sep kp size b.ptr b.len)
     (o k : Nat) (hk : o + k ≤ size) : Agree m b.mem (kp + BitVec.ofNat 64 o) k := by
   apply MemOut.agree done
   intro i hi
@@ -183,20 +183,37 @@ theorem Frame.preserve (f : b.Frame s kp r0 r1 key aad rest)
   · rw [sp]; exact f.stack
   · rw [sp]; exact f.bound
 
+/-- Both hashing and vector writes keep the stack and memory permissions. -/
+structure Control (s t : S) : Prop where
+  bp : t.vg.gpr .rbp = s.vg.gpr .rbp
+  sp : t.vg.gpr .rsp = s.vg.gpr .rsp
+  rd : t.vg.rd = s.vg.rd
+  wr : t.vg.wr = s.vg.wr
+  syms : t.vg.syms = s.vg.syms
+  lo : t.lo = s.lo
+  mxcsr : t.vg.mxcsr = s.vg.mxcsr
+
+theorem Control.refl (s : S) : Control s s := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem Control.trans {u : S} (f : Control s u) (g : Control u t) : Control s t :=
+  ⟨g.bp.trans f.bp, g.sp.trans f.sp, g.rd.trans f.rd, g.wr.trans f.wr, g.syms.trans f.syms,
+    g.lo.trans f.lo, g.mxcsr.trans f.mxcsr⟩
+
+theorem Keeps.control (f : Keeps s t) : Control s t :=
+  ⟨f.regs _ (by decide), f.regs _ (by decide), f.rd, f.wr, f.syms, f.lo, f.mxcsr⟩
+
 /-- XOR writes leave the key, pad and length slots, and the frame for the epilogue, intact. -/
 theorem Frame.after (f : b.Frame s kp r0 r1 key aad rest) (before : b.Done s.vg.mem j)
-    (after : b.Done t.vg.mem n) (kept : Keeps s t) : b.Frame t kp r0 r1 key aad rest := by
-  have bp := kept.regs .rbp (by decide)
-  have sp := kept.regs .rsp (by decide)
+    (after : b.Done t.vg.mem n) (kept : Control s t) : b.Frame t kp r0 r1 key aad rest := by
   have agree (o k : Nat) (hk : o + k ≤ 48) : Agree t.vg.mem s.vg.mem (kp + BitVec.ofNat 64 o) k :=
     fun i hi => (outside after f.sep o k hk i hi).trans (outside before f.sep o k hk i hi).symm
-  exact f.preserve bp sp kept.rd kept.wr agree
+  exact f.preserve kept.bp kept.sp kept.rd kept.wr agree
 
 /-- An in-place prefix of vector writes cannot change the saved registers or permissions. -/
 theorem Returned.before {u : S} (ret : b.Returned isSeal u t key aad rest)
     (stack : Mem.Sep (s.vg.gpr .rsp) 376 b.ptr b.len) (before : b.Done s.vg.mem j)
-    (after : b.Done u.vg.mem n) (keep : Keeps s u) : b.Returned isSeal s t key aad rest := by
-  have sp := keep.regs .rsp (by decide)
+    (after : b.Done u.vg.mem n) (keep : Control s u) : b.Returned isSeal s t key aad rest := by
+  have sp := keep.sp
   refine ⟨ret.tag, ret.bytes, by rw [← sp]; exact ret.mem, ret.saved.before sp ?_, by rw [ret.sp, sp], ret.wr,
     ret.rd.trans keep.rd, ret.lo.trans keep.lo, ret.mxcsr.trans keep.mxcsr⟩
   intro o _ ho

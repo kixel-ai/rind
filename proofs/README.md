@@ -1970,6 +1970,19 @@ none, do not.
   cursor, authenticated prefix, key and frame, with at most 192 bytes
   left on SSE4.1 or 384 on AVX2.
 
+- `ChaCha20Poly1305SealHash`, `ChaCha20Poly1305SealStore` and
+  `ChaCha20Poly1305SealStep` prove one in-place store followed by
+  authentication of the newly written ciphertext. `ChaCha20Poly1305Slide`,
+  `ChaCha20Poly1305SealXor` and `ChaCha20Poly1305SealLast` run the
+  register shifts, vector loop and optional 16-byte AVX2 store.
+  `ChaCha20Poly1305Pending` proves that the hash loop closes the gap
+  between RDI and RSI. `ChaCha20Poly1305SealGroups` and
+  `ChaCha20Poly1305SealPath` join both loops to the stores.
+  `Seal.dispatch` in `ChaCha20Poly1305SealDispatch` proves the smaller
+  seal branches through return given the preceding batch's pending
+  ciphertext, registers, key, frame and masks, with the same length
+  limits as open.
+
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext
   blocks, the frame contents and memory bounds, `Finish.correct` proves

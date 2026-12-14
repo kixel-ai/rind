@@ -33,9 +33,11 @@ def reg : Nat → XReg
 def check (avx : Bool) := if avx then OpenAvx2.tail128Xor else OpenSse.tail64DecLoop
 def body (avx : Bool) := if avx then OpenAvx2.tail128Xor_1 else OpenSse.tail64DecLoop_1
 
-def code (avx : Bool) : Prog I :=
+def vectorLoop (avx : Bool) (ops : List Ins) : Prog I :=
   seqs [.block (check avx), .ite (.vg .b) (.block [])
-    (.loop (seqs [.block (body avx), .block (check avx)]) (.vg .ae))]
+    (.loop (seqs [.block ops, .block (check avx)]) (.vg .ae))]
+
+def code (avx : Bool) := vectorLoop avx (body avx)
 
 structure Step (avx : Bool) (s t : S) : Prop extends Buffer.Keeps s t where
   len : t.vg.gpr .rbx = s.vg.gpr .rbx - BitVec.ofNat 64 (width avx)
@@ -118,46 +120,52 @@ private theorem advance (h : Inv avx b s j t) (writable : InRegions s.vg.wr b.pt
   apply h.rows _ (by omega)
   rw [Nat.mul_succ]; omega
 
-private def test (avx : Bool) (t : S) : S :=
+def test (avx : Bool) (t : S) : S :=
   let x := t.vg.gpr .rbx
   let y := BitVec.ofNat 64 (width avx)
   { t with vg := arithFlags t.vg (x - y) (x.toNat < y.toNat) (subOverflow x y (x - y)) }
 
-private theorem compare (h : Inv avx b s j t) :
-    execBlock I (check avx) t = some (test avx t, []) ∧ Inv avx b s j (test avx t) ∧
+theorem compare (len : (t.vg.gpr .rbx).toNat = b.len - j) (avx : Bool) :
+    execBlock I (check avx) t = some (test avx t, []) ∧
     I.eval (.vg .b) (test avx t) = some (decide (b.len < j + width avx)) ∧
     I.eval (.vg .ae) (test avx t) = some (decide (j + width avx ≤ b.len)) := by
   have pos : 0 < width avx := by cases avx <;> decide
   have val : (BitVec.ofNat 64 (width avx)).toNat = width avx := by cases avx <;> rfl
   have c : (test avx t).vg.cf = some (decide (b.len < j + width avx)) := by
     change some (decide ((t.vg.gpr .rbx).toNat < (BitVec.ofNat 64 (width avx)).toNat)) = _
-    simp only [val, h.cursor.len, show b.len - j < width avx ↔ b.len < j + width avx by omega]
-  refine ⟨by cases avx <;> rfl, ⟨h.keep.trans ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
-    ⟨h.cursor.src, h.cursor.dst, h.cursor.len, h.cursor.done⟩, h.rows, h.left⟩, c, ?_⟩
+    simp only [val, len, show b.len - j < width avx ↔ b.len < j + width avx by omega]
+  refine ⟨by cases avx <;> rfl, c, ?_⟩
   rw [eval_ae, c]
   simp
 
-/-- The pre-test and back edge consume all whole vectors. -/
-theorem loop (h : Inv avx b s j t) (writable : InRegions s.vg.wr b.ptr b.len) (hj : j ≤ b.len) :
-    ∃ u w k, Exec I (code avx) t w u ∧ Inv avx b s k u ∧ j ≤ k ∧ k ≤ b.len ∧
+/-- Both directions test the remaining length before each vector, including the first. -/
+theorem vectors (avx : Bool) (ops : List Ins) (P : Nat → S → Prop)
+    (len : ∀ k u, P k u → (u.vg.gpr .rbx).toNat = b.len - k)
+    (tested : ∀ k u, P k u → P k (test avx u))
+    (step : ∀ k u, P k u → k + width avx ≤ b.len →
+      ∃ v w, execBlock I ops u = some (v,w) ∧ P (k + width avx) v)
+    (h : P j t) (hj : j ≤ b.len) :
+    ∃ u w k, Exec I (vectorLoop avx ops) t w u ∧ P k u ∧ j ≤ k ∧ k ≤ b.len ∧
       b.len < k + width avx ∧ (k - j) % width avx = 0 := by
   let n := (b.len - j) / width avx
-  obtain ⟨e, ht, skip, _⟩ := compare h
+  obtain ⟨e, skip, _⟩ := compare (len _ _ h) avx
+  have ht := tested _ _ h
   have pos : 0 < width avx := by cases avx <;> decide
   by_cases short : b.len < j + width avx
   · rw [decide_eq_true short] at skip
     exact ⟨_, _, j, Exec.seq (Exec.block e) (Exec.iteT skip (Exec.block rfl)), ht, le_rfl, hj, short, by simp⟩
   rw [decide_eq_false short] at skip
   have hn : 0 < n := by unfold n; cases avx <;> simp [width] at * <;> omega
-  let inv := fun i v => Inv avx b s (j + width avx * i) v
+  let inv := fun i v => P (j + width avx * i) v
   have init : inv 0 (test avx t) := by simpa [inv] using ht
-  have one : ∀ i v, inv i v → i < n → ∃ u w, Exec I (seqs [.block (body avx), .block (check avx)]) v w u ∧
+  have one : ∀ i v, inv i v → i < n → ∃ u w, Exec I (seqs [.block ops, .block (check avx)]) v w u ∧
       I.eval (.vg .ae) u = some (decide (i + 1 < n)) ∧ inv (i + 1) u := by
     intro i v hv lt
     have fit : j + width avx * i + width avx ≤ b.len := by
       unfold n at lt; cases avx <;> simp [width] at lt ⊢ <;> omega
-    obtain ⟨z, _, ez, hz⟩ := advance hv writable fit
-    obtain ⟨cmp, out, _, flag⟩ := compare hz
+    obtain ⟨z, _, ez, hz⟩ := step _ _ hv fit
+    obtain ⟨cmp, _, flag⟩ := compare (len _ _ hz) avx
+    have out := tested _ _ hz
     refine ⟨_, _, Exec.seq (Exec.block ez) (Exec.block cmp), ?_, ?_⟩
     · refine flag.trans ?_
       simp only [show j + width avx * i + width avx + width avx ≤ b.len ↔ i + 1 < n by
@@ -168,6 +176,15 @@ theorem loop (h : Inv avx b s j t) (writable : InRegions s.vg.wr b.ptr b.len) (h
   · unfold n; cases avx <;> simp [width] <;> omega
   · unfold n; cases avx <;> simp [width] <;> omega
   · simp
+
+/-- The pre-test and back edge consume all whole vectors. -/
+theorem loop (h : Inv avx b s j t) (writable : InRegions s.vg.wr b.ptr b.len) (hj : j ≤ b.len) :
+    ∃ u w k, Exec I (code avx) t w u ∧ Inv avx b s k u ∧ j ≤ k ∧ k ≤ b.len ∧
+      b.len < k + width avx ∧ (k - j) % width avx = 0 := by
+  apply vectors avx (body avx) (Inv avx b s) (fun _ _ v => v.cursor.len) _ (fun _ _ v => advance v writable) h hj
+  intro k u v
+  exact ⟨v.keep.trans ⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩,
+    ⟨v.cursor.src, v.cursor.dst, v.cursor.len, v.cursor.done⟩, v.rows, v.left⟩
 
 end rind.x86_64.chacha20poly1305asm.OpenXor
 
