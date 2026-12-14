@@ -51,7 +51,7 @@ theorem wide_avx (h : WideFeed.eight g st i keyBlock) : GroupRows true g st (i +
   · exact Prod.ext a (Prod.ext b (Prod.ext c d))
   · exact Prod.ext e (Prod.ext f (Prod.ext g h))
 
-private theorem chunk32 (len : st.length = 16) (hi : i < n) (k : Nat) (hk : k < 2) :
+theorem chunk32 (len : st.length = 16) (hi : i < n) (k : Nat) (hk : k < 2) :
     let z := keyBlock (bump st (i + 1))
     (row z (2 * k + 1) ++ row z (2 * k)).toLEBytes =
       ((ksOf st n).drop (64 * i + 32 * k)).take 32 := by
@@ -103,16 +103,25 @@ private theorem avx_rows (h : GroupRows true g st i) (len : st.length = 16) (ks 
 
 /-- Permute the last group into the order used by the final vector loop. -/
 theorem arrange (h : GroupRows avx s.vg st i) (len : st.length = 16) (ks : b.ks = ksOf st n)
-    (c : b.Cursor (64 * i) s) (left : b.len ≤ 64 * i + width avx * 4) :
-    ∃ t, execBlock I (order avx) s = some (t, []) ∧ Inv avx b s (64 * i) t := by
+    : ∃ t, execBlock I (order avx) s = some (t, []) ∧ Buffer.Keeps s t ∧
+      t.vg.gpr = s.vg.gpr ∧ t.vg.mem = s.vg.mem ∧ Rows avx b (64 * i) t.vg := by
   cases avx
-  · exact ⟨s, rfl, .refl _, c, sse h len ks, left⟩
+  · exact ⟨s, rfl, .refl _, rfl, rfl, sse h len ks⟩
   · refine ⟨?_, ?run, ?_⟩
     case run => rfl
-    exact ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨c.src, c.dst, c.len, c.done⟩,
-      avx_rows h len ks rfl rfl rfl rfl, left⟩
+    exact ⟨⟨fun _ _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl,
+      avx_rows h len ks rfl rfl rfl rfl⟩
 
 def suffix (avx : Bool) : Prog I := .seq (.seq (code avx) (last avx)) (Finish.code false avx)
+
+theorem finish_open {j : Nat} (inv : Inv avx b s (64 * i) t) (le : 64 * i ≤ b.len)
+    {kp r0 r1 : Addr} {key aad : List VG.Byte} {rest : List Region}
+    (done : b.Done s.vg.mem j) (frame : b.Frame s kp r0 r1 key aad rest) (acc : Acc s (b.accValue false r0 r1 aad)) :
+    ∃ u w, Exec I (suffix avx) t w u ∧ b.Returned false s u key aad rest := by
+  obtain ⟨u, _, e, out⟩ := correct inv frame.writable le (by omega)
+  have f := frame.after done out.cursor.done out.keep
+  obtain ⟨z, _, run, ret⟩ := Buffer.finish false avx out.cursor out.key f (by simp) (out.keep.acc acc)
+  exact ⟨z, _, Exec.seq e run, ret.before frame.stack done out.cursor.done out.keep⟩
 
 /-- Open's last feed-forward group through the tag and stack release. -/
 theorem from_rows (h : GroupRows avx s.vg st i) (len : st.length = 16) (ks : b.ks = ksOf st n)
@@ -120,11 +129,12 @@ theorem from_rows (h : GroupRows avx s.vg st i) (len : st.length = 16) (ks : b.k
     {kp r0 r1 : Addr} {key aad : List VG.Byte} {rest : List Region}
     (frame : b.Frame s kp r0 r1 key aad rest) (acc : Acc s (b.accValue false r0 r1 aad)) :
     ∃ t w, Exec I (.seq (.block (order avx)) (suffix avx)) s w t ∧ b.Returned false s t key aad rest := by
-  obtain ⟨_, perm, inv⟩ := arrange h len ks c left
-  obtain ⟨u, _, e, out⟩ := correct inv frame.writable le (by omega)
-  have f := frame.after c.done out.cursor.done out.keep
-  obtain ⟨t, _, run, ret⟩ := Buffer.finish false avx out.cursor out.key f (by simp) (out.keep.acc acc)
-  exact ⟨t, _, Exec.seq (Exec.block perm) (Exec.seq e run), ret.before frame.stack c.done out.cursor.done out.keep⟩
+  obtain ⟨u, perm, keep, regs, mem, rows⟩ := arrange h len ks
+  have cur : b.Cursor (64 * i) u := by
+    exact ⟨by rw [regs]; exact c.src, by rw [regs]; exact c.dst, by rw [regs]; exact c.len,
+      by rw [mem]; exact c.done⟩
+  obtain ⟨t, _, e, ret⟩ := finish_open (avx := avx) (t := u) ⟨keep, cur, rows, left⟩ le c.done frame acc
+  exact ⟨t, _, Exec.seq (Exec.block perm) e, ret⟩
 
 end rind.x86_64.chacha20poly1305asm.OpenXor
 

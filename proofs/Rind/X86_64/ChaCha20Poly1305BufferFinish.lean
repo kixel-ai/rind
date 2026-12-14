@@ -160,13 +160,12 @@ private theorem outside {m : Mem} {size : Nat} (done : b.Done m j) (sep : Mem.Se
   apply le_trans (min_le_right _ _)
   exact Nat.le_of_not_gt (sep _ (by bv_omega))
 
-/-- XOR writes leave the key, pad and length slots, and the frame for the epilogue, intact. -/
-theorem Frame.after (f : b.Frame s kp r0 r1 key aad rest) (before : b.Done s.vg.mem j)
-    (after : b.Done t.vg.mem n) (kept : Keeps s t) : b.Frame t kp r0 r1 key aad rest := by
-  have bp := kept.regs .rbp (by decide)
-  have sp := kept.regs .rsp (by decide)
-  have agree (o k : Nat) (hk : o + k ≤ 48) : Agree t.vg.mem s.vg.mem (kp + BitVec.ofNat 64 o) k :=
-    fun i hi => (outside after f.sep o k hk i hi).trans (outside before f.sep o k hk i hi).symm
+/-- Frame transport only requires agreement on the 48-byte key and length area. -/
+theorem Frame.preserve (f : b.Frame s kp r0 r1 key aad rest)
+    (bp : t.vg.gpr .rbp = s.vg.gpr .rbp) (sp : t.vg.gpr .rsp = s.vg.gpr .rsp)
+    (rd : t.vg.rd = s.vg.rd) (wr : t.vg.wr = s.vg.wr)
+    (agree : ∀ o k : Nat, o + k ≤ 48 → Agree t.vg.mem s.vg.mem (kp + BitVec.ofNat 64 o) k) :
+    b.Frame t kp r0 r1 key aad rest := by
   have r := f.slots.r
   have first := Mem.readW_congr (w := 64) (agree 0 8 (by decide))
   have second := Mem.readW_congr (w := 64) (agree 8 8 (by decide))
@@ -175,14 +174,23 @@ theorem Frame.after (f : b.Frame s kp r0 r1 key aad rest) (before : b.Done s.vg.
   refine ⟨f.aadLen, ⟨⟨bp.trans r.rbp, ?_, ?_, ?_, second.trans r.m1⟩, f.slots.lo, f.slots.hi, ?_,
     f.slots.clamped, (congrArg leNum pad).trans f.slots.pad, (congrArg leNum lengths).trans f.slots.lengths⟩,
     f.sep, ?_, ?_, ?_, ?_⟩
-  · rw [kept.rd, kept.wr]; exact r.rd0
-  · rw [kept.rd, kept.wr]; exact r.rd1
+  · rw [rd, wr]; exact r.rd0
+  · rw [rd, wr]; exact r.rd1
   · simpa using first.trans (show s.vg.mem.readW (kp + BitVec.ofNat 64 0) 64 = r0 by simpa using r.m0)
-  · rw [kept.rd, kept.wr]; exact f.slots.readable
-  · rw [kept.wr]; exact f.writable
-  · rw [kept.wr, sp]; exact f.wr
+  · rw [rd, wr]; exact f.slots.readable
+  · rw [wr]; exact f.writable
+  · rw [wr, sp]; exact f.wr
   · rw [sp]; exact f.stack
   · rw [sp]; exact f.bound
+
+/-- XOR writes leave the key, pad and length slots, and the frame for the epilogue, intact. -/
+theorem Frame.after (f : b.Frame s kp r0 r1 key aad rest) (before : b.Done s.vg.mem j)
+    (after : b.Done t.vg.mem n) (kept : Keeps s t) : b.Frame t kp r0 r1 key aad rest := by
+  have bp := kept.regs .rbp (by decide)
+  have sp := kept.regs .rsp (by decide)
+  have agree (o k : Nat) (hk : o + k ≤ 48) : Agree t.vg.mem s.vg.mem (kp + BitVec.ofNat 64 o) k :=
+    fun i hi => (outside after f.sep o k hk i hi).trans (outside before f.sep o k hk i hi).symm
+  exact f.preserve bp sp kept.rd kept.wr agree
 
 /-- An in-place prefix of vector writes cannot change the saved registers or permissions. -/
 theorem Returned.before {u : S} (ret : b.Returned isSeal u t key aad rest)
@@ -191,7 +199,7 @@ theorem Returned.before {u : S} (ret : b.Returned isSeal u t key aad rest)
   have sp := keep.regs .rsp (by decide)
   refine ⟨ret.tag, ret.bytes, by rw [← sp]; exact ret.mem, ret.saved.before sp ?_, by rw [ret.sp, sp], ret.wr,
     ret.rd.trans keep.rd, ret.lo.trans keep.lo, ret.mxcsr.trans keep.mxcsr⟩
-  intro o ho
+  intro o _ ho
   exact Mem.readW_congr (fun i hi =>
     (outside after stack o 8 (by omega) i hi).trans (outside before stack o 8 (by omega) i hi).symm)
 

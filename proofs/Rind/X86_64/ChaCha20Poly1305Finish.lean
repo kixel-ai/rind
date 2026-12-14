@@ -249,7 +249,7 @@ private theorem returned {isSeal : Bool} {s t out : S} {n : Nat} {rest : List Re
     simpa [hl, List.take_of_length_le (show (Partial.output isSeal s n).length ≤ n by omega)] using bytes
   · intro x hx ho
     rw [keep x hx, mem, List.getElem?_eq_none (by omega), Option.getD_none]
-  · exact saved.before stack.sp words
+  · exact saved.before stack.sp (fun k _ => words k)
 
 /-- From the accumulator over AAD and whole ciphertext blocks, the byte loops
 and final block leave RFC 8439's tag and write exactly the remaining XOR. -/

@@ -1958,6 +1958,18 @@ none, do not.
   `ChaCha20Poly1305BufferFinish` joins the partial block to the completed
   prefix for both directions.
 
+- `ChaCha20Poly1305Batch`, `ChaCha20Poly1305BatchSse`,
+  `ChaCha20Poly1305BatchAvx` and `ChaCha20Poly1305BatchGroups`
+  prove the earlier full-group stores and preservation of later groups.
+  `ChaCha20Poly1305Scratch` carries the original input and caller's
+  frame across the counter stores. `ChaCha20Poly1305OpenPath`,
+  `ChaCha20Poly1305OpenGroups` and `ChaCha20Poly1305OpenBranch` join
+  these proofs to the generated branches. `OpenTail.dispatch` in
+  `ChaCha20Poly1305OpenDispatch` runs the smaller open tails' unsigned
+  comparisons through return, given the preceding batch's counter,
+  cursor, authenticated prefix, key and frame, with at most 192 bytes
+  left on SSE4.1 or 384 on AVX2.
+
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext
   blocks, the frame contents and memory bounds, `Finish.correct` proves

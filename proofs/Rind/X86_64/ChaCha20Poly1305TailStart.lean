@@ -57,6 +57,10 @@ private theorem masks_saved {mem : Mem} (h : masks d s.vg) (safe : Apart d s.vg 
     have e := Bool.eq_false_iff.mpr p
     exact ⟨h.1, h.2, (lo e 32 (by decide)).trans h.3, (lo e 64 (by decide)).trans h.4⟩
 
+theorem read_byte (m : Mem) (x : Addr) : m.readW x 8 = m x := by
+  simp only [Mem.readW, Mem.read, Nat.reduceDiv]
+  bv_decide
+
 private theorem hash_saved {mem : Mem} (safe : Apart d s.vg src n)
     (rest : Unchanged d s.vg (groups d) s.vg.mem mem) :
     VG.Spec.Poly1305.bytesAt mem src (16 * n) = VG.Spec.Poly1305.bytesAt s.vg.mem src (16 * n) := by
@@ -64,10 +68,7 @@ private theorem hash_saved {mem : Mem} (safe : Apart d s.vg src n)
   apply List.map_congr_left
   intro j hj
   have e := rest _ 8 (safe.input j (List.mem_range.mp hj))
-  have byte (m : Mem) (x : Addr) : m.readW x 8 = m x := by
-    simp only [Mem.readW, Mem.read, Nat.reduceDiv]
-    bv_decide
-  simpa only [byte] using e
+  simpa only [read_byte] using e
 
 structure Start (d : Width) (s : S) (st : Block) (i : Nat) (src r0 r1 : Addr) (a n : Nat) : Prop where
   len : st.length = 16
