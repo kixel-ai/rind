@@ -144,10 +144,8 @@ rind's HOL Light proofs of its routines for the SHA extensions in
 `Rind.X86_64.ValeAesGcm` for AES-GCM, with, on CPUs with VAES, rind's Lean
 proofs of its copies of BoringSSL's update kernels in `Rind.X86_64.VaesUpdate`
 and, on Zen 5, pyca/verified-garbage's of its routines in
-`Rind.X86_64.VgAesGcm`, rind's HOL Light proof of aws-lc's
-`bn_mul_mont_nohw` in `Rind.X86_64.RsaMont` for RSA's Montgomery products at
-the widths aws-lc's 4x and 8x routines do not take, and the generated
-axioms in `Rind.X86_64.Generated` from rind's Lean proofs of
+`Rind.X86_64.VgAesGcm`, the generated axioms in `Rind.X86_64.Generated`
+from rind's Lean proofs of `bn_mul_mont_nohw` for scalar RSA Montgomery products,
 `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of
 `bn_sqrx8x_mont` and `bn_sqr8x_mont` for the 8x squares, rind's HOL Light proofs
 of its constant-time compares in `Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
@@ -6950,9 +6948,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_ksqr_16_32_unchecked_spec_generated,
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- bn_mul_mont_nohw_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
+ nohw_spec_generated,
  sqr8x_spec_generated,
  sqrx8x_spec_generated] -/
 #guard_msgs in
@@ -7249,9 +7247,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- bn_mul_mont_nohw_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
+ nohw_spec_generated,
  rsa_vg_precompute_spec,
  sqr8x_spec_generated,
  sqrx8x_spec_generated,
@@ -7286,9 +7284,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- bn_mul_mont_nohw_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
+ nohw_spec_generated,
  rsa_vg_precompute_spec,
  sqr8x_spec_generated,
  sqrx8x_spec_generated,
@@ -13532,9 +13530,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- bn_mul_mont_nohw_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
+ nohw_spec_generated,
  rsa_vg_precompute_spec,
  sqr8x_spec_generated,
  sqrx8x_spec_generated,
@@ -13569,9 +13567,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_mul_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- bn_mul_mont_nohw_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
+ nohw_spec_generated,
  rsa_vg_precompute_spec,
  sqr8x_spec_generated,
  sqrx8x_spec_generated,
@@ -13602,11 +13600,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- bn_mul_mont_nohw_generated,
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
+ nohw_spec_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
@@ -13639,11 +13637,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- bn_mul_mont_nohw_generated,
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
+ nohw_spec_generated,
  rsa_ifma_public_spec,
  rsa_vg_precompute_spec,
  sha256_block_data_order_avx2_generated,
@@ -13677,11 +13675,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_ksqr_32_64_unchecked_spec_generated,
  bignum_negmodinv_unchecked_spec_generated,
  bignum_optsub_unchecked_spec_generated,
- bn_mul_mont_nohw_generated,
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  mul4x_spec_generated,
  mulx4x_spec_generated,
+ nohw_spec_generated,
  rsa_ifma_public_spec,
  rsa_vg_precompute_spec,
  sha256_block_data_order_avx2_generated,

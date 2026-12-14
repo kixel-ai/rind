@@ -14,7 +14,3 @@ Decided 2026-12-11 (maintainer, `/quest-plan`): ✅ split HPKE out of `protocols
 - Compose with `X25519.lean`, `P256.lean` and `P256Agree.lean`, `P384.lean` and `P384Keygen.lean`, `P521.lean` and `P521Keygen.lean`, `Hkdf.lean`, `AesGcmApi.lean`, `ChaCha20Poly1305Api.lean`, `MlKemApi.lean`, and `XWingApi.lean`.
 - Add executable Lean HPKE spec tests in `admin/spec-tests` against RFC 9180, Wycheproof HPKE, and `draft-ietf-hpke-pq` Appendix A vectors.
 - Pin the remaining top-level HPKE theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document all proven suites in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the four existing `admin/bench-report` HPKE rows (X25519 sender and recipient setup, AES-128-GCM seal and open) and any registered PQ HPKE rows.
-
-## Required
-
-- [Dispatch rind::hpke KEMs through fn-pointer Ops tables for dead-code stripping](/quest/m1/hpke-ops-dead-code-stripping.md) - gives `SetupBaseS` and `SetupBaseR` the `Ops` dispatch they will prove in place of the `KemKind` match
