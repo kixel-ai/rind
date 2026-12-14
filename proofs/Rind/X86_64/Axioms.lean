@@ -195,8 +195,8 @@ no axiom, only on the hand model in
 `Rind.X86_64.PointSelectModel`, as RSA's AVX2 table gather does on
 `Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's
 `bignum_copy_row_from_table`. P-256's generator multiplication also rests
-on `p256_point_add_affine_spec` in `Rind.X86_64.S2nBignum`, which restates
-rind's HOL Light proofs of aws-lc's mixed addition.
+on `p256_point_add_affine_spec` in `Rind.X86_64.S2nNist`, which dispatches
+between the two Lean-proved mixed additions in `Rind.X86_64.AffineProof`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states. `XWingApi` discharges them with
@@ -427,6 +427,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.VrfP256.from_seed_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -439,8 +441,7 @@ The CBC and GCM iterators are the quoted models in
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated] -/
+ bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms VrfP256.from_seed_spec
 
@@ -464,6 +465,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.VrfP256.prove_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -481,7 +484,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1365,6 +1367,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1392,7 +1396,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1404,6 +1407,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1431,7 +1436,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1443,6 +1447,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.server_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1470,7 +1476,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1482,6 +1487,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.blind_finalize' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1509,7 +1516,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1521,6 +1527,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.blind_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1548,7 +1556,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1560,6 +1567,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1587,7 +1596,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1599,6 +1607,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.voprf_server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1626,7 +1636,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1638,6 +1647,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.voprf_server_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1665,7 +1676,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1677,6 +1687,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1704,7 +1716,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1716,6 +1727,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.voprf_blind_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1743,7 +1756,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1755,6 +1767,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.voprf_blind_finalize_batch' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1782,7 +1796,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1794,6 +1807,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.OprfP256.voprf_blind_finalize' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1821,7 +1836,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1833,6 +1847,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.FrostP256.deal_with' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1860,7 +1876,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1870,6 +1885,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.FrostP256.commit_with' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1897,7 +1914,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1907,6 +1923,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.FrostP256.package_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1934,7 +1952,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1944,6 +1961,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.FrostP256.sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1973,7 +1992,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1983,6 +2001,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.FrostP256.verify_share' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2010,7 +2030,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -2020,6 +2039,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.FrostP256.aggregate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2047,7 +2068,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -2057,6 +2077,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.FrostP256.verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2084,7 +2106,6 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
  p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -2132,6 +2153,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.FrostP256.from_scalar' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2154,8 +2177,7 @@ The CBC and GCM iterators are the quoted models in
  p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_same_x_generated,
- p256_montjmixadd_spec_generated,
- p256_point_add_affine_generated] -/
+ p256_montjmixadd_spec_generated] -/
 #guard_msgs in
 #print axioms FrostP256.from_scalar
 
@@ -2915,6 +2937,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2929,7 +2953,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_generate
@@ -2937,6 +2960,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_from_scalar' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2951,7 +2976,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_scalar
@@ -2959,6 +2983,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_from_pkcs8' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2973,7 +2999,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8
@@ -2981,6 +3006,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_from_sec1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2995,7 +3022,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_sec1
@@ -3673,6 +3699,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3687,7 +3715,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_generate
@@ -3695,6 +3722,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3709,7 +3738,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_scalar_and_public_key
@@ -3717,6 +3745,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_ecdsa_from_pkcs8' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3731,7 +3761,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8
@@ -3739,6 +3768,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_ecdsa_from_sec1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3753,7 +3784,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1
@@ -3761,6 +3791,8 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.p256_ecdsa_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3779,7 +3811,6 @@ The CBC and GCM iterators are the quoted models in
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
@@ -4862,15 +4893,18 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.P256Base.jac_base_multiply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- p256_point_add_affine_generated] -/
+ bignum_neg_p256_spec_generated] -/
 #guard_msgs in
 #print axioms P256Base.jac_base_multiply_spec
 
 /-- info: 'rind.x86_64.P256Base.base_multiply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_inv_p256_spec_generated,
@@ -4881,8 +4915,7 @@ The CBC and GCM iterators are the quoted models in
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated] -/
+ bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms P256Base.base_multiply_spec
 
@@ -7694,6 +7727,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -7708,7 +7743,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8_panic_free
@@ -7716,6 +7750,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_from_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -7730,7 +7766,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_sec1_panic_free
@@ -7838,6 +7873,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -7852,7 +7889,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8_panic_free
@@ -7860,6 +7896,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -7874,7 +7912,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1_panic_free
