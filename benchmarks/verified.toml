@@ -1029,7 +1029,7 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean
 # setup into the schedules the proofs name, so those entries name it as
 # `since`. CBC encryption and decryption have no entry: without NEON they
 # run aes_nohw.rs's iterator loops, which armv7's translation leaves opaque,
-# and quest/m3/verified-armv7/aes-cbc-since.md proves them and dates their rows.
+# and quest/m3/verified-armv7/aes-modes-cells.md proves them and dates their rows.
 [[verified]]
 library = "rind"
 operations = ["aes128-ctr/*", "aes192-ctr/*", "aes256-ctr/*", "quic-header-protection/aes128", "quic-header-protection/aes256"]

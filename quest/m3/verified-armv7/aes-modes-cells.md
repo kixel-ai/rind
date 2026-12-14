@@ -1,0 +1,15 @@
+# [M] armv7's AES block, AES-CTR, and AES-CBC rows earn the ✓
+
+## Goal
+
+`benchmarks/verified.toml` carries armv7 entries for the AES block and AES-CTR row (`cipher::Aes`, `cipher::AesCtr`, and AES header protection) and the AES-CBC row, so the report's armv7 cells show the ✓: `cipher::Aes`, `AesCtr`, `AesCbcEncryptingKey`, and `AesCbcDecryptingKey` are proven on armv7 down to every tier's routines, as x86_64's and aarch64's `Rind/<Arch>/AesModesApi.lean` prove theirs.
+
+## Plan
+
+An armv7 entry names no CPU feature (`admin/bench-report`'s `CPU_FEATURES` has none for armv7), so it needs every tier proven.
+
+- **Done.** [The armv7 AES modes proof](https://github.com/kixel-ai/rind/pull/1982) translates the cipher API for armv7, writes `Rind/Armv7/AesModesApi.lean`, and proves the AES block, AES-CTR, and AES header protection on every tier, CBC encryption and decryption on the crypto-extension and NEON tiers, and the bitsliced AES's block decryption (`Rind/Armv7/AesNohwInverse.lean`'s `decrypt_batch_spec`) and CBC key setup on every tier. `verified.toml` carries the armv7 CTR, header-protection, and CBC key entries.
+- **No NEON CBC loops.** What remains is the CBC loops a CPU without NEON runs. `aes_nohw.rs`'s `cbc_encrypt_blocks` and `cbc_decrypt_blocks` keep their mutable iterators, which Aeneas cannot translate, because indexing them slows portable encryption (see `Rind/X86_64/AesNohwCbcModel.lean`), so `extract_armv7` leaves `low::portable::aes_cbc` opaque and `admin/prove`'s armv7 `AesModesApi.lean` drops the x86_64 file's `cbc` sections.
+- x86_64 models the loops in the quote-checked `Rind/X86_64/AesNohwCbcModel.lean` over the translated batch cipher, which its `Symmetric` family's `FunsExternal.lean` imports above the base translation. armv7 has one translation, so the model would close a cycle there. Translate armv7's CBC path (`mid::aes_cbc`, `low::arm::aes_cbc`, and `low::portable::aes_cbc`, with the two loops opaque) in an `Armv7.Symmetric` family, write armv7's model and `AesNohwCbc.lean` from x86_64's with `admin/prove`'s `sed` (batch size 2, `Keyed` for `ScheduleIs`, `decrypt_batch_spec`), drop the `hasm` hypotheses from `Rind/Armv7/AesModes.lean`'s `aes_cbc_encrypt_spec` and `aes_cbc_decrypt_spec`, and stop deleting the `cbc` sections from armv7's `AesModesApi.lean`.
+- **Date the marks.** The proven code is the Rust as of that PR's squash commit, which exists only after landing, as for [the Argon2id proof](https://github.com/kixel-ai/rind/pull/1900). Read the merged PR's `merge_commit_sha` and verify that commit is on `main`. Add one armv7 `benchmarks/verified.toml` entry for `aes{128,192,256}-cbc-encrypt/*` and `aes{128,192,256}-cbc-decrypt/*` with that full SHA as `since`, and widen the CBC key entry's `proof` to encryption and decryption. The branch head would give the wrong date.
+- In `admin/bench-report-test`, have `test_checked_in_armv7_aes_tier_marks_wait_for_their_since` expect the ✓ on the CBC rows too. Check `admin/bench-report render` with the existing data without retiming it: the marks wait for a weekly run whose `main` descends from the squash commit.
