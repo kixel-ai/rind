@@ -3025,12 +3025,11 @@ def methodology(hosts, shown):
             else []
         ),
         "",
-        "On aarch64, every rind row except those marked *DIT set per call* holds a `rind::cpu::Dit::hold()` guard "
-        "across its calls "
-        "(`Dit` in `rind-bench/benches/common/mod.rs`), so it pays for turning DIT on and off once, as "
-        "a caller holding the guard around a batch of calls does. A caller holding none pays it on every call: "
-        "the rows marked *DIT set per call* time rind that way. On x86_64 the guard does nothing, and no other "
-        "library sets DIT.",
+        "On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls "
+        "(`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *DIT set per call*. "
+        "Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch "
+        "instead of once per call. Elsewhere, including on x86_64, the guard does nothing. "
+        "No other library sets DIT.",
         "",
         "To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here "
         "AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, "
