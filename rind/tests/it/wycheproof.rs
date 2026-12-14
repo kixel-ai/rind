@@ -331,47 +331,76 @@ fn pbkdf2_tests() {
     }
 }
 
-#[test]
-fn test_verify_ecdsa() {
-    // Each file whose curve, hash, and encoding has a constant.
-    for (file, algorithm) in [
+fn ecdsa_vectors() -> [(
+    &'static str,
+    &'static ecdsa::VerificationAlgorithm,
+    &'static rind::digest::Algorithm,
+); 11] {
+    use rind::digest::{SHA256, SHA384, SHA512};
+
+    // Bind each key to the file's curve, hash, and encoding.
+    [
         (
             "ecdsa_secp256r1_sha256_p1363_test.json",
             &ecdsa::verify::P256_SHA256_FIXED,
+            &SHA256,
         ),
         (
             "ecdsa_secp256r1_sha256_test.json",
             &ecdsa::verify::P256_SHA256_ASN1,
+            &SHA256,
+        ),
+        (
+            "ecdsa_secp256r1_sha512_p1363_test.json",
+            &ecdsa::verify::P256_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp256r1_sha512_test.json",
             &ecdsa::verify::P256_SHA512_ASN1,
+            &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha256_test.json",
             &ecdsa::verify::P384_SHA256_ASN1,
+            &SHA256,
         ),
         (
             "ecdsa_secp384r1_sha384_p1363_test.json",
             &ecdsa::verify::P384_SHA384_FIXED,
+            &SHA384,
         ),
         (
             "ecdsa_secp384r1_sha384_test.json",
             &ecdsa::verify::P384_SHA384_ASN1,
+            &SHA384,
+        ),
+        (
+            "ecdsa_secp384r1_sha512_p1363_test.json",
+            &ecdsa::verify::P384_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp384r1_sha512_test.json",
             &ecdsa::verify::P384_SHA512_ASN1,
+            &SHA512,
         ),
         (
             "ecdsa_secp521r1_sha512_p1363_test.json",
             &ecdsa::verify::P521_SHA512_FIXED,
+            &SHA512,
         ),
         (
             "ecdsa_secp521r1_sha512_test.json",
             &ecdsa::verify::P521_SHA512_ASN1,
+            &SHA512,
         ),
-    ] {
+    ]
+}
+
+#[test]
+fn test_verify_ecdsa() {
+    for (file, algorithm, _) in ecdsa_vectors() {
         let data_file = File::open(vectors(file))
             .unwrap_or_else(|_| panic!("failed to open data file {}", file));
 
@@ -439,67 +468,7 @@ fn algorithm_identifier(spki: &[u8]) -> &[u8] {
 
 #[test]
 fn test_verify_ecdsa_digest() {
-    use rind::digest::{self, SHA256, SHA384, SHA512};
-
-    // Each file whose curve rind has and whose hash its signatures take,
-    // with an algorithm for its curve and encoding: the digest names the hash.
-    for (file, algorithm, hash) in [
-        (
-            "ecdsa_secp256r1_sha256_p1363_test.json",
-            &ecdsa::verify::P256_SHA256_FIXED,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp256r1_sha256_test.json",
-            &ecdsa::verify::P256_SHA256_ASN1,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp256r1_sha512_p1363_test.json",
-            &ecdsa::verify::P256_SHA256_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp256r1_sha512_test.json",
-            &ecdsa::verify::P256_SHA256_ASN1,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp384r1_sha256_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
-            &SHA256,
-        ),
-        (
-            "ecdsa_secp384r1_sha384_p1363_test.json",
-            &ecdsa::verify::P384_SHA384_FIXED,
-            &SHA384,
-        ),
-        (
-            "ecdsa_secp384r1_sha384_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
-            &SHA384,
-        ),
-        (
-            "ecdsa_secp384r1_sha512_p1363_test.json",
-            &ecdsa::verify::P384_SHA384_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp384r1_sha512_test.json",
-            &ecdsa::verify::P384_SHA384_ASN1,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp521r1_sha512_p1363_test.json",
-            &ecdsa::verify::P521_SHA512_FIXED,
-            &SHA512,
-        ),
-        (
-            "ecdsa_secp521r1_sha512_test.json",
-            &ecdsa::verify::P521_SHA512_ASN1,
-            &SHA512,
-        ),
-    ] {
+    for (file, algorithm, hash) in ecdsa_vectors() {
         let data_file = File::open(vectors(file))
             .unwrap_or_else(|_| panic!("failed to open data file {}", file));
 
@@ -516,7 +485,7 @@ fn test_verify_ecdsa_digest() {
             for test in group.tests {
                 summary.start(&test);
 
-                let digest = digest::digest(hash, &test.msg);
+                let digest = rind::digest::digest(hash, &test.msg);
                 let result = public_key.verify_digest(&digest, &test.sig);
                 match (test.result, result) {
                     (ExpectedResult::Valid, Ok(())) => {}
@@ -831,7 +800,7 @@ fn test_rsa_pkcs1_verify() {
                 e: &group.public_key.public_exponent[..],
             };
 
-            let key = rsa::PublicKey::new(&group.public_key_asn).unwrap();
+            let key = rsa::PublicKey::from_pkcs1(&group.public_key_asn).unwrap();
             let from_components = rsa::PublicKey::from_components(&components).unwrap();
             assert_eq!(from_components.as_ref(), key.as_ref());
             let from_spki = rsa::PublicKey::from_spki(&group.public_key_der).unwrap();
@@ -839,7 +808,7 @@ fn test_rsa_pkcs1_verify() {
             assert_eq!(from_spki.to_spki().as_ref(), &group.public_key_der[..]);
             // Neither parser takes the other's encoding.
             assert!(rsa::PublicKey::from_spki(&group.public_key_asn).is_err());
-            assert!(rsa::PublicKey::new(&group.public_key_der).is_err());
+            assert!(rsa::PublicKey::from_pkcs1(&group.public_key_der).is_err());
 
             // The modulus with its sign byte is not minimal.
             let signed = rsa::PublicKeyComponents {
@@ -922,7 +891,7 @@ fn test_rsa_pkcs1_legacy_verify() {
                     }
                 };
 
-            let key = rsa::PublicKey::new(&group.key_asn).unwrap();
+            let key = rsa::PublicKey::from_pkcs1(&group.key_asn).unwrap();
             for &(algorithm, min_bits) in algorithms {
                 for test in &group.tests {
                     summary.start(test);

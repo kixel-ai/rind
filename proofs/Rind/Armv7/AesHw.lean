@@ -351,16 +351,6 @@ theorem aesv8Decrypt_schedule_eq (alg : Algorithm) (l : List (BitVec 8)) (hl : l
 
 /-! ## Counter blocks -/
 
-/-- A closed form of `reverseBytesQuad32`, for `bv_decide`. -/
-theorem rev_closed (q : BitVec 128) : reverseBytesQuad32 q =
-    q.extractLsb' 0 8 ++ q.extractLsb' 8 8 ++ q.extractLsb' 16 8 ++ q.extractLsb' 24 8 ++ q.extractLsb' 32 8 ++
-      q.extractLsb' 40 8 ++ q.extractLsb' 48 8 ++ q.extractLsb' 56 8 ++ q.extractLsb' 64 8 ++ q.extractLsb' 72 8 ++
-      q.extractLsb' 80 8 ++ q.extractLsb' 88 8 ++ q.extractLsb' 96 8 ++ q.extractLsb' 104 8 ++
-      q.extractLsb' 112 8 ++ q.extractLsb' 120 8 := by
-  apply eq_of_byte_eq; intro i hi
-  rw [byte_reverseBytes _ hi]
-  interval_cases i <;> simp only [byte] <;> bv_decide
-
 /-- `aes_ctr32_block` counts as Vale's `inc32`, on the counter block reversed. -/
 theorem aesCtr32Block_rev (J : Quad32) (i : Nat) :
     aesCtr32Block (reverseBytesQuad32 J) i = reverseBytesQuad32 (inc32 J i) := by

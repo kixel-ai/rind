@@ -57,7 +57,7 @@ slow=(
     high::hpke::tests::derives_from_any_length
     high::hpke::tests::every_suite_round_trips
     high::hpke::tests::hpke_pq
-    high::hpke::tests::opens_compressed_enc
+    high::hpke::tests::opens_noncanonical_enc
     high::hpke::tests::rfc9180
     high::hpke::tests::secret_decapsulation
     high::hpke::tests::wycheproof_decrypt
@@ -117,7 +117,7 @@ slow=(
     high::signature::any::tests::loads_each_type_as_its_own_loader_does
     high::signature::tests::ecdsa_generated_public_key_agrees_whichever_reads_first
     high::signature::tests::ecdsa_private_key_round_trips
-    high::signature::tests::ecdsa_signs_and_verifies_any_digest
+    high::signature::tests::ecdsa_pins_the_digest_hash
     high::signature::tests::ecdsa_verifies_only_under_its_algorithm
     high::signature::tests::encodings_fit_the_largest_keys
     high::signature::tests::keys_shared_across_threads
@@ -149,12 +149,12 @@ slow=(
     mid::p256::test::base_point_precomp
     mid::p256::test::multiply_matches_double_and_add
     mid::p256::test::twin_multiply_exceptional
-    mid::p384::tests::base_point_precomp_comb
-    mid::p384::tests::multiply_matches_double_and_add
-    mid::p384::tests::twin_multiply_exceptional
-    mid::p521::tests::base_point_precomp_comb
-    mid::p521::tests::multiplications_match_double_and_add
-    mid::p521::tests::twin_multiply_exceptional
+    mid::p384::test::base_point_precomp_comb
+    mid::p384::test::multiply_matches_double_and_add
+    mid::p384::test::twin_multiply_exceptional
+    mid::p521::test::base_point_precomp_comb
+    mid::p521::test::multiplications_match_double_and_add
+    mid::p521::test::twin_multiply_exceptional
     mid::rsa_priv::generate::tests::aws_lc_miller_rabin
     mid::rsa_priv::generate::tests::test_invalid_primes
     mid::rsa_priv::generate::tests::test_phi_not_coprime_e

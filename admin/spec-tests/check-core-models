@@ -48,8 +48,8 @@ STD = re.compile(r"(?:rind\.(?:.+\.)?)?(?:core|alloc)\.")
 # one is refused with that advice.
 STD_IMPL = re.compile(r"(?P<receiver>(?:rind\.(?:.+\.)?)?[^.]+)\.Insts\.(?:Core|Alloc)")
 FN_ITEM = re.compile(r"(?:rind\.(?:.+\.)?)?P\.Insts\.CoreOpsFunction")
-# The modules that hold the intrinsic models, core.core_arch's, one a target.
-INTRINSICS = {"Rind.Aarch64.Neon", "Rind.X86_64.Simd"}
+# Modules whose core.core_arch models are checked against hardware vectors.
+INTRINSICS = {"Rind.Aarch64.Neon", "Rind.X86_64.Simd", "Rind.X86_64.Argon2Simd"}
 # Impls whose signatures name a target's own copy of a rind or core type, so
 # Rind.Core cannot hold them, by module, canonical name, and kind.
 TARGET_LOCAL = {

@@ -3,15 +3,19 @@ public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.ChaCha20Poly1305
 public import RindIsa.AArch64.Compare
 public import RindIsa.AArch64.GhashNeon
+public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.MulP521
+public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
+public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
@@ -67,6 +71,8 @@ def proven : List Proven :=
 def provenBlocks : List (String × VG.Prog isa) :=
   [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
    ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::aarch64::p256_montjmixadd::p256_montjmixadd", MixAdd.program .p256),
+   ("rind::low::aarch64::p384_montjmixadd::p384_montjmixadd", MixAdd.program .p384),
    ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
    ("rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
    ("rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
@@ -83,9 +89,16 @@ structure Proven where
   prog : VG.Prog isa
   ret : List Nat
   statics : List (String × String × List (BitVec 64))
+  locals : List Local := []
 
 def proven : List Proven :=
-  [{ path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d4_avx2_asm",
+  [{ path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
+     prog := Affine.prog false, ret := repRet, locals := Affine.locals,
+     statics := [(Affine.polyName, "rind::low::x86_64::ecp_nistz256::POLY", Affine.poly)] },
+   { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affinex",
+     prog := Affine.prog true, ret := repRet, locals := Affine.locals,
+     statics := [(Affine.polyName, "rind::low::x86_64::ecp_nistz256::POLY", Affine.poly)] },
+   { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d4_avx2_asm",
      prog := MlKemCompress.d4, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d5_avx2_asm",
      prog := MlKemCompress.d5, ret := plainRet, statics := [] },
@@ -93,6 +106,7 @@ def proven : List Proven :=
      prog := MlKemCompress.d10, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d11_avx2_asm",
      prog := MlKemCompress.d11, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::mont::bn_mul_mont_nohw", prog := MontNohw.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mul4x_mont", prog := Mul4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mulx4x_mont", prog := Mulx4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes", prog := AesCbcVaes.prog,
@@ -166,6 +180,10 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::mlkem_frombytes::mlkem_frombytes", S2nMlKem.fromBytes),
    ("rind::low::x86_64::mlkem_tobytes::mlkem_tobytes", S2nMlKem.toBytes),
    ("rind::low::x86_64::mlkem_unpack::mlkem_unpack", S2nMlKem.unpack),
+   ("rind::low::x86_64::p256_montjmixadd::p256_montjmixadd", MixAdd.block256 MixAdd.p256),
+   ("rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt", MixAdd.block256 MixAdd.p256Alt),
+   ("rind::low::x86_64::p384_montjmixadd::p384_montjmixadd", MixAdd.block384 MixAdd.p384),
+   ("rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt", MixAdd.block384 MixAdd.p384Alt),
    ("rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", S2nKeccak.prog),
    ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
   rewrites.map fun p => (p.blockPath, p.rewritten)

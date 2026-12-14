@@ -1,4 +1,19 @@
 module
+import Rind.BvAxioms
+-- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.AesInverse
+import all Rind.Armv7.AesGcm
+import all Rind.Armv7.AesHw
+import all Rind.Armv7.AesNohw
+import all Rind.Armv7.AesNohwBatch
+import all Rind.Armv7.AesNohwCtrLoop
+import all Rind.Armv7.AesNohwKey
+import all Rind.Armv7.AesNohwRound
+import all Rind.Armv7.GhashFold
+import all Rind.Armv7.GhashNohw
+import all Rind.Armv7.HaclPoly1305Block
+import all Rind.Armv7.Poly1305Bytes
+import all Rind.Armv7.Poly1305Key
 public import Rind.Armv7.Md5
 public import Rind.Armv7.ChaCha20
 public import Rind.Armv7.ChaCha20Api
@@ -15,15 +30,19 @@ public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Sha512
 public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
 open rind.armv7
 
+-- Keep the private names in the #print axioms pins fully qualified.
+set_option pp.privateNames true
+
 /-!
 The axioms each theorem rests on, beyond Lean's own. X25519's and
-Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
-Foundation's theorems about the curve25519-dalek functions they call,
+Ed25519's use Beneficial AI Foundation's checked curve25519-dalek proofs
+with the external contracts pinned in `Rind.Armv7.Dalek`,
 X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
 proof of BoringSSL's NEON ladder too, and Ed25519's on
 `Rind.Armv7.Sha512Entry`'s of aws-lc's integer and NEON SHA-512 routines. The SHA-1
@@ -134,6 +153,22 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_context
+
+/-- info: 'rind.armv7.sha512_family_digest' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha512_family_digest
+
+/-- info: 'rind.armv7.sha512_family_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha512_family_context
 
 /-- info: 'rind.armv7.hmac_sha1_sign' depends on axioms: [propext,
  Classical.choice,
@@ -251,11 +286,11 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms verify_spec
 
-/-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_base_clamped_spec] -/
+/-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
 #guard_msgs in
 #print axioms x25519_generate
 
-/-- info: 'rind.armv7.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_base_clamped_spec] -/
+/-- info: 'rind.armv7.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
 
@@ -266,7 +301,8 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.x25519_agree' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_mul_clamped_spec,
+ RustAx.subtle,
+ RustAx.zeroize,
  ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree
@@ -278,9 +314,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_from_bytes_mod_order_spec,
- dalek_mul_base_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -289,9 +323,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_from_bytes_mod_order_spec,
- dalek_mul_base_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -300,11 +332,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_from_bytes_mod_order_wide_spec,
- dalek_mul_base_spec,
- dalek_scalar_add_spec,
- dalek_scalar_mul_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -317,11 +345,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_from_bytes_mod_order_wide_spec,
- dalek_from_canonical_bytes_spec,
- dalek_neg_spec,
- dalek_vartime_double_scalar_mul_basepoint_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -330,12 +354,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_decompress_spec,
- dalek_from_bytes_mod_order_wide_spec,
- dalek_from_canonical_bytes_spec,
- dalek_neg_spec,
- dalek_vartime_double_scalar_mul_basepoint_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -354,18 +373,6 @@ the AEAD API's and the custom-IV key's theorems above `AesGcm`. `AesGcm::new`
 and the theorems that key through it also rest on the crypto extension's and
 NEON's axioms below.
 -/
-
-open Lean Elab Command in
-/-- Fails unless the theorem rests only on Lean's axioms, `bv_decide`'s, and
-the ones named after it. -/
-elab "#bv_axioms " id:ident extra:ident* : command => do
-  let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let allowed ← liftCoreM <| extra.toList.mapM realizeGlobalConstNoOverloadWithInfo
-  let axs ← liftCoreM <| collectAxioms thm
-  let other := axs.filter fun a =>
-    a != ``propext && a != ``Classical.choice && a != ``Quot.sound && !allowed.contains a &&
-      (a.toString.splitOn "._native.bv_decide.ax_").length != 2
-  unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
 
 #bv_axioms sha256_context_new
 #bv_axioms sha256_digest sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
@@ -448,7 +455,7 @@ transliterations of their specs are proven Vale's with none.
 #bv_axioms vpaes_add32_spec
 #bv_axioms neon_ctr32_vale neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated
 #bv_axioms neon_partsFor neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated
-  neon_ctr32_vpaes_spec_generated neon_table_ghash_spec
+  neon_ctr32_vpaes_spec_generated
 #bv_axioms neon_new_spec vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
   vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated neon_encrypt_block_spec_generated
   neon_table_new_spec neon_table_ghash_spec
@@ -549,7 +556,8 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_mul_clamped_spec,
+ RustAx.subtle,
+ RustAx.zeroize,
  ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree_panic_free
@@ -557,12 +565,7 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.ed25519_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_decompress_spec,
- dalek_from_bytes_mod_order_wide_spec,
- dalek_from_canonical_bytes_spec,
- dalek_neg_spec,
- dalek_vartime_double_scalar_mul_basepoint_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in

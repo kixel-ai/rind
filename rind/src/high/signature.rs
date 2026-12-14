@@ -5,7 +5,6 @@
 
 use core::fmt;
 
-use super::digest::Digest;
 use super::sec1;
 use crate::error::Error;
 use crate::low::{self, Zeroable};
@@ -94,6 +93,14 @@ impl<const N: usize> Buffer<N> {
         }
     }
 
+    /// Copies an encoding whose maximum length the caller bounded by N.
+    pub(super) fn from_slice(bytes: &[u8]) -> Self {
+        let mut buffer = Self::new();
+        buffer.bytes[..bytes.len()].copy_from_slice(bytes);
+        buffer.len = bytes.len();
+        buffer
+    }
+
     /// Runs `write`, which writes to the start of its argument and returns
     /// the written span.
     pub(super) fn write(
@@ -155,14 +162,6 @@ const MAX_PKCS8_LEN: usize = super::rsa::MAX_PKCS8_LEN;
 #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn max(a: usize, b: usize) -> usize {
     if a > b { a } else { b }
-}
-
-/// The bytes of `digest`, refused unless a signature takes its hash.
-fn signed_digest(digest: &Digest) -> Result<&[u8], Error> {
-    match digest.signs() {
-        true => Ok(digest.as_ref()),
-        false => Err(Error::Unsupported),
-    }
 }
 
 /// A private key encoded as PKCS#8 DER, wiped on drop.

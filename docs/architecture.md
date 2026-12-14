@@ -61,10 +61,10 @@ The modules:
   recipient's keys, and sender, recipient, and export-only contexts.
 - `rsa`: RSA PKCS#1 v1.5 and PSS signatures, with SHA-1 and 1024-bit keys
   under `verify::legacy` for old signatures, and RSA-OAEP encryption and
-  decryption, with SHA-1 under `legacy`. A public key, from PKCS#1, a
-  `SubjectPublicKeyInfo`, or its components, takes the verification
-  algorithm as it verifies, which refuses a modulus below the algorithm's
-  floor.
+  decryption, with SHA-1 under `legacy`. Both `PublicKey` and `EncryptingKey`
+  load PKCS#1 DER with `from_pkcs1`, a `SubjectPublicKeyInfo` with `from_spki`,
+  or a modulus and exponent with `from_components`. `PublicKey::verify`
+  refuses a modulus below the verification algorithm's floor.
 - `blind_rsa`: RFC 9474's four RSABSSA-SHA384 variants: a server's key pair
   that signs blinded messages, and a public key that blinds a message,
   finalizes the reply into a signature, and verifies it, as Privacy Pass's
@@ -75,9 +75,9 @@ The modules:
   public key and a DLEQ proof over a batch, as Privacy Pass's privately
   verifiable tokens (RFC 9578) need; OPAQUE uses the base mode.
 - `ecdsa`: ECDSA on P-256, P-384, and P-521, with a signature DER-encoded
-  or fixed-width, plus signing and verifying a `digest` the caller computed,
-  with any SHA-2 hash. Key pairs load from and export as PKCS#8, SEC1, and a
-  scalar.
+  or fixed-width. A caller-computed `digest` must match the hash chosen
+  when loading the key (SHA-256, SHA-384, or SHA-512). Key pairs load from
+  and export as PKCS#8, SEC1, and a scalar.
 - `ed25519`: Ed25519 key pairs, from a seed or PKCS#8, and public keys,
   which refuse a point of small order.
 - `ml_dsa`: ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure, under a

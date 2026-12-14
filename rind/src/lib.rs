@@ -248,7 +248,7 @@ pub mod hpke {
 /// let key_pair = KeyPair::generate(KeySize::Rsa2048)?;
 /// let signature = key_pair.sign(&sign::PSS_SHA256, b"hello")?;
 ///
-/// let public_key = PublicKey::new(key_pair.public_key().as_ref())?;
+/// let public_key = PublicKey::from_pkcs1(key_pair.public_key().as_ref())?;
 /// public_key.verify(&verify::PSS_SHA256, b"hello", signature.as_ref())?;
 /// # Ok(())
 /// # }
@@ -532,7 +532,10 @@ pub mod ecdsa {
     /// Each signs as the [`verify`] algorithm of the same name verifies.
     pub mod sign {
         pub use crate::high::signature::ecdsa::sign::{
-            P256_SHA256_ASN1, P256_SHA256_FIXED, P384_SHA384_ASN1, P384_SHA384_FIXED,
+            P256_SHA256_ASN1, P256_SHA256_FIXED, P256_SHA384_ASN1, P256_SHA384_FIXED,
+            P256_SHA512_ASN1, P256_SHA512_FIXED, P384_SHA256_ASN1, P384_SHA256_FIXED,
+            P384_SHA384_ASN1, P384_SHA384_FIXED, P384_SHA512_ASN1, P384_SHA512_FIXED,
+            P521_SHA256_ASN1, P521_SHA256_FIXED, P521_SHA384_ASN1, P521_SHA384_FIXED,
             P521_SHA512_ASN1, P521_SHA512_FIXED,
         };
     }
@@ -540,9 +543,11 @@ pub mod ecdsa {
     /// Algorithms a public key verifies with.
     pub mod verify {
         pub use crate::high::signature::ecdsa::verify::{
-            P256_SHA256_ASN1, P256_SHA256_FIXED, P256_SHA384_ASN1, P256_SHA512_ASN1,
-            P384_SHA256_ASN1, P384_SHA384_ASN1, P384_SHA384_FIXED, P384_SHA512_ASN1,
-            P521_SHA256_ASN1, P521_SHA384_ASN1, P521_SHA512_ASN1, P521_SHA512_FIXED,
+            P256_SHA256_ASN1, P256_SHA256_FIXED, P256_SHA384_ASN1, P256_SHA384_FIXED,
+            P256_SHA512_ASN1, P256_SHA512_FIXED, P384_SHA256_ASN1, P384_SHA256_FIXED,
+            P384_SHA384_ASN1, P384_SHA384_FIXED, P384_SHA512_ASN1, P384_SHA512_FIXED,
+            P521_SHA256_ASN1, P521_SHA256_FIXED, P521_SHA384_ASN1, P521_SHA384_FIXED,
+            P521_SHA512_ASN1, P521_SHA512_FIXED,
         };
     }
 }

@@ -1,8 +1,8 @@
 module
-public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaKey
 public import Rind.Der.Keys
 -- BEGIN x86_64
+public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaSign
 -- END x86_64
 @[expose] public section
@@ -216,7 +216,7 @@ type Pkcs1Der = low::WaitOnce<Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>>;
 impl PublicKey {
     /// Parses a PKCS#1 `RSAPublicKey`, refusing a malformed key before any
     /// signature arrives.
-    pub fn new(der: &[u8]) -> Result<Self, Error> {
+    pub fn from_pkcs1(der: &[u8]) -> Result<Self, Error> {
         Self::from_key(rsa::VerifyingKey::from_pkcs1_der(der)?)
     }
 
@@ -465,8 +465,8 @@ def high.signature.rsa.PublicKey.from_key (key : high.rsa.VerifyingKey) :
     Result (core.result.Result high.signature.rsa.PublicKey error.Error) :=
   ok (.Ok { key })
 
-/-- `PublicKey::new`. -/
-def high.signature.rsa.PublicKey.new (der : Slice Std.U8) :
+/-- `PublicKey::from_pkcs1`. -/
+def high.signature.rsa.PublicKey.from_pkcs1 (der : Slice Std.U8) :
     Result (core.result.Result high.signature.rsa.PublicKey error.Error) := do
   let r ← high.rsa.VerifyingKey.from_pkcs1_der der
   match r with
@@ -610,15 +610,15 @@ theorem spki_components_ok {der n e : Slice U8} (h : high.rsa.spki_components de
   subst h
   exact hs
 
-/-- `PublicKey::new`: a key it returns is the `(N, E)` key of 1017 to 8192
+/-- `PublicKey::from_pkcs1`: a key it returns is the `(N, E)` key of 1017 to 8192
 bits whose modulus and exponent `der` holds as PKCS#1 DER, which
 `pkcs1Components` decodes, and meets `KeyOk` with `E` in at most eight
 bytes. -/
-theorem rsa_signature_new_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ()) (der : Slice U8)
-    (pk : high.signature.rsa.PublicKey) (hpk : high.signature.rsa.PublicKey.new der = ok (.Ok pk)) :
+theorem rsa_signature_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ()) (der : Slice U8)
+    (pk : high.signature.rsa.PublicKey) (hpk : high.signature.rsa.PublicKey.from_pkcs1 der = ok (.Ok pk)) :
     ∃ n e, rind.der.pkcs1Components der.val = some (n, e) ∧ KeyLoaded pk.key (beNat n) (beNat e) ∧
       1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192 ∧ e.length ≤ 8 ∧ KeyOk (beNat n) (beNat e) := by
-  unfold high.signature.rsa.PublicKey.new high.rsa.VerifyingKey.from_pkcs1_der at hpk
+  unfold high.signature.rsa.PublicKey.from_pkcs1 high.rsa.VerifyingKey.from_pkcs1_der at hpk
   obtain ⟨r, hr, hk⟩ := bind_eq_ok hpk
   obtain ⟨_, -, hr⟩ := bind_eq_ok hr
   obtain ⟨x, hx, hr⟩ := bind_eq_ok hr
@@ -663,7 +663,7 @@ theorem rsa_signature_from_spki_spec (h : Runs) (hheld : low.entry.Entry.assert_
     subst hr
     simp at hk
 
-/-- What `PublicKey::new` or `PublicKey::from_spki` returns for `der`, whose
+/-- What `PublicKey::from_pkcs1` or `PublicKey::from_spki` returns for `der`, whose
 modulus and exponent `decode` reads: refused if it does not decode; otherwise
 refused only when the exponent takes more than eight bytes or the numbers
 fail `KeyOk`, and else the `(n, e)` key, of 1017 to 8192 bits, whose
@@ -717,14 +717,14 @@ theorem rsa_signature_from_spki_load_spec (h : Runs) (hheld : low.entry.Entry.as
   · simp only [componentsOfDer, bind_ok, WP.spec_ok, rsaLoadDer, hx]
     exact ⟨_, rfl⟩
 
-/-- `PublicKey::new`, in full: refused unless `der` is PKCS#1 `RSAPublicKey`
+/-- `PublicKey::from_pkcs1`, in full: refused unless `der` is PKCS#1 `RSAPublicKey`
 DER, which `pkcs1Components` decodes, and otherwise the `(N, E)` key it
 holds, refused only when that fails `KeyOk` or `E` takes more than eight
 bytes. -/
-theorem rsa_signature_new_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+theorem rsa_signature_from_pkcs1_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (der : Slice U8) :
-    high.signature.rsa.PublicKey.new der ⦃ r => rsaLoadDer rind.der.pkcs1Components der.val r ⦄ := by
-  unfold high.signature.rsa.PublicKey.new high.rsa.VerifyingKey.from_pkcs1_der
+    high.signature.rsa.PublicKey.from_pkcs1 der ⦃ r => rsaLoadDer rind.der.pkcs1Components der.val r ⦄ := by
+  unfold high.signature.rsa.PublicKey.from_pkcs1 high.rsa.VerifyingKey.from_pkcs1_der
   step with new_public_spec h
   unfold high.rsa.pkcs1_components
   step with rind.der.pkcs1_components_spec der as ⟨x, hx⟩
