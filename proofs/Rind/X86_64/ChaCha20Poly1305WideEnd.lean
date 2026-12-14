@@ -69,7 +69,9 @@ theorem prefix_eq (isSeal : Bool) (c : b.Cursor (64*i) s) (layout : Layout s)
     (len : st.length = 16) (ks : b.ks = ksOf st n) (slots : Slots p s.vg st i)
     (rows : Rows p s.vg st i (chacha20.innerBlock^[10])) :
     ∃ u t w, execBlock I (feed p ++ stores p isSeal) s = some (t,w) ∧
-      Buffer.Scratch s u ∧ Buffer.Keeps s u ∧ Batch.At (b.refresh s u) (64*i) (64*count p) t ∧
+      Buffer.Scratch s u ∧ Buffer.Keeps s u ∧
+      (∃ x : BitVec (8 * OpenXor.width p), u.vg.mem = s.vg.mem.writeW (spillAt s.vg (disp p)) x) ∧
+      Batch.At (b.refresh s u) (64*i) (64*count p) t ∧
       Buffer.Keeps u t ∧ OpenXor.GroupRows p t.vg st (i+count p) := by
   obtain ⟨v, _, e, fed, f, regs, mem⟩ := add len slots rows
   have cv : b.Cursor (64*i) v := ⟨by rw [regs,c.src], by rw [regs,c.dst],
@@ -86,19 +88,24 @@ theorem prefix_eq (isSeal : Bool) (c : b.Cursor (64*i) s) (layout : Layout s)
     rw [regs]
   have kept (r : XReg) : Buffer.Keeps s (spilled p v r) :=
     f.trans ⟨fun _ _ => rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  have write (r : XReg) : (spilled p v r).vg.mem =
+      s.vg.mem.writeW (spillAt s.vg (disp p)) (OpenXor.data p v.vg r) := by
+    rw [← mem, spillAt, ← regs]; rfl
   rw [Nat.mul_add] at fit
   cases p
   · obtain ⟨t, _, run, ht, g, live⟩ := sse_eq isSeal cv l fv fit len ks fed
-    exact ⟨_, t, _, execBlock_append_of e run, aux (temp isSeal), kept _, by rw [eq]; exact ht, g, live⟩
+    exact ⟨_, t, _, execBlock_append_of e run, aux (temp isSeal), kept _,
+      ⟨_, write _⟩, by rw [eq]; exact ht, g, live⟩
   · obtain ⟨t, _, run, ht, g, live⟩ := avx_eq cv l fv fit len ks fed
-    exact ⟨_, t, _, execBlock_append_of e run, aux .xmm0, kept _, by rw [eq]; exact ht, g, live⟩
+    exact ⟨_, t, _, execBlock_append_of e run, aux .xmm0, kept _,
+      ⟨_, write _⟩, by rw [eq]; exact ht, g, live⟩
 
 theorem open_end (c : b.Cursor (64*i) s) (layout : Layout s) (frame : b.Frame s kp r0 r1 key aad rest)
     (fit : 64*(i+count p) ≤ b.len) (left : b.len ≤ 64*(i+count p) + OpenXor.width p * 4)
     (len : st.length = 16) (ks : b.ks = ksOf st n) (slots : Slots p s.vg st i)
     (rows : Rows p s.vg st i (chacha20.innerBlock^[10])) (acc : Acc s (b.accValue false r0 r1 aad)) :
     ∃ t, Runs (.seq (.block (code p false)) (OpenXor.suffix p)) s t ∧ b.Returned false s t key aad rest := by
-  obtain ⟨u, v, _, e, h, f, atV, g, live⟩ := prefix_eq false c layout frame fit len ks slots rows
+  obtain ⟨u, v, _, e, h, f, _, atV, g, live⟩ := prefix_eq false c layout frame fit len ks slots rows
   obtain ⟨z, _, move, inv⟩ := OpenTail.after_groups (by cases p <;> decide) atV g live fit left len (n := n) ks
   have a : Acc u ((b.refresh s u).accValue false r0 r1 aad) := by
     rw [Buffer.accValue, Buffer.refresh_ct frame.stack]
@@ -129,7 +136,7 @@ theorem seal_avx (c : b.Cursor (64*i) s) (layout : Layout s) (frame : b.Frame s 
     ∃ t, Runs (.seq (.block SealAvx2.tail512RoundsAnd2xhash_2) (SealHash.suffix true)) s t ∧
       b.Returned true s t key aad rest := by
   have le : 64*(i+count true) ≤ b.len := by change 64*(i+6) ≤ _; omega
-  obtain ⟨u, v, _, e, h, f, atV, g, live⟩ := prefix_eq true c layout frame le len ks slots rows
+  obtain ⟨u, v, _, e, h, f, _, atV, g, live⟩ := prefix_eq true c layout frame le len ks slots rows
   obtain ⟨t, run, ret⟩ := seal_end h f atV g live c.done frame le
     (by change b.len ≤ 64*(i+6) + 32*4; omega) len ks acc mask
   obtain ⟨_, move, finish⟩ := run.split
@@ -149,7 +156,7 @@ theorem seal_sse (c : b.Cursor (64*i) s) (layout : Layout s) (frame : b.Frame s 
     ∃ z t, Runs lastSse s z ∧ I.eval .g z = some false ∧
       Runs (.seq exitSse (SealHash.suffix false)) z t ∧ b.Returned true s t key aad rest := by
   have le : 64*(i+count false) ≤ b.len := by change 64*(i+3) ≤ _; omega
-  obtain ⟨u, v, _, e, h, f, atV, g, live⟩ := prefix_eq true c layout frame le len ks slots rows
+  obtain ⟨u, v, _, e, h, f, _, atV, g, live⟩ := prefix_eq true c layout frame le len ks slots rows
   have rem : (v.vg.gpr .rbx).toNat = b.len - 64*i := atV.len
   let z := OpenTail.test v 256
   let w := OpenTail.test z 192

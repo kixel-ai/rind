@@ -275,7 +275,7 @@ private def next (g : State) :=
   let y := g.gpr .rbx
   arithFlags (g.setReg .rcx x) (x - y) (x.toNat < y.toNat) (subOverflow x y (x - y))
 
-theorem signed (x y : Addr) (hx : x.toNat ≤ 400) (hy : y.toNat ≤ 384) :
+theorem signed (x y : Addr) (hx : x.toNat < 2^63) (hy : y.toNat < 2^63) :
     (!(x - y == 0) && (x - y).msb == subOverflow x y (x - y)) = decide (y.toNat < x.toNat) ∧
     ((x - y == 0) || (x - y).msb != subOverflow x y (x - y)) = decide (x.toNat ≤ y.toNat) := by
   have mx : x.msb = false := by rw [BitVec.msb_eq_false_iff_two_mul_lt]; omega
@@ -306,7 +306,7 @@ private theorem next_ok (h : Rest d s r0 r1 a n t) (cnt : t.vg.gpr .rcx = BitVec
   have cx : x = BitVec.ofNat 64 (16 * (n + 1)) := by unfold x; rw [cnt, Nat.mul_succ, BitVec.ofNat_add]; rfl
   have xx : x.toNat = 16 * (n + 1) := by rw [cx, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
   have yy : y = s.vg.gpr .rsi := h.len
-  obtain ⟨g, l⟩ := signed x y (by omega) (by rw [yy]; exact hi)
+  obtain ⟨g, l⟩ := signed x y (by omega) (by rw [yy]; omega)
   refine ⟨rfl, ⟨?_, ?_, h.src, h.len, h.ptr, ⟨h.acc.lt, h.acc.mod⟩⟩, cx, ?_, ?_⟩
   · change mix u t = _
     have eq := congrArg (mix u) h.state

@@ -31,7 +31,7 @@ private theorem cap_ok (s : S) (n : BitVec 32) (hi : (s.vg.gpr .rcx).toNat ≤ 4
   have e : execBlock I (cap n) s = some (t, []) := rfl
   refine ⟨t, e, ?_⟩
   unfold t b
-  rw [(Cursor.signed x y hi hn).1]
+  rw [(Cursor.signed x y (lt_of_le_of_lt hi (by decide)) (lt_of_le_of_lt hn (by decide))).1]
   split
   · rename_i h
     have lt := of_decide_eq_true h
