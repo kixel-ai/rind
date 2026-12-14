@@ -22,8 +22,8 @@ can interleave because every state between a successful exchange and the
 `READY` store is `building`, and nothing writes a ready cache.
 
 The link between successive uses is argued here. Each build establishes
-the key's predicate, using the other cache's invariant when it reads one
-(17P..31P from 1P..15P). On x86_64, `P256.key_check_keeps` proves that
+the key's predicate. For ECDSA verification the cache holds four slices
+of the decoded point. On x86_64, `P256.key_check_keeps` proves that
 storing a checked P-256 encoding also preserves the signing key's invariant.
 The return specifications cover every state satisfying the invariant.
 
