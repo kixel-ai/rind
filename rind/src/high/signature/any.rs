@@ -4,6 +4,7 @@
 
 use alloc::boxed::Box;
 use core::fmt;
+use core::ops::Deref;
 
 #[cfg(feature = "ml-dsa")]
 use super::ml_dsa;
@@ -26,9 +27,9 @@ use crate::mid::slhdsa::{
 /// set built in, each named after its Cargo feature and boxed if marked so,
 /// and the table that loads each by its OID.
 macro_rules! key_pair {
-    (@field boxed $key:ty) => { Box<$key> };
+    (@field boxed $key:ty) => { Boxed<$key> };
     (@field $key:ty) => { $key };
-    (@new boxed $key:expr) => { Box::new($key) };
+    (@new boxed $key:expr) => { Boxed::new($key) };
     (@new $key:expr) => { $key };
     ($($feature:literal $variant:ident($module:ident::<$set:ident>) $($boxed:ident)? = $oid:ident,)*) => {
         /// A signing key pair of whichever type a PKCS#8 document holds, as
@@ -36,8 +37,9 @@ macro_rules! key_pair {
         ///
         /// Each variant holds that type's own key pair, which a caller moves
         /// out to sign with. Each wipes itself on drop. RSA and ML-DSA key
-        /// pairs, many times the others' size, are boxed, so the enum is
-        /// about an ECDSA key pair's size.
+        /// pairs, many times the others' size, are held in a [`Boxed`], so
+        /// the enum is about an ECDSA key pair's size: a caller moves the
+        /// [`Boxed`] out and signs through it.
         ///
         /// ```
         /// # fn main() -> Result<(), rind::Error> {
@@ -63,7 +65,7 @@ macro_rules! key_pair {
             /// An Ed25519 key.
             Ed25519(ed25519::KeyPair),
             /// An RSA key.
-            Rsa(Box<rsa::KeyPair>),
+            Rsa(Boxed<rsa::KeyPair>),
             $(
                 #[cfg(feature = $feature)]
                 #[doc = concat!("A key of parameter set [`", stringify!($set), "`](crate::", stringify!($module), "::", stringify!($set), ").")]
@@ -133,6 +135,35 @@ key_pair! {
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<KeyPair>() <= size_of::<ecdsa::KeyPair>() + 32);
 
+/// A value on the heap, which it lends but never gives back.
+///
+/// Moving a key pair out of a `Box` frees the block without the key pair's
+/// drop running there, leaving its secrets in freed memory. A `Boxed` has no
+/// way to move its value out, so the value's own drop, which for a key pair
+/// wipes it, is the last write to the block before it is freed.
+pub struct Boxed<T>(Box<T>);
+
+impl<T> Boxed<T> {
+    /// Moves `value` to the heap.
+    pub fn new(value: T) -> Self {
+        Self(Box::new(value))
+    }
+}
+
+impl<T> Deref for Boxed<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+impl<T: fmt::Debug> fmt::Debug for Boxed<T> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 impl KeyPair {
     /// Loads a PKCS#8 private key of any type rind signs with, read from its
     /// algorithm identifier.
@@ -172,7 +203,7 @@ impl KeyPair {
             return ed25519::KeyPair::from_pkcs8(der).map(Self::Ed25519);
         }
         if id.is_one_of(&crate::high::rsa::key_algorithms!()) {
-            return Ok(Self::Rsa(Box::new(rsa::KeyPair::from_pkcs8(der)?)));
+            return Ok(Self::Rsa(Boxed::new(rsa::KeyPair::from_pkcs8(der)?)));
         }
         if let Some((_, load)) = POST_QUANTUM.iter().find(|(oid, _)| *oid == id) {
             return load(der);

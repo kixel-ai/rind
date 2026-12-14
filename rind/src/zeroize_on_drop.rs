@@ -77,6 +77,9 @@ wipes!(
     crate::vrf::Seed,
 );
 
+// Its value wipes itself in its heap block before the block is freed, leaving
+// only the pointer, which is no secret.
+impl<T: ZeroizeOnDrop> ZeroizeOnDrop for crate::Boxed<T> {}
 impl ZeroizeOnDrop for crate::kem::Message {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::Seed<A> {}
 impl<A: crate::kem::Algorithm> ZeroizeOnDrop for crate::kem::DecapsulationKey<A> {}

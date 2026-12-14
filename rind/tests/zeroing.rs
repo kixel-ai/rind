@@ -273,6 +273,18 @@ fn key_pair() {
             let at = at - key.deref() as *const KeyPair as usize;
             check_span_zeroed_on_drop(key, at, len);
         });
+        // A caller moves a boxed key pair out of the enum to sign with, as
+        // rind-rustls and rind-rcgen do: the `Boxed` it gets still wipes its
+        // block before freeing it.
+        check_heap_wiped(|| match KeyPair::from_pkcs8(&der).unwrap() {
+            KeyPair::Rsa(k) => {
+                k.public_key().as_ref();
+                check_span_zeroed_on_drop(Box::pin(k), 0, 0);
+            }
+            KeyPair::MlDsa44(k) => check_span_zeroed_on_drop(Box::pin(k), 0, 0),
+            KeyPair::MlDsa87(k) => check_span_zeroed_on_drop(Box::pin(k), 0, 0),
+            _ => {}
+        });
     }
 }
 
