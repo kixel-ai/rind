@@ -452,6 +452,14 @@ info: 'ArmPilot.skip_layout' depends on axioms: [propext,
 #guard_msgs in
 #print axioms ArmPilot.skip_layout
 
+/-- info: 'ArmPilot.block_padding' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.block_padding
+
+/-- info: 'ArmPilot.pair_padding' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.pair_padding
+
 /--
 info: 'ArmPilot.pairs_layout' depends on axioms: [propext,
  Classical.choice,
@@ -492,6 +500,61 @@ info: 'ArmPilot.shared_layout' depends on axioms: [propext,
 -/
 #guard_msgs in
 #print axioms ArmPilot.shared_layout
+
+/--
+info: 'ArmPilot.rounds_layout' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_16,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_22,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_28,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_33,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_42,
+ _private.ArmPilot.Branch.0.ArmPilot.jump_word._native.bv_decide.ax_1_10]
+-/
+#guard_msgs in
+#print axioms ArmPilot.rounds_layout
+
+/--
+info: 'ArmPilot.arm_layout' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_16,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_22,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_28,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_33,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_42,
+ _private.ArmPilot.Branch.0.ArmPilot.jump_word._native.bv_decide.ax_1_10]
+-/
+#guard_msgs in
+#print axioms ArmPilot.arm_layout
+
+/--
+info: 'ArmPilot.schedule_layout' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_16,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_22,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_28,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_33,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_42]
+-/
+#guard_msgs in
+#print axioms ArmPilot.schedule_layout
+
+/--
+info: 'ArmPilot.cbc_layout' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_16,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_22,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_28,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_33,
+ _private.ArmPilot.Branch.0.ArmPilot.branch_word._native.bv_decide.ax_1_42,
+ _private.ArmPilot.Branch.0.ArmPilot.jump_word._native.bv_decide.ax_1_10]
+-/
+#guard_msgs in
+#print axioms ArmPilot.cbc_layout
 
 /-- info: 'ArmPilot.vg_loop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -560,6 +623,15 @@ info: 'ArmPilot.direct' depends on axioms: [propext,
 #print axioms ArmPilot.direct
 
 /--
+info: 'ArmPilot.call_layout' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Link.0.ArmPilot.direct._native.bv_decide.ax_1_10]
+-/
+#guard_msgs in
+#print axioms ArmPilot.call_layout
+
+/--
 info: 'ArmPilot.indirect' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -571,6 +643,14 @@ info: 'ArmPilot.indirect' depends on axioms: [propext,
 /-- info: 'ArmPilot.enter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ArmPilot.enter
+
+/-- info: 'ArmPilot.rind_enter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.rind_enter
+
+/-- info: 'ArmPilot.rind_returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.rind_returns
 
 /-- info: 'ArmPilot.symbol_layout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

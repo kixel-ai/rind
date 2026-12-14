@@ -949,6 +949,8 @@ def pad16 (o : Nat) := (4 - o % 4) % 4
 /-- NOPs skipped by the even path into the shared CTR or CBC pair loop. -/
 def pairPadding (pairs : Prog isa) (start : Nat) : Nat :=
   match pairs with
+  -- A shared round entry begins with B, even when the entry itself is ALIGN.
+  | .seq (.block [.vg (.align 4)]) (.ite _ (.loop (.seq (.block _) (.block _)) _) (.block [])) => 0
   | .seq (.block [.vg (.align 4)]) _ => pad16 start
   | _ => 0
 
@@ -957,6 +959,48 @@ def blockPadding (t : Prog isa) (start : Nat) : Nat :=
   match t with
   | .block (.vg (.align 4) :: _) => pad16 start
   | _ => 0
+
+/-- Encode an instruction at the end of a block, retaining the block's
+start offset for alignment and relocation sites. -/
+def layoutInstr (o : Nat) (acc : List Nat × List Reloc) (i : Instr) :
+    Option (List Nat × List Reloc) :=
+  let (ws, rs) := acc
+  match i with
+  | .vg (.adrSym d name) => some (address ws rs o d name 0)
+  | .adrOffset d name off => some (address ws rs o d name off)
+  | .vg (.align k) =>
+    if 4 ≤ k ∧ k ≤ 6 then
+      let w := 2 ^ (k - 2)
+      some (ws ++ List.replicate ((w - (o + ws.length) % w) % w) nopWord, rs)
+    else none
+  | i => i.encode.map fun w => (ws ++ w, rs)
+
+/-- Lay out straight-line code without rebuilding a program node. -/
+def layoutBlock (is : List Instr) (o : Nat) :=
+  is.foldlM (layoutInstr o) ([], [])
+
+/-- The initial jump and every back edge share the round entry. -/
+def layoutRounds (entry body tail : List Instr) (c test : Cond) (o : Nat) :
+    Option (List Nat × List Reloc) := do
+  guard (entry == tail && c == test)
+  let pad := pad16 (o + 1)
+  let (wb, rb) ← layoutBlock body (o + 1 + pad)
+  let (we, re) ← layoutBlock tail (o + 1 + pad + wb.length)
+  let j ← jumpWord (1 + pad + wb.length)
+  let b ← branchWord c (-((wb.length + we.length) : Int))
+  return (j :: List.replicate pad nopWord ++ wb ++ we ++ [b], rb ++ re)
+
+/-- The odd-block prologue and even path must agree on the shared loop,
+including every relocation at its final address. -/
+def layoutPairs (pairs : Prog isa) (odd loop rest : Nat → Option (List Nat × List Reloc))
+    (o : Nat) : Option (List Nat × List Reloc) := do
+  let (wo, ro) ← odd (o + 1)
+  let start := o + wo.length + 2
+  let (wp, rp) ← loop start
+  guard ((← rest start) == (wp, rp))
+  let even ← branchWord (.flags .eq) (wo.length + 2 + pairPadding pairs start : Nat)
+  let done ← branchWord (.flags .ls) (wp.length + 1 : Nat)
+  return (even :: wo ++ done :: wp, ro ++ rp)
 
 /-- The machine code of a program from word `o` on, as rind's build emits
 it, in a function that starts on a 64-byte boundary:
@@ -984,65 +1028,48 @@ it, in a function that starts on a 64-byte boundary:
 `none` for any other control flow, which no program here has, for a branch
 that does not reach, and for an instruction that does not encode. -/
 def layout : Prog isa → Nat → Option (List Nat × List Reloc)
-  | .block is, o =>
-    is.foldlM (init := ([], [])) fun (ws, rs) i =>
-      match i with
-      | .vg (.adrSym d name) => some (address ws rs o d name 0)
-      | .adrOffset d name off => some (address ws rs o d name off)
-      | .vg (.align k) =>
-        if 4 ≤ k ∧ k ≤ 6 then
-          let w := 2 ^ (k - 2)
-          some (ws ++ List.replicate ((w - (o + ws.length) % w) % w) nopWord, rs)
-        else none
-      | i => i.encode.map fun w => (ws ++ w, rs)
+  | .block is, o => layoutBlock is o
   | .call name _, o => some ([0x94000000], [⟨4 * o, "R_AARCH64_CALL26", name, 0⟩])
-  | .seq (.block entry) (.ite c (.loop (.seq (.block body) (.block tail)) test) (.block [])), o => do
-    guard (entry == tail && c == test)
-    let pad := pad16 (o + 1)
-    let (wb, rb) ← layout (.block body) (o + 1 + pad)
-    let (we, re) ← layout (.block tail) (o + 1 + pad + wb.length)
-    let j ← jumpWord (1 + pad + wb.length)
-    let b ← branchWord c (-((wb.length + we.length) : Int))
-    return (j :: List.replicate pad nopWord ++ wb ++ we ++ [b], rb ++ re)
-  | .seq (.block [.cmpImm r 0]) (.ite (.flags .eq) (.block [])
-      (.loop (.seq body (.block [.cmpImm r' 0])) (.flags .ne))), o => do
-    guard (r == r')
-    let test ← Instr.encode (.cmpImm r 0)
-    let (wb, rb) ← layout body (o + 2)
-    let exit ← branchWord (.flags .eq) (wb.length + 2 : Nat)
-    let back ← jumpWord (-((wb.length + 2 : Nat) : Int))
-    return (test ++ [exit] ++ wb ++ [back], rb)
-  | .seq a b, o => do
-    let (wa, ra) ← layout a o
-    let (wb, rb) ← layout b (o + wa.length)
-    return (wa ++ wb, ra ++ rb)
-  | .ite c (.block []) e, o => do
-    let (we, re) ← layout e (o + 1)
-    let b ← branchWord c (we.length + 1 : Nat)
-    return (b :: we, re)
-  -- Odd-length prologue: B.EQ pairs; odd; B.LS done; pairs.
-  -- The CBC loop is aligned, so B.EQ must skip any alignment NOPs.
-  | .ite (.flags .eq) pairs (.seq odd (.ite (.flags .ls) (.block []) rest)), o => do
-    let (wo, ro) ← layout odd (o + 1)
-    let start := o + wo.length + 2
-    let pad := pairPadding pairs start
-    let (wp, rp) ← layout pairs start
-    guard ((← layout rest start) == (wp, rp))
-    let even ← branchWord (.flags .eq) (wo.length + 2 + pad : Nat)
-    let done ← branchWord (.flags .ls) (wp.length + 1 : Nat)
-    return (even :: wo ++ done :: wp, ro ++ rp)
-  | .ite c t e, o => do
-    let (we, re) ← layout e (o + 1)
-    let (wt, rt) ← layout t (o + we.length + 2)
-    let pad := blockPadding t (o + we.length + 2)
-    let b ← branchWord c (we.length + 2 + pad : Nat)
-    let j ← jumpWord (wt.length + 1)
-    return (b :: we ++ j :: wt, re ++ rt)
+  | .seq a b, o =>
+    match a, b with
+    | .block entry, .ite c (.loop (.seq (.block body) (.block tail)) test) (.block []) =>
+      layoutRounds entry body tail c test o
+    | .block [.cmpImm r 0], .ite (.flags .eq) (.block [])
+        (.loop (.seq body (.block [.cmpImm r' 0])) (.flags .ne)) => do
+      guard (r == r')
+      let test ← Instr.encode (.cmpImm r 0)
+      let (wb, rb) ← layout body (o + 2)
+      let exit ← branchWord (.flags .eq) (wb.length + 2 : Nat)
+      let back ← jumpWord (-((wb.length + 2 : Nat) : Int))
+      return (test ++ [exit] ++ wb ++ [back], rb)
+    | a, b => do
+      let (wa, ra) ← layout a o
+      let (wb, rb) ← layout b (o + wa.length)
+      return (wa ++ wb, ra ++ rb)
+  | .ite c t e, o =>
+    match t with
+    | .block [] => do
+      let (we, re) ← layout e (o + 1)
+      let b ← branchWord c (we.length + 1 : Nat)
+      return (b :: we, re)
+    | t =>
+      match c, e with
+      | .flags .eq, .seq odd (.ite (.flags .ls) (.block []) rest) =>
+        layoutPairs t (layout odd) (layout t) (layout rest) o
+      | c, e => do
+        let (we, re) ← layout e (o + 1)
+        let (wt, rt) ← layout t (o + we.length + 2)
+        let pad := blockPadding t (o + we.length + 2)
+        let b ← branchWord c (we.length + 2 + pad : Nat)
+        let j ← jumpWord (wt.length + 1)
+        return (b :: we ++ j :: wt, re ++ rt)
   | .loop body c, o => do
     let (wb, rb) ← layout body o
     let b ← branchWord c (-(wb.length : Int))
     return (wb ++ [b], rb)
   | _, _ => none
+
+termination_by structural p => p
 
 /-- A loop with a conditional exit between its head and tail. The
 duplicated head must encode identically at the shared address. Both

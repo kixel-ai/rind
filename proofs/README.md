@@ -862,8 +862,9 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. The [unmarked mixed-add
 forms](../quest/m2/tcb/sail-mixed-add.md) and [unmarked
-VPAES and scalar SHA-256 forms](../quest/m2/tcb/sail-aarch64-fallback.md) rely on CPU cosimulation, except for
-`adrOffset`, whose address pair and relocations the object check verifies.
+VPAES and scalar SHA-256 forms](../quest/m2/tcb/sail-aarch64-fallback.md)
+rely on CPU cosimulation, except for `adrOffset`, whose address pair and
+relocations the object check verifies.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -878,6 +879,15 @@ additional assumptions even when their bytes match a proved word.
   the calling convention, preserved registers and the return address.
   Barrier ordering, completion and speculation guarantees lie outside
   this sequential state model.
+
+[ArmPilot's layout proofs](verified-garbage/ArmPilot/Layout.lean) relate
+the branch words to their targets given the subprogram encodings and
+branch ranges. They cover the shared round entry, the odd and even
+paths into a pair loop, all three key sizes' exits to a common transform
+and CBC's two returns. A branch skipping alignment skips only NOPs.
+[Call and return proofs](verified-garbage/ArmPilot/Link.lean) carry x29
+through the modeled BL, veneer and RET. The callee proof accounts for
+any changes to x29 inside the call.
 
 Keep the hardware checks for every form, including any newly added instructions awaiting proofs.
 

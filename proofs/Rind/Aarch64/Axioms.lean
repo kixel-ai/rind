@@ -601,6 +601,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.context_export_spec
@@ -680,6 +681,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.sender_new
@@ -689,6 +691,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.recipient_new
@@ -698,6 +701,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.export_sender
@@ -707,6 +711,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.export_recipient
@@ -781,6 +786,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  curve25519_x25519base_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.dh_derive_x25519
@@ -798,6 +804,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  p256_scalarmulbase_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_public_key_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -821,6 +828,7 @@ A change here is a change to the trust base.
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p384_public_key_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -841,6 +849,7 @@ A change here is a change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.dh_derive_p521
@@ -854,6 +863,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.dh_decap
@@ -863,6 +873,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.dh_encap
@@ -950,6 +961,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.export_context
@@ -959,6 +971,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.export_only
@@ -1000,6 +1013,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  curve25519_x25519base_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms constructors.derive_x25519
@@ -1017,6 +1031,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  p256_scalarmulbase_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_public_key_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -1040,6 +1055,7 @@ A change here is a change to the trust base.
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p384_public_key_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -1060,6 +1076,7 @@ A change here is a change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms constructors.derive_p521
@@ -1143,6 +1160,7 @@ A change here is a change to the trust base.
  p521_jmixadd_spec_generated,
  p521_jscalarmul_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_ecdh_spec,
  vg_p256_public_key_spec,
  vg_p384_public_key_spec,
@@ -1179,6 +1197,7 @@ A change here is a change to the trust base.
  p384_montjscalarmul_spec_generated,
  p521_jscalarmul_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_ecdh_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
