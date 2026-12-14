@@ -485,7 +485,7 @@ jobs:
   # benchmarks/gaps.toml holds no decision for and that the previous
   # scheduled run showed too: GitHub draws a different CPU each run, so one
   # run's gap may be the runner's. Also compare both weeks to rind's own
-  # interval the week before them. A dispatched run is an experiment.
+  # median the week before them. A dispatched run is an experiment.
   gate:
     needs: native
     if: github.event_name == 'schedule'

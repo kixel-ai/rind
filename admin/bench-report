@@ -43,8 +43,9 @@ date instead.
 `gate` fails on a gap over 10% in a weekly run's downloaded artifacts that
 benchmarks/gaps.toml holds no decision for, counting only a gap the previous
 run, given by `--previous`, showed too. With `--baseline` it also fails when
-both runs' rind timing intervals lie wholly above the run before them on
-the same CPU tier, unless benchmarks/gaps.toml acknowledges that change.
+both runs' rind medians slow by over 10% against the run before them on
+the same CPU tier, allowing for runner variation measured across other
+libraries. Record intentional slowdowns in benchmarks/gaps.toml.
 
 `summary` prints a Markdown table of a collection: rind's time per operation
 and host, against the fastest other library's.
@@ -396,7 +397,7 @@ def bench_names(swole_bin, env, args, match=None):
     return [n for n in out.splitlines() if match is None or match(bench_id(n))]
 
 
-def swole_times(path, *, weekly=False):
+def swole_times(path):
     """Each benchmark's ID and nanoseconds a call in a `swole bench --out` file."""
     with open(path, encoding="utf-8") as f:
         samples = json.load(f)["samples"]
@@ -406,15 +407,7 @@ def swole_times(path, *, weekly=False):
         # swole names a row that returns its own duration, as the threaded
         # handshakes do, `own time`.
         (measure,) = [m for m in measures if m.startswith(("time (", "own time ("))]
-        point = measures[measure]
-        row = {"id": bench_id(name), "ns": point["value"]}
-        if weekly and "rind" in row["id"].split("/"):
-            if "lower_value" not in point or "upper_value" not in point:
-                fail(f"{row['id']}: swole did not report a timing interval")
-            if not 0 <= point["lower_value"] <= point["value"] <= point["upper_value"]:
-                fail(f"{row['id']}: invalid timing interval")
-            row.update(lower=point["lower_value"], upper=point["upper_value"])
-        times.append(row)
+        times.append({"id": bench_id(name), "ns": measures[measure]["value"]})
     return times
 
 
@@ -1655,6 +1648,8 @@ TIER_ROWS = [
     ("SLH-DSA", r"slhdsa-"),
 ]
 
+RSA_KEY_GENERATION = r"rsa\d+-key-generation"
+
 # The weekly benchmarks no CPU-tier row ranks, and why. Every other
 # benchmark must match a row, so a new one cannot go unwatched.
 UNRANKED = [
@@ -1664,7 +1659,7 @@ UNRANKED = [
         "sealing in pieces: only rind is timed, as aws-lc-rs and ring offer no incremental seal; "
         "ALGORITHMS.md compares it with the one-shot seal's rows",
     ),
-    (r"rsa\d+-key-generation", "RSA key generation: its time varies too much from run to run to rank"),
+    (RSA_KEY_GENERATION, "RSA key generation: its time varies too much from run to run to rank"),
     (
         r"rsa\d+-load-(spki|pkcs8)/",
         "RSA SPKI and PKCS#8 key loading: only rind is timed, as no other library's load does its "
@@ -3446,7 +3441,7 @@ def significant(ns):
     return float(f"{ns:.4g}")
 
 
-def load_run(paths, intervals=None):
+def load_run(paths, medians=None):
     """A weekly run's tiers from its `bench-*/bench-results.json` artifacts,
     each benchmark's times by library under its ID with `*` in the library's
     place."""
@@ -3460,8 +3455,9 @@ def load_run(paths, intervals=None):
             lib = next((p for p in parts if p == "rind" or p in BASELINES or p in TIMED), None)
             if lib is None:
                 continue
-            if intervals is not None and lib == "rind" and "lower" in r:
-                intervals[r["id"], tier_column(saved)] = (r, saved["commit"])
+            # Random prime searches vary too much even on the same CPU.
+            if medians is not None and not re.match(RSA_KEY_GENERATION, r["id"]):
+                medians[r["id"], tier_column(saved)] = (r["ns"], saved["commit"])
             key = "/".join("*" if p == lib else p for p in parts)
             benchmarks.setdefault(key, {})[lib] = significant(r["ns"])
         tiers.append({k: saved[k] for k in ("target", "portable", "tier", "cpu", "avx512") if k in saved} | {"benchmarks": benchmarks})
@@ -3472,12 +3468,32 @@ def run_tiers(directory):
     paths = sorted(glob.glob(os.path.join(directory, "*", "bench-results.json")))
     if not paths:
         fail(f"no bench-*/bench-results.json in {directory}")
-    intervals = {}
-    return {"tiers": load_run(paths, intervals)}, intervals
+    medians = {}
+    return {"tiers": load_run(paths, medians)}, medians
+
+
+def slower_rows(run, baseline):
+    """Rind rows over 10% slower, even allowing for a slower runner."""
+    # A change of CPU can slow nearly every row on a tier. Allow the
+    # 95th percentile shift of the other libraries on that tier, so a
+    # single outlier cannot hide a regression across a large suite.
+    shifts = collections.defaultdict(list)
+    for key in run.keys() & baseline.keys():
+        name, column = key
+        if "rind" not in name.split("/"):
+            shifts[column].append(run[key][0] / baseline[key][0])
+    limits = {
+        column: SLOWER * max(1, sorted(values)[(95 * len(values) - 1) // 100])
+        for column, values in shifts.items()
+    }
+    return {
+        key for key in run.keys() & baseline.keys()
+        if "rind" in key[0].split("/") and run[key][0] / baseline[key][0] > limits.get(key[1], SLOWER)
+    }
 
 
 def slowdowns(current, previous, baseline):
-    """Compare both weeks to the same pre-change interval, at full precision."""
+    """Confirm both weeks against the same pre-change medians at full precision."""
     with open(GAPS, "rb") as f:
         decisions = tomllib.load(f).get("slowdown", [])
     acknowledged = set()
@@ -3486,26 +3502,20 @@ def slowdowns(current, previous, baseline):
             fail(f"invalid slowdown PR in benchmarks/gaps.toml: {entry['pr']}")
         acknowledged.add((entry["id"], entry["on"], entry["baseline"]))
 
+    twice = slower_rows(current, baseline) & slower_rows(previous, baseline)
+    # Report a new step against last week, so its acknowledgement names
+    # the same baseline the next run will use to confirm it.
+    once = slower_rows(current, previous) - twice
     confirmed = 0
-    for key in sorted(current):
+    for key in sorted(twice | once):
         name, column = key
-        now, _ = current[key]
-        # An adjacent comparison also reports the first week when the older
-        # artifact lacks this row or predates the collection of intervals.
-        for history in (baseline, previous):
-            if key not in history:
-                continue
-            before, commit = history[key]
-            if now["lower"] <= before["upper"]:
-                continue
-            if (name, column, commit) in acknowledged:
-                break
-            twice = history is baseline and key in previous and previous[key][0]["lower"] > before["upper"]
-            confirmed += twice
-            status = "two runs" if twice else "one run"
-            print(f"- Rind slowdown ({status}): `{name}` on {column} from {before['ns']:.4g} to {now['ns']:.4g} ns "
-                  f"(baseline `{commit}`).")
-            break
+        before, commit = (baseline if key in twice else previous)[key]
+        if (name, column, commit) in acknowledged:
+            continue
+        confirmed += key in twice
+        status = "two runs" if key in twice else "one run"
+        print(f"- Rind slowdown ({status}): `{name}` on {column} from {before:.4g} to {current[key][0]:.4g} ns "
+              f"(baseline `{commit}`).")
     return confirmed
 
 
@@ -3517,11 +3527,11 @@ def gate(args):
     if args.baseline and not args.previous:
         fail("--baseline requires --previous")
     if args.previous:
-        prior, intervals = run_tiers(args.previous)
+        prior, medians = run_tiers(args.previous)
         previous = gaps_of({}, prior)
         if args.baseline:
             _, baseline = run_tiers(args.baseline)
-            confirmed = slowdowns(current, intervals, baseline)
+            confirmed = slowdowns(current, medians, baseline)
     entries = gap_entries(GAPS)
     # A benchmark only TIMED libraries rival, such as ChaCha20 without
     # Poly1305, has a measurement but no public comparison to gate on.
@@ -3626,7 +3636,7 @@ def names(args):
 
 
 def results(args):
-    json.dump(swole_times(args.metrics, weekly=True), sys.stdout, indent=1)
+    json.dump(swole_times(args.metrics), sys.stdout, indent=1)
     print()
 
 

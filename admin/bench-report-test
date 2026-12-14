@@ -398,7 +398,7 @@ class Render(unittest.TestCase):
                 {"commit": "0" * 40, "metrics": {"a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 9.0}}}},
                 {
                     "metrics": {
-                        "a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 7.5, "lower_value": 7, "upper_value": 8}},
+                        "a.rs::x25519_ecdh::rind": {"time (x86_64-1)": {"value": 7.5}},
                         "a.rs::x25519_ecdh::ring": {"own time (x86_64-1)": {"value": 8.5}},
                     }
                 },
@@ -410,13 +410,9 @@ class Render(unittest.TestCase):
             with open(path, "w") as f:
                 json.dump(out, f)
             self.assertEqual(
-                br.swole_times(path, weekly=True),
-                [{"id": "x25519-ecdh/rind", "ns": 7.5, "lower": 7, "upper": 8}, {"id": "x25519-ecdh/ring", "ns": 8.5}],
+                br.swole_times(path),
+                [{"id": "x25519-ecdh/rind", "ns": 7.5}, {"id": "x25519-ecdh/ring", "ns": 8.5}],
             )
-            with open(path, "w") as f:
-                json.dump({"samples": out["samples"][:1]}, f)
-            with self.assertRaisesRegex(SystemExit, "did not report a timing interval"):
-                br.swole_times(path, weekly=True)
 
     def test_leaves_out_a_library_the_cpu_lacks_features_for(self):
         everyone = hosts()
@@ -823,8 +819,8 @@ class Gaps(unittest.TestCase):
 
     def test_slowdown_acknowledgement_expires_with_the_baseline(self):
         key = ("aes128-gcm/rind/32B", "x86_64 AVX-512")
-        now = {key: (dict(ns=14, lower=13, upper=15), "c" * 40)}
-        before = dict(ns=10, lower=9, upper=11)
+        now = {key: (14, "c" * 40)}
+        before = 10
         with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
             gaps = os.path.join(d, "gaps.toml")
             with open(gaps, "w") as f:
@@ -836,43 +832,47 @@ class Gaps(unittest.TestCase):
 
     def test_weekly_self_regressions(self):
         with tempfile.TemporaryDirectory() as d:
-            def run(name, ns, lower, upper, avx512=True):
+            def run(name, ns, avx512=True, ring=50):
                 directory = os.path.join(d, name)
                 os.makedirs(os.path.join(directory, "bench-x"), exist_ok=True)
                 rind = {"id": "aes128-gcm/rind/32B", "ns": ns}
-                if lower is not None:
-                    rind.update(lower=lower, upper=upper)
                 saved = dict(target="x86_64-unknown-linux-gnu", portable=False, tier="", avx512=avx512,
-                             commit=name * 40, results=[rind, {"id": "aes128-gcm/ring/32B", "ns": 50}])
+                             commit=name * 40, results=[rind, {"id": "aes128-gcm/ring/32B", "ns": ring}])
+                saved["results"].append({"id": "rsa2048-key-generation/rind", "ns": 10 if name == "a" else 30})
                 with open(os.path.join(directory, "bench-x", "bench-results.json"), "w") as f:
                     json.dump(saved, f)
                 return directory
 
-            baseline = run("a", 10, 9, 11)
-            previous = run("b", 14, 13, 15)
-            current = run("c", 14, 13, 15)
+            baseline = run("a", 10)
+            previous = run("b", 14)
+            current = run("c", 14)
             args = [os.path.join(HERE, "bench-report"), "gate", current, "--previous", previous, "--baseline", baseline]
 
             def check(status, signal):
                 result = subprocess.run([sys.executable, *args], capture_output=True, text=True)
                 self.assertEqual(result.returncode, status, result.stderr)
                 self.assertEqual("aes128-gcm/rind/32B" in result.stdout, signal, result.stdout)
+                self.assertNotIn("rsa2048-key-generation/rind", result.stdout)
 
             check(1, True)  # 10 -> 14 -> 14, still faster than ring.
-            run("b", 10, 9, 11)
-            check(0, True)
-            run("b", 14, 11, 15)
-            check(0, True)  # Touching the baseline does not confirm.
-            run("b", 14, 13, 15, False)
-            check(0, True)  # The previous native tier differed.
-            run("b", 14, 13, 15)
-            run("c", 14, 11, 15)
+            run("b", 11)
+            check(0, True)  # Exactly 10% does not confirm.
+            run("b", 11.001)
+            check(1, True)  # Compare before rounding for the report.
+            run("b", 14, ring=70)
+            run("c", 14, ring=70)
+            check(0, False)  # A slower runner moved both libraries together.
+            run("b", 14, False)
+            run("c", 14)
+            check(0, False)  # The previous native tier differed.
+            run("b", 14)
+            run("c", 11)
             check(0, False)
-            run("c", 10, 9, 11)
+            run("c", 10)
             check(0, False)
-            run("a", 10, None, None)
-            run("c", 14, 13, 15)
-            check(0, False)  # No interval in a legacy artifact.
+            run("a", 10, False)
+            run("c", 16)
+            check(0, True)  # Only the adjacent run has the same tier.
 
     def test_gate_fails_only_on_an_undecided_gap_two_runs_show(self):
         def run(directory, sha256, chacha, avx512):
@@ -892,6 +892,7 @@ class Gaps(unittest.TestCase):
             ]
             saved = {"target": "x86_64-unknown-linux-gnu", "portable": False, "tier": "", "cpu": "c", "avx512": avx512}
             saved["results"] = results
+            saved["commit"] = "a" * 40
             with open(os.path.join(directory, "bench-x", "bench-results.json"), "w") as f:
                 json.dump(saved, f)
 
