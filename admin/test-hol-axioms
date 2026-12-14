@@ -642,6 +642,13 @@ ARMV7_WRAPPERS = [
                          "mul_nohw_spec_generated", "wider than one 32-bit argument slot"),
     armv7_wrapper_edited("mont.rs", "num: usize,\n    );\n}", "num: u64,\n    );\n}",
                          "mul_neon_spec_generated", "wider than one 32-bit argument slot"),
+    # A `let` inside an unsafe block shadows only to the block's end: the
+    # call's `w` is the outer `z`, whose `as_ptr` its `&mut` borrow refuses,
+    # not the block's `y`.
+    armv7_wrapper_edited("mont.rs", "    unsafe {\n        asm_call!(unsafe extern \"C\" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(),",
+                         "    let w = z;\n    unsafe {\n        let w = y;\n    };\n"
+                         "    unsafe {\n        asm_call!(unsafe extern \"C\" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), w.as_ptr(),",
+                         "mul_nohw_spec_generated", "not as `w`'s borrow allows"),
 ]
 
 

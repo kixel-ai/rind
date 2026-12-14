@@ -395,8 +395,10 @@ class Binding:
     def expr(self, e, env, statement=False):
         if m := re.fullmatch(r"unsafe\{(.*)\}", e):
             if statement:
-                tail = self.statements(m[1], env)
-                return self.expr(tail, env, statement) if tail else None
+                # A block's `let` shadows only to the block's end.
+                inner = dict(env)
+                tail = self.statements(m[1], inner)
+                return self.expr(tail, inner, statement) if tail else None
             return self.expr(m[1], env, statement)
         if m := re.fullmatch(r'asm_call!\(unsafeextern"C"(\w+)\((.*)\)\)', e):
             return self.asm_call(m[1], m[2], env)
