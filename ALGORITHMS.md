@@ -101,7 +101,9 @@ verified-garbage's routines re-encoded for it ✓.
   and 8% faster at 1350 B.
 - AES-GCM key setup: a key reaches its cipher through an indirect call, so
   that a binary links only the ciphers it names; the call adds about 3 ns per
-  key or 32 B seal.
+  key or 32 B seal. [Specializing that call by CPU and key size](benchmarks/aead-key-ops.md)
+  sped up short x86_64 seals but made key setup and drop slower on every
+  CPU tested and gave no consistent short-packet gain on Apple silicon.
 - P-256 without ADX: verification runs s2n-bignum's verified routines rather
   than aws-lc's `ecp_nistz256`.
 - P-256 on AMD CPUs with ADX but without AVX-512 IFMA, as Zen 3: a public
@@ -770,6 +772,10 @@ racing the build uses the one-shot path without waiting.
 P384 base point multiplication uses a comb of 20 tables of 16 affine points
 (a 30KB constant table) over 5-bit Booth windows, as aws-lc does. Variable
 point multiplication is s2n-bignum's `p384_montjscalarmul`.
+Reused P-384 keys use the same four slices as P-256, spaced 96 bits
+apart. The shared chain starts with the carry at bit 384 and adds the
+four generator teeth with 15, 10, 5 and 0 doublings left. Each tooth uses
+public indices into the same comb tables.
 
 P521's prime is a Mersenne prime, so its field arithmetic is direct rather
 than Montgomery's. Base point multiplication uses a comb of 27 tables of 16
@@ -796,11 +802,11 @@ and 1.16 to 1.24 on P-cores, so they offer no dispatch win. The `shrd`-free
 fold is proposed upstream, with its proof, in
 [awslabs/s2n-bignum#527](https://github.com/awslabs/s2n-bignum/issues/527).
 
-Outside VG and P-256's four-slice path, ECDSA verification computes
+Outside VG and the four-slice paths, ECDSA verification computes
 `u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
 over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
-P-384 and P-521 can also cache 17Q to 31Q for a width-6 NAF of `u2` on
+P-521 can also cache 17Q to 31Q for a width-6 NAF of `u2` on
 reused keys. s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. P-256's and P-384's mixed
@@ -826,9 +832,8 @@ The code is structured such that we pass the RFC6979 test vectors.
 On x86_64 and aarch64, P-384 runs [verified-garbage]'s routines where they
 measured faster: its `d·G` for ECDH's and ECDSA's key generation and for each
 signature's `k G`, under rind's hedged nonce and its own `s`, and its ECDSA
-verification on x86_64 CPUs with ADX and, until a key's multiples are
-ready, on aarch64, where rind's twin multiplication over a reused key's
-multiples measured faster. Without ADX, VG's verification measured up to
+verification until a key's multiples are ready on both x86_64 CPUs with
+ADX and aarch64. Without ADX, VG's verification measured up to
 1.35× rind's on AMD's cores, so rind's runs there. ECDH's exchange keeps
 s2n-bignum's code: VG's measured slower than rind's on every tier.
 [`proofs/`](proofs/README.md) restates VG's P-384 theorems as axioms and

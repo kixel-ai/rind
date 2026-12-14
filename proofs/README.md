@@ -2476,10 +2476,15 @@ the SHA-384 proof below, so signing and verification take its `RunsSha512`:
 `Rind/X86_64/EcdsaPublicKey.lean`'s `p384_ecdsa_public_key_new` and
 `p384_ecdsa_public_key_new_asn1` extend to every point form, as P-256's do.
 `ecdsaP384Sign` and `ecdsaP384Verifies` in `Rind/Nist.lean` are
-`Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-384's p, n, and G. Verification's
-twin multiplication reads a 385-digit width-5 NAF of e/s, whose multiples of G
-come from the comb's first table, and of r/s over Q's odd multiples, which a
-key caches, and `Rind/P384Multiples.lean` proves the laws by which its sum is
+`Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-384's p, n, and G. One-shot
+verification in Rust reads width-5 NAFs of e/s and r/s over the comb's
+first table and Q's first eight odd multiples. The second verification
+builds four rows of 1, 3, 5 and 7 times 2^(96j)·Q in one batch inversion.
+`build_slices_spec` proves the invariant that `Caches` requires of a ready
+table. `sliced_multiply_spec` splits the 385 digits of the width-4 NAF of
+r/s across those rows, including bit 384 in the top row. It interleaves
+the four generator teeth at columns 5t, reusing `combAcc` to show their
+weights. `Rind/P384Multiples.lean` proves the laws by which the sum is
 e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
@@ -2489,16 +2494,13 @@ multiples and public key encodings.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
-aarch64 CPU, and its ECDSA verification, on x86_64 with BMI2 and ADX and on
-aarch64 until a key's multiples are ready. `Rind/<Arch>/VgP384.lean` restates
+aarch64 CPU, and its ECDSA verification until a key's multiples are ready
+on both x86_64 with BMI2 and ADX and aarch64. `Rind/<Arch>/VgP384.lean` restates
 their theorems as axioms, and the P-384 theorems assume only `RunsP384`, that
 the checks return, so cover rind's code and VG's alike. VG's contracts state
 SEC 1 and FIPS 186-5 over its own transcription, which `Rind/VgNist.lean`
 proves rind's for any of its curves that `Matches` one of rind's NIST curves,
 and `Rind/VgP384.lean` proves P-384 does, as `Rind/VgP256.lean` does P-256.
-`raw_ecdsa_verify` calls rind's twin multiplication from one function,
-`rind_ecdsa_verify`, so the proof is one on both targets though only aarch64
-reads the multiples' cache to choose.
 
 rind computes k·G with its own comb in Rust, aws-lc's layout: 77 Booth-recoded
 5-bit windows added from 20 tables of 1 to 16 times 2^(20j)·G, with five
@@ -4525,14 +4527,14 @@ the signature API's `rsa::PublicKey` to the Montgomery products, in
 `Rind/X86_64/RsaDispatch.lean`, against RFC 8017 as `Rind/Rsa.lean`
 transliterates it:
 
-- `rsa_signature_new_load_spec`, `rsa_signature_from_spki_load_spec`:
-  `PublicKey::new` and `PublicKey::from_spki` in full, as `rsaLoadDer`
+- `rsa_signature_from_pkcs1_load_spec`, `rsa_signature_from_spki_load_spec`:
+  `PublicKey::from_pkcs1` and `PublicKey::from_spki` in full, as `rsaLoadDer`
   states: refused unless `pkcs1Components` or `spkiComponents` decodes the
   DER, then refused only if the modulus N and exponent E it holds fail
   `KeyOk` or E takes more than eight bytes, and otherwise the key (N, E), of
   1017 to 8192 bits, which meets `KeyOk` with E in at most eight bytes, as
   `ecLoadDer` states EC keys' loading above;
-  `rsa_signature_new_spec` and `rsa_signature_from_spki_spec` state the key
+  `rsa_signature_from_pkcs1_spec` and `rsa_signature_from_spki_spec` state the key
   alone;
 - `rsa_signature_from_components_spec`: the same for a key
   `PublicKey::from_components` returns, with N and E its components read
