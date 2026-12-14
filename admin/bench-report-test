@@ -258,11 +258,13 @@ class Render(unittest.TestCase):
         data = br.site_data({}, tiers, verified, [])
         columns = {c["name"]: c for c in data["tiers"]["columns"]}
         index = {e["proof"]: i for i, e in enumerate(data["verified"])}
+        # Keyed by row and then library, as a host's are, since the site reads both alike.
         for name in ["armv7", "armv7 NEON"]:
             self.assertEqual(
-                columns[name]["proofs"], {"aes128-cbc-encrypt/*/1200B": index["cbc"], "aes128-ctr/*/32B": index["ctr"]}
+                columns[name]["proofs"],
+                {"aes128-cbc-encrypt/*/1200B": {"rind": index["cbc"]}, "aes128-ctr/*/32B": {"rind": index["ctr"]}},
             )
-        self.assertEqual(columns["portable"]["proofs"], {"md5/*/32B": index["md5"]})
+        self.assertEqual(columns["portable"]["proofs"], {"md5/*/32B": {"rind": index["md5"]}})
         self.assertEqual(columns["no AES-NI"]["proofs"], {})
         md = br.report(hosts(), tiers, verified, [])[br.REPORT]
         self.assertIn("| `aes128-cbc-encrypt/*/1200B` | 0.90 |  | 0.90 ✓ | 0.90 ✓ | 0.90 |", md)
@@ -277,27 +279,41 @@ class Render(unittest.TestCase):
                     self.assertIn(f"| `md5/*/32B` | {cell} |  |  |", br.tier_table(tiers, dated))
                     ancestor.assert_called_with("abc", TIERS["commit"])
 
-    def test_checked_in_armv7_aes_tier_cells_carry_their_marks(self):
+    def test_checked_in_armv7_aes_tier_marks_wait_for_their_since(self):
         with open(os.path.join(HERE, "..", "benchmarks", "data", "tiers.json"), encoding="utf-8") as f:
             tiers = json.load(f)
-        # Dating each mark needs the full history, which a shallow checkout lacks.
-        with mock.patch.object(br, "_git_commit", return_value=True), mock.patch.object(br, "_is_ancestor", return_value=True):
-            verified = br.load_verified()
-            table = br.tier_table(tiers, verified)
         columns = br.tier_columns(tiers)
-        rows = {}
-        for line in table[2:]:
-            key, *cells = (cell.strip() for cell in line.split("|")[1:-1])
-            rows[key.strip("`")] = cells
-        aes = [
-            k for k in rows if re.match(r"(aes(128|192|256)-(ctr|cbc-)|quic-header-protection/aes(128|256)/)", k)
-        ]
-        self.assertGreater(len(aes), 30)
-        for column in ["armv7", "armv7 NEON"]:
-            cells = {k: rows[k][columns.index(column)] for k in aes if rows[k][columns.index(column)]}
-            self.assertTrue(cells, column)
-            for key, cell in cells.items():
-                self.assertTrue(cell.endswith(" ✓"), f"{key} on {column}: {cell}")
+        # The commit that last changed the proven CTR, header-protection, and
+        # CBC key code; CBC encryption and decryption wait for their own.
+        since = "af861d5cdfa58010f00699a4f10d1fff3e46d32c"
+
+        def cells(contains_since):
+            """The armv7 tiers' AES cells, by column and row, when the run's
+            `main` does or does not contain `since`."""
+            # Dating each mark needs the full history, which a shallow checkout
+            # lacks, so the run's history is this stand-in.
+            ancestor = lambda rev, main: rev == since and contains_since and main == tiers["commit"]
+            with mock.patch.object(br, "_git_commit", return_value=True), mock.patch.object(br, "_is_ancestor", ancestor):
+                table = br.tier_table(tiers, br.load_verified())
+            rows = {}
+            for line in table[2:]:
+                key, *row = (cell.strip() for cell in line.split("|")[1:-1])
+                rows[key.strip("`")] = row
+            aes = [k for k in rows if re.match(r"(aes(128|192|256)-(ctr|cbc-)|quic-header-protection/aes(128|256)/)", k)]
+            self.assertGreater(len(aes), 30)
+            return {c: {k: rows[k][columns.index(c)] for k in aes if rows[k][columns.index(c)]} for c in ["armv7", "armv7 NEON"]}
+
+        # The saved run's `main` predates the proven code, so it earns no mark.
+        for column, row in cells(False).items():
+            self.assertTrue(row, column)
+            for key, cell in row.items():
+                self.assertNotRegex(cell, "[✓?◐]", f"{key} on {column}")
+        # A run from `since` on marks every row but CBC's encryption and decryption.
+        for column, row in cells(True).items():
+            for key, cell in row.items():
+                waits = re.match(r"aes\d+-cbc-(en|de)crypt/", key)
+                self.assertEqual(cell.endswith(" ✓"), not waits, f"{key} on {column}: {cell}")
+                self.assertNotRegex(cell.removesuffix(" ✓"), "[✓?◐]", f"{key} on {column}")
 
     def test_public_report_recomputes_the_winner_without_the_internal_benchmark(self):
         h = hosts()

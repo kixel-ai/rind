@@ -8,7 +8,6 @@ interface Props {
 	groups: { name: string; rows: { id: string; label: string; code?: boolean }[] }[];
 }
 const { times: t, groups } = Astro.props;
-const proofs = "proofs" in t ? t.proofs : undefined;
 ---
 
 <div class="times-scroll">
@@ -36,7 +35,7 @@ const proofs = "proofs" in t ? t.proofs : undefined;
 								{t.times[r.id].map((c, i) => {
 									const lib = t.libraries[i];
 									if (c === null) return <td data-lib={lib}>-</td>;
-									const m = marks({ ...t, proofs }, r.id, lib);
+									const m = marks(t, r.id, lib);
 									return (
 										<td data-lib={lib}>
 											<i class={`b${c[1]}`} />

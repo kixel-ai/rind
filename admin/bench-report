@@ -2945,8 +2945,8 @@ def site_data(hosts, tiers, verified, gaps):
             "times": {},
             "fastest": {},
             # The index in `verified` of the proof covering rind's code, by
-            # benchmark, as a host's `proofs` gives it by library.
-            "proofs": {key: proof_index[id(e)] for key, e in tier_proofs(tiers, t, verified).items()},
+            # benchmark and then library, the shape a host's `proofs` has.
+            "proofs": {key: {"rind": proof_index[id(e)]} for key, e in tier_proofs(tiers, t, verified).items()},
             "gaps": {},
         }
         for key, libs in t["benchmarks"].items():
