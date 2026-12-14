@@ -2089,8 +2089,9 @@ its verification, for the wrappers in `low::x86_64::curve25519_avx_ifma`.
 
 [Beneficial AI Foundation](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork)
 (BAIF) proves curve25519-dalek's serial backends in Lean, through Charon and
-Aeneas. rind vendors and checks the proofs of the twelve operations armv7's
-X25519 and Ed25519 call. `admin/import-dalek` follows the imports of the
+Aeneas. rind vendors and checks the proofs of the operations X25519 and
+Ed25519 call on armv7 and the portable backend. `admin/import-dalek`
+follows the imports of the
 individual proof modules and copies the translation, specs, lemmas and
 license into [curve25519-dalek/](curve25519-dalek/RIND.md). Its hash-pinned edits
 isolate external models that also occur in `Rind/Core.lean`, prove
@@ -2133,11 +2134,11 @@ matches Lake's Aeneas library. BAIF used an older translator for its fork.
 Both translations use BAIF's patches, Charon options, four configurations
 and the features rind's manifest asks of dalek. `admin/dalek-closure`
 checks every definition these functions reach on armv7 (32-bit with
-precomputed tables) against the vendored translation Lake compiles.
-Portable X25519 uses that configuration and its 64-bit counterpart, so the
-check also follows both Montgomery roots on 64-bit. The release computes
-`SIXTEEN_P` in const Rust. The translation substitutes the fork's literal
-array with a compile-time assertion that the release computes those limbs.
+precomputed tables) and portable X25519 and Ed25519 (32- and 64-bit with precomputed
+tables) against the vendored translation Lake compiles. For the 64-bit
+field, the release computes the limbs of 16p with a const function. Before
+translation, the driver writes the limbs out as BAIF does and adds a Rust
+const assertion checking each limb against the original initializer.
 There are no exceptions to the text comparison. A patch
 that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
@@ -3846,6 +3847,16 @@ for the dalek functions each calls, which
 [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and those
 that hash on `Rind/Armv7/Sha512Entry.lean`'s restatements of the two SHA-512 theorems.
 
+Portable Ed25519 uses those six theorems over the same signature API.
+`admin/prove` translates its callers separately from the hash, leaving
+dalek's point type and operations external. It instantiates that translation
+with both serial backends in `Rind/Portable/Edwards` (64-bit) and
+`Rind/Portable/Edwards32` (32-bit), over `Rind/Portable/Sha512Compress.lean`.
+The 32-bit microcontroller translation in `Rind/Mcu/Edwards` uses the
+32-bit backend and `Rind/Mcu/Sha512Rolled.lean`. Each target's `Axioms.lean`
+checks that only Lean's own axioms and BAIF's `RustAx.subtle` are needed.
+The entry guard and random source are explicit hypotheses.
+
 Ed25519 on x86_64 CPUs with AVX-512 IFMA, from the same API to
 pyca/verified-garbage's key-pair derivation, signing, and verification, in
 `Rind/X86_64/Ed25519Ifma.lean`, stated in VG's RFC 8032 spec,
@@ -4829,7 +4840,7 @@ portable backend's in their place:
 - `Rind/Portable/RsaMont.lean`: `mont_mul` and `mont_sqr` return
   `MontResult` at every width to 128 words, so `mont_products` discharges
   the `MontProducts` hypothesis RSA's theorems take.
-- `Rind/Portable/Entry.lean` gives RSA, X25519, ML-KEM and X-Wing their entry checks (`Runs`).
+- `Rind/Portable/Entry.lean` gives RSA, X25519, Ed25519, ML-KEM and X-Wing their entry checks (`Runs`).
 - `Rind/Portable/MlKemLayout.lean` connects the portable translation of
   `low::generic::{mlkem, mlkem_poly}` to the shared construction. Its
   NTTs keep FIPS 203 order and its sampler runs four lanes at every rank.
@@ -4843,9 +4854,11 @@ portable backend's in their place:
   length, and `-n⁻¹ mod 2^64` by Newton's iteration, proven in the shapes of
   x86_64's s2n-bignum axioms.
 
-`Rind/Portable/HashAxioms.lean` and `Rind/Portable/Axioms.lean` check the
-axioms each theorem rests on. Only X25519 and its use in X-Wing need assumptions beyond Lean's
-own, the two [dalek contracts](#curve25519-daleks-proofs).
+`Rind/Portable/HashAxioms.lean` and `Rind/Portable/Axioms.lean` check
+each theorem's axioms. X25519 and Ed25519 use BAIF's `RustAx.subtle`
+contract and X25519 agreement also uses `RustAx.zeroize`. X-Wing inherits
+both [dalek contracts](#curve25519-daleks-proofs) through X25519. The other
+portable proofs use only Lean's own axioms.
 
 The [32-bit microcontroller proofs](#32-bit-microcontrollers) cover the
 ESP32-S3 AEADs separately. These quests cover the remaining portable
@@ -4854,8 +4867,6 @@ operations and the code they share with other targets.
 - [AES and AES-GCM](/quest/m3/verified/aes-portable.md) still need the portable backend's translation and glue.
   `Rind/X86_64/` proves SSE2 AES and 64-bit integer GHASH.
   `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH.
-- Ed25519: extend the dalek translation check to 64-bit Edwards operations
-  and reuse `Rind/Armv7/Ed25519.lean`.
 - P-256, P-384, and P-521: [armv7's NIST curves](/quest/m3/verified-armv7/nist/README.md),
   whose point arithmetic `low/generic/limb64.rs` builds again over
   fiat-crypto's 64-bit field and scalar arithmetic;
@@ -4940,7 +4951,8 @@ on this translation with their namespace renamed.
 `Rind/Sha2Rounds.lean` holds the round, schedule, and compression lemmas
 these proofs share with the portable backend's. `Rind/Mcu/HashAxioms.lean`
 and `Rind/Mcu/Axioms.lean` check each theorem's axioms. The hashes and
-ChaCha20 use Lean's own. Poly1305 and the AEADs also use `bv_decide`'s
+ChaCha20 use Lean's own. Ed25519 also uses BAIF's `RustAx.subtle`.
+Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
 16-bit multiplies are outside this translation. The portable benchmark
@@ -5448,10 +5460,15 @@ Beyond Lean's kernel:
   own theorems, with the fork's additions to the x86 model, from
   awslabs/s2n-bignum#450 and rind's own, which
   `admin/prove cosim` checks against the CPU as s2n-bignum checks its own.
-- For armv7's X25519 and Ed25519 and portable X25519 and X-Wing, BAIF's
-  `RustAx.subtle` and
-  `RustAx.zeroize` contracts and the translation and patches
-  `admin/prove dalek` checks against the crates.io release. For armv7's X25519 NEON
+- For X25519 and Ed25519 on armv7 and the portable backend
+  (including microcontrollers), BAIF's `RustAx.subtle` contract and the
+  translation and patches `admin/prove dalek` checks against the crates.io
+  release. For the 64-bit backend this includes folding `SIXTEEN_P` to literal
+  limbs and trusting rustc's compile-time equality check. The ordinary
+  portable Ed25519 caller translation is shared across limb widths and assumes
+  the Rust above dalek is width-independent. The microcontroller callers
+  are translated separately. X25519 agreement, including its use in portable X-Wing, also relies on BAIF's
+  `RustAx.zeroize`. For X25519's NEON
   ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`
   checks against qemu-arm.
 - The translation ignores drops, which here wipe keys and keyed state and

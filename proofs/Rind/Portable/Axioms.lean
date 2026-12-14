@@ -9,6 +9,8 @@ public import Rind.Portable.MlKem
 public import Rind.Portable.XWingApi
 public import Rind.Portable.RsaDispatch
 public import Rind.Portable.PanicFree
+public import Rind.Portable.Edwards.Ed25519
+public import Rind.Portable.Edwards32.Ed25519
 @[expose] public section
 open rind.portable
 
@@ -27,6 +29,8 @@ ML-KEM-768.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
+Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
+all six signature API theorems for each limb width this target runs.
 A change here is a change to the trust base.
 -/
 
@@ -313,3 +317,76 @@ A change here is a change to the trust base.
 /-- info: 'rind.portable.XWing.ciphertext_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms XWing.ciphertext_new
+
+section
+open rind.portable.edwards
+
+/-- info: 'rind.portable.edwards.ed25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_generate
+
+/-- info: 'rind.portable.edwards.ed25519_from_seed_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_from_seed_and_public_key
+
+/-- info: 'rind.portable.edwards.ed25519_sign' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_sign
+
+/-- info: 'rind.portable.edwards.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_public_key
+
+/-- info: 'rind.portable.edwards.ed25519_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_verify
+
+/-- info: 'rind.portable.edwards.ed25519_public_key_new' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_public_key_new
+
+end
+
+section
+open rind.portable.edwards32
+
+/-- info: 'rind.portable.edwards32.ed25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_generate
+
+/-- info: 'rind.portable.edwards32.ed25519_from_seed_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_from_seed_and_public_key
+
+/-- info: 'rind.portable.edwards32.ed25519_sign' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_sign
+
+/-- info: 'rind.portable.edwards32.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_public_key
+
+/-- info: 'rind.portable.edwards32.ed25519_key_pair_verify' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_verify
+
+/-- info: 'rind.portable.edwards32.ed25519_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_public_key_new
+
+end
