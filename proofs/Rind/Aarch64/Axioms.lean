@@ -110,10 +110,10 @@ proofs in `Rind.Aarch64.MlDsaAccAsm`; for the SHA-512 family, for HMAC,
 HKDF, and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes,
 aws-lc's scalar routine's in `Rind.Aarch64.AwsLc` and, on the SHA-512
 instructions, pyca/verified-garbage's Lean proof of its block function,
-which `Rind.Aarch64.VgSha512` restates; the generated axiom in `Rind.Aarch64.Generated.Sha256Hw`
-for SHA-256 with the crypto extension, which `admin/prove lean` derives from
-`sha256_block_data_order_hw_correct`, for the theorems over every HMAC
-algorithm; the generated contracts of the Lean comparison proofs
+which `Rind.Aarch64.VgSha512` restates; both generated SHA-256 wrapper
+axioms in `Rind.Aarch64.Generated.Sha256Hw` and `Rind.Aarch64.Generated.Sha256Scalar`,
+which `admin/prove lean` derives from the assembly proofs, for the theorems
+over every HMAC algorithm; the generated contracts of the Lean comparison proofs
 in `Rind.Aarch64.CompareAsm`, used by `Rind.Aarch64.CtEqualBindings` for HMAC's and PBKDF2's
 `verify`, key wrap's `unwrap` and `unwrap_padded`, AES-GCM's open, ML-KEM-768's
 decapsulation and decapsulation key parsing, and ML-DSA's verification; for P-256's public
@@ -616,6 +616,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms key_new_spec
@@ -631,6 +632,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms sign_spec
@@ -648,6 +650,7 @@ A change here is a change to the trust base.
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms verify_spec
@@ -663,6 +666,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_with_key_spec
@@ -678,6 +682,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_update_spec'
@@ -693,6 +698,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms context_sign_spec
@@ -708,6 +714,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.salt_extract_spec
@@ -723,6 +730,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
@@ -738,6 +746,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.hkdf_fill
@@ -753,6 +762,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
@@ -761,7 +771,7 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  ((∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness kdf.aead_key_from_spec using witness.hkdfAesGcm
@@ -771,6 +781,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_spec
@@ -786,6 +797,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_chacha20_poly1305_spec
@@ -801,6 +813,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
@@ -818,6 +831,7 @@ A change here is a change to the trust base.
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
@@ -833,6 +847,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.shared_secret_dh_spec
@@ -856,6 +871,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.exporter_export_spec
@@ -871,6 +887,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.context_export_spec
@@ -909,12 +926,14 @@ A change here is a change to the trust base.
          (some
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
  rind.aarch64.sha256_block_data_order_hw_spec_generated,
+ rind.aarch64.sha256_block_data_order_nohw_spec_generated,
  rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec,
  rind.aarch64.vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #check_witness kdf.sender_seal_spec using witness.hpke.sender_seal_spec with [
     compress_aligned_spec,
     sha256_block_data_order_hw_spec_generated,
+    sha256_block_data_order_nohw_spec_generated,
     vg_chacha20_poly1305_seal_sve2_spec,
     vg_sha512_compress_sha512_spec]
 
@@ -946,12 +965,14 @@ A change here is a change to the trust base.
          (some
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
  rind.aarch64.sha256_block_data_order_hw_spec_generated,
+ rind.aarch64.sha256_block_data_order_nohw_spec_generated,
  rind.aarch64.vg_chacha20_poly1305_open_sve2_spec,
  rind.aarch64.vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #check_witness kdf.recipient_open_spec using witness.hpke.recipient_open_spec with [
     compress_aligned_spec,
     sha256_block_data_order_hw_spec_generated,
+    sha256_block_data_order_nohw_spec_generated,
     vg_chacha20_poly1305_open_sve2_spec,
     vg_sha512_compress_sha512_spec]
 
@@ -986,6 +1007,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.exporter_schedule_spec
@@ -1001,6 +1023,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.schedule_spec
@@ -1061,6 +1084,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.sender_result
@@ -1123,6 +1147,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.recipient_result
@@ -1225,7 +1250,7 @@ A change here is a change to the trust base.
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness setup.dh_derive_x25519 using witness.hpke.dh_derive_x25519
@@ -1236,6 +1261,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  curve25519_x25519base_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.dh_derive_x25519
@@ -1247,7 +1273,7 @@ A change here is a change to the trust base.
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness setup.dh_derive_p256 using witness.hpke.dh_derive_p256
 
@@ -1264,6 +1290,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  p256_scalarmulbase_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_public_key_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -1297,6 +1324,7 @@ A change here is a change to the trust base.
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p384_public_key_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -1325,6 +1353,7 @@ A change here is a change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.dh_derive_p521
@@ -1375,6 +1404,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.dh_decap_result
@@ -1382,7 +1412,7 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.hpke.dh_encap_result witnesses rind.aarch64.setup.dh_encap_result; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness setup.dh_encap_result using witness.hpke.dh_encap_result
 
@@ -1391,6 +1421,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.dh_encap_result
@@ -1493,12 +1524,14 @@ A change here is a change to the trust base.
          (some
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
  rind.aarch64.sha256_block_data_order_hw_spec_generated,
+ rind.aarch64.sha256_block_data_order_nohw_spec_generated,
  rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec,
  rind.aarch64.vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #check_witness setup.first_seal using witness.hpke.first_seal with [
     compress_aligned_spec,
     sha256_block_data_order_hw_spec_generated,
+    sha256_block_data_order_nohw_spec_generated,
     vg_chacha20_poly1305_seal_sve2_spec,
     vg_sha512_compress_sha512_spec]
 
@@ -1530,12 +1563,14 @@ A change here is a change to the trust base.
          (some
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
  rind.aarch64.sha256_block_data_order_hw_spec_generated,
+ rind.aarch64.sha256_block_data_order_nohw_spec_generated,
  rind.aarch64.vg_chacha20_poly1305_open_sve2_spec,
  rind.aarch64.vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #check_witness setup.first_open using witness.hpke.first_open with [
     compress_aligned_spec,
     sha256_block_data_order_hw_spec_generated,
+    sha256_block_data_order_nohw_spec_generated,
     vg_chacha20_poly1305_open_sve2_spec,
     vg_sha512_compress_sha512_spec]
 
@@ -1570,6 +1605,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.export_context
@@ -1585,6 +1621,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms setup.export_only
@@ -1707,7 +1744,7 @@ A change here is a change to the trust base.
  low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness constructors.derive_x25519 using witness.hpke.derive_x25519
 
@@ -1717,6 +1754,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  curve25519_x25519base_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms constructors.derive_x25519
@@ -1728,7 +1766,7 @@ A change here is a change to the trust base.
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness constructors.derive_p256 using witness.hpke.derive_p256
 
@@ -1745,6 +1783,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  p256_scalarmulbase_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_public_key_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -1778,6 +1817,7 @@ A change here is a change to the trust base.
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p384_public_key_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -1806,6 +1846,7 @@ A change here is a change to the trust base.
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms constructors.derive_p521
@@ -1877,7 +1918,7 @@ A change here is a change to the trust base.
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  low.aarch64.curve25519_ifma.Curve25519Ifma.check = Aeneas.Std.Result.ok none,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
@@ -1921,6 +1962,7 @@ A change here is a change to the trust base.
  p521_jmixadd_spec_generated,
  p521_jscalarmul_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_ecdh_spec,
  vg_p256_public_key_spec,
  vg_p384_public_key_spec,
@@ -1966,6 +2008,7 @@ A change here is a change to the trust base.
  p384_montjscalarmul_spec_generated,
  p521_jscalarmul_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_ecdh_spec,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
@@ -2140,6 +2183,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_spec] -/
 #guard_msgs in
 #print axioms kdf.secret_new_spec
@@ -2155,6 +2199,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_pbkdf2_hmac_sha1_sha2_spec,
  vg_pbkdf2_hmac_sha256_sha2_spec,
  vg_pbkdf2_hmac_sha384_sha512_spec,
@@ -2176,6 +2221,7 @@ A change here is a change to the trust base.
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_pbkdf2_hmac_sha1_sha2_spec,
  vg_pbkdf2_hmac_sha256_sha2_spec,
  vg_pbkdf2_hmac_sha384_sha512_spec,
@@ -2422,7 +2468,7 @@ A change here is a change to the trust base.
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 16#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
 #check_witness p256_ecdsa_sign using witness.p256EcdsaSign
@@ -2443,6 +2489,7 @@ A change here is a change to the trust base.
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_sign
@@ -2462,7 +2509,7 @@ A change here is a change to the trust base.
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness p256_ecdsa_key_pair_verify using witness.p256EcdsaVerify
 
@@ -2485,6 +2532,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_verify
@@ -2496,7 +2544,7 @@ A change here is a change to the trust base.
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness p256_ecdsa_public_key_new using witness.p256EcdsaNew
 
@@ -2521,6 +2569,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
@@ -2588,7 +2637,7 @@ A change here is a change to the trust base.
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness p256_ecdsa_public_key_new_asn1 using witness.p256EcdsaNewAsn1
 
@@ -2613,6 +2662,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new_asn1
@@ -3252,7 +3302,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesModeNew witnesses rind.aarch64.expand_key_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness expand_key_mode_spec using witness.aesModeNew
 
@@ -3262,7 +3312,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesModeDecNew witnesses rind.aarch64.dec_key_new_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness dec_key_new_mode_spec using witness.aesModeDecNew
 
@@ -3272,7 +3322,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCtr witnesses rind.aarch64.aes_ctr_apply_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_ctr_apply_spec using witness.aesCtr
 
@@ -3282,7 +3332,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCbcEncrypt witnesses rind.aarch64.aes_cbc_encrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_spec using witness.aesCbcEncrypt
 
@@ -3292,7 +3342,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCbcDecrypt witnesses rind.aarch64.aes_cbc_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_spec using witness.aesCbcDecrypt
 
@@ -3302,7 +3352,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.kekNew witnesses rind.aarch64.kek_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness kek_new_spec using witness.kekNew
 
@@ -3312,7 +3362,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.kekWrap witnesses rind.aarch64.kek_wrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness kek_wrap_spec using witness.kekWrap
 
@@ -3322,7 +3372,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.kekUnwrap witnesses rind.aarch64.kek_unwrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw),
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_spec using witness.kekUnwrap
@@ -3337,7 +3387,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.kekWrapPadded witnesses rind.aarch64.kek_wrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness kek_wrap_padded_spec using witness.kekWrapPadded
 
@@ -3347,7 +3397,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.kekUnwrapPadded witnesses rind.aarch64.kek_unwrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw),
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_padded_spec using witness.kekUnwrapPadded
@@ -3362,7 +3412,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.kekWrapKey witnesses rind.aarch64.kek_wrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness kek_wrap_key_spec using witness.kekWrapKey
 
@@ -3372,7 +3422,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.kekUnwrapKey witnesses rind.aarch64.kek_unwrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw),
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_key_spec using witness.kekUnwrapKey
@@ -3387,7 +3437,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCtrNew witnesses rind.aarch64.aes_ctr_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aesCtrNew
 
@@ -3397,7 +3447,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCtrApi witnesses rind.aarch64.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_ctr_apply_keystream_spec using witness.aesCtrApi
 
@@ -3407,7 +3457,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCbcNew witnesses rind.aarch64.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aesCbcNew
 
@@ -3417,7 +3467,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCbcDecNew witnesses rind.aarch64.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aesCbcDecNew
 
@@ -3427,7 +3477,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCbcEncryptBlocks witnesses rind.aarch64.aes_cbc_encrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_blocks_spec using witness.aesCbcEncryptBlocks
 
@@ -3437,7 +3487,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCbcDecryptBlocks witnesses rind.aarch64.aes_cbc_decrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_blocks_spec using witness.aesCbcDecryptBlocks
 
@@ -3447,7 +3497,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCbcEncryptVec witnesses rind.aarch64.aes_cbc_encrypt_vec_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_vec_spec using witness.aesCbcEncryptVec
 
@@ -3457,7 +3507,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesCbcDecryptApi witnesses rind.aarch64.aes_cbc_decrypting_key_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)] -/
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
 
@@ -4284,10 +4334,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms counter_block_eq
 
-/-- info: rind.aarch64.witness.initialCounter witnesses rind.aarch64.initial_counter_spec; outside facts: [((∃ e,
-       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
-   ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
+/-- info: rind.aarch64.witness.initialCounter witnesses rind.aarch64.initial_counter_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness initial_counter_spec using witness.initialCounter
 
@@ -4328,10 +4375,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms tagged_open_short_spec
 
-/-- info: rind.aarch64.witness.taggedFrom witnesses rind.aarch64.long.tagged_from_spec; outside facts: [((∃ e,
-       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
-   ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
+/-- info: rind.aarch64.witness.taggedFrom witnesses rind.aarch64.long.tagged_from_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness long.tagged_from_spec using witness.taggedFrom
 
@@ -4351,10 +4395,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms long.tagged_from_spec
 
-/-- info: rind.aarch64.witness.taggedSeal witnesses rind.aarch64.long.tagged_seal_spec; outside facts: [((∃ e,
-       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
-   ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
+/-- info: rind.aarch64.witness.taggedSeal witnesses rind.aarch64.long.tagged_seal_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness long.tagged_seal_spec using witness.taggedSeal
 
@@ -4374,10 +4415,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms long.tagged_seal_spec
 
-/-- info: rind.aarch64.witness.taggedSeal witnesses rind.aarch64.long.tagged_open_spec; outside facts: [((∃ e,
-       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
-   ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
+/-- info: rind.aarch64.witness.taggedSeal witnesses rind.aarch64.long.tagged_open_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness long.tagged_open_spec using witness.taggedSeal
 
@@ -4397,10 +4435,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms long.tagged_open_spec
 
-/-- info: rind.aarch64.witness.composedGcm witnesses rind.aarch64.composed.composed_spec; outside facts: [((∃ e,
-       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
-   ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
+/-- info: rind.aarch64.witness.composedGcm witnesses rind.aarch64.composed.composed_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness composed.composed_spec using witness.composedGcm
 
@@ -4410,7 +4445,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesGcmNew witnesses rind.aarch64.aes_gcm_new; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
@@ -4421,7 +4456,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesGcmSeal witnesses rind.aarch64.aes_gcm_seal; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness aes_gcm_seal using witness.aesGcmSeal
@@ -4446,7 +4481,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesGcmAppend witnesses rind.aarch64.aes_gcm_seal_append_tag; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag using witness.aesGcmAppend
@@ -4471,7 +4506,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesGcmSealVec witnesses rind.aarch64.aes_gcm_seal_append_tag_vec; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag_vec using witness.aesGcmSealVec
@@ -4496,7 +4531,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesGcmOpenTag witnesses rind.aarch64.aes_gcm_open_separate_tag; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -4524,7 +4559,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.aesGcmOpen witnesses rind.aarch64.aes_gcm_open; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -4552,7 +4587,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.gcmNew witnesses rind.aarch64.gcm_key_new; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
@@ -4563,7 +4598,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.gcmSeal witnesses rind.aarch64.gcm_key_seal; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness gcm_key_seal using witness.gcmSeal
@@ -4588,7 +4623,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.gcmAppend witnesses rind.aarch64.gcm_key_seal_append_tag; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
 #guard_msgs in
 #check_witness gcm_key_seal_append_tag using witness.gcmAppend
@@ -4613,7 +4648,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.gcmOpenTag witnesses rind.aarch64.gcm_key_open_separate_tag; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -4641,7 +4676,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.gcmOpen witnesses rind.aarch64.gcm_key_open; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -7371,7 +7406,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: rind.aarch64.witness.slh.verify witnesses rind.aarch64.SlhDsaApi.api_verify_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -7387,6 +7422,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -7399,7 +7435,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: rind.aarch64.witness.slh.sign witnesses rind.aarch64.SlhDsaSign.api_sign_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -7415,6 +7451,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -7427,7 +7464,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: rind.aarch64.witness.slh.generate witnesses rind.aarch64.SlhDsaSign.api_generate_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -7443,6 +7480,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -7455,7 +7493,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 /-- info: rind.aarch64.witness.slh.load witnesses rind.aarch64.SlhDsaSign.from_secret_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -7470,6 +7508,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,
@@ -8082,7 +8121,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness p256_ecdsa_verify_panic_free using witness.p256EcdsaNew
 
@@ -8107,6 +8146,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_verify_panic_free
@@ -8118,7 +8158,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
    ∃ t, low.aarch64.p256_vg.P256.check_public_key = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t)] -/
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness p256_ecdsa_verify_asn1_panic_free using witness.p256EcdsaNew
 
@@ -8143,6 +8183,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_same_x_spec_generated,
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  vg_p256_verify_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_verify_asn1_panic_free
@@ -8384,7 +8425,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.aarch64.witness.aesGcmOpen witnesses rind.aarch64.aes_gcm_open_panic_free; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -8412,7 +8453,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.aarch64.witness.aesGcmOpenTag witnesses rind.aarch64.aes_gcm_open_separate_tag_panic_free; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -8440,7 +8481,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.aarch64.witness.gcmOpen witnesses rind.aarch64.gcm_key_open_panic_free; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -8468,7 +8509,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.aarch64.witness.gcmOpenTag witnesses rind.aarch64.gcm_key_open_separate_tag_panic_free; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-     ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw)) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
    ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -8535,7 +8576,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.aarch64.witness.kekUnwrapKey witnesses rind.aarch64.kek_unwrap_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   ∃ hw, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some hw),
+   ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_panic_free using witness.kekUnwrapKey
@@ -8918,7 +8959,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: rind.aarch64.witness.slh.verify witnesses rind.aarch64.slhdsa_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
-     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+     ∃ t, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -8934,6 +8975,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
  sha3_keccak2_f1600_spec_generated,
  sha3_keccak4_f1600_alt_spec_generated,
  sha3_keccak4_f1600_spec_generated,

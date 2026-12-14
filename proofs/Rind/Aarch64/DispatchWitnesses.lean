@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.HashWitnesses
+public import Rind.Aarch64.GcmWitnesses
 public import Rind.Aarch64.HkdfAead
 public import Rind.Aarch64.PointSelect
 public import Rind.Aarch64.Sha256x4
@@ -14,11 +15,11 @@ private abbrev emptyInfo := (Array.repeat 0#usize emptyBytes).to_slice
 
 private theorem inputBound : 193 ≤ maxInput := by unfold maxInput; scalar_tac
 
-theorem hkdfAesGcm (h : RunsSha512) (hg : RunsAesGcm) :
+theorem hkdfAesGcm (h : RunsSha512) (hg : GcmChecks) :
     hypotheses_of% kdf.aead_key_from_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, .AES_128,
-    hg, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, trivial⟩
+    hg.runs, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, trivial⟩
 
 theorem hkdfChaCha (h : RunsSha512) : hypotheses_of% kdf.aead_key_from_chacha20_poly1305_spec := by
   obtain ⟨k, hk⟩ := key h

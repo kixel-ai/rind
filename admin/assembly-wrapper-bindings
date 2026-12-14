@@ -61,14 +61,17 @@ def expect(name, rust, model):
 
 
 def sha():
-    name = "compress_hw"
     source = (ROOT / SHA_RUST).read_text()
-    src = compact(wrapper(source, name))
-    body, invocations = calls(src, {})
-    expect(name, body, "unsafefncompress_hw(_:HaveCryptoExt,state:&mut[u32;8],blocks:&[u8]){unsafe{CALL}}")
-    expect(name, invocations, [("C", "sha256_block_data_order_hw", ("state", "blocks.as_ptr()", "blocks.len()/64"))])
-    check_callee(source, "sha256_block_data_order_hw", "C", "state:*mut[u32;8],data:*constu8,blocks:usize")
-    return invocations[0]
+    parsed = []
+    for suffix, token in [("hw", "_:HaveCryptoExt,"), ("nohw", "")]:
+        name = f"compress_{suffix}"
+        symbol = f"sha256_block_data_order_{suffix}"
+        body, invocations = calls(compact(wrapper(source, name)), {})
+        expect(name, body, f"unsafefn{name}({token}state:&mut[u32;8],blocks:&[u8]){{unsafe{{CALL}}}}")
+        expect(name, invocations, [("C", symbol, ("state", "blocks.as_ptr()", "blocks.len()/64"))])
+        check_callee(source, symbol, "C", "state:*mut[u32;8],data:*constu8,blocks:usize")
+        parsed.append(invocations[0])
+    return parsed
 
 
 def sha2():
@@ -310,21 +313,24 @@ def accumulations(hol):
     return parsed
 
 
-def emit(folder, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls, chacha_call):
-    _, sha_symbol, args = sha_call
-    origins = dict(zip(args, AAPCS64))
-    block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
-    state, blocks, count = (origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
-    block_bytes = int(block_count.split("/")[1])
-    sha_module = "Rind.Aarch64.Sha256HwBinding"
-    sha_ns = "rind.aarch64.sha256hw"
-    sha_driver = declaration(
-        folder, "Aarch64", "Sha256Hw", sha_module, f"rind.aarch64.{sha_symbol}_spec_generated",
-        f"rind::low::aarch64::sha256::{sha_symbol}", f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.wrapperCall", "state",
-        f"{sha_ns}.binding .{state} .{blocks} .{count} {block_bytes}",
-    )
+def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls, chacha_call):
+    imports, drivers = [], []
+    for _, symbol, args in sha_calls:
+        origins = dict(zip(args, AAPCS64))
+        block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
+        state, blocks, count = (origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
+        block_bytes = int(block_count.split("/")[1])
+        stem, ns = ("Sha256Hw", "sha256hw") if symbol.endswith("_hw") else ("Sha256Scalar", "sha256Scalar")
+        module = f"Rind.Aarch64.{stem}Binding"
+        imports.append(f"import {module}")
+        drivers.append(declaration(
+            folder, "Aarch64", stem, module, f"rind.aarch64.{symbol}_spec_generated",
+            f"rind::low::aarch64::sha256::{symbol}", f"rind.aarch64.{ns}.{symbol}_correct",
+            f"rind.aarch64.{ns}.wrapperCall", "state",
+            f"rind.aarch64.{ns}.binding .{state} .{blocks} .{count} {block_bytes}",
+        ))
     compare_module = "Rind.Aarch64.CompareBinding"
-    drivers = [sha_driver]
+    imports.append(f"import {compare_module}")
     for name, path, kind, roles in compare_blocks:
         drivers.append(declaration(
             folder, "Aarch64", f"Compare{kind.capitalize()}", compare_module, f"rind.aarch64.{name}_spec_generated",
@@ -332,6 +338,7 @@ def emit(folder, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, ar
             f"rind.aarch64.compare.{kind}Binding {roles}",
         ))
     mix_module = "Rind.Aarch64.MixBinding"
+    imports.append(f"import {mix_module}")
     for curve, name, path, roles in arm_mix:
         drivers.append(declaration(
             folder, "Aarch64", f"MixAdd{curve.upper()}", mix_module, f"rind.aarch64.{name}_same_x_spec_generated",
@@ -339,6 +346,7 @@ def emit(folder, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, ar
             f"rind.aarch64.mix.binding .{curve} {roles}",
         ))
     acc_module = "Rind.Aarch64.MlDsaAccBinding"
+    imports.append(f"import {acc_module}")
     for name, path, rows, roles in acc_blocks:
         drivers.append(declaration(
             folder, "Aarch64", f"MlDsaAccL{rows}", acc_module, f"rind.aarch64.{name}_generated",
@@ -346,7 +354,7 @@ def emit(folder, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, ar
             f"rind.aarch64.acc.binding {roles} {rows}#usize",
         ))
     (folder / "generate-aarch64-axioms.lean").write_text(
-        f"import {sha_module}\nimport {compare_module}\nimport {mix_module}\nimport {acc_module}\n\n" + "\n".join(drivers))
+        "\n".join(imports) + "\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
     sha2_module = "Rind.X86_64.Sha2Binding"
@@ -418,12 +426,12 @@ def main():
     try:
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
-        sha_call, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), compares(hol)
+        sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), compares(hol)
         acc_blocks = accumulations(hol)
         arm_mix, x86_mix = arm_mix_adds(hol), x86_mix_adds(hol)
         chacha_call = chacha(hol)
         if options.emit is not None:
-            emit(options.emit, sha_call, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls, chacha_call)
+            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls, chacha_call)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

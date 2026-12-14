@@ -180,26 +180,34 @@ def printForms (path : System.FilePath) : IO Unit := do
     match importedForms line with
     | .error msg => throw (IO.userError msg)
     | .ok forms => for form in forms do rows := rows.insert s!"vg {form}"
-  -- Layout introduces B (imm26) and function returns without an Instr.
-  -- Check all words, including the actual branch displacements, before
-  -- the cosimulator or the inline block printer can truncate them.
-  for (name, prog) in Rind.programs do
+  -- Inspect the actual function layout, including shared exits and padding.
+  -- Inline blocks have no implicit return.
+  let mut layouts := #[]
+  for p in Rind.AArch64.proven do
+    let some (words, _) := Rind.AArch64.function p.prog
+      | throw (IO.userError s!"{p.path}: cannot emit AArch64 function")
+    unless words.getLast? == some retWord do throw (IO.userError s!"{p.path}: missing return")
+    rows := rows.insert "rind layout.ret sail"
+    layouts := layouts.push (p.path, words)
+  for (name, prog) in Rind.AArch64.provenBlocks do
     let some (words, _) := Rind.AArch64.layout prog 0
-      | throw (IO.userError s!"{name}: cannot lay out AArch64 program")
+      | throw (IO.userError s!"{name}: cannot lay out AArch64 block")
+    layouts := layouts.push (name, words)
+  for (name, words) in layouts do
     for w in words do
       if w ≥ 2^32 then throw (IO.userError s!"{name}: word exceeds 32 bits: {w}")
       if w >>> 26 == 0b000101 then rows := rows.insert "rind layout.jump sail"
+      if w >>> 26 == 0b100101 then
+        if ArmPilot.callWord (BitVec.ofNat 26 w).toInt != some w then
+          throw (IO.userError s!"{name}: invalid BL encoding: {w}")
+        rows := rows.insert "rind layout.call sail"
+  for (name, prog) in Rind.programs do
     let (is, cs) := Rind.parts prog
     for i in is do
       match rindForm i with
       | .error msg => throw (IO.userError s!"{name}: {msg}")
       | .ok form => rows := rows.insert s!"rind {form}"
     for c in cs do rows := rows.insert s!"rind {branchForm c}"
-  for p in Rind.AArch64.proven do
-    let some (words, _) := Rind.AArch64.function p.prog
-      | throw (IO.userError s!"{p.path}: cannot emit AArch64 function")
-    unless words.getLast? == some retWord do throw (IO.userError s!"{p.path}: missing return")
-    rows := rows.insert "rind layout.ret sail"
   for row in rows do IO.println row
 
 end Cosim.Inventory

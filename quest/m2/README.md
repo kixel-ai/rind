@@ -13,7 +13,7 @@ assurance checks and proof-speed groundwork
 ## Plan
 
 Holds all non-PQ/non-TLS hot-tier verification
-(`argon2`, `axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB
+(`axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB
 hardening (`x86-flag-definedness`, `elf-lifting`,
 `leakage-contracts-remaining`, `panic-freedom`), and remaining confidence work
 (`lean-spec-fuzzer`, `oss-fuzz`, `ct-loongarch64`).

@@ -53,7 +53,13 @@ packages. They count physical lines of tracked files. Rerun the command
 at the commit the audit names.
 `admin/audit-scope files [1|2]` prints every file in a phase with its area,
 lines, and whether it is generated, tab-separated, for an auditor's own
-spreadsheet. "Generated" is code an importer or `admin/parse-asm` writes, or
+spreadsheet. The VG importer owns both `VerifiedGarbage/` and the
+`Rind/VgAudit/` pins. Both count as generated. Review the imported `TCB/`
+instruction models and `Spec/` contracts as assumptions even though the
+importer checks their provenance. The kernels check the implementations,
+registrations and proofs against them.
+
+"Generated" is code an importer or `admin/parse-asm` writes, or
 an imported `.s` file; `admin/regenerate` fails if it differs from what the
 importer writes at its pin, so a reviewer reads the importer and its pin
 ([docs/audit/overview.md's Provenance](overview.md#provenance)), not the output. rind's
@@ -214,7 +220,7 @@ by property.
 | Functional correctness of rind's own assembly | rind's HOL Light proofs for the routines [`proofs/README.md`](../../proofs/README.md#hol-light-proofs) lists | Every hand-written routine without a proof (the ⚡ and "rind" cells of [ALGORITHMS.md](../../ALGORITHMS.md)), where vectors, differential tests, and fuzzing are the only checks. This is the largest Phase 1 item. |
 | Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/README.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
-| Constant time | valgrind, SDE, qemu, BINSEC, and `ct-vartime` over the paths each can run; s2n-bignum's `_SAFE` theorems for the routines it proves; a Lean trace proof for aarch64 NEON GHASH called from BINSEC | Whatever no tool reaches: wasm; macOS, iOS, Windows, and Android builds; every secret the tests do not mark; the `Mcdt` and DIT handling around the multiplier and the Apple speculation barrier. |
+| Constant time | valgrind, SDE, qemu, BINSEC, and `ct-vartime` over the paths each can run. s2n-bignum supplies `_SAFE` theorems for the routines it proves. Lean checks Linux aarch64 traces for VPAES key setup, block operations, CTR and CBC, NEON GHASH setup and update, and scalar SHA-256. BINSEC uses the GHASH update contract. | Whatever no tool reaches: wasm; macOS, iOS, Windows, and Android builds; every secret the tests do not mark; the `Mcdt` and DIT handling around the multiplier and the Apple speculation barrier. |
 | Memory safety | CI checks the [`unsafe` inventory](overview.md#unsafe). Miri and sanitizers check portable and Rust code. Guard pages check kernel accesses. | Assembly, which the dynamic tools do not instrument. |
 | Hostile input | Wycheproof, fuzzing against aws-lc-rs and adapter fuzzers that edit handshakes in flight | Verify that no parser, loop or allocation scales with attacker-controlled lengths beyond the documented API bounds. |
 | Wiping | `rind/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
@@ -258,7 +264,10 @@ restated as a work list:
    `seal_aws_lc_spec` and `open_aws_lc_spec`, which restate rind's own Lean
    proofs of its aarch64 ChaCha20-Poly1305 copy, `seal_correct` and
    `open_correct`, that they state those theorems and that the wrappers meet
-   their precondition, `Pre`. Check `one_pass_abi` against the x86_64 SysV
+   their precondition, `Pre`. For aarch64 VPAES and NEON GHASH, compare
+   the arguments in `NeonModel` with the assembly entry states in
+   `VpaesBinding`, including the units of each length.
+   Check `one_pass_abi` against the x86_64 SysV
    wrapper and `Entry.Pre`, including the aliasing pointers, zero counter,
    static, available stack and tag in rdx:rax. Check `avx2_update_spec` and
    `avx512_update_spec`, which restate rind's proofs of its copies of

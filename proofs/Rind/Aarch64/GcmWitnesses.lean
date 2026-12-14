@@ -20,71 +20,80 @@ private abbrev kw := seqNat8ToSeqNat32LE key
 private abbrev hashBlock := aesEncrypt .AES_128 kw (mkfour 0 0 0 0)
 private abbrev zeroBlock := Array.repeat 16#usize 0#u8
 
--- Take both parts from the same successful setup, including the opaque CPU token.
-private theorem prepared (h : RunsAesGcm) :
-    ∃ hk t, HwKeyIs .AES_128 kw hk ∧ pmull.TableFor (polyLE hashBlock) t := by
-  obtain ⟨_, hk, t, -, hh, -, ht, -⟩ := WP.spec_exists (aes_gcm_new_spec h .AES_128 data (Or.inl ⟨rfl, rfl⟩))
-  exact ⟨hk, t, hh, ht⟩
+/-- The PMULL-only lemmas need a hardware token. -/
+def GcmHardware : Prop := RunsAesHw ∧ ∃ o, low.aarch64.cpu.HaveSha3.check = ok o
 
-theorem ghashTable (h : RunsAesGcm) : hypotheses_of% pmull.ghash_table_new_spec := by
+/-- General setup accepts either result of the crypto extension check. -/
+def GcmChecks : Prop := RunsAes ∧ ∃ o, low.aarch64.cpu.HaveSha3.check = ok o
+
+theorem GcmChecks.runs (h : GcmChecks) : RunsAesGcm := ⟨h.1, fun _ _ => h.2⟩
+
+private theorem prepared (h : GcmHardware) :
+    ∃ hk t, HwKeyIs .AES_128 kw hk ∧ pmull.TableFor (polyLE hashBlock) t := by
+  obtain ⟨_, k, _, hk⟩ := WP.spec_exists (expand_key128_spec h.1 data rfl)
+  obtain ⟨⟨_, tok, ht⟩, o, ho⟩ := h
+  obtain ⟨t, _, hf, _⟩ := pmull.ghash_table_new_spec
+    (core.num.U128.from_be_bytes (storeBytes hashBlock)) tok ht o ho
+  rw [long.from_be_eq, load_store] at hf
+  exact ⟨.Aes128 k, t, ⟨rfl, hk⟩, hf⟩
+
+theorem ghashTable (h : GcmHardware) : hypotheses_of% pmull.ghash_table_new_spec := by
   obtain ⟨⟨_, tok, ht⟩, o, ho⟩ := h
   exact ⟨0#u128, tok, ht, o, ho, trivial⟩
 
-theorem ghashAdd (h : RunsAesGcm) : hypotheses_of% pmull.ghash_add_spec := by
+theorem ghashAdd (h : GcmHardware) : hypotheses_of% pmull.ghash_add_spec := by
   obtain ⟨_, t, -, ht⟩ := prepared h
   exact ⟨_, small_toPoly _, t, ht, 0, data, trivial⟩
 
 theorem gcmCounterBlock : hypotheses_of% counter_block_eq :=
   ⟨0, Array.repeat 12#usize 0#u8, trivial⟩
 
-theorem initialCounter (h : RunsAesGcm) : hypotheses_of% initial_counter_spec := by
-  obtain ⟨_, t, -, ht⟩ := prepared h
-  exact ⟨hashBlock, t, ht, data, by decide, trivial⟩
+theorem initialCounter : hypotheses_of% initial_counter_spec :=
+  ⟨hashBlock, .Neon (reverseBytesQuad32 hashBlock), rfl, data, by decide, trivial⟩
 
 private theorem zeroCounter : loadBytes zeroBlock.val = reverseBytesQuad32 (mkfour 0 0 0 0) := by decide
 
-theorem taggedFromShort (h : RunsAesGcm) : hypotheses_of% tagged_from_short_spec := by
+theorem taggedFromShort (h : GcmHardware) : hypotheses_of% tagged_from_short_spec := by
   obtain ⟨hk, t, hh, ht⟩ := prepared h
   exact ⟨true, hk, .AES_128, kw, hh, t, ht, _, zeroBlock, zeroCounter, data, data, by decide, trivial⟩
 
-theorem taggedSealShort (h : RunsAesGcm) : hypotheses_of% tagged_seal_short_spec := by
+theorem taggedSealShort (h : GcmHardware) : hypotheses_of% tagged_seal_short_spec := by
   obtain ⟨hk, t, hh, ht⟩ := prepared h
   exact ⟨hk, .AES_128, kw, hh, t, ht, Array.repeat 12#usize 0#u8, data, data, by decide, trivial⟩
 
-theorem taggedOpenShort (h : RunsAesGcm) : hypotheses_of% tagged_open_short_spec := by
+theorem taggedOpenShort (h : GcmHardware) : hypotheses_of% tagged_open_short_spec := by
   obtain ⟨hk, t, hh, ht⟩ := prepared h
   exact ⟨hk, .AES_128, kw, hh, t, ht, Array.repeat 12#usize 0#u8, data, data, by decide, trivial⟩
 
-theorem taggedFrom (h : RunsAesGcm) : hypotheses_of% long.tagged_from_spec := by
-  obtain ⟨hk, t, hh, ht⟩ := prepared h
-  exact ⟨true, hk, .AES_128, kw, hh, t, ht, _, zeroBlock, zeroCounter, data, data, by decide, trivial⟩
+-- The composed NEON path binds the table to the same AES key without a CPU token.
+theorem taggedFrom : hypotheses_of% long.tagged_from_spec :=
+  ⟨true, _, .AES_128, kw, _, .neon, _, zeroBlock, zeroCounter, data, data, by decide, trivial⟩
 
-theorem taggedSeal (h : RunsAesGcm) : hypotheses_of% long.tagged_seal_spec := by
-  obtain ⟨hk, t, hh, ht⟩ := prepared h
-  exact ⟨hk, .AES_128, kw, hh, t, ht, Array.repeat 12#usize 0#u8, data, data, by decide, trivial⟩
+theorem taggedSeal : hypotheses_of% long.tagged_seal_spec :=
+  ⟨_, .AES_128, kw, _, .neon, Array.repeat 12#usize 0#u8, data, data, by decide, trivial⟩
 
-theorem composedGcm (h : RunsAesGcm) : hypotheses_of% composed.composed_spec := by
-  obtain ⟨hk, t, hh, ht⟩ := prepared h
-  exact ⟨true, hk, .AES_128, kw, hh, _, small_toPoly _, t, ht, 0, _, zeroBlock, zeroCounter, data, trivial⟩
+theorem composedGcm : hypotheses_of% composed.composed_spec :=
+  ⟨true, .Vpaes ⟨.AES_128, kw⟩, .AES_128, kw, .inr rfl, _, small_toPoly _,
+    .Neon (reverseBytesQuad32 hashBlock), rfl, 0, _, zeroBlock, zeroCounter, data, trivial⟩
 
 private theorem maxBuffer : 32 ≤ Usize.max := by
   rcases Usize.bounds_eq with h | h <;> simp [h, U32.max_eq, U64.max_eq]
 
-private theorem keyReady (h : RunsAesGcm) : ∃ k, KeyReady .AES_128 key k := by
+private theorem keyReady (h : GcmChecks) : ∃ k, KeyReady .AES_128 key k := by
   obtain ⟨r, hr⟩ := WP.spec_exists
-    (aes_gcm_new h .AES_128 aead.AES_128_GCM (Or.inl ⟨rfl, rfl⟩) (bytes 16#usize))
+    (aes_gcm_new h.runs .AES_128 aead.AES_128_GCM (Or.inl ⟨rfl, rfl⟩) (bytes 16#usize))
   rw [ite_eq_left (by decide : (bytes 16#usize).length = 4 * nk .AES_128)] at hr
   obtain ⟨k, -, hk⟩ := hr
   exact ⟨k, hk⟩
 
-theorem aesGcmNew (h : RunsAesGcm) : hypotheses_of% aes_gcm_new :=
-  ⟨h, .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, trivial⟩
+theorem aesGcmNew (h : GcmChecks) : hypotheses_of% aes_gcm_new :=
+  ⟨h.runs, .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, trivial⟩
 
-theorem aesGcmSeal (h : RunsAesGcm) : hypotheses_of% aes_gcm_seal := by
+theorem aesGcmSeal (h : GcmChecks) : hypotheses_of% aes_gcm_seal := by
   obtain ⟨k, hk⟩ := keyReady h
   exact ⟨h.1.1, .AES_128, key, k, hk, nonce, data, data, trivial⟩
 
-theorem aesGcmSealVec (h : RunsAesGcm) : hypotheses_of% aes_gcm_seal_append_tag_vec := by
+theorem aesGcmSealVec (h : GcmChecks) : hypotheses_of% aes_gcm_seal_append_tag_vec := by
   obtain ⟨k, hk⟩ := keyReady h
   exact ⟨h.1.1, .AES_128, key, k, hk, nonce, data, buffer, maxBuffer, trivial⟩
 
@@ -101,31 +110,31 @@ private theorem extendTag (ct tag : Slice U8) (hlen : ct.length = data.length) (
   intro _ _
   exact (WP.spec_ok _).2 trivial
 
-theorem aesGcmAppend (h : RunsAesGcm) : hypotheses_of% aes_gcm_seal_append_tag := by
+theorem aesGcmAppend (h : GcmChecks) : hypotheses_of% aes_gcm_seal_append_tag := by
   obtain ⟨k, hk⟩ := keyReady h
   refine ⟨h.1.1, .AES_128, key, k, hk, nonce, data, alloc.vec.Vec U8, VecAsMut, VecExtend,
     buffer, data, fun s => ⟨s⟩, vec_as_mut buffer, fun _ => True, fun _ => trivial, ?_, trivial⟩
   intro ct tag _ hlen _
   exact extendTag ct tag.to_slice hlen (by simp [Slice.length])
 
-theorem aesGcmOpenTag (h : RunsAesGcm) (held : low.entry.Entry.assert_held = ok ()) :
+theorem aesGcmOpenTag (h : GcmChecks) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% aes_gcm_open_separate_tag := by
   obtain ⟨k, hk⟩ := keyReady h
   exact ⟨h.1.1, held, .AES_128, key, k, hk, nonce, data, tag, data, trivial⟩
 
-theorem aesGcmOpen (h : RunsAesGcm) (held : low.entry.Entry.assert_held = ok ()) :
+theorem aesGcmOpen (h : GcmChecks) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% aes_gcm_open := by
   obtain ⟨k, hk⟩ := keyReady h
   exact ⟨h.1.1, held, .AES_128, key, k, hk, nonce, data, bytes 32#usize, trivial⟩
 
-theorem gcmNew (h : RunsAesGcm) : hypotheses_of% gcm_key_new :=
-  ⟨h, cipher.AES_128, .AES_128, Or.inl ⟨rfl, rfl⟩, .Full, bytes 16#usize, trivial⟩
+theorem gcmNew (h : GcmChecks) : hypotheses_of% gcm_key_new :=
+  ⟨h.runs, cipher.AES_128, .AES_128, Or.inl ⟨rfl, rfl⟩, .Full, bytes 16#usize, trivial⟩
 
-theorem gcmSeal (h : RunsAesGcm) : hypotheses_of% gcm_key_seal := by
+theorem gcmSeal (h : GcmChecks) : hypotheses_of% gcm_key_seal := by
   obtain ⟨k, hk⟩ := keyReady h
   exact ⟨h.1.1, .AES_128, key, ⟨k, .Full⟩, hk, iv, by decide, data, data, trivial⟩
 
-theorem gcmAppend (h : RunsAesGcm) : hypotheses_of% gcm_key_seal_append_tag := by
+theorem gcmAppend (h : GcmChecks) : hypotheses_of% gcm_key_seal_append_tag := by
   obtain ⟨k, hk⟩ := keyReady h
   refine ⟨h.1.1, .AES_128, key, ⟨k, .Full⟩, hk, iv, by decide, data, alloc.vec.Vec U8,
     VecAsMut, VecExtend, buffer, data, fun s => ⟨s⟩, vec_as_mut buffer,
@@ -138,12 +147,12 @@ theorem gcmAppend (h : RunsAesGcm) : hypotheses_of% gcm_key_seal_append_tag := b
   simp only [bvs, List.length_map] at ht
   exact ht.trans_le (Nat.min_le_left ..)
 
-theorem gcmOpenTag (h : RunsAesGcm) (held : low.entry.Entry.assert_held = ok ()) :
+theorem gcmOpenTag (h : GcmChecks) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% gcm_key_open_separate_tag := by
   obtain ⟨k, hk⟩ := keyReady h
   exact ⟨h.1.1, held, .AES_128, key, ⟨k, .Full⟩, hk, iv, by decide, data, data, data, trivial⟩
 
-theorem gcmOpen (h : RunsAesGcm) (held : low.entry.Entry.assert_held = ok ()) :
+theorem gcmOpen (h : GcmChecks) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% gcm_key_open := by
   obtain ⟨k, hk⟩ := keyReady h
   exact ⟨h.1.1, held, .AES_128, key, ⟨k, .Full⟩, hk, iv, by decide, data, bytes 32#usize, trivial⟩

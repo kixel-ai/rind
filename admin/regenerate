@@ -65,6 +65,7 @@ admin/aes-gcm-x86/generate
 admin/import-openssl "$upstream/openssl"
 admin/import-hacl "$upstream/hacl-star"
 admin/import-vg "$upstream/verified-garbage"
+admin/import-vg-models --check "$upstream/verified-garbage"
 admin/import-fiat "$upstream/fiat-crypto"
 admin/import-mlkem-native "$upstream/mlkem-native"
 # Re-encodes the VG routines just imported for AVX-IFMA; the check below then

@@ -96,6 +96,9 @@ static ALLOCATOR: HeapCheck = HeapCheck;
 /// a context made on first use, is wiped and freed, not leaked, however the
 /// key is held.
 fn check_heap_wiped(f: impl FnOnce()) {
+    // The first print on a thread allocates the buffer the test harness
+    // captures it in, which outlives `f`.
+    println!("checking the heap");
     let live = LIVE.get();
     HEAP.set(true);
     f();
@@ -109,7 +112,7 @@ fn rsa() {
     let rsa = KeyPair::from_pkcs1(include_bytes!("../src/high/rsa/rsa8192.der")).unwrap();
     // Encode the public key, which some targets do only on first use.
     rsa.public_key().as_ref();
-    check_zeroed_on_drop(Box::pin(rsa.to_pkcs8()));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(rsa.to_pkcs8())));
     check_zeroed_on_drop(Box::pin(rsa));
 }
 
@@ -140,7 +143,7 @@ fn ecdsa() {
         ),
     ] {
         let key = KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
-        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
         check_zeroed_on_drop(Box::pin(key.to_sec1()));
         check_zeroed_on_drop(Box::pin(key));
@@ -152,8 +155,8 @@ fn ed25519() {
     use rind::ed25519::KeyPair;
     let ed25519 =
         KeyPair::from_pkcs8(include_bytes!("../src/high/asn1/testdata/ed25519-p8v2.bin")).unwrap();
-    check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8()));
-    check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8v1()));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8())));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8v1())));
     check_zeroed_on_drop(Box::pin(ed25519.to_seed()));
     let seed = ed25519.to_seed();
     check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_ref()).unwrap()));
@@ -165,7 +168,7 @@ fn ml_dsa() {
     use rind::ml_dsa::{KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
     fn check<P: ParameterSet>() {
         let key = KeyPair::<P>::generate().unwrap();
-        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         check_zeroed_on_drop(Box::pin(key.to_seed().unwrap()));
         let seed = key.to_seed().unwrap();
         check_zeroed_on_drop(Box::pin(KeyPair::<P>::from_seed(seed.as_ref()).unwrap()));
@@ -193,7 +196,7 @@ fn slh_dsa() {
     // The f sets, whose keys are quick to make, cover each key size.
     fn check<P: ParameterSet>() {
         let key = KeyPair::<P>::generate().unwrap();
-        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         let pkcs8 = key.to_pkcs8();
         check_zeroed_on_drop(Box::pin(KeyPair::<P>::from_pkcs8(pkcs8.as_ref()).unwrap()));
         check_zeroed_on_drop(Box::pin(key));
@@ -212,8 +215,9 @@ fn key_pair() {
     use rind::ml_dsa::{self, MlDsa44, MlDsa87};
     use rind::slh_dsa::{self, SlhDsaShake128f};
     // The enum has no drop of its own, so a caller can move its key out:
-    // each variant's key pair wipes its whole value in place, leaving only
-    // the tag that names the algorithm.
+    // each inline variant's key pair wipes its whole value in place, leaving
+    // only the tag that names the algorithm, and each boxed one wipes its
+    // heap block, leaving the pointer to it.
     let keys = [
         include_bytes!("../src/high/ecdsa/secp256r1.pkcs8.der").to_vec(),
         include_bytes!("../src/high/ecdsa/secp384r1.pkcs8.der").to_vec(),
@@ -237,22 +241,42 @@ fn key_pair() {
             .to_vec(),
     ];
     for der in keys {
-        let key = Box::pin(KeyPair::from_pkcs8(&der).unwrap());
-        let (at, len) = match &*key {
-            KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
-            KeyPair::Ed25519(k) => span(k),
+        check_heap_wiped(|| {
+            let key = Box::pin(KeyPair::from_pkcs8(&der).unwrap());
+            let (at, len) = match &*key {
+                KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
+                KeyPair::Ed25519(k) => span(k),
+                KeyPair::Rsa(k) => {
+                    k.public_key().as_ref();
+                    boxed(k)
+                }
+                KeyPair::MlDsa44(k) => boxed(k),
+                KeyPair::MlDsa87(k) => boxed(k),
+                KeyPair::SlhDsaShake128f(k) => span(k),
+                other => panic!("no span for {other:?}"),
+            };
+            let at = at - key.deref() as *const KeyPair as usize;
+            check_span_zeroed_on_drop(key, at, len);
+        });
+        // A caller moves a boxed key pair out of the enum to sign with, as
+        // rind-rustls and rind-rcgen do: the `Boxed` it gets still wipes its
+        // block before freeing it.
+        check_heap_wiped(|| match KeyPair::from_pkcs8(&der).unwrap() {
             KeyPair::Rsa(k) => {
                 k.public_key().as_ref();
-                span(k)
+                check_span_zeroed_on_drop(Box::pin(k), 0, 0);
             }
-            KeyPair::MlDsa44(k) => span(k),
-            KeyPair::MlDsa87(k) => span(k),
-            KeyPair::SlhDsaShake128f(k) => span(k),
-            other => panic!("no span for {other:?}"),
-        };
-        let at = at - key.deref() as *const KeyPair as usize;
-        check_span_zeroed_on_drop(key, at, len);
+            KeyPair::MlDsa44(k) => check_span_zeroed_on_drop(Box::pin(k), 0, 0),
+            KeyPair::MlDsa87(k) => check_span_zeroed_on_drop(Box::pin(k), 0, 0),
+            _ => {}
+        });
     }
+}
+
+/// Where the pointer `value` is, and nothing of it: it is no secret, and
+/// [`check_heap_wiped`] checks the block it points to.
+fn boxed<T>(value: &T) -> (usize, usize) {
+    (span(value).0, 0)
 }
 
 /// Where `value` starts, and its length.
@@ -271,7 +295,7 @@ fn ecdh() {
             .clone();
         check_zeroed_on_drop(Box::pin(key.agree(peer.as_ref()).unwrap()));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
-        check_zeroed_on_drop(Box::pin(key.to_pkcs8()));
+        check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         let loaded = PrivateKey::from_pkcs8(algorithm, key.to_pkcs8().as_ref()).unwrap();
         check_zeroed_on_drop(Box::pin(loaded));
         check_zeroed_on_drop(Box::pin(key));
@@ -530,7 +554,8 @@ fn check_span_zeroed_on_drop<T: Unpin + Wipes>(value: Pin<Box<T>>, at: usize, le
     assert!(at + len <= size_of::<T>());
     // SAFETY: `at + len` is within `value`.
     let ptr = unsafe { (value.deref() as *const T as *const u8).add(at) };
-    assert_ne!(len, 0);
+    // Nothing in place to check is a boxed value, whose heap block is.
+    assert!(len != 0 || HEAP.get(), "nothing checked");
     println!("this value is {len} bytes in length");
     let before_drop = read_into_vec(ptr, len);
 

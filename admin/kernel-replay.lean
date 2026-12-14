@@ -157,8 +157,8 @@ def exportRoots (mods : Std.HashMap Name Replayed) (leaves order : Array Name) :
     ci.getUsedConstantsAsSet.foldl NameSet.insert s
   let roots := decls.filterMap fun (n, ci) => match ci with
     | .ctorInfo _ | .recInfo _ => none
-    -- `toString` leaves macro scopes unescaped. `leanexport` parses a name
-    -- literal, so the `_@` in witness initializers must be quoted too.
+    -- Name.toString skips escaping for macro scopes. leanexport parses
+    -- name literals, where even a generated _@ component needs guillemets.
     | _ => if used.contains n then none else some (Name.toStringWithSep "." true n)
   return Json.mkObj [
     ("modules", toJson (leaves.map toString)),

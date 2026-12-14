@@ -303,7 +303,12 @@ Hand-written arithmetic no proof covers, by where it came from:
   shown in Lean to be FIPS 197's equivalent inverse cipher), and BoringSSL's NEON
   X25519. Vectors and fuzzing reach each on its tier; aws-lc-rs, which runs
   that code too, checks only the glue, and the independent oracle checks the
-  routine. rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
+  routine. For the Linux aarch64 fallback, [NeonModel](../../proofs/Rind/Aarch64/NeonModel.lean)
+  quotes the VPAES and NEON GHASH wrappers. [VpaesBinding](../../proofs/Rind/Aarch64/VpaesBinding.lean)
+  relates the modeled results to the assembly stores. The proofs trust
+  the wrappers to pass the modeled pointers and lengths. CTR takes a
+  block count, while CBC and GHASH take byte counts.
+  rind's structured copy of aws-lc's aarch64 ChaCha20-Poly1305 is
   proven correct and constant-time for the Linux build's bytes, which
   `admin/apple-bytes` checks Apple's build holds too, through the trusted
   restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim that

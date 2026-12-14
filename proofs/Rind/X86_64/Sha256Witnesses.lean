@@ -12,7 +12,7 @@ def Sha256Checks : Prop :=
     ∃ p, low.x86_64.sha256_mux.path = ok p
 -- END x86_64
 /- BEGIN aarch64
-    ∃ t, low.x86_64.cpu.HaveCryptoExt.check = ok (some t)
+    ∃ t, low.x86_64.cpu.HaveCryptoExt.check = ok t
 END aarch64 -/
 
 theorem sha256Blocks (h : Sha256Checks) : Sha256Blocks := ⟨h.1, h.2.1, h.2.2⟩
