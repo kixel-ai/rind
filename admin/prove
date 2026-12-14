@@ -1879,7 +1879,7 @@ PY
 # `proofs/KernelReplayFixture.lean`'s theorem, refuse an axiom they were not
 # allowed, accept a proof from an allowed one and reject an ill-typed theorem
 # over it. Both kernels then check every group, allowing exported axioms
-# by pin or by the bv_decide name pattern. `admin/windows-shell` provides
+# by pin or by bv_decide name and checker type. `admin/windows-shell` provides
 # neither fork, so Windows says it skips them. From `proofs/`, after `kernel_replay`
 # wrote the groups.
 external_kernels() {
