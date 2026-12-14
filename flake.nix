@@ -328,25 +328,21 @@
           };
           isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
 
-          # The nightly a Charon's driver links against, given its
-          # `rust-toolchain`'s date.
-          mk-rust-charon =
-            date:
-            pkgs.rust-bin.nightly.${date}.minimal.override {
-              extensions = [
-                "rustc-dev"
-                "rust-src"
-                "llvm-tools"
-                "miri"
-              ];
-              targets = [
-                "x86_64-unknown-linux-gnu"
-                "aarch64-unknown-linux-gnu"
-                "armv7-unknown-linux-gnueabihf"
-                "armv7a-none-eabi"
-              ];
-            };
-          rust-charon = mk-rust-charon "2026-11-25";
+          # The nightly Charon's driver links, from its `rust-toolchain`.
+          rust-charon = pkgs.rust-bin.nightly."2026-11-25".minimal.override {
+            extensions = [
+              "rustc-dev"
+              "rust-src"
+              "llvm-tools"
+              "miri"
+            ];
+            targets = [
+              "x86_64-unknown-linux-gnu"
+              "aarch64-unknown-linux-gnu"
+              "armv7-unknown-linux-gnueabihf"
+              "armv7a-none-eabi"
+            ];
+          };
 
           # The standard library with full MIR, which Charon reads, for the
           # targets `admin/prove` translates; as Charon's own flake builds it.
@@ -371,9 +367,9 @@
           # fallback path. Not `DYLD_LIBRARY_PATH`, which also reaches the
           # build scripts' linker and makes it load Rust's `libLLVM`, which
           # aborts.
-          darwin-install = rust: ''
+          darwin-install = ''
             cp -r libs $out/bin/libs
-            wrapProgram $out/bin/charon --set DYLD_FALLBACK_LIBRARY_PATH ${rust}/lib
+            wrapProgram $out/bin/charon --set DYLD_FALLBACK_LIBRARY_PATH ${rust-charon}/lib
           '';
 
           # The Linux release is patched to Nix's loader; the macOS one needs
@@ -414,7 +410,7 @@
                 buildInputs = [ ];
                 # Stripping would invalidate the release's signatures.
                 dontStrip = true;
-                installPhase = old.installPhase + darwin-install rust-charon;
+                installPhase = old.installPhase + darwin-install;
               })
             else
               aeneas-linux;
@@ -498,48 +494,6 @@
                 "ocamlfind ocamlmktop -package zarith -o ocaml-hol" \
                 "ocamlfind ocamlmktop -package zarith,findlib -o ocaml-hol"
             '';
-          });
-
-          # The Charon and Aeneas that Beneficial AI Foundation's Lean proofs
-          # of curve25519-dalek translate it with, the tag their
-          # `curve25519-dalek/lean/AENEAS_VERSION.txt` names at
-          # `admin/import-dalek`'s REV, with the nightly its Charon's
-          # `rust-toolchain` names. `admin/prove dalek` runs them, from
-          # `$DALEK_AENEAS`, to check that the dalek rind builds translates
-          # to the code those proofs are about. Bump it with
-          # `aeneas-dalek-windows-hash`, from kixel-ai/aeneas's Windows release
-          # of the new tag.
-          aeneas-dalek-release = "nightly-2026.11.10-0d21a9e";
-          # Windows' build of it, as `aeneas-windows-hash` describes.
-          aeneas-dalek-windows-hash = "sha256-bXBc3k0ncmUqzKWhLdVN51s0zXyMClP1Ix57H3SLn4U=";
-          rust-charon-dalek = mk-rust-charon "2026-09-17";
-          aeneas-dalek = aeneas.overrideAttrs (old: {
-            version = aeneas-dalek-release;
-            src = pkgs.fetchurl {
-              url = "https://github.com/AeneasVerif/aeneas/releases/download/${aeneas-dalek-release}/aeneas-${
-                aeneas-tarball.${system}.target
-              }.tar.gz";
-              hash =
-                {
-                  x86_64-linux = "sha256-n5v1/VJwy4NAdAcrJGiukKTFptUDx2IpOkGakowt9Zs=";
-                  aarch64-linux = "sha256-EgRADVVDMHQzbaicKb404sha+A9ukeSiZ6skiJcAoAI=";
-                  aarch64-darwin = "sha256-4eH+c3qB6VT5ikslnin49OczZXkRJkg4dODHbGGxUio=";
-                }
-                .${system};
-            };
-            buildInputs = pkgs.lib.optionals (!isDarwin) [
-              rust-charon-dalek
-              pkgs.stdenv.cc.cc.lib
-            ];
-            # BAIF's translation builds `core` and `alloc` for its own target
-            # specs, so it needs no sysroot of rind's.
-            installPhase = ''
-              install -Dm755 -t $out/bin aeneas charon charon-driver
-              wrapProgram $out/bin/charon \
-                --set CHARON_TOOLCHAIN_IS_IN_PATH 1 \
-                --prefix PATH : ${rust-charon-dalek}/bin
-            ''
-            + pkgs.lib.optionalString isDarwin (darwin-install rust-charon-dalek);
           });
 
           # `admin/prove hol-light` and `admin/prove bytes` run in it: HOL
@@ -668,6 +622,79 @@
                 };
               }) versions
             );
+
+          # nanoda 0.4.33 plus rind's change, the head of the `rind/<base>`
+          # branch of rind's fork, whose `RIND.md` lists the change. The Lean
+          # toolchain `proofs/lean-toolchain` names ships 0.4.17, whose
+          # checking workers use Rust's default stack and which unfolds proofs
+          # of different propositions. See UPSTREAM.md, "nanoda". Bump the
+          # revision and both hashes together. Built with the same Rust as the
+          # prove shell, since a nixpkgs `cargo` can be older than the
+          # lockfile's crates. A `let` binding, so `prove` below can name it;
+          # an attribute of `devShells` would not be in scope.
+          nanoda =
+            let
+              rustPlatform = pkgs.makeRustPlatform {
+                cargo = rust-stable.minimal;
+                rustc = rust-stable.minimal;
+              };
+            in
+            rustPlatform.buildRustPackage {
+              pname = "nanoda";
+              version = "0.4.33";
+              src = pkgs.fetchFromGitHub {
+                owner = "kixel-ai";
+                repo = "nanoda";
+                # `rind/7aa17cf`.
+                rev = "8924643fb2739354ed3bbf9b0cf9774d22a2bf20";
+                hash = "sha256-bE2qRZ/3BtzVQ/Vo0xZMSvfFMaqrGgurQNKhMUye+k4=";
+              };
+              cargoHash = "sha256-CMH2WOvzBCl3nNLiwlZoO5ISkhE0c7EXHYS+civFlo8=";
+              # Upstream's CI runs its tests; every prove-shell job would rerun them.
+              doCheck = false;
+              meta = {
+                description = "Independent Lean 4 type checker, rind's fork of nanoda";
+                license = pkgs.lib.licenses.asl20;
+              };
+            };
+
+          # con-ron at upstream's master plus rind's changes, the head of the
+          # `rind/<base>` branch of rind's fork, whose `RIND.md` lists them.
+          # The Lean toolchain's bundled `con-ron` predates upstream's 2^62
+          # loop fuel and exhausts its fuel on a rind declaration, and declines
+          # rind's pinned axioms. See UPSTREAM.md, "con-ron". Bump the
+          # revision and both hashes together. Built like `nanoda`, with its
+          # default allocator; only the `con-ron` crate's binaries, and no
+          # tests, which upstream's CI runs and whose harness reads the Aeneas
+          # submodule this source leaves out.
+          con-ron =
+            let
+              rustPlatform = pkgs.makeRustPlatform {
+                cargo = rust-stable.minimal;
+                rustc = rust-stable.minimal;
+              };
+            in
+            rustPlatform.buildRustPackage {
+              pname = "con-ron";
+              version = "0.1.0";
+              src = pkgs.fetchFromGitHub {
+                owner = "kixel-ai";
+                repo = "con-ron";
+                # `rind/27711c4`.
+                rev = "5029846f05020c9a7efd1eb7fb624b4999397db5";
+                hash = "sha256-8yKTmfQyNsy6m23A04CycpZPRtjzMhvNUQp+Yg/yBSg=";
+              };
+              cargoHash = "sha256-cxUCIOZDmZ1F2YoNQ2+C5XRUxPowGHZdVJ7ZPhnOjUc=";
+              cargoBuildFlags = [
+                "-p"
+                "con-ron"
+              ];
+              doCheck = false;
+              meta = {
+                description = "Lean 4 checker in Rust verified against con-leche, rind's fork of con-ron";
+                license = pkgs.lib.licenses.asl20;
+              };
+            };
         in
         {
           devShells = {
@@ -867,6 +894,9 @@
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
             # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
+            # `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` are rind's forks of
+            # `nanoda_bin` and `con-ron`, which `admin/external-kernels` runs in
+            # place of the toolchain's copies and requires.
             # On macOS it translates and builds the Lean proofs but runs no
             # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
             # tools there, since it uses their `sed -i`, `realpath -e`, and
@@ -875,6 +905,8 @@
               inputsFrom = [ hol-light ];
               packages = [
                 aeneas
+                nanoda
+                con-ron
                 pkgs.elan
                 pkgs.git
                 pkgs.curl
@@ -888,7 +920,8 @@
                 pkgs.gnused
                 pkgs.gnutar
               ];
-              DALEK_AENEAS = "${aeneas-dalek}/bin";
+              RIND_NANODA_BIN = "${nanoda}/bin/nanoda_bin";
+              RIND_CON_RON_BIN = "${con-ron}/bin/con-ron";
             };
 
             # `just ci` runs `admin/ct-vartime` in it: llvm-objdump, and the

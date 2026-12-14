@@ -9,7 +9,7 @@ open scoped Spec.Notations
 /-!
 # The X-Wing KEM API on x86_64
 
-`admin/prove` also writes the aarch64 proof from this file. The two VG
+`admin/prove` writes the aarch64 and portable copies. The two VG
 checks are independent. A generated key may keep a decoded matrix or only
 its encoding. Its invariant carries the nine successful samples across
 public-key export, parsing, and any resampling after VG reaches its bound.
