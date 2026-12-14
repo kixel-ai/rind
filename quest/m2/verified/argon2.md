@@ -1,14 +1,12 @@
-# [M] Argon2id is proven
+# [XS] Date Argon2id's strict ✓ from its proven implementation
 
 ## Goal
 
-Argon2id (RFC 9106) and its streaming BLAKE2b (`rind/src/mid/blake2b.rs`, `rind/src/mid/argon2.rs`, `rind/src/high/argon2.rs`) are formally proven in Lean via Aeneas on x86_64 and aarch64, earning `benchmarks/verified.toml`'s strict `✓` on Argon2id's reported rows.
+Both Argon2id report rows earn the strict ✓ for rind on every x86_64 and aarch64 CPU that ran the proven code. Older measurements and other targets stay unmarked.
 
 ## Plan
 
-Rescoped 2026-12-11 (maintainer, `/quest-plan`): ✅ drop SPAKE2+ and OPAQUE from this quest because [remove-niche-protocols](/quest/m0/slim-down/remove-niche-protocols.md) removes both from `rind`, keeping Argon2id and BLAKE2b.
-
-- **Argon2id and BLAKE2b (`rind/src/mid/blake2b.rs`, `rind/src/mid/argon2.rs`, `rind/src/high/argon2.rs`)**:
-  - Prove streaming BLAKE2b retains even a full final block for its final flag. Derive `H_0` using the requested memory cost in its transcript and the rounded cost in the matrix. Prove `H'` for both the single digest and the chain of 32-byte prefixes followed by a variable-length digest.
-  - Prove scalar `G` / BlaMka against RFC 9106, then show that each AVX-512F, AVX2, SSSE3 and NEON kernel implements that compression, including the 32-bit products, wrapping adds, lane permutations and Set/Xor stores. Compose `G`, the independent address generator, and `proofs/Rind/Argon2/Traversal.lean`'s `traversal_spec` with the memory wrapper's first-pass writes and later XORs, replacing the opaque kernel and seed hash in `FunsExternal.lean` with proven ones. Cover final lane XOR, derive/verify, length errors and allocation failure. The data-dependent reference word after pass zero's first two slices retains its existing declassification.
-- Pin top-level Argon2id theorems in `proofs/Rind/{X86_64,Aarch64}/Axioms.lean`, document Argon2id in `proofs/README.md`, and add `benchmarks/verified.toml` entries for the existing Argon2id `admin/bench-report` `OPERATIONS` rows.
+- [The Argon2id proof](https://github.com/kixel-ai/rind/pull/1900) covers RFC 9106 and streaming BLAKE2b through Aeneas, including the public API, traversal, dispatch and every compression kernel on both targets. It changes the Rust it proves. Its squash commit exists only after landing, as for [the AES-192-GCM proof](https://github.com/kixel-ai/rind/pull/1811).
+- Read the merged PR's `merge_commit_sha` and verify that commit is on `main`. Use that full SHA for `since` in both new `benchmarks/verified.toml` entries. The branch head and the earlier change to the lane traversal would give the wrong date.
+- Set `library = "rind"`, `operations = ["argon2id-16MiB-t1-p1", "argon2id-64MiB-t3-p4"]` and one `arch` per entry. Use the default full status with no CPU restrictions. Link `proofs/Rind/X86_64/Argon2.lean` for scalar, SSSE3, AVX2 and AVX-512F and `proofs/Rind/Aarch64/Argon2.lean` for NEON with or without SHA3. Include the quoted memory and output models in the proof descriptions.
+- Check both rows with `admin/bench-report-test` on the squash commit and its parent. Only measurements whose recorded `main` descends from the squash commit earn ✓. Check `admin/bench-report render` with the existing data without retiming it.

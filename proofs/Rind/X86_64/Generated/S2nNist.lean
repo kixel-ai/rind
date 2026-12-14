@@ -516,14 +516,6 @@ axiom p256_montjmixadd_alt_same_x_generated (p3 p1 : Std.Array U64 12#usize) (p2
     low.x86_64.p256_montjmixadd_alt.p256_montjmixadd_alt p3 p1 p2 ⦃ r =>
       ∀ P1, (∀ P2, (((rind.spec.p256Represents P1 ((rind.spec.wordsNat (p1.val.take 4)), (rind.spec.wordsNat ((p1.val.drop 4).take 4)), (rind.spec.wordsNat ((p1.val.drop 8).take 4)))) ∧ ((rind.spec.p256Represents2 P2 ((rind.spec.wordsNat (p2.val.take 4)), (rind.spec.wordsNat ((p2.val.drop 4).take 4)))) ∧ ((P1 = P2) ∨ (P1 = (rind.spec.p256Neg P2))))) → ((rind.spec.wordsNat ((r.val.drop 8).take 4)) = 0))) ⦄
 
-/-- `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml#L1896, and `ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT`,
-proofs/hol-light/x86_64/ecp_nistz256_point_add_affinex.ml#L1530.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom p256_point_add_affine_generated (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
-    low.x86_64.ecp_nistz256.p256_point_add_affine p1 p2 ⦃ r =>
-      (((rind.spec.tripleNat p1.val).1 < rind.spec.p256) ∧ (((rind.spec.tripleNat p1.val).2.1 < rind.spec.p256) ∧ (((rind.spec.tripleNat p1.val).2.2 < rind.spec.p256) ∧ (((rind.spec.pairNat p2.val).1 < rind.spec.p256) ∧ ((rind.spec.pairNat p2.val).2 < rind.spec.p256))))) → (((((rind.spec.pairNat p2.val).1 = 0) ∧ ((rind.spec.pairNat p2.val).2 = 0)) → ((rind.spec.tripleNat r.val) = ((rind.spec.tripleNat p1.val).1, ((rind.spec.tripleNat p1.val).2.1, (rind.spec.tripleNat p1.val).2.2)))) ∧ ((((¬(((rind.spec.pairNat p2.val).1 = 0) ∧ ((rind.spec.pairNat p2.val).2 = 0))) ∧ ((rind.spec.tripleNat p1.val).2.2 = 0)) → ((rind.spec.tripleNat r.val) = ((rind.spec.pairNat p2.val).1, ((rind.spec.pairNat p2.val).2, ((2 ^ 256) % rind.spec.p256))))) ∧ (((¬(((rind.spec.pairNat p2.val).1 = 0) ∧ ((rind.spec.pairNat p2.val).2 = 0))) ∧ (¬((rind.spec.tripleNat p1.val).2.2 = 0))) → (∀ P1, (∀ P2, (((rind.spec.p256Represents P1 ((rind.spec.tripleNat p1.val).1, ((rind.spec.tripleNat p1.val).2.1, (rind.spec.tripleNat p1.val).2.2))) ∧ ((rind.spec.p256Represents2 P2 ((rind.spec.pairNat p2.val).1, (rind.spec.pairNat p2.val).2)) ∧ (¬(P1 = P2)))) → (rind.spec.p256Represents (rind.spec.p256Add P1 P2) (rind.spec.tripleNat r.val)))))))) ⦄
-
 /-- `P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`,
 proofs/hol-light/x86_64/p256_montjmixadd.ml#L3165.
 Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/

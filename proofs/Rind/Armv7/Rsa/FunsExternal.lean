@@ -1,0 +1,76 @@
+module
+public import Rind.Armv7.Funs
+public import Rind.Armv7.Rsa.Types
+@[expose] public section
+open Aeneas Aeneas.Std Result rind.armv7.rsa
+set_option linter.dupNamespace false
+
+namespace rind.armv7
+
+/-- An RSA modulus and exponent `Rind.Der` decoded, as this translation's
+result: the same slices. -/
+def componentsOfDer :
+    core.result.Result (Slice Std.U8 × Slice Std.U8) rind.der.error.Error →
+    core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error
+  | .Ok p => .Ok p
+  | .Err e => .Err (errOfDer e)
+
+/-- `rsa::pkcs1_components`, `Rind.Der`'s. -/
+def high.rsa.pkcs1_components (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.pkcs1_components der
+  ok (componentsOfDer r)
+
+/-- `rsa::spki_components`, `Rind.Der`'s. -/
+def high.rsa.spki_components (der : Slice Std.U8) :
+    Result (core.result.Result (Slice Std.U8 × Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.rsa.spki_components der
+  ok (componentsOfDer r)
+
+/-! RSA's PKCS#1 encoding, which a key keeps and no theorem reads. -/
+
+opaque high.rsa.VerifyingKey.to_pkcs1_der
+  : high.rsa.VerifyingKey → Slice Std.U8 →
+    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
+
+/-- `Debug` for `asn1::Error`, reached only through `KeyFormatError`'s derived
+`Debug`, which no proof calls. -/
+opaque high.asn1.Error.Insts.CoreFmtDebug.fmt
+  : high.asn1.Error → core.fmt.Formatter →
+    Result ((core.result.Result Unit core.fmt.Error) × core.fmt.Formatter)
+
+/-! The assembly boundary. `admin/prove` checks these calls against the Rust.
+
+```rust
+unsafe fn mul_nohw(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64, num: usize) {
+    // SAFETY: the caller supplies the lengths and n0 contains the required low word.
+    unsafe {
+        asm_call!(unsafe extern "C" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, num));
+    }
+}
+
+unsafe fn mul_neon(
+    _: HaveNeon,
+    z: &mut [u64],
+    x: &[u64],
+    y: &[u64],
+    m: &[u64],
+    n0: u64,
+    num: usize,
+) {
+    // SAFETY: as for mul_nohw, with the multiple of eight and the CPU token.
+    unsafe {
+        asm_call!(unsafe extern "C" bn_mul8x_mont_neon(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, num))
+    }
+}
+
+```
+-/
+
+opaque low.arm.mont.mul_nohw :
+  Slice U64 → Slice U64 → Slice U64 → Slice U64 → U64 → Usize → Result (Slice U64)
+
+opaque low.arm.mont.mul_neon :
+  low.arm.cpu.HaveNeon → Slice U64 → Slice U64 → Slice U64 → Slice U64 → U64 → Usize → Result (Slice U64)
+
+end rind.armv7
