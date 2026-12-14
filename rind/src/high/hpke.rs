@@ -58,6 +58,25 @@ struct DhKem {
     candidate_mask: Option<u8>,
 }
 
+// Keep the function pointers behind a single boundary for the HPKE translation.
+impl Kem {
+    fn generate_pair(&'static self) -> Result<(Decap, Encap), Error> {
+        (self.ops.generate)()
+    }
+
+    fn derive_pair(&'static self, ikm: &[u8]) -> Result<(Decap, Encap), Error> {
+        (self.ops.derive)(self, ikm)
+    }
+
+    fn load(&'static self, bytes: &[u8]) -> Result<(Decap, Encap), Error> {
+        (self.ops.load)(bytes)
+    }
+
+    fn parse(&'static self, bytes: &[u8]) -> Result<Encap, Error> {
+        (self.ops.parse)(bytes)
+    }
+}
+
 impl fmt::Debug for Kem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.name)
@@ -554,7 +573,7 @@ impl PrivateKey {
     /// Generates a key for `kem` from the system random source.
     pub fn generate(kem: &'static Kem) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        Ok(Self::new(kem, (kem.ops.generate)()?))
+        Ok(Self::new(kem, kem.generate_pair()?))
     }
 
     /// Derives a key for `kem` from `ikm`, as its `DeriveKeyPair` does: RFC
@@ -566,7 +585,7 @@ impl PrivateKey {
     /// derives keys from 64 bytes, needs.
     pub fn derive(kem: &'static Kem, ikm: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        Ok(Self::new(kem, (kem.ops.derive)(kem, ikm)?))
+        Ok(Self::new(kem, kem.derive_pair(ikm)?))
     }
 
     /// Loads a key for `kem` from its serialization (RFC 9180 section
@@ -576,7 +595,7 @@ impl PrivateKey {
     /// MLKEM768-X25519's 32-byte seed.
     pub fn from_bytes(kem: &'static Kem, bytes: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        Ok(Self::new(kem, (kem.ops.load)(bytes)?))
+        Ok(Self::new(kem, kem.load(bytes)?))
     }
 
     /// Serializes the key as [`Self::from_bytes`] loads it.
@@ -746,7 +765,7 @@ impl PublicKey {
     /// post-quantum encapsulation key, refused unless its ML-KEM key passes
     /// FIPS 203's modulus check.
     pub fn new(kem: &'static Kem, bytes: &[u8]) -> Result<Self, Error> {
-        let key = (kem.ops.parse)(bytes)?;
+        let key = kem.parse(bytes)?;
         Ok(Self {
             kem: low::ZeroableRef::new(kem),
             key,

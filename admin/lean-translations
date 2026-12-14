@@ -80,7 +80,9 @@ while ((${#stack[@]} > 0)); do
         Aarch64.Nist.*) echo Aarch64.Nist Aarch64 Der ;;
         X86_64.Curves.*) echo X86_64.Curves X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
         Aarch64.Curves.*) echo Aarch64.Curves Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
+        X86_64.Constructors.*) echo X86_64.Constructors X86_64.Setup X86_64.MlKem X86_64.Symmetric X86_64.Curves X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
         X86_64.Setup.*) echo X86_64.Setup X86_64.MlKem X86_64.Symmetric X86_64.Curves X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
+        Aarch64.Constructors.*) echo Aarch64.Constructors Aarch64.Setup Aarch64.MlKem Aarch64.Symmetric Aarch64.Curves Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
         Aarch64.Setup.*) echo Aarch64.Setup Aarch64.MlKem Aarch64.Symmetric Aarch64.Curves Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
         X86_64.Kdf.*) echo X86_64.Symmetric Sha256x8Ops X86_64 Der ;;
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64 Der ;;

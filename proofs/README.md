@@ -117,6 +117,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
 - `X86_64/Setup`: `FunsExternal`
@@ -2855,12 +2856,27 @@ the underlying agreement or KEM operations.
   `export_sender`, `export_recipient` and `export_only` use AEAD ID 0xffff.
   The ChaCha20-Poly1305 conditions above still apply.
 
-`Setup/FunsExternal.lean` models the opaque function-table calls and agreement
-callbacks over live keys. Its Rust quotes check for source changes. They do
-not prove the representation mapping, allocation or drop. The public constructors'
-dispatch through the KEM operation tables and end-to-end instantiation
-of the KEM contracts remain in
-`quest/m1/hpke.md`. These partial proofs grant no benchmark credit.
+`Rind/X86_64/HpkeConstructors.lean` and its aarch64 copy translate the public
+constructors above Setup. `Constructors/FunsExternal.lean` identifies each
+static's operation table by its unique KEM ID. The quotes cover those static
+definitions, the macros and the calls through the table. As in
+`Setup/FunsExternal.lean`, they detect source drift. The mapping from a live
+boxed key to its KEM, allocation and drop remain trusted.
+
+- `derive_x25519`, `derive_p256`, `derive_p384` and `derive_p521` apply
+  the translated scalar derivations with the corresponding descriptor.
+  `load_x25519` and `load_nist` wrap the scalar loaders. `encap_dh` keeps
+  the random draw and key-generation outcome, then applies each curve's
+  agreement proof. `decap_dh` composes the SEC 1 or X25519 parse, agreement
+  and transcript, including rejection. X448 is outside these statements.
+- `derive_mlkem` covers ML-KEM-512, ML-KEM-768 and ML-KEM-1024.
+  `derive_xwing` covers MLKEM768-X25519. Both pass the labeled SHAKE256
+  seed to the KEM's proof and preserve its key invariant. `load_pq` and
+  `parse_pq` lift the seed loader and public parser contracts through the
+  public wrappers. `mlkem_encap`, `mlkem_decap`, `xwing_encap` and
+  `xwing_decap` instantiate the KEM operations, including implicit
+  rejection, under the same CPU, random draw and SampleNTT termination
+  conditions as the primitive proofs.
 
 The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
 and AEAD specs against RFC 9180 and draft-ietf-hpke-pq, exercises all twelve

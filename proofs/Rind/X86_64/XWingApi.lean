@@ -174,7 +174,7 @@ private theorem from_bytes_div (h : Runs) (h3 : RunsSha3) (hvg : VgEncapsChecks 
   rw [he, bind_ok]
   exact (MlKemKem.parse_mitigated_fips (simd h3) h3 .ML_KEM_768 h8x hvg _ (base_set .ML_KEM_768) bytes).2 hn hck hH
 
-private theorem encaps_holds (h3 : RunsSha3) (hvg : VgEncapsChecks .ML_KEM_768) (E : 𝔹 1184) (m : mid.mlkem.Message) :
+theorem encaps_holds (h3 : RunsSha3) (hvg : VgEncapsChecks .ML_KEM_768) (E : 𝔹 1184) (m : mid.mlkem.Message) :
     XWing.EncapsHolds mlkem EkAs E m := by
   intro ek ⟨he, hH⟩
   apply WP.spec_mono ((MlKemApi.encaps_internal_fips (simd h3) h3 .ML_KEM_768 h8x hvg ek E he m).1 (fun _ => hH))
@@ -186,14 +186,14 @@ private theorem encaps_holds (h3 : RunsSha3) (hvg : VgEncapsChecks .ML_KEM_768) 
   rw [hs, ← hc]
   exact (arr_toList (n := 1088#usize) c).symm
 
-private theorem ciphertext_holds : XWing.CiphertextHolds mlkem (fun c C => arr c = C) := by
+theorem ciphertext_holds : XWing.CiphertextHolds mlkem (fun c C => arr c = C) := by
   intro s hs
   have hc : s.length = (MlKemPke.ctU .ML_KEM_768).val := by rw [hs]; rfl
   simp only [mlkem, mid.mlkem.Ciphertext.from_slice, MlKemApi.params_ct .ML_KEM_768, mid.mlkem.FixedArray.array]
   rw [dite_eq_left hc]
   exact (WP.spec_ok _).2 ⟨_, rfl, toVec_congr _ _ _ _ _ (Std.Array.make_val _ _ _)⟩
 
-private theorem decaps_holds (h : Runs) (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768) :
+theorem decaps_holds (h : Runs) (h3 : RunsSha3) (hkc : VgKeyPairChecks .ML_KEM_768) :
     XWing.DecapsHolds mlkem DecapAs (fun c C => arr c = C) := by
   intro dk E D c C ⟨hd, hE, hk, hH⟩ hc
   change mid.mlkem.DecapKey.decaps (params .ML_KEM_768) dk c ⦃ _ => _ ⦄

@@ -167,6 +167,11 @@ public import Rind.X86_64.RsaSign
         assert select(setup) == expected
         write(rind / target / "Setup/Funs.lean", "module\n")
         assert select(setup) == expected
+        constructors = f"Rind.{target}.Constructors.Funs"
+        expected = sorted([*expected, f"{target}.Constructors"])
+        assert select(constructors) == expected
+        write(rind / target / "Constructors/Funs.lean", "module\n")
+        assert select(constructors) == expected
 
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)

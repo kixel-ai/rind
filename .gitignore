@@ -262,6 +262,11 @@ proofs/Rind/*/Setup/Funs.lean
 proofs/Rind/Aarch64/Setup/TypesExternal.lean
 proofs/Rind/Aarch64/Setup/FunsExternal.lean
 proofs/Rind/Aarch64/HpkeSetup.lean
+proofs/Rind/*/Constructors/Types.lean
+proofs/Rind/*/Constructors/Funs.lean
+proofs/Rind/Aarch64/Constructors/TypesExternal.lean
+proofs/Rind/Aarch64/Constructors/FunsExternal.lean
+proofs/Rind/Aarch64/HpkeConstructors.lean
 proofs/Rind/Aarch64/PanicFree.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/AesQuicDispatch.lean

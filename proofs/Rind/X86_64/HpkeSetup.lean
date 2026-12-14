@@ -20,7 +20,8 @@ open rind.x86_64.curves rind.x86_64.kdf rind.x86_64.nist
 The KEM lemmas take the underlying primitive's result as a hypothesis.
 `PublicHandle` and `PrivateHandle` identify the boxed keys whose dispatch
 `Setup/FunsExternal` models. The descriptors and matching keys are inputs.
-The public constructors' operation tables remain outside this translation.
+`HpkeConstructors` translates the public constructors above this family
+and supplies the agreement and KEM results.
 -/
 
 namespace rind.x86_64.setup
