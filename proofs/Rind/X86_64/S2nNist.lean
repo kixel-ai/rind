@@ -2,6 +2,8 @@ module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nBignum
 public import Rind.X86_64.Generated.S2nNist
+public import Rind.X86_64.Generated.Affine
+public import Rind.X86_64.Generated.Affinex
 public import Rind.Nist
 public import Rind.P256Group
 public import Rind.P384Group
@@ -398,28 +400,14 @@ theorem p256_montjmixadd_alt_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Arr
 
 /-! ### P-256's generator multiplication
 
-aws-lc's mixed addition, which rind imports rather than takes from s2n-bignum,
-is proven in HOL Light, of the bytes rind's Linux build emits, in
-`proofs/hol-light/x86_64/`. Each Apple routine starts a 32-byte aligned
-section, so its calls reach the helpers at the same offsets. `admin/apple-bytes`
-checks the bytes, relocations and constants. -/
+`Rind.X86_64.AffineProof` proves both aws-lc routines, including their local
+field helpers. The generated bindings supply their in-place System V ABI and
+the `POLY` table. -/
 
-/-- `ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/ecp_nistz256_point_add_affine.ml`, and
-`ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/ecp_nistz256_point_add_affinex.ml`, for the routine
-the wrapper picks: what aws-lc's `ecp_nistz256_point_add_affine` and
-`_affinex` compute, in place, for coordinates below p: `p1` itself when `p2`
-is all zeros, the affine infinity; `p2` with a Montgomery-form z of one when
-`p1`'s z is zero, the Jacobian infinity; and otherwise the sum of the points
-they represent, unless those are equal, which it cannot double. The
-theorems also assume what the wrapper and the System V ABI give and Lean
-cannot state, which is trusted: the stack is 16-byte aligned at the call,
-and the `POLY` table is too, as its `align(16)` makes it;
-the routine's code, its 200-byte `POLY` table, `p1`, `p2`, and its 544-byte
-frame do not overlap; and the table's rip-relative displacements reach it. -/
+/-- Both dispatch paths preserve either input for the other's infinity and
+add unequal finite points, including inverses, for coordinates below p. -/
 @[step]
-theorem p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
+theorem p256_point_add_affine_spec (h : Runs) (p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.x86_64.ecp_nistz256.p256_point_add_affine p1 p2 ⦃ r =>
       (tripleNat p1.val).1 < p256 → (tripleNat p1.val).2.1 < p256 → (tripleNat p1.val).2.2 < p256 →
       (pairNat p2.val).1 < p256 → (pairNat p2.val).2 < p256 →
@@ -429,13 +417,12 @@ theorem p256_point_add_affine_spec (p1 : Std.Array U64 12#usize) (p2 : Std.Array
         (pairNat p2.val ≠ (0, 0) → (tripleNat p1.val).2.2 ≠ 0 →
           ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
             P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ⦄ := by
-  refine WP.spec_mono (p256_point_add_affine_generated p1 p2) ?_
-  intro r h hx hy hz hu hv
-  obtain ⟨zero, affine, add⟩ := h ⟨hx, hy, hz, hu, hv⟩
-  have hp : pairNat p2.val = (0, 0) ↔ (pairNat p2.val).1 = 0 ∧ (pairNat p2.val).2 = 0 :=
-    by simp [Prod.ext_iff]
-  refine ⟨fun h0 => zero (hp.mp h0), fun hn h0 => affine ⟨mt hp.mpr hn, h0⟩, ?_⟩
-  exact fun hn hne P Q hP hQ hPQ => add ⟨mt hp.mpr hn, hne⟩ P Q ⟨hP, hQ, hPQ⟩
+  obtain ⟨o, ho⟩ := h.2.2.1
+  unfold low.x86_64.ecp_nistz256.p256_point_add_affine
+  simp only [ho, bind_ok]
+  cases o with
+  | none => exact affine_spec_generated p1 p2
+  | some token => exact affinex_spec_generated p1 p2 token
 
 /-! ### P-384 -/
 
