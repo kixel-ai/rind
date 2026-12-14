@@ -2757,7 +2757,11 @@ hpke_constructor_items() {
 }
 check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
 check_quote X86_64/Symmetric/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
-check_quote Aarch64/Symmetric/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
+aarch64_symmetric_types() {
+    items rind/src/low/aarch64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {'
+    items rind/src/low/aarch64/chacha20.rs 'struct VgState('
+}
+check_quote Aarch64/Symmetric/TypesExternal aarch64_symmetric_types
 check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
@@ -2829,7 +2833,9 @@ aarch64_aes_gcm_items() {
 }
 check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
 check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
-    '    fn new(key: &AesKey192' 'fn words_of(' '    pub(crate) fn new(token: HaveCryptoExt)'
+    '    fn new(key: &AesKey192' 'fn words_of('
+check_quote Aarch64/Symmetric/FunsExternal items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
+check_quote Aarch64/Kdf/VgExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
 check_quote Aarch64/AesGcmAead items rind/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
 select_items() {
     items rind/src/low/x86_64/bignum_point_select.rs 'pub(crate) fn bignum_aff_point_select_p384(' \
@@ -3321,9 +3327,7 @@ ecdsa_p256=(
     --start-from crate::high::ecdsa::EncodedPoint::copy_from
     --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}'
     --start-from crate::high::ecdsa::SigningKey::sign
-    --opaque crate::high::hmac_drbg::Rfc6979
-    --opaque 'crate::high::hmac_drbg::_::new'
-    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::Rfc6979<_>}::fill'
+    --include crate::high::hmac_drbg
     --start-from crate::high::ecdsa::hash_to_scalar
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}'
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}'
@@ -3419,7 +3423,6 @@ curves=(
     --include crate::low::ct
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
-    --include crate::high::hmac_drbg
 )
 # ML-KEM, each target's family of its own: see `extract_family`.
 mlkem=(
@@ -3781,9 +3784,25 @@ for file in ('Types', 'Funs'):
         if opens and block.split('\n', 1)[0] == namespace:
             block = block.replace(namespace, f'{namespace}\nopen {opens}', 1)
         kept.append(block)
+    # The translated SHAKE kernels call no SLH-DSA code. Install them
+    # below the quote-checked dispatch so the translation can call it.
+    if name == 'SlhDsa' and arch == 'x86_64' and file == 'Funs':
+        def kernel(block):
+            return (declared(block) or '').startswith(('low.x86_64.sha3_keccak', 'core.core_arch.x86.'))
+        header = kept[:kept.index(namespace) + 1]
+        kernels = [block for block in kept if kernel(block)]
+        if not kernels:
+            sys.exit('admin/prove: missing SLH-DSA SHAKE kernels')
+        module = '\n\n'.join(header + kernels + ['end rind.x86_64.slhdsa\n'])
+        open(f'{family}/Kernels.lean', 'w').write(module.replace(
+            'Rind.X86_64.SlhDsa.FunsExternal', 'Rind.X86_64.SlhDsa.AssemblyExternal'))
+        kept = [block for block in kept if not kernel(block)]
     open(f'{family}/{file}.lean', 'w').write('\n\n'.join(kept))
 EOF
     mkdir -p "proofs/Rind/$dir/$family"
+    if [[ $dir.$family == X86_64.SlhDsa ]]; then
+        install_lean "$lean/Kernels.lean" "proofs/Rind/$dir/$family/Kernels.lean"
+    fi
     for file in Types Funs; do
         install_lean "$lean/$file.lean" "proofs/Rind/$dir/$family/$file.lean"
     done
@@ -5024,9 +5043,10 @@ for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch
     P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
-    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng EcdsaDispatch Naf P256Ecdsa P256Signature \
+    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P384Ecdsa P384Signature P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress; do
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # Both Arm targets use the same generic CTR loop and tail.
@@ -5045,6 +5065,14 @@ if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
     echo "admin/prove: x86_64's shared ct_equal proof was not found" >&2
     exit 1
 fi
+# These witnesses share their fixtures and specialize each target's dispatch.
+for file in AgreementWitnesses ChaChaApiWitnesses Sha256Witnesses EcdsaPublicWitnesses Ed25519Witnesses HpkeWitnesses SlhDsaWitnesses XWingWitnesses; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+done
+# The polynomial encoding witnesses share the same translated coefficient types.
+sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^-- aarch64: //; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
+    proofs/Rind/X86_64/MlKemWitnesses.lean >proofs/Rind/Aarch64/MlKemWitnesses.lean
 # The shared Argon2 translation also extracts ct_equal. Replay the same
 # proof over its backend parameters and its own entry guard.
 {
@@ -5062,7 +5090,7 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 # Both targets use the four-way sampler at every rank. Only x86_64 has
 # Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
 # encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
-mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi XWingApi)
+mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi MlKemApiWitnesses XWingApi)
 for dir in Aarch64 Portable; do
     files=("${mlkem_copies[@]}")
     [[ $dir == Portable ]] || files+=(HpkeConstructors)
@@ -5075,6 +5103,7 @@ for dir in Aarch64 Portable; do
     fi
     for file in "${files[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
+            s/, h8x,/,/g
             s/ (h8x : Probes8x (k ps))//g
             s/ (h8x : Probes8x k)//g
             s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
@@ -5092,10 +5121,10 @@ done
 # hypothesis aarch64's copies drop, since aarch64 calls its routines directly.
 for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDsaMask MlDsaVerify \
     MlDsaVerifyFips MlDsaApi MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen MlDsaKeyPair MlDsaLoad \
-    MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8 MlDsaSpki; do
+    MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8 MlDsaSpki MlDsaApiWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
-        s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+        s/⟨havx, /⟨/g; s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # SLH-DSA's proofs read no target-specific name but the four-way Keccak-f's,
 # which is x86_64's shim and aarch64's mux, so aarch64's are copies. Each
@@ -5152,7 +5181,8 @@ fi
 # in `Sha512Entry.lean` and `ShaBlocks.lean`, and its compares' proof in
 # `CtEqual.lean`.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Md5 Hmac \
-    HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3; do
+    HkdfExpand Kdf/TypesExternal Kdf/FunsExternal HmacApi DigestApi Hkdf Pbkdf2 Sha3 \
+    HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses; do
     sed 's/X86_64/Portable/g; s/x86_64/portable/g; s/Rind\.Portable\.AwsLc/Rind.Portable.Sha512Entry/
         s/Rind\.Portable\.Symmetric\./Rind.Portable./g
         /^open rind\.portable\.symmetric/d
@@ -5173,7 +5203,7 @@ sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.le
 # compares' models are the portable backend's with the namespace renamed, over
 # `Rind/Mcu/`'s own block functions' proofs: the Rust paths are the same.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Md5 Hmac HmacDispatch VgHmac \
-    HmacApi DigestApi Compare CtEqual Entry; do
+    HmacApi DigestApi Compare CtEqual Entry HashWitnesses ChaChaWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
 # Ed25519's Rust above dalek is independent of its limb width. Instantiate
@@ -5245,6 +5275,8 @@ for variant in Portable/Edwards Portable/Edwards32 Mcu/Edwards; do
 \
 The `ed25519_*` theorems state what the signature API\x27s' \
         proofs/Rind/Armv7/Ed25519.lean >"$dest/Ed25519.lean"
+    sed "s/Rind.Armv7.Ed25519/$mod.Ed25519/; s/rind\\.armv7/$ns/g" \
+        proofs/Rind/Armv7/Ed25519Witnesses.lean >"$dest/Ed25519Witnesses.lean"
 done
 # The portable cipher uses the same single-block loop as scalar x86_64.
 sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
@@ -5268,7 +5300,11 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^ope
 sed 's/Portable/Armv7/g; s/portable/armv7/g' proofs/Rind/Portable/Bignum.lean >proofs/Rind/Armv7/Bignum.lean
 sed 's/X86_64/Portable/g; s/x86_64/portable/g' proofs/Rind/X86_64/SignatureBuffer.lean >proofs/Rind/Portable/SignatureBuffer.lean
 for dir in Portable Armv7; do
-    for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch; do
+    extra=()
+    if [[ $dir == Portable ]]; then
+        extra+=(RsaWitnesses)
+    fi
+    for file in RsaPublic RsaBytes RsaIfma RsaVerify RsaPss RsaKey RsaDispatch "${extra[@]}"; do
         sed -e '/-- BEGIN x86_64/,/-- END x86_64/d' -e 's/^\( *\)-- portable: /\1/' \
             -e 's/ (hifma : IfmaCheckReturns)//; s/ hifma / /' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
@@ -5291,8 +5327,8 @@ done
 # its own `CtEqual.lean`, over its generated axioms. The agreement model
 # calls P-256 through its Nist translation and the rest through Armv7.
 for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
-    Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey; do
-    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
+    Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey ChaChaWitnesses; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
         s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
         /^open rind\.armv7\.symmetric/d
@@ -5338,6 +5374,10 @@ for file in P256Field P256Affine P256Agree P256 EcdsaDispatch P256Ecdsa P256Sign
         /^open /s/ rind\.armv7\.curves\>//g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# A single ECDSA message must also fit armv7's borrowed SHA-256 slice.
+sed -i 's/msg.length ≤ maxInput/msg.length ≤ min maxInput (2 ^ 32 - 1)/g
+    s/\.hash_spec msg hm$/.hash_spec msg (le_min_iff.mp hm).1 (by have := (le_min_iff.mp hm).2; omega)/' \
+    proofs/Rind/Armv7/{P256Signature,EcdsaPublicKey}.lean
 # Both targets use the 43-row table. ARMv7's low proof requires the
 # scalar bound already available at the shared mid-level interface.
 sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g
@@ -5348,23 +5388,26 @@ sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g
     proofs/Rind/Aarch64/P256Base.lean >proofs/Rind/Armv7/P256Base.lean
 sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g' \
     proofs/Rind/Aarch64/P256KeyCheck.lean >proofs/Rind/Armv7/P256KeyCheck.lean
+# Inline armv7 markers carry the per-slice bounds through SHA and HMAC.
 # armv7 translates the SHA-1 and SHA-2 Hash impls and their contexts, and
 # MD5, whose proof is every target's.
 for file in Sha Md5; do
-    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' \
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # RSA verification also reaches SHA-384 and SHA-512. Only SHA-3 stays outside this model.
-sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+sed '/^-- BEGIN other digests$/,/^-- END other digests$/d; s/^  -- armv7: /  /; s|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
     proofs/Rind/X86_64/DigestDispatch.lean >proofs/Rind/Armv7/DigestDispatch.lean
 # HMAC over SHA-1 and SHA-256 is x86_64's proof with the target renamed, over
 # those two hashes' `HashSpec`s above. Its dispatch model and API proof keep
 # only the SHA-1 and SHA-256 statics, keys, and computations.
-sed 's/X86_64/Armv7/g; s/x86_64/armv7/g' proofs/Rind/X86_64/Hmac.lean >proofs/Rind/Armv7/Hmac.lean
+sed 's|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' proofs/Rind/X86_64/Hmac.lean >proofs/Rind/Armv7/Hmac.lean
 for file in HmacDispatch HmacApi; do
-    sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+    sed '/^-- BEGIN other hashes$/,/^-- END other hashes$/d; s|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# The ARMv7 HashSpec takes a 32-bit bound on each slice.
+sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
 # ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
 # both discharge that extra premise from the same 64-byte bound.
 for file in HmacApi RsaPss; do
@@ -5391,6 +5434,11 @@ sed '/^variable {o :/d
     s/ (o : Option low.arm.cpu.HaveNeon)//
     s/x25519Key o/x25519Key/g; s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
     s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519.lean >proofs/Rind/Portable/X25519.lean
+# The portable witnesses need neither a NEON check nor a dispatch choice.
+sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
+    s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
+    s/Armv7/Portable/g; s/armv7/portable/g' \
+    proofs/Rind/Armv7/X25519Witnesses.lean >proofs/Rind/Portable/X25519Witnesses.lean
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean

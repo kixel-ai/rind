@@ -1,4 +1,11 @@
 module
+import all Rind.FunsExternal
+import all Rind.Armv7.FunsExternal
+public import Rind.Armv7.Ed25519Witnesses
+public import Rind.Armv7.X25519Witnesses
+public import Rind.Armv7.DigestWitnesses
+public import Rind.Armv7.ChaChaWitnesses
+public import Rind.Armv7.ChaChaCipherWitnesses
 import Rind.BvAxioms
 -- Inspect the private bv_decide declarations behind the exported proofs.
 import all Rind.AesInverse
@@ -24,7 +31,7 @@ public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.HaclPoly1305Buffer
 public import Rind.Armv7.X25519
 public import Rind.Armv7.Ed25519
-public import Rind.Armv7.PanicFree
+public import Rind.Armv7.AeadWitnesses
 public import Rind.Armv7.AesNohwKey
 public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
@@ -34,6 +41,7 @@ public import Rind.Armv7.Sha512
 public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
+set_option rind.requireWitness true
 open rind.armv7
 
 -- Keep the private names in the #print axioms pins fully qualified.
@@ -60,13 +68,26 @@ its entry checks.
 A change here is a change to the trust base.
 -/
 
+/-- info: rind.armv7.witness.chachaKey witnesses rind.armv7.chacha20_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20_new using witness.chachaKey
+
 /-- info: 'rind.armv7.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_new
 
+/-- info: rind.armv7.witness.mask witnesses rind.armv7.chacha20_mask; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20_mask using witness.mask
+
 /-- info: 'rind.armv7.chacha20_mask' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20_mask
+
+/-- info: rind.armv7.witness.chachaCtr32 witnesses rind.armv7.chacha.ctr32_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha.ctr32_spec using witness.chachaCtr32
 
 /-- info: 'rind.armv7.chacha.ctr32_spec' depends on axioms: [propext,
  Classical.choice,
@@ -76,6 +97,10 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha.ctr32_spec
 
+/-- info: rind.armv7.witness.chachaCipher witnesses rind.armv7.chacha.cipher_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha.cipher_spec using witness.chachaCipher
+
 /-- info: 'rind.armv7.chacha.cipher_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -83,6 +108,10 @@ A change here is a change to the trust base.
  chacha.nohw_spec] -/
 #guard_msgs in
 #print axioms chacha.cipher_spec
+
+/-- info: rind.armv7.witness.chachaCipherOtk witnesses rind.armv7.chacha.cipher_otk_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha.cipher_otk_spec using witness.chachaCipherOtk
 
 /-- info: 'rind.armv7.chacha.cipher_otk_spec' depends on axioms: [propext,
  Classical.choice,
@@ -92,13 +121,27 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha.cipher_otk_spec
 
+/-- info: rind.armv7.witness.chachaCheckCounter witnesses rind.armv7.chacha20poly1305.check_counter_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20poly1305.check_counter_spec using witness.chachaCheckCounter
+
 /-- info: 'rind.armv7.chacha20poly1305.check_counter_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms chacha20poly1305.check_counter_spec
 
+/-- info: rind.armv7.witness.polyMacAfterBlocks witnesses rind.armv7.hacl.mac_after_blocks; outside facts: [] -/
+#guard_msgs in
+#check_witness hacl.mac_after_blocks using witness.polyMacAfterBlocks
+
 /-- info: 'rind.armv7.hacl.mac_after_blocks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms hacl.mac_after_blocks
+
+/-- info: rind.armv7.witness.sha1Compress witnesses rind.armv7.sha1_compress_blocks_spec; outside facts: [∃ o,
+   low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok o,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha1_compress_blocks_spec using witness.sha1Compress
 
 /-- info: 'rind.armv7.sha1_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
@@ -109,6 +152,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha1_compress_blocks_spec
 
+/-- info: rind.armv7.witness.sha256HashSpec witnesses rind.armv7.sha1_hashSpec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha1_hashSpec using witness.sha256HashSpec
+
 /-- info: 'rind.armv7.sha1_hashSpec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -117,6 +168,14 @@ A change here is a change to the trust base.
  sha1_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha1_hashSpec
+
+/-- info: rind.armv7.witness.sha256Context witnesses rind.armv7.sha1_context; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha1_context using witness.sha256Context
 
 /-- info: 'rind.armv7.sha1_context' depends on axioms: [propext,
  Classical.choice,
@@ -127,6 +186,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha1_context
 
+/-- info: rind.armv7.witness.sha256Compress witnesses rind.armv7.sha256_compress_blocks_spec; outside facts: [∃ o,
+   low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok o,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha256_compress_blocks_spec using witness.sha256Compress
+
 /-- info: 'rind.armv7.sha256_compress_blocks_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -135,6 +200,14 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_compress_blocks_spec
+
+/-- info: rind.armv7.witness.sha256HashSpec witnesses rind.armv7.sha256_hashSpec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha256_hashSpec using witness.sha256HashSpec
 
 /-- info: 'rind.armv7.sha256_hashSpec' depends on axioms: [propext,
  Classical.choice,
@@ -145,6 +218,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha256_hashSpec
 
+/-- info: rind.armv7.witness.sha256Context witnesses rind.armv7.sha256_context; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t,
+ ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sha256_context using witness.sha256Context
+
 /-- info: 'rind.armv7.sha256_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -154,6 +235,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha256_context
 
+/-- info: rind.armv7.witness.digest witnesses rind.armv7.sha512_family_digest; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha512_family_digest using witness.digest
+
 /-- info: 'rind.armv7.sha512_family_digest' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -162,6 +249,12 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms sha512_family_digest
 
+/-- info: rind.armv7.witness.digestContext witnesses rind.armv7.sha512_family_context; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness sha512_family_context using witness.digestContext
+
 /-- info: 'rind.armv7.sha512_family_context' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -169,6 +262,14 @@ A change here is a change to the trust base.
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha512_family_context
+
+/-- info: rind.armv7.witness.hmacHash witnesses rind.armv7.hmac_sha1_sign; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness hmac_sha1_sign using witness.hmacHash
 
 /-- info: 'rind.armv7.hmac_sha1_sign' depends on axioms: [propext,
  Classical.choice,
@@ -179,6 +280,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms hmac_sha1_sign
 
+/-- info: rind.armv7.witness.hmacHash witnesses rind.armv7.hmac_sha256_sign; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness hmac_sha256_sign using witness.hmacHash
+
 /-- info: 'rind.armv7.hmac_sha256_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -187,6 +296,14 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms hmac_sha256_sign
+
+/-- info: rind.armv7.witness.newKey witnesses rind.armv7.key_new_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness key_new_spec using witness.newKey
 
 /-- info: 'rind.armv7.key_new_spec' depends on axioms: [propext,
  Classical.choice,
@@ -200,6 +317,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms key_new_spec
 
+/-- info: rind.armv7.witness.sign witnesses rind.armv7.sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness sign_spec using witness.sign
+
 /-- info: 'rind.armv7.sign_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -211,6 +336,14 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sign_spec
+
+/-- info: rind.armv7.witness.withKey witnesses rind.armv7.context_with_key_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness context_with_key_spec using witness.withKey
 
 /-- info: 'rind.armv7.context_with_key_spec' depends on axioms: [propext,
  Classical.choice,
@@ -224,6 +357,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms context_with_key_spec
 
+/-- info: rind.armv7.witness.update witnesses rind.armv7.context_update_spec'; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness context_update_spec' using witness.update
+
 /-- info: 'rind.armv7.context_update_spec'' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -235,6 +376,14 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms context_update_spec'
+
+/-- info: rind.armv7.witness.finish witnesses rind.armv7.context_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness context_sign_spec using witness.finish
 
 /-- info: 'rind.armv7.context_sign_spec' depends on axioms: [propext,
  Classical.choice,
@@ -248,6 +397,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms context_sign_spec
 
+/-- info: rind.armv7.witness.clone witnesses rind.armv7.stream_clone_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness stream_clone_spec using witness.clone
+
 /-- info: 'rind.armv7.stream_clone_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -260,6 +417,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms stream_clone_spec
 
+/-- info: rind.armv7.witness.hmac witnesses rind.armv7.hmac_sign; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness hmac_sign using witness.hmac
+
 /-- info: 'rind.armv7.hmac_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -271,6 +436,14 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms hmac_sign
+
+/-- info: rind.armv7.witness.verify witnesses rind.armv7.verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness verify_spec using witness.verify
 
 /-- info: 'rind.armv7.verify_spec' depends on axioms: [propext,
  Classical.choice,
@@ -286,17 +459,43 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms verify_spec
 
+/-- info: rind.armv7.witness.x25519Generate witnesses rind.armv7.x25519_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness x25519_generate using witness.x25519Generate
+
 /-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
 #guard_msgs in
 #print axioms x25519_generate
+
+/-- info: rind.armv7.witness.x25519FromScalar witnesses rind.armv7.x25519_from_scalar; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness x25519_from_scalar using witness.x25519FromScalar
 
 /-- info: 'rind.armv7.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
 
+/-- info: rind.armv7.witness.x25519Public witnesses rind.armv7.x25519_public_key; outside facts: [] -/
+#guard_msgs in
+#check_witness x25519_public_key using witness.x25519Public
+
 /-- info: 'rind.armv7.x25519_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms x25519_public_key
+
+/-- info: rind.armv7.witness.x25519Agree witnesses rind.armv7.x25519_agree; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness x25519_agree using witness.x25519Agree
 
 /-- info: 'rind.armv7.x25519_agree' depends on axioms: [propext,
  Classical.choice,
@@ -307,9 +506,22 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_agree
 
+/-- info: rind.armv7.witness.bytes32 witnesses rind.armv7.x25519_shared_secret; outside facts: [] -/
+#guard_msgs in
+#check_witness x25519_shared_secret using witness.bytes32
+
 /-- info: 'rind.armv7.x25519_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms x25519_shared_secret
+
+/-- info: rind.armv7.witness.ed25519Generate witnesses rind.armv7.ed25519_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness ed25519_generate using witness.ed25519Generate
 
 /-- info: 'rind.armv7.ed25519_generate' depends on axioms: [propext,
  Classical.choice,
@@ -320,6 +532,14 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms ed25519_generate
 
+/-- info: rind.armv7.witness.ed25519Load witnesses rind.armv7.ed25519_from_seed_and_public_key; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness ed25519_from_seed_and_public_key using witness.ed25519Load
+
 /-- info: 'rind.armv7.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -328,6 +548,14 @@ A change here is a change to the trust base.
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
+
+/-- info: rind.armv7.witness.ed25519Sign witnesses rind.armv7.ed25519_sign; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness ed25519_sign using witness.ed25519Sign
 
 /-- info: 'rind.armv7.ed25519_sign' depends on axioms: [propext,
  Classical.choice,
@@ -338,9 +566,22 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms ed25519_sign
 
+/-- info: rind.armv7.witness.ed25519Public witnesses rind.armv7.ed25519_key_pair_public_key; outside facts: []; additional axioms: [RustAx.subtle] -/
+#guard_msgs in
+#check_witness ed25519_key_pair_public_key using witness.ed25519Public
+  with [RustAx.subtle]
+
 /-- info: 'rind.armv7.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_public_key
+
+/-- info: rind.armv7.witness.ed25519Verify witnesses rind.armv7.ed25519_key_pair_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness ed25519_key_pair_verify using witness.ed25519Verify
 
 /-- info: 'rind.armv7.ed25519_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
@@ -350,6 +591,14 @@ A change here is a change to the trust base.
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
+
+/-- info: rind.armv7.witness.ed25519Parse witnesses rind.armv7.ed25519_public_key_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness ed25519_public_key_new using witness.ed25519Parse
 
 /-- info: 'rind.armv7.ed25519_public_key_new' depends on axioms: [propext,
  Classical.choice,
@@ -553,6 +802,13 @@ HACL*'s Rust, proven with no axiom. -/
 #bv_axioms chacha20poly1305.randomized_nonce_key_open chacha.nohw_spec chacha.neon_spec poly1305.square_spec
   poly1305.addmulmod_spec poly1305.neon2_blocks_spec ct_compare_16_spec_generated ct_compare_bytes_spec_generated
 
+/-- info: rind.armv7.witness.x25519Agree witnesses rind.armv7.x25519_agree_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness x25519_agree_panic_free using witness.x25519Agree
+
 /-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -561,6 +817,14 @@ HACL*'s Rust, proven with no axiom. -/
  ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree_panic_free
+
+/-- info: rind.armv7.witness.ed25519Parse witnesses rind.armv7.ed25519_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness ed25519_verify_panic_free using witness.ed25519Parse
 
 /-- info: 'rind.armv7.ed25519_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -571,6 +835,29 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
 
+/-- info: rind.armv7.witness.aesGcmOpen witnesses rind.armv7.aes_gcm_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok
+     ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
+ rind.armv7.aes_hw_encrypt_block_spec_generated,
+ rind.armv7.aes_hw_key_new_spec_generated,
+ rind.armv7.ghashv8_table_ghash_spec,
+ rind.armv7.ghashv8_table_new_spec,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_gcm_open_panic_free using witness.aesGcmOpen
+  with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5,
+    rind.armv7.join_lo._native.bv_decide.ax_1_5]
+
 /-- info: 'rind.armv7.aes_gcm_open_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -579,6 +866,29 @@ HACL*'s Rust, proven with no axiom. -/
  _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
 #guard_msgs in
 #print axioms aes_gcm_open_panic_free
+
+/-- info: rind.armv7.witness.aesGcmOpenTag witnesses rind.armv7.aes_gcm_open_separate_tag_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok
+     ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
+ rind.armv7.aes_hw_encrypt_block_spec_generated,
+ rind.armv7.aes_hw_key_new_spec_generated,
+ rind.armv7.ghashv8_table_ghash_spec,
+ rind.armv7.ghashv8_table_new_spec,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness aes_gcm_open_separate_tag_panic_free using witness.aesGcmOpenTag
+  with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5,
+    rind.armv7.join_lo._native.bv_decide.ax_1_5]
 
 /-- info: 'rind.armv7.aes_gcm_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -589,6 +899,29 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag_panic_free
 
+/-- info: rind.armv7.witness.gcmOpen witnesses rind.armv7.gcm_key_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok
+     ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
+ rind.armv7.aes_hw_encrypt_block_spec_generated,
+ rind.armv7.aes_hw_key_new_spec_generated,
+ rind.armv7.ghashv8_table_ghash_spec,
+ rind.armv7.ghashv8_table_new_spec,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness gcm_key_open_panic_free using witness.gcmOpen
+  with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5,
+    rind.armv7.join_lo._native.bv_decide.ax_1_5]
+
 /-- info: 'rind.armv7.gcm_key_open_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -598,6 +931,29 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #print axioms gcm_key_open_panic_free
 
+/-- info: rind.armv7.witness.gcmOpenTag witnesses rind.armv7.gcm_key_open_separate_tag_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok (some t),
+ low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok
+     ()]; additional axioms: [rind.armv7.aes_hw_ctr32_spec_generated,
+ rind.armv7.aes_hw_encrypt_block_spec_generated,
+ rind.armv7.aes_hw_key_new_spec_generated,
+ rind.armv7.ghashv8_table_ghash_spec,
+ rind.armv7.ghashv8_table_new_spec,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_hi._native.bv_decide.ax_1_5,
+ _private.Rind.Armv7.AesHw.0.rind.armv7.join_lo._native.bv_decide.ax_1_5] -/
+#guard_msgs in
+#check_witness gcm_key_open_separate_tag_panic_free using witness.gcmOpenTag
+  with [aes_hw_ctr32_spec_generated, aes_hw_encrypt_block_spec_generated, aes_hw_key_new_spec_generated,
+    ghashv8_table_ghash_spec, ghashv8_table_new_spec,
+    rind.armv7.aesCtr32Block_rev._native.bv_decide.ax_1_7,
+    rind.armv7.aesv8NextKey_eq._native.bv_decide.ax_1_6,
+    rind.armv7.join_hi._native.bv_decide.ax_1_5,
+    rind.armv7.join_lo._native.bv_decide.ax_1_5]
+
 /-- info: 'rind.armv7.gcm_key_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -606,6 +962,12 @@ HACL*'s Rust, proven with no axiom. -/
  _private.Rind.Armv7.AesGcm.0.rind.armv7.add32_bv._native.bv_decide.ax_1_5] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag_panic_free
+
+/-- info: rind.armv7.witness.chachaOpen witnesses rind.armv7.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
 
 /-- info: 'rind.armv7.chacha20_poly1305_open_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -634,6 +996,12 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_panic_free
 
+/-- info: rind.armv7.witness.chachaOpenTag witnesses rind.armv7.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
+
 /-- info: 'rind.armv7.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -660,6 +1028,12 @@ HACL*'s Rust, proven with no axiom. -/
  _private.Rind.Armv7.Poly1305Key.0.rind.armv7.poly1305.keyWords_spec._native.bv_decide.ax_1_8] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_separate_tag_panic_free
+
+/-- info: rind.armv7.witness.randomNonceOpen witnesses rind.armv7.randomized_nonce_key_open_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness randomized_nonce_key_open_panic_free using witness.randomNonceOpen
 
 /-- info: 'rind.armv7.randomized_nonce_key_open_panic_free' depends on axioms: [propext,
  Classical.choice,
@@ -688,9 +1062,21 @@ HACL*'s Rust, proven with no axiom. -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open_panic_free
 
+/-- info: rind.armv7.witness.md5Digest witnesses rind.armv7.md5_digest_api_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness md5_digest_api_spec using witness.md5Digest
+
 /-- info: 'rind.armv7.md5_digest_api_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_digest_api_spec
+
+/-- info: rind.armv7.witness.md5Context witnesses rind.armv7.md5_context_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness md5_context_spec using witness.md5Context
 
 /-- info: 'rind.armv7.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

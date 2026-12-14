@@ -48,93 +48,174 @@ variable {suite : high.hpke.Suite} {kem : high.hpke.Kem} {ss : List Byte}
   {pk : high.hpke.PublicKey} {sk : high.hpke.PrivateKey}
   {enc : high.hpke.Enc} {wire : Slice U8}
 
-/-- SetupBaseS returns precisely the KEM's encapsulation. -/
+theorem divergent {α : Type} {m : Result α} (h : m ⦃ _ => False ⦄div) : m = .div := by
+  cases m with
+  | ret x => exact ((WP.dspec_ok x).mp h).elim
+  | vis e k => exact ((WP.dspec_vis e k).mp h).elim
+  | div => rfl
+
+/-- Base and export-only setup share the KEM invocation. Keep each outcome
+conditional so a witness needs neither a successful nor a divergent KEM. -/
+theorem sender_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
+    (pk : high.hpke.PublicKey) (info : Slice U8) :
+    (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte} {enc : high.hpke.Enc}
+        {holds : List Byte → kdf.aead.Key → Prop},
+      RunsHmac k.hkdf →
+      HpkeAead aead.algorithm holds →
+      info.length ≤ 2 ^ 56 →
+      high.hpke.PublicKey.encapsulate pk ⦃ r =>
+        ∃ sh, r = .Ok (enc, sh) ∧ SharedSecretOf kem ss sh ⦄ →
+      high.hpke.Sender.new ⟨k, aead⟩ pk info ⦃ r =>
+        ∃ s, r = .Ok (enc, s) ∧ Ready ⟨k, aead⟩ kem ss (bv info.val) holds s.sealing s.exporter ⦄) ∧
+    (∀ {kem : high.hpke.Kem} {ss : List Byte} {enc : high.hpke.Enc},
+      RunsHmac k.hkdf →
+      info.length ≤ 2 ^ 56 →
+      high.hpke.PublicKey.encapsulate pk ⦃ r =>
+        ∃ sh, r = .Ok (enc, sh) ∧ SharedSecretOf kem ss sh ⦄ →
+      high.hpke.Exporter.sender k pk info ⦃ r =>
+        ∃ ex, r = .Ok (enc, ex) ∧ ExportOnly k kem ss (bv info.val) ex ⦄) ∧
+    (∀ (aead : high.hpke.Aead) (e : error.Error),
+      high.hpke.PublicKey.encapsulate pk = ok (.Err e) →
+      high.hpke.Sender.new ⟨k, aead⟩ pk info = ok (.Err e) ∧
+      high.hpke.Exporter.sender k pk info = ok (.Err e)) ∧
+    (∀ (aead : high.hpke.Aead),
+      high.hpke.PublicKey.encapsulate pk ⦃ _ => False ⦄div →
+      high.hpke.Sender.new ⟨k, aead⟩ pk info ⦃ _ => False ⦄div ∧
+      high.hpke.Exporter.sender k pk info ⦃ _ => False ⦄div) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro aead kem ss enc holds hr ha hi hk
+    obtain ⟨e, he⟩ := hr.1
+    unfold high.hpke.Sender.new
+    simp only [he, bind_ok]
+    apply WP.spec_bind hk
+    rintro _ ⟨sh, rfl, hs⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.Sender.schedule,
+      Std.bind_assoc]
+    apply WP.spec_bind (schedule_spec _ hr ⟨k, aead⟩ rfl kem ss sh hs info hi ha)
+    rintro ⟨s, ex⟩ h
+    apply WP.spec_bind (Pₘ := fun sender : high.hpke.Sender => sender = ⟨s, ex⟩)
+    · exact (WP.spec_ok _).mpr rfl
+    rintro _ rfl
+    exact (WP.spec_ok _).mpr ⟨_, rfl, h⟩
+  · intro kem ss enc hr hi hk
+    obtain ⟨e, he⟩ := hr.1
+    unfold high.hpke.Exporter.sender
+    simp only [he, bind_ok]
+    apply WP.spec_bind hk
+    rintro _ ⟨sh, rfl, hs⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    apply WP.spec_bind (exporter_schedule_spec _ hr k rfl kem ss sh hs info hi)
+    exact fun ex h => (WP.spec_ok _).mpr ⟨ex, rfl, h⟩
+  · intro aead e hk
+    obtain ⟨_, he⟩ := he
+    simp [high.hpke.Sender.new, high.hpke.Exporter.sender, he, hk,
+      core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · intro aead hd
+    obtain ⟨_, he⟩ := he
+    simp [high.hpke.Sender.new, high.hpke.Exporter.sender, he, divergent hd, WP.dspec_div]
+
 theorem sender_new (hr : RunsHmac suite.kdf.hkdf)
     (ha : HpkeAead suite.aead.algorithm holds) (hi : info.length ≤ 2 ^ 56)
     (hk : high.hpke.PublicKey.encapsulate pk ⦃ r =>
       ∃ sh, r = .Ok (enc, sh) ∧ SharedSecretOf kem ss sh ⦄) :
     high.hpke.Sender.new suite pk info ⦃ r =>
-      ∃ s, r = .Ok (enc, s) ∧ Ready suite kem ss (bv info.val) holds s.sealing s.exporter ⦄ := by
-  obtain ⟨e, he⟩ := hr.1
-  unfold high.hpke.Sender.new
-  simp only [he, bind_ok]
-  apply WP.spec_bind hk
-  rintro _ ⟨sh, rfl, hs⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.Sender.schedule,
-    Std.bind_assoc]
-  apply WP.spec_bind (schedule_spec _ hr suite rfl kem ss sh hs info hi ha)
-  rintro ⟨s, ex⟩ h
-  apply WP.spec_bind (Pₘ := fun sender : high.hpke.Sender => sender = ⟨s, ex⟩)
-  · exact (WP.spec_ok _).mpr rfl
-  rintro _ rfl
-  exact (WP.spec_ok _).mpr ⟨_, rfl, h⟩
+      ∃ s, r = .Ok (enc, s) ∧ Ready suite kem ss (bv info.val) holds s.sealing s.exporter ⦄ :=
+  (sender_result hr.1 suite.kdf pk info).1 suite.aead hr ha hi hk
 
-/-- SetupBaseR initializes its context only after decapsulation succeeds. -/
+/-- Both recipient paths propagate rejection and divergence before scheduling. -/
+theorem recipient_result (he : ∃ e, low.entry.Entry.new_secret = ok e) (k : high.hpke.Kdf)
+    (sk : high.hpke.PrivateKey) (wire : Slice U8) (info : Slice U8) :
+    (∀ (aead : high.hpke.Aead) {kem : high.hpke.Kem} {ss : List Byte}
+        {holds : List Byte → kdf.aead.Key → Prop},
+      RunsHmac k.hkdf →
+      HpkeAead aead.algorithm holds →
+      info.length ≤ 2 ^ 56 →
+      high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
+        ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
+      high.hpke.Recipient.new ⟨k, aead⟩ sk wire info ⦃ r =>
+        ∃ s, r = .Ok s ∧ Ready ⟨k, aead⟩ kem ss (bv info.val) holds s.sealing s.exporter ⦄) ∧
+    (∀ {kem : high.hpke.Kem} {ss : List Byte},
+      RunsHmac k.hkdf →
+      info.length ≤ 2 ^ 56 →
+      high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
+        ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄ →
+      high.hpke.Exporter.recipient k sk wire info ⦃ r =>
+        ∃ ex, r = .Ok ex ∧ ExportOnly k kem ss (bv info.val) ex ⦄) ∧
+    (∀ (aead : high.hpke.Aead) (e : error.Error),
+      high.hpke.PrivateKey.decapsulate sk wire = ok (.Err e) →
+      high.hpke.Recipient.new ⟨k, aead⟩ sk wire info = ok (.Err e) ∧
+      high.hpke.Exporter.recipient k sk wire info = ok (.Err e)) ∧
+    (∀ (aead : high.hpke.Aead),
+      high.hpke.PrivateKey.decapsulate sk wire ⦃ _ => False ⦄div →
+      high.hpke.Recipient.new ⟨k, aead⟩ sk wire info ⦃ _ => False ⦄div ∧
+      high.hpke.Exporter.recipient k sk wire info ⦃ _ => False ⦄div) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro aead kem ss holds hr ha hi hk
+    obtain ⟨e, he⟩ := hr.1
+    unfold high.hpke.Recipient.new
+    simp only [he, bind_ok]
+    apply WP.spec_bind hk
+    rintro _ ⟨sh, rfl, hs⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    apply WP.spec_bind (schedule_spec _ hr ⟨k, aead⟩ rfl kem ss sh hs info hi ha)
+    rintro ⟨s, ex⟩ h
+    exact (WP.spec_ok _).mpr ⟨_, rfl, h⟩
+  · intro kem ss hr hi hk
+    obtain ⟨e, he⟩ := hr.1
+    unfold high.hpke.Exporter.recipient
+    simp only [he, bind_ok]
+    apply WP.spec_bind hk
+    rintro _ ⟨sh, rfl, hs⟩
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    apply WP.spec_bind (exporter_schedule_spec _ hr k rfl kem ss sh hs info hi)
+    exact fun ex h => (WP.spec_ok _).mpr ⟨ex, rfl, h⟩
+  · intro aead e hk
+    obtain ⟨_, he⟩ := he
+    simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hk,
+      core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  · intro aead hd
+    obtain ⟨_, he⟩ := he
+    simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, divergent hd, WP.dspec_div]
+
 theorem recipient_new (hr : RunsHmac suite.kdf.hkdf)
     (ha : HpkeAead suite.aead.algorithm holds) (hi : info.length ≤ 2 ^ 56)
     (hk : high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
       ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄) :
     high.hpke.Recipient.new suite sk wire info ⦃ r =>
-      ∃ s, r = .Ok s ∧ Ready suite kem ss (bv info.val) holds s.sealing s.exporter ⦄ := by
-  obtain ⟨e, he⟩ := hr.1
-  unfold high.hpke.Recipient.new
-  simp only [he, bind_ok]
-  apply WP.spec_bind hk
-  rintro _ ⟨sh, rfl, hs⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_bind (schedule_spec _ hr suite rfl kem ss sh hs info hi ha)
-  rintro ⟨s, ex⟩ h
-  exact (WP.spec_ok _).mpr ⟨_, rfl, h⟩
+      ∃ s, r = .Ok s ∧ Ready suite kem ss (bv info.val) holds s.sealing s.exporter ⦄ :=
+  (recipient_result hr.1 suite.kdf sk wire info).1 suite.aead hr ha hi hk
 
 /-- Export-only sender setup preserves the KEM output and derives only an exporter. -/
 theorem export_sender (k : high.hpke.Kdf) (hr : RunsHmac k.hkdf) (hi : info.length ≤ 2 ^ 56)
     (hk : high.hpke.PublicKey.encapsulate pk ⦃ r =>
       ∃ sh, r = .Ok (enc, sh) ∧ SharedSecretOf kem ss sh ⦄) :
     high.hpke.Exporter.sender k pk info ⦃ r =>
-      ∃ ex, r = .Ok (enc, ex) ∧ ExportOnly k kem ss (bv info.val) ex ⦄ := by
-  obtain ⟨e, he⟩ := hr.1
-  unfold high.hpke.Exporter.sender
-  simp only [he, bind_ok]
-  apply WP.spec_bind hk
-  rintro _ ⟨sh, rfl, hs⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_bind (exporter_schedule_spec _ hr k rfl kem ss sh hs info hi)
-  exact fun ex h => (WP.spec_ok _).mpr ⟨ex, rfl, h⟩
+      ∃ ex, r = .Ok (enc, ex) ∧ ExportOnly k kem ss (bv info.val) ex ⦄ :=
+  (sender_result hr.1 k pk info).2.1 hr hi hk
 
 /-- Export-only recipient setup binds the exporter to the decapsulated secret. -/
 theorem export_recipient (k : high.hpke.Kdf) (hr : RunsHmac k.hkdf) (hi : info.length ≤ 2 ^ 56)
     (hk : high.hpke.PrivateKey.decapsulate sk wire ⦃ r =>
       ∃ sh, r = .Ok sh ∧ SharedSecretOf kem ss sh ⦄) :
     high.hpke.Exporter.recipient k sk wire info ⦃ r =>
-      ∃ ex, r = .Ok ex ∧ ExportOnly k kem ss (bv info.val) ex ⦄ := by
-  obtain ⟨e, he⟩ := hr.1
-  unfold high.hpke.Exporter.recipient
-  simp only [he, bind_ok]
-  apply WP.spec_bind hk
-  rintro _ ⟨sh, rfl, hs⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_bind (exporter_schedule_spec _ hr k rfl kem ss sh hs info hi)
-  exact fun ex h => (WP.spec_ok _).mpr ⟨ex, rfl, h⟩
+      ∃ ex, r = .Ok ex ∧ ExportOnly k kem ss (bv info.val) ex ⦄ :=
+  (recipient_result hr.1 k sk wire info).2.1 hr hi hk
 
 /-- Errors during encapsulation reach both sender entry points unchanged. -/
 theorem sender_error (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (e : error.Error) (hk : high.hpke.PublicKey.encapsulate pk = ok (.Err e)) :
     high.hpke.Sender.new suite pk info = ok (.Err e) ∧
-    high.hpke.Exporter.sender suite.kdf pk info = ok (.Err e) := by
-  obtain ⟨_, he⟩ := he
-  simp [high.hpke.Sender.new, high.hpke.Exporter.sender, he, hk,
-    core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    high.hpke.Exporter.sender suite.kdf pk info = ok (.Err e) :=
+  (sender_result he suite.kdf pk info).2.2.1 suite.aead e hk
 
 /-- Rejected wire inputs never reach either recipient key schedule. -/
 theorem recipient_error (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (e : error.Error) (hk : high.hpke.PrivateKey.decapsulate sk wire = ok (.Err e)) :
     high.hpke.Recipient.new suite sk wire info = ok (.Err e) ∧
-    high.hpke.Exporter.recipient suite.kdf sk wire info = ok (.Err e) := by
-  obtain ⟨_, he⟩ := he
-  simp [high.hpke.Recipient.new, high.hpke.Exporter.recipient, he, hk,
-    core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+    high.hpke.Exporter.recipient suite.kdf sk wire info = ok (.Err e) :=
+  (recipient_result he suite.kdf sk wire info).2.2.1 suite.aead e hk
 
 /-! ## Agreement public keys -/
 
@@ -323,6 +404,46 @@ theorem recipient_parse (d : high.hpke.DhKem) (b : Slice U8) (hn : b.len = d.pub
 
 /-- Decapsulation runs agreement on the normalized encoding. The transcript
 uses the original bytes, including the prefix and original coordinate count. -/
+theorem dh_decap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
+    (k : high.agreement.PrivateKey) (pub : high.hpke.PublicKey) (hw : wire.length ≤ 2 ^ 56) :
+    (∀ (peer : high.agreement.PublicKey) (normalized raw own : Slice U8)
+        (secret : high.agreement.SharedSecret),
+      high.agreement.PublicKey.new d.agreement wire ⦃ r => r = .Ok peer ⦄ →
+      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref peer ⦃ b => b = normalized ⦄ →
+      high.agreement.PrivateKey.agree k normalized ⦃ r => r = .Ok secret ⦄ →
+      high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref secret ⦃ b => b = raw ⦄ →
+      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref k.public ⦃ b => b = own ⦄ →
+      raw.length ≤ 2 ^ 56 →
+      own.length ≤ 2 ^ 56 →
+      high.hpke.PrivateKey.decapsulate ⟨.Dh k d, pub⟩ wire ⦃ r =>
+        ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem
+          (extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) pub.kem.id.val (bv raw.val)
+            (bv wire.val ++ bv own.val)) sh ⦄) ∧
+    (∀ e, high.agreement.PublicKey.new d.agreement wire = ok (.Err e) →
+      high.hpke.PrivateKey.decapsulate ⟨.Dh k d, pub⟩ wire = ok (.Err e)) := by
+  constructor
+  · intro peer normalized raw own secret hp hn ha hs ho hraw hown
+    simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+      low.generic.zeroise.ZeroableRef.get, bind_ok]
+    apply WP.spec_bind hp
+    rintro _ rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
+    apply WP.spec_bind hn
+    rintro _ rfl
+    apply WP.spec_bind ha
+    rintro _ rfl
+    simp only [bind_ok, high.agreement.PrivateKey.public_key]
+    apply WP.spec_bind hs
+    rintro _ rfl
+    apply WP.spec_bind ho
+    rintro _ rfl
+    apply WP.spec_bind (shared_secret_dh_spec _ hr _ _ _ _ hraw hw hown)
+    exact fun sh h => (WP.spec_ok _).mpr ⟨sh, rfl, h⟩
+  · intro e hp
+    simp [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+      low.generic.zeroise.ZeroableRef.get, hp, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 theorem dh_decap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (k : high.agreement.PrivateKey) (pub : high.hpke.PublicKey)
     (peer : high.agreement.PublicKey) (normalized raw own : Slice U8)
@@ -336,23 +457,51 @@ theorem dh_decap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     high.hpke.PrivateKey.decapsulate ⟨.Dh k d, pub⟩ wire ⦃ r =>
       ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem
         (extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) pub.kem.id.val (bv raw.val)
-          (bv wire.val ++ bv own.val)) sh ⦄ := by
-  simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-    low.generic.zeroise.ZeroableRef.get, bind_ok]
-  apply WP.spec_bind hp
-  rintro _ rfl
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
-  apply WP.spec_bind hn
-  rintro _ rfl
-  apply WP.spec_bind ha
-  rintro _ rfl
-  simp only [bind_ok, high.agreement.PrivateKey.public_key]
-  apply WP.spec_bind hs
-  rintro _ rfl
-  apply WP.spec_bind ho
-  rintro _ rfl
-  apply WP.spec_bind (shared_secret_dh_spec _ hr _ _ _ _ hraw hw hown)
-  exact fun sh h => (WP.spec_ok _).mpr ⟨sh, rfl, h⟩
+          (bv wire.val ++ bv own.val)) sh ⦄ :=
+  (dh_decap_result (wire := wire) d hr k pub hw).1 peer normalized raw own secret hp hn ha hs ho hraw hown
+
+theorem dh_encap_result (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
+    (peer : high.agreement.PublicKey) (remote : Slice U8)
+    (hp : high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref peer ⦃ b => b = remote ⦄)
+    (hrm : remote.length ≤ 2 ^ 56) :
+    (∀ (k : high.agreement.PrivateKey) (own raw : Slice U8) (secret : high.agreement.SharedSecret),
+      high.agreement.PrivateKey.generate d.agreement ⦃ r => r = .Ok k ⦄ →
+      high.agreement.PrivateKey.agree k remote ⦃ r => r = .Ok secret ⦄ →
+      high.agreement.SharedSecret.Insts.CoreConvertAsRefSliceU8.as_ref secret ⦃ b => b = raw ⦄ →
+      high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref k.public ⦃ b => b = own ⦄ →
+      raw.length ≤ 2 ^ 56 →
+      own.length ≤ 2 ^ 56 →
+      high.hpke.PublicKey.encapsulate ⟨kem, .Dh peer d⟩ ⦃ r =>
+        ∃ sh, r = .Ok (.Dh k.public, sh) ∧ SharedSecretOf kem
+          (extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) kem.id.val (bv raw.val)
+            (bv own.val ++ bv remote.val)) sh ⦄) ∧
+    (∀ e, high.agreement.PrivateKey.generate d.agreement = ok (.Err e) →
+      high.hpke.PublicKey.encapsulate ⟨kem, .Dh peer d⟩ = ok (.Err e)) := by
+  constructor
+  · intro k own raw secret hg ha hs ho hraw hown
+    simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
+      low.generic.zeroise.ZeroableRef.get, bind_ok]
+    apply WP.spec_bind hg
+    rintro _ rfl
+    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.PublicKey.encapsulate_dh,
+      high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
+    apply WP.spec_bind hp
+    rintro _ rfl
+    apply WP.spec_bind ha
+    rintro _ rfl
+    simp only [bind_ok, high.agreement.PrivateKey.public_key]
+    apply WP.spec_bind hs
+    rintro _ rfl
+    apply WP.spec_bind ho
+    rintro _ rfl
+    apply WP.spec_bind (shared_secret_dh_spec _ hr _ _ _ _ hraw hown hrm)
+    intro sh h
+    simp only [high.agreement.PublicKey.Insts.CoreCloneClone.clone, bind_ok, WP.spec_ok]
+    exact ⟨sh, rfl, h⟩
+  · intro e hg
+    simp [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
+      low.generic.zeroise.ZeroableRef.get, hg, core.result.Result.Insts.CoreOpsTry.branch,
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     (k : high.agreement.PrivateKey) (peer : high.agreement.PublicKey)
@@ -366,26 +515,8 @@ theorem dh_encap (d : high.hpke.DhKem) (hr : RunsHmac d.kdf)
     high.hpke.PublicKey.encapsulate ⟨kem, .Dh peer d⟩ ⦃ r =>
       ∃ sh, r = .Ok (.Dh k.public, sh) ∧ SharedSecretOf kem
         (extractAndExpand (hmacOf d.kdf) (tagLen d.kdf) kem.id.val (bv raw.val)
-          (bv own.val ++ bv remote.val)) sh ⦄ := by
-  simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-    low.generic.zeroise.ZeroableRef.get, bind_ok]
-  apply WP.spec_bind hg
-  rintro _ rfl
-  simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, high.hpke.PublicKey.encapsulate_dh,
-    high.hpke.PublicKey.impl.kem, low.generic.zeroise.ZeroableRef.get]
-  apply WP.spec_bind hp
-  rintro _ rfl
-  apply WP.spec_bind ha
-  rintro _ rfl
-  simp only [bind_ok, high.agreement.PrivateKey.public_key]
-  apply WP.spec_bind hs
-  rintro _ rfl
-  apply WP.spec_bind ho
-  rintro _ rfl
-  apply WP.spec_bind (shared_secret_dh_spec _ hr _ _ _ _ hraw hown hrm)
-  intro sh h
-  simp only [high.agreement.PublicKey.Insts.CoreCloneClone.clone, bind_ok, WP.spec_ok]
-  exact ⟨sh, rfl, h⟩
+          (bv own.val ++ bv remote.val)) sh ⦄ :=
+  (dh_encap_result (kem := kem) d hr peer remote hp hrm).1 k own raw secret hg ha hs ho hraw hown
 
 /-! ## Concrete post-quantum dispatch -/
 
@@ -417,30 +548,99 @@ theorem pq_ciphertext (b : Slice U8) :
     simp [high.hpke.Enc.kem, core.convert.IntoFrom.into, BoxSlice.Insts.CoreConvertFromShared0Slice.from,
       high.hpke.EncapsulatedKey.Insts.CoreConvertAsRefSliceU8.as_ref]
 
+theorem pq_encap_result (h : PublicHandle A ek sender) :
+    (∀ (ct raw : Slice U8),
+      raw.length ≤ 64 →
+      high.kem.EncapsulationKey.encapsulate A ek ⦃ r =>
+        ∃ c s, r = .Ok (c, s) ∧ high.kem.Ciphertext.as_ref A c ⦃ b => b = ct ⦄ ∧
+          high.kem.SharedSecret.as_ref A s ⦃ b => b = raw ⦄ ⦄ →
+      high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ r =>
+        ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄) ∧
+    (high.kem.EncapsulationKey.encapsulate A ek ⦃ _ => False ⦄div →
+      high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ _ => False ⦄div) ∧
+    (∀ e, high.kem.EncapsulationKey.encapsulate A ek ⦃ r => r = .Err e ⦄ →
+      high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ r => r = .Err e ⦄) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro ct raw hr hk
+    have hp : encap A ek kem ⦃ r =>
+        ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ := by
+      unfold encap
+      apply WP.spec_bind hk
+      rintro _ ⟨c, s, rfl, hc, hs⟩
+      apply WP.spec_bind hc
+      rintro _ rfl
+      apply WP.spec_bind hs
+      rintro _ rfl
+      apply WP.spec_bind (shared_secret_kem_spec kem _ hr)
+      exact fun sh hsh => (WP.spec_ok _).mpr ⟨sh, rfl, hsh⟩
+    cases h <;>
+      simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
+        low.generic.zeroise.ZeroableRef.get, bind_ok] <;>
+      apply WP.spec_bind hp <;>
+      rintro _ ⟨sh, rfl, hsh⟩ <;>
+      simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] <;>
+      exact (WP.spec_ok _).mpr ⟨sh, rfl, hsh⟩
+  · intro hd
+    have hp : setup.encap A ek kem ⦃ _ => False ⦄div := WP.dspec_bind hd (fun _ hf => hf.elim)
+    cases h <;> simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
+      low.generic.zeroise.ZeroableRef.get, bind_ok, divergent hp, bind_div, WP.dspec_div]
+  · intro e he
+    have hp : encap A ek kem ⦃ r => r = .Err e ⦄ := by
+      unfold encap
+      apply WP.spec_bind he
+      rintro _ rfl
+      exact (WP.spec_ok _).mpr rfl
+    cases h <;>
+      simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
+        low.generic.zeroise.ZeroableRef.get, bind_ok] <;>
+      apply WP.spec_bind hp <;>
+      rintro _ rfl <;>
+      simp [core.result.Result.Insts.CoreOpsTry.branch,
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 theorem pq_encap (h : PublicHandle A ek sender) (ct raw : Slice U8) (hr : raw.length ≤ 64)
     (hk : high.kem.EncapsulationKey.encapsulate A ek ⦃ r =>
       ∃ c s, r = .Ok (c, s) ∧ high.kem.Ciphertext.as_ref A c ⦃ b => b = ct ⦄ ∧
         high.kem.SharedSecret.as_ref A s ⦃ b => b = raw ⦄ ⦄) :
     high.hpke.PublicKey.encapsulate ⟨kem, sender⟩ ⦃ r =>
-      ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ := by
-  have hp : encap A ek kem ⦃ r =>
-      ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ := by
-    unfold encap
+      ∃ sh, r = .Ok (.Kem ct, sh) ∧ SharedSecretOf kem (bv raw.val) sh ⦄ :=
+  (pq_encap_result (kem := kem) h).1 ct raw hr hk
+
+theorem pq_decap_result (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey) :
+    (∀ (raw : Slice U8),
+      raw.length ≤ 64 →
+      high.kem.Ciphertext.new A wire ⦃ r =>
+        ∃ c, r = .Ok c ∧ high.kem.DecapsulationKey.decapsulate A dk c ⦃ s =>
+          high.kem.SharedSecret.as_ref A s ⦃ b => b = raw ⦄ ⦄ ⦄ →
+      high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ wire ⦃ r =>
+        ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem (bv raw.val) sh ⦄) ∧
+    (high.kem.Ciphertext.new A wire ⦃ r => r = .Err .WrongLength ⦄ →
+      high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ wire ⦃ r =>
+        r = .Err (.KeyRejected .WrongLength) ⦄) := by
+  constructor
+  · intro raw hr hk
+    simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+      low.generic.zeroise.ZeroableRef.get, bind_ok]
+    suffices decap A dk pub.kem wire ⦃ r =>
+        ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem (bv raw.val) sh ⦄ by cases h <;> exact this
+    unfold decap
     apply WP.spec_bind hk
-    rintro _ ⟨c, s, rfl, hc, hs⟩
+    rintro _ ⟨c, rfl, hc⟩
     apply WP.spec_bind hc
-    rintro _ rfl
+    intro s hs
     apply WP.spec_bind hs
     rintro _ rfl
-    apply WP.spec_bind (shared_secret_kem_spec kem _ hr)
+    apply WP.spec_bind (shared_secret_kem_spec pub.kem _ hr)
     exact fun sh hsh => (WP.spec_ok _).mpr ⟨sh, rfl, hsh⟩
-  cases h <;>
-    simp only [high.hpke.PublicKey.encapsulate, high.hpke.PublicKey.impl.kem,
-      low.generic.zeroise.ZeroableRef.get, bind_ok] <;>
-    apply WP.spec_bind hp <;>
-    rintro _ ⟨sh, rfl, hsh⟩ <;>
-    simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok] <;>
-    exact (WP.spec_ok _).mpr ⟨sh, rfl, hsh⟩
+  · intro hk
+    simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
+      low.generic.zeroise.ZeroableRef.get, bind_ok]
+    suffices decap A dk pub.kem wire ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄ by
+      cases h <;> exact this
+    unfold decap
+    apply WP.spec_bind hk
+    rintro _ rfl
+    exact (WP.spec_ok _).mpr rfl
 
 theorem pq_decap (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey)
     (raw : Slice U8) (hr : raw.length ≤ 64)
@@ -448,33 +648,14 @@ theorem pq_decap (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey)
       ∃ c, r = .Ok c ∧ high.kem.DecapsulationKey.decapsulate A dk c ⦃ s =>
         high.kem.SharedSecret.as_ref A s ⦃ b => b = raw ⦄ ⦄ ⦄) :
     high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ wire ⦃ r =>
-      ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem (bv raw.val) sh ⦄ := by
-  simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-    low.generic.zeroise.ZeroableRef.get, bind_ok]
-  suffices decap A dk pub.kem wire ⦃ r =>
-      ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem (bv raw.val) sh ⦄ by cases h <;> exact this
-  unfold decap
-  apply WP.spec_bind hk
-  rintro _ ⟨c, rfl, hc⟩
-  apply WP.spec_bind hc
-  intro s hs
-  apply WP.spec_bind hs
-  rintro _ rfl
-  apply WP.spec_bind (shared_secret_kem_spec pub.kem _ hr)
-  exact fun sh hsh => (WP.spec_ok _).mpr ⟨sh, rfl, hsh⟩
+      ∃ sh, r = .Ok sh ∧ SharedSecretOf pub.kem (bv raw.val) sh ⦄ :=
+  (pq_decap_result (wire := wire) h pub).1 raw hr hk
 
 theorem pq_bad_length (h : PrivateHandle A dk recipient) (pub : high.hpke.PublicKey)
     (hk : high.kem.Ciphertext.new A wire ⦃ r => r = .Err .WrongLength ⦄) :
     high.hpke.PrivateKey.decapsulate ⟨recipient, pub⟩ wire ⦃ r =>
-      r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  simp only [high.hpke.PrivateKey.decapsulate, high.hpke.PrivateKey.kem, high.hpke.PublicKey.impl.kem,
-    low.generic.zeroise.ZeroableRef.get, bind_ok]
-  suffices decap A dk pub.kem wire ⦃ r => r = .Err (.KeyRejected .WrongLength) ⦄ by
-    cases h <;> exact this
-  unfold decap
-  apply WP.spec_bind hk
-  rintro _ rfl
-  exact (WP.spec_ok _).mpr rfl
+      r = .Err (.KeyRejected .WrongLength) ⦄ :=
+  (pq_decap_result (wire := wire) h pub).2 hk
 
 /-! ## Private key serialization -/
 

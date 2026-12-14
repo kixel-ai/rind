@@ -1,6 +1,11 @@
 module
-public import Lean
-@[expose] public section
+public import Rind.HypothesisWitness
+public meta section
+
+register_option rind.requireBvWitness : Bool := {
+  defValue := false
+  descr := "require a checked hypothesis witness before each bitvector pin in this module"
+}
 
 open Lean in
 -- Lean.Meta.nativeEqTrue applied to the two auxiliary definitions built
@@ -28,3 +33,8 @@ elab "#bv_axioms " id:ident extra:ident* : command => do
   unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
   let missing := allowed.filter fun a => !axs.contains a
   unless missing.isEmpty do throwError "{thm} no longer depends on axioms: {missing}"
+  if rind.requireBvWitness.get (← getOptions) then
+    unless (rind.witness.checked.getState (← getEnv)).contains thm do
+      throwErrorAt id "missing hypothesis witness for {thm}"
+
+end

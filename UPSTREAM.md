@@ -38,7 +38,7 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### con-ron
 
-- **Verified replay:** the pinned fork's `nat_op_deps` needs `Nat.mul` to certify `Nat.land` even when the proof itself never uses multiplication. `admin/external-kernels` exports `Nat.mul` before the roots. Drop the extra root when the clean `ExternalKernelFixture` and Armv7 MD5 exports pass without it.
+- **Verified replay:** the pinned fork's `nat_op_deps` needs `Nat.mul` to certify `Nat.land` even when the proof itself never uses multiplication. `admin/external-kernels` exports `Nat.mul` before the roots. In the `prove` shell, `leanexport Init -- Nat.land > land.ndjson` followed by `"$RIND_CON_RON_BIN" --verified land.ndjson` reproduces the rejection seen on [an Armv7 SHA-512 equation](https://github.com/kixel-ai/rind/pull/1448). Drop the extra root when that isolated export, `ExternalKernelFixture` and Armv7 MD5 all pass without it.
 - **VG proofs:** the fork overflows its stack checking x86_64 AES-CTR and Ed25519 and the AArch64 RSA workspace proof. The [importer patches](/proofs/verified-garbage/RIND.md) keep unrelated state fields folded and rewrite field powers explicitly. Drop each patch when the original proofs pass verified replay.
 - **Reported:** neither replay issue from [kixel-ai/rind#1994](https://github.com/kixel-ai/rind/pull/1994) has been reported to the upstream project. Posting there requires maintainer approval.
 
