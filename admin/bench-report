@@ -16,8 +16,8 @@ Usage:
 its pinned toolchain, and times every operation in OPERATIONS for every
 library that offers it, then measures each library's build cost with
 admin/build-cost. On a host that CI runners and agent sessions share, it
-times them on cores it keeps for the run, and measures no build cost: on
-Linux two cores it reserves, two of each core type on a hybrid CPU, which it
+times them on cores it keeps for the run, and records build tools and sizes
+but no build times: on Linux two cores it reserves, two of each core type on a hybrid CPU, which it
 times in a pass each, see reservation(); on macOS the fastest cores, which
 the run frees by moving its user's other processes into the background band,
 see background_others(). It runs here for the host this is, and over ssh for the
@@ -1152,23 +1152,23 @@ def run(args):
         # The efficiency cores' pass of a hybrid CPU, beside the performance
         # cores' above, in the same shape.
         **({"e_cores": timings[1]} if len(timings) > 1 else {}),
-        # A cold build's wall time on a host other work keeps busy measures
-        # that work, so only dedicated hosts measure build cost.
-        # A partial run measures none, since it is no report refresh.
+        # A partial run measures no build cost, since it is no report refresh.
         **({"match": args.match} if args.match else {}),
-        **({} if reserved or args.match else {"build_cost": build_cost(env, args.jobs, result["refused"])}),
+        **({} if args.match else {"build_cost": build_cost(env, args, result["refused"], shared=bool(reserved))}),
     )
 
 
-def build_cost(env, jobs, refused):
+def build_cost(env, args, refused, shared):
     """admin/build-cost's measurements on this host, after the benchmarks so
     that neither skews the other's times, without the builds of libraries in
-    `refused`, whose binaries it runs."""
-    env = dict(env, CARGO_BUILD_JOBS=str(jobs))
+    `refused`, whose binaries it runs. A cold build's wall time on a `shared`
+    host measures the other work, so there it times nothing."""
+    env = dict(env, CARGO_BUILD_JOBS=str(args.jobs))
     started = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
     builds = [b for b in BUILDS if b not in refused] if refused else []
+    cmd = [sys.executable, os.path.join(ROOT, "admin", "build-cost"), "--commit", args.commit]
     proc = subprocess.run(
-        [sys.executable, os.path.join(ROOT, "admin", "build-cost"), *builds], env=env, capture_output=True, text=True
+        [*cmd, *(["--shared"] if shared else []), *builds], env=env, capture_output=True, text=True
     )
     if proc.returncode != 0:
         lines = proc.stderr.strip().splitlines() or ["no output"]
@@ -1917,8 +1917,19 @@ def load_hosts(directory):
         path = os.path.join(directory, f"{name}.json")
         if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
-                hosts[name] = json.load(f)
+                hosts[name] = with_build_mode(json.load(f))
     return hosts
+
+
+def with_build_mode(host):
+    """A host with its build cost in the current shape. One collected before
+    build-cost recorded its mode, commit and target came only from a dedicated
+    host, at the host's commit, for a target nobody captured."""
+    cost = host.get("build_cost")
+    if not cost or cost["status"] != "ok" or "mode" in cost:
+        return host
+    legacy = {"mode": "dedicated", "commit": host["commit"], "host": {"target": "unknown", **cost["host"]}}
+    return host | {"build_cost": cost | legacy}
 
 
 def views(hosts):
@@ -2541,16 +2552,22 @@ def host_table(host, verified, order):
     return lines
 
 
+def build_timed(cost):
+    """Whether a measured build cost has times, which only a dedicated host's has."""
+    if cost.get("mode") not in ("dedicated", "shared"):
+        fail(f"a build cost's mode is {cost.get('mode')!r}, not dedicated or shared")
+    return cost["mode"] == "dedicated"
+
+
 def build_table(cost):
-    lines = [
-        "| Build | Wall s (range) | CPU s | Stripped MB | Tools needed | Crates |",
-        "|---|---|---|---|---|---|",
-    ]
+    timed = build_timed(cost)
+    head = ["Build", *(["Wall s (range)", "CPU s"] if timed else []), "Stripped MB", "Tools needed", "Crates"]
+    lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     for b in cost["builds"]:
-        spread = f"{min(b['seconds']):.1f} to {max(b['seconds']):.1f}"
+        spread = f"{min(b['seconds']):.1f} to {max(b['seconds']):.1f}" if timed else ""
+        times = f"| {b['median_seconds']:.1f} ({spread}) | {b['median_cpu_seconds']:.0f} " if timed else ""
         lines.append(
-            f"| {BUILDS.get(b['name'], b['name'])} | {b['median_seconds']:.1f} ({spread}) "
-            f"| {b['median_cpu_seconds']:.0f} | {b['stripped_bytes'] / 1e6:.2f} "
+            f"| {BUILDS.get(b['name'], b['name'])} {times}| {b['stripped_bytes'] / 1e6:.2f} "
             f"| {', '.join(b['tools']) or 'none'} | {len(b['packages'])} |"
         )
     return lines
@@ -2892,20 +2909,30 @@ def site_data(hosts, tiers, verified, gaps):
                 out["gaps"][row] = gap_of[row, place]
         cost = h.get("build_cost")
         if cost and cost["status"] == "ok":
+            timed = build_timed(cost)
             out["build"] = {
+                "mode": cost["mode"],
                 "date": cost["started"][:10],
+                "commit": cost["commit"],
+                "target": cost["host"]["target"],
                 "rustc": cost["host"]["rustc"],
                 "cc": cost["host"]["cc"],
-                "jobs": cost["host"]["jobs"],
+                **({"jobs": cost["host"]["jobs"]} if timed else {}),
                 "builds": [
                     {
                         "name": BUILDS.get(b["name"], b["name"]),
                         # The library each build is of, so the page shows it beside that library.
                         "library": b["name"].removeprefix("rustls-").removesuffix("-vendored"),
-                        "seconds": round(b["median_seconds"], 1),
-                        "low": round(min(b["seconds"]), 1),
-                        "high": round(max(b["seconds"]), 1),
-                        "cpu_seconds": round(b["median_cpu_seconds"]),
+                        **(
+                            {
+                                "seconds": round(b["median_seconds"], 1),
+                                "low": round(min(b["seconds"]), 1),
+                                "high": round(max(b["seconds"]), 1),
+                                "cpu_seconds": round(b["median_cpu_seconds"]),
+                            }
+                            if timed
+                            else {}
+                        ),
                         "stripped_mb": round(b["stripped_bytes"] / 1e6, 2),
                         "tools": b["tools"],
                         "crates": len(b["packages"]),
@@ -3168,7 +3195,7 @@ def report(hosts, tiers, verified, gaps):
         "cores it keeps that work off for the timing: on Linux two whole cores, or on a hybrid Intel CPU two of "
         "each type, timed in a pass each, and on macOS the fastest cores, "
         "by moving the work into the background band. The work then shares only the caches and power budget, "
-        "and the host times no every-logical-CPU rows and no build cost.",
+        "and the host times no every-logical-CPU rows and no builds.",
         "",
     ]
     if shown:
@@ -3249,15 +3276,16 @@ def report(hosts, tiers, verified, gaps):
         md += ["## Build cost", ""]
     if any(hosts[name].get("build_cost") for name in shown):
         md += [
-            "A cold `cargo build --release` of a minimal binary per library (AES-128-GCM, SHA-256, ECDSA P-256, "
-            "and X25519) and of a rustls client per provider, by `admin/build-cost`: the median of three builds with an empty target directory and a warm "
-            "download cache, their CPU time, the stripped binary's size, the build tools it needs beyond rustc "
-            "and a linker, and the crates it compiles. The system OpenSSL build leaves the library itself out of "
-            "its size. The vendored build includes it.",
+            "A `cargo build --release` of a minimal binary per library (AES-128-GCM, SHA-256, ECDSA P-256, "
+            "and X25519) and of a rustls client per provider, by `admin/build-cost`: the stripped binary's size, "
+            "the build tools it needs beyond rustc and a linker, and the crates it compiles. A dedicated host also "
+            "gives the median of three cold builds with an empty target directory and a warm download cache, and "
+            "their CPU time. A shared host times no builds, since other work would set their times. The system "
+            "OpenSSL build leaves the library itself out of its size. The vendored build includes it.",
             "",
         ]
     elif shown:
-        md += ["Build cost was not measured because every host shared its CPUs with other work.", ""]
+        md += ["No host has measured build cost yet.", ""]
     for name in shown:
         cost = hosts[name].get("build_cost")
         if not cost:
@@ -3266,9 +3294,13 @@ def report(hosts, tiers, verified, gaps):
         if cost["status"] != "ok":
             md += [f"Not measured: {cost['reason']}", ""]
             continue
+        how = (
+            f"with {cost['host']['rustc']}, {cost['host']['cc']}, and {cost['host']['jobs']} jobs"
+            if build_timed(cost)
+            else f"with {cost['host']['rustc']} and {cost['host']['cc']}, on a shared host, so untimed"
+        )
         md += [
-            f"Measured {cost['started'][:10]} at {commit_link(hosts[name]['commit'])}, "
-            f"with {cost['host']['rustc']}, {cost['host']['cc']}, and {cost['host']['jobs']} jobs.",
+            f"Measured {cost['started'][:10]} at {commit_link(cost['commit'])} for `{cost['host']['target']}`, {how}.",
             "",
             *build_table(cost),
             "",
@@ -3345,8 +3377,8 @@ def report(hosts, tiers, verified, gaps):
         "",
         "`admin/bench-report collect` runs each host in turn over ssh in the Nix dev shell under `quest gate`.",
         "Shared Linux hosts need systemd and passwordless sudo to reserve cores. Shared Macs move other work",
-        "into the background band. Only dedicated hosts run `admin/build-cost`, and the collector skips them",
-        "when busy. It writes results and host details as JSON under",
+        "into the background band. Each host runs `admin/build-cost`, shared ones with `--shared`, which times",
+        "no builds. The collector skips a dedicated host when busy. It writes results and host details as JSON under",
         "`.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly",
         "`bench` run's results, and `admin/bench-report render --from DIR` imports a",
         "collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly",
@@ -3391,7 +3423,7 @@ def import_hosts(directory):
             continue
         if "match" in host:
             fail(f"{path} times only the rows matching {host['match']!r}, so it cannot replace the host's data")
-        measured.append((name, with_main(host)))
+        measured.append((name, with_main(with_build_mode(host))))
     # Only once every host passes, so a refused collection changes nothing.
     os.makedirs(DATA_DIR, exist_ok=True)
     for name, host in measured:

@@ -15,7 +15,7 @@ How long rind and the usual Rust crypto libraries take for the same operations, 
 | `azure-x64` | Intel(R) Xeon(R) 6973P-C | NixOS 26.11 (Zokor) (Linux 6.18.63) | 2026-12-14 at [`45c4a9a9`](https://github.com/kixel-ai/rind/commit/45c4a9a909a6b82645560c792855fdef0188948c) |
 | `azure-arm` | Neoverse-V3 | NixOS 26.11 (Zokor) (Linux 6.18.63) | 2026-12-14 at [`45c4a9a9`](https://github.com/kixel-ai/rind/commit/45c4a9a909a6b82645560c792855fdef0188948c) |
 
-Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host runs `admin/bench-report` only when idle. A host that CI runners and agent sessions keep busy runs it on cores it keeps that work off for the timing: on Linux two whole cores, or on a hybrid Intel CPU two of each type, timed in a pass each, and on macOS the fastest cores, by moving the work into the background band. The work then shares only the caches and power budget, and the host times no every-logical-CPU rows and no build cost.
+Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host runs `admin/bench-report` only when idle. A host that CI runners and agent sessions keep busy runs it on cores it keeps that work off for the timing: on Linux two whole cores, or on a hybrid Intel CPU two of each type, timed in a pass each, and on macOS the fastest cores, by moving the work into the background band. The work then shares only the caches and power budget, and the host times no every-logical-CPU rows and no builds.
 
 ## Methodology
 
@@ -1250,7 +1250,7 @@ Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed han
 
 ## Build cost
 
-Build cost was not measured because every host shared its CPUs with other work.
+No host has measured build cost yet.
 
 ## CPU tiers
 
@@ -1861,8 +1861,8 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 
 `admin/bench-report collect` runs each host in turn over ssh in the Nix dev shell under `quest gate`.
 Shared Linux hosts need systemd and passwordless sudo to reserve cores. Shared Macs move other work
-into the background band. Only dedicated hosts run `admin/build-cost`, and the collector skips them
-when busy. It writes results and host details as JSON under
+into the background band. Each host runs `admin/build-cost`, shared ones with `--shared`, which times
+no builds. The collector skips a dedicated host when busy. It writes results and host details as JSON under
 `.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly
 `bench` run's results, and `admin/bench-report render --from DIR` imports a
 collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly
