@@ -131,7 +131,7 @@ mod rsa {
                 b"hello",
                 signature.as_ref()
             ));
-            rind::rsa::PublicKey::new(public)
+            rind::rsa::PublicKey::from_pkcs1(public)
                 .unwrap()
                 .verify(scheme.ours_verify, b"hello", signature.as_ref())
                 .unwrap();
@@ -200,7 +200,7 @@ mod rsa {
                     if scheme.deterministic {
                         prop_assert_eq!(ours_signature, &theirs_signature[..]);
                     }
-                    let verifier = rind::rsa::PublicKey::new(public).unwrap();
+                    let verifier = rind::rsa::PublicKey::from_pkcs1(public).unwrap();
                     let verifier_spki = verifier.to_spki();
                     prop_assert_eq!(verifier_spki.as_ref(), spki.as_ref());
                     verifier.verify(scheme.ours_verify, &message, &theirs_signature).unwrap();
@@ -307,7 +307,7 @@ mod rsa {
                 let rng = SystemRandom::new();
 
                 for pss in &PSS_SALTS {
-                    let ours_public = rind::rsa::PublicKey::new(public).unwrap();
+                    let ours_public = rind::rsa::PublicKey::from_pkcs1(public).unwrap();
                     // RFC 8017 section 9.1.1's `emLen - hLen - 2`.
                     let max = u16::try_from((bits - 1).div_ceil(8) - pss.hash_len - 2).unwrap();
                     let custom = salt % (max + 1);
@@ -703,7 +703,7 @@ mod rsa {
                                 assert_eq!(ours.is_ok(), theirs.is_ok(), "{case} {ours:?}");
                             }
 
-                            let ours = rind::rsa::PublicKey::new(&der)
+                            let ours = rind::rsa::PublicKey::from_pkcs1(&der)
                                 .and_then(|key| key.verify(ours, message, &signature));
                             let theirs =
                                 UnparsedPublicKey::new(theirs, &der).verify(message, &signature);
@@ -739,7 +739,7 @@ mod rsa {
         // The public key parses, as a legacy algorithm verifies with it,
         // and the others refuse it.
         let public = include_bytes!("../src/high/rsa/rsa2047.pub.der");
-        let public = rind::rsa::PublicKey::new(public).unwrap();
+        let public = rind::rsa::PublicKey::from_pkcs1(public).unwrap();
         // So a caller can refuse it at load, as aws-lc-rs's length reads it.
         assert_eq!(public.modulus_len(), 256);
         assert!(matches!(
@@ -766,7 +766,7 @@ mod rsa {
                 .is_err()
         );
         assert!(matches!(
-            rind::rsa::PublicKey::new(public),
+            rind::rsa::PublicKey::from_pkcs1(public),
             Err(Error::KeyRejected(_))
         ));
     }

@@ -61,10 +61,10 @@ The modules:
   recipient's keys, and sender, recipient, and export-only contexts.
 - `rsa`: RSA PKCS#1 v1.5 and PSS signatures, with SHA-1 and 1024-bit keys
   under `verify::legacy` for old signatures, and RSA-OAEP encryption and
-  decryption, with SHA-1 under `legacy`. A public key, from PKCS#1, a
-  `SubjectPublicKeyInfo`, or its components, takes the verification
-  algorithm as it verifies, which refuses a modulus below the algorithm's
-  floor.
+  decryption, with SHA-1 under `legacy`. Both `PublicKey` and `EncryptingKey`
+  load PKCS#1 DER with `from_pkcs1`, a `SubjectPublicKeyInfo` with `from_spki`,
+  or a modulus and exponent with `from_components`. `PublicKey::verify`
+  refuses a modulus below the verification algorithm's floor.
 - `ecdsa`: ECDSA on P-256, P-384, and P-521, with a signature DER-encoded
   or fixed-width. A caller-computed `digest` must match the hash chosen
   when loading the key (SHA-256, SHA-384, or SHA-512). Key pairs load from

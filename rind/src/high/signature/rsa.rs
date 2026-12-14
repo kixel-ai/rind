@@ -359,7 +359,7 @@ impl Zeroable for PublicKey {}
 impl PublicKey {
     /// Parses a PKCS#1 `RSAPublicKey`, refusing a malformed key before any
     /// signature arrives.
-    pub fn new(der: &[u8]) -> Result<Self, Error> {
+    pub fn from_pkcs1(der: &[u8]) -> Result<Self, Error> {
         Self::from_key(rsa::VerifyingKey::from_pkcs1_der(der)?)
     }
 

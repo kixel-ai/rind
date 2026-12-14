@@ -284,7 +284,7 @@ impl signature::VerificationAlgorithm for RsaParameters {
         msg: untrusted::Input<'_>,
         signature: untrusted::Input<'_>,
     ) -> Result<(), error::Unspecified> {
-        let key = rind::rsa::PublicKey::new(public_key.as_slice_less_safe());
+        let key = rind::rsa::PublicKey::from_pkcs1(public_key.as_slice_less_safe());
         signature::verified(key.and_then(|key| {
             key.verify(
                 self.rind,

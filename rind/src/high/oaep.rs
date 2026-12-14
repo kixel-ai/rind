@@ -165,7 +165,7 @@ impl low::Zeroable for EncryptingKey {}
 
 impl EncryptingKey {
     /// Parses a PKCS#1 `RSAPublicKey` for `algorithm`.
-    pub fn new(algorithm: &'static OaepAlgorithm, der: &[u8]) -> Result<Self, Error> {
+    pub fn from_pkcs1(algorithm: &'static OaepAlgorithm, der: &[u8]) -> Result<Self, Error> {
         Self::checked(algorithm, rsa::VerifyingKey::from_pkcs1_der(der)?)
     }
 
@@ -313,11 +313,11 @@ mod tests {
                 // Through its PKCS#1 bytes and its SPKI, as a peer gets it.
                 let spki = key.public_key().to_spki();
                 for public in [
-                    EncryptingKey::new(algorithm, key.public_key().as_ref()).unwrap(),
+                    EncryptingKey::from_pkcs1(algorithm, key.public_key().as_ref()).unwrap(),
                     EncryptingKey::from_spki(algorithm, spki.as_ref()).unwrap(),
                 ] {
                     // Each refuses the other's encoding.
-                    assert!(EncryptingKey::new(algorithm, spki.as_ref()).is_err());
+                    assert!(EncryptingKey::from_pkcs1(algorithm, spki.as_ref()).is_err());
                     assert!(EncryptingKey::from_spki(algorithm, public.as_ref()).is_err());
                     assert_eq!(public.as_ref(), key.public_key().as_ref());
                     assert_eq!(public.to_spki().as_ref(), spki.as_ref());
@@ -386,7 +386,7 @@ mod tests {
     #[test]
     fn refuses_small_public_keys() {
         assert_eq!(
-            EncryptingKey::new(&OAEP_SHA256, include_bytes!("rsa/rsa2047.pub.der")).err(),
+            EncryptingKey::from_pkcs1(&OAEP_SHA256, include_bytes!("rsa/rsa2047.pub.der")).err(),
             Some(KeyFormatError::RsaModulus.into())
         );
         // The private key rind-ring loads at 2047 bits is refused as well,
