@@ -29,10 +29,6 @@ import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3
 import Rind.X86_64.Generated.S2nSymmetric
 import Rind.X86_64.Generated.ChaCha20Ssse3
-import Rind.X86_64.Generated.MixAddP256
-import Rind.X86_64.Generated.MixAddP256Alt
-import Rind.X86_64.Generated.MixAddP384
-import Rind.X86_64.Generated.MixAddP384Alt
 public import Rind.X86_64.Argon2
 public import Rind.X86_64.Md5
 public import Rind.X86_64.RistrettoMul
