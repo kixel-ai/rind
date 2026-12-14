@@ -76,6 +76,7 @@ deriving DecidableEq
 
 /-- The X448 ladder lies outside the translated agreement proofs. -/
 opaque mid.x448.PrivateKey : Type
+opaque mid.x448.PublicKey : Type
 opaque high.agreement.X448Curve : Type
 
 /-- A curve's key agreement functions, as `Rind.Aarch64.Dispatch` models them:

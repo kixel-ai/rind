@@ -30,26 +30,21 @@ tag byte. -/
 def p384Coords (bytes : List U8) : Nat × Nat :=
   (beNat (bytes.slice 1 49), beNat (bytes.slice 49 97))
 
-/-- P-384 ECDH's outcome, for scalar `k` and the peer's encoded key: refused
-unless it is an X9.62 uncompressed point on the curve, with coordinates below
-`p384`, and otherwise the x-coordinate of `k` times that point, or a fault
-unless that is a finite point on the curve. -/
-def p384Agreement (k : Nat) (peer : List U8) (r : core.result.Result high.agreement.Secret error.Error) :
+/-- P-384 ECDH's outcome, for scalar `k` and the peer's point `P`, which
+`PublicKey::new` checked on the curve: the x-coordinate of `k` times `P`, or
+a fault unless that is a finite point on the curve. -/
+def p384Agreement (k : Nat) (P : nist.Point) (r : core.result.Result high.agreement.Secret error.Error) :
     Prop :=
-  match peer.head? with
-  | none => r = .Err (.KeyRejected .WrongLength)
-  | some b0 =>
-    if b0 = 4#u8 then
-      if peer.length = 97 then
-        if p384OnCurve (some (p384Coords peer)) then
-          match p384Pow (some (p384Coords peer)) k with
-          | some (x, y) =>
-            if p384OnCurve (some (x, y)) then ∃ s, r = .Ok (.P384 s) ∧ beNat s.val = x
-            else r = .Err .Fault
-          | none => r = .Err .Fault
-        else r = .Err (.KeyRejected .NotOnCurve)
-      else r = .Err (.KeyRejected .WrongLength)
-    else r = .Err (.KeyRejected .Compressed)
+  match p384Pow P k with
+  | some (x, y) =>
+    if p384OnCurve (some (x, y)) then ∃ s, r = .Ok (.P384 s) ∧ beNat s.val = x
+    else r = .Err .Fault
+  | none => r = .Err .Fault
+
+/-- `peer` holds P-384's point `P`, on the curve, as every key
+`PublicKey::new` and `PrivateKey::public_key` build holds its point. -/
+def p384Peer (peer : high.agreement.PublicKey) (P : nist.Point) : Prop :=
+  ∃ pk, peer.point = .P384 pk ∧ p384OnCurve P ∧ p384Represents2 P (pairNat6 pk.point.xy.val)
 
 /-! The P-384 lemmas' own namespace keeps their names apart from other curves'. -/
 namespace P384
@@ -829,48 +824,55 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
-theorem agree_spec (h : Runs) (k : mid.p384.PrivateKey) (peer : Slice U8) :
+theorem agree_spec (h : Runs) (k : mid.p384.PrivateKey) (peer : high.agreement.PublicKey)
+    (P : nist.Point) (hpeer : p384Peer peer P) :
     high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      p384Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
+      p384Agreement (wordsNat k.scalar.val) P r ⦄ := by
+  obtain ⟨pk, hpk, hon, hrep⟩ := hpeer
   unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree p384Agreement
-  step with public_from_x962_spec h peer as ⟨r, hr⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch,
+  simp only [hpk, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  rcases hb : peer.val.head? with _ | b0
-  · simp only [hb] at hr
-    subst hr
-    simp
-  · simp only [hb] at hr ⊢
-    by_cases h4 : b0 = 4#u8 <;> simp only [h4, ↓reduceIte] at hr ⊢
-    · by_cases hl : peer.length = 97 <;> simp only [hl, ↓reduceIte] at hr ⊢
-      · by_cases hon : p384OnCurve (some (p384Coords peer.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
-        · obtain ⟨pk, rfl, hpk⟩ := hr
-          simp only
-          step with diffie_hellman_spec h k pk _ hon hpk as ⟨r1, hr1⟩
-          rcases hq : p384Pow (some (p384Coords peer.val)) (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;>
-            simp only [hq] at hr1 ⊢
-          · subst hr1; simp
-          · by_cases hc : p384OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
-            · obtain ⟨s, rfl, hs⟩ := hr1
-              simp [hs]
-            · subst hr1; simp
-        · subst hr; simp
-      · subst hr; simp
-    · subst hr; simp
+  step with diffie_hellman_spec h k pk P hon hrep as ⟨r1, hr1⟩
+  rcases hq : p384Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> simp only [hq] at hr1 ⊢
+  · subst hr1; simp
+  · by_cases hc : p384OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
+    · obtain ⟨s, rfl, hs⟩ := hr1
+      simp [hs]
+    · subst hr1; simp
+
+/-- Another curve's key is refused. -/
+theorem agree_other_spec (k : mid.p384.PrivateKey) (peer : high.agreement.PublicKey)
+    (hpeer : ∀ pk, peer.point ≠ .P384 pk) :
+    high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
+      r = .Err .Unsupported ⦄ := by
+  unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.agree
+  rcases hp : peer.point with pk | pk | pk | pk | pk <;> simp_all
 
 end P384
 
 open P384 in
-/-- P-384 ECDH with a key whose scalar is `k`'s: `p384Agreement`. -/
+/-- P-384 ECDH with a key whose scalar is `k`'s and a peer holding the point
+`P`: `p384Agreement`. -/
 theorem p384_agree (h : Runs) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
-    (peer : Slice U8) :
+    (peer : high.agreement.PublicKey) (P : nist.Point) (hpeer : p384Peer peer P) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
-      p384Agreement (wordsNat k.key.scalar.val) peer.val r ⦄ := by
+      p384Agreement (wordsNat k.key.scalar.val) P r ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]
-  step with agree_spec h k.key peer as ⟨r, hr⟩
+  step with agree_spec h k.key peer P hpeer as ⟨r, hr⟩
   rcases r with s | e <;> simpa using hr
+
+open P384 in
+/-- A P-384 key refuses another curve's public key. -/
+theorem p384_agree_other (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P384 mid.p384.PrivateKey) (hk : key.«private» = .P384 k)
+    (peer : high.agreement.PublicKey) (hpeer : ∀ pk, peer.point ≠ .P384 pk) :
+    high.agreement.PrivateKey.agree key peer ⦃ r => r = .Err .Unsupported ⦄ := by
+  unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
+  rw [hk]
+  step with agree_other_spec k.key peer hpeer as ⟨r, hr⟩
+  simp [hr]
 
 /-- The shared secret's bytes are the ones `p384_agree` states. -/
 theorem p384_shared_secret (s : mid.p384.SharedSecret) :

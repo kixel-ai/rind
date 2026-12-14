@@ -138,30 +138,30 @@ theorem encode_public_spec (h : Runs) (hi : CurveIfma o) (k : mid.x25519.Private
   simp only [ha32, Nat.zero_add, List.take_zero, List.nil_append] at this
   simp only [List.drop_zero, Nat.sub_zero, this, ha, hpk]
 
-theorem agree_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKey) (peer : Slice U8) :
+/-- `peer`'s point, if it is an X25519 key's u-coordinate. -/
+def x25519Peer (peer : high.agreement.PublicKey) : Option Nat :=
+  match peer.point with
+  | .X25519 pk => some (wordsNat pk.val)
+  | _ => none
+
+theorem agree_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKey)
+    (peer : high.agreement.PublicKey) :
     high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      if peer.length = 32 then
-        if cpuX25519 o (wordsNat k.val) (leNat peer.val) = 0 then
-          r = .Err (.KeyRejected .SmallOrder)
-        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = cpuX25519 o (wordsNat k.val) (leNat peer.val)
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
-  unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree
-  step as ⟨r, hr⟩
-  by_cases hp : peer.length = 32
-  · simp only [hp, ↓reduceIte] at hr ⊢
-    obtain ⟨pk, rfl, hpk⟩ := hr
-    simp only [core.result.Result.Insts.CoreOpsTry.branch]
+      match x25519Peer peer with
+      | some u =>
+        if cpuX25519 o (wordsNat k.val) u = 0 then r = .Err (.KeyRejected .SmallOrder)
+        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = cpuX25519 o (wordsNat k.val) u
+      | none => r = .Err .Unsupported ⦄ := by
+  unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.agree x25519Peer
+  rcases hp : peer.point with pk | pk | pk | pk | pk <;> simp only [hp]
+  · simp only [core.result.Result.Insts.CoreOpsTry.branch]
     step as ⟨r1, hr1⟩
-    rw [hpk] at hr1
     split_ifs at hr1 ⊢ with hz
     · subst hr1
       simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
     · obtain ⟨sec, rfl, hsec⟩ := hr1
       simp [hsec]
-  · simp only [hp, ↓reduceIte] at hr ⊢
-    subst hr
-    simp [core.result.Result.Insts.CoreOpsTry.branch,
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+  all_goals simp
 
 theorem random_spec (h : Runs) (r : core.result.Result Unit getrandom.error.Error)
     (out : Slice U8) (hout : out.length = 32)
@@ -273,24 +273,28 @@ theorem x25519_public_key (key : high.agreement.PrivateKey) (d : Nat) (hkey : x2
   obtain ⟨_, _, _, hpk⟩ := hkey
   simpa [high.agreement.PrivateKey.public_key] using hpk
 
-/-- An X25519 agreement with the peer's encoded public key: refused unless it
-is 32 bytes, refused for the all-zero output of a small-order point, and
-otherwise RFC 7748's X25519 of this key's scalar and the peer's u-coordinate. -/
+/-- An X25519 agreement with the peer's public key: refused unless it is an
+X25519 key, refused for the all-zero output of a small-order point, and
+otherwise RFC 7748's X25519 of this key's scalar and the peer's u-coordinate,
+which `mid::x25519::PublicKey::try_from_slice` reads from its 32 bytes. -/
 theorem x25519_agree (h : Runs) (hi : CurveIfmaLadder o) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.agreement.X25519Curve mid.x25519.PrivateKey) (hk : key.«private» = .X25519 k)
-    (peer : Slice U8) :
+    (peer : high.agreement.PublicKey) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
-      if peer.length = 32 then
-        if cpuX25519 o (wordsNat k.key.val) (leNat peer.val) = 0 then
-          r = .Err (.KeyRejected .SmallOrder)
-        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = cpuX25519 o (wordsNat k.key.val) (leNat peer.val)
-      else r = .Err (.KeyRejected .WrongLength) ⦄ := by
+      match x25519Peer peer with
+      | some u =>
+        if cpuX25519 o (wordsNat k.key.val) u = 0 then r = .Err (.KeyRejected .SmallOrder)
+        else ∃ s, r = .Ok (.X25519 s) ∧ leNat s.val = cpuX25519 o (wordsNat k.key.val) u
+      | none => r = .Err .Unsupported ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]
   step with agree_spec h hi k.key peer as ⟨r, hr⟩
-  split_ifs at hr ⊢ <;> first
-    | (subst hr; simp)
-    | (obtain ⟨s, rfl, hs⟩ := hr; simp [hs])
+  generalize x25519Peer peer = p at hr ⊢
+  rcases p with _ | u <;> simp only at hr ⊢
+  · subst hr; simp
+  · split_ifs at hr ⊢ <;> first
+      | (subst hr; simp)
+      | (obtain ⟨s, rfl, hs⟩ := hr; simp [hs])
 
 /-- The shared secret's bytes are the ones `x25519_agree` states. -/
 theorem x25519_shared_secret (s : mid.x25519.SharedSecret) :

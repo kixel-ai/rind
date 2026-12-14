@@ -2006,9 +2006,10 @@ also writes for aarch64:
   little-endian, it holds its public key, and any other length is refused;
 - `x25519_public_key`: the public key a key holds is the 32 little-endian
   bytes of `cpuX25519Base o scalar`;
-- `x25519_agree`: a peer key that is not 32 bytes is refused, so is an
+- `x25519_agree`: a peer key of another algorithm is refused, so is an
   all-zero result, and otherwise the secret is the 32 little-endian bytes of
-  `cpuX25519 o (scalar, u)`, for the peer's bytes `u` read little-endian;
+  `cpuX25519 o (scalar, u)`, for the u-coordinate `u` the peer key holds,
+  which `PublicKey::new` reads little-endian from its 32 bytes;
 - `x25519_shared_secret`: the secret's bytes are those.
 
 `cpuX25519 o` is `rind.spec.rfcx25519` for every dispatch path covered by
@@ -2083,10 +2084,10 @@ which `Rind/X86_64/AffineProof.lean` proves. The API proofs cover
   key, and it holds its public key;
 - `p256_public_key`: the public key a key holds is the X9.62 uncompressed
   encoding of the scalar times G;
-- `p256_agree`: a peer key is refused unless it is a 65-byte uncompressed
-  point whose coordinates are below p and on the curve, and otherwise the
-  secret is the 32 big-endian bytes of the x-coordinate of the scalar times
-  that point, or a fault unless that is a finite point on the curve;
+- `p256_agree`: for a peer key holding a point on the curve, as every key
+  `PublicKey::new` parses holds, the secret is the 32 big-endian bytes of the
+  x-coordinate of the scalar times that point, or a fault unless that is a
+  finite point on the curve; `p256_agree_other` refuses another curve's key;
 - `p256_shared_secret`: the secret's bytes are those.
 
 On those two targets every P-256 API theorem, ECDSA's below included, covers pyca/verified-garbage's
@@ -2236,10 +2237,10 @@ P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P384.lean`, which `admin/prove` also
 writes for aarch64:
 
-- `p384_agree`: a peer key is refused unless it is a 97-byte uncompressed
-  point whose coordinates are below p and on the curve, and otherwise the
-  secret is the 48 big-endian bytes of the x-coordinate of the scalar times
-  that point, or a fault unless that is a finite point on the curve;
+- `p384_agree`: for a peer key holding a point on the curve, as every key
+  `PublicKey::new` parses holds, the secret is the 48 big-endian bytes of the
+  x-coordinate of the scalar times that point, or a fault unless that is a
+  finite point on the curve; `p384_agree_other` refuses another curve's key;
 - `p384_shared_secret`: the secret's bytes are those.
 
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
@@ -2248,10 +2249,10 @@ writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
 `Rind/<Arch>/NistKeys.lean`'s conversion of its Jacobian result to affine
 coordinates:
 
-- `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
-  point whose coordinates are below p and on the curve, and otherwise the
-  secret is the 66 big-endian bytes of the x-coordinate of the scalar times
-  that point, or a fault unless that is a finite point on the curve;
+- `p521_agree`: for a peer key holding a point on the curve, as every key
+  `PublicKey::new` parses holds, the secret is the 66 big-endian bytes of the
+  x-coordinate of the scalar times that point, or a fault unless that is a
+  finite point on the curve; `p521_agree_other` refuses another curve's key;
 - `p521_shared_secret`: the secret's bytes are those.
 
 P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Keygen.lean`

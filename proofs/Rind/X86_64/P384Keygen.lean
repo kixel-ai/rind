@@ -949,13 +949,14 @@ theorem as_bytes_uncompressed_spec (h : Runs) (pt : mid.p384.AffineMontPoint) (h
     simp only [feNat] at fe_post fe1_post fe2_post fe3_post
     rw [fe1_post, fe3_post, fe_post, fe2_post]
 
-/-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
-scalar below n, which rind checks is on the curve. -/
-theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+/-- `PrivateKey::vg_public`: pyca/verified-garbage's public key of a scalar
+below n, encoded, and the point that checks it is on the curve. -/
+theorem vg_public_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
     (hk : wordsNat k.scalar.val < n384) (x y : Nat)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
-    mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
-      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
+    mid.p384.PrivateKey.vg_public k vg ⦃ r =>
+      r.1.val.head? = some 4#u8 ∧ p384Coords r.1.val = (x, y) ∧
+        p384Represents2 (some (x, y)) (pairNat6 r.2.xy.val) ⦄ := by
   have hk0 : 0 < wordsNat k.scalar.val := by
     rcases Nat.eq_zero_or_pos (wordsNat k.scalar.val) with h0 | h0
     · rw [h0] at hq; simp [p384Pow, nist.pow] at hq
@@ -964,7 +965,7 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid
   change p384Pow p384G _ = _ at hpow
   rw [hq, Option.some.injEq, Prod.mk.injEq] at hpow
   obtain ⟨rfl, rfl⟩ := hpow
-  unfold mid.p384.PrivateKey.vg_public_key mid.p384.Scalar.as_bytes low.ct.into_public
+  unfold mid.p384.PrivateKey.vg_public mid.p384.Scalar.as_bytes low.ct.into_public
   step with u64x6_to_be_spec k.scalar as ⟨a, ha⟩
   step with vg_p384_public_key_spec vg a as ⟨o, ho⟩
   simp only [vgBytes, vgNist.ofBytes_bv, ha, hpk] at ho
@@ -976,26 +977,39 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid
   have hsl : s.length = 97 := by simp [hs]
   have hsv : s.val = out.val := by simp [hs]
   simp only [hsv, h4, ↓reduceIte, hsl, hxy, hc] at hr
-  obtain ⟨pt, rfl, -⟩ := hr
+  obtain ⟨pt, rfl, hpt⟩ := hr
   simp only [WP.spec_ok]
-  exact ⟨h4, hxy⟩
+  exact ⟨h4, hxy, hpt⟩
 
-theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (x y : Nat)
+/-- `PrivateKey::vg_public_key`: `vg_public`'s encoding. -/
+theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
+    (hk : wordsNat k.scalar.val < n384) (x y : Nat)
+    (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
+    mid.p384.PrivateKey.vg_public_key k vg ⦃ b =>
+      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
+  unfold mid.p384.PrivateKey.vg_public_key
+  step with vg_public_spec h vg k hk x y hq hc as ⟨r, h4, hxy, -⟩
+  simpa using And.intro h4 hxy
+
+/-- `PrivateKey::public_key`: the point of the scalar times G, in Montgomery
+form, as `PublicKey::new` parses one. -/
+theorem public_key_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (x y : Nat)
     (hk : wordsNat k.scalar.val < n384)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
-    mid.p384.PrivateKey.public_key_uncompressed k ⦃ b =>
-      b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
-  unfold mid.p384.PrivateKey.public_key_uncompressed
+    mid.p384.PrivateKey.public_key k ⦃ pk =>
+      p384Represents2 (some (x, y)) (pairNat6 pk.point.xy.val) ⦄ := by
+  unfold mid.p384.PrivateKey.public_key
   step
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
-  · exact vg_public_key_spec h vg k hk x y hq hc
+  · step with vg_public_spec h vg k hk x y hq hc as ⟨r, -, -, hr⟩
+    simpa using hr
   simp only
-  step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
-  step with as_bytes_uncompressed_spec h pt hx hy as ⟨b, hb4, hbc⟩
-  exact ⟨hb4, hbc.trans (Prod.ext hpx hpy)⟩
+  step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hxy⟩
+  simp only [WP.spec_ok]
+  exact ⟨hx, hy, congrArg some hxy⟩
 
 theorem encode_public_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (algorithm : high.agreement.Algorithm)
     (x y : Nat) (hk : wordsNat k.scalar.val < n384) (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y))
@@ -1005,7 +1019,10 @@ theorem encode_public_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey)
         b.length = 97 ∧ b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ ⦄ := by
   unfold high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref low.generic.zeroise.ZeroableRef.new
-  step with public_key_uncompressed_spec h hvg k x y hk hq hc as ⟨a, ha4, hac⟩
+    mid.p384.PublicKey.as_bytes_uncompressed
+  step with public_key_spec h hvg k x y hk hq hc as ⟨pk, hpx, hpy, hpk⟩
+  step with as_bytes_uncompressed_spec h pk.point hpx hpy as ⟨a, ha4, hac⟩
+  have hac : p384Coords a.val = (x, y) := hac.trans (Option.some.inj hpk)
   step as ⟨sl, hsl⟩
   subst hsl
   have hlen : a.to_slice.len.val = 97 := by simp

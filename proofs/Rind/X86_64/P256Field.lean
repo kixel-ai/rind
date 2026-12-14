@@ -16,26 +16,16 @@ namespace rind.x86_64
 def x962Coords (bytes : List U8) : Nat × Nat :=
   (beNat (bytes.slice 1 33), beNat (bytes.slice 33 65))
 
-/-- P-256 ECDH's outcome, for scalar `k` and the peer's encoded key: refused
-unless it is an X9.62 uncompressed point on the curve, with coordinates below
-`p256`, and otherwise the x-coordinate of `k` times that point, or a fault
-unless that is a finite point on the curve. -/
-def p256Agreement (k : Nat) (peer : List U8) (r : core.result.Result high.agreement.Secret error.Error) :
+/-- P-256 ECDH's outcome, for scalar `k` and the peer's point `P`, which
+`PublicKey::new` checked on the curve: the x-coordinate of `k` times `P`, or
+a fault unless that is a finite point on the curve. -/
+def p256Agreement (k : Nat) (P : P256Point) (r : core.result.Result high.agreement.Secret error.Error) :
     Prop :=
-  match peer.head? with
-  | none => r = .Err (.KeyRejected .WrongLength)
-  | some b0 =>
-    if b0 = 4#u8 then
-      if peer.length = 65 then
-        if p256OnCurve (some (x962Coords peer)) then
-          match p256Pow (some (x962Coords peer)) k with
-          | some (x, y) =>
-            if p256OnCurve (some (x, y)) then ∃ s, r = .Ok (.P256 s) ∧ beNat s.val = x
-            else r = .Err .Fault
-          | none => r = .Err .Fault
-        else r = .Err (.KeyRejected .NotOnCurve)
-      else r = .Err (.KeyRejected .WrongLength)
-    else r = .Err (.KeyRejected .Compressed)
+  match p256Pow P k with
+  | some (x, y) =>
+    if p256OnCurve (some (x, y)) then ∃ s, r = .Ok (.P256 s) ∧ beNat s.val = x
+    else r = .Err .Fault
+  | none => r = .Err .Fault
 
 /-! The P-256 lemmas' own namespace keeps their names apart from X25519's. -/
 namespace P256

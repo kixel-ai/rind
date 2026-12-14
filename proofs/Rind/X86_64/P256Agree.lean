@@ -190,35 +190,35 @@ theorem public_from_x962_spec (h : Runs) (bytes : Slice U8) :
       · subst hr; simp
     · subst hr; simp
 
+/-- `peer` holds P-256's point `P`, on the curve, as every key
+`PublicKey::new` (`public_from_x962_spec`) and `PrivateKey::public_key`
+build holds its point. -/
+def p256Peer (peer : high.agreement.PublicKey) (P : P256Point) : Prop :=
+  ∃ pk, peer.point = .P256 pk ∧ p256OnCurve P ∧ p256Represents2 P (pairNat pk.point.xy.val)
+
 theorem agree_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
-    (peer : Slice U8) :
+    (peer : high.agreement.PublicKey) (P : P256Point) (hpeer : p256Peer peer P) :
     high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
-      p256Agreement (wordsNat k.scalar.val) peer.val r ⦄ := by
+      p256Agreement (wordsNat k.scalar.val) P r ⦄ := by
+  obtain ⟨pk, hpk, hon, hrep⟩ := hpeer
   unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree p256Agreement
-  step with public_from_x962_spec h peer as ⟨r, hr⟩
-  simp only [core.result.Result.Insts.CoreOpsTry.branch,
+  simp only [hpk, core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-  rcases hb : peer.val.head? with _ | b0
-  · simp only [hb] at hr
-    subst hr
-    simp
-  · simp only [hb] at hr ⊢
-    by_cases h4 : b0 = 4#u8 <;> simp only [h4, ↓reduceIte] at hr ⊢
-    · by_cases hl : peer.length = 65 <;> simp only [hl, ↓reduceIte] at hr ⊢
-      · by_cases hon : p256OnCurve (some (x962Coords peer.val)) <;> simp only [hon, ↓reduceIte] at hr ⊢
-        · obtain ⟨pk, rfl, hpk⟩ := hr
-          simp only
-          step with diffie_hellman_spec h hvg k pk _ hk hon hpk as ⟨r1, hr1⟩
-          rcases hq : p256Pow (some (x962Coords peer.val)) (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;>
-            simp only [hq] at hr1 ⊢
-          · subst hr1; simp
-          · by_cases hc : p256OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
-            · obtain ⟨s, rfl, hs⟩ := hr1
-              simp [hs]
-            · subst hr1; simp
-        · subst hr; simp
-      · subst hr; simp
-    · subst hr; simp
+  step with diffie_hellman_spec h hvg k pk P hk hon hrep as ⟨r1, hr1⟩
+  rcases hq : p256Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩ <;> simp only [hq] at hr1 ⊢
+  · subst hr1; simp
+  · by_cases hc : p256OnCurve (some (x, y)) <;> simp only [hc, ↓reduceIte] at hr1 ⊢
+    · obtain ⟨s, rfl, hs⟩ := hr1
+      simp [hs]
+    · subst hr1; simp
+
+/-- Another curve's key is refused. -/
+theorem agree_other_spec (k : mid.p256.PrivateKey) (peer : high.agreement.PublicKey)
+    (hpeer : ∀ pk, peer.point ≠ .P256 pk) :
+    high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree k peer ⦃ r =>
+      r = .Err .Unsupported ⦄ := by
+  unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.agree
+  rcases hp : peer.point with pk | pk | pk | pk | pk <;> simp_all
 
 end P256
 
@@ -226,23 +226,34 @@ open P256
 
 /-! ## The agreement API, `high::agreement`, through the modelled dispatch -/
 
-/-- A P-256 agreement with the peer's encoded public key: `p256Agreement` of
-this key's scalar, which `hd` holds below n, as `drawKeygen_ok` proves of a
-generated key and `from_bytes_spec` of one loaded from big-endian bytes of
-any length, as a PKCS#8 or SEC 1 load is (`p256_from_pkcs8`,
-`p256_from_sec1`). Its fault case never happens for a scalar in [1, n) if
-every finite point has order n, which `rind.spec.p256_order` proves for every
-finite on-curve point, though this theorem does not yet use it to rule the
-fault out. -/
+/-- A P-256 agreement with the peer's public key, holding the point `P`:
+`p256Agreement` of this key's scalar, which `hd` holds below n, as
+`drawKeygen_ok` proves of a generated key and `from_bytes_spec` of one loaded
+from big-endian bytes of any length, as a PKCS#8 or SEC 1 load is
+(`p256_from_pkcs8`, `p256_from_sec1`). Its fault case never happens for a
+scalar in [1, n) if every finite point has order n, which
+`rind.spec.p256_order` proves for every finite on-curve point, though this
+theorem does not yet use it to rule the fault out. -/
 theorem p256_agree (h : Runs) (hvg : RunsP256) (key : high.agreement.PrivateKey)
     (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
-    (hd : wordsNat k.key.scalar.val < n256) (peer : Slice U8) :
+    (hd : wordsNat k.key.scalar.val < n256) (peer : high.agreement.PublicKey) (P : P256Point)
+    (hpeer : p256Peer peer P) :
     high.agreement.PrivateKey.agree key peer ⦃ r =>
-      p256Agreement (wordsNat k.key.scalar.val) peer.val r ⦄ := by
+      p256Agreement (wordsNat k.key.scalar.val) P r ⦄ := by
   unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
   rw [hk]
-  step with agree_spec h hvg k.key hd peer as ⟨r, hr⟩
+  step with agree_spec h hvg k.key hd peer P hpeer as ⟨r, hr⟩
   rcases r with s | e <;> simpa using hr
+
+/-- A P-256 key refuses another curve's public key. -/
+theorem p256_agree_other (key : high.agreement.PrivateKey)
+    (k : high.agreement.Keyed high.curve.P256 mid.p256.PrivateKey) (hk : key.«private» = .P256 k)
+    (peer : high.agreement.PublicKey) (hpeer : ∀ pk, peer.point ≠ .P256 pk) :
+    high.agreement.PrivateKey.agree key peer ⦃ r => r = .Err .Unsupported ⦄ := by
+  unfold high.agreement.PrivateKey.agree high.agreement.Keyed.agree
+  rw [hk]
+  step with agree_other_spec k.key peer hpeer as ⟨r, hr⟩
+  simp [hr]
 
 /-- The shared secret's bytes are the ones `p256_agree` states. -/
 theorem p256_shared_secret (s : mid.p256.SharedSecret) :

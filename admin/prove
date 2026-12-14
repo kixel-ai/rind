@@ -3206,6 +3206,7 @@ curve25519=(
     --start-from crate::mid::x25519::PrivateKey::public_key
     --start-from crate::mid::x25519::PublicKey::as_bytes
     --start-from crate::mid::x25519::PublicKey::try_from_slice
+    --start-from '{impl core::clone::Clone for crate::mid::x25519::PublicKey}'
 )
 # The generic ECDSA entry points and their P-256 implementation, shared
 # by both assembly targets and armv7.
@@ -3255,7 +3256,8 @@ ecdsa_p256=(
     --opaque 'crate::high::curve::_::oid'
     --start-from crate::mid::p256::PublicKey::decompress
     --start-from crate::mid::p256::PrivateKey::diffie_hellman
-    --start-from crate::mid::p256::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p256::PrivateKey::public_key
+    --start-from crate::mid::p256::PublicKey::as_bytes_uncompressed
 )
 # The assembly targets also translate the other curves and their protocols.
 nist=(
@@ -3324,7 +3326,8 @@ nist=(
     --start-from crate::mid::p384::Point::public_mul_base_add
     --start-from crate::mid::p384::Point::to_compressed
     --start-from crate::mid::p384::PrivateKey::diffie_hellman
-    --start-from crate::mid::p384::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p384::PrivateKey::public_key
+    --start-from crate::mid::p384::PublicKey::as_bytes_uncompressed
     --start-from crate::mid::p384::Scalar::mul_add
     --start-from crate::mid::p384::Scalar::neg
     --start-from crate::mid::p384::Scalar::from_bytes_below_n
@@ -3338,7 +3341,8 @@ nist=(
     --start-from crate::mid::p521::Point::public_mul_base_add
     --start-from crate::mid::p521::Point::to_compressed
     --start-from crate::mid::p521::PrivateKey::diffie_hellman
-    --start-from crate::mid::p521::PrivateKey::public_key_uncompressed
+    --start-from crate::mid::p521::PrivateKey::public_key
+    --start-from crate::mid::p521::PublicKey::as_bytes_uncompressed
     --start-from crate::mid::p521::Scalar::mul_add
     --start-from crate::mid::p521::Scalar::neg
     --start-from crate::mid::p521::Scalar::from_bytes_below_n

@@ -108,14 +108,12 @@ impl PrivateKey {
         self.public.algorithm()
     }
 
-    /// Agrees on a secret with the peer's encoded public key.
+    /// Agrees on a secret with the peer's public key, refused with
+    /// [`Error::Unsupported`] unless it is for this key's algorithm.
     ///
-    /// The peer's key is parsed for this key's algorithm, and refused if it
-    /// is malformed or off a NIST curve. X25519 and X448 reject all-zero
-    /// output from small-order points ([RFC 7748 section 6](https://datatracker.ietf.org/doc/html/rfc7748#section-6)).
-    /// A NIST curve's key is an uncompressed point, as TLS sends it;
-    /// [`PublicKey::new`] decompresses a compressed or hybrid one.
-    pub fn agree(&self, peer: &[u8]) -> Result<SharedSecret, Error> {
+    /// X25519 and X448 reject all-zero output from small-order points
+    /// ([RFC 7748 section 6](https://datatracker.ietf.org/doc/html/rfc7748#section-6)).
+    pub fn agree(&self, peer: &PublicKey) -> Result<SharedSecret, Error> {
         Ok(SharedSecret(match &self.private {
             Private::X25519(key) => key.agree(peer),
             Private::X448(key) => key.agree(peer),
@@ -158,7 +156,7 @@ struct Keyed<K: Agree> {
 }
 
 struct Ops<K> {
-    agree: fn(&K, &[u8]) -> Result<Secret, Error>,
+    agree: fn(&K, &PublicKey) -> Result<Secret, Error>,
     to_pkcs8: WritePkcs8<K>,
     to_scalar: Write<K>,
 }
@@ -194,7 +192,7 @@ impl<K: Agree> Keyed<K> {
         }
     }
 
-    fn agree(&self, peer: &[u8]) -> Result<Secret, Error> {
+    fn agree(&self, peer: &PublicKey) -> Result<Secret, Error> {
         (self.ops.get().agree)(&self.key, peer)
     }
 
@@ -230,7 +228,7 @@ The model departs from the Rust in seven ways, and adds no axiom:
   private to `high::agreement`, which builds no other. `admin/prove` checks
   that the quote holds every `= Algorithm {` there. `parse_public`, which only
   `PublicKey::new` and `from_spki` read, is left out: no theorem is about
-  loading a peer's key, and `agree` takes the peer's bytes.
+  loading a peer's key, and `agree` takes the peer's key parsed.
 - X448's `Agree` implementation is opaque. No theorem here claims
   anything about X448.
 - P-256's `random` is `p256::PrivateKey::generate`, which
@@ -288,7 +286,7 @@ def high.agreement.Keyed.load {K Key : Type} (AgreeInst : high.agreement.Agree K
 
 /-- `Keyed::<K>::agree`, whose `ops.agree` is `K::agree`. -/
 def high.agreement.Keyed.agree {K Key : Type} (AgreeInst : high.agreement.Agree K Key)
-    (self : high.agreement.Keyed K Key) (peer : Slice Std.U8) :
+    (self : high.agreement.Keyed K Key) (peer : high.agreement.PublicKey) :
     Result (core.result.Result high.agreement.Secret error.Error) :=
   AgreeInst.agree self.key peer
 
@@ -379,7 +377,7 @@ def high.agreement.PrivateKey.public_key (self : high.agreement.PrivateKey) :
   ok self.public
 
 /-- `PrivateKey::agree`. -/
-def high.agreement.PrivateKey.agree (self : high.agreement.PrivateKey) (peer : Slice Std.U8) :
+def high.agreement.PrivateKey.agree (self : high.agreement.PrivateKey) (peer : high.agreement.PublicKey) :
     Result (core.result.Result high.agreement.SharedSecret error.Error) := do
   let r ← match self.private with
     | .X25519 key =>

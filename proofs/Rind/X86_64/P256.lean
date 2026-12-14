@@ -166,13 +166,14 @@ theorem public_point_spec (h : Runs) (k : mid.p256.PrivateKey) (hk : wordsNat k.
     rw [hqq, tomont_mod, tomont_mod]
 
 -- BEGIN vg
-/-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
-scalar below n, which rind checks is on the curve. -/
-theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+/-- `PrivateKey::vg_public`: pyca/verified-garbage's public key of a scalar
+below n, encoded, and the point that checks it is on the curve. -/
+theorem vg_public_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
     (hk : wordsNat k.scalar.val < n256) (x y : Nat)
     (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
-    mid.p256.PrivateKey.vg_public_key k vg ⦃ b =>
-      b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ := by
+    mid.p256.PrivateKey.vg_public k vg ⦃ r =>
+      r.1.val.head? = some 4#u8 ∧ x962Coords r.1.val = (x, y) ∧
+        p256Represents2 (some (x, y)) (pairNat r.2.xy.val) ⦄ := by
   have hk0 : 0 < wordsNat k.scalar.val := by
     rcases Nat.eq_zero_or_pos (wordsNat k.scalar.val) with h0 | h0
     · rw [h0] at hq; simp [p256Pow, nist.pow] at hq
@@ -181,7 +182,7 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p2
   change p256Pow p256G _ = _ at hpow
   rw [hq, Option.some.injEq, Prod.mk.injEq] at hpow
   obtain ⟨rfl, rfl⟩ := hpow
-  unfold mid.p256.PrivateKey.vg_public_key mid.p256.Scalar.as_bytes low.ct.into_public
+  unfold mid.p256.PrivateKey.vg_public mid.p256.Scalar.as_bytes low.ct.into_public
   step with u64x4_to_be_spec k.scalar as ⟨a, ha⟩
   step with vg_p256_public_key_spec vg a as ⟨o, ho⟩
   simp only [vgBytes, vgNist.ofBytes_bv, ha, hpk] at ho
@@ -193,16 +194,54 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p2
   have hsl : s.length = 65 := by simp [hs]
   have hsv : s.val = out.val := by simp [hs]
   simp only [hsv, h4, ↓reduceIte, hsl, hxy, hc] at hr
-  obtain ⟨pt, rfl, -⟩ := hr
+  obtain ⟨pt, rfl, hpt⟩ := hr
   simp only [WP.spec_ok]
-  exact ⟨h4, hxy⟩
+  exact ⟨h4, hxy, hpt⟩
+
+/-- `PrivateKey::vg_public_key`: `vg_public`'s encoding. -/
+theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
+    (hk : wordsNat k.scalar.val < n256) (x y : Nat)
+    (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
+    mid.p256.PrivateKey.vg_public_key k vg ⦃ b =>
+      b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ := by
+  unfold mid.p256.PrivateKey.vg_public_key
+  step with vg_public_spec h vg k hk x y hq hc as ⟨r, h4, hxy, -⟩
+  simpa using And.intro h4 hxy
 
 -- END vg
-theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
+/-- `PrivateKey::public_key`: the point of the scalar times G, in Montgomery
+form, as `PublicKey::new` parses one. -/
+theorem public_key_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
     (x y : Nat) (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
-    mid.p256.PrivateKey.public_key_uncompressed k ⦃ b =>
+    mid.p256.PrivateKey.public_key k ⦃ pk =>
+      p256Represents2 (some (x, y)) (pairNat pk.point.xy.val) ⦄ := by
+  unfold mid.p256.PrivateKey.public_key
+  step
+-- BEGIN vg
+  obtain ⟨-, t, ht⟩ := hvg
+  simp only [ht, bind_ok]
+  rcases t with _ | vg
+  swap
+  · step with vg_public_spec h vg k hk x y hq hc as ⟨r, -, -, hr⟩
+    simpa using hr
+  simp only
+-- END vg
+  -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
+  step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
+  have hp : 0 < p256 := by simp [p256]
+  simp only [WP.spec_ok]
+  refine ⟨by rw [hpt]; exact Nat.mod_lt _ hp, by rw [hpt]; exact Nat.mod_lt _ hp, ?_⟩
+  rw [hpt]
+  simp only [rinv_tomont _ hc.1, rinv_tomont _ hc.2.1]
+
+/-- `StaticPrivateKey::public_key_uncompressed`, ECDSA's: X9.62's encoding of
+the scalar times G. -/
+theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.StaticPrivateKey)
+    (hk : wordsNat k.scalar.val < n256)
+    (x y : Nat) (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
+    mid.p256.StaticPrivateKey.public_key_uncompressed k ⦃ b =>
       b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ := by
-  unfold mid.p256.PrivateKey.public_key_uncompressed
+  unfold mid.p256.StaticPrivateKey.public_key_uncompressed
   step
 -- BEGIN vg
   obtain ⟨-, t, ht⟩ := hvg
@@ -229,7 +268,11 @@ theorem encode_public_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey)
         b.length = 65 ∧ b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ ⦄ := by
   unfold high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_public high.agreement.PublicKey.from_encoding
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref low.generic.zeroise.ZeroableRef.new
-  step with public_key_uncompressed_spec h hvg k hk x y hq hc as ⟨a, ha4, hac⟩
+    mid.p256.PublicKey.as_bytes_uncompressed
+  step with public_key_spec h hvg k hk x y hq hc as ⟨pk, hpx, hpy, hpk⟩
+  step with as_bytes_uncompressed_spec h pk.point hpx hpy as ⟨a, ha4, hac⟩
+  have hac : x962Coords a.val = (x, y) := by
+    rw [hac]; exact Option.some.inj hpk
   step as ⟨sl, hsl⟩
   subst hsl
   have hlen : a.to_slice.len.val = 65 := by simp
