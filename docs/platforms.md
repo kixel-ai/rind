@@ -132,7 +132,7 @@ them. Builds for `x86_64` macOS are untested.
   where `--cfg rind_portable` forces it. ctgrind checks the release builds for
   `i686`, `s390x`, `riscv64gc`, 32-bit `powerpc`, and hard-float ARMv6
   ([TESTING.md](../TESTING.md#tiers)).
-  `just ci --all`, nightly, also compiles the
+  The nightly check also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and
   rind-ring's tests for each (`wasm`); `CHECK_MODULES='cross wasm' just ci`
