@@ -7171,6 +7171,10 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms XWing.xwing_parse_encapsulation_key
 
+theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
+    (hc : NoCurveIfma) (hf : getrandom.Returns 64#usize) : hypotheses_of% XWing.xwing_encapsulate :=
+  xwingEncapsulateOf (o := none) h h3 hc hc hf
+
 /-- info: rind.aarch64.witness.xwingEncapsulate witnesses rind.aarch64.XWing.xwing_encapsulate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,

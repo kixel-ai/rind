@@ -7185,6 +7185,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms XWing.xwing_parse_encapsulation_key
 
+theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
+    (hc : NoCurveIfma) (ha : NoAvxIfma) (hf : getrandom.Returns 64#usize) :
+    hypotheses_of% XWing.xwing_encapsulate :=
+  xwingEncapsulateOf (o := none) h h3 hc ⟨hc, fun _ => ⟨none, ha⟩⟩ hf
+
 /-- info: rind.x86_64.witness.xwingEncapsulate witnesses rind.x86_64.XWing.xwing_encapsulate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
