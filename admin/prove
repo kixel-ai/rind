@@ -2726,6 +2726,7 @@ check_quote X86_64/GatherModel items rind/src/low/x86_64/mont_exp.rs 'fn gather_
 funs_external_items() {
     items rind/src/low/x86_64/sha3_keccak8_f1600.rs 'fn set_row('
     items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
+    items rind/src/low/x86_64/ecp_nistz256.rs 'pub(crate) fn p256_point_add_affine('
     items rind/src/low/x86_64/edwards25519_msm_avx2.rs 'const fn v(' 'fn lanes('
 }
 check_quote X86_64/FunsExternal funs_external_items
@@ -2735,7 +2736,7 @@ nist_funs_external_items() {
     items <(sed -n '/^impl Curve for P521 {/,/^}/p' rind/src/high/curve.rs) '    fn oid() -> asn1::ObjectId {'
 }
 check_quote X86_64/DerLink nist_funs_external_items
-check_quote X86_64/Rsa/AssemblyExternal items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x('
+check_quote X86_64/Rsa/AssemblyExternal items rind/src/low/x86_64/mont.rs 'fn mul4x(' 'fn sqr8x(' 'fn nohw('
 slhdsa_assembly_external_items() {
     items rind/src/low/x86_64/sha3_keccak4x_avx2.rs 'fn shared(' 'fn row(' 'pub(super) fn store('
     items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
@@ -4300,15 +4301,18 @@ translates() {
 # its length assertions are translated, so a proof discharges the length
 # hypotheses of its `<name>_unchecked` routine's axiom, which, under
 # `--opaque crate::low`, stays opaque.
-checking_wrappers() {
-    local arch=$1 file name
-    for file in rind/src/low/"$arch"/*.rs; do
-        name=$(sed -nE 's/^unsafe fn ([A-Za-z0-9_]+)_unchecked\(.*/\1/p' "$file")
-        [[ -z $name ]] || printf '%s\n' --include "crate::low::$arch::$(basename "$file" .rs)::$name"
-    done
-}
-mapfile -t x86_64_checking < <(checking_wrappers x86_64)
-mapfile -t aarch64_checking < <(checking_wrappers aarch64)
+# Only transliterated blocks need this. The naked-call wrappers themselves
+# are opaque, and hol-axioms follows their forwarding calls.
+inventory=$(python3 admin/prove-bytes list)
+x86_64_checking=() aarch64_checking=()
+while read -r arch kind path _; do
+    [[ $kind == block && $path == *_unchecked ]] || continue
+    wrapper=crate::${path#rind::}
+    case $arch in
+        x86_64) x86_64_checking+=(--include "${wrapper%_unchecked}") ;;
+        aarch64) aarch64_checking+=(--include "${wrapper%_unchecked}") ;;
+    esac
+done <<<"$inventory"
 if [[ ${#x86_64_checking[@]} -eq 0 || ${#aarch64_checking[@]} -eq 0 ]]; then
     echo "admin/prove: found no checking wrappers in rind/src/low" >&2
     exit 1
@@ -4509,7 +4513,6 @@ translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}" \
     --include crate::low::x86_64::aes_cbc \
     --opaque crate::low::x86_64::aes_cbc::hw_encrypt \
     --opaque crate::low::x86_64::aes_cbc::hw_decrypt \
-    --opaque crate::low::x86_64::aes_cbc::hw_cbc \
     --opaque crate::low::x86_64::aes_cbc::vaes_decrypt \
     --opaque crate::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes \
     --opaque crate::low::x86_64::aes::HwDecKey::schedule \
@@ -4635,7 +4638,7 @@ aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
 # model, leaves out too: RFC 9180's `LabeledExtract` and `LabeledExpand`, a
 # DHKEM's `ExtractAndExpand`, and base mode's `KeySchedule` and `Export`,
 # which `proofs/Rind/X86_64/Hpke.lean` proves. The schedule starts with
-# the shared secret, so it needs no agreement or SHAKE256 translation.
+# the shared secret, so it reads only Kem.id and never calls the Ops table.
 hpke=(
     --start-from crate::high::hpke::SharedSecret::dh
     --start-from crate::high::hpke::SharedSecret::kem
@@ -4644,6 +4647,7 @@ hpke=(
     --start-from crate::high::hpke::schedule
     --start-from crate::high::hpke::Exporter::schedule
     --start-from crate::high::hpke::Exporter::export
+    --opaque crate::high::hpke::Ops
     --opaque crate::high::agreement
 )
 translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}" "${hpke[@]}"
