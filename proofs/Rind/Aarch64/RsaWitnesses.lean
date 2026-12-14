@@ -10,6 +10,9 @@ namespace rind.aarch64.witness
 private abbrev m := (Array.repeat 2#usize 18446744073709551615#u64).to_slice
 private abbrev z := (Array.repeat 2#usize 0#u64).to_slice
 
+theorem modSub : hypotheses_of% bignum_modsub_spec :=
+  ⟨z, z, z, m, rfl, rfl, rfl, by decide, by decide, trivial⟩
+
 private theorem args : MontArgs z.val z.val m.val 1#u64 := by
   unfold MontArgs
   decide

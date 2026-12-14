@@ -7379,6 +7379,18 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWing.xwing_decapsulate
 
+-- No higher-level pin reaches the modular subtraction wrapper's HOL Light contract.
+/-- info: rind.aarch64.witness.modSub witnesses rind.aarch64.bignum_modsub_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness bignum_modsub_spec using witness.modSub
+
+/-- info: 'rind.aarch64.bignum_modsub_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_modsub_unchecked_spec_generated] -/
+#guard_msgs in
+#print axioms bignum_modsub_spec
+
 /-- info: rind.aarch64.witness.montMul witnesses rind.aarch64.mont_mul_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness mont_mul_spec using witness.montMul
