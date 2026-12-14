@@ -32,7 +32,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # Each benchmark's instruction count under Valgrind, from `swole` in
+  # Each benchmark's instruction count under SwoleSim, from `swole` in
   # the flake's `bench` shell, which an agent runs locally to the same count.
   # Kixel Quest reads the `kixel-metrics` artifact and bisects a count that
   # moved through the `benchmarks` input.
@@ -82,10 +82,8 @@ jobs:
           BENCHMARKS: ${{ inputs.benchmarks }}
           # The rows a count would get wrong. rustls's threaded rows count
           # what each thread runs while the others wait, which the scheduler
-          # decides. Graviola's rustls rows exist only where Graviola runs,
-          # and it asserts ADX, which Valgrind hides, when it builds a
-          # provider.
-          UNCOUNTED: '^rind-bench/benches/rustls\.rs::(rustls_(full|resumed)_handshake_threads\[|.*\[[^]]*/graviola[]/])'
+          # decides.
+          UNCOUNTED: '^rind-bench/benches/rustls\.rs::rustls_(full|resumed)_handshake_threads\['
 
       # A bisect step names benchmarks with `--benchmarks`, some of which a
       # commit before one was added, or after a rename, lacks. With
