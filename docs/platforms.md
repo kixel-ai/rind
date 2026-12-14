@@ -164,8 +164,11 @@ so it is smaller: a rustls client over rind-rustls drops from 5.4 MB to
 
 rind is `no_std` with `alloc`, so a target without `std` builds it, given a
 global allocator. CI builds it for `x86_64-unknown-none`,
-`aarch64-unknown-none`, and `armv7a-none-eabi`. rind-ring builds there as
-ring does, rind-rustls with its `std` feature off as rustls does, and
+`aarch64-unknown-none`, `armv7a-none-eabi`, `thumbv6m-none-eabi` (ARMv6-M),
+and `riscv32i-unknown-none-elf` (RV32I). The last two run the portable backend.
+They lack byte compare-and-swap, so their reuse caches occupy zero bytes and
+public-key data is recomputed as needed. rind-ring builds as ring does,
+rind-rustls with its `std` feature off as rustls does, and
 rind-aws-lc-rs as it is, though aws-lc-rs needs `std`; CI builds all three
 for `x86_64-unknown-none`. Without an OS:
 

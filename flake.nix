@@ -86,6 +86,9 @@
               "aarch64-unknown-none"
               "armv7a-none-eabi"
               "x86_64-unknown-none"
+              # Bare-metal portable targets without atomic compare-and-swap.
+              "thumbv6m-none-eabi"
+              "riscv32i-unknown-none-elf"
             ];
           };
 
@@ -936,6 +939,8 @@
                     "armv7-unknown-linux-gnueabihf"
                     "arm-unknown-linux-gnueabihf"
                     "armv5te-unknown-linux-gnueabi"
+                    "thumbv6m-none-eabi"
+                    "riscv32i-unknown-none-elf"
                     "riscv32imac-unknown-none-elf"
                     "i686-unknown-linux-gnu"
                     "loongarch64-unknown-linux-gnu"

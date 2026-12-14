@@ -9,7 +9,9 @@ open Aeneas Aeneas.Std Result
 Aeneas cannot translate `ReuseCache`'s `AtomicU8` and `UnsafeCell`, so the
 translation leaves its type and functions opaque and this file models them
 by hand, quoting their Rust, which `admin/prove` checks against the source.
-Each target's `TypesExternal` and `FunsExternal` name this model.
+The translated targets' `TypesExternal` and `FunsExternal` name the atomic
+model. The stateless `noAtomic` model describes targets without byte
+compare-and-swap.
 
 The translation passes `&self` by value and returns nothing for it, so a
 use's writes are invisible to the next use of the same Lean value. A Lean
@@ -113,6 +115,47 @@ impl<T: Copy + Default> Clone for ReuseCache<T> {
                 value: UnsafeCell::new(*value),
             },
             None => Self::new(),
+        }
+    }
+}
+
+#[cfg(not(target_has_atomic = "8"))]
+pub(crate) use no_atomic::ReuseCache;
+
+#[cfg(any(not(target_has_atomic = "8"), test))]
+mod no_atomic {
+    use core::{fmt, marker::PhantomData};
+
+    /// A cache with no storage on targets without byte compare-and-swap.
+    pub(crate) struct ReuseCache<T>(PhantomData<T>);
+
+    impl<T: Default> ReuseCache<T> {
+        pub(crate) fn new() -> Self {
+            Self(PhantomData)
+        }
+
+        /// Leaves building to the caller.
+        pub(crate) fn get_or_build(&self, _build: impl FnOnce() -> T) -> Option<&T> {
+            None
+        }
+    }
+
+    impl<T: Copy + Default> ReuseCache<T> {
+        /// Builds the value for this call.
+        pub(crate) fn get_or_build_now(&self, build: impl FnOnce() -> T) -> T {
+            build()
+        }
+    }
+
+    impl<T: Copy + Default> Clone for ReuseCache<T> {
+        fn clone(&self) -> Self {
+            Self::new()
+        }
+    }
+
+    impl<T: Copy + Default + fmt::Debug> fmt::Debug for ReuseCache<T> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.debug_tuple("ReuseCache").field(&None::<&T>).finish()
         }
     }
 }
@@ -306,5 +349,29 @@ theorem get_or_build_now_leaves_owns (B : core.ops.function.FnOnce T1 Unit T) (c
        · exact hc
        · exact owns_of_ne (by simp) P
        · exact fun _ => hb v hv)
+
+namespace noAtomic
+
+/-- `PhantomData` carries the type of value without storing one. -/
+structure ReuseCache (T : Type) where
+
+/-- The empty cache needs no default value. -/
+def new : Result (ReuseCache T) :=
+  ok ReuseCache.mk
+
+/-- Cloning leaves another empty cache. -/
+def clone (_ : ReuseCache T) : Result (ReuseCache T) :=
+  new
+
+/-- The deferred build is left to the caller. -/
+def get_or_build (_ : ReuseCache T) (_ : T1) : Result (Option T) :=
+  ok none
+
+/-- Each immediate use returns its own build's result. -/
+def get_or_build_now (B : core.ops.function.FnOnce T1 Unit T) (_ : ReuseCache T) (build : T1) :
+    Result T :=
+  B.call_once build ()
+
+end noAtomic
 
 end rind.reuseCache

@@ -528,7 +528,8 @@ step() {
             run cargo clippy -p rind --test heap_scratch --test it --locked \
                 --target wasm32-wasip2 -- --deny warnings
             # A target with no `std` for each architecture rind has assembly
-            # for; x86_64's, which disables SSE2, runs the portable backend.
+            # for, plus the portable targets without atomic compare-and-swap.
+            # x86_64's disables SSE2 and runs the portable backend.
             # Without an OS getrandom has no source but the one its caller
             # supplies, which a library build need not link. Built as well as
             # linted, since codegen can fail where a check passes: on
@@ -536,7 +537,8 @@ step() {
             # which crashes LLVM there, unless the caller picks `serial`.
             # See UPSTREAM.md, "curve25519-dalek cannot compile without SSE".
             local rustflags
-            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none; do
+            for target in aarch64-unknown-none armv7a-none-eabi x86_64-unknown-none \
+                thumbv6m-none-eabi riscv32i-unknown-none-elf; do
                 rustflags='--cfg getrandom_backend="custom"'
                 [[ $target != x86_64* ]] || rustflags+=' --cfg curve25519_dalek_backend="serial"'
                 RUSTFLAGS="$rustflags" \

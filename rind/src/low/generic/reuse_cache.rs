@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use core::cell::UnsafeCell;
-use core::fmt;
-use core::panic::{RefUnwindSafe, UnwindSafe};
-use core::sync::atomic::{AtomicU8, Ordering};
+#[cfg(target_has_atomic = "8")]
+use core::{
+    cell::UnsafeCell,
+    fmt,
+    panic::{RefUnwindSafe, UnwindSafe},
+    sync::atomic::{AtomicU8, Ordering},
+};
 
 // Each use only raises the state. Zero is a fresh cache, so a wiped one is too.
+#[cfg(target_has_atomic = "8")]
 const UNUSED: u8 = 0;
+#[cfg(target_has_atomic = "8")]
 const USED_ONCE: u8 = 1;
+#[cfg(target_has_atomic = "8")]
 const BUILDING: u8 = 2;
+#[cfg(target_has_atomic = "8")]
 const READY: u8 = 3;
 
 /// A public value its owner builds once and keeps: on the first use that
@@ -16,6 +23,7 @@ const READY: u8 = 3;
 ///
 /// No use waits: one built on another thread is not there yet. A value every
 /// use must borrow is kept in `WaitOnce` instead, which waits.
+#[cfg(target_has_atomic = "8")]
 pub(crate) struct ReuseCache<T> {
     state: AtomicU8,
     value: UnsafeCell<T>,
@@ -24,11 +32,14 @@ pub(crate) struct ReuseCache<T> {
 // SAFETY: `value` is written once, by the one thread that moves `state` up
 // to `BUILDING`, and read only once `state` is `READY`, which that thread
 // stores with release ordering after writing it.
+#[cfg(target_has_atomic = "8")]
 unsafe impl<T: Send + Sync> Sync for ReuseCache<T> {}
 
 // A panicking `build` leaves `state` at `BUILDING`, so `value` is never read.
+#[cfg(target_has_atomic = "8")]
 impl<T: RefUnwindSafe + UnwindSafe> RefUnwindSafe for ReuseCache<T> {}
 
+#[cfg(target_has_atomic = "8")]
 impl<T: Default> ReuseCache<T> {
     pub(crate) fn new() -> Self {
         Self {
@@ -69,6 +80,7 @@ impl<T: Default> ReuseCache<T> {
     }
 }
 
+#[cfg(target_has_atomic = "8")]
 impl<T: Copy + Default> ReuseCache<T> {
     /// The value, built with `build` if no use has kept it yet; one racing
     /// another thread's build builds its own copy.
@@ -93,6 +105,7 @@ impl<T: Copy + Default> ReuseCache<T> {
     }
 }
 
+#[cfg(target_has_atomic = "8")]
 impl<T: Copy + Default> Clone for ReuseCache<T> {
     fn clone(&self) -> Self {
         match self.get() {
@@ -105,13 +118,55 @@ impl<T: Copy + Default> Clone for ReuseCache<T> {
     }
 }
 
+#[cfg(target_has_atomic = "8")]
 impl<T: Copy + Default + fmt::Debug> fmt::Debug for ReuseCache<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("ReuseCache").field(&self.get()).finish()
     }
 }
 
-#[cfg(test)]
+#[cfg(not(target_has_atomic = "8"))]
+pub(crate) use no_atomic::ReuseCache;
+
+#[cfg(any(not(target_has_atomic = "8"), test))]
+mod no_atomic {
+    use core::{fmt, marker::PhantomData};
+
+    /// A cache with no storage on targets without byte compare-and-swap.
+    pub(crate) struct ReuseCache<T>(PhantomData<T>);
+
+    impl<T: Default> ReuseCache<T> {
+        pub(crate) fn new() -> Self {
+            Self(PhantomData)
+        }
+
+        /// Leaves building to the caller.
+        pub(crate) fn get_or_build(&self, _build: impl FnOnce() -> T) -> Option<&T> {
+            None
+        }
+    }
+
+    impl<T: Copy + Default> ReuseCache<T> {
+        /// Builds the value for this call.
+        pub(crate) fn get_or_build_now(&self, build: impl FnOnce() -> T) -> T {
+            build()
+        }
+    }
+
+    impl<T: Copy + Default> Clone for ReuseCache<T> {
+        fn clone(&self) -> Self {
+            Self::new()
+        }
+    }
+
+    impl<T: Copy + Default + fmt::Debug> fmt::Debug for ReuseCache<T> {
+        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+            f.debug_tuple("ReuseCache").field(&None::<&T>).finish()
+        }
+    }
+}
+
+#[cfg(all(test, target_has_atomic = "8"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
@@ -175,5 +230,23 @@ mod tests {
             }
         });
         assert_eq!(cache.get_or_build(|| unreachable!()), Some(&[7; 4]));
+    }
+}
+
+#[cfg(test)]
+#[cfg_attr(coverage_nightly, coverage(off))]
+mod no_atomic_tests {
+    use super::no_atomic::ReuseCache;
+
+    #[test]
+    fn builds_only_when_needed_and_keeps_nothing() {
+        let cache = ReuseCache::<u64>::new();
+        assert_eq!(size_of_val(&cache), 0);
+        assert_eq!(cache.get_or_build(|| unreachable!()), None);
+        assert_eq!(cache.get_or_build_now(|| 7), 7);
+        assert_eq!(cache.get_or_build_now(|| 8), 8);
+        assert_eq!(cache.get_or_build(|| unreachable!()), None);
+        assert_eq!(cache.clone().get_or_build_now(|| 9), 9);
+        assert_eq!(format!("{cache:?}"), "ReuseCache(None)");
     }
 }
