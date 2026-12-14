@@ -98,7 +98,7 @@ theorem sse_start (h : Start s b aad rest) (d : Data s.vg st) :
       four t.vg st id ∧ WideFeed.SseSlots t.vg st base := by
   obtain ⟨v,_,e,f,rows⟩ := sse_load h d
   obtain ⟨u,_,copy,g,live⟩ := sse_prepare (h.after f) d.len rows
-  obtain ⟨t,_,run,k,ten,lo,_,saved⟩ := save (h.after (f.trans g)) false sseSaves
+  obtain ⟨t,_,run,k,ten,lo,_,saved,_⟩ := save (h.after (f.trans g)) false sseSaves
     (by unfold Valid; decide) (by decide)
   have out : four t.vg st id := by unfold four Rows4 Rows; rw [lo]; exact live
   have full := (f.trans g).trans k

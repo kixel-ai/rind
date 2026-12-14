@@ -69,7 +69,7 @@ theorem sse_open_start (h : Start s b aad rest) (d : Data s.vg st) :
   let v : S := {u with vg := u.vg.setXmm .xmm7 (u.vg.xmm .xmm12)}
   have copy : execBlock I [x (.bin .movdqa .xmm7 .xmm12)] u = some (v,[]) := rfl
   have g : Setup s v := f.trans (Setup.vec rfl rfl)
-  obtain ⟨t,_,e,ft,ten,lo,_,saved⟩ := save (h.after g) false openSaves (by unfold Valid; decide) (by decide)
+  obtain ⟨t,_,e,ft,ten,lo,_,saved,_⟩ := save (h.after g) false openSaves (by unfold Valid; decide) (by decide)
   have same : Rows t.vg .xmm0 .xmm4 .xmm8 .xmm12 st := by unfold Rows; rw [lo]; exact rows
   have ht := h.after (g.trans ft)
   refine ⟨t,⟨_,Exec.block (execBlock_append_of (execBlock_append_of load copy) e)⟩,g.trans ft,ten,

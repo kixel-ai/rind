@@ -98,14 +98,15 @@ private theorem save_eq (h : Start s b aad rest) (ok : ∀ a ∈ xs, Valid p a)
 theorem save (h : Start s b aad rest) (p : Bool) (xs : List Slot)
     (ok : ∀ a ∈ xs, Valid p a) (sep : xs.Pairwise (fun a b => pos a + width p ≤ pos b)) :
     ∃ t w, execBlock I (saveCode p xs) s = some (t,w) ∧ Setup s t ∧ t.vg.gpr .r10 = 10 ∧
-      t.vg.xmm = s.vg.xmm ∧ t.vg.ymmHi = s.vg.ymmHi ∧ Saved p t.vg xs := by
+      t.vg.xmm = s.vg.xmm ∧ t.vg.ymmHi = s.vg.ymmHi ∧ Saved p t.vg xs ∧
+      ∀ x, (∀ a ∈ xs, width p ≤ (x-spillAt s.vg a.1).toNat) → t.vg.mem x = s.vg.mem x := by
   obtain ⟨mm,_,e,saved,out⟩ := save_eq h ok sep s.vg.mem
   let t : S := {s with vg := (s.vg.withMem mm).setReg .r10 10}
   have start : {s with vg := s.vg.withMem s.vg.mem} = s := rfl
   rw [start] at e
   have last : execBlock I count {s with vg := s.vg.withMem mm} = some (t,[]) := rfl
   refine ⟨t,_,execBlock_append_of e last,Setup.of_scratch ⟨⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩,?_⟩ ?_,
-    rfl,rfl,rfl,?_⟩
+    rfl,rfl,rfl,?_,out⟩
   · intro x hx
     apply out
     intro a ha
