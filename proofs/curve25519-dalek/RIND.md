@@ -6,7 +6,7 @@ Run `admin/upstream curve25519-dalek` and
 `admin/import-dalek .tmp/upstream/curve25519-dalek` to regenerate this tree.
 
 `Curve25519Dalek` is BAIF's Aeneas translation. `admin/prove dalek` compares
-the definitions reached on armv7 against a translation of the crates.io
+the definitions reached on armv7 and portable X25519 against the crates.io
 release using rind's Aeneas revision. Lake builds the unchanged definitions
 with that revision's Lean library in rind's workspace.
 

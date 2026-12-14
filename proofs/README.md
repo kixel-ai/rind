@@ -2132,6 +2132,10 @@ Both translations use BAIF's patches, Charon options, four configurations
 and the features rind's manifest asks of dalek. `admin/dalek-closure`
 checks every definition these functions reach on armv7 (32-bit with
 precomputed tables) against the vendored translation Lake compiles.
+Portable X25519 uses that configuration and its 64-bit counterpart, so the
+check also follows both Montgomery roots on 64-bit. The release computes
+`SIXTEEN_P` in const Rust. The translation substitutes the fork's literal
+array with a compile-time assertion that the release computes those limbs.
 There are no exceptions to the text comparison. A patch
 that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
@@ -2148,7 +2152,10 @@ X25519 on x86_64 and aarch64, from the agreement API's `PrivateKey` to
 s2n-bignum's routines, on x86_64 CPUs with AVX-512 IFMA to
 pyca/verified-garbage's, and agreement on those with AVX-IFMA alone to rind's
 re-encoding of VG's ladder, in `Rind/X86_64/X25519.lean`, which `admin/prove`
-also writes for aarch64:
+also writes for aarch64, armv7 and portable. On portable,
+`Rind/Portable/Curve25519.lean` proves both multiplications through dalek
+without a CPU check. The agreement model leaves the NIST curves and X448
+opaque. Both pointer widths run the same four-word glue and zero check.
 
 - `x25519_generate`: the key's scalar is the 32 drawn bytes, read
   little-endian, it holds its public key, and a failed draw is refused;
@@ -4774,8 +4781,8 @@ verification with the digests no theorem models, HPKE, and aarch64's RSA.
 rind_portable`, the cfg CI's portable jobs build with, on x86_64, into
 `Rind/Portable/`: the hash, HMAC, KDF, and header-protection paths, down to
 the SHA-2 block functions, RSA verification, down to `low::generic`'s word
-routines and Montgomery products, and ML-KEM and the SHA-3 sponge, down to
-the Keccak-f above. None of that Rust picks by CPU, and Aeneas's `usize` is either width, so the
+routines and Montgomery products, X25519 down to dalek, and ML-KEM and
+the SHA-3 sponge down to the Keccak-f above. None of that Rust picks by CPU, and Aeneas's `usize` is either width, so the
 theorems hold on every target the backend builds for, but RSA's on 32-bit
 limbs, which most 32-bit targets run and the translation, on x86_64, leaves
 out, and the two SHA-2 bodies 32-bit microcontrollers run instead, which
@@ -4814,7 +4821,7 @@ portable backend's in their place:
 - `Rind/Portable/RsaMont.lean`: `mont_mul` and `mont_sqr` return
   `MontResult` at every width to 128 words, so `mont_products` discharges
   the `MontProducts` hypothesis RSA's theorems take.
-- `Rind/Portable/Entry.lean` gives RSA and ML-KEM their entry checks (`Runs`).
+- `Rind/Portable/Entry.lean` gives RSA, X25519 and ML-KEM their entry checks (`Runs`).
 - `Rind/Portable/MlKemLayout.lean` connects the portable translation of
   `low::generic::{mlkem, mlkem_poly}` to the shared construction. Its
   NTTs keep FIPS 203 order and its sampler runs four lanes at every rank.
@@ -4829,7 +4836,8 @@ portable backend's in their place:
   x86_64's s2n-bignum axioms.
 
 `Rind/Portable/HashAxioms.lean` and `Rind/Portable/Axioms.lean` check the
-axioms each theorem rests on: none beyond Lean's own.
+axioms each theorem rests on. Only X25519 uses assumptions beyond Lean's
+own, the two [dalek contracts](#curve25519-daleks-proofs).
 
 The [32-bit microcontroller proofs](#32-bit-microcontrollers) cover the
 ESP32-S3 AEADs separately. These quests cover the remaining portable
@@ -4839,10 +4847,8 @@ operations and the code they share with other targets.
 - [AES and AES-GCM](/quest/m3/verified/aes-portable.md) still need the portable backend's translation and glue.
   `Rind/X86_64/` proves SSE2 AES and 64-bit integer GHASH.
   `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH.
-- X25519: [its own quest](/quest/m3/verified/x25519-portable.md), over armv7's
-  proof and the vendored dalek theorems;
-- Ed25519: armv7's proof, `Rind/Armv7/Ed25519.lean`, over the same dalek
-  theorems, with the translation check extended to the portable configuration;
+- Ed25519: extend the dalek translation check to 64-bit Edwards operations
+  and reuse `Rind/Armv7/Ed25519.lean`.
 - P-256, P-384, and P-521: [armv7's NIST curves](/quest/m3/verified-armv7/nist/README.md),
   whose point arithmetic `low/generic/limb64.rs` builds again over
   fiat-crypto's 64-bit field and scalar arithmetic;
