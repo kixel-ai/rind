@@ -347,7 +347,7 @@ fn signature() {
     if cfg!(miri) {
         return;
     }
-    let signature = pair.sign(b"").unwrap();
+    let signature = pair.sign(&[], b"").unwrap();
     let bytes = format!("{:?}", signature.as_ref());
     assert_eq!(format!("{signature:?}"), format!("Signature({bytes})"));
 }

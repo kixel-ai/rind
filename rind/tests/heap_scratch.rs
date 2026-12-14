@@ -374,7 +374,9 @@ fn slh_dsa_set<P: rind::slh_dsa::ParameterSet>() {
     // Signing is randomized, so even under one key it varies: every block
     // it frees must be wiped.
     for key in &keys {
-        assert_zeroed("SLH-DSA signing", || key.sign(b"message").unwrap());
+        assert_zeroed("SLH-DSA signing", || {
+            key.sign(b"context", b"message").unwrap()
+        });
     }
 }
 

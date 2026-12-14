@@ -76,9 +76,9 @@ The modules:
   compile where another's is expected and a signature is a fixed-size
   array. A key's `Signer` or `Verifier` borrows it and takes a message in
   pieces, so one of any length signs and verifies in constant memory.
-- `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with the empty
-  context), whose parameter set is a type, as in `ml_dsa`. A signature, up
-  to 49,856 bytes, lives on the heap.
+- `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with a context
+  string of up to 255 bytes), whose parameter set is a type, as in `ml_dsa`.
+  A signature, up to 49,856 bytes, lives on the heap.
 - `digest`: MD5 and SHA-1 (legacy only), SHA-256, SHA-384, SHA-512,
   SHA-512/256, SHA3-256, SHA3-384, and SHA3-512.
 - `hmac`: HMAC over SHA-1 and SHA-2, keyed once and reused.

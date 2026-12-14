@@ -3312,12 +3312,13 @@ only the multilane glue, `SlhDsaGlue.lean`, is each target's own. The
 signature API's theorems:
 
 - `api_verify_spec` (`SlhDsaApi.lean`): `rind::slh_dsa::PublicKey::verify` is
-  `slh_verify` (algorithm 24) with the empty context, over `verify_spec`:
+  `slh_verify` (algorithm 24), over `verify_spec`:
   `mid::slhdsa::verify` is `slh_verify_internal` (algorithm 20) of the prefix
-  and message, refusing a public key or signature of another length.
+  and message. The API refuses a context over 255 bytes, and the mid layer
+  refuses a public key or signature of another length.
 - `api_sign_spec` (`SlhDsaSign.lean`): `KeyPair::sign` is the hedged
-  `slh_sign` (algorithm 22) with the empty context, `addrnd` the `n` bytes
-  the system random source draws, and refuses a failed draw, over
+  `slh_sign` (algorithm 22) with `addrnd` the `n` bytes the system random
+  source draws. It refuses a context over 255 bytes or a failed draw, over
   `key_pair_sign_internal_spec`: `slh_sign_internal` (algorithm 19).
 - `api_generate_spec` (`SlhDsaSign.lean`): `KeyPair::generate` is
   `slh_keygen` (algorithm 21), `slh_keygen_internal` (algorithm 18) of the
