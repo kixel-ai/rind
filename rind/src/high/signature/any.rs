@@ -135,12 +135,23 @@ key_pair! {
 #[cfg(target_pointer_width = "64")]
 const _: () = assert!(size_of::<KeyPair>() <= size_of::<ecdsa::KeyPair>() + 32);
 
-/// A value on the heap, which it lends but never gives back.
+/// A heap allocation that lets callers borrow the value without moving it out.
 ///
-/// Moving a key pair out of a `Box` frees the block without the key pair's
-/// drop running there, leaving its secrets in freed memory. A `Boxed` has no
-/// way to move its value out, so the value's own drop, which for a key pair
-/// wipes it, is the last write to the block before it is freed.
+/// Dropping `Boxed<T>` runs the destructor of `T` in place before freeing the
+/// allocation. Only types whose destructor wipes them, such as rind key pairs,
+/// get wiped. `Boxed` itself performs no wiping.
+///
+/// Moving a key out of an ordinary `Box` would leave its old allocation
+/// unwiped. You can move the wrapper out of [`KeyPair::Rsa`], but the key
+/// stays in place.
+///
+/// ```compile_fail,E0507
+/// fn take_rsa(pair: rind::KeyPair) {
+///     if let rind::KeyPair::Rsa(key) = pair {
+///         let _rsa: rind::rsa::KeyPair = *key;
+///     }
+/// }
+/// ```
 pub struct Boxed<T>(Box<T>);
 
 impl<T> Boxed<T> {
