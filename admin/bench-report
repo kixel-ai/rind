@@ -2574,6 +2574,23 @@ def comparison_table(hosts, verified):
     """The README's table of rind against the libraries an adopter weighs it
     against, every cell drawn from the results, build costs, and verified
     code."""
+    def universal(entry, arch):
+        if entry.get("cpu") or entry.get("os"):
+            return False
+        # load_verified rejects cycles. A component needs a proof at least
+        # as strong as the composite's, on the same architecture.
+        return all(
+            any(
+                component["library"] == entry["library"]
+                and component.get("arch", arch) == arch
+                and status_of(component) in ("full", status_of(entry))
+                and any(fnmatch.fnmatchcase(need.removeprefix(DIT_PER_CALL), p) for p in component["operations"])
+                and universal(component, arch)
+                for component in verified
+            )
+            for need in entry.get("needs", [])
+        )
+
     rows = [row_name(op) for op in OPERATIONS]
     algorithm = {}
     for row in rows:
@@ -2629,8 +2646,7 @@ def comparison_table(hosts, verified):
             covered = {r for p in e["operations"] for r in rows if r in algorithm and fnmatch.fnmatchcase(r, p)}
             # An entry with no arch runs the same code on every one.
             arch = e.get("arch", "all")
-            # A composite's glue alone cannot establish universal CPU coverage.
-            everywhere = not (e.get("cpu") or e.get("os") or e.get("needs"))
+            everywhere = universal(e, arch)
             for row in covered:
                 # Each row, and whether some proof of it runs on every CPU.
                 ops = proven.setdefault(arch, {}).setdefault(algorithm[row], {}).setdefault(status_of(e), {})

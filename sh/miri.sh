@@ -152,9 +152,9 @@ slow=(
     mid::p384::test::base_point_precomp_comb
     mid::p384::test::multiply_matches_double_and_add
     mid::p384::test::twin_multiply_exceptional
-    mid::p521::tests::base_point_precomp_comb
-    mid::p521::tests::multiplications_match_double_and_add
-    mid::p521::tests::twin_multiply_exceptional
+    mid::p521::test::base_point_precomp_comb
+    mid::p521::test::multiplications_match_double_and_add
+    mid::p521::test::twin_multiply_exceptional
     mid::rsa_priv::generate::tests::aws_lc_miller_rabin
     mid::rsa_priv::generate::tests::test_invalid_primes
     mid::rsa_priv::generate::tests::test_phi_not_coprime_e
