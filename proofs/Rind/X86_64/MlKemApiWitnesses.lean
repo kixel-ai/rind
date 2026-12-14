@@ -49,22 +49,32 @@ private def dk : DecapKey ps X := ⟨ek, Array.repeat 2#usize (Array.repeat 384#
 private def D := dkBytes ps dk.dk_pke ekBytes hash bytes32
 private def sk : high.kem.DecapsulationKey (alg ps) := ⟨dk, ⟨ek⟩, ⟨seed, 0#u64⟩⟩
 
-private theorem keyHolds : KeyHolds ps sk D := by
-  have hf : (dk.dk_pke.val.flatMap (·.val)).length = 768 := enc_flat_length ps dk.dk_pke
-  have hekl : ekBytes.val.length = 800 := ek_length ps ekBytes
-  have hhl : hash.val.length = 32 := hash.property
-  have hE : dkEk ps D = E := by
-    unfold dkEk D dkBytes
+-- Keep the key symbolic while slicing its encoding. Otherwise kernel replay
+-- can reduce the entire FIPS hash of the concrete 800-byte public key.
+private theorem keyHoldsOf (key : DecapKey ps X) {e : 𝔹 (384 * k ps + 32)}
+    (he : EkHas ps key.ek_pke e) (hh : key.ek_pke.hashed = true) :
+    KeyHolds ps ⟨key, ⟨key.ek_pke⟩, ⟨seed, 0#u64⟩⟩
+      (dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z) := by
+  let d := dkBytes ps key.dk_pke key.ek_pke.bytes key.ek_pke.h_ek key.z
+  have hf := enc_flat_length ps key.dk_pke
+  have hekl := ek_length ps key.ek_pke.bytes
+  have hhl : key.ek_pke.h_ek.val.length = 32 := key.ek_pke.h_ek.property
+  have hE : dkEk ps d = e := by
+    rw [← he.bytes]
+    unfold dkEk d dkBytes
     rw [slice_toVec]
     apply toVec_congr
     simp [sub, hf, hekl]
-  have hH : slice D (768 * k ps + 32) 32 = toVec 32 hash.val hash.property := by
-    unfold D dkBytes
+  have hH : slice d (768 * k ps + 32) 32 = H e := by
+    rw [← he.h_ek hh]
+    unfold d dkBytes
     rw [slice_toVec]
     apply toVec_congr
     simp [sub, List.drop_append, hf, hekl, hhl]
-  have he : EkHas ps ek (dkEk ps D) := hE.symm ▸ has
-  exact ⟨⟨rfl, he⟩, (decapsKeyCheck_iff ps D).2 (by rw [hH, hE]; exact (hashEq _).symm), he⟩
+  have hk : EkHas ps key.ek_pke (dkEk ps d) := hE.symm ▸ he
+  exact ⟨⟨rfl, hk⟩, (decapsKeyCheck_iff ps d).2 (by rw [hH, hE]), hk⟩
+
+private theorem keyHolds : KeyHolds ps sk D := keyHoldsOf dk has rfl
 
 private theorem simd (h : RunsSha3) : Simd := by
   unfold RunsSha3 at h
