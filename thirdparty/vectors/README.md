@@ -25,6 +25,9 @@ share.
 give the nonces for P-256, P-384, and P-521. It is an IETF contribution,
 under [BCP 78].
 
+`rfc8032/rfc8032.txt` is [RFC 8032]'s text, whose section 7.4 gives the
+Ed448 vectors. It is an IETF contribution, under [BCP 78].
+
 `rfc9180/test-vectors.json` holds [RFC 9180]'s HPKE vectors, from the
 CFRG draft's repository at the revision `admin/sync-vectors` pins: the base
 mode's, one per line, for the KEMs rind offers. The revision in
@@ -82,6 +85,7 @@ curve25519's, which rind does not offer. They are IETF contributions, under
 [CCTV]: https://github.com/C2SP/CCTV
 [BoringSSL]: https://boringssl.googlesource.com/boringssl
 [RFC 6979]: https://www.rfc-editor.org/rfc/rfc6979.html
+[RFC 8032]: https://www.rfc-editor.org/rfc/rfc8032.html
 [RFC 9180]: https://www.rfc-editor.org/rfc/rfc9180.html
 [RFC 9380]: https://www.rfc-editor.org/rfc/rfc9380.html
 [RFC 9909]: https://www.rfc-editor.org/rfc/rfc9909.html
