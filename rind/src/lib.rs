@@ -893,8 +893,10 @@ pub mod pbkdf2 {
 /// [`derive`](argon2::Secret::derive) derives a key from a salt at the memory
 /// and time [`argon2::Params`] sets, and whose
 /// [`verify`](argon2::Secret::verify) checks one derived before, as
-/// [`pbkdf2::Secret`]'s do. This example takes RFC 9106's second
-/// recommendation, 64 MiB over three passes, so it is not run as a test.
+/// [`pbkdf2::Secret`]'s do. Use [`argon2::Config`] with
+/// [`argon2::Params::new`] to set a custom cost. This example takes RFC
+/// 9106's second recommendation, 64 MiB over three passes, so it is not run
+/// as a test.
 ///
 /// ```no_run
 /// use rind::argon2;
@@ -915,7 +917,7 @@ pub mod pbkdf2 {
 /// something about the password. That is the price of its resistance to
 /// trading memory for time, which RFC 9106 accepts.
 pub mod argon2 {
-    pub use super::high::argon2::{Params, Secret};
+    pub use super::high::argon2::{Config, Params, Secret};
 }
 
 /// Authenticated encryption.

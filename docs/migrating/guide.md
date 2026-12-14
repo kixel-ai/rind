@@ -82,6 +82,13 @@ A `Secret` keys HMAC once, so deriving or verifying with several salts
 reuses it. `verify` refuses a stored value shorter than the HMAC output with
 `Error::WrongLength`, where ring and aws-lc-rs compare any prefix.
 
+## argon2
+
+`Params::new(Config { memory_kib, passes, lanes })` validates RFC 9106's
+minimums, naming each cost so none can be transposed. `Secret::verify`
+refuses a stored value shorter than 16 bytes with `Error::WrongLength`, while
+`Secret::derive` accepts outputs of 4 bytes or more.
+
 ## aead
 
 | aws-lc-rs | rind |

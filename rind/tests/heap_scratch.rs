@@ -456,7 +456,12 @@ fn slh_dsa_set<P: rind::slh_dsa::ParameterSet>() {
 /// finish the hash from it without paying for the memory.
 #[test]
 fn argon2() {
-    let params = rind::argon2::Params::new(32, 2, 2).unwrap();
+    let params = rind::argon2::Params::new(rind::argon2::Config {
+        memory_kib: 32,
+        passes: 2,
+        lanes: 2,
+    })
+    .unwrap();
     assert_independent(
         "Argon2id",
         [*b"password one", *b"password two"],

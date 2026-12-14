@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.0](https://github.com/kixel-ai/rind/compare/rind-v0.5.0...rind-v0.6.0) - 2026-12-11
 
+`argon2::Params::new` takes one `argon2::Config` with named fields, and `argon2::Secret::verify` refuses a stored value shorter than 16 bytes with `Error::WrongLength`. Re-derive such a value from the password at 16 bytes or more, or reset the password.
+
+| rind 0.5 | rind 0.6 |
+|---|---|
+| `argon2::Params::new(memory_kib, passes, lanes)` | `argon2::Params::new(argon2::Config { memory_kib, passes, lanes })` |
+| `argon2::Secret::verify` with a 4- to 15-byte stored value | `Err(Error::WrongLength)` |
+
 ### Added
 
 - *(proofs)* prove X-Wing on aarch64 without SHA-3 instructions ([#1548](https://github.com/kixel-ai/rind/pull/1548))
