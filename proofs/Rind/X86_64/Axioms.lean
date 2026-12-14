@@ -3459,33 +3459,13 @@ The CBC and GCM iterators are the quoted models in
 #guard_msgs in
 #print axioms kdf.labeled_derive_seed_spec
 
-/-- info: 'rind.x86_64.kdf.sender_seal_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms kdf.sender_seal_spec
+#bv_axioms kdf.sender_seal_spec avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
 
-/-- info: 'rind.x86_64.kdf.recipient_open_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms kdf.recipient_open_spec
+#bv_axioms kdf.recipient_open_spec avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: 'rind.x86_64.kdf.exporter_schedule_spec' depends on axioms: [propext,
  Classical.choice,
@@ -3504,31 +3484,15 @@ The CBC and GCM iterators are the quoted models in
   sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
   sha512_block_data_order_avx2_generated vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
 
-/-- info: 'rind.x86_64.setup.sender_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated,
- vg_hmac_sha384_init_avx512_spec,
- vg_hmac_sha512_init_avx512_spec] -/
-#guard_msgs in
-#print axioms setup.sender_new
+#bv_axioms setup.sender_new compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
+  sha512_block_data_order_avx2_generated vg_hmac_sha384_init_avx512_spec
+  vg_hmac_sha512_init_avx512_spec
 
-/-- info: 'rind.x86_64.setup.recipient_new' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- compress_avx_spec,
- sha256_block_data_order_avx2_generated,
- sha256_compress_blocks_shaext_generated,
- sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated,
- vg_hmac_sha384_init_avx512_spec,
- vg_hmac_sha512_init_avx512_spec] -/
-#guard_msgs in
-#print axioms setup.recipient_new
+#bv_axioms setup.recipient_new compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
+  sha512_block_data_order_avx2_generated vg_hmac_sha384_init_avx512_spec
+  vg_hmac_sha512_init_avx512_spec
 
 /-- info: 'rind.x86_64.setup.export_sender' depends on axioms: [propext,
  Classical.choice,
@@ -3698,10 +3662,10 @@ The CBC and GCM iterators are the quoted models in
  compress_avx_spec,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
@@ -3812,33 +3776,13 @@ The CBC and GCM iterators are the quoted models in
 #guard_msgs in
 #print axioms setup.dh_private
 
-/-- info: 'rind.x86_64.setup.first_seal' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- gcm128_encrypt_opt_spec,
- gcm256_encrypt_opt_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms setup.first_seal
+#bv_axioms setup.first_seal avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
 
-/-- info: 'rind.x86_64.setup.first_open' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- avx2_update_spec,
- avx512_update_spec,
- counter_block_spec,
- ct_compare_16_generated,
- ct_compare_bytes_generated,
- gcm128_decrypt_opt_spec,
- gcm256_decrypt_opt_spec,
- vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
- vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
-#guard_msgs in
-#print axioms setup.first_open
+#bv_axioms setup.first_open avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
+  vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: 'rind.x86_64.setup.export_context' depends on axioms: [propext,
  Classical.choice,
@@ -3961,10 +3905,10 @@ The CBC and GCM iterators are the quoted models in
  compress_avx_spec,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
@@ -4100,10 +4044,10 @@ The CBC and GCM iterators are the quoted models in
  p256_scalarmul_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
  p521_jdouble_alt_spec_generated,
