@@ -1,5 +1,25 @@
 module
+import Rind.X86_64.Generated.MixAddP256
+import Rind.X86_64.Generated.MixAddP256Alt
+import Rind.X86_64.Generated.MixAddP384
+import Rind.X86_64.Generated.MixAddP384Alt
+import Rind.X86_64.Generated.Sha256Avx
+import Rind.X86_64.Generated.Sha256Nohw
+import Rind.X86_64.Generated.Sha256Ssse3
+import Rind.X86_64.Generated.Sha512Nohw
 import Rind.BvAxioms
+-- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.Aes
+import all Rind.AesInverse
+import all Rind.X86_64.AesNohw
+import all Rind.X86_64.AesNohwBatch
+import all Rind.X86_64.AesNohwCtr
+import all Rind.X86_64.AesNohwCtrLoop
+import all Rind.X86_64.AesNohwKey
+import all Rind.X86_64.AesNohwRound
+import all Rind.X86_64.GhashFold
+import all Rind.X86_64.GhashNohw
+import all Rind.X86_64.GhashWide
 public import Rind.X86_64.AesGcmComposed
 public import Rind.X86_64.AesNohwCbc
 public import Rind.X86_64.AesNohwKey
@@ -40,7 +60,7 @@ public import Rind.X86_64.ChaCha20Poly1305Separate
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.HkdfAead
 public import Rind.X86_64.HkdfAes
-public import Rind.X86_64.Hpke
+public import Rind.X86_64.HpkeConstructors
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
@@ -108,10 +128,11 @@ private operation, and the Keccak-f of SHA-3 and ML-KEM's SHAKE; for the SHA-512
 family, for HMAC, HKDF,
 and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes, aws-lc's
 AVX routine's in `Rind.X86_64.AwsLc` and rind's HOL Light proof there of
-OpenSSL's AVX2 routine; for SHA-256, which the theorems over every HMAC algorithm cover,
+OpenSSL's AVX2 routine, and the scalar routine from `Rind.X86_64.Sha2Proof`; for SHA-256, which the theorems over every HMAC algorithm cover,
 rind's HOL Light proofs of its routines for the SHA extensions in
 `Rind.X86_64.Sha256Shaext` and of OpenSSL's AVX2 routine in
-`Rind.X86_64.ShaBlocks`; Vale's in
+`Rind.X86_64.ShaBlocks` and the AVX, SSSE3 and scalar routines from
+`Rind.X86_64.Sha2Proof`; Vale's in
 `Rind.X86_64.ValeAesGcm` for AES-GCM, with, on CPUs with VAES, rind's Lean
 proofs of its copies of BoringSSL's update kernels in `Rind.X86_64.VaesUpdate`
 and, on Zen 5, pyca/verified-garbage's of its routines in
@@ -227,10 +248,7 @@ SLH-DSA's key generation, signing, private key loading, and verification,
 for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
 axioms above and the eight-way SHA-256 compression's `bv_decide` axioms. They
 take as hypotheses, which no axiom states, that each hash's dispatch runs
-those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`; on a CPU whose
-SHA-256 dispatch picks neither the SHA extensions' nor the AVX2 routine,
-`Sha256Blocks` assumes the SSSE3, AVX, or no-hardware routine it picks
-computes FIPS 180-4's block function, `Sha256Routine`), that the entry
+those routines (`Sha256Blocks`, `RunsSha512`, `RunsSha3`), that the entry
 guard returns, what the parameter set's `Params` impl is (`Consts`,
 `IsBytes`), since Aeneas cannot translate it, and that the multilane hash
 glue, which Aeneas cannot translate either, is its models in
@@ -301,7 +319,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.encode_to_curve_spec
 
@@ -317,7 +336,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.proof_to_hash_spec
 
@@ -334,7 +354,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_decode_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.from_seed_spec
 
@@ -373,7 +394,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.prove_spec
 
@@ -395,7 +417,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms Edwards25519.verify_spec
 
@@ -414,6 +437,9 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -423,6 +449,9 @@ The CBC and GCM iterators are the quoted models in
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -491,6 +520,9 @@ The CBC and GCM iterators are the quoted models in
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -518,11 +550,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -557,7 +592,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_derive
 
@@ -590,7 +626,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_blind_evaluate
 
@@ -623,7 +660,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.server_evaluate
 
@@ -656,7 +694,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.blind_finalize
 
@@ -689,7 +728,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.blind_new
 
@@ -722,7 +762,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_derive
 
@@ -755,7 +796,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_blind_evaluate
 
@@ -788,7 +830,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_server_evaluate
 
@@ -821,7 +864,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.public_key_new
 
@@ -854,7 +898,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_new
 
@@ -887,7 +932,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_finalize_batch
 
@@ -920,7 +966,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfRistretto.voprf_blind_finalize
 
@@ -951,13 +998,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_derive
 
@@ -988,13 +1036,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_blind_evaluate
 
@@ -1025,13 +1074,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.server_evaluate
 
@@ -1062,13 +1112,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.blind_finalize
 
@@ -1099,13 +1150,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.blind_new
 
@@ -1136,13 +1188,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_derive
 
@@ -1173,13 +1226,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_blind_evaluate
 
@@ -1210,13 +1264,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_server_evaluate
 
@@ -1247,13 +1302,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.public_key_new
 
@@ -1284,13 +1340,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_new
 
@@ -1321,13 +1378,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_finalize_batch
 
@@ -1358,13 +1416,14 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  p384_montjscalarmul_alt_spec_generated,
  p384_montjscalarmul_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms OprfP384.voprf_blind_finalize
 
@@ -1396,13 +1455,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1436,13 +1498,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1476,13 +1541,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1516,13 +1584,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1556,13 +1627,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1596,13 +1670,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1636,13 +1713,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1676,13 +1756,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1716,13 +1799,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1756,13 +1842,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1796,13 +1885,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1836,13 +1928,16 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1876,11 +1971,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1914,11 +2012,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1952,11 +2053,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -1992,11 +2096,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -2030,11 +2137,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -2068,11 +2178,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -2106,11 +2219,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -2178,10 +2294,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p256_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
- p256_montjmixadd_spec_generated] -/
+ p256_montjmixadd_alt_z_generated,
+ p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated] -/
 #guard_msgs in
 #print axioms FrostP256.from_scalar
 
@@ -2252,7 +2368,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.deal_with
 
@@ -2285,7 +2402,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.commit_with
 
@@ -2318,7 +2436,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.package_new
 
@@ -2353,7 +2472,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.sign
 
@@ -2386,7 +2506,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.verify_share
 
@@ -2419,7 +2540,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.aggregate
 
@@ -2452,7 +2574,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostRistretto.verify
 
@@ -2583,7 +2706,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.deal_with
 
@@ -2614,7 +2738,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.commit_with
 
@@ -2645,7 +2770,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.package_new
 
@@ -2678,7 +2804,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.sign
 
@@ -2709,7 +2836,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.verify_share
 
@@ -2740,7 +2868,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_pdouble_spec_generated,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.aggregate
 
@@ -2764,7 +2893,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms FrostEd25519.verify
 
@@ -3076,10 +3206,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_generate
@@ -3103,10 +3233,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_from_scalar
@@ -3130,10 +3260,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_from_pkcs8
@@ -3157,10 +3287,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_from_sec1
@@ -3196,7 +3326,8 @@ The CBC and GCM iterators are the quoted models in
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha512_family_digest
 
@@ -3204,7 +3335,8 @@ The CBC and GCM iterators are the quoted models in
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sha512_family_context
 
@@ -3212,6 +3344,9 @@ The CBC and GCM iterators are the quoted models in
  Classical.choice,
  Quot.sound,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -3221,7 +3356,8 @@ The CBC and GCM iterators are the quoted models in
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha384
 
@@ -3229,7 +3365,8 @@ The CBC and GCM iterators are the quoted models in
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms expand_message_xmd_sha512
 
@@ -3238,9 +3375,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3251,9 +3392,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms sign_spec
 
@@ -3264,9 +3409,13 @@ The CBC and GCM iterators are the quoted models in
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms verify_spec
 
@@ -3275,9 +3424,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_with_key_spec
 
@@ -3286,9 +3439,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_update_spec'
 
@@ -3297,9 +3454,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms context_sign_spec
 
@@ -3308,9 +3469,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3321,9 +3486,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
 
@@ -3332,9 +3501,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3345,26 +3518,36 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
 
 #bv_axioms kdf.aead_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
-  sha512_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated
 
 /-- info: 'rind.x86_64.kdf.aead_key_from_chacha20_poly1305_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.aead_key_from_chacha20_poly1305_spec
 
@@ -3373,9 +3556,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
 
@@ -3386,9 +3573,13 @@ The CBC and GCM iterators are the quoted models in
  ct_compare_16_generated,
  ct_compare_bytes_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
 
@@ -3397,9 +3588,13 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
@@ -3414,28 +3609,1033 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms kdf.exporter_export_spec
+
+/-- info: 'rind.x86_64.kdf.context_export_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms kdf.context_export_spec
+
+/-- info: 'rind.x86_64.kdf.sealing_step_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kdf.sealing_step_spec
+
+/-- info: 'rind.x86_64.kdf.labeled_derive_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms kdf.labeled_derive_seed_spec
+
+#bv_axioms kdf.sender_seal_spec avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+
+#bv_axioms kdf.recipient_open_spec avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
+  gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_prepare_vpclmul_avx512_spec
 
 /-- info: 'rind.x86_64.kdf.exporter_schedule_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_hmac_sha384_init_avx512_spec,
  vg_hmac_sha512_init_avx512_spec] -/
 #guard_msgs in
 #print axioms kdf.exporter_schedule_spec
 
 #bv_axioms kdf.schedule_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
-  sha512_block_data_order_avx2_generated vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated
+  vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
+
+#bv_axioms setup.sender_new compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_spec
+  vg_hmac_sha512_init_avx512_spec
+
+#bv_axioms setup.recipient_new compress_avx_spec sha256_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_spec
+  vg_hmac_sha512_init_avx512_spec
+
+/-- info: 'rind.x86_64.setup.export_sender' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.export_sender
+
+/-- info: 'rind.x86_64.setup.export_recipient' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.export_recipient
+
+/-- info: 'rind.x86_64.setup.sender_error' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.sender_error
+
+/-- info: 'rind.x86_64.setup.recipient_error' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_error
+
+/-- info: 'rind.x86_64.setup.x25519_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.x25519_parse
+
+/-- info: 'rind.x86_64.setup.p256_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p256_parse
+
+/-- info: 'rind.x86_64.setup.p384_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p384_parse
+
+/-- info: 'rind.x86_64.setup.p521_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p521_parse
+
+/-- info: 'rind.x86_64.setup.recipient_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_length
+
+/-- info: 'rind.x86_64.setup.recipient_hybrid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_hybrid
+
+/-- info: 'rind.x86_64.setup.dh_pair' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.dh_pair
+
+/-- info: 'rind.x86_64.setup.dh_derive_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_x25519
+
+/-- info: 'rind.x86_64.setup.dh_derive_p256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p256
+
+/-- info: 'rind.x86_64.setup.dh_derive_p384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_alt_z_generated,
+ p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p384
+
+/-- info: 'rind.x86_64.setup.dh_derive_p521' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p521
+
+/-- info: 'rind.x86_64.setup.recipient_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_parse
+
+/-- info: 'rind.x86_64.setup.dh_decap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_decap
+
+/-- info: 'rind.x86_64.setup.dh_encap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_encap
+
+/-- info: 'rind.x86_64.setup.pq_public' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_public
+
+/-- info: 'rind.x86_64.setup.pq_ciphertext' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_ciphertext
+
+/-- info: 'rind.x86_64.setup.pq_encap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_encap
+
+/-- info: 'rind.x86_64.setup.pq_decap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_decap
+
+/-- info: 'rind.x86_64.setup.mlkem_seed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.mlkem_seed
+
+/-- info: 'rind.x86_64.setup.xwing_seed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.xwing_seed
+
+/-- info: 'rind.x86_64.setup.mlkem_bad_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.mlkem_bad_length
+
+/-- info: 'rind.x86_64.setup.xwing_bad_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.xwing_bad_length
+
+/-- info: 'rind.x86_64.setup.scalar_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.scalar_bytes
+
+/-- info: 'rind.x86_64.setup.dh_private' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.dh_private
+
+#bv_axioms setup.first_seal avx2_update_spec avx512_update_spec counter_block_spec
+  gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+
+#bv_axioms setup.first_open avx2_update_spec avx512_update_spec counter_block_spec
+  ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
+  gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_prepare_vpclmul_avx512_spec
+
+/-- info: 'rind.x86_64.setup.export_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms setup.export_context
+
+/-- info: 'rind.x86_64.setup.export_only' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs in
+#print axioms setup.export_only
+
+/-- info: 'rind.x86_64.constructors.generate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.generate
+
+/-- info: 'rind.x86_64.constructors.parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse
+
+/-- info: 'rind.x86_64.constructors.from_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.from_bytes
+
+/-- info: 'rind.x86_64.constructors.load_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.load_x25519
+
+/-- info: 'rind.x86_64.constructors.load_nist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_nist
+
+/-- info: 'rind.x86_64.constructors.load_pq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_pq
+
+/-- info: 'rind.x86_64.constructors.parse_pq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse_pq
+
+/-- info: 'rind.x86_64.constructors.derive_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_x25519
+
+/-- info: 'rind.x86_64.constructors.derive_p256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p256
+
+/-- info: 'rind.x86_64.constructors.derive_p384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_alt_z_generated,
+ p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p384
+
+/-- info: 'rind.x86_64.constructors.derive_p521' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p521
+
+/-- info: 'rind.x86_64.constructors.derive_mlkem' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_mlkem
+
+/-- info: 'rind.x86_64.constructors.derive_xwing' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_xwing
+
+/-- info: 'rind.x86_64.constructors.encap_dh' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ avx_ifma_x25519_spec,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ p256_scalarmul_alt_spec_generated,
+ p256_scalarmul_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_alt_z_generated,
+ p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
+ p384_montjscalarmul_alt_spec_generated,
+ p384_montjscalarmul_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ p521_jscalarmul_alt_spec_generated,
+ p521_jscalarmul_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_ecdh_spec,
+ vg_p256_public_key_spec,
+ vg_p384_public_key_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.encap_dh
+
+/-- info: 'rind.x86_64.constructors.decap_dh' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ p256_scalarmul_alt_spec_generated,
+ p256_scalarmul_spec_generated,
+ p384_montjscalarmul_alt_spec_generated,
+ p384_montjscalarmul_spec_generated,
+ p521_jscalarmul_alt_spec_generated,
+ p521_jscalarmul_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_ecdh_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.decap_dh
+
+/-- info: 'rind.x86_64.constructors.mlkem_encap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_encap
+
+/-- info: 'rind.x86_64.constructors.mlkem_decap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_decap
+
+/-- info: 'rind.x86_64.constructors.xwing_encap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_encap
+
+/-- info: 'rind.x86_64.constructors.xwing_decap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_decap
+
+/-- info: 'rind.x86_64.constructors.generate_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.generate_pq_div
+
+/-- info: 'rind.x86_64.constructors.load_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_pq_div
+
+/-- info: 'rind.x86_64.constructors.parse_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse_pq_div
+
+/-- info: 'rind.x86_64.constructors.derive_mlkem_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_mlkem_div
+
+/-- info: 'rind.x86_64.constructors.derive_xwing_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_xwing_div
+
+/-- info: 'rind.x86_64.constructors.mlkem_encap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_encap_div
+
+/-- info: 'rind.x86_64.constructors.mlkem_decap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_decap_div
+
+/-- info: 'rind.x86_64.constructors.xwing_encap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_encap_div
+
+/-- info: 'rind.x86_64.constructors.sender_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.sender_div
+
+/-- info: 'rind.x86_64.constructors.recipient_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.recipient_div
 
 /-- info: 'rind.x86_64.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -3581,7 +4781,10 @@ The CBC and GCM iterators are the quoted models in
 #bv_axioms aes_header_new
 #bv_axioms aes_header_mask
 #bv_axioms kdf.aes_header_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
-  sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
+  sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
+  sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
+  sha512_block_data_order_nohw_spec_generated
 #bv_axioms aes_gcm_new
 #bv_axioms aes_gcm_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
@@ -3618,7 +4821,8 @@ The CBC and GCM iterators are the quoted models in
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -3628,7 +4832,8 @@ The CBC and GCM iterators are the quoted models in
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -3641,7 +4846,8 @@ The CBC and GCM iterators are the quoted models in
  compress_avx_spec,
  edwards25519_scalarmulbase_alt_spec_generated,
  edwards25519_scalarmulbase_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -3668,7 +4874,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -3692,7 +4899,8 @@ The CBC and GCM iterators are the quoted models in
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -3858,6 +5066,9 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_public_key_spec] -/
@@ -3890,11 +5101,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -3925,11 +5139,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -3988,11 +5205,14 @@ The CBC and GCM iterators are the quoted models in
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -4018,10 +5238,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_generate
@@ -4045,10 +5265,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_scalar_and_public_key
@@ -4072,10 +5292,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_pkcs8
@@ -4099,10 +5319,10 @@ The CBC and GCM iterators are the quoted models in
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_sec1
@@ -4131,11 +5351,12 @@ The CBC and GCM iterators are the quoted models in
  compress_avx_spec,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_sign
@@ -4167,11 +5388,12 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_key_pair_verify
@@ -4201,11 +5423,12 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new
@@ -4235,11 +5458,12 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
@@ -4373,7 +5597,8 @@ The CBC and GCM iterators are the quoted models in
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_sign
 
@@ -4405,7 +5630,8 @@ The CBC and GCM iterators are the quoted models in
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_key_pair_verify
 
@@ -4435,7 +5661,8 @@ The CBC and GCM iterators are the quoted models in
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new
 
@@ -4465,7 +5692,8 @@ The CBC and GCM iterators are the quoted models in
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new_asn1
 
@@ -4516,6 +5744,9 @@ The CBC and GCM iterators are the quoted models in
  bignum_negmodinv_unchecked_spec_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4530,6 +5761,9 @@ The CBC and GCM iterators are the quoted models in
  ct_compare_bytes_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4620,6 +5854,9 @@ The CBC and GCM iterators are the quoted models in
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4640,6 +5877,9 @@ The CBC and GCM iterators are the quoted models in
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4666,6 +5906,9 @@ The CBC and GCM iterators are the quoted models in
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -4692,6 +5935,9 @@ The CBC and GCM iterators are the quoted models in
  ifma_crt_spec,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -5763,6 +7009,9 @@ The CBC and GCM iterators are the quoted models in
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -5789,7 +7038,8 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P384.Swu.hash_to_key
 
@@ -5812,7 +7062,8 @@ The CBC and GCM iterators are the quoted models in
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P521.Swu.hash_to_key
 
@@ -6013,7 +7264,8 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  bignum_mod_n25519_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ristretto255_hash_to_scalar
 
@@ -6033,7 +7285,8 @@ The CBC and GCM iterators are the quoted models in
  compress_avx_spec,
  edwards25519_epadd_alt_spec_generated,
  edwards25519_epadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ristretto255_hash_to_group
 
@@ -6057,6 +7310,9 @@ The CBC and GCM iterators are the quoted models in
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -6069,6 +7325,9 @@ The CBC and GCM iterators are the quoted models in
  bignum_modadd_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
 #guard_msgs in
@@ -6094,7 +7353,8 @@ The CBC and GCM iterators are the quoted models in
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P384.Swu.hash_to_curve
 
@@ -6105,7 +7365,8 @@ The CBC and GCM iterators are the quoted models in
  bignum_modadd_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P384.hash_to_scalar
 
@@ -6127,7 +7388,8 @@ The CBC and GCM iterators are the quoted models in
  p521_jadd_spec_generated,
  p521_jdouble_alt_spec_generated,
  p521_jdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P521.Swu.hash_to_curve
 
@@ -6139,7 +7401,8 @@ The CBC and GCM iterators are the quoted models in
  bignum_modadd_unchecked_spec_generated,
  bignum_montmul_unchecked_spec_generated,
  compress_avx_spec,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms P521.hash_to_scalar
 
@@ -7688,11 +8951,15 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -7709,11 +8976,15 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -7730,11 +9001,15 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -7751,11 +9026,15 @@ The CBC and GCM iterators are the quoted models in
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,
@@ -7835,10 +9114,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_from_pkcs8_panic_free
@@ -7862,10 +9141,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_from_sec1_panic_free
@@ -7981,10 +9260,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_pkcs8_panic_free
@@ -8008,10 +9287,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_tomont_p384_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  vg_p384_public_key_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_sec1_panic_free
@@ -8086,11 +9365,14 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -8121,11 +9403,14 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjadd_spec_generated,
  p256_montjdouble_alt_spec_generated,
  p256_montjdouble_spec_generated,
- p256_montjmixadd_alt_same_x_generated,
  p256_montjmixadd_alt_spec_generated,
- p256_montjmixadd_same_x_generated,
+ p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
+ p256_montjmixadd_z_generated,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  vg_p256_verify_spec] -/
@@ -8157,11 +9442,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_panic_free
@@ -8191,11 +9477,12 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjadd_spec_generated,
  p384_montjdouble_alt_spec_generated,
  p384_montjdouble_spec_generated,
- p384_montjmixadd_alt_same_x_generated,
  p384_montjmixadd_alt_spec_generated,
- p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_alt_z_generated,
  p384_montjmixadd_spec_generated,
+ p384_montjmixadd_z_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  vg_p384_verify_spec] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_asn1_panic_free
@@ -8226,7 +9513,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_panic_free
 
@@ -8256,7 +9544,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jdouble_spec_generated,
  p521_jmixadd_alt_spec_generated,
  p521_jmixadd_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_asn1_panic_free
 
@@ -8280,7 +9569,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_alt_spec_generated,
  edwards25519_pdouble_spec_generated,
- sha512_block_data_order_avx2_generated] -/
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
 
@@ -8456,6 +9746,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  nohw_spec_generated,
  rsa_ifma_public_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
@@ -8482,6 +9775,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  rsa_ifma_public_spec,
  rsa_vg_precompute_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
@@ -8508,6 +9804,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  rsa_ifma_public_spec,
  rsa_vg_precompute_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sqr8x_spec_generated,
@@ -8773,11 +10072,15 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  Quot.sound,
  compress_avx_spec,
  sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_spec_generated,
  sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.majority_V._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutehi_V._native.bv_decide.ax_1_8,
  _private.Rind.X86_64.Sha256x8.0.rind.x86_64.sha256x8.permutelo_V._native.bv_decide.ax_1_8,

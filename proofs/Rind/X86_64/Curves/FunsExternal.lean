@@ -52,32 +52,16 @@ opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
-opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.x25519.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
 opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.p256.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P256.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p256.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
 opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.p384.PrivateKey → Slice Std.U8 → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
-opaque high.curve.P384.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p384.PrivateKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
 opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.p521.PrivateKey → Slice Std.U8 → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
-opaque high.curve.P521.Insts.RindHighAgreementAgreePrivateKey.encode_scalar
-  : mid.p521.PrivateKey → Slice Std.U8 →
     Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
 
 end rind.x86_64

@@ -13,8 +13,10 @@ space by `lea`, a page at a time with a probing load at each, and restore
 `rsp` from a saved copy in one `lea`. They also use `neg`, `dec`, `ja`,
 aligned `movdqa` to and from memory, `imul` of a memory operand, encodings
 of VG's `mov` and `mulx` longer than VG's encoder emits, which aws-lc writes
-as bytes, and padding the assembler lays out; aws-lc's Poly1305 also uses
-`shrd`. aws-lc's ChaCha20-Poly1305 seal and open also pop the registers they
+as bytes, and padding the assembler lays out. aws-lc's Poly1305 also uses
+`shrd`. Its SHA-2 routines align the stack with `and`, test the high byte
+of a round constant with `cmp`, and rotate a 32-bit word with `shrd` on AVX.
+aws-lc's ChaCha20-Poly1305 seal and open also pop the registers they
 push, move `rsp` by `sub` and `add`, use `inc`, `cmovg`, the signed and
 `jbe` branches, SSE4.1's byte inserts and extracts, `pextrq`, SSE and AVX
 operands RIP-relative to a static, legacy SSE instructions with an aligned
@@ -335,6 +337,10 @@ inductive Instr
   /-- `shrd r64, r64, imm8` (`REX.W 0F AC /r ib`): `d` shifted right by `n`,
   filled from the low bits of `s` -/
   | shrd (d s : Reg) (n : Nat)
+  /-- `shrd r32, r32, imm8` with equal operands (`0F AC /r ib`). -/
+  | shrd32Self (d : Reg) (n : Nat)
+  /-- `cmp BYTE PTR [m], 0` (`80 /7 00`). -/
+  | cmpByteZero (m : MemOp)
   /-- `movdqa xmm, XMMWORD PTR m` (`66 0F 6F /r`) -/
   | movdqaLoad (d : XReg) (m : MemOp)
   /-- `movdqa XMMWORD PTR m, xmm` (`66 0F 7F /r`) -/
@@ -500,6 +506,11 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   and high quadwords respectively. For loads see `VLoad.read`.
 * "ADD", "SUB" and "AND" of an immediate into `rsp`: VG's `alu`'s result and
   flags, the stack pointer moved through `moveSp`.
+* "CMP" of a byte with zero sets the flags of a byte subtraction. The
+  result is the byte itself, with neither borrow nor signed overflow.
+* "SHRD" with the same 32-bit source and destination rotates the low
+  word right, zero-extending the result. Unlike ROR, it sets ZF and SF.
+  As in the 64-bit form below, only nonzero counts below the width run.
 * "LEA" (`REX.W 8D /r`): `DEST := EffectiveAddress(SRC)`, modulo 2⁶⁴; no
   flags are affected and no memory is accessed. Into `rsp`, through
   `moveSp`. RIP-relative (`leaSym`), the static's address plus the
@@ -730,6 +741,15 @@ def exec : Instr → State → Option State
       some { s with vg := (s.vg.setFlags (some (a.getLsbD (n - 1))) (if n = 1 then some (v.msb != a.msb) else none)
         (some (v == 0)) (some v.msb)).setReg d v }
     else none
+  | .shrd32Self d n, s =>
+    if 1 ≤ n ∧ n ≤ 31 then
+      let a := (s.vg.gpr d).setWidth 32
+      let v := a.rotateRight n
+      some { s with vg := (s.vg.setFlags (some (a.getLsbD (n - 1))) (if n = 1 then some (v.msb != a.msb) else none)
+        (some (v == 0)) (some v.msb)).setReg32 d v }
+    else none
+  | .cmpByteZero m, s =>
+    (s.vg.load8 (s.vg.ea m)).map fun v => { s with vg := arithFlags s.vg v false false }
   | .movdqaLoad d m, s =>
     let a := s.vg.ea m
     if a.toNat % 16 = 0 then (s.vg.load128 a).map fun v => { s with vg := s.vg.setXmm d v } else none
@@ -853,14 +873,14 @@ def addrs : Instr → State → List Addr
   | .pop _, s => [s.vg.gpr .rsp]
   | .vmovdStore m _, s | .vpextrw m _ _, s => [s.vg.ea m]
   | .vmovd .., _ | .vpackuswb .., _ | .vpmaddubsw .., _ | .vpblendvb .., _ => []
-  | .movdqaLoad _ m, s | .movdqaStore m _, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
+  | .cmpByteZero m, s | .movdqaLoad _ m, s | .movdqaStore m _, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
   | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
   | .vmovdqu8Store m _, s | .prefetcht0 m, s | .zbinLoad _ _ _ m, s | .vmovdqu8Load _ m, s => [s.vg.ea m]
   | .vmovdqu8LoadZ _ k m, s | .vmovdqu8StoreK m k _, s => [s.vg.ea m, s.k k]
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
   | .movSym _ m, s | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
-  | .stc, _ | .cmc, _
+  | .stc, _ | .cmc, _ | .shrd32Self .., _
   | .aluRsp .., _ | .lea .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
   | .cmov .., _ | .sar .., _ | .shrd .., _ | .movPad .., _ | .pextrq .., _ | .align _, _ | .jmpAlign _, _
   | .vpxordY .., _ | .vshufi64x2 .., _ | .dec32 _, _ | .zv _, _ | .vmovdqu8MovZ .., _ | .kmovq .., _
@@ -1136,6 +1156,9 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .inc d => Enc.legacy [] true [0xFF] 0 (Enc.RM.reg (Enc.reg d))
   | .sar d n => if n < 256 then Enc.legacy [] true [0xC1] 7 (Enc.RM.reg (Enc.reg d)) [n] else none
   | .shrd d r n => if n < 256 then Enc.legacy [] true [0x0F, 0xAC] (Enc.reg r) (Enc.RM.reg (Enc.reg d)) [n] else none
+  | .shrd32Self d n => do
+    Enc.legacy [] false [0x0F, 0xAC] (Enc.reg d) (.reg (Enc.reg d)) (← Enc.ib n)
+  | .cmpByteZero m => Enc.legacy [] false [0x80] 7 (.mem m) [0]
   | .movdqaLoad d m => Enc.sse 1 1 0x6F (Enc.xreg d) (Enc.RM.mem m)
   | .movdqaStore m r => Enc.sse 1 1 0x7F (Enc.xreg r) (Enc.RM.mem m)
   | .vpshufdLoad d m n => Enc.vex 1 1 false 0 0 0x70 (Enc.xreg d) (Enc.RM.mem m) [n.toNat]

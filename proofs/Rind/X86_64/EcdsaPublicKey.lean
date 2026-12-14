@@ -213,17 +213,20 @@ def sec1Outcome {α : Type} (bytes : List U8) (good : nist.Point → α → Prop
       else r = .Err (.KeyRejected .PointEncoding)
     else r = .Err (.KeyRejected .PointEncoding)
 
-/-- `PublicKey::new` for a P-256 algorithm, from what its parser makes of an
-uncompressed point. -/
-theorem public_key_new_of (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.VerificationAlgorithm)
-    (hd : alg.decompress = mid.p256.PublicKey.decompress)
-    {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
-    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+/-- SEC 1 decoding shared by agreement and ECDSA, for either caller's buffer. -/
+theorem parse_sec1 {α : Type} (h : Runs) (hheld : Held) (n : Usize) (hn : 65 ≤ n.val)
+    (parse : Slice U8 → Result (core.result.Result α error.Error))
+    {good : nist.Point → α → Prop}
+    (hu : ∀ u : Slice U8, parse u ⦃ r =>
       x962Outcome u.val (good (some (x962Coords u.val))) r ⦄)
     (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
-  unfold high.signature.ecdsa.PublicKey.new high.sec1.uncompressed
-  rw [hd]
+    (do
+      let (u, _) ← high.sec1.uncompressed bytes mid.p256.PublicKey.decompress
+        (Array.repeat n 0#u8).to_slice
+      match u with
+      | .Err e => ok (core.result.Result.Err e)
+      | .Ok point => parse point) ⦃ r => sec1Outcome bytes.val good r ⦄ := by
+  unfold high.sec1.uncompressed
   unfold sec1Outcome
   rcases hb : bytes.val with _ | ⟨t, rest⟩
   · simp
@@ -236,8 +239,8 @@ theorem public_key_new_of (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.
     simp only [h4, ↓reduceIte]
     by_cases h23 : t = 2#u8 ∨ t = 3#u8
     · simp only [h23, ↓reduceIte]
-      apply WP.spec_bind (decompress_spec h hheld bytes (Array.repeat 133#usize 0#u8).to_slice
-        (by simp [Slice.length, Array.to_slice, Array.repeat]))
+      apply WP.spec_bind (decompress_spec h hheld bytes (Array.repeat n 0#u8).to_slice
+        (by simpa [Slice.length, Array.to_slice, Array.repeat] using hn))
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
@@ -258,13 +261,13 @@ theorem public_key_new_of (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.
     simp only [h23, ↓reduceIte]
     by_cases h67 : t = 6#u8 ∨ t = 7#u8
     · simp only [h67, ↓reduceIte]
-      apply WP.spec_bind (hybrid_spec bytes (Array.repeat 133#usize 0#u8).to_slice)
+      apply WP.spec_bind (hybrid_spec bytes (Array.repeat n 0#u8).to_slice)
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
       by_cases hag : hybridAgrees (t :: rest)
       · simp only [hag, ↓reduceIte] at hp ⊢
-        by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat 133#usize 0#u8)).length
+        by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat n 0#u8)).length
         · simp only [hlen, ↓reduceIte] at hp
           obtain ⟨u, rfl, huv⟩ := hp
           apply WP.spec_mono (hu u)
@@ -281,6 +284,18 @@ theorem public_key_new_of (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.
         simp
     simp only [h67, ↓reduceIte]
     simp
+/-- `PublicKey::new` for a P-256 algorithm, from what its parser makes of an
+uncompressed point. -/
+theorem public_key_new_of (h : Runs) (hheld : Held) (alg : high.signature.ecdsa.VerificationAlgorithm)
+    (hd : alg.decompress = mid.p256.PublicKey.decompress)
+    {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
+    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+      x962Outcome u.val (good (some (x962Coords u.val))) r ⦄)
+    (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
+  unfold high.signature.ecdsa.PublicKey.new
+  rw [hd]
+  exact parse_sec1 h hheld 133#usize (by decide) _ hu bytes
 
 end P256
 
@@ -401,17 +416,20 @@ def sec1Outcome {α : Type} (bytes : List U8) (good : nist.Point → α → Prop
       else r = .Err (.KeyRejected .PointEncoding)
     else r = .Err (.KeyRejected .PointEncoding)
 
-/-- `PublicKey::new` for a P-384 algorithm, from what its parser makes of an
-uncompressed point. -/
-theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlgorithm)
-    (hd : alg.decompress = mid.p384.PublicKey.decompress)
-    {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
-    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+/-- SEC 1 decoding shared by agreement and ECDSA, for either caller's buffer. -/
+theorem parse_sec1 {α : Type} (h : Runs) (n : Usize) (hn : 97 ≤ n.val)
+    (parse : Slice U8 → Result (core.result.Result α error.Error))
+    {good : nist.Point → α → Prop}
+    (hu : ∀ u : Slice U8, parse u ⦃ r =>
       x962Outcome u.val (good (some (p384Coords u.val))) r ⦄)
     (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
-  unfold high.signature.ecdsa.PublicKey.new high.sec1.uncompressed
-  rw [hd]
+    (do
+      let (u, _) ← high.sec1.uncompressed bytes mid.p384.PublicKey.decompress
+        (Array.repeat n 0#u8).to_slice
+      match u with
+      | .Err e => ok (core.result.Result.Err e)
+      | .Ok point => parse point) ⦃ r => sec1Outcome bytes.val good r ⦄ := by
+  unfold high.sec1.uncompressed
   unfold sec1Outcome
   rcases hb : bytes.val with _ | ⟨t, rest⟩
   · simp
@@ -424,8 +442,8 @@ theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlg
     simp only [h4, ↓reduceIte]
     by_cases h23 : t = 2#u8 ∨ t = 3#u8
     · simp only [h23, ↓reduceIte]
-      apply WP.spec_bind (decompress_spec h bytes (Array.repeat 133#usize 0#u8).to_slice
-        (by simp [Slice.length, Array.to_slice, Array.repeat]))
+      apply WP.spec_bind (decompress_spec h bytes (Array.repeat n 0#u8).to_slice
+        (by simpa [Slice.length, Array.to_slice, Array.repeat] using hn))
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
@@ -446,13 +464,13 @@ theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlg
     simp only [h23, ↓reduceIte]
     by_cases h67 : t = 6#u8 ∨ t = 7#u8
     · simp only [h67, ↓reduceIte]
-      apply WP.spec_bind (hybrid_spec bytes (Array.repeat 133#usize 0#u8).to_slice)
+      apply WP.spec_bind (hybrid_spec bytes (Array.repeat n 0#u8).to_slice)
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
       by_cases hag : hybridAgrees (t :: rest)
       · simp only [hag, ↓reduceIte] at hp ⊢
-        by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat 133#usize 0#u8)).length
+        by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat n 0#u8)).length
         · simp only [hlen, ↓reduceIte] at hp
           obtain ⟨u, rfl, huv⟩ := hp
           apply WP.spec_mono (hu u)
@@ -469,6 +487,18 @@ theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlg
         simp
     simp only [h67, ↓reduceIte]
     simp
+/-- `PublicKey::new` for a P-384 algorithm, from what its parser makes of an
+uncompressed point. -/
+theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlgorithm)
+    (hd : alg.decompress = mid.p384.PublicKey.decompress)
+    {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
+    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+      x962Outcome u.val (good (some (p384Coords u.val))) r ⦄)
+    (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
+  unfold high.signature.ecdsa.PublicKey.new
+  rw [hd]
+  exact parse_sec1 h 133#usize (by decide) _ hu bytes
 
 end P384
 
@@ -791,17 +821,20 @@ def sec1Outcome {α : Type} (bytes : List U8) (good : nist.Point → α → Prop
       else r = .Err (.KeyRejected .PointEncoding)
     else r = .Err (.KeyRejected .PointEncoding)
 
-/-- `PublicKey::new` for a P-521 algorithm, from what its parser makes of an
-uncompressed point. -/
-theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlgorithm)
-    (hd : alg.decompress = mid.p521.PublicKey.decompress)
-    {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
-    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+/-- SEC 1 decoding shared by agreement and ECDSA, for either caller's buffer. -/
+theorem parse_sec1 {α : Type} (h : Runs) (n : Usize) (hn : 133 ≤ n.val)
+    (parse : Slice U8 → Result (core.result.Result α error.Error))
+    {good : nist.Point → α → Prop}
+    (hu : ∀ u : Slice U8, parse u ⦃ r =>
       x962Outcome u.val (good (some (p521Coords u.val))) r ⦄)
     (bytes : Slice U8) :
-    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
-  unfold high.signature.ecdsa.PublicKey.new high.sec1.uncompressed
-  rw [hd]
+    (do
+      let (u, _) ← high.sec1.uncompressed bytes mid.p521.PublicKey.decompress
+        (Array.repeat n 0#u8).to_slice
+      match u with
+      | .Err e => ok (core.result.Result.Err e)
+      | .Ok point => parse point) ⦃ r => sec1Outcome bytes.val good r ⦄ := by
+  unfold high.sec1.uncompressed
   unfold sec1Outcome
   rcases hb : bytes.val with _ | ⟨t, rest⟩
   · simp
@@ -814,8 +847,8 @@ theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlg
     simp only [h4, ↓reduceIte]
     by_cases h23 : t = 2#u8 ∨ t = 3#u8
     · simp only [h23, ↓reduceIte]
-      apply WP.spec_bind (decompress_spec h bytes (Array.repeat 133#usize 0#u8).to_slice
-        (by simp [Slice.length, Array.to_slice, Array.repeat]))
+      apply WP.spec_bind (decompress_spec h bytes (Array.repeat n 0#u8).to_slice
+        (by simpa [Slice.length, Array.to_slice, Array.repeat] using hn))
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
@@ -836,13 +869,13 @@ theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlg
     simp only [h23, ↓reduceIte]
     by_cases h67 : t = 6#u8 ∨ t = 7#u8
     · simp only [h67, ↓reduceIte]
-      apply WP.spec_bind (hybrid_spec bytes (Array.repeat 133#usize 0#u8).to_slice)
+      apply WP.spec_bind (hybrid_spec bytes (Array.repeat n 0#u8).to_slice)
       rintro ⟨p1, p2⟩ hp
       rw [hb] at hp
       simp only at hp ⊢
       by_cases hag : hybridAgrees (t :: rest)
       · simp only [hag, ↓reduceIte] at hp ⊢
-        by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat 133#usize 0#u8)).length
+        by_cases hlen : bytes.length ≤ (Array.to_slice (Array.repeat n 0#u8)).length
         · simp only [hlen, ↓reduceIte] at hp
           obtain ⟨u, rfl, huv⟩ := hp
           apply WP.spec_mono (hu u)
@@ -859,6 +892,18 @@ theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlg
         simp
     simp only [h67, ↓reduceIte]
     simp
+/-- `PublicKey::new` for a P-521 algorithm, from what its parser makes of an
+uncompressed point. -/
+theorem public_key_new_of (h : Runs) (alg : high.signature.ecdsa.VerificationAlgorithm)
+    (hd : alg.decompress = mid.p521.PublicKey.decompress)
+    {good : nist.Point → high.signature.ecdsa.PublicKey → Prop}
+    (hu : ∀ u : Slice U8, high.signature.ecdsa.PublicKey.from_uncompressed alg u ⦃ r =>
+      x962Outcome u.val (good (some (p521Coords u.val))) r ⦄)
+    (bytes : Slice U8) :
+    high.signature.ecdsa.PublicKey.new alg bytes ⦃ r => sec1Outcome bytes.val good r ⦄ := by
+  unfold high.signature.ecdsa.PublicKey.new
+  rw [hd]
+  exact parse_sec1 h 133#usize (by decide) _ hu bytes
 
 end P521
 

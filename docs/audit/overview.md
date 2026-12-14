@@ -110,6 +110,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
 | BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
+| BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
 | OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
@@ -290,7 +291,7 @@ Hand-written arithmetic no proof covers, by where it came from:
 
 - **aws-lc's, BoringSSL's, and OpenSSL's assembly** that rind runs without a
   ✓, such as RSAZ, the exponentiation's
-  `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
+  `bn_power5` and `bn_powerx5`, and all of
   armv7's but its NEON GHASH, its NEON AES's `vpaes_set_encrypt_key`,
   `vpaes_set_decrypt_key`, `vpaes_encrypt_key_to_bsaes`,
   `vpaes_decrypt_key_to_bsaes`, `vpaes_encrypt`, `vpaes_decrypt`,
@@ -325,7 +326,7 @@ Hand-written arithmetic no proof covers, by where it came from:
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
 - **rind's own**, which ALGORITHMS.md marks ⚡, such as its parts of P-384 and
-  P-521, x86_64 SHA-256, and the portable RSA multiplication but its Montgomery
+  P-521 and the portable RSA multiplication but its Montgomery
   products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as
@@ -341,14 +342,15 @@ Hand-written arithmetic no proof covers, by where it came from:
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
 - **curve25519-dalek's serial backend**, ristretto255 and ECVRF's and
-  FROST's edwards25519 arithmetic on armv7 and the portable backend, and
-  X25519 and Ed25519 on the portable backend; armv7's
-  X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
-  earns its ✓. Beneficial AI Foundation's Lean proofs, which `proofs/`
-  restates as axioms, cover the functions armv7's X25519 and Ed25519 call,
-  and armv7's Ed25519, whose proof covers every armv7 CPU, earns its ✓. Nothing
-  checks that the portable backend's 64-bit build is the code those proofs
-  are about. On both, ristretto255's differential test compares dalek with
+  FROST's edwards25519 arithmetic on armv7 and the portable backend.
+  rind [vendors and checks](../../proofs/README.md#curve25519-daleks-proofs)
+  Beneficial AI Foundation's Lean proofs for X25519 and Ed25519 on armv7
+  and the portable backend. The [portable X-Wing proof](../../proofs/Rind/X86_64/XWingApi.lean)
+  uses those X25519 contracts with portable ML-KEM-768, SHAKE256 and SHA3-256
+  for key generation, encapsulation and decapsulation. rind compares the translated definitions with
+  the crates.io release at both word widths. A HOL Light proof covers
+  armv7's NEON ladder.
+  On both backends, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
   reference in `rind/src/test/reference.rs` checks it.
 

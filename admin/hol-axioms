@@ -366,7 +366,7 @@ class Wrapper:
         local = arch == "x86_64" and entry and entry.get("rind")
         naked = local and re.search(r'^proof x86_64 ' + re.escape(Path(entry["file"]).stem) + r'\.o ',
                                      Path(ROOT, "proofs/hol-light/objects.txt").read_text(), re.M)
-        inline = local and not naked and "frame" not in entry
+        inline = local and not naked and "fold" not in entry
         self.stores = {}
         self.fields = {}
         self.early = None
@@ -1177,12 +1177,7 @@ class Axiom:
             if not original or ensures(original)[-1] != ensures(th)[-1]:
                 self.fail("corollary and decoded block have different frames")
         elif "frame" in entry:
-            # A rind theorem about an unchanged s2n-bignum block shares
-            # the latter's already printed core and instructions.
-            core = stmts.get(statement_key(arch, "theorem", entry["frame"]))
-            outside = stmts.get(statement_key(arch, "outside", self.routine))
-            if not core or not outside or self.inline:
-                self.fail(f"missing s2n-bignum frame for {self.routine}")
+            self.fail("only a fold corollary can cite a separate frame")
         if "core" in entry:
             core = stmts.get(statement_key(arch, "theorem", entry["core"]))
             if core is None:
@@ -1288,11 +1283,8 @@ class Axiom:
             self.fail(f"{obj} is not the block {self.wrapper.path} in proofs/hol-light/objects.txt")
         proof = os.path.join(ROOT, "proofs", "hol-light", file)
         load = r'\(load_file "' + re.escape(obj) + r'"\)'
-        appended = r'\(Bytes\.cat\s+' + load + r'\s*\(Bytes\.of_string "\\xc0\\x03\\x5f\\xd6"\)\)'
-        if self.arch == "x86_64":
-            appended = r"\(Bytes\.cat\s+" + load + r"\s*\(Bytes\.make 1 '\\xc3'\)\)"
         pattern = (r'let (\w+_mc) =\s*define_assert_word_list "\1"\s*\(term_of_bytes\s*'
-                   rf'(?:(?P<appended>{appended})|{load})\)\s*\(?(?P<bytes>\[.*?\])\)?;;')
+                   rf'{load}\)\s*\(?(?P<bytes>\[.*?\])\)?;;')
         match = re.search(pattern, open(proof).read(), re.S)
         if not match:
             self.fail(f"{file} does not assert a word list for {obj}")
@@ -1317,14 +1309,7 @@ class Axiom:
                     self.fail("missing checked data object")
             if match[1] != self.symbol + "_mc":
                 self.fail(f"{file}'s byte assertion is not for {self.routine}_mc")
-            self.inline = not match["appended"]
-            if not self.inline:
-                # The same-x theorem appends RET to precisely the upstream
-                # bytes. Its bound-free core then supplies the same frame.
-                if self.source() != self.routine or [i.data for i in insns] != [i.data for i in prove_bytes.proven(self.arch, self.asm[:-2])]:
-                    self.fail(f"{file} does not prove the byte-checked s2n-bignum block")
-        elif match["appended"] and insns[-1].data != list(prove_bytes.ARM_RET):
-            self.fail(f"{file}'s asserted word list does not end in the appended ret")
+            self.inline = True
         return proof, insns
 
     def table_layout(self):

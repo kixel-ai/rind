@@ -7,6 +7,10 @@ proofs/.lake/
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/CombTable7.lean
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/GTable9.lean
 # What admin/prove writes.
+proofs/Rind/Portable/Edwards/
+proofs/Rind/Portable/Edwards32/
+proofs/Rind/Mcu/Edwards/
+proofs/Rind/Mcu/Entry.lean
 proofs/Rind/*/Types.lean
 proofs/Rind/*/Funs.lean
 proofs/Rind/*/Kdf/Types.lean
@@ -173,6 +177,13 @@ proofs/Rind/Portable/MlKemKeygen.lean
 proofs/Rind/Portable/MlKemKem.lean
 proofs/Rind/Portable/MlKemDecapKey.lean
 proofs/Rind/Portable/MlKemApi.lean
+proofs/Rind/Portable/XWingModel.lean
+proofs/Rind/Portable/XWing.lean
+proofs/Rind/Portable/XWingApi.lean
+proofs/Rind/Portable/Dispatch.lean
+proofs/Rind/Portable/X25519.lean
+proofs/Rind/Portable/X25519Bytes.lean
+proofs/Rind/Portable/BignumEq.lean
 proofs/Rind/Portable/QuicDispatch.lean
 proofs/Rind/Portable/DigestAlgorithm.lean
 proofs/Rind/Portable/DigestDispatch.lean
@@ -257,6 +268,16 @@ proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Aarch64/Hpke.lean
+proofs/Rind/*/Setup/Types.lean
+proofs/Rind/*/Setup/Funs.lean
+proofs/Rind/Aarch64/Setup/TypesExternal.lean
+proofs/Rind/Aarch64/Setup/FunsExternal.lean
+proofs/Rind/Aarch64/HpkeSetup.lean
+proofs/Rind/*/Constructors/Types.lean
+proofs/Rind/*/Constructors/Funs.lean
+proofs/Rind/Aarch64/Constructors/TypesExternal.lean
+proofs/Rind/Aarch64/Constructors/FunsExternal.lean
+proofs/Rind/Aarch64/HpkeConstructors.lean
 proofs/Rind/Aarch64/PanicFree.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/AesQuicDispatch.lean

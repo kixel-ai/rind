@@ -18,4 +18,3 @@ Once the bridge lands, finish the epic with these checks.
 ## Related
 
 - [Imported theorems' axioms are generated, not hand-restated](/quest/m2/verified/axiom-generation/README.md) - owns the non-VG axiom generators
-- [BAIF's curve25519-dalek Lean proofs are vendored and checked](/quest/m3/verified-armv7/baif-dalek-proofs.md) - applies the same copy-and-check bar to BAIF on cold tiers
