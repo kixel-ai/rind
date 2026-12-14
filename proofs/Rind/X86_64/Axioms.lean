@@ -2,6 +2,7 @@ module
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import all Rind.X86_64.Rsa.AssemblyExternal
+public import Rind.X86_64.AssemblyWitnesses
 public import Rind.X86_64.ChaChaApiWitnesses
 public import Rind.X86_64.VrfWitnesses
 public import Rind.X86_64.FrostWitnesses
@@ -258,10 +259,10 @@ SHA-256 dispatch picks neither the SHA extensions' nor the AVX2 routine,
 `Sha256Blocks` assumes the SSSE3, AVX, or no-hardware routine it picks
 computes FIPS 180-4's block function, `Sha256Routine`), that the entry
 guard returns, what the parameter set's `Params` impl is (`Consts`,
-`IsBytes`), since Aeneas cannot translate it, and that the multilane hash
-glue, which Aeneas cannot translate either, is its models in
-`Rind.X86_64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
-the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
+`IsBytes`), since Aeneas cannot translate it. The translation installs
+the multilane hash models directly, even on unequal lanes. `admin/prove`
+checks the quotes in `Rind.X86_64.SlhDsaGlue` against Rust. Callers
+prove `PartsAgree` to apply the SHAKE256 specification. The random draws `KeyPair::generate` and `KeyPair::sign` take are
 hypotheses, outside the functional spec.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
@@ -4890,9 +4891,9 @@ theorem rind.x86_64.witness.xmd256
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.avx2.kernel; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.kernel witnesses rind.x86_64.avx2.kernel; outside facts: [] -/
 #guard_msgs in
-#check_witness avx2.kernel using rind.witness.noArguments
+#check_witness avx2.kernel using witness.assembly.kernel
 
 /-- info: 'rind.x86_64.avx2.kernel' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -6436,9 +6437,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.bignum_mul_p521_bisim; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.bisim witnesses rind.x86_64.bignum_mul_p521_bisim; outside facts: [] -/
 #guard_msgs in
-#check_witness bignum_mul_p521_bisim using rind.witness.noArguments
+#check_witness bignum_mul_p521_bisim using witness.assembly.bisim
 
 /-- info: 'rind.x86_64.bignum_mul_p521_bisim' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -7812,9 +7813,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms bignum_aff_point_select_p384_rows16
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.P256Base.tabulated; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.tabulated witnesses rind.x86_64.P256Base.tabulated; outside facts: [] -/
 #guard_msgs in
-#check_witness P256Base.tabulated using rind.witness.noArguments
+#check_witness P256Base.tabulated using witness.assembly.tabulated
 
 /-- info: 'rind.x86_64.P256Base.tabulated' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -7872,33 +7873,33 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms vg_ecdh_p256_ifma_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlKemCompress.d4_constant_time; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.d4_constant_time witnesses rind.x86_64.MlKemCompress.d4_constant_time; outside facts: [] -/
 #guard_msgs in
-#check_witness MlKemCompress.d4_constant_time using rind.witness.noArguments
+#check_witness MlKemCompress.d4_constant_time using witness.assembly.d4_constant_time
 
 /-- info: 'rind.x86_64.MlKemCompress.d4_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCompress.d4_constant_time
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlKemCompress.d5_constant_time; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.d5_constant_time witnesses rind.x86_64.MlKemCompress.d5_constant_time; outside facts: [] -/
 #guard_msgs in
-#check_witness MlKemCompress.d5_constant_time using rind.witness.noArguments
+#check_witness MlKemCompress.d5_constant_time using witness.assembly.d5_constant_time
 
 /-- info: 'rind.x86_64.MlKemCompress.d5_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCompress.d5_constant_time
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlKemCompress.d10_constant_time; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.d10_constant_time witnesses rind.x86_64.MlKemCompress.d10_constant_time; outside facts: [] -/
 #guard_msgs in
-#check_witness MlKemCompress.d10_constant_time using rind.witness.noArguments
+#check_witness MlKemCompress.d10_constant_time using witness.assembly.d10_constant_time
 
 /-- info: 'rind.x86_64.MlKemCompress.d10_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCompress.d10_constant_time
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlKemCompress.d11_constant_time; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.d11_constant_time witnesses rind.x86_64.MlKemCompress.d11_constant_time; outside facts: [] -/
 #guard_msgs in
-#check_witness MlKemCompress.d11_constant_time using rind.witness.noArguments
+#check_witness MlKemCompress.d11_constant_time using witness.assembly.d11_constant_time
 
 /-- info: 'rind.x86_64.MlKemCompress.d11_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -8176,97 +8177,97 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms MlKemRoutines.q_data_eq
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_ntt_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_ntt_ct witnesses rind.x86_64.s2n.mlkem_ntt_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_ntt_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_ntt_ct using witness.assembly.mlkem_ntt_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_ntt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_ntt_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_intt_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_intt_ct witnesses rind.x86_64.s2n.mlkem_intt_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_intt_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_intt_ct using witness.assembly.mlkem_intt_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_intt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_intt_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_basemul_k2_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_basemul_k2_ct witnesses rind.x86_64.s2n.mlkem_basemul_k2_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_basemul_k2_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_basemul_k2_ct using witness.assembly.mlkem_basemul_k2_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_basemul_k2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_basemul_k2_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_basemul_k3_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_basemul_k3_ct witnesses rind.x86_64.s2n.mlkem_basemul_k3_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_basemul_k3_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_basemul_k3_ct using witness.assembly.mlkem_basemul_k3_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_basemul_k3_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_basemul_k3_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_basemul_k4_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_basemul_k4_ct witnesses rind.x86_64.s2n.mlkem_basemul_k4_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_basemul_k4_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_basemul_k4_ct using witness.assembly.mlkem_basemul_k4_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_basemul_k4_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_basemul_k4_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_mulcache_compute_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_mulcache_compute_ct witnesses rind.x86_64.s2n.mlkem_mulcache_compute_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_mulcache_compute_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_mulcache_compute_ct using witness.assembly.mlkem_mulcache_compute_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_mulcache_compute_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_mulcache_compute_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_tomont_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_tomont_ct witnesses rind.x86_64.s2n.mlkem_tomont_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_tomont_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_tomont_ct using witness.assembly.mlkem_tomont_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_tomont_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_tomont_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_frombytes_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_frombytes_ct witnesses rind.x86_64.s2n.mlkem_frombytes_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_frombytes_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_frombytes_ct using witness.assembly.mlkem_frombytes_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_frombytes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_frombytes_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_tobytes_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_tobytes_ct witnesses rind.x86_64.s2n.mlkem_tobytes_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_tobytes_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_tobytes_ct using witness.assembly.mlkem_tobytes_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_tobytes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_tobytes_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.mlkem_unpack_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.mlkem_unpack_ct witnesses rind.x86_64.s2n.mlkem_unpack_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.mlkem_unpack_ct using rind.witness.noArguments
+#check_witness s2n.mlkem_unpack_ct using witness.assembly.mlkem_unpack_ct
 
 /-- info: 'rind.x86_64.s2n.mlkem_unpack_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.mlkem_unpack_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.sha3_keccak4_f1600_alt_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.sha3_keccak4_f1600_alt_ct witnesses rind.x86_64.s2n.sha3_keccak4_f1600_alt_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.sha3_keccak4_f1600_alt_ct using rind.witness.noArguments
+#check_witness s2n.sha3_keccak4_f1600_alt_ct using witness.assembly.sha3_keccak4_f1600_alt_ct
 
 /-- info: 'rind.x86_64.s2n.sha3_keccak4_f1600_alt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms s2n.sha3_keccak4_f1600_alt_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.s2n.sha3_keccak_f1600_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.sha3_keccak_f1600_ct witnesses rind.x86_64.s2n.sha3_keccak_f1600_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness s2n.sha3_keccak_f1600_ct using rind.witness.noArguments
+#check_witness s2n.sha3_keccak_f1600_ct using witness.assembly.sha3_keccak_f1600_ct
 
 /-- info: 'rind.x86_64.s2n.sha3_keccak_f1600_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -10311,57 +10312,57 @@ theorem rind.x86_64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.decapsulate_panic_free
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlDsaCt.ntt_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.ntt_ct witnesses rind.x86_64.MlDsaCt.ntt_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.ntt_ct using rind.witness.noArguments
+#check_witness MlDsaCt.ntt_ct using witness.assembly.ntt_ct
 
 /-- info: 'rind.x86_64.MlDsaCt.ntt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.ntt_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlDsaCt.intt_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.intt_ct witnesses rind.x86_64.MlDsaCt.intt_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.intt_ct using rind.witness.noArguments
+#check_witness MlDsaCt.intt_ct using witness.assembly.intt_ct
 
 /-- info: 'rind.x86_64.MlDsaCt.intt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.intt_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlDsaCt.reduce_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.reduce_ct witnesses rind.x86_64.MlDsaCt.reduce_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.reduce_ct using rind.witness.noArguments
+#check_witness MlDsaCt.reduce_ct using witness.assembly.reduce_ct
 
 /-- info: 'rind.x86_64.MlDsaCt.reduce_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.reduce_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlDsaCt.pointwise_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.pointwise_ct witnesses rind.x86_64.MlDsaCt.pointwise_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.pointwise_ct using rind.witness.noArguments
+#check_witness MlDsaCt.pointwise_ct using witness.assembly.pointwise_ct
 
 /-- info: 'rind.x86_64.MlDsaCt.pointwise_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.pointwise_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlDsaCt.pointwise_acc_l4_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.pointwise_acc_l4_ct witnesses rind.x86_64.MlDsaCt.pointwise_acc_l4_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.pointwise_acc_l4_ct using rind.witness.noArguments
+#check_witness MlDsaCt.pointwise_acc_l4_ct using witness.assembly.pointwise_acc_l4_ct
 
 /-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l4_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.pointwise_acc_l4_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlDsaCt.pointwise_acc_l5_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.pointwise_acc_l5_ct witnesses rind.x86_64.MlDsaCt.pointwise_acc_l5_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.pointwise_acc_l5_ct using rind.witness.noArguments
+#check_witness MlDsaCt.pointwise_acc_l5_ct using witness.assembly.pointwise_acc_l5_ct
 
 /-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l5_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.pointwise_acc_l5_ct
 
-/-- info: rind.witness.noArguments witnesses rind.x86_64.MlDsaCt.pointwise_acc_l7_ct; outside facts: [] -/
+/-- info: rind.x86_64.witness.assembly.pointwise_acc_l7_ct witnesses rind.x86_64.MlDsaCt.pointwise_acc_l7_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.pointwise_acc_l7_ct using rind.witness.noArguments
+#check_witness MlDsaCt.pointwise_acc_l7_ct using witness.assembly.pointwise_acc_l7_ct
 
 /-- info: 'rind.x86_64.MlDsaCt.pointwise_acc_l7_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

@@ -42,12 +42,25 @@ def checkAxiomPin : Command.CommandElab := fun stx => do
       throwErrorAt id "missing hypothesis witness for {decl}"
   Command.elabPrintAxioms stx
 
+/-- Chase aliases of contracts such as `VG.ConstantTime`. Stop at the
+postcondition itself. The quantifiers implementing weakest preconditions,
+absence of failure and negation are not inputs to the program. -/
+partial def contractBinders (type : Expr) : MetaM Expr := do
+  if type.isForall || type.isLet then return type
+  if let some n := type.getAppFn.constName? then
+    if [`Aeneas.Std.WP.spec, `Aeneas.Std.WP.dspec, `rind.PanicFree, ``Not, ``Ne].contains n then
+      return type
+  if let some body ← unfoldDefinition? type then
+    return ← contractBinders body.headBeta
+  return type
+
 /-- Existentially bind every premise, including binders following a local
-`let` in the theorem's statement. -/
+`let` in the theorem's statement or defined by a named contract. -/
 partial def existentialTelescope (type : Expr) : MetaM Expr := do
   forallTelescope type fun args result => do
-    let tail ← match result with
+    let tail ← match ← contractBinders result with
     | .letE _ _ value body _ => existentialTelescope (body.instantiate1 value)
+    | e@(.forallE ..) => existentialTelescope e
     | _ => pure (mkConst ``True)
     args.foldrM (init := tail) fun arg body => do
       mkAppM ``Exists #[← mkLambdaFVars #[arg] body]

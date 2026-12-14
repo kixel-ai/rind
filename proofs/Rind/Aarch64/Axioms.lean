@@ -1,6 +1,7 @@
 module
 import all Rind.FunsExternal
 import all Rind.Aarch64.FunsExternal
+public import Rind.Aarch64.AssemblyWitnesses
 public import Rind.Aarch64.ChaChaApiWitnesses
 public import Rind.Aarch64.VrfWitnesses
 public import Rind.Aarch64.FrostWitnesses
@@ -224,10 +225,10 @@ for every parameter set, rest on SHA-256's, the SHA-512 family's, and SHA-3's
 axioms above. They take as hypotheses, which no axiom states, that each
 hash's dispatch runs those routines (`Sha256Blocks`, `RunsSha512`,
 `RunsSha3`), that the entry guard returns, what the parameter set's `Params`
-impl is (`Consts`, `IsBytes`), since Aeneas cannot translate it, and that the
-multilane hash glue, which Aeneas cannot translate either, is its models in
-`Rind.Aarch64.SlhDsaGlue` (`Glue`), which `admin/prove` quote-checks against
-the Rust. The random draws `KeyPair::generate` and `KeyPair::sign` take are
+impl is (`Consts`, `IsBytes`), since Aeneas cannot translate it. The translation installs
+the multilane hash models directly, even on unequal lanes. `admin/prove`
+checks the quotes in `Rind.Aarch64.SlhDsaGlue` against Rust. Callers
+prove `PartsAgree` to apply the SHAKE256 specification. The random draws `KeyPair::generate` and `KeyPair::sign` take are
 hypotheses, outside the functional spec.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
@@ -4974,33 +4975,33 @@ theorem rind.aarch64.witness.xmd256
 #guard_msgs in
 #print axioms aes_cbc_decrypting_key_decrypt_spec
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.MlKemCompress.d4_constant_time; outside facts: [] -/
+/-- info: rind.aarch64.witness.assembly.d4_constant_time witnesses rind.aarch64.MlKemCompress.d4_constant_time; outside facts: [] -/
 #guard_msgs in
-#check_witness MlKemCompress.d4_constant_time using rind.witness.noArguments
+#check_witness MlKemCompress.d4_constant_time using witness.assembly.d4_constant_time
 
 /-- info: 'rind.aarch64.MlKemCompress.d4_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCompress.d4_constant_time
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.MlKemCompress.d5_constant_time; outside facts: [] -/
+/-- info: rind.aarch64.witness.assembly.d5_constant_time witnesses rind.aarch64.MlKemCompress.d5_constant_time; outside facts: [] -/
 #guard_msgs in
-#check_witness MlKemCompress.d5_constant_time using rind.witness.noArguments
+#check_witness MlKemCompress.d5_constant_time using witness.assembly.d5_constant_time
 
 /-- info: 'rind.aarch64.MlKemCompress.d5_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCompress.d5_constant_time
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.MlKemCompress.d10_constant_time; outside facts: [] -/
+/-- info: rind.aarch64.witness.assembly.d10_constant_time witnesses rind.aarch64.MlKemCompress.d10_constant_time; outside facts: [] -/
 #guard_msgs in
-#check_witness MlKemCompress.d10_constant_time using rind.witness.noArguments
+#check_witness MlKemCompress.d10_constant_time using witness.assembly.d10_constant_time
 
 /-- info: 'rind.aarch64.MlKemCompress.d10_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlKemCompress.d10_constant_time
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.MlKemCompress.d11_constant_time; outside facts: [] -/
+/-- info: rind.aarch64.witness.assembly.d11_constant_time witnesses rind.aarch64.MlKemCompress.d11_constant_time; outside facts: [] -/
 #guard_msgs in
-#check_witness MlKemCompress.d11_constant_time using rind.witness.noArguments
+#check_witness MlKemCompress.d11_constant_time using witness.assembly.d11_constant_time
 
 /-- info: 'rind.aarch64.MlKemCompress.d11_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -7052,25 +7053,25 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms affine_or_small_order_spec
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.MlDsaCt.pointwise_acc_l4_ct; outside facts: [] -/
+/-- info: rind.aarch64.witness.assembly.pointwise_acc_l4_ct witnesses rind.aarch64.MlDsaCt.pointwise_acc_l4_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.pointwise_acc_l4_ct using rind.witness.noArguments
+#check_witness MlDsaCt.pointwise_acc_l4_ct using witness.assembly.pointwise_acc_l4_ct
 
 /-- info: 'rind.aarch64.MlDsaCt.pointwise_acc_l4_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.pointwise_acc_l4_ct
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.MlDsaCt.pointwise_acc_l5_ct; outside facts: [] -/
+/-- info: rind.aarch64.witness.assembly.pointwise_acc_l5_ct witnesses rind.aarch64.MlDsaCt.pointwise_acc_l5_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.pointwise_acc_l5_ct using rind.witness.noArguments
+#check_witness MlDsaCt.pointwise_acc_l5_ct using witness.assembly.pointwise_acc_l5_ct
 
 /-- info: 'rind.aarch64.MlDsaCt.pointwise_acc_l5_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms MlDsaCt.pointwise_acc_l5_ct
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.MlDsaCt.pointwise_acc_l7_ct; outside facts: [] -/
+/-- info: rind.aarch64.witness.assembly.pointwise_acc_l7_ct witnesses rind.aarch64.MlDsaCt.pointwise_acc_l7_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness MlDsaCt.pointwise_acc_l7_ct using rind.witness.noArguments
+#check_witness MlDsaCt.pointwise_acc_l7_ct using witness.assembly.pointwise_acc_l7_ct
 
 /-- info: 'rind.aarch64.MlDsaCt.pointwise_acc_l7_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -9718,9 +9719,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
 #guard_msgs in
 #print axioms XWingApi.decapsulate_panic_free
 
-/-- info: rind.witness.noArguments witnesses rind.aarch64.XWingApi.vgKeyPairChecks; outside facts: [] -/
+/-- info: rind.aarch64.witness.xwingApi.vgKeyChecks witnesses rind.aarch64.XWingApi.vgKeyPairChecks; outside facts: [] -/
 #guard_msgs in
-#check_witness XWingApi.vgKeyPairChecks using rind.witness.noArguments
+#check_witness XWingApi.vgKeyPairChecks using witness.xwingApi.vgKeyChecks
 
 /-- info: 'rind.aarch64.XWingApi.vgKeyPairChecks' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

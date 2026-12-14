@@ -29,8 +29,8 @@ pub(crate) struct LazyVgKey {
 ```
 -/
 structure low.aarch64.aes_gcm_vg.LazyVgKey where
-  token : low.aarch64.cpu.HaveCryptoExt
   ctx : Option low.aarch64.aes_gcm_vg.VgKey
+  token : low.aarch64.cpu.HaveCryptoExt
 
 /-- aws-lc's NEON GHASH table, which aarch64 CPUs without the crypto extension run. -/
 opaque low.aarch64.ghash_neon_armv8.NeonTable : Type

@@ -33,8 +33,15 @@ NON_EXECUTABLE = {
     "core.num.niche_types.NonZeroU32Inner.Insts.CoreCloneClone.clone",
     "core.num.nonzero.NonZero",
 }
-# The system random source, opaque so no proof can assume what it returns.
-RANDOM = {("getrandom.error.Error", "opaque"), ("getrandom.fill", "opaque")}
+# The opaque draw carries the borrow length. The wrapper projects the
+# returned slice and the predicate only asserts that the call returns.
+RANDOM = {
+    ("getrandom.error.Error", "opaque"),
+    ("getrandom.Draw", "defn"),
+    ("getrandom.fillBorrowed", "opaque"),
+    ("getrandom.fill", "defn"),
+    ("getrandom.Returns", "defn"),
+}
 
 # A standard-library model's name, at the root or in a `rind.<...>.` namespace.
 STD = re.compile(r"(?:rind\.(?:.+\.)?)?(?:core|alloc)\.")
@@ -120,9 +127,11 @@ def placement():
     allowed = set()
     errors = []
     checked = [
-        # Aeneas writes the Funs and Types, with rind's impls on core types.
+        # Aeneas writes Funs and Types, including the SHAKE kernel part
+        # split from the SLH-DSA Funs to break the dispatch import cycle.
         d for d in declarations
-        if d.module not in (SHARED, ENDIAN) and d.module.rpartition(".")[2] not in ("Funs", "Types")
+        if d.module not in (SHARED, ENDIAN, "Rind.X86_64.SlhDsa.Kernels")
+        and d.module.rpartition(".")[2] not in ("Funs", "Types")
     ]
     for d in checked:
         fn_item = FN_ITEM.match(d.user)
@@ -152,10 +161,10 @@ def placement():
 
 def coverage():
     """Compare the models the driver lists on stdin with those the build holds."""
-    models = inventory([SHARED, ENDIAN], "--models")
+    models = inventory([SHARED, ENDIAN, "Rind.FunsExternal"], "--models")
     random = {(d.user, d.kind) for d in models if d.user.startswith("getrandom.")}
     if random != RANDOM:
-        raise SystemExit(f"getrandom models must be exactly the opaques {sorted(RANDOM)}, not {sorted(random)}")
+        raise SystemExit(f"getrandom model mismatch: expected {sorted(RANDOM)}, got {sorted(random)}")
     # Types have no behaviour to compare.
     definitions = {d.user for d in models if d.kind != "induct" and not d.user.startswith("getrandom.")}
     stale = NON_EXECUTABLE - definitions

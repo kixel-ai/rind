@@ -10,6 +10,15 @@ namespace rind.witness.test
 
 theorem incompatible {n : Nat} (_ : n = 0) (_ : n = 1) : False := by omega
 
+def Contract (n : Nat) : Prop := ∀ m, m = n → m ≠ n → False
+def Alias := Contract
+
+theorem named (n : Nat) : Alias n := fun _ h hn => hn h
+
+example : ¬ (hypotheses_of% named) := by
+  rintro ⟨_, _, h, hn, _⟩
+  exact hn h
+
 example : ¬ (hypotheses_of% incompatible) := by
   rintro ⟨n, h₀, h₁, _⟩
   omega

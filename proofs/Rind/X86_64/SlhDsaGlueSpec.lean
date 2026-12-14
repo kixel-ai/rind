@@ -6,9 +6,10 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.slhdsa
 namespace rind.x86_64.SlhDsaGlue
 open SlhDsaShake
 
-/-- The multilane glue's entry points are the imported models, which `admin/prove`
-quote-checks, on lanes whose parts agree in length, which only a debug build's
-assertion checks, and the SHA extensions' detection returns. -/
+/-- The translation installs the quote-checked models on all inputs, so
+the two equalities hold by definition. The SHAKE256 specification still
+needs `PartsAgree`, which Rust checks only in debug builds. The SHA
+extensions check remains an outside fact. -/
 structure Glue : Prop where
   shake256_xn : ∀ {OUT P : Usize} (inputs : Slice (Std.Array (Slice U8) P))
     (outputs : Slice (Std.Array U8 OUT)), PartsAgree inputs →

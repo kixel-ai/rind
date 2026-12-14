@@ -110,18 +110,7 @@ def vgKeyRepr (vk : low.aarch64.aes_gcm_vg.VgKey) (key : List (BitVec 8)) : Prop
   VG.Spec.Gcm.KeyRounds (vgMem vk) 0 12 key ∧
     VG.Spec.Gcm.Powers8Repr (vgMem vk) 256 (VG.Spec.Gcm.ctxH (vgMem vk) 0)
 
-/-- The cell holds no context, as `LazyVgKey::new` leaves it:
-
-```rust
-    pub(crate) fn new(token: HaveCryptoExt) -> Self {
-        Self {
-            ctx: AtomicPtr::new(ptr::null_mut()),
-            token,
-        }
-    }
-
-```
--/
+/-- The cell holds no context, as `LazyVgKey::new` leaves it. -/
 def VgCellEmpty (c : low.aarch64.aes_gcm_vg.LazyVgKey) : Prop := c.ctx = none
 
 /-- The cell holds a copy of the `VgKey` `VgKey::new` made for an AES-192 key

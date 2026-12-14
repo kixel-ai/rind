@@ -111,9 +111,20 @@ opaque low.aarch64.ghash_neon_armv8.NeonTable.Insts.CoreCloneClone.clone
 /-! pyca/verified-garbage's AES-192-GCM on cores without SHA-3, whose cell
 `Rind.Aarch64.VgAesGcm`'s axioms give their results. -/
 
-/-- A fresh cell has the caller's feature token and no context. -/
+/-- A fresh cell has the caller's feature token and no context.
+
+```rust
+    pub(crate) fn new(token: HaveCryptoExt) -> Self {
+        Self {
+            ctx: AtomicPtr::new(ptr::null_mut()),
+            token,
+        }
+    }
+
+```
+-/
 def low.aarch64.aes_gcm_vg.LazyVgKey.new (tok : low.aarch64.cpu.HaveCryptoExt) :
-    Result low.aarch64.aes_gcm_vg.LazyVgKey := ok ⟨tok, none⟩
+    Result low.aarch64.aes_gcm_vg.LazyVgKey := ok ⟨none, tok⟩
 
 /-- A copy of the cell, holding its own copy of VG's context if one was made. -/
 opaque low.aarch64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone

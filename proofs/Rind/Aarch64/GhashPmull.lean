@@ -186,8 +186,8 @@ theorem closure_eq (a b : V) :
 theorem pmull_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
     (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o) :
     ∃ t, low.aarch64.ghash.PmullTable.new h tok = ok t ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
-      t.vg = ⟨tok, none⟩ := by
-  refine ⟨pmullTableOf h.bv o ⟨tok, none⟩, ?_, ⟨ghashPowers h.bv, ghashPowers_spec h.bv, rfl⟩, rfl, rfl⟩
+      t.vg = ⟨none, tok⟩ := by
+  refine ⟨pmullTableOf h.bv o ⟨none, tok⟩, ?_, ⟨ghashPowers h.bv, ghashPowers_spec h.bv, rfl⟩, rfl, rfl⟩
   simp only [low.aarch64.ghash.PmullTable.new, low.aarch64.ghash.from_u128, low.aarch64.ghash.htable,
     big_endian_eq, mul_eq, ext1_eq, closure_eq, bind_ok, ho, low.aarch64.aes_gcm_vg.LazyVgKey.new]
   rfl
@@ -346,7 +346,7 @@ theorem ghash_table_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt
     (htok : low.aarch64.cpu.HaveCryptoExt.check = ok (some tok))
     (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o) :
     ∃ t, low.aarch64.ghash.GhashTable.new h = ok (.Pmull t) ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
-      t.vg = ⟨tok, none⟩ := by
+      t.vg = ⟨none, tok⟩ := by
   obtain ⟨t, ht, hf, he, hc⟩ := pmull_new_spec h tok o ho
   exact ⟨t, by simp [low.aarch64.ghash.GhashTable.new, htok, ht], hf, he, hc⟩
 

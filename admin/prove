@@ -2716,7 +2716,9 @@ aarch64_aes_gcm_items() {
 }
 check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
 check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
-    '    fn new(key: &AesKey192' 'fn words_of(' '    pub(crate) fn new(token: HaveCryptoExt)'
+    '    fn new(key: &AesKey192' 'fn words_of('
+check_quote Aarch64/Symmetric/FunsExternal items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
+check_quote Aarch64/Kdf/VgExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
 check_quote Aarch64/AesGcmAead items rind/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
 select_items() {
     items rind/src/low/x86_64/bignum_point_select.rs 'pub(crate) fn bignum_aff_point_select_p384(' \
@@ -5114,6 +5116,10 @@ for file in P256Field P256Affine P256Agree P256 EcdsaDispatch P256Ecdsa P256Sign
         /^open /s/ rind\.armv7\.curves\>//g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
+# A single ECDSA message must also fit armv7's borrowed SHA-256 slice.
+sed -i 's/msg.length ≤ maxInput/msg.length ≤ min maxInput (2 ^ 32 - 1)/g
+    s/\.hash_spec msg hm$/.hash_spec msg (le_min_iff.mp hm).1 (by have := (le_min_iff.mp hm).2; omega)/' \
+    proofs/Rind/Armv7/{P256Signature,EcdsaPublicKey}.lean
 # Both targets use the 43-row table. ARMv7's low proof requires the
 # scalar bound already available at the shared mid-level interface.
 sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g

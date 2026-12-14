@@ -76,9 +76,17 @@ on a `sorry`, a `native_decide`, or an axiom its groups do not cover. It holds n
 go stale whenever another pull request lands first. [The trust base](#trust-base)
 says what each trusted item is.
 
-A `#check_witness` beside a pin checks one simultaneous assignment to the
-theorem's arguments, including its implicit arguments and proofs. The guard
-records the witness and the opaque calls it assumes return. Direct axiom pins
+In the five top-level `Rind/<Arch>/Axioms.lean` files, `#check_witness` checks
+one simultaneous assignment to the arguments of each theorem pinned with
+`#print axioms`, including implicit arguments, proofs and binders inside
+named contracts. For `VG.ConstantTime`,
+`Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
+execution with matching public inputs. The separate NIST, hash and Argon2
+[pin files](/quest/m1/auxiliary-hypothesis-witnesses.md) remain unchecked for
+joint satisfiability. The [ARMv7 and MCU bitvector pins](/quest/m1/bitvector-hypothesis-witnesses.md)
+use `#bv_axioms` and also lack this check.
+
+The guard records the witness and the opaque calls it assumes return. Direct axiom pins
 record the assumptions themselves. A witness that uses axioms beyond those
 of the pinned theorem and Lean's logic lists its
 exact additional dependencies with `with [axiom, …]`. For example,
@@ -112,9 +120,10 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcmAead`, `AesGcmModel`, `ChaCha20NeonModel`, `FunsExternal`, `PointSelectModel`, `Sha256HwBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
+- `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
-- `Aarch64/Symmetric`: `TypesExternal`
+- `Aarch64/Symmetric`: `FunsExternal`, `TypesExternal`
 - `Argon2`: `FunsExternal`
 - `Armv7`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
@@ -2220,8 +2229,9 @@ is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
 with 16 bytes from the system source. `Rind/X86_64/Rfc6979.lean` proves
 the signing premise `Drbg` for the translated wrapper. Instantiation and
 each draw preserve the digest length, including the deferred update before
-each draw after the first. This proves the draws succeed, without specifying
-the distribution of the nonces. The system source need only return on the
+each draw after the first. The signing theorems use only `Drbg`'s
+`DrawsAt` contract. It rules out a panic and preserves the invariant, allows
+an inner `RngFailed` error and makes no distribution claim. The system source need only return on the
 zeroed buffer the code supplies, 16 bytes for the hedge and 32, 48 or 66
 for key generation. The inner result may be an error. `Held` assumes that
 the entry guard holds. `Rind/ReuseCache.lean` models the lock-free
@@ -2854,6 +2864,16 @@ verification, by which section 6.1 has this suite's signatures verified, on
 CPUs without AVX-512 IFMA or AVX-IFMA (`NoCurveIfma`, `NoAvxIfma`). On x86_64,
 the ristretto255 suite's signing and verification proofs take `MsmRuns`, and
 the Ed25519 suite's also `MulAvx2`.
+
+The shared FROST proofs cover messages up to `2^30` bytes (formerly
+`2^33`). Including commitments and tags, `Lawful` covers hash inputs up to
+`2^31` bytes (formerly `2^34`). These bounds fit both word sizes modeled
+by Aeneas and apply to both SHA-512 suites as well as P256-SHA256. They
+limit the proofs only. The Rust API still accepts longer messages.
+XMD and hash-to-curve cap the hash bound at the modeled `Usize.max`,
+giving `min maxInput Usize.max` for SHA-256 and
+`min (2^64 - 1) Usize.max` for SHA-384 and SHA-512. This preserves the
+full previous XMD bounds on 64-bit targets.
 The wire decoders, `PublicKey::new`, `VssCommitment::new`,
 `Commitments::new`, and `SignatureShare::new`, are proven over
 `FrostGroup.lean`'s `DecodeLawful`, the part of `Lawful` that decoding needs,
@@ -3037,7 +3057,10 @@ impl is its byte array's (`IsBytes`). The multilane glue passes kernels as
 function pointers and lanes as arrays of borrows, which Aeneas cannot
 translate. The translation calls the models of `mid::sha3::shake256_xn`
 and each target's `sha256_finish_x8` directly, so the two model equalities
-in `SlhDsaGlueSpec.lean`'s `Glue` hold by definition. `admin/prove` checks
+in `SlhDsaGlueSpec.lean`'s `Glue` hold by definition. The models apply
+even to unequal lanes. The SHAKE256 specification still requires
+`PartsAgree`, which the callers prove and Rust checks only in debug builds.
+`admin/prove` checks
 the dispatch, padding and lane grouping quoted in each target's
 `SlhDsaGlue.lean` against Rust. Those files, with
 `SlhDsaShake.lean`'s model of `shake256_xn` over either target's kernels,
