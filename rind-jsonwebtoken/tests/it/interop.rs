@@ -162,7 +162,7 @@ fn malformed_keys_are_errors() {
 fn rsa_spki_verifies_on_both_providers() {
     // aws-lc-rs's verifier takes an RSA key as PKCS#1 or SPKI DER.
     let (private, public) = common::rsa_key();
-    let spki = rind::rsa::PublicKey::new(public).unwrap().to_spki();
+    let spki = rind::rsa::PublicKey::from_pkcs1(public).unwrap().to_spki();
     let signer = EncodingKey::from_rsa_der(private);
     let signature = (rind().signer_factory)(&Algorithm::RS256, &signer)
         .unwrap()

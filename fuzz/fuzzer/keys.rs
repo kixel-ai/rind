@@ -803,7 +803,7 @@ fn rsa_floor(rsa: &Rsa, ours: &our_rsa::PublicKey, theirs: &their_rsa::PublicKey
 }
 
 fn rsa_public(rsa: &Rsa, input: &[u8]) {
-    let ours = our_rsa::PublicKey::new(input);
+    let ours = our_rsa::PublicKey::from_pkcs1(input);
     let theirs = their_rsa_public(input);
     // aws-lc-rs takes a `SubjectPublicKeyInfo` here too.
     let refused = spki(input) || trailing(input);
@@ -842,7 +842,7 @@ fn rsa_components(rsa: &Rsa, input: &[u8]) {
 fn rsa_reencode(rsa: &Rsa, key: &our_rsa::PublicKey) {
     use rsa::pkcs1::{DecodeRsaPublicKey, EncodeRsaPublicKey};
     use rsa::pkcs8::DecodePublicKey;
-    let again = our_rsa::PublicKey::new(key.as_ref()).unwrap();
+    let again = our_rsa::PublicKey::from_pkcs1(key.as_ref()).unwrap();
     assert_eq!(again.as_ref(), key.as_ref());
     // RustCrypto's decoders refuse a modulus under 1024 bits, so it reads
     // one of 1017 to 1023 bits, which rind loads, from its components.

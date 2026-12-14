@@ -49,7 +49,7 @@ impl PublicEngine {
         if der::is_spki(der) {
             rind::rsa::PublicKey::from_spki(der)
         } else {
-            rind::rsa::PublicKey::new(der)
+            rind::rsa::PublicKey::from_pkcs1(der)
         }
         .map(|rind| Self { rind })
         .map_err(KeyRejected::rind)
