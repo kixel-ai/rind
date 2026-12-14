@@ -80,12 +80,14 @@ says what each trusted item is.
 <!-- admin/ledger: begin -->
 Lean axioms grouped by source. Each quoted upstream axiom is listed by declaration.
 
-| Restates | Under `proofs/Rind/` | Checked |
+| Restates | Under `proofs/Rind/` unless linked | Checked |
 |---|---|---|
 | fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery arithmetic | `Armv7/Nist/Fiat::fiat_p256_add_spec`, `Armv7/Nist/Fiat::fiat_p256_sub_spec`, `Armv7/Nist/Fiat::fiat_p256_opp_spec`, `Armv7/Nist/Fiat::fiat_p256_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_to_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_nonzero_spec`, `Armv7/Nist/Fiat::fiat_p256_selectznz_spec`, `Armv7/Nist/Fiat::fiat_p256_set_one_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_add_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_to_montgomery_spec` | `admin/prove quotes` checks the generated contracts, bounds, calls and pinned Rust before and after the importer edits. `admin/prove bytes` checks against upstream. Trust the Rust printer, the edits' semantics and the Lean restatements. |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm::counter_block_spec`, `X86_64/ValeAesGcm::gcm128_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm128_decrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_decrypt_opt_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
+| BAIF's [Subtle contract](curve25519-dalek/ForHumans/Specs/External/Subtle/Contract.lean) | `RustAx.subtle` | Trust Choice conversions and logic, equality, conditional operations and CtOption construction. `Armv7/Dalek` pins the contract with `#guard_msgs`. |
+| BAIF's [Zeroize contract](curve25519-dalek/ForHumans/Specs/External/Zeroize/Contract.lean) | `RustAx.zeroize` | Trust the default value, array elements, remaining iterator elements and clearing vectors. `Armv7/Dalek` pins the contract with `#guard_msgs`. |
 | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of AArch64 assembly, generated from their statements | `Aarch64/Generated/MlDsaRoutines`, `Aarch64/Generated/MlKemRoutines`, `Aarch64/Generated/RsaMont`, `Aarch64/Generated/S2nAesGcm`, `Aarch64/Generated/S2nBignum`, `Aarch64/Generated/S2nCurve25519`, `Aarch64/Generated/S2nNist`, `Aarch64/Generated/S2nSha3` | published proofs and rind's own in `proofs/hol-light/`, whose statements `admin/prove hol-light` checks. `admin/prove bytes` regenerates each axiom with `admin/hol-axioms` and checks upstream objects. Trust the vocabulary, dropped premises including Montgomery address bounds, register checks, AAPCS64 call frame and translations of P-256 tabulation, mulcache zetas, GCM and rejection sampling. `admin/prove lean` checks the lattice tables |
 | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3`, `X86_64/Generated/S2nSymmetric` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks |
 | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
@@ -93,13 +95,14 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy |
-| Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors | `Armv7/Dalek` | published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 P-256 mixed addition and x86_64 RSA scalar and 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64) | `X86_64/ChaCha20Poly1305` | `one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
+
+BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) `RustAx.alloc` is a theorem over Aeneas's slice iterator. `Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.
 
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
@@ -2086,27 +2089,36 @@ its verification, for the wrappers in `low::x86_64::curve25519_avx_ifma`.
 
 [Beneficial AI Foundation](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork)
 (BAIF) proves curve25519-dalek's serial backends in Lean, through Charon and
-Aeneas as here, in its fork of the crate. Its theorems have no `sorry` and
-rest on Lean's axioms and three of BAIF's own, which model the `alloc`,
-`subtle`, and `zeroize` functions dalek calls. rind runs that backend on
-armv7, and `Rind/Armv7/Dalek.lean` restates BAIF's theorems about the
-functions armv7's X25519 and Ed25519 call, as axioms about the translation's
-opaque declarations of them: `MontgomeryPoint::mul_clamped` and
-`mul_base_clamped`; `CompressedEdwardsY::decompress`, and `EdwardsPoint`'s
-`compress`, negation, `mul_base`, and `vartime_double_scalar_mul_basepoint`;
-and `Scalar`'s `from_bytes_mod_order`, `from_bytes_mod_order_wide`,
-`from_canonical_bytes`, multiplication, and addition. The translation leaves
-`EdwardsPoint` opaque too, and two opaque declarations stand for BAIF's
-definitions the theorems state it in, the point it represents and its
-coordinates' invariant, so rind's proofs only pass points between dalek's
-functions. `curve25519-dalek/` holds the spec modules those statements name,
-`ForHumans/Specs/X25519.lean`, `ForHumans/Specs/Edwards.lean`,
-`Proofs/Curve25519/X25519.lean`, whose ladder `Rind/Spec.lean`'s
-`rfcx25519`, the X25519 spec on every target, is defined from, and the
-modules of BAIF's they import, which `admin/import-dalek` copies byte for
-byte at the commit it pins, with the fork's license; `lakefile.toml`
-requires BAIF's elliptic-curve library at the revision that commit pins, from
-rind's fork in `elliptic-curve/`, which builds it on Aeneas's Mathlib.
+Aeneas. rind vendors and checks the proofs of the twelve operations armv7's
+X25519 and Ed25519 call. `admin/import-dalek` follows the imports of the
+individual proof modules and copies the translation, specs, lemmas and
+license into [curve25519-dalek/](curve25519-dalek/RIND.md). Its hash-pinned edits
+isolate external models that also occur in `Rind/Core.lean`, prove
+`RustAx.alloc` from Aeneas's slice iterator and prove a Montgomery
+coordinate equality over any field to keep kernel replay from unfolding
+division in `ZMod p`. They leave the generated
+`Curve25519Dalek/Types.lean` and `Funs.lean` unchanged. `admin/regenerate`
+and `admin/prove dalek` check the entire import.
+
+Lake builds these modules with rind's Lean and Aeneas libraries and its
+[elliptic-curve fork](elliptic-curve/RIND.md). The full `admin/prove lean`
+replays them through Lean's kernel and, on Linux and macOS without
+`--fast`, nanoda and con-ron. `Rind/Armv7/Dalek.lean` pins the proved
+iterator contract and the remaining assumptions `RustAx.subtle` and
+`RustAx.zeroize` from the [ledger](#tcb--axiom-ledger).
+The Ed25519 and X25519 public-key proofs use only `RustAx.subtle` of
+those two. X25519 agreement also uses `RustAx.zeroize` for the ladder.
+These are functional contracts. They give no guarantee about timing or
+physical memory erasure.
+
+`Rind/Armv7/TypesExternal.lean` uses BAIF's `32bit-tables` Edwards point,
+with its own `toPoint`, curve equation and limb bounds.
+`FunsExternal.lean` calls the vendored functions, copying the bytes and
+choice flag between the two translations of `Scalar` and `CtOption`.
+`Dalek.lean` derives the step rules for Montgomery multiplication,
+Edwards decompression, compression, negation, base and double-scalar
+multiplication, scalar reduction from 32 and 64 bytes, canonical decoding,
+multiplication and addition from their checked theorems.
 `Rind/DalekEdwards.lean` proves, with no axiom, that BAIF's group of Edwards
 points is `Rind/Ed25519Group.lean`'s, and that its encoding and lenient
 decoding are `Rind/Ed25519.lean`'s on the encodings rind passes it.
@@ -2118,10 +2130,9 @@ as BAIF's `scripts/aeneas-translate.sh` translates the fork: with the Aeneas
 release BAIF pins, the flake's `aeneas-dalek`, BAIF's translation patches,
 Charon options, and four configurations, and the features rind's manifest
 asks of dalek, which must be the ones BAIF builds with. `admin/dalek-closure`
-then fails unless every definition the restated functions reach in the
-configuration armv7 builds, 32-bit with precomputed tables, has BAIF's text,
-or a pair of texts `admin/dalek-closure`'s `REVIEWED` pins by their SHA-256
-once someone has read them and found them to be one function. A patch
+checks every definition these functions reach on armv7 (32-bit with
+precomputed tables) against the vendored translation Lake compiles.
+There are no exceptions to the text comparison. A patch
 that does not apply to the release is reported and skipped, so a
 definition it would have changed fails that comparison if the roots reach it.
 One patch writes the code of the ladder's `mul_bits_be` and `bits_le` into
@@ -3816,7 +3827,7 @@ the NEON check selects a routine whose FIPS 180-4 contract
 `Point::from_bytes`
 decodes with dalek's lenient `decompress` after refusing a y at or above p
 and an x of zero with the sign bit set, and the theorems prove those checks
-make it `edDecode`. They rest on the axioms `Rind/Armv7/Dalek.lean` restates
+make it `edDecode`. They use the theorems `Rind/Armv7/Dalek.lean` derives
 for the dalek functions each calls, which
 [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes, and those
 that hash on `Rind/Armv7/Sha512Entry.lean`'s restatements of the two SHA-512 theorems.
@@ -4829,9 +4840,9 @@ operations and the code they share with other targets.
   `Rind/X86_64/` proves SSE2 AES and 64-bit integer GHASH.
   `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH.
 - X25519: [its own quest](/quest/m3/verified/x25519-portable.md), over armv7's
-  proof and its dalek axioms;
+  proof and the vendored dalek theorems;
 - Ed25519: armv7's proof, `Rind/Armv7/Ed25519.lean`, over the same dalek
-  axioms, which this translation can take as X25519's quest does;
+  theorems, with the translation check extended to the portable configuration;
 - P-256, P-384, and P-521: [armv7's NIST curves](/quest/m3/verified-armv7/nist/README.md),
   whose point arithmetic `low/generic/limb64.rs` builds again over
   fiat-crypto's 64-bit field and scalar arithmetic;
@@ -4933,7 +4944,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `verified-garbage/RindIsa/`, rind's extension of them and its programs,
   with `rind-asm`; and `verified-garbage/Cosim/`, the cosimulation of both,
   which [verified-garbage's models](#verified-garbages-models) describes.
-- `curve25519-dalek/`: BAIF's curve25519-dalek specs, copied, which
+- `curve25519-dalek/`: BAIF's translation, specs and proofs, which
   [curve25519-dalek's proofs](#curve25519-daleks-proofs) describes.
 - `Rind/<Arch>/{Types,Funs}.lean`: Aeneas's translation, which `admin/prove`
   writes and git ignores, and `Rind/<Arch>/<Family>/{Types,Funs}.lean`, the
@@ -5029,7 +5040,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   polynomial routines and their modelled wrappers.
 - `Rind/Armv7/Curve25519.lean`: armv7's X25519 dispatch, with
   `ladder_neon_spec`, proven from the generated axiom for `armv7/x25519_neon.ml`'s theorem,
-  over `Rind/Armv7/Dalek.lean`, the axioms restating BAIF's theorems, and
+  over `Rind/Armv7/Dalek.lean`, the step rules proved from BAIF's theorems, and
   `Rind/Dalek.lean`, BAIF's X25519 and byte encodings as those proofs read
   them; `Rind/Armv7/Ed25519.lean`, armv7's Ed25519, over the same axioms and
   `Rind/DalekEdwards.lean`, BAIF's Edwards points and encodings in
@@ -5424,11 +5435,9 @@ Beyond Lean's kernel:
   own theorems, with the fork's additions to the x86 model, from
   awslabs/s2n-bignum#450 and rind's own, which
   `admin/prove cosim` checks against the CPU as s2n-bignum checks its own.
-- For armv7's X25519 and Ed25519, BAIF's Lean proofs of curve25519-dalek and
-  their three axioms, the restatement of each theorem as an axiom in
-  `Rind/Armv7/Dalek.lean` (composed in `Rind/Armv7/Ed25519.lean` for Ed25519),
-  and the translation `admin/prove dalek` compares, which shows the release
-  rind builds is the code BAIF's proofs are about; and for X25519's NEON
+- For armv7's X25519 and Ed25519, BAIF's `RustAx.subtle` and
+  `RustAx.zeroize` contracts and the translation and patches
+  `admin/prove dalek` checks against the crates.io release. For X25519's NEON
   ladder, the fork's AArch32 model in `aarch32/`, which `admin/prove cosim`
   checks against qemu-arm.
 - The translation ignores drops, which here wipe keys and keyed state and

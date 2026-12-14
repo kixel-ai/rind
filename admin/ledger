@@ -77,11 +77,6 @@ GROUPS = [
         "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy",
     ),
     (
-        r"Armv7/Dalek\.lean",
-        "Beneficial AI Foundation's Lean theorems of curve25519-dalek, in its X25519 and Edwards specs that `admin/import-dalek` vendors",
-        "published proofs; `admin/prove dalek` checks that every definition the restated functions reach in armv7's configuration is the text BAIF's proofs are about, but for one pinned pair that differs only in local names",
-    ),
-    (
         r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
@@ -254,6 +249,14 @@ def axiom_names(file, text):
     return names
 
 
+# The iterator contract RustAx.alloc is proved. Only these two contracts
+# may enter from BAIF's tree, even in the files declaring them.
+DALEK = {
+    "Subtle": ("RustAx.subtle", "Choice conversions and logic, equality, conditional operations and CtOption construction"),
+    "Zeroize": ("RustAx.zeroize", "the default value, array elements, remaining iterator elements and clearing vectors"),
+}
+
+
 def render():
     files = lean_files()
     # Few files hold a word these patterns need, and finding none is far
@@ -298,6 +301,12 @@ def render():
         else:
             checked = "`admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code."
         rows.append(f"| {what} | {listed} | {checked} |")
+    for crate, (name, contract) in DALEK.items():
+        file = f"proofs/curve25519-dalek/ForHumans/Specs/External/{crate}/Contract.lean"
+        if not named(file, name):
+            sys.exit(f"error: the ledger expects `{file}:{name}`")
+        rows.append(f"| BAIF's [{crate} contract]({file.removeprefix('proofs/')}) | `{name}` | "
+                    f"Trust {contract}. `Armv7/Dalek` pins the contract with `#guard_msgs`. |")
     unplaced = {f for f, _ in axioms}
     for pattern, what, status in GROUPS:
         mine = {f for f in unplaced if re.fullmatch(pattern, f)}
@@ -316,9 +325,13 @@ def render():
     lines = [
         "Lean axioms grouped by source. Each quoted upstream axiom is listed by declaration.",
         "",
-        "| Restates | Under `proofs/Rind/` | Checked |",
+        "| Restates | Under `proofs/Rind/` unless linked | Checked |",
         "|---|---|---|",
         *rows,
+        "",
+        "BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Alloc.lean) "
+        "`RustAx.alloc` is a theorem over Aeneas's slice iterator. "
+        "`Rind/Armv7/Dalek.lean` pins its dependencies to Lean's own axioms.",
     ]
 
     by_dir = hand_models()

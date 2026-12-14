@@ -24,8 +24,8 @@ open rind.armv7
 
 /-!
 The axioms each theorem rests on, beyond Lean's own. X25519's and
-Ed25519's rest on `Rind.Armv7.Dalek`'s restatements of Beneficial AI
-Foundation's theorems about the curve25519-dalek functions they call,
+Ed25519's use Beneficial AI Foundation's checked curve25519-dalek proofs
+with the external contracts pinned in `Rind.Armv7.Dalek`,
 X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
 proof of BoringSSL's NEON ladder too, and Ed25519's on
 `Rind.Armv7.Sha512Entry`'s of aws-lc's integer and NEON SHA-512 routines. The SHA-1
@@ -269,11 +269,11 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms verify_spec
 
-/-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_base_clamped_spec] -/
+/-- info: 'rind.armv7.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
 #guard_msgs in
 #print axioms x25519_generate
 
-/-- info: 'rind.armv7.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, dalek_mul_base_clamped_spec] -/
+/-- info: 'rind.armv7.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
 #guard_msgs in
 #print axioms x25519_from_scalar
 
@@ -284,7 +284,8 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.x25519_agree' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_mul_clamped_spec,
+ RustAx.subtle,
+ RustAx.zeroize,
  ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree
@@ -296,9 +297,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_from_bytes_mod_order_spec,
- dalek_mul_base_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -307,9 +306,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_from_seed_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_from_bytes_mod_order_spec,
- dalek_mul_base_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -318,11 +315,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_from_bytes_mod_order_wide_spec,
- dalek_mul_base_spec,
- dalek_scalar_add_spec,
- dalek_scalar_mul_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -335,11 +328,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_from_bytes_mod_order_wide_spec,
- dalek_from_canonical_bytes_spec,
- dalek_neg_spec,
- dalek_vartime_double_scalar_mul_basepoint_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -348,12 +337,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.armv7.ed25519_public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_decompress_spec,
- dalek_from_bytes_mod_order_wide_spec,
- dalek_from_canonical_bytes_spec,
- dalek_neg_spec,
- dalek_vartime_double_scalar_mul_basepoint_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in
@@ -555,7 +539,8 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.x25519_agree_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_mul_clamped_spec,
+ RustAx.subtle,
+ RustAx.zeroize,
  ladder_neon_spec_generated] -/
 #guard_msgs in
 #print axioms x25519_agree_panic_free
@@ -563,12 +548,7 @@ HACL*'s Rust, proven with no axiom. -/
 /-- info: 'rind.armv7.ed25519_verify_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- dalek_compress_spec,
- dalek_decompress_spec,
- dalek_from_bytes_mod_order_wide_spec,
- dalek_from_canonical_bytes_spec,
- dalek_neg_spec,
- dalek_vartime_double_scalar_mul_basepoint_spec,
+ RustAx.subtle,
  sha512_block_data_order_neon_spec,
  sha512_block_data_order_nohw_spec] -/
 #guard_msgs in

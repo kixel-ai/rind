@@ -1,26 +1,14 @@
 #!/usr/bin/env python3
-"""Copies the specs of Beneficial AI Foundation's curve25519-dalek proofs into proofs/curve25519-dalek.
+"""Copies the Lean proof dependencies of Beneficial AI Foundation's curve25519-dalek proofs into proofs/curve25519-dalek.
 
 Usage: admin/import-dalek [--check] <curve25519-dalek-fork clone holding REV>
 
-Beneficial AI Foundation (BAIF) proves curve25519-dalek's serial backends in
-Lean, through Aeneas, in its fork of the crate
-(`curve25519-dalek/lean/`). rind runs that backend on armv7, and
-`proofs/Rind/Armv7/Dalek.lean` restates BAIF's theorems about the functions
-rind calls as axioms, stated in BAIF's specs. This copies the spec modules
-those statements name, `ROOTS` and every module of BAIF's they import, byte
-for byte as REV holds them, whatever the clone's working tree holds, with the
-fork's license beside them, and deletes any other file under
-`proofs/curve25519-dalek`. `--check` changes nothing and fails unless the
-copy is already that.
-
-BAIF's proofs are about the fork's source at REV, translated by the Aeneas
-release its `AENEAS_VERSION.txt` names; `admin/prove dalek` checks that the
-crates.io release rind builds translates to the same code in every
-definition the axioms reach. `admin/upstream curve25519-dalek` checks out the
-fork at REV.
+Read the pinned commit, ignoring the clone's working tree. Follow the proof
+imports down through the Aeneas translation and external contracts. Remove
+unreached files, or with --check report the differences without writing.
 """
 
+import hashlib
 import os
 import re
 import subprocess
@@ -45,11 +33,25 @@ ROOTS = [
     "ForHumans.Specs.Representation.Array",
     "Proofs.Curve25519.Edwards.Basepoint",
     "Proofs.Curve25519.Edwards.Encoding",
+    # Import the underlying theorems directly. The ForHumans.Theorems
+    # summaries import Proofs, including unrelated operations and Ristretto.
+    "Proofs.Montgomery.MulClamped",
+    "Proofs.Montgomery.MulBaseClamped",
+    "Proofs.Edwards.Decompress",
+    "Proofs.Edwards.Compress",
+    "Proofs.Edwards.Neg",
+    "Proofs.Edwards.MulBase",
+    "Proofs.Edwards.VartimeDoubleScalarMulBasepoint",
+    "Proofs.Scalar.FromBytesModOrder",
+    "Proofs.Scalar.FromBytesModOrderWide",
+    "Proofs.Scalar.FromCanonicalBytes",
+    "Proofs.Scalar.Add",
+    "Proofs.Scalar.Mul",
 ]
 
 # BAIF's own modules: the rest are Mathlib's, Aeneas's, and BAIF's
 # EllipticCurve library's, which `proofs/lakefile.toml` requires.
-OWN = ("ForHumans.", "Proofs.")
+OWN = ("ForHumans.", "Proofs.", "Curve25519Dalek.")
 IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?([A-Za-z0-9_.]+)\b", re.M)
 
 
@@ -64,6 +66,50 @@ def show(clone, path):
         check=True,
         capture_output=True,
     ).stdout
+
+
+# Keep the translation checked against crates.io intact. Review each
+# patch again if its input changes.
+PATCHES = {
+    "Proofs/Helpers/Coords.lean": "37c136d3145afba7399b9fb8385f054afdebb3dede5eee0db0e304f5a5e01124",
+    "ForHumans/Specs/External/Core.lean": "6ad211e5ffb7d0e8192648cfa02717bf6453081c068b5b34bf10e6f71de75131",
+    "ForHumans/Specs/External/Alloc.lean": "f4d8b95f76e0986ecac52bcfee0a2b2bebf56bf80b1bf1229423c3c628c5bee8",
+}
+
+
+def adapt(files):
+    for path, expected in PATCHES.items():
+        data = files[path]
+        if hashlib.sha256(data).hexdigest() != expected:
+            sys.exit(f"admin/import-dalek: review the patch for {path} at {REV}")
+        source = data.decode()
+        if path.endswith("/Coords.lean"):
+            # Replaying rfl at ZMod p unfolds division into the field
+            # implementation. Prove the same equality once over any field.
+            marker = "namespace Curve25519Dalek\n"
+            source = source.replace(marker, marker + """
+private theorem toU_of_eq {F : Type} [Field F] {P : MontgomeryModel.XZ F} {u w : F}
+    (h : P = ⟨u, w⟩) : P.toU = u / w := by
+  subst P
+  rfl
+""", 1)
+            source = source.replace("  rw [toXZ_def]\n  rfl", "  exact toU_of_eq (toXZ_def self)")
+        elif path.endswith("/Core.lean"):
+            source = source.replace("/-- `bool::then_some`", "namespace Curve25519Dalek\n\n/-- `bool::then_some`")
+            source += "\nend Curve25519Dalek\n"
+        else:
+            start = source.index("opaque SharedAVec")
+            end = source.index("/-- `<&Vec", start)
+            source = source[:start] + """def Curve25519Dalek.SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+    {T : Type} (_A : Type) (v : alloc.vec.Vec T) : Result (core.slice.iter.Iter T) :=
+  core.slice.Slice.iter v.deref
+
+""" + source[end:]
+            source = source[:source.index("/-- The single trusted assumption")] + """/-- The vector iterator starts at the beginning of the vector's slice. -/
+theorem RustAx.alloc : alloc.Contract :=
+  ⟨fun _ _ => (WP.spec_ok _).mpr rfl⟩
+"""
+        files[path] = source.encode()
 
 
 def main():
@@ -93,6 +139,31 @@ def main():
         capture_output=True,
     ).stdout
 
+    adapt(files)
+    files["RIND.md"] = f"""# curve25519-dalek
+
+`admin/import-dalek` copies the Lean dependencies of rind's X25519 and
+Ed25519 proofs from [BAIF's fork](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/tree/{REV}/curve25519-dalek/lean).
+Run `admin/upstream curve25519-dalek` and
+`admin/import-dalek .tmp/upstream/curve25519-dalek` to regenerate this tree.
+
+`Curve25519Dalek` is BAIF's Aeneas translation. `admin/prove dalek` compares
+the definitions reached on armv7 against a translation of the crates.io
+release using the same translator. Lake builds these sources in rind's
+workspace with the Lean and Aeneas libraries pinned there.
+
+## Local changes
+
+`admin/import-dalek` pins the original SHA-256 of each edited file.
+
+- `Proofs/Helpers/Coords.lean` proves the four `toXZ_toU` lemmas via a
+  field-generic equality to avoid reducing division in `ZMod p` during replay.
+- `ForHumans/Specs/External/Core.lean` puts BAIF's models in
+  `Curve25519Dalek` to avoid duplicate declarations with `Rind.Core`.
+- `ForHumans/Specs/External/Alloc.lean` puts the vector iterator in the
+  same namespace and proves `RustAx.alloc` using Aeneas's slice iterator.
+""".encode()
+
     stale = []
     for root, _, names in os.walk(DEST):
         for name in names:
@@ -118,9 +189,9 @@ def main():
             os.remove(os.path.join(DEST, path))
     if check and (changed or stale):
         for path in changed:
-            print(f"admin/import-dalek: {path} differs from BAIF's at {REV}", file=sys.stderr)
+            print(f"admin/import-dalek: {path} differs from the import at {REV}", file=sys.stderr)
         for path in stale:
-            print(f"admin/import-dalek: {path} is not one of BAIF's files", file=sys.stderr)
+            print(f"admin/import-dalek: {path} is outside the import", file=sys.stderr)
         sys.exit(1)
 
 

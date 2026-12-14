@@ -59,7 +59,7 @@
 # AArch64 refinement build and kernel replay.
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
-# which armv7's restate, are about, as `dalek` below describes. After the
+# which armv7's import, are about, as `dalek` below describes. After the
 # build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
 # describes, and through the external kernels too, unless `--fast`, as
@@ -1547,7 +1547,7 @@ vg_part() {
 }
 
 # The functions of curve25519-dalek whose theorems in Beneficial AI
-# Foundation's Lean proofs `proofs/Rind/Armv7/Dalek.lean` restates as axioms,
+# Foundation's Lean proofs `proofs/Rind/Armv7/Dalek.lean` imports,
 # as BAIF's translation names them.
 dalek_roots=(
     montgomery.MontgomeryPoint.mul_clamped
@@ -1757,7 +1757,7 @@ PY
     } | sha256sum | cut -d' ' -f1)
     cached "$key" "$dir/lean" dalek_translate "$dir" "${targets[@]}" >"$dir/translate.log" 2>&1 ||
         { tail -20 "$dir/translate.log" >&2; return 1; }
-    admin/dalek-closure "$lean/Curve25519Dalek" "$dir/lean/Curve25519Dalek" 32bit-tables "${dalek_roots[@]}"
+    admin/dalek-closure proofs/curve25519-dalek/Curve25519Dalek "$dir/lean/Curve25519Dalek" 32bit-tables "${dalek_roots[@]}"
     release dalek
 }
 
@@ -3937,7 +3937,7 @@ translated() {
 # restates; and the signature API's Ed25519, down
 # to dalek's point and scalar functions and the wrappers around aws-lc's
 # SHA-512 routines, which `Rind/Armv7/Sha512Entry.lean` states.
-# `Rind/Armv7/Dalek.lean` restates BAIF's theorems about those dalek
+# `Rind/Armv7/Dalek.lean` applies BAIF's theorems about those dalek
 # functions. Of dalek's and subtle's code, the translation reads `Scalar`,
 # `CtOption`, and the trivial functions Ed25519 calls, which need no theorem,
 # but not the bodies of three getters, which `FunsExternal` models and quotes.
@@ -4360,7 +4360,7 @@ if [[ ${#modules[@]} -gt 0 ]]; then
                     exit 1
                 fi
                 ;;
-            ForHumans.* | Proofs.*)
+            ForHumans.* | Proofs.* | Curve25519Dalek.*)
                 if [[ ! -f "proofs/curve25519-dalek/${module//./\/}.lean" ]]; then
                     echo "admin/prove: no Lean module $module in proofs/" >&2
                     exit 1
