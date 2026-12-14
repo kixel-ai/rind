@@ -24,8 +24,9 @@ hosted runner's 90 minutes, so until a self-hosted runner checks them, run
 until then. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
-Use bare `admin/prove lean` for the full suite, including Rust quotation checks
-and fresh kernel replay.
+Use bare `admin/prove lean` for the full suite, including Rust quotation checks,
+fresh kernel replay, and the external kernels, which add over an hour;
+`admin/prove --fast lean` skips the external kernels and records no pass.
 
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean
 toolchain's directory under `~/.elan` and every checkout of a user shares, so
@@ -47,7 +48,7 @@ and the lemmas Mathlib and Aeneas prove:
 
 | Trusted | For | What checks it |
 |---|---|---|
-| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
+| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. On Linux and macOS, unless `--fast`, it then re-checks those declarations, and every declaration they reach in Mathlib and Aeneas, through rind's forks of `nanoda_bin` and `con-ron` ([UPSTREAM.md](../UPSTREAM.md#forks)), as `admin/external-kernels` describes, each kernel checking the types of the exported axioms it is allowed. The audit allows pinned axioms and [admits unpinned axioms by name alone](../quest/m1/bv-decide-axiom-shape.md) when their name contains `._native.bv_decide.ax_` exactly once. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does; drops are ignored | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs, but RFC 9381's, RFC 9497's, and RFC 9591's, whose vectors only the Rust tests run. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
@@ -181,7 +182,8 @@ proofs in parallel, one per CPU. Each proof runs in a directory holding only
 the files `objects.txt` says it reads. `admin/prove hol-light <arch>
 <proof>...`, such as `admin/prove hol-light x86_64 ct_compare_16`, checks only
 those proofs and the proofs that load them, and `admin/prove --fast hol-light
-<arch>` skips each proof that passed under its current key before. A session,
+<arch>` skips each proof that passed under its current key before (`admin/prove
+--fast lean` instead skips the external kernels). A session,
 below, holds every object file, so check a new read with `admin/prove
 hol-light` too.
 
@@ -1376,6 +1378,8 @@ generated files and grants no patent rights.
 `sh/subshell.sh vg -- admin/prove lean ArmPilot` builds the standalone
 library and replays the pilot and all local imports through a fresh Lean
 kernel. Full `admin/prove lean` and AArch64 `admin/prove vg` run it too.
+Strict `admin/prove lean` on Linux and macOS also sends the standalone
+replay's declarations through both external kernels.
 The axiom check pins the exact dependencies including Lean's native LRAT
 checks. The axiom ledger alone cannot establish instruction coverage.
 

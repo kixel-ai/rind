@@ -33,7 +33,7 @@ Four children joined on 2026-11-18, with the maintainer (/quest-plan), after a s
 [A one-off timing test on real Zen 5 and Zen 5c silicon](/quest/m4/ct-timing-zen5.md) joined on 2026-12-05 (contributor, /quest-plan); the maintainer confirmed it on 2026-12-09: one run by hand plus an ad hoc `admin/timing dudect` harness, with no workflow job.
 
 Three proof-trust children joined on 2026-12-04 (maintainer, `/quest-plan`), ahead of the correctness blog post:
-- independent external Lean kernel checking (`nanoda_bin` and `con-ron`, bundled in Lean 4.36.0) beside `admin/kernel-replay.lean`;
+- independent external Lean kernel checking beside `admin/kernel-replay.lean`, by rind's forks of `nanoda_bin` and `con-ron` (landed in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543); see [UPSTREAM.md](/UPSTREAM.md#forks));
 - replacing `opaque rfcx25519` with a concrete, spec-tested RFC 7748 definition (landed in [kixel-ai/rind#1544](https://github.com/kixel-ai/rind/pull/1544));
 - differentially testing `Rind/Core.lean`'s hand-written stdlib models against a checked-arithmetic `rustc` oracle and guarding where its definitions live through an elaborated `.olean` inventory (landed).
 

@@ -9,7 +9,7 @@ rind's own bugs, deliberate choices, and plain version pins are not listed.
 
 ## Forks
 
-Each upstream rind changes, with where its fork is vendored and where the list of rind's changes to it lives, as [CONTRIBUTING.md](CONTRIBUTING.md#upstream) asks.
+Each upstream rind changes, with where its fork is vendored or pinned and where the list of rind's changes to it lives, as [CONTRIBUTING.md](CONTRIBUTING.md#upstream) asks.
 
 ### s2n-bignum
 
@@ -35,6 +35,24 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Changes:** listed in [its `RIND.md`](/proofs/elliptic-curve/RIND.md).
 - **Offered:** no; offering it needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
 - **Goes when:** upstream builds on the Mathlib Aeneas pins.
+
+### nanoda
+
+- **Breaks:** `leanprover/lean4:v4.36.0`, which `proofs/lean-toolchain` pins, ships `nanoda_bin` 0.4.17 (`4c544ed4099c8227f07d5de77ad1e69fb0740a27`). Each checking worker gets Rust's default stack, about 2 MiB, and the configuration has no stack setting, so several groups of rind's declarations overflow it. It also unfolds a proof after the two sides' types already differ, which is the behavior [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44) reports, and `rind.aarch64.chacha20poly1305asm.sflags_flagsAdd` (`proofs/Rind/Aarch64/ChaCha20Poly1305Hash.lean`) then exceeds the 8 GB cap on one step.
+- **Fork:** [kixel-ai/nanoda](https://github.com/kixel-ai/nanoda), not vendored, since rind only builds it as a tool (maintainer, 2026-12-11, on [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543#issuecomment-7607293213)). Its branch `rind/<base>` holds rind's change over upstream's base, and `flake.nix` pins that branch's head by revision and hash. The `prove` dev shell builds it, and `admin/external-kernels` runs that binary on every group. To bump, branch from upstream's new revision, cherry-pick the old branch's commits, and repin. Found in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543).
+- **Changes:** listed in [its `RIND.md`](https://github.com/kixel-ai/nanoda/blob/rind/7aa17cf/RIND.md), one commit each. The base is upstream's 0.4.33 (`7aa17cf6d5aca6a298db935f5a317076db2d1e25`), which stops when two proofs have different types and takes `stack_size_bytes`. `admin/external-kernels` passes 256 MiB, since x86_64's ML-DSA sign and verify roots overflow 128 MiB. rind's one change compares a closed `Nat.succ a` with a numeral or zero without reducing `a`: upstream reduces it, and on `rind.x86_64.mulx4x.sub_ok` (`proofs/Rind/X86_64/Mulx4xTail.lean`) that peels a literal near 2^63 one successor at a time, overflowing any stack that fits the cap.
+- **Reported:** [ammkrn/nanoda_lib#44](https://github.com/ammkrn/nanoda_lib/issues/44), which upstream closed in this revision. The stack setting is upstream's too. The `Nat.succ` comparison is not reported; it needs the maintainer's approval to post, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
+- **Offered:** no. The stack and proof-type fixes are already on upstream's master; offering rind's `Nat.succ` change needs the maintainer's approval.
+- **Goes when:** the Lean toolchain rind pins bundles a `nanoda_bin` that checks every group inside the cap, `rind.x86_64.mulx4x.sub_ok` included, and `admin/external-kernels` calls that binary.
+
+### con-ron
+
+- **Breaks:** the `con-ron` that `leanprover/lean4:v4.36.0` bundles, which `proofs/lean-toolchain` pins, was built from a September 2026 revision of upstream, before its checker's loops got 2^62 fuel. On the first batch of the kernel replay's group 1 it exits 3 with `fuel exhausted: whnfCore [at thm curve25519.Ristretto.mapRepField_equation, fold position 47141] (--verified)`, and it has no fuel setting.
+- **Fork:** [kixel-ai/con-ron](https://github.com/kixel-ai/con-ron), not vendored, since rind only builds it as a tool (maintainer, 2026-12-11, on [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543#issuecomment-7607293213)). Its branch `rind/<base>` holds rind's changes over upstream's base, and `flake.nix` pins that branch's head by revision and hash; the fetch leaves out upstream's Aeneas submodule, which only upstream's proof build reads. The `prove` dev shell builds its `con-ron`, and `admin/external-kernels` runs that binary on every group, with rind's `--permitted-axioms`. To bump, branch from upstream's new revision, cherry-pick the old branch's commits, and repin. Found in [kixel-ai/rind#1543](https://github.com/kixel-ai/rind/pull/1543).
+- **Changes:** listed in [its `RIND.md`](https://github.com/kixel-ai/con-ron/blob/rind/27711c4/RIND.md), one commit each. The base is upstream's master of 2026-12-08 (`27711c4d1d27fbde2db91f499705f6bb8f504dde`), which accepts that batch in 9.5 s and 0.5 GB. Upstream declines every axiom beyond Lean's own, so it could not check an export resting on rind's pinned upstream axioms. rind's changes add `--permitted-axioms=FILE`, which installs the axioms the file names after checking their types, as `nanoda_bin`'s `permitted_axioms` does (any other axiom still declines), and turn `code_points_from`'s per-character recursion into a loop: on `bv_decide`'s multi-megabyte certificate strings, which upstream's checker never reached since it declines their axioms, the recursion overflowed a 1 GiB stack.
+- **Reported:** no. Upstream's master no longer exhausts its fuel there. Neither a request for a permitted-axioms mode nor the recursion is filed; it needs the maintainer's approval to post, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
+- **Offered:** no. The fuel fix is already upstream's; offering `--permitted-axioms` or the loop needs the maintainer's approval.
+- **Goes when:** the Lean toolchain rind pins bundles a `con-ron` that checks every group, its pinned axioms included, and `admin/external-kernels` calls that binary.
 
 ### Charon and Aeneas
 
