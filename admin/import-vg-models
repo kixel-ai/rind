@@ -359,30 +359,27 @@ def closure(clone, roots):
     return want
 
 
+def write_table(dest, text):
+    # Keep the temporary file outside the tree --check scans, and replace
+    # the whole table so a concurrent Lean build never reads half of it.
+    staging = DEST / ".lake/tables"
+    staging.mkdir(parents=True, exist_ok=True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=staging, suffix=".lean")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(text)
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, dest)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
 def main():
     args = sys.argv[1:]
     if args == ["--tables"]:
-        # Each table is written whole to a file of its own in Lake's ignored
-        # build directory, on the same filesystem but outside the tree
-        # `--check` scans, then moved into place: a Lean build alongside never
-        # reads half a table, two runs at once never share a file, and an
-        # interrupted one leaves nothing `--check` would call stale.
-        staging = os.path.join(DEST, ".lake", "tables")
-        os.makedirs(staging, exist_ok=True)
         for module, table in TABLES.items():
-            dest = os.path.join(DEST, path_of(module))
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            fd, tmp = tempfile.mkstemp(dir=staging, suffix=".lean")
-            try:
-                # UTF-8 whatever the locale, as `--check` compares.
-                with os.fdopen(fd, "wb") as f:
-                    f.write(table().encode())
-                os.chmod(tmp, 0o644)
-                os.replace(tmp, dest)
-            except BaseException:
-                if os.path.exists(tmp):
-                    os.unlink(tmp)
-                raise
+            write_table(DEST / path_of(module), table().encode())
         return
     check = args[:1] == ["--check"]
     if check:
@@ -403,15 +400,23 @@ def main():
             sys.exit(f"admin/import-vg-models: --tables does not write VG's {path_of(module)} at {REV}")
 
     have = {p for tree in (DEST / "VerifiedGarbage", AUDITS) for p in tree.rglob("*") if p.is_file()}
-    have.difference_update(DEST / path_of(m) for m in TABLES)
-    sources = {DEST / path_of(m): text for m, text in want.items() if m not in TABLES}
+    # The ignored tables can be absent on a fresh checkout. Once generated
+    # they must match the same pin as all the other modules.
+    tables = {DEST / path_of(m) for m in TABLES}
+    sources = {DEST / path_of(m): text for m, text in want.items()}
+    for path in tables - have:
+        del sources[path]
     sources.update(audits)
     stale = []
     for dest, text in sorted(sources.items()):
         if dest in have and dest.read_bytes() == text:
             continue
         stale.append(dest)
-        if not check:
+        if check:
+            continue
+        if dest in tables:
+            write_table(dest, text)
+        else:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(text)
     for dest in sorted(have - sources.keys()):
