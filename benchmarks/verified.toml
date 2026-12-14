@@ -1364,8 +1364,6 @@ arch = "portable"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's mask is its own cipher's, the only one rind builds, of its header-protection API's ChaCha20 against RFC 9001 and RFC 8439, HACL*'s rounds included"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean"
 
-# graviola: a ◐ for X25519 and Ed25519, which run only s2n-bignum's verified
-# routines under unverified Rust.
 [[verified]]
 library = "rind"
 operations = ["x25519-ecdh"]
@@ -1373,6 +1371,8 @@ arch = "portable"
 proof = "rind's Lean proof of its agreement API's X25519 against RFC 7748, including all-zero rejection, through Aeneas and a hand model of the function pointers that dispatch each key to its own curve. It uses Beneficial AI Foundation's checked proofs of mul_base_clamped and mul_clamped on curve25519-dalek's serial 32-bit and 64-bit backends with precomputed tables."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Curve25519.lean"
 
+# graviola: a ◐ for X25519 and Ed25519, which run only s2n-bignum's verified
+# routines under unverified Rust.
 [[verified]]
 library = "graviola"
 operations = ["x25519-ecdh", "ed25519-sign", "ed25519-verify"]

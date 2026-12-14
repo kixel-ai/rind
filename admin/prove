@@ -1546,9 +1546,8 @@ vg_part() {
     return $vg_status
 }
 
-# The functions of curve25519-dalek whose theorems in Beneficial AI
-# Foundation's Lean proofs `proofs/Rind/Armv7/Dalek.lean` imports,
-# as BAIF's translation names them.
+# BAIF's names for the functions whose theorems Rind/Armv7/Dalek imports.
+# Rind/Portable/Curve25519 imports the Montgomery pair for both word sizes.
 montgomery_roots=(
     montgomery.MontgomeryPoint.mul_clamped
     montgomery.MontgomeryPoint.mul_base_clamped
