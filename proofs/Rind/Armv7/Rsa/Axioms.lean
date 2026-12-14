@@ -7,7 +7,11 @@ open rind.armv7
 #guard_msgs in
 #print axioms mont.reduce_limb_spec
 
-/-- info: 'rind.armv7.mont_products' depends on axioms: [propext, Classical.choice, Quot.sound, mont.neon, mont.nohw] -/
+/-- info: 'rind.armv7.mont_products' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms mont_products
 
@@ -91,11 +95,11 @@ open rind.armv7
 /-- info: 'rind.armv7.pkcs1_sha256_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha256_block_data_order_hw_spec,
  sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec,
- mont.neon,
- mont.nohw] -/
+ sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms pkcs1_sha256_verify
 
@@ -104,10 +108,10 @@ open rind.armv7
  Quot.sound,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
+ mul_neon_spec_generated,
+ mul_nohw_spec_generated,
  sha256_block_data_order_hw_spec,
  sha256_block_data_order_neon_spec,
- sha256_block_data_order_nohw_spec,
- mont.neon,
- mont.nohw] -/
+ sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms pss_sha256_verify
