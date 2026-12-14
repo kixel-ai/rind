@@ -75,9 +75,9 @@ The modules:
   public key and a DLEQ proof over a batch, as Privacy Pass's privately
   verifiable tokens (RFC 9578) need; OPAQUE uses the base mode.
 - `ecdsa`: ECDSA on P-256, P-384, and P-521, with a signature DER-encoded
-  or fixed-width, plus signing and verifying a `digest` the caller computed,
-  with any SHA-2 hash. Key pairs load from and export as PKCS#8, SEC1, and a
-  scalar.
+  or fixed-width. A caller-computed `digest` must match the hash chosen
+  when loading the key (SHA-256, SHA-384, or SHA-512). Key pairs load from
+  and export as PKCS#8, SEC1, and a scalar.
 - `ed25519`: Ed25519 key pairs, from a seed or PKCS#8, and public keys,
   which refuse a point of small order.
 - `ml_dsa`: ML-DSA-44, ML-DSA-65, and ML-DSA-87 (pure, under a

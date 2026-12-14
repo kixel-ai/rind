@@ -18,11 +18,10 @@ Implementation:
 - Add `.algorithm()` accessors:
   - `aead::Key::algorithm(&self) -> &'static aead::Algorithm` (returned via `Ops` without linking unused ciphers).
   - `ecdsa::KeyPair::algorithm(&self) -> &'static ecdsa::SigningAlgorithm` (stored via `ZeroableRef` from `KeyPair`'s existing `&'static SigningAlgorithm` parameter).
-  - `ecdsa::PublicKey::algorithm(&self) -> &'static ecdsa::VerificationAlgorithm` (reads the `ZeroableRef<VerificationAlgorithm>` stored by [ecdsa-digest-hash-pinning](/quest/m4/api-cleanup/ecdsa-digest-hash-pinning.md), preserving dead-code stripping without self-getter indirection).
+  - `ecdsa::PublicKey::algorithm(&self) -> &'static ecdsa::VerificationAlgorithm` (reads the `ZeroableRef<VerificationAlgorithm>` stored in the public key, preserving dead-code stripping without self-getter indirection).
 - Add unit tests for every added trait impl and accessor (including `PartialEq` reflexivity/distinction on `rsa::VerificationAlgorithm::floor_in_bytes` and custom PSS salt lengths, and `tests/zeroing.rs`).
 - Verify any touched `Ops`/struct layouts in Lean proofs with `admin/prove lean`, `admin/ctgrind`, and `just ci`.
 
 ## Required
 
 - [Remove the six unused niche protocols and dead group internals from rind](/quest/m0/slim-down/remove-niche-protocols.md) - scopes descriptor parity cleanly to the kept modules
-- [Enforce hash pinning in ECDSA verify_digest and sign_digest](/quest/m4/api-cleanup/ecdsa-digest-hash-pinning.md) - moves `ecdsa::PublicKey::{new, from_spki}` to `&'static VerificationAlgorithm` and stores `ZeroableRef<VerificationAlgorithm>` directly

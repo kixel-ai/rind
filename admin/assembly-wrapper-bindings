@@ -75,12 +75,13 @@ def rsa():
     parsed = []
     source = (ROOT / RSA_RUST).read_text()
     quotes = "\n".join(re.findall(r"^```rust\n(.*?)^```$", (ROOT / RSA_MODEL).read_text(), re.M | re.S))
-    for name, width, has_y in [("mul4x", 4, True), ("sqr8x", 8, False)]:
+    for name, width, has_y in [("nohw", None, True), ("mul4x", 4, True), ("sqr8x", 8, False)]:
         quote = wrapper(quotes, name)
         expect(name, wrapper(source, name), quote)
         signature, _, body = compact(quote).partition("){")
         y_parameter = "y:&[u64]," if has_y else ""
-        expect(name, signature, f"fn{name}(z:&mut[u64],x:&[u64],{y_parameter}m:&[u64],n0:u64,adx:Option<HaveBmi2Adx>")
+        dispatch_arg = ",adx:Option<HaveBmi2Adx>" if width else ""
+        expect(name, signature, f"fn{name}(z:&mut[u64],x:&[u64],{y_parameter}m:&[u64],n0:u64{dispatch_arg}")
         parameters = re.findall(r"([a-z]+):&\[u64\]", signature)
         width_let, _, body = body.partition(";")
         expect(name, width_let, "letk=m.len()")
@@ -88,11 +89,12 @@ def rsa():
 
         assertion, _, body = body.partition(";")
         y_len = "&&y.len()==k" if has_y else ""
-        expect(name, assertion, f"assert!(k>=8&&k.is_multiple_of({width})&&z.len()==k&&x.len()==k{y_len})")
+        width_check = f"k>=8&&k.is_multiple_of({width})" if width else "k>=2"
+        expect(name, assertion, f"assert!({width_check}&&z.len()==k&&x.len()==k{y_len})")
 
         # Only mul4x binds the four pointer locals before dispatch.
         tuple_let = re.match(r"let\(([a-z,]+)\)=\(([^;]+)\);", body)
-        expect(name, tuple_let is not None, has_y)
+        expect(name, tuple_let is not None, name == "mul4x")
         if tuple_let:
             names, values = (x.split(",") for x in tuple_let.groups())
             expect(name, names, ["z", "x", "y", "m"])
@@ -104,10 +106,11 @@ def rsa():
             "unsafe{matchadx{Some(_)=>CALL,None=>CALL,}};}"
             if has_y else "matchadx{Some(_)=>unsafe{CALL},None=>unsafe{CALL},};}"
         )
-        expect(name, dispatch, expected_dispatch)
+        expect(name, dispatch, expected_dispatch if width else "unsafe{CALL};}")
         z, x, y, m, n0, k = "z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()" if has_y else "0", "m.as_ptr()", "&n0", "m.len()"
         adx = "mulx4x" if has_y else "sqrx8x"
-        expect(name, invocations, [("sysv64", f"bn_{fn}_mont", (z, x, y, m, n0, k)) for fn in (adx, name)])
+        symbols = [f"bn_{adx}_mont", f"bn_{name}_mont"] if width else ["bn_mul_mont_nohw"]
+        expect(name, invocations, [("sysv64", symbol, (z, x, y, m, n0, k)) for symbol in symbols])
         third = "bp:*constu64" if has_y else "_unused:u64"
         for abi, symbol, _ in invocations:
             check_callee(source, symbol, abi, f"rp:*mutu64,ap:*constu64,{third},np:*constu64,n0:*constu64,num:usize", "i32")
@@ -179,7 +182,33 @@ def mixadds(hol):
     return parsed
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks, mix_blocks):
+def accumulations(hol):
+    """The row arrays are read-only and the destination is the sole mutable operand."""
+    parsed = []
+    for rows in (4, 5, 7):
+        name = f"mldsa_pointwise_acc_l{rows}"
+        path = f"rind::low::aarch64::{name}::{name}"
+        try:
+            block = hol["Wrapper"]("aarch64", path)
+        except hol["Untranslatable"] as e:
+            raise ValueError(str(e)) from e
+        expect(name, block.order, ["c", "a", "b"])
+        row_array = ("ref", "i32", 256 * rows)
+        expect(name, block.args, {"c": ("mut", "i32", 256), "a": row_array, "b": row_array})
+        expect(name, block.rows, {"a": 256, "b": 256})
+        expect(name, (block.return_type, block.options, block.prepared), (None, set(), {}))
+        inputs = ["c.as_mut_ptr()", "a.as_ptr()", "b.as_ptr()"]
+        expect(name, sorted(block.inputs.values()), sorted(inputs))
+        registers = {expr: reg for reg, expr in block.inputs.items()}
+        roles = " ".join("." + registers[arg].lower() for arg in inputs)
+        vectors = [0, 1, *range(16, 32)]
+        expect(name, block.written, {"X0", "X1", "X2", "X3"} | {f"Q{i}" for i in vectors})
+        clobbers = ", ".join(f".v{i}" for i in vectors)
+        parsed.append((name, path, rows, f"{roles} [{clobbers}]"))
+    return parsed
+
+
+def emit(folder, sha_call, rsa_calls, compare_blocks, mix_blocks, acc_blocks):
     _, sha_symbol, args = sha_call
     origins = dict(zip(args, AAPCS64))
     block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -207,13 +236,20 @@ def emit(folder, sha_call, rsa_calls, compare_blocks, mix_blocks):
             path, f"rind.aarch64.mix.{curve}_correct", f"rind.aarch64.mix.{curve}Call", "p3",
             f"rind.aarch64.mix.binding .{curve} {roles}",
         ))
+    acc_module = "Rind.Aarch64.MlDsaAccBinding"
+    for name, path, rows, roles in acc_blocks:
+        drivers.append(declaration(
+            folder, "Aarch64", f"MlDsaAccL{rows}", acc_module, f"rind.aarch64.{name}_generated",
+            path, f"rind.aarch64.acc.l{rows}_correct", f"rind.aarch64.acc.call{rows}", "c",
+            f"rind.aarch64.acc.binding {roles} {rows}#usize",
+        ))
     (folder / "generate-aarch64-axioms.lean").write_text(
-        f"import {sha_module}\nimport {compare_module}\nimport {mix_module}\n\n" + "\n".join(drivers))
+        f"import {sha_module}\nimport {compare_module}\nimport {mix_module}\nimport {acc_module}\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
     rsa_drivers = []
     for symbol, args, parameters in rsa_calls:
-        name = symbol.removeprefix("bn_").removesuffix("_mont")
+        name = "nohw" if symbol == "bn_mul_mont_nohw" else symbol.removeprefix("bn_").removesuffix("_mont")
         origins = {arg: reg for reg, arg in zip(SYSV64, args, strict=True)}
         shared = [(reg, arg.removesuffix(".as_ptr()")) for arg, reg in origins.items() if arg.endswith(".as_ptr()")]
         params = " ".join(parameters)
@@ -222,6 +258,8 @@ def emit(folder, sha_call, rsa_calls, compare_blocks, mix_blocks):
         roles = ", ".join("." + origins[arg] for arg in (output, "m.as_ptr()", "&n0", "m.len()"))
         operand_map = f"fun {params} => ⟨{roles}, [{slices}]⟩"
         source_ns = name + "mont" if name.startswith("sqr") else name
+        if name == "nohw":
+            source_ns = "montNohw"
         rsa_drivers.append(declaration(
             folder, "X86_64", name[0].upper() + name[1:], rsa_module,
             f"rind.x86_64.{name}_spec_generated", f"rind::low::x86_64::mont::{symbol}",
@@ -238,8 +276,9 @@ def main():
     try:
         hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
         sha_call, rsa_calls, compare_blocks, mix_blocks = sha(), rsa(), compares(hol), mixadds(hol)
+        acc_blocks = accumulations(hol)
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks, mix_blocks)
+            emit(options.emit, sha_call, rsa_calls, compare_blocks, mix_blocks, acc_blocks)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

@@ -1188,6 +1188,8 @@ def Instr.sym : Instr → Option SymOp
 padding it begins with, as the assembler puts a label after its `.align`. -/
 def entry : Prog isa → Nat → Nat
   | .block (.align n :: _), o => padLen n o
+  -- A mid-loop entry starts with the fixed jump, even when its destination is aligned.
+  | .seq (.block _) (.ite _ (.loop (.seq (.block _) (.block _)) _) (.block [])), _ => 0
   | .seq a _, o => entry a o
   | .loop b _, o => entry b o
   | _, _ => 0
@@ -1213,12 +1215,21 @@ def Instr.relocs (o : Nat) (bs : List Nat) : Instr → List Reloc
   | .rip op name _ => [⟨o + bs.length - 4 - op.tail, "R_X86_64_PC32", name, -4 - op.tail⟩]
   | i => (i.sym.map fun m => ⟨o + bs.length - 4, "R_X86_64_PC32", m.name, m.disp - 4⟩).toList
 
+/-- Instructions and relocations of a straight-line block starting at byte offset `o`. -/
+def layoutBlock (is : List Instr) (o : Nat) : Option (List Nat × List Reloc) :=
+  is.foldlM (init := ([], [])) fun (bs, rs) i =>
+    (i.encode (o + bs.length)).map fun b => (bs ++ b, rs ++ i.relocs (o + bs.length) b)
+
 /-- The machine code of a program from byte offset `o` on, and its
 relocations, as rind's build emits aws-lc's and BoringSSL's text and rind's
 own copies of aws-lc's: each instruction's bytes; a do-while loop as its
 body then the `Jcc` that branches back to its entry; `if c then t else e` as
 a `Jcc` to `t`'s entry, `e`, a `jmp` past `t`, then `t`;
-`if c then (nothing) else e` as a `Jcc` past `e`, then `e`; and a call of
+`if c then (nothing) else e` as a `Jcc` past `e`, then `e`. For
+`enter; if c then (do head; enter while c)`, share the two identical
+entry blocks and tests: jump directly to `enter` on the first iteration,
+then branch back to `head` on `c`. The fixed jump emits no leak and the
+first outcome of the back edge is exactly the `if`'s. A call of
 the function `name` as `call rel32` (`E8 cd`), whose displacement the
 linker fills: four zero bytes, as the object holds them, and an
 `R_X86_64_PLT32` relocation at their offset against `name` with the addend
@@ -1229,9 +1240,18 @@ reach their targets: what LLVM's assembler reaches by relaxing the jumps
 that do not reach, from all short. `none` for any other control flow, which
 no program here has, and for an instruction that does not encode. -/
 def layout : Prog isa → Nat → Option (List Nat × List Reloc)
-  | .block is, o =>
-    is.foldlM (init := ([], [])) fun (bs, rs) i =>
-      (i.encode (o + bs.length)).map fun b => (bs ++ b, rs ++ i.relocs (o + bs.length) b)
+  | .block is, o => layoutBlock is o
+  | .seq (.block enter) (.ite c (.loop (.seq (.block head) (.block enter')) c') (.block [])), o => do
+    guard (enter == enter' && c == c')
+    [2, 5].firstM fun jm => do
+      let p := o + jm
+      let (bh, rh) ← layoutBlock head p
+      let q := p + bh.length
+      let j := jmp o (q + entry (.block enter) q)
+      guard (j.length == jm)
+      let (be, re) ← layoutBlock enter q
+      let back ← jcc c (q + be.length) (p + entry (.block head) p)
+      return (j ++ bh ++ be ++ back, rh ++ re)
   | .seq a b, o => do
     let (ba, ra) ← layout a o
     let (bb, rb) ← layout b (o + ba.length)

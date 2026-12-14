@@ -255,8 +255,7 @@ mod tests {
     }
 
     // A signature verifies under its own algorithm, and under no other
-    // algorithm for the same key type. rind signs ECDSA only with each
-    // curve's own hash; Wycheproof covers the other pairs.
+    // algorithm for the same key type. Test the schemes this provider signs with.
     #[test]
     fn test_ecdsa_verify() {
         for (pkcs8, signing, algorithm, others) in [
