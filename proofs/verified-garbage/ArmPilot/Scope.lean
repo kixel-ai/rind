@@ -18,7 +18,11 @@ def covered : Instr → Bool
   | .vop (.not ..) | .vop (.ext ..)
   | .vop (.mov ..) | .vop (.logic ..) | .vop (.bsel ..)
   | .vop (.eor3 ..) | .vop (.bcax ..) | .vop (.rax1 ..) | .vop (.xar ..)
-  | .vop (.aese ..) | .vop (.xarS ..) => true
+  | .vop (.aese ..) | .vop (.xarS ..)
+  | .ldp .. | .stp ..
+  | .vop (.sha1 ..) | .vop (.sha1h ..) | .vop (.sha1su0 ..) | .vop (.sha1su1 ..)
+  | .vop (.sha256h ..) | .vop (.sha256h2 ..) | .vop (.sha256su0 ..) | .vop (.sha256su1 ..)
+  | .vop (.sha512h ..) | .vop (.sha512h2 ..) | .vop (.sha512su0 ..) | .vop (.sha512su1 ..) => true
   | _ => false
 
 /-- VG runs frame instructions through push and pop, never through exec. -/
@@ -30,6 +34,8 @@ def frame : Instr → Bool
 def Legal : Instr → Prop
   | .addImm _ _ _ imm | .subImm _ _ _ imm | .addSp _ imm => imm < 4096
   | .ldr sz _ _ off | .str sz _ _ off | .ldrTbl sz _ _ off .. => off % sz.bytes = 0 ∧ off / sz.bytes < 4096
+  | .ldp t u _ off => t ≠ u ∧ off % 8 = 0 ∧ off ≤ 504
+  | .stp _ _ _ off => off % 8 = 0 ∧ off ≤ 504
   | .ldrSp _ off | .strSp _ off => off % 8 = 0 ∧ off / 8 < 4096
   | .alloc n | .free n => 0 < n ∧ n < 4096 ∧ n % 16 = 0
   | .ccmp _ _ imm nzcv _ => imm < 32 ∧ nzcv < 16
@@ -52,11 +58,24 @@ instance (i : Instr) : Decidable (Legal i) := by
 def rindCovered : Rind.AArch64.Instr → Bool
   | .movFp | .ldrFp | .cmpImm .. | .cmpReg .. | .addsImm .. | .subsImm .. | .neg .. | .addLsr ..
   | .adcZr .. | .eor8 .. | .cselZr .. | .movReg .. | .mvnZr .. | .lsrv ..
-  | .ldrbReg .. | .ldrbPreDec .. | .strbPostInc .. | .ldrD .. | .ldrQPost .. | .strQPost .. | .umovB .. | .ext8 .. => true
+  | .ldrbReg .. | .ldrbPreDec .. | .strbPostInc .. | .ldrD .. | .ldrQPost .. | .strQPost .. | .umovB .. | .ext8 ..
+  | .ldpPost .. | .stpZr .. | .stpFrame
+  | .ldpD .. | .ldpDPost .. | .stpD .. | .stpDPre ..
+  | .ldpQ .. | .ldpQPost .. | .stpQPost ..
+  | .ld1 .. | .st1 .. | .ld1D .. | .st1B8Post .. | .ld2Post .. | .ld4r .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop
   | .ldrbPreDec t n | .strbPostInc t n => t ≠ n
+  | .ldpPost t u n off => t ≠ u ∧ t ≠ n ∧ u ≠ n ∧ off % 8 = 0 ∧ off < 512
+  | .stpZr _ off | .stpD _ _ off => off % 8 = 0 ∧ off < 512
+  | .ldpD t u off => t ≠ u ∧ off % 8 = 0 ∧ off < 512
+  | .ldpDPost t u off => t ≠ u ∧ off % 16 = 0 ∧ off < 512
+  | .stpDPre _ _ off => off % 16 = 0 ∧ 0 < off ∧ off ≤ 512
+  | .ldpQ t u _ off => t ≠ u ∧ off % 16 = 0 ∧ -1024 ≤ off ∧ off < 1024
+  | .ldpQPost t u _ off => t ≠ u ∧ off % 16 = 0 ∧ off < 1024
+  | .stpQPost _ _ _ off => off % 16 = 0 ∧ off < 1024
+  | .ld1 k .. | .st1 k .. => 1 ≤ k ∧ k ≤ 4
   | .umovB _ _ i => i < 16
   | .cmpImm _ imm | .addsImm _ _ imm | .subsImm _ _ imm => imm < 4096
   | _ => True

@@ -15,7 +15,7 @@ inductive ExtendType
   | ExtendType_UXTB | ExtendType_UXTH | ExtendType_UXTW | ExtendType_UXTX
   | ExtendType_SXTB | ExtendType_SXTH | ExtendType_SXTW | ExtendType_SXTX
 open ExtendType
-inductive MemOp | MemOp_LOAD | MemOp_STORE
+inductive MemOp | MemOp_LOAD | MemOp_STORE deriving BEq
 open MemOp
 open BranchType
 inductive MoveWideOp | MoveWideOp_N | MoveWideOp_Z | MoveWideOp_K deriving BEq
@@ -44,6 +44,50 @@ def ROL (x : (BitVec k_N)) (shift : Nat) : SailM (BitVec k_N) := do
   if ((shift == 0) : Bool)
   then (pure x)
   else (pure (ROR x (k_N - shift)))
+
+def SHAchoose (x : (BitVec 32)) (y : (BitVec 32)) (z : (BitVec 32)) : (BitVec 32) :=
+  (((y ^^^ z) &&& x) ^^^ z)
+
+def SHAparity (x : (BitVec 32)) (y : (BitVec 32)) (z : (BitVec 32)) : (BitVec 32) :=
+  ((x ^^^ y) ^^^ z)
+
+def SHAmajority (x : (BitVec 32)) (y : (BitVec 32)) (z : (BitVec 32)) : (BitVec 32) :=
+  ((x &&& y) ||| ((x ||| y) &&& z))
+
+def SHAhashSIGMA0 (x : (BitVec 32)) : (BitVec 32) :=
+  (((ROR x 2) ^^^ (ROR x 13)) ^^^ (ROR x 22))
+
+def SHAhashSIGMA1 (x : (BitVec 32)) : (BitVec 32) :=
+  (((ROR x 6) ^^^ (ROR x 11)) ^^^ (ROR x 25))
+
+def replaceBits (x : BitVec 128) (lo : Nat) (v : BitVec w) :=
+  (x &&& ~~~((BitVec.allOnes w).setWidth 128 <<< lo)) ||| (v.setWidth 128 <<< lo)
+
+def round1 (f : BitVec 32 → BitVec 32 → BitVec 32 → BitVec 32) (word : BitVec 32) (yx : BitVec 32 × BitVec 128) :=
+  let (y, x) := yx
+  let t : (BitVec 32) := (f (x.extractLsb' 32 32) (x.extractLsb' 64 32) (x.extractLsb' 96 32))
+  let y := (((y + ((x.extractLsb' 0 32).rotateLeft 5)) + t) + word)
+  let x := (replaceBits x 32 ((x.extractLsb' 32 32).rotateLeft 30))
+  let split_vec := (y ++ x).rotateLeft 32
+  let y : (BitVec 32) := (split_vec.extractLsb' 128 32)
+  let x : (BitVec 128) := (split_vec.extractLsb' 0 128)
+  (y, x)
+
+def round256 (word : BitVec 32) (xy : BitVec 128 × BitVec 128) :=
+  let (x, y) := xy
+  let chs : (BitVec 32) := (SHAchoose (y.extractLsb' 0 32) (y.extractLsb' 32 32) (y.extractLsb' 64 32))
+  let maj : (BitVec 32) := (SHAmajority (x.extractLsb' 0 32) (x.extractLsb' 32 32) (x.extractLsb' 64 32))
+  let t := ((((y.extractLsb' 96 32) + (SHAhashSIGMA1 (y.extractLsb' 0 32))) + chs) + word)
+  let x : (BitVec 128) := (replaceBits x 96 (t + (x.extractLsb' 96 32)))
+  let y : (BitVec 128) := (replaceBits y 96 ((t + (SHAhashSIGMA0 (x.extractLsb' 0 32))) + maj))
+  let split_vec := (y ++ x).rotateLeft 32
+  let y : (BitVec 128) := (split_vec.extractLsb' 128 128)
+  let x : (BitVec 128) := (split_vec.extractLsb' 0 128)
+  (x, y)
+
+def SHA256hash (x_in : (BitVec 128)) (y_in : (BitVec 128)) (w : (BitVec 128)) (part1 : Bool) : SailM (BitVec 128) := do
+  let (x, y) := (round256 (w.extractLsb' 96 32) (round256 (w.extractLsb' 64 32) (round256 (w.extractLsb' 32 32) (round256 (w.extractLsb' 0 32) (x_in, y_in)))))
+  pure (if part1 then x else y)
 
 def AESShiftRows (op : (BitVec 128)) : (BitVec 128) :=
   ((((((((((((((((op.extractLsb' 88 8) ++ (op.extractLsb' 48 8)) ++ (op.extractLsb' 8 8)) ++ (op.extractLsb' 96 8)) ++ (op.extractLsb' 56 8)) ++ (op.extractLsb' 16 8)) ++ (op.extractLsb' 104 8)) ++ (op.extractLsb' 64 8)) ++ (op.extractLsb' 24 8)) ++ (op.extractLsb' 112 8)) ++ (op.extractLsb' 72 8)) ++ (op.extractLsb' 32 8)) ++ (op.extractLsb' 120 8)) ++ (op.extractLsb' 80 8)) ++ (op.extractLsb' 40 8)) ++ (op.extractLsb' 0 8))
@@ -176,6 +220,36 @@ def ConditionHolds (cond : (BitVec 4)) : SailM Bool := do
   if ((((cond.extractLsb' 0 1) == 1#1) && (cond != 0b1111#4)) : Bool)
   then (pure (! result))
   else (pure result)
+
+-- The memory is flat, little-endian and ordinary. Group adjacent
+-- elements of one complete register, retaining their access starts.
+def starts (p : BitVec 64) (bytes count : Nat) :=
+  (List.range count).map fun i => p + BitVec.ofNat 64 (bytes * i)
+
+def readGroup (p : BitVec 64) (n bytes count : Nat) : SailM (BitVec (8*n)) := fun s =>
+  some (readLE s.mem p n, { s with trace := s.trace ++ starts p bytes count })
+
+def writeGroup (p : BitVec 64) (n bytes count : Nat) (v : BitVec (8*n)) : SailM Unit := fun s => do
+  let (_, b) ← Mem_set p n v s
+  return ((), { b with trace := s.trace ++ starts p bytes count })
+
+def vectorBlocks (op : MemOp) (p : BitVec 64) (n bytes count t : Nat) : Nat → SailM Unit
+  | 0 => pure ()
+  | r + 1 => do
+    match op with
+    | .MemOp_LOAD => V_set t (8*n) (← readGroup p n bytes count)
+    | .MemOp_STORE => writeGroup p n bytes count (← V_read t (8*n))
+    vectorBlocks op (p + BitVec.ofNat 64 n) n bytes count ((t + 1) % 32) r
+
+def unzip (data : BitVec w) (esize count part : Nat) :=
+  lanes (fun i => data.extractLsb' ((2 * i + part) * esize) esize) (count - 1)
+
+def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
+  | 0 => pure ()
+  | r + 1 => do
+    let v ← Mem_read p n
+    V_set t (8*n*copies) ((lanes (fun _ => v) (copies - 1)).setWidth (8*n*copies))
+    replicateLoads (p + BitVec.ofNat 64 n) n copies ((t + 1) % 32) r
 
 def execute_aarch64_instrs_integer_arithmetic_add_sub_carry (d : Nat) (datasize : Nat) (m : Nat) (n : Nat) (setflags : Bool) (sub_op : Bool) : SailM Unit := do
   let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )
@@ -742,6 +816,413 @@ def decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate (Rd : (BitVec 5
   let lsb := (BitVec.toNat imms)
   (execute_aarch64_instrs_integer_ins_ext_extract_immediate d datasize lsb m n)
 
+def execute_aarch64_instrs_memory_vector_single_no_wb (datasize : Nat) (esize : Nat) (m : Nat) (_memop : MemOp) (n : Nat) (_nontemporal : Bool) (replicate : Bool) (selem : Nat) (t__arg : Nat) (_tagchecked : Bool) (wback : Bool) : SailM Unit := do
+  let address ← (( do
+    if ((n == 31) : Bool)
+    then
+      (do
+        (CheckSPAlignment ())
+        (SP_read ()))
+    else
+      (do
+        (X_read n 64)) ) : SailM (BitVec 64) )
+  if !replicate then reject else pure ()
+  replicateLoads address (esize / 8) (datasize / esize) t__arg selem
+  let offs := BitVec.ofNat 64 (selem * (esize / 8))
+  if (wback : Bool)
+  then
+    (do
+      let offs ← (( do
+        if ((m != 31) : Bool)
+        then
+          (do
+            (X_read m 64))
+        else (pure offs) ) : SailM (BitVec 64) )
+      if ((n == 31) : Bool)
+      then (SP_set (address + offs))
+      else (X_set n 64 (address + offs)))
+  else (pure ())
+
+def decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt : (BitVec 5)) (Rn : (BitVec 5)) (size : (BitVec 2)) (S : (BitVec 1)) (opcode : (BitVec 3)) (_o2 : (BitVec 1)) (R : (BitVec 1)) (L : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let n := (BitVec.toNat Rn)
+  let m := 31
+  let wback : Bool := false
+  let nontemporal : Bool := false
+  let tagchecked : Bool := (wback || (n != 31))
+  let init_scale := (BitVec.toNat (opcode.extractLsb' 1 2))
+  let scale : Nat := init_scale
+  let selem := ((BitVec.toNat ((opcode.extractLsb' 0 1) ++ R)) + 1)
+  if scale != 3 || L == 0 || S == 1 then reject else pure ()
+  let scale := size.toNat
+  let replicate := true
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let esize := (8 <<< scale)
+  (execute_aarch64_instrs_memory_vector_single_no_wb datasize esize m memop n nontemporal replicate selem t tagchecked wback)
+
+def decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt : (BitVec 5)) (Rn : (BitVec 5)) (size : (BitVec 2)) (S : (BitVec 1)) (opcode : (BitVec 3)) (Rm : (BitVec 5)) (R : (BitVec 1)) (L : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let wback : Bool := true
+  let nontemporal : Bool := false
+  let tagchecked : Bool := (wback || (n != 31))
+  let init_scale := (BitVec.toNat (opcode.extractLsb' 1 2))
+  let scale : Nat := init_scale
+  let selem := ((BitVec.toNat ((opcode.extractLsb' 0 1) ++ R)) + 1)
+  if scale != 3 || L == 0 || S == 1 then reject else pure ()
+  let scale := size.toNat
+  let replicate := true
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let esize := (8 <<< scale)
+  (execute_aarch64_instrs_memory_vector_single_no_wb datasize esize m memop n nontemporal replicate selem t tagchecked wback)
+
+def execute_aarch64_instrs_memory_vector_multiple_no_wb (datasize : Nat) (elements : Nat) (esize : Nat) (m : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (rpt : Nat) (selem : Nat) (t : Nat) (_tagchecked : Bool) (wback : Bool) : SailM Unit := do
+  let address ← (( do
+    if ((n == 31) : Bool)
+    then
+      (do
+        (CheckSPAlignment ())
+        (SP_read ()))
+    else
+      (do
+        (X_read n 64)) ) : SailM (BitVec 64) )
+  let bytes := esize / 8
+  if selem == 1 then
+    vectorBlocks memop address (datasize / 8) bytes elements t rpt
+  else if selem == 2 && rpt == 1 && memop == MemOp_LOAD then
+    let data ← readGroup address (2 * (datasize / 8)) bytes (elements * 2)
+    V_set t datasize (unzip data esize elements 0 |>.setWidth datasize)
+    V_set ((t + 1) % 32) datasize (unzip data esize elements 1 |>.setWidth datasize)
+  else reject
+  let offs := BitVec.ofNat 64 (rpt * selem * (datasize / 8))
+  if (wback : Bool)
+  then
+    (do
+      let offs ← (( do
+        if ((m != 31) : Bool)
+        then
+          (do
+            (X_read m 64))
+        else (pure offs) ) : SailM (BitVec 64) )
+      if ((n == 31) : Bool)
+      then (SP_set (address + offs))
+      else (X_set n 64 (address + offs)))
+  else (pure ())
+
+def decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt : (BitVec 5)) (Rn : (BitVec 5)) (size : (BitVec 2)) (opcode : (BitVec 4)) (L : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let n := (BitVec.toNat Rn)
+  let m := 31
+  let wback : Bool := false
+  let nontemporal : Bool := false
+  let tagchecked : Bool := (wback || (n != 31))
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let esize := (8 <<< size.toNat)
+  let elements := (datasize / esize)
+  let (rpt, selem) ← (( do
+    match opcode with
+    | 0b0000#4 =>
+      (let rpt : Nat := 1
+      let selem : Nat := 4
+      (pure (rpt, selem)))
+    | 0b0010#4 =>
+      (let rpt : Nat := 4
+      let selem : Nat := 1
+      (pure (rpt, selem)))
+    | 0b0100#4 =>
+      (let rpt : Nat := 1
+      let selem : Nat := 3
+      (pure (rpt, selem)))
+    | 0b0110#4 =>
+      (let rpt : Nat := 3
+      let selem : Nat := 1
+      (pure (rpt, selem)))
+    | 0b0111#4 =>
+      (let rpt : Nat := 1
+      let selem : Nat := 1
+      (pure (rpt, selem)))
+    | 0b1000#4 =>
+      (let rpt : Nat := 1
+      let selem : Nat := 2
+      (pure (rpt, selem)))
+    | 0b1010#4 =>
+      (let rpt : Nat := 2
+      let selem : Nat := 1
+      (pure (rpt, selem)))
+    | _ => reject ) : SailM (Nat × Nat) )
+  let selem := selem
+  let rpt := rpt
+  if ((((size ++ Q) == 0b110#3) && (selem != 1)) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_memory_vector_multiple_no_wb datasize elements esize m memop n nontemporal rpt selem t tagchecked wback)
+
+def decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc (Rt : (BitVec 5)) (Rn : (BitVec 5)) (size : (BitVec 2)) (opcode : (BitVec 4)) (Rm : (BitVec 5)) (L : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
+  let t := (BitVec.toNat Rt)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let wback : Bool := true
+  let nontemporal : Bool := false
+  let tagchecked : Bool := (wback || (n != 31))
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  let datasize :=
+    if ((Q == 1#1) : Bool)
+    then 128
+    else 64
+  let esize := (8 <<< size.toNat)
+  let elements := (datasize / esize)
+  let (rpt, selem) ← (( do
+    match opcode with
+    | 0b0000#4 =>
+      (let rpt : Nat := 1
+      let selem : Nat := 4
+      (pure (rpt, selem)))
+    | 0b0010#4 =>
+      (let rpt : Nat := 4
+      let selem : Nat := 1
+      (pure (rpt, selem)))
+    | 0b0100#4 =>
+      (let rpt : Nat := 1
+      let selem : Nat := 3
+      (pure (rpt, selem)))
+    | 0b0110#4 =>
+      (let rpt : Nat := 3
+      let selem : Nat := 1
+      (pure (rpt, selem)))
+    | 0b0111#4 =>
+      (let rpt : Nat := 1
+      let selem : Nat := 1
+      (pure (rpt, selem)))
+    | 0b1000#4 =>
+      (let rpt : Nat := 1
+      let selem : Nat := 2
+      (pure (rpt, selem)))
+    | 0b1010#4 =>
+      (let rpt : Nat := 2
+      let selem : Nat := 1
+      (pure (rpt, selem)))
+    | _ => reject ) : SailM (Nat × Nat) )
+  let selem := selem
+  let rpt := rpt
+  if ((((size ++ Q) == 0b110#3) && (selem != 1)) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_memory_vector_multiple_no_wb datasize elements esize m memop n nontemporal rpt selem t tagchecked wback)
+
+def execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (t : Nat) (t2 : Nat) (_tagchecked : Bool) (wback : Bool) : SailM Unit := do
+  let dbytes := datasize / 8
+  let address ← (( do
+    if ((n == 31) : Bool)
+    then
+      (do
+        (CheckSPAlignment ())
+        (SP_read ()))
+    else
+      (do
+        (X_read n 64)) ) : SailM (BitVec 64) )
+  let address : (BitVec 64) :=
+    if ((! postindex) : Bool)
+    then (address + offset)
+    else address
+  match memop with
+  | .MemOp_STORE => do
+    let data1 ← (V_read t datasize)
+    let data2 ← (V_read t2 datasize)
+    (Mem_set address dbytes (data1.setWidth (8 * dbytes)))
+    (Mem_set (address + BitVec.ofNat 64 dbytes) dbytes (data2.setWidth (8 * dbytes)))
+  | .MemOp_LOAD => do
+    let data1 ← (Mem_read address dbytes)
+    let data2 ← (Mem_read (address + BitVec.ofNat 64 dbytes) dbytes)
+    (V_set t datasize (data1.setWidth datasize))
+    (V_set t2 datasize (data2.setWidth datasize))
+  if wback then
+    let address := if postindex then address + offset else address
+    if n == 31 then SP_set address else X_set n 64 address
+
+def decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := true
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let t2 := (BitVec.toNat Rt2)
+  let nontemporal : Bool := false
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  if ((opc == 0b11#2) : Bool)
+  then reject
+  else (pure ())
+  let scale := (2 + (BitVec.toNat opc))
+  let datasize := (8 <<< scale)
+  let offset : (BitVec 64) := ((sign_extend imm7 64) <<< scale)
+  let tagchecked : Bool := (wback || (n != 31))
+  if (L == 1#1 && t == t2) then reject else pure ()
+  (execute_aarch64_instrs_memory_pair_simdfp_post_idx datasize memop n nontemporal offset postindex t t2 tagchecked wback)
+
+def decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := false
+  let postindex : Bool := false
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let t2 := (BitVec.toNat Rt2)
+  let nontemporal : Bool := false
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  if ((opc == 0b11#2) : Bool)
+  then reject
+  else (pure ())
+  let scale := (2 + (BitVec.toNat opc))
+  let datasize := (8 <<< scale)
+  let offset : (BitVec 64) := ((sign_extend imm7 64) <<< scale)
+  let tagchecked : Bool := (wback || (n != 31))
+  if (L == 1#1 && t == t2) then reject else pure ()
+  (execute_aarch64_instrs_memory_pair_simdfp_post_idx datasize memop n nontemporal offset postindex t t2 tagchecked wback)
+
+def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := false
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let t2 := (BitVec.toNat Rt2)
+  let nontemporal : Bool := false
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  if ((opc == 0b11#2) : Bool)
+  then reject
+  else (pure ())
+  let scale := (2 + (BitVec.toNat opc))
+  let datasize := (8 <<< scale)
+  let offset : (BitVec 64) := ((sign_extend imm7 64) <<< scale)
+  let tagchecked : Bool := (wback || (n != 31))
+  if (L == 1#1 && t == t2) then reject else pure ()
+  (execute_aarch64_instrs_memory_pair_simdfp_post_idx datasize memop n nontemporal offset postindex t t2 tagchecked wback)
+
+def execute_aarch64_instrs_memory_pair_general_post_idx (datasize : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (t : Nat) (t2 : Nat) (_tagchecked : Bool) (wback : Bool) : SailM Unit := do
+  let dbytes := datasize / 8
+  let address ← (( do
+    if ((n == 31) : Bool)
+    then
+      (do
+        (CheckSPAlignment ())
+        (SP_read ()))
+    else
+      (do
+        (X_read n 64)) ) : SailM (BitVec 64) )
+  let address : (BitVec 64) :=
+    if ((! postindex) : Bool)
+    then (address + offset)
+    else address
+  match memop with
+  | .MemOp_STORE => do
+    let data1 ← (X_read t datasize)
+    let data2 ← (X_read t2 datasize)
+    (Mem_set address dbytes (data1.setWidth (8 * dbytes)))
+    (Mem_set (address + BitVec.ofNat 64 dbytes) dbytes (data2.setWidth (8 * dbytes)))
+  | .MemOp_LOAD => do
+    let data1 ← (Mem_read address dbytes)
+    let data2 ← (Mem_read (address + BitVec.ofNat 64 dbytes) dbytes)
+    (X_set t datasize (data1.setWidth datasize))
+    (X_set t2 datasize (data2.setWidth datasize))
+  if wback then
+    let address := if postindex then address + offset else address
+    if n == 31 then SP_set address else X_set n 64 address
+
+def decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := true
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let t2 := (BitVec.toNat Rt2)
+  let nontemporal : Bool := false
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  if ((((L ++ (opc.extractLsb' 0 1)) == 0b01#2) || (opc == 0b11#2)) : Bool)
+  then reject
+  else (pure ())
+  let is_signed : Bool := ((opc.extractLsb' 0 1) != 0#1)
+  let scale := (2 + (BitVec.toNat (opc.extractLsb' 1 1)))
+  let datasize := (8 <<< scale)
+  let offset : (BitVec 64) := ((sign_extend imm7 64) <<< scale)
+  let tagchecked : Bool := (wback || (n != 31))
+  if (L == 1#1 && t == t2) || (is_signed) || (wback && (t == n || t2 == n) && n != 31) then reject else pure ()
+  (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex t t2 tagchecked wback)
+
+def decode_ldp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := false
+  let postindex : Bool := false
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let t2 := (BitVec.toNat Rt2)
+  let nontemporal : Bool := false
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  if ((((L ++ (opc.extractLsb' 0 1)) == 0b01#2) || (opc == 0b11#2)) : Bool)
+  then reject
+  else (pure ())
+  let is_signed : Bool := ((opc.extractLsb' 0 1) != 0#1)
+  let scale := (2 + (BitVec.toNat (opc.extractLsb' 1 1)))
+  let datasize := (8 <<< scale)
+  let offset : (BitVec 64) := ((sign_extend imm7 64) <<< scale)
+  let tagchecked : Bool := (wback || (n != 31))
+  if (L == 1#1 && t == t2) || (is_signed) || (wback && (t == n || t2 == n) && n != 31) then reject else pure ()
+  (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex t t2 tagchecked wback)
+
+def decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
+  let wback : Bool := true
+  let postindex : Bool := false
+  let n := (BitVec.toNat Rn)
+  let t := (BitVec.toNat Rt)
+  let t2 := (BitVec.toNat Rt2)
+  let nontemporal : Bool := false
+  let memop : MemOp :=
+    if ((L == 1#1) : Bool)
+    then MemOp_LOAD
+    else MemOp_STORE
+  if ((((L ++ (opc.extractLsb' 0 1)) == 0b01#2) || (opc == 0b11#2)) : Bool)
+  then reject
+  else (pure ())
+  let is_signed : Bool := ((opc.extractLsb' 0 1) != 0#1)
+  let scale := (2 + (BitVec.toNat (opc.extractLsb' 1 1)))
+  let datasize := (8 <<< scale)
+  let offset : (BitVec 64) := ((sign_extend imm7 64) <<< scale)
+  let tagchecked : Bool := (wback || (n != 31))
+  if (L == 1#1 && t == t2) || (is_signed) || (wback && (t == n || t2 == n) && n != 31) then reject else pure ()
+  (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex t t2 tagchecked wback)
+
 def execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datasize : Nat) (memop : MemOp) (n : Nat) (_nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (t : Nat) (_tagchecked : Bool) (wback : Bool) : SailM Unit := do
   let address ← (( do
     if ((n == 31) : Bool)
@@ -1264,6 +1745,265 @@ def decode_rev_aarch64_instrs_integer_arithmetic_rev (Rd : (BitVec 5)) (Rn : (Bi
   let container_size := container_size
   (execute_aarch64_instrs_integer_arithmetic_rev container_size d datasize n)
 
+def execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_choose (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  (pure ())
+  let x ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let y ← (( do (V_read n 32) ) : SailM (BitVec 32) )
+  let w ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  (V_set d 128 (round1 SHAchoose (w.extractLsb' 96 32) (round1 SHAchoose (w.extractLsb' 64 32) (round1 SHAchoose (w.extractLsb' 32 32) (round1 SHAchoose (w.extractLsb' 0 32) (y, x))))).2)
+
+def decode_sha1c_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_choose (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_choose d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha2op_sha1_hash (d : Nat) (n : Nat) : SailM Unit := do
+  (pure ())
+  let operand ← (( do (V_read n 32) ) : SailM (BitVec 32) )
+  (V_set d 32 (← (ROL operand 30)))
+
+def decode_sha1h_advsimd_aarch64_instrs_vector_crypto_sha2op_sha1_hash (Rd : (BitVec 5)) (Rn : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_vector_crypto_sha2op_sha1_hash d n)
+
+def execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_majority (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  (pure ())
+  let x ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let y ← (( do (V_read n 32) ) : SailM (BitVec 32) )
+  let w ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  (V_set d 128 (round1 SHAmajority (w.extractLsb' 96 32) (round1 SHAmajority (w.extractLsb' 64 32) (round1 SHAmajority (w.extractLsb' 32 32) (round1 SHAmajority (w.extractLsb' 0 32) (y, x))))).2)
+
+def decode_sha1m_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_majority (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_majority d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_parity (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  (pure ())
+  let x ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let y ← (( do (V_read n 32) ) : SailM (BitVec 32) )
+  let w ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  (V_set d 128 (round1 SHAparity (w.extractLsb' 96 32) (round1 SHAparity (w.extractLsb' 64 32) (round1 SHAparity (w.extractLsb' 32 32) (round1 SHAparity (w.extractLsb' 0 32) (y, x))))).2)
+
+def decode_sha1p_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_parity (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_vector_crypto_sha3op_sha1_hash_parity d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha3op_sha1_sched0 (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  (pure ())
+  let operand1 ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let operand2 ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let operand3 ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let result : (BitVec 128) := ((operand2.extractLsb' 0 64) ++ (operand1.extractLsb' 64 64))
+  let result : (BitVec 128) := ((result ^^^ operand1) ^^^ operand3)
+  (V_set d 128 result)
+
+def decode_sha1su0_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_sched0 (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_vector_crypto_sha3op_sha1_sched0 d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha2op_sha1_sched1 (d : Nat) (n : Nat) : SailM Unit := do
+  let result := 0#128
+  (pure ())
+  let operand1 ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let operand2 ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let T : (BitVec 128) := (operand1 ^^^ (operand2 >>> 32))
+  let result ← (pure (replaceBits result 0 (← (ROL (T.extractLsb' 0 32) 1))))
+  let result ← (pure (replaceBits result 32 (← (ROL (T.extractLsb' 32 32) 1))))
+  let result ← (pure (replaceBits result 64 (← (ROL (T.extractLsb' 64 32) 1))))
+  let result ← (pure (replaceBits result 96 ((← (ROL (T.extractLsb' 96 32) 1)) ^^^ (← (ROL (T.extractLsb' 0 32) 2)))))
+  (V_set d 128 result)
+
+def decode_sha1su1_advsimd_aarch64_instrs_vector_crypto_sha2op_sha1_sched1 (Rd : (BitVec 5)) (Rn : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_vector_crypto_sha2op_sha1_sched1 d n)
+
+def execute_aarch64_instrs_vector_crypto_sha3op_sha256_hash (d : Nat) (m : Nat) (n : Nat) (part1 : Bool) : SailM Unit := do
+  (pure ())
+  let result ← (( do
+    if (part1 : Bool)
+    then
+      (do
+        (SHA256hash (← (V_read d 128)) (← (V_read n 128)) (← (V_read m 128)) true))
+    else
+      (do
+        (SHA256hash (← (V_read n 128)) (← (V_read d 128)) (← (V_read m 128)) false)) ) : SailM (BitVec 128) )
+  (V_set d 128 result)
+
+def decode_sha256h_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_hash (Rd : (BitVec 5)) (Rn : (BitVec 5)) (P : (BitVec 1)) (Rm : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  let part1 : Bool := (P == 0#1)
+  (execute_aarch64_instrs_vector_crypto_sha3op_sha256_hash d m n part1)
+
+def execute_aarch64_instrs_vector_crypto_sha2op_sha256_sched0 (d : Nat) (n : Nat) : SailM Unit := do
+  (pure ())
+  let operand1 ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let operand2 ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let T : (BitVec 128) := ((operand2.extractLsb' 0 32) ++ (operand1.extractLsb' 32 96))
+  let result := lanes (fun j =>
+        let e := j + 0
+        let elt := T.extractLsb' (e * 32) 32
+        let elt : (BitVec 32) := (((ROR elt 7) ^^^ (ROR elt 18)) ^^^ (elt >>> 3))
+        (elt + (operand1.extractLsb' (e * 32) 32))) 3
+  (V_set d 128 result)
+
+def decode_sha256su0_advsimd_aarch64_instrs_vector_crypto_sha2op_sha256_sched0 (Rd : (BitVec 5)) (Rn : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_vector_crypto_sha2op_sha256_sched0 d n)
+
+def execute_aarch64_instrs_vector_crypto_sha3op_sha256_sched1 (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  (pure ())
+  let operand1 ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let operand2 ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let operand3 ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let T0 : (BitVec 128) := ((operand3.extractLsb' 0 32) ++ (operand2.extractLsb' 32 96))
+  let T1 : (BitVec 64) := (operand3.extractLsb' 64 64)
+  let result := lanes (fun j =>
+        let e := j + 0
+        let elt := T1.extractLsb' (e * 32) 32
+        let elt : (BitVec 32) := (((ROR elt 17) ^^^ (ROR elt 19)) ^^^ (elt >>> 10))
+        let elt := ((elt + (operand1.extractLsb' (e * 32) 32)) + (T0.extractLsb' (e * 32) 32))
+        elt) 1
+  let T1 := result
+  let result := lanes (fun j =>
+        let e := j + 2
+        let elt := T1.extractLsb' ((e - 2) * 32) 32
+        let elt : (BitVec 32) := (((ROR elt 17) ^^^ (ROR elt 19)) ^^^ (elt >>> 10))
+        let elt := ((elt + (operand1.extractLsb' (e * 32) 32)) + (T0.extractLsb' (e * 32) 32))
+        elt) 1 ++ result
+  (V_set d 128 result)
+
+def decode_sha256su1_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_sched1 (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  (execute_aarch64_instrs_vector_crypto_sha3op_sha256_sched1 d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha512_sha512h (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  let Vtmp := 0#128
+  (pure ())
+  let x ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let y ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let w ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let MSigma1 : (BitVec 64) := (((ROR (y.extractLsb' 64 64) 14) ^^^ (ROR (y.extractLsb' 64 64) 18)) ^^^ (ROR (y.extractLsb' 64 64) 41))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 64 (((y.extractLsb' 64 64) &&& (x.extractLsb' 0 64)) ^^^ ((Complement.complement (y.extractLsb' 64 64)) &&& (x.extractLsb' 64 64))))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 64 (((Vtmp.extractLsb' 64 64) + MSigma1) + (w.extractLsb' 64 64)))
+  let tmp : (BitVec 64) := ((Vtmp.extractLsb' 64 64) + (y.extractLsb' 0 64))
+  let MSigma1 : (BitVec 64) := (((ROR tmp 14) ^^^ (ROR tmp 18)) ^^^ (ROR tmp 41))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 0 ((tmp &&& (y.extractLsb' 64 64)) ^^^ ((Complement.complement tmp) &&& (x.extractLsb' 0 64))))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 0 (((Vtmp.extractLsb' 0 64) + MSigma1) + (w.extractLsb' 0 64)))
+  (V_set d 128 Vtmp)
+
+def decode_sha512h_advsimd_aarch64_instrs_vector_crypto_sha512_sha512h (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  (execute_aarch64_instrs_vector_crypto_sha512_sha512h d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha512_sha512h2 (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  let Vtmp := 0#128
+  (pure ())
+  let x ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let y ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let w ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let NSigma0 : (BitVec 64) := (((ROR (y.extractLsb' 0 64) 28) ^^^ (ROR (y.extractLsb' 0 64) 34)) ^^^ (ROR (y.extractLsb' 0 64) 39))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 64 ((((x.extractLsb' 0 64) &&& (y.extractLsb' 64 64)) ^^^ ((x.extractLsb' 0 64) &&& (y.extractLsb' 0 64))) ^^^ ((y.extractLsb' 64 64) &&& (y.extractLsb' 0 64))))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 64 (((Vtmp.extractLsb' 64 64) + NSigma0) + (w.extractLsb' 64 64)))
+  let NSigma0 : (BitVec 64) := (((ROR (Vtmp.extractLsb' 64 64) 28) ^^^ (ROR (Vtmp.extractLsb' 64 64) 34)) ^^^ (ROR (Vtmp.extractLsb' 64 64) 39))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 0 ((((Vtmp.extractLsb' 64 64) &&& (y.extractLsb' 0 64)) ^^^ ((Vtmp.extractLsb' 64 64) &&& (y.extractLsb' 64 64))) ^^^ ((y.extractLsb' 64 64) &&& (y.extractLsb' 0 64))))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 0 (((Vtmp.extractLsb' 0 64) + NSigma0) + (w.extractLsb' 0 64)))
+  (V_set d 128 Vtmp)
+
+def decode_sha512h2_advsimd_aarch64_instrs_vector_crypto_sha512_sha512h2 (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  (execute_aarch64_instrs_vector_crypto_sha512_sha512h2 d m n)
+
+def execute_aarch64_instrs_vector_crypto_sha512_sha512su0 (d : Nat) (n : Nat) : SailM Unit := do
+  let Vtmp := 0#128
+  (pure ())
+  let x ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let w ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let sig0 : (BitVec 64) := (((ROR (w.extractLsb' 64 64) 1) ^^^ (ROR (w.extractLsb' 64 64) 8)) ^^^ (0b0000000#7 ++ (w.extractLsb' 71 57)))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 0 ((w.extractLsb' 0 64) + sig0))
+  let sig0 : (BitVec 64) := (((ROR (x.extractLsb' 0 64) 1) ^^^ (ROR (x.extractLsb' 0 64) 8)) ^^^ (0b0000000#7 ++ (x.extractLsb' 7 57)))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 64 ((w.extractLsb' 64 64) + sig0))
+  (V_set d 128 Vtmp)
+
+def decode_sha512su0_advsimd_aarch64_instrs_vector_crypto_sha512_sha512su0 (Rd : (BitVec 5)) (Rn : (BitVec 5)) : SailM Unit := do
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  (execute_aarch64_instrs_vector_crypto_sha512_sha512su0 d n)
+
+def execute_aarch64_instrs_vector_crypto_sha512_sha512su1 (d : Nat) (m : Nat) (n : Nat) : SailM Unit := do
+  let Vtmp := 0#128
+  (pure ())
+  let x ← (( do (V_read n 128) ) : SailM (BitVec 128) )
+  let y ← (( do (V_read m 128) ) : SailM (BitVec 128) )
+  let w ← (( do (V_read d 128) ) : SailM (BitVec 128) )
+  let sig1 : (BitVec 64) := (((ROR (x.extractLsb' 64 64) 19) ^^^ (ROR (x.extractLsb' 64 64) 61)) ^^^ (0b000000#6 ++ (x.extractLsb' 70 58)))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 64 (((w.extractLsb' 64 64) + sig1) + (y.extractLsb' 64 64)))
+  let sig1 : (BitVec 64) := (((ROR (x.extractLsb' 0 64) 19) ^^^ (ROR (x.extractLsb' 0 64) 61)) ^^^ (0b000000#6 ++ (x.extractLsb' 6 58)))
+  let Vtmp : (BitVec 128) := (replaceBits Vtmp 0 (((w.extractLsb' 0 64) + sig1) + (y.extractLsb' 0 64)))
+  (V_set d 128 Vtmp)
+
+def decode_sha512su1_advsimd_aarch64_instrs_vector_crypto_sha512_sha512su1 (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) : SailM Unit := do
+  if ((! true) : Bool)
+  then reject
+  else (pure ())
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  (execute_aarch64_instrs_vector_crypto_sha512_sha512su1 d m n)
+
 def execute_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi (d : Nat) (datasize : Nat) (m : Nat) (n : Nat) (is_unsigned : Bool) : SailM Unit := do
   let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )
   let operand2 ← (( do (X_read m datasize) ) : SailM (BitVec datasize) )
@@ -1415,6 +2155,22 @@ def run : Fields → SailM Unit
   | .eor3 Rd Rn Ra Rm => decode_eor3_advsimd_aarch64_instrs_vector_crypto_sha3_eor3 Rd Rn Ra Rm
   | .ext Rd Rn imm4 Rm Q => decode_ext_advsimd_aarch64_instrs_vector_transfer_vector_extract Rd Rn imm4 Rm Q
   | .extr Rd Rn imms Rm N sf => decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate Rd Rn imms Rm N sf
+  | .ld4r Rt Rn size S opcode o2 R L Q => decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb Rt Rn size S opcode o2 R L Q
+  | .ld4rPost Rt Rn size S opcode Rm R L Q => decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc Rt Rn size S opcode Rm R L Q
+  | .ld1 Rt Rn size opcode L Q => decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb Rt Rn size opcode L Q
+  | .ld1Post Rt Rn size opcode Rm L Q => decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc Rt Rn size opcode Rm L Q
+  | .ld2Post Rt Rn size opcode Rm L Q => decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc Rt Rn size opcode Rm L Q
+  | .st1 Rt Rn size opcode L Q => decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb Rt Rn size opcode L Q
+  | .st1Post Rt Rn size opcode Rm L Q => decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_post_inc Rt Rn size opcode Rm L Q
+  | .ldpVPost Rt Rn Rt2 imm7 L opc => decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx Rt Rn Rt2 imm7 L opc
+  | .ldpV Rt Rn Rt2 imm7 L opc => decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset Rt Rn Rt2 imm7 L opc
+  | .stpVPost Rt Rn Rt2 imm7 L opc => decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx Rt Rn Rt2 imm7 L opc
+  | .stpVPre Rt Rn Rt2 imm7 L opc => decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx Rt Rn Rt2 imm7 L opc
+  | .stpV Rt Rn Rt2 imm7 L opc => decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset Rt Rn Rt2 imm7 L opc
+  | .ldpPost Rt Rn Rt2 imm7 L opc => decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx Rt Rn Rt2 imm7 L opc
+  | .ldp Rt Rn Rt2 imm7 L opc => decode_ldp_gen_aarch64_instrs_memory_pair_general_offset Rt Rn Rt2 imm7 L opc
+  | .stpPre Rt Rn Rt2 imm7 L opc => decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx Rt Rn Rt2 imm7 L opc
+  | .stp Rt Rn Rt2 imm7 L opc => decode_ldp_gen_aarch64_instrs_memory_pair_general_offset Rt Rn Rt2 imm7 L opc
   | .ldrVPost Rt Rn imm9 opc size => decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx Rt Rn imm9 opc size
   | .ldrV Rt Rn imm12 opc size => decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned Rt Rn imm12 opc size
   | .strVPost Rt Rn imm9 opc size => decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx Rt Rn imm9 opc size
@@ -1437,6 +2193,20 @@ def run : Fields → SailM Unit
   | .vnot Rd Rn Q => decode_not_advsimd_aarch64_instrs_vector_arithmetic_unary_not Rd Rn Q
   | .rax1 Rd Rn Rm => decode_rax1_advsimd_aarch64_instrs_vector_crypto_sha3_rax1 Rd Rn Rm
   | .rev Rd Rn opc sf => decode_rev_aarch64_instrs_integer_arithmetic_rev Rd Rn opc sf
+  | .sha1c Rd Rn Rm => decode_sha1c_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_choose Rd Rn Rm
+  | .sha1h Rd Rn => decode_sha1h_advsimd_aarch64_instrs_vector_crypto_sha2op_sha1_hash Rd Rn
+  | .sha1m Rd Rn Rm => decode_sha1m_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_majority Rd Rn Rm
+  | .sha1p Rd Rn Rm => decode_sha1p_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_hash_parity Rd Rn Rm
+  | .sha1su0 Rd Rn Rm => decode_sha1su0_advsimd_aarch64_instrs_vector_crypto_sha3op_sha1_sched0 Rd Rn Rm
+  | .sha1su1 Rd Rn => decode_sha1su1_advsimd_aarch64_instrs_vector_crypto_sha2op_sha1_sched1 Rd Rn
+  | .sha256h Rd Rn P Rm => decode_sha256h_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_hash Rd Rn P Rm
+  | .sha256h2 Rd Rn P Rm => decode_sha256h_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_hash Rd Rn P Rm
+  | .sha256su0 Rd Rn => decode_sha256su0_advsimd_aarch64_instrs_vector_crypto_sha2op_sha256_sched0 Rd Rn
+  | .sha256su1 Rd Rn Rm => decode_sha256su1_advsimd_aarch64_instrs_vector_crypto_sha3op_sha256_sched1 Rd Rn Rm
+  | .sha512h Rd Rn Rm => decode_sha512h_advsimd_aarch64_instrs_vector_crypto_sha512_sha512h Rd Rn Rm
+  | .sha512h2 Rd Rn Rm => decode_sha512h2_advsimd_aarch64_instrs_vector_crypto_sha512_sha512h2 Rd Rn Rm
+  | .sha512su0 Rd Rn => decode_sha512su0_advsimd_aarch64_instrs_vector_crypto_sha512_sha512su0 Rd Rn
+  | .sha512su1 Rd Rn Rm => decode_sha512su1_advsimd_aarch64_instrs_vector_crypto_sha512_sha512su1 Rd Rn Rm
   | .umulh Rd Rn Ra Rm U => decode_umulh_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi Rd Rn Ra Rm U
   | .umov Rd Rn imm5 Q => decode_umov_advsimd_aarch64_instrs_vector_transfer_integer_move_unsigned Rd Rn imm5 Q
   | .xarD Rd Rn imm6 Rm => decode_xar_advsimd_aarch64_instrs_vector_crypto_sha3_xar Rd Rn imm6 Rm

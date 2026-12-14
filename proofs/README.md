@@ -895,7 +895,7 @@ by constructor, the inventory rejects any instance of a covered form
 outside its theorem's domain. When a form appears or disappears, inspect
 the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
-The inventory marks 135 of 211 source and constructor rows `sail`.
+The inventory marks 170 of 211 source and constructor rows `sail`.
 Only these rows have an encoded-word refinement. Ordinary unmarked
 instructions still lack a decode or execution proof. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1352,15 +1352,18 @@ states for every legal instance of the three instruction theorems.
   ADC/SBC with and without flags, ADD from SP, conditional selects
   and negation, CCMP, register logic and rotates, TST, EXTR, MOVK/Z,
   REV, MUL, MADD and UMULH. Memory forms include unsigned scaled
-  LDR/STR, SP-relative LDR/STR, bytes and Q registers. AdvSIMD includes
-  moves, bitwise logic and selects, ADD/SUB, 32-bit lane MUL/MLA/MLS,
-  EXT, UMOV, AESE and SHA3 (BCAX, EOR3, RAX1 and XAR).
-  SVE2 XAR covers 32-bit elements.
+  LDR/STR, SP-relative LDR/STR, bytes, Q registers and 64-bit LDP/STP.
+  AdvSIMD includes moves, bitwise logic and selects, ADD/SUB,
+  32-bit lane MUL/MLA/MLS, EXT, UMOV, AESE, the SHA-1, SHA-256 and
+  SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
+  and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
   flag-setting immediate ADD/SUB, NEG, ADD with LSR, ADC and CSEL
   with XZR, MOV, MVN, LSRV, byte loads with a register offset or
   pre-decrement, byte stores with post-increment, D loads, post-indexed
-  Q transfers, UMOV of a byte and 8-byte vector EOR and EXT.
+  Q transfers, UMOV of a byte and 8-byte vector EOR and EXT. It also
+  covers general-register pairs including the frame save, D and Q pairs,
+  and the inventoried LD1, ST1, LD2 and LD4R forms.
   VG preserves x29. RindIsa relates it to the model's frame pointer,
   which can change. Both preserve x18.
 - `framePilot` checks VG push, pop, allocation and release. VG assumes
@@ -1406,19 +1409,23 @@ the emitted value. It derives both 32-bit halves, the 64-bit load and
 the ordered 128-bit load from this assumption. The base is public.
 Adding it to VG's reported offset gives the exact machine address.
 
-The trace logs the starting address of each data read or write. For
-ordinary scalar accesses this is the model's address. For grouped LD1,
-ST1 and LD2, [Trace.lean](verified-garbage/ArmPilot/Trace.lean) proves
-how each reported 16-byte block expands into consecutive element starts
-in order, including both blocks of a 32-byte LD2. This proves the address
-calculation alone. Those transfers still need Sail execution proofs.
+The trace logs logical data addresses in transfer order.
+[Pair.lean](verified-garbage/ArmPilot/Pair.lean) checks both addresses
+of a pair. For general-register pairs the slice projects a combined LSE2
+access to its two little-endian halves. It makes no atomicity claim.
+[Trace.lean](verified-garbage/ArmPilot/Trace.lean) expands each reported
+16-byte block of LD1, ST1 or LD2 into consecutive element starts, including
+both blocks of a 32-byte LD2. [Group.lean](verified-garbage/ArmPilot/Group.lean)
+checks the resulting order together with register wraparound, lane placement,
+memory and writeback. LD4R reads four words and replicates each into one
+register. The eight-byte ST1 records eight byte addresses.
 
 The slice assumes A64 at EL0, an aligned PC, SCTLR_EL1.A=0, SA0=1, E0E=0
-and PSTATE.SM=0. FP, AdvSIMD, AES, SHA3 and SVE2 are enabled. Instruction
-fetch succeeds and data memory is ordinary, accessible, flat and
-little-endian. There are no interrupts within a step, tag faults, debug
-events or profiling. DIT preservation makes no timing guarantee. VG sees
-the low 128 bits of each Z register. Higher inputs are arbitrary. This
+and PSTATE.SM=0. FP, AdvSIMD, AES, SHA1, SHA256, SHA512, SHA3 and SVE2
+are enabled. Instruction fetch succeeds and data memory is ordinary,
+accessible, flat and little-endian. There are no interrupts within a step,
+tag faults, debug events or profiling. DIT preservation makes no timing
+guarantee. VG sees the low 128 bits of each Z register. Higher inputs are arbitrary. This
 release allows lengths of 128, 256, 512, 1024 and 2048 bits. Region
 permissions restrict successful VG loads and stores. A model rejection
 for overlap, alignment, permissions or saturation implies nothing about
@@ -1443,7 +1450,10 @@ field order, SEE updates and dispatch priority in the Lean output.
 Clauses in one group may share a decoder or executor when the complete
 bodies agree. The slicer maps Sail primitives and state operations to
 Lean core, rejects unsupported paths, collapses
-NZCV writes in bit order and packs loops that write disjoint lanes. The
+NZCV writes in bit order and packs loops that write disjoint lanes.
+It unrolls the four SHA-1 and SHA-256 rounds, retaining the rotation of
+the concatenated state. [Sha.lean](verified-garbage/ArmPilot/Sha.lean)
+proves each round equivalent to VG's lane operations. The
 EL0 hooks project register reads and writes, flag updates, memory and the
 next PC. Vector writes choose Sail's permitted zeroing of bits
 above VL. AdvSIMD clears the bits above 128. SVE2 XAR computes all

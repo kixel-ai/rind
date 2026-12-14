@@ -124,4 +124,51 @@ example : pair [8, 24] = [8, 12, 16, 20, 24, 28, 32, 36] := by decide +kernel
 example : pair [24, 8] ≠ pair [8, 24] := by decide +kernel
 example : pair [8] ≠ pair [8, 24] := by decide +kernel
 
+-- LDP X0, X2, [X1], #16. Reject overlapping load destinations
+-- and writeback to either target, but allow a store from one register twice.
+private def postPair (w : BitVec 32) := do
+  let a ← step execute w sample
+  return (a.x 0, a.x 2, a.x 1, a.trace)
+
+example : postPair 0xa8c10820 = some (0x1817161514131211, 0x201f1e1d1c1b1a19, 33, [17, 25]) := by decide +kernel
+example : postPair 0xa8c10020 = none := by decide +kernel
+example : postPair 0xa8c10821 = none := by decide +kernel
+example : postPair 0xa8c10420 = none := by decide +kernel
+example : (step execute 0xa9000421 sample).map (·.trace) = some [17, 25] := by decide +kernel
+example : (step execute 0xa9bf7bfd { sample with sp := 8 }).isNone := by decide +kernel
+example : observe 0x6d4003e0 = none := by decide +kernel
+example : observe 0xad400020 = none := by decide +kernel
+example : observe 0xad7f8820 = some (0, 68, [1, 17]) := by decide +kernel
+
+-- LD2 .4S starts at V31, wrapping to V0. LD1 of two registers
+-- visits the same eight words in memory, but distributes them differently.
+private def structureLoad (w : BitVec 32) := do
+  let a ← step execute w sample
+  return ([(a.z 31).extractLsb' 32 8, (a.z 0).setWidth 8, (a.z 0).extractLsb' 96 8],
+    a.x 1, a.trace)
+
+example : structureLoad 0x4cdf883f = some ([25, 21, 45], 49, [17, 21, 25, 29, 33, 37, 41, 45]) := by decide +kernel
+example : structureLoad 0x4cdfa83f = some ([21, 33, 45], 49, [17, 21, 25, 29, 33, 37, 41, 45]) := by decide +kernel
+example : structureLoad 0x4dffe83f = some ([17, 21, 21], 33, [17, 21, 25, 29]) := by decide +kernel
+example : structureLoad 0x4d60e83f = some ([17, 21, 21], 17, [17, 21, 25, 29]) := by decide +kernel
+example : structureLoad 0x4cdf183f = none := by decide +kernel
+
+private def roundTrip := do
+  let a ← step execute 0x0cdf7c3f sample
+  let b ← step execute 0x0c9f703f a
+  return ([b.mem 24, b.mem 25, b.mem 32, b.mem 33], b.x 1, b.trace)
+
+example : roundTrip = some ([24, 17, 24, 33], 33, [17, 25, 26, 27, 28, 29, 30, 31, 32]) := by decide +kernel
+
+-- With V1 = 1 and V0 = 0, SHA1H rotates the low word right by two.
+-- Changing the opcode to SHA256SU0 or SHA512SU0 instead updates the high lane.
+private def schedule (w : BitVec 32) := do
+  let a ← step execute w { sample with z := fun i => if i = 1 then 1 else 0 }
+  return (a.z 0, a.pc, a.trace)
+
+example : schedule 0x5e280820 = some (0x40000000, 68, []) := by decide +kernel
+example : schedule 0x5e282820 = some (0x02004000000000000000000000000000, 68, []) := by decide +kernel
+example : schedule 0xcec08020 = some (0x81000000000000000000000000000000, 68, []) := by decide +kernel
+example : schedule 0x5e280801 ≠ schedule 0x5e280820 := by decide +kernel
+
 end ArmPilot

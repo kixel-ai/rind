@@ -1,5 +1,8 @@
 module
 public import ArmPilot.Data
+public import ArmPilot.Pair
+public import ArmPilot.Group
+public import ArmPilot.Sha
 public import ArmPilot.Lanes
 public import ArmPilot.Symbol
 public import ArmPilot.Tables
@@ -68,6 +71,20 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact xarD_refines _ _ _ _ hl
   · exact aese_refines _ _
   · exact xar_refines _ _ _ hl
+  · exact pair_load _ _ _ _ hl
+  · exact pair_store _ _ _ _ hl
+  · exact (sha1_ops _ _ _).1 _
+  · exact (sha1_ops _ _ .v0).2.1
+  · exact (sha1_ops _ _ _).2.2.1
+  · exact (sha1_ops _ _ .v0).2.2.2
+  · exact (sha256_ops _ _ _).1
+  · exact (sha256_ops _ _ _).2.1
+  · exact (sha256_ops _ _ .v0).2.2.1
+  · exact (sha256_ops _ _ _).2.2.2
+  · exact (sha512_ops _ _ _).1
+  · exact (sha512_ops _ _ _).2.1
+  · exact (sha512_ops _ _ .v0).2.2.1
+  · exact (sha512_ops _ _ _).2.2.2
   · contradiction
 
 theorem framePilot (i : Instr) (hc : frame i) (hl : Legal i) :
@@ -111,6 +128,22 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact (quad_post _ _ _).2
   · exact umovB_refines _ _ _ hl
   · exact ext8_refines _ _ _ _
+  · exact pair_post _ _ _ _ hl
+  · exact pair_zero _ _ hl
+  · exact pair_frame
+  · exact double_load _ _ _ hl
+  · exact double_post _ _ _ hl
+  · exact double_store _ _ _ hl
+  · exact double_pre _ _ _ hl
+  · exact signed_quad _ _ _ _ hl
+  · exact (quad_pair_post _ _ _ _ hl.2).1 hl.1
+  · exact (quad_pair_post _ _ _ _ hl).2
+  · exact (blocks_refine _ _ _ _ _ hl).1
+  · exact (blocks_refine _ _ _ _ _ hl).2
+  · exact load_d _ _ _
+  · exact store_bytes _ _
+  · exact interleaved _ _ _
+  · exact replicated _ _ _
   · contradiction
 
 end ArmPilot

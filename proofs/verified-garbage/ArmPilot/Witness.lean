@@ -73,6 +73,24 @@ private theorem quad_ok (t : VReg) (n : Reg) (off : Nat) (h : off % 16 = 0 ∧ o
     ite_eq_left ok, ite_eq_left rd]
   exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
 
+private theorem pair_ok (t u n : Reg) (off : Nat) (h : off % 8 = 0 ∧ off ≤ 504) :
+    (t ≠ u → ∃ s, exec (.ldp t u n off) zero = some s) ∧
+    (∃ s, exec (.stp t u n off) zero = some s) := by
+  let p := zero.gpr n + BitVec.ofNat 64 off
+  have wr : VG.InRegions zero.wr p 8 := by
+    simpa [p, zero] using buffer 8 off (by omega)
+  have wr' : VG.InRegions zero.wr (p + 8) 8 := by
+    simpa [p, zero, BitVec.ofNat_add] using buffer 8 (off+8) (by omega)
+  have rd : VG.InRegions (zero.rd ++ zero.wr) p 8 := wr
+  have rd' : VG.InRegions (zero.rd ++ zero.wr) (p+8) 8 := wr'
+  dsimp only [p] at wr wr' rd rd'
+  constructor
+  · intro ne
+    simp only [exec, ite_eq_left (And.intro ne h), State.load, ite_eq_left rd, ite_eq_left rd']
+    exact ⟨_, rfl⟩
+  · simp only [exec, ite_eq_left h, State.store, ite_eq_left wr, Option.bind_some, ite_eq_left wr']
+    exact ⟨_, rfl⟩
+
 theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     ∃ s a t, Related s a ∧ a.pc = 0 ∧ a.sp = 0 ∧ a.vl = vl ∧ exec i s = some t := by
   suffices ∃ t, exec i zero = some t by
@@ -84,6 +102,8 @@ theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     | exact ⟨_, rfl⟩
     | exact (memory_ok _ _ _ _ hl).1
     | exact (memory_ok _ _ _ _ hl).2
+    | exact (pair_ok _ _ _ _ hl.2).1 hl.1
+    | exact (pair_ok _ _ _ _ hl).2
     | exact (bytes_ok _ _ _ hl).1
     | exact (bytes_ok _ _ _ hl).2
     | exact (quad_ok _ _ _ hl).1
@@ -92,29 +112,38 @@ theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     | exact (stack_ok _ _ hl).2
     | simp only [Legal] at hl; simp [exec, VOp.eval, hl]
 
+-- Separate region permissions from the actual register and memory contents.
+-- The longest single access is the 32-byte LD2.
+private theorem rind_ok (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal i)
+    (g : State) (aligned : g.sp.toNat % 16 = 0)
+    (writable : ∀ (p : VG.Addr) (n : Nat), n ≤ 32 → VG.InRegions g.wr p n) :
+    ∃ t, Rind.AArch64.exec i ⟨g, 0⟩ = some t := by
+  have readable (p : VG.Addr) (n : Nat) (h : n ≤ 32) : VG.InRegions (g.rd ++ g.wr) p n := by
+    obtain ⟨r, mem, ok⟩ := writable p n h
+    exact ⟨r, List.mem_append_right _ mem, ok⟩
+  have count (k : Nat) (h : 1 ≤ k ∧ k ≤ 4) : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+  unfold rindCovered at hc
+  split at hc <;> first | contradiction | simp only [RindLegal] at hl
+  all_goals
+    try rcases count _ hl with rfl | rfl | rfl | rfl
+  all_goals
+    simp (disch := decide) [Rind.AArch64.exec, Rind.AArch64.ldVecs, Rind.AArch64.stVecs, Rind.AArch64.ldReps,
+      Rind.AArch64.ldQ, Rind.AArch64.stQ, Rind.AArch64.ldD, Rind.AArch64.stD, hl,
+      State.load, State.store, State.setV, aligned, readable, writable]
+
 theorem rindSucceeds (i : Rind.AArch64.Instr) (vl : VL) (hc : rindCovered i) (hl : RindLegal i) :
     ∃ s a t, RindRelated s a ∧ a.pc = 0 ∧ a.sp = 0 ∧ a.vl = vl ∧ Rind.AArch64.exec i s = some t := by
-  -- Pre-decrement from zero would wrap outside the witness region.
-  by_cases pre : ∃ t n, i = .ldrbPreDec t n
-  · obtain ⟨t, n, rfl⟩ := pre
-    let g := { zero with gpr := fun _ => 1 }
-    let a := { machine vl with x := fun _ => 1 }
-    have r := zero_related vl
-    have related : Related g a := ⟨fun _ => rfl, r.sp, r.nzcv, r.dit, r.low, r.mem⟩
-    suffices ∃ u, Rind.AArch64.exec (.ldrbPreDec t n) ⟨g, 1⟩ = some u by
-      obtain ⟨u, hu⟩ := this
-      exact ⟨⟨g, 1⟩, a, u, ⟨related, rfl⟩, rfl, rfl, rfl, hu⟩
-    simp [Rind.AArch64.exec, g, zero, State.load, VG.InRegions, VG.Region.Contains, show t ≠ n from hl]
-  refine ⟨⟨zero, 0⟩, machine vl, ?_⟩
-  suffices ∃ t, Rind.AArch64.exec i ⟨zero, 0⟩ = some t by
-    obtain ⟨t, ht⟩ := this
-    exact ⟨t, ⟨zero_related vl, rfl⟩, rfl, rfl, rfl, ht⟩
-  unfold rindCovered at hc
-  split at hc <;> first
-    | contradiction
-    | exact ⟨_, rfl⟩
-    | exact False.elim (pre ⟨_, _, rfl⟩)
-    | simp only [RindLegal] at hl; simp [Rind.AArch64.exec, hl, State.load, State.store, VG.InRegions, VG.Region.Contains, zero]
+  -- Two overlapping modular regions cover reads and writes across zero too.
+  let g := { zero with wr := [⟨0, 2^64⟩, ⟨-32, 64⟩] }
+  have rel : RindRelated ⟨g, 0⟩ (machine vl) := by
+    have h := zero_related vl
+    exact ⟨⟨h.gpr, h.sp, h.nzcv, h.dit, h.low, h.mem⟩, rfl⟩
+  have ok : ∀ (p : VG.Addr) (n : Nat), n ≤ 32 → VG.InRegions g.wr p n := by
+    intro p n h
+    simp [g, VG.InRegions, VG.Region.Contains, BitVec.toNat_sub]
+    omega
+  obtain ⟨t, ht⟩ := rind_ok i hc hl g rfl ok
+  exact ⟨_, _, t, rel, rfl, rfl, rfl, ht⟩
 
 theorem frameSucceeds (i : Instr) (vl : VL) (hc : frame i) (hl : Legal i) :
     ∃ s a t, Related s a ∧ a.sp.toNat % 16 = 0 ∧ a.vl = vl ∧

@@ -16,7 +16,7 @@ private theorem save {s a} (h : Related s a) (p : VG.Addr) (n : Nat) (v : BitVec
       { a with mem := s.mem.write p n v, trace := a.trace ++ [p] } [p] :=
   ⟨⟨h.gpr, h.sp, h.nzcv, h.dit, h.low, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
 
-private theorem update {s a b xs} (r : Result s a b xs) (n : Reg) (v : BitVec 64) :
+theorem update {s a b xs} (r : Result s a b xs) (n : Reg) (v : BitVec 64) :
     Result (s.write .x n v) a (b.writeX n.index v) xs := by
   have w := r.toRelated.write .x n v
   exact ⟨w.toRelated, ⟨w.x18.trans r.x18, r.vl, r.pc, r.trace⟩, w.x29.trans r.x29⟩

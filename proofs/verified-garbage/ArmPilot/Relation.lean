@@ -42,7 +42,7 @@ theorem gpr_inj (d r : Reg) : r.index = d.index ↔ r = d := by
   cases d <;> cases r <;> decide
 
 set_option maxHeartbeats 1000000 in
-private theorem vec_inj (d r : VReg) : r.index = d.index ↔ r = d := by
+theorem vec_inj (d r : VReg) : r.index = d.index ↔ r = d := by
   cases d <;> cases r <;> decide
 
 theorem Related.write {s a} (h : Related s a) (sz : Size) (d : Reg) (v : BitVec sz.bits) :

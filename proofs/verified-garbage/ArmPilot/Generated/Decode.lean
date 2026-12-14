@@ -53,6 +53,22 @@ inductive Fields where
   | eor3 (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (Rm : BitVec 5)
   | ext (Rd : BitVec 5) (Rn : BitVec 5) (imm4 : BitVec 4) (Rm : BitVec 5) (Q : BitVec 1)
   | extr (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (sf : BitVec 1)
+  | ld4r (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (S : BitVec 1) (opcode : BitVec 3) (o2 : BitVec 1) (R : BitVec 1) (L : BitVec 1) (Q : BitVec 1)
+  | ld4rPost (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (S : BitVec 1) (opcode : BitVec 3) (Rm : BitVec 5) (R : BitVec 1) (L : BitVec 1) (Q : BitVec 1)
+  | ld1 (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (opcode : BitVec 4) (L : BitVec 1) (Q : BitVec 1)
+  | ld1Post (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (opcode : BitVec 4) (Rm : BitVec 5) (L : BitVec 1) (Q : BitVec 1)
+  | ld2Post (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (opcode : BitVec 4) (Rm : BitVec 5) (L : BitVec 1) (Q : BitVec 1)
+  | st1 (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (opcode : BitVec 4) (L : BitVec 1) (Q : BitVec 1)
+  | st1Post (Rt : BitVec 5) (Rn : BitVec 5) (size : BitVec 2) (opcode : BitVec 4) (Rm : BitVec 5) (L : BitVec 1) (Q : BitVec 1)
+  | ldpVPost (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | ldpV (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | stpVPost (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | stpVPre (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | stpV (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | ldpPost (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | ldp (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | stpPre (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
+  | stp (Rt : BitVec 5) (Rn : BitVec 5) (Rt2 : BitVec 5) (imm7 : BitVec 7) (L : BitVec 1) (opc : BitVec 2)
   | ldrVPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldrV (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | strVPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
@@ -75,6 +91,20 @@ inductive Fields where
   | vnot (Rd : BitVec 5) (Rn : BitVec 5) (Q : BitVec 1)
   | rax1 (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
   | rev (Rd : BitVec 5) (Rn : BitVec 5) (opc : BitVec 2) (sf : BitVec 1)
+  | sha1c (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
+  | sha1h (Rd : BitVec 5) (Rn : BitVec 5)
+  | sha1m (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
+  | sha1p (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
+  | sha1su0 (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
+  | sha1su1 (Rd : BitVec 5) (Rn : BitVec 5)
+  | sha256h (Rd : BitVec 5) (Rn : BitVec 5) (P : BitVec 1) (Rm : BitVec 5)
+  | sha256h2 (Rd : BitVec 5) (Rn : BitVec 5) (P : BitVec 1) (Rm : BitVec 5)
+  | sha256su0 (Rd : BitVec 5) (Rn : BitVec 5)
+  | sha256su1 (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
+  | sha512h (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
+  | sha512h2 (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
+  | sha512su0 (Rd : BitVec 5) (Rn : BitVec 5)
+  | sha512su1 (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
   | umulh (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (Rm : BitVec 5) (U : BitVec 1)
   | umov (Rd : BitVec 5) (Rn : BitVec 5) (imm5 : BitVec 5) (Q : BitVec 1)
   | xarD (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5)
@@ -82,375 +112,542 @@ inductive Fields where
 
 /-- A64 dispatch restricted to the retained disjoint clauses. -/
 def dispatch (w : BitVec 32) : Option Fields :=
-  -- __DecodeA64_DataProcReg, SEE < 6
-  if w &&& 0x7fe0fc00 = 0x1a000000 then
-    some (.adc (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 7
-  if w &&& 0x7fe0fc00 = 0x3a000000 then
-    some (.adcs (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 8
-  if w &&& 0x7fe0fc00 = 0x5a000000 then
-    some (.sbc (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 9
-  if w &&& 0x7fe0fc00 = 0x7a000000 then
-    some (.sbcs (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 11
-  if w &&& 0xbf20fc00 = 0x0e208400 then
-    some (.vadd (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 13
-  if w &&& 0xbf20fc00 = 0x2e208400 then
-    some (.vsub (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 14
-  if w &&& 0x7f200000 = 0x0b000000 then
-    some (.addReg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
-      (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 15
-  if w &&& 0x7f200000 = 0x2b000000 then
-    some (.adds (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
-      (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 16
-  if w &&& 0x7f200000 = 0x4b000000 then
-    some (.sub (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
-      (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 17
-  if w &&& 0x7f200000 = 0x6b000000 then
-    some (.subs (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
-      (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcImm, SEE < 18
-  if w &&& 0x7f800000 = 0x11000000 then
-    some (.add (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcImm, SEE < 19
-  if w &&& 0x7f800000 = 0x31000000 then
-    some (.addsImm (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcImm, SEE < 20
-  if w &&& 0x7f800000 = 0x51000000 then
-    some (.subImm (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcImm, SEE < 21
-  if w &&& 0x7f800000 = 0x71000000 then
-    some (.subsImm (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcImm, SEE < 35
-  if w &&& 0x9f000000 = 0x90000000 then
-    some (.adrp (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 29 2)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 37
-  if w &&& 0xfffffc00 = 0x4e284800 then
-    some (.aese (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 44
-  if w &&& 0xbfe0fc00 = 0x0e201c00 then
-    some (.vand (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 45
-  if w &&& 0xbfe0fc00 = 0x0e601c00 then
-    some (.vbic (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 46
-  if w &&& 0xbfe0fc00 = 0x0ee01c00 then
-    some (.vorn (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 47
-  if w &&& 0xbfe0fc00 = 0x0ea01c00 then
-    some (.vorr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 48
-  if w &&& 0x7f200000 = 0x0a000000 then
-    some (.andR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
-      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 49
-  if w &&& 0x7f200000 = 0x6a000000 then
-    some (.andsR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
-      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 50
-  if w &&& 0x7f200000 = 0x0a200000 then
-    some (.bicR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
-      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 53
-  if w &&& 0x7f200000 = 0x4a000000 then
-    some (.eorR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
-      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 54
-  if w &&& 0x7f200000 = 0x2a200000 then
-    some (.ornR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
-      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 55
-  if w &&& 0x7f200000 = 0x2a000000 then
-    some (.orrR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
-      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 58
-  if w &&& 0x7fe0fc00 = 0x1ac02400 then
-    some (.lsrv (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
-      (w.extractLsb' 16 5) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_BranchExcSys, SEE < 67
-  if w &&& 0xfc000000 = 0x14000000 then
-    some (.b (w.extractLsb' 0 26) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_BranchExcSys, SEE < 68
-  if w &&& 0xfc000000 = 0x94000000 then
-    some (.bl (w.extractLsb' 0 26) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_BranchExcSys, SEE < 69
-  if w &&& 0xff000010 = 0x54000000 then
-    some (.bcond (w.extractLsb' 0 4) (w.extractLsb' 5 19))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 71
-  if w &&& 0xffe08000 = 0xce200000 then
-    some (.bcax (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
-      (w.extractLsb' 16 5))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 86
-  if w &&& 0xbfe0fc00 = 0x2ee01c00 then
-    some (.vbif (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 87
-  if w &&& 0xbfe0fc00 = 0x2ea01c00 then
-    some (.vbit (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 88
-  if w &&& 0xbfe0fc00 = 0x2e601c00 then
-    some (.vbsl (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 89
-  if w &&& 0xbfe0fc00 = 0x2e201c00 then
-    some (.veor (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_BranchExcSys, SEE < 90
-  if w &&& 0xfffffc1f = 0xd63f0000 then
-    some (.blr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
-      (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
-  else
-  -- __DecodeA64_BranchExcSys, SEE < 94
-  if w &&& 0xfffffc1f = 0xd65f0000 then
-    some (.ret (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
-      (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
-  else
-  -- __DecodeA64_BranchExcSys, SEE < 104
-  if w &&& 0xffffffff = 0xd503201f then
-    some (.nop (w.extractLsb' 5 3) (w.extractLsb' 8 4))
-  else
-  -- __DecodeA64_BranchExcSys, SEE < 117
-  if w &&& 0x7f000000 = 0x35000000 then
-    some (.cbnz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_BranchExcSys, SEE < 118
-  if w &&& 0x7f000000 = 0x34000000 then
-    some (.cbz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 122
-  if w &&& 0x7fe00c10 = 0x7a400800 then
-    some (.ccmp (w.extractLsb' 0 4) (w.extractLsb' 5 5) (w.extractLsb' 12 4)
-      (w.extractLsb' 16 5) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 187
-  if w &&& 0x7fe00c00 = 0x1a800000 then
-    some (.csel (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
-      (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 190
-  if w &&& 0x7fe00c00 = 0x5a800400 then
-    some (.csneg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
-      (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 202
-  if w &&& 0xffe08000 = 0xce000000 then
-    some (.eor3 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
-      (w.extractLsb' 16 5))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 205
-  if w &&& 0xbfe08400 = 0x2e000000 then
-    some (.ext (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 11 4)
-      (w.extractLsb' 16 5) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcImm, SEE < 206
-  if w &&& 0x7fa00000 = 0x13800000 then
-    some (.extr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5) (w.extractLsb' 22 1) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_LoadStore, SEE < 618
-  if w &&& 0x3f600c00 = 0x3c400400 then
-    some (.ldrVPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 620
-  if w &&& 0x3f400000 = 0x3d400000 then
-    some (.ldrV (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 621
-  if w &&& 0x3f600c00 = 0x3c000400 then
-    some (.strVPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 623
-  if w &&& 0x3f400000 = 0x3d000000 then
-    some (.strV (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 628
-  if w &&& 0xbfe00c00 = 0xb8400400 then
-    some (.ldrPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 630
-  if w &&& 0xbfc00000 = 0xb9400000 then
-    some (.ldr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 632
-  if w &&& 0xffe00c00 = 0x38400c00 then
-    some (.ldrbPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 633
-  if w &&& 0xffc00000 = 0x39400000 then
-    some (.ldrb (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 647
-  if w &&& 0xbfe00c00 = 0xb8000c00 then
-    some (.strPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 648
-  if w &&& 0xbfc00000 = 0xb9000000 then
-    some (.str (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 649
-  if w &&& 0xffe00c00 = 0x38000400 then
-    some (.strbPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 651
-  if w &&& 0xffc00000 = 0x39000000 then
-    some (.strb (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
-      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_LoadStore, SEE < 656
-  if w &&& 0xffe00c00 = 0x38600800 then
-    some (.ldrbReg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1)
-      (w.extractLsb' 13 3) (w.extractLsb' 16 5) (w.extractLsb' 22 2)
-      (w.extractLsb' 30 2))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 690
-  if w &&& 0x7fe08000 = 0x1b000000 then
-    some (.madd (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
-      (w.extractLsb' 15 1) (w.extractLsb' 16 5) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 692
-  if w &&& 0xbf20fc00 = 0x0e209400 then
-    some (.vmla (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 693
-  if w &&& 0xbf20fc00 = 0x2e209400 then
-    some (.vmls (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcImm, SEE < 696
-  if w &&& 0x7f800000 = 0x72800000 then
-    some (.movk (w.extractLsb' 0 5) (w.extractLsb' 5 16) (w.extractLsb' 21 2)
-      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcImm, SEE < 698
-  if w &&& 0x7f800000 = 0x52800000 then
-    some (.movz (w.extractLsb' 0 5) (w.extractLsb' 5 16) (w.extractLsb' 21 2)
-      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 704
-  if w &&& 0xbf20fc00 = 0x0e209c00 then
-    some (.vmul (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 707
-  if w &&& 0xbffffc00 = 0x2e205800 then
-    some (.vnot (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 717
-  if w &&& 0xffe0fc00 = 0xce608c00 then
-    some (.rax1 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 736
-  if w &&& 0x7ffff800 = 0x5ac00800 then
-    some (.rev (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
-      (w.extractLsb' 31 1))
-  else
-  -- __DecodeA64_DataProcReg, SEE < 862
-  if w &&& 0xffe0fc00 = 0x9bc07c00 then
-    some (.umulh (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
-      (w.extractLsb' 16 5) (w.extractLsb' 23 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 1022
-  if w &&& 0xbfe0fc00 = 0x0e003c00 then
-    some (.umov (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
-      (w.extractLsb' 30 1))
-  else
-  -- __DecodeA64_DataProcFPSIMD, SEE < 1031
-  if w &&& 0xffe00000 = 0xce800000 then
-    some (.xarD (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
-      (w.extractLsb' 16 5))
-  else
-  -- __DecodeA64_SVE, SEE < 1772
-  if w &&& 0xff20fc00 = 0x04203400 then
-    some (.xar (w.extractLsb' 22 2) (w.extractLsb' 19 2) (w.extractLsb' 16 3)
-      (w.extractLsb' 5 5) (w.extractLsb' 0 5))
+  -- __DecodeA64_SVE
+  if w &&& 0x1e000000 = 0x04000000 then
+    -- SEE < 1772
+    if w &&& 0xff20fc00 = 0x04203400 then
+      some (.xar (w.extractLsb' 22 2) (w.extractLsb' 19 2) (w.extractLsb' 16 3)
+        (w.extractLsb' 5 5) (w.extractLsb' 0 5))
+    else
+    none
+  else
+  -- __DecodeA64_DataProcImm
+  if w &&& 0x1c000000 = 0x10000000 then
+    -- SEE < 18
+    if w &&& 0x7f800000 = 0x11000000 then
+      some (.add (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 19
+    if w &&& 0x7f800000 = 0x31000000 then
+      some (.addsImm (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 20
+    if w &&& 0x7f800000 = 0x51000000 then
+      some (.subImm (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 21
+    if w &&& 0x7f800000 = 0x71000000 then
+      some (.subsImm (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 35
+    if w &&& 0x9f000000 = 0x90000000 then
+      some (.adrp (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 29 2)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 206
+    if w &&& 0x7fa00000 = 0x13800000 then
+      some (.extr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 22 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 696
+    if w &&& 0x7f800000 = 0x72800000 then
+      some (.movk (w.extractLsb' 0 5) (w.extractLsb' 5 16) (w.extractLsb' 21 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    -- SEE < 698
+    if w &&& 0x7f800000 = 0x52800000 then
+      some (.movz (w.extractLsb' 0 5) (w.extractLsb' 5 16) (w.extractLsb' 21 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    none
+  else
+  -- __DecodeA64_BranchExcSys
+  if w &&& 0x1c000000 = 0x14000000 then
+    -- SEE < 67
+    if w &&& 0xfc000000 = 0x14000000 then
+      some (.b (w.extractLsb' 0 26) (w.extractLsb' 31 1))
+    else
+    -- SEE < 68
+    if w &&& 0xfc000000 = 0x94000000 then
+      some (.bl (w.extractLsb' 0 26) (w.extractLsb' 31 1))
+    else
+    -- SEE < 69
+    if w &&& 0xff000010 = 0x54000000 then
+      some (.bcond (w.extractLsb' 0 4) (w.extractLsb' 5 19))
+    else
+    -- SEE < 90
+    if w &&& 0xfffffc1f = 0xd63f0000 then
+      some (.blr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
+    else
+    -- SEE < 94
+    if w &&& 0xfffffc1f = 0xd65f0000 then
+      some (.ret (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
+    else
+    -- SEE < 104
+    if w &&& 0xffffffff = 0xd503201f then
+      some (.nop (w.extractLsb' 5 3) (w.extractLsb' 8 4))
+    else
+    -- SEE < 117
+    if w &&& 0x7f000000 = 0x35000000 then
+      some (.cbnz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 118
+    if w &&& 0x7f000000 = 0x34000000 then
+      some (.cbz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
+        (w.extractLsb' 31 1))
+    else
+    none
+  else
+  -- __DecodeA64_LoadStore
+  if w &&& 0x0a000000 = 0x08000000 then
+    -- SEE < 496
+    if w &&& 0xbfff2000 = 0x0d602000 then
+      some (.ld4r (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 12 1) (w.extractLsb' 13 3) (w.extractLsb' 16 1)
+        (w.extractLsb' 21 1) (w.extractLsb' 22 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 497
+    if w &&& 0xbfe02000 = 0x0de02000 then
+      some (.ld4rPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 12 1) (w.extractLsb' 13 3) (w.extractLsb' 16 5)
+        (w.extractLsb' 21 1) (w.extractLsb' 22 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 508
+    if w &&& 0xbfff2000 = 0x0c402000 then
+      some (.ld1 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 12 4) (w.extractLsb' 22 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 509
+    if w &&& 0xbfe02000 = 0x0cc02000 then
+      some (.ld1Post (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 22 1)
+        (w.extractLsb' 30 1))
+    else
+    -- SEE < 511
+    if w &&& 0xbfe0f000 = 0x0cc08000 then
+      some (.ld2Post (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 22 1)
+        (w.extractLsb' 30 1))
+    else
+    -- SEE < 516
+    if w &&& 0xbfff2000 = 0x0c002000 then
+      some (.st1 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 12 4) (w.extractLsb' 22 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 517
+    if w &&& 0xbfe02000 = 0x0c802000 then
+      some (.st1Post (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 22 1)
+        (w.extractLsb' 30 1))
+    else
+    -- SEE < 603
+    if w &&& 0x3fc00000 = 0x2cc00000 then
+      some (.ldpVPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 605
+    if w &&& 0x3fc00000 = 0x2d400000 then
+      some (.ldpV (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 606
+    if w &&& 0x3fc00000 = 0x2c800000 then
+      some (.stpVPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 607
+    if w &&& 0x3fc00000 = 0x2d800000 then
+      some (.stpVPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 608
+    if w &&& 0x3fc00000 = 0x2d000000 then
+      some (.stpV (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 609
+    if w &&& 0x7fc00000 = 0x28c00000 then
+      some (.ldpPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 611
+    if w &&& 0x7fc00000 = 0x29400000 then
+      some (.ldp (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 616
+    if w &&& 0x7fc00000 = 0x29800000 then
+      some (.stpPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 617
+    if w &&& 0x7fc00000 = 0x29000000 then
+      some (.stp (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 7) (w.extractLsb' 22 1) (w.extractLsb' 30 2))
+    else
+    -- SEE < 618
+    if w &&& 0x3f600c00 = 0x3c400400 then
+      some (.ldrVPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 620
+    if w &&& 0x3f400000 = 0x3d400000 then
+      some (.ldrV (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 621
+    if w &&& 0x3f600c00 = 0x3c000400 then
+      some (.strVPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 623
+    if w &&& 0x3f400000 = 0x3d000000 then
+      some (.strV (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 628
+    if w &&& 0xbfe00c00 = 0xb8400400 then
+      some (.ldrPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 630
+    if w &&& 0xbfc00000 = 0xb9400000 then
+      some (.ldr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 632
+    if w &&& 0xffe00c00 = 0x38400c00 then
+      some (.ldrbPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 633
+    if w &&& 0xffc00000 = 0x39400000 then
+      some (.ldrb (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 647
+    if w &&& 0xbfe00c00 = 0xb8000c00 then
+      some (.strPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 648
+    if w &&& 0xbfc00000 = 0xb9000000 then
+      some (.str (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 649
+    if w &&& 0xffe00c00 = 0x38000400 then
+      some (.strbPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 651
+    if w &&& 0xffc00000 = 0x39000000 then
+      some (.strb (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+    else
+    -- SEE < 656
+    if w &&& 0xffe00c00 = 0x38600800 then
+      some (.ldrbReg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1)
+        (w.extractLsb' 13 3) (w.extractLsb' 16 5) (w.extractLsb' 22 2)
+        (w.extractLsb' 30 2))
+    else
+    none
+  else
+  -- __DecodeA64_DataProcReg
+  if w &&& 0x0e000000 = 0x0a000000 then
+    -- SEE < 6
+    if w &&& 0x7fe0fc00 = 0x1a000000 then
+      some (.adc (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 7
+    if w &&& 0x7fe0fc00 = 0x3a000000 then
+      some (.adcs (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 8
+    if w &&& 0x7fe0fc00 = 0x5a000000 then
+      some (.sbc (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 9
+    if w &&& 0x7fe0fc00 = 0x7a000000 then
+      some (.sbcs (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 14
+    if w &&& 0x7f200000 = 0x0b000000 then
+      some (.addReg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
+        (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 15
+    if w &&& 0x7f200000 = 0x2b000000 then
+      some (.adds (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
+        (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 16
+    if w &&& 0x7f200000 = 0x4b000000 then
+      some (.sub (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
+        (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 17
+    if w &&& 0x7f200000 = 0x6b000000 then
+      some (.subs (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 22 2) (w.extractLsb' 29 1)
+        (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 48
+    if w &&& 0x7f200000 = 0x0a000000 then
+      some (.andR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    -- SEE < 49
+    if w &&& 0x7f200000 = 0x6a000000 then
+      some (.andsR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    -- SEE < 50
+    if w &&& 0x7f200000 = 0x0a200000 then
+      some (.bicR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    -- SEE < 53
+    if w &&& 0x7f200000 = 0x4a000000 then
+      some (.eorR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    -- SEE < 54
+    if w &&& 0x7f200000 = 0x2a200000 then
+      some (.ornR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    -- SEE < 55
+    if w &&& 0x7f200000 = 0x2a000000 then
+      some (.orrR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    -- SEE < 58
+    if w &&& 0x7fe0fc00 = 0x1ac02400 then
+      some (.lsrv (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 16 5) (w.extractLsb' 31 1))
+    else
+    -- SEE < 122
+    if w &&& 0x7fe00c10 = 0x7a400800 then
+      some (.ccmp (w.extractLsb' 0 4) (w.extractLsb' 5 5) (w.extractLsb' 12 4)
+        (w.extractLsb' 16 5) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+    else
+    -- SEE < 187
+    if w &&& 0x7fe00c00 = 0x1a800000 then
+      some (.csel (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 190
+    if w &&& 0x7fe00c00 = 0x5a800400 then
+      some (.csneg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 690
+    if w &&& 0x7fe08000 = 0x1b000000 then
+      some (.madd (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 15 1) (w.extractLsb' 16 5) (w.extractLsb' 31 1))
+    else
+    -- SEE < 736
+    if w &&& 0x7ffff800 = 0x5ac00800 then
+      some (.rev (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 862
+    if w &&& 0xffe0fc00 = 0x9bc07c00 then
+      some (.umulh (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 16 5) (w.extractLsb' 23 1))
+    else
+    none
+  else
+  -- __DecodeA64_DataProcFPSIMD
+  if w &&& 0x0e000000 = 0x0e000000 then
+    -- SEE < 11
+    if w &&& 0xbf20fc00 = 0x0e208400 then
+      some (.vadd (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 13
+    if w &&& 0xbf20fc00 = 0x2e208400 then
+      some (.vsub (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 37
+    if w &&& 0xfffffc00 = 0x4e284800 then
+      some (.aese (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
+    else
+    -- SEE < 44
+    if w &&& 0xbfe0fc00 = 0x0e201c00 then
+      some (.vand (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 1))
+    else
+    -- SEE < 45
+    if w &&& 0xbfe0fc00 = 0x0e601c00 then
+      some (.vbic (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 1))
+    else
+    -- SEE < 46
+    if w &&& 0xbfe0fc00 = 0x0ee01c00 then
+      some (.vorn (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 1))
+    else
+    -- SEE < 47
+    if w &&& 0xbfe0fc00 = 0x0ea01c00 then
+      some (.vorr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 1))
+    else
+    -- SEE < 71
+    if w &&& 0xffe08000 = 0xce200000 then
+      some (.bcax (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 16 5))
+    else
+    -- SEE < 86
+    if w &&& 0xbfe0fc00 = 0x2ee01c00 then
+      some (.vbif (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 1))
+    else
+    -- SEE < 87
+    if w &&& 0xbfe0fc00 = 0x2ea01c00 then
+      some (.vbit (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 1))
+    else
+    -- SEE < 88
+    if w &&& 0xbfe0fc00 = 0x2e601c00 then
+      some (.vbsl (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 1))
+    else
+    -- SEE < 89
+    if w &&& 0xbfe0fc00 = 0x2e201c00 then
+      some (.veor (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 30 1))
+    else
+    -- SEE < 202
+    if w &&& 0xffe08000 = 0xce000000 then
+      some (.eor3 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+        (w.extractLsb' 16 5))
+    else
+    -- SEE < 205
+    if w &&& 0xbfe08400 = 0x2e000000 then
+      some (.ext (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 11 4)
+        (w.extractLsb' 16 5) (w.extractLsb' 30 1))
+    else
+    -- SEE < 692
+    if w &&& 0xbf20fc00 = 0x0e209400 then
+      some (.vmla (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 693
+    if w &&& 0xbf20fc00 = 0x2e209400 then
+      some (.vmls (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 704
+    if w &&& 0xbf20fc00 = 0x0e209c00 then
+      some (.vmul (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+    else
+    -- SEE < 707
+    if w &&& 0xbffffc00 = 0x2e205800 then
+      some (.vnot (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 30 1))
+    else
+    -- SEE < 717
+    if w &&& 0xffe0fc00 = 0xce608c00 then
+      some (.rax1 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 796
+    if w &&& 0xffe0fc00 = 0x5e000000 then
+      some (.sha1c (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 797
+    if w &&& 0xfffffc00 = 0x5e280800 then
+      some (.sha1h (w.extractLsb' 0 5) (w.extractLsb' 5 5))
+    else
+    -- SEE < 798
+    if w &&& 0xffe0fc00 = 0x5e002000 then
+      some (.sha1m (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 799
+    if w &&& 0xffe0fc00 = 0x5e001000 then
+      some (.sha1p (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 800
+    if w &&& 0xffe0fc00 = 0x5e003000 then
+      some (.sha1su0 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 801
+    if w &&& 0xfffffc00 = 0x5e281800 then
+      some (.sha1su1 (w.extractLsb' 0 5) (w.extractLsb' 5 5))
+    else
+    -- SEE < 802
+    if w &&& 0xffe0fc00 = 0x5e004000 then
+      some (.sha256h (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1)
+        (w.extractLsb' 16 5))
+    else
+    -- SEE < 803
+    if w &&& 0xffe0fc00 = 0x5e005000 then
+      some (.sha256h2 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1)
+        (w.extractLsb' 16 5))
+    else
+    -- SEE < 804
+    if w &&& 0xfffffc00 = 0x5e282800 then
+      some (.sha256su0 (w.extractLsb' 0 5) (w.extractLsb' 5 5))
+    else
+    -- SEE < 805
+    if w &&& 0xffe0fc00 = 0x5e006000 then
+      some (.sha256su1 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 806
+    if w &&& 0xffe0fc00 = 0xce608000 then
+      some (.sha512h (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 807
+    if w &&& 0xffe0fc00 = 0xce608400 then
+      some (.sha512h2 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 808
+    if w &&& 0xfffffc00 = 0xcec08000 then
+      some (.sha512su0 (w.extractLsb' 0 5) (w.extractLsb' 5 5))
+    else
+    -- SEE < 809
+    if w &&& 0xffe0fc00 = 0xce608800 then
+      some (.sha512su1 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+    else
+    -- SEE < 1022
+    if w &&& 0xbfe0fc00 = 0x0e003c00 then
+      some (.umov (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+        (w.extractLsb' 30 1))
+    else
+    -- SEE < 1031
+    if w &&& 0xffe00000 = 0xce800000 then
+      some (.xarD (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 5))
+    else
+    none
   else
   none
 
