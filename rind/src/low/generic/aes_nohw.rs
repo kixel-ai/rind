@@ -1183,23 +1183,22 @@ impl Schedule {
     #[inline(always)]
     #[expect(
         clippy::indexing_slicing,
-        clippy::unwrap_used,
-        reason = "rounds <= 14 < 15 = keys.len(), so the rounds + 1 >= 11 keys have a first and a last"
+        clippy::arithmetic_side_effects,
+        reason = "1 <= i < rounds <= 14 < 15 = keys.len(), so 0 < rounds - i < rounds"
     )]
     fn decrypt_batch(&self, batch: &mut Batch) {
-        let keys = &self.keys[..=self.rounds];
-        let (first, rest) = keys.split_first().unwrap();
-        let (last, middle) = rest.split_last().unwrap();
-        add_round_key(batch, last);
+        add_round_key(batch, &self.keys[self.rounds]);
         inv_shift_rows(batch);
         inv_sub_bytes(batch);
-        for round_key in middle.iter().rev() {
-            add_round_key(batch, round_key);
+        // Rounds `rounds - 1` down to 1, by index, as `encrypt_batch` reads
+        // its keys: Aeneas's library models no `..=` slice index.
+        for i in 1..self.rounds {
+            add_round_key(batch, &self.keys[self.rounds - i]);
             inv_mix_columns(batch);
             inv_shift_rows(batch);
             inv_sub_bytes(batch);
         }
-        add_round_key(batch, first);
+        add_round_key(batch, &self.keys[0]);
     }
 
     /// Encrypts one block.
@@ -1286,49 +1285,71 @@ impl Schedule {
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`. CBC encryption is serial, so each block takes a batch of its
     /// own.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "each block is one block, from slice::from_mut"
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "Aeneas translates no loop that writes through an iterator's references"
     )]
+    #[expect(clippy::indexing_slicing, reason = "i < blocks.len(), and j < 16")]
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
-        for block in blocks {
-            for (b, p) in block.iter_mut().zip(prev) {
-                *b ^= p;
+        for i in 0..blocks.len() {
+            let mut block = blocks[i];
+            for j in 0..16 {
+                block[j] ^= prev[j];
             }
-            let block = core::slice::from_mut(block);
-            let mut batch = to_batch(block);
-            self.encrypt_batch(&mut batch);
-            from_batch(block, &batch);
-            prev = block[0];
+            prev = self.encrypt_block(&block);
+            blocks[i] = prev;
         }
     }
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "chunks_mut(BATCH_SIZE) gives chunk.len() <= BATCH_SIZE = copy.len()"
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "Aeneas translates no loop that writes through an iterator's references"
     )]
+    #[expect(clippy::indexing_slicing, reason = "n < chunks.len()")]
     pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
-        for chunk in blocks.chunks_mut(BATCH_SIZE) {
-            // Copy the ciphertext, which the next block chains from, before
-            // decrypting in place.
-            let mut copy = [[0u8; 16]; BATCH_SIZE];
-            copy[..chunk.len()].copy_from_slice(chunk);
-
-            let mut batch = to_batch(chunk);
-            self.decrypt_batch(&mut batch);
-            from_batch(chunk, &batch);
-
-            for (block, ct) in chunk.iter_mut().zip(&copy) {
-                for (b, p) in block.iter_mut().zip(prev) {
-                    *b ^= p;
-                }
-                prev = *ct;
-            }
+        let (chunks, tail) = blocks.as_chunks_mut::<BATCH_SIZE>();
+        for n in 0..chunks.len() {
+            prev = self.cbc_decrypt_batch(&prev, &mut chunks[n]);
         }
+        if !tail.is_empty() {
+            self.cbc_decrypt_batch(&prev, tail);
+        }
+    }
+
+    /// Decrypts up to `BATCH_SIZE` blocks in place in CBC mode, the first
+    /// chained from `prev`, and returns the last ciphertext block, which the
+    /// next chains from.
+    #[inline(always)]
+    #[allow(
+        clippy::needless_range_loop,
+        reason = "Aeneas translates no loop that writes through an iterator's references"
+    )]
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "callers pass chunk.len() <= BATCH_SIZE = copy.len(), and j < 16"
+    )]
+    fn cbc_decrypt_batch(&self, prev: &[u8; 16], chunk: &mut [[u8; 16]]) -> [u8; 16] {
+        // Copy the ciphertext, which the next block chains from, before
+        // decrypting in place.
+        let mut copy = [[0u8; 16]; BATCH_SIZE];
+        copy[..chunk.len()].copy_from_slice(chunk);
+
+        let mut batch = to_batch(chunk);
+        self.decrypt_batch(&mut batch);
+        from_batch(chunk, &batch);
+
+        let mut prev = *prev;
+        for i in 0..chunk.len() {
+            for j in 0..16 {
+                chunk[i][j] ^= prev[j];
+            }
+            prev = copy[i];
+        }
+        prev
     }
 }
 
