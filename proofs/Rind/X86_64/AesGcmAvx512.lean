@@ -940,8 +940,18 @@ theorem avx512_min_len : ∃ i, low.x86_64.aes_gcm.AVX512_MINIMUM_CIPHER_LEN = o
   intro h
   cases r <;> simp_all
 
+theorem avx512_zen5_min_len :
+    ∃ i, low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN = ok i ∧ i.val = 81 := by
+  have h : low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN ⦃ i => i.val = 81 ⦄ := by
+    unfold low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN
+    step*
+  revert h
+  generalize low.x86_64.aes_gcm.AVX512_ZEN5_MINIMUM_CIPHER_LEN = r
+  intro h
+  cases r <;> simp_all
+
 /-- `cipher` on the AVX-512 tier when dispatch selects `_cipher_avx512` from
-256 bytes or `by8` below: each computes Vale's GCTR
+256 bytes, or on Zen 5 from 81, or `by8` below: each computes Vale's GCTR
 from the counter after `j0` and GHASH over the AAD's and the ciphertext's
 padded blocks, for tables of `H`'s powers. -/
 theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
@@ -958,13 +968,15 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
   simp only at hg
   subst hg
   obtain ⟨i, hi, hiv⟩ := avx512_min_len
-  simp only [low.x86_64.aes_gcm.cipher, hroute, hi, bind_ok, Bool.false_eq_true, ite_false]
-  by_cases h2 : inout.len ≥ i
-  · rw [ite_eq_left h2]
-    exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
-  · rw [ite_eq_right h2, low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
-    exact by8_spec_of ENC hk alg kw hkey H hH t.vaes.lowPowers htc ⟨.Avx512 t, cur⟩ (avx512_ghashOf H hH t ht htc)
-      j0 y0 hy aad inout
+  obtain ⟨j, hj, hjv⟩ := avx512_zen5_min_len
+  simp only [low.x86_64.aes_gcm.cipher, hroute, hi, hj, bind_ok, Bool.false_eq_true, ite_false]
+  -- Whichever way the length and `zen5` route it, each branch is one path.
+  repeat' split
+  all_goals first
+    | exact cipher_avx512_spec ENC hk alg kw hkey H hH t ht htc _ rfl j0 y0 hy aad inout t.token
+    | (simp only [low.x86_64.aes_gcm_vaes.VaesKernel.low_powers, bind_ok]
+       exact by8_spec_of ENC hk alg kw hkey H hH t.vaes.lowPowers htc ⟨.Avx512 t, cur⟩
+         (avx512_ghashOf H hH t ht htc) j0 y0 hy aad inout)
 
 end rind.x86_64
 

@@ -4467,7 +4467,8 @@ and `_mul_tail`:
 - `avx512_add_spec` (`Rind/X86_64/GhashAvx512.lean`):
   `GhashTableAvx512::add` is the same Horner rule, 16 blocks a step;
 - `cipher_avx512_tier`: when dispatch selects either of these paths, `cipher`
-  gives the same result, using by-16 from 256 bytes and by-8 below
+  gives the same result, using by-16 from 256 bytes, or on Zen 5 from 81,
+  and by-8 below
   (`by8_spec_of`, by-8 over any table whose `Ghash::add` is the Horner rule, `GhashOf`);
 - `tagged_from_avx512_spec`: on those paths, `tagged_from` gives
   `tagged_from_spec`'s ciphertext and tag;
