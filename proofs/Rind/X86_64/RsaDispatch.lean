@@ -991,7 +991,7 @@ primes', whose result raised to `e` modulo `n` the fault check found to be
 the encoded message's representative. It refuses only a failed draw, with
 `RngFailed`, and with `Fault` where RSASP1's result raised to `e` modulo `n`
 is not that representative, which two primes rule out. -/
-theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
+theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrandom.Returns 32#usize)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
@@ -1021,7 +1021,7 @@ theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
         some (bv EM) ∧ SignedAs kp.key EM r)
     (fun out hout => by
       apply WP.spec_mono (sign_pss_sha256_spec h hb hfill t hadx hifma kp.key hinv (by rw [hused]; exact hPn)
-        (by rw [hpw]; exact hcrt) .Hash out message hm (by omega))
+        (by rw [hpw]; exact hcrt) .Hash out message hm (by omega) rfl)
       rintro ⟨r, sig'⟩ hr
       rw [hsalt] at hr
       rcases hr with ⟨e, he, hrng | ⟨-, hlt⟩⟩ | ⟨salt, hsl, EM, hEM, hSA, hok⟩
@@ -1091,7 +1091,7 @@ CPU with BMI2 and ADX, by either CRT: the Montgomery products at both widths
 are s2n-bignum's, and the dual RSAZ never takes 16 words. Like it, it takes
 `Sha256Blocks`, that the SHA-256 block function the CPU runs computes
 FIPS 180-4's. -/
-theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
+theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrandom.Returns 32#usize)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hN : N.size = 2048) (hP : P.size ≤ 1024) (hQ : Q.size ≤ 1024)

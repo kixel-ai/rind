@@ -5,6 +5,7 @@ public import Rind.Portable.RsaWitnesses
 public import Rind.Portable.ChaChaWitnesses
 public import Rind.Portable.HashWitnesses
 public import Rind.Portable.KdfWitnesses
+public import Rind.Portable.MlKemApiWitnesses
 public import Rind.Portable.Sha3Witnesses
 public import Rind.Portable.Md5
 public import Rind.Portable.Sha512
@@ -349,79 +350,151 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms shake256_batch_spec
 
+/-- info: rind.portable.witness.kem.dispatch witnesses rind.portable.MlKemApi.portable_dispatch; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.portable_dispatch using witness.kem.dispatch
+
 /-- info: 'rind.portable.MlKemApi.portable_dispatch' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.portable_dispatch
+
+/-- info: rind.portable.witness.kem.fromSeed witnesses rind.portable.MlKemApi.from_seed_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness MlKemApi.from_seed_fips using witness.kem.fromSeed
 
 /-- info: 'rind.portable.MlKemApi.from_seed_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.from_seed_fips
+
+/-- info: rind.portable.witness.kem.generate witnesses rind.portable.MlKemApi.generate_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 64#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlKemApi.generate_fips using witness.kem.generate
 
 /-- info: 'rind.portable.MlKemApi.generate_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.generate_fips
+
+/-- info: rind.portable.witness.kem.newKey witnesses rind.portable.MlKemApi.new_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness MlKemApi.new_fips using witness.kem.newKey
 
 /-- info: 'rind.portable.MlKemApi.new_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.new_fips
+
+/-- info: rind.portable.witness.kem.decapsulate witnesses rind.portable.MlKemApi.decapsulate_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness MlKemApi.decapsulate_fips using witness.kem.decapsulate
 
 /-- info: 'rind.portable.MlKemApi.decapsulate_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.decapsulate_fips
+
+/-- info: rind.portable.witness.kem.newKey witnesses rind.portable.MlKemApi.encapsulation_key_new_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness MlKemApi.encapsulation_key_new_fips using witness.kem.newKey
 
 /-- info: 'rind.portable.MlKemApi.encapsulation_key_new_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.encapsulation_key_new_fips
+
+/-- info: rind.portable.witness.kem.encapsulate witnesses rind.portable.MlKemApi.encapsulate_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness MlKemApi.encapsulate_fips using witness.kem.encapsulate
 
 /-- info: 'rind.portable.MlKemApi.encapsulate_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.encapsulate_fips
+
+/-- info: rind.portable.witness.kem.message witnesses rind.portable.MlKemApi.message_encapsulate_fips; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness MlKemApi.message_encapsulate_fips using witness.kem.message
 
 /-- info: 'rind.portable.MlKemApi.message_encapsulate_fips' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.message_encapsulate_fips
+
+/-- info: rind.portable.witness.kem.toBytes witnesses rind.portable.MlKemApi.to_bytes_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlKemApi.to_bytes_spec using witness.kem.toBytes
 
 /-- info: 'rind.portable.MlKemApi.to_bytes_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.to_bytes_spec
+
+/-- info: rind.portable.witness.kem.toSeed witnesses rind.portable.MlKemApi.to_seed_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness MlKemApi.to_seed_spec using witness.kem.toSeed
 
 /-- info: 'rind.portable.MlKemApi.to_seed_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.to_seed_spec
+
+/-- info: rind.portable.witness.kem.publicKey witnesses rind.portable.MlKemApi.public_key_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.public_key_spec using witness.kem.publicKey
 
 /-- info: 'rind.portable.MlKemApi.public_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.public_key_spec
+
+/-- info: rind.portable.witness.kem.keyRef witnesses rind.portable.MlKemApi.encapsulation_key_as_ref_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.encapsulation_key_as_ref_spec using witness.kem.keyRef
 
 /-- info: 'rind.portable.MlKemApi.encapsulation_key_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.encapsulation_key_as_ref_spec
+
+/-- info: rind.portable.witness.kem.ciphertextNew witnesses rind.portable.MlKemApi.ciphertext_new_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.ciphertext_new_spec using witness.kem.ciphertextNew
 
 /-- info: 'rind.portable.MlKemApi.ciphertext_new_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.ciphertext_new_spec
+
+/-- info: rind.portable.witness.kem.cipherRef witnesses rind.portable.MlKemApi.ciphertext_as_ref_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.ciphertext_as_ref_spec using witness.kem.cipherRef
 
 /-- info: 'rind.portable.MlKemApi.ciphertext_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.ciphertext_as_ref_spec
+
+/-- info: rind.portable.witness.kem.secretRef witnesses rind.portable.MlKemApi.shared_secret_as_ref_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness MlKemApi.shared_secret_as_ref_spec using witness.kem.secretRef
 
 /-- info: 'rind.portable.MlKemApi.shared_secret_as_ref_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-set_option rind.requireWitness false in
 #print axioms MlKemApi.shared_secret_as_ref_spec
 
 /-- info: rind.portable.witness.rsaLoad witnesses rind.portable.rsa_signature_new_panic_free; outside facts: [(∃ e,

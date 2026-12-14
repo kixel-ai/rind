@@ -332,6 +332,79 @@ private abbrev random := Array.repeat 2#usize (Array.repeat 32#usize 0#u8)
 section
 open FrostRistretto
 
+namespace ristrettoPackage
+
+private noncomputable abbrev c1 : Nat × suite.E × suite.E := (1, suite.generator, suite.generator)
+
+set_option maxRecDepth 100000 in
+/-- The binding factor of the one commitment `c1` to the empty message under
+the group key `G` is not `L - 1`, as the kernel finds by computing SHA-512. -/
+private theorem rho_ne : (1 + suite.H1 (suite.serialize suite.generator ++ suite.H4 [] ++
+    suite.H5 (suite.encodeCommitments [c1]) ++ suite.serializeScalar 1)) % suite.order ≠ 0 := by
+  have h : suite.serialize suite.generator =
+      leBytesOf 32 53453403443306840533278073560698739391446669128918427283046925944918568268514 := by
+    change leBytesOf 32 (curve25519.Ristretto.encodeRepNat curve25519.basepoint) = _
+    rw [curve25519.Ristretto.encodeRepNat_basepoint]
+  simp only [Suite.encodeCommitments, c1, List.flatMap_cons, List.flatMap_nil, h]
+  decide +kernel
+
+private theorem groupCommitment_ne (c : RistrettoChecks) : suite.groupCommitment suite.generator [c1] [] ≠ 0 := by
+  have hgc : suite.groupCommitment suite.generator [c1] [] =
+      (1 + suite.H1 (suite.serialize suite.generator ++ suite.H4 [] ++ suite.H5 (suite.encodeCommitments [c1]) ++
+        suite.serializeScalar 1)) • suite.generator := by
+    simp [Suite.groupCommitment, Suite.bindingFactors, add_nsmul]
+  rw [hgc]
+  exact Frost.nsmul_ne_zero (ristretto c).toVssLawful gen_ne rho_ne
+
+private theorem h1_lt (m : List U8) : suite.H1 m < suite.order := Nat.mod_lt _ (by simp [n25519])
+
+private theorem challenge_lt (R P : suite.E) (m : List U8) : suite.challenge R P m < suite.order :=
+  Nat.mod_lt _ (by simp [n25519])
+
+private theorem len96 (c : RistrettoChecks) : 32 + 2 * (ristretto c).elementLen.val = (96#usize).val := rfl
+
+private noncomputable abbrev package (c : RistrettoChecks) :=
+  pack (ristretto c) 96#usize (len96 c) (by decide) suite.generator c1 []
+
+private theorem packageRep (c : RistrettoChecks) :
+    Frost.PackRep suite .Ristretto255Sha512 suite.generator [c1] [] (package c) :=
+  packRep (ristretto c) _ _ _ _ gen_ne c1 Nat.one_pos (one_lt (ristretto c)) gen_ne gen_ne []
+    (fun b hb => by
+      simp only [Suite.bindingFactors, List.map_cons, List.map_nil, List.mem_singleton] at hb
+      subst hb
+      exact h1_lt _)
+    (groupCommitment_ne c) (challenge_lt _ _ _)
+
+private theorem sorted : Frost.Sorted suite [c1] := List.pairwise_singleton _ _
+
+theorem ristrettoSign (c : RistrettoChecks) (held : low.entry.Entry.assert_held = ok ()) :
+    hypotheses_of% FrostRistretto.sign := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨held, 1, 1, suite.generator, 2, 1, 1, nonces (ristretto c) 96#usize (len96 c) (by decide),
+    noncesRep (ristretto c) _ _ _, share (ristretto c), shareRep (ristretto c), [c1], [], package c, packageRep c, sorted, trivial⟩
+
+theorem ristrettoVerifyShare (c : RistrettoChecks) : hypotheses_of% FrostRistretto.verify_share := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨suite.generator, [c1], [], package c, packageRep c, sorted, 1, 0, sigShare suite .Ristretto255Sha512,
+    sigShareRep (ristretto c), [suite.generator, suite.generator], vss (ristretto c).toVssLawful, vssRep (ristretto c).toVssLawful, trivial⟩
+
+theorem ristrettoAggregate (c : RistrettoChecks) : hypotheses_of% FrostRistretto.aggregate := by
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨suite.generator, [c1], [], package c, packageRep c, sorted, [], Slice.from [] (by scalar_tac),
+    by rw [Slice.from_val]; exact .nil, trivial⟩
+
+
+end ristrettoPackage
+
 theorem ristrettoDealWith (c : RistrettoChecks) : hypotheses_of% FrostRistretto.deal_with := by
   refine ⟨rRuns c, rSha c, ?_⟩
   -- BEGIN x86_64

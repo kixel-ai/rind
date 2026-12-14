@@ -3,6 +3,7 @@ public import Rind.HypothesisWitness
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.P256
 public import Rind.X86_64.P384Keygen
+public import Rind.X86_64.P521Keygen
 public import Rind.X86_64.X25519
 @[expose] public section
 
@@ -32,6 +33,11 @@ theorem p384Generate (h : Runs) (hc : RunsP384)
     (hd : ∀ i, ∃ p, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok p) :
     hypotheses_of% p384_generate :=
   ⟨h, hc, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
+
+theorem p521Generate (h : Runs)
+    (hd : ∀ i, ∃ p, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok p) :
+    hypotheses_of% p521_generate :=
+  ⟨h, fun i => (hd i).choose, fun i => (hd i).choose_spec, trivial⟩
 
 theorem x25519FromScalar (h : Runs) (hc : NoCurveIfma) : hypotheses_of% x25519_from_scalar :=
   ⟨none, h, hc, bytes 32#usize, trivial⟩

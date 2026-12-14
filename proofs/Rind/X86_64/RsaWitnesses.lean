@@ -88,9 +88,9 @@ private def words (n value : Nat) : List U64 :=
 /-- The block holds the modulus's 32 words, then `R² mod n`'s. -/
 private def publicKey : mid.rsa_pub.RsaPublicKey :=
   ⟨Array.make 256#usize (words 32 modulus ++ words 32 (2 ^ 4096 % modulus) ++ List.replicate 192 0#u64)
-    (by simp only [words, List.length_append, List.length_ofFn, List.length_replicate]; rfl), 2048#usize, 3#u64, 6148914691236517205#u64⟩
+    (by simp only [words, List.length_append, List.length_ofFn, List.length_replicate]; rfl), 2048#usize, 5#u64, 6148914691236517205#u64⟩
 
-private theorem loaded : KeyLoaded publicKey modulus 3 := by
+private theorem loaded : KeyLoaded publicKey modulus 5 := by
   unfold KeyLoaded PubKeyInv
   decide +kernel
 
@@ -127,14 +127,14 @@ theorem rsaPkcs1 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
   have runs : Runs := ⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩
   have blocks : Sha256Blocks := ⟨secret, held, .Shaext sha, hsha, trivial⟩
-  exact ⟨runs, blocks, signatureKey, modulus, 3, loaded,
+  exact ⟨runs, blocks, signatureKey, modulus, 5, loaded,
     rsa2048_mont_products _ hadx rfl modulus (by decide +kernel), hi, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 theorem rsaVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
     hypotheses_of% rsa_sha256_verify_panic_free := by
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
   exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, ⟨secret, held, .Shaext sha, hsha, trivial⟩,
-    some adx, hadx, fun _ => hl, hi, signatureKey, modulus, 3, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
+    some adx, hadx, fun _ => hl, hi, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 theorem rsaLoadVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
     hypotheses_of% rsa_spki_verify_panic_free := by
@@ -145,14 +145,20 @@ theorem rsaLoadVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : L
 theorem rsaPss (hc : SignatureChecks) (hi : IfmaCheckReturns) :
     hypotheses_of% rsa_pss_sha256_verify_spec := rsaPkcs1 hc hi
 
+-- Five is invertible modulo both p-1 and q-1. The fixture meets rind's
+-- checked CRT relations, which do not require primality.
+private abbrev d := (3 * (p - 1) * (q - 1) + 1) / 5
+private abbrev dp := d % (p - 1)
+private abbrev dq := d % (q - 1)
+
 private def privateKey : mid.rsa_priv.RsaPrivateKey :=
   let iqmp := (p - 1) / 2
   { «public» := publicKey
     p := limbs 64#usize 16#usize p
     q := limbs 64#usize 16#usize q
-    d := limbs 128#usize 1#usize 1
-    dp := limbs 64#usize 1#usize 1
-    dq := limbs 64#usize 1#usize 1
+    d := limbs 128#usize 32#usize d
+    dp := limbs 64#usize 16#usize dp
+    dq := limbs 64#usize 16#usize dq
     iqmp := limbs 64#usize 16#usize iqmp
     iqmp_mont := limbs 64#usize 16#usize (iqmp * 2 ^ 1024 % p)
     p_montifier := limbs 64#usize 16#usize (2 ^ 2048 % p)
@@ -169,6 +175,64 @@ private theorem privateKeyInv : PrivKeyInv privateKey := by
   refine ⟨loaded.1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, Or.inl rfl⟩ <;>
     decide +kernel
 
+private abbrev pair : high.signature.rsa.KeyPair := ⟨privateKey, signatureKey⟩
+
+private theorem pairOf : RsaKeyPairOf pair modulus 5 d p q dp dq ((p - 1) / 2) := by
+  refine ⟨privateKeyInv, rfl, loaded, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals first | decide +kernel | unfold CrtRelations; decide +kernel
+
+theorem sign2048 (hc : SignatureChecks) (hi : IfmaCheckReturns) :
+    hypotheses_of% rsa2048_pkcs1_sha256_sign_spec := by
+  obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
+  exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, ⟨secret, held, .Shaext sha, hsha, trivial⟩,
+    adx, hadx, hi, pair, _, _, _, _, _, _, _, _, pairOf, by decide +kernel, by decide +kernel,
+    by decide +kernel, emptyBytes, emptyBound, trivial⟩
+
+theorem rsaSign (hc : SignatureChecks) (hi : IfmaCheckReturns) :
+    hypotheses_of% rsa_pkcs1_sha256_sign_spec := by
+  obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hp, hq, m, hm, _⟩ := sign2048 hc hi
+  obtain ⟨_, h16⟩ := rsa2048_widths N P Q hk.2.2.2.2.2.2.2.2.2.2.1 hn hp hq
+  exact ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, rsa2048_mont_products _ ht rfl N hn,
+    fun _ => ⟨karatsuba_products _ ht rfl (Or.inl h16), Or.inl h16,
+      Or.inl ⟨by omega, by omega, hi⟩⟩, m, hm, trivial⟩
+
+theorem signPss2048 (hc : SignatureChecks) (hi : IfmaCheckReturns) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% rsa2048_pss_sha256_sign_spec := by
+  obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hp, hq, m, hm, _⟩ := sign2048 hc hi
+  exact ⟨h, hb, hf, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hp, hq, m, hm, trivial⟩
+
+theorem rsaSignPss (hc : SignatureChecks) (hi : IfmaCheckReturns)
+    (hf : getrandom.Returns 32#usize) : hypotheses_of% rsa_pss_sha256_sign_spec := by
+  obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hc, m, hm, _⟩ := rsaSign hc hi
+  exact ⟨h, hb, hf, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hc, m, hm, trivial⟩
+
+theorem rsaLoadPrivate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
+    (hl : LinuxBuild) : hypotheses_of% rsa_key_pair_from_pkcs1_spec :=
+  ⟨h, held, hi, fun _ _ _ => hl, emptyBytes, trivial⟩
+
+theorem rsaLoadComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
+    (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) :
+    hypotheses_of% rsa_key_pair_from_components_spec := by
+  obtain ⟨t, ht⟩ := hd
+  exact ⟨h, held, hi, nBytes, eBytes, eBytes, nBytes, nBytes, eBytes, eBytes, eBytes,
+    karatsuba_products _ ht rfl (Or.inl (by decide +kernel)), trivial⟩
+
+theorem rsaLoad2048 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
+    (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) :
+    hypotheses_of% rsa2048_key_pair_from_pkcs1_spec := by
+  obtain ⟨t, ht⟩ := hd
+  refine ⟨h, held, t, ht, hi, emptyBytes, ?_, trivial⟩
+  intro k hk
+  cases hk
+
+theorem rsaLoad2048Pkcs8 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi : IfmaCheckReturns)
+    (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) :
+    hypotheses_of% rsa2048_key_pair_from_pkcs8_spec := by
+  obtain ⟨t, ht⟩ := hd
+  refine ⟨h, held, t, ht, hi, emptyBytes, ?_, trivial⟩
+  intro k hk
+  cases hk
+
 theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
     (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t)) (hi : IfmaCheckReturns) :
     hypotheses_of% private_op_rsa2048_spec := by
@@ -178,12 +242,14 @@ theorem rsa2048Private (ha : ∃ o, low.x86_64.cpu.HaveAvx2.check = ok o)
 
 set_option exponentiation.threshold 4096 in
 set_option maxRecDepth 4096 in
-theorem rsaPrivateNew (hl : LinuxBuild) (h : Runs) (held : low.entry.Entry.assert_held = ok ())
+theorem rsaPrivateNew (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
+    (h : Runs) (held : low.entry.Entry.assert_held = ok ())
     (hn : low.x86_64.cpu.HaveAvx512ForRsa.check = ok none) : hypotheses_of% rsa_private_key_new_spec := by
-  obtain ⟨o, ho⟩ := h.2.2.1
+  obtain ⟨t, ht⟩ := hd
   refine ⟨h, held, ⟨none, hn⟩, privateKey.p, privateKey.q, privateKey.dp, privateKey.dq,
-    privateKey.iqmp, privateKey.d, limbs 128#usize 32#usize modulus, 3#u64, by decide, by decide,
-    by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_, mont_products o ho (fun _ => hl), trivial⟩
+    privateKey.iqmp, privateKey.d, limbs 128#usize 32#usize modulus, 5#u64, by decide, by decide,
+    by decide, by decide, by decide, by decide, by decide, ?_, ?_, ?_, ?_, ?_,
+    karatsuba_products _ ht rfl (Or.inl (by decide +kernel)), trivial⟩
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
   · unfold PrivKey.Clean; decide +kernel
@@ -196,7 +262,7 @@ theorem rsaPrivateNew (hl : LinuxBuild) (h : Runs) (held : low.entry.Entry.asser
 
 -- portable: theorem rsaPkcs1 (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 -- portable:     hypotheses_of% rsa_pkcs1_sha256_verify_spec :=
--- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 3, loaded,
+-- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
 -- portable:     rsa2048_mont_products modulus (by decide +kernel), emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 -- portable: theorem rsaPss (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
@@ -204,7 +270,7 @@ theorem rsaPrivateNew (hl : LinuxBuild) (h : Runs) (held : low.entry.Entry.asser
 
 -- portable: theorem rsaVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 -- portable:     hypotheses_of% rsa_sha256_verify_panic_free :=
--- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 3, loaded,
+-- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
 -- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 -- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :

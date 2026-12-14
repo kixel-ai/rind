@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Curves.Funs
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Rng
 public import Rind.Oprf
 public import Rind.Core
 public import Rind.Bytes
@@ -182,20 +182,6 @@ theorem Sampled.err_eq {β : Type} {valid : Nat → Prop} {Rep : Nat → β → 
   rcases h with h | ⟨b, -, s', hs', -⟩
   · cases h; rfl
   · cases hs'
-
-/-- `SystemRandom`'s fill of `s`, when the system source, `getrandom::fill`,
-returns: the same draw from every state, failing only with `RngFailed`. -/
-theorem system_random_draw (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) (s : Slice U8) :
-    ∃ d, (∀ rng, mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill rng s = ok d) ∧
-      ∀ e, d.1 = .Err e → e = .RngFailed := by
-  obtain ⟨⟨r, out⟩, hf⟩ := hfill s
-  unfold mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
-  rcases r with _ | e
-  · exact ⟨(.Ok (), (), out), fun _ => by simp [hf, core.result.Result.map_err], by simp⟩
-  · exact ⟨(.Err .RngFailed, (), out), fun _ => by
-      simp [hf, core.result.Result.map_err,
-        mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once],
-      by simp⟩
 
 /-- An array refilled from a slice holding its own bytes is itself. -/
 theorem from_slice_self {α : Type} {n : Usize} (a : Std.Array α n) (s : Slice α) (h : s.val = a.val) :

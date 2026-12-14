@@ -82,7 +82,7 @@ records the witness and the opaque calls it assumes return. Direct axiom pins
 record the assumptions themselves. A witness that uses axioms beyond those
 of the pinned theorem and Lean's logic lists its
 exact additional dependencies with `with [axiom, …]`. For example,
-`getrandom::fill` and the indexed P-256 and P-384 draws receive a borrowed
+`getrandom::fill` and the indexed P-256, P-384 and P-521 draws receive a borrowed
 slice. Their modeled results carry that slice's length for every status,
 leaving the bytes and the system error arbitrary.
 
@@ -155,12 +155,9 @@ the `Held` hypothesis on `Cell`, which Aeneas models as pure
 iterator adapters and `FrostSort` on the standard library's sort, and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
 ones) on the other standard-library items, which Aeneas's library has no
-model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
-`admin/prove`'s choice, not a limitation, and so are `X86_64/MlKem`'s
-`AssemblyExternal`'s model of `mlkem_keygen_interleaves`, since the translation
-leaves `crate::low` opaque, and `X86_64`'s `FunsExternal`'s of each
-`Curve::oid`, which it takes from DER's
-own translation.
+model of. `X86_64/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
+because the translation leaves `crate::low` opaque. `X86_64/FunsExternal`
+takes each `Curve::oid` from DER's own translation.
 
 ## HOL Light proofs
 
@@ -1096,7 +1093,13 @@ and `tr = H(pk, 64)`, as `MlDsaApi`'s `verify_*` take it, and the expanded
 polynomials `MlDsaSignApi`'s `sign_*` read (`Holds`), and refuses a seed of
 another length; `generate_44`, `generate_65`, and `generate_87` show
 `KeyPair::generate` is the same of the 32 bytes the system random source
-draws (`ML-DSA.KeyGen`, Algorithm 1), and refuses a failed draw. Each takes
+draws (`ML-DSA.KeyGen`, Algorithm 1), and refuses a failed draw. For each
+candidate key pair, `Generates` proves both directions. A successful draw
+produces that pair exactly when some rejection bounds suffice for Algorithm 6
+to produce it. Its stored expansion satisfies `Holds` at every bound because
+any two completed matrix samplers read the same first 256 coefficients.
+A failed draw returns `RngFailed` even if the unused bytes would never finish
+sampling. The witness leaves the draw arbitrary. Each theorem takes
 `IsKeygen`, the hand model of the `params!` macro's `keygen` that `MlDsaApi`
 quotes, as a hypothesis. `from_seed_44_returns` through `generate_87_returns`
 assume no bounds: whenever `from_seed` or `generate` returns a key pair, some
@@ -1115,8 +1118,13 @@ NTT routines' domain), for any bounds within which its `ExpandA`,
 returns `Fault` when, within bounds whose signing bound is rind's own limit,
 `signAttempts`, the `65535 / ℓ` attempts rind's `MAX_KAPPA` limit (`κ + ℓ ≤ 65535`) allows, past FIPS 204
 Appendix C's minimum of 814 (`minBounds_le_signAttempts`), every attempt
-rejects (`SignMuOutcome`). As for key generation, these say nothing of inputs
-on which a loop never finishes.
+rejects (`SignMuOutcome`). Given the expanded matrix, `SignsExactly` proves
+the converse too, for every candidate outcome. It equates a return with
+that outcome to the existence of fitting sampler and loop bounds. Neither
+direction assumes that signing terminates. The witnesses for the expanded
+keys use Algorithm 6 on a zero seed. The kernel checks the accepted sample
+counts for each parameter set in `Rind/MlDsaSeed{44,65,87}.lean`, leaving
+the key bytes symbolic.
 `sign_mu_44_returns` through `sign_mu_87_returns` assume bounds only for
 `ExpandA` and state the loop at `signAttempts` (`SignsOrRejects`): whenever
 `sign_internal` returns `Ok`, some `SampleInBall` bound makes `signMu`, with
@@ -2209,10 +2217,13 @@ signing and verification take its `Sha256Blocks` and messages of at most
 `maxInput` bytes. Signing draws nonces until r and s are both
 nonzero, with no bound, so `p256_ecdsa_sign` says what a returned signature
 is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
-with 16 bytes from the system source. Randomness is outside the functional
-spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
-seeds and draws without panicking, and a draw never fails.
-They also assume `Fills`, that the system source returns, and `Held`, that
+with 16 bytes from the system source. `Rind/X86_64/Rfc6979.lean` proves
+the signing premise `Drbg` for the translated wrapper. Instantiation and
+each draw preserve the digest length, including the deferred update before
+each draw after the first. This proves the draws succeed, without specifying
+the distribution of the nonces. The system source need only return on the
+zeroed buffer the code supplies, 16 bytes for the hedge and 32, 48 or 66
+for key generation. The inner result may be an error. `Held` assumes that
 the entry guard holds. `Rind/ReuseCache.lean` models the lock-free
 caches. A ready verifying key cache holds four slices of Q (`Caches` in
 `VKey`), and a ready signing key cache holds a 65-byte uncompressed encoding
@@ -2299,7 +2310,7 @@ proves every finite point on the curve has order n, so those multiples are
 distinct and finite. The proof works in Mathlib's group of points, where the
 sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
 `Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
-`Drbg`, `Fills`, and `Held`, and correct cached odd multiples and public
+`Drbg`, the same system and entry checks as P-256, and correct cached odd multiples and public
 key encodings.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
@@ -2339,7 +2350,7 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind's HOL Light lemma above proves equal or opposite points leave, and the
-theorems assume `Drbg`, `Fills`, and `Held`, and correct cached odd
+theorems assume `Drbg`, the same system and entry checks as P-256, and correct cached odd
 multiples and public key encodings.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
@@ -2785,7 +2796,7 @@ does, a `U` or `V` at infinity included, which section 5.5's
 bytes). The nonce
 is RFC 6979's: `Rind/Rfc6979.lean` states SP 800-90A's HMAC_DRBG over any PRF
 and RFC 6979 section 3.2's candidates. `hmac_drbg::State` holds the key and
-value. ECVRF's `State::generate` computes the candidates; ECDSA's opaque
+value. ECVRF's `State::generate` computes the candidates; ECDSA's
 `Rfc6979` wrapper reorders that loop, deferring the closing update to the next
 draw.
 `prove` and the nonce are proven correct whenever they return, as RFC 6979's
@@ -3022,12 +3033,13 @@ Each theorem takes as hypotheses that each hash's dispatch runs the routines
 proven above (`Sha256Blocks`, `RunsSha512`, `RunsSha3`) and that the entry
 guard returns. Aeneas cannot translate a parameter set's `Params` impl, so
 each takes the set's constants (`Consts`) and that each key's `ByteArray`
-impl is its byte array's (`IsBytes`). Nor can it translate the multilane
-glue, `mid::sha3::shake256_xn` and each target's `sha256_finish_x8`, which
-pass kernels as function pointers and lanes as arrays of borrows, so each
-takes `Glue`: that they are the models in `Rind/<Arch>/SlhDsaGlue.lean`,
-which quote their dispatch, padding, and lane grouping, and which
-`admin/prove` checks against the Rust. Those files, with
+impl is its byte array's (`IsBytes`). The multilane glue passes kernels as
+function pointers and lanes as arrays of borrows, which Aeneas cannot
+translate. The translation calls the models of `mid::sha3::shake256_xn`
+and each target's `sha256_finish_x8` directly, so the two model equalities
+in `SlhDsaGlueSpec.lean`'s `Glue` hold by definition. `admin/prove` checks
+the dispatch, padding and lane grouping quoted in each target's
+`SlhDsaGlue.lean` against Rust. Those files, with
 `SlhDsaShake.lean`'s model of `shake256_xn` over either target's kernels,
 prove that each lane is its input's SHAKE256 or SHA-256, from the four- and
 eight-way kernels' theorems above, and `SlhDsaLanes.lean` that the multilane
@@ -4399,8 +4411,9 @@ source whose draws return, with the salt it drew, which the functional spec
 leaves out. The signing theorems assume `Runs`, `Sha256Blocks`, messages of
 at most `maxInput` bytes, and `IfmaCheckReturns`, and, as `private_op_spec`
 does, `MontProducts` at the modulus's width and, where rind's CRT runs, at
-the primes' with `NoRsazPair`; PSS's also `Fills`, that the system random
-source returns. A key pair `KeyPair::generate` returns is not covered yet:
+the primes' with `NoRsazPair`. PSS also assumes the system source returns on
+its zeroed 32-byte salt buffer. The proof tracks that slice through the
+padding and separator writes. A key pair `KeyPair::generate` returns is not covered yet:
 key generation's proof is [its quest's](/quest/m1/rsa-sign.md) last
 item. `KeyPair::sign` reaches each algorithm through a function pointer and
 writes the signature with `Buffer::write`, which

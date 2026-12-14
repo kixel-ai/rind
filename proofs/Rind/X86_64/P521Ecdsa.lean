@@ -1319,42 +1319,44 @@ def Keygen (res : core.result.Result mid.p521.PrivateKey error.Error) : Prop :=
   (∀ k, res = .Ok k → 0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n521) ∧
     ∀ e, res = .Err e → e = .RngFailed
 
-theorem generate_from_loop_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) (hd : Draws inst)
-    (n : Nat) (rng : T) : mid.p521.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ⦄ := by
+theorem generate_from_loop_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
+    (hd : DrawsAt inst 66#usize Inv)
+    (n : Nat) (rng : T) (hrng : Inv rng) : mid.p521.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
   induction n generalizing rng with
-  | zero => simp [mid.p521.PrivateKey.generate_from_loop, Keygen]
+  | zero => simp [mid.p521.PrivateKey.generate_from_loop, Keygen, hrng]
   | succ n ih =>
     simp only [mid.p521.PrivateKey.generate_from_loop, Array.to_slice_mut, lift, bind_ok]
-    apply WP.spec_bind (hd rng _)
-    rintro ⟨r1, rng1, s1⟩ hr1
+    apply WP.spec_bind (hd rng hrng)
+    rintro ⟨r1, rng1, s1⟩ ⟨hr1, hn⟩
     rcases r1 with _ | e
     · step with from_draw_spec h _ as ⟨p, hp⟩
       split_ifs at hp with hin
       · obtain ⟨k, rfl, hk⟩ := hp
-        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ⦄
+        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
         simp only [WP.spec_ok, Keygen]
-        refine ⟨fun k' hk' => ?_, fun e h => nomatch h⟩
+        refine ⟨⟨fun k' hk' => ?_, fun e h => nomatch h⟩, hn⟩
         cases hk'
         rw [hk]; exact hin
       · subst hp
-        exact ih rng1
-    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ⦄
+        exact ih rng1 hn
+    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
       simp only [WP.spec_ok, Keygen]
-      exact ⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩
+      exact ⟨⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩, hn⟩
 
 /-- `p521::StaticPrivateKey::generate`, P-521's `generate_random_key`. -/
-theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) (hd : Draws inst)
-    (rng : T) : mid.p521.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ⦄ := by
+theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
+    (hd : DrawsAt inst 66#usize Inv)
+    (rng : T) (hrng : Inv rng) : mid.p521.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
   unfold mid.p521.StaticPrivateKey.generate
-  exact generate_from_loop_spec h inst hd 64 rng
+  exact generate_from_loop_spec h inst hd 64 rng hrng
 
 /-- The nonce loop: if it returns a signature, it is (r, s) for some nonce in
 [1, n), with neither zero. -/
 theorem sign_nonces_spec (h : Runs) {T : Type}
-    (inst : mid.rng.RandomSource T) (hdr : Draws inst) (key : P521SigningKey)
+    (inst : mid.rng.RandomSource T) {Inv : T → Prop} (hdr : DrawsAt inst 66#usize Inv) (key : P521SigningKey)
     (hd : scNat key.private_key.scalar < n521)
-    (e : mid.p521.Scalar) (he : scNat e < n521) (rng : T) :
-    high.ecdsa.SigningKey.sign_with_nonces_loop P521C inst key e rng ⦃ res =>
+    (e : mid.p521.Scalar) (he : scNat e < n521) (rng : {x // Inv x}) :
+    high.ecdsa.SigningKey.sign_with_nonces_loop P521C inst key e rng.val ⦃ res =>
       (∀ rs, res.1 = .Ok rs → ∃ k, 0 < k ∧ k < n521 ∧
         ecdsaP521Sign (scNat key.private_key.scalar) k (scNat e) = some (scNat rs.1, scNat rs.2) ∧
         scNat rs.1 ≠ 0 ∧ scNat rs.2 ≠ 0) ∧ ∀ err, res.1 = .Err err → err = .RngFailed ⦄div := by
@@ -1368,7 +1370,7 @@ theorem sign_nonces_spec (h : Runs) {T : Type}
     mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.public_key_x_scalar,
     mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.raw_ecdsa_sign,
     mid.p521.Scalar.Insts.RindHighCurveScalar.is_zero]
-  step with static_generate_spec h inst hdr x as ⟨res, hres⟩
+  step with static_generate_spec h inst hdr x.val x.property as ⟨res, hres, hn⟩
   obtain ⟨hok, herr⟩ := hres
   obtain ⟨rr, nx⟩ := res
   simp only at hok herr ⊢
@@ -1380,7 +1382,7 @@ theorem sign_nonces_spec (h : Runs) {T : Type}
     step with scalar_is_zero_spec as ⟨b, hb⟩
     split
     · simp only [bind_ok]
-      exact ih nx
+      exact ih ⟨nx, hn⟩
     · rename_i hbf
       have hr0 : scNat r1 ≠ 0 := fun h0 => hbf (hb.mpr h0)
       step with raw_ecdsa_sign_spec key.private_key k e r1 hd hk0 hk he (by rw [hr1]; exact Nat.mod_lt _ n521_pos)
@@ -1388,7 +1390,7 @@ theorem sign_nonces_spec (h : Runs) {T : Type}
       step with scalar_is_zero_spec as ⟨b1, hb1⟩
       split
       · simp only [bind_ok]
-        exact ih nx
+        exact ih ⟨nx, hn⟩
       · rename_i hb1f
         have hs0 : scNat s1 ≠ 0 := fun h0 => hb1f (hb1.mpr h0)
         simp only [bind_ok, WP.dspec_ok]
@@ -1434,7 +1436,7 @@ theorem write_bytes_spec (sc : mid.p521.Scalar) (hsc : scNat sc < n521) (target 
 theorem encode_spec (k : mid.p521.StaticPrivateKey) (hk : scNat k.scalar < n521) (out : Slice U8)
     (hl : 66 ≤ out.length) :
     mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.encode k out ⦃ r =>
-      ∃ sl, r.1 = .Ok sl ⦄ := by
+      ∃ sl, r.1 = .Ok sl ∧ sl.length = 66 ⦄ := by
   unfold mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.encode
   simp only [core.slice.Slice.get_mut, core.slice.index.SliceIndexRangeUsizeSlice.get_mut,
     mid.p521.Scalar.BYTES]
@@ -1462,10 +1464,10 @@ theorem get_mut_rangeTo (s : Slice U8) (r : core.ops.range.RangeTo Usize) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s r =
       core.slice.index.SliceIndexRangeToUsizeSlice.get_mut r s := rfl
 
-theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
-    (hinst : high.hash.Hash H Ctx St) (key : P521SigningKey)
+theorem rfc6979_spec (h : Runs) {H Ctx St : Type}
+    (hinst : high.hash.Hash H Ctx St) (hdrbg : Drbg hinst 66#usize) (key : P521SigningKey)
     (hd : scNat key.private_key.scalar < n521)
-    (msg random sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
+    (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
     (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.SigningKey.rfc6979_sign_with_random P521C hinst key msg random sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 66) % n521) sig.length r ⦄div := by
@@ -1487,7 +1489,7 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
   rw [hhash]
   simp only [bind_ok]
   step as ⟨s, back, hs, hback⟩
-  step with encode_spec key.private_key hd s (by simp [Slice.length, hs, Array.repeat]) as ⟨er, eb, sl, hsl⟩
+  step with encode_spec key.private_key hd s (by simp [Slice.length, hs, Array.repeat]) as ⟨er, eb, sl, hsl, hslLen⟩
   rw [hsl]
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   rw [hdg']
@@ -1499,10 +1501,10 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
   step as ⟨s2, back2, hs2, hs2l, hback2⟩
   step with write_bytes_spec e he' s2 (by simp [Slice.length, hs2, Array.repeat, List.slice]) as ⟨s3, hs3l, hs3⟩
   step as ⟨s4, hs4, hs4l⟩
-  obtain ⟨g, hg⟩ := hdrbg.seeds hinst sl s4 random
-  rw [hg]
-  simp only [bind_ok, high.ecdsa.SigningKey.sign_with_nonces]
-  apply WP.dspec_bind (sign_nonces_spec h _ (hdrbg.draws_spec hinst) key hd e he' g)
+  obtain ⟨Inv, seed, draws⟩ := hdrbg
+  step with seed sl s4 random hslLen (by scalar_tac) hrnd as ⟨g, hg⟩
+  simp only [high.ecdsa.SigningKey.sign_with_nonces]
+  apply WP.dspec_bind (sign_nonces_spec h _ draws key hd e he' ⟨g, hg⟩)
   rintro ⟨r2, g2⟩ ⟨hr2ok, hr2err⟩
   simp only at hr2ok hr2err
   simp only [uncurry]
@@ -1522,6 +1524,7 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
       · cases hsign
     simp only [bind_ok]
     step as ⟨s6, back6, hs6, hs6l, hback6⟩
+    · simp [Slice.length, List.slice, hi1]; omega
     step with write_bytes_spec rr hrr s6 (by rw [hs6l]) as ⟨s7, hs7l, hs7⟩
     set O := List.slice 0 i1.val sig.val with hOdef
     have hOl : O.length = 132 := by simp [hOdef, List.slice, hi1]; omega
@@ -1541,9 +1544,10 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
       simp only [List.append_nil, hs7l'] at this
       exact this
     step as ⟨i2, hi2⟩
-    step as ⟨s10, hs10, hs10l⟩
-    simp only [WP.dspec_ok, ecdsaSignOutcome]
     have hs9l' : s9.val.length = 66 := hs9l
+    step as ⟨s10, hs10, hs10l⟩
+    · simp [Slice.length, h8, hi2, hs7l', hs9l']
+    simp only [WP.dspec_ok, ecdsaSignOutcome]
     have hv : s10.val = s7.val ++ s9.val := by
       rw [hs10, h8, hi2]; simp [List.slice, hs7l', hs9l']
     refine ⟨fun out hout => ?_, fun err h => nomatch h⟩
@@ -1565,8 +1569,8 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
     cases h; right; exact hr2err _ rfl
 
 /-- `ecdsa::SigningKey::sign` at P-521. -/
-theorem ecdsa_sign_spec (h : Runs) (hdrbg : Drbg) (hfill : Fills)
-    {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St) (key : P521SigningKey)
+theorem ecdsa_sign_spec (h : Runs) (hfill : getrandom.Returns 16#usize)
+    {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St) (hdrbg : Drbg hinst.HashInst 66#usize) (key : P521SigningKey)
     (hd : scNat key.private_key.scalar < n521)
     (msg sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.HashInst.hash msg = ok d)
     (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
@@ -1574,15 +1578,15 @@ theorem ecdsa_sign_spec (h : Runs) (hdrbg : Drbg) (hfill : Fills)
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 66) % n521) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.sign mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   step with new_secret_spec h
-  step as ⟨rs, back, hrs, hback⟩
-  obtain ⟨⟨fr, fs⟩, hf⟩ := hfill rs
+  simp only [Array.to_slice_mut, lift, bind_ok, uncurry]
+  obtain ⟨fr, fs, hf⟩ := getrandom.fill_returns hfill
   rw [hf]
-  simp only [bind_ok, uncurry]
+  simp only [bind_ok]
   rcases fr with _ | ferr
-  · simp only [core.result.Result.map_err, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-    step as ⟨rnd, hrnd⟩
-    exact rfc6979_spec h hdrbg hinst.HashInst key hd msg rnd sig dg d hhash hdg'
-  · simp only [core.result.Result.map_err, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+  · simp only [core.result.Result.map_err, uncurry, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    exact rfc6979_spec h hinst.HashInst hdrbg key hd msg ((Array.repeat 16#usize 0#u8).from_slice fs).to_slice sig dg
+      (by simp only [Slice.length, Array.val_to_slice]; exact ((Array.repeat 16#usize 0#u8).from_slice fs).property) d hhash hdg'
+  · simp only [core.result.Result.map_err, uncurry, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, ecdsaSignOutcome]
     simp

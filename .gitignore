@@ -20,6 +20,7 @@ proofs/Rind/Aarch64/MlDsa/TypesExternal.lean
 proofs/Rind/Aarch64/MlDsa/FunsExternal.lean
 proofs/Rind/*/SlhDsa/Types.lean
 proofs/Rind/*/SlhDsa/Funs.lean
+proofs/Rind/X86_64/SlhDsa/Kernels.lean
 proofs/Rind/Aarch64/SlhDsa/TypesExternal.lean
 proofs/Rind/Aarch64/SlhDsa/FunsExternal.lean
 proofs/Rind/*/Rsa/Types.lean
@@ -39,6 +40,8 @@ proofs/Rind/*/Curves/Funs.lean
 proofs/Rind/Aarch64/Curves/TypesExternal.lean
 proofs/Rind/Aarch64/Curves/FunsExternal.lean
 proofs/Rind/Aarch64/Rng.lean
+proofs/Rind/Aarch64/Rfc6979.lean
+proofs/Rind/Aarch64/HpkeWitnesses.lean
 proofs/Rind/Aarch64/X25519Bytes.lean
 proofs/Rind/Aarch64/X25519.lean
 proofs/Rind/Aarch64/P384.lean
@@ -146,6 +149,7 @@ proofs/Rind/Aarch64/MlDsaSignApi.lean
 proofs/Rind/Aarch64/MlDsaStream.lean
 proofs/Rind/Aarch64/MlDsaPkcs8.lean
 proofs/Rind/Aarch64/MlDsaSpki.lean
+proofs/Rind/Aarch64/MlDsaApiWitnesses.lean
 proofs/Rind/Aarch64/SlhDsaAddress.lean
 proofs/Rind/Aarch64/SlhDsaDigits.lean
 proofs/Rind/Aarch64/SlhDsaHash.lean
@@ -160,6 +164,7 @@ proofs/Rind/Aarch64/SlhDsaTreehash.lean
 proofs/Rind/Aarch64/SlhDsaFors.lean
 proofs/Rind/Aarch64/SlhDsaXmss.lean
 proofs/Rind/Aarch64/SlhDsaSign.lean
+proofs/Rind/Aarch64/SlhDsaWitnesses.lean
 proofs/Rind/Portable/KemModel.lean
 proofs/Rind/Portable/MlKemCoding.lean
 proofs/Rind/Portable/MlKemCbd.lean
@@ -177,6 +182,7 @@ proofs/Rind/Portable/MlKemKeygen.lean
 proofs/Rind/Portable/MlKemKem.lean
 proofs/Rind/Portable/MlKemDecapKey.lean
 proofs/Rind/Portable/MlKemApi.lean
+proofs/Rind/Portable/MlKemApiWitnesses.lean
 proofs/Rind/Portable/QuicDispatch.lean
 proofs/Rind/Portable/DigestAlgorithm.lean
 proofs/Rind/Portable/DigestDispatch.lean
@@ -277,6 +283,7 @@ proofs/Rind/Aarch64/MlKemKeygen.lean
 proofs/Rind/Aarch64/MlKemKem.lean
 proofs/Rind/Aarch64/MlKemDecapKey.lean
 proofs/Rind/Aarch64/MlKemApi.lean
+proofs/Rind/Aarch64/MlKemApiWitnesses.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Aarch64/Hpke.lean

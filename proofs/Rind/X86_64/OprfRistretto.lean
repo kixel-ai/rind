@@ -875,12 +875,12 @@ theorem random_from (h : Runs) {T : Type} (inst : mid.rng.RandomSource T)
     (by simp) rng
 
 /-- `Scalar::random`, when the system source returns. The translation's
-source gives the same draw from every state (`Oprf.system_random_draw`), so
+source gives the same draw from every state (`system_scalar_draw`), so
 this theorem says nothing of a refused first draw followed by one in range;
 `random_from`'s theorem, over any source, covers that. -/
-theorem scalar_random (h : Runs) (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
+theorem scalar_random (h : Runs) (hfill : getrandom.Returns 64#usize) :
     mid.edwards25519.Scalar.random ⦃ res => RandomPost res ⦄ := by
-  obtain ⟨d, hd, herr⟩ := Oprf.system_random_draw hfill (Std.Array.repeat 64#usize 0#u8).to_slice
+  obtain ⟨d, hd, herr⟩ := system_scalar_draw hfill
   unfold mid.edwards25519.Scalar.random
   step with random_from h mid.rng.SystemRandom.Insts.RindMidRngRandomSource (fun _ => d) hd () as ⟨res, hres⟩
   exact Oprf.FirstDraw.sampled (fun _ => herr) 64 () _ hres
@@ -890,7 +890,7 @@ theorem scalar_random (h : Runs) (hfill : ∀ s : Slice U8, ∃ r, getrandom.fil
 theorem blind_new (h : Runs) (sha : RunsSha512)
     (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
     (hs : suite.id = .Ristretto255Sha512) (input : Slice U8)
-    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
+    (hfill : getrandom.Returns 64#usize) :
     high.oprf.Blind.new suite input ⦃ res =>
       Oprf.Sampled (fun b => 0 < b ∧ b < n25519) (fun b res =>
         if input.length ≤ 65534 then
@@ -1016,7 +1016,7 @@ encoded blinded elements, with the nonce the system source draws, as
 theorem voprf_server_blind_evaluate (h : Runs) (sha : RunsSha512)
     (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (key : high.oprf.voprf.ServerKey) (n : Nat)
     (hk : VKeyHolds key n) (blinded : Slice U8)
-    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
+    (hfill : getrandom.Returns 64#usize) :
     high.oprf.voprf.ServerKey.blind_evaluate key blinded ⦃ res =>
       Oprf.Sampled (fun b => 0 < b ∧ b < n25519) (fun b res =>
         if blinded.length = 0 ∨ blinded.length % 32 ≠ 0 ∨ 65536 < blinded.length / 32 then
@@ -1106,7 +1106,7 @@ system source draws, as `Oprf.Sampled` says. -/
 theorem voprf_blind_new (h : Runs) (sha : RunsSha512)
     (hmsm : Msm.MsmRuns) (hmul : Edwards25519.MulAvx2) (suite : high.oprf.Suite)
     (hs : suite.id = .Ristretto255Sha512) (input : Slice U8)
-    (hfill : ∀ s : Slice U8, ∃ r, getrandom.fill s = ok r) :
+    (hfill : getrandom.Returns 64#usize) :
     high.oprf.voprf.Blind.new suite input ⦃ res =>
       Oprf.Sampled (fun b => 0 < b ∧ b < n25519) (fun b res =>
         if input.length ≤ 65534 then

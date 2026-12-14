@@ -2,6 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.ChaCha20Poly1305
 public import Rind.X86_64.ChaCha20Cipher
+public import Rind.X86_64.ChaCha20Poly1305Separate
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -28,6 +29,29 @@ theorem opensDispatch (he : Entry) (hh : Held) (hs : Sse41)
   refine ⟨0, ⟨he, hh, Or.inl ⟨⟨t, ?_⟩, hs⟩⟩, trivial⟩
   intro l hl
   simpa [UScalar.val_eq_imp l 0#usize hl] using ht
+
+
+abbrev SeparateChecks : Prop :=
+  (∃ s, low.x86_64.chacha20.VgState.uninit = ok s) ∧
+  (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = ok a) ∧
+  (∃ b, low.x86_64.cpu.HaveAvx2.check = ok b) ∧
+  low.x86_64.cpu.HaveSsse3.check = ok none ∧ low.x86_64.cpu.HaveSse41.check = ok none
+
+theorem sealSeparate (he : Entry) (hs : SeparateChecks)
+    (hc : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok none) :
+    hypotheses_of% seals_separate := by
+  obtain ⟨hu, ⟨a, ha⟩, ⟨b, hb⟩, h3, h4⟩ := hs
+  refine ⟨0, ⟨he, hu, a, b, none, ha, hb, h3, by simp, h4, ?_⟩, trivial⟩
+  intro l hl
+  simpa [UScalar.val_eq_imp l 0#usize hl] using hc
+
+theorem openSeparate (he : Entry) (hh : Held) (hs : SeparateChecks)
+    (hc : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = ok none) :
+    hypotheses_of% opens_separate := by
+  obtain ⟨hu, ⟨a, ha⟩, ⟨b, hb⟩, h3, h4⟩ := hs
+  refine ⟨0, ⟨he, hh, hu, a, b, none, ha, hb, h3, by simp, h4, ?_⟩, trivial⟩
+  intro l hl
+  simpa [UScalar.val_eq_imp l 0#usize hl] using hc
 
 theorem chachaCipher (he : Entry) (hu : ∃ s, low.x86_64.chacha20.VgState.uninit = ok s)
     (hv : ∃ a, low.x86_64.cpu.HaveAvx512Vl.check = ok a)

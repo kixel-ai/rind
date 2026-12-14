@@ -36,6 +36,12 @@ theorem sealNeon (h : NoSve2) : hypotheses_of% chacha20_poly1305_seal_neon_spec 
 theorem openNeon (h : NoSve2) : hypotheses_of% chacha20_poly1305_open_neon_spec :=
   ⟨h, key, nonce, bytes 0#usize, bytes 704#usize, tag, by rw [neonLength]; decide, trivial⟩
 
+theorem sealAwsLc (h : NoSve2) : hypotheses_of% chacha20_poly1305_seal_aws_lc_spec :=
+  ⟨h, key, nonce, bytes 0#usize, bytes 0#usize, by decide, by decide, trivial⟩
+
+theorem openAwsLc (hh : Held) (h : NoSve2) : hypotheses_of% chacha20_poly1305_open_aws_lc_spec :=
+  ⟨hh, h, key, nonce, bytes 0#usize, bytes 0#usize, tag, by decide, by decide, trivial⟩
+
 theorem sealsDispatch (he : Entry) (hh : Held) (hs : SomeSve2) : hypotheses_of% seals := by
   obtain ⟨t, ht⟩ := hs
   exact ⟨some t, ⟨he, hh, ht⟩, 0, trivial⟩

@@ -1,7 +1,8 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.MlKemRoutines
-public import Rind.X86_64.MlKemPortable
+public import Rind.X86_64.MlKemPortableBytes
+public import Rind.X86_64.MlKemSample8x
 @[expose] public section
 
 open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem rind.spec.s2n
@@ -95,6 +96,58 @@ theorem basemulK3 (hv : HasAvx2) : hypotheses_of% MlKemRoutines.mlkem_basemul_k3
         List.getElem!_replicate _ (show 16 * j + i < (128#usize).val by simp; omega), zeroPoly_at]
       simp,
     trivial⟩
+
+theorem portableNtt : hypotheses_of% MlKemPortable.mlkem_ntt_spec :=
+  ⟨zero, 0, holds _ _ (by norm_num) (by norm_num), trivial⟩
+
+theorem portableIntt : hypotheses_of% MlKemPortable.mlkem_intt_spec :=
+  ⟨zero, 0, fun p hp => by rw [zero_at p hp, zeroPoly_at]; simp, trivial⟩
+
+theorem portableCache : hypotheses_of% MlKemPortable.mlkem_mulcache_compute_spec :=
+  ⟨zeroCache, zero, 0, fun p hp => by rw [zero_at p hp, zeroPoly_at]; simp, trivial⟩
+
+theorem portableBytes : hypotheses_of% MlKemPortable.mlkem_tobytes_spec :=
+  ⟨Array.repeat 384#usize 0#u8, zero, 0, holds _ _ le_rfl (by norm_num), trivial⟩
+
+theorem portableReject : hypotheses_of% MlKemPortable.mlkem_rej_uniform_vartime_spec :=
+  ⟨zero, (Array.repeat 12#usize 0#u8).to_slice, by decide, by scalar_tac, trivial⟩
+
+theorem reject (hv : HasAvx2) : hypotheses_of% MlKemRoutines.mlkem_rej_uniform_vartime_spec :=
+  ⟨hv, zero, (Array.repeat 12#usize 0#u8).to_slice, by decide, trivial⟩
+
+private theorem portableBound (n : Usize) (k : Nat) (hk : k < n.val) (p : Nat) (hp : p < 256) :
+    |(((Array.repeat n zero).val[k]!).val[p]!).val| ≤ 4096 := by
+  rw [Array.repeat_val, List.getElem!_replicate _ hk, zero_at p hp]
+  simp
+
+private theorem portableHolds (n : Usize) (k : Nat) (hk : k < n.val) (p : Nat) (hp : p < 256) :
+    ((((Array.repeat n zero).val[k]!).val[p]!).val : Zq) = (0 : Polynomial)[p]! := by
+  rw [Array.repeat_val, List.getElem!_replicate _ hk, zero_at p hp, zeroPoly_at]
+  simp
+
+private theorem portableCacheHolds (n : Usize) (k : Nat) (hk : k < n.val) :
+    MlKemPortable.CacheHolds ((Array.repeat n zeroCache).val[k]!).val 0 := by
+  intro i hi
+  rw [Array.repeat_val, List.getElem!_replicate _ hk, Array.repeat_val,
+    List.getElem!_replicate _ (show i < (128#usize).val from hi), zeroPoly_at]
+  simp
+
+theorem sample (h : RunsSha3) (h8 : MlKemSample8x.RunsMlKem8x) : hypotheses_of% MlKemSample8x.sample_ntt_fips := by
+  let rho := Array.repeat 32#usize 0#u8
+  exact ⟨h, h8, rho, toVec _ rho.val rho.property, (MlKemCbd.toVec_toList _ _ _).symm, false,
+    (Array.repeat 16#usize zero).to_slice, by decide, trivial⟩
+
+theorem portableBase2 : hypotheses_of% MlKemPortable.mlkem_basemul_k2_spec :=
+  ⟨zero, Array.repeat 2#usize zero, Array.repeat 2#usize zero, Array.repeat 2#usize zeroCache, fun _ => 0, fun _ => 0,
+    portableBound 2#usize, portableHolds 2#usize, portableHolds 2#usize, portableCacheHolds 2#usize, trivial⟩
+
+theorem portableBase3 : hypotheses_of% MlKemPortable.mlkem_basemul_k3_spec :=
+  ⟨zero, Array.repeat 3#usize zero, Array.repeat 3#usize zero, Array.repeat 3#usize zeroCache, fun _ => 0, fun _ => 0,
+    portableBound 3#usize, portableHolds 3#usize, portableHolds 3#usize, portableCacheHolds 3#usize, trivial⟩
+
+theorem portableBase4 : hypotheses_of% MlKemPortable.mlkem_basemul_k4_spec :=
+  ⟨zero, Array.repeat 4#usize zero, Array.repeat 4#usize zero, Array.repeat 4#usize zeroCache, fun _ => 0, fun _ => 0,
+    portableBound 4#usize, portableHolds 4#usize, portableHolds 4#usize, portableCacheHolds 4#usize, trivial⟩
 
 end mlKemAvx2
 

@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.CurveWitnesses
 public import Rind.X86_64.HashWitnesses
+public import Rind.X86_64.Rfc6979
 public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.KeyLoad
 @[expose] public section
@@ -16,10 +17,12 @@ private def encode (n : Nat) (p : nist.Point) : List U8 :=
   let (x, y) := p.getD (0, 0)
   4#u8 :: (leBytesOf n x).reverse ++ (leBytesOf n y).reverse
 
-private def montCoords (n p : Nat) (g : nist.Point) : List U64 :=
+private def coords (n : Nat) (repr : Nat → Nat) (g : nist.Point) : List U64 :=
   let (x, y) := g.getD (0, 0)
-  let words a := (List.range n).map fun i => (⟨BitVec.ofNat 64 (((a <<< (64 * n)) % p) >>> (64 * i))⟩ : U64)
+  let words a := (List.range n).map fun i => (⟨BitVec.ofNat 64 (repr a >>> (64 * i))⟩ : U64)
   words x ++ words y
+
+private def montCoords (n p : Nat) := coords n (fun a => (a <<< (64 * n)) % p)
 
 private theorem p256KeyPair : ∃ kp, EcdsaKeyPairOf kp 1 := by
   obtain ⟨c, -, hc⟩ := encoded_point_cache_new
@@ -68,6 +71,38 @@ private theorem p384KeyPair : ∃ kp, EcdsaKeyPairOf384 kp 1 := by
     refine ⟨by decide, by decide, ?_⟩
     rw [show p384Pow p384G 1 = p384G from rfl]
     decide
+
+private theorem p521KeyPair : ∃ kp, EcdsaKeyPairOf521 kp 1 := by
+  obtain ⟨c, -, hc⟩ := encoded_point_cache_new
+  obtain ⟨pc, -, hp⟩ := P521.multiples_cache_new
+  let signing : P521SigningKey := ⟨⟨scalarOne 9#usize⟩, c⟩
+  let point : mid.p521.AffinePoint := ⟨Array.from (coords 9 id p521G) (by decide)⟩
+  let vk : P521VerifyingKey := ⟨⟨point, pc, pc⟩⟩
+  let ep : high.ecdsa.EncodedPoint := ⟨Array.from (encode 66 p521G) (by decide), 133#usize⟩
+  have hs : P521.scNat (scalarOne 9#usize) = 1 := by decide
+  refine ⟨⟨.P521Sha512Fixed signing, ⟨.P521Sha512Fixed vk, ep⟩⟩,
+    ⟨⟨signing, rfl, hs, by decide, by decide, hc _⟩, ⟨vk, ?_, rfl⟩, rfl, ?_⟩⟩
+  · unfold P521.VKey
+    rw [show p521Pow p521G 1 = p521G from rfl]
+    refine ⟨?_, by decide, ?_, fun _ _ => ⟨hp _, hp _⟩⟩
+    · unfold p521OnCurve nist.OnCurve p521G
+      dsimp only
+      decide
+    · change p521Affine p521G (coords 9 id p521G)
+      unfold p521Affine
+      decide
+  · change p521PublicKey 1 (ep.bytes.val.take 133)
+    refine ⟨by decide, by decide, ?_⟩
+    rw [show p521Pow p521G 1 = p521G from rfl]
+    decide
+
+theorem p521AffineOfJacobian (h : Runs) : hypotheses_of% P521.Swu.as_affine_spec := by
+  obtain ⟨pt, hp⟩ := WP.spec_exists P521.infinity_spec
+  exact ⟨h, pt, none, hp, trivial⟩
+
+theorem p521EcdsaPublic : hypotheses_of% p521_ecdsa_key_pair_public_key := by
+  obtain ⟨kp, hkp⟩ := p521KeyPair
+  exact ⟨kp, 1, hkp, trivial⟩
 
 theorem p256EcdsaPublic : hypotheses_of% p256_ecdsa_key_pair_public_key := by
   obtain ⟨kp, hkp⟩ := p256KeyPair
@@ -131,5 +166,64 @@ theorem p521EcdsaLoad (h : Runs) (held : rind.x86_64.Held) : hypotheses_of% p521
 
 theorem p521EcdsaNew (h : Runs) (hs : RunsSha512) : hypotheses_of% p521_ecdsa_public_key_new :=
   ⟨h, hs.held, hs, emptyBytes, trivial⟩
+
+theorem p521EcdsaVerify (h : Runs) (hs : RunsSha512) :
+    hypotheses_of% p521_ecdsa_key_pair_verify := by
+  obtain ⟨kp, hkp⟩ := p521KeyPair
+  exact ⟨h, hs, kp, 1, hkp, emptyBytes, (Array.repeat 132#usize 0#u8).to_slice, emptyBound, trivial⟩
+
+theorem p256EcdsaGenerate (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held)
+    (hf : getrandom.Returns 32#usize) : hypotheses_of% p256_ecdsa_generate :=
+  ⟨h, hv, held, hf, trivial⟩
+
+theorem p256EcdsaFromScalar (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
+    hypotheses_of% p256_ecdsa_from_scalar_and_public_key :=
+  ⟨h, hv, held, emptyBytes, emptyBytes, trivial⟩
+
+theorem p256EcdsaSign (h : Runs) (hv : RunsP256) (hs : Sha256Checks) (hf : getrandom.Returns 16#usize) :
+    hypotheses_of% p256_ecdsa_sign := by
+  obtain ⟨kp, hkp⟩ := p256KeyPair
+  have hd := drbg_spec (sha256_hashSpec (sha256Blocks hs))
+    (fun k hk => hmac_key_fallback_spec (sha256_hashSpec (sha256Blocks hs)) k hk rfl) (by decide)
+    ⟨⟨.SHA256, Array.repeat 64#usize 0#u8⟩, by
+      simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ALGORITHM,
+        high.digest.SHA256, high.digest.Digest.zeroed]⟩ 32#usize (by decide)
+  exact ⟨h, hv, hd, hf, (sha256Blocks hs), kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
+
+theorem p384EcdsaGenerate (h : Runs) (hv : RunsP384) (held : rind.x86_64.Held)
+    (hf : getrandom.Returns 48#usize) : hypotheses_of% p384_ecdsa_generate :=
+  ⟨h, hv, held, hf, trivial⟩
+
+theorem p384EcdsaFromScalar (h : Runs) (hv : RunsP384) (held : rind.x86_64.Held) :
+    hypotheses_of% p384_ecdsa_from_scalar_and_public_key :=
+  ⟨h, hv, held, emptyBytes, emptyBytes, trivial⟩
+
+theorem p384EcdsaSign (h : Runs) (hv : RunsP384) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) :
+    hypotheses_of% p384_ecdsa_sign := by
+  obtain ⟨kp, hkp⟩ := p384KeyPair
+  have hd := drbg_spec (sha384_hashSpec hs)
+    (key_sha384_spec hs) (by decide)
+    ⟨⟨.SHA384, Array.repeat 64#usize 0#u8⟩, by
+      simp [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.ALGORITHM,
+        high.digest.SHA384, high.digest.Digest.zeroed]⟩ 48#usize (by decide)
+  exact ⟨h, hv, hd, hf, hs, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
+
+theorem p521EcdsaGenerate (h : Runs) (held : rind.x86_64.Held)
+    (hf : getrandom.Returns 66#usize) : hypotheses_of% p521_ecdsa_generate :=
+  ⟨h, held, hf, trivial⟩
+
+theorem p521EcdsaFromScalar (h : Runs) (held : rind.x86_64.Held) :
+    hypotheses_of% p521_ecdsa_from_scalar_and_public_key :=
+  ⟨h, held, emptyBytes, emptyBytes, trivial⟩
+
+theorem p521EcdsaSign (h : Runs) (hs : RunsSha512) (hf : getrandom.Returns 16#usize) :
+    hypotheses_of% p521_ecdsa_sign := by
+  obtain ⟨kp, hkp⟩ := p521KeyPair
+  have hd := drbg_spec (sha512_hashSpec hs)
+    (key_sha512_spec hs) (by decide)
+    ⟨⟨.SHA512, Array.repeat 64#usize 0#u8⟩, by
+      simp [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM,
+        high.digest.SHA512, high.digest.Digest.zeroed]⟩ 66#usize (by decide)
+  exact ⟨h, hd, hf, hs, kp, 1, hkp, emptyBytes, emptyBound, trivial⟩
 
 end rind.x86_64.witness

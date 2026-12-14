@@ -3217,9 +3217,7 @@ ecdsa_p256=(
     --start-from crate::high::ecdsa::EncodedPoint::copy_from
     --start-from '{impl core::convert::AsRef for crate::high::ecdsa::EncodedPoint}'
     --start-from crate::high::ecdsa::SigningKey::sign
-    --opaque crate::high::hmac_drbg::Rfc6979
-    --opaque 'crate::high::hmac_drbg::_::new'
-    --opaque '{impl crate::mid::rng::RandomSource for crate::high::hmac_drbg::Rfc6979<_>}::fill'
+    --include crate::high::hmac_drbg
     --start-from crate::high::ecdsa::hash_to_scalar
     --start-from '{impl crate::high::curve::Curve for crate::high::curve::P256}'
     --start-from '{impl crate::high::curve::PrivateKey for crate::mid::p256::StaticPrivateKey}'
@@ -3242,6 +3240,7 @@ ecdsa_p256=(
 # The assembly targets also translate the other curves and their protocols.
 nist=(
     "${ecdsa_p256[@]}"
+    --start-from crate::high::hmac_drbg::State::generate
     --include crate::mid::p384
     --include crate::mid::p521
     --include crate::mid::hash_to_curve::Curve
@@ -3331,8 +3330,8 @@ nist=(
 # `curve25519` and `nist` on each assembly target: key agreement, OPRF and
 # VOPRF, FROST, and ECVRF. They reach the curves through the two families'
 # translations, whose namespaces `family_lean` opens in this one's, so each
-# name a sibling defines resolves there, and ECVRF's P-256 nonce runs
-# `hmac_drbg`'s state here. The standard library's sort stays opaque;
+# name a sibling defines resolves there, including the Nist translation's
+# HMAC-DRBG state for ECVRF's P-256 nonce. The standard library's sort stays opaque;
 # `Rind/FrostSort.lean` models it.
 curves=(
     --include crate::high::vrf
@@ -3422,7 +3421,6 @@ curves=(
     --include crate::low::ct
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
-    --include crate::high::hmac_drbg
 )
 # ML-KEM, each target's family of its own: see `extract_family`.
 mlkem=(
@@ -3785,9 +3783,25 @@ for file in ('Types', 'Funs'):
         if opens and block.split('\n', 1)[0] == namespace:
             block = block.replace(namespace, f'{namespace}\nopen {opens}', 1)
         kept.append(block)
+    # The translated SHAKE kernels call no SLH-DSA code. Install them
+    # below the quote-checked dispatch so the translation can call it.
+    if name == 'SlhDsa' and arch == 'x86_64' and file == 'Funs':
+        def kernel(block):
+            return (declared(block) or '').startswith(('low.x86_64.sha3_keccak', 'core.core_arch.x86.'))
+        header = kept[:kept.index(namespace) + 1]
+        kernels = [block for block in kept if kernel(block)]
+        if not kernels:
+            sys.exit('admin/prove: missing SLH-DSA SHAKE kernels')
+        module = '\n\n'.join(header + kernels + ['end rind.x86_64.slhdsa\n'])
+        open(f'{family}/Kernels.lean', 'w').write(module.replace(
+            'Rind.X86_64.SlhDsa.FunsExternal', 'Rind.X86_64.SlhDsa.AssemblyExternal'))
+        kept = [block for block in kept if not kernel(block)]
     open(f'{family}/{file}.lean', 'w').write('\n\n'.join(kept))
 EOF
     mkdir -p "proofs/Rind/$dir/$family"
+    if [[ $dir.$family == X86_64.SlhDsa ]]; then
+        install_lean "$lean/Kernels.lean" "proofs/Rind/$dir/$family/Kernels.lean"
+    fi
     for file in Types Funs; do
         install_lean "$lean/$file.lean" "proofs/Rind/$dir/$family/$file.lean"
     done
@@ -4852,10 +4866,10 @@ for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch
     P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
-    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng EcdsaDispatch Naf P256Ecdsa P256Signature \
+    HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256 \
-    RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses SwuWitnesses VrfWitnesses; do
+    RngWitnesses HashWitnesses HpkeWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses SwuWitnesses VrfWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares
@@ -4871,7 +4885,7 @@ if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
     exit 1
 fi
 # These witnesses share their fixtures and specialize each target's dispatch.
-for file in AgreementWitnesses ChaChaApiWitnesses CurveWitnesses EcdsaPublicWitnesses Ed25519Witnesses FrostWitnesses OprfWitnesses XWingWitnesses; do
+for file in AgreementWitnesses ChaChaApiWitnesses CurveWitnesses EcdsaPublicWitnesses Ed25519Witnesses FrostWitnesses OprfWitnesses SlhDsaWitnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -4895,7 +4909,7 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 # Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
 # encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
 # X-Wing's API proof has no portable copy.
-mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi)
+mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi MlKemApiWitnesses)
 for dir in Aarch64 Portable; do
     files=("${mlkem_copies[@]}")
     [[ $dir == Portable ]] || files+=(XWingApi)
@@ -4908,6 +4922,7 @@ for dir in Aarch64 Portable; do
     fi
     for file in "${files[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
+            s/, h8x,/,/g
             s/ (h8x : Probes8x (k ps))//g
             s/ (h8x : Probes8x k)//g
             s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
@@ -4925,10 +4940,10 @@ done
 # hypothesis aarch64's copies drop, since aarch64 calls its routines directly.
 for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDsaMask MlDsaVerify \
     MlDsaVerifyFips MlDsaApi MlDsaPackZ MlDsaKeyPack MlDsaComputeT MlDsaKeygen MlDsaKeyPair MlDsaLoad \
-    MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8 MlDsaSpki; do
+    MlDsaSign MlDsaSignFips MlDsaSignApi MlDsaStream MlDsaPkcs8 MlDsaSpki MlDsaApiWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
-        s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+        s/⟨havx, /⟨/g; s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # SLH-DSA's proofs read no target-specific name but the four-way Keccak-f's,
 # which is x86_64's shim and aarch64's mux, so aarch64's are copies. Each

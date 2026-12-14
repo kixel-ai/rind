@@ -49,7 +49,7 @@ theorem mlkemCompress11 : hypotheses_of% MlKemGeneric.mlkem_compress_d11_spec :=
   ⟨Array.repeat 352#usize 0#u8, zeroCoeffs, 0, holdsZero, trivial⟩
 -- END x86_64
 
--- aarch64: theorem mlkemFromBytes : hypotheses_of% MlKemGeneric.mlkem_frombytes_spec :=
--- aarch64:   ⟨zeroCoeffs, Array.repeat 384#usize 0#u8, trivial⟩
+theorem mlkemFromBytes : hypotheses_of% MlKemGeneric.mlkem_frombytes_spec :=
+  ⟨zeroCoeffs, Array.repeat 384#usize 0#u8, trivial⟩
 
 end rind.x86_64.witness

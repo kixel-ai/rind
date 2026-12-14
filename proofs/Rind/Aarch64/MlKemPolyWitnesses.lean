@@ -1,5 +1,6 @@
 module
 public import Rind.HypothesisWitness
+public import Rind.MlKemSampleWitnesses
 public import Rind.Aarch64.MlKemDecapKey
 public import Rind.Aarch64.MlKemKem
 public import Rind.Aarch64.MlKemEncrypt
@@ -9,7 +10,7 @@ public import Rind.Aarch64.XWingDispatch
 open Aeneas Aeneas.Std Result Spec Spec.MLKEM rind.spec.mlkem
 open rind.aarch64.MlKemCoding rind.aarch64.MlKemPoly rind.aarch64.MlKemRoutines rind.aarch64.MlKemLayout
 namespace rind.aarch64.witness
-open rind.aarch64.mlkem
+open rind.aarch64.mlkem rind.witness.mlKem
 
 private abbrev zeroCoeffs := Array.repeat 256#usize 0#i16
 
@@ -115,20 +116,6 @@ private theorem zeros (m : ℕ) (n : Usize) (h : (Array.repeat n 0#u8).val.lengt
   have hn : i < n.val := by simp at h; omega
   rw [toVec_getElem, Array.repeat_val, List.getElem!_replicate _ hn]
   simp
-
-private theorem sliceZeros (n off len : ℕ) (h : off + len ≤ n) :
-    slice (Vector.replicate n (0 : Byte)) off len h = Vector.replicate len 0 := by
-  apply Vector.ext
-  intro i hi
-  simp [slice]
-
--- Three SHAKE128 blocks suffice for each of the nine matrix entries.
-set_option maxRecDepth 4096 in
-set_option maxHeartbeats 2000000 in
-private theorem zeroHalts : ∀ i : ℕ, i < 3 → ∀ j : ℕ, j < 3 →
-    Halts (((Vector.replicate 32 (0 : Byte)).append #v[(i : Byte)]).append #v[(j : Byte)]).toList := by
-  intro i hi j hj
-  interval_cases i <;> interval_cases j <;> exact ⟨168, by decide +kernel⟩
 
 private theorem ekZero : ekVec = Vector.replicate _ 0 := zeros _ _ _
 

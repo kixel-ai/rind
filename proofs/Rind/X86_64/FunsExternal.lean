@@ -5,6 +5,7 @@ public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
 public import Rind.X86_64.DerLink
+public import Rind.X86_64.MlKem.TypesExternal
 public import Rind.X86_64.PointSelectModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -27,6 +28,12 @@ namespace rind.x86_64
 /-- Whether rind's modeled build targets `x86_64-unknown-linux-gnu`, whose
 assembly objects `admin/prove` checks. This is a build fact. -/
 opaque build.isLinuxGnu : Result Bool
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p521.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
 /-- What the system source, `getrandom::fill`, writes to the buffer it is
 given on the `i`th draw of one key generation, and whether it failed. Opaque:
@@ -380,6 +387,13 @@ opaque low.x86_64.sha512.path : Result low.x86_64.sha512.Path
 
 opaque low.x86_64.cpu.HaveBmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi2Adx)
+
+/-- The check for what the eight-way ML-KEM sampler needs. -/
+opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
+
+opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
+
+opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 

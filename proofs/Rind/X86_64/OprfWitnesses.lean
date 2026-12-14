@@ -28,6 +28,23 @@ theorem bytesOf_holds (N len : Usize) (l : List U8) (hl : l.length = len.val) (h
     Oprf.Holds (bytesOf N len l hl hN) l :=
   ⟨hN, by simp [bytesOf, ← hl], hl⟩
 
+-- Absorb the length prefix of the empty input and use scalar one for
+-- both the blind and the server key. The blinded element and public key
+-- can both be the generator under the finalizers' representation invariants.
+private theorem client {G H Sc E : Type} {inst : high.oprf.Group G H Sc E} {S : rind.spec.oprf.Suite}
+    (L : Oprf.Lawful inst S) (s : Sc) (hs : L.ScRep 1 s) (ho : 1 < S.order) :
+    ∃ (ctx : H) (el : E) (enc : high.oprf.Bytes 67#usize),
+      L.Absorbed (rind.spec.oprf.framed []) ctx ∧ L.Rep (1 • S.generator) el ∧
+      Oprf.Holds enc (S.serialize (1 • S.generator)) ∧ ¬S.isIdentity (1 • S.generator) := by
+  obtain ⟨c, hc⟩ := WP.spec_exists L.new
+  let framing := (Array.repeat 2#usize 0#u8).to_slice
+  obtain ⟨ctx, hctx⟩ := WP.spec_exists (L.update [] c framing hc (by decide))
+  obtain ⟨el, hel⟩ := WP.spec_exists (L.mul_base 1 s hs)
+  refine ⟨ctx, el, _, ?_, hel, bytesOf_holds 67#usize L.elementLen _ (L.serialize_len _) L.elementLen_le,
+    L.generator_nsmul 1 (by rw [Nat.mod_eq_of_lt ho]; decide)⟩
+  have he : [] ++ framing.val = rind.spec.oprf.framed [] := by with_unfolding_all rfl
+  rwa [he] at hctx
+
 /-! ### P-256 -/
 
 section
@@ -88,6 +105,40 @@ theorem p256VoprfServerDerive (h : Runs) (sha : Sha256Checks) :
 theorem p256VoprfServerEvaluate (h : Runs) (sha : Sha256Checks) :
     hypotheses_of% OprfP256.voprf_server_evaluate :=
   ⟨h, sha256Blocks sha, _, 1, vkey256Holds, emptyBytes, trivial⟩
+
+theorem p256BlindNew (h : Runs) (sha : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% OprfP256.blind_new :=
+  ⟨h, sha256Blocks sha, ⟨.P256Sha256⟩, rfl, emptyBytes, hf, trivial⟩
+
+theorem p256VoprfBlindEvaluate (h : Runs) (sha : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% OprfP256.voprf_server_blind_evaluate :=
+  ⟨h, sha256Blocks sha, _, 1, vkey256Holds, emptyBytes, hf, trivial⟩
+
+private theorem p256Client (h : Runs) (sha : Sha256Checks) :
+    (∃ bl, BlindHolds bl [] 1) ∧ (∃ bl C, VBlindHolds bl [] 1 C) ∧ (∃ pk B, PubHolds pk B) := by
+  have hs : SRep 1 one256 := one256Rep
+  obtain ⟨ctx, el, enc, hx, he, hb, hn⟩ := client (OprfP256.lawful h (sha256Blocks sha)) one256 hs (by decide +kernel)
+  refine ⟨⟨.P256 ⟨one256, ctx⟩, _, rfl, hs, one_ne_zero, hx, by simp⟩,
+    ⟨.P256 ⟨⟨one256, ctx⟩, el, enc⟩, _, _, rfl, hs, one_ne_zero, hx, by simp, he, hb, hn⟩,
+    ⟨.P256 ⟨el, enc⟩, _, _, rfl, he, hb, hn⟩⟩
+
+theorem p256BlindFinalize (h : Runs) (sha : Sha256Checks) :
+    hypotheses_of% OprfP256.blind_finalize := by
+  obtain ⟨⟨bl, hb⟩, _⟩ := p256Client h sha
+  refine ⟨h, sha256Blocks sha, ?_⟩
+  exact ⟨bl, [], 1, hb, emptyBytes, trivial⟩
+
+theorem p256VFinalize (h : Runs) (sha : Sha256Checks) :
+    hypotheses_of% OprfP256.voprf_blind_finalize := by
+  obtain ⟨_, ⟨bl, C, hb⟩, ⟨pk, B, hp⟩⟩ := p256Client h sha
+  refine ⟨h, sha256Blocks sha, ?_⟩
+  exact ⟨bl, [], 1, C, hb, pk, B, hp, emptyBytes, emptyBytes, trivial⟩
+
+theorem p256VBatch (h : Runs) (sha : Sha256Checks) :
+    hypotheses_of% OprfP256.voprf_blind_finalize_batch := by
+  obtain ⟨_, _, ⟨pk, B, hp⟩⟩ := p256Client h sha
+  refine ⟨h, sha256Blocks sha, ?_⟩
+  exact ⟨alloc.vec.Vec.new _, [], by constructor, by simp [alloc.vec.Vec.new], pk, B, hp, emptyBytes, emptyBytes, trivial⟩
 
 theorem p256PublicKeyNew (h : Runs) (sha : Sha256Checks) : hypotheses_of% OprfP256.public_key_new :=
   ⟨h, sha256Blocks sha, ⟨.P256Sha256⟩, rfl, emptyBytes, trivial⟩
@@ -154,6 +205,40 @@ theorem p384VoprfServerEvaluate (h : Runs) (sha : RunsSha512) :
     hypotheses_of% OprfP384.voprf_server_evaluate :=
   ⟨h, sha, _, 1, vkey384Holds, emptyBytes, trivial⟩
 
+theorem p384BlindNew (h : Runs) (sha : RunsSha512) (hf : getrandom.Returns 48#usize) :
+    hypotheses_of% OprfP384.blind_new :=
+  ⟨h, sha, ⟨.P384Sha384⟩, rfl, emptyBytes, hf, trivial⟩
+
+theorem p384VoprfBlindEvaluate (h : Runs) (sha : RunsSha512) (hf : getrandom.Returns 48#usize) :
+    hypotheses_of% OprfP384.voprf_server_blind_evaluate :=
+  ⟨h, sha, _, 1, vkey384Holds, emptyBytes, hf, trivial⟩
+
+private theorem p384Client (h : Runs) (sha : RunsSha512) :
+    (∃ bl, BlindHolds bl [] 1) ∧ (∃ bl C, VBlindHolds bl [] 1 C) ∧ (∃ pk B, PubHolds pk B) := by
+  have hs : SRep 1 one384 := ⟨by decide +kernel, by simp [n384]⟩
+  obtain ⟨ctx, el, enc, hx, he, hb, hn⟩ := client (OprfP384.lawful h (sha)) one384 hs (by decide +kernel)
+  refine ⟨⟨.P384 ⟨one384, ctx⟩, _, rfl, hs, one_ne_zero, hx, by simp⟩,
+    ⟨.P384 ⟨⟨one384, ctx⟩, el, enc⟩, _, _, rfl, hs, one_ne_zero, hx, by simp, he, hb, hn⟩,
+    ⟨.P384 ⟨el, enc⟩, _, _, rfl, he, hb, hn⟩⟩
+
+theorem p384BlindFinalize (h : Runs) (sha : RunsSha512) :
+    hypotheses_of% OprfP384.blind_finalize := by
+  obtain ⟨⟨bl, hb⟩, _⟩ := p384Client h sha
+  refine ⟨h, sha, ?_⟩
+  exact ⟨bl, [], 1, hb, emptyBytes, trivial⟩
+
+theorem p384VFinalize (h : Runs) (sha : RunsSha512) :
+    hypotheses_of% OprfP384.voprf_blind_finalize := by
+  obtain ⟨_, ⟨bl, C, hb⟩, ⟨pk, B, hp⟩⟩ := p384Client h sha
+  refine ⟨h, sha, ?_⟩
+  exact ⟨bl, [], 1, C, hb, pk, B, hp, emptyBytes, emptyBytes, trivial⟩
+
+theorem p384VBatch (h : Runs) (sha : RunsSha512) :
+    hypotheses_of% OprfP384.voprf_blind_finalize_batch := by
+  obtain ⟨_, _, ⟨pk, B, hp⟩⟩ := p384Client h sha
+  refine ⟨h, sha, ?_⟩
+  exact ⟨alloc.vec.Vec.new _, [], by constructor, by simp [alloc.vec.Vec.new], pk, B, hp, emptyBytes, emptyBytes, trivial⟩
+
 theorem p384PublicKeyNew (h : Runs) (sha : RunsSha512) : hypotheses_of% OprfP384.public_key_new :=
   ⟨h, sha, ⟨.P384Sha384⟩, rfl, emptyBytes, trivial⟩
 end
@@ -205,6 +290,73 @@ theorem ristrettoVoprfServerDerive (c : EdChecks) :
   refine ⟨(curve c).1, (curve c).2, ?_⟩
   -- END x86_64
   exact ⟨⟨.Ristretto255Sha512⟩, rfl, emptyBytes, emptyBytes, by simp, trivial⟩
+
+theorem ristrettoBlindNew (c : EdChecks) (hf : getrandom.Returns 64#usize) :
+    hypotheses_of% OprfRistretto.blind_new := by
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨(curve c).1, (curve c).2, ?_⟩
+  -- END x86_64
+  exact ⟨⟨.Ristretto255Sha512⟩, rfl, emptyBytes, hf, trivial⟩
+
+private theorem ristrettoClient (c : EdChecks) :
+    (∃ bl, BlindHolds bl [] 1) ∧ (∃ bl C, VBlindHolds bl [] 1 C) ∧ (∃ pk B, PubHolds pk B) ∧
+      ∃ k, VKeyHolds k 1 := by
+  have hs : SRep 1 one25519 := ⟨by decide +kernel, by simp [n25519]⟩
+  obtain ⟨ctx, el, enc, hx, he, hb, hn⟩ := client (OprfRistretto.lawful (edRuns c) (edSha c)
+    -- BEGIN x86_64
+    (curve c).1 (curve c).2
+    -- END x86_64
+    ) one25519 hs (by decide +kernel)
+  refine ⟨⟨.Ristretto255 ⟨one25519, ctx⟩, _, rfl, hs, one_ne_zero, hx, by simp⟩,
+    ⟨.Ristretto255 ⟨⟨one25519, ctx⟩, el, enc⟩, _, _, rfl, hs, one_ne_zero, hx, by simp, he, hb, hn⟩,
+    ⟨.Ristretto255 ⟨el, enc⟩, _, _, rfl, he, hb, hn⟩,
+    ⟨⟨.Ristretto255 ⟨one25519⟩, .Ristretto255 ⟨el, enc⟩⟩, _, _, rfl, hs, one_ne_zero, he, hb⟩⟩
+
+theorem ristrettoBlindFinalize (c : EdChecks) :
+    hypotheses_of% OprfRistretto.blind_finalize := by
+  obtain ⟨⟨bl, hb⟩, _⟩ := ristrettoClient c
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨(curve c).1, (curve c).2, ?_⟩
+  -- END x86_64
+  exact ⟨bl, [], 1, hb, emptyBytes, trivial⟩
+
+theorem ristrettoVFinalize (c : EdChecks) :
+    hypotheses_of% OprfRistretto.voprf_blind_finalize := by
+  obtain ⟨_, ⟨bl, C, hb⟩, ⟨pk, B, hp⟩, _⟩ := ristrettoClient c
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨(curve c).1, (curve c).2, ?_⟩
+  -- END x86_64
+  exact ⟨bl, [], 1, C, hb, pk, B, hp, emptyBytes, emptyBytes, trivial⟩
+
+theorem ristrettoVBatch (c : EdChecks) :
+    hypotheses_of% OprfRistretto.voprf_blind_finalize_batch := by
+  obtain ⟨_, _, ⟨pk, B, hp⟩, _⟩ := ristrettoClient c
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨(curve c).1, (curve c).2, ?_⟩
+  -- END x86_64
+  exact ⟨alloc.vec.Vec.new _, [], by constructor, by simp [alloc.vec.Vec.new], pk, B, hp, emptyBytes, emptyBytes, trivial⟩
+
+theorem ristrettoVEvaluate (c : EdChecks) :
+    hypotheses_of% OprfRistretto.voprf_server_evaluate := by
+  obtain ⟨_, _, _, ⟨k, hk⟩⟩ := ristrettoClient c
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨(curve c).1, (curve c).2, ?_⟩
+  -- END x86_64
+  exact ⟨k, 1, hk, emptyBytes, trivial⟩
+
+theorem ristrettoVBlindEvaluate (c : EdChecks) (hf : getrandom.Returns 64#usize) :
+    hypotheses_of% OprfRistretto.voprf_server_blind_evaluate := by
+  obtain ⟨_, _, _, ⟨k, hk⟩⟩ := ristrettoClient c
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨(curve c).1, (curve c).2, ?_⟩
+  -- END x86_64
+  exact ⟨k, 1, hk, emptyBytes, hf, trivial⟩
 
 theorem ristrettoPublicKeyNew (c : EdChecks) : hypotheses_of% OprfRistretto.public_key_new := by
   refine ⟨edRuns c, edSha c, ?_⟩
@@ -289,6 +441,44 @@ theorem fromSeed (h : Runs) (hs : RunsSha512) : hypotheses_of% Edwards25519.from
 
 theorem publicKeyNew (h : Runs) : hypotheses_of% Edwards25519.public_key_new_spec :=
   ⟨h, ⟨.Edwards25519Sha512Tai⟩, rfl, emptyBytes, trivial⟩
+
+open frostEdwards
+
+theorem prove (c : EdChecks) : hypotheses_of% Edwards25519.prove_spec := by
+  let seed := (Array.repeat 32#usize 0#u8).to_slice
+  obtain ⟨_, hr⟩ := WP.spec_exists (Edwards25519.from_seed_spec (edRuns c) (edSha c)
+    ⟨.Edwards25519Sha512Tai⟩ rfl seed)
+  rw [ite_eq_left (show seed.length = 32 by decide)] at hr
+  obtain ⟨kp, _, hk⟩ := hr
+  refine ⟨edRuns c, edSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨mulAvx2 c, ?_⟩
+  -- END x86_64
+  exact ⟨kp, seed.val, hk, emptyBytes, by simp, trivial⟩
+
+-- Eight is invertible modulo the order of the base point.
+private theorem baseValid : vrfEdValidKey (edPointToString edB) := by
+  refine ⟨by simp [edPointToString], edB, Edwards25519.stringToPoint_string edOnCurve_B, ?_⟩
+  intro he
+  have h8 : Msm.gB ^ 8 = 1 := Subtype.ext (by rw [EdG.pow_val]; exact he)
+  have hp := Edwards25519.gB_pow_mod (8 * ((3 * n25519 + 1) / 8))
+  rw [show 8 * ((3 * n25519 + 1) / 8) % n25519 = 1 by decide +kernel, pow_one, pow_mul, h8, one_pow] at hp
+  exact (show edB ≠ (0, 1) by decide +kernel) (congrArg Subtype.val hp)
+
+theorem verify (c : RistrettoChecks) : hypotheses_of% Edwards25519.verify_spec := by
+  let pk := (Array.from (edPointToString edB) (n := 32#usize) (by simp [edPointToString])).to_slice
+  have hv : vrfEdValidKey pk.val := by
+    rw [show pk.val = edPointToString edB by simp [pk]]
+    exact baseValid
+  obtain ⟨_, hr⟩ := WP.spec_exists (Edwards25519.public_key_new_spec (rRuns c)
+    ⟨.Edwards25519Sha512Tai⟩ rfl pk)
+  rw [ite_eq_left hv] at hr
+  obtain ⟨key, _, hk⟩ := hr
+  refine ⟨rRuns c, rSha c, ?_⟩
+  -- BEGIN x86_64
+  refine ⟨c.2.2, ?_⟩
+  -- END x86_64
+  exact ⟨key, pk.val, hk, emptyBytes, emptyBytes, by simp, trivial⟩
 
 end vrfEdwards
 

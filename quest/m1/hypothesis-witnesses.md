@@ -27,6 +27,12 @@ Why (maintainer, 2026-11-29, from ["Lies, damned lies, and proofs"](https://less
 
 Decided 2026-12-13 (afk, /quest-afk): main now distinguishes an empty VG cell from one holding a key's context. Keep the opaque token and model the nullable pointer as an optional context so `VgCellEmpty` is provable for a new cell without making every cell empty. The December 9 token-only representation predates that invariant.
 
+Decided 2026-12-13 (afk, /quest-afk): [the production RFC 6979 wrapper](https://github.com/kixel-ai/rind/pull/1629) now defers the closing update until the next draw. Only the test harness has a reseed counter. Supersede the December 4 counter plan by proving that initialization and every draw preserve the digest length, including the deferred update. Signing keeps its partial-correctness statement with unbounded retries.
+
+Decided 2026-12-13 (afk, /quest-afk): wire SLH-DSA's quote-checked SHAKE256 and SHA-256 glue models into the translation. This proves the two model equalities by definition and keeps the checker restricted to external returns. Leaving the calls opaque would require assuming the equalities.
+
+Decided 2026-12-13 (afk, /quest-afk): state the ML-DSA generation and internal signing pins as equivalences between a translated return and a FIPS 204 outcome within some bounds. These prove both the bounded forward result and its converse. A failed draw needs no assumption on its unused bytes. This keeps arbitrary random draws and avoids assuming termination of rejection sampling. The seed and expanded-key witnesses use the zero seed with kernel-checked acceptance counts for all three parameter sets.
+
 ## Hosts
 
 - linux - `admin/prove lean` needs Nix's Charon, Aeneas, and Lean, which Windows lacks; x86_64 Linux also runs the SIMD vectors
