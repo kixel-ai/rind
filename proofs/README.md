@@ -96,6 +96,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 P-256 mixed addition and x86_64 RSA scalar and 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64) | `X86_64/ChaCha20Poly1305` | `one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 
@@ -1828,8 +1829,8 @@ none, do not.
   two states that agree on the arguments `rdi`, `rsi`, `rdx`, `rcx`, `r8`,
   and `r9`, the stack pointer, and the constants' address, whatever the key,
   nonce, message, and AAD: `check` accepts each program, which the kernel
-  computes. That they compute RFC 8439's seal and open, part of `OnePass`,
-  is not yet proven.
+  computes. `Rind/X86_64/ChaCha20Poly1305Correct.lean` combines those
+  traces with the four functional proofs and a concrete entry witness.
 
 - `Rind/X86_64/ChaCha20Poly1305Poly.lean`: the first part of that proof,
   Poly1305's block step. `admin/chacha20poly1305-x86/generate` names its
@@ -1874,7 +1875,7 @@ none, do not.
   changes no other vector register but the scratch, no general-purpose
   register but `r10`, and no memory (`vec_*_iter`, `frame_iter`). They assume the
   constants' `pshufb` masks readable at their addresses (`Masks`,
-  `MasksY`), which the whole program's proof will discharge from the static.
+  `MasksY`), which the whole program's proof discharges from the static.
 
 - `Rind/X86_64/ChaCha20Poly1305Rounds4.lean`: the halves on four register
   groups. Every register holds a row, so the last group's third row goes to
@@ -1893,6 +1894,137 @@ none, do not.
   which leave `innerBlock^[10]` of every block in its rows (`rows_*_iter`),
   and change no general-purpose register but `r10`, no static, and no memory
   but the slot (`frame_*_iter`).
+
+- `Rind/X86_64/ChaCha20Poly1305Interleave.lean` proves that the scalar
+  and vector subsequences of a fused block can run separately. The scalar
+  run supplies the general registers and flags, the vector run the vector
+  registers and memory. Both use the same frame pointer. Every scalar load
+  in the trace must miss the vector spill slot. `ChaCha20Poly1305Schedule`
+  checks the subsequences against the generated main rounds and tails.
+  `ChaCha20Poly1305TailRounds` runs the vector halves, including the SSE4.1
+  open's two different scratch saves and the AVX2 open's extra diagonal.
+
+- `ChaCha20Poly1305MainRounds` and `ChaCha20Poly1305AvxRounds` prove one
+  fused double round in each main loop. `ChaCha20Poly1305AvxLoops` and
+  `ChaCha20Poly1305SealRounds` run the AVX2 inner loops for ten double
+  rounds and prove the accumulator is `padBlocks` of the original ciphertext
+  prefix modulo `p`. Open hashes 480 bytes before feed-forward. Seal hashes
+  416 in the first batch and 480 thereafter. Its loop header splits a
+  column round after 41 instructions. The proof joins the two halves across
+  the branch and states the invariant at the end of each complete round.
+
+- `ChaCha20Poly1305SseLoops` proves both nested SSE4.1 loops. The inner
+  loop runs through zero on its first visit and once on each later visit.
+  The outer loop adds a hash on every visit. Ten double rounds hash the
+  first seal batch's 192 bytes or a full 256 bytes in open and later seal
+  batches.
+
+- `ChaCha20Poly1305SseTail` and `ChaCha20Poly1305OpenTail` prove the
+  256-byte SSE4.1 and 512-byte AVX2 open tails up to feed-forward. Both
+  hash every whole ciphertext block before XOR, including the blocks
+  left after the ten rounds. `ChaCha20Poly1305AvxTail` proves the shared
+  AVX2 hash schedules and `ChaCha20Poly1305SealTail` runs the nested
+  seal tail loop over 448 or 480 bytes of previous output.
+
+- `ChaCha20Poly1305WideFeed` connects both loop invariants to the
+  ChaCha20 rows after ten double rounds. It identifies the common
+  feed-forward instructions on each backend. Given the saved rows, the
+  additions produce four consecutive blocks on SSE4.1 and eight on AVX2.
+  Each group of four packed additions updates two blocks and leaves the
+  other groups unchanged.
+
+- `ChaCha20Poly1305Small` proves the six smaller seal tails' nested
+  loops, using the same signed count tests as the 512-byte tail. The
+  register-only rounds leave the Poly1305 key and ciphertext intact.
+  `ChaCha20Poly1305Indexed` runs open's offset loops, including the two
+  optional hashes after the 192-byte rounds. `ChaCha20Poly1305Cursor`
+  proves the 256- and 384-byte AVX2 open loops, the restoration of the
+  input pointer and length, and the last whole-block hashes.
+
+- `ChaCha20Poly1305TailCount` proves the six open hash counts and the
+  pointer swaps from the byte length. `ChaCha20Poly1305TailRows` projects
+  each live group onto RFC 8439's rows, including the reversed AVX2 sweep.
+  `ChaCha20Poly1305TailFeed` adds the saved rows back, reading only the
+  counter slots used by that width. `ChaCha20Poly1305SmallLoops` combines
+  these results for seal and open. Given the initial rows, saved slots,
+  key, masks, accessible input and seal's pending hash count, the loops
+  return the accumulator and consecutive keystream blocks ready for XOR.
+
+- `ChaCha20Poly1305TailInit` and `ChaCha20Poly1305TailSave` prove the
+  smaller tails' shared vector setup, from the preceding counter or pair
+  to the saved rows for every live block. `ChaCha20Poly1305TailStart`
+  carries the key, mask and ciphertext reads through those writes.
+  `ChaCha20Poly1305SmallPath` composes setup, hashing, rounds and
+  feed-forward. It takes the length range, preceding batch's registers,
+  readable data, static and disjoint frame slots from dispatch and stops
+  before XOR.
+
+- `ChaCha20Poly1305Buffer` tracks the complete in-place XOR prefix and
+  untouched input suffix. `ChaCha20Poly1305StreamRows` ties the last
+  register group to the RFC 8439 stream, including the AVX2 permutation.
+  `ChaCha20Poly1305OpenXor` and `ChaCha20Poly1305OpenLast` run both
+  vector loops and AVX2's optional 16-byte store. Given that group,
+  the completed prefix, frame and accumulator, `OpenXor.from_rows`
+  proves the whole output, tag and restored registers through return.
+  `ChaCha20Poly1305BufferFinish` joins the partial block to the completed
+  prefix for both directions.
+
+- `ChaCha20Poly1305Batch`, `ChaCha20Poly1305BatchSse`,
+  `ChaCha20Poly1305BatchAvx` and `ChaCha20Poly1305BatchGroups`
+  prove the earlier full-group stores and preservation of later groups.
+  `ChaCha20Poly1305Scratch` carries the original input and caller's
+  frame across the counter stores. `ChaCha20Poly1305OpenPath`,
+  `ChaCha20Poly1305OpenGroups` and `ChaCha20Poly1305OpenBranch` join
+  these proofs to the generated branches. `OpenTail.dispatch` in
+  `ChaCha20Poly1305OpenBranches` runs the smaller open tails' unsigned
+  comparisons through return, given the preceding batch's counter,
+  cursor, authenticated prefix, key and frame, with at most 192 bytes
+  left on SSE4.1 or 384 on AVX2.
+
+- `ChaCha20Poly1305SealHash`, `ChaCha20Poly1305SealStore` and
+  `ChaCha20Poly1305SealStep` prove one in-place store followed by
+  authentication of the newly written ciphertext. `ChaCha20Poly1305Slide`,
+  `ChaCha20Poly1305SealXor` and `ChaCha20Poly1305SealLast` run the
+  register shifts, vector loop and optional 16-byte AVX2 store.
+  `ChaCha20Poly1305Pending` proves that the hash loop closes the gap
+  between RDI and RSI. `ChaCha20Poly1305SealGroups` and
+  `ChaCha20Poly1305SealPath` join both loops to the stores.
+  `Seal.dispatch` in `ChaCha20Poly1305SealBranches` proves the smaller
+  seal branches through return given the preceding batch's pending
+  ciphertext, registers, key, frame and masks, with the same length
+  limits as open.
+
+- `ChaCha20Poly1305TailLayout`, `ChaCha20Poly1305Table` and
+  `ChaCha20Poly1305Previous` derive the counter slots, vector loads and
+  mask addresses from the caller's regions, the generated static and
+  the previous batch's saved rows. `ChaCha20Poly1305TailEntry` uses
+  these to supply the smaller tails' setup. `ChaCha20Poly1305Handoff`
+  proves seal's pending counts from the pointer updates and the two
+  extra AVX2 hashes. `ChaCha20Poly1305OpenExit` runs open's post-batch
+  zero test and width comparison through return for the same limits.
+
+- `ChaCha20Poly1305WideOpen` and `ChaCha20Poly1305WideSeal` prove
+  the largest tails. `OpenOuter`, `OpenFirst`, `SealFirst`, `SealAvxFirst`
+  and `ShortOpen` connect the post-AAD state to the outer loops and tails.
+  `Entry.sse` and `Entry.avx` start with the input pointers and lengths.
+  They derive the one-time key, run the inlined AAD hash, and prove the
+  output and tag through return for every branch, including the short
+  paths at 128, 192 and 320 bytes.
+
+- `ChaCha20Poly1305Claim`, `ChaCha20Poly1305Prologue` and
+  `ChaCha20Poly1305Abi` establish that starting state. Six pushes and
+  the 320-byte reservation leave enough space for every aligned slot.
+  The proof reads the key, zero counter and nonce from the caller's
+  memory. `ChaCha20Poly1305Correct` proves the in-place RFC 8439 result,
+  tag, callee saves and preservation of memory outside the frame and
+  output. The public trace stops before the final return stack read.
+
+- `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
+  Given the next keystream row, the accumulator for AAD and whole ciphertext
+  blocks, the frame contents and memory bounds, `Finish.correct` proves
+  the last 0–15 output bytes, the RFC 8439 tag in `rdx ++ rax`, and the
+  return to the caller. `ChaCha20Poly1305Partial` runs the byte loops and
+  `ChaCha20Poly1305Epilogue` proves the register restores and stack release.
 
 - `Rind/X86_64/ChaCha20Ssse3Tail.lean` proves the XOR writes and branch
   and address trace of the final byte loop in the Linux four-way SSSE3
@@ -4205,13 +4337,15 @@ On x86_64, `Rind/X86_64/ChaCha20Poly1305.lean`'s `seals` and `opens` prove
 them at every length, assuming `RunsSeal` or `RunsOpen` of that length.
 `check_seal` and `check_open` select VG's IFMA routines by CPU features and
 [message length](../ALGORITHMS.md#symmetric-cryptography). When the IFMA check
-declines VG and the SSE4.1 check passes, `OnePass` assumes that rind's
-structured copies of aws-lc's one-pass routines,
-each half, compute RFC 8439's AEAD, which no proof covers yet;
-`Rind/X86_64/ChaCha20Poly1305Asm.lean` proves the copies constant-time,
-`Rind/X86_64/ChaCha20Poly1305Poly.lean` their Poly1305 block step, and
-[the ChaCha20-Poly1305 quest](/quest/m1/chacha20-poly1305-x86/aead.md)
-owns the rest, on rind's x86_64 model against `Rind/Spec.lean`. When the
+declines VG and the SSE4.1 check passes, `one_pass` proves `OnePass` from
+`seal_sse_correct`, `open_sse_correct`, `seal_avx2_correct` and
+`open_avx2_correct`. The trusted SysV binding `one_pass_abi` requires the
+theorem for the selected program and uses the same result predicate,
+`Entry.Aead`. It trusts the wrapper's dispatch, argument layout and
+permissions, the static at its symbol and the returned slice and tag.
+The model of an Aeneas slice extends beyond Rust's object size limit.
+The binding extends the result contract to those abstract inputs too.
+When the
 IFMA check selects VG for the message length, the proofs use
 the axioms `vg_chacha20_poly1305_seal_ifma_spec` and
 `vg_chacha20_poly1305_open_ifma_spec` in `Rind/X86_64/VgChaCha20Poly1305.lean`,
