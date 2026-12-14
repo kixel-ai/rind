@@ -96,6 +96,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of AArch64 constant-time comparisons, the SHA-256 crypto-extension routine and the RSA 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64) | `X86_64/ChaCha20Poly1305` | `one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
 
@@ -1818,8 +1819,8 @@ none, do not.
   two states that agree on the arguments `rdi`, `rsi`, `rdx`, `rcx`, `r8`,
   and `r9`, the stack pointer, and the constants' address, whatever the key,
   nonce, message, and AAD: `check` accepts each program, which the kernel
-  computes. That they compute RFC 8439's seal and open, part of `OnePass`,
-  is not yet proven.
+  computes. `Rind/X86_64/ChaCha20Poly1305Correct.lean` combines those
+  traces with the four functional proofs and a concrete entry witness.
 
 - `Rind/X86_64/ChaCha20Poly1305Poly.lean`: the first part of that proof,
   Poly1305's block step. `admin/chacha20poly1305-x86/generate` names its
@@ -1864,7 +1865,7 @@ none, do not.
   changes no other vector register but the scratch, no general-purpose
   register but `r10`, and no memory (`vec_*_iter`, `frame_iter`). They assume the
   constants' `pshufb` masks readable at their addresses (`Masks`,
-  `MasksY`), which the whole program's proof will discharge from the static.
+  `MasksY`), which the whole program's proof discharges from the static.
 
 - `Rind/X86_64/ChaCha20Poly1305Rounds4.lean`: the halves on four register
   groups. Every register holds a row, so the last group's third row goes to
@@ -1991,6 +1992,22 @@ none, do not.
   proves seal's pending counts from the pointer updates and the two
   extra AVX2 hashes. `ChaCha20Poly1305OpenExit` runs open's post-batch
   zero test and width comparison through return for the same limits.
+
+- `ChaCha20Poly1305WideOpen` and `ChaCha20Poly1305WideSeal` prove
+  the largest tails. `OpenOuter`, `OpenFirst`, `SealFirst`, `SealAvxFirst`
+  and `ShortOpen` connect the post-AAD state to the outer loops and tails.
+  `Entry.sse` and `Entry.avx` start with the input pointers and lengths.
+  They derive the one-time key, run the inlined AAD hash, and prove the
+  output and tag through return for every branch, including the short
+  paths at 128, 192 and 320 bytes.
+
+- `ChaCha20Poly1305Claim`, `ChaCha20Poly1305Prologue` and
+  `ChaCha20Poly1305Abi` establish that starting state. Six pushes and
+  the 320-byte reservation leave enough space for every aligned slot.
+  The proof reads the key, zero counter and nonce from the caller's
+  memory. `ChaCha20Poly1305Correct` proves the in-place RFC 8439 result,
+  tag, callee saves and preservation of memory outside the frame and
+  output. The public trace stops before the final return stack read.
 
 - `ChaCha20Poly1305Finish` proves the common suffix of all four programs.
   Given the next keystream row, the accumulator for AAD and whole ciphertext
@@ -4213,13 +4230,15 @@ On x86_64, `Rind/X86_64/ChaCha20Poly1305.lean`'s `seals` and `opens` prove
 them at every length, assuming `RunsSeal` or `RunsOpen` of that length.
 `check_seal` and `check_open` select VG's IFMA routines by CPU features and
 [message length](../ALGORITHMS.md#symmetric-cryptography). When the IFMA check
-declines VG and the SSE4.1 check passes, `OnePass` assumes that rind's
-structured copies of aws-lc's one-pass routines,
-each half, compute RFC 8439's AEAD, which no proof covers yet;
-`Rind/X86_64/ChaCha20Poly1305Asm.lean` proves the copies constant-time,
-`Rind/X86_64/ChaCha20Poly1305Poly.lean` their Poly1305 block step, and
-[the ChaCha20-Poly1305 quest](/quest/m1/chacha20-poly1305-x86/aead.md)
-owns the rest, on rind's x86_64 model against `Rind/Spec.lean`. When the
+declines VG and the SSE4.1 check passes, `one_pass` proves `OnePass` from
+`seal_sse_correct`, `open_sse_correct`, `seal_avx2_correct` and
+`open_avx2_correct`. The trusted SysV binding `one_pass_abi` requires the
+theorem for the selected program and uses the same result predicate,
+`Entry.Aead`. It trusts the wrapper's dispatch, argument layout and
+permissions, the static at its symbol and the returned slice and tag.
+The model of an Aeneas slice extends beyond Rust's object size limit.
+The binding extends the result contract to those abstract inputs too.
+When the
 IFMA check selects VG for the message length, the proofs use
 the axioms `vg_chacha20_poly1305_seal_ifma_spec` and
 `vg_chacha20_poly1305_open_ifma_spec` in `Rind/X86_64/VgChaCha20Poly1305.lean`,
