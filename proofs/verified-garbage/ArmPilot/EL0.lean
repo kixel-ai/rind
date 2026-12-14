@@ -4,7 +4,7 @@ module
 /-!
 The EL0 interface to the Sail slice. Instruction fetch and data accesses
 succeed in ordinary, flat, little-endian memory. No asynchronous events,
-translation, tag checks, debug or profiling. FP, AdvSIMD, AES, SHA1, SHA256, SHA512, SHA3 and SVE2
+translation, tag checks, debug or profiling. FP, AdvSIMD, AES, PMULL, SHA1, SHA256, SHA512, SHA3 and SVE2
 are enabled, SM = A = E0E = 0, SA0 = 1. No VG definitions enter this module.
 -/
 

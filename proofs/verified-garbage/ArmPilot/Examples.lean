@@ -171,4 +171,40 @@ example : schedule 0x5e282820 = some (0x02004000000000000000000000000000, 68, []
 example : schedule 0xcec08020 = some (0x81000000000000000000000000000000, 68, []) := by decide +kernel
 example : schedule 0x5e280801 ≠ schedule 0x5e280820 := by decide +kernel
 
+-- AND immediate and both edges of UBFM. An all-ones logical immediate
+-- and a 32-bit shift with immr[5] set are unallocated.
+example : observe 0x92400c20 = some (1, 68, []) := by decide +kernel
+example : observe 0x9240fc20 = none := by decide +kernel
+example : observe 0x53010020 = some (0x80000000, 68, []) := by decide +kernel
+example : observe 0x53210020 = none := by decide +kernel
+example : observe 0xd37ffc20 = some (0, 68, []) := by decide +kernel
+
+-- A zero immh selects the modified-immediate class. Check MOVI as
+-- well as SHL and USHR at the limits of their byte shifts.
+example : schedule 0x4f04e620 = some (0x91919191919191919191919191919191, 68, []) := by decide +kernel
+example : schedule 0x4f0f5420 = some (128, 68, []) := by decide +kernel
+example : schedule 0x6f080420 = some (0, 68, []) := by decide +kernel
+example : schedule 0x6e200820 = some (0x1000000, 68, []) := by decide +kernel
+example : schedule 0x4e286820 = some (0x03010102, 68, []) := by decide +kernel
+
+private def vectors (w : BitVec 32) (x y : BitVec 128) := do
+  let s ← step execute w { sample with z := fun i =>
+    (if i = 1 then x else if i = 2 then y else if i = 0 then 0xbbaa else 0).setWidth 2048 }
+  return (s.z 0, s.pc, s.trace)
+
+-- ZIP1, carryless multiplication, and the upper-half byte form.
+example : vectors 0x4e023820 0x1234 0x5678 = some (0x56127834, 68, []) := by decide +kernel
+example : vectors 0x0ee2e020 3 3 = some (5, 68, []) := by decide +kernel
+example : vectors 0x4e22e020 (3 <<< 64) (3 <<< 64) = some (5, 68, []) := by decide +kernel
+
+-- Table two wraps from V31 to V0. Only TBX retains the old byte for index 32.
+example : vectors 0x4e0223e0 0 0x2010 = some (0xaa, 68, []) := by decide +kernel
+example : vectors 0x4e0233e0 0 0x2010 = some (0xbbaa, 68, []) := by decide +kernel
+
+-- The partial projection rejects saturation, including a by-element
+-- multiply selecting the very last halfword.
+example : vectors 0x4ea2b420 0x80000000 0x80000000 = none := by decide +kernel
+example : vectors 0x4ea2b420 0x80000000 0x80000001 = some (0x7fffffff, 68, []) := by decide +kernel
+example : vectors 0x4f72d820 0x8000 (0x8000 <<< 112) = none := by decide +kernel
+
 end ArmPilot

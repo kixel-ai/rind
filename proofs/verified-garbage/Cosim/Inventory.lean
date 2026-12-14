@@ -107,6 +107,25 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(vgForm (.ldr .x .x0 .x1 4)).isOk
 #guard !(vgForm (.vop (.xar .v0 .v1 .v2 64))).isOk
 #guard !(vgForm (.vop (.xarS .v0 .v1 0))).isOk
+#guard !(vgForm (.lsl .w .x0 .x1 32)).isOk
+#guard !(vgForm (.lsr .x .x0 .x1 64)).isOk
+#guard !(rindForm (.andImm .x0 .x1 0 0)).isOk
+#guard !(rindForm (.andImm .x0 .x1 64 0)).isOk
+#guard !(rindForm (.andImm .x0 .x1 1 64)).isOk
+#guard !(vgForm (.vop (.ins .h8 .v0 8 .x1))).isOk
+#guard !(vgForm (.vop (.dupE .d2 .v0 .v1 2))).isOk
+#guard !(vgForm (.vop (.dupS .v0 .v1 4))).isOk
+#guard !(vgForm (.vop (.insE .s4 .v0 0 .v1 4))).isOk
+#guard !(vgForm (.vop (.insE .s4 .v0 4 .v1 0))).isOk
+#guard !(vgForm (.vop (.addv .d2 .v0 .v1))).isOk
+#guard !(vgForm (.vop (.uaddlv .d2 .v0 .v1))).isOk
+#guard !(vgForm (.vop (.shift .sli .b16 .v0 .v1 8))).isOk
+#guard !(vgForm (.vop (.shift .sshr .h8 .v0 .v1 0))).isOk
+#guard !(vgForm (.vop (.shift .ushr .s4 .v0 .v1 33))).isOk
+#guard !(vgForm (.vop (.tblN true 0 .v0 .v1 .v2))).isOk
+#guard !(vgForm (.vop (.tblN false 5 .v0 .v1 .v2))).isOk
+#guard !(vgForm (.vop (.mulHE .mul .v0 .v1 .v16 0))).isOk
+#guard !(vgForm (.vop (.mulHE .sqdmulh .v0 .v1 .v15 8))).isOk
 #guard !(vgForm (.ldp .x0 .x0 .x1 0)).isOk
 #guard !(vgForm (.stp .x0 .x0 .x1 512)).isOk
 #guard !(rindForm (.ldpPost .x0 .x1 .x1 8)).isOk

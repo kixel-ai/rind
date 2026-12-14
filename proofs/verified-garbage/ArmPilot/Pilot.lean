@@ -3,7 +3,12 @@ public import ArmPilot.Data
 public import ArmPilot.Pair
 public import ArmPilot.Group
 public import ArmPilot.Sha
-public import ArmPilot.Lanes
+public import ArmPilot.Compare
+public import ArmPilot.Copy
+public import ArmPilot.Masks
+public import ArmPilot.Mix
+public import ArmPilot.Products
+public import ArmPilot.Shift
 public import ArmPilot.Symbol
 public import ArmPilot.Tables
 
@@ -85,6 +90,31 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (sha512_ops _ _ _).2.1
   · exact (sha512_ops _ _ .v0).2.2.1
   · exact (sha512_ops _ _ _).2.2.2
+  · exact (scalar_shifts _ _ _ _ hl).2
+  · exact (scalar_shifts _ _ _ _ hl).1
+  · exact (movi_refines _).1
+  · exact dup_refines _ _ _
+  · exact ins_refines _ _ _ _ hl
+  · exact dupS_refines _ _ _ hl
+  · exact dupE_refines _ _ _ _ hl
+  · exact insE_refines _ _ _ _ _ hl
+  · exact (compare_refines _ _ _ _).1
+  · exact (compare_refines _ _ _ _).2 _
+  · exact umin_refines _ _ _
+  · exact (reduce_refines _ _ _ hl).1
+  · exact (reduce_refines _ _ _ hl).2
+  · exact shift_refines _ _ _ _ _ hl
+  · exact rev_refines _ _ _
+  · exact perm_refines _ _ _ _ _
+  · exact (tables_refine _ _ _).1
+  · exact (tables_refine _ _ _).2 _ _ hl
+  · exact umlalH_refines _ _ _ _
+  · exact sqdmulh_refines _ _ _
+  · exact (mulH_refines _ _ _ _).1
+  · exact (mulH_refines _ _ _ _).2 _ hl
+  · exact (poly_refines _ _ _ _).1
+  · exact (poly_refines _ _ _ _).2
+  · exact aesmc_refines _ _
   · contradiction
 
 theorem framePilot (i : Instr) (hc : frame i) (hl : Legal i) :
@@ -144,6 +174,11 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact store_bytes _ _
   · exact interleaved _ _ _
   · exact replicated _ _ _
+  · exact mask_refines _ _ _ _ hl
+  · exact (movi_refines _).2.2 _
+  · exact (movi_refines _).2.1
+  · exact smulLong_refines _ _ _ _ _
+  · exact sqrdmulhS_refines _ _ _
   · contradiction
 
 end ArmPilot

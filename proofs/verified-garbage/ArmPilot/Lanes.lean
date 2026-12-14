@@ -9,7 +9,7 @@ open VG.AArch64
 
 set_option maxRecDepth 4096
 
-private theorem map_lanes (a : VArr) (f : (w : Nat) → BitVec w → BitVec w → BitVec w)
+theorem map_lanes (a : VArr) (f : (w : Nat) → BitVec w → BitVec w → BitVec w)
     (x y : BitVec 128) :
     (lanes (fun i => f a.esize (x.extractLsb' (i * a.esize) a.esize)
       (y.extractLsb' (i * a.esize) a.esize)) (128 / a.esize - 1)).setWidth 128 = a.map2 f x y := by

@@ -57,7 +57,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
-| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) marks the instructions and layout sequences with an [EL0 Sail refinement](#the-aarch64-sail-pilot), subject to the stated memory, linker and ABI assumptions. Unmarked forms still rely on cosimulation and byte checks |
+| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) checks that all 211 current rows have an [EL0 Sail refinement](#the-aarch64-sail-pilot), subject to the stated memory, linker and ABI assumptions |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
 
@@ -895,9 +895,9 @@ by constructor, the inventory rejects any instance of a covered form
 outside its theorem's domain. When a form appears or disappears, inspect
 the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
-The inventory marks 170 of 211 source and constructor rows `sail`.
-Only these rows have an encoded-word refinement. Ordinary unmarked
-instructions still lack a decode or execution proof. Some rows require
+All 211 current source and constructor rows are marked `sail`. Each has
+an encoded-word refinement. The inventory covers the instructions in
+the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
 
 - `adrSym` and `layout.sym` need the linker's page and low-offset
@@ -911,7 +911,7 @@ additional assumptions even when their bytes match a proved word.
   Barrier ordering, completion and speculation guarantees lie outside
   this sequential state model.
 
-Keep the hardware checks for covered and uncovered forms alike.
+Keep the hardware checks for every form, including any newly added instructions awaiting proofs.
 
 For each x86_64 straight-line instruction, including rind's extensions,
 `Cosim/X86_64.lean` also tries 1,456 fixed start images. Every pair of
@@ -1351,15 +1351,21 @@ states for every legal instance of the three instruction theorems.
   widths of register and immediate ADD/SUB, flag-setting register forms,
   ADC/SBC with and without flags, ADD from SP, conditional selects
   and negation, CCMP, register logic and rotates, TST, EXTR, MOVK/Z,
-  REV, MUL, MADD and UMULH. Memory forms include unsigned scaled
+  REV, LSL, LSR, MUL, MADD and UMULH. Memory forms include unsigned scaled
   LDR/STR, SP-relative LDR/STR, bytes, Q registers and 64-bit LDP/STP.
-  AdvSIMD includes moves, bitwise logic and selects, ADD/SUB,
-  32-bit lane MUL/MLA/MLS, EXT, UMOV, AESE, the SHA-1, SHA-256 and
+  AdvSIMD includes MOVI, DUP, INS, bitwise logic and selects, ADD/SUB,
+  comparisons, UMIN, ADDV, UADDLV, shifts and shift inserts, REV, ZIP,
+  UZP, TRN, TBL/TBX, EXT and UMOV. It covers 16- and 32-bit lane
+  MUL/MLA/MLS and SQDMULH, 16-bit SQRDMULH and UMLAL, indexed
+  halfword products, both halves of byte and 64-bit polynomial
+  multiplication, AESE, AESMC, the SHA-1, SHA-256 and
   SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
   flag-setting immediate ADD/SUB, NEG, ADD with LSR, ADC and CSEL
-  with XZR, MOV, MVN, LSRV, byte loads with a register offset or
+  with XZR, MOV, MVN, LSRV, AND immediate, vector MOVI, signed
+  widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
+  loads with a register offset or
   pre-decrement, byte stores with post-increment, D loads, post-indexed
   Q transfers, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers general-register pairs including the frame save, D and Q pairs,
@@ -1421,7 +1427,7 @@ memory and writeback. LD4R reads four words and replicates each into one
 register. The eight-byte ST1 records eight byte addresses.
 
 The slice assumes A64 at EL0, an aligned PC, SCTLR_EL1.A=0, SA0=1, E0E=0
-and PSTATE.SM=0. FP, AdvSIMD, AES, SHA1, SHA256, SHA512, SHA3 and SVE2
+and PSTATE.SM=0. FP, AdvSIMD, AES, PMULL, SHA1, SHA256, SHA512, SHA3 and SVE2
 are enabled. Instruction fetch succeeds and data memory is ordinary,
 accessible, flat and little-endian. There are no interrupts within a step,
 tag faults, debug events or profiling. DIT preservation makes no timing
@@ -1430,7 +1436,7 @@ release allows lengths of 128, 256, 512, 1024 and 2048 bits. Region
 permissions restrict successful VG loads and stores. A model rejection
 for overlap, alignment, permissions or saturation implies nothing about
 hardware faults. The proofs do not establish address translation,
-whole-program execution or the behavior of unmarked constructors.
+whole-program execution or instructions outside the checked scope.
 
 Arm's 2023-03 ASL snapshot (including glue unavailable in the public XML)
 is the source of [sail-arm's Armv9.4-A](https://github.com/rems-project/sail-arm/tree/329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8/arm-v9.4-a).
@@ -1445,13 +1451,22 @@ the arithmetic and replaces system operations with external hooks. It
 before capturing the complete selected Lean declarations.
 For each retained clause Python checks that its mask implies the top-level
 group and misses every higher-priority group and clause. SEE starts at −1.
-The retained paths never retry decode. The slicer checks the same masks,
+MOVI uses cmode 1110. The immediate shifts require nonzero immh, which
+excludes the earlier modified-immediate class. The retained paths never
+retry decode. The slicer checks the same masks,
 field order, SEE updates and dispatch priority in the Lean output.
 Clauses in one group may share a decoder or executor when the complete
 bodies agree. The slicer maps Sail primitives and state operations to
 Lean core, rejects unsupported paths, collapses
 NZCV writes in bit order and packs loops that write disjoint lanes.
-It unrolls the four SHA-1 and SHA-256 rounds, retaining the rotation of
+It specializes DecodeBitMasks to full-width elements, flattens integer ADDV
+using associativity modulo the element width, and rejects any saturated
+doubling multiply. [Saturation.lean](verified-garbage/ArmPilot/Saturation.lean)
+proves that exactly the product of two minimum signed values would
+saturate, with or without rounding. No successful model step sets FPSR.QC.
+[Mix.lean](verified-garbage/ArmPilot/Mix.lean) checks the MixColumns
+coefficients on all 256 bytes. The slicer unrolls the four SHA-1 and
+SHA-256 rounds, retaining the rotation of
 the concatenated state. [Sha.lean](verified-garbage/ArmPilot/Sha.lean)
 proves each round equivalent to VG's lane operations. The
 EL0 hooks project register reads and writes, flag updates, memory and the

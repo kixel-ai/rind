@@ -91,14 +91,25 @@ private theorem pair_ok (t u n : Reg) (off : Nat) (h : off % 8 = 0 ∧ off ≤ 5
   · simp only [exec, ite_eq_left h, State.store, ite_eq_left wr, Option.bind_some, ite_eq_left wr']
     exact ⟨_, rfl⟩
 
+set_option maxHeartbeats 1000000 in
 theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     ∃ s a t, Related s a ∧ a.pc = 0 ∧ a.sp = 0 ∧ a.vl = vl ∧ exec i s = some t := by
   suffices ∃ t, exec i zero = some t by
     obtain ⟨t, ht⟩ := this
     exact ⟨zero, machine vl, t, zero_related vl, rfl, rfl, rfl, ht⟩
+  have dup (a : VArr) (d : VReg) (r : Reg) : ∃ t, exec (.vop (.dup a d r)) zero = some t := by
+    cases a <;> exact ⟨_, rfl⟩
+  have ins (a : VArr) (d : VReg) (i : Nat) (r : Reg) (h : i < 128 / a.esize) :
+      ∃ t, exec (.vop (.ins a d i r)) zero = some t := by
+    cases a <;> simp [VArr.esize] at h <;> simp [exec, VOp.eval, h]
+  have sq (d n m : VReg) : ∃ t, exec (.vop (.sqdmulh d n m)) zero = some t := by
+    simp [exec, VOp.eval, sqdmulhLane, zero, vword]
   unfold covered at hc
   split at hc <;> first
     | contradiction
+    | exact dup _ _ _
+    | exact ins _ _ _ _ hl
+    | exact sq _ _ _
     | exact ⟨_, rfl⟩
     | exact (memory_ok _ _ _ _ hl).1
     | exact (memory_ok _ _ _ _ hl).2
@@ -111,11 +122,15 @@ theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     | exact (stack_ok _ _ hl).1
     | exact (stack_ok _ _ hl).2
     | simp only [Legal] at hl; simp [exec, VOp.eval, hl]
+  · rename_i op _ _ _
+    cases op <;> simp [zero, vhalf, VMulHOp.lane, sqdmulhHLane]
+  · rename_i op _ _ _ _
+    cases op <;> simp [zero, vhalf, VMulHOp.lane, sqdmulhHLane]
 
 -- Separate region permissions from the actual register and memory contents.
 -- The longest single access is the 32-byte LD2.
 private theorem rind_ok (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal i)
-    (g : State) (aligned : g.sp.toNat % 16 = 0)
+    (g : State) (vectors : g.v = fun _ => 0) (aligned : g.sp.toNat % 16 = 0)
     (writable : ∀ (p : VG.Addr) (n : Nat), n ≤ 32 → VG.InRegions g.wr p n) :
     ∃ t, Rind.AArch64.exec i ⟨g, 0⟩ = some t := by
   have readable (p : VG.Addr) (n : Nat) (h : n ≤ 32) : VG.InRegions (g.rd ++ g.wr) p n := by
@@ -129,7 +144,8 @@ private theorem rind_ok (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : Rind
   all_goals
     simp (disch := decide) [Rind.AArch64.exec, Rind.AArch64.ldVecs, Rind.AArch64.stVecs, Rind.AArch64.ldReps,
       Rind.AArch64.ldQ, Rind.AArch64.stQ, Rind.AArch64.ldD, Rind.AArch64.stD, hl,
-      State.load, State.store, State.setV, aligned, readable, writable]
+      State.load, State.store, State.setV, aligned, readable, writable, vectors]
+  all_goals exact ⟨_, _, rfl, rfl⟩
 
 theorem rindSucceeds (i : Rind.AArch64.Instr) (vl : VL) (hc : rindCovered i) (hl : RindLegal i) :
     ∃ s a t, RindRelated s a ∧ a.pc = 0 ∧ a.sp = 0 ∧ a.vl = vl ∧ Rind.AArch64.exec i s = some t := by
@@ -142,7 +158,7 @@ theorem rindSucceeds (i : Rind.AArch64.Instr) (vl : VL) (hc : rindCovered i) (hl
     intro p n h
     simp [g, VG.InRegions, VG.Region.Contains, BitVec.toNat_sub]
     omega
-  obtain ⟨t, ht⟩ := rind_ok i hc hl g rfl ok
+  obtain ⟨t, ht⟩ := rind_ok i hc hl g rfl rfl ok
   exact ⟨_, _, t, rel, rfl, rfl, rfl, ht⟩
 
 theorem frameSucceeds (i : Instr) (vl : VL) (hc : frame i) (hl : Legal i) :

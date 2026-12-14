@@ -22,7 +22,13 @@ def covered : Instr → Bool
   | .ldp .. | .stp ..
   | .vop (.sha1 ..) | .vop (.sha1h ..) | .vop (.sha1su0 ..) | .vop (.sha1su1 ..)
   | .vop (.sha256h ..) | .vop (.sha256h2 ..) | .vop (.sha256su0 ..) | .vop (.sha256su1 ..)
-  | .vop (.sha512h ..) | .vop (.sha512h2 ..) | .vop (.sha512su0 ..) | .vop (.sha512su1 ..) => true
+  | .vop (.sha512h ..) | .vop (.sha512h2 ..) | .vop (.sha512su0 ..) | .vop (.sha512su1 ..)
+  | .lsl .. | .lsr ..
+  | .vop (.movi0 ..) | .vop (.dup ..) | .vop (.ins ..) | .vop (.dupS ..) | .vop (.dupE ..) | .vop (.insE ..)
+  | .vop (.cmeq ..) | .vop (.cmp ..) | .vop (.umin ..) | .vop (.addv ..) | .vop (.uaddlv ..)
+  | .vop (.shift ..) | .vop (.rev ..) | .vop (.perm ..) | .vop (.tbl ..) | .vop (.tblN ..)
+  | .vop (.umlalH ..) | .vop (.sqdmulh ..) | .vop (.mulH ..) | .vop (.mulHE ..)
+  | .vop (.pmull ..) | .vop (.pmull8 ..) | .vop (.aesmc ..) => true
   | _ => false
 
 /-- VG runs frame instructions through push and pop, never through exec. -/
@@ -40,11 +46,19 @@ def Legal : Instr → Prop
   | .alloc n | .free n => 0 < n ∧ n < 4096 ∧ n % 16 = 0
   | .ccmp _ _ imm nzcv _ => imm < 32 ∧ nzcv < 16
   | .movk sz _ _ hw | .movz sz _ _ hw => 16 * hw < sz.bits
+  | .lsl sz _ _ sh | .lsr sz _ _ sh
   | .logicRor _ sz _ _ _ sh | .bicRor sz _ _ _ sh | .ror sz _ _ sh | .extr sz _ _ _ sh => sh < sz.bits
   | .ldrb _ _ off | .strb _ _ off => off < 4096
   | .ldrq _ _ off | .strq _ _ off | .ldrqTbl _ _ off .. => off % 16 = 0 ∧ off / 16 < 4096
   | .umov sz _ _ i => i * sz.bits < 128
   | .align k => 4 ≤ k ∧ k ≤ 6
+  | .vop (.ins a _ i _) | .vop (.dupE a _ _ i) => i < 128 / a.esize
+  | .vop (.insE a _ i _ j) => i < 128 / a.esize ∧ j < 128 / a.esize
+  | .vop (.dupS _ _ i) => i < 4
+  | .vop (.addv a ..) | .vop (.uaddlv a ..) => a ≠ .d2
+  | .vop (.shift op a _ _ sh) => op.ok a.esize sh
+  | .vop (.tblN _ len ..) => 1 ≤ len ∧ len ≤ 4
+  | .vop (.mulHE _ _ _ m i) => m.index < 16 ∧ i < 8
   | .vop (.ext _ _ _ i) => i < 16
   | .vop (.xar _ _ _ imm) => imm < 64
   | .vop (.xarS _ _ rot) => 1 ≤ rot ∧ rot ≤ 32
@@ -62,7 +76,8 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .ldpPost .. | .stpZr .. | .stpFrame
   | .ldpD .. | .ldpDPost .. | .stpD .. | .stpDPre ..
   | .ldpQ .. | .ldpQPost .. | .stpQPost ..
-  | .ld1 .. | .st1 .. | .ld1D .. | .st1B8Post .. | .ld2Post .. | .ld4r .. => true
+  | .ld1 .. | .st1 .. | .ld1D .. | .st1B8Post .. | .ld2Post .. | .ld4r ..
+  | .andImm .. | .moviB .. | .moviZero8 .. | .smulLong .. | .sqrdmulhS .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop
@@ -77,6 +92,7 @@ def RindLegal : Rind.AArch64.Instr → Prop
   | .stpQPost _ _ _ off => off % 16 = 0 ∧ off < 1024
   | .ld1 k .. | .st1 k .. => 1 ≤ k ∧ k ≤ 4
   | .umovB _ _ i => i < 16
+  | .andImm _ _ ones rot => 0 < ones ∧ ones < 64 ∧ rot < 64
   | .cmpImm _ imm | .addsImm _ _ imm | .subsImm _ _ imm => imm < 4096
   | _ => True
 
