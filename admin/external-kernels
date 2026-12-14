@@ -346,6 +346,7 @@ def export(modules, roots, path):
     # con-ron checks Nat.land against equations that use Nat.mul, which
     # Lean's definition need not reach. Export it first even in a split
     # batch or a lone equation lemma. Both kernels check it as usual.
+    # See UPSTREAM.md, "con-ron".
     with open(path, "wb") as f:
         status, text = run(f"leanexport {path.name} ({len(roots)} roots)", ["leanexport", *modules, "--", "Nat.mul", *roots], stdout=f)
     if status != 0:
