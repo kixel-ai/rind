@@ -1,4 +1,9 @@
 module
+-- Keep the private mixed-addition dependencies in scope for the axiom guards.
+import Rind.X86_64.Generated.MixAddP256
+import Rind.X86_64.Generated.MixAddP256Alt
+import Rind.X86_64.Generated.MixAddP384
+import Rind.X86_64.Generated.MixAddP384Alt
 import all Rind.FunsExternal
 import all Rind.X86_64.FunsExternal
 import all Rind.X86_64.Rsa.AssemblyExternal
