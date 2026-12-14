@@ -375,26 +375,6 @@ theorem = "SHA512_AVX2_SUBROUTINE_CORRECT_WORDS"
 rind = true
 
 [[axiom]]
-name = "ecp_nistz256_point_add_affinex_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
-file = "x86_64/ecp_nistz256_point_add_affinex.ml"
-table = "ecp_nistz256_point_add_affinex_poly"
-statics = ["POLY"]
-theorem = "ECP_NISTZ256_POINT_ADD_AFFINEX_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
-name = "ecp_nistz256_point_add_affine_generated"
-module = "S2nNist"
-wrapper = "rind::low::x86_64::ecp_nistz256::p256_point_add_affine"
-file = "x86_64/ecp_nistz256_point_add_affine.ml"
-table = "ecp_nistz256_point_add_affine_poly"
-statics = ["POLY"]
-theorem = "ECP_NISTZ256_POINT_ADD_AFFINE_SUBROUTINE_CORRECT"
-rind = true
-
-[[axiom]]
 name = "mldsa_pointwise_generated"
 module = "S2nMlDsa"
 wrapper = "rind::low::x86_64::mldsa_pointwise::mldsa_pointwise"

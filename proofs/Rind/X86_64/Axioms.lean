@@ -4,6 +4,7 @@ import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3
 import Rind.X86_64.Generated.S2nSymmetric
+public import Rind.X86_64.Argon2
 public import Rind.X86_64.Md5
 public import Rind.X86_64.RistrettoMul
 public import Rind.X86_64.PanicFree
@@ -151,11 +152,14 @@ ristretto255-SHA512's OPRF and VOPRF take both, since its group contract
 bundles every group operation, and so does FROST(Ed25519, SHA-512), whose
 element decoding multiplies by a scalar to check the subgroup;
 FROST(ristretto255, SHA-512) takes `MsmRuns`.
-ChaCha20-Poly1305's one pass also takes rind's copies of aws-lc's
-seal and open as the hypotheses `RunsSeal` and `RunsOpen`, which no axiom states, whose `OnePass`
-takes them on CPUs without IFMA, and below the family cutoffs
-`check_seal` and `check_open` select (see ALGORITHMS.md), and the AEAD API above it takes the one pass
-as the hypotheses `Seals` and `Opens`. The separate-pass theorems
+ChaCha20-Poly1305's one pass takes the feature and entry checks in
+`RunsSeal` and `RunsOpen`. Where `check_seal` or `check_open` declines IFMA
+and SSE4.1 is available, `one_pass_abi` restates the selected SysV call
+using the corresponding machine-code theorem from
+`Rind.X86_64.ChaCha20Poly1305Correct`. Its lane identities use the
+`bv_decide` certificates below. The AEAD API takes `Seals` and `Opens`,
+which `seals` and `opens` discharge for this dispatch.
+The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
 `RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
 run. Both depend on the ChaCha20 cipher's axioms, and open also on
@@ -190,8 +194,8 @@ no axiom, only on the hand model in
 `Rind.X86_64.PointSelectModel`, as RSA's AVX2 table gather does on
 `Rind.X86_64.GatherModel`; without AVX2, the gather rests on s2n-bignum's
 `bignum_copy_row_from_table`. P-256's generator multiplication also rests
-on `p256_point_add_affine_spec` in `Rind.X86_64.S2nBignum`, which restates
-rind's HOL Light proofs of aws-lc's mixed addition.
+on `p256_point_add_affine_spec` in `Rind.X86_64.S2nNist`, which dispatches
+between the two Lean-proved mixed additions in `Rind.X86_64.AffineProof`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.X86_64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states. `XWingApi` discharges them with
@@ -405,6 +409,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.VrfP256.from_seed_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_eq_spec_generated,
@@ -417,8 +423,7 @@ change to the trust base.
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated] -/
+ bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms VrfP256.from_seed_spec
 
@@ -442,6 +447,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.VrfP256.prove_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -459,7 +466,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1343,6 +1349,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1370,7 +1378,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1382,6 +1389,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1409,7 +1418,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1421,6 +1429,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.server_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1448,7 +1458,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1460,6 +1469,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.blind_finalize' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1487,7 +1498,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1499,6 +1509,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.blind_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1526,7 +1538,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1538,6 +1549,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.voprf_server_derive' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1565,7 +1578,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1577,6 +1589,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.voprf_server_blind_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1604,7 +1618,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1616,6 +1629,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.voprf_server_evaluate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1643,7 +1658,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1655,6 +1669,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1682,7 +1698,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1694,6 +1709,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.voprf_blind_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1721,7 +1738,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1733,6 +1749,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.voprf_blind_finalize_batch' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1760,7 +1778,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1772,6 +1789,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.OprfP256.voprf_blind_finalize' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1799,7 +1818,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  p256_scalarmul_alt_spec_generated,
  p256_scalarmul_spec_generated,
  sha256_block_data_order_avx2_generated,
@@ -1811,6 +1829,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.FrostP256.deal_with' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1838,7 +1858,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1848,6 +1867,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.FrostP256.commit_with' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1875,7 +1896,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1885,6 +1905,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.FrostP256.package_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1912,7 +1934,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1922,6 +1943,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.FrostP256.sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1951,7 +1974,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1961,6 +1983,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.FrostP256.verify_share' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -1988,7 +2012,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -1998,6 +2021,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.FrostP256.aggregate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2025,7 +2050,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -2035,6 +2059,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.FrostP256.verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2062,7 +2088,6 @@ change to the trust base.
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
  p256_montjmixadd_z_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated] -/
@@ -2110,6 +2135,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.FrostP256.from_scalar' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2132,8 +2159,7 @@ change to the trust base.
  p256_montjmixadd_alt_spec_generated,
  p256_montjmixadd_alt_z_generated,
  p256_montjmixadd_spec_generated,
- p256_montjmixadd_z_generated,
- p256_point_add_affine_generated] -/
+ p256_montjmixadd_z_generated] -/
 #guard_msgs in
 #print axioms FrostP256.from_scalar
 
@@ -2893,6 +2919,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2907,7 +2935,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_generate
@@ -2915,6 +2942,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_from_scalar' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2929,7 +2958,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_scalar
@@ -2937,6 +2965,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_from_pkcs8' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2951,7 +2981,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8
@@ -2959,6 +2988,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_from_sec1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -2973,7 +3004,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_sec1
@@ -3463,7 +3493,38 @@ change to the trust base.
 #guard_msgs in
 #print axioms randomized_nonce_key_open
 
-/-- info: 'rind.x86_64.seals' depends on axioms: [propext, Classical.choice, Quot.sound, vg_chacha20_poly1305_seal_ifma_spec] -/
+/-- info: 'rind.x86_64.one_pass' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ one_pass_abi,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
+#guard_msgs in
+#print axioms one_pass
+
+/-- info: 'rind.x86_64.seals' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ one_pass_abi,
+ vg_chacha20_poly1305_seal_ifma_spec,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
 #guard_msgs in
 #print axioms seals
 
@@ -3472,7 +3533,18 @@ change to the trust base.
  Quot.sound,
  ct_compare_16_generated,
  ct_compare_bytes_generated,
- vg_chacha20_poly1305_open_ifma_spec] -/
+ one_pass_abi,
+ vg_chacha20_poly1305_open_ifma_spec,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr12_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr4_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.palignr8_W._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb16._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pshufb8._native.bv_decide.ax_1_48,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.pxor_W._native.bv_decide.ax_1_43,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7b._native.bv_decide.ax_1_45] -/
 #guard_msgs in
 #print axioms opens
 
@@ -3780,6 +3852,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_ecdsa_generate' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3794,7 +3868,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_generate
@@ -3802,6 +3875,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_ecdsa_from_scalar_and_public_key' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3816,7 +3891,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_scalar_and_public_key
@@ -3824,6 +3898,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_ecdsa_from_pkcs8' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3838,7 +3914,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8
@@ -3846,6 +3921,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_ecdsa_from_sec1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3860,7 +3937,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1
@@ -3868,6 +3944,8 @@ change to the trust base.
 /-- info: 'rind.x86_64.p256_ecdsa_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -3886,7 +3964,6 @@ change to the trust base.
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  sha256_block_data_order_avx2_generated,
  sha256_compress_blocks_shaext_generated,
  sha256_finish_shaext_generated,
@@ -5059,15 +5136,18 @@ change to the trust base.
 /-- info: 'rind.x86_64.P256Base.jac_base_multiply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_mux_unchecked_spec_generated,
- bignum_neg_p256_spec_generated,
- p256_point_add_affine_generated] -/
+ bignum_neg_p256_spec_generated] -/
 #guard_msgs in
 #print axioms P256Base.jac_base_multiply_spec
 
 /-- info: 'rind.x86_64.P256Base.base_multiply_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
  bignum_inv_p256_spec_generated,
@@ -5078,8 +5158,7 @@ change to the trust base.
  bignum_mux_unchecked_spec_generated,
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
- bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated] -/
+ bignum_tomont_p256_spec_generated] -/
 #guard_msgs in
 #print axioms P256Base.base_multiply_spec
 
@@ -7891,6 +7970,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -7905,7 +7986,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8_panic_free
@@ -7913,6 +7993,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_from_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -7927,7 +8009,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_from_sec1_panic_free
@@ -8035,6 +8116,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_ecdsa_from_pkcs8_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -8049,7 +8132,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8_panic_free
@@ -8057,6 +8139,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.p256_ecdsa_from_sec1_panic_free' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
  bignum_add_p256_spec_generated,
  bignum_demont_p256_alt_spec_generated,
  bignum_demont_p256_spec_generated,
@@ -8071,7 +8155,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_neg_p256_spec_generated,
  bignum_tomont_p256_alt_spec_generated,
  bignum_tomont_p256_spec_generated,
- p256_point_add_affine_generated,
  vg_p256_public_key_spec] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1_panic_free
@@ -9007,3 +9090,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.x86_64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
+
+/-- info: 'Rind.Argon2.X86_64.dispatch_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.X86_64.dispatch_spec
+
+/-- info: 'Rind.Argon2.X86_64.derive_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.X86_64.derive_spec
+
+/-- info: 'Rind.Argon2.X86_64.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated] -/
+#guard_msgs in
+#print axioms Rind.Argon2.X86_64.verify_spec

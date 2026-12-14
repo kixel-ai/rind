@@ -276,6 +276,12 @@ def MulD.eval (op : MulD) (x y : BitVec 128) : BitVec 128 :=
 inductive Instr
   /-- ENDBR64 affects only the CET tracker, outside the model. -/
   | endbr64
+  /-- MOV r64, [rip + disp32] from a static. -/
+  | movSym (d : Reg) (s : SymOp)
+  /-- MUL r/m64 with a memory operand. -/
+  | mulMem (m : MemOp)
+  /-- BT r64, imm8 with a bit index below 64. -/
+  | bt (r : Reg) (n : Nat)
   /-- Legacy SSE2 MOVD from a 32-bit register. -/
   | movd (d : XReg) (r : Reg)
   | mulD (op : MulD) (d a b : XReg)
@@ -362,8 +368,6 @@ inductive Instr
   | pextrb (m : MemOp) (s : XReg) (i : Nat)
   /-- `pextrq r64, xmm, imm8` (`66 REX.W 0F 3A 16 /r ib`) -/
   | pextrq (d : Reg) (s : XReg) (i : Nat)
-  /-- `mul QWORD PTR m` (`REX.W F7 /4`), with the unsigned product in RDX:RAX. -/
-  | mulMem (m : MemOp)
   /-- `imul r64, QWORD PTR m` (`REX.W 0F AF /r`) -/
   | imulMem (d : Reg) (m : MemOp)
   /-- `mov r64, r64` (`REX.W 89 /r`) after `n` address-size prefixes (`67`),
@@ -630,6 +634,17 @@ def zbinWith (g : VG.X86_64.State) (op : ZBinOp) (d a : XReg) (v : BitVec 512) :
   padding. -/
 def exec : Instr → State → Option State
   | .endbr64, s => some s
+  | .movSym d m, s =>
+    if d ≠ .rsp then
+      (s.vg.load64 ((Mem.sym m).ea s.vg)).map fun v => { s with vg := s.vg.setReg d v }
+    else none
+  -- SDM Vol. 2, MUL. RDX is overwritten, so it can supply VG's source operand.
+  | .mulMem m, s => (s.vg.load64 (s.vg.ea m)).map fun v =>
+    { s with vg := execMul .rdx (s.vg.setReg .rdx v) }
+  -- SDM Vol. 2, BT. ZF is unchanged, OF and SF are undefined.
+  | .bt r n, s =>
+    if n < 64 then some { s with vg := s.vg.setFlags (some ((s.vg.gpr r).getLsbD n)) none s.vg.zf none }
+    else none
   | .movRsp r, s => moveSp s (s.vg.gpr r)
   | .notReg d, s => if d ≠ .rsp then some { s with vg := s.vg.setReg d (~~~s.vg.gpr d) } else none
   | .notMem m, s =>
@@ -771,10 +786,6 @@ def exec : Instr → State → Option State
     else none
   | .pextrq d r i, s =>
     if i < 2 then some { s with vg := s.vg.setReg d ((s.vg.xmm r).extractLsb' (64 * i) 64) } else none
-  | .mulMem m, s => (s.vg.load64 (s.vg.ea m)).map fun b =>
-    -- SDM Vol. 2, MUL r/m64. Compute the address before borrowing RDX,
-    -- which VG's register MUL overwrites with the high half in every case.
-    { s with vg := execMul .rdx (s.vg.setReg .rdx b) }
   | .imulMem d m, s => (s.vg.load64 (s.vg.ea m)).map fun b =>
     let t := (s.vg.gpr d).toInt * b.toInt
     let r : BitVec 64 := BitVec.ofInt 64 t
@@ -827,27 +838,27 @@ def exec : Instr → State → Option State
 others the quadword a push stores, a pop loads or a `not` complements,
 the bytes a `movdqa`, `vmovdqa`, `vmovdqu8`, `vmovq`, `vmovhpd`, `vpshufd`,
 `pinsrb`, or `pextrb` moves, the memory operand an
-`imul`, a `mul`, a `mulx`, or an SSE, AVX, or AVX-512 instruction reads, or the byte a
+`imul`, a `mulx`, or an SSE, AVX, or AVX-512 instruction reads, or the byte a
 `prefetcht0` names, each at its start, as
 VG's, and with a masked access its mask, as VG's `kLoad8` leaks; and a `rip` static's offset, 0, as VG's table instructions leak: the
 static's address does not depend on the data. -/
 def addrs : Instr → State → List Addr
-  | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
+  | .mulMem m, s | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
   | .movRsp _, _ | .notReg _, _ | .xchg .., _ | .rol .., _
   | .vmovdqu .., _ => []
   | .vg i, s => VG.X86_64.addrs i s.vg
-  | .endbr64, _ | .movd .., _ | .mulD .., _ | .vmovsdup .., _ => []
+  | .bt .., _ | .endbr64, _ | .movd .., _ | .mulD .., _ | .vmovsdup .., _ => []
   | .vpbroadcastdLoad _ m, s | .vpermqLoad _ m _, s => [s.vg.ea m]
   | .push _, s => [s.vg.gpr .rsp - 8]
   | .pop _, s => [s.vg.gpr .rsp]
   | .vmovdStore m _, s | .vpextrw m _ _, s => [s.vg.ea m]
   | .vmovd .., _ | .vpackuswb .., _ | .vpmaddubsw .., _ | .vpblendvb .., _ => []
   | .movdqaLoad _ m, s | .movdqaStore m _, s | .vpshufdLoad _ m _, s | .imulMem _ m, s
-  | .mulMem m, s | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
+  | .mulxD32 _ _ m, s | .vmovdqaStore _ m _, s | .pinsrb _ m _, s | .pextrb m _ _, s
   | .vmovdqu8Store m _, s | .prefetcht0 m, s | .zbinLoad _ _ _ m, s | .vmovdqu8Load _ m, s => [s.vg.ea m]
   | .vmovdqu8LoadZ _ k m, s | .vmovdqu8StoreK m k _, s => [s.vg.ea m, s.k k]
   | .xload _ _ m, s | .vmovdqaLoad _ _ m, s => [m.ea s.vg]
-  | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
+  | .movSym _ m, s | .vbinSym _ _ _ _ m, s => [(Mem.sym m).ea s.vg]
   | .rip .., _ => [0]
   | .stc, _ | .cmc, _
   | .aluRsp .., _ | .lea .., _ | .leaSym .., _ | .leaRsp _, _ | .neg _, _ | .dec _, _ | .inc _, _
@@ -1082,6 +1093,9 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .vload (.vpermd i) d m => Enc.vex 1 2 false 1 (Enc.xreg i) 0x36 (Enc.xreg d) (.mem m)
   | .vstoreQ high m r => Enc.vex 1 1 false 0 0 (if high then 0x17 else 0xd6) (Enc.xreg r) (.mem m)
   | .vg i => i.encode.map List.flatten
+  | .movSym d _ => if d = .rsp then none else some (ripLegacy [] true [0x8B] (Enc.reg d))
+  | .mulMem m => Enc.legacy [] true [0xF7] 4 (.mem m)
+  | .bt r n => if n < 64 then Enc.legacy [] true [0x0F, 0xBA] 4 (.reg (Enc.reg r)) [n] else none
   | .stc => some [0xf9]
   | .cmc => some [0xf5]
   | .push r => some (Enc.plusReg false [] 0x50 (Enc.reg r))
@@ -1154,7 +1168,6 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .kmovq k r => Enc.vex 3 1 true 0 0 0x92 k.idx (.reg (Enc.reg r))
   | .bzhi d r n => Enc.vex 0 2 true 0 (Enc.reg n) 0xF5 (Enc.reg d) (.reg (Enc.reg r))
   | .vpxordX d a b => Enc.evex 1 1 false 0 (Enc.xreg a) 0xEF (Enc.xreg d) (.reg (Enc.xreg b))
-  | .mulMem m => Enc.legacy [] true [0xF7] 4 (Enc.RM.mem m)
   | .imulMem d m => Enc.legacy [] true [0x0F, 0xAF] (Enc.reg d) (Enc.RM.mem m)
   | .movPad n d r => (Enc.legacy [] true [0x89] (Enc.reg r) (Enc.RM.reg (Enc.reg d))).map (List.replicate n 0x67 ++ ·)
   | .mulxD32 hi lo m => mulxD32Bytes hi lo m
@@ -1188,7 +1201,7 @@ def jcc (c : Cond) (o t : Nat) : Option (List Nat) :=
 /-- The static a RIP-relative operand of an instruction names, whose
 displacement is its bytes' last four. -/
 def Instr.sym : Instr → Option SymOp
-  | .leaSym _ m | .xload _ _ (.sym m) | .vbinSym _ _ _ _ m | .vmovdqaLoad _ _ (.sym m) => some m
+  | .movSym _ m | .leaSym _ m | .xload _ _ (.sym m) | .vbinSym _ _ _ _ m | .vmovdqaLoad _ _ (.sym m) => some m
   | _ => none
 
 /-- The bytes a jump into `c`, laid out from `o`, skips: those of the
@@ -1289,10 +1302,50 @@ def repRet : List Nat := [0xF3, 0xC3]
 /-- `ret` (`C3`), BoringSSL's. -/
 def plainRet : List Nat := [0xC3]
 
-/-- The machine code of a function whose body is `c`, from a section start,
-and its relocations: the body, then its return, `ret`'s bytes. -/
-def function (c : Prog isa) (ret : List Nat) : Option (List Nat × List Reloc) :=
-  (layout c 0).map fun (bs, rs) => (bs ++ ret, rs)
+/-- Direct calls, each with the body that the execution model runs. -/
+def calls : Prog isa → List (String × Prog isa)
+  | .seq a b | .ite _ a b => calls a ++ calls b
+  | .loop b _ => calls b
+  | .call n b => [(n, b)]
+  | _ => []
+
+/-- A straight-line helper emitted after its caller, in the same section.
+Take the instructions from the calls themselves, so Cosim and execution
+see every helper. All calls of the same label must agree exactly. -/
+structure Local where
+  name : String
+  alignment : Nat
+  ret : List Nat
+
+/-- Append aligned helper bodies and resolve local E8 displacements from
+the byte after the call. External calls and static references keep their
+ELF relocations, including those in the helpers. -/
+def function (c : Prog isa) (ret : List Nat) (locals : List Local := []) :
+    Option (List Nat × List Reloc) := do
+  let (body, refs) ← layout c 0
+  if locals.isEmpty then return (body ++ ret, refs)
+  let mut bytes := body ++ ret
+  let mut relocs := refs
+  let mut targets : List (String × Nat) := []
+  for l in locals do
+    guard (!targets.any (·.1 == l.name))
+    let .block is :: rest := ((calls c).filter (·.1 == l.name)).map Prod.snd | none
+    guard (rest.all fun b => match b with | .block js => is == js | _ => false)
+    let pad ← Instr.encode bytes.length (.align l.alignment)
+    let start := bytes.length + pad.length
+    targets := (l.name, start) :: targets
+    let (bs, rs) ← layoutBlock is start
+    bytes := bytes ++ pad ++ bs ++ l.ret
+    relocs := relocs ++ rs
+  let mut external := #[]
+  for r in relocs do
+    if let some (_, target) := targets.find? (fun t => r.type == "R_X86_64_PLT32" && t.1 == r.sym) then
+      let d := (target : Int) - (r.off + 4 : Nat)
+      guard (-2 ^ 31 ≤ d ∧ d < 2 ^ 31)
+      bytes := bytes.take r.off ++ Enc.le 4 (d % 2 ^ 32).toNat ++ bytes.drop (r.off + 4)
+    else
+      external := external.push r
+  return (bytes, external.toList)
 
 /-- The statics `rip` instructions in `c` read: each its name and words. -/
 def statics : Prog isa → List (String × List (BitVec 64))
@@ -1300,7 +1353,7 @@ def statics : Prog isa → List (String × List (BitVec 64))
     | .rip _ name ws => some (name, ws)
     | _ => none
   | .seq a b => statics a ++ statics b
-  | .loop b _ => statics b
+  | .loop b _ | .call _ b => statics b
   | .ite _ t e => statics t ++ statics e
   | _ => []
 
