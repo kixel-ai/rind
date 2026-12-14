@@ -9,6 +9,7 @@ from itertools import product
 from pathlib import Path
 import re
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -169,6 +170,25 @@ class StripTests(unittest.TestCase):
 
 
 class RenderTests(unittest.TestCase):
+    def test_vendored_proof(self):
+        # Exercise Git discovery too: dropping the dependency from the scan
+        # must fail this test even if the scanner still rejects both tokens.
+        scratch = ROOT / ".tmp"
+        scratch.mkdir(exist_ok=True)
+        root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
+        subprocess.run(["git", "init", "-q", root], check=True)
+        path = root / "proofs/verified-garbage/VerifiedGarbage/Proof/Planted.lean"
+        path.parent.mkdir(parents=True)
+        render = LEDGER["render"]
+        self.enterContext(patch.dict(render.__globals__, ROOT=root, GROUPS=[], QUOTED={}, hand_models=lambda: {}))
+        self.enterContext(patch("subprocess.check_output", return_value=""))
+        for source, error in [("axiom extra : True", "axioms in a file no group"),
+                              ("theorem extra : True := by sorry", "sorry in")]:
+            with self.subTest(source=source):
+                path.write_text(source + "\n")
+                with self.assertRaisesRegex(SystemExit, error + ".*" + re.escape(path.relative_to(root).as_posix())):
+                    render()
+
     def test_unlisted_axiom(self):
         # An empty ledger needs no upstream statements or checked hand models.
         render = LEDGER["render"]

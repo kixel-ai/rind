@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copies pyca/verified-garbage's Lean ISA models and specs into proofs/verified-garbage.
+"""Copies pyca/verified-garbage's Lean models, specs and proofs into proofs/verified-garbage.
 
 Usage: admin/import-vg-models [--check] <verified-garbage clone holding REV>
        admin/import-vg-models --tables
@@ -9,13 +9,15 @@ aarch64 (`lean/VerifiedGarbage/TCB`), prints their assembly from the same
 models, and encodes it. `admin/prove vg` checks each instruction of VG's code
 that rind can run against the CPU through those models, so a proof of VG's
 about a routine rind vendors rests on a model this has checked. This copies
-the modules the cosimulation and those theorems need, `ROOTS` and every
-module they import, byte for byte as REV holds them. `--tables` generates
-the two P-256 tables locally, and `--check` compares the generated text.
+the modules the cosimulation and those theorems need, `ROOTS`, the proof
+of each assembly root and every module they import, byte for byte as REV
+holds them. It also writes the corresponding axiom pins in Rind/VgAudit/.
+`--tables` generates the two P-256 tables locally, and `--check` compares
+the generated text.
 The import reads the pinned Git objects, whatever the clone's
 working tree holds, and deletes any other file under
-`proofs/verified-garbage/VerifiedGarbage`, so the copy is VG's at REV; the
-cosimulation beside it, `Cosim/`, is rind's own and left alone.
+`proofs/verified-garbage/VerifiedGarbage` or `proofs/Rind/VgAudit`. The
+cosimulation beside the copy, `Cosim/`, is rind's own and left alone.
 `--check` changes nothing and fails unless the copy is already that.
 
 The modules of `TABLES` are not copied: they are tables of curve points,
@@ -28,17 +30,23 @@ that pin fails `--check` until the models move with it.
 `admin/upstream verified-garbage` checks out VG at REV.
 """
 
+import io
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
+import tomllib
+from pathlib import Path
 
-ADMIN = os.path.dirname(os.path.abspath(__file__))
-with open(os.path.join(ADMIN, "import-vg")) as f:
-    REV = re.search(r'^REV = "([0-9a-f]{40})"$', f.read(), re.M).group(1)
+ADMIN = Path(__file__).resolve().parent
+ASSEMBLY = runpy.run_path(str(ADMIN / "import-vg"))
+REV = ASSEMBLY["REV"]
 
-DEST = os.path.join(ADMIN, "..", "proofs", "verified-garbage")
+PROOFS = ADMIN.parent / "proofs"
+DEST = PROOFS / "verified-garbage"
+AUDITS = PROOFS / "Rind/VgAudit"
 
 # The modules the cosimulation imports: each target's ISA, its printer, which
 # turns an instruction into the text `admin/vg-bytes` reads, its encoder, and
@@ -248,11 +256,100 @@ TABLES = {
     "VerifiedGarbage.Impl.P256.GTable9": g_table9,
 }
 
-IMPORT = re.compile(r"^(?:public )?(?:meta )?import (VerifiedGarbage\.[A-Za-z0-9_.]+)\b", re.M)
+IMPORT = re.compile(r"^(?:public )?(?:meta )?import (?:all )?(VerifiedGarbage\.[A-Za-z0-9_.]+)\b", re.M)
 
 
 def path_of(module):
     return os.path.join(*module.split(".")) + ".lean"
+
+
+def pin(name):
+    return f"""/-- info: '{name}' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms {name}
+"""
+
+
+def internal_roots():
+    # No Artifact of their own. Audit the closed RSA variants, which supply
+    # both correctness and constant time (including the Montgomery backend
+    # proofs), and SHA-512's compression theorem under its backend's name.
+    pub = "Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma"
+    crt = "Proof.Variants.RsaPrivateCrt.X86_64.Ifma"
+    sha = "Proof.Sha512.AArch64.Sha3"
+    return {
+        ("x86_64", "vg_rsa_public_precomputed_checked_ifma"): (pub, f"{pub}.variant", f"{pub}.variant.name"),
+        ("x86_64", "vg_rsa_private_crt_precomputed_ifma"): (crt, f"{crt}.variant", f"{crt}.variant.nameP"),
+        ("x86_64", "vg_rsa_private_crt_precomputed_ifma512"): (crt, f"{crt}.variant512", f"{crt}.variant512.nameP"),
+        ("aarch64", "vg_sha512_compress_sha512"): (sha + "Backend", f"{sha}.compress_verified", f"{sha}.backend.name"),
+    }
+
+
+def proof_roots():
+    """Group by registration module so a scoped build needs only its own proofs."""
+    with (ADMIN / "vg-citations.toml").open("rb") as f:
+        citations = tomllib.load(f)
+    internals = internal_roots()
+    groups = {}
+    for arch, symbols in ASSEMBLY["ROOTS"].items():
+        for symbol in symbols:
+            if (arch, symbol) in internals:
+                module, proof, field = internals[arch, symbol]
+                body = f'\nexample : VG.{field} = "{symbol}" := rfl\n\n' + pin(f"VG.{proof}")
+            else:
+                files = {s.partition(":")[0] for s in citations[arch].get(symbol, []) if s.startswith("Artifacts/")}
+                # No rind wrapper axiom yet (vg-binding's UNCOVERED).
+                if (arch, symbol) == ("aarch64", "vg_rsa_public_precompute"):
+                    files.add("Artifacts/Rsa/AArch64.lean")
+                if len(files) != 1:
+                    sys.exit(f"admin/import-vg-models: expected one registration for {arch} {symbol}, got {files}")
+                module = files.pop().removesuffix(".lean").replace("/", ".")
+                if module.split(".")[-1].lower() != arch:
+                    sys.exit(f"admin/import-vg-models: {module} is not for {arch} {symbol}")
+                name = f"rind.vg.{arch}.{symbol}"
+                body = f"""
+public theorem {name} :
+    rind.vg.Registered VG.{module}.artifacts "{symbol}" :=
+  rind.vg.registered _ _ (by decide +kernel)
+
+""" + pin(name)
+            groups.setdefault(module, []).append(body)
+    audits = {}
+    for module, bodies in groups.items():
+        src = "module\n-- Generated by admin/import-vg-models.\n"
+        if module.startswith("Artifacts."):
+            # The public statement names the list. Its private body must also
+            # reduce for the kernel to find the emitted name.
+            src += f"public import Rind.VgAudit\npublic import VerifiedGarbage.{module}\nimport all VerifiedGarbage.{module}\n"
+        else:
+            src += f"import VerifiedGarbage.{module}\n"
+        src += "\nset_option format.width 200\n" + "".join(bodies)
+        audits[AUDITS / path_of(module)] = src.encode()
+    return ["VerifiedGarbage." + module for module in groups], audits
+
+
+def closure(clone, roots):
+    """Read one frontier per Git process, instead of one process per module."""
+    want = {}
+    todo = set(roots)
+    while todo:
+        batch = sorted(todo)
+        todo.clear()
+        objects = "".join(f"{REV}:lean/{m.replace('.', '/')}.lean\n" for m in batch)
+        data = io.BytesIO(subprocess.run(
+            ["git", "--no-replace-objects", "-C", clone, "cat-file", "--batch"],
+            input=objects.encode(), check=True, stdout=subprocess.PIPE,
+        ).stdout)
+        for module in batch:
+            header = data.readline().split()
+            if len(header) != 3 or header[1] != b"blob":
+                sys.exit(f"admin/import-vg-models: no Lean source for {module} at {REV}")
+            want[module] = data.read(int(header[2]))
+            if data.read(1) != b"\n":
+                sys.exit(f"admin/import-vg-models: truncated Git object for {module}")
+            todo.update(IMPORT.findall(want[module].decode()))
+        todo.difference_update(want)
+    return want
 
 
 def main():
@@ -287,57 +384,37 @@ def main():
         sys.exit(__doc__.strip().split("\n\n")[1])
     clone = args[0]
 
-    want = {}
-    todo = list(ROOTS)
-    while todo:
-        module = todo.pop()
-        if module in want:
-            continue
-        want[module] = subprocess.run(
-            ["git", "--no-replace-objects", "-C", clone, "show", f"{REV}:lean/{module.replace('.', '/')}.lean"],
-            check=True, stdout=subprocess.PIPE,
-        ).stdout
-        todo += IMPORT.findall(want[module].decode())
+    proofs, audits = proof_roots()
+    want = closure(clone, ROOTS + proofs)
 
     if missing := sorted(set(TABLES) - set(want)):
         sys.exit(f"admin/import-vg-models: no root imports {', '.join(missing)}: drop it from TABLES")
-
-    have = set()
-    for d, _, files in os.walk(os.path.join(DEST, "VerifiedGarbage")):
-        for name in files:
-            have.add(os.path.relpath(os.path.join(d, name), DEST))
 
     # Before anything is written, so a mismatch leaves the copy as it was.
     for module in TABLES:
         if TABLES[module]().encode() != want[module]:
             sys.exit(f"admin/import-vg-models: --tables does not write VG's {path_of(module)} at {REV}")
 
+    have = {p for tree in (DEST / "VerifiedGarbage", AUDITS) for p in tree.rglob("*") if p.is_file()}
+    have.difference_update(DEST / path_of(m) for m in TABLES)
+    sources = {DEST / path_of(m): text for m, text in want.items() if m not in TABLES}
+    sources.update(audits)
     stale = []
-    for module, text in sorted(want.items()):
-        rel = path_of(module)
-        dest = os.path.join(DEST, rel)
-        if module in TABLES:
-            # `--tables` writes it, and git ignores it; checked above.
-            have.discard(rel)
+    for dest, text in sorted(sources.items()):
+        if dest in have and dest.read_bytes() == text:
             continue
-        if rel in have:
-            have.remove(rel)
-            with open(dest, "rb") as f:
-                if f.read() == text:
-                    continue
-        stale.append(rel)
+        stale.append(dest)
         if not check:
-            os.makedirs(os.path.dirname(dest), exist_ok=True)
-            with open(dest, "wb") as f:
-                f.write(text)
-    for rel in sorted(have):
-        stale.append(rel)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(text)
+    for dest in sorted(have - sources.keys()):
+        stale.append(dest)
         if not check:
-            os.remove(os.path.join(DEST, rel))
+            dest.unlink()
 
     if check and stale:
-        for rel in stale:
-            print(f"admin/import-vg-models: proofs/verified-garbage/{rel} is not VG's at {REV}", file=sys.stderr)
+        for path in stale:
+            print(f"admin/import-vg-models: stale {path.relative_to(PROOFS.parent)} at {REV}", file=sys.stderr)
         sys.exit(1)
     print(f"admin/import-vg-models: {len(want)} modules of VG at {REV}" + ("" if check else f", {len(stale)} changed"))
 
