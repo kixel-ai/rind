@@ -342,15 +342,13 @@ Hand-written arithmetic no proof covers, by where it came from:
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.
 - **curve25519-dalek's serial backend**, ristretto255 and ECVRF's and
-  FROST's edwards25519 arithmetic on armv7 and the portable backend, and
-  X25519 on the portable backend. Armv7's
-  X25519, with BoringSSL's NEON ladder, which rind's HOL Light proof covers,
-  earns its ✓. rind [vendors and checks](../../proofs/README.md#curve25519-daleks-proofs)
-  Beneficial AI Foundation's Lean proofs for armv7's X25519 and both
-  armv7's and the portable backend's Ed25519,
-  comparing the translated definitions with the crates.io release.
-  Ed25519's proof covers both limb widths. On both backends,
-  ristretto255's differential test compares dalek with
+  FROST's edwards25519 arithmetic on armv7 and the portable backend.
+  rind [vendors and checks](../../proofs/README.md#curve25519-daleks-proofs)
+  Beneficial AI Foundation's Lean proofs for X25519 and Ed25519 on armv7
+  and the portable backend. It compares the translated definitions with
+  the crates.io release at both word widths. A HOL Light proof covers
+  armv7's NEON ladder.
+  On both backends, ristretto255's differential test compares dalek with
   itself, so beside RFC 9496's and RFC 9497's vectors only the textbook
   reference in `rind/src/test/reference.rs` checks it.
 

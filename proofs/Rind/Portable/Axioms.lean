@@ -1,4 +1,5 @@
 module
+public import Rind.Portable.X25519
 public import Rind.Portable.Md5
 public import Rind.Portable.Sha512
 public import Rind.Portable.Pbkdf2
@@ -13,7 +14,8 @@ public import Rind.Portable.Edwards32.Ed25519
 open rind.portable
 
 /-!
-The hash, cipher, KEM and RSA proofs use only Lean's own axioms. The SHA-2
+The axioms each theorem rests on: Lean's own, plus BAIF's
+RustAx.subtle and RustAx.zeroize for X25519. The SHA-2
 block functions are proven here; `RunsSha512` and `Sha256Blocks`, hypotheses
 of the SHA-512 family's theorems and of HMAC's, HKDF's, and PBKDF2's, state
 only their entry checks, as `Runs` does for RSA verification's. The compares
@@ -246,6 +248,26 @@ A change here is a change to the trust base.
 /-- info: 'rind.portable.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
+
+/-- info: 'rind.portable.x25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms x25519_generate
+
+/-- info: 'rind.portable.x25519_from_scalar' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms x25519_from_scalar
+
+/-- info: 'rind.portable.x25519_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x25519_public_key
+
+/-- info: 'rind.portable.x25519_agree' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle, RustAx.zeroize] -/
+#guard_msgs in
+#print axioms x25519_agree
+
+/-- info: 'rind.portable.x25519_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x25519_shared_secret
 
 section
 open rind.portable.edwards
