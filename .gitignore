@@ -7,6 +7,10 @@ proofs/.lake/
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/CombTable7.lean
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/GTable9.lean
 # What admin/prove writes.
+proofs/Rind/Portable/Edwards/
+proofs/Rind/Portable/Edwards32/
+proofs/Rind/Mcu/Edwards/
+proofs/Rind/Mcu/Entry.lean
 proofs/Rind/*/Types.lean
 proofs/Rind/*/Funs.lean
 proofs/Rind/*/Kdf/Types.lean
