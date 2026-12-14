@@ -107,7 +107,7 @@ HOSTS = {
         "jobs": 8,
         "reserve": True,
         "note": "The maintainer's Mac mini, the report's Apple silicon host. "
-        "Except in rows marked DIT set per call, rind holds `rind::cpu::Dit::hold()` across calls, as MoQ does. "
+        "Except in rows marked without a DIT guard, rind holds `rind::cpu::Dit::hold()` across calls, as MoQ does. "
         "The Mac runs the "
         "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
         "timed.",
@@ -260,7 +260,7 @@ OTHER = {
     ],
     "Argon2id": ["argon2id-16MiB-t1-p1/{lib}", "argon2id-64MiB-t3-p4/{lib}"],
     # On aarch64, repeat these calls without holding Dit::hold() across calls.
-    "DIT per call": [
+    "Without a DIT guard": [
         *(f"{DIT_PER_CALL}{aead}/{{lib}}/{size}" for aead in ["aes128-gcm", "chacha20poly1305"] for size in ["32B", "1350B"]),
         f"{DIT_PER_CALL}x25519-ecdh/{{lib}}",
         f"{DIT_PER_CALL}ed25519-sign/{{lib}}",
@@ -1674,8 +1674,8 @@ UNRANKED = [
     ),
     (
         re.escape(DIT_PER_CALL),
-        "DIT set per call: rind's rows timed again without holding DIT, on aarch64, which only rind "
-        "is timed in, so they compare with its rows holding it",
+        "Without a DIT guard: rind alone repeats these aarch64 rows without holding a guard across calls. "
+        "Only hosts that expose DIT pay to toggle it per call.",
     ),
 ]
 
@@ -1712,7 +1712,7 @@ def row_name(op):
 
 def label(row):
     if row.startswith(DIT_PER_CALL):
-        return f"{label(row.removeprefix(DIT_PER_CALL))}, DIT set per call"
+        return f"{label(row.removeprefix(DIT_PER_CALL))}, without a DIT guard"
     m = re.fullmatch(r"(.+)/(\d+)(K?B)", row)
     if m:
         return f"{NAMES[m.group(1)]}, {m.group(2)} {m.group(3)}"
@@ -1729,8 +1729,7 @@ def host_arch(host):
 
 
 def applies(host, op):
-    """Whether a host can time an operation: only aarch64 has DIT, so only it
-    times the DIT-per-call rows."""
+    """Only the aarch64 harness repeats rows without a DIT guard, even on VMs that hide DIT."""
     return host_arch(host) == "aarch64" or not op.startswith(DIT_PER_CALL)
 
 
@@ -3034,7 +3033,7 @@ def methodology(hosts, shown):
         ),
         "",
         "On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls "
-        "(`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *DIT set per call*. "
+        "(`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. "
         "Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch "
         "instead of once per call. Elsewhere, including on x86_64, the guard does nothing. "
         "No other library sets DIT.",

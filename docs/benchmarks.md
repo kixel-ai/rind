@@ -21,7 +21,7 @@ Each host builds with the pinned toolchain in the Nix dev shell. A dedicated hos
 
 Each host lists and times the report's rows with [swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its `benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' median time a call.
 
-On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls (`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *DIT set per call*. Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch instead of once per call. Elsewhere, including on x86_64, the guard does nothing. No other library sets DIT.
+On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls (`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch instead of once per call. Elsewhere, including on x86_64, the guard does nothing. No other library sets DIT.
 
 To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its post-quantum rows.
 
@@ -741,7 +741,7 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 
 Measured 2026-12-13 at [`c3a8e494`](https://github.com/kixel-ai/rind/commit/c3a8e49407fc0ef33262c8c6e7d8115958852cc1), on macOS 27.2.1 (27.2.0) with rustc 1.98.1 (48a229cea 2026-09-01).
 
-The maintainer's Mac mini, the report's Apple silicon host. Except in rows marked DIT set per call, rind holds `rind::cpu::Dit::hold()` across calls, as MoQ does. The Mac runs the merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is timed.
+The maintainer's Mac mini, the report's Apple silicon host. Except in rows marked without a DIT guard, rind holds `rind::cpu::Dit::hold()` across calls, as MoQ does. The Mac runs the merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is timed.
 
 Timed on CPUs 10,11,12,13,14, the fastest cores, while every other process of its user ran in macOS's background band, which keeps them off those cores: 1816 processes over the run.
 
@@ -899,16 +899,16 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | SPAKE2+ P-256 verifier key | 25 ns | - | - | - | - | 38 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 2.21 ms | - | 4.66 ms | - | - | 4.03 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 24.67 ms | - | 67.33 ms | - | - | 60.24 ms | - |
-| AES-128-GCM seal, 32 B, DIT set per call | 54 ns ✓ | - | - | - | - | - | - |
-| AES-128-GCM seal, 1350 B, DIT set per call | 184 ns ✓ | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 195 ns ✓ | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 703 ns ✓ | - | - | - | - | - | - |
-| X25519, DIT set per call | 15.67 µs ✓ | - | - | - | - | - | - |
-| Ed25519 sign, DIT set per call | 3.65 µs ✓ | - | - | - | - | - | - |
-| Ed25519 verify, DIT set per call | 11.85 µs ✓ | - | - | - | - | - | - |
-| P-256 ECDSA sign, DIT set per call | 6.18 µs ✓ | - | - | - | - | - | - |
-| P-256 ECDSA verify, DIT set per call | 19.48 µs ✓ | - | - | - | - | - | - |
-| one record, AES-128-GCM, 64 B, DIT set per call | 212 ns | - | - | - | - | - | - |
+| AES-128-GCM seal, 32 B, without a DIT guard | 54 ns ✓ | - | - | - | - | - | - |
+| AES-128-GCM seal, 1350 B, without a DIT guard | 184 ns ✓ | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 32 B, without a DIT guard | 195 ns ✓ | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 1350 B, without a DIT guard | 703 ns ✓ | - | - | - | - | - | - |
+| X25519, without a DIT guard | 15.67 µs ✓ | - | - | - | - | - | - |
+| Ed25519 sign, without a DIT guard | 3.65 µs ✓ | - | - | - | - | - | - |
+| Ed25519 verify, without a DIT guard | 11.85 µs ✓ | - | - | - | - | - | - |
+| P-256 ECDSA sign, without a DIT guard | 6.18 µs ✓ | - | - | - | - | - | - |
+| P-256 ECDSA verify, without a DIT guard | 19.48 µs ✓ | - | - | - | - | - | - |
+| one record, AES-128-GCM, 64 B, without a DIT guard | 212 ns | - | - | - | - | - | - |
 
 </details>
 
@@ -1235,16 +1235,16 @@ Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed han
 | SPAKE2+ P-256 verifier key | 70 ns | - | - | - | - | 79 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 6.36 ms | - | 7.35 ms | - | - | 6.10 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 81.18 ms | - | 107.83 ms | - | - | 90.64 ms | - |
-| AES-128-GCM seal, 32 B, DIT set per call | 38 ns ✓ | - | - | - | - | - | - |
-| AES-128-GCM seal, 1350 B, DIT set per call | 373 ns ✓ | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 183 ns ✓ | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 1350 B, DIT set per call | 980 ns ✓ | - | - | - | - | - | - |
-| X25519, DIT set per call | 29.40 µs ✓ | - | - | - | - | - | - |
-| Ed25519 sign, DIT set per call | 6.71 µs ✓ | - | - | - | - | - | - |
-| Ed25519 verify, DIT set per call | 23.02 µs ✓ | - | - | - | - | - | - |
-| P-256 ECDSA sign, DIT set per call | 9.44 µs ✓ | - | - | - | - | - | - |
-| P-256 ECDSA verify, DIT set per call | 36.82 µs ✓ | - | - | - | - | - | - |
-| one record, AES-128-GCM, 64 B, DIT set per call | 251 ns | - | - | - | - | - | - |
+| AES-128-GCM seal, 32 B, without a DIT guard | 38 ns ✓ | - | - | - | - | - | - |
+| AES-128-GCM seal, 1350 B, without a DIT guard | 373 ns ✓ | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 32 B, without a DIT guard | 183 ns ✓ | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 1350 B, without a DIT guard | 980 ns ✓ | - | - | - | - | - | - |
+| X25519, without a DIT guard | 29.40 µs ✓ | - | - | - | - | - | - |
+| Ed25519 sign, without a DIT guard | 6.71 µs ✓ | - | - | - | - | - | - |
+| Ed25519 verify, without a DIT guard | 23.02 µs ✓ | - | - | - | - | - | - |
+| P-256 ECDSA sign, without a DIT guard | 9.44 µs ✓ | - | - | - | - | - | - |
+| P-256 ECDSA verify, without a DIT guard | 36.82 µs ✓ | - | - | - | - | - | - |
+| one record, AES-128-GCM, 64 B, without a DIT guard | 251 ns | - | - | - | - | - | - |
 
 </details>
 
@@ -1682,7 +1682,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 - RSA key generation: its time varies too much from run to run to rank.
 - RSA SPKI and PKCS#8 key loading: only rind is timed, as no other library's load does its work: aws-lc-rs and OpenSSL defer the Montgomery constants to the first use, ring and RustCrypto check PKCS#8's CRT values differently, and OpenSSL's PKCS#8 decoding checks nothing.
 - A JWT's `load` rows: aws-lc-rs's provider parses the key only when it signs or verifies, so only `token`, which includes loading, compares.
-- DIT set per call: rind's rows timed again without holding DIT, on aarch64, which only rind is timed in, so they compare with its rows holding it.
+- Without a DIT guard: rind alone repeats these aarch64 rows without holding a guard across calls. Only hosts that expose DIT pay to toggle it per call..
 
 | Operation | On | rind's time over the fastest | Decision |
 |---|---|---|---|
@@ -1696,7 +1696,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | `aes*-cbc-decrypt/*/32B` | x86_64 tier, no AVX2 tier, no AVX tier | 1.10× to 1.29× (aws-lc-rs) | Not reproduced: only the November 28 weekly run, which these tier columns still hold, timed it, on AMD's EPYC 7763 (Zen 3), 9V74 (Zen 4), and 9V45 (Zen 5). Twelve later hosted rows on those three CPUs, covering each tier on each but the 9V45 without AVX, took 0.57 to 0.89× aws-lc-rs's time with the same CBC code and harness; https://github.com/kixel-ai/rind/pull/1444 lists them and the Ryzen 9 5900XT and 9950X runs. Delete this entry once a tier refresh drops the gap. |
 | AES-128 header protection | `desktop` E-cores | 1.11× (aws-lc-rs) | The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in two runs, up from 4.72 against 4.32 ns. The difference on the E-cores is under half a nanosecond and the same code takes 2.05 against 3.82 ns on the P-cores. Keep one path for threads that can move between cores. |
 | X448 | `desktop` E-cores, `mini` | 1.16× to 1.53× (OpenSSL) | [Close the X448 agreement gap on Apple silicon and Arrow Lake](../quest/m5/speed/x448-agreement.md) |
-| SHA-256, 64 B | `azure-arm` | 1.17× (graviola) | At 64 B, SHA-256 took 80.2 ns against Graviola's 68.7 ns (1.17×). The other quiet run of the same commit took 77.9 ns against RustCrypto's 70.9 ns (1.099×), with Graviola at 74.9 ns. The lead above 10% did not repeat. Recheck at the next refresh. |
+| SHA-256, 64 B | `azure-arm` | 1.17× (graviola) | At 64 B, SHA-256 took 80.2 ns against Graviola's 68.7 ns (1.17×). The other quiet run of the same commit took 77.9 ns against RustCrypto's 70.9 ns (1.099×), with Graviola at 74.9 ns. Rind trailed by 9.9% to 16.8%, with only one run over the 10% threshold. Recheck at the next refresh. |
 
 ## Verified code
 

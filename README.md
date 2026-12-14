@@ -109,7 +109,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | ECVRF | 1.00× ◐ | - | - | - | - | 3.00× | - |
 | SPAKE2+ | 1.00× | - | - | - | - | 5.44× | - |
 | Argon2id | 1.00× | - | 2.06× | - | - | 1.65× | - |
-| DIT per call | 1.00× ◐ | - | - | - | - | - | - |
+| Without a DIT guard | 1.00× ◐ | - | - | - | - | - | - |
 
 ✓ means fully proven, ? proven under an assumption, and ◐ partly proven.
 
@@ -716,16 +716,16 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | SPAKE2+ P-256 verifier key | **25 ns** | - | - | - | - | 38 ns | - |
 | Argon2id 16 MiB t=1 p=1 | **2.21 ms** | - | 4.66 ms | - | - | 4.03 ms | - |
 | Argon2id 64 MiB t=3 p=4 | **24.67 ms** | - | 67.33 ms | - | - | 60.24 ms | - |
-| AES-128-GCM seal, 32 B, DIT set per call | 54 ns ✓ | - | - | - | - | - | - |
-| AES-128-GCM seal, 1350 B, DIT set per call | 184 ns ✓ | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 32 B, DIT set per call | 195 ns ✓ | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 1350 B, DIT set per call | **703 ns** ✓ | - | - | - | - | - | - |
-| X25519, DIT set per call | 15.67 µs ✓ | - | - | - | - | - | - |
-| Ed25519 sign, DIT set per call | **3.65 µs** ✓ | - | - | - | - | - | - |
-| Ed25519 verify, DIT set per call | **11.85 µs** ✓ | - | - | - | - | - | - |
-| P-256 ECDSA sign, DIT set per call | **6.18 µs** ✓ | - | - | - | - | - | - |
-| P-256 ECDSA verify, DIT set per call | **19.48 µs** ✓ | - | - | - | - | - | - |
-| one record, AES-128-GCM, 64 B, DIT set per call | 212 ns | - | - | - | - | - | - |
+| AES-128-GCM seal, 32 B, without a DIT guard | 54 ns ✓ | - | - | - | - | - | - |
+| AES-128-GCM seal, 1350 B, without a DIT guard | 184 ns ✓ | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 32 B, without a DIT guard | 195 ns ✓ | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 1350 B, without a DIT guard | **703 ns** ✓ | - | - | - | - | - | - |
+| X25519, without a DIT guard | 15.67 µs ✓ | - | - | - | - | - | - |
+| Ed25519 sign, without a DIT guard | **3.65 µs** ✓ | - | - | - | - | - | - |
+| Ed25519 verify, without a DIT guard | **11.85 µs** ✓ | - | - | - | - | - | - |
+| P-256 ECDSA sign, without a DIT guard | **6.18 µs** ✓ | - | - | - | - | - | - |
+| P-256 ECDSA verify, without a DIT guard | **19.48 µs** ✓ | - | - | - | - | - | - |
+| one record, AES-128-GCM, 64 B, without a DIT guard | 212 ns | - | - | - | - | - | - |
 
 </details>
 
@@ -1028,16 +1028,16 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | SPAKE2+ P-256 verifier key | **70 ns** | - | - | - | - | 79 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 6.36 ms | - | 7.35 ms | - | - | **6.10 ms** | - |
 | Argon2id 64 MiB t=3 p=4 | **81.18 ms** | - | 107.83 ms | - | - | 90.64 ms | - |
-| AES-128-GCM seal, 32 B, DIT set per call | **38 ns** ✓ | - | - | - | - | - | - |
-| AES-128-GCM seal, 1350 B, DIT set per call | **373 ns** ✓ | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 32 B, DIT set per call | **183 ns** ✓ | - | - | - | - | - | - |
-| ChaCha20-Poly1305 seal, 1350 B, DIT set per call | **980 ns** ✓ | - | - | - | - | - | - |
-| X25519, DIT set per call | 29.40 µs ✓ | - | - | - | - | - | - |
-| Ed25519 sign, DIT set per call | **6.71 µs** ✓ | - | - | - | - | - | - |
-| Ed25519 verify, DIT set per call | **23.02 µs** ✓ | - | - | - | - | - | - |
-| P-256 ECDSA sign, DIT set per call | **9.44 µs** ✓ | - | - | - | - | - | - |
-| P-256 ECDSA verify, DIT set per call | **36.82 µs** ✓ | - | - | - | - | - | - |
-| one record, AES-128-GCM, 64 B, DIT set per call | **251 ns** | - | - | - | - | - | - |
+| AES-128-GCM seal, 32 B, without a DIT guard | **38 ns** ✓ | - | - | - | - | - | - |
+| AES-128-GCM seal, 1350 B, without a DIT guard | **373 ns** ✓ | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 32 B, without a DIT guard | **183 ns** ✓ | - | - | - | - | - | - |
+| ChaCha20-Poly1305 seal, 1350 B, without a DIT guard | **980 ns** ✓ | - | - | - | - | - | - |
+| X25519, without a DIT guard | 29.40 µs ✓ | - | - | - | - | - | - |
+| Ed25519 sign, without a DIT guard | **6.71 µs** ✓ | - | - | - | - | - | - |
+| Ed25519 verify, without a DIT guard | **23.02 µs** ✓ | - | - | - | - | - | - |
+| P-256 ECDSA sign, without a DIT guard | **9.44 µs** ✓ | - | - | - | - | - | - |
+| P-256 ECDSA verify, without a DIT guard | **36.82 µs** ✓ | - | - | - | - | - | - |
+| one record, AES-128-GCM, 64 B, without a DIT guard | **251 ns** | - | - | - | - | - | - |
 
 </details>
 
