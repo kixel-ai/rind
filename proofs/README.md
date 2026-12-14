@@ -57,7 +57,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
-| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) checks the forms in use and their operand restrictions. [Lean theorems](#the-aarch64-sail-pilot) establish EL0 Sail refinement under the stated memory, linker and ABI assumptions |
+| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) checks the forms in use and their operand restrictions. [Lean theorems](#the-aarch64-sail-pilot) establish EL0 Sail refinement for rows marked `sail` under the stated memory, linker and ABI assumptions. Unmarked rows rely on cosimulation |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
 
@@ -97,7 +97,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/MixAddP256`, `X86_64/Generated/MixAddP256Alt`, `X86_64/Generated/MixAddP384`, `X86_64/Generated/MixAddP384Alt`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MixAddP256`, `Aarch64/Generated/MixAddP384`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/MixAddP256`, `X86_64/Generated/MixAddP256Alt`, `X86_64/Generated/MixAddP384`, `X86_64/Generated/MixAddP384Alt`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sha256Avx`, `X86_64/Generated/Sha256Nohw`, `X86_64/Generated/Sha256Ssse3`, `X86_64/Generated/Sha512Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64) | `X86_64/ChaCha20Poly1305` | `one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
@@ -317,13 +317,6 @@ those inputs, in any worktree, restores in under a second.
   runs the code they are about. `ct_compare_bytes` saves R4 and LR in the
   8 bytes below SP, which its theorems assume aligned, below 2^32, and
   apart from the code and, for `CT_COMPARE_BYTES_CORRECT`, the strings.
-- `aarch64/p256_montjmixadd.ml` and `aarch64/p384_montjmixadd.ml` prove
-  `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT` and
-  `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT` for rind's copies of
-  s2n-bignum's `p256_montjmixadd_alt` and `p384_montjmixadd_alt`. They replay
-  the simulation to show z₁ (x₂ z₁² − x₁) vanishes for equal or opposite
-  points. `Rind/Aarch64/S2nNist.lean` combines this result with
-  s2n-bignum's correctness theorem for unequal points.
 - `x86_64/mldsa_pointwise_acc_l4.ml`, `l5`, and `l7` prove the AVX2
   multiply-accumulates on rind's inline blocks, from ENDBR64 through
   VZEROUPPER. The two shared inputs may overlap. The proofs require
@@ -886,8 +879,10 @@ by constructor, the inventory rejects any instance of a covered form
 outside its theorem's domain. When a form appears or disappears, inspect
 the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
-All current source and constructor rows are marked `sail`. Each has
-an encoded-word refinement. The inventory covers the instructions in
+Rows marked `sail` have an encoded-word refinement. For the
+[18 unmarked RindIsa forms](../quest/m2/tcb/sail-mixed-add.md) used by P-256
+and P-384 mixed addition, instruction semantics rely on CPU cosimulation.
+The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
 
@@ -1780,6 +1775,20 @@ none, do not.
   the compared length. `CompareBinding.lean` binds the register pairs and
   the byte reads to the Rust arguments and the low byte to the `u8` result.
 
+- `Rind/Aarch64/MixAsm.lean` proves the complete inline P-256 and P-384
+  mixed additions execute with an address trace determined by x0–x2 and SP.
+  The cores write only the result and six temporary field elements.
+  The surrounding blocks restore SP after using 192 or 352 bytes of stack,
+  including P-384's saves of x19–x26. `MixCore.lean` checks register, flag
+  and memory dependencies through every instruction. With the Jacobian
+  input and affine x fixed, the output z is independent of affine y.
+  `MixBinding.lean` binds this fact to the arrays in the Rust wrappers.
+  `Rind/NistMixAdd.lean` and `Rind/Aarch64/S2nNist.lean` use s2n-bignum's
+  unequal-point theorem, which accepts any reduced coordinates. For equal
+  or opposite inputs, change the affine y to a different decoded value at
+  the same x. The sum is then infinity, so its reduced z is zero, and the
+  original operation has the same z. This also covers y equal to zero.
+
 - `Rind/Aarch64/Sha256HwAsm.lean`: `sha256_block_data_order_hw_correct`,
   that `low::aarch64::sha256::sha256_block_data_order_hw`, aws-lc's routine
   for the SHA-256 instructions, run from a state its `Pre` holds of (at least
@@ -2636,8 +2645,8 @@ weights. `Rind/P384Multiples.lean` proves the laws by which the sum is
 e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
-rind proves for equal or opposite points in Lean on x86_64 and HOL Light on
-aarch64. The theorems assume `Drbg`, `Fills`, and `Held`, and correct cached slices
+rind proves for equal or opposite points in Lean on both architectures.
+The theorems assume `Drbg`, `Fills`, and `Held`, and correct cached slices
 and public key encodings.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
@@ -5633,12 +5642,12 @@ Beyond Lean's kernel:
   regions at entry. `admin/prove lean` checks the Rust quotes and the
   calls' ABI and symbols against the callees' signatures.
   `admin/assembly-wrapper-bindings` resolves each Rust operand and supplies
-  its ABI register and wrapper argument to the Lean generator. For P-256
+  its ABI register and wrapper argument to the Lean generator. For x86_64 aws-lc P-256
   it checks that both RDI and RSI receive the mutable Jacobian pointer
   and RDX receives the affine pointer. Only
-  `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines,
-  x86_64 NIST mixed additions, AArch64 comparisons, ML-DSA accumulation and SHA-256,
-  `admin/apple-bytes` checks the Apple assembly against the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
+  `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the remaining
+  wrappers, `admin/apple-bytes` checks the Apple assembly against the
+  GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
   compares both generated directories against the committed files owned by
   the Lean assembly generator, including when Lake reused the proof.

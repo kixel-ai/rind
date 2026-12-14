@@ -31,8 +31,6 @@
 # reads any other file fails. Each target's proofs start in this order,
 # slowest first by their times on GitHub's runner, which `admin/prove` prints.
 
-proof aarch64 p384_montjmixadd.bin rind::low::aarch64::p384_montjmixadd::p384_montjmixadd
-proof aarch64 p256_montjmixadd.bin rind::low::aarch64::p256_montjmixadd::p256_montjmixadd
 proof aarch64 bn_mul_mont.o rind::low::aarch64::mont::bn_mul_mont
 proof aarch64 bignum_eq.bin rind::low::aarch64::bignum_eq::bignum_eq
 
