@@ -68,12 +68,6 @@ opaque low.x86_64.aes_cbc.hw_decrypt
   : low.x86_64.aes.HwDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
-opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table.new
-  : Std.Array Std.U8 16#usize → low.x86_64.cpu.HaveSsse3 → Result low.x86_64.ghash_ssse3_x86_64.Ssse3Table
-
-opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table.Insts.CoreCloneClone.clone
-  : low.x86_64.ghash_ssse3_x86_64.Ssse3Table → Result low.x86_64.ghash_ssse3_x86_64.Ssse3Table
-
 /-- The empty cell for VG's AES-GCM context. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
   : low.x86_64.cpu.HaveAvx512ForVgAesGcm → Result low.x86_64.aes_gcm_vg.LazyVgKey

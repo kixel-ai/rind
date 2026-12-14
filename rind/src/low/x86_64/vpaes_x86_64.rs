@@ -199,9 +199,12 @@ static VPAES_CONSTS: Consts = Consts(include!("aws_lc/vpaes-x86_64.vpaes_consts.
 /// Defines a naked function running an imported routine, which reaches its
 /// table and helpers through the `sym` operands listed. Each takes the System
 /// V ABI on every OS, since its text is aws-lc's ELF and Mach-O flavors.
+// Internal .p2align directives must pad by the same amount as on ELF.
+// A dedicated Mach-O section keeps the entry at the section's alignment.
 macro_rules! vpaes_routine {
-    ($name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? { $($op:ident = $sym:ident),* }) => {
+    ($($section:literal,)? $name:ident($($arg:ident: $ty:ty),*) $(-> $ret:ty)? { $($op:ident = $sym:ident),* }) => {
         #[unsafe(naked)]
+        $(#[cfg_attr(target_vendor = "apple", unsafe(link_section = $section))])?
         unsafe extern "sysv64" fn $name($($arg: $ty),*) $(-> $ret)? {
             #[cfg(not(target_vendor = "apple"))]
             core::arch::naked_asm!(
@@ -246,7 +249,7 @@ vpaes_routine!(vpaes_ctr32_encrypt_blocks(
     vpaes_encrypt_core_2x = vpaes_encrypt_core_2x
 });
 
-vpaes_routine!(vpaes_cbc_encrypt(
+vpaes_routine!("__TEXT,__text_vp_cbc", vpaes_cbc_encrypt(
     input: *const u8,
     output: *mut u8,
     len: usize,
@@ -262,10 +265,10 @@ vpaes_routine!(vpaes_cbc_encrypt(
 // The routines' helpers, which pass their arguments in registers of their
 // own choosing rather than by the C ABI, so only the routines call them.
 vpaes_routine!(vpaes_preheat() { vpaes_consts = VPAES_CONSTS });
-vpaes_routine!(vpaes_encrypt_core() { vpaes_consts = VPAES_CONSTS });
-vpaes_routine!(vpaes_encrypt_core_2x() { vpaes_consts = VPAES_CONSTS });
-vpaes_routine!(vpaes_decrypt_core() { vpaes_consts = VPAES_CONSTS });
-vpaes_routine!(vpaes_schedule_core() {
+vpaes_routine!("__TEXT,__text_vp_enc", vpaes_encrypt_core() { vpaes_consts = VPAES_CONSTS });
+vpaes_routine!("__TEXT,__text_vp_enc2", vpaes_encrypt_core_2x() { vpaes_consts = VPAES_CONSTS });
+vpaes_routine!("__TEXT,__text_vp_dec", vpaes_decrypt_core() { vpaes_consts = VPAES_CONSTS });
+vpaes_routine!("__TEXT,__text_vp_key", vpaes_schedule_core() {
     vpaes_consts = VPAES_CONSTS,
     vpaes_preheat = vpaes_preheat,
     vpaes_schedule_192_smear = vpaes_schedule_192_smear,
@@ -278,4 +281,4 @@ vpaes_routine!(vpaes_schedule_192_smear() {});
 vpaes_routine!(vpaes_schedule_round() { vpaes_consts = VPAES_CONSTS });
 vpaes_routine!(vpaes_schedule_low_round() { vpaes_consts = VPAES_CONSTS });
 vpaes_routine!(vpaes_schedule_transform() {});
-vpaes_routine!(vpaes_schedule_mangle() { vpaes_consts = VPAES_CONSTS });
+vpaes_routine!("__TEXT,__text_vp_mgl", vpaes_schedule_mangle() { vpaes_consts = VPAES_CONSTS });

@@ -96,7 +96,8 @@ theorem aes_gcm_new_sse2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (hs : A
   apply WP.spec_bind (integer.table_new_spec _)
   intro t ht
   rw [blockBE_to_be, from_be_bytes_store] at ht
-  exact (WP.spec_ok _).2 ⟨k, t, rfl, hkey, integer.ghash_spec _ (small_toPoly _) t ht⟩
+  exact (WP.spec_ok _).2 ⟨k, t, rfl, hkey,
+    fun xi blocks _ _ => integer.ghash_spec _ (small_toPoly _) t ht xi blocks⟩
 
 /-- `AesGcm::new` sets up AES-GCM on every tier. -/
 theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8) (hk : KeyLen alg key.length) :
@@ -163,7 +164,7 @@ theorem aes_gcm_encrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   case inr.inr =>
     apply aes_gcm_encrypt_tagged he alg kw (.Nohw k) (.Nohw t) nonce aad inout tag
       (vale_nohw true k t aad inout) ((WP.spec_ok _).2 rfl)
-    exact fun hin y hy => nohw_tagged_from true hk t ht _ y hy aad inout hin
+    exact fun ha hin y hy => nohw_tagged_from true hk t ht _ y hy aad inout ha hin
   rcases hg.cases true aad inout with ⟨hr, h1, h2, h3⟩ | ⟨hk, t, hkey, hhk, hgt, ht, hv⟩
   · apply WP.spec_mono (aes_gcm_encrypt_vale he alg kw g hr nonce aad inout tag h1 h2 (h3 rfl))
     intro r hr'
@@ -191,7 +192,7 @@ theorem aes_gcm_decrypt_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   case inr.inr =>
     apply aes_gcm_decrypt_tagged he hheld alg kw (.Nohw k) (.Nohw t) nonce aad inout tag
       (vale_nohw false k t aad inout) ((WP.spec_ok _).2 rfl)
-    exact fun hin y hy => nohw_tagged_from false hk t ht _ y hy aad inout hin
+    exact fun ha hin y hy => nohw_tagged_from false hk t ht _ y hy aad inout ha hin
   rcases hg.cases false aad inout with ⟨hr, h1, h2, -⟩ | ⟨hk, t, hkey, hhk, hgt, ht, hv⟩
   · apply WP.spec_mono (aes_gcm_decrypt_vale he alg kw g hr nonce aad inout tag h1 h2)
     intro r hr'

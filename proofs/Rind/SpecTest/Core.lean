@@ -211,6 +211,7 @@ def answer (hex : List (BitVec 8) → String)
   | "core.num.U8.wrapping_neg" => encode u8n (core.num.U8.wrapping_neg (byte x))
   | "core.num.U32.wrapping_neg" => encode (fun u => number u.val) (core.num.U32.wrapping_neg x32)
   | "core.num.U64.wrapping_neg" => encode (fun u => number u.val) (core.num.U64.wrapping_neg x64)
+  | "core.num.Usize.wrapping_neg" => encode (fun u => number u.val) (core.num.Usize.wrapping_neg sx)
   | "core.num.I8.unsigned_abs" => encode u8n (core.num.I8.unsigned_abs ⟨BitVec.ofNat 8 x⟩)
   | "core.slice.Slice.as_chunks" => encode chunks (core.slice.Slice.as_chunks width a)
   | "core.slice.Slice.chunks" =>
@@ -332,6 +333,13 @@ def answer (hex : List (BitVec 8) → String)
       let it ← Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
         (array 4#usize bBytes)
       drain core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next u8n 6 it)
+  | "core.iter.traits.iterator.Iterator.chain.default"
+  | "core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next" =>
+    encode id (do
+      let first ← iter.into_iter v
+      let it ← core.iter.traits.iterator.Iterator.chain.default iter.iteratorInst iter first (asVec b)
+      drain (core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next
+        iter.iteratorInst iter.iteratorInst) u8n (aBytes.length + bBytes.length + 2) it)
   | "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter" =>
     encode id (do
       let it ← SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter Unit v

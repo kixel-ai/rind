@@ -239,6 +239,10 @@ def core.num.U32.wrapping_neg (x : Std.U32) : Result Std.U32 :=
 def core.num.U64.wrapping_neg (x : Std.U64) : Result Std.U64 :=
   Std.Result.ok ⟨-x.bv⟩
 
+/-- `usize::wrapping_neg` negates modulo the machine word size. -/
+def core.num.Usize.wrapping_neg (x : Std.Usize) : Result Std.Usize :=
+  ok ⟨-x.bv⟩
+
 /-- `i8::unsigned_abs`. -/
 def core.num.I8.unsigned_abs (x : Std.I8) : Result Std.U8 :=
   Std.Result.ok ⟨BitVec.ofNat 8 x.val.natAbs⟩
@@ -524,6 +528,33 @@ def core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next {T : Type
   match it.rest with
   | [] => Std.Result.ok (none, it)
   | x :: xs => Std.Result.ok (some x, ⟨xs⟩)
+
+/-- `Chain` stops polling its first iterator once it yields `None`. -/
+structure core.iter.adapters.chain.Chain (A B : Type _) where
+  first : Option A
+  second : B
+
+/-- `Iterator::chain` converts the second input immediately. -/
+def core.iter.traits.iterator.Iterator.chain.default {A U T B : Type _}
+    (_ : core.iter.traits.iterator.Iterator A T) (inst : core.iter.traits.collect.IntoIterator U T B)
+    (a : A) (u : U) : Result (core.iter.adapters.chain.Chain A B) := do
+  let b ← inst.into_iter u
+  ok ⟨some a, b⟩
+
+/-- `Chain::next` switches to the second iterator on the same call. -/
+def core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next {A B T : Type _}
+    (left : core.iter.traits.iterator.Iterator A T) (right : core.iter.traits.iterator.Iterator B T)
+    (it : core.iter.adapters.chain.Chain A B) : Result (Option T × core.iter.adapters.chain.Chain A B) := do
+  let first ← match it.first with
+    | some a => do
+      let (t, a') ← left.next a
+      ok (t.map (·, a'))
+    | none => ok none
+  match first with
+  | some (t, a') => ok (some t, ⟨some a', it.second⟩)
+  | none =>
+    let (t, b') ← right.next it.second
+    ok (t, ⟨none, b'⟩)
 
 /-- `<&Vec<T> as IntoIterator>::into_iter`: the iterator over its slice. -/
 def SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter {T : Type _}

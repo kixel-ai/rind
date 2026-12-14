@@ -72,6 +72,9 @@ public import Rind.X86_64.S2nMlKemCt
 public import Rind.X86_64.S2nKeccakCt
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemCompressCt
+public import Rind.X86_64.VpaesCt
+public import Rind.X86_64.VpaesHelpers
+public import Rind.X86_64.GhashSsse3Table
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
@@ -258,6 +261,11 @@ The CBC and GCM iterators are the quoted models in
 #bv_axioms gcm_mul64_wide_spec
 #bv_axioms integer.table_new_spec
 #bv_axioms integer.ghash_spec
+#bv_axioms ssse3.table_new_spec
+#bv_axioms ssse3_hashes
+#bv_axioms Rind.X86_64.Vpaes.preheat_spec
+#bv_axioms Rind.X86_64.Vpaes.smear_spec
+#bv_axioms Rind.X86_64.Vpaes.transform_spec
 #bv_axioms aes_gcm_new_sse2
 #bv_axioms nohw_tagged_from
 
@@ -4968,6 +4976,74 @@ The CBC and GCM iterators are the quoted models in
 /-- info: 'rind.x86_64.vg_ecdh_p256_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_ecdh_p256_ifma_ct] -/
 #guard_msgs in
 #print axioms vg_ecdh_p256_ifma_ct
+
+/-- info: 'rind.x86_64.ssse3.ghash_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.ghash_ct
+
+/-- info: 'rind.x86_64.ssse3.preheat_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.preheat_ct
+
+/-- info: 'rind.x86_64.ssse3.transform_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.transform_ct
+
+/-- info: 'rind.x86_64.ssse3.smear_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.smear_ct
+
+/-- info: 'rind.x86_64.ssse3.low_round_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.low_round_ct
+
+/-- info: 'rind.x86_64.ssse3.round_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.round_ct
+
+/-- info: 'rind.x86_64.ssse3.mangle_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.mangle_ct
+
+/-- info: 'rind.x86_64.ssse3.schedule_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.schedule_ct
+
+/-- info: 'rind.x86_64.ssse3.set_encrypt_key_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.set_encrypt_key_ct
+
+/-- info: 'rind.x86_64.ssse3.set_decrypt_key_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.set_decrypt_key_ct
+
+/-- info: 'rind.x86_64.ssse3.encrypt_core_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.encrypt_core_ct
+
+/-- info: 'rind.x86_64.ssse3.encrypt_core_2x_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.encrypt_core_2x_ct
+
+/-- info: 'rind.x86_64.ssse3.decrypt_core_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.decrypt_core_ct
+
+/-- info: 'rind.x86_64.ssse3.encrypt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.encrypt_ct
+
+/-- info: 'rind.x86_64.ssse3.decrypt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.decrypt_ct
+
+/-- info: 'rind.x86_64.ssse3.ctr_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.ctr_ct
+
+/-- info: 'rind.x86_64.ssse3.cbc_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.cbc_ct
 
 /-- info: 'rind.x86_64.MlKemCompress.d4_constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

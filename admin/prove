@@ -2605,6 +2605,7 @@ aes_gcm_items() {
         'const BYTESWAP_512:' 'const BYTESWAP_512_EPI64:'
     items rind/src/low/x86_64/aes_gcm_vaes.rs '    pub(crate) fn cipher<const ENC' 'struct State(' 'fn add_to_counter('
     items rind/src/low/x86_64/ghash.rs '    pub(crate) fn xi(' '    pub(crate) fn set_xi('
+    items rind/src/low/x86_64/ghash_ssse3_x86_64.rs '    pub(crate) fn ghash('
 }
 check_quote X86_64/AesGcmModel aes_gcm_items
 check_quote X86_64/AesModesCpu items rind/src/low/x86_64/cpu.rs \
@@ -4598,6 +4599,8 @@ translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}" \
     --opaque crate::low::x86_64::aes::HwKey::round_keys_512 \
     --opaque crate::low::x86_64::aes::RoundKeys512 \
     --include crate::low::x86_64::ghash \
+    --include crate::low::x86_64::ghash_ssse3_x86_64 \
+    --opaque 'crate::low::x86_64::ghash_ssse3_x86_64::_::ghash' \
     --opaque '{crate::low::x86_64::ghash::GhashTableAvx512}::new' \
     --opaque 'crate::low::x86_64::ghash::_::add' \
     --opaque 'crate::low::x86_64::ghash::_::add_by' \
