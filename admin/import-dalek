@@ -79,6 +79,8 @@ PATCHES = {
 
 def adapt(files):
     for path, expected in PATCHES.items():
+        if path not in files:
+            sys.exit(f"admin/import-dalek: patch for {path} is outside the import at {REV}")
         data = files[path]
         if hashlib.sha256(data).hexdigest() != expected:
             sys.exit(f"admin/import-dalek: review the patch for {path} at {REV}")
@@ -149,8 +151,8 @@ Run `admin/upstream curve25519-dalek` and
 
 `Curve25519Dalek` is BAIF's Aeneas translation. `admin/prove dalek` compares
 the definitions reached on armv7 against a translation of the crates.io
-release using the same translator. Lake builds these sources in rind's
-workspace with the Lean and Aeneas libraries pinned there.
+release using rind's Aeneas revision. Lake builds the unchanged definitions
+with that revision's Lean library in rind's workspace.
 
 ## Local changes
 

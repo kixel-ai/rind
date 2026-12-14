@@ -306,7 +306,7 @@ def render():
         if not named(file, name):
             sys.exit(f"error: the ledger expects `{file}:{name}`")
         rows.append(f"| BAIF's [{crate} contract]({file.removeprefix('proofs/')}) | `{name}` | "
-                    f"Trust {contract}. `Armv7/Dalek` pins the contract with `#guard_msgs`. |")
+                    f"Trust {contract}. `Armv7/Dalek` pins the axiom name with `#guard_msgs`. |")
     unplaced = {f for f, _ in axioms}
     for pattern, what, status in GROUPS:
         mine = {f for f in unplaced if re.fullmatch(pattern, f)}

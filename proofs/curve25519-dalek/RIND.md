@@ -7,8 +7,8 @@ Run `admin/upstream curve25519-dalek` and
 
 `Curve25519Dalek` is BAIF's Aeneas translation. `admin/prove dalek` compares
 the definitions reached on armv7 against a translation of the crates.io
-release using the same translator. Lake builds these sources in rind's
-workspace with the Lean and Aeneas libraries pinned there.
+release using rind's Aeneas revision. Lake builds the unchanged definitions
+with that revision's Lean library in rind's workspace.
 
 ## Local changes
 
