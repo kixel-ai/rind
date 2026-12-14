@@ -133,6 +133,12 @@ def answer (hex : List (BitVec 8) → String)
         .ok (if x.val + y.val < 256 then some (byte (x.val + y.val)) else none)⟩
     encode (optional u8n) (core.option.Option.and_then f aBytes.head? y8)
   | "core.result.Result.ok" => encode (optional u8n) (core.result.Result.ok result)
+  | "core.result.Result.is_err" => encode flag (core.result.Result.is_err result)
+  | "alloc.vec.Vec.try_reserve_exact" =>
+    let n : Usize := if bit then ⟨BitVec.allOnes _⟩ else Slice.len b
+    let fits := fun (len extra : Nat) => decide (len + extra ≤ Usize.max / 2)
+    encode (fun (r, w) => pair (match r with | .Ok _ => "1" | .Err _ => "0") (bytes w.val))
+      (alloc.vec.Vec.try_reserve_exact fits Unit v n)
   | "core.result.Result.map" =>
     let f : core.ops.function.FnOnce U8 U8 U8 := ⟨fun y x => x + y⟩
     encode (renderResult u8n u8n) (core.result.Result.map f result y8)
@@ -141,12 +147,22 @@ def answer (hex : List (BitVec 8) → String)
     encode (optional u8n) (core.option.OptionShared0T.copied copy aBytes.head?)
   | "core.slice.Slice.split_first" => encode (optional split) (core.slice.Slice.split_first a)
   | "core.slice.Slice.split_last" => encode (optional split) (core.slice.Slice.split_last a)
+  | "core.option.Option.as_deref" =>
+    let value := if bit then some v else none
+    encode optionalBytes (core.option.Option.as_deref core.ops.deref.DerefVec value)
   | "core.option.Option.as_deref_mut" =>
     let value := if bit then some v else none
     encode (fun (view, put) => pair (optionalBytes view)
       (optional (fun (result : alloc.vec.Vec U8) => bytes result.val)
         (put (view.map changedSlice))))
       (core.option.Option.as_deref_mut core.ops.deref.DerefMutVec value)
+  | "Shared0Slice.Insts.CoreDefaultDefault.default" =>
+    encode (fun s => bytes s.val) (Shared0Slice.Insts.CoreDefaultDefault.default U8)
+  | "core.option.Option.unwrap_or_default_shared" =>
+    let default : core.default.Default (Slice U8) :=
+      ⟨Shared0Slice.Insts.CoreDefaultDefault.default U8⟩
+    let value := if bit then some a else none
+    encode (fun s => bytes s.val) (core.option.Option.unwrap_or_default_shared default value)
   | "Mut0Slice.Insts.CoreDefaultDefault.default" =>
     encode (fun s => bytes s.val) (Mut0Slice.Insts.CoreDefaultDefault.default U8)
   | "core.option.Option.unwrap_or_default" =>

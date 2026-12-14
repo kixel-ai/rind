@@ -55,6 +55,15 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.AesGcm") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Spec", "Rind.Der.Spec") == ["Aarch64", "Der"]
 
+    # The API uses the shared translation's ct_equal and the target's
+    # comparison contracts. Only the NEON family owns the Arm constructor.
+    write(rind / "Aarch64/Argon2.lean", "module\npublic import Rind.Argon2.CtEqual\n"
+          "public import Rind.Argon2Neon.Funs\npublic import Rind.Aarch64.CtEqual\n")
+    assert select("Rind.Aarch64.Argon2") == ["Aarch64", "Argon2", "Argon2Neon", "Der"]
+    write(rind / "Argon2/CtEqual.lean", "module\n")
+    write(rind / "Argon2Neon/Funs.lean", "module\n")
+    assert select("Rind.Aarch64.Argon2") == ["Aarch64", "Argon2", "Argon2Neon", "Der"]
+
     # A target's ML-KEM family, walked from its hand-written assembly
     # boundary, selects the family and the target's translation it imports.
     # aarch64's family externals are copies, generated like translations.
