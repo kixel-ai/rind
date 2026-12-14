@@ -1,4 +1,7 @@
 module
+public import Rind.Aarch64.Generated.MlDsaAccL4
+public import Rind.Aarch64.Generated.MlDsaAccL5
+public import Rind.Aarch64.Generated.MlDsaAccL7
 public import Rind.Aarch64.Generated.MlDsaRoutines
 public import Rind.Aarch64.MlDsa.Funs
 public import Rind.Loop
@@ -138,68 +141,8 @@ that, so the generator reads rind's own, which drop that hypothesis and are
 about the blocks as rind's build emits them. -/
 
 open low.generic.mldsa_poly
-
-/-- `L` polynomials, as the multiply-accumulate wrappers borrow them. -/
-abbrev Rows (L : Usize) := Std.Array MldsaPoly L
-
-/-- The `n`th 32-bit word of the rows, as HOL Light's `x n` and `y n` read it. -/
-def word {L : Usize} (p : Rows L) (n : ℕ) : ℤ := ((p.val[n / 256]!).val[n % 256]!).val
-
-/-- Every word of the rows lies in `[-bound, bound]`. -/
-def Bounded {L : Usize} (p : Rows L) (bound : ℤ) : Prop := ∀ n < 256 * L.val, |word p n| ≤ bound
-
-/-- `inverse_mod 8380417 4294967296`, the inverse of Montgomery's factor `2 ^ 32` mod `q`. -/
-def montInv : ℤ := 8265825
-
-/-- HOL Light's `mldsa_pointwise_acc_l4`, whose `rem` is the remainder in `[0, q)`,
-as Lean's `%` on integers is.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/common/mlkem_mldsa.ml#L892 -/
-def holAccL4 (f g : ℕ → ℤ) (i : ℕ) : ℤ :=
-  ((f i * g i + f (i + 256) * g (i + 256) + f (i + 512) * g (i + 512) +
-    f (i + 768) * g (i + 768)) * montInv) % 8380417
-
-/-- HOL Light's `mldsa_pointwise_acc_l5`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/common/mlkem_mldsa.ml#L900 -/
-def holAccL5 (f g : ℕ → ℤ) (i : ℕ) : ℤ :=
-  ((f i * g i + f (i + 256) * g (i + 256) + f (i + 512) * g (i + 512) +
-    f (i + 768) * g (i + 768) + f (i + 1024) * g (i + 1024)) * montInv) % 8380417
-
-/-- HOL Light's `mldsa_pointwise_acc_l7`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/common/mlkem_mldsa.ml#L909 -/
-def holAccL7 (f g : ℕ → ℤ) (i : ℕ) : ℤ :=
-  ((f i * g i + f (i + 256) * g (i + 256) + f (i + 512) * g (i + 512) +
-    f (i + 768) * g (i + 768) + f (i + 1024) * g (i + 1024) +
-    f (i + 1280) * g (i + 1280) + f (i + 1536) * g (i + 1536)) * montInv) % 8380417
-
-/-- `MLDSA_POINTWISE_ACC_L4_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/aarch64/mldsa_pointwise_acc_l4.ml` at rind's commit. -/
-theorem pointwiseAccL4_axiom (c : Coeffs) (a b : Rows 4#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL4 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l4_generated c a b ha hb
-
-/-- `MLDSA_POINTWISE_ACC_L5_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/aarch64/mldsa_pointwise_acc_l5.ml` at rind's commit. -/
-theorem pointwiseAccL5_axiom (c : Coeffs) (a b : Rows 5#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL5 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l5_generated c a b ha hb
-
-/-- `MLDSA_POINTWISE_ACC_L7_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/aarch64/mldsa_pointwise_acc_l7.ml` at rind's commit. -/
-theorem pointwiseAccL7_axiom (c : Coeffs) (a b : Rows 7#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL7 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l7_generated c a b ha hb
+open acc (Rows word)
+open rind.spec.s2n.mldsa (accSum montInv)
 
 /-- `rows` of a slice of `L` polynomials returns them. -/
 theorem rows_spec (L : Usize) (s : Slice MldsaPoly) (h : s.length = L.val) :
@@ -212,7 +155,7 @@ theorem rows_spec (L : Usize) (s : Slice MldsaPoly) (h : s.length = L.val) :
 theorem bounded_of {L : Usize} (p : Rows L) (s : Slice MldsaPoly) (hp : p.val = s.val)
     (hL : s.length = L.val) (bound : ℤ)
     (h : ∀ k < s.length, ∀ j < 256, |((s.val[k]!).val[j]!).val| ≤ bound) :
-    Bounded p bound := by
+    acc.Bounded L.val bound (word p) := by
   intro n hn
   unfold word
   rw [hp]
@@ -225,34 +168,23 @@ theorem word_row {L : Usize} (p : Rows L) (k i : ℕ) (hi : i < 256) :
   rw [show (i + 256 * k) / 256 = k by omega, show (i + 256 * k) % 256 = i by omega]
 
 /-- Multiplying by Montgomery's factor cancels `montInv`. -/
-theorem acc_modEq (out S : ℤ) (h : out ≡ S * montInv % 8380417 [ZMOD 8380417]) :
+theorem acc_modEq (out S : ℤ) (h : out ≡ S * montInv [ZMOD 8380417]) :
     out * 2 ^ 32 ≡ S [ZMOD 8380417] := by
-  have h1 : out ≡ S * montInv [ZMOD 8380417] := h.trans (Int.mod_modEq _ _)
-  have h2 : montInv * 2 ^ 32 ≡ 1 [ZMOD 8380417] := by decide
-  calc out * 2 ^ 32 ≡ S * montInv * 2 ^ 32 [ZMOD 8380417] := h1.mul_right _
+  have h2 : montInv * 2 ^ 32 ≡ 1 [ZMOD 8380417] := rind.spec.s2n.mldsa.montInv_mul.1
+  calc out * 2 ^ 32 ≡ S * montInv * 2 ^ 32 [ZMOD 8380417] := h.mul_right _
     _ = S * (montInv * 2 ^ 32) := by ring
     _ ≡ S * 1 [ZMOD 8380417] := h2.mul_left _
     _ = S := by ring
 
-theorem holAccL4_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL4 f g i =
-    (∑ k ∈ Finset.range 4, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL4, Finset.sum_range_succ]
-
-theorem holAccL5_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL5 f g i =
-    (∑ k ∈ Finset.range 5, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL5, Finset.sum_range_succ]
-
-theorem holAccL7_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL7 f g i =
-    (∑ k ∈ Finset.range 7, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL7, Finset.sum_range_succ]
-
 /-- The rows' words at coefficient `i` are the slices' coefficients. -/
 theorem sum_words {L : Usize} (ra rb : Rows L) (a b : Slice MldsaPoly) (hra : ra.val = a.val)
     (hrb : rb.val = b.val) (i : ℕ) (hi : i < 256) (n : ℕ) :
-    ∑ k ∈ Finset.range n, word ra (i + 256 * k) * word rb (i + 256 * k) =
+    accSum (word ra) (word rb) i n =
       ∑ k ∈ Finset.range n, ((a.val[k]!).val[i]!).val * ((b.val[k]!).val[i]!).val := by
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [word_row ra k i hi, word_row rb k i hi, hra, hrb]
+  induction n with
+  | zero => simp [accSum]
+  | succ k ih =>
+    rw [accSum, ih, Finset.sum_range_succ, word_row ra k i hi, word_row rb k i hi, hra, hrb]
 
 /-- For the 4, 5, or 7 rows of ML-DSA-44, ML-DSA-65, or ML-DSA-87, the
 dispatch writes each coefficient of the rows' pointwise products, summed,
@@ -270,30 +202,19 @@ theorem pointwiseAcc_spec (c : Coeffs) (a b : Slice MldsaPoly) (hab : a.length =
   simp only [massert, hlen, ite_true, bind_ok, Slice.len_val]
   rcases hL with h | h | h <;> rw [← hab, h] <;>
     step with rows_spec as ⟨ra, hra⟩ <;> step with rows_spec as ⟨rb, hrb⟩
-  · apply WP.spec_bind (pointwiseAccL4_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
+  all_goals
+    have h₁ := bounded_of ra a hra (by simp [h]) _ ha
+    have h₂ := bounded_of rb b hrb (by simp [← hab, h]) _ hb
+    first
+    | apply WP.spec_bind (mldsa_pointwise_acc_l4_generated c ra rb h₁ h₂)
+    | apply WP.spec_bind (mldsa_pointwise_acc_l5_generated c ra rb h₁ h₂)
+    | apply WP.spec_bind (mldsa_pointwise_acc_l7_generated c ra rb h₁ h₂)
     intro out hout
     simp only [WP.spec_ok]
     intro i hi
     obtain ⟨hcong, hbound⟩ := hout i hi
     refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL4_eq, sum_words ra rb a b hra hrb i hi] at hcong
-  · apply WP.spec_bind (pointwiseAccL5_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout
-    simp only [WP.spec_ok]
-    intro i hi
-    obtain ⟨hcong, hbound⟩ := hout i hi
-    refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL5_eq, sum_words ra rb a b hra hrb i hi] at hcong
-  · apply WP.spec_bind (pointwiseAccL7_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout
-    simp only [WP.spec_ok]
-    intro i hi
-    obtain ⟨hcong, hbound⟩ := hout i hi
-    refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL7_eq, sum_words ra rb a b hra hrb i hi] at hcong
+    rwa [sum_words ra rb a b hra hrb i hi] at hcong
 
 /-! ## The NTTs and the rest
 

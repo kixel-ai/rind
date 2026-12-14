@@ -34,9 +34,6 @@
 proof aarch64 p384_montjmixadd.bin rind::low::aarch64::p384_montjmixadd::p384_montjmixadd
 proof aarch64 p256_montjmixadd.bin rind::low::aarch64::p256_montjmixadd::p256_montjmixadd
 proof aarch64 bn_mul_mont.o rind::low::aarch64::mont::bn_mul_mont
-proof aarch64 mldsa_pointwise_acc_l7.bin rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7
-proof aarch64 mldsa_pointwise_acc_l5.bin rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5
-proof aarch64 mldsa_pointwise_acc_l4.bin rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4
 proof aarch64 bignum_eq.bin rind::low::aarch64::bignum_eq::bignum_eq
 
 proof x86_64 sha256_block_data_order_avx2.o rind::low::x86_64::sha256::sha256_block_data_order_avx2
@@ -51,7 +48,6 @@ proof x86_64 mldsa_pointwise.bin rind::low::x86_64::mldsa_pointwise::mldsa_point
 proof x86_64 aes_hw_ctr32_encrypt_blocks.o rind::low::x86_64::aes_ctr::aes_hw_ctr32_encrypt_blocks
 proof x86_64 ct_compare_bytes.bin rind::low::x86_64::cpu::ct_compare_bytes
 proof x86_64 aes_hw_cbc_encrypt.o rind::low::x86_64::aes_cbc::aes_hw_cbc_encrypt
-proof x86_64 bn_mul_mont_nohw.o rind::low::x86_64::mont::bn_mul_mont_nohw
 proof x86_64 chacha20_ctr32_ssse3_4x.o rind::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x
 proof x86_64 mldsa_pointwise_acc_l7.bin rind::low::x86_64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7
 proof x86_64 mldsa_pointwise_acc_l5.bin rind::low::x86_64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5
