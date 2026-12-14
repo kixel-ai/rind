@@ -1,4 +1,4 @@
-# [L] Check x86_64 flag definedness against upstream HOL Light
+# [S] Check x86_64 flag definedness against upstream HOL Light
 
 ## Goal
 
@@ -9,23 +9,20 @@ flag. Split from [x86_64 directed cosimulation](https://github.com/kixel-ai/rind
 
 ## Plan
 
-Decided 2026-12-12 (maintainer, /quest-run): Split the HOL flag check from
-directed CPU cosimulation. The CPU check shares one fixed matrix across
-VG and rind, crossing pairwise GPR boundaries with all 16 flag inputs
-and varying vectors, masks and memory placements on existing encodings.
-It tries unaligned addresses even for aligned forms, skips and counts
-model faults once and requires runnable cases in every block. It caps
-images for the stream size and 90-minute job, without synthetic aliases,
-exhaustive masking modes or per-instruction reports.
+Landed in [#1887](https://github.com/kixel-ai/rind/pull/1887): `vg-cosim
+--hol-flags` writes fixed register-only cases from VG's and rind's models,
+`admin/prove cosim` replays them on the pinned upstream HOL Light model, and
+any mismatch fails, with no allowlist.
 
-For HOL, compare register forms of mnemonics in both the Lean models
-(VG plus rind) and upstream HOL Light. Derive the upstream list from
-`admin/upstream s2n-bignum` to exclude rind's fork additions.
+Decided 2026-12-13 (maintainer, #1887): the one known mismatch, 64-bit `btr`
+keeping ZF in VG's model where HOL Light leaves it undefined (Intel leaves
+ZF unaffected, AMD leaves it undefined, and rind supports both), is fixed in
+VG's model, not allowlisted. What remains once VG's model is fixed: move
+`admin/import-vg`'s REV to that model, re-vendor it with
+`admin/import-vg-models`, regenerate `proofs/hol-light/x86_flag_cases.tsv`
+with `admin/prove vg` (BTR's rows drop ZF from the defined mask), and run
+`admin/prove cosim` to see the replay pass.
 
-- Have `vg-cosim` write a small fixed set per shared mnemonic and width,
-  including shifts by 0, 1 and more than 1, `imul` and `mul` with and without
-  overflow, and zero and nonzero inputs to bit scans such as `bsf`.
-- Replay the same inputs and encodings with a HOL driver in the `cosim` job
-  under a time cap. Check every flag Lean defines for both definedness and
-  equality in HOL. Fail on missing cases, mismatches or timeout.
-- Record the scope of the check in the instruction-model ledger.
+## Waiting
+
+- pyca/verified-garbage: `execBtr` in `lean/VerifiedGarbage/TCB/X86_64/Gpr.lean` passes `s.zf` (ZF kept) and must pass `none` (ZF undefined), with VG's proofs that use `btr` still checking; verify by reading `execBtr` at VG's main.

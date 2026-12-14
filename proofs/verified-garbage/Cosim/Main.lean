@@ -1,3 +1,4 @@
+import Cosim.HolFlags
 import Cosim.X86_64
 import Cosim.AArch64
 import Cosim.Inventory
@@ -22,6 +23,9 @@ in every state tried. With `--rind` for `groups`, it writes the cases of the
 functions rind proves in its own model of `arch` instead (`Cosim/Rind.lean`,
 `Cosim/RindX86_64.lean`).
 
+`vg-cosim --hol-flags <path>` writes the fixed x86_64 register cases for
+`admin/prove cosim`.
+
 `vg-cosim aarch64 --inventory imported.tsv` checks VG's encodings and
 prints the instruction forms used by both sources, for `admin/prove vg`.
 -/
@@ -29,6 +33,9 @@ prints the instruction forms used by both sources, for `admin/prove vg`.
 open Cosim
 
 def main (args : List String) : IO UInt32 := do
+  if let ["--hol-flags", path] := args then
+    HolFlags.write path
+    return 0
   if let ["aarch64", "--inventory", path] := args then
     Inventory.printForms path
     return 0

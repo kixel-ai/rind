@@ -57,7 +57,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Imported theorems restated as axioms, below | an upstream proof is about the Rust wrapper's arguments and result | each docstring cites the theorem at the pinned revision, [the composition rule](/quest/m2/verified/README.md#composition-rule) bounds what it says, `admin/prove quotes` checks the fiat-crypto, Vale, SAW and NSym docstring excerpts and wrapper bindings, and for VG's, `admin/vg-binding` checks the theorem and routine binding; those under `Generated/` that `admin/hol-axioms` writes, [its rules](#generated-axioms) generate from the theorem's statement, and `admin/prove bytes` fails on any difference |
 | HOL Light X25519 definition equivalence | HOL Light's `rfcx25519(k,q)` and Lean's `rind.spec.rfcx25519 k q` give the same number for the x86_64 and aarch64 s2n-bignum contracts and the armv7 `X25519_NEON_SUBROUTINE_CORRECT` contract, where `rind.spec.rfcx25519`, the X25519 spec on every target, is BAIF's vendored ladder | [Trust base](#trust-base) and [the spec tests](#the-spec-tests) |
 | Assembly's object code | rind's build emits the instructions a proof is about, assembler and linker included | `admin/prove bytes`, `admin/prove lean`, and `admin/vg-bytes` compare the bytes |
-| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) marks the five constructor families with an [EL0 Sail refinement](#the-aarch64-sail-pilot). The others still rely on cosimulation |
+| Instruction models: HOL Light's kernel, s2n-bignum's x86 and Arm models, VG's Lean models, rind's extensions | each instruction does what the CPU does | `admin/prove cosim` checks HOL Light and `admin/prove vg` checks Lean against the CPU, Intel SDE or qemu. Lean's x86_64 checks include directed inputs alongside random ones. The [AArch64 inventory](verified-garbage/Cosim/aarch64-inventory.txt) marks the five constructor families with an [EL0 Sail refinement](#the-aarch64-sail-pilot). The others still rely on cosimulation. For the listed x86_64 register-only GPR forms, `admin/prove cosim` also cross-checks flags and registers between Lean (VG and rind) and upstream HOL Light's model. See [x86_64 flag definedness](#x86_64-flag-definedness). |
 | Lean's compiler, where the constructs below appear | compiled code agrees with the kernel's | none |
 | The CPU | it implements its architecture manual | none |
 
@@ -830,7 +830,7 @@ with the pull request's, and `aarch32/`, an AArch32 model of the A32
 instructions armv7's assembly runs, which `aarch32/proofs/simulator.ml`
 checks against qemu-arm.
 `sh/subshell.sh hol-light -- admin/prove cosim` runs both
-cosimulations, on an x86_64 CPU with AVX2.
+CPU cosimulations and the Lean-to-HOL comparison below, on an x86_64 CPU with AVX2.
 
 ## verified-garbage's models
 
@@ -907,8 +907,7 @@ the window edges and at unaligned addresses. RIP-relative operands keep
 the address in the encoding. A model fault skips that image and counts
 toward the reported total. If the model accepts a misaligned access and
 the CPU faults, the check fails. Every block still requires its random
-cases to run. This tests the encodings in use, including their masking
-modes, without checking equivalence between the Lean and HOL Light models.
+cases to run. This tests the encodings in use, including their masking modes.
 
 Not cosimulated: the `jmp`/`b` and the address of a static (`lea`, or
 `adrp` and `add`), which the assembler and linker resolve and the bytes
@@ -921,6 +920,42 @@ freed frame's bytes kept their values in the models, so a proof could read
 back a value a signal handler may have overwritten on hardware
 ([pyca/verified-garbage#5321](https://github.com/pyca/verified-garbage/issues/5321)).
 VG fixed it in both models before the commit `admin/import-vg` pins.
+
+### x86_64 flag definedness
+
+`Cosim/HolFlags.lean` builds register-only GPR cases from VG and rind
+`Instr` values using their encoders. The matrix uses zero and nonzero inputs,
+multiply with and without overflow, and shift counts zero, one and two where
+the Lean model accepts them. Faulting Lean inputs are omitted. Neither Lean
+model has scalar bit scans. The pinned mnemonic and width pairs in
+[`x86_flag_coverage.tsv`](hol-light/x86_flag_coverage.tsv) record the shared
+forms using upstream's model names where they distinguish forms. The list
+uses `MUL2` for MUL, `MULX4` for MULX and `IMUL3` for three-operand IMUL.
+The cross-check covers only flags and registers on those listed forms.
+It does not establish general equivalence between the Lean and HOL Light models.
+
+On x86_64, `admin/prove vg` regenerates
+[`x86_flag_cases.tsv`](hol-light/x86_flag_cases.tsv) and rejects drift. Its
+columns are the shared form name, GPR width (zero for operandless instructions),
+decimal code bytes, input GPRs, input flags, output GPRs, defined-flag mask
+and output flags. GPR order is RAX, RCX, RDX, RBX, RSP, RBP, RSI, RDI and
+R8 through R15. The flag bits from low to high are CF, ZF, SF and OF.
+`admin/prove cosim` replays the committed rows against the pinned
+`admin/upstream s2n-bignum` checkout in four shards, before the CPU
+campaigns start, each capped at ten minutes of CPU time (about 90 seconds per
+shard on an idle 24-CPU machine). The replay requires a single
+upstream decode, one completed step, matching RIP and GPRs, and a residue of
+`T` for the equality of every Lean-defined flag. Any mismatch fails; none is
+allowlisted. The fixture, coverage list, driver, and inlined upstream model
+enter the cosim result key.
+
+For 64-bit BTR, VG's model keeps ZF, as Intel's manual says, while HOL Light
+leaves it undefined, as AMD's manual does ("ZF is unaffected according to
+Intel but undefined according to AMD", upstream `x86/proofs/x86.ml`). rind
+runs on both, so the replay fails until VG's model leaves ZF undefined after
+`btr` and rind's VG pin moves to that model.
+
+### Proofs using VG's specs and models
 
 `Rind/VgChaCha20.lean` proves the keystream of VG's RFC 8439 spec,
 `VerifiedGarbage.Spec.ChaCha20`, is `Rind/Spec.lean`'s, and that the spec's
