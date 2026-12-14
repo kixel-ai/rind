@@ -38,8 +38,13 @@ Compare instruction counts only when their series labels match.
 
 [docs/benchmarks.md](docs/benchmarks.md#updating-this-report) says how to refresh the benchmark report.
 
-With [Nix](https://nixos.org), `nix develop` (or direnv) provides CI's
-toolchain. `sh/subshell.sh <shell> -- <command>` runs a command in one of
+The local gate needs [Quest](https://github.com/kixel-ai/quest/blob/main/SETUP.md)
+on the host PATH. To use the exact version hosted CI runs, start a shell with
+`nix shell "github:kixel-ai/quest/$(jq -er '.nodes.quest.locked.rev' flake.lock)"`
+before entering `nix develop` or direnv.
+
+[Nix](https://nixos.org) provides the rest of the toolchain.
+`sh/subshell.sh <shell> -- <command>` runs a command in one of
 `flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
 per checkout, where the maintainers' hosts have it, and as
 `nix develop .#<shell> --command <command>` otherwise. Neither collects
