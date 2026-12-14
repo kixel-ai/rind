@@ -102,7 +102,7 @@ reason = "The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in 
 [[gap]]
 operations = ["x448-ecdh"]
 on = ["desktop E-cores", "mini"]
-quest = "/quest/m5/speed/x448-agreement.md"
+quest = "/quest/m5/speed/x448-public-key.md"
 
 [[gap]]
 operations = ["sha256/64B"]

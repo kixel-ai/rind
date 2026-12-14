@@ -117,7 +117,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
-| rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 P-256 mixed addition and x86_64 RSA scalar and 4x multiplication and 8x squaring routines | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
+| rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), and RSA scalar and 4x multiplication and 8x squaring | `Aarch64/Generated/CompareBytes`, `Aarch64/Generated/CompareFixed`, `Aarch64/Generated/MlDsaAccL4`, `Aarch64/Generated/MlDsaAccL5`, `Aarch64/Generated/MlDsaAccL7`, `Aarch64/Generated/Sha256Hw`, `X86_64/Generated/Affine`, `X86_64/Generated/Affinex`, `X86_64/Generated/MixAddP256`, `X86_64/Generated/MixAddP256Alt`, `X86_64/Generated/MixAddP384`, `X86_64/Generated/MixAddP384Alt`, `X86_64/Generated/Mul4x`, `X86_64/Generated/Mulx4x`, `X86_64/Generated/Nohw`, `X86_64/Generated/Sqr8x`, `X86_64/Generated/Sqrx8x` | `admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits |
 | the SysV call from rind's ChaCha20-Poly1305 one pass (x86_64) | `X86_64/ChaCha20Poly1305` | `one_pass_abi` takes the selected seal or open theorem in `Rind/X86_64/ChaCha20Poly1305Correct.lean`. Trust the opaque wrapper's dispatch, in-place arguments, aligned Data with counter zero, static, stack, permissions, returned slice and little-endian u128 tag, and the extension to abstract Aeneas slices. `admin/prove lean` checks the Linux bytes and `admin/apple-bytes` the Apple copies |
 | rind's Lean proofs of its copy of aws-lc's NEON ChaCha20-Poly1305 seal and open (aarch64) | `Aarch64/ChaCha20Poly1305` | rind's proofs in `Rind/Aarch64/ChaCha20Poly1305Seal.lean` and `Rind/Aarch64/ChaCha20Poly1305Open.lean`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of aws-lc's eight-way AES-192-GCM kernels (aarch64) | `Aarch64/AesGcm192` | rind's proofs in `Rind/Aarch64/AesGcm8x192Kernel.lean`, checked against the bytes rind's build emits |
@@ -333,29 +333,13 @@ those inputs, in any worktree, restores in under a second.
   runs the code they are about. `ct_compare_bytes` saves R4 and LR in the
   8 bytes below SP, which its theorems assume aligned, below 2^32, and
   apart from the code and, for `CT_COMPARE_BYTES_CORRECT`, the strings.
-- `x86_64/p256_montjmixadd.ml`, `x86_64/p256_montjmixadd_alt.ml`, and
-  `aarch64/p256_montjmixadd.ml`: `P256_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`
-  and `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, rind's proofs that the
-  blocks in `low::x86_64::p256_montjmixadd::p256_montjmixadd`,
-  `low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt`, and
-  `low::aarch64::p256_montjmixadd::p256_montjmixadd`, which is s2n-bignum's
-  `p256_montjmixadd_alt`, leave the sum's z zero when the two points are
-  equal, which s2n-bignum's correctness theorem excludes, or opposite, whose
-  sum it states only as the point at infinity. Each
-  file carries s2n-bignum's definitions and lemmas for its routine and
-  replays its simulation: the routine's z is z1 times x2 z1² - x1, zero mod p
-  when the points' x's agree. `p256_montjmixadd_spec` in
-  `Rind/<Arch>/S2nNist.lean` restates it with s2n-bignum's theorem for
-  unequal points, so P-256 verification adds first and compares y's only
-  when z is zero.
-- `x86_64/p384_montjmixadd.ml`, `x86_64/p384_montjmixadd_alt.ml`, and
-  `aarch64/p384_montjmixadd.ml`: `P384_MONTJMIXADD_SAME_X_SUBROUTINE_CORRECT`
-  and `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`, the same for P-384's
-  blocks in `low::x86_64::p384_montjmixadd::p384_montjmixadd`,
-  `low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt`, and
-  `low::aarch64::p384_montjmixadd::p384_montjmixadd`, which is s2n-bignum's
-  `p384_montjmixadd_alt`, which `p384_montjmixadd_spec` in
-  `Rind/<Arch>/S2nNist.lean` restates.
+- `aarch64/p256_montjmixadd.ml` and `aarch64/p384_montjmixadd.ml` prove
+  `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT` and
+  `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT` for rind's copies of
+  s2n-bignum's `p256_montjmixadd_alt` and `p384_montjmixadd_alt`. They replay
+  the simulation to show z₁ (x₂ z₁² − x₁) vanishes for equal or opposite
+  points. `Rind/Aarch64/S2nNist.lean` combines this result with
+  s2n-bignum's correctness theorem for unequal points.
 - `x86_64/mldsa_pointwise_acc_l4.ml`, `l5`, and `l7` prove the AVX2
   multiply-accumulates on rind's inline blocks, from ENDBR64 through
   VZEROUPPER. The two shared inputs may overlap. The proofs require
@@ -1638,6 +1622,18 @@ none, do not.
   mutable state and proves both rounds' stores miss it even as the state
   pointers swap. BINSEC checks the surrounding Rust in the three
   `ct_binsec_mlkem` parameter sets and `ct_binsec_digest`.
+- `Rind/X86_64/MixAddProof.lean` proves execution, the register and memory
+  frame, and constant-time leakage of the inline `p256_montjmixadd` and
+  `p384_montjmixadd` blocks and both `_alt` variants. Only the three
+  argument addresses and stack pointer are public. The buffers may
+  overlap. The proof covers the saves and restores and shows that a caller's
+  return slot outside the output is preserved. The blocks end before the
+  return. `MixAddRun.lean` proves that any two executions with the same
+  Jacobian input and affine x have the same output z. `Rind/NistMixAdd.lean`
+  supplies a different affine y with the same x. For equal or opposite
+  inputs, the modified sum is infinity. The upstream theorem accepts any
+  reduced coordinates for unequal points, so `Rind/X86_64/S2nNist.lean`
+  derives z = 0 for the modified inputs and transfers it to the originals.
 - `Rind/X86_64/MontNohwProof.lean` proves `bn_mul_mont_nohw_correct`
   for aws-lc's scalar Montgomery multiplication. It shares the 4x
   multiplier's arithmetic, stack walk and register restoration. Its
@@ -2676,9 +2672,9 @@ weights. `Rind/P384Multiples.lean` proves the laws by which the sum is
 e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
-rind's HOL Light lemma above proves equal or opposite points leave, and the
-theorems assume `Drbg`, the same system and entry checks as P-256, and
-correct cached slices and public key encodings.
+rind proves for equal or opposite points in Lean on x86_64 and HOL Light on
+aarch64. The theorems assume `Drbg`, the same system and entry checks as P-256,
+and correct cached slices and public key encodings.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
@@ -5631,8 +5627,8 @@ Beyond Lean's kernel:
   it checks that both RDI and RSI receive the mutable Jacobian pointer
   and RDX receives the affine pointer. Only
   `bn_mulx4x_mont`'s statement takes `LinuxBuild`. For the other RSA routines,
-  P-256 mixed addition, AArch64 comparisons and SHA-256, `admin/apple-bytes` checks the Apple assembly against
-  the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
+  x86_64 NIST mixed additions, AArch64 comparisons, ML-DSA accumulation and SHA-256,
+  `admin/apple-bytes` checks the Apple assembly against the GNU/Linux build. On other non-Apple AArch64 targets, the contract relies
   on the shared Linux assembly and AAPCS64 convention. The proof run
   compares both generated directories against the committed files owned by
   the Lean assembly generator, including when Lake reused the proof.

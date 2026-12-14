@@ -810,11 +810,11 @@ over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
 s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
-and settles equal or opposite points by cases. P-256's and P-384's mixed
-additions are also proven, by rind's own HOL Light lemmas, to leave z zero
-for equal or opposite points, as rind's own formulas over fiat-crypto's
-fields on armv7 and the portable backend do by construction, so they add
-first and compare y's only when z is zero. The portable
+and settles equal or opposite points by cases. For P-256 and P-384, rind
+proves in Lean on x86_64 and HOL Light on aarch64 that mixed addition leaves
+z zero for equal or opposite points. Rind's own formulas over fiat-crypto's
+fields on armv7 and the portable backend do so by construction. These paths
+add first and compare y's only when z is zero. The portable
 backend keeps P-521's accumulator in fiat-crypto's limbs on both paths and
 reads the x's difference from the addition's own first steps. Each curve
 then checks `r` against `X / Z²` as `r Z² = X`, and `(r + n) Z² = X` when
@@ -853,8 +853,11 @@ square to Rust. On x86_64 they took 32 and 23 ns against fiat-crypto's
 Each product carries one limb further to meet fiat-crypto's tight bounds.
 On sixteen 28-bit limbs, fiat-crypto took 162 and 92 ns on a Neoverse N2
 running armv7 code. OpenSSL's 32-bit product with the input carry needed
-for loose limbs took 178 ns for both operations. Those limbs use
-fiat-crypto throughout. Its Coq proof covers only its own operations.
+for loose limbs took 178 ns for both operations. Both widths form the
+ladder's AA + 39081 E by splitting each single-limb product at the
+radix and folding the last carry into the low and middle limbs. This
+leaves a loose sum for the next multiply.
+Fiat-crypto's Coq proof covers only its own operations.
 Differential tests check the port's
 residues and bounds and the whole ladder against big-integer arithmetic.
 DHKEM(X448, HKDF-SHA512) uses this agreement with RFC 9180's KEM ID 0x0021.
