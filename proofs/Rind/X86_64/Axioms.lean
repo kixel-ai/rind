@@ -1,5 +1,17 @@
 module
 import Rind.BvAxioms
+-- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.Aes
+import all Rind.AesInverse
+import all Rind.X86_64.AesNohw
+import all Rind.X86_64.AesNohwBatch
+import all Rind.X86_64.AesNohwCtr
+import all Rind.X86_64.AesNohwCtrLoop
+import all Rind.X86_64.AesNohwKey
+import all Rind.X86_64.AesNohwRound
+import all Rind.X86_64.GhashFold
+import all Rind.X86_64.GhashNohw
+import all Rind.X86_64.GhashWide
 public import Rind.X86_64.AesGcmComposed
 public import Rind.X86_64.AesNohwCbc
 public import Rind.X86_64.AesNohwKey

@@ -188,16 +188,16 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | Argon2id | libsodium + rind |  | rind |  |
 | SPAKE2+ | rind, over P-256 |  |  |  |
 | OPAQUE, over the rows it builds on | rind |  |  |  |
-| X25519 | s2n-bignum ✓ |  | BoringSSL ✓ + curve25519-dalek ✓ | curve25519-dalek ⚡ |
+| X25519 | s2n-bignum ✓ |  | BoringSSL ✓ + curve25519-dalek ✓ | curve25519-dalek ✓ |
 | X448 | OpenSSL ⚡ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ⚡ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
-| Ed25519 | s2n-bignum ✓ + Graviola ✓ + rind ✓ |  | curve25519-dalek ✓ + rind ✓ | curve25519-dalek ⚡ + rind ⚡ |
+| Ed25519 | s2n-bignum ✓ + Graviola ✓ + rind ✓ |  | curve25519-dalek ✓ + rind ✓ | curve25519-dalek ✓ + rind ✓ |
 | ristretto255 | s2n-bignum ✓ + rind |  | curve25519-dalek | curve25519-dalek |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
 | P-384 ECDH, ECDSA | s2n-bignum ✓ + rind ✓ + Graviola ✓ + verified-garbage ✓ |  | fiat-crypto ✓ + rind ⚡ | fiat-crypto ✓ + rind |
 | P-521 ECDH, ECDSA | s2n-bignum ✓ + rind ✓ |  | fiat-crypto ✓ + rind ⚡ |  |
 | ML-KEM-512, ML-KEM-1024 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ |  | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ✓ + rind ✓ + Graviola ✓ |
 | ML-KEM-768 | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ + verified-garbage ✓ | s2n-bignum ✓ + mlkem-native ✓ + Graviola ✓ | mlkem-native ⚡ + OpenSSL ⚡ + Graviola ⚡ | mlkem-native ✓ + rind ✓ + Graviola ✓ |
-| X-Wing, over the rows it builds on | rind ✓ |  | rind |  |
+| X-Wing, over the rows it builds on | rind ✓ |  | rind | rind ✓ |
 | ML-DSA-44, ML-DSA-65, ML-DSA-87 | s2n-bignum ✓ + mldsa-native ✓ |  | mldsa-native ⚡ + OpenSSL ⚡ | mldsa-native ⚡ + rind |
 | SLH-DSA, over the SHA-2 and SHA-3 rows it builds on | SPHINCS+ ✓ + rind | SPHINCS+ |  |  |
 | RSA signatures, OAEP, blind signatures, key generation | s2n-bignum ✓ + aws-lc ⚡ + Graviola ⚡ + verified-garbage |  | aws-lc ✓ (Montgomery multiplication) + Graviola ⚡ + rind ⚡ | Graviola ⚡ + rind ⚡ |
@@ -271,8 +271,8 @@ with portable Rust in place of the assembly armv7 runs regardless.
   carry chains in registers there, and on x86_64 armv7's P-256 loop widened
   to `u128` ran ECDH and verification no faster end to end. The 64-bit columns
   are the ones this table's portable column describes; 32-bit portable
-  targets run armv7's sources, but not its X25519 and Ed25519 ✓s: rind's
-  proofs of those cover armv7's build, with its assembly, and no other.
+  targets run armv7's sources. Portable X25519 and Ed25519 are proven
+  at both widths with dalek's serial backend and default limb width.
 - P-521 on armv7: rind and aws-lc-rs both run [fiat-crypto]'s field
   arithmetic, which spills no carry flag there. A `umaal` multiply ran more
   instructions in [#281], so rind keeps the verified code.
@@ -285,7 +285,7 @@ tests use [Wycheproof]'s vectors.
 | Source | How rind uses it | License | What is verified |
 |---|---|---|---|
 | [Graviola] | copied: rind began as a copy of it, and rind-rustls of its rustls-graviola; its aarch64 ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 window and round constants follow its portable SHA-256 | Apache-2.0 OR ISC OR MIT-0 | rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two-block AVX2 kernel and aarch64's four-block NEON code, through Aeneas over rind's models of the intrinsics they call, which `admin/prove` tests against the CPU, and aarch64's one-block code in general-purpose registers, from cifra: each computes RFC 8439's keystream for its blocks and XORs it into the buffer. They also cover ML-KEM's FIPS 203 construction, from rind's KEM API down to the polynomial routines and SHA-3, for all three parameter sets on portable, aarch64 and x86_64, including ML-KEM-1024's AVX-512 eight-way matrix sampler and ML-KEM-768's verified-garbage routines where they run: rind refuses invalid inputs before sampling. Where sampling is needed, it returns FIPS 203's result exactly when `SampleNTT` finishes on every matrix input and diverges without failing or panicking otherwise, including on fallback. They also cover the Graviola-derived Ed25519 (`high/ed25519.rs`), P-384 (`mid/p384.rs`), and ECDSA (`high/ecdsa.rs`) wrappers on x86_64 and aarch64 where the `rind` row below covers those operations, and its scalar Poly1305 (`low/generic/poly1305.rs`), which x86_64 CPUs without SSE4.1 run, against RFC 8439. Nothing else of it is verified. |
-| rind | its own code | Apache-2.0 OR ISC OR MIT-0 | [`proofs/`](proofs/README.md) proves its rolled SHA-384/512 block function for 32-bit microcontrollers and its ESP-IDF Xtensa SHA-256 against FIPS 180-4 in Lean, the latter through the Rust its `asm!` rotates and block load stand in for, whose instructions it trusts; its Ed25519 signing and half-size verification glue on aarch64 (with the SHA-3 instructions, and on Linux without them; `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which `admin/prove` also writes for aarch64) and on x86_64 (with AVX2 or Intel AVX without AVX2, over s2n-bignum's routines and curve25519-dalek's AVX2 verification port); its Ed25519 on armv7, from its signature API down to the [curve25519-dalek] functions it calls and [aws-lc]'s SHA-384/512, whose own rows say what covers them; and its P-384 and P-521 ECDH and ECDSA glue, generator combs, and twin multiplications on x86_64 and aarch64 (`proofs/Rind/X86_64/P384Keygen.lean`, `P384Signature.lean`, `P521Keygen.lean`, `P521Signature.lean`, and their aarch64 copies), over s2n-bignum's and, for P-384, verified-garbage's routines, with the AVX2, SSE2, and NEON comb table select models tested against the CPU |
+| rind | its own code | Apache-2.0 OR ISC OR MIT-0 | [`proofs/`](proofs/README.md) proves its rolled SHA-384/512 block function for 32-bit microcontrollers and its ESP-IDF Xtensa SHA-256 against FIPS 180-4 in Lean, the latter through the Rust its `asm!` rotates and block load stand in for, whose instructions it trusts; its Ed25519 signing and half-size verification glue on aarch64 (with the SHA-3 instructions, and on Linux without them; `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which `admin/prove` also writes for aarch64) and on x86_64 (with AVX2 or Intel AVX without AVX2, over s2n-bignum's routines and curve25519-dalek's AVX2 verification port); its Ed25519 on armv7 and the portable backend, from its signature API down to [curve25519-dalek] and either [aws-lc]'s SHA-384/512 on armv7 or the ordinary and rolled Rust SHA-512 on the portable backend; and its P-384 and P-521 ECDH and ECDSA glue, generator combs, and twin multiplications on x86_64 and aarch64 (`proofs/Rind/X86_64/P384Keygen.lean`, `P384Signature.lean`, `P521Keygen.lean`, `P521Signature.lean`, and their aarch64 copies), over s2n-bignum's and, for P-384, verified-garbage's routines, with the AVX2, SSE2, and NEON comb table select models tested against the CPU |
 | [Argon2's reference] | ported: its AVX-512F, AVX2, and SSSE3 BlaMka rounds, `blamka-round-opt.h`, to Rust intrinsics, for Argon2id on x86_64 CPUs with each | CC0-1.0 OR Apache-2.0, taken under CC0-1.0 | nothing |
 | [libsodium] | ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of the reference's SSSE3 rounds, to Rust intrinsics, for Argon2id on aarch64 | ISC; the fill's C CC0-1.0, as the reference's | nothing |
 | [s2n-bignum] | copied: its assembly for the elliptic curves, RSA, ML-KEM, ML-DSA, Keccak-f, and aarch64 AES-GCM, transliterated into Rust `asm!` by `admin/parse-asm`, which ends each x86_64 routine using 256-bit registers with `vzeroupper` | Apache-2.0 OR ISC OR MIT-0; its ML-KEM, ML-DSA, and aarch64 Keccak-f routines (from mlkem-native and mldsa-native) Apache-2.0 OR ISC OR MIT; its aarch64 AES-GCM `_alt` kernels and x86_64 single-state Keccak-f (from OpenSSL) Apache-2.0 | HOL Light proofs ([x86_64](thirdparty/s2n-bignum/x86/proofs), [aarch64](thirdparty/s2n-bignum/arm/proofs)) that each routine's object code computes its specified result for all inputs; some also prove that its memory accesses stay in bounds and that its branches and addresses depend on no secret. `admin/prove bytes` checks that rind's build of each routine holds the instructions its proof lists, with the differences [below](#s2n-bignums-constant-time-theorems), so the proofs are of rind's code. The aarch64 AES-GCM kernels' theorems cover the in-place calls rind makes. |
@@ -299,7 +299,7 @@ tests use [Wycheproof]'s vectors.
 | [OpenSSL] | copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from `sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON, `keccak1600-armv4`, in Rust `global_asm!`. Ported to Rust from `crypto/ec/curve448/arch_64/f_impl64.c`: its p448 products | Apache-2.0 | rind's own HOL Light proofs that its AVX2 SHA-256 and SHA-512 routines, of the object code rind's build emits, compute their results against s2n-bignum's FIPS 180-4 specs, and [`proofs/`](proofs/README.md)' proofs of rind's SHA-256 and SHA-384/512 around them. The Keccak-f and p448 routines have no proof. |
 | [XKCP] | ported: its AVX2 four-way Keccak-f, `KeccakP1600times4_PermuteAll_24rounds` in `KeccakP-1600-times4-SIMD256.c`, to Rust intrinsics, one row of the output state at a time as its `thetaRhoPiChiIotaPrepareTheta` computes it, again with AVX-512 VL rotations, for SLH-DSA's SHAKE sets on x86_64 with AVX2 | CC0-1.0 | [`proofs/`](proofs/README.md) proves the port's one-block SHAKE256, AVX2 and AVX-512 VL, against FIPS 202 in Lean |
 | [SPHINCS+] | ported: the SPHINCS+ team's FIPS 205 code (`sign.c`, `fors.c`, `wots.c`, `merkle.c`, and its AVX2 builds' `treehashx4` and `treehashx8`, generalised over the lane count) on every CPU, and its x86_64 AVX2 eight-way SHA-256 (`sha256avx.c`), to Rust, from the `bas/fips205` branch | public domain, or CC0-1.0, 0BSD, or MIT-0 | rind's Lean proof covers FIPS 180-4 compression on each AVX2 lane, and [`proofs/`](proofs/README.md) proves the construction's port, with rind's multilane hash glue, against FIPS 205 in Lean, through Aeneas, for every parameter set, on x86_64 CPUs that run the verified SHA-256 and SHA-512 routines and on aarch64 with the crypto extension. |
-| [curve25519-dalek] | dependency, with its serial backend, for armv7 and the portable backend; ported: its AVX2 backend's field arithmetic, point formulas, and base point table, to Rust intrinsics, for Ed25519 verification's four-point multiplication and for the constant-time variable-point multiplication (a fixed window of four bits over signed digits, each table entry read through masks) of ristretto255 and edwards25519, on x86_64 CPUs with AVX2 but without ADX and on Zen 3, and for Ed25519 verification on Coffee Lake U0 | BSD-3-Clause | Beneficial AI Foundation's [Lean proofs](https://github.com/Beneficial-AI-Foundation/curve25519-dalek-fork/tree/f6351dfe59cdd894f94260bc66de33d6bff8e6f6/curve25519-dalek/lean), through Aeneas, that its serial backends compute their specified results, of its fork's source; `admin/prove dalek` checks that the release rind builds translates to the same code in every definition rind's X25519 and Ed25519 reach in armv7's configuration, 32-bit with precomputed tables; the portable backend's 64-bit one is unchecked. [`proofs/`](proofs/README.md) restates those of `MontgomeryPoint::mul_clamped` and `mul_base_clamped` as axioms and proves rind's X25519 on armv7 around them, the public key on every CPU and the shared secret on CPUs without NEON; with [BoringSSL]'s NEON ladder, which rind's HOL Light proof covers, armv7's X25519 earns the ✓. It restates those of the ten Edwards and scalar functions rind's Ed25519 calls as axioms too, and proves rind's Ed25519 on armv7 around them on every CPU, whose SHA-384/512 runs [aws-lc]'s NEON or integer routine, which rind's HOL Light proofs cover, so armv7's Ed25519 earns the ✓ too. [`proofs/`](proofs/README.md) proves rind's port of its AVX2 backend's four-point multiplication, which Ed25519 verification runs, over models of its intrinsics that rind tests against the CPU; nothing yet covers the port's constant-time multiplication. Its `fiat` backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg` flag for the whole build selects it, so rind refuses it rather than let the build pick. |
+| [curve25519-dalek] | dependency, with its serial backend, for armv7 and the portable backend; ported: its AVX2 backend's field arithmetic, point formulas, and base point table, to Rust intrinsics, for Ed25519 verification's four-point multiplication and for the constant-time variable-point multiplication (a fixed window of four bits over signed digits, each table entry read through masks) of ristretto255 and edwards25519, on x86_64 CPUs with AVX2 but without ADX and on Zen 3, and for Ed25519 verification on Coffee Lake U0 | BSD-3-Clause | rind [vendors](proofs/curve25519-dalek/RIND.md) and kernel-checks Beneficial AI Foundation's Lean proofs of the functions X25519 and Ed25519 call on armv7 and the portable backend. `admin/prove dalek` compares the reached definitions with the crates.io release translated for the serial backend with precomputed tables, on both 32- and 64-bit limbs. [rind's proofs](proofs/README.md#curve25519-daleks-proofs) use those theorems directly for X25519 public keys, shared secrets without NEON and Ed25519 on every armv7 CPU and portable builds with the serial backend and default limb width. Portable X-Wing uses the same X25519 proofs. rind's HOL Light proofs cover [BoringSSL]'s NEON ladder and [aws-lc]'s SHA-384/512 routines. [`proofs/`](proofs/README.md) proves rind's port of its AVX2 backend's four-point multiplication, which Ed25519 verification runs, over models of its intrinsics that rind tests against the CPU; nothing yet covers the port's constant-time multiplication. Its `fiat` backend would run [fiat-crypto]'s verified field arithmetic instead, but only a `--cfg` flag for the whole build selects it, which rind rejects on armv7. Portable builds overriding the backend to `fiat` are outside the proof. |
 | [ref-impl-simulation] | copied: its twisted Edwards group law, `DalekSim/Edwards.lean`, as [`proofs/Rind/Edwards.lean`](proofs/Rind/Edwards.lean), which rind's Ed25519 proofs build on; no shipped code | MIT | it is itself a Lean proof, which `admin/prove lean` checks |
 | [libsecp256k1] | ported: its constant-time safegcd inversion, `secp256k1_modinv32` and `secp256k1_modinv64`, to Rust, generalised from 256 bits to any length, for inversion modulo RSA moduli and edwards25519's group order and for coprimality on armv7 and the portable backend | MIT | nothing: Bernstein and Yang's paper and libsecp256k1's `doc/safegcd_implementation.md` argue its correctness, and [safegcd-bounds](https://github.com/sipa/safegcd-bounds/blob/master/genproofhd.md) proves, partly by computer, the divstep count rind runs for any length. rind's tests check it against s2n-bignum's, num-bigint's, and aws-lc's vectors. |
 | [fiat-crypto] | copied, by `admin/import-fiat`: its NIST curve field and scalar arithmetic for armv7 and the portable backend, and its p448 field for every backend, with each select's mask and each subtraction's borrow out behind a value barrier, as its C has the masks with `--use-value-barrier`, and its additions, subtractions, and multiplications wrapping, so debug builds check none for overflow | MIT OR Apache-2.0 OR BSD-1-Clause | [Coq proofs](https://github.com/mit-plv/fiat-crypto/tree/67316f05d771f7f2db62beede59e9b56406a9efd) that each generated field operation is correct: evidence for the arithmetic of the Rust fiat-crypto prints. rind's copy is that Rust with `admin/import-fiat`'s mechanical edits, which `admin/import-fiat --check` undoes to fiat-crypto's exact files; the compiled copy is tested, not proved. rind's point formulas, inversion, and table lookup over them are not covered. |
@@ -782,6 +782,10 @@ does. Variable point multiplication is s2n-bignum's `p521_jscalarmul`.
 s2n-bignum's P521 point addition requires points that are not at infinity,
 equal, or opposite, so the comb keeps to that, selecting around the cases
 it reaches.
+Reused P-521 keys use the same four slices as P-384, spaced 131 bits
+apart. The top slice includes the carry at bit 521 and three trailing
+zeros through bit 524. The shared chain skips doubling at infinity.
+Nonzero Booth digits can select any of the 16 entries in a generator row.
 
 On Arrow Lake's E-cores (Skymont) rind's P-521 takes 2.3 to 2.8 times its
 P-core time, against 1.2 for all of OpenSSL's and 1.8 for
@@ -804,16 +808,14 @@ Outside VG and the four-slice paths, ECDSA verification computes
 `u1 G + u2 Q` in one chain of doublings. It reads a width-5 NAF of `u2`
 over Q's first eight odd multiples, made affine by one batched inversion,
 and a width-5 NAF of `u1` over the first generator row (width 6 for P-256).
-P-521 can also cache 17Q to 31Q for a width-6 NAF of `u2` on
-reused keys. s2n-bignum's point
+s2n-bignum's point
 additions are proven only for unequal points, so P-521's first compares x's
 and settles equal or opposite points by cases. P-256's and P-384's mixed
 additions are also proven, by rind's own HOL Light lemmas, to leave z zero
 for equal or opposite points, as rind's own formulas over fiat-crypto's
 fields on armv7 and the portable backend do by construction, so they add
 first and compare y's only when z is zero. The portable
-backend's P521 runs the whole chain in fiat-crypto's limbs, rather than
-converting each coordinate to and from words at every point routine, and
+backend keeps P-521's accumulator in fiat-crypto's limbs on both paths and
 reads the x's difference from the addition's own first steps. Each curve
 then checks `r` against `X / Z²` as `r Z² = X`, and `(r + n) Z² = X` when
 `r + n < p`, without an inversion.
@@ -1057,13 +1059,15 @@ key keeps the expanded keys, so decapsulation does not expand the seed again.
 It runs ML-KEM-768 as [ML-KEM](#ml-kem) does, so a CPU's choice of routines
 for that set applies, with its mitigations.
 
-On x86_64 and aarch64, [the Lean proof](proofs/Rind/X86_64/XWingApi.lean)
+On x86_64, aarch64 and the portable backend,
+[the Lean proof](proofs/Rind/X86_64/XWingApi.lean)
 covers generating the cached public key, exporting and reparsing it for
 encapsulation, and parsing and decapsulating a ciphertext. The generated
 key carries evidence that all nine matrix samples finish, even if VG's
 bounded sampler makes rind recompute the matrix. The proof distinguishes
 X25519's base point in key generation and encapsulation from its ladder
-on a peer share in encapsulation and decapsulation.
+on a peer share in encapsulation and decapsulation. Portable uses dalek
+for both and the unbounded ML-KEM sampler throughout.
 
 The draft's text takes an all-zero X25519 secret, from a public key or a
 ciphertext of small order, as any other, and `rind::kem` follows it: the
