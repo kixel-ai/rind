@@ -7861,8 +7861,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms P256Base.first_row
 
-/-- info: rind.x86_64.witness.p256JacBase witnesses rind.x86_64.P256Base.jac_base_multiply_spec; outside facts: [∃ t,
-   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+/-- info: rind.x86_64.witness.p256JacBase witnesses rind.x86_64.P256Base.jac_base_multiply_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
+     (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
 #check_witness P256Base.jac_base_multiply_spec using witness.p256JacBase
 

@@ -53,7 +53,7 @@ private abbrev zeroScalar := Array.repeat 4#usize 0#u64
 
 private theorem scalarBound : wordsNat zeroScalar.val < n256 := by decide
 
-theorem p256JacBase (h : RunsSelect) : hypotheses_of% P256Base.jac_base_multiply_spec :=
+theorem p256JacBase (h : Runs) : hypotheses_of% P256Base.jac_base_multiply_spec :=
   ⟨h, zeroScalar, scalarBound, trivial⟩
 
 theorem p256Base (h : Runs) : hypotheses_of% P256Base.base_multiply_spec :=
