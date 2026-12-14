@@ -99,7 +99,9 @@ verified-garbage's routines re-encoded for it ✓.
   and 8% faster at 1350 B.
 - AES-GCM key setup: a key reaches its cipher through an indirect call, so
   that a binary links only the ciphers it names; the call adds about 3 ns per
-  key or 32 B seal.
+  key or 32 B seal. [Specializing that call by CPU and key size](benchmarks/aead-key-ops.md)
+  sped up short x86_64 seals but made key setup and drop slower on every
+  CPU tested and gave no consistent short-packet gain on Apple silicon.
 - P-256 without ADX: verification runs s2n-bignum's verified routines rather
   than aws-lc's `ecp_nistz256`.
 - P-256 on AMD CPUs with ADX but without AVX-512 IFMA, as Zen 3: a public
