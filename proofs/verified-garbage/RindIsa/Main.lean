@@ -62,13 +62,6 @@ def addend (a : Int) : String :=
   let h := String.ofList (Nat.toDigits 16 a.natAbs)
   if a < 0 then s!"-0x{h}" else if a = 0 then "" else s!"+0x{h}"
 
-/-- The calls in `c`: each callee's name and program. -/
-def calls : VG.Prog Rind.X86_64.isa → List (String × VG.Prog Rind.X86_64.isa)
-  | .seq a b | .ite _ a b => calls a ++ calls b
-  | .loop b _ => calls b
-  | .call n b => [(n, b)]
-  | _ => []
-
 def printFunction (path : String) (bs : List Nat) (rs : List Rind.X86_64.Reloc)
     (tables : List (String × String × List (BitVec 64))) : IO Unit := do
   IO.println s!"function {path}"
@@ -86,15 +79,16 @@ def x86_64 : IO UInt32 := do
   for (_, table, _) in tables do
     IO.println s!"align {table} 16"
   for p in Rind.X86_64.proven do
-    let some (bs, rs) := Rind.X86_64.function p.prog p.ret
+    let some (bs, rs) := Rind.X86_64.function p.prog p.ret p.locals
       | IO.eprintln s!"rind-asm: {p.path} does not encode"; return 1
     for (name, ws) in Rind.X86_64.statics p.prog do
       unless p.statics.any fun (n, _, ws') => n == name && ws' == ws do
         IO.eprintln s!"rind-asm: {p.path} reads {name}, which it does not list with those words"; return 1
-    for (n, b) in calls p.prog do
+    for (n, b) in Rind.X86_64.calls p.prog do
+      if p.locals.any (·.name == n) then continue
       let some q := Rind.X86_64.proven.find? (·.path == n)
         | IO.eprintln s!"rind-asm: {p.path} calls {n}, which rind does not prove"; return 1
-      if (Rind.X86_64.function b q.ret).map (·.1) != (Rind.X86_64.function q.prog q.ret).map (·.1) then
+      if Rind.X86_64.function b q.ret q.locals != Rind.X86_64.function q.prog q.ret q.locals then
         IO.eprintln s!"rind-asm: {p.path} calls {n} as a program other than its own"; return 1
     printFunction p.path bs rs p.statics
   for (path, prog) in Rind.X86_64.provenBlocks do
