@@ -80,7 +80,7 @@ mod test;
 
 // vvv Public API
 pub use error::{Error, KeyRejected};
-pub use high::signature::any::KeyPair;
+pub use high::signature::any::{Boxed, KeyPair};
 
 /// Non-API documentation
 #[cfg(doc)]

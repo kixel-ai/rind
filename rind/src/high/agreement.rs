@@ -6,7 +6,7 @@ use super::asn1::{self, Type};
 use super::curve::{self, Curve, MAX_SCALAR_LEN};
 use super::pkcs8;
 use super::sec1;
-use super::signature::{Buffer, Pkcs8, Spki};
+use super::signature::{Buffer, MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Spki};
 use super::spki;
 use crate::error::{Error, KeyFormatError};
 use crate::low;
@@ -198,13 +198,13 @@ impl PrivateKey {
     /// does, with its public key.
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let public = self.public.as_ref();
-        Pkcs8(Buffer::encode(|output| match &self.private {
+        Pkcs8::encode::<MAX_CURVE_PKCS8_LEN>(|output| match &self.private {
             Private::X25519(key) => key.to_pkcs8(public, output),
             Private::X448(key) => key.to_pkcs8(public, output),
             Private::P256(key) => key.to_pkcs8(public, output),
             Private::P384(key) => key.to_pkcs8(public, output),
             Private::P521(key) => key.to_pkcs8(public, output),
-        }))
+        })
     }
 
     /// Encodes the private key as the scalar [`Self::from_scalar`] loads.
@@ -614,14 +614,14 @@ impl PublicKey {
             AlgorithmId::EcdhP384 => (ec, Some(curve::P384::oid())),
             AlgorithmId::EcdhP521 => (ec, Some(curve::P521::oid())),
         };
-        Spki(Buffer::encode(|output| {
+        Spki::encode::<MAX_CURVE_SPKI_LEN>(|output| {
             spki::encode(
                 self.as_ref(),
                 algorithm,
                 curve.map(asn1::Any::ObjectId),
                 output,
             )
-        }))
+        })
     }
 
     #[expect(
