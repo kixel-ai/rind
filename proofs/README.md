@@ -2435,17 +2435,21 @@ SHA-512 (`sha512E`), whose 64 bytes ECDSA reads whole:
 the 2^519 that `FieldElement::sqrt_candidate`'s 519 squarings compute.
 `ecdsaP521Sign` and `ecdsaP521Verifies` in
 `Rind/Nist.lean` are `Rind/Spec.lean`'s FIPS 186-5 ECDSA at P-521's p, n, and
-G. Verification's twin multiplication, `JacobianPoint::public_twin_multiply`,
-reads a 522-digit width-5 NAF of e/s, whose multiples of G come from the
-comb's first table, and a width-5 or, once a key's cache of 17Q to 31Q is
-built, width-6 NAF of r/s over Q's odd multiples, which `p521_jadd` and
-`JacobianPoint::public_batch_as_affine` build; `Rind/P521Multiples.lean`
-proves every finite point on the curve has order n, so those multiples are
-distinct and finite. The proof works in Mathlib's group of points, where the
-sum is e/s·G + r/s·Q, and each term is added by `public_add_affine`, which
-`Rind/X86_64/P521Msm.lean` proves for any points. The theorems assume
-`Drbg`, `Fills`, and `Held`, and correct cached odd multiples and public
-key encodings.
+G. On first use or during cache construction, verification reads
+522-digit width-5 NAFs of e/s and r/s over the generator comb's first
+table and Q's first eight odd multiples. On reuse, `build_slices_spec`
+proves that one batch inversion gives the first four odd multiples of
+2^(131j) Q for j from 0 to 3. `Rind/P521Multiples.lean` proves every
+finite point has order n, so all 16 entries are finite and each addition
+in the build has unequal inputs. `sliced_multiply_spec` splits the
+zero-extended 525-digit width-4 NAF of r/s across those rows and adds
+the signed comb windows of e/s at offsets 15, 10, 5 and 0. Both walks
+compute e/s·G + r/s·Q in Mathlib's group of points, skipping doublings
+at infinity and using `public_add_affine`, which `Rind/X86_64/P521Msm.lean`
+proves for any points. The theorems assume `Drbg`, `Fills`, `Held`, and
+the cache invariants for public key encodings and the four slices.
+Loading and cloning preserve the latter through the quote-checked
+`Rind/ReuseCache.lean` model.
 
 P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
