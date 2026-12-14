@@ -312,8 +312,10 @@ Hand-written arithmetic no proof covers, by where it came from:
   `admin/apple-bytes` checks Apple's build holds too, through the trusted
   restatements `seal_aws_lc_spec` and `open_aws_lc_spec`, whose claim that
   the wrappers meet the proofs' `Pre` is the point to read. Its
-  copies of aws-lc's x86_64 seal and open are proven constant-time but not
-  correct, and aws-lc-rs's originals check them. Its copies of BoringSSL's AVX2
+  copies of aws-lc's x86_64 seal and open have functional and constant-time
+  proofs for SSE4.1 and AVX2. Read `one_pass_abi` against the SysV calls,
+  the in-place slice, the key block and the returned tag. The Linux byte
+  check and Apple comparison cover all four bodies. Its copies of BoringSSL's AVX2
   and AVX-512 AES-GCM update kernels are proven correct and constant-time for
   the Linux build's bytes, which `admin/apple-bytes` also checks in Apple's build.
   The trusted restatements `avx2_update_spec` and `avx512_update_spec`
@@ -333,8 +335,8 @@ Hand-written arithmetic no proof covers, by where it came from:
   multiplication on x86_64 without ADX and on Zen 3 (`proofs/` proves the
   port's multi-scalar multiplication, which Ed25519 verification runs there
   and on Coffee Lake U0); and aws-lc's
-  constant-time SSE2 AES and integer GHASH. armv7's no-NEON ports of the
-  integer AES and GHASH have functional proofs in Lean but still lack a
+  constant-time SSE2 AES and integer GHASH. Both these x86_64 ports and
+  armv7's no-NEON ports have functional proofs in Lean. Neither has a
   constant-time proof.
   `low::generic::mldsa_poly::backend_matches_port` checks the ML-DSA port
   against the AVX2 and Neon routines.

@@ -40,4 +40,3 @@ Implementation steps:
 ## Related
 
 - [Link only the key's cipher into aead::Sealer](/quest/m4/adoption/sealer-links-one-cipher.md)
-- [Specialize aead::Key Ops dispatch by CPU tier and key size](/quest/m5/speed/aead-key-ops-specialization.md)

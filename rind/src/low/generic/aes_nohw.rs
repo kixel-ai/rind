@@ -11,10 +11,11 @@
 //!
 //! The S-box is a circuit of ANDs and XORs, so no branch or memory index
 //! depends on the key or data. In 32-bit words, its key schedule, rounds,
-//! and counter mode are proven in Lean, in `proofs/Rind/Armv7/AesNohw*.lean`;
-//! the wider words rest on its use and testing in BoringSSL and aws-lc, and
-//! on rind's tests of it against FIPS-197, Wycheproof, aws-lc-rs, and each
-//! CPU's faster AES.
+//! inverse cipher, and counter mode are proven in Lean, in
+//! `proofs/Rind/Armv7/AesNohw*.lean`;
+//! `proofs/Rind/X86_64/AesNohw*.lean` covers SSE2, including decryption and
+//! CBC. The portable 64-bit configuration rests on testing in BoringSSL,
+//! aws-lc and rind against FIPS 197, Wycheproof and other AES implementations.
 //! It follows <https://bearssl.org/constanttime.html#aes>,
 //! <https://eprint.iacr.org/2009/129.pdf>, and
 //! <https://eprint.iacr.org/2009/191.pdf>.
@@ -1120,7 +1121,7 @@ impl NohwKey {
     /// `iv`.
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
-            self.schedule().cbc_encrypt(iv, blocks);
+            self.schedule().cbc_encrypt_blocks(iv, blocks);
         }
     }
 
@@ -1128,7 +1129,7 @@ impl NohwKey {
     /// `iv`.
     pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         if !blocks.is_empty() {
-            self.schedule().cbc_decrypt(iv, blocks);
+            self.schedule().cbc_decrypt_blocks(iv, blocks);
         }
     }
 }
@@ -1182,23 +1183,26 @@ impl Schedule {
 
     #[inline(always)]
     #[expect(
-        clippy::indexing_slicing,
         clippy::arithmetic_side_effects,
-        reason = "1 <= i < rounds <= 14 < 15 = keys.len(), so 0 < rounds - i < rounds"
+        clippy::indexing_slicing,
+        clippy::unwrap_used,
+        reason = "rounds <= 14 < 15 = keys.len(), so the rounds + 1 >= 11 keys have a first and a last"
     )]
     fn decrypt_batch(&self, batch: &mut Batch) {
-        add_round_key(batch, &self.keys[self.rounds]);
+        // Use the same exclusive end as schedule(), which Aeneas models.
+        let keys = &self.keys[..self.rounds + 1];
+        let (first, rest) = keys.split_first().unwrap();
+        let (last, middle) = rest.split_last().unwrap();
+        add_round_key(batch, last);
         inv_shift_rows(batch);
         inv_sub_bytes(batch);
-        // Rounds `rounds - 1` down to 1, by index, as `encrypt_batch` reads
-        // its keys: Aeneas's library models no `..=` slice index.
-        for i in 1..self.rounds {
-            add_round_key(batch, &self.keys[self.rounds - i]);
+        for round_key in middle.iter().rev() {
+            add_round_key(batch, round_key);
             inv_mix_columns(batch);
             inv_shift_rows(batch);
             inv_sub_bytes(batch);
         }
-        add_round_key(batch, &self.keys[0]);
+        add_round_key(batch, first);
     }
 
     /// Encrypts one block.
@@ -1285,71 +1289,49 @@ impl Schedule {
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`. CBC encryption is serial, so each block takes a batch of its
     /// own.
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "Aeneas translates no loop that writes through an iterator's references"
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "each block is one block, from slice::from_mut"
     )]
-    #[expect(clippy::indexing_slicing, reason = "i < blocks.len(), and j < 16")]
-    pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+    pub(crate) fn cbc_encrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
         let mut prev = *iv;
-        for i in 0..blocks.len() {
-            let mut block = blocks[i];
-            for j in 0..16 {
-                block[j] ^= prev[j];
+        for block in blocks {
+            for (b, p) in block.iter_mut().zip(prev) {
+                *b ^= p;
             }
-            prev = self.encrypt_block(&block);
-            blocks[i] = prev;
+            let block = core::slice::from_mut(block);
+            let mut batch = to_batch(block);
+            self.encrypt_batch(&mut batch);
+            from_batch(block, &batch);
+            prev = block[0];
         }
     }
 
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "Aeneas translates no loop that writes through an iterator's references"
-    )]
-    #[expect(clippy::indexing_slicing, reason = "n < chunks.len()")]
-    pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        let mut prev = *iv;
-        let (chunks, tail) = blocks.as_chunks_mut::<BATCH_SIZE>();
-        for n in 0..chunks.len() {
-            prev = self.cbc_decrypt_batch(&prev, &mut chunks[n]);
-        }
-        if !tail.is_empty() {
-            self.cbc_decrypt_batch(&prev, tail);
-        }
-    }
-
-    /// Decrypts up to `BATCH_SIZE` blocks in place in CBC mode, the first
-    /// chained from `prev`, and returns the last ciphertext block, which the
-    /// next chains from.
-    #[inline(always)]
-    #[allow(
-        clippy::needless_range_loop,
-        reason = "Aeneas translates no loop that writes through an iterator's references"
-    )]
     #[expect(
         clippy::indexing_slicing,
-        reason = "callers pass chunk.len() <= BATCH_SIZE = copy.len(), and j < 16"
+        reason = "chunks_mut(BATCH_SIZE) gives chunk.len() <= BATCH_SIZE = copy.len()"
     )]
-    fn cbc_decrypt_batch(&self, prev: &[u8; 16], chunk: &mut [[u8; 16]]) -> [u8; 16] {
-        // Copy the ciphertext, which the next block chains from, before
-        // decrypting in place.
-        let mut copy = [[0u8; 16]; BATCH_SIZE];
-        copy[..chunk.len()].copy_from_slice(chunk);
+    pub(crate) fn cbc_decrypt_blocks(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
+        let mut prev = *iv;
+        for chunk in blocks.chunks_mut(BATCH_SIZE) {
+            // Copy the ciphertext, which the next block chains from, before
+            // decrypting in place.
+            let mut copy = [[0u8; 16]; BATCH_SIZE];
+            copy[..chunk.len()].copy_from_slice(chunk);
 
-        let mut batch = to_batch(chunk);
-        self.decrypt_batch(&mut batch);
-        from_batch(chunk, &batch);
+            let mut batch = to_batch(chunk);
+            self.decrypt_batch(&mut batch);
+            from_batch(chunk, &batch);
 
-        let mut prev = *prev;
-        for i in 0..chunk.len() {
-            for j in 0..16 {
-                chunk[i][j] ^= prev[j];
+            for (block, ct) in chunk.iter_mut().zip(&copy) {
+                for (b, p) in block.iter_mut().zip(prev) {
+                    *b ^= p;
+                }
+                prev = *ct;
             }
-            prev = copy[i];
         }
-        prev
     }
 }
 
@@ -1483,7 +1465,7 @@ mod tests {
             for blocks in [0, 1, BATCH_SIZE - 1, BATCH_SIZE, BATCH_SIZE + 1, 17] {
                 let pt: Vec<[u8; 16]> = bytes(16 * blocks, seed).as_chunks().0.to_vec();
                 let mut ct = pt.clone();
-                schedule.cbc_encrypt(&iv, &mut ct);
+                schedule.cbc_encrypt_blocks(&iv, &mut ct);
                 let mut prev = iv;
                 for (c, p) in ct.iter().zip(&pt) {
                     let mut x = *p;
@@ -1491,7 +1473,7 @@ mod tests {
                     assert_eq!(*c, schedule.encrypt_block(&x), "{key_len}-byte key");
                     prev = *c;
                 }
-                schedule.cbc_decrypt(&iv, &mut ct);
+                schedule.cbc_decrypt_blocks(&iv, &mut ct);
                 assert_eq!(ct, pt, "{key_len}-byte key, {blocks} blocks");
             }
         }

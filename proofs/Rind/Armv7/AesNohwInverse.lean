@@ -1,6 +1,6 @@
 module
-public import Rind.Armv7.AesNohwBlock
-public import Rind.AesInvCipher
+public import Rind.Armv7.AesNohwCtr
+public import Rind.AesInvMix
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale
 
@@ -10,9 +10,12 @@ open Aeneas Aeneas.Std Result rind.vale
 Each inverse round step on a batch is FIPS 197's on both its blocks:
 `inv_sub_bytes` builds the inverse S-box from the forward circuit between two
 inverse affine maps, and `inv_mix_columns` runs `MixColumns` after a
-`[05 00 04 00]` step, which `Rind.AesInvCipher` proves `InvMixColumns`.
-`Schedule::decrypt_batch` runs FIPS 197's `InvCipher` under the cipher's own
-round keys, which `Rind.AesInvCipher` proves its equivalent inverse cipher.
+`[05 00 04 00]` step, which `Rind.AesInvMix` proves `InvMixColumns`.
+`Schedule::decrypt_batch` peels the first and last of the cipher's own round
+keys and runs the middle ones in reverse, which `eqInvCipher_forward_keys`
+proves FIPS 197's equivalent inverse cipher, as x86_64's
+`Rind.X86_64.AesNohwCipher` does for the same Rust. The portable tier's
+`AesDecKey` holds that schedule.
 -/
 
 namespace rind.armv7
@@ -41,7 +44,7 @@ theorem inv_sub_bytes_spec (b : Batch) :
   step with sub_bytes_spec b1 as ⟨b2, h2⟩
   apply WP.spec_mono (sub_bytes_inv_affine_spec b2)
   intro r hr p hp
-  rw [hr p hp, h2 p hp, h1 p hp, invSbox_eq_affine]
+  rw [hr p hp, h2 p hp, h1 p hp, invSbox_eq_invAffine]
 
 /-- `inv_shift_rows_word` on a word's bits. -/
 def invShiftRowsWord (w : BitVec 32) : BitVec 32 :=
@@ -121,68 +124,107 @@ theorem inv_mix_columns_block (b : Batch) :
 
 /-! ## The inverse cipher -/
 
-/-- Rounds `rounds - iter.start` down to 1 remain, of `InvCipher`'s rounds
-`rounds - 1` down to 1 from `init`. -/
-theorem decrypt_batch_loop_spec (s : Schedule) (init : Nat → Quad32)
-    (iter : core.ops.range.Range Usize) (b : Batch)
-    (hr : s.rounds.val ≤ 14) (h1 : 1 ≤ iter.start.val) (hs : iter.start.val ≤ s.rounds.val)
-    (he : iter.end.val = s.rounds.val)
-    (hb : ∀ i < 2, invCipherRounds (s.roundKeys i) (b.block i) (s.rounds.val - iter.start.val) =
-      invCipherRounds (s.roundKeys i) (init i) (s.rounds.val - 1)) :
-    Schedule.decrypt_batch_loop iter s.keys s.rounds b ⦃ r =>
-      ∀ i < 2, r.block i = invCipherRounds (s.roundKeys i) (init i) (s.rounds.val - 1) ⦄ := by
+/-- The reverse iterator visits exactly the middle keys, last to first. -/
+theorem decrypt_batch_loop_spec (mid : Slice Batch) (b : Batch) :
+    Schedule.decrypt_batch_loop ⟨⟨mid, 0⟩⟩ b ⦃ r => ∀ i < 2, r.block i =
+      (mid.val.map (·.block i)).reverse.foldl invRound (b.block i) ⦄ := by
   unfold Schedule.decrypt_batch_loop
-  apply loop.spec_decr_nat (fun x => s.rounds.val - x.1.start.val)
-    (fun x => 1 ≤ x.1.start.val ∧ x.1.start.val ≤ s.rounds.val ∧ x.1.end.val = s.rounds.val ∧
-      ∀ i < 2, invCipherRounds (s.roundKeys i) (x.2.block i) (s.rounds.val - x.1.start.val) =
-        invCipherRounds (s.roundKeys i) (init i) (s.rounds.val - 1))
-  · rintro ⟨it, st⟩ ⟨h1, hs, he, hst⟩
-    simp only at h1 hs he hst ⊢
+  apply loop.spec_decr_nat (fun x => x.1.iter.slice.val.length)
+    (fun x => x.1.iter.i = 0 ∧ ∀ i < 2,
+      (x.1.iter.slice.val.map (·.block i)).reverse.foldl invRound (x.2.block i) =
+        (mid.val.map (·.block i)).reverse.foldl invRound (b.block i))
+  · rintro ⟨⟨⟨sl, j⟩⟩, st⟩ ⟨hj, hst⟩
+    simp only at hj hst ⊢
+    subst hj
     unfold Schedule.decrypt_batch_loop.body
-    by_cases hlt : it.start.val < it.end.val
-    · step with core.iter.range.IteratorRange.next_Usize_some_spec as ⟨o, it', ho, hst', hen⟩
-      subst ho
-      step with Usize.sub_spec as ⟨q, hq⟩
-      step with Array.index_usize_spec s.keys q (by simp; omega) as ⟨k, hk⟩
-      step with add_round_key_block st k as ⟨b1, hb1⟩
+    simp only [core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next,
+      core.slice.iter.IteratorSliceIter.next_back]
+    by_cases hl : 0 < sl.val.length
+    · simp only [hl, ↓reduceDIte, bind_ok]
+      step with add_round_key_block st _ as ⟨b1, hb1⟩
       step with inv_mix_columns_block b1 as ⟨b2, hb2⟩
       step with inv_shift_rows_block b2 as ⟨b3, hb3⟩
       step with inv_sub_bytes_block b3 as ⟨b4, hb4⟩
-      have hen' : it'.end.val = it.end.val := by rw [hen]
-      refine ⟨by omega, by omega, by omega, ?_, by omega⟩
+      refine ⟨?_, by simp; omega⟩
       intro i hi
-      rw [← hst i hi, show s.rounds.val - it.start.val = (s.rounds.val - it'.start.val) + 1 by omega,
-        invCipherRounds, hb4 i hi, hb3 i hi, hb2 i hi, hb1 i hi, hk,
-        roundKeys_get s i _ (by omega), show s.rounds.val - it'.start.val + 1 = q.val by omega,
-        getElem!_pos s.keys.val q.val (by simp; omega)]
-    · step with core.iter.range.IteratorRange.next_Usize_none_spec as ⟨o, it', ho, hit⟩
-      subst ho
-      have hN : it.start.val = s.rounds.val := by omega
-      simpa [hN, invCipherRounds] using hst
-  · exact ⟨h1, hs, he, hb⟩
+      have hlast : sl.val.take (sl.val.length - 1) ++ [sl.val[sl.val.length - 1]] = sl.val := by
+        rw [List.take_append_getElem, Nat.sub_add_cancel hl, List.take_length]
+      rw [← hst i hi, hb4 i hi, hb3 i hi, hb2 i hi, hb1 i hi,
+        Slice.getElem_Nat_eq _ _ (by omega)]
+      conv_rhs => rw [← hlast]
+      simp only [Slice.from_val, List.map_append, List.map_singleton, List.reverse_append,
+        List.reverse_singleton, List.singleton_append, List.foldl_cons, invRound]
+    · have he : sl.val = [] := List.eq_nil_of_length_eq_zero (by omega)
+      simp only [hl, ↓reduceDIte]
+      simpa [he] using hst
+  · exact ⟨rfl, fun _ _ => rfl⟩
 
-/-- `decrypt_batch` is `InvCipher` on both blocks, under the schedule's round keys. -/
-theorem decrypt_batch_spec (s : Schedule) (b : Batch) (h1 : 1 ≤ s.rounds.val) (hr : s.rounds.val ≤ 14) :
-    s.decrypt_batch b ⦃ r =>
-      ∀ i < 2, r.block i = invCipher s.rounds.val (b.block i) (s.roundKeys i) ⦄ := by
+/-- Peeling the endpoints leaves the middle round keys in forward order. -/
+private theorem split_keys (ks : Slice Batch) (hl : 2 ≤ ks.val.length) :
+    ∃ (first last : Batch) (rest mid : Slice Batch),
+      core.slice.Slice.split_first ks = ok (some (first, rest)) ∧
+      core.slice.Slice.split_last rest = ok (some (last, mid)) ∧
+      ks.val = first :: (mid.val ++ [last]) := by
+  rcases h : ks.val with _ | ⟨first, xs⟩
+  · simp [h] at hl
+  obtain ⟨rest, hr, he⟩ : ∃ rest : Slice Batch,
+      core.slice.Slice.split_first ks = ok (some (first, rest)) ∧ rest.val = xs := by
+    unfold core.slice.Slice.split_first
+    split <;> simp_all
+  have hx : 0 < rest.val.length := by rw [he]; simp [h] at hl; omega
+  have ht := List.take_append_getElem (l := rest.val) (i := rest.val.length - 1) (by omega)
+  rw [Nat.sub_add_cancel hx, List.take_length] at ht
+  refine ⟨first, rest.val[rest.val.length - 1], rest, .from rest.val.dropLast
+    (by have := rest.property; simp only [List.length_dropLast]; omega), hr, ?_, ?_⟩
+  · simp [core.slice.Slice.split_last, List.getLast?_eq_getElem?, List.getElem?_eq_getElem (show
+      rest.val.length - 1 < rest.val.length by omega)]
+  · rw [← he]
+    simp only [Slice.from_val, List.dropLast_eq_take, ht]
+
+/-- `decrypt_batch` is FIPS 197's equivalent inverse cipher on both blocks,
+from the schedule's own round keys. The unused keys in a shorter key
+schedule never enter the fold. -/
+theorem decrypt_batch_spec (s : Schedule) (b : Batch) (alg : Algorithm) (hn : s.rounds.val = nr alg) :
+    s.decrypt_batch b ⦃ r => ∀ i < 2, r.block i = eqInvCipher alg (b.block i)
+      (eqInvRoundKeys alg ((s.roundKeys i).take (nr alg + 1))) ⦄ := by
+  have h1 : 1 ≤ nr alg := by cases alg <;> decide
+  have hr : nr alg ≤ 14 := by cases alg <;> decide
   unfold Schedule.decrypt_batch
-  step with Array.index_usize_spec s.keys s.rounds (by simp; omega) as ⟨kn, hkn⟩
-  step with add_round_key_block b kn as ⟨b1, hb1⟩
+  step as ⟨n, hn'⟩
+  apply WP.spec_bind (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec _ _
+    (by simp [Std.Array.to_slice, Slice.length]; omega))
+  rintro ks ⟨hk, -⟩
+  have hks : ks.val = s.keys.val.take (s.rounds.val + 1) := by
+    rw [hk]
+    simp [List.slice, hn']
+  have hl : ks.val.length = nr alg + 1 := by rw [hks, hn]; simp; omega
+  obtain ⟨first, last, rest, mid, hf, ht, hsplit⟩ := split_keys ks (by omega)
+  simp only [hf, ht, core.option.Option.unwrap, ofOption, bind_ok, uncurry_apply_pair]
+  step with add_round_key_block b last as ⟨b1, hb1⟩
   step with inv_shift_rows_block b1 as ⟨b2, hb2⟩
   step with inv_sub_bytes_block b2 as ⟨b3, hb3⟩
-  step with decrypt_batch_loop_spec s (fun i => b3.block i) { start := 1#usize, «end» := s.rounds } b3 hr
-    (by show 1 ≤ (1#usize).val; decide) (by simpa using h1) rfl (fun i _ => rfl) as ⟨b4, hb4⟩
-  step with Array.index_usize_spec s.keys 0#usize (by simp) as ⟨k0, hk0⟩
-  apply WP.spec_mono (add_round_key_block b4 k0)
+  simp only [core.slice.Slice.iter, core.iter.traits.iterator.Iterator.rev.trait_default,
+    core.iter.traits.iterator.Iterator.rev.default, bind_ok]
+  step with decrypt_batch_loop_spec mid b3 as ⟨b4, hb4⟩
+  apply WP.spec_mono (add_round_key_block b4 first)
   intro r hrr i hi
-  rw [hrr i hi, hb4 i hi, hb3 i hi, hb2 i hi, hb1 i hi, invCipher, roundKeys_get s i 0 (by omega), hk0,
-    getElem!_pos s.keys.val 0 (by simp), roundKeys_get s i s.rounds.val (by omega), hkn,
-    getElem!_pos s.keys.val s.rounds.val (by simp; omega)]
+  have hw : (s.roundKeys i).take (nr alg + 1) = ks.val.map (·.block i) := by
+    rw [hks, hn, Schedule.roundKeys, List.map_take]
+  rw [hrr i hi, hb4 i hi, hb3 i hi, hb2 i hi, hb1 i hi, hw,
+    eqInvCipher_forward_keys _ _ _ (by simp [hl]), hsplit, List.map_cons, List.map_append,
+    List.map_singleton]
+  have hm : (mid.val.map (·.block i)).length + 1 = nr alg := by
+    rw [hsplit] at hl
+    simp at hl ⊢; omega
+  rw [← hm, List.getElem!_cons_succ, List.getElem!_cons_zero, List.take_succ_cons,
+    List.take_left, List.drop_succ_cons, List.drop_zero]
+  simp
 
-/-- `decrypt_block` is `InvCipher` on one block, under the schedule's round keys. -/
-theorem decrypt_block_spec (s : Schedule) (block : Std.Array U8 16#usize)
-    (h1 : 1 ≤ s.rounds.val) (hr : s.rounds.val ≤ 14) :
-    s.decrypt_block block ⦃ r => blockQ r = invCipher s.rounds.val (blockQ block) (s.roundKeys 0) ⦄ := by
+/-- `decrypt_block` is FIPS 197's equivalent inverse cipher on one block. -/
+theorem decrypt_block_spec (s : Schedule) (block : Std.Array U8 16#usize) (alg : Algorithm)
+    (hn : s.rounds.val = nr alg) :
+    s.decrypt_block block ⦃ r => blockQ r = eqInvCipher alg (blockQ block)
+      (eqInvRoundKeys alg ((s.roundKeys 0).take (nr alg + 1))) ⦄ := by
   obtain ⟨sl, hsl, hslv⟩ : ∃ sl, core.slice.raw.from_mut block = ok (sl, fun s => s.val.headD block) ∧
       sl.val = [block] := ⟨_, rfl, by simp [Slice.from_val]⟩
   unfold Schedule.decrypt_block
@@ -190,7 +232,7 @@ theorem decrypt_block_spec (s : Schedule) (block : Std.Array U8 16#usize)
   simp only [bind_ok]
   step with to_batch_spec sl (by simp [hslv]) as ⟨b, hb⟩
   have hb0 : b.block 0 = blockQ block := by simpa [hslv] using hb 0 (by simp [hslv])
-  step with decrypt_batch_spec s b h1 hr as ⟨b1, hb1⟩
+  step with decrypt_batch_spec s b alg hn as ⟨b1, hb1⟩
   step with from_batch_spec sl b1 (by simp [hslv]) as ⟨o, hol, ho⟩
   have hl1 : o.val.length = 1 := by simpa [hslv] using hol
   have ho0 : blockQ o.val[0]! = b1.block 0 := ho 0 (by simp [hslv])
@@ -198,5 +240,36 @@ theorem decrypt_block_spec (s : Schedule) (block : Std.Array U8 16#usize)
   rw [hx, List.getElem!_cons_zero] at ho0
   simp only [hx, List.headD_cons]
   rw [ho0, hb1 0 (by omega), hb0]
+
+/-! ## The portable tier's decrypting key -/
+
+/-- A keyed schedule's lanes hold FIPS 197's round keys, up to the last round. -/
+theorem keyed_roundKeys {alg : Algorithm} {kw : List (BitVec 32)} {s : Schedule} (hs : Keyed alg kw s)
+    (i : Nat) (hi : i < 2) : (s.roundKeys i).take (nr alg + 1) = keyToRoundKeys alg kw := by
+  have hr : nr alg ≤ 14 := by cases alg <;> decide
+  rw [keyToRoundKeys_eq]
+  apply eq_range_map _ _ (by simp [Schedule.roundKeys]; omega)
+  intro q h
+  rw [getElem!_pos _ _ (by simp [Schedule.roundKeys]; omega), List.getElem_take, ← getElem!_pos,
+    roundKeys_get _ _ _ (by omega), hs.2 q (by omega) i hi]
+
+/-- `AesDecKey::new` holds the cipher's schedule for the key. -/
+theorem dec_key_new_spec (alg : Algorithm) (key : Slice U8) (h : KeyLen alg key.length) :
+    low.portable.aes.AesDecKey.new key ⦃ k => Keyed alg (seqNat8ToSeqNat32LE (key.val.map (·.bv))) k ⦄ := by
+  unfold low.portable.aes.AesDecKey.new
+  have hn : nr alg ≤ 14 := by cases alg <;> decide
+  step with new_spec alg key h as ⟨k, hk, hkq⟩
+  step with schedule_spec k (by omega) as ⟨s, hs, hsq⟩
+  refine ⟨by rw [hs, hk], fun q hq i hi => ?_⟩
+  rw [hsq q (by omega) i hi, hkq q hq]
+
+/-- `AesDecKey::decrypt_block` is FIPS 197's inverse cipher. -/
+theorem portable_decrypt_block_spec (alg : Algorithm) (kw : List (BitVec 32)) (k : low.portable.aes.AesDecKey)
+    (hk : Keyed alg kw k) (block : Std.Array U8 16#usize) :
+    low.portable.aes.AesDecKey.decrypt_block k block ⦃ r => loadBytes r.val = aesDecrypt alg kw (loadBytes block.val) ⦄ := by
+  unfold low.portable.aes.AesDecKey.decrypt_block
+  apply WP.spec_mono (decrypt_block_spec k block alg hk.1)
+  intro r h
+  rw [← blockQ_load, ← blockQ_load, h, keyed_roundKeys hk 0 (by omega), aesDecrypt]
 
 end rind.armv7

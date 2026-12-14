@@ -1,6 +1,6 @@
 module
 public import Rind.Armv7.AesGcm
-public import Rind.Armv7.AesNohwModes
+public import Rind.Armv7.AesNohwInverse
 public import Rind.Armv7.AesQuicDispatch
 public import Rind.AesKw
 public import Rind.AesModesBytes
@@ -15,12 +15,15 @@ The translated AES block and QUIC header-protection operations compute FIPS
 197's cipher on a CPU with the crypto extension, whose routines
 `Rind.Armv7.AesHw` restates, on one with NEON but not the crypto extension,
 whose vpaes and bsaes routines `Rind.Armv7.AesNeon` restates, and on one
-with neither, whose bitsliced Rust `Rind.Armv7.AesNohwModes` proves. The
+with neither, whose bitsliced Rust `Rind.Armv7.AesNohwCtr` and
+`Rind.Armv7.AesNohwInverse` prove. The
 backend's CTR dispatcher and both CBC directions compose each tier's routines
 with the SP 800-38A byte specifications, NEON's CTR through the split
 `Rind.Armv7.AesGcm`'s `neon_ctr32_vale` proves, and NEON's CBC encryption
 through its translated loop over `vpaes_encrypt`. NEON decryption chains the
-bitsliced prefix and the single-block tail through the updated IV.
+bitsliced prefix and the single-block tail through the updated IV. The
+portable tier's CBC loops are opaque, since Aeneas cannot translate their
+iterators, so the CBC theorems cover the assembly tiers alone.
 `Rind.Armv7.AesModesApi` composes the cipher API over these theorems.
 -/
 
@@ -388,14 +391,15 @@ theorem neon_cbc_encrypt_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low
   · simp [cbcOut]
   · simp only [Nat.add_sub_cancel, Nat.add_one_ne_zero, ite_false, hv i (by omega), cbcOut]
 
-/-- Backend CBC encryption implements SP 800-38A on whole blocks, in place. -/
+/-- Backend CBC encryption implements SP 800-38A on whole blocks, in place,
+on the assembly tiers: the portable tier's loop is opaque here. -/
 theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesKey)
-    (hk : ModeKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
-    (hn : 16 * blocks.length < 2 ^ 32) :
+    (hk : ModeKeyIs alg key k) (hasm : ∀ p, k ≠ .Portable p) (iv : Std.Array U8 16#usize)
+    (blocks : Slice (Std.Array U8 16#usize)) (hn : 16 * blocks.length < 2 ^ 32) :
     low.arm.aes_cbc.encrypt k iv blocks ⦃ r => bvs (r.val.flatMap (·.val)) =
       cbcEncrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
   rw [← bytes_of_load iv]
-  rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩ | ⟨p, rfl, h⟩
+  rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩ | ⟨p, rfl, -⟩
   · simp only [low.arm.aes_cbc.encrypt]
     apply WP.spec_mono (aes_hw_cbc_encrypt_spec hw iv blocks hn (hw_length alg _ hw h))
     rintro r ⟨hl, hr⟩
@@ -407,10 +411,7 @@ theorem aes_cbc_encrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesK
     apply WP.spec_mono (neon_cbc_encrypt_vale alg _ nk h iv blocks)
     rintro r ⟨hl, hr⟩
     exact cbc_encrypt_chain alg key _ (fun _ => rfl) blocks.val r.val (loadBytes iv.val) hl hr
-  · simp only [low.arm.aes_cbc.encrypt]
-    apply WP.spec_mono (portable_cbc_encrypt_spec alg _ p h iv blocks)
-    rintro r ⟨hl, hr⟩
-    exact cbc_encrypt_chain alg key _ (fun _ => rfl) blocks.val r.val (loadBytes iv.val) hl hr
+  · exact absurd rfl (hasm p)
 
 /-! ## NEON's CBC decryption -/
 
@@ -521,14 +522,15 @@ theorem neon_cbc_decrypt_vale (alg : Algorithm) (kw : List (BitVec 32)) (k : low
     · simp only [cbcPrev, ite_eq_right (show i - m.val ≠ 0 by omega), ite_eq_right (show i ≠ 0 by omega),
         List.getElem!_drop, show m.val + (i - m.val - 1) = i - 1 by omega]
 
-/-- Backend CBC decryption implements SP 800-38A on whole blocks, in place. -/
+/-- Backend CBC decryption implements SP 800-38A on whole blocks, in place,
+on the assembly tiers: the portable tier's loop is opaque here. -/
 theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesDecKey)
-    (hk : ModeDecKeyIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
-    (hn : 16 * blocks.length < 2 ^ 32) :
+    (hk : ModeDecKeyIs alg key k) (hasm : ∀ p, k ≠ .Portable p) (iv : Std.Array U8 16#usize)
+    (blocks : Slice (Std.Array U8 16#usize)) (hn : 16 * blocks.length < 2 ^ 32) :
     low.arm.aes_cbc.decrypt k iv blocks ⦃ r => bvs (r.val.flatMap (·.val)) =
       cbcDecrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
   rw [← bytes_of_load iv]
-  rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩ | ⟨p, rfl, h⟩
+  rcases hk with ⟨hw, rfl, h⟩ | ⟨nk, rfl, h⟩ | ⟨p, rfl, -⟩
   · simp only [low.arm.aes_cbc.decrypt]
     apply WP.spec_mono (aes_hw_cbc_decrypt_spec hw iv blocks hn (hw_dec_rounds alg _ hw h))
     rintro r ⟨hl, hr⟩
@@ -540,10 +542,7 @@ theorem aes_cbc_decrypt_spec (alg : Algorithm) (key : List (BitVec 8)) (k : AesD
     apply WP.spec_mono (neon_cbc_decrypt_vale alg _ nk h iv blocks hn)
     rintro r ⟨hl, hr⟩
     exact cbc_decrypt_chain alg key _ (fun _ => rfl) blocks.val r.val (loadBytes iv.val) hl hr
-  · simp only [low.arm.aes_cbc.decrypt]
-    apply WP.spec_mono (portable_cbc_decrypt_spec alg _ p h iv blocks)
-    rintro r ⟨hl, hr⟩
-    exact cbc_decrypt_chain alg key _ (fun _ => rfl) blocks.val r.val (loadBytes iv.val) hl hr
+  · exact absurd rfl (hasm p)
 
 private theorem nonce_counter_rev (n : List (BitVec 8)) (hn : n.length = 12) (c : Nat) :
     reverseBytesQuad32 (leBytesToQuad32 (n ++ be32 c)) =

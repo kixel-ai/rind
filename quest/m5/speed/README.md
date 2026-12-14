@@ -2,7 +2,7 @@
 
 ## Goal
 
-On the tiers rind already runs assembly for, close the remaining measured gaps and hot-tier speedups (short-message AES-GCM, key setup, `aead::Key` dispatch, ML-KEM-768 keygen, 4-slice reused-key ECDSA, P-521 `shrd`-free folds, Argon2id prefetching, and Zen 5 / Apple silicon regressions), shipping improvements that hold up at the caller or recording the measured reason to stop. (Earlier 2026-11-12 and 2026-11-28 items such as Ed25519 half-size scalars, ML-DSA expand-once, and VAES CTR/CBC have already landed.)
+On the tiers rind already runs assembly for, close the remaining measured gaps and hot-tier speedups (short-message AES-GCM, key setup, ML-KEM-768 keygen, 4-slice reused-key ECDSA, P-521 `shrd`-free folds, Argon2id prefetching, and Zen 5 / Apple silicon regressions), shipping improvements that hold up at the caller or recording the measured reason to stop. (Earlier 2026-11-12 and 2026-11-28 items such as Ed25519 half-size scalars, ML-DSA expand-once, and VAES CTR/CBC have already landed.)
 
 The [private-key operation measurements](/benchmarks/private-key-operations.md) cover RSA key generation and SLH-DSA signing. The [end-to-end MoQ profile](https://github.com/kixel-ai/rind/pull/1244) measured packet protection and connection authorization. Ship improvements that hold up at the caller or record the measured reason to stop.
 
@@ -20,6 +20,7 @@ Decided 2026-11-12 (maintainer, /quest-audit). None of the three shows as a gap 
 
 Considered and left out, so don't raise them again without new evidence:
 
+- [Specializing AES-GCM dispatch by CPU tier and key size](/benchmarks/aead-key-ops.md). Short x86_64 seals improved, but key setup and drop slowed on every CPU tested and Apple silicon saw no consistent short-packet gain.
 - An RSA tier on AVX-IFMA. On Arrow Lake, disabling it in OpenSSL 3.5.9 made RSA-2048 signing take 1.85–1.86× as long on E-cores and 0.87–0.90× as long on P-cores. A signing thread can run on either type, and OpenSSL's dual CRT kernel improved E-core latency at a P-core cost. Revisit with measurements of a kernel that also holds up on P-cores. [Measurements and dispatch](/benchmarks/arrow-lake-rsa2048-ifma.md)
 - A batch API for Ed25519, as above.
 - RSA key generation on armv7, 1.34 to 1.93 times aws-lc-rs's time in docs/benchmarks.md: nobody generates RSA keys on a 32-bit board often enough to care.
