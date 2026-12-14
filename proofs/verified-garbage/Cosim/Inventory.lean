@@ -9,7 +9,7 @@ import Std.Data.TreeSet
 Keep constructor identities, including different interpretations of the same
 machine word (a regular load and a static-table load, for instance). A row
 covers all operands of the constructor. Check the premises of the matching
-straight-line, frame or branch theorem before collapsing occurrences.
+straight-line, frame, table or layout theorem before collapsing occurrences.
 -/
 
 namespace Cosim.Inventory
@@ -27,7 +27,11 @@ private def vgForm (i : Instr) : Except String String := do
   let name := match i with
     | .vop op => (constructors% VOp)[op.ctorIdx]!
     | _ => (constructors% Instr)[i.ctorIdx]!
-  if ArmPilot.covered i || ArmPilot.frame i then
+  -- These have their own simulation relations and premises.
+  let special := match i with
+    | .align .. | .adrSym .. | .blr .. | .ldrTbl .. | .ldrqTbl .. => true
+    | _ => false
+  if ArmPilot.covered i || ArmPilot.frame i || special then
     unless ArmPilot.Legal i do throw s!"outside ArmPilot.Legal: {repr i}"
     return name ++ " sail"
   return name
@@ -35,6 +39,9 @@ private def vgForm (i : Instr) : Except String String := do
 private def rindForm : Rind.AArch64.Instr → Except String String
   | .vg i => do
     if ArmPilot.frame i then throw s!"RindIsa cannot run VG frames: {repr i}"
+    match i with
+    | .blr .. | .ldrTbl .. | .ldrqTbl .. => throw s!"VG-only refinement: {repr i}"
+    | _ => pure ()
     vgForm i
   | i => do
     let name := (constructors% Rind.AArch64.Instr)[i.ctorIdx]!
@@ -74,12 +81,24 @@ private def importedForms (line : String) : Except String (List String) := do
     return [branchForm (.vg cc)]
   | "ret" =>
     if w != retWord then throw s!"return encoder mismatch: {line}"
-    return ["layout.ret"]
+    return ["layout.ret sail"]
   | "jump" =>
     let off := (BitVec.ofNat 26 w).toInt
     if Rind.AArch64.jumpWord off != some w then throw s!"jump encoder mismatch: {line}"
     return ["layout.jump sail"]
-  | "call" | "sym" => return [s!"layout.{kind}"]
+  | "call" =>
+    if ArmPilot.callWord (BitVec.ofNat 26 w).toInt != some w then
+      throw s!"call encoder mismatch: {line}"
+    return ["layout.call sail"]
+  | "sym" =>
+    -- The input gives one word per line, before linking. Check each
+    -- relocation placeholder against the register in the printed text.
+    let [operands, sym] := text.splitOn "{" | throw s!"bad symbol: {line}"
+    unless sym.endsWith "}" && sym.length > 1 && regs.any (fun d =>
+        (operands == s!"adrp {d.name .x}, " && w == (0x90000000 ||| d.index)) ||
+        (operands == s!"add {d.name .x}, {d.name .x}, " && w == (0x91000000 ||| d.index <<< 5 ||| d.index))) do
+      throw s!"symbol encoder mismatch: {line}"
+    return ["layout.sym sail"]
   | _ => throw s!"unknown group: {line}"
 
 -- A covered form outside the theorem's domain must fail the inventory.
@@ -90,11 +109,21 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(vgForm (.vop (.xarS .v0 .v1 0))).isOk
 #guard !(vgForm (.alloc 24)).isOk
 #guard !(rindForm (.cmpImm .x1 4096)).isOk
+#guard !(vgForm (.align 7)).isOk
+#guard !(vgForm (.ldrqTbl .v1 .x1 65536 "T" [])).isOk
+#guard !(vgForm (.ccmp .x .x1 32 0 .eq)).isOk
+#guard !(vgForm (.ccmp .x .x1 0 16 .eq)).isOk
+#guard !(vgForm (.umov .x .x1 .v1 2)).isOk
+#guard !(vgForm (.vop (.ext .v0 .v1 .v2 16))).isOk
+#guard !(rindForm (.ldrbPreDec .x1 .x1)).isOk
+#guard !(rindForm (.strbPostInc .x1 .x1)).isOk
+#guard !(rindForm (.umovB .x1 .v2 16)).isOk
+#guard !(rindForm (.vg (.blr .x1))).isOk
 
 -- The same LDR bytes have two model interpretations. Swapping Rt and Rn
 -- or flipping the opcode to STR must fail even if the printed text stays.
 #guard (importedForms "insn\tldr x0, [x1, #8]\t200440f9").toOption ==
-  some ["VG.AArch64.Instr.ldr sail", "VG.AArch64.Instr.ldrTbl"]
+  some ["VG.AArch64.Instr.ldr sail", "VG.AArch64.Instr.ldrTbl sail"]
 #guard !(importedForms "insn\tldr x0, [x1, #8]\t010440f9").isOk
 #guard !(importedForms "insn\tldr x0, [x1, #8]\t200400f9").isOk
 -- CBNZ x3 back one instruction, then the same word with the CBZ opcode.
@@ -102,6 +131,17 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(importedForms "branch\tcbnz x3, 1b\te3ffffb4").isOk
 #guard (importedForms "jump\tb 1b\tffffff17").isOk
 #guard !(importedForms "jump\tb 1b\tffffff97").isOk
+
+#guard (importedForms "call\tbl 1b\tffffff97").isOk
+#guard !(importedForms "call\tbl 1b\tffffff17").isOk
+#guard (ArmPilot.callWord (-2^25)).isSome
+#guard (ArmPilot.callWord (2^25)).isNone
+#guard (importedForms "ret\tret\tc0035fd6").isOk
+#guard !(importedForms "ret\tret\tc0033fd6").isOk
+#guard (importedForms "sym\tadrp x1, {T}\t01000090").isOk
+#guard !(importedForms "sym\tadrp x1, {T}\t010000b0").isOk
+#guard (importedForms "sym\tadd x1, x1, {T}\t21000091").isOk
+#guard !(importedForms "sym\tadd x1, x1, {T}\t41000091").isOk
 
 /-- Print the exact set of constructor families and their coverage, by source. -/
 def printForms (path : System.FilePath) : IO Unit := do
@@ -125,7 +165,11 @@ def printForms (path : System.FilePath) : IO Unit := do
       | .error msg => throw (IO.userError s!"{name}: {msg}")
       | .ok form => rows := rows.insert s!"rind {form}"
     for c in cs do rows := rows.insert s!"rind {branchForm c}"
-  if !Rind.AArch64.proven.isEmpty then rows := rows.insert "rind layout.ret"
+  for p in Rind.AArch64.proven do
+    let some (words, _) := Rind.AArch64.function p.prog
+      | throw (IO.userError s!"{p.path}: cannot emit AArch64 function")
+    unless words.getLast? == some retWord do throw (IO.userError s!"{p.path}: missing return")
+    rows := rows.insert "rind layout.ret sail"
   for row in rows do IO.println row
 
 end Cosim.Inventory

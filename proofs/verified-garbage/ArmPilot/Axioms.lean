@@ -16,6 +16,47 @@ info: 'ArmPilot.pilot' depends on axioms: [propext,
  _private.ArmPilot.Carry.0.ArmPilot.carry_words._native.bv_decide.ax_1_46,
  _private.ArmPilot.Carry.0.ArmPilot.carry_words._native.bv_decide.ax_1_51,
  _private.ArmPilot.Carry.0.ArmPilot.carry_words._native.bv_decide.ax_1_58,
+ _private.ArmPilot.Data.0.ArmPilot.reverse_refines._native.bv_decide.ax_1_20,
+ _private.ArmPilot.Data.0.ArmPilot.reverse_refines._native.bv_decide.ax_1_9,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_10,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_16,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_23,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_29,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_36,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_43,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_51,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_57,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_63,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_68,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_75,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_80,
+ _private.ArmPilot.DataWords.0.ArmPilot.ccmp_word._native.bv_decide.ax_1_14,
+ _private.ArmPilot.DataWords.0.ArmPilot.ccmp_word._native.bv_decide.ax_1_20,
+ _private.ArmPilot.DataWords.0.ArmPilot.logic_word._native.bv_decide.ax_1_15,
+ _private.ArmPilot.DataWords.0.ArmPilot.logic_word._native.bv_decide.ax_1_21,
+ _private.ArmPilot.DataWords.0.ArmPilot.logic_word._native.bv_decide.ax_1_27,
+ _private.ArmPilot.DataWords.0.ArmPilot.logic_word._native.bv_decide.ax_1_33,
+ _private.ArmPilot.DataWords.0.ArmPilot.logic_word._native.bv_decide.ax_1_38,
+ _private.ArmPilot.DataWords.0.ArmPilot.logic_word._native.bv_decide.ax_1_43,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_14,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_20,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_26,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_31,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_38,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_22,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_29,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_36,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_41,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_47,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_52,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_58,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_63,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_69,
+ _private.ArmPilot.DataWords.0.ArmPilot.shift_words._native.bv_decide.ax_1_74,
+ _private.ArmPilot.DataWords.0.ArmPilot.wide_words._native.bv_decide.ax_1_17,
+ _private.ArmPilot.DataWords.0.ArmPilot.wide_words._native.bv_decide.ax_1_23,
+ _private.ArmPilot.DataWords.0.ArmPilot.wide_words._native.bv_decide.ax_1_29,
+ _private.ArmPilot.DataWords.0.ArmPilot.wide_words._native.bv_decide.ax_1_34,
  _private.ArmPilot.Encode.0.ArmPilot.addSp_word._native.bv_decide.ax_1_83,
  _private.ArmPilot.Encode.0.ArmPilot.aese_word._native.bv_decide.ax_1_172,
  _private.ArmPilot.Encode.0.ArmPilot.imm_words._native.bv_decide.ax_1_82,
@@ -37,6 +78,10 @@ info: 'ArmPilot.pilot' depends on axioms: [propext,
  _private.ArmPilot.Encode.0.ArmPilot.sp_words._native.bv_decide.ax_1_80,
  _private.ArmPilot.Encode.0.ArmPilot.sp_words._native.bv_decide.ax_1_86,
  _private.ArmPilot.Encode.0.ArmPilot.xar_word._native.bv_decide.ax_1_177,
+ _private.ArmPilot.Lanes.0.ArmPilot.accumulate._native.bv_decide.ax_1_6,
+ _private.ArmPilot.Lanes.0.ArmPilot.map_lanes._native.bv_decide.ax_1_12,
+ _private.ArmPilot.Lanes.0.ArmPilot.map_lanes._native.bv_decide.ax_1_17,
+ _private.ArmPilot.Lanes.0.ArmPilot.map_lanes._native.bv_decide.ax_1_7,
  _private.ArmPilot.Simd.0.ArmPilot.logical_words._native.bv_decide.ax_1_20,
  _private.ArmPilot.Simd.0.ArmPilot.logical_words._native.bv_decide.ax_1_27,
  _private.ArmPilot.Simd.0.ArmPilot.logical_words._native.bv_decide.ax_1_32,
@@ -52,6 +97,26 @@ info: 'ArmPilot.pilot' depends on axioms: [propext,
  _private.ArmPilot.Simd.0.ArmPilot.sha3_words._native.bv_decide.ax_1_19,
  _private.ArmPilot.Simd.0.ArmPilot.sha3_words._native.bv_decide.ax_1_25,
  _private.ArmPilot.Simd.0.ArmPilot.sha3_words._native.bv_decide.ax_1_35,
+ _private.ArmPilot.TransferWords.0.ArmPilot.byte_words._native.bv_decide.ax_1_11,
+ _private.ArmPilot.TransferWords.0.ArmPilot.byte_words._native.bv_decide.ax_1_17,
+ _private.ArmPilot.TransferWords.0.ArmPilot.byte_words._native.bv_decide.ax_1_23,
+ _private.ArmPilot.TransferWords.0.ArmPilot.byte_words._native.bv_decide.ax_1_29,
+ _private.ArmPilot.TransferWords.0.ArmPilot.ext_words._native.bv_decide.ax_1_13,
+ _private.ArmPilot.TransferWords.0.ArmPilot.ext_words._native.bv_decide.ax_1_24,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_arithmetic_words._native.bv_decide.ax_1_12,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_arithmetic_words._native.bv_decide.ax_1_18,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_arithmetic_words._native.bv_decide.ax_1_24,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_arithmetic_words._native.bv_decide.ax_1_30,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_arithmetic_words._native.bv_decide.ax_1_41,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_arithmetic_words._native.bv_decide.ax_1_47,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_words._native.bv_decide.ax_1_17,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_words._native.bv_decide.ax_1_24,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_words._native.bv_decide.ax_1_31,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_12,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_18,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_24,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_33,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_39,
  _private.ArmPilot.Vector.0.ArmPilot.low_lanes._native.bv_decide.ax_1_9,
  _private.ArmPilot.Vector.0.ArmPilot.sub_bytes._native.bv_decide.ax_1_10]
 -/
@@ -71,6 +136,23 @@ info: 'ArmPilot.rindPilot' depends on axioms: [propext,
  _private.ArmPilot.Carry.0.ArmPilot.carry_words._native.bv_decide.ax_1_46,
  _private.ArmPilot.Carry.0.ArmPilot.carry_words._native.bv_decide.ax_1_51,
  _private.ArmPilot.Carry.0.ArmPilot.carry_words._native.bv_decide.ax_1_58,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_10,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_16,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_23,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_29,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_36,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_43,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_51,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_57,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_63,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_68,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_75,
+ _private.ArmPilot.DataWords.0.ArmPilot.arithmetic_words._native.bv_decide.ax_1_80,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_14,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_20,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_26,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_31,
+ _private.ArmPilot.DataWords.0.ArmPilot.select_words._native.bv_decide.ax_1_38,
  _private.ArmPilot.Encode.0.ArmPilot.addLsr_word._native.bv_decide.ax_1_61,
  _private.ArmPilot.Encode.0.ArmPilot.cmp_word._native.bv_decide.ax_1_61,
  _private.ArmPilot.Encode.0.ArmPilot.cmp_word._native.bv_decide.ax_1_69,
@@ -86,7 +168,22 @@ info: 'ArmPilot.rindPilot' depends on axioms: [propext,
  _private.ArmPilot.Simd.0.ArmPilot.logical_words._native.bv_decide.ax_1_56,
  _private.ArmPilot.Simd.0.ArmPilot.logical_words._native.bv_decide.ax_1_62,
  _private.ArmPilot.Simd.0.ArmPilot.logical_words._native.bv_decide.ax_1_68,
- _private.ArmPilot.Simd.0.ArmPilot.logical_words._native.bv_decide.ax_1_74]
+ _private.ArmPilot.Simd.0.ArmPilot.logical_words._native.bv_decide.ax_1_74,
+ _private.ArmPilot.Transfer.0.ArmPilot.byte_register._native.bv_decide.ax_1_11,
+ _private.ArmPilot.TransferWords.0.ArmPilot.byte_words._native.bv_decide.ax_1_11,
+ _private.ArmPilot.TransferWords.0.ArmPilot.byte_words._native.bv_decide.ax_1_17,
+ _private.ArmPilot.TransferWords.0.ArmPilot.byte_words._native.bv_decide.ax_1_23,
+ _private.ArmPilot.TransferWords.0.ArmPilot.byte_words._native.bv_decide.ax_1_29,
+ _private.ArmPilot.TransferWords.0.ArmPilot.ext_words._native.bv_decide.ax_1_13,
+ _private.ArmPilot.TransferWords.0.ArmPilot.ext_words._native.bv_decide.ax_1_24,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_words._native.bv_decide.ax_1_17,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_words._native.bv_decide.ax_1_24,
+ _private.ArmPilot.TransferWords.0.ArmPilot.lane_words._native.bv_decide.ax_1_31,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_12,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_18,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_24,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_33,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_39]
 -/
 #guard_msgs in
 #print axioms ArmPilot.rindPilot
@@ -243,3 +340,104 @@ info: 'ArmPilot.vg_branch' depends on axioms: [propext,
 -/
 #guard_msgs in
 #print axioms ArmPilot.vg_branch
+
+/-- info: 'ArmPilot.nop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.nop
+
+/-- info: 'ArmPilot.align_layout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.align_layout
+
+/-- info: 'ArmPilot.pad' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.pad
+
+/-- info: 'ArmPilot.alignment' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.alignment
+
+/-- info: 'ArmPilot.ret_layout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.ret_layout
+
+/-- info: 'ArmPilot.returns' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.returns
+
+/--
+info: 'ArmPilot.direct' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Link.0.ArmPilot.direct._native.bv_decide.ax_1_10]
+-/
+#guard_msgs in
+#print axioms ArmPilot.direct
+
+/--
+info: 'ArmPilot.indirect' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Link.0.ArmPilot.indirect._native.bv_decide.ax_1_9]
+-/
+#guard_msgs in
+#print axioms ArmPilot.indirect
+
+/-- info: 'ArmPilot.enter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.enter
+
+/-- info: 'ArmPilot.symbol_layout' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ArmPilot.symbol_layout
+
+/--
+info: 'ArmPilot.symbol' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_18,
+ _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_9,
+ _private.ArmPilot.Symbol.0.ArmPilot.low._native.bv_decide.ax_1_9,
+ _private.ArmPilot.Symbol.0.ArmPilot.symbol._native.bv_decide.ax_1_11]
+-/
+#guard_msgs in
+#print axioms ArmPilot.symbol
+
+/--
+info: 'ArmPilot.rindSymbol' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_18,
+ _private.ArmPilot.Symbol.0.ArmPilot.adrp._native.bv_decide.ax_1_9,
+ _private.ArmPilot.Symbol.0.ArmPilot.low._native.bv_decide.ax_1_9,
+ _private.ArmPilot.Symbol.0.ArmPilot.symbol._native.bv_decide.ax_1_11]
+-/
+#guard_msgs in
+#print axioms ArmPilot.rindSymbol
+
+/--
+info: 'ArmPilot.scalar_table' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Encode.0.ArmPilot.mem_words._native.bv_decide.ax_1_81,
+ _private.ArmPilot.Encode.0.ArmPilot.mem_words._native.bv_decide.ax_1_86,
+ _private.ArmPilot.Encode.0.ArmPilot.mem_words._native.bv_decide.ax_1_92,
+ _private.ArmPilot.Encode.0.ArmPilot.mem_words._native.bv_decide.ax_1_97,
+ _private.ArmPilot.Tables.0.ArmPilot.halves._native.bv_decide.ax_1_7]
+-/
+#guard_msgs in
+#print axioms ArmPilot.scalar_table
+
+/--
+info: 'ArmPilot.quad_table' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ _private.ArmPilot.Tables.0.ArmPilot.pair._native.bv_decide.ax_1_7,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_12,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_18,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_24,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_33,
+ _private.ArmPilot.TransferWords.0.ArmPilot.vector_words._native.bv_decide.ax_1_39]
+-/
+#guard_msgs in
+#print axioms ArmPilot.quad_table

@@ -10,6 +10,12 @@ def covered : Instr → Bool
   | .addImm .. | .subImm .. | .addSp .. | .add .. | .sub .. | .adds .. | .subs ..
   | .adc .. | .adcs .. | .sbc .. | .sbcs ..
   | .ldr .. | .str .. | .ldrSp .. | .strSp ..
+  | .csel .. | .cselc .. | .csneg .. | .ccmp .. | .tst ..
+  | .mul .. | .madd .. | .umulh .. | .movk .. | .movz .. | .rev .. | .rev32 ..
+  | .logic .. | .logicRor .. | .bicRor .. | .ror .. | .extr ..
+  | .ldrb .. | .strb .. | .ldrq .. | .strq .. | .umov ..
+  | .vop (.add ..) | .vop (.sub ..) | .vop (.mul ..) | .vop (.mla ..) | .vop (.mls ..)
+  | .vop (.not ..) | .vop (.ext ..)
   | .vop (.mov ..) | .vop (.logic ..) | .vop (.bsel ..)
   | .vop (.eor3 ..) | .vop (.bcax ..) | .vop (.rax1 ..) | .vop (.xar ..)
   | .vop (.aese ..) | .vop (.xarS ..) => true
@@ -23,9 +29,17 @@ def frame : Instr → Bool
 /-- Operand restrictions, independent of instruction encoding or execution. -/
 def Legal : Instr → Prop
   | .addImm _ _ _ imm | .subImm _ _ _ imm | .addSp _ imm => imm < 4096
-  | .ldr sz _ _ off | .str sz _ _ off => off % sz.bytes = 0 ∧ off / sz.bytes < 4096
+  | .ldr sz _ _ off | .str sz _ _ off | .ldrTbl sz _ _ off .. => off % sz.bytes = 0 ∧ off / sz.bytes < 4096
   | .ldrSp _ off | .strSp _ off => off % 8 = 0 ∧ off / 8 < 4096
   | .alloc n | .free n => 0 < n ∧ n < 4096 ∧ n % 16 = 0
+  | .ccmp _ _ imm nzcv _ => imm < 32 ∧ nzcv < 16
+  | .movk sz _ _ hw | .movz sz _ _ hw => 16 * hw < sz.bits
+  | .logicRor _ sz _ _ _ sh | .bicRor sz _ _ _ sh | .ror sz _ _ sh | .extr sz _ _ _ sh => sh < sz.bits
+  | .ldrb _ _ off | .strb _ _ off => off < 4096
+  | .ldrq _ _ off | .strq _ _ off | .ldrqTbl _ _ off .. => off % 16 = 0 ∧ off / 16 < 4096
+  | .umov sz _ _ i => i * sz.bits < 128
+  | .align k => 4 ≤ k ∧ k ≤ 6
+  | .vop (.ext _ _ _ i) => i < 16
   | .vop (.xar _ _ _ imm) => imm < 64
   | .vop (.xarS _ _ rot) => 1 ≤ rot ∧ rot ≤ 32
   | _ => True
@@ -37,15 +51,22 @@ instance (i : Instr) : Decidable (Legal i) := by
 /-- RindIsa's own constructors. Embedded VG instructions use covered. -/
 def rindCovered : Rind.AArch64.Instr → Bool
   | .movFp | .ldrFp | .cmpImm .. | .cmpReg .. | .addsImm .. | .subsImm .. | .neg .. | .addLsr ..
-  | .adcZr .. | .eor8 .. => true
+  | .adcZr .. | .eor8 .. | .cselZr .. | .movReg .. | .mvnZr .. | .lsrv ..
+  | .ldrbReg .. | .ldrbPreDec .. | .strbPostInc .. | .ldrD .. | .ldrQPost .. | .strQPost .. | .umovB .. | .ext8 .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop
+  | .ldrbPreDec t n | .strbPostInc t n => t ≠ n
+  | .umovB _ _ i => i < 16
   | .cmpImm _ imm | .addsImm _ _ imm | .subsImm _ _ imm => imm < 4096
   | _ => True
 
 instance (i : Rind.AArch64.Instr) : Decidable (RindLegal i) := by
   unfold RindLegal
   split <;> infer_instance
+
+/-- The ELF CALL26 relocation encodes a signed offset in words. -/
+def callWord (off : Int) : Option Nat :=
+  if -2^25 ≤ off ∧ off < 2^25 then some (0x94000000 ||| (off % 2^26).toNat) else none
 
 end ArmPilot

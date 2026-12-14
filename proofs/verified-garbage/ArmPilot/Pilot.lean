@@ -1,7 +1,8 @@
 module
-public import ArmPilot.Rind
-public import ArmPilot.Scope
-public import ArmPilot.Layout
+public import ArmPilot.Data
+public import ArmPilot.Lanes
+public import ArmPilot.Symbol
+public import ArmPilot.Tables
 
 public section
 namespace ArmPilot
@@ -29,6 +30,35 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact str_refines _ _ _ _ hl
   · exact ldrSp_refines _ _ hl
   · exact strSp_refines _ _ hl
+  · exact csel_refines _ _ _ _
+  · exact cselc_refines _ _ _ _ _
+  · exact csneg_refines _ _ _ _ _
+  · exact ccmp_refines _ _ _ _ _ hl
+  · exact tst_refines _ _ _
+  · exact (multiply _ _ _ _ .x0).1
+  · exact (multiply _ _ _ _ _).2
+  · exact high_refines _ _ _
+  · exact (wide_refines _ _ _ _ hl).1
+  · exact (wide_refines _ _ _ _ hl).2
+  · exact (reverse_refines _ _).2
+  · exact (reverse_refines _ _).1
+  · exact reg_logic _ _ _ _ _
+  · exact (shifts _ _ _ _ _ hl).2.2.2 _
+  · exact (shifts _ _ _ _ _ hl).2.2.1
+  · exact (shifts _ _ _ .x0 _ hl).2.1
+  · exact (shifts _ _ _ _ _ hl).1
+  · exact (bytes_refine _ _ _ hl).1
+  · exact (bytes_refine _ _ _ hl).2
+  · exact (quad_refines _ _ _ hl).1
+  · exact (quad_refines _ _ _ hl).2
+  · exact umov_refines _ _ _ _ hl
+  · exact (vector_sum _ _ _ _).1
+  · exact (vector_sum _ _ _ _).2
+  · exact (vector_product _ _ _).1
+  · exact (vector_product _ _ _).2.1
+  · exact (vector_product _ _ _).2.2
+  · exact not_refines _ _
+  · exact ext_refines _ _ _ _ hl
   · exact mov_refines _ _
   · exact logic_refines _ _ _ _
   · exact bsel_refines _ _ _ _
@@ -69,6 +99,18 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact addLsr_refines _ _ _ _
   · exact adcZr_refines _ _
   · exact eor8_refines _ _ _
+  · exact cselZr_refines _ _ _
+  · exact (rind_logic _ .x0 _).2.1
+  · exact (rind_logic _ .x0 .x0).2.2
+  · exact (rind_logic _ _ _).1
+  · exact byte_register _ _ _
+  · exact (byte_update _ _ hl).1
+  · exact (byte_update _ _ hl).2
+  · exact ldrD_refines _ _
+  · exact (quad_post _ _ _).1
+  · exact (quad_post _ _ _).2
+  · exact umovB_refines _ _ _ hl
+  · exact ext8_refines _ _ _ _
   · contradiction
 
 end ArmPilot

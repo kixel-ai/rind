@@ -11,6 +11,8 @@ inductive Fields where
   | adcs (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | sbc (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | sbcs (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
+  | vadd (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
+  | vsub (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | addReg (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (shift : BitVec 2) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | adds (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (shift : BitVec 2) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | sub (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (shift : BitVec 2) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
@@ -19,26 +21,62 @@ inductive Fields where
   | addsImm (Rd : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (sh : BitVec 1) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | subImm (Rd : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (sh : BitVec 1) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
   | subsImm (Rd : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (sh : BitVec 1) (S : BitVec 1) (op : BitVec 1) (sf : BitVec 1)
+  | adrp (Rd : BitVec 5) (immhi : BitVec 19) (immlo : BitVec 2) (op : BitVec 1)
   | aese (Rd : BitVec 5) (Rn : BitVec 5) (D : BitVec 1)
   | vand (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | vbic (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | vorn (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | vorr (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
+  | andR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | andsR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | bicR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | eorR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | ornR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | orrR (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (shift : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | lsrv (Rd : BitVec 5) (Rn : BitVec 5) (op2 : BitVec 2) (Rm : BitVec 5) (sf : BitVec 1)
   | b (imm26 : BitVec 26) (op : BitVec 1)
+  | bl (imm26 : BitVec 26) (op : BitVec 1)
   | bcond (cond : BitVec 4) (imm19 : BitVec 19)
   | bcax (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (Rm : BitVec 5)
   | vbif (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (opc2 : BitVec 2) (Q : BitVec 1)
   | vbit (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (opc2 : BitVec 2) (Q : BitVec 1)
   | vbsl (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (opc2 : BitVec 2) (Q : BitVec 1)
   | veor (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (opc2 : BitVec 2) (Q : BitVec 1)
+  | blr (Rm : BitVec 5) (Rn : BitVec 5) (M : BitVec 1) (A : BitVec 1) (op : BitVec 2) (Z : BitVec 1)
+  | ret (Rm : BitVec 5) (Rn : BitVec 5) (M : BitVec 1) (A : BitVec 1) (op : BitVec 2) (Z : BitVec 1)
+  | nop (op2 : BitVec 3) (CRm : BitVec 4)
   | cbnz (Rt : BitVec 5) (imm19 : BitVec 19) (op : BitVec 1) (sf : BitVec 1)
   | cbz (Rt : BitVec 5) (imm19 : BitVec 19) (op : BitVec 1) (sf : BitVec 1)
+  | ccmp (nzcv : BitVec 4) (Rn : BitVec 5) (cond : BitVec 4) (imm5 : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
+  | csel (Rd : BitVec 5) (Rn : BitVec 5) (o2 : BitVec 1) (cond : BitVec 4) (Rm : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
+  | csneg (Rd : BitVec 5) (Rn : BitVec 5) (o2 : BitVec 1) (cond : BitVec 4) (Rm : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
   | eor3 (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (Rm : BitVec 5)
+  | ext (Rd : BitVec 5) (Rn : BitVec 5) (imm4 : BitVec 4) (Rm : BitVec 5) (Q : BitVec 1)
+  | extr (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (Rm : BitVec 5) (N : BitVec 1) (sf : BitVec 1)
+  | ldrVPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
+  | ldrV (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
+  | strVPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
+  | strV (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | ldrPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | ldr (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
+  | ldrbPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
+  | ldrb (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
   | strPre (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
   | str (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
+  | strbPost (Rt : BitVec 5) (Rn : BitVec 5) (imm9 : BitVec 9) (opc : BitVec 2) (size : BitVec 2)
+  | strb (Rt : BitVec 5) (Rn : BitVec 5) (imm12 : BitVec 12) (opc : BitVec 2) (size : BitVec 2)
+  | ldrbReg (Rt : BitVec 5) (Rn : BitVec 5) (S : BitVec 1) (option_name : BitVec 3) (Rm : BitVec 5) (opc : BitVec 2) (size : BitVec 2)
+  | madd (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (o0 : BitVec 1) (Rm : BitVec 5) (sf : BitVec 1)
+  | vmla (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
+  | vmls (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
+  | movk (Rd : BitVec 5) (imm16 : BitVec 16) (hw : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | movz (Rd : BitVec 5) (imm16 : BitVec 16) (hw : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | vmul (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
+  | vnot (Rd : BitVec 5) (Rn : BitVec 5) (Q : BitVec 1)
   | rax1 (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5)
+  | rev (Rd : BitVec 5) (Rn : BitVec 5) (opc : BitVec 2) (sf : BitVec 1)
+  | umulh (Rd : BitVec 5) (Rn : BitVec 5) (Ra : BitVec 5) (Rm : BitVec 5) (U : BitVec 1)
+  | umov (Rd : BitVec 5) (Rn : BitVec 5) (imm5 : BitVec 5) (Q : BitVec 1)
   | xarD (Rd : BitVec 5) (Rn : BitVec 5) (imm6 : BitVec 6) (Rm : BitVec 5)
   | xar (tszh : BitVec 2) (tszl : BitVec 2) (imm3 : BitVec 3) (Zm : BitVec 5) (Zdn : BitVec 5)
 
@@ -63,6 +101,16 @@ def dispatch (w : BitVec 32) : Option Fields :=
   if w &&& 0x7fe0fc00 = 0x7a000000 then
     some (.sbcs (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
       (w.extractLsb' 29 1) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcFPSIMD, SEE < 11
+  if w &&& 0xbf20fc00 = 0x0e208400 then
+    some (.vadd (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+  else
+  -- __DecodeA64_DataProcFPSIMD, SEE < 13
+  if w &&& 0xbf20fc00 = 0x2e208400 then
+    some (.vsub (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
   else
   -- __DecodeA64_DataProcReg, SEE < 14
   if w &&& 0x7f200000 = 0x0b000000 then
@@ -112,6 +160,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
       (w.extractLsb' 22 1) (w.extractLsb' 29 1) (w.extractLsb' 30 1)
       (w.extractLsb' 31 1))
   else
+  -- __DecodeA64_DataProcImm, SEE < 35
+  if w &&& 0x9f000000 = 0x90000000 then
+    some (.adrp (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 29 2)
+      (w.extractLsb' 31 1))
+  else
   -- __DecodeA64_DataProcFPSIMD, SEE < 37
   if w &&& 0xfffffc00 = 0x4e284800 then
     some (.aese (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1))
@@ -136,9 +189,54 @@ def dispatch (w : BitVec 32) : Option Fields :=
     some (.vorr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
       (w.extractLsb' 22 2) (w.extractLsb' 30 1))
   else
+  -- __DecodeA64_DataProcReg, SEE < 48
+  if w &&& 0x7f200000 = 0x0a000000 then
+    some (.andR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 49
+  if w &&& 0x7f200000 = 0x6a000000 then
+    some (.andsR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 50
+  if w &&& 0x7f200000 = 0x0a200000 then
+    some (.bicR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 53
+  if w &&& 0x7f200000 = 0x4a000000 then
+    some (.eorR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 54
+  if w &&& 0x7f200000 = 0x2a200000 then
+    some (.ornR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 55
+  if w &&& 0x7f200000 = 0x2a000000 then
+    some (.orrR (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+      (w.extractLsb' 16 5) (w.extractLsb' 21 1) (w.extractLsb' 22 2)
+      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 58
+  if w &&& 0x7fe0fc00 = 0x1ac02400 then
+    some (.lsrv (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+      (w.extractLsb' 16 5) (w.extractLsb' 31 1))
+  else
   -- __DecodeA64_BranchExcSys, SEE < 67
   if w &&& 0xfc000000 = 0x14000000 then
     some (.b (w.extractLsb' 0 26) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_BranchExcSys, SEE < 68
+  if w &&& 0xfc000000 = 0x94000000 then
+    some (.bl (w.extractLsb' 0 26) (w.extractLsb' 31 1))
   else
   -- __DecodeA64_BranchExcSys, SEE < 69
   if w &&& 0xff000010 = 0x54000000 then
@@ -169,6 +267,20 @@ def dispatch (w : BitVec 32) : Option Fields :=
     some (.veor (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
       (w.extractLsb' 22 2) (w.extractLsb' 30 1))
   else
+  -- __DecodeA64_BranchExcSys, SEE < 90
+  if w &&& 0xfffffc1f = 0xd63f0000 then
+    some (.blr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+      (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
+  else
+  -- __DecodeA64_BranchExcSys, SEE < 94
+  if w &&& 0xfffffc1f = 0xd65f0000 then
+    some (.ret (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+      (w.extractLsb' 11 1) (w.extractLsb' 21 2) (w.extractLsb' 24 1))
+  else
+  -- __DecodeA64_BranchExcSys, SEE < 104
+  if w &&& 0xffffffff = 0xd503201f then
+    some (.nop (w.extractLsb' 5 3) (w.extractLsb' 8 4))
+  else
   -- __DecodeA64_BranchExcSys, SEE < 117
   if w &&& 0x7f000000 = 0x35000000 then
     some (.cbnz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
@@ -179,10 +291,57 @@ def dispatch (w : BitVec 32) : Option Fields :=
     some (.cbz (w.extractLsb' 0 5) (w.extractLsb' 5 19) (w.extractLsb' 24 1)
       (w.extractLsb' 31 1))
   else
+  -- __DecodeA64_DataProcReg, SEE < 122
+  if w &&& 0x7fe00c10 = 0x7a400800 then
+    some (.ccmp (w.extractLsb' 0 4) (w.extractLsb' 5 5) (w.extractLsb' 12 4)
+      (w.extractLsb' 16 5) (w.extractLsb' 30 1) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 187
+  if w &&& 0x7fe00c00 = 0x1a800000 then
+    some (.csel (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+      (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
+      (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 190
+  if w &&& 0x7fe00c00 = 0x5a800400 then
+    some (.csneg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+      (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
+      (w.extractLsb' 31 1))
+  else
   -- __DecodeA64_DataProcFPSIMD, SEE < 202
   if w &&& 0xffe08000 = 0xce000000 then
     some (.eor3 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
       (w.extractLsb' 16 5))
+  else
+  -- __DecodeA64_DataProcFPSIMD, SEE < 205
+  if w &&& 0xbfe08400 = 0x2e000000 then
+    some (.ext (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 11 4)
+      (w.extractLsb' 16 5) (w.extractLsb' 30 1))
+  else
+  -- __DecodeA64_DataProcImm, SEE < 206
+  if w &&& 0x7fa00000 = 0x13800000 then
+    some (.extr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+      (w.extractLsb' 16 5) (w.extractLsb' 22 1) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_LoadStore, SEE < 618
+  if w &&& 0x3f600c00 = 0x3c400400 then
+    some (.ldrVPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+  else
+  -- __DecodeA64_LoadStore, SEE < 620
+  if w &&& 0x3f400000 = 0x3d400000 then
+    some (.ldrV (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+  else
+  -- __DecodeA64_LoadStore, SEE < 621
+  if w &&& 0x3f600c00 = 0x3c000400 then
+    some (.strVPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+  else
+  -- __DecodeA64_LoadStore, SEE < 623
+  if w &&& 0x3f400000 = 0x3d000000 then
+    some (.strV (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
   else
   -- __DecodeA64_LoadStore, SEE < 628
   if w &&& 0xbfe00c00 = 0xb8400400 then
@@ -192,6 +351,16 @@ def dispatch (w : BitVec 32) : Option Fields :=
   -- __DecodeA64_LoadStore, SEE < 630
   if w &&& 0xbfc00000 = 0xb9400000 then
     some (.ldr (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+  else
+  -- __DecodeA64_LoadStore, SEE < 632
+  if w &&& 0xffe00c00 = 0x38400c00 then
+    some (.ldrbPre (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+  else
+  -- __DecodeA64_LoadStore, SEE < 633
+  if w &&& 0xffc00000 = 0x39400000 then
+    some (.ldrb (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
       (w.extractLsb' 22 2) (w.extractLsb' 30 2))
   else
   -- __DecodeA64_LoadStore, SEE < 647
@@ -204,9 +373,74 @@ def dispatch (w : BitVec 32) : Option Fields :=
     some (.str (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
       (w.extractLsb' 22 2) (w.extractLsb' 30 2))
   else
+  -- __DecodeA64_LoadStore, SEE < 649
+  if w &&& 0xffe00c00 = 0x38000400 then
+    some (.strbPost (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 9)
+      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+  else
+  -- __DecodeA64_LoadStore, SEE < 651
+  if w &&& 0xffc00000 = 0x39000000 then
+    some (.strb (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 12)
+      (w.extractLsb' 22 2) (w.extractLsb' 30 2))
+  else
+  -- __DecodeA64_LoadStore, SEE < 656
+  if w &&& 0xffe00c00 = 0x38600800 then
+    some (.ldrbReg (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 12 1)
+      (w.extractLsb' 13 3) (w.extractLsb' 16 5) (w.extractLsb' 22 2)
+      (w.extractLsb' 30 2))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 690
+  if w &&& 0x7fe08000 = 0x1b000000 then
+    some (.madd (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+      (w.extractLsb' 15 1) (w.extractLsb' 16 5) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcFPSIMD, SEE < 692
+  if w &&& 0xbf20fc00 = 0x0e209400 then
+    some (.vmla (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+  else
+  -- __DecodeA64_DataProcFPSIMD, SEE < 693
+  if w &&& 0xbf20fc00 = 0x2e209400 then
+    some (.vmls (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+  else
+  -- __DecodeA64_DataProcImm, SEE < 696
+  if w &&& 0x7f800000 = 0x72800000 then
+    some (.movk (w.extractLsb' 0 5) (w.extractLsb' 5 16) (w.extractLsb' 21 2)
+      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcImm, SEE < 698
+  if w &&& 0x7f800000 = 0x52800000 then
+    some (.movz (w.extractLsb' 0 5) (w.extractLsb' 5 16) (w.extractLsb' 21 2)
+      (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcFPSIMD, SEE < 704
+  if w &&& 0xbf20fc00 = 0x0e209c00 then
+    some (.vmul (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+      (w.extractLsb' 22 2) (w.extractLsb' 29 1) (w.extractLsb' 30 1))
+  else
+  -- __DecodeA64_DataProcFPSIMD, SEE < 707
+  if w &&& 0xbffffc00 = 0x2e205800 then
+    some (.vnot (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 30 1))
+  else
   -- __DecodeA64_DataProcFPSIMD, SEE < 717
   if w &&& 0xffe0fc00 = 0xce608c00 then
     some (.rax1 (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 736
+  if w &&& 0x7ffff800 = 0x5ac00800 then
+    some (.rev (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 2)
+      (w.extractLsb' 31 1))
+  else
+  -- __DecodeA64_DataProcReg, SEE < 862
+  if w &&& 0xffe0fc00 = 0x9bc07c00 then
+    some (.umulh (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 5)
+      (w.extractLsb' 16 5) (w.extractLsb' 23 1))
+  else
+  -- __DecodeA64_DataProcFPSIMD, SEE < 1022
+  if w &&& 0xbfe0fc00 = 0x0e003c00 then
+    some (.umov (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 16 5)
+      (w.extractLsb' 30 1))
   else
   -- __DecodeA64_DataProcFPSIMD, SEE < 1031
   if w &&& 0xffe00000 = 0xce800000 then

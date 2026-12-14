@@ -57,7 +57,7 @@ private theorem jump_word (off : Int) (h : -2^25 ≤ off ∧ off < 2^25) :
     simp [dispatch, ite_eq_iff]
     bv_decide
 
-private theorem displacement {n : Nat} (pos : 0 < n) (fit : n + 2 ≤ 64) (off : Int)
+theorem displacement {n : Nat} (pos : 0 < n) (fit : n + 2 ≤ 64) (off : Int)
     (h : -2^(n-1) ≤ off ∧ off < 2^(n-1)) :
     sign_extend (BitVec.ofInt n off ++ 0#2) 64 = BitVec.ofInt 64 (4 * off) := by
   unfold sign_extend
@@ -81,7 +81,7 @@ theorem jump (off : Int) (h : -2^25 ≤ off ∧ off < 2^25) :
     displacement (n := 26) (by decide) (by decide) off h]
   rfl
 
-private theorem condition (cc : CondCode) (s : State) (a : Machine) (h : a.nzcv = flags s) :
+theorem condition (cc : CondCode) (s : State) (a : Machine) (h : a.nzcv = flags s) :
     (ConditionHolds (.ofNat 4 (Enc.cond cc))).run a = some (cc.holds s, a) := by
   cases cc <;> simp [ConditionHolds, Enc.cond, StateT.run_bind, StateT.run_get,
     h, flags, CondCode.holds] <;>

@@ -12,7 +12,7 @@ namespace ArmPilot
 open VG.AArch64
 
 private def zero : State :=
-  { gpr := fun _ => 0, sp := 0, mem := fun _ => 0, rd := [], wr := [⟨0, 32768⟩] }
+  { gpr := fun _ => 0, sp := 0, mem := fun _ => 0, rd := [], wr := [⟨0, 65536⟩] }
 
 private def machine (vl : VL) : Machine :=
   { x := fun _ => 0, sp := 0, pc := 0, nzcv := 0, dit := false, vl,
@@ -23,7 +23,7 @@ private theorem memory_ok (sz : Size) (t n : Reg) (off : Nat)
     (∃ s, exec (.ldr sz t n off) zero = some s) ∧ (∃ s, exec (.str sz t n off) zero = some s) := by
   have h' : off < 4096 * sz.bytes := by cases sz <;> simp [Size.bytes] at * <;> omega
   have ok : VG.InRegions (zero.rd ++ zero.wr) (zero.gpr n + BitVec.ofNat 64 off) sz.bytes := by
-    refine ⟨⟨0, 32768⟩, by simp [zero], ?_⟩
+    refine ⟨⟨0, 65536⟩, by simp [zero], ?_⟩
     simp [VG.Region.Contains, zero, BitVec.toNat_ofNat]
     cases sz <;> simp [Size.bytes] at * <;> omega
   have wr : VG.InRegions zero.wr (zero.gpr n + BitVec.ofNat 64 off) sz.bytes := ok
@@ -35,7 +35,7 @@ private theorem stack_ok (t : Reg) (off : Nat) (h : off % 8 = 0 ∧ off / 8 < 40
     (∃ s, exec (.ldrSp t off) zero = some s) ∧ (∃ s, exec (.strSp t off) zero = some s) := by
   have enc : off % 8 = 0 ∧ off < 32768 := by omega
   have wr : VG.InRegions zero.wr (zero.sp + BitVec.ofNat 64 off) 8 := by
-    refine ⟨⟨0, 32768⟩, by simp [zero], ?_⟩
+    refine ⟨⟨0, 65536⟩, by simp [zero], ?_⟩
     simp [VG.Region.Contains, zero, BitVec.toNat_ofNat]
     omega
   have rd : VG.InRegions (zero.rd ++ zero.wr) (zero.sp + BitVec.ofNat 64 off) 8 := wr
@@ -44,6 +44,34 @@ private theorem stack_ok (t : Reg) (off : Nat) (h : off % 8 = 0 ∧ off / 8 < 40
 
 private theorem zero_related (vl : VL) : Related zero (machine vl) :=
   ⟨fun _ => rfl, rfl, rfl, rfl, fun _ => by simp [machine, zero], rfl⟩
+
+private theorem buffer (len off : Nat) (h : off + len ≤ 65536) :
+    VG.InRegions zero.wr (BitVec.ofNat 64 off) len := by
+  refine ⟨⟨0, 65536⟩, by simp [zero], ?_⟩
+  simp [VG.Region.Contains, BitVec.toNat_ofNat]
+  omega
+
+private theorem bytes_ok (t n : Reg) (off : Nat) (h : off < 4096) :
+    (∃ s, exec (.ldrb t n off) zero = some s) ∧ (∃ s, exec (.strb t n off) zero = some s) := by
+  have wr := buffer 1 off (by omega)
+  have ok : VG.InRegions zero.wr (zero.gpr n + BitVec.ofNat 64 off) 1 := by
+    rw [show zero.gpr n = 0#64 by rfl, BitVec.zero_add]; exact wr
+  have rd : VG.InRegions (zero.rd ++ zero.wr) (zero.gpr n + BitVec.ofNat 64 off) 1 := ok
+  have enc : off % 1 = 0 ∧ off < 4096*1 := by omega
+  simp only [exec, addr, ite_eq_left enc, Option.bind_some, State.load, State.store,
+    ite_eq_left ok, ite_eq_left rd]
+  exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
+
+private theorem quad_ok (t : VReg) (n : Reg) (off : Nat) (h : off % 16 = 0 ∧ off / 16 < 4096) :
+    (∃ s, exec (.ldrq t n off) zero = some s) ∧ (∃ s, exec (.strq t n off) zero = some s) := by
+  have wr := buffer 16 off (by omega)
+  have ok : VG.InRegions zero.wr (zero.gpr n + BitVec.ofNat 64 off) 16 := by
+    rw [show zero.gpr n = 0#64 by rfl, BitVec.zero_add]; exact wr
+  have rd : VG.InRegions (zero.rd ++ zero.wr) (zero.gpr n + BitVec.ofNat 64 off) 16 := ok
+  have enc : off % 16 = 0 ∧ off < 4096*16 := by omega
+  simp only [exec, addr, ite_eq_left enc, Option.bind_some, State.load, State.store,
+    ite_eq_left ok, ite_eq_left rd]
+  exact ⟨⟨_, rfl⟩, ⟨_, rfl⟩⟩
 
 theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     ∃ s a t, Related s a ∧ a.pc = 0 ∧ a.sp = 0 ∧ a.vl = vl ∧ exec i s = some t := by
@@ -56,12 +84,27 @@ theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     | exact ⟨_, rfl⟩
     | exact (memory_ok _ _ _ _ hl).1
     | exact (memory_ok _ _ _ _ hl).2
+    | exact (bytes_ok _ _ _ hl).1
+    | exact (bytes_ok _ _ _ hl).2
+    | exact (quad_ok _ _ _ hl).1
+    | exact (quad_ok _ _ _ hl).2
     | exact (stack_ok _ _ hl).1
     | exact (stack_ok _ _ hl).2
     | simp only [Legal] at hl; simp [exec, VOp.eval, hl]
 
 theorem rindSucceeds (i : Rind.AArch64.Instr) (vl : VL) (hc : rindCovered i) (hl : RindLegal i) :
     ∃ s a t, RindRelated s a ∧ a.pc = 0 ∧ a.sp = 0 ∧ a.vl = vl ∧ Rind.AArch64.exec i s = some t := by
+  -- Pre-decrement from zero would wrap outside the witness region.
+  by_cases pre : ∃ t n, i = .ldrbPreDec t n
+  · obtain ⟨t, n, rfl⟩ := pre
+    let g := { zero with gpr := fun _ => 1 }
+    let a := { machine vl with x := fun _ => 1 }
+    have r := zero_related vl
+    have related : Related g a := ⟨fun _ => rfl, r.sp, r.nzcv, r.dit, r.low, r.mem⟩
+    suffices ∃ u, Rind.AArch64.exec (.ldrbPreDec t n) ⟨g, 1⟩ = some u by
+      obtain ⟨u, hu⟩ := this
+      exact ⟨⟨g, 1⟩, a, u, ⟨related, rfl⟩, rfl, rfl, rfl, hu⟩
+    simp [Rind.AArch64.exec, g, zero, State.load, VG.InRegions, VG.Region.Contains, show t ≠ n from hl]
   refine ⟨⟨zero, 0⟩, machine vl, ?_⟩
   suffices ∃ t, Rind.AArch64.exec i ⟨zero, 0⟩ = some t by
     obtain ⟨t, ht⟩ := this
@@ -70,7 +113,8 @@ theorem rindSucceeds (i : Rind.AArch64.Instr) (vl : VL) (hc : rindCovered i) (hl
   split at hc <;> first
     | contradiction
     | exact ⟨_, rfl⟩
-    | simp only [RindLegal] at hl; simp [Rind.AArch64.exec, hl]
+    | exact False.elim (pre ⟨_, _, rfl⟩)
+    | simp only [RindLegal] at hl; simp [Rind.AArch64.exec, hl, State.load, State.store, VG.InRegions, VG.Region.Contains, zero]
 
 theorem frameSucceeds (i : Instr) (vl : VL) (hc : frame i) (hl : Legal i) :
     ∃ s a t, Related s a ∧ a.sp.toNat % 16 = 0 ∧ a.vl = vl ∧

@@ -69,7 +69,8 @@ def Mem_set (a : BitVec 64) (n : Nat) (v : BitVec (8*n)) : SailM Unit := fun s =
     let i := (p - a).toNat
     if i < n then v.extractLsb' (8*i) 8 else s.mem p })
 
-inductive BranchType | BranchType_DIR | BranchType_DIRCALL deriving BEq
+inductive BranchType | BranchType_DIR | BranchType_DIRCALL | BranchType_INDIR | BranchType_INDCALL
+  | BranchType_RET deriving BEq
 
 def PC_read (_ : Unit) : SailM (BitVec 64) := fun s => some (s.pc, s)
 def BranchTo (pc : BitVec 64) (_ : BranchType) (_ : Bool) : SailM Unit := fun s =>

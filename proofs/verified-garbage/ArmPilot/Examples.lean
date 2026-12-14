@@ -34,7 +34,6 @@ example : compareThenSubtract = some (9, 17) := by decide +kernel
 example : (step execute 0xf94003e0 { sample with sp := 8 }).isNone := by decide +kernel
 example : observe 0xf94003e0 = some (0x1716151413121110, 68, [16]) := by decide +kernel
 
-
 -- Only the store overwrites bytes 25 through 32, without changing X0.
 private def memory (w : BitVec 32) := do
   let s ← step execute w sample
@@ -63,7 +62,62 @@ example : compareBranch 0x54ffffe0 = some (6, 64, []) := by decide +kernel
 example : compareBranch 0x54ffffe1 = some (6, 72, []) := by decide +kernel
 example : compareBranch 0x54000040 = some (6, 76, []) := by decide +kernel
 example : observe 0x17ffffff = some (0, 60, []) := by decide +kernel
-example : observe 0x97ffffff = none := by decide +kernel
+-- B and BL reach the same target, but only BL changes the link.
+-- BLR X30 must use the original X30 as the destination.
+private def link (w : BitVec 32) := do
+  let a ← step execute w (sample.writeX 30 8192)
+  return (a.pc, a.x 30, a.trace)
+
+example : link 0x17ffffff = some (60, 8192, []) := by decide +kernel
+example : link 0x97ffffff = some (60, 68, []) := by decide +kernel
+example : link 0xd63f03c0 = some (8192, 68, []) := by decide +kernel
+example : link 0xd65f03c0 = some (8192, 8192, []) := by decide +kernel
+example : observe 0xd503201f = some (0, 68, []) := by decide +kernel
+example : observe 0xd503203f = none := by decide +kernel
+
+-- CCMP X1, #17, #9 with NE and EQ. Only NE computes flags here.
+example : (step execute 0xfa511829 sample).map (·.nzcv) = some 6 := by decide +kernel
+example : (step execute 0xfa510829 sample).map (·.nzcv) = some 9 := by decide +kernel
+-- UMULH reserves Ra = 31.
+example : observe 0x9bc27c20 = some (0, 68, []) := by decide +kernel
+example : observe 0x9bc27820 = none := by decide +kernel
+
+-- Read before writeback. Reject either overlapping base and destination.
+private def bytes := do
+  let a ← step execute 0x385ffc20 sample
+  let b ← step execute 0x38001420 a
+  return (a.x 0, a.x 1, b.x 1, b.trace)
+
+example : bytes = some (16, 16, 17, [16, 16]) := by decide +kernel
+example : observe 0x385ffc21 = none := by decide +kernel
+example : observe 0x38001421 = none := by decide +kernel
+
+-- Q2 receives bytes 17..32. UMOV reads its last byte or last word.
+-- Reversing the EXT sources moves byte 32 out of the low position.
+private def lanesAfterLoad (w : BitVec 32) := do
+  let a ← step execute 0x3cc10422 sample
+  let b ← step execute w a
+  let c ← step execute 0x3c810422 b
+  return ([(b.x 0).toNat, ((b.z 0).setWidth 16).toNat, (c.x 1).toNat, (c.mem 33).toNat, (c.mem 48).toNat], c.trace)
+
+example : lanesAfterLoad 0x0e1f3c40 = some ([32, 0, 49, 17, 32], [17, 33]) := by decide +kernel
+example : lanesAfterLoad 0x0e1c3c40 = some ([0x201f1e1d, 0, 49, 17, 32], [17, 33]) := by decide +kernel
+example : lanesAfterLoad 0x6e037840 = some ([0, 32, 49, 17, 32], [17, 33]) := by decide +kernel
+example : lanesAfterLoad 0x6e027860 = some ([0, 0x1100, 49, 17, 32], [17, 33]) := by decide +kernel
+
+-- From the end of page 3, ADRP -1 page then ADD #0x123. Mutate each
+-- relocation independently. ADD executes on the following page.
+private def address (hi lo : BitVec 32) := do
+  let a ← step execute hi { sample with pc := 0x3ffc }
+  let b ← step execute lo a
+  return (a.x 0, b.x 0, b.pc, b.trace)
+
+example : address 0xf0ffffe0 0x91048c00 = some (0x2000, 0x2123, 0x4004, []) := by decide +kernel
+example : address 0x90000000 0x91048c00 ≠ address 0xf0ffffe0 0x91048c00 := by decide +kernel
+example : address 0xf0ffffe0 0x91049000 ≠ address 0xf0ffffe0 0x91048c00 := by decide +kernel
+-- LDRB W0, [X1, X1]. An invalid extension option rejects the word.
+example : observe 0x38616820 = some (34, 68, [34]) := by decide +kernel
+example : observe 0x38612820 = none := by decide +kernel
 
 private def pair := accesses (.ld2Post .s4 .v0 .x0)
 example : pair [8, 24] = [8, 12, 16, 20, 24, 28, 32, 36] := by decide +kernel

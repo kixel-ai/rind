@@ -7,10 +7,10 @@ public section
 namespace ArmPilot
 open VG.AArch64
 
-private structure RindResult (s : Rind.AArch64.State) (a b : Machine) (xs : List VG.Addr) : Prop
+structure RindResult (s : Rind.AArch64.State) (a b : Machine) (xs : List VG.Addr) : Prop
     extends RindRelated s b, Effects a b xs a.pc
 
-private theorem RindDecodes.refines {i f} (word : RindDecodes i f) (seq : f.branch = false)
+theorem RindDecodes.refines {i f} (word : RindDecodes i f) (seq : f.branch = false)
     (run : ∀ s a t, RindRelated s a → Rind.AArch64.exec i s = some t →
       ∃ b, execute f a = some b ∧ RindResult t a b (accesses i (Rind.AArch64.addrs i s))) :
     RindRefines execute i := by
@@ -21,7 +21,7 @@ private theorem RindDecodes.refines {i f} (word : RindDecodes i f) (seq : f.bran
   exact ⟨_, stepped dec seq hb, ⟨⟨r.gpr, r.sp, r.nzcv, r.dit, r.low, r.mem⟩, r.fp⟩,
     ⟨r.x18, r.vl, congrArg (· + 4) r.pc, r.trace⟩⟩
 
-private theorem liftResult {s : Rind.AArch64.State} {a b t xs} (h : RindRelated s a)
+theorem liftResult {s : Rind.AArch64.State} {a b t xs} (h : RindRelated s a)
     (r : Result t a b xs) : RindResult { s with vg := t } a b xs :=
   ⟨⟨r.toRelated, r.x29.trans h.fp⟩, r.toEffects⟩
 

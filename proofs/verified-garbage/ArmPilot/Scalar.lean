@@ -191,16 +191,11 @@ private theorem load {s a} (h : Related s a) (sz : Size) (t : Reg) (addr : VG.Ad
   rw [same]
   exact ⟨⟨hv.gpr, hv.sp, hv.nzcv, hv.dit, hv.low, rfl⟩, ⟨hv.x18, hv.vl, hv.pc, rfl⟩, hv.x29⟩
 
-theorem ldr_refines (sz : Size) (t n : Reg) (off : Nat)
+theorem load_scalar {s a} (h : Related s a) (sz : Size) (t n : Reg) (off : Nat)
     (hl : off % sz.bytes = 0 ∧ off / sz.bytes < 4096) :
-    Refines execute (.ldr sz t n off) := by
-  apply (mem_words sz t n off hl).1.refines rfl
-  intro s a u h _ ok
-  have enc : off % sz.bytes = 0 ∧ off < 4096 * sz.bytes := by
-    cases sz <;> simp [Size.bytes] at * <;> omega
-  simp only [exec, addr, ite_eq_left enc, Option.bind_some, State.load] at ok
-  split at ok <;> simp only [Option.map_some, Option.some.injEq, Option.map_none, reduceCtorEq] at ok
-  subst u
+    let addr := s.gpr n + BitVec.ofNat 64 off
+    ∃ b, execute (.ldr (reg t) (reg n) (.ofNat 12 (off / sz.bytes)) 1 (if sz == .x then 3 else 2)) a =
+      some b ∧ Result (s.write sz t ((s.mem.read addr sz.bytes).setWidth sz.bits)) a b [addr] := by
   refine ⟨_, ?_, load h sz t (s.gpr n + BitVec.ofNat 64 off)⟩
   simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned,
     execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, X_set, normal]
@@ -213,6 +208,18 @@ theorem ldr_refines (sz : Size) (t n : Reg) (off : Nat)
     cases sz <;> exact this
   unfold addr
   rw [h.gpr, offset sz off hl, BitVec.setWidth_eq]
+
+theorem ldr_refines (sz : Size) (t n : Reg) (off : Nat)
+    (hl : off % sz.bytes = 0 ∧ off / sz.bytes < 4096) :
+    Refines execute (.ldr sz t n off) := by
+  apply (mem_words sz t n off hl).1.refines rfl
+  intro s a u h _ ok
+  have enc : off % sz.bytes = 0 ∧ off < 4096 * sz.bytes := by
+    cases sz <;> simp [Size.bytes] at * <;> omega
+  simp only [exec, addr, ite_eq_left enc, Option.bind_some, State.load] at ok
+  split at ok <;> simp only [Option.map_some, Option.some.injEq, Option.map_none, reduceCtorEq] at ok
+  subst u
+  exact load_scalar h sz t n off hl
 
 theorem str_refines (sz : Size) (t n : Reg) (off : Nat)
     (hl : off % sz.bytes = 0 ∧ off / sz.bytes < 4096) :

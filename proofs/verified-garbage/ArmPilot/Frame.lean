@@ -78,7 +78,7 @@ private theorem store_pre (a : Machine) (r : Reg) (off : BitVec 9) (h : a.sp.toN
     execute (.strPre (reg r) 31 off 0 3) a = some { a with
       sp := a.sp + sign_extend off 64, mem := Mem.write a.mem (a.sp + sign_extend off 64) 8 (a.x r.index),
       trace := a.trace ++ [a.sp + sign_extend off 64] } := by
-  simp only [execute, run, decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre_idx,
+  simp only [execute, run, decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_pre_idx,
     execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, normal,
     show (31 : BitVec 5).toNat = 31 by decide, bne_self_eq_false, Bool.and_false]
   simp [StateT.run_bind, sp_ok h]

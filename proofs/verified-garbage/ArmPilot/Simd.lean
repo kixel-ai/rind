@@ -65,7 +65,7 @@ private theorem sha3_words (d n m v : VReg) :
       bv_decide
 
 /-- An AdvSIMD instruction replaces one register and zeroes the upper bits. -/
-private theorem simd_refines {op f d} {value : State → BitVec 128}
+theorem simd_refines {op f d} {value : State → BitVec 128}
     (word : Decodes (.vop op) f) (seq : f.branch = false)
     (eval : ∀ s, op.eval s = some (d, value s))
     (run : ∀ s a, Related s a → execute f a = some (a.writeZ d.index ((value s).setWidth 2048))) :

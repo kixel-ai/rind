@@ -38,7 +38,7 @@ abbrev Result (s : State) (a b : Machine) (addresses : List VG.Addr) :=
   VGEffects s a b addresses a.pc
 
 set_option maxHeartbeats 1000000 in
-private theorem gpr_inj (d r : Reg) : r.index = d.index ↔ r = d := by
+theorem gpr_inj (d r : Reg) : r.index = d.index ↔ r = d := by
   cases d <;> cases r <;> decide
 
 set_option maxHeartbeats 1000000 in
