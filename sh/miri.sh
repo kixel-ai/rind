@@ -57,7 +57,7 @@ slow=(
     high::hpke::tests::derives_from_any_length
     high::hpke::tests::every_suite_round_trips
     high::hpke::tests::hpke_pq
-    high::hpke::tests::opens_compressed_enc
+    high::hpke::tests::opens_noncanonical_enc
     high::hpke::tests::rfc9180
     high::hpke::tests::secret_decapsulation
     high::hpke::tests::wycheproof_decrypt
@@ -124,6 +124,7 @@ slow=(
     high::signature::tests::ml_dsa_streams
     high::signature::tests::post_quantum_clones_verify
     high::signature::tests::rsa_public_key_components
+    high::signature::tests::slh_dsa_context
     high::signature::tests::slh_dsa_rfc9909
     high::spake2plus::tests::connectedhomeip
     high::spake2plus::tests::draft01

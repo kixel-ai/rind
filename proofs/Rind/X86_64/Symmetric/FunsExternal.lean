@@ -105,8 +105,8 @@ opaque low.x86_64.chacha20poly1305.one_pass
 
 /-! `cipher::ChaCha20`'s routines: pyca/verified-garbage's, behind one
 wrapper each, whose contracts `Rind.X86_64.VgChaCha20` restates, and aws-lc's
-SSSE3 routine, whose HOL Light theorem `Rind.X86_64.ChaCha20Cipher`
-restates. -/
+SSSE3 routine, whose generated Lean binding `Rind.X86_64.ChaCha20Cipher`
+uses. -/
 
 opaque low.x86_64.chacha20.VgState.uninit : Result low.x86_64.chacha20.VgState
 

@@ -1,6 +1,8 @@
 //! The tests: each spec on its published vectors, then on random inputs
 //! against rind.
 
+mod hpke;
+
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
@@ -55,6 +57,7 @@ pub const SECTIONS: &[Section] = &[
         slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
     }),
     ("ed25519", "rest", ed25519),
+    ("hpke", "rest", hpke::run),
     ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
     ("ecdsa", "rest", ecdsa),
     ("rfc6979", "rest", rfc6979),
@@ -3314,16 +3317,17 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             );
         }
 
-        // rind signs pure SLH-DSA with the empty context.
+        // `message` draws below its bound, so 256 reaches the 255-byte maximum.
+        let context = run.rng.message(256);
         let message = run.rng.message(256);
-        let signature = key.sign(&message).unwrap();
+        let signature = key.sign(&context, &message).unwrap();
         let words = [
             "slhdsa-verify",
             set,
             "external",
             &hex(pk),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(signature.as_ref()),
         ];
         run.check(Rind, "random", &words, "1");
@@ -3336,7 +3340,7 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             "external",
             &hex(pk),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(&bad),
         ];
         run.check(Rind, "random (changed signature)", &words, "0");
@@ -3349,7 +3353,7 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             "external",
             &hex(&extended),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(signature.as_ref()),
         ];
         run.check(Rind, "random (extended key)", &words, "0");
@@ -3362,12 +3366,12 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
                 "external",
                 &hex(sk),
                 &hex(&message),
-                "-",
+                &hex(&context),
                 &hex(&addrnd),
             ];
             let got = run.ask(Rind, &words);
             let public = PublicKey::<P>::new(pk).unwrap();
-            if public.verify(&message, &unhex(&got)).is_err() {
+            if public.verify(&context, &message, &unhex(&got)).is_err() {
                 run.fail(format!(
                     "random: {}\n  spec: {got}\n  rind refuses it",
                     trim(&words)

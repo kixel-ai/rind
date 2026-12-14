@@ -14,8 +14,8 @@ assurance checks and proof-speed groundwork
 
 Holds all non-PQ/non-TLS hot-tier verification
 (`argon2`, `axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB
-hardening (`sail-lean-aarch64`, `x86-flag-definedness`, `elf-lifting`,
+hardening (`x86-flag-definedness`, `elf-lifting`,
 `leakage-contracts-remaining`, `panic-freedom`), and remaining confidence work
-(`lean-spec-fuzzer`, `oss-fuzz`, `ct-portable-targets`).
+(`lean-spec-fuzzer`, `oss-fuzz`, `ct-loongarch64`).
 Adoption, repository layout, external waits, and
 performance work sit in later milestones so verification stays first.

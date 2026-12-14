@@ -7,8 +7,7 @@ import Rind.Bytes
 
 /-! SLH-DSA's verification against FIPS 205 for every parameter set of
 table 2: `mid::slhdsa::verify` is `slh_verify_internal` (algorithm 20), and
-the API's `PublicKey::verify` is `slh_verify` (algorithm 24) with the empty
-context. -/
+the API's `PublicKey::verify` is `slh_verify` (algorithm 24). -/
 
 open Aeneas Aeneas.Std Result rind.spec.slhdsa
 
@@ -366,45 +365,99 @@ structure IsBytes {m : Usize} (inst : mid.util.ByteArray (Std.Array U8 m)) : Pro
   as_ref : inst.coreconvertAsRefSelfSliceU8Inst = Array.Insts.CoreConvertAsRefSlice U8 m
   as_mut : inst.coreconvertAsMutSelfSliceU8Inst = Array.Insts.CoreConvertAsMutSlice U8 m
 
-/-- The API's `PREFIX` is pure SLH-DSA's message prefix for the empty
-context. -/
-theorem pureMessage_nil (M : List Byte) :
-    pureMessage M [] = bv high.signature.slh_dsa.PREFIX.val ++ M := by
-  unfold high.signature.slh_dsa.PREFIX
-  simp [pureMessage, toByte, bv]
+/-- `pure_prefix` encodes both the context length and the context in a
+bounded buffer, and rejects contexts longer than one byte can encode. -/
+theorem pure_prefix_spec (ctx : Slice U8) :
+    high.signature.slh_dsa.pure_prefix ctx ⦃ r =>
+      if ctx.length ≤ 255 then
+        ∃ (p : Std.Array U8 257#usize) (e : Usize), r = some (p, e) ∧ e.val = 2 + ctx.length ∧
+          bv (p.val.take e.val) = pureMessage [] (bv ctx.val)
+      else r = none ⦄ := by
+  unfold high.signature.slh_dsa.pure_prefix
+  simp only [U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from, core.num.tryFromUScalar]
+  by_cases hc : ctx.length ≤ 255
+  · have hle : (Slice.len ctx).val ≤ UScalar.max .U8 := by
+      simpa only [len_val, UScalar.max_UScalarTy_U8_eq, U8.max_eq] using hc
+    simp only [hle, hc, ↓reduceIte, bind_ok]
+    have hl := len_val ctx
+    step as ⟨e, he⟩
+    have he' : e.val = 2 + ctx.length := by rw [he, hl]
+    step with Std.Array.update_spec (Std.Array.repeat 257#usize 0#u8) 1#usize _
+      (by
+        change (1 : Nat) < (Std.Array.repeat 257#usize 0#u8).val.length
+        rw [Std.Array.property]
+        decide) as ⟨p, hp⟩
+    step with Std.Array.index_mut_SliceIndexRangeUsizeSlice.step p
+      { start := 2#usize, «end» := e } (by show 2 ≤ e.val; omega) (by show e.val ≤ 257; omega)
+      as ⟨s, back, _, hsl, hback⟩
+    step with core.slice.Slice.copy_from_slice.step_spec _ s ctx
+      (by rw [hsl]; show e.val - 2 = ctx.length; omega) as ⟨s1, hs1⟩
+    subst s1
+    refine ⟨back ctx, e, rfl, he', ?_⟩
+    have hlen : p.val.length = 257 := p.property
+    rw [hback, he', rind.spec.take_setSlice! p.val ctx.val 2 (by change 2 + ctx.length ≤ _; omega),
+      hp, Std.Array.set_val_eq, Std.Array.repeat_val]
+    have hcast : (UScalar.cast .U8 (Slice.len ctx)).bv = BitVec.ofNat 8 ctx.length := by
+      apply BitVec.eq_of_toNat_eq
+      change (BitVec.setWidth 8 (Slice.len ctx).bv).toNat = ctx.length % 2 ^ 8
+      rw [BitVec.toNat_setWidth, UScalar.bv_toNat, hl]
+    change bv ([0#u8, UScalar.cast .U8 (Slice.len ctx)] ++ ctx.val) = _
+    simp only [bv, List.map_append, List.map_cons, List.map_nil, hcast]
+    simp [pureMessage, toByte]
+  · have hle : ¬ (Slice.len ctx).val ≤ UScalar.max .U8 := by
+      simpa only [len_val, UScalar.max_UScalarTy_U8_eq, U8.max_eq] using hc
+    simp only [hle, hc, ↓reduceIte, bind_ok, WP.spec_ok]
 
-/-- The API's `PREFIX` is two bytes. -/
-theorem prefix_length : (Std.Array.to_slice high.signature.slh_dsa.PREFIX).length = 2 := by
-  simp [Slice.length, Std.Array.val_to_slice]
+/-- Slicing the buffer to its returned length yields pure SLH-DSA's prefix. -/
+theorem prefix_slice_spec (ctx : Slice U8) (p : Std.Array U8 257#usize) (e : Usize)
+    (hc : ctx.length ≤ 255) (he : e.val = 2 + ctx.length)
+    (hp : bv (p.val.take e.val) = pureMessage [] (bv ctx.val)) :
+    core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := e } p.to_slice ⦃ pre =>
+      pre.length = 2 + ctx.length ∧ bv pre.val = pureMessage [] (bv ctx.val) ⦄ := by
+  step with core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := e } p.to_slice
+    (by
+      change e.val ≤ p.to_slice.val.length
+      rw [Std.Array.val_to_slice, p.property]
+      show e.val ≤ 257
+      omega) as ⟨pre, hv, hl⟩
+  refine ⟨hl.trans he, ?_⟩
+  rw [hv, Std.Array.val_to_slice, ← hp]
+  simp [List.slice]
 
-/-- The SHA-2 proofs' input limit has room for the API's prefix, `H_msg`'s
-96 bytes, and HMAC's block. -/
-theorem maxInput_ge : 258 ≤ maxInput := by
-  unfold maxInput
-  scalar_tac
+theorem pureMessage_append (M ctx : List Byte) : pureMessage [] ctx ++ M = pureMessage M ctx := by
+  simp [pureMessage, List.append_assoc]
 
 /-- `PublicKey::verify`: FIPS 205's `slh_verify(M, SIG, ctx, PK)` (algorithm
-24) with the empty context, for any parameter set of table 2 whose public key
-is a `[u8; 2n]` (`IsBytes`), and a message within the SHA-2 proofs' input
-limit less the prefix's 2 bytes and the 96 `H_msg` prepends. -/
+24) for any parameter set of table 2 whose public key is a `[u8; 2n]`
+(`IsBytes`). For an accepted context, the prefixed message fits within the
+SHA-2 proofs' input limit less the 96 bytes `H_msg` prepends. -/
 theorem api_verify_spec (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
     (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
     (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
-    (pk : Std.Array U8 mp) (message signature : Slice U8) (hmsg : message.length ≤ maxInput - 98) :
-    high.signature.slh_dsa.PublicKey.verify inst pk message signature ⦃ r =>
-      r = if rind.spec.slhdsa.verify P (bv message.val) (bv signature.val) [] (bv pk.val)
+    (pk : Std.Array U8 mp) (ctx message signature : Slice U8)
+    (hmsg : ctx.length ≤ 255 → 2 + ctx.length + message.length ≤ maxInput - 96) :
+    high.signature.slh_dsa.PublicKey.verify inst pk ctx message signature ⦃ r =>
+      r = if rind.spec.slhdsa.verify P (bv message.val) (bv signature.val) (bv ctx.val) (bv pk.val)
         then .Ok () else .Err .BadSignature ⦄ := by
   unfold high.signature.slh_dsa.PublicKey.verify
     high.signature.slh_dsa.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref
-  simp only [show inst.midslhdsaParamsInst.utilByteArrayInst (T := Std.Array U8 mp) =
-      inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst from rfl, hpk.as_ref,
-    Array.Insts.CoreConvertAsRefSlice, Array.Insts.CoreConvertAsRefSlice.as_ref, lift, bind_ok]
-  have := maxInput_ge
-  refine WP.spec_mono (verify_spec hb h512 h3 hent inst.midslhdsaParamsInst P hP hc hg _ _ message
-    signature (by rw [prefix_length]; omega)) fun r hr => ?_
-  rw [hr, rind.spec.slhdsa.verify, pureMessage_nil]
-  simp [Std.Array.val_to_slice]
+  step with pure_prefix_spec ctx as ⟨o, ho⟩
+  have hlen : (bv ctx.val).length = ctx.length := length_bv _
+  by_cases hctx : ctx.length ≤ 255
+  · simp only [hctx, ↓reduceIte] at ho
+    obtain ⟨p, e, rfl, he, hp⟩ := ho
+    simp only [show inst.midslhdsaParamsInst.utilByteArrayInst (T := Std.Array U8 mp) =
+        inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst from rfl, hpk.as_ref,
+      Array.Insts.CoreConvertAsRefSlice, Array.Insts.CoreConvertAsRefSlice.as_ref, bind_ok]
+    step with prefix_slice_spec ctx p e hctx he hp as ⟨pre, hpre, hbytes⟩
+    refine WP.spec_mono (verify_spec hb h512 h3 hent inst.midslhdsaParamsInst P hP hc hg _ pre message
+      signature (by rw [hpre]; exact hmsg hctx)) fun r hr => ?_
+    simp [hr, hbytes, pureMessage_append, rind.spec.slhdsa.verify, hlen,
+      Nat.not_lt.mpr hctx]
+  · simp only [hctx, ↓reduceIte] at ho
+    subst o
+    simp [rind.spec.slhdsa.verify, hlen, Nat.lt_of_not_ge hctx]
 
 end rind.x86_64.SlhDsaApi

@@ -85,9 +85,9 @@ The modules:
   compile where another's is expected and a signature is a fixed-size
   array. A key's `Signer` or `Verifier` borrows it and takes a message in
   pieces, so one of any length signs and verifies in constant memory.
-- `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with the empty
-  context), whose parameter set is a type, as in `ml_dsa`. A signature, up
-  to 49,856 bytes, lives on the heap.
+- `slh_dsa`: SLH-DSA's twelve parameter sets (FIPS 205, pure, with a context
+  string of up to 255 bytes), whose parameter set is a type, as in `ml_dsa`.
+  A signature, up to 49,856 bytes, lives on the heap.
 - `frost`: RFC 9591's FROST threshold signatures over Ed25519, ristretto255,
   and P-256: a trusted dealer's shares and commitment, each signer's
   single-use nonces and signature share, and a coordinator's signing package

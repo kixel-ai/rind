@@ -387,6 +387,10 @@ def Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (x y : Std.U8) : Result Std.U8 :
 def Shared0U64.Insts.CoreOpsBitBitAndU64U64.bitand (x y : Std.U64) : Result Std.U64 :=
   Std.Result.ok (x &&& y)
 
+/-- The boxed byte slice owns the same bytes. Only instantiated at u8. -/
+def BoxSlice.Insts.CoreConvertFromShared0Slice.from {T : Type} (_ : core.clone.Clone T)
+    (xs : Slice T) : Result (Slice T) := ok xs
+
 /-- `<Vec<T> as AsMut<[T]>>::as_mut`: the whole vector, which writes back to it. -/
 def alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut {T : Type _} (_A : Type _) (v : alloc.vec.Vec T) :
     Result ((Slice T) × (Slice T → alloc.vec.Vec T)) :=
