@@ -1,4 +1,5 @@
 module
+import Rind.BvAxioms
 public import Rind.Armv7.Md5
 public import Rind.Armv7.ChaCha20
 public import Rind.Armv7.ChaCha20Api
@@ -15,6 +16,7 @@ public import Rind.Armv7.AesModes
 public import Rind.Armv7.GcmKey
 public import Rind.Armv7.GhashNeon
 public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Sha512
 public import Rind.Armv7.HmacApi
 public import Rind.Armv7.Poly1305Mac
 @[expose] public section
@@ -134,6 +136,22 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec] -/
 #guard_msgs in
 #print axioms sha256_context
+
+/-- info: 'rind.armv7.sha512_family_digest' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha512_family_digest
+
+/-- info: 'rind.armv7.sha512_family_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha512_block_data_order_neon_spec,
+ sha512_block_data_order_nohw_spec] -/
+#guard_msgs in
+#print axioms sha512_family_context
 
 /-- info: 'rind.armv7.hmac_sha1_sign' depends on axioms: [propext,
  Classical.choice,
@@ -355,18 +373,6 @@ and the theorems that key through it also rest on the crypto extension's and
 NEON's axioms below.
 -/
 
-open Lean Elab Command in
-/-- Fails unless the theorem rests only on Lean's axioms, `bv_decide`'s, and
-the ones named after it. -/
-elab "#bv_axioms " id:ident extra:ident* : command => do
-  let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let allowed ← liftCoreM <| extra.toList.mapM realizeGlobalConstNoOverloadWithInfo
-  let axs ← liftCoreM <| collectAxioms thm
-  let other := axs.filter fun a =>
-    a != ``propext && a != ``Classical.choice && a != ``Quot.sound && !allowed.contains a &&
-      (a.toString.splitOn "._native.bv_decide.ax_").length != 2
-  unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
-
 #bv_axioms sha256_context_new
 #bv_axioms sha256_digest sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
 #bv_axioms sha256_context_update sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
@@ -448,7 +454,7 @@ transliterations of their specs are proven Vale's with none.
 #bv_axioms vpaes_add32_spec
 #bv_axioms neon_ctr32_vale neon_ctr32_bsaes_spec_generated neon_ctr32_vpaes_spec_generated
 #bv_axioms neon_partsFor neon_encrypt_block_spec_generated neon_ctr32_bsaes_spec_generated
-  neon_ctr32_vpaes_spec_generated neon_table_ghash_spec
+  neon_ctr32_vpaes_spec_generated
 #bv_axioms neon_new_spec vpaes_set_encrypt_key_128_generated vpaes_set_encrypt_key_192_generated
   vpaes_set_encrypt_key_256_generated vpaes_encrypt_key_to_bsaes_generated neon_encrypt_block_spec_generated
   neon_table_new_spec neon_table_ghash_spec

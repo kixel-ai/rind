@@ -103,26 +103,28 @@ HOSTS = {
     "fedora": {
         "jobs": 16,
         "reserve": True,
-        "note": "The maintainer's Fedora workstation and the report's only AVX-512 host, so the one whose table "
-        "times rind's AVX-512 AES-GCM, IFMA RSA, and 8-way ML-KEM sampler against every library. Zen 5 keeps its "
-        "clock with 512-bit vectors, so this host cannot show what they cost on the Intel cores that slow down.",
-    },
-    "kixtop": {
-        "jobs": 4,
-        "note": "The maintainer's MacBook Air, in daily use. Its cores have DIT, and every rind row holds "
-        "`rind::cpu::Dit::hold()` across calls, as MoQ does, so the rustls rows run rustls' own code with DIT on "
-        "too. On every logical CPU, rind-rustls's handshakes gain less than aws-lc-rs's from the 6 efficiency "
-        "cores: more of their time is multiplication-heavy assembly, which those cores run at 34-45% of a "
-        "performance core's speed. The Air has no fan, so its performance cores slow within a minute there, "
-        "giving those cores a larger share.",
+        "note": "The maintainer's AMD Zen 5 workstation. Compare its AVX-512 AES-GCM, IFMA RSA, "
+        "and 8-way ML-KEM sampler timings with Granite Rapids on `azure-x64`.",
     },
     "mini": {
         "jobs": 8,
         "reserve": True,
-        "note": "The maintainer's Mac mini, the report's desktop Apple-silicon host beside `kixtop`'s fanless laptop. "
-        "Its cores have DIT, and every rind row holds `rind::cpu::Dit::hold()` as on `kixtop`. It also runs the "
+        "note": "The maintainer's Mac mini, the report's Apple silicon host. "
+        "Except in rows marked without a DIT guard, rind holds `rind::cpu::Dit::hold()` across calls, as MoQ does. "
+        "The Mac runs the "
         "merge queue's aarch64 Linux runner VM and agent sessions, which run as background work while it is "
         "timed.",
+    },
+    "azure-x64": {
+        "jobs": 16,
+        "reserve": True,
+        "note": "The Intel AVX-512 server host (Granite Rapids), alongside AMD Zen 5 on `fedora`.",
+    },
+    "azure-arm": {
+        "jobs": 16,
+        "reserve": True,
+        "note": "The Linux aarch64 server host (Microsoft Cobalt 200). Unlike the Mac mini, "
+        "this VM does not expose DIT, so `rind::cpu::Dit::hold()` has no effect.",
     },
 }
 
@@ -261,7 +263,7 @@ OTHER = {
     ],
     "Argon2id": ["argon2id-16MiB-t1-p1/{lib}", "argon2id-64MiB-t3-p4/{lib}"],
     # On aarch64, repeat these calls without holding Dit::hold() across calls.
-    "DIT per call": [
+    "Without a DIT guard": [
         *(f"{DIT_PER_CALL}{aead}/{{lib}}/{size}" for aead in ["aes128-gcm", "chacha20poly1305"] for size in ["32B", "1350B"]),
         f"{DIT_PER_CALL}x25519-ecdh/{{lib}}",
         f"{DIT_PER_CALL}ed25519-sign/{{lib}}",
@@ -917,6 +919,10 @@ def cpu_model():
     with open("/proc/cpuinfo") as f:
         for line in f:
             if line.startswith(("model name", "Model")):
+                return line.split(":", 1)[1].strip()
+    with contextlib.suppress(FileNotFoundError, subprocess.CalledProcessError):
+        for line in output(["lscpu"], env={**os.environ, "LC_ALL": "C"}).splitlines():
+            if line.startswith("Model name:"):
                 return line.split(":", 1)[1].strip()
     return platform.processor()
 
@@ -1673,8 +1679,8 @@ UNRANKED = [
     ),
     (
         re.escape(DIT_PER_CALL),
-        "DIT set per call: rind's rows timed again without holding DIT, on aarch64, which only rind "
-        "is timed in, so they compare with its rows holding it",
+        "Without a DIT guard: rind alone repeats these aarch64 rows without holding a guard across calls. "
+        "Only hosts that expose DIT pay to toggle it per call",
     ),
 ]
 
@@ -1711,7 +1717,7 @@ def row_name(op):
 
 def label(row):
     if row.startswith(DIT_PER_CALL):
-        return f"{label(row.removeprefix(DIT_PER_CALL))}, DIT set per call"
+        return f"{label(row.removeprefix(DIT_PER_CALL))}, without a DIT guard"
     m = re.fullmatch(r"(.+)/(\d+)(K?B)", row)
     if m:
         return f"{NAMES[m.group(1)]}, {m.group(2)} {m.group(3)}"
@@ -1728,8 +1734,7 @@ def host_arch(host):
 
 
 def applies(host, op):
-    """Whether a host can time an operation: only aarch64 has DIT, so only it
-    times the DIT-per-call rows."""
+    """Only the aarch64 harness repeats rows without a DIT guard, even on VMs that hide DIT."""
     return host_arch(host) == "aarch64" or not op.startswith(DIT_PER_CALL)
 
 
@@ -1773,6 +1778,14 @@ def load_verified(path=VERIFIED):
     rows.extend(["sha256-updates/1B", "sha256-updates/16B"])
     rows.extend(f"{hash}/{size}" for hash in ["sha1", "md5"] for size in ["32B", "64B", "1200B", "1350B", "8KB", "16KB"])
     rows.extend(f"hmac-sha1/{size}" for size in ["32B", "64B", "1200B", "1350B", "8KB", "16KB"])
+    # The weekly-only AES-192-GCM rows use ROWS in rind-bench/benches/aes_gcm.rs
+    # for seal and open, plus the seal module's key setup benchmark.
+    rows.append("aes192-gcm/key")
+    rows.extend(
+        f"aes192-gcm{suffix}/{size}"
+        for suffix in ["", "-open"]
+        for size in ["32B", "1200B", "1350B", "16KB", "quic-32B", "quic-64B", "quic-128B", "quic-256B", "quic-512B"]
+    )
     required = {"library", "operations", "proof", "link"}
     optional = {"arch", "cpu", "os", "since", "status", "note", "revision", "needs"}
     dependencies = graphlib.TopologicalSorter()
@@ -3024,12 +3037,11 @@ def methodology(hosts, shown):
             else []
         ),
         "",
-        "On aarch64, every rind row except those marked *DIT set per call* holds a `rind::cpu::Dit::hold()` guard "
-        "across its calls "
-        "(`Dit` in `rind-bench/benches/common/mod.rs`), so it pays for turning DIT on and off once, as "
-        "a caller holding the guard around a batch of calls does. A caller holding none pays it on every call: "
-        "the rows marked *DIT set per call* time rind that way. On x86_64 the guard does nothing, and no other "
-        "library sets DIT.",
+        "On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls "
+        "(`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. "
+        "Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch "
+        "instead of once per call. Elsewhere, including on x86_64, the guard does nothing. "
+        "No other library sets DIT.",
         "",
         "To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here "
         "AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, "
@@ -3125,7 +3137,7 @@ def report(hosts, tiers, verified, gaps):
         "benchmarks/gaps.toml. -->",
         "",
         f"How long rind and the usual Rust crypto libraries take for the same operations, on {count} "
-        f"machine{'' if len(shown) == 1 else 's'}, and what each costs to build. Every library runs its native "
+        f"machine{'' if len(shown) == 1 else 's'}. Every library runs its native "
         "path on each host. A ✓ marks an operation whose whole computation a published formal proof covers, a ? "
         "one whose proof rests on an assumption, and a ◐ one a proof covers only part of, as "
         "[Verified code](#verified-code) lists.",
@@ -3163,11 +3175,8 @@ def report(hosts, tiers, verified, gaps):
             "the tables below each host give them all. A library with no square doesn't offer the operation, or "
             "the host didn't time it, as its section says.",
             "",
-            "The rustls rows run both peers in one process. The every-logical-CPU rows run one handshake per "
-            "thread on all of a dedicated host's logical CPUs at once, each thread with its own client and server, "
-            "and give the "
-            "machine's time per handshake; each host's text gives rind-rustls's throughput there over its "
-            "one-thread rate. A full handshake over rind-rustls's default provider, both peers, makes "
+            "The rustls rows run both peers in one process. Only dedicated hosts time simultaneous handshakes "
+            "on every logical CPU. A full handshake over rind-rustls's default provider, both peers, makes "
             f"{handshake_allocations()} heap allocations at the fewest, with an ECDSA P-256 certificate on x86_64, not "
             "counting ML-KEM-768's own, which vary with the CPU; `rind-rustls/tests/allocations.rs` pins the count. "
             "The next figure is not directly comparable: over rustls's aws-lc-rs provider a handshake makes 214 through Rust's allocator and about 90 more in AWS-LC's C "
@@ -3226,9 +3235,9 @@ def report(hosts, tiers, verified, gaps):
             ),
         ]
     if shown:
+        md += ["## Build cost", ""]
+    if any(hosts[name].get("build_cost") for name in shown):
         md += [
-            "## Build cost",
-            "",
             "A cold `cargo build --release` of a minimal binary per library (AES-128-GCM, SHA-256, ECDSA P-256, "
             "and X25519) and of a rustls client per provider, by `admin/build-cost`: the median of three builds with an empty target directory and a warm "
             "download cache, their CPU time, the stripped binary's size, the build tools it needs beyond rustc "
@@ -3236,6 +3245,8 @@ def report(hosts, tiers, verified, gaps):
             "its size. The vendored build includes it.",
             "",
         ]
+    elif shown:
+        md += ["Build cost was not measured because every host shared its CPUs with other work.", ""]
     for name in shown:
         cost = hosts[name].get("build_cost")
         if not cost:
@@ -3321,16 +3332,10 @@ def report(hosts, tiers, verified, gaps):
         "",
         "## Updating this report",
         "",
-        "`admin/bench-report collect` runs the report's benchmarks, then",
-        "`admin/build-cost`, on each benchmark host in turn over ssh, in the Nix dev",
-        "shell and under `quest gate`, which waits for the host to have room but",
-        "shares it with other gated work, so its numbers are noisier than the weekly",
-        "`bench` workflow's runners, which give the clean ones. On a host that CI runners",
-        "and agent sessions share, it times the benchmarks on two whole cores it keeps",
-        "other work off for the run, two of each core type on a hybrid CPU, and skips the",
-        "build cost; this needs systemd and",
-        "passwordless sudo there.",
-        "It skips any other host that is still busy, and writes their results and the hosts' details as JSON under",
+        "`admin/bench-report collect` runs each host in turn over ssh in the Nix dev shell under `quest gate`.",
+        "Shared Linux hosts need systemd and passwordless sudo to reserve cores. Shared Macs move other work",
+        "into the background band. Only dedicated hosts run `admin/build-cost`, and the collector skips them",
+        "when busy. It writes results and host details as JSON under",
         "`.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly",
         "`bench` run's results, and `admin/bench-report render --from DIR` imports a",
         "collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly",

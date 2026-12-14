@@ -26,8 +26,7 @@ shape the second.
   proves).
 - **Phase 2** is the rest of what rind publishes: ML-DSA, SLH-DSA,
   Argon2id, ristretto255, hash-to-curve, the protocols (OPRF, FROST,
-  SPAKE2+, OPAQUE, ECVRF, blind RSA), the other adapters, and the
-  bindings (`rind-python`), which add `unsafe` and a C ABI.
+  SPAKE2+, OPAQUE, ECVRF, blind RSA), and the other adapters.
 
 The ML-DSA and SLH-DSA PKCS#8 loaders are in Phase 1: `rind-rustls` enables
 rind's `ml-dsa` feature and loads every PKCS#8 key through rind, so a hostile
@@ -45,7 +44,7 @@ backs rustls's HPKE trait with rind's `hpke` module, which a client using
 Encrypted ClientHello runs.
 
 Phase 1 comes first because a flaw there reaches every user, and because Phase
-2's protocols and bindings call Phase 1's code: an auditor who has read it
+2's protocols and adapters call Phase 1's code: an auditor who has read it
 reads them faster.
 
 ### Inventory
@@ -115,9 +114,8 @@ Lean `axiom` declarations: 173 in 25 files. `sorry`: 0.
 | `low/generic`: ML-DSA signing and verifying, and Argon2, kernels | 1 | 255 | 0 |
 | `low/x86_64`: ML-DSA signing and verifying, and Argon2, kernels | 8 | 225 | 2,272 |
 | `mid`: KDF, hash-to-curve, and ristretto255 | 10 | 2,978 | 0 |
-| `rind-python`: Python bindings and the `cryptography` drop-in | 48 | 5,382 | 0 |
-| other `rind-<consumer>` adapters | 60 | 13,092 | 0 |
-| **Total** | **146** | **31,599** | **3,313** |
+| other `rind-<consumer>` adapters | 57 | 12,543 | 0 |
+| **Total** | **95** | **25,668** | **3,313** |
 
 ### Phase 1 in more detail
 
@@ -217,7 +215,7 @@ by property.
 | Functional correctness of rind's Rust | Lean proofs over Charon and Aeneas's translation, for the operations [docs/benchmarks.md's verified code](../benchmarks.md#verified-code) lists | That the translation is faithful, that each hand model computes what the Rust it quotes does, that each restated upstream theorem is the upstream statement, and that each transliterated spec is the standard. These are the [trust base](../../proofs/README.md#trust-base). |
 | Correspondence of assembly to its call sites | `low::abi` (calling convention), `low::guard_pages` (bounds, on Unix), `admin/prove bytes` (clobbers and bytes) | The `asm!` operand constraints and `unsafe` contracts, which `low::inline_assembly_safety` argues; the `unsafe` blocks themselves ([docs/audit/overview.md's table](overview.md#unsafe)). |
 | Constant time | valgrind, SDE, qemu, BINSEC, and `ct-vartime` over the paths each can run; s2n-bignum's `_SAFE` theorems for the routines it proves; a Lean trace proof for aarch64 NEON GHASH called from BINSEC | Whatever no tool reaches: wasm; macOS, iOS, Windows, and Android builds; every secret the tests do not mark; the `Mcdt` and DIT handling around the multiplier and the Apple speculation barrier. |
-| Memory safety | `unsafe` confined to `low` and the bindings; Miri and sanitizers on the portable backend and Rust code; guard pages on kernels | Assembly, which none of the dynamic tools instrument; the C ABIs of the bindings. |
+| Memory safety | [`unsafe` inventory](overview.md#unsafe) checked in CI; Miri and sanitizers on the portable backend and Rust code; guard pages on kernels | Assembly, which none of the dynamic tools instrument. |
 | Hostile input | Wycheproof and fuzzing against aws-lc-rs, adapter fuzz targets that edit handshakes in flight | Cost bounds "by design": that no parser, loop, or allocation scales with attacker-chosen length beyond what the API documents; the protocols whose only oracles are other Rust crates, not aws-lc (ECVRF, OPRF, blind RSA, SPAKE2+, FROST, OPAQUE). |
 | Wiping | `rind/tests/zeroing.rs` and `heap_scratch.rs` over the values they drop and the blocks they free | That every key type, and every heap scratch derived from a private key, is covered; that the wipe survives the optimizer in builds CI does not make. |
 | API misuse resistance | Types make some misuse a compile error; `admin/adapter-api` checks the adapters' public items against upstream | Whether a caller can still do the unsafe thing by the API's intended route: nonce handling, key reuse, error types that distinguish what they should not (oracles in RSA, ECDSA, and AEAD failures). |
@@ -232,9 +230,9 @@ restated as a work list:
 1. rind's own hand-written arithmetic with no proof, the ⚡ and "rind" cells of
    ALGORITHMS.md, such as parts of P-384 and P-521, x86_64 SHA-256, and the
    portable RSA multiplication but its Montgomery products on 64-bit limbs.
-2. Code ported by hand from C or from another Rust backend: aws-lc's
-   constant-time SSE2 AES and integer GHASH, and curve25519-dalek's AVX2
-   backend, ported to intrinsics.
+2. Hand ports of aws-lc's SSE2 AES and integer GHASH and curve25519-dalek's
+   AVX2 backend. For SSE2 AES and integer GHASH, focus on constant time.
+   Lean covers their functional correctness on x86_64.
 3. Imported assembly that runs without a proof: RSAZ, the exponentiation's
    `bn_power5` and `bn_powerx5`, x86_64's scalar SHA-512, and all of
    armv7's but its NEON GHASH, its NEON AES's
@@ -250,8 +248,8 @@ restated as a work list:
    the integer routine), its AES and GHASH with the crypto extension (functional and
    constant-time proofs, its decryption shown in Lean to be FIPS 197's
    equivalent inverse cipher), and BoringSSL's NEON X25519; its copies of aws-lc's x86_64 AVX2 and SSE4.1
-   seal and open, read through `admin/chacha20poly1305-x86/generate`, which
-   Lean proves constant-time but not that they compute the AEAD.
+   seal and open, read through `admin/chacha20poly1305-x86/generate`, whose
+   generated programs Lean proves correct and constant-time.
 4. The Lean trust base: for each restated axiom, that it is the upstream
    theorem at the pinned revision, or for a proof rind's fork changes, as
    [`thirdparty/s2n-bignum/RIND.md`](../../thirdparty/s2n-bignum/RIND.md) lists,
@@ -260,7 +258,9 @@ restated as a work list:
    `seal_aws_lc_spec` and `open_aws_lc_spec`, which restate rind's own Lean
    proofs of its aarch64 ChaCha20-Poly1305 copy, `seal_correct` and
    `open_correct`, that they state those theorems and that the wrappers meet
-   their precondition, `Pre`; and likewise for `avx2_update_spec` and
+   their precondition, `Pre`. Check `one_pass_abi` against the x86_64 SysV
+   wrapper and `Entry.Pre`, including the aliasing pointers, zero counter,
+   static, available stack and tag in rdx:rax. Check `avx2_update_spec` and
    `avx512_update_spec`, which restate rind's proofs of its copies of
    BoringSSL's AVX2 and AVX-512 AES-GCM update kernels, `aesgcmavx2asm.update`
    and `aesgcmavx512asm.update`, that they state those theorems and that
@@ -296,7 +296,7 @@ For both phases:
 
 Phase 1 also leaves out Phase 2's code, apart from the PKCS#8 loaders above:
 the ML-DSA signing and verifying kernels, Argon2id, ristretto255, hash-to-curve, the
-protocols other than HPKE, the other adapters, and the bindings.
+protocols other than HPKE and the other adapters.
 
 ## What an engagement delivers
 

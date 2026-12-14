@@ -13,8 +13,8 @@ technical scope to attach.
 - The scope, with file and line counts and what is machine-checked versus
   human-reviewed: [docs/audit/scope.md](scope.md); the threat model, provenance,
   and checks: [docs/audit/overview.md](overview.md).
-- No C toolchain, memory-safe outside `low` and the bindings:
-  [docs/audit/overview.md's `unsafe` table](overview.md#unsafe), [docs/benchmarks.md's build cost](../benchmarks.md#build-cost).
+- No C toolchain required. CI checks where the crates use unsafe Rust.
+  [docs/audit/overview.md's `unsafe` table](overview.md#unsafe), [December 7 build-tool measurements](https://github.com/kixel-ai/rind/blob/c6970dd994a50a0854262625c4f2cfd0aa791d59/docs/benchmarks.md#build-cost).
 - Formal proofs, and the trust base they rest on:
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code),
   [proofs/README.md](../../proofs/README.md#trust-base).

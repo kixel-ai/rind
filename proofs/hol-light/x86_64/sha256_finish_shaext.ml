@@ -577,3 +577,10 @@ let SHA256_FINISH_SHAEXT_CORRECT = prove
     RULE_ASSUM_TAC(CONV_RULE(TRY_CONV RIP_PLUS_CONV)) THEN
     ENSURES_FINAL_STATE_TAC THEN CONV_TAC(TOP_DEPTH_CONV let_CONV) THEN
     ASM_REWRITE_TAC[]]);;
+
+needs "x86_64/wordlist.ml";;
+
+(* Bind the state as one array, preserving the eight projections of the result. *)
+let SHA256_FINISH_SHAEXT_CORRECT_WORDS =
+  RIND_WORDLIST_RULE `wordlist_from_memory(a,8) (s:x86state):int32 list`
+    SHA256_FINISH_SHAEXT_CORRECT;;

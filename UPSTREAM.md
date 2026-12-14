@@ -22,7 +22,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### blind-rsa-signatures
 
 - **Breaks:** blind-rsa-signatures 0.19.0, the latest release, serializes through `to_bytes_be_padded`, which returns a `BoxedUint`'s whole limbs when they are longer than the length it asks for. For a modulus whose size is not a multiple of 64 bits, such as 2056 bits, a blinded message comes out 264 bytes for a 257-byte modulus, and its own `blind_sign` refuses it with `UnsupportedParameters`; RFC 9474 and rind refuse such values too. The `blind_rsa` fuzz target checks rind against it with a 2056-bit key. Reproduce with `SecretKey::<Sha384, PSS, Randomized>::from_der` on `rind/src/high/rsa/rsa2056.pkcs8.der`, then `blind` and `blind_sign`.
-- **Fork:** `thirdparty/blind-rsa-signatures`, upstream's whole tree at the base its `RIND.md` names, which rind, rind-bench, and fuzz take by path. A `[patch.crates-io]` would break pyrind's sdist: maturin keeps the patch but packs only the path dependencies the build reaches.
+- **Fork:** `thirdparty/blind-rsa-signatures`, upstream's whole tree at the base its `RIND.md` names, which rind, rind-bench, and fuzz take by path.
 - **Changes:** listed in [its `RIND.md`](/thirdparty/blind-rsa-signatures/RIND.md).
 - **Reported:** [jedisct1/rust-blind-rsa-signatures#19](https://github.com/jedisct1/rust-blind-rsa-signatures/issues/19).
 - **Offered:** no; offering the fork's patch needs the maintainer's approval, which [upstream-reports](/quest/m5/upstream-reports.md) asks for.
@@ -232,9 +232,12 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 ### Aeneas cannot translate several kinds of Rust
 
+- **x86_64 AES:** The SSE2 mask transmute and unaligned loads and stores use the quote-checked `Rind/X86_64/AesNohwModel.lean`. Aeneas lacks a library model of `RangeToInclusive` slice indexing, so `decrypt_batch` uses the same exclusive end as the key schedule.
+- **Reproduce the loop failures:** In `admin/prove`'s x86_64 symmetric pass, remove the `aes_nohw::_::cbc_decrypt_blocks` exclusion and run `admin/prove lean Rind.X86_64.AesNohwCbc`. The mutable chunk loop stops in `InterpBorrows.ml`. Removing the `aes_gcm::composed` exclusion separately generates `chunks_mut_back back` in both result branches. The template expects a `ChunksMut`, but the loop returns a function from `ChunksMut` to `ChunksMut`. The CBC loops also need [zipped iterators](https://github.com/AeneasVerif/aeneas/issues/1053).
+- **x86_64 workaround:** The indexed CBC loops and a single-stride GCM loop translate but regress at some sizes (see [the measurements](https://github.com/kixel-ai/rind/pull/1911)). `AesNohwCbcModel.lean` and `AesGcmModel.lean` quote the retained loops and call translated AES and CTR. In the indexed decryption experiment, reading bytes in a nested loop after a mutable slice write also reached the [known join failure](https://github.com/AeneasVerif/aeneas/issues/1513) at `InterpMatchCtxs.ml:420`. Passing whole blocks by value avoided that join.
 - **Breaks:** Aeneas's Lean iterator model lacks the ristretto255 table scan's `zip` of a mutable accumulator with a shared row. `Rind/RistrettoSelect.lean` models the elementwise update. Aeneas also cannot translate function pointers, `&dyn` calls, `'static` and nested borrows, raw-pointer loads, atomics, and some standard-library impls, so the Rust that uses them stays untranslated.
-- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In `low/generic/p256.rs` and `p256_mul32.rs`, fixed loops avoid zipped borrows, and the product and order reduction share an eight-word multiply-add loop so the translator sees the same carry step at every word.
-- **Reported:** per limitation, in that quest.
+- **Workaround:** `proofs/` models that Rust by hand, quote-checked against the source by `admin/prove`. [Its quest](/quest/m2/verified/aeneas-fn-pointers.md) lists each model, with the Aeneas issue that blocks it where one exists. Where restructuring keeps the speed, the Rust changes instead. `asn1::same_any` compares two `Any`s taken by value, since Aeneas cannot translate `Any`'s derived `PartialEq`, which compares the slices both sides borrow through a borrow of each. In `low/generic/p256.rs` and `p256_mul32.rs`, fixed loops avoid zipped borrows, and the product and order reduction share an eight-word multiply-add loop so the translator sees the same carry step at every word. In `low/arm/mont.rs`, `reduce_rest` takes a fresh mutable borrow because Aeneas cannot join the shared loan of `z[0]` at loop entry with the mutable loan on the back edge (`InterpMatchCtxs.ml`).
+- **Reported:** per limitation, in that quest. No upstream report for the `reduce_rest` loan join. Posting to Aeneas requires maintainer approval.
 - **Goes when:** each limitation lifts, model by model.
 
 ### Aeneas cannot translate an array tail bound by a pattern
@@ -334,7 +337,7 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 
 - **Breaks:** Aeneas writes a comparison as Lean's `Prop`, which Lean turns into a `Bool` where the argument it fills is one; passed to a generic function, such as `low::ct::into_public`, it stays a `Prop`, and Lean cannot branch on the result: ``failed to synthesize `Decidable b` ``.
 - **Reproduce:** write `low::ct::into_public(lo < bound)` in `low::generic::mldsa_poly::rej_eta` and run `admin/prove lean`: `Aarch64/Funs.lean` fails.
-- **Workaround:** `rej_eta` compares in `below`, which returns a `bool`.
+- **Workaround:** `rej_eta` compares in `below` and ARMv7 Montgomery dispatch in `fits_limb`, both returning a `bool`.
 - **Reported:** [AeneasVerif/aeneas#920](https://github.com/AeneasVerif/aeneas/issues/920).
 - **Goes when:** Aeneas writes comparisons as `decide`.
 
@@ -373,9 +376,9 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 ### s2n-bignum's ML-DSA pointwise multiplication theorems assume disjoint inputs
 
 - **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, x86_64's `MLDSA_POINTWISE_CORRECT`, and every theorem built on them, assume the two input rows or polynomials do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m2/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
-- **Workaround:** `proofs/hol-light/x86_64/` and `proofs/hol-light/aarch64/` hold rind's own `mldsa_pointwise_acc_l4.ml`, `mldsa_pointwise_acc_l5.ml`, and `mldsa_pointwise_acc_l7.ml`, and `proofs/hol-light/x86_64/` its own `mldsa_pointwise.ml`, upstream's correctness proofs without that hypothesis, on rind's bytes, which `admin/prove hol-light` checks; upstream's tactic proves `mldsa_pointwise.ml` unchanged but for the two steps x86_64's blocks add, and the multiply-accumulate proofs, instead of stepping through upstream's 16 unrolled iterations, step through one iteration of each block's loop and carry it around the loop by an invariant, with `common/mldsa_pointwise_acc.ml` and each target's `mldsa_pointwise_acc_lib.ml`. The upstream `_SAFE` theorems keep the hypothesis. rind's `proofs/Rind/<Arch>/MlDsaCt.lean` proves constant time for the same blocks with overlapping inputs.
+- **Workaround:** rind proves the blocks on its own bytes with both inputs free to alias. `proofs/Rind/Aarch64/MlDsaAccAsm.lean` covers the three NEON multiply-accumulates. The AVX2 proofs in `proofs/hol-light/x86_64/` use upstream's tactic for `mldsa_pointwise.ml` and a 16-iteration loop invariant for the three multiply-accumulates. The upstream `_SAFE` theorems keep the hypothesis. rind's `proofs/Rind/<Arch>/MlDsaCt.lean` proves constant time with overlapping inputs.
 - **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
-- **Goes when:** s2n-bignum drops the hypothesis and the fork's base moves past it, so the axioms can restate upstream's theorems, as they do the other routines', the seven proofs leave each target's HOL Light job along with `common/mldsa_pointwise_acc.ml` and the `mldsa_pointwise_acc_lib.ml` files, and ALGORITHMS.md's note goes.
+- **Goes when:** the pinned s2n-bignum revision drops the hypothesis, so the wrappers' contracts can also follow from upstream's theorems.
 
 ### HOL Light's Jacobi library makes untyped arithmetic real
 
@@ -487,14 +490,6 @@ Each upstream rind changes, with where its fork is vendored and where the list o
 - **Workaround:** REVIEW.md has a Dependabot PR's reviewer run `sh/cooldown.sh`, which lists each release its `Cargo.lock` gains that is younger than the cooldown.
 - **Reported:** [dependabot/dependabot-core#16428](https://github.com/dependabot/dependabot-core/issues/16428), for `[workspace.dependencies]`; no, for the crates a release newly needs.
 - **Goes when:** Dependabot holds its whole lockfile update to the cooldown.
-
-### release-plz misses lockfile-only library updates
-
-- **Breaks** when release-plz 0.4.3 keeps a tagged `git_only` library at its current version after a lockfile-only change to a resolved production dependency. The Python wheels then stay on the old dependency. [Maintainer review](https://github.com/kixel-ai/rind/pull/1498#issuecomment-7390976591)
-- **Reproduce** by running release-plz's update on a tagged `git_only`, `publish = false` library whose resolved normal dependency changed only in `Cargo.lock`.
-- **Workaround.** `admin/prebuilt-deps`, run by `just check` and `just ci`, requires an unreleased stable version when the normal or build dependency tree changes.
-- **Reported:** no; release-plz's AI policy needs the poster's own commentary, and the maintainer declined to post it (2026-12-09).
-- **Goes when** the pinned release-plz proposes releases for lockfile-only production dependency changes in `rind-python`.
 
 ## CI runner images
 

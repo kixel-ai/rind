@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Argon2
 public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
 public import Rind.Aarch64.RistrettoMul
@@ -89,8 +90,9 @@ The axioms each theorem rests on, beyond Lean's own: s2n-bignum's contracts
 in `Rind.Aarch64.S2nBignum` for X25519, P-256, P-384, Ed25519, the
 Keccak-f of SHA-3 and ML-KEM's SHAKE, and AES-GCM with AES-128 and AES-256
 keys past the short path; in `Rind.Aarch64.MlDsaRoutines` for ML-DSA's
-NTTs, decomposition, hint use, multiply-accumulate, norm check, `z`
-unpacking, and uniform sampling; for the SHA-512 family, for HMAC,
+NTTs, decomposition, hint use, norm check, `z` unpacking, and uniform
+sampling, plus the generated contracts of rind's Lean multiply-accumulate
+proofs in `Rind.Aarch64.MlDsaAccAsm`; for the SHA-512 family, for HMAC,
 HKDF, and PBKDF2, which cover SHA-384 and SHA-512, and for Ed25519's hashes,
 aws-lc's scalar routine's in `Rind.Aarch64.AwsLc` and, on the SHA-512
 instructions, pyca/verified-garbage's Lean proof of its block function,
@@ -164,8 +166,8 @@ routines' in `Rind.Aarch64.MlDsaRoutines`, `Mcdt::enter` returning, and
 quotes writes. The random draw `KeyPair::generate` expands is a hypothesis,
 outside the functional spec.
 ML-DSA's verification rests also on SHA-3's axioms and on `Rind.ReuseCache`'s
-hand model of the key's expansion cache, takes a key whose cache owns its
-build (`Owned`), which loading the key establishes, and takes as hypotheses,
+hand model of the key's expansion cache, requires any cached expansion
+to match the key (`Owned`), which loading the key establishes, and takes as hypotheses,
 which no axiom states, that the entry guard and
 `Mcdt::enter`, which does nothing on aarch64, return, and, since Aeneas cannot
 translate a parameter set's `Params` impl, what the impl is (`IsSet`,
@@ -7127,3 +7129,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: 'rind.aarch64.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
+
+/-- info: 'Rind.Argon2.Aarch64.dispatch_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.Aarch64.dispatch_spec
+
+/-- info: 'Rind.Argon2.Aarch64.derive_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms Rind.Argon2.Aarch64.derive_spec
+
+/-- info: 'Rind.Argon2.Aarch64.verify_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated] -/
+#guard_msgs in
+#print axioms Rind.Argon2.Aarch64.verify_spec

@@ -237,8 +237,8 @@ for ECDSA and RSA, and version 2 only with its public key for Ed25519.
 | `EcdsaKeyPair`, `EcdsaSigningAlgorithm`, `EcdsaVerificationAlgorithm` | `ecdsa::KeyPair`, `ecdsa::SigningAlgorithm`, `ecdsa::VerificationAlgorithm` |
 | `ECDSA_P256_SHA256_ASN1_SIGNING` and the other `_SIGNING` | `ecdsa::sign::P256_SHA256_ASN1` and so on |
 | `ECDSA_P256_SHA256_ASN1` and the other verification constants | `ecdsa::verify::P256_SHA256_ASN1` and so on, which `ecdsa::PublicKey::new` takes |
-| `UnparsedPublicKey::verify_digest`, `ParsedPublicKey::verify_digest_sig`, `EcdsaKeyPair::sign_digest` | `ecdsa::PublicKey::verify_digest`, `ecdsa::KeyPair::sign_digest`, with SHA-256, SHA-384, or SHA-512; the digest's hash replaces the algorithm's, where aws-lc-rs refuses a mismatch |
-| ECDSA signing, or `_FIXED`, with another SHA-2 hash than the curve's own | `sign_digest(&digest::digest(&SHA384, m))` and `verify_digest`, with the curve's own constant for the encoding |
+| `UnparsedPublicKey::verify_digest`, `ParsedPublicKey::verify_digest_sig`, `EcdsaKeyPair::sign_digest` | `ecdsa::PublicKey::verify_digest`, `ecdsa::KeyPair::sign_digest`, which return `Error::Unsupported` if the digest's hash differs from the key's |
+| ECDSA signing, or `_FIXED`, with another SHA-2 hash than the curve's own | Load the key with the matching static descriptor, such as `ecdsa::sign::P256_SHA384_FIXED` or `ecdsa::verify::P256_SHA384_FIXED` |
 | ECDSA with SHA-1, SHA-224, or SHA-3, or on secp256k1 (`P256K1`) | none; open an issue if needed |
 | `EcdsaKeyPair::from_pkcs8(alg, der)`, ring's `(alg, der, rng)` | `ecdsa::KeyPair::from_pkcs8(&alg, der)` |
 | `EcdsaKeyPair::from_private_key_and_public_key`, ring's with an `rng` | `from_scalar_and_public_key(&alg, scalar, public_key)`, with no random source |
@@ -384,11 +384,6 @@ shows.
 | `generate::<[u8; N]>(rng)?.expose()` | `rand::fill` into a `[u8; N]` |
 | `SecureRandom`, `RandomlyConstructable`, `Random` | none |
 
-For a crate that takes a `rand_core` RNG, such as RustCrypto's,
-[rind-rand-core](../../rind-rand-core/README.md)'s `SystemRandom` is a `rand_core`
-`TryCryptoRng` over `rand::fill`; wrap it in `rand_core::UnwrapErr` where the
-crate takes an infallible `CryptoRng`.
-
 ## error
 
 aws-lc-rs's `error::Unspecified` and `error::KeyRejected` become one
@@ -531,57 +526,6 @@ what rcgen's default `KeyIdMethod::Sha256` computes.
 | object_store's `aws`, `azure`, and `gcp` features | the `*-base` features, with `with_crypto_provider(rind_object_store::default_provider())` |
 | jsonwebtoken's `crypto::aws_lc::DEFAULT_PROVIDER` | `rind_jsonwebtoken::DEFAULT_PROVIDER` |
 
-### rind-openmls
-
-rind-openmls offers openmls_rust_crypto's API, item for item, so only the
-dependency and its `use` lines change. It offers the same ciphersuites; its
-[README](../../rind-openmls/README.md) lists the draft features rind cannot back.
-
-| openmls_rust_crypto | rind |
-|---|---|
-| `OpenMlsRustCrypto`, `RustCrypto`, `RandError`, `MemoryStorage`, `MemoryStorageError` | the same names in `rind_openmls` |
-| the `test-utils` and `extensions-draft` features | the same features |
-
-### rind-digest, rind-aead, rind-kem, rind-signature
-
-These give rind's algorithms RustCrypto's traits, one crate per trait crate, so
-code generic over `Digest`, `Mac`, `Aead`, `Kem`, `Encapsulate`, `Decapsulate`,
-`Signer`, and `Verifier` runs on rind by naming a different type. A breaking
-release of one trait crate bumps only its
-own adapter. Each module keeps the path, names, and re-exports of the RustCrypto
-crate it stands in for, so a `use sha2::{Digest, Sha256}` becomes `use
-rind_digest::sha2::{Digest, Sha256}` and the rest of the code is unchanged;
-each crate's `tests/it/upstream.rs` builds its upstreams' examples that way. Each
-README lists what rind cannot back. A project on the previous trait majors
-(`digest` 0.10, `aead` 0.5, `signature` 2) takes `rind-digest` 0.10, `rind-aead` 0.5, and
-`rind-signature` 2, ports of these on the
-[`rustcrypto-prev`](https://github.com/kixel-ai/rind/tree/rustcrypto-prev)
-branch with the module paths its older upstream crates have; the tables and
-examples below describe the current majors (`hmac::HmacReset`, `ml_dsa`, and
-RSA signing keys exist only in the current majors, and `rind-signature` 2's
-RSA only verifies), and each older crate's README lists what differs.
-
-| RustCrypto | rind adapter | rind's own |
-|---|---|---|
-| `sha2::{Sha256, Sha384, Sha512, Sha512_256}` | `rind_digest::sha2` | `digest::{SHA256, SHA384, SHA512, SHA512_256}` |
-| `sha3::{Sha3_256, Sha3_384, Sha3_512}` | `rind_digest::sha3` | `digest::{SHA3_256, SHA3_384, SHA3_512}` |
-| `hmac::{Hmac, HmacReset}<Sha256 \| Sha384 \| Sha512>` | `rind_digest::hmac` | `hmac::{Key, Context}` |
-| `aes_gcm::{Aes128Gcm, Aes256Gcm}` | `rind_aead::aes_gcm` | `aead::{AES_128_GCM, AES_256_GCM}` |
-| `chacha20poly1305::ChaCha20Poly1305` | `rind_aead::chacha20poly1305` | `aead::CHACHA20_POLY1305` |
-| `ml_kem::{MlKem512, MlKem768, MlKem1024}` | `rind_kem` | `kem::{MlKem512, MlKem768, MlKem1024}` |
-| `ed25519_dalek::{SigningKey, VerifyingKey}` | `rind_signature::ed25519` | `ed25519::{KeyPair, PublicKey}` |
-| `p256::ecdsa`, `p384::ecdsa`, `p521::ecdsa` | `rind_signature::{p256, p384, p521}::ecdsa` | `ecdsa::{KeyPair, PublicKey}` |
-| `ml_dsa::{SigningKey, VerifyingKey}` | `rind_signature::ml_dsa` | `ml_dsa::{KeyPair, PublicKey}` |
-| `rsa::pkcs1v15`, `rsa::pss` | `rind_signature::rsa`, over `rind_digest::sha2` hashes | `rsa::{KeyPair, PublicKey}` |
-
-The differences: rind signs ECDSA, ML-DSA, and PSS with fresh randomness where
-RustCrypto's `Signer` is deterministic (ECDSA, ML-DSA), so a signature differs
-for the same key and message and verifies under both; PKCS#1 v1.5 and Ed25519
-are byte for byte the same. rind refuses a small-order Ed25519 key and an RSA
-modulus under 2048 bits or over 8192 bits, which RustCrypto accepts, so RSA's
-`VerifyingKey` and `SigningKey` are built with `try_new` and `TryFrom`, and a
-refused AEAD open clears the ciphertext it was given.
-
 ## Crates with their own crypto backend
 
 Surveyed on 2026-10-31 against each crate's latest release, by reading its
@@ -706,7 +650,6 @@ install ring's if nothing is installed first.
 | russh 0.65 | default `aws-lc-rs`, or `ring`, for its AES-GCM and ChaCha20-Poly1305 transport | Unsupported: its cipher trait is private, and its `ring` calls `chacha20_poly1305_openssh`, which rind refuses |
 | scram 0.6 | ring 0.16, unconditionally | Unsupported |
 | ethereum_hashing 0.8 | default `ring` for SHA-256 | **Pure Rust** on x86_64; other targets need ring |
-| openmls 0.9 | a provider crate, openmls_rust_crypto or openmls_libcrux_crypto | **rind-openmls**, in place of openmls_rust_crypto |
 
 ## Adapters
 

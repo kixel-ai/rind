@@ -5,6 +5,8 @@ public import Rind.CoreLittleEndian
 public import Rind.Xmd.Model
 public import Rind.SumPasses
 public import Rind.X86_64.DerLink
+public import Rind.X86_64.AesModesCpu
+public import Rind.X86_64.AesNohwModel
 public import Rind.X86_64.PointSelectModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -12,7 +14,8 @@ set_option linter.dupNamespace false
 
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
-`Rind.X86_64.AesGcmModel` and `Rind.X86_64.PointSelectModel` model, and the
+`Rind.X86_64.AesNohwModel`, `Rind.X86_64.AesModesCpu` and
+`Rind.X86_64.PointSelectModel` model, and the
 eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
@@ -23,6 +26,21 @@ takes as a hypothesis.
 -/
 
 namespace rind.x86_64
+
+opaque low.x86_64.vpaes_x86_64.VpaesKey.ctr32
+  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
+    Result (Slice (Std.Array Std.U8 16#usize))
+
+/-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesLow`
+restates its HOL Light theorem. -/
+opaque low.x86_64.aes_ctr.hw_ctr32
+  : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
+    Result (Slice (Std.Array Std.U8 16#usize))
+
+/-- One call to pyca/verified-garbage's VAES CTR routine on whole blocks. -/
+opaque low.x86_64.aes_ctr.vg_ctr128
+  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
+    Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
 
 /-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
 three digest implementations write into a 64-byte buffer and return its prefix. -/
@@ -662,10 +680,32 @@ opaque low.x86_64.bignum_modinv.bignum_modinv_unchecked
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result ((Slice Std.U64) × (Slice Std.U64))
 
-/-! P-256's generator multiplication's mixed addition, aws-lc's. -/
+/-! P-256's generator multiplication uses aws-lc's in-place mixed addition.
+`admin/assembly-wrapper-bindings` checks the dispatch and both System V calls.
 
-opaque low.x86_64.ecp_nistz256.p256_point_add_affine
+```rust
+pub(crate) fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
+    match HaveBmi2Adx::check() {
+        Some(token) => affinex_call(p1, p2, token),
+        None => affine_call(p1, p2),
+    }
+}
+
+```
+-/
+
+opaque low.x86_64.ecp_nistz256.affine_call
   : Array Std.U64 12#usize → Array Std.U64 8#usize → Result (Array Std.U64 12#usize)
+
+opaque low.x86_64.ecp_nistz256.affinex_call
+  : Array Std.U64 12#usize → Array Std.U64 8#usize → low.x86_64.cpu.HaveBmi2Adx → Result (Array Std.U64 12#usize)
+
+def low.x86_64.ecp_nistz256.p256_point_add_affine
+    (p1 : Array Std.U64 12#usize) (p2 : Array Std.U64 8#usize) : Result (Array Std.U64 12#usize) := do
+  let o ← low.x86_64.cpu.HaveBmi2Adx.check
+  match o with
+  | some token => low.x86_64.ecp_nistz256.affinex_call p1 p2 token
+  | none => low.x86_64.ecp_nistz256.affine_call p1 p2
 
 /-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
 31P, the signing key's of its encoded public key, and ML-DSA's verifying

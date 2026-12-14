@@ -87,15 +87,9 @@ opaque low.x86_64.bignum_copy_row_from_table.bignum_copy_row_from_table_unchecke
 
 /-! aws-lc's Montgomery products, behind their Rust wrappers, which
 `Rind.X86_64.RsaMont` proves under `LinuxBuild` only for `bn_mulx4x_mont`.
-`nohw_spec` restates rind's
-HOL Light proof of `bn_mul_mont_nohw`. The other four calls use wrapper
-axioms generated from rind's Lean proofs. -/
+The five calls use wrapper axioms generated from rind's Lean proofs. -/
 
-opaque low.x86_64.mont.nohw
-  :
-  Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
-    Std.U64 → Result (Slice Std.U64)
-
+opaque low.x86_64.mont.nohw_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
 opaque low.x86_64.mont.mul4x_call (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64)
 opaque low.x86_64.mont.mulx4x_call (z x y m : Slice Std.U64) (n0 : Std.U64)
     (t : low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64)
@@ -105,7 +99,7 @@ opaque low.x86_64.mont.sqrx8x_call (z x m : Slice Std.U64) (n0 : Std.U64)
 
 /-!
 The Rust wrappers check slice lengths and select the assembly by CPU token.
-The definitions below model those checks and that dispatch. The four
+The definitions below model those checks and that dispatch. The five
 assembly calls are opaque, with arguments checked by
 `admin/assembly-wrapper-bindings`.
 
@@ -144,8 +138,24 @@ fn sqr8x(z: &mut [u64], x: &[u64], m: &[u64], n0: u64, adx: Option<HaveBmi2Adx>)
     };
 }
 
+fn nohw(z: &mut [u64], x: &[u64], y: &[u64], m: &[u64], n0: u64) {
+    let k = m.len();
+    assert!(k >= 2 && z.len() == k && x.len() == k && y.len() == k);
+    // SAFETY: `z`, `x`, `y`, and `m` are each `m.len()` words, as
+    // `bn_mul_mont_nohw` reads and writes for such a `k`, and it reads `n0`
+    // as one word.
+    unsafe {
+        asm_call!(unsafe extern "sysv64" bn_mul_mont_nohw(z.as_mut_ptr(), x.as_ptr(), y.as_ptr(), m.as_ptr(), &n0, k))
+    };
+}
+
 ```
 -/
+
+def low.x86_64.mont.nohw (z x y m : Slice Std.U64) (n0 : Std.U64) : Result (Slice Std.U64) :=
+  if 2 ≤ m.length ∧ z.length = m.length ∧ x.length = m.length ∧ y.length = m.length then
+    low.x86_64.mont.nohw_call z x y m n0
+  else fail .panic
 
 def low.x86_64.mont.mul4x (z x y m : Slice Std.U64) (n0 : Std.U64)
     (adx : Option low.x86_64.cpu.HaveBmi2Adx) : Result (Slice Std.U64) :=
