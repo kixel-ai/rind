@@ -37,4 +37,27 @@ nothing, since `Hashing::start` builds the only one, of `C`'s own
 that wipes it leaves it `None`. -/
 @[reducible] def low.generic.zeroise.ZeroableRef (T : Type) : Type := T
 
+/-- `&'static high::agreement::Algorithm`, as `Rind.Portable.Dispatch` models it:
+which of the five statics, since `high::agreement` builds no other. -/
+inductive high.agreement.Algorithm where
+  | X25519
+  | X448
+  | ECDH_P256
+  | ECDH_P384
+  | ECDH_P521
+deriving DecidableEq
+
+/-- The X448 ladder lies outside the translated agreement proofs. -/
+opaque mid.x448.PrivateKey : Type
+opaque high.agreement.X448Curve : Type
+
+/-- A curve's key agreement functions, as `Rind.Portable.Dispatch` models them:
+nothing, since `Keyed::private_key` builds each `Ops<K::Key>` from the curve
+marker `K`'s own `Agree` functions, which the model calls directly. -/
+@[reducible] def high.agreement.Ops (_Key : Type) : Type := Unit
+
+opaque mid.p256.PrivateKey : Type
+opaque mid.p384.PrivateKey : Type
+opaque mid.p521.PrivateKey : Type
+
 end rind.portable
