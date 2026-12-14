@@ -164,7 +164,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 |---|---|---|---|---|
 | AES-GCM | s2n-bignum + Graviola + rind | aws-lc ✓ + rind ✓ |  | aws-lc + rind |
 | AES block, AES-CTR | Graviola + rind | aws-lc ✓ |  | aws-lc |
-| AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc ✓ + rind ✓ |  | aws-lc + rind |
+| AES-KW, AES-KWP, AES-CBC | Graviola + rind | aws-lc ✓ + rind ✓ | aws-lc ✓ + rind | aws-lc + rind |
 | ChaCha20 | verified-garbage ✓ + Graviola ✓ |  | aws-lc ✓ + HACL* ✓ | HACL* ✓ |
 | ChaCha20 (header protection) | HACL* ✓ + rind |  |  |  |
 | ChaCha20-Poly1305, XChaCha20-Poly1305 | verified-garbage ✓ + HACL* ✓ | verified-garbage ✓ + aws-lc ✓ + HACL* ✓ | aws-lc ✓ + HACL* ✓ | HACL* ✓ + Graviola, except the ESP32-S3, where rind's Poly1305 ✓ runs |

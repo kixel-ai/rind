@@ -885,6 +885,9 @@ the branch words to their targets given the subprogram encodings and
 branch ranges. They cover the shared round entry, the odd and even
 paths into a pair loop, all three key sizes' exits to a common transform
 and CBC's two returns. A branch skipping alignment skips only NOPs.
+RindIsa reserves these program shapes for the corresponding shared
+layouts. If duplicated code or tests disagree, encoding fails. A generic
+layout would put the labels and relocations at different offsets.
 [Call and return proofs](verified-garbage/ArmPilot/Link.lean) carry x29
 through the modeled BL, veneer and RET. The callee proof accounts for
 any changes to x29 inside the call.

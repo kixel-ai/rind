@@ -972,6 +972,8 @@ library = "rind"
 operations = ["quic-header-protection/aes128", "quic-header-protection/aes256"]
 arch = "aarch64"
 os = "linux"
+# cipher.rs times only mask. The change to register wiping affects
+# key expansion, which runs in the untimed rind_key setup.
 proof = "rind's Lean proof of RFC 9001 header protection for either CPU check result. Aeneas and the model of the mask function pointer compose the API with the AES instruction proof or the Linux vpaes_set_encrypt_key and vpaes_encrypt machine code proofs against FIPS 197. The proof relates the hand model of the raw-pointer calls to the assembly stores. It checks the quoted Rust source and trusts that the wrappers pass the modeled arguments."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean"
 

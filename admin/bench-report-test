@@ -688,6 +688,11 @@ class Verified(unittest.TestCase):
     def test_checked_in_table_loads(self):
         br.load_verified()
 
+    def test_added_file_needs_git_history(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", os.path.join(root, "missing")):
+            with self.assertRaisesRegex(SystemExit, r"entry 1: cannot read history of proof\.lean"):
+                self.load(self.entry(since='{ added = "proof.lean" }'))
+
     def test_x86_chacha20poly1305_proofs_follow_the_selected_path(self):
         table = br.load_verified()
         sse = {"ssse3": 1, "sse4.1": 1}
@@ -738,8 +743,9 @@ class Verified(unittest.TestCase):
     def test_aarch64_without_crypto(self):
         table = br.load_verified()
         host = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux"}
+        crypto = dict.fromkeys(["aes", "pmull", "sha2"], 1)
         for missing in ["aes", "pmull", "sha2"]:
-            cpu = dict.fromkeys(["aes", "pmull", "sha2"], 1) | {missing: 0}
+            cpu = crypto | {missing: 0}
             h = host | {"rind_cpu": {"cpuid": cpu}}
             for row in ["sha256/16KB", "sha256-updates/1B", "hmac-sha256/1350B", "hkdf-sha256/expand",
                         "quic-header-protection/aes128", "aes128-gcm/32B", "aes192-gcm-open/16KB", "aes256-gcm/key"]:
@@ -749,8 +755,20 @@ class Verified(unittest.TestCase):
                     self.assertEqual(br.status_of(entry), "full")
                     self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
             # The old CTR kept its remaining block count in x17 across calls.
-            before = h | {"main": "3d6fec26c"}
-            self.assertIsNone(br.proof_for(table, "rind", "aes128-gcm/32B", before))
+            row = "aes128-gcm/32B"
+            current = br.proof_for(table, "rind", row, h)
+            since = current["since"]
+            for revision in ["3d6fec26c", since + "^"]:
+                self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": revision}))
+            self.assertIs(br.proof_for(table, "rind", row, h | {"main": since}), current)
+
+        # The Linux proof also covers VG's AES-192 path on crypto cores without SHA3.
+        h = host | {"rind_cpu": {"cpuid": crypto | {"sha3": 0}}}
+        for row in ["aes192-gcm/16KB", "aes192-gcm-open/16KB"]:
+            entry = br.proof_for(table, "rind", row, h)
+            self.assertIsNotNone(entry)
+            self.assertEqual(br.status_of(entry), "full")
+            self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
 
     def test_aarch64_sha512_with_and_without_sha3_is_full(self):
         table = br.load_verified()
