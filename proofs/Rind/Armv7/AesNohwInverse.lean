@@ -2,7 +2,7 @@ module
 public import Rind.Armv7.AesNohwCtr
 public import Rind.AesInvMix
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.vale
+open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 /-!
 # The bitsliced AES's inverse cipher
