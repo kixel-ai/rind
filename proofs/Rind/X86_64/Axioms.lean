@@ -52,7 +52,7 @@ public import Rind.X86_64.ChaCha20Poly1305Separate
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.HkdfAead
 public import Rind.X86_64.HkdfAes
-public import Rind.X86_64.Hpke
+public import Rind.X86_64.HpkeConstructors
 public import Rind.X86_64.Ed25519
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
@@ -3432,6 +3432,56 @@ The CBC and GCM iterators are the quoted models in
 #guard_msgs in
 #print axioms kdf.exporter_export_spec
 
+/-- info: 'rind.x86_64.kdf.context_export_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
+#guard_msgs in
+#print axioms kdf.context_export_spec
+
+/-- info: 'rind.x86_64.kdf.sealing_step_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kdf.sealing_step_spec
+
+/-- info: 'rind.x86_64.kdf.labeled_derive_seed_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha3_keccak_f1600_spec_generated] -/
+#guard_msgs in
+#print axioms kdf.labeled_derive_seed_spec
+
+/-- info: 'rind.x86_64.kdf.sender_seal_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ gcm128_encrypt_opt_spec,
+ gcm256_encrypt_opt_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec,
+ vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms kdf.sender_seal_spec
+
+/-- info: 'rind.x86_64.kdf.recipient_open_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ gcm128_decrypt_opt_spec,
+ gcm256_decrypt_opt_spec,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms kdf.recipient_open_spec
+
 /-- info: 'rind.x86_64.kdf.exporter_schedule_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
@@ -3448,6 +3498,932 @@ The CBC and GCM iterators are the quoted models in
 #bv_axioms kdf.schedule_spec compress_avx_spec sha256_block_data_order_avx2_generated
   sha256_compress_blocks_shaext_generated sha256_finish_shaext_generated
   sha512_block_data_order_avx2_generated vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
+
+/-- info: 'rind.x86_64.setup.sender_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.sender_new
+
+/-- info: 'rind.x86_64.setup.recipient_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.recipient_new
+
+/-- info: 'rind.x86_64.setup.export_sender' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.export_sender
+
+/-- info: 'rind.x86_64.setup.export_recipient' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.export_recipient
+
+/-- info: 'rind.x86_64.setup.sender_error' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.sender_error
+
+/-- info: 'rind.x86_64.setup.recipient_error' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_error
+
+/-- info: 'rind.x86_64.setup.x25519_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.x25519_parse
+
+/-- info: 'rind.x86_64.setup.p256_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p256_parse
+
+/-- info: 'rind.x86_64.setup.p384_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p384_parse
+
+/-- info: 'rind.x86_64.setup.p521_parse' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated] -/
+#guard_msgs in
+#print axioms setup.p521_parse
+
+/-- info: 'rind.x86_64.setup.recipient_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_length
+
+/-- info: 'rind.x86_64.setup.recipient_hybrid' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_hybrid
+
+/-- info: 'rind.x86_64.setup.dh_pair' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.dh_pair
+
+/-- info: 'rind.x86_64.setup.dh_derive_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_x25519
+
+/-- info: 'rind.x86_64.setup.dh_derive_p256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p256
+
+/-- info: 'rind.x86_64.setup.dh_derive_p384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p384
+
+/-- info: 'rind.x86_64.setup.dh_derive_p521' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_p521
+
+/-- info: 'rind.x86_64.setup.recipient_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.recipient_parse
+
+/-- info: 'rind.x86_64.setup.dh_decap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_decap
+
+/-- info: 'rind.x86_64.setup.dh_encap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.dh_encap
+
+/-- info: 'rind.x86_64.setup.pq_public' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_public
+
+/-- info: 'rind.x86_64.setup.pq_ciphertext' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_ciphertext
+
+/-- info: 'rind.x86_64.setup.pq_encap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_encap
+
+/-- info: 'rind.x86_64.setup.pq_decap' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.pq_decap
+
+/-- info: 'rind.x86_64.setup.mlkem_seed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.mlkem_seed
+
+/-- info: 'rind.x86_64.setup.xwing_seed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.xwing_seed
+
+/-- info: 'rind.x86_64.setup.mlkem_bad_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.mlkem_bad_length
+
+/-- info: 'rind.x86_64.setup.xwing_bad_length' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.xwing_bad_length
+
+/-- info: 'rind.x86_64.setup.scalar_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.scalar_bytes
+
+/-- info: 'rind.x86_64.setup.dh_private' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.dh_private
+
+/-- info: 'rind.x86_64.setup.first_seal' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ gcm128_encrypt_opt_spec,
+ gcm256_encrypt_opt_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec,
+ vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.first_seal
+
+/-- info: 'rind.x86_64.setup.first_open' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx2_update_spec,
+ avx512_update_spec,
+ counter_block_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ gcm128_decrypt_opt_spec,
+ gcm256_decrypt_opt_spec,
+ vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec,
+ vg_aes_gcm_prepare_vpclmul_avx512_spec] -/
+#guard_msgs in
+#print axioms setup.first_open
+
+/-- info: 'rind.x86_64.setup.export_context' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
+#guard_msgs in
+#print axioms setup.export_context
+
+/-- info: 'rind.x86_64.setup.export_only' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated] -/
+#guard_msgs in
+#print axioms setup.export_only
+
+/-- info: 'rind.x86_64.constructors.generate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.generate
+
+/-- info: 'rind.x86_64.constructors.parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse
+
+/-- info: 'rind.x86_64.constructors.from_bytes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.from_bytes
+
+/-- info: 'rind.x86_64.constructors.load_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.load_x25519
+
+/-- info: 'rind.x86_64.constructors.load_nist' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_nist
+
+/-- info: 'rind.x86_64.constructors.load_pq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_pq
+
+/-- info: 'rind.x86_64.constructors.parse_pq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse_pq
+
+/-- info: 'rind.x86_64.constructors.derive_x25519' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_x25519
+
+/-- info: 'rind.x86_64.constructors.derive_p256' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ bignum_add_p256_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_public_key_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p256
+
+/-- info: 'rind.x86_64.constructors.derive_p384' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p384_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p384_public_key_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p384
+
+/-- info: 'rind.x86_64.constructors.derive_p521' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ bignum_add_p521_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ compress_avx_spec,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_p521
+
+/-- info: 'rind.x86_64.constructors.derive_mlkem' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_mlkem
+
+/-- info: 'rind.x86_64.constructors.derive_xwing' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_xwing
+
+/-- info: 'rind.x86_64.constructors.encap_dh' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ affine_spec_generated,
+ affinex_spec_generated,
+ avx_ifma_x25519_spec,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p256_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_mod_n256_spec_generated,
+ bignum_mod_n384_spec_generated,
+ bignum_mod_n521_alt_spec_generated,
+ bignum_mod_n521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ p256_scalarmul_alt_spec_generated,
+ p256_scalarmul_spec_generated,
+ p384_montjdouble_alt_spec_generated,
+ p384_montjdouble_spec_generated,
+ p384_montjmixadd_alt_same_x_generated,
+ p384_montjmixadd_alt_spec_generated,
+ p384_montjmixadd_same_x_generated,
+ p384_montjmixadd_spec_generated,
+ p384_montjscalarmul_alt_spec_generated,
+ p384_montjscalarmul_spec_generated,
+ p521_jdouble_alt_spec_generated,
+ p521_jdouble_spec_generated,
+ p521_jmixadd_alt_spec_generated,
+ p521_jmixadd_spec_generated,
+ p521_jscalarmul_alt_spec_generated,
+ p521_jscalarmul_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_ecdh_spec,
+ vg_p256_public_key_spec,
+ vg_p384_public_key_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.encap_dh
+
+/-- info: 'rind.x86_64.constructors.decap_dh' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ bignum_add_p256_spec_generated,
+ bignum_add_p384_spec_generated,
+ bignum_add_p521_spec_generated,
+ bignum_demont_p256_alt_spec_generated,
+ bignum_demont_p256_spec_generated,
+ bignum_demont_p384_alt_spec_generated,
+ bignum_demont_p384_spec_generated,
+ bignum_eq_spec_generated,
+ bignum_inv_p384_spec_generated,
+ bignum_inv_p521_spec_generated,
+ bignum_montmul_p256_alt_spec_generated,
+ bignum_montmul_p256_spec_generated,
+ bignum_montmul_p384_alt_spec_generated,
+ bignum_montmul_p384_spec_generated,
+ bignum_montsqr_p256_alt_spec_generated,
+ bignum_montsqr_p256_spec_generated,
+ bignum_montsqr_p384_alt_spec_generated,
+ bignum_montsqr_p384_spec_generated,
+ bignum_mul_p521_alt_spec_generated,
+ bignum_mul_p521_hol,
+ bignum_mul_p521_models,
+ bignum_mul_p521_spec_generated,
+ bignum_mux_unchecked_spec_generated,
+ bignum_neg_p256_spec_generated,
+ bignum_neg_p384_spec_generated,
+ bignum_neg_p521_spec_generated,
+ bignum_sqr_p521_alt_spec_generated,
+ bignum_sqr_p521_spec_generated,
+ bignum_tomont_p256_alt_spec_generated,
+ bignum_tomont_p256_spec_generated,
+ bignum_tomont_p384_alt_spec_generated,
+ bignum_tomont_p384_spec_generated,
+ compress_avx_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ p256_scalarmul_alt_spec_generated,
+ p256_scalarmul_spec_generated,
+ p384_montjscalarmul_alt_spec_generated,
+ p384_montjscalarmul_spec_generated,
+ p521_jscalarmul_alt_spec_generated,
+ p521_jscalarmul_spec_generated,
+ sha256_block_data_order_avx2_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec,
+ vg_p256_ecdh_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.decap_dh
+
+/-- info: 'rind.x86_64.constructors.mlkem_encap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_encap
+
+/-- info: 'rind.x86_64.constructors.mlkem_decap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_decap
+
+/-- info: 'rind.x86_64.constructors.xwing_encap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_encap
+
+/-- info: 'rind.x86_64.constructors.xwing_decap' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_decap
+
+/-- info: 'rind.x86_64.constructors.generate_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.generate_pq_div
+
+/-- info: 'rind.x86_64.constructors.load_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.load_pq_div
+
+/-- info: 'rind.x86_64.constructors.parse_pq_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.parse_pq_div
+
+/-- info: 'rind.x86_64.constructors.derive_mlkem_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_mlkem_div
+
+/-- info: 'rind.x86_64.constructors.derive_xwing_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_frombytes_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_tobytes_generated,
+ mlkem_tomont_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_keygen_spec,
+ vg_x25519_base_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_xwing_div
+
+/-- info: 'rind.x86_64.constructors.mlkem_encap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_encap_div
+
+/-- info: 'rind.x86_64.constructors.mlkem_decap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_generated,
+ ct_compare_bytes_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_decaps_spec] -/
+#guard_msgs in
+#print axioms constructors.mlkem_decap_div
+
+/-- info: 'rind.x86_64.constructors.xwing_encap_div' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ avx_ifma_x25519_spec,
+ curve25519_x25519_alt_spec_generated,
+ curve25519_x25519_spec_generated,
+ curve25519_x25519base_alt_spec_generated,
+ curve25519_x25519base_spec_generated,
+ mlkem_basemul_k2_generated,
+ mlkem_basemul_k3_generated,
+ mlkem_basemul_k4_generated,
+ mlkem_compress_d10_generated,
+ mlkem_compress_d11_generated,
+ mlkem_compress_d4_generated,
+ mlkem_compress_d5_generated,
+ mlkem_frombytes_generated,
+ mlkem_intt_generated,
+ mlkem_mulcache_compute_generated,
+ mlkem_ntt_generated,
+ mlkem_reduce_generated,
+ mlkem_rej_uniform_vartime_unchecked_generated,
+ mlkem_unpack_generated,
+ sha3_keccak4_f1600_spec_generated,
+ sha3_keccak_f1600_spec_generated,
+ vg_mlkem768_encaps_spec,
+ vg_x25519_base_spec,
+ vg_x25519_exchange_spec] -/
+#guard_msgs in
+#print axioms constructors.xwing_encap_div
+
+/-- info: 'rind.x86_64.constructors.sender_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.sender_div
+
+/-- info: 'rind.x86_64.constructors.recipient_div' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms constructors.recipient_div
 
 /-- info: 'rind.x86_64.chacha20_new' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in

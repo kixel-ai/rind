@@ -2714,6 +2714,22 @@ kem_items() {
         'impl AsRef<[u8; 32]> for SharedSecret {'
 }
 check_quote X86_64/KemModel kem_items
+hpke_dispatch_items() {
+    items rind/src/high/hpke.rs 'macro_rules! handles {' 'handles!(MlKem512,' 'handles!(MlKem768,' \
+        'handles!(MlKem1024,' 'handles!(XWing,' 'struct Key<' 'struct KeyOps<' 'impl<T, F> Key<T, F> {' \
+        'type Private<' 'struct PrivateOps<' 'impl<A: kem::Algorithm> Private<A> {' \
+        'type Public<' 'struct PublicOps<' 'impl<A: kem::Algorithm> Public<A> {' \
+        'fn encapsulate<A:' 'fn decapsulate<A:'
+    items rind/src/high/agreement.rs '    pub fn new(algorithm:' '        fn $public_key(algorithm:' \
+        'nist_curve!(p256,' 'nist_curve!(p384,' 'nist_curve!(p521,'
+}
+check_quote X86_64/Setup/FunsExternal hpke_dispatch_items
+hpke_constructor_items() {
+    items rind/src/high/hpke.rs 'struct Ops {' 'impl Kem {' 'macro_rules! dhkem {' 'macro_rules! pqkem {' \
+        'pub static DHKEM_X25519_' 'pub static DHKEM_P256_' 'pub static DHKEM_P384_' 'pub static DHKEM_P521_' \
+        'pub static ML_KEM_512:' 'pub static ML_KEM_768:' 'pub static ML_KEM_1024:' 'pub static MLKEM768_X25519:'
+}
+check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
 check_quote X86_64/Symmetric/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/Symmetric/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
 check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
@@ -3268,6 +3284,7 @@ curve25519=(
     --start-from crate::mid::ristretto255::D_MINUS_ONE_SQ
     "${ed25519[@]}"
     --start-from crate::low::generic::edwards25519_msm::edwards25519_sum
+    --start-from crate::mid::x25519::PrivateKey::secret_bytes
     --start-from crate::mid::x25519::PrivateKey::from_array
     --start-from crate::mid::x25519::PrivateKey::diffie_hellman_unchecked
     --start-from crate::mid::x25519::PublicKey::from_array
@@ -3443,6 +3460,9 @@ nist=(
 # `hmac_drbg`'s state here. The standard library's sort stays opaque;
 # `Rind/FrostSort.lean` models it.
 curves=(
+    --include crate::high::signature::Buffer
+    --include 'crate::high::signature::_::from_slice'
+    --start-from crate::high::signature::Buffer::from_slice
     --include crate::high::vrf
     --include crate::high::oprf
     --include crate::high::frost
@@ -3526,7 +3546,8 @@ curves=(
     --opaque crate::high::agreement::x25519_from_pkcs8
     --opaque crate::high::agreement::x25519_to_pkcs8
     --opaque 'crate::high::agreement::_::encode_pkcs8'
-    --opaque 'crate::high::agreement::_::encode_scalar'
+    --start-from crate::high::agreement::x25519_public_key
+    --start-from '{impl core::convert::AsRef for crate::high::agreement::Scalar}'
     --include crate::low::ct
     --opaque crate::low::ct::opaque_u32
     --opaque crate::low::ct::opaque_u64
@@ -4390,7 +4411,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4817,17 +4838,22 @@ translating extract x86_64 Argon2Ssse3 \
 # The AEAD key's conversion from HKDF's output, which the portable backend,
 # having no AEAD model, leaves out.
 aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
-# HPKE's key schedule above HKDF, which the portable backend, having no AEAD
-# model, leaves out too: RFC 9180's `LabeledExtract` and `LabeledExpand`, a
-# DHKEM's `ExtractAndExpand`, and base mode's `KeySchedule` and `Export`,
-# which `proofs/Rind/X86_64/Hpke.lean` proves. The schedule starts with
-# the shared secret, so it reads only Kem.id and never calls the Ops table.
+# HPKE's schedule, contexts and PQ seed derivation beside HKDF. The portable
+# backend lacks an AEAD model. These roots use Kem.id without calling Ops.
 hpke=(
+    --start-from crate::high::hpke::Labels::expand_scalar
     --start-from crate::high::hpke::SharedSecret::dh
     --start-from crate::high::hpke::SharedSecret::kem
     --start-from crate::high::hpke::KeySchedule::new
     --start-from crate::high::hpke::KeySchedule::exporter
     --start-from crate::high::hpke::schedule
+    --start-from crate::high::hpke::Sender::schedule
+    --start-from crate::high::hpke::Sender::export
+    --start-from crate::high::hpke::Recipient::export
+    --start-from crate::high::hpke::Sealing::step
+    --start-from crate::high::hpke::Sender::seal_in_place_append_tag
+    --start-from crate::high::hpke::Recipient::open_in_place
+    --start-from crate::high::hpke::labeled_derive_seed
     --start-from crate::high::hpke::Exporter::schedule
     --start-from crate::high::hpke::Exporter::export
     --opaque crate::high::hpke::Ops
@@ -4837,6 +4863,66 @@ translating extract_kdf x86_64 X86_64 "${aead_key_from[@]}" "${hpke[@]}"
 translating extract_kdf aarch64 Aarch64 "${aead_key_from[@]}" "${hpke[@]}" --include crate::mid::pbkdf2_vg \
     --include 'crate::mid::sha1::_::BLOCK_SZ' --include 'crate::mid::sha1::_::OUTPUT_SZ' \
     --include 'crate::mid::sha2::_::BLOCK_SZ' --include 'crate::mid::sha2::_::OUTPUT_SZ'
+# Only the concrete handle methods cross into KemModel. Keep the Rust enum
+# matches, parsing, DHKEM transcript, serialization and setup in the translation.
+# See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
+setup=(
+    --include 'crate::high::hpke::_::derive_dh'
+    --include crate::high::hpke::derive_nist
+    --start-from crate::high::hpke::DhKem::derive_dh
+    --include crate::high::hpke::Decap
+    --include crate::high::hpke::Encap
+    --include crate::high::hpke::Enc
+    --include crate::high::hpke::EncapsulatedKey
+    --include crate::high::hpke::DhKem
+    --include crate::high::hpke::PrivateKey
+    --include crate::high::hpke::PrivateKeyBytes
+    --include crate::high::hpke::PublicKey
+    --include crate::high::hpke::Sender
+    --include crate::high::hpke::Recipient
+    --include 'crate::high::hpke::_::new'
+    --include 'crate::high::hpke::_::pair'
+    --include 'crate::high::hpke::_::parse'
+    --include 'crate::high::hpke::_::to_bytes'
+    --include 'crate::high::hpke::_::as_ref'
+    --include 'crate::high::hpke::_::kem'
+    --include 'crate::high::hpke::_::public_key'
+    --include 'crate::high::hpke::_::encapsulate'
+    --include 'crate::high::hpke::_::encapsulate_dh'
+    --include 'crate::high::hpke::_::decapsulate'
+    --include 'crate::high::hpke::_::sender'
+    --include 'crate::high::hpke::_::recipient'
+    --start-from crate::high::hpke::DhKem::pair
+    --start-from crate::high::hpke::DhKem::parse
+    --start-from crate::high::hpke::PrivateKey::new
+    --start-from crate::high::hpke::PrivateKey::public_key
+    --start-from crate::high::hpke::PrivateKey::to_bytes
+    --start-from '{impl core::convert::AsRef for crate::high::hpke::PrivateKeyBytes}'
+    --start-from '{impl core::convert::AsRef for crate::high::hpke::PublicKey}'
+    --start-from '{impl core::convert::AsRef for crate::high::hpke::EncapsulatedKey}'
+    --start-from crate::high::hpke::Enc::kem
+    --start-from crate::high::hpke::Sender::new
+    --start-from crate::high::hpke::Recipient::new
+    --start-from crate::high::hpke::Exporter::sender
+    --start-from crate::high::hpke::Exporter::recipient
+)
+translating extract_family x86_64 X86_64 Setup "${setup[@]}"
+translating extract_family aarch64 Aarch64 Setup "${setup[@]}"
+# Resolve the constructor table only after Setup has translated its DH callbacks.
+constructors=(
+    --include crate::high::hpke::PublicKey
+    --include crate::high::hpke::PrivateKey
+    --include 'crate::high::hpke::_::generate'
+    --include 'crate::high::hpke::_::derive'
+    --include 'crate::high::hpke::_::from_bytes'
+    --include 'crate::high::hpke::_::new'
+    --start-from crate::high::hpke::PrivateKey::generate
+    --start-from crate::high::hpke::PrivateKey::derive
+    --start-from crate::high::hpke::PrivateKey::from_bytes
+    --start-from crate::high::hpke::PublicKey::new
+)
+translating extract_family x86_64 X86_64 Constructors "${constructors[@]}"
+translating extract_family aarch64 Aarch64 Constructors "${constructors[@]}"
 translating extract_armv7
 translating extract_family armv7 Armv7 Rsa "${rsa[@]}" \
     --include crate::low::generic::rsa_vg \
@@ -5016,9 +5102,13 @@ family_lean Aarch64 Nist
 family_lean Armv7 Nist
 family_lean X86_64 Curves Curve25519 Nist
 family_lean Aarch64 Curves Curve25519 Nist
+family_lean X86_64 Setup Curves Kdf
+family_lean Aarch64 Setup Curves Kdf
+family_lean X86_64 Constructors Setup Kdf
+family_lean Aarch64 Constructors Setup Kdf
 family_lean Portable MlKem
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem} proofs/Rind/Aarch64/{MlDsa,SlhDsa,Curve25519,Nist,Curves}
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem} proofs/Rind/Aarch64/{MlDsa,SlhDsa,Curve25519,Nist,Curves,Setup,Constructors}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -5080,7 +5170,7 @@ for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch
     Blockwise Sha Md5 Hmac HkdfExpand Xmd Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng EcdsaDispatch Naf P256Ecdsa P256Signature \
     P256Sum P384Ecdsa P384Signature P384Sum P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal HashToCurve NistBytes NistHash NistScalars NistSuites NistKeys NistPoints Field25519 Ristretto255 RistrettoHash RistrettoRadix RistrettoMul Vrf OprfGroup OprfP384 OprfP256 VrfP256 FrostGroup FrostApi FrostP256; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
 # AArch64 derives the assembly contracts from its own theorems and shares
@@ -5121,6 +5211,8 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 # encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
 mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi XWingApi)
 for dir in Aarch64 Portable; do
+    files=("${mlkem_copies[@]}")
+    [[ $dir == Portable ]] || files+=(HpkeConstructors)
     edits=()
     if [[ $dir == Portable ]]; then
         edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
@@ -5128,14 +5220,14 @@ for dir in Aarch64 Portable; do
             s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g
             s/^public import Rind\.X86_64\.S2nBignum$/public import Rind.X86_64.Entry/')
     fi
-    for file in "${mlkem_copies[@]}"; do
+    for file in "${files[@]}"; do
         sed "${edits[@]}" -e '/-- BEGIN x86_64/,/-- END x86_64/d
             s/ (h8x : Probes8x (k ps))//g
             s/ (h8x : Probes8x k)//g
             s/ h8x\b//g' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
-    copies=("${mlkem_copies[@]/#/proofs/Rind/$dir/}")
+    copies=("${files[@]/#/proofs/Rind/$dir/}")
     if translates "$dir" && grep -n 'h8x\|Probes8x\|Sample8x' "${copies[@]/%/.lean}" >&2; then
         echo "admin/prove: $dir's ML-KEM copies still name x86_64's eight-way sampler" >&2
         exit 1

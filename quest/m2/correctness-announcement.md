@@ -25,7 +25,7 @@ Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new p
 - [Compiled .olean and ledger checks audit compiler overrides and kernel bypasses](/quest/m1/olean-tcb-audit.md) - closes compiler-override seams that kernels cannot see
 - [No pinned theorem rests on hypotheses that cannot hold together](/quest/m1/hypothesis-witnesses.md) - rules out vacuous theorems across pinned proofs
 - [Every hot-tier post-quantum assembly routine has a Lean constant-time proof](/quest/m1/pq-ct/README.md) - completes PQ assembly constant-time proofs
-- [HPKE (including post-quantum KEMs) is proven](/quest/m1/hpke.md) - proves HPKE on x86_64 and aarch64
+- [HPKE benchmark credit](/quest/m1/hpke.md) - marks qualifying x86_64 and aarch64 measurements
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - completes hot-tier RSA proofs (transitively requiring `rsa-sign`)
 - [x86_64's other RSA Montgomery products are proven](/quest/m1/rsa-x86-mont.md) - completes x86_64 RSA Montgomery products
 - [x86_64's dual RSAZ IFMA exponentiation is proven](/quest/m1/rsa-x86-ifma.md) - completes x86_64 IFMA RSA exponentiation
