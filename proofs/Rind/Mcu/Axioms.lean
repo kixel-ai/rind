@@ -1,8 +1,14 @@
 module
+import Rind.BvAxioms
+-- Inspect the private bv_decide declarations behind the exported proofs.
+import all Rind.Mcu.Poly1305Block
+import all Rind.Mcu.Poly1305Tag
+import all Rind.Mcu.Poly1305Words
 public import Rind.Mcu.Md5
 public import Rind.Mcu.Sha512
 public import Rind.Mcu.HmacApi
 public import Rind.Mcu.ChaCha20Poly1305Api
+public import Rind.Mcu.Edwards.Ed25519
 @[expose] public section
 open rind.mcu
 
@@ -14,6 +20,8 @@ its entry checks.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
+Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
+all six signature API theorems for each limb width this target runs.
 A change here is a change to the trust base.
 -/
 
@@ -84,15 +92,6 @@ The opaque alignment choice has no specification axiom. Both loads must
 give the same answer.
 -/
 
-open Lean Elab Command in
-elab "#bv_axioms " id:ident : command => do
-  let thm ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
-  let axs ← liftCoreM <| collectAxioms thm
-  let other := axs.filter fun a =>
-    a != ``propext && a != ``Classical.choice && a != ``Quot.sound &&
-      (a.toString.splitOn "._native.bv_decide.ax_").length != 2
-  unless other.isEmpty do throwError "{thm} depends on axioms: {other}"
-
 #bv_axioms poly.mac_spec
 #bv_axioms chacha20poly1305.seal_spec
 #bv_axioms chacha20poly1305.open_spec
@@ -117,3 +116,35 @@ elab "#bv_axioms " id:ident : command => do
 /-- info: 'rind.mcu.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
+
+section
+open rind.mcu.edwards
+
+/-- info: 'rind.mcu.edwards.ed25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_generate
+
+/-- info: 'rind.mcu.edwards.ed25519_from_seed_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_from_seed_and_public_key
+
+/-- info: 'rind.mcu.edwards.ed25519_sign' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_sign
+
+/-- info: 'rind.mcu.edwards.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_public_key
+
+/-- info: 'rind.mcu.edwards.ed25519_key_pair_verify' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_verify
+
+/-- info: 'rind.mcu.edwards.ed25519_public_key_new' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_public_key_new
+
+end

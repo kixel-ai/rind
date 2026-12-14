@@ -93,6 +93,14 @@ impl<const N: usize> Buffer<N> {
         }
     }
 
+    /// Copies an encoding whose maximum length the caller bounded by N.
+    pub(super) fn from_slice(bytes: &[u8]) -> Self {
+        let mut buffer = Self::new();
+        buffer.bytes[..bytes.len()].copy_from_slice(bytes);
+        buffer.len = bytes.len();
+        buffer
+    }
+
     /// Runs `write`, which writes to the start of its argument and returns
     /// the written span.
     pub(super) fn write(

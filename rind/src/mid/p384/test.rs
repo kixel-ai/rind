@@ -307,23 +307,19 @@ fn random_scalars_retry_until_in_range() {
 
     let in_range = [1u8; Scalar::BYTES];
     let (zero, ones) = ([0u8; Scalar::BYTES], [0xffu8; Scalar::BYTES]);
-    type Draw = fn(&mut SliceRandomSource<'_>) -> Result<[u8; Scalar::BYTES], Error>;
-    let sources: [Draw; 2] = [
-        |rng| PrivateKey::generate(rng).map(|key| key.scalar.as_bytes()),
-        |rng| Scalar::random_from(rng).map(|scalar| scalar.as_bytes()),
-    ];
-    for draw in sources {
-        let drawn = draw(&mut SliceRandomSource(&[zero, ones, in_range].concat()));
-        assert_eq!(low::ct::into_public(drawn.unwrap()), in_range);
-        for short in [&[][..], &zero, &[ones, ones].concat()[1..]] {
-            let failed = draw(&mut SliceRandomSource(short));
-            assert_eq!(failed.unwrap_err(), Error::RngFailed);
-        }
-        // The 65th draw is never made.
-        let late = [[ones; 64].concat(), in_range.to_vec()].concat();
-        let failed = draw(&mut SliceRandomSource(&late));
+    let draw = |rng: &mut SliceRandomSource<'_>| {
+        PrivateKey::generate(rng).map(|key| key.scalar.as_bytes())
+    };
+    let drawn = draw(&mut SliceRandomSource(&[zero, ones, in_range].concat()));
+    assert_eq!(low::ct::into_public(drawn.unwrap()), in_range);
+    for short in [&[][..], &zero, &[ones, ones].concat()[1..]] {
+        let failed = draw(&mut SliceRandomSource(short));
         assert_eq!(failed.unwrap_err(), Error::RngFailed);
     }
+    // The 65th draw is never made.
+    let late = [[ones; 64].concat(), in_range.to_vec()].concat();
+    let failed = draw(&mut SliceRandomSource(&late));
+    assert_eq!(failed.unwrap_err(), Error::RngFailed);
 }
 
 #[test]

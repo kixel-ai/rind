@@ -4,6 +4,7 @@ and its reading of the axiom pins, without Lean or either kernel."""
 
 import importlib.machinery
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -75,7 +76,7 @@ class SplitTests(unittest.TestCase):
             exported[path] = list(batch_roots)
 
         def audit(path):
-            return {(r,) for r in exported[path]}, set(axioms)
+            return {(r,) for r in exported[path]}, set(axioms), set()
 
         def kernel(name, ok):
             def run(path, permitted, label):
@@ -147,10 +148,10 @@ class NameTests(unittest.TestCase):
 class PinTests(unittest.TestCase):
     """`pinned` reads a pin only where Lean checks it."""
 
-    def pinned(self, source):
+    def pinned(self, source, tree="Rind"):
         with tempfile.TemporaryDirectory() as dir:
-            (Path(dir) / "Rind").mkdir()
-            (Path(dir) / "Rind/Pins.lean").write_text(source)
+            (Path(dir) / tree).mkdir()
+            (Path(dir) / tree / "Pins.lean").write_text(source)
             cwd = os.getcwd()
             os.chdir(dir)
             try:
@@ -166,6 +167,10 @@ class PinTests(unittest.TestCase):
             "end Foo\n"
         )
         self.assertTrue({("a",), ("Foo", "a"), ("b",), ("Foo", "b")} <= self.pinned(source))
+
+    def test_dalek_pin(self):
+        source = "/-- info: 't' depends on axioms: [RustAx.subtle] -/\n#guard_msgs in\n#print axioms t\n"
+        self.assertEqual(self.pinned(source, "curve25519-dalek"), {("RustAx", "subtle")})
 
     def test_ignores_a_pin_in_a_comment(self):
         source = (
@@ -183,8 +188,33 @@ class PinTests(unittest.TestCase):
     def test_sorry_is_never_allowed(self):
         allowed = EK.STANDARD | self.pinned("/-- info: 't' depends on axioms: [sorryAx] -/\n#guard_msgs in\n#print axioms t\n")
         self.assertIn(("sorryAx",), allowed)
-        self.assertFalse(EK.is_allowed(("sorryAx",), allowed))
-        self.assertTrue(EK.is_allowed(("Foo", "_native", "bv_decide", "ax_1_2"), EK.STANDARD))
+        self.assertNotIn(("sorryAx",), EK.permitted_axioms(allowed, allowed, set()))
+
+    def test_bv_name_alone_does_not_admit_a_boolean_equality(self):
+        fake = ("fake", "_native", "bv_decide", "ax_1_5")
+        records = [
+            {"in": i, "str": {"pre": i - 1, "str": part}} for i, part in enumerate(fake, 1)
+        ] + [
+            {"in": 5, "str": {"pre": 0, "str": "Eq"}},
+            {"in": 6, "str": {"pre": 0, "str": "Bool"}},
+            {"in": 7, "str": {"pre": 6, "str": "false"}},
+            {"in": 8, "str": {"pre": 6, "str": "true"}},
+            {"il": 1, "succ": 0},
+            {"ie": 0, "const": {"name": 5, "us": [1]}},
+            {"ie": 1, "const": {"name": 6, "us": []}},
+            {"ie": 2, "const": {"name": 7, "us": []}},
+            {"ie": 3, "const": {"name": 8, "us": []}},
+            {"ie": 4, "app": {"fn": 0, "arg": 1}},
+            {"ie": 5, "app": {"fn": 4, "arg": 2}},
+            {"ie": 6, "app": {"fn": 5, "arg": 3}},
+            {"axiom": {"name": 4, "levelParams": [], "type": 6}},
+        ]
+        with tempfile.TemporaryDirectory() as dir:
+            path = Path(dir) / "fake.ndjson"
+            path.write_text("".join(json.dumps(r) + "\n" for r in records))
+            _, axioms, certificates = EK.audit(path)
+            self.assertIn(fake, axioms)
+            self.assertNotIn(fake, EK.permitted_axioms(axioms, EK.STANDARD, certificates))
 
 
 if __name__ == "__main__":

@@ -144,7 +144,7 @@ macro_rules! slh_dsa {
 
             #[bench(setup = rind_key)]
             fn rind(key: &Dit<rind::slh_dsa::KeyPair<rind::slh_dsa::$rind>>) {
-                black_box(key.sign(MESSAGE).unwrap());
+                black_box(key.sign(&[], MESSAGE).unwrap());
             }
         }
 
@@ -166,7 +166,7 @@ macro_rules! slh_dsa {
             fn signed() -> Signed {
                 use rind::slh_dsa::{KeyPair, $rind};
                 let key = KeyPair::<$rind>::generate().unwrap();
-                let signature = key.sign(MESSAGE).unwrap();
+                let signature = key.sign(&[], MESSAGE).unwrap();
                 let public_key = key.public_key();
                 Signed {
                     public_key: public_key.as_ref().to_vec(),
@@ -238,7 +238,7 @@ macro_rules! slh_dsa {
             #[bench(setup = rind_key)]
             fn rind(fixture: &Dit<(rind::slh_dsa::PublicKey<rind::slh_dsa::$rind>, Vec<u8>)>) {
                 let (key, signature) = &**fixture;
-                key.verify(MESSAGE, signature).unwrap();
+                key.verify(&[], MESSAGE, signature).unwrap();
             }
         }
     };

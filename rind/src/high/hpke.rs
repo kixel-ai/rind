@@ -32,7 +32,7 @@ pub struct Kem {
     private_len: usize,
 }
 
-type Derive = fn(&'static Kem, &[u8], &mut [u8]) -> Result<PrivateKey, Error>;
+type Derive = fn(&'static Kem, &[u8]) -> Result<(Decap, Encap), Error>;
 type Load = fn(&[u8]) -> Result<(Decap, Encap), Error>;
 
 // Only a KEM's static names its constructors. Once built, agreement keys
@@ -58,6 +58,25 @@ struct DhKem {
     candidate_mask: Option<u8>,
 }
 
+// Keep the function pointers behind a single boundary for the HPKE translation.
+impl Kem {
+    fn generate_pair(&'static self) -> Result<(Decap, Encap), Error> {
+        (self.ops.generate)()
+    }
+
+    fn derive_pair(&'static self, ikm: &[u8]) -> Result<(Decap, Encap), Error> {
+        (self.ops.derive)(self, ikm)
+    }
+
+    fn load(&'static self, bytes: &[u8]) -> Result<(Decap, Encap), Error> {
+        (self.ops.load)(bytes)
+    }
+
+    fn parse(&'static self, bytes: &[u8]) -> Result<Encap, Error> {
+        (self.ops.parse)(bytes)
+    }
+}
+
 impl fmt::Debug for Kem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(self.name)
@@ -77,7 +96,7 @@ macro_rules! dhkem {
             public_len: DH.public_len,
             ops: &Ops {
                 generate: || Ok(DH.pair(agreement::PrivateKey::generate(DH.agreement)?)),
-                derive: |kem, ikm, bytes| DH.derive(kem, ikm, bytes),
+                derive: |kem, ikm| DH.derive_dh(kem, ikm),
                 load: |bytes| Ok(DH.pair(agreement::PrivateKey::from_scalar(DH.agreement, bytes)?)),
                 parse: |bytes| DH.parse(bytes),
             },
@@ -85,11 +104,47 @@ macro_rules! dhkem {
     }};
 }
 
+// The concrete handle types keep the generic function tables behind the
+// dispatch boundary. See UPSTREAM.md, "Aeneas cannot translate several kinds of Rust".
+macro_rules! handles {
+    ($alg:ident, $private:ident, $public:ident) => {
+        struct $private(Private<$alg>);
+
+        impl $private {
+            fn serialize(&self) -> PrivateKeyBytes {
+                self.0.serialize()
+            }
+
+            fn decap(&self, kem: &'static Kem, enc: &[u8]) -> Result<SharedSecret, Error> {
+                self.0.decapsulate(kem, enc)
+            }
+        }
+
+        #[derive(Clone)]
+        struct $public(Public<$alg>);
+
+        impl $public {
+            fn serialize(&self) -> &[u8] {
+                self.0.serialize()
+            }
+
+            fn encap(&self, kem: &'static Kem) -> Result<(Enc, SharedSecret), Error> {
+                self.0.encapsulate(kem)
+            }
+        }
+    };
+}
+
+handles!(MlKem512, MlKem512Private, MlKem512Public);
+handles!(MlKem768, MlKem768Private, MlKem768Public);
+handles!(MlKem1024, MlKem1024Private, MlKem1024Public);
+handles!(XWing, XWingPrivate, XWingPublic);
+
 macro_rules! pqkem {
-    ($id:expr, $name:literal, $alg:ident, $public_len:literal) => {{
+    ($id:expr, $name:literal, $alg:ident, $private:ident, $public:ident, $public_len:literal) => {{
         fn pair(key: kem::DecapsulationKey<$alg>) -> (Decap, Encap) {
-            let public = Encap::$alg(Public::new(key.public_key().clone()));
-            (Decap::$alg(Private::new(key)), public)
+            let public = Encap::$alg($public(Public::new(key.public_key().clone())));
+            (Decap::$alg($private(Private::new(key))), public)
         }
         Kem {
             id: $id,
@@ -101,12 +156,18 @@ macro_rules! pqkem {
             public_len: $public_len,
             ops: &Ops {
                 generate: || Ok(pair(kem::DecapsulationKey::generate()?)),
-                derive: |kem, ikm, bytes| {
+                derive: |kem, ikm| {
+                    let mut bytes = [0u8; MAX_PRIVATE_LEN];
+                    let bytes = bytes.get_mut(..kem.private_len).ok_or(Error::WrongLength)?;
                     labeled_derive_seed(kem, ikm, bytes)?;
-                    PrivateKey::from_bytes(kem, bytes)
+                    Ok(pair(kem::DecapsulationKey::from_seed(bytes)?))
                 },
                 load: |bytes| Ok(pair(kem::DecapsulationKey::from_seed(bytes)?)),
-                parse: |bytes| Ok(Encap::$alg(Public::new(kem::EncapsulationKey::new(bytes)?))),
+                parse: |bytes| {
+                    Ok(Encap::$alg($public(Public::new(
+                        kem::EncapsulationKey::new(bytes)?,
+                    ))))
+                },
             },
         }
     }};
@@ -178,16 +239,44 @@ pub static DHKEM_P521_HKDF_SHA512: Kem = dhkem!(
 );
 
 /// ML-KEM-512 (draft-ietf-hpke-pq section 3).
-pub static ML_KEM_512: Kem = pqkem!(0x0040, "ML-KEM-512", MlKem512, 800);
+pub static ML_KEM_512: Kem = pqkem!(
+    0x0040,
+    "ML-KEM-512",
+    MlKem512,
+    MlKem512Private,
+    MlKem512Public,
+    800
+);
 
 /// ML-KEM-768 (draft-ietf-hpke-pq section 3).
-pub static ML_KEM_768: Kem = pqkem!(0x0041, "ML-KEM-768", MlKem768, 1184);
+pub static ML_KEM_768: Kem = pqkem!(
+    0x0041,
+    "ML-KEM-768",
+    MlKem768,
+    MlKem768Private,
+    MlKem768Public,
+    1184
+);
 
 /// ML-KEM-1024 (draft-ietf-hpke-pq section 3).
-pub static ML_KEM_1024: Kem = pqkem!(0x0042, "ML-KEM-1024", MlKem1024, 1568);
+pub static ML_KEM_1024: Kem = pqkem!(
+    0x0042,
+    "ML-KEM-1024",
+    MlKem1024,
+    MlKem1024Private,
+    MlKem1024Public,
+    1568
+);
 
 /// MLKEM768-X25519, which is [`XWing`](crate::kem::XWing) (draft-ietf-hpke-pq section 4).
-pub static MLKEM768_X25519: Kem = pqkem!(0x647a, "MLKEM768-X25519", XWing, 1216);
+pub static MLKEM768_X25519: Kem = pqkem!(
+    0x647a,
+    "MLKEM768-X25519",
+    XWing,
+    XWingPrivate,
+    XWingPublic,
+    1216
+);
 
 /// The KDF of a suite's key schedule (RFC 9180 section 7.2).
 pub struct Kdf {
@@ -282,10 +371,10 @@ pub struct PrivateKey {
 #[repr(u8)]
 enum Decap {
     Dh(agreement::PrivateKey, low::ZeroableRef<DhKem>),
-    MlKem512(Private<MlKem512>),
-    MlKem768(Private<MlKem768>),
-    MlKem1024(Private<MlKem1024>),
-    XWing(Private<XWing>),
+    MlKem512(MlKem512Private),
+    MlKem768(MlKem768Private),
+    MlKem1024(MlKem1024Private),
+    XWing(XWingPrivate),
 }
 
 impl low::Zeroable for Decap {}
@@ -313,29 +402,45 @@ impl DhKem {
         ))
     }
 
-    fn derive(&self, kem: &'static Kem, ikm: &[u8], bytes: &mut [u8]) -> Result<PrivateKey, Error> {
-        let labels = Labels::kem(kem, self.kdf);
-        let dkp_prk = labels.extract_prk(b"", b"dkp_prk", ikm);
-        let Some(mask) = self.candidate_mask else {
-            labels.expand(&dkp_prk, b"sk", b"", b"", bytes)?;
-            return PrivateKey::from_bytes(kem, bytes);
+    fn derive_dh(&'static self, kem: &'static Kem, ikm: &[u8]) -> Result<(Decap, Encap), Error> {
+        let labels = Labels::for_kem(kem, self.kdf);
+        let prk = labels.extract_prk(b"", b"dkp_prk", ikm);
+        let key = match self.candidate_mask {
+            None => {
+                let bytes = labels.expand_scalar(&prk, b"sk", b"", self.scalar_len, 0xff);
+                #[expect(
+                    clippy::indexing_slicing,
+                    reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
+                )]
+                agreement::PrivateKey::from_scalar(self.agreement, &bytes[..self.scalar_len])?
+            }
+            Some(mask) => derive_nist(self.agreement, labels, prk, self.scalar_len, mask)?,
         };
-
-        // Whether a candidate is below the group order is public, as for an
-        // ECDSA nonce: a rejected one says nothing of the one kept.
-        let mut result: Result<PrivateKey, Error> = Err(KeyFormatError::ScalarOutOfRange.into());
-        for counter in 0..=255u8 {
-            labels.expand(&dkp_prk, b"candidate", &[counter], b"", bytes)?;
-            if let Some(first) = bytes.first_mut() {
-                *first &= mask;
-            }
-            result = PrivateKey::from_bytes(kem, bytes);
-            if result.is_ok() {
-                break;
-            }
-        }
-        result
+        Ok(self.pair(key))
     }
+}
+
+fn derive_nist(
+    agreement: &'static agreement::Algorithm,
+    labels: Labels,
+    prk: Prk,
+    len: usize,
+    mask: u8,
+) -> Result<agreement::PrivateKey, Error> {
+    // Whether a candidate is below the group order is public, as for an
+    // ECDSA nonce: a rejected one says nothing of the one kept.
+    // Capture the descriptor as a handle so Aeneas can end the closure borrow.
+    let agreement = low::ZeroableRef::new(agreement);
+    (0..=u8::MAX)
+        .find_map(move |counter| {
+            let bytes = labels.expand_scalar(&prk, b"candidate", &[counter], len, mask);
+            #[expect(
+                clippy::indexing_slicing,
+                reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
+            )]
+            agreement::PrivateKey::from_scalar(agreement.get(), &bytes[..len]).ok()
+        })
+        .ok_or(KeyFormatError::ScalarOutOfRange.into())
 }
 
 // Rust's implicit drop glue for an enum would otherwise reference every
@@ -456,10 +561,10 @@ impl Decap {
     fn free(&mut self) {
         match self {
             Self::Dh(..) => {}
-            Self::MlKem512(key) => key.free(),
-            Self::MlKem768(key) => key.free(),
-            Self::MlKem1024(key) => key.free(),
-            Self::XWing(key) => key.free(),
+            Self::MlKem512(key) => key.0.free(),
+            Self::MlKem768(key) => key.0.free(),
+            Self::MlKem1024(key) => key.0.free(),
+            Self::XWing(key) => key.0.free(),
         }
     }
 }
@@ -468,7 +573,7 @@ impl PrivateKey {
     /// Generates a key for `kem` from the system random source.
     pub fn generate(kem: &'static Kem) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        Ok(Self::new(kem, (kem.ops.generate)()?))
+        Ok(Self::new(kem, kem.generate_pair()?))
     }
 
     /// Derives a key for `kem` from `ikm`, as its `DeriveKeyPair` does: RFC
@@ -480,9 +585,7 @@ impl PrivateKey {
     /// derives keys from 64 bytes, needs.
     pub fn derive(kem: &'static Kem, ikm: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let mut bytes = [0u8; MAX_PRIVATE_LEN];
-        let bytes = bytes.get_mut(..kem.private_len).ok_or(Error::WrongLength)?;
-        (kem.ops.derive)(kem, ikm, bytes)
+        Ok(Self::new(kem, kem.derive_pair(ikm)?))
     }
 
     /// Loads a key for `kem` from its serialization (RFC 9180 section
@@ -492,7 +595,7 @@ impl PrivateKey {
     /// MLKEM768-X25519's 32-byte seed.
     pub fn from_bytes(kem: &'static Kem, bytes: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        Ok(Self::new(kem, (kem.ops.load)(bytes)?))
+        Ok(Self::new(kem, kem.load(bytes)?))
     }
 
     /// Serializes the key as [`Self::from_bytes`] loads it.
@@ -548,10 +651,10 @@ impl PrivateKey {
                     key.public_key().as_ref(),
                 ))
             }
-            Decap::MlKem512(key) => key.decapsulate(kem, enc),
-            Decap::MlKem768(key) => key.decapsulate(kem, enc),
-            Decap::MlKem1024(key) => key.decapsulate(kem, enc),
-            Decap::XWing(key) => key.decapsulate(kem, enc),
+            Decap::MlKem512(key) => key.decap(kem, enc),
+            Decap::MlKem768(key) => key.decap(kem, enc),
+            Decap::MlKem1024(key) => key.decap(kem, enc),
+            Decap::XWing(key) => key.decap(kem, enc),
         }
     }
 }
@@ -600,11 +703,7 @@ pub struct PrivateKeyBytes(Buffer<MAX_PRIVATE_LEN>);
 
 impl PrivateKeyBytes {
     fn new(bytes: &[u8]) -> Self {
-        Self(Buffer::encode(|out| {
-            let out = out.get_mut(..bytes.len()).ok_or(Error::WrongLength)?;
-            out.copy_from_slice(bytes);
-            Ok(out)
-        }))
+        Self(Buffer::from_slice(bytes))
     }
 }
 
@@ -638,10 +737,10 @@ pub struct PublicKey {
 #[repr(u8)]
 enum Encap {
     Dh(agreement::PublicKey, low::ZeroableRef<DhKem>),
-    MlKem512(Public<MlKem512>),
-    MlKem768(Public<MlKem768>),
-    MlKem1024(Public<MlKem1024>),
-    XWing(Public<XWing>),
+    MlKem512(MlKem512Public),
+    MlKem768(MlKem768Public),
+    MlKem1024(MlKem1024Public),
+    XWing(XWingPublic),
 }
 
 impl low::Zeroable for Encap {}
@@ -651,10 +750,10 @@ impl Encap {
     fn free(&mut self) {
         match self {
             Self::Dh(..) => {}
-            Self::MlKem512(key) => key.free(),
-            Self::MlKem768(key) => key.free(),
-            Self::MlKem1024(key) => key.free(),
-            Self::XWing(key) => key.free(),
+            Self::MlKem512(key) => key.0.free(),
+            Self::MlKem768(key) => key.0.free(),
+            Self::MlKem1024(key) => key.0.free(),
+            Self::XWing(key) => key.0.free(),
         }
     }
 }
@@ -666,7 +765,7 @@ impl PublicKey {
     /// post-quantum encapsulation key, refused unless its ML-KEM key passes
     /// FIPS 203's modulus check.
     pub fn new(kem: &'static Kem, bytes: &[u8]) -> Result<Self, Error> {
-        let key = (kem.ops.parse)(bytes)?;
+        let key = kem.parse(bytes)?;
         Ok(Self {
             kem: low::ZeroableRef::new(kem),
             key,
@@ -703,10 +802,10 @@ impl PublicKey {
                 let ephemeral = agreement::PrivateKey::generate(dh.agreement)?;
                 return self.encapsulate_dh(peer, dh, &ephemeral);
             }
-            Encap::MlKem512(key) => key.encapsulate(kem)?,
-            Encap::MlKem768(key) => key.encapsulate(kem)?,
-            Encap::MlKem1024(key) => key.encapsulate(kem)?,
-            Encap::XWing(key) => key.encapsulate(kem)?,
+            Encap::MlKem512(key) => key.encap(kem)?,
+            Encap::MlKem768(key) => key.encap(kem)?,
+            Encap::MlKem1024(key) => key.encap(kem)?,
+            Encap::XWing(key) => key.encap(kem)?,
         };
         Ok((EncapsulatedKey(enc), secret))
     }
@@ -825,12 +924,13 @@ impl Sender {
         InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
     {
         let _entry = low::Entry::new_secret();
-        // Only the sequence number's step runs between encrypting and
-        // advancing it, so a panic in `in_out`'s `extend` cannot leave a used
-        // nonce to seal under again.
+        let (nonce, next) = self.sealing.step()?;
         let tag = self
             .sealing
-            .step(|key, nonce| key.seal_in_place_separate_tag(nonce, aad, in_out.as_mut()))?;
+            .key
+            .seal_in_place_separate_tag(nonce, aad, in_out.as_mut())?;
+        // Commit before calling user code: a panic in extend must not reuse a nonce.
+        self.sealing.seq = next;
         in_out.extend(tag.as_ref());
         Ok(())
     }
@@ -905,8 +1005,16 @@ impl Recipient {
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
         let _entry = low::Entry::new_secret();
-        self.sealing
-            .step(|key, nonce| key.open_in_place(nonce, aad, in_out))
+        match self.sealing.step() {
+            Ok((nonce, next)) => {
+                let result = self.sealing.key.open_in_place(nonce, aad, in_out);
+                if result.is_ok() {
+                    self.sealing.seq = next;
+                }
+                result
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Fills `out` with the secret RFC 9180's `Export` derives for
@@ -1020,19 +1128,13 @@ struct Sealing {
 }
 
 impl Sealing {
-    /// Runs `f` with the next sequence number's nonce, advancing it only when
-    /// `f` succeeds.
-    fn step<T>(
-        &mut self,
-        f: impl FnOnce(&aead::Key, aead::Nonce) -> Result<T, Error>,
-    ) -> Result<T, Error> {
+    /// Returns the current nonce and the counter to commit on success.
+    fn step(&self) -> Result<(aead::Nonce, u64), Error> {
         // RFC 9180 allows 2^96 - 1 messages; a u64 counter stops at its own
         // limit, which no context reaches.
         let next = self.seq.checked_add(1).ok_or(Error::MessageLimitReached)?;
         let nonce = aead::Nonce::from_sequence(&self.base_nonce, self.seq);
-        let result = f(&self.key, nonce)?;
-        self.seq = next;
-        Ok(result)
+        Ok((nonce, next))
     }
 }
 
@@ -1061,7 +1163,7 @@ impl SharedSecret {
         enc: &[u8],
         pk_rm: &[u8],
     ) -> Self {
-        let labels = Labels::kem(kem, kdf);
+        let labels = Labels::for_kem(kem, kdf);
         let eae_prk = labels.extract_prk(b"", b"eae_prk", dh);
         let mut bytes = [0u8; MAX_HASH_LEN];
         let len = kdf.hash_len();
@@ -1201,7 +1303,7 @@ struct Labels {
 
 impl Labels {
     /// `"KEM" || I2OSP(kem_id, 2)`, with a DHKEM's own KDF.
-    fn kem(kem: &Kem, kdf: &'static hkdf::Algorithm) -> Self {
+    fn for_kem(kem: &Kem, kdf: &'static hkdf::Algorithm) -> Self {
         let mut suite_id = [0u8; 10];
         suite_id[..3].copy_from_slice(b"KEM");
         suite_id[3..5].copy_from_slice(&kem.id.to_be_bytes());
@@ -1252,6 +1354,29 @@ impl Labels {
         Prk::new(self.kdf, self.extract(salt, label, ikm).as_ref())
     }
 
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "DHKEM scalars fit in MAX_PRIVATE_LEN"
+    )]
+    #[expect(
+        clippy::expect_used,
+        reason = "at most 66 bytes, below every KDF's 255-block limit"
+    )]
+    fn expand_scalar(
+        &self,
+        prk: &Prk,
+        label: &[u8],
+        info: &[u8],
+        len: usize,
+        mask: u8,
+    ) -> [u8; MAX_PRIVATE_LEN] {
+        let mut bytes = [0u8; MAX_PRIVATE_LEN];
+        self.expand(prk, label, info, b"", &mut bytes[..len])
+            .expect("DHKEM scalar fits in 255 hash outputs");
+        bytes[0] &= mask;
+        bytes
+    }
+
     /// `LabeledExpand(prk, label, info || info_tail, len(out))`, as
     /// [`labeled_expand`].
     fn expand(
@@ -1295,17 +1420,13 @@ fn labeled_derive_seed(kem: &Kem, ikm: &[u8], out: &mut [u8]) -> Result<(), Erro
     let len = u16::try_from(out.len()).map_err(|_| Error::WrongLength)?;
     // The sponge's state is a copy inside the call, as `Labels::extract`'s.
     let mut shake = Shake256Sponge::new();
-    for part in [
-        ikm,
-        VERSION,
-        b"KEM",
-        &kem.id.to_be_bytes(),
-        &[0, 13],
-        LABEL,
-        &len.to_be_bytes(),
-    ] {
-        shake.absorb(part);
-    }
+    shake.absorb(ikm);
+    shake.absorb(VERSION);
+    shake.absorb(b"KEM");
+    shake.absorb(&kem.id.to_be_bytes());
+    shake.absorb(&[0, 13]);
+    shake.absorb(LABEL);
+    shake.absorb(&len.to_be_bytes());
     const { assert!(LABEL.len() == 13) };
     shake.finish().squeeze(out);
     Ok(())
@@ -1417,12 +1538,12 @@ mod tests {
             Encap::Dh(peer, dh) => {
                 public_key.encapsulate_dh(peer, dh.get(), dh_key(ephemeral.as_ref().unwrap()))
             }
-            Encap::MlKem512(key) => message(kem, key.get(), ikm_e),
-            Encap::MlKem768(key) => message(kem, key.get(), ikm_e),
-            Encap::MlKem1024(key) => message(kem, key.get(), ikm_e),
+            Encap::MlKem512(key) => message(kem, key.0.get(), ikm_e),
+            Encap::MlKem768(key) => message(kem, key.0.get(), ikm_e),
+            Encap::MlKem1024(key) => message(kem, key.0.get(), ikm_e),
             Encap::XWing(key) => {
                 let eseed = ikm_e.try_into().map_err(|_| Error::WrongLength)?;
-                let (ciphertext, secret) = key.get().encapsulate_with(&eseed);
+                let (ciphertext, secret) = key.0.get().encapsulate_with(&eseed);
                 Ok((
                     EncapsulatedKey(Enc::kem(ciphertext.as_ref())),
                     SharedSecret::kem(kem, secret.as_ref()),
@@ -1909,7 +2030,7 @@ mod tests {
         assert_eq!(kem.id, DHKEM_P256_HKDF_SHA256.id);
         let ikm = hex::decode(v.ikm_r).unwrap();
         let dh = kem.dh.unwrap();
-        let labels = Labels::kem(kem, dh.kdf);
+        let labels = Labels::for_kem(kem, dh.kdf);
         let dkp_prk = {
             let _entry = low::Entry::new_secret();
             labels.extract_prk(b"", b"dkp_prk", &ikm)
@@ -2235,10 +2356,9 @@ mod tests {
         compressed
     }
 
-    // aws-lc-rs takes a compressed `enc`, hashing it as sent, so a sender
-    // that sends one hashes it so too.
+    // Agreement normalizes both encodings. The KEM transcript must retain the wire bytes.
     #[test]
-    fn opens_compressed_enc() {
+    fn opens_noncanonical_enc() {
         let suite = Suite {
             kdf: &HKDF_SHA256,
             aead: &AES_128_GCM,
@@ -2250,25 +2370,30 @@ mod tests {
             let private_key = PrivateKey::generate(kem).unwrap();
             let pk_rm = private_key.public_key();
             let ephemeral = PrivateKey::generate(kem).unwrap();
-            let enc = compressed(ephemeral.public_key().as_ref());
+            let point = ephemeral.public_key().as_ref();
             let shared = dh_key(&ephemeral).agree(pk_rm.as_ref()).unwrap();
-            let mut sender = {
-                let _entry = low::Entry::new_secret();
-                let secret = SharedSecret::dh(kem, dh.kdf, shared.as_ref(), &enc, pk_rm.as_ref());
-                Sender::schedule(suite, &secret, b"info")
-            };
-            let mut sealed = b"message".to_vec();
-            sender.seal_in_place_append_tag(b"", &mut sealed).unwrap();
+            let mut hybrid = point.to_vec();
+            hybrid[0] = 6 | (point[point.len() - 1] & 1);
+            for enc in [compressed(point), hybrid] {
+                assert!(PublicKey::new(kem, &enc).is_err());
+                let mut sender = {
+                    let _entry = low::Entry::new_secret();
+                    let secret =
+                        SharedSecret::dh(kem, dh.kdf, shared.as_ref(), &enc, pk_rm.as_ref());
+                    Sender::schedule(suite, &secret, b"info")
+                };
+                let mut sealed = b"message".to_vec();
+                sender.seal_in_place_append_tag(b"", &mut sealed).unwrap();
 
-            let mut recipient = Recipient::new(suite, &private_key, &enc, b"info").unwrap();
-            assert_eq!(opened(&mut recipient, b"", &sealed).unwrap(), b"message");
-            // Its uncompressed form is another `enc`.
-            let enc = ephemeral.public_key();
-            let mut recipient = Recipient::new(suite, &private_key, enc.as_ref(), b"info").unwrap();
-            assert_eq!(
-                opened(&mut recipient, b"", &sealed),
-                Err(Error::DecryptFailed)
-            );
+                let mut recipient = Recipient::new(suite, &private_key, &enc, b"info").unwrap();
+                assert_eq!(opened(&mut recipient, b"", &sealed).unwrap(), b"message");
+                // Its uncompressed form is another `enc`.
+                let mut recipient = Recipient::new(suite, &private_key, point, b"info").unwrap();
+                assert_eq!(
+                    opened(&mut recipient, b"", &sealed),
+                    Err(Error::DecryptFailed)
+                );
+            }
         }
     }
 
@@ -2297,7 +2422,7 @@ mod tests {
             if candidate_mask.is_some_and(|mask| mask.is_some()) {
                 // RFC 9180 serializes a point uncompressed, and no
                 // recipient opens what is sealed to a compressed one (see
-                // `opens_compressed_enc`).
+                // `opens_noncanonical_enc`).
                 rejected(PublicKey::new(kem, &compressed(bytes)).map(|_| ()));
 
                 let mut off_curve = bytes.to_vec();
