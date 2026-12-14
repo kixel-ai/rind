@@ -18,10 +18,9 @@
 # `admin/regenerate` fails if it differs from what the importer writes. The
 # `.s` files under `HAND_ASM` are rind's own, so an auditor reads them.
 
-import pathlib, re, runpy, subprocess, sys
+import importlib.machinery, importlib.util, pathlib, re, subprocess, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LEDGER = runpy.run_path(str(ROOT / "admin/ledger"))
 VG = "proofs/verified-garbage/VerifiedGarbage/"
 
 # Signature-scheme code, wherever it sits: ML-DSA and SLH-DSA. ML-KEM is Phase 1,
@@ -74,6 +73,7 @@ LEAN_MODEL = re.compile(
 LEAN_AXIOMS = "Lean TCB: files that state axioms"
 LEAN_MODELS = "Lean TCB: hand models, ISA models, and transliterated specs"
 LEAN_PROOFS = "Lean: proofs and Aeneas glue (machine-checked)"
+AXIOM = re.compile(r"^\s*(private |protected )?axiom ", re.M)
 
 # The files of rind's s2n-bignum fork that rind wrote, which its ledger marks
 # "rind's": the AArch32 model and the specs and cosimulators beside it. The
@@ -123,7 +123,7 @@ def classify(f):
             if f.startswith("proofs/verified-garbage/RindIsa/"):
                 return "1", LEAN_MODELS
             text = (ROOT / f).read_text()
-            if "axiom" in text and LEDGER["AXIOM"].search(LEDGER["strip"](text)):
+            if AXIOM.search(text):
                 return "1", LEAN_AXIOMS
             if LEAN_MODEL.search(f):
                 return "1", LEAN_MODELS
@@ -210,18 +210,21 @@ def scan():
 
 
 def lean_trust():
-    """The Lean `axiom` and `sorry` counts, which the ledger in proofs/README.md must list."""
+    """The Lean `axiom` and `sorry` counts, which the ledger in proofs/README.md must list.
+
+    Both scan the text with comments and strings masked, as `admin/ledger` does,
+    so a doc comment that names `sorry` counts as none."""
+    loader = importlib.machinery.SourceFileLoader("ledger", str(ROOT / "admin" / "ledger"))
+    ledger = importlib.util.module_from_spec(importlib.util.spec_from_loader("ledger", loader))
+    loader.exec_module(ledger)
     axioms = files_with = sorries = 0
     for f in tracked():
         if f.startswith("proofs/") and f.endswith(".lean"):
-            text = (ROOT / f).read_text()
-            if not any(word in text for word in ("axiom", "sorry", "admit")):
-                continue
-            text = LEDGER["strip"](text)
-            n = len(LEDGER["AXIOM"].findall(text))
+            text = ledger.strip((ROOT / f).read_text())
+            n = len(AXIOM.findall(text))
             axioms += n
             files_with += bool(n)
-            sorries += len(LEDGER["SORRY"].findall(text))
+            sorries += len(re.findall(r"\bsorry\b", text))
     return f"Lean `axiom` declarations: {axioms} in {files_with} files. `sorry`: {sorries}."
 
 
