@@ -10,7 +10,7 @@ Found by [the portable backend's RSA verification](https://github.com/kixel-ai/r
 
 - Translation: a second portable pass under `--cfg rind_limb="32"`, as CI's 32-bit-limb check builds, with the RSA proofs `admin/prove` writes from x86_64's copied to it as to the 64-bit pass.
 - Proof: `Rind/Portable/Mont.lean`'s lemmas over a limb width of either 32 or 64 bits rather than `U64`, and `limb32`'s `join` and `limbs`, which split the 64-bit words `PosInt` holds into limbs and back.
-- Report: add/update portable RSA verification entries in `benchmarks/verified.toml` naming both 64-bit and 32-bit limb proofs (no portable RSA entries exist in `verified.toml` yet; note `rind_lazy_der` in `rind/build.rs` enables lazy PKCS#1 encoding only on Unix and Windows, so `wasm32` and 32-bit MCUs eagerly call `to_pkcs1_der` in `PublicKey::new` unless `to_pkcs1_der` is also proven).
+- Report: add/update portable RSA verification entries in `benchmarks/verified.toml` naming both 64-bit and 32-bit limb proofs (no portable RSA entries exist in `verified.toml` yet; note `rind_lazy_der` in `rind/build.rs` enables lazy PKCS#1 encoding only on Unix and Windows, so `wasm32` and 32-bit MCUs eagerly call `to_pkcs1_der` in `PublicKey::from_pkcs1` unless `to_pkcs1_der` is also proven).
 
 ## Related
 
