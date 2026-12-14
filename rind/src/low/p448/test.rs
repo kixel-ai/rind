@@ -55,3 +55,30 @@ fn products_match_fiat() {
         }
     }
 }
+
+#[test]
+fn ladder_sum_matches_fiat() {
+    use super::*;
+    let radix = 1 << (448 / LIMBS);
+    for aa in [Field::ZERO, Field([radix; LIMBS])] {
+        for e in [
+            Loose([0; LIMBS]),
+            Loose([3 * radix; LIMBS]),
+            Loose([3 * radix - 1; LIMBS]),
+            Loose(core::array::from_fn(|i| {
+                if i % 2 == 0 { radix - 1 } else { 3 * radix }
+            })),
+        ] {
+            let sum = aa.add_a24(e);
+            assert!(sum.0.iter().all(|&x| x <= 3 * radix));
+            let mut scaled = Field::ZERO;
+            fiat_p448_carry_mul(&mut scaled, &e, &Field::small(39081).loose());
+            let reduce = |x: Loose| {
+                let mut y = Field::ZERO;
+                fiat_p448_carry(&mut y, &x);
+                y.encode()
+            };
+            assert_eq!(reduce(sum), reduce(aa.add(scaled)));
+        }
+    }
+}

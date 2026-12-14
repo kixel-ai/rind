@@ -855,8 +855,11 @@ square to Rust. On x86_64 they took 32 and 23 ns against fiat-crypto's
 Each product carries one limb further to meet fiat-crypto's tight bounds.
 On sixteen 28-bit limbs, fiat-crypto took 162 and 92 ns on a Neoverse N2
 running armv7 code. OpenSSL's 32-bit product with the input carry needed
-for loose limbs took 178 ns for both operations. Those limbs use
-fiat-crypto throughout. Its Coq proof covers only its own operations.
+for loose limbs took 178 ns for both operations. Both widths form the
+ladder's AA + 39081 E by splitting each single-limb product at the
+radix and folding the last carry into the low and middle limbs. This
+leaves a loose sum for the next multiply.
+Fiat-crypto's Coq proof covers only its own operations.
 Differential tests check the port's
 residues and bounds and the whole ladder against big-integer arithmetic.
 DHKEM(X448, HKDF-SHA512) uses this agreement with RFC 9180's KEM ID 0x0021.
