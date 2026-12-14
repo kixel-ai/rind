@@ -83,7 +83,8 @@
 # compute the operation, but its Rust API around them is unproven, a ◐.
 #
 # rind: X25519, P-256 ECDH and ECDSA, P-384 ECDH and ECDSA,
-# SHA-1, SHA-256, HMAC over them, and Ed25519 on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256
+# SHA-1, SHA-256, HMAC over them, Ed25519, RSA verification and RSA public key
+# loading on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256
 # on aarch64 with the crypto extension and on x86_64 with the SHA extensions or
 # AVX2, SHA3-256
 # and SHA3-512, whose Rust sponge `proofs/` proves against SymCrypt's Lean
@@ -163,6 +164,8 @@
 # Appendix C allows, refuses before sampling a signature of the wrong length
 # or with z out of range, and otherwise runs forever.
 #
+# ARMv7 RSA verification and SPKI loading start at the 32-bit bignum
+# implementation the proofs cover. RSA-2048 has no partial top limb.
 # RSA-2048 verification and signing on x86_64 with BMI2 and ADX include
 # loading the PKCS#1 key. The `since` commits exclude measurements before
 # lazy public-key encoding for verification and before the proven signing
@@ -200,6 +203,22 @@ cpu = ["avxifma", "!avx512ifma"]
 since = "8cea8464e9bb207ef0f79a9666a30027d1229e3b"
 proof = "rind's Lean proof, through Aeneas and a hand model of the function-pointer dispatch Aeneas cannot translate, which assumes each key's dispatch table holds its own curve's functions, the only table rind builds, of its agreement API's X25519 down to s2n-bignum's routines, which rind runs on CPUs without AVX-512 IFMA, pyca/verified-garbage's, which it runs on CPUs with AVX-512 IFMA, and rind's AVX-IFMA re-encoding of VG's vg_x25519_exchange_ifma, whose ladder it runs on CPUs with AVX-IFMA alone, composed with s2n-bignum's HOL Light proofs of curve25519_x25519, curve25519_x25519base, their _alt forms without BMI2 and ADX, and bignum_eq, of s2n-bignum's own object code, which rind transliterates, with AVX-512 IFMA, pyca/verified-garbage's Lean proofs of vg_x25519_exchange_ifma and vg_x25519_base_ifma against its model of its own machine code, which rind vendors, and with AVX-IFMA alone, rind's Lean proof that the re-encoding meets vg_x25519_exchange_ifma's contract, from VG's proof of that routine, against VG's model of the re-encoded machine code, whose VEX instructions rind cosimulates against the CPU, each stated in that project's RFC 7748 spec rather than HOL Light's"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lean"
+
+[[verified]]
+library = "rind"
+operations = ["rsa2048-pkcs1-sha256-verify", "rsa2048-pss-sha256-verify"]
+arch = "armv7"
+since = "2aa6eaa8d97fa6855966a3e04d8f96768e13e864"
+proof = "rind's Lean proof of its signature API's RFC 8017 verification with SHA-256, PKCS#1 v1.5 or PSS with MGF1-SHA256 and a 32-byte salt, through the hand model of function-pointer dispatch and Aeneas, including PKCS#1 public key loading, exponentiation, Montgomery dispatch and the odd-limb reduction, composed with rind's HOL Light proofs of the emitted integer and NEON Montgomery routines, all three SHA-256 routines and the PSS comparisons"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean"
+
+[[verified]]
+library = "rind"
+operations = ["rsa2048-load-spki"]
+arch = "armv7"
+since = "2aa6eaa8d97fa6855966a3e04d8f96768e13e864"
+proof = "rind's Lean proof through Aeneas and the signature API's public key model of SubjectPublicKeyInfo DER decoding, modulus and exponent checks and the loaded public key, including R^2 mod n and -n^-1 mod 2^64"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
 
 [[verified]]
 library = "rind"
