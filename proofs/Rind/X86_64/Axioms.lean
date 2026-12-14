@@ -3712,12 +3712,12 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 #bv_axioms kdf.sender_seal_spec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 #bv_axioms kdf.recipient_open_spec avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
   gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
-  vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_prepare_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: 'rind.x86_64.kdf.exporter_schedule_spec' depends on axioms: [propext,
  Classical.choice,
