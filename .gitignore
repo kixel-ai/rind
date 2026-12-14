@@ -7,6 +7,10 @@ proofs/.lake/
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/CombTable7.lean
 proofs/verified-garbage/VerifiedGarbage/Impl/P256/GTable9.lean
 # What admin/prove writes.
+proofs/Rind/Portable/Edwards/
+proofs/Rind/Portable/Edwards32/
+proofs/Rind/Mcu/Edwards/
+proofs/Rind/Mcu/Entry.lean
 proofs/Rind/*/Types.lean
 proofs/Rind/*/Funs.lean
 proofs/Rind/*/Kdf/Types.lean
@@ -184,6 +188,11 @@ proofs/Rind/Portable/MlKemKem.lean
 proofs/Rind/Portable/MlKemDecapKey.lean
 proofs/Rind/Portable/MlKemApi.lean
 proofs/Rind/Portable/MlKemApiWitnesses.lean
+proofs/Rind/Portable/Dispatch.lean
+proofs/Rind/Portable/X25519.lean
+proofs/Rind/Portable/X25519Witnesses.lean
+proofs/Rind/Portable/X25519Bytes.lean
+proofs/Rind/Portable/BignumEq.lean
 proofs/Rind/Portable/QuicDispatch.lean
 proofs/Rind/Portable/DigestAlgorithm.lean
 proofs/Rind/Portable/DigestDispatch.lean

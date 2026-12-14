@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.DigestApi
+public import Rind.Armv7.Sha256Entry
 public import Rind.Armv7.Sha512
 public import Rind.Armv7.Md5
 public import Rind.Armv7.HmacApi
@@ -28,6 +29,10 @@ theorem sha256Context (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hn : ∃ t, low.arm.cpu.HaveNeon.check = ok t) : hypotheses_of% sha256_context :=
   ⟨sha256Blocks he held hc hn, [(Array.repeat 64#usize 0#u8).to_slice],
     by simp [maxInput, U64.max_eq], by simp [Slice.length], trivial⟩
+
+theorem sha256Compress (hc : ∃ o, low.arm.cpu.HaveCryptoExt.check = ok o)
+    (hn : ∃ o, low.arm.cpu.HaveNeon.check = ok o) : hypotheses_of% sha256_compress_blocks_spec :=
+  ⟨hc, hn, Array.repeat 8#usize 0#u32, (Array.repeat 64#usize 0#u8).to_slice, by decide, by decide, trivial⟩
 
 theorem sha1Compress (hc : ∃ o, low.arm.cpu.HaveCryptoExt.check = ok o)
     (hn : ∃ o, low.arm.cpu.HaveNeon.check = ok o) : hypotheses_of% sha1_compress_blocks_spec :=

@@ -59,7 +59,7 @@
 # AArch64 refinement build and kernel replay.
 # `dalek`, which `lean` and a run of everything include, checks that the
 # curve25519-dalek rind builds is the code Beneficial AI Foundation's proofs,
-# which armv7's import, are about, as `dalek` below describes. After the
+# which armv7 and portable import, are about, as `dalek` below describes. After the
 # build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
 # describes, and through the external kernels too, unless `--fast`, as
@@ -1546,17 +1546,20 @@ vg_part() {
     return $vg_status
 }
 
-# The functions of curve25519-dalek whose theorems in Beneficial AI
-# Foundation's Lean proofs `proofs/Rind/Armv7/Dalek.lean` imports,
-# as BAIF's translation names them.
-dalek_roots=(
+# BAIF's names for the functions whose theorems Rind/Armv7/Dalek imports.
+# Rind/Portable/Curve25519 imports the Montgomery pair for both word sizes.
+montgomery_roots=(
     montgomery.MontgomeryPoint.mul_clamped
     montgomery.MontgomeryPoint.mul_base_clamped
+)
+dalek_edwards=(
     'edwards.CompressedEdwardsY.decompress.«32bit-tables»'
     'edwards.«EdwardsPoint32bit-tables».compress'
     'edwards.EdwardsPoint.«32bit-tables».Insts.«CoreOpsArithNegEdwardsPoint32bit-tables».neg'
     'edwards.«EdwardsPoint32bit-tables».mul_base'
     'edwards.«EdwardsPoint32bit-tables».vartime_double_scalar_mul_basepoint'
+)
+dalek_scalars=(
     scalar.Scalar.from_bytes_mod_order
     scalar.Scalar.from_bytes_mod_order_wide
     scalar.Scalar.from_canonical_bytes
@@ -1640,15 +1643,16 @@ fork_unchanged() {
     fi
 }
 
-# Checks that the curve25519-dalek rind builds on armv7 is the code BAIF's
+# Checks that the curve25519-dalek rind builds on armv7 and portable is the code BAIF's
 # proofs at `admin/import-dalek`'s REV are about, in every definition
-# `dalek_roots` reach: that it is the crates.io release Cargo.lock pins with
+# the dalek roots reach: that it is the crates.io release Cargo.lock pins with
 # the features BAIF's proofs build it with, and that rind's Charon and
 # Aeneas, with BAIF's patches and options, give that release the Lean
 # BAIF's proofs read, `admin/dalek-closure` comparing each definition, and
 # that each function `dalek_copied` names is the fork's source. The
 # proofs' configurations are 32- and 64-bit limbs, with and without
-# precomputed tables; armv7 builds the first with tables. A patch that no
+# precomputed tables; armv7 builds the first with tables and portable
+# builds both with tables, depending on pointer width. A patch that no
 # longer applies to the release is skipped: a definition it would have
 # changed then differs.
 dalek() {
@@ -1733,6 +1737,20 @@ PY
         GIT_CEILING_DIRECTORIES=$PWD/$dir git -C "$dir/work" apply -C1 "$PWD/$patch" 2>/dev/null ||
             echo "admin/prove: $(basename "$patch") does not apply to curve25519-dalek $(basename "$src")" >&2
     done
+    # The release computes 16p in const Rust. Give Aeneas the fork's literal
+    # form only after rustc checks it against the original in the same module.
+    local field=src/backend/serial/u64/field.rs
+    python3 - "$dir/work/curve25519-dalek/$field" "$fork/curve25519-dalek/$field" <<'PYTHON'
+import pathlib, re, sys
+field, fork = map(pathlib.Path, sys.argv[1:])
+original = "const SIXTEEN_P: [u64; 5] = p_times(16);"
+literal = re.search(r"const SIXTEEN_P: \[u64; 5\] = (\[[0-9u,\s]+\]);", fork.read_text())
+source = field.read_text()
+if source.count(original) != 1 or not literal:
+    sys.exit("admin/prove: recheck dalek's SIXTEEN_P initializer")
+check = f"const _: () = assert!(matches!(p_times(16), {literal[1]}));"
+field.write_text(source.replace(original, literal[0] + "\n" + check))
+PYTHON
     # BAIF's four configurations and Charon options, as its translate script sets them.
     for bits in 64:x86_64-unknown-linux-gnu 32:i686-unknown-linux-gnu; do
         triple=${bits#*:} bits=${bits%%:*}
@@ -1758,7 +1776,11 @@ PY
     } | sha256sum | cut -d' ' -f1)
     cached "$key" "$dir/lean" dalek_translate "$dir" "${targets[@]}" >"$dir/translate.log" 2>&1 ||
         { tail -20 "$dir/translate.log" >&2; return 1; }
-    admin/dalek-closure proofs/curve25519-dalek/Curve25519Dalek "$dir/lean/Curve25519Dalek" 32bit-tables "${dalek_roots[@]}"
+    local config
+    for config in 32bit-tables 64bit-tables; do
+        admin/dalek-closure proofs/curve25519-dalek/Curve25519Dalek "$dir/lean/Curve25519Dalek" "$config" \
+            "${montgomery_roots[@]}" "${dalek_edwards[@]//32bit-tables/$config}" "${dalek_scalars[@]}"
+    done
     release dalek
 }
 
@@ -3128,7 +3150,7 @@ hashes=(
 # Ed25519 from `high::signature::ed25519`'s key pair and public key, which
 # call no function pointer, which every target with a proof of its curve
 # arithmetic translates: s2n-bignum's on x86_64 and aarch64, and
-# curve25519-dalek's on armv7.
+# curve25519-dalek's on armv7 and the portable backend.
 ed25519=(
     --start-from crate::high::ed25519::Ed25519VerifyingKey::from_bytes
     --start-from crate::high::ed25519::Ed25519VerifyingKey::verify
@@ -3145,6 +3167,29 @@ ed25519=(
     --start-from crate::high::signature::ed25519::PublicKey::verify
     --start-from '{impl core::convert::AsRef for crate::high::signature::ed25519::PublicKey}'
     --start-from '{impl core::convert::AsRef for crate::high::signature::ed25519::Signature}'
+)
+dalek_ed25519=(
+    --include curve25519_dalek::scalar::Scalar
+    --include curve25519_dalek::scalar::clamp_integer
+    --include '{impl core::clone::Clone for curve25519_dalek::edwards::EdwardsPoint}'
+    --include subtle::Choice
+    --include subtle::CtOption
+    --include '{impl core::convert::From<subtle::CtOption<_>> for core::option::Option<_>}'
+)
+portable_ed25519=(
+    --include crate::low::portable::bignum_eq
+    --include crate::mid::edwards25519
+    --include crate::low::ct
+    --opaque crate::low::ct::opaque_u32
+    --opaque crate::low::ct::opaque_u64
+    "${ed25519[@]}" "${dalek_ed25519[@]}"
+    --include crate::high::ed25519
+    --include crate::high::signature::ed25519
+    --include crate::mid::ed25519
+    --include crate::mid::util
+    --include crate::mid::rng
+    --start-from crate::mid::util::u64x4_to_little_endian
+    --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}'
 )
 # What the assembly targets' own translations add to `hashes`: everything
 # both curve families below reach, which must have one definition here so a
@@ -4100,12 +4145,7 @@ extract_armv7() {
         --include crate::low::arm::sha_armv4::sha256_compress_padded \
         --include crate::low::arm::sha_armv4::sha256_finish \
         --include crate::low::arm::sha_armv4::sha512_compress_blocks \
-        --include curve25519_dalek::scalar::Scalar \
-        --include curve25519_dalek::scalar::clamp_integer \
-        --include '{impl core::clone::Clone for curve25519_dalek::edwards::EdwardsPoint}' \
-        --include subtle::Choice \
-        --include subtle::CtOption \
-        --include '{impl core::convert::From<subtle::CtOption<_>> for core::option::Option<_>}' \
+        "${dalek_ed25519[@]}" \
         --include crate::low::portable::aes \
         --opaque 'crate::low::portable::aes::_::decrypt_block' \
         --include crate::low::portable::aes_nohw \
@@ -4370,7 +4410,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Mcu)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4873,6 +4913,32 @@ translating extract_family armv7 Armv7 Nist "${ecdsa_p256[@]}" \
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${quic[@]}" --include crate::low::portable::sha \
+    --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
+    --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
+    --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
+    --start-from crate::high::agreement::PrivateKey \
+    --start-from crate::high::agreement::AlgorithmId \
+    --opaque crate::high::agreement::Algorithm \
+    --opaque crate::high::agreement::Ops \
+    --opaque crate::high::agreement::X448Curve \
+    --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}' \
+    --opaque crate::high::agreement::x25519_from_pkcs8 \
+    --opaque crate::high::agreement::x25519_to_pkcs8 \
+    --opaque 'crate::high::agreement::_::encode_pkcs8' \
+    --opaque 'crate::high::agreement::_::encode_scalar' \
+    --opaque crate::mid::x448 \
+    --include crate::mid::x448::SharedSecret \
+    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
+    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
+    --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P521}' \
+    --opaque crate::mid::p256 \
+    --include crate::mid::p256::SharedSecret \
+    --opaque crate::mid::p384 \
+    --include crate::mid::p384::SharedSecret \
+    --opaque crate::mid::p521 \
+    --include crate::mid::p521::SharedSecret \
+    --include crate::low::portable::curve25519 \
+    --include crate::low::portable::bignum_eq \
     --include crate::low::generic::sha256 --include crate::low::generic::sha256_k \
     --include crate::low::generic::sha512 \
     --start-from crate::error::Error --start-from crate::low::ct::into_public \
@@ -4883,6 +4949,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --start-from crate::high::signature::Buffer::new \
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
     --start-from crate::high::sec1::is_public_key
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Edwards "${portable_ed25519[@]}"
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Rsa "${rsa[@]}" \
     --include crate::low::generic::rsa_vg \
     --include crate::low::generic::bignum \
@@ -4942,7 +5009,10 @@ CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a
     --include crate::low::generic::sha512_rolled \
     --opaque crate::mid::sha3 \
     --start-from crate::error::Error --start-from crate::low::ct::into_public
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract_family armv7a-none-eabi Mcu Edwards "${portable_ed25519[@]}"
 translated
+family_lean Portable Edwards
+family_lean Mcu Edwards
 family_lean X86_64 MlKem
 family_lean Aarch64 MlKem
 family_lean X86_64 MlDsa
@@ -5198,8 +5268,80 @@ sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.le
 # compares' models are the portable backend's with the namespace renamed, over
 # `Rind/Mcu/`'s own block functions' proofs: the Rust paths are the same.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Md5 Hmac HmacDispatch VgHmac \
-    HmacApi DigestApi Compare CtEqual HashWitnesses ChaChaWitnesses; do
+    HmacApi DigestApi Compare CtEqual Entry HashWitnesses ChaChaWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
+done
+# Ed25519's Rust above dalek is independent of its limb width. Instantiate
+# the ordinary SHA-512 callers twice and the MCU's rolled callers once.
+for variant in Portable/Edwards Portable/Edwards32 Mcu/Edwards; do
+    dir=${variant%/*}
+    translates "$dir.Edwards" || continue
+    dest=proofs/Rind/$variant
+    family=${variant#*/}
+    ns=rind.${dir,,}.${family,,}
+    mod=Rind.$dir.$family
+    bits=32
+    if [[ $variant == Portable/Edwards ]]; then
+        bits=64
+    elif [[ $family == Edwards32 ]]; then
+        mkdir -p "$dest"
+        for file in Types Funs; do
+            sed 's/Rind\.Portable\.Edwards\./Rind.Portable.Edwards32./g; s/rind\.portable\.edwards\>/rind.portable.edwards32/g' \
+                "proofs/Rind/Portable/Edwards/$file.lean" >"$dest/$file.lean"
+        done
+    fi
+    {
+        echo module
+        echo "public import Rind.$dir.Types"
+        echo "public import Curve25519Dalek.Types"
+        echo '@[expose] public section'
+        echo 'set_option linter.dupNamespace false'
+        echo "namespace $ns"
+        sed -n '/^abbrev curve25519_dalek.edwards.EdwardsPoint/p' proofs/Rind/Armv7/TypesExternal.lean
+        echo "end $ns"
+    } | sed "s/32bit-tables/${bits}bit-tables/g" >"$dest/TypesExternal.lean"
+    {
+        echo module
+        echo "public import Rind.$dir.Funs"
+        echo "public import $mod.Types"
+        echo "public import Curve25519Dalek.Funs"
+        echo '@[expose] public section'
+        echo 'open Aeneas Aeneas.Std Result'
+        echo 'set_option linter.dupNamespace false'
+        echo "namespace $ns"
+        if [[ $dir == Portable ]]; then
+            sed -n '/^opaque low.generic.zeroise.zeroise_value/,/^$/p' proofs/Rind/Armv7/FunsExternal.lean
+        fi
+        sed -n '/^opaque low.generic.zeroise.wiped/,/^  ok (low.generic.zeroise.wiped v)/p
+            /^namespace curve25519_dalek/,/^noncomputable section/p
+            /^def edwards.CompressedEdwardsY.decompress/,/^  ok s.bytes$/p' proofs/Rind/Armv7/FunsExternal.lean
+        echo "end $ns"
+    } | sed "s/32bit-tables/${bits}bit-tables/g" >"$dest/FunsExternal.lean"
+    sed -e '/^import Proofs.Montgomery/d' \
+        -e "/^public import ForHumans.Specs.Representation.Edwards.Bits32Tables/i public import ForHumans.Specs.Representation.Edwards" \
+        -e '/^\/-- `MontgomeryPoint::mul_clamped`/,/^\/-! ## Ed25519 -\//d' \
+        -e "s/Rind.Armv7.Funs/$mod.Funs/; s/rind\\.armv7/$ns/g; s/32bit-tables/${bits}bit-tables/g" \
+        -e 's/26-bit limbs/limbs/; s/on armv7/on the portable backend/' \
+        -e '/^end rind\./q' proofs/Rind/Armv7/Dalek.lean >"$dest/Dalek.lean"
+    if [[ $dir == Portable ]]; then
+        echo -e 'module\npublic import Rind.Portable.X25519Bytes\npublic import Rind.Portable.BignumEq' >"$dest/Bytes.lean"
+    else
+        sed -e '/^public import Rind.Bytes/a import Mathlib.Data.LawfulXor.Basic' \
+            -e "s/Rind.X86_64.Curve25519.Funs/$mod.Funs/; s/Rind.X86_64.Funs/Rind.$dir.CtEqual/" \
+            -e "s/ rind.x86_64.curve25519$//; s/rind\\.x86_64/$ns/g" \
+            -e '/^end rind\./d' proofs/Rind/X86_64/X25519Bytes.lean >"$dest/Bytes.lean"
+        sed -n '/^\/-- The bitwise-or of a difference/,$p' proofs/Rind/Armv7/CtEqual.lean |
+            sed "s/rind\\.armv7/$ns/g" >>"$dest/Bytes.lean"
+    fi
+    sed -e "s/Rind.Armv7.Curve25519/$mod.Bytes\\npublic import $mod.Dalek\\npublic import Rind.$dir.Entry/" \
+        -e "s/Rind.Armv7.Sha512Context/Rind.$dir.Sha512Context/; s/rind\\.armv7/$ns/g" \
+        -e '/^# Ed25519 on armv7/,/^The `ed25519_\*`/c\
+# Portable Ed25519 over dalek and the portable SHA-512 context\
+\
+The `ed25519_*` theorems state what the signature API\x27s' \
+        proofs/Rind/Armv7/Ed25519.lean >"$dest/Ed25519.lean"
+    sed "s/Rind.Armv7.Ed25519/$mod.Ed25519/; s/rind\\.armv7/$ns/g" \
+        proofs/Rind/Armv7/Ed25519Witnesses.lean >"$dest/Ed25519Witnesses.lean"
 done
 # The portable cipher uses the same single-block loop as scalar x86_64.
 sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
@@ -5344,6 +5486,32 @@ done
 # armv7 proves no X-Wing, and its translation does not reach X-Wing's X25519
 # key wrappers, so its X25519 copy leaves out their theorems.
 sed -i '/-- BEGIN xwing/,/-- END xwing/d' proofs/Rind/Armv7/X25519.lean
+# Portable uses the same agreement model, but only translates X25519.
+sed -E '/^public import .*P(256|384|521)Dispatch/d
+    /^open /s/ rind\.armv7\.nist//
+    s/in seven ways/in six ways/
+    /- X448.s .Agree./,/models by its draws/c\- X448 and the NIST curves are opaque.
+    /The translation.s P-521 comb/,/Nothing here is run/d
+    /\/-- P-256.*Agree.*impl/,/\/-- Opaque boundary for X448/{ /Opaque boundary for X448/!d; }
+    s/high.curve.P([0-9]+).Insts.RindHighAgreementAgreePrivateKey/high.agreement.p\1Agree/g
+    s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/Dispatch.lean >proofs/Rind/Portable/Dispatch.lean
+sed 's/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519Bytes.lean >proofs/Rind/Portable/X25519Bytes.lean
+sed '/^variable {o :/d
+    /The CPU-check hypotheses/,/NEON dispatch proof/d
+    s/ (hi : NeonCheck o)//g; s/ h hi / h /g
+    s/ (o : Option low.arm.cpu.HaveNeon)//
+    s/x25519Key o/x25519Key/g; s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
+    s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519.lean >proofs/Rind/Portable/X25519.lean
+# The portable witnesses need neither a NEON check nor a dispatch choice.
+sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
+    s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
+    s/Armv7/Portable/g; s/armv7/portable/g' \
+    proofs/Rind/Armv7/X25519Witnesses.lean >proofs/Rind/Portable/X25519Witnesses.lean
+# Both translations run low::portable::bignum_eq for all-zero rejection.
+sed '/^public import/c\public import Rind.Portable.CtEqual
+    /^\/-!/,/^namespace rind.armv7/c\namespace rind.portable
+    /^private theorem leNat_eq/,/^\/-- The bitwise-or/{ /^\/-- The bitwise-or/!d; }
+    s/end rind.armv7/end rind.portable/' proofs/Rind/Armv7/CtEqual.lean >proofs/Rind/Portable/BignumEq.lean
 # armv7's AES-GCM API and custom-IV key are over `Rind.Armv7.AesGcm`, which
 # proves under x86_64's names what x86_64's `AesGcmAead` and `AesGcmAny` do.
 # The Vec model does not account for 32-bit Vec capacity overflow, which

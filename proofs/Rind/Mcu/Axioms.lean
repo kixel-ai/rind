@@ -13,6 +13,7 @@ public import Rind.Mcu.Md5
 public import Rind.Mcu.Sha512
 public import Rind.Mcu.HmacApi
 public import Rind.Mcu.ChaCha20Poly1305Api
+public import Rind.Mcu.Edwards.Ed25519Witnesses
 @[expose] public section
 set_option rind.requireWitness true
 open rind.mcu
@@ -25,6 +26,8 @@ its entry checks.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
+Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
+all six signature API theorems for each limb width this target runs.
 A change here is a change to the trust base.
 -/
 
@@ -206,3 +209,76 @@ give the same answer.
 /-- info: 'rind.mcu.md5_context_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms md5_context_spec
+
+section
+open rind.mcu.edwards
+
+/-- info: rind.mcu.edwards.witness.ed25519Generate witnesses rind.mcu.edwards.ed25519_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness ed25519_generate using edwards.witness.ed25519Generate
+
+/-- info: 'rind.mcu.edwards.ed25519_generate' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_generate
+
+/-- info: rind.mcu.edwards.witness.ed25519Load witnesses rind.mcu.edwards.ed25519_from_seed_and_public_key; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ed25519_from_seed_and_public_key using edwards.witness.ed25519Load
+
+/-- info: 'rind.mcu.edwards.ed25519_from_seed_and_public_key' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_from_seed_and_public_key
+
+/-- info: rind.mcu.edwards.witness.ed25519Sign witnesses rind.mcu.edwards.ed25519_sign; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ed25519_sign using edwards.witness.ed25519Sign
+
+/-- info: 'rind.mcu.edwards.ed25519_sign' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_sign
+
+/-- info: rind.mcu.edwards.witness.ed25519Public witnesses rind.mcu.edwards.ed25519_key_pair_public_key; outside facts: []; additional axioms: [RustAx.subtle] -/
+#guard_msgs in
+#check_witness ed25519_key_pair_public_key using edwards.witness.ed25519Public
+  with [RustAx.subtle]
+
+/-- info: 'rind.mcu.edwards.ed25519_key_pair_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_public_key
+
+/-- info: rind.mcu.edwards.witness.ed25519Verify witnesses rind.mcu.edwards.ed25519_key_pair_verify; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ed25519_key_pair_verify using edwards.witness.ed25519Verify
+
+/-- info: 'rind.mcu.edwards.ed25519_key_pair_verify' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_key_pair_verify
+
+/-- info: rind.mcu.edwards.witness.ed25519Parse witnesses rind.mcu.edwards.ed25519_public_key_new; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness ed25519_public_key_new using edwards.witness.ed25519Parse
+
+/-- info: 'rind.mcu.edwards.ed25519_public_key_new' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs in
+#print axioms ed25519_public_key_new
+
+end

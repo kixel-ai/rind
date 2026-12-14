@@ -1,7 +1,8 @@
 module
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
-public import Rind.Armv7.RngWitnesses
+public import Rind.Armv7.Ed25519Witnesses
+public import Rind.Armv7.X25519Witnesses
 public import Rind.Armv7.DigestWitnesses
 public import Rind.Armv7.ChaChaWitnesses
 public import Rind.Armv7.ChaChaCipherWitnesses
