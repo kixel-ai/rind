@@ -34,28 +34,36 @@ mod ed448_keygen {
         black_box(rind::ed448::KeyPair::generate().unwrap().to_pkcs8v1());
     }
 
+    /// RustCrypto's seed-only PKCS#8 v1 document of `seed`. Its
+    /// `SigningKey::to_pkcs8_der` writes v2, with the public key, so this
+    /// encodes a `KeypairBytes` without one.
+    fn rustcrypto_pkcs8v1(seed: &[u8; 57]) -> ed448::pkcs8::SecretDocument {
+        use ed448::pkcs8::{EncodePrivateKey, KeypairBytes};
+        use ed448_goldilocks_signing::SigningKey;
+
+        let key = SigningKey::try_from(&seed[..]).unwrap();
+        KeypairBytes {
+            secret_key: key.to_bytes().into(),
+            public_key: None,
+        }
+        .to_pkcs8_der()
+        .unwrap()
+    }
+
     /// Checks, once, that rind's row writes the same document RustCrypto's
     /// does for one seed, so the rows time the same serialization.
     fn same_format() {
-        use ed448_goldilocks_signing::SigningKey;
-        use ed448_goldilocks_signing::elliptic_curve::pkcs8::EncodePrivateKey;
-
         let seed = seed();
-        let theirs = SigningKey::try_from(&seed[..]).unwrap();
         let ours = rind::ed448::KeyPair::from_seed(&seed).unwrap();
         assert_eq!(
-            theirs.to_pkcs8_der().unwrap().as_bytes(),
+            rustcrypto_pkcs8v1(&seed).as_bytes(),
             ours.to_pkcs8v1().as_ref()
         );
     }
 
     #[bench(setup = same_format)]
     fn rustcrypto(_: &()) {
-        use ed448_goldilocks_signing::SigningKey;
-        use ed448_goldilocks_signing::elliptic_curve::pkcs8::EncodePrivateKey;
-
-        let key = SigningKey::try_from(&seed()[..]).unwrap();
-        black_box(key.to_pkcs8_der().unwrap());
+        black_box(rustcrypto_pkcs8v1(&seed()));
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]

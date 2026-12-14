@@ -19,6 +19,9 @@ aws-lc-sys = { version = "0.47", default-features = false }
 blind-rsa-signatures = { path = "../thirdparty/blind-rsa-signatures" }
 chacha20poly1305 = "0.11"
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
+# For KeypairBytes, which ed448-goldilocks-signing does not re-export: its
+# to_pkcs8_der() always writes the public key (PKCS#8 v2).
+ed448 = { version = "0.5", features = ["pkcs8"] }
 ed448-goldilocks = { workspace = true }
 # Ed448 signing, which 0.9, the latest stable release, lacks.
 ed448-goldilocks-signing = { package = "ed448-goldilocks", version = "=0.14.0-pre.15" }
