@@ -121,8 +121,10 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Rind`: `FrostSort`, `Hide`, `ReuseCache`, `RistrettoSelect`, `SumPasses`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
+- `X86_64/Setup`: `FunsExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
 - `X86_64/Symmetric`: `TypesExternal`
 - `Xmd`: `Model`
@@ -2936,11 +2938,11 @@ into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
 `Rind/X86_64/Kdf/FunsExternal.lean`'s `new` wrappers turn a model's refusal into the panic its `expect` makes, so
 each conversion panics exactly where its `expect` does.
 
-HPKE's key schedule (RFC 9180), in `Rind/X86_64/Hpke.lean` on x86_64 and
+HPKE's key schedule and contexts (RFC 9180), in `Rind/X86_64/Hpke.lean` on x86_64 and
 aarch64 (`admin/prove` writes the aarch64 file), against `Rind/HpkeSpec.lean`,
 RFC 9180's labeled functions transliterated over HKDF's spec, with its
 known-answer tests from RFC 9180's A.1.1 in `Rind/HpkeSpecTest.lean`. The
-second pass translates `high::hpke`'s key schedule beside HKDF, with
+second pass translates the schedule and context operations beside HKDF, with
 `high::agreement` and the AEAD opaque below it. Every caller-supplied input is
 taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
 
@@ -2956,13 +2958,80 @@ taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
   proofs in `HkdfAead.lean` for AES-128-GCM and AES-256-GCM under
   `RunsAesGcm`, and for ChaCha20-Poly1305. The resulting key satisfies
   `KeyReady` or `ChaChaKeyHolds` for those exact bytes;
-- `kdf.exporter_export_spec`: `Exporter::export` computes
+- `kdf.sealing_step_spec`: the sequence number is refused at 2^64 − 1.
+  Otherwise the nonce is the base nonce XOR the 96-bit big-endian sequence
+  number. The zip in `Nonce::from_sequence` is modelled in
+  `Kdf/FunsExternal.lean` against the Rust quote in `AeadDispatch.lean`.
+- `kdf.sender_seal_spec` and `kdf.recipient_open_spec` prove the translated
+  context operations against AES-GCM and ChaCha20-Poly1305, including tag
+  append on a vector with room and counter advancement only after success.
+  ChaCha20-Poly1305 requires `Seals` or `Opens`, discharged by `seals` and
+  `opens` on aarch64 and by the same theorems on x86_64 under
+  `RunsSeal` or `RunsOpen` for the selected CPU and message length.
+- `kdf.labeled_derive_seed_spec` proves draft-ietf-hpke-pq's labeled SHAKE256
+  derivation through the translated sponge, including the KEM ID and seed length.
+- `kdf.exporter_export_spec` and `kdf.context_export_spec`: the exporter and
+  both context wrappers compute
   RFC 9180's `LabeledExpand(exporter_secret, "sec", exporter_context, L)`,
-  and refuses an `L` over `255 * Nh`.
+  and refuse an `L` over `255 * Nh`.
 
-`SetupBaseS`/`SetupBaseR`, seal and open, sequence-number overflow, the
-post-quantum KEMs' SHAKE256 derivation, and `DeriveKeyPair` remain unproven
-(`quest/m1/hpke.md`).
+`Rind/X86_64/HpkeSetup.lean` and its aarch64 copy use a separate translation of
+the Rust key enums, DHKEM transcript and setup entry points. The results are
+conditional on the matching suite and key descriptors and the results of
+the underlying agreement or KEM operations.
+
+- `setup.x25519_parse` checks the length and preserves all 32 bytes.
+  `setup.p256_parse`, `p384_parse` and `p521_parse` apply the shared SEC 1
+  proof to agreement. Compressed and parity-correct hybrid encapsulations
+  produce an uncompressed point for agreement. `recipient_length`,
+  `recipient_hybrid` and `recipient_parse` cover the stricter DH recipient
+  key parser. `dh_encap` and `dh_decap` use the KEM's KDF and hash the
+  original encapsulation followed by the recipient's public encoding.
+- `setup.dh_derive_x25519` connects the expanded bytes to X25519 scalar
+  loading. `dh_derive_p256`, `dh_derive_p384` and `dh_derive_p521` connect
+  the translated `find_map` to `deriveNist` through `find_map_u8_spec`.
+  Each attempt expands the one-byte counter, masks the first octet and
+  invokes the curve's scalar loader. The result is the first accepted
+  key pair or `ScalarOutOfRange` after all 256 attempts. These statements
+  take the selected DH descriptor and KDF as inputs.
+- `setup.dh_private` proves scalar serialization, including the P-521 order
+  bound. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
+  `PublicHandle` and `PrivateHandle` associate each concrete variant with
+  its live `KemModel` key. `pq_encap` and `pq_decap` transfer the KEM outputs
+  to HPKE. Both ciphertext parsers reject incorrect lengths.
+- `setup.sender_new` and `recipient_new` establish `Ready` from successful
+  KEM operations. `first_seal`, `first_open` and `export_context` consume it.
+  `export_sender`, `export_recipient` and `export_only` use AEAD ID 0xffff.
+  The ChaCha20-Poly1305 conditions above still apply.
+
+`Rind/X86_64/HpkeConstructors.lean` and its aarch64 copy translate the public
+constructors above Setup. `Constructors/FunsExternal.lean` identifies each
+static's operation table by its unique KEM ID. The quotes cover those static
+definitions, the macros and the calls through the table. As in
+`Setup/FunsExternal.lean`, they detect source drift. The mapping from a live
+boxed key to its KEM, allocation and drop remain trusted.
+
+- `derive_x25519`, `derive_p256`, `derive_p384` and `derive_p521` apply
+  the translated scalar derivations with the corresponding descriptor.
+  `load_x25519` and `load_nist` wrap the scalar loaders. `encap_dh` keeps
+  the random draw and key-generation outcome, then applies each curve's
+  agreement proof. `decap_dh` composes the SEC 1 or X25519 parse, agreement
+  and transcript, including rejection. X448 is outside these statements.
+- `derive_mlkem` covers ML-KEM-512, ML-KEM-768 and ML-KEM-1024.
+  `derive_xwing` covers MLKEM768-X25519. Both pass the labeled SHAKE256
+  seed to the KEM's proof and preserve its key invariant. `load_pq` and
+  `parse_pq` lift the seed loader and public parser contracts through the
+  public wrappers. `mlkem_encap`, `mlkem_decap`, `xwing_encap` and
+  `xwing_decap` instantiate the KEM operations, including implicit
+  rejection, under the primitive CPU and random draw conditions.
+  The `_div` theorems propagate nonterminating SampleNTT through the
+  constructors, sender and recipient setup and export-only setup. A parsed
+  X-Wing key with a decoded matrix needs no new sampler witness.
+
+The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
+and AEAD specs against RFC 9180 and draft-ietf-hpke-pq, exercises all twelve
+Wycheproof HPKE files including retries and replay, and compares random
+X25519 and ML-KEM-512 messages and NIST private key derivation with rind.
 
 `hmac::Key` and `Context` reach each hash through function pointers, which
 `Rind/X86_64/HmacDispatch.lean` models. HKDF and PBKDF2 call that model, so
@@ -4909,7 +4978,10 @@ stated within that constructor's post, for every key it returns.
 Not covered yet, since no theorem states the entry point:
 `rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, and SLH-DSA
 SPKI and PKCS#8 wrappers, ML-DSA's PKCS#8 wrapper, X25519's PKCS#8 loading, RSA and ECDSA
-verification with the digests no theorem models, HPKE, and aarch64's RSA.
+verification with the digests no theorem models, and aarch64's RSA.
+
+HPKE has entry-point theorems in `HpkeConstructors.lean`, `HpkeSetup.lean`
+and `Hpke.lean`. Their `PanicFree` corollaries remain to be added.
 
 ## The portable backend
 
@@ -5200,7 +5272,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   VG's X25519 and byte encodings as those proofs read them, `Rind/X86_64/{Blockwise,Sha,Hmac}.lean`,
   SHA-1's, SHA-256's, and HMAC's, and
   `Rind/X86_64/{DigestApi,HmacApi,Hkdf,Pbkdf2}.lean`, the digest, HMAC, HKDF,
-  and PBKDF2 APIs'; `Rind/X86_64/Hpke.lean`, HPKE's key schedule;
+  and PBKDF2 APIs'; `Rind/X86_64/Hpke.lean`, HPKE's key schedule and contexts;
   `Rind/X86_64/HkdfAead.lean`, HKDF's conversion to AES-GCM
   and ChaCha20-Poly1305 keys, and `Rind/X86_64/HkdfAes.lean`, to AES
   header-protection keys; `Rind/Aes.lean`, FIPS 197's AES on bytes and its
@@ -5442,8 +5514,9 @@ Beyond Lean's kernel:
   compiled checker accepted a SAT solver's certificate.
 - That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321, RFC 2104,
   RFC 5869, and RFC 8018.
-- That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1
-  and 5.3 for base mode and secret export.
+- That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1–5.3
+  and 7.1.3 for base mode, nonces, secret export and scalar derivation,
+  and draft-ietf-hpke-pq for labeled SHAKE256 seed derivation.
 - **HOL Light X25519 definition equivalence.** For the little-endian
   numbers of the scalar and coordinate, HOL Light's
   [`rfcx25519(k,q)`](https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/x25519.ml#L608) and Lean's

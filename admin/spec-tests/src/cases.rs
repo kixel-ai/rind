@@ -1,6 +1,8 @@
 //! The tests: each spec on its published vectors, then on random inputs
 //! against rind.
 
+mod hpke;
+
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
@@ -55,6 +57,7 @@ pub const SECTIONS: &[Section] = &[
         slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
     }),
     ("ed25519", "rest", ed25519),
+    ("hpke", "rest", hpke::run),
     ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
     ("ecdsa", "rest", ecdsa),
     ("rfc6979", "rest", rfc6979),

@@ -158,6 +158,21 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.X86_64.Hkdf") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Symmetric", "Der"]
 
+    # Setup opens the agreement and KDF families and imports the KEM proofs.
+    for target in ("X86_64", "Aarch64"):
+        setup = f"Rind.{target}.Setup.Funs"
+        expected = sorted([target, "Der"] + (["Sha256x8Ops"] if target == "X86_64" else []) +
+                          [f"{target}.{family}" for family in
+                           ("Curve25519", "Curves", "MlKem", "Nist", "Setup", "Symmetric")])
+        assert select(setup) == expected
+        write(rind / target / "Setup/Funs.lean", "module\n")
+        assert select(setup) == expected
+        constructors = f"Rind.{target}.Constructors.Funs"
+        expected = sorted([*expected, f"{target}.Constructors"])
+        assert select(constructors) == expected
+        write(rind / target / "Constructors/Funs.lean", "module\n")
+        assert select(constructors) == expected
+
     write(rind / "Typo.lean", "module\nimport Rind.Missing\n")
     typo = subprocess.run([BASH, "admin/lean-translations", "Rind.Typo"], cwd=root, capture_output=True, text=True)
     assert typo.returncode == 1 and "Rind.Missing is neither in proofs/ nor a translation" in typo.stderr, typo
