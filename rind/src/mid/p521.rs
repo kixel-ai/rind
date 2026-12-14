@@ -13,7 +13,6 @@ use crate::low;
 use crate::low::P521PublicSum as PublicSum;
 use crate::mid::rng::{RandomSource, SystemRandom};
 
-pub(crate) mod hash_to_curve;
 mod precomp;
 
 /// A P-521 public key.
@@ -281,68 +280,6 @@ impl StaticPrivateKey {
 /// It is not wiped on drop: `agreement::SharedSecret` wipes it.
 pub(crate) struct SharedSecret(pub(crate) [u8; FieldElement::BYTES]);
 
-/// A P-521 point other than infinity, for protocols built on the group,
-/// such as the OPRF.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Point(AffinePoint);
-
-// Plain words, so all zeroes is a value it can hold.
-impl low::Zeroable for Point {}
-
-impl Point {
-    /// The length of an X9.62 compressed point.
-    pub(crate) const COMPRESSED_BYTES: usize = 1 + FieldElement::BYTES;
-
-    /// Decodes an X9.62 compressed point, as [`PublicKey::decompress`] does,
-    /// or `None`.
-    ///
-    /// Only public encodings are decoded: whether one decodes is public.
-    pub(crate) fn from_compressed(bytes: &[u8]) -> Option<Self> {
-        match AffinePoint::from_x962_compressed(bytes) {
-            Ok(point) => Some(Self(point)),
-            Err(_) => None,
-        }
-    }
-
-    /// The X9.62 compressed encoding, in constant time.
-    pub(crate) fn to_compressed(self) -> [u8; Self::COMPRESSED_BYTES] {
-        let mut r = [0u8; Self::COMPRESSED_BYTES];
-        r[0] = 0x02 | (self.0.y().0[0] & 1) as u8;
-        r[1..].copy_from_slice(&self.0.x().as_bytes());
-        r
-    }
-
-    /// `scalar * G`, in constant time, for a scalar from 1 to n - 1.
-    pub(crate) fn mul_base(scalar: &Scalar) -> Self {
-        Self(JacobianPoint::base_multiply(scalar).as_affine())
-    }
-
-    /// `scalar * self`, in constant time, for a scalar from 1 to n - 1.
-    pub(crate) fn mul(&self, scalar: &Scalar) -> Self {
-        Self(JacobianPoint::multiply(scalar, &self.0).as_affine())
-    }
-
-    /// `g * G + p * self` for public scalars, or `None` at infinity.
-    pub(crate) fn public_mul_base_add(&self, g: &Scalar, p: &Scalar) -> Option<Self> {
-        let sum = self.0.public_mul_base_add(g, p, None);
-        (!sum.public_is_infinity()).then(|| Self(sum.as_affine()))
-    }
-
-    /// The sum of `scalar * point` over `terms`, for public scalars and
-    /// points, or `None` at infinity.
-    pub(crate) fn public_mul_sum<'a>(
-        terms: impl IntoIterator<Item = (&'a Self, &'a Scalar)>,
-    ) -> Option<Self> {
-        crate::mid::sum_passes::<JacobianPoint>(terms.into_iter())
-    }
-}
-
-impl From<PublicKey> for Point {
-    fn from(key: PublicKey) -> Self {
-        Self(key.point)
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default)]
 struct AffinePoint {
     xy: [u64; 18],
@@ -594,8 +531,6 @@ impl AffinePoint {
     }
 }
 
-crate::mid::nist_sum_pass!(JacobianPoint, AffinePoint, 9);
-
 /// A point in Jacobian coordinates, at infinity when z is zero.
 ///
 /// s2n-bignum's P-521 point routines require a nonzero z, and the two
@@ -607,8 +542,6 @@ struct JacobianPoint {
 }
 
 impl JacobianPoint {
-    crate::mid::public_straus!(AffinePoint, 9, 522);
-
     const X: Range<usize> = 0..9;
     const Y: Range<usize> = 9..18;
     const XY: Range<usize> = 0..18;
@@ -877,6 +810,7 @@ impl JacobianPoint {
     ///
     /// `p521_jmixadd` is proven only for unequal points, so points with the
     /// same x never reach it.
+    #[cfg(any(test, not(any(rind_backend = "arm", rind_backend = "portable"))))]
     fn public_add_affine(&self, p: &AffinePoint) -> Self {
         if self.public_is_infinity() {
             return Self::from_affine(p);
@@ -1141,41 +1075,6 @@ impl Scalar {
             Self(util::big_endian_slice_any_size_to_u64x9(bytes).ok_or(Error::WrongLength)?)
                 .reduce_mod_n(),
         )
-    }
-
-    /// Reads a big-endian scalar of exactly 66 bytes, or `None` unless it
-    /// is below n. Zero is accepted.
-    ///
-    /// Whether it is below n is public; the value stays secret.
-    #[expect(
-        clippy::unwrap_used,
-        reason = "66 bytes is within the 72 a u64x9 holds"
-    )]
-    pub(crate) fn from_bytes_below_n(bytes: &[u8; Self::BYTES]) -> Option<Self> {
-        let full = Self(util::big_endian_slice_any_size_to_u64x9(bytes).unwrap());
-        low::ct::into_public(full.reduce_mod_n().private_eq(&full)).then_some(full)
-    }
-
-    /// A uniformly random scalar from 1 to n - 1, from the system's random
-    /// source.
-    pub(crate) fn random() -> Result<Self, Error> {
-        let _entry = low::Entry::new_secret();
-        PrivateKey::generate(&mut SystemRandom).map(|key| key.scalar)
-    }
-
-    /// `n - self mod n`.
-    pub(crate) fn neg(&self) -> Self {
-        let mut r = Self::default();
-        low::bignum_modsub(&mut r.0, &[0; 9], &self.0, &CURVE_ORDER);
-        r
-    }
-
-    /// `self * other + addend mod n`.
-    pub(crate) fn mul_add(&self, other: &Self, addend: &Self) -> Self {
-        self.as_mont()
-            .mont_mul(&other.as_mont())
-            .demont()
-            .add(addend)
     }
 
     fn into_range_check(self) -> Result<Self, Error> {

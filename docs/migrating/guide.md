@@ -311,6 +311,11 @@ Neither ring nor aws-lc-rs has SLH-DSA (FIPS 205). rind's is shaped as
 and `Signature<P>`. Keys load from and export as RFC 9909's PKCS#8 and
 `SubjectPublicKeyInfo`, and `PublicKey::new` takes FIPS 205's raw encoding.
 
+From rind 0.7, `KeyPair::sign` and `PublicKey::verify` take FIPS 205's
+context string first, up to 255 bytes. Pass `&[]` for the empty
+context the old API and X.509 use. A longer context is `Error::WrongLength`
+to sign and `Error::BadSignature` to verify.
+
 ## rsa
 
 rind signs, verifies, and encrypts with RSA-OAEP in `rsa`. ring has no RSA

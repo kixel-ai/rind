@@ -35,11 +35,10 @@ macro_rules! key_pair {
         /// A signing key pair of whichever type a PKCS#8 document holds, as
         /// [`KeyPair::from_pkcs8`] loads it.
         ///
-        /// Each variant holds that type's own key pair, which a caller moves
-        /// out to sign with. Each wipes itself on drop. RSA and ML-DSA key
-        /// pairs, many times the others' size, are held in a [`Boxed`], so
-        /// the enum is about an ECDSA key pair's size: a caller moves the
-        /// [`Boxed`] out and signs through it.
+        /// RSA and ML-DSA key pairs live in a [`Boxed`] to keep the enum
+        /// about the size of an ECDSA key pair. Move the wrapper out and
+        /// sign through it. Other variants let you move the key pair out
+        /// directly. Each key pair wipes itself on drop.
         ///
         /// ```
         /// # fn main() -> Result<(), rind::Error> {

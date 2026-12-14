@@ -67,7 +67,8 @@ unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
 the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure,
 patch, and `admin/build-cost` fixture tasks among them. The
-full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one task over the
+nightly run selects the same matrix and reuses public Quest passes, as does
+the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
 including scoped Lean builds for proof development.
