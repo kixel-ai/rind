@@ -8,6 +8,9 @@ defaultTargets = ["vg-cosim"]
 name = "VerifiedGarbage"
 globs = ["VerifiedGarbage.+"]
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
+# Unlike VG's build we interpret its tactics. PubNaf.entry_ok needs
+# 515k heartbeats here. This elaboration budget leaves the proof unchanged.
+weakLeanArgs = ["-DmaxHeartbeats=800000"]
 
 # rind's extension of VG's AArch64 model and the programs rind proves in
 # it, with `rind-asm`, which prints their machine code for `admin/prove lean`
