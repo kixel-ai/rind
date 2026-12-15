@@ -1723,20 +1723,6 @@ import = "Rind.MlKemPacking"
 why = "mlkem-native's `compress_d11` takes the low 11 bits of (val x * 2048 + 1664) DIV 3329, and num_of_wordlist packs them least significant first"
 
 [[vocab]]
-hol = "mldsa_pointwise_consts"
-type = "(int)list"
-lean = "rind.x86_64.MlDsaTables.pointwiseConsts"
-import = "Rind.X86_64.MlDsaTables"
-why = "`admin/prove` writes this table from the HOL Light definition"
-
-[[vocab]]
-hol = "mldsa_pointwise_acc_consts"
-type = "(int)list"
-lean = "rind.x86_64.MlDsaTables.pointwiseAccConsts"
-import = "Rind.X86_64.MlDsaTables"
-why = "`admin/prove` writes this table from the HOL Light definition"
-
-[[vocab]]
 hol = "mldsa_forward_ntt"
 type = "(num->int)->num->int"
 lean = "(rind.spec.s2n.mldsa.forwardNtt {0} {1})"
@@ -1756,27 +1742,6 @@ type = "(num->int)->(num->int)->num->int"
 lean = "(rind.spec.s2n.mldsa.pointwise {0} {1} {2})"
 import = "Rind.S2nMlDsa"
 why = "`pointwise` transliterates `mldsa_pointwise` in s2n-bignum’s `common/mlkem_mldsa.ml`"
-
-[[vocab]]
-hol = "mldsa_pointwise_acc_l4"
-type = "(num->int)->(num->int)->num->int"
-lean = "(rind.spec.s2n.mldsa.holAccL4 {0} {1} {2})"
-import = "Rind.S2nMlDsa"
-why = "`holAccL4` transliterates `mldsa_pointwise_acc_l4` in s2n-bignum’s `common/mlkem_mldsa.ml`"
-
-[[vocab]]
-hol = "mldsa_pointwise_acc_l5"
-type = "(num->int)->(num->int)->num->int"
-lean = "(rind.spec.s2n.mldsa.holAccL5 {0} {1} {2})"
-import = "Rind.S2nMlDsa"
-why = "`holAccL5` transliterates `mldsa_pointwise_acc_l5` in s2n-bignum’s `common/mlkem_mldsa.ml`"
-
-[[vocab]]
-hol = "mldsa_pointwise_acc_l7"
-type = "(num->int)->(num->int)->num->int"
-lean = "(rind.spec.s2n.mldsa.holAccL7 {0} {1} {2})"
-import = "Rind.S2nMlDsa"
-why = "`holAccL7` transliterates `mldsa_pointwise_acc_l7` in s2n-bignum’s `common/mlkem_mldsa.ml`"
 
 [[vocab]]
 hol = "FST"

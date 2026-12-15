@@ -160,44 +160,4 @@ axiom mldsa_rej_uniform_eta4_vartime_generated (r : Std.Array I32 256#usize) (bu
       (r'.1.val = (MlDsaRoutines.rejEta4Out buf.val).length) ∧
       (∀ i < (MlDsaRoutines.rejEta4Out buf.val).length, (r'.2.val[i]!).val = (MlDsaRoutines.rejEta4Out buf.val)[i]!) ⦄
 
-/-- `MLDSA_POINTWISE_CORRECT`,
-proofs/hol-light/x86_64/mldsa_pointwise.ml#L235.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom mldsa_pointwise_generated (c a b : Std.Array I32 256#usize) (qdata : Std.Array I32 16#usize) :
-    (qdata.val.map (·.bv)) = (rind.x86_64.MlDsaTables.pointwiseConsts.map (BitVec.ofInt 32)) →
-    (∀ i, ((i < 256) → (|(a.val[i]!).bv.toInt| ≤ ((75423752 : Nat) : Int)))) →
-    (∀ i, ((i < 256) → (|(b.val[i]!).bv.toInt| ≤ ((75423752 : Nat) : Int)))) →
-    low.x86_64.mldsa_pointwise.mldsa_pointwise c a b qdata ⦃ r =>
-      ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.pointwise (fun k => ((fun (i' : ℕ) => (a.val[i']!).bv) k).toInt) (fun k => ((fun (i' : ℕ) => (b.val[i']!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((8380416 : Nat) : Int)))) ⦄
-
-/-- `MLDSA_POINTWISE_ACC_L7_CORRECT`,
-proofs/hol-light/x86_64/mldsa_pointwise_acc_l7.ml#L334.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom mldsa_pointwise_acc_l7_generated (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 7#usize) (qdata : Std.Array I32 624#usize) :
-    ((qdata.val.take 16).map (·.bv)) = (rind.x86_64.MlDsaTables.pointwiseAccConsts.map (BitVec.ofInt 32)) →
-    (∀ i, ((i < 1792) → (|((a.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((8380416 : Nat) : Int)))) →
-    (∀ i, ((i < 1792) → (|((b.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((75423752 : Nat) : Int)))) →
-    low.x86_64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b qdata ⦃ r =>
-      ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.holAccL7 (fun k => ((fun (i' : ℕ) => ((a.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) (fun k => ((fun (i' : ℕ) => ((b.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((8380416 : Nat) : Int)))) ⦄
-
-/-- `MLDSA_POINTWISE_ACC_L5_CORRECT`,
-proofs/hol-light/x86_64/mldsa_pointwise_acc_l5.ml#L277.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom mldsa_pointwise_acc_l5_generated (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 5#usize) (qdata : Std.Array I32 624#usize) :
-    ((qdata.val.take 16).map (·.bv)) = (rind.x86_64.MlDsaTables.pointwiseAccConsts.map (BitVec.ofInt 32)) →
-    (∀ i, ((i < 1280) → (|((a.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((8380416 : Nat) : Int)))) →
-    (∀ i, ((i < 1280) → (|((b.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((75423752 : Nat) : Int)))) →
-    low.x86_64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b qdata ⦃ r =>
-      ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.holAccL5 (fun k => ((fun (i' : ℕ) => ((a.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) (fun k => ((fun (i' : ℕ) => ((b.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((8380416 : Nat) : Int)))) ⦄
-
-/-- `MLDSA_POINTWISE_ACC_L4_CORRECT`,
-proofs/hol-light/x86_64/mldsa_pointwise_acc_l4.ml#L248.
-Its bytes are those of x86_64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom mldsa_pointwise_acc_l4_generated (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 4#usize) (qdata : Std.Array I32 624#usize) :
-    ((qdata.val.take 16).map (·.bv)) = (rind.x86_64.MlDsaTables.pointwiseAccConsts.map (BitVec.ofInt 32)) →
-    (∀ i, ((i < 1024) → (|((a.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((8380416 : Nat) : Int)))) →
-    (∀ i, ((i < 1024) → (|((b.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((75423752 : Nat) : Int)))) →
-    low.x86_64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b qdata ⦃ r =>
-      ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.holAccL4 (fun k => ((fun (i' : ℕ) => ((a.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) (fun k => ((fun (i' : ℕ) => ((b.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((8380416 : Nat) : Int)))) ⦄
-
 end rind.x86_64

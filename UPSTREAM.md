@@ -452,10 +452,10 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ### s2n-bignum's ML-DSA pointwise multiplication theorems assume disjoint inputs
 
-- **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L4_CORRECT`, `MLDSA_POINTWISE_ACC_L5_CORRECT`, and `MLDSA_POINTWISE_ACC_L7_CORRECT`, on x86_64 and aarch64, x86_64's `MLDSA_POINTWISE_CORRECT`, and every theorem built on them, assume the two input rows or polynomials do not overlap. The Rust wrappers borrow both as shared references, which may alias, so under [the composition rule](/quest/m2/verified/README.md#composition-rule) rind's Lean axioms cannot restate them. The routines only read both inputs.
-- **Workaround:** rind proves the blocks on its own bytes with both inputs free to alias. `proofs/Rind/Aarch64/MlDsaAccAsm.lean` covers the three NEON multiply-accumulates. The AVX2 proofs in `proofs/hol-light/x86_64/` use upstream's tactic for `mldsa_pointwise.ml` and a 16-iteration loop invariant for the three multiply-accumulates. The upstream `_SAFE` theorems keep the hypothesis. rind's `proofs/Rind/<Arch>/MlDsaCt.lean` proves constant time with overlapping inputs.
+- **Breaks:** s2n-bignum's `MLDSA_POINTWISE_ACC_L{4,5,7}_CORRECT` on x86_64 and aarch64 and `MLDSA_POINTWISE_CORRECT` on x86_64 require disjoint inputs. The upstream `_SAFE` theorems keep that hypothesis. Rust's two shared borrows may alias, so the [composition rule](/quest/m2/verified/README.md#composition-rule) precludes relying on those theorems for all calls.
+- **Workaround:** rind proves the arithmetic on the emitted blocks in Lean with overlapping inputs. `proofs/Rind/Aarch64/MlDsaAccAsm.lean` covers the three NEON accumulations and `proofs/Rind/X86_64/MlDsaPointAsm.lean` covers the AVX2 product and three accumulations. `proofs/Rind/<Arch>/MlDsaCt.lean` proves the branch and address traces agree for equal public pointers.
 - **Reported:** no; the maintainer chose not to post a patch ([kixel-ai/rind#1449](https://github.com/kixel-ai/rind/pull/1449)).
-- **Goes when:** the pinned s2n-bignum revision drops the hypothesis, so the wrappers' contracts can also follow from upstream's theorems.
+- **Goes when:** the pinned s2n-bignum correctness and trace theorems allow overlapping shared inputs on both targets. The local Lean proofs remain valid independently.
 
 ### s2n-bignum's ML-DSA ETA proofs leave `type_invention_error` enabled
 

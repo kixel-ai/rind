@@ -48,16 +48,6 @@ files = [
 ]
 
 [[source]]
-license = "Apache-2.0 OR ISC"
-copyright = [
-  "Copyright (c) The mldsa-native project authors",
-  "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
-]
-files = [
-  "proofs/hol-light/common/mldsa_pointwise_acc.ml",
-]
-
-[[source]]
 # arm/aws_lc/aesv8-armx.s, generated from aesv8-armx.pl.
 license = "Apache-2.0"
 copyright = ["Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved."]
@@ -129,15 +119,6 @@ copyright = ["Copyright 2009-2016 The OpenSSL Project Authors. All Rights Reserv
 files = [
   "proofs/hol-light/x86_64/aes_hw_cbc_encrypt.ml",
   "proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml",
-]
-
-[[source]]
-license = "Apache-2.0 OR ISC"
-copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
-files = [
-  "proofs/hol-light/x86_64/mldsa_pointwise.ml",
-  "proofs/hol-light/x86_64/mldsa_pointwise_acc_l[457].ml",
-  "proofs/hol-light/x86_64/mldsa_pointwise_acc_lib.ml",
 ]
 
 [[source]]
