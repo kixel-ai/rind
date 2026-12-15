@@ -1262,6 +1262,12 @@ message: Vale's opens measured 0.95-1.44x its time on Zen 5 (median 1.03x),
 0.96-1.37x on Granite Rapids (median 1.07x), and 0.70-1.14x on Zen 4 (median
 1.00x), and its seals lost on all three.
 
+In the [65–255 byte sweep](benchmarks/x86-aes-gcm-short.md#vaes-from-65-through-255-bytes),
+fused YMM AES-128 and AES-256 opens took 1.10–1.85× Vale's time on
+Arrow Lake P-cores and 1.19–1.57× on E-cores. Starting the VAES-AVX2
+update kernel earlier took 0.78–1.42× on P-cores and 1.12–1.42× on E-cores. Keep Vale's
+128-byte table.
+
 On the SSE path, a message of at most four blocks whose padded AAD,
 padded ciphertext and length block fit in eight blocks uses one reduction.
 AES-NI encrypts the tag mask and four counters in parallel. The existing
