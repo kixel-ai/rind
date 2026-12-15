@@ -123,9 +123,12 @@ case $tier in
         # Both fallbacks lose the crypto extension (AES, GHASH, SHA-1
         # and SHA-256). Exercise rustls and dimpl's cipher preference
         # and str0m's DTLS handshakes with that preference, too.
+        # SHA needs both a unit test (ABI checks) and an integration
+        # test (direct assembly calls) to cover both asm_call! expansions.
         fallback=(cargo test --locked "${cargo_args[@]}" -p rind -p rind-rustls -p rind-dimpl -p rind-str0m
             --lib --test it --test crosschecks_symmetric --
-            detects_the_expected_cpu aes gcm ghash aead::sealer debug::aead debug::cipher hashes_every_length
+            detects_the_expected_cpu aes gcm ghash aead::sealer debug::aead debug::cipher
+            digest::tests::finish_resets hashes_every_length
             prefers_chacha20_without_aes_hardware rtc::dtls)
         "${cortex_a15[@]}" RIND_TEST_ARM_NEON=1 RIND_TEST_ARM_CRYPTO_EXT=0 timeout 2h "${fallback[@]}"
         # Only the scalar tier also changes ChaCha20, both Poly1305
