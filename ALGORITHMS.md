@@ -351,8 +351,10 @@ the routine it runs on each target and the subroutine `_SAFE` theorem that
 covers it, or "none" where s2n-bignum proves none at the pinned revision.
 The `mldsa_pointwise_acc_l4`, `l5`, and `l7` theorems on both targets and
 `mldsa_pointwise` on x86_64 assume disjoint inputs, which the Rust wrappers'
-shared borrows need not provide. rind's [x86_64](proofs/Rind/X86_64/MlDsaCt.lean)
-and [aarch64](proofs/Rind/Aarch64/MlDsaCt.lean) Lean proofs cover these blocks
+shared borrows need not provide. rind proves the arithmetic with overlapping
+inputs in Lean for [AVX2](proofs/Rind/X86_64/MlDsaPointAsm.lean) and
+[NEON](proofs/Rind/Aarch64/MlDsaAccAsm.lean). The [x86_64](proofs/Rind/X86_64/MlDsaCt.lean)
+and [aarch64](proofs/Rind/Aarch64/MlDsaCt.lean) trace proofs cover these blocks
 even when the inputs overlap, plus x86_64's `mldsa_ntt`, `mldsa_intt`, and
 `mldsa_reduce`. For any two completed executions with the same public
 pointers, the branches and memory addresses agree. Inferring constant time

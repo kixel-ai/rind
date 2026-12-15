@@ -39,7 +39,7 @@
 # proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job, in parallel across this host's CPUs, as `hol_light` below
 # describes. Given proofs, such as `admin/prove hol-light x86_64
-# mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`
+# aes_hw_cbc_encrypt`, it checks only those and the proofs that load them. `--fast`
 # with `hol-light` skips each proof that passed under its current key
 # before, which a push to main's prove run restores from main's last pass.
 # With `lean`, for local iteration, `--fast` skips the external kernels and
@@ -2087,6 +2087,11 @@ rind_isa() {
             read -r obj sym <<<"$(rind_symbol "$arch" "$a")"
             symbol_aligned "$obj" "$sym" "$b"
             echo "align $a $b"
+            ;;
+        inline)
+            arch=${a#rind::low::} arch=${arch%%::*}
+            rind_static "$arch" "$a" "$dir/static"
+            echo "inline $a $(head -c "$((${#b} / 2))" "$dir/static" | od -An -v -tx1 | tr -d ' \n')"
             ;;
         static)
             rind_static "$arch" "$b" "$dir/static"
