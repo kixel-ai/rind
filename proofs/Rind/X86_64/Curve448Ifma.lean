@@ -1891,9 +1891,8 @@ theorem ifma_karatsuba_zmod (a b : Lane10) :
     (2 * P0H - 2 * P2H - A_hi * B_hi) * hphi2 -
     ((1 - phi) * P0H + P1H + phi * P2H) * hR5
 
-/-- Complete functional & overflow-safety model of a single lane of `fe4_mul`:
-    every `vpmadd52` operand is strictly `< 2^52`, every intermediate 64-bit register
-    fits in `u64`, output satisfies `Lane10Tight`, and `lane10Val out = lane10Val a * lane10Val b`. -/
+/-- Model one lane of `fe4_mul` using natural numbers for the diagonals.
+    Correspondence with the intrinsics assumes the accumulators fit in 64 bits. -/
 def fe10_mul_model (a b : Lane10) : Lane10 :=
   let a_lo : Fin 5 → Nat := fun i => a ⟨i.val, by omega⟩
   let a_hi : Fin 5 → Nat := fun i => a ⟨i.val + 5, by omega⟩
@@ -1940,9 +1939,8 @@ def fe10_mul_model (a b : Lane10) : Lane10 :=
   let r5 := f5 % 2 ^ 45; let r6 := r6_0 + f5 / 2 ^ 45
   ![r0, r1, r2_0, r3_0, r4, r5, r6, r7_0, r8_0, r9]
 
-/-- Theorem: `fe10_mul_model` is exact in `ZMod p448`, satisfies all AVX-512 IFMA 52-bit
-    operand and 64-bit register bounds, and produces `Lane10Tight` output whenever
-    inputs satisfy `Lane10Bound 6`. -/
+/-- For inputs satisfying `Lane10Bound 6`, the operand sums fit in 52 bits,
+    multiplication is exact in `ZMod p448`, and the output satisfies `Lane10Tight`. -/
 theorem fe10_mul_model_spec {a b : Lane10} (ha : Lane10Bound 6 a) (hb : Lane10Bound 6 b) :
     -- 1. All `vpmadd52` operands (`sa`, `sb`) are strictly `< 2^52`:
     (∀ i : Fin 5, a ⟨i.val, by omega⟩ + a ⟨i.val + 5, by omega⟩ < 2 ^ 52) ∧
