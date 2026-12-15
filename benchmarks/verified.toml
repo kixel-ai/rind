@@ -83,7 +83,7 @@
 # on every CPU tier they dispatch, runs whole routines its Lean proofs show
 # compute the operation, but its Rust API around them is unproven, a ◐.
 #
-# rind: X25519, P-256 ECDH and ECDSA, P-384 ECDH and ECDSA,
+# rind: X25519, P-256, P-384 and P-521 ECDH and ECDSA,
 # SHA-1, SHA-256, HMAC over them, Ed25519, RSA verification and RSA public key
 # loading on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256
 # on aarch64 and on every x86_64 tier, SHA3-256

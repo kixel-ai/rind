@@ -5160,16 +5160,17 @@ both [dalek contracts](#curve25519-daleks-proofs) through X25519. The other
 portable proofs use only Lean's own axioms.
 
 The [32-bit microcontroller proofs](#32-bit-microcontrollers) cover the
-ESP32-S3 AEADs separately. These quests cover the remaining portable
-operations and the code they share with other targets.
+ESP32-S3 AEADs separately. The remaining portable operations share
+some code with other targets.
 
 - [AES and AES-GCM](/quest/m3/verified/aes-portable.md) still need the portable backend's translation and glue.
   `Rind/X86_64/` proves SSE2 AES and 64-bit integer GHASH.
   `Rind/Armv7/` proves the 32-bit AES key schedule, encryption, CTR and GHASH.
 - P-256, P-384 and P-521 still need proofs for the 64-bit portable
   implementation. [The armv7 proofs](Rind/Armv7/Nist/) cover the 32-bit
-  limbs. `low/generic/limb64.rs` builds the point arithmetic over a
-  different field and scalar implementation.
+  limbs. For P-521, `low/generic/limb64.rs` uses the same point and
+  scalar code in `p521.rs` with a different fiat-crypto field. P-256
+  and P-384 also use different scalar arithmetic on 64-bit limbs.
 - RSA: [signing](/quest/m1/rsa-sign.md), over the products
   verification's proof runs on here, and
   [verification on 32-bit limbs](/quest/m3/verified/rsa-portable-limb32.md);

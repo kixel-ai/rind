@@ -218,7 +218,7 @@ opaque low.arm.curve25519.ladder_neon
     Result (Array Std.U8 32#usize)
 
 /-! Agreement key encodings and operations outside the NIST translation.
-The P-256 and P-384 dispatches model key generation above the translated scalar decoder. -/
+All three NIST dispatches model key generation above the translated scalar decoder. -/
 
 opaque high.agreement.x25519_from_pkcs8
   : high.agreement.Algorithm → Slice Std.U8 →
