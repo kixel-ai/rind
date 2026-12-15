@@ -38,12 +38,14 @@ import Rind.Aarch64.Generated.MixAddP384
 public import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Aarch64.Generated.S2nCurve25519
 public import Rind.Aarch64.Generated.S2nNist
-public import Rind.Aarch64.X25519
+public import Rind.Aarch64.X25519Agreement
 public import Rind.Aarch64.P384
 public import Rind.Aarch64.P384Keygen
 public import Rind.Aarch64.P521
 public import Rind.Aarch64.P521Keygen
-public import Rind.Aarch64.P521KeyLoad
+public import Rind.Aarch64.P256AgreementKeyLoad
+public import Rind.Aarch64.P384AgreementKeyLoad
+public import Rind.Aarch64.P521AgreementKeyLoad
 public import Rind.Aarch64.Sha512
 public import Rind.Aarch64.Pbkdf2
 public import Rind.Aarch64.Pbkdf2Vg
@@ -167,7 +169,7 @@ in the Linux build and `admin/apple-bytes` in Apple's: the kernel checks the pro
 `seal_correct` and `open_correct`, but not the restatement, since Aeneas
 cannot reach the routines through their opaque wrappers. The AEAD API above
 it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
-Its two axioms that VG's SVE2 routines are constant time under their contracts,
+Its two theorems that VG's SVE2 routines are constant time under their contracts,
 in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
 wrappers.
 So are the three that VG's AES-GCM routines for AES-192 are, in
@@ -4961,55 +4963,55 @@ theorem rind.aarch64.witness.randomNonceSeal
 
 -- `Classical.choice` reaches these two through VG's `AArch64.eval`, which uses Lean
 -- core's `BitVec.instLinearOrderPackage`, whose proof uses `Classical.not_not` from 4.36.
-/-- info: 'rind.aarch64.vg_chacha20_poly1305_seal_sve2_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_seal_sve2_ct] -/
+/-- info: rind.aarch64.vg_chacha20_poly1305_seal_sve2_ct.witness witnesses rind.aarch64.vg_chacha20_poly1305_seal_sve2_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_poly1305_seal_sve2_ct using vg_chacha20_poly1305_seal_sve2_ct.witness
+/-- info: 'rind.aarch64.vg_chacha20_poly1305_seal_sve2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_seal_sve2_ct
 
-/-- info: 'rind.aarch64.vg_chacha20_poly1305_open_sve2_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_chacha20_poly1305_open_sve2_ct] -/
+/-- info: rind.aarch64.vg_chacha20_poly1305_open_sve2_ct.witness witnesses rind.aarch64.vg_chacha20_poly1305_open_sve2_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_poly1305_open_sve2_ct using vg_chacha20_poly1305_open_sve2_ct.witness
+/-- info: 'rind.aarch64.vg_chacha20_poly1305_open_sve2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_open_sve2_ct
 
-/-- info: 'rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_aes_gcm_seal_with_powers_aes_ct] -/
+/-- info: rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_aes_gcm_seal_with_powers_aes_ct using vg_aes_gcm_seal_with_powers_aes_ct.witness
+/-- info: 'rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_aes_gcm_seal_with_powers_aes_ct
 
-/-- info: 'rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_aes_gcm_open_with_powers_aes_ct] -/
+/-- info: rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_aes_gcm_open_with_powers_aes_ct using vg_aes_gcm_open_with_powers_aes_ct.witness
+/-- info: 'rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_aes_gcm_open_with_powers_aes_ct
 
-/-- info: 'rind.aarch64.vg_aes_gcm_store_powers_aes_ct' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- vg_aes_gcm_store_powers_aes_ct] -/
+/-- info: rind.aarch64.vg_aes_gcm_store_powers_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_store_powers_aes_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_aes_gcm_store_powers_aes_ct using vg_aes_gcm_store_powers_aes_ct.witness
+/-- info: 'rind.aarch64.vg_aes_gcm_store_powers_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_aes_gcm_store_powers_aes_ct
 
-/-- info: rind.aarch64.witness.p521AffineOfJacobian witnesses rind.aarch64.P521.Swu.as_affine_spec; outside facts: [(∃ e,
+/-- info: rind.aarch64.witness.p521AffineOfJacobian witnesses rind.aarch64.P521.Field.as_affine_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
-#check_witness P521.Swu.as_affine_spec using witness.p521AffineOfJacobian
+#check_witness P521.Field.as_affine_spec using witness.p521AffineOfJacobian
 
-/-- info: 'rind.aarch64.P521.Swu.as_affine_spec' depends on axioms: [propext,
+/-- info: 'rind.aarch64.P521.Field.as_affine_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_spec_generated] -/
 #guard_msgs in
-#print axioms P521.Swu.as_affine_spec
+#print axioms P521.Field.as_affine_spec
 
 /-- info: rind.aarch64.witness.p521Agree witnesses rind.aarch64.p521_agree; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

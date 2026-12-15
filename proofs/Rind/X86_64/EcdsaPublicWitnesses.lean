@@ -96,7 +96,7 @@ private theorem p521KeyPair : ∃ kp, EcdsaKeyPairOf521 kp 1 := by
     rw [show p521Pow p521G 1 = p521G from rfl]
     decide
 
-theorem p521AffineOfJacobian (h : Runs) : hypotheses_of% P521.Swu.as_affine_spec := by
+theorem p521AffineOfJacobian (h : Runs) : hypotheses_of% P521.Field.as_affine_spec := by
   obtain ⟨pt, hp⟩ := WP.spec_exists P521.infinity_spec
   exact ⟨h, pt, none, hp, trivial⟩
 
@@ -149,9 +149,6 @@ theorem p384EcdsaNew (h : Runs) (hv : RunsP384)
 theorem p384EcdsaNewAsn1 (h : Runs) (hv : RunsP384)
     (hs : RunsSha512) : hypotheses_of% p384_ecdsa_public_key_new_asn1 :=
   p384EcdsaNew h hv hs
-
-theorem p521FromScalar (h : Runs) : hypotheses_of% p521_from_scalar :=
-  ⟨h, emptyBytes, trivial⟩
 
 theorem p256EcdsaLoad (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
     hypotheses_of% p256_ecdsa_from_pkcs8 :=

@@ -21,7 +21,6 @@ Decided 2026-12-08 (maintainer, `/quest-plan`): ✅ enforce strict rules on `pro
   - Pin the existing legitimate entries explicitly so the gate passes on day one and catches any new addition:
     - `proofs/Rind/SpecTest/Keccak.lean`'s 10 kernel-checked `@[csimp]` theorems;
     - `proofs/Rind/X86_64/Acct.lean`'s `partial def innermost` and `proofs/Rind/X86_64/Sqrx8xTriProof.lean`'s `meta partial def wordTerms` (tactic-only helpers);
-    - `proofs/verified-garbage/Cosim/PrintMain.lean`'s `private partial def routineConstants` (CLI printer helper);
     - Reconcile the December 8 inventory with the [full VG proof import](https://github.com/kixel-ai/rind/pull/1994). `VerifiedGarbage/Proof/Framework/` now has 30 `@[implemented_by]` declarations, including helpers in `Bitslice/Anf`, `AArch64/ResidueWin`, `TaintCT` and `X86_64/TaintErase`. Check the additional `topAll` override in `Proof/Ecdsa/AArch64/Abi.lean` separately. Verify which overrides and `partial` or `unsafe` helpers (including `Framework/Lit.lean`'s `evalOnce` and `codeToExprUnsafe`) run only at elaboration before pinning them.
     - zero `@[extern]`, `@[init]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, or `unsafe` definitions permitted in `proofs/Rind/`.
 - **Fast PR gate in `admin/ledger` (`sh/dispatch.sh`'s `check:ledger`):**
@@ -31,7 +30,3 @@ Decided 2026-12-08 (maintainer, `/quest-plan`): ✅ enforce strict rules on `pro
 - **Negative fixtures:**
   - Verify in `admin/prove lean` that an unpinned `@[implemented_by]` and a `Lean.trustCompiler` use fail the `.olean` audit, while `proofs/KernelReplayFixture.lean` and `proofs/ExternalKernelFixture.lean` continue testing the kernels against `debug.skipKernelTC`.
   - Verify in `admin/ledger` that an unpinned `implemented_by` (in `@[...]` and `attribute [...]` forms), `Lean.trustCompiler`, and `debug.skipKernelTC` in production directories are each rejected loudly.
-
-## Related
-
-- [Compiled Lean spec-server runs as a differential fuzzer oracle](/quest/m2/confidence/lean-spec-fuzzer.md) - relies on `spec-server` executing the same definitions the kernel proves

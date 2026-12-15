@@ -77,6 +77,10 @@ dev-criteria = []
 criteria = []
 dev-criteria = []
 
+[policy.spec-fuzz]
+criteria = []
+dev-criteria = []
+
 [policy.spec-tests]
 criteria = []
 dev-criteria = []

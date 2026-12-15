@@ -287,6 +287,22 @@ fn ed25519() {
 }
 
 #[test]
+fn ed448() {
+    use rind::ed448::KeyPair as Ed448KeyPair;
+    assert_zeroed("Ed448 key generation", || Ed448KeyPair::generate().unwrap());
+    let pkcs8 = [(); 2].map(|()| {
+        let key = Ed448KeyPair::generate().unwrap();
+        key.to_pkcs8().as_ref().to_vec()
+    });
+    assert_independent("Ed448 load", pkcs8.clone(), |der| {
+        Ed448KeyPair::from_pkcs8(der).unwrap()
+    });
+    let keys = pkcs8.map(|der| Ed448KeyPair::from_pkcs8(&der).unwrap());
+    assert_independent("Ed448 export", keys.each_ref(), |key| key.to_pkcs8());
+    assert_independent("Ed448 signing", keys.each_ref(), |key| key.sign(b"message"));
+}
+
+#[test]
 fn ml_dsa() {
     use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87};
     ml_dsa_set::<MlDsa44>();

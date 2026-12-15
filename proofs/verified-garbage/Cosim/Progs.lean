@@ -6,11 +6,11 @@ public import VerifiedGarbage.TCB.AArch64.Target
 @[expose] public section
 
 /-!
-# The code of VG's routines that rind states leakage axioms about
+# The code of VG's routines that rind proves leakage bounds for
 
 Each is the `Prog` pyca/verified-garbage's (VG's) registration builds the
 function from, written as its `Artifacts/<Routine>/<Arch>.lean` writes it, so
-that `proofs/Rind/<Arch>/Vg<Routine>Ct.lean`'s axioms are about it, and
+that `proofs/Rind/<Arch>/Vg<Routine>Ct.lean` proves its leakage bound, and
 `vg-print` prints it, for `admin/vg-bytes` to check against VG's assembly
 text and rind's machine code.
 -/

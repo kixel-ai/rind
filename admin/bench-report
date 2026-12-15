@@ -195,6 +195,7 @@ TLS = {
     },
     "Signatures and certificates": {
         "Ed25519": ["ed25519-sign/{lib}", "ed25519-verify/{lib}"],
+        "Ed448": ["ed448-keygen/{lib}", "ed448-sign/{lib}", "ed448-verify/{lib}"],
         **{
             f"ECDSA P-{bits}": [f"p{bits}-ecdsa-{step}/{{lib}}" for step in ["sign", "verify", "verify-der"]]
             for bits in [256, 384, 521]
@@ -1383,6 +1384,9 @@ NAMES = {
     "p256-ecdh": "P-256 ECDH",
     "ed25519-sign": "Ed25519 sign",
     "ed25519-verify": "Ed25519 verify",
+    "ed448-keygen": "Ed448 key generation",
+    "ed448-sign": "Ed448 sign",
+    "ed448-verify": "Ed448 verify",
     "p256-ecdsa-sign": "P-256 ECDSA sign",
     "p256-ecdsa-verify": "P-256 ECDSA verify",
     "p256-ecdsa-verify-der": "P-256 ECDSA verify, DER signature",
@@ -1494,6 +1498,7 @@ ALGORITHMS = [
     ("X25519", r"x25519-"),
     ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
+    ("Ed448", r"ed448-"),
     ("P-256", r"p256-"),
     ("P-384", r"p384-"),
     ("P-521", r"p521-"),
@@ -1568,7 +1573,7 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, X448 and X-Wing, which neither of the others offers.
+# for Argon2id, SLH-DSA, Ed448, X448 and X-Wing, which neither of the others offers.
 BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
 
 # Keep research implementations in collections, local comparisons and
@@ -1595,6 +1600,7 @@ TIER_ROWS = [
     ("X25519", r"x25519-"),
     ("X448", r"x448-"),
     ("Ed25519", r"ed25519-"),
+    ("Ed448", r"ed448-"),
     ("P-256 ECDH, ECDSA", r"p256-"),
     ("P-384 ECDH, ECDSA", r"p384-"),
     ("P-521 ECDH, ECDSA", r"p521-"),
@@ -3090,6 +3096,11 @@ def methodology(hosts, shown):
             if any("criterion_args" in hosts[n] for n in shown)
             else []
         ),
+        "",
+        "The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. "
+        "Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message "
+        "`03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty "
+        "context. Each library loads its key before timing and verifies the same RFC signature.",
         "",
         "On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls "
         "(`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. "

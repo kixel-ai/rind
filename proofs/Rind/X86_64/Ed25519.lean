@@ -1,4 +1,6 @@
 module
+public import Rind.Slice
+public import Rind.Bytes
 public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.S2nCurve25519
 public import Rind.X86_64.Sha512
@@ -200,11 +202,6 @@ theorem clamp_spec (x : Std.Array U8 32#usize) :
 theorem leNat_append (a b : List U8) : leNat (a ++ b) = leNat a + 256 ^ a.length * leNat b := by
   simp [leNat, Nat.ofDigits_append]
 
-theorem setSlice!_at {α : Type _} (X R S : List α) (i : Nat) (hX : X.length = i)
-    (h : S.length ≤ R.length) : (X ++ R).setSlice! i S = X ++ S ++ R.drop S.length := by
-  simp only [List.setSlice!, ← hX, List.drop_append]
-  simp [min_eq_left h]
-
 theorem splice_top_bit (y3 xb i i1 y31 : U64) (hy : y3.val < 2 ^ 63)
     (hi : i.val = (y3 &&& 9223372036854775807#u64).val) (hi1 : i1.val = (xb.val <<< 63) % U64.size)
     (hy31 : y31.val = (i ||| i1).val) : y31.val = y3.val + 2 ^ 63 * (xb.val % 2) := by
@@ -345,15 +342,9 @@ theorem try_from_shared_spec {T : Type} (N : Usize) (s : Slice T) :
   · simp [h, hl.mp h]
   · simp [h, mt hl.mpr h]
 
-/-- `<[T; N]>::try_from(&[T])` of a slice of `N` elements. -/
-@[step]
-theorem try_from_copy_ok {T : Type} (N : Usize) (inst : core.marker.Copy T) (s : Slice T)
-    (h : s.length = N.val) :
-    core.array.TryFromArrayCopySlice.try_from N inst s ⦃ r => ∃ a, r = .Ok a ∧ a.val = s.val ⦄ := by
-  apply WP.spec_mono (core.array.TryFromArrayCopySlice.try_from.step N inst s)
-  rintro (a | e) hr
-  · exact ⟨a, rfl, hr.1⟩
-  · exact absurd h hr
+-- The limb-conversion proof above uses Aeneas's general conversion spec.
+-- Use the fixed-length copy spec here without exporting it to importers.
+attribute [local step] try_from_copy_ok
 
 /-- `<&[T; N]>::try_from(&[T])` of a slice of `N` elements. -/
 @[step]
@@ -395,15 +386,6 @@ theorem slice_eq_array_spec {N : Usize} (s : Slice U8) (a : Std.Array U8 N) :
     (fun x y => by simp [liftFun2]))
   intro b hb
   rw [hb, Slice.eq_iff, Array.val_to_slice]
-
-/-- `[u8] == [u8]`. -/
-@[step]
-theorem slice_eq_spec (s t : Slice U8) :
-    core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8 s t ⦃ b => b ↔ s.val = t.val ⦄ := by
-  apply WP.spec_mono (core.slice.cmp.PartialEqSlice.eq_homo_spec _ s t
-    (fun x y => by simp [liftFun2]))
-  intro b hb
-  rw [hb, Slice.eq_iff]
 
 theorem edModEncode_lt_pow (x : Int) : edModEncode x < 2 ^ 255 :=
   lt_of_lt_of_le (edModEncode_lt x) (by norm_num [p25519])

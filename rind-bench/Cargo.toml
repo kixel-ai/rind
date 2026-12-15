@@ -178,6 +178,10 @@ name = "ed25519"
 harness = false
 
 [[bench]]
+name = "ed448"
+harness = false
+
+[[bench]]
 name = "hkdf"
 harness = false
 
