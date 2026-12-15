@@ -464,7 +464,10 @@ organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
 `build`, `sanitizers`, `coverage`, `lints`, `prove`,
-and `regenerate` run daily. Every day on main, `Check` runs
+and `regenerate` run daily. On `kixel-ai/rind`'s `main`, `lints`'s `powerset`
+and the Nix-backed x86_64 Linux jobs in `prove` use the `public-async`
+runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
+runners, as do the ARM jobs and `prove`'s selector. Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
 tier, including `rs-extended`, and reuses matching public passes. This covers
 tasks the diff-scoped gates omit. To rerun them all locally without reusing
