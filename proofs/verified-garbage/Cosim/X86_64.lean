@@ -57,9 +57,14 @@ def eBinOps : List EBinOp := [.vpaddq, .vpsubq, .vpxorq, .vpandq, .vporq]
 def lens : List VLen := [.l128, .l256]
 def bools : List Bool := [false, true]
 
-def _root_.VG.X86_64.Reg.idx (r : Reg) : Nat := regs.idxOf r
-def _root_.VG.X86_64.XReg.idx (r : XReg) : Nat := xregs.idxOf r
-def _root_.VG.X86_64.HReg.idx (r : HReg) : Nat := hregs.idxOf r
+def _root_.VG.X86_64.Reg.idx (r : Reg) : Nat := r.ctorIdx
+def _root_.VG.X86_64.XReg.idx (r : XReg) : Nat := r.ctorIdx
+def _root_.VG.X86_64.HReg.idx (r : HReg) : Nat := r.ctorIdx
+
+-- The runner and the image arrays use this register order.
+example (r : Reg) : r.idx = regs.idxOf r := by cases r <;> decide
+example (r : XReg) : r.idx = xregs.idxOf r := by cases r <;> decide
+example (r : HReg) : r.idx = hregs.idxOf r := by cases r <;> decide
 
 /-! ## Parsing -/
 
@@ -381,14 +386,24 @@ structure Img where
 
 def stateLen : Nat := 16 * 8 + 4 + 4 + 32 * 64 + 8 * 8 + dataLen
 
-def Img.encode (i : Img) : ByteArray := Id.run do
+/-- Directed cases reuse the same wide vectors across instructions. Cache
+their little-endian bytes, checking each model result against the cached
+value so even an unexpected register change reaches the runner. -/
+private abbrev VectorBytes := Array (BitVec 512 × ByteArray)
+
+def Img.encode (i : Img) (cached : VectorBytes := #[]) : ByteArray := Id.run do
   let mut b := ByteArray.emptyWithCapacity stateLen
   for v in i.gpr do
     b := pushBV b v
   let fl := (if i.cf then 1 else 0) + (if i.zf then 2 else 0) + (if i.sf then 4 else 0) + (if i.of then 8 else 0)
   b := pushLE b fl 4
   b := pushBV b i.mxcsr
-  for v in i.zmm do
+  for h : j in [0:i.zmm.size] do
+    let v := i.zmm[j]
+    if let some (orig, bytes) := cached[j]? then
+      if v == orig then
+        b := b ++ bytes
+        continue
     b := pushBV b v
   for v in i.k do
     b := pushBV b v
@@ -595,6 +610,8 @@ def run (i : Instr) (s : State) : Option State :=
 
 /-- The address and width of VG's common contiguous stores. -/
 private def storeSpan : Instr → Option (MemOp × Nat)
+  -- With zero unknowns, releasing a frame preserves every byte.
+  | .pop .. | .free _ => some (⟨.rsp, none, 1, 0⟩, 0)
   | .store m _ => some (m, 8)
   | .store32 m _ => some (m, 4)
   | .store16 m _ => some (m, 2)
@@ -610,10 +627,12 @@ private theorem storeSpan_preserves {i : Instr} {s t : State} {m : MemOp} {n : N
   unfold storeSpan at hs
   split at hs <;> cases hs
   all_goals
-    simp only [run, exec, State.store64, State.store32, State.store16, State.store8,
+    simp only [run, pop, exec, State.store64, State.store32, State.store16, State.store8,
       State.store128, State.store256, State.store512] at hr
     split at hr <;> cases hr
-    simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+    first
+    | solve | simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+    | simp [lose, BitVec.extractLsb']
 
 /-- A push writes below the starting stack pointer, a pop reads above it. -/
 def stackPointer (offset : Option Nat) (width : Nat) (push : Bool) : Gen Nat := do
@@ -684,8 +703,13 @@ def jcc (c : Cond) : ByteArray :=
 /-- `call rel32` (`E8`, SDM Vol. 2 "CALL"). -/
 def callRel : ByteArray := ByteArray.mk #[0xE8] ++ rel32 (insnAddr + 5)
 
-def caseBytes (start out : Img) (marker : Bool) (mask : Nat) : ByteArray :=
-  (start.encode ++ out.encode).push (if marker then 1 else 0) |>.push mask.toUInt8
+private def directedVectors : Array VectorBytes :=
+  -- Only the vector pattern cycles every three rows. A cache miss
+  -- always encodes the actual value, even if that pattern changes.
+  (directed.extract 0 3).map fun (img, _) => img.zmm.map fun v => (v, pushBV .empty v)
+
+def caseBytes (start out : Img) (marker : Bool) (mask : Nat) (cached : VectorBytes := #[]) : ByteArray :=
+  (start.encode cached ++ out.encode cached).push (if marker then 1 else 0) |>.push mask.toUInt8
 
 /-- Keep all n random successes, retrying only those. Each directed image
 gets one attempt with its own fixed seed for table words and other setup.
@@ -704,7 +728,7 @@ def insnCases (n : Nat) (attempt : Img → Option Nat → Gen (Option (Img × Im
   for h : j in [0:directed.size] do
     let (img, offset) := directed[j]
     if let some (start, out, mask) := (attempt img offset).run' j.toUInt64 then
-      cases := cases.push (caseBytes start out false mask)
+      cases := cases.push (caseBytes start out false mask directedVectors[j % 3]!)
   return some cases
 
 /-- `vpmadd52luq` or `vpmadd52huq` on ymm registers, of which VEX encodes
