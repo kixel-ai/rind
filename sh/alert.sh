@@ -99,9 +99,10 @@ timed_out() {
 }
 
 # A workflow's name when a failure there would otherwise go unseen: it runs
-# outside a pull request (whose failure shows on the PR), outside a caller
-# (whose run reports it), and outside a manual dispatch (whose dispatcher is
-# watching it). A workflow without a name can't be listed in
+# outside a pull request (whose failure shows on the PR), outside a queue
+# candidate (whose failure goes to the queue watcher and fixer), outside a
+# caller (whose run reports it), and outside a manual dispatch (whose
+# dispatcher is watching it). A workflow without a name can't be listed in
 # alert.yml, so it is an error rather than a skip.
 # shellcheck disable=SC2016 # A jq program, not a shell expansion.
 alertable='
@@ -109,7 +110,13 @@ alertable='
         elif type == "array" then .
         elif type == "object" then keys
         else error("cannot read on:") end) as $triggers
-    | if $triggers - ["pull_request", "pull_request_target", "merge_group", "workflow_call", "workflow_dispatch"] == [] then empty
+    | ((.on | type == "object")
+        and (.on.push | type == "object")
+        and ((.on.push | keys) - ["branches", "paths", "paths-ignore"] == [])
+        and (.on.push.branches | type == "array" and length > 0 and all(type == "string" and startswith("quest-queue/")))) as $queue_push
+    | ($triggers - (["pull_request", "pull_request_target", "merge_group", "workflow_call", "workflow_dispatch"]
+        + (if $queue_push then ["push"] else [] end))) as $alert_triggers
+    | if $alert_triggers == [] then empty
     elif (.name | type) != "string" or .name == "" then error("no top-level name:")
     else .name end'
 

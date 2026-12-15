@@ -1,17 +1,18 @@
 name: Queue build
 
-# The merge queue's build of a group, on kixel-ai's self-hosted `public`
-# runners, and rind's tests on aarch64 Linux, on its `public-linux-arm64`
-# runner (the Mac mini's VM, which dotfiles' mini/ sets up). Only queue.yml and
-# queue-pr.yml call it, both at main. Those runner groups admit only the
-# workflows on dotfiles' allowlist (nixos/modules/ci-public-workflows.nix and
-# mini/), this one at refs/heads/main among them, so no other workflow can
-# reach those runners, and a PR's edit to this file runs only after it lands.
-# queue-pr.yml's call runs on every pull request, a fork's included, so the
-# groups admit those calls too: each job's `if` on the merge group and this
-# repository is all that keeps them off the runners. It uses no local action, since main's copy runs
-# against every group's tree, so a PR that moved or deleted one could not
-# land. The tree's own setup belongs in `just ci`.
+# The queue's build of a merge group or Kixel Quest candidate on main, on
+# kixel-ai's self-hosted `public` runners, and rind's tests on aarch64 Linux,
+# on its `public-linux-arm64` runner (the Mac mini's VM, which dotfiles' mini/
+# sets up). Only queue.yml and queue-pr.yml call it, both at main. Those runner
+# groups admit only the workflows on dotfiles' allowlist
+# (nixos/modules/ci-public-workflows.nix and mini/), this one at
+# refs/heads/main among them, so no other workflow can reach those runners, and
+# a PR's edit to this file runs only after it lands. queue-pr.yml's call runs
+# on every pull request, a fork's included, so the groups admit those calls
+# too: each job's `if` on main's merge group or protected candidate branch and
+# this repository is all that keeps them off the runners. It uses no local
+# action, since main's copy runs against every candidate's tree, so a PR that
+# moved or deleted one could not land. The tree's own setup belongs in `just ci`.
 on:
   workflow_call:
 
@@ -26,37 +27,71 @@ jobs:
     name: Build
     # On a pull request queue-pr.yml's call reports this job's context as
     # skipped, without a runner, which satisfies the requirement there; only
-    # a merge group builds. GitHub's allowlist matches this called workflow,
-    # not its caller, and the `public` group is shared, so a sibling
-    # repository's merge group calling it must get no runner either.
-    if: github.repository == 'kixel-ai/rind' && github.event_name == 'merge_group'
+    # main's merge group or Kixel Quest's `quest-queue/main/candidate` builds
+    # (never `quest-queue/stable/candidate`). GitHub's allowlist matches this
+    # called workflow, not its caller, and the `public` group is shared, so a
+    # sibling repository's merge group or push calling it must get no runner
+    # either.
+    if: >-
+      github.repository == 'kixel-ai/rind' &&
+      (github.event_name == 'merge_group' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/quest-queue/main/candidate'))
     # Labels alone, as kodecs' queue names its runners: with `group: public`
     # the job never reached the group's idle runners.
     runs-on: [self-hosted, public]
     # Below the queue's 90-minute response window, so a hung build reports
-    # before the group expires.
+    # before the candidate expires.
     timeout-minutes: 60
     env:
-      BASE: ${{ github.event.merge_group.base_sha }}
       # Run quest.toml's pr tier: the host's tests and quick lints, plus the
-      # wasm fixture's own checks when a diff touches it. It stops at the first failure, which ejects the group whatever
+      # wasm fixture's own checks when a diff touches it. It stops at the first failure, which ejects the candidate whatever
       # else fails, and reuses no pass from the runner's disk. The rest of
       # `rs` and the slower tasks run in check.yml's nightly run, since every
-      # group waits on this build.
+      # candidate waits on this build.
       CHECK_QUEUE: 1
     steps:
+      # Only main's queue (GitHub's merge queue or Kixel Quest's protected
+      # candidate branch) may write to the persistent mbx store and shared
+      # remote cache from this runner. Actions expressions ignore case while
+      # Git refs and branch rulesets are case-sensitive, so verify the exact
+      # caller and ref in bash before checking out untrusted code.
+      - name: Require main's queue
+        env:
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          if [[ "$WORKFLOW" != 'Queue' ]]; then
+            echo "::error::The persistent mbx store and shared remote cache require caller workflow Queue, got '$WORKFLOW'." >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == 'merge_group' ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/gh-readonly-queue/main/* ]]; then
+              echo "::error::The persistent mbx store and shared remote cache require main's merge queue, got '$GITHUB_REF'." >&2
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then
+            if [[ "$GITHUB_REF" != 'refs/heads/quest-queue/main/candidate' ]]; then
+              echo "::error::Expected exact candidate ref refs/heads/quest-queue/main/candidate, got '$GITHUB_REF'." >&2
+              exit 1
+            fi
+          else
+            echo "::error::Unsupported event '$GITHUB_EVENT_NAME'." >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      # Only main's merge queue may write to the persistent mbx store and
-      # shared remote cache from this runner. A maintainer picks each group's
-      # PR. This guard pins the caller and main's queue.
-      - name: Require main's merge queue
-        if: ${{ !(github.workflow == 'Queue' && startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/')) }}
+      - name: Resolve diff base
+        env:
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
         run: |
-          echo "::error::The persistent mbx store and shared remote cache require Queue on main's merge queue." >&2
-          exit 1
+          if [[ "$GITHUB_EVENT_NAME" == 'merge_group' ]]; then
+            base=$MERGE_GROUP_BASE
+          else
+            base=$(git merge-base refs/remotes/origin/main HEAD)
+          fi
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not determine queue base commit (got '$base')" >&2; exit 1; }
+          echo "BASE=$base" >> "$GITHUB_ENV"
       # mbx keys every compilation on its compiler, target, and inputs, so the
       # runner's store serves every group without a cache key of ours, and its
       # managed target, outside the checkout, survives the checkout's clean.
@@ -106,8 +141,8 @@ jobs:
             echo "::error::mbx setup installed no Cargo shim: $(mbx setup --status 2>&1)"
             exit 1
           fi
-      - name: Check and test the merge group
-        # Every group waits on this build, so it waits only for memory, never
+      - name: Check and test the queue candidate
+        # Every candidate waits on this build, so it waits only for memory, never
         # behind the host's agent load.
         env:
           QUEST_GATE_PRIORITY: 1
@@ -123,22 +158,57 @@ jobs:
   linux-aarch64:
     name: Build aarch64 Linux
     # The same guards as `Build`: both runner groups are shared, so a sibling
-    # repository's merge group calling this workflow must get no runner.
-    if: github.repository == 'kixel-ai/rind' && github.event_name == 'merge_group'
+    # repository's merge group or push calling this workflow must get no runner.
+    if: >-
+      github.repository == 'kixel-ai/rind' &&
+      (github.event_name == 'merge_group' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/quest-queue/main/candidate'))
     runs-on: [self-hosted, public-linux-arm64]
     timeout-minutes: 60
     env:
-      BASE: ${{ github.event.merge_group.base_sha }}
       CHECK_MODULES: rs
       # The tests alone, as the build above runs them. The rest of `rs`
       # reaches aarch64 Linux only in the nightly `build`.
       CHECK_QUEUE: 1
     steps:
+      - name: Require main's queue
+        env:
+          WORKFLOW: ${{ github.workflow }}
+        run: |
+          if [[ "$WORKFLOW" != 'Queue' ]]; then
+            echo "::error::queue-build.yml requires caller workflow Queue, got '$WORKFLOW'." >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == 'merge_group' ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/gh-readonly-queue/main/* ]]; then
+              echo "::error::Build aarch64 Linux requires main's merge queue, got '$GITHUB_REF'." >&2
+              exit 1
+            fi
+          elif [[ "$GITHUB_EVENT_NAME" == 'push' ]]; then
+            if [[ "$GITHUB_REF" != 'refs/heads/quest-queue/main/candidate' ]]; then
+              echo "::error::Expected exact candidate ref refs/heads/quest-queue/main/candidate, got '$GITHUB_REF'." >&2
+              exit 1
+            fi
+          else
+            echo "::error::Unsupported event '$GITHUB_EVENT_NAME'." >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Test the merge group
+      - name: Resolve diff base
+        env:
+          MERGE_GROUP_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == 'merge_group' ]]; then
+            base=$MERGE_GROUP_BASE
+          else
+            base=$(git merge-base refs/remotes/origin/main HEAD)
+          fi
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::could not determine queue base commit (got '$base')" >&2; exit 1; }
+          echo "BASE=$base" >> "$GITHUB_ENV"
+      - name: Test the queue candidate
         env:
           QUEST_GATE_PRIORITY: 1
         run: nix develop --command quest gate just ci "$BASE"
