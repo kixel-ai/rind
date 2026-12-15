@@ -28,6 +28,7 @@ Follows the choices settled with the maintainer on 2026-11-21:
   - NEON ChaCha20-Poly1305 seal and open (`VgChaCha20Poly1305Ct.lean`), retiring `ct_qemu_chacha20poly1305`'s VG cases;
   - ChaCha20 on SVE2 (`VgChaCha20Ct.lean`), retiring `ct_qemu_chacha20`'s VG cases;
   - PBKDF2's four routines (`VgPbkdf2Ct.lean`), retiring `ct_qemu_pbkdf2`'s VG cases;
+  - ML-KEM-768's encapsulation key check (`vg_mlkem768_check_ek`, `VgMlKem768Ct.lean`), whose input is public, with no stub if BINSEC decodes it: `ct_binsec_mlkem768_vg_aarch64` runs only encapsulation, and the other regions deny the SHA-3 instructions that select VG's check;
   - the SHA-512 compression (`VgSha512Ct.lean`), which `ct_qemu_hmac` reaches through HMAC-SHA384 and HMAC-SHA512.
 - BINSEC may decode the NEON ChaCha20 and the P-256, P-384, and RSA precompute routines (`VgP256Ct.lean`, `VgP384Ct.lean`, `VgRsaCt.lean`), which need no stub if so: check that a region runs each that takes a secret.
 - Apply the per-case retirement rule: retire only the covered VG cases from each `ct_qemu_*` harness in the PR that lands its wrapper's BINSEC region, never before, and preserve any non-VG coverage in shared harnesses. Update `TESTING.md`'s constant-time column to cite the theorem and region.
