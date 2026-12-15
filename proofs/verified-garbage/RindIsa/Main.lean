@@ -1,5 +1,6 @@
 module
 public import RindIsa.Proven
+public import RindIsa.Rust
 @[expose] public section
 
 /-!
@@ -126,13 +127,32 @@ def originals : IO UInt32 := do
     IO.println s!"{p.blockPath} {String.join (bs.map (hex 2))}"
   return 0
 
+open Rind.Rust in
+/-- Compare the complete sections including RET, the linker inputs and
+the exact static read by the RIP-relative instruction. -/
+def rust : IO UInt32 := do
+  for (name, prog) in [("ct_copy::<32>", armCopy), ("Coeffs::from_message_bits", armMessage)] do
+    let some (ws, []) := Rind.AArch64.function prog
+      | IO.eprintln s!"rind-asm: aarch64 {name} does not encode without relocations"; return 1
+    IO.println (String.join ((ws.flatMap (VG.X86_64.Enc.le 4)).map (hex 2)))
+  for (name, prog) in [("ct_copy::<32>", x86Copy), ("Coeffs::from_message_bits", x86Message)] do
+    let some (bs, rs) := Rind.X86_64.function prog Rind.X86_64.plainRet
+      | IO.eprintln s!"rind-asm: x86_64 {name} does not encode"; return 1
+    IO.println (String.join (bs.map (hex 2)))
+    for r in rs do
+      IO.println s!"reloc {r.off} {r.type} {r.sym} {r.addend}"
+    for (name, ws) in Rind.X86_64.statics prog do
+      IO.println s!"static {name} {leHex 8 ws}"
+  return 0
+
 def main : List String → IO UInt32
   | ["aarch64"] => aarch64
   | ["x86_64"] => x86_64
+  | ["rust"] => rust
   | ["drops"] => do
     for g in Rind.Drop.cases do
       let calls := g.calls.map fun (i, n) => s!"{i}+{n}"
       IO.println s!"{g.name} {g.size} {String.intercalate " " calls}"
     return 0
   | ["originals"] => originals
-  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | drops | originals"; return 2
+  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | rust | drops | originals"; return 2

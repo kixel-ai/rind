@@ -1,11 +1,12 @@
 import Cosim.AArch64
 import RindIsa.Proven
+import RindIsa.Rust
 
 /-!
 # Cosimulating rind's extension of VG's AArch64 model
 
 Each distinct instruction and branch of the functions and inline
-blocks in `RindIsa/Proven.lean`, as its machine code
+blocks in `RindIsa/Proven.lean` and `RindIsa/Rust.lean`, as its machine code
 (`Instr.encode`), the words `admin/prove lean` checks rind's build emits,
 run in the model from
 random states and on the CPU from the same ones, as `Cosim/AArch64.lean`
@@ -38,7 +39,8 @@ def parts : VG.Code Rind.AArch64.Instr Rind.AArch64.Cond →
 /-- All the functions and inline blocks whose bytes rind checks. -/
 def programs : List (String × VG.Prog Rind.AArch64.isa) :=
   BnMulMont.pieces ++
-  proven.map (fun p => (p.path, p.prog)) ++ provenBlocks
+  proven.map (fun p => (p.path, p.prog)) ++ provenBlocks ++
+  [("ct_copy", Rind.Rust.armCopy), ("from_message_bits", Rind.Rust.armMessage)]
 
 /-- The same concrete inputs for the inventory and the CPU cases. -/
 def inputs : List Rind.AArch64.Instr × List Rind.AArch64.Cond :=
@@ -53,6 +55,7 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
   for _ in [0:32] do
     let mut img ← randomImg
     match i with
+    | .ld1S _ n _ | .ldrWPost _ n => img := img.setReg n (windowBase + (← below (windowLen - 3)))
     | .saveFp k =>
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase + 16 * k.val) (windowBase + windowLen)) }
     | .loadFp _ =>
@@ -76,7 +79,6 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
     | .stpZeros .sp k =>
       let off := 8 * k.val
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
-    | .ldrWPost _ n => img := img.setReg n (windowBase + (← below (windowLen - 3)))
     | .ldpWPost _ _ n => img := img.setReg n (windowBase + (← below (windowLen - 7)))
     | .ldpW _ _ n off | .stpW _ _ n off =>
       img := img.setReg n (windowBase + (← below (windowLen - 7)) - 4 * off.val)
@@ -109,6 +111,11 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
       img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
     | .ldpDPost .. | .restoreFrame16 | .restorePair .. =>
       img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 16)) }
+    | .stpQ _ _ n k =>
+      img := img.setReg n (windowBase + (← below (windowLen - 31)) - 16 * k.val)
+    | .strQRegShl _ n m =>
+      let a := windowBase + (← below (windowLen - 15))
+      img := img.setReg n (((a : Int) - 16 * (img.gpr[m.index]!).toNat) % 2 ^ 64).toNat
     | .ldpQ _ _ n off =>
       let addr := windowBase + (← below (windowLen - 32 + 1))
       img := img.setReg n (((addr : Int) - off) % 2 ^ 64).toNat

@@ -1,18 +1,20 @@
 import Cosim.X86_64
 import RindIsa.Proven
+import RindIsa.Rust
 
 /-!
 # Cosimulating rind's extension of VG's x86_64 model
 
 Each distinct instruction and branch of the x86_64 functions and inline
-blocks in `RindIsa/Proven.lean`, as its machine code
+blocks in `RindIsa/Proven.lean` and `RindIsa/Rust.lean`, as its machine code
 (`Instr.encode`), run in the model from random and directed states and on the CPU from
 the same ones, as `Cosim/X86_64.lean` runs VG's: VG's own instructions
 through its cases, the others through `extCase`. A RIP-relative operand,
 whose displacement the linker fills, points at `symTarget` in both: its
 displacement in the machine code, and its static's address in the model.
 The padding (`align`, `jmpAlign`), which runs as no instructions, is not
-cosimulated: `admin/prove lean` checks its bytes.
+cosimulated: `admin/prove lean` checks its bytes. The external `memset`
+call uses an ABI contract and has no CPU case.
 -/
 
 namespace Cosim.RindX86_64
@@ -74,7 +76,7 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   | .pop _ => img := img.setReg .rsp (← stackPointer offset 8 false)
   | .aluRsp .add _ => img := img.setReg .rsp (windowBase + 8 * (← below 4))
   | .movRsp r => img := img.setReg r (windowBase + windowLen - 8 * (← below 4))
-  | .mulMem m | .notMem m | .vload _ _ m | .vstoreQ _ m _
+  | .movdMem _ m | .sub8Mem _ m | .mulMem m | .notMem m | .vload _ _ m | .vstoreQ _ m _
   | .vpbroadcastdLoad _ m | .vpermqLoad _ m _
   | .cmpByteZero m | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
   | .vmovdStore m _ | .vpextrw m _ _
@@ -99,15 +101,17 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 
 /-- The machine code of `i` at `insnAddr`: a RIP-relative operand of aws-lc's
 code with its displacement, its last four bytes, the distance from its end
-to `symTarget`; `rip` with its `disp32` 2, then any immediate after it,
+to `symTarget`; `rip` with its `disp32` past the jump and padding, then any immediate after it,
 then `jmp` (`EB cb`) over the static's words, so it reads them. -/
 def code (i : Rind.X86_64.Instr) : Option ByteArray :=
   (i.encode 0).map fun bs =>
     let bs : List Nat := match i, i.sym with
       | .rip op _ ws, _ =>
         let tbl := ws.flatMap fun (w : BitVec 64) => Enc.le 8 w.toNat
-        bs.take (bs.length - 4 - op.tail) ++ [2, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
-          [0xEB, tbl.length] ++ tbl
+        -- Align the inline constant for legacy MOVDQA.
+        let pad := Rind.X86_64.padLen 16 (insnAddr + bs.length + 2)
+        bs.take (bs.length - 4 - op.tail) ++ [2 + pad, 0, 0, 0] ++ bs.drop (bs.length - op.tail) ++
+          [0xEB, pad + tbl.length] ++ List.replicate pad 0 ++ tbl
       | _, some _ => bs.take (bs.length - 4) ++ Enc.le 4 (((symTarget : Int) - (insnAddr + bs.length)) % 2 ^ 32).toNat
       | _, none => bs
     ⟨(bs.map (·.toUInt8)).toArray⟩
@@ -139,11 +143,14 @@ def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 to fit in memory. -/
 def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) := Id.run do
   let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
-    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces ++
+    [Rind.Rust.x86Copy, Rind.Rust.x86Message]
   let (is, cs) := progs.foldl
     (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out : Array (Gen (Except String (List (Block × List String)))) := #[]
   for i in is.eraseDups do
+    -- An external ABI contract, not an instruction the runner can execute in isolation.
+    if let .memset512 := i then continue
     if let .align _ := i then continue
     if let .jmpAlign _ := i then continue
     out := out.push do

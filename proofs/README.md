@@ -24,6 +24,7 @@ hosted runner's 90 minutes, so until a self-hosted runner checks them, run
 until then. While editing a proof, `admin/prove lean
 Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
+The special target `RindIsa.Rust` runs [all RindIsa ELF checks](#release-rust).
 Use bare `admin/prove lean` for the full suite, including Rust quotation checks,
 fresh kernel replay, and the external kernels, which add over an hour;
 `admin/prove --fast lean` skips the external kernels and records no pass.
@@ -796,6 +797,89 @@ checks against qemu-arm.
 `sh/subshell.sh hol-light -- admin/prove cosim` runs both
 cosimulations, on an x86_64 CPU with AVX2.
 
+## Release Rust
+
+Run `sh/subshell.sh prove -- admin/prove lean RindIsa.Rust` for the release
+ELF checks, including assembly and drop glue. Use `admin/prove lean Rind.Rust`
+for the [SymCrypt bridge](Rind/Rust.lean). The full Lean run includes both. On Linux x86_64 and
+aarch64 the same release rlibs as [drop glue](#release-drop-glue) supply
+two complete sections per architecture.
+
+- `ct_copy::<32>` keeps each output byte for a one and copies the
+  corresponding input byte for a zero. The trace theorem allows any
+  condition word.
+- `Coeffs::from_message_bits` writes all 256 coefficients in LSB-first
+  order. For bit b, FIPS 203 (4.8) rounds 3329b/2 to the nearest integer,
+  ties up. The proof covers the inlined `ct_select_i16(b, 1665, 0)` at
+  every lane. There is no general standalone select in these objects.
+
+The optional portable-only comparator is outside this calibration. Its
+variable-length loop and x86 tail require different loop invariants.
+Extending the calibration beyond these two functions requires an automated
+ELF-to-RindIsa decoder.
+
+[The programs](verified-garbage/RindIsa/Rust.lean) use the same
+`Rind.AArch64` and `Rind.X86_64` instructions, encoders and semantics as
+the assembly proofs. [The ELF reader](../admin/drop-glue) requires unique
+whole-section definitions. It compares both sections with `rind-asm rust`,
+including alignment, return bytes and the two x86_64 message relocations.
+It resolves the mask by the relocation's symbol-table index, checks that
+`.rodata.cst16` is allocated and read-only, and compares the selected
+16 bytes. Local names can repeat.
+[The regression test](../admin/test-rust-mask) redirects that index between
+two same-named locals. All other relocations in these sections fail the check.
+
+[Arm](Rind/Rust/Arm.lean) and [x86](Rind/Rust/X86.lean) each prove a
+terminating execution, restoration of the stack and callee-saved registers,
+and VG's `ConstantTime` for both programs. The loop invariant tracks the
+input and all completed 16-byte output rows. VG determinism gives the same
+result for every execution. [The bridge](Rind/Rust.lean) extracts each
+little-endian halfword and proves equality to SymCrypt's
+`Polynomial.Decompress 1 (ByteDecode B)`. The instruction cases run in
+`admin/prove vg` on each architecture.
+
+The proofs assume the shared ISA models, correct ELF extraction and
+linking, disjoint valid buffers and stack, ABI alignment and a public
+return path. The x86 copy can write its 128-byte System V red zone. The
+x86 message destination is 16-byte aligned. Its GOT call precedes every
+message read. The external contract requires `memset(out, 0, 512)` to
+return with a public trace and preserve the ABI. The model checks the
+arguments and write permission, clears the destination, clobbers volatile
+state and records the GOT slot, return slot and destination. The proof
+covers the standalone release symbols up to the ABI return. Copies inlined
+elsewhere in the crate, call-site binding, downstream LTO and timing outside
+VG's leakage model remain out of scope.
+
+### Calibration
+
+On desktop (Linux x86_64, rustc 1.98.1, Lean 4.36.0), checking the five
+files sequentially with warm imports took 27.74 s wall time and 2,045,992
+KiB peak RSS. The shared ISA programs occupy 88 lines. The proof files
+total 1,002 lines including comments and axiom pins (142 common, 249
+AArch64, 468 x86_64 and 143 for the bridge). This excludes the shared
+ISA definitions and release builds. To repeat from `proofs/` after both
+scoped checks, run the following in the prove shell.
+
+```sh
+lake env /usr/bin/time -f '%e %M' bash -ec '
+  (cd verified-garbage && lean RindIsa/Rust.lean)
+  lean Rind/Rust/Common.lean
+  lean Rind/Rust/Arm.lean
+  lean Rind/Rust/X86.lean
+  lean Rind/Rust.lean
+'
+```
+
+Adding `-C opt-level=2` to `build_asm` in place of release's level 3
+inlined the copy and scalarized both message loops. Neither architecture
+matched. Such changes need a new lift before the gate can pass.
+
+Forcing `#[inline(never)]` on the select cost 2835 instructions per
+decapsulation (2560 in the 256 calls alone), so it stays inline.
+`sh/subshell.sh bench -- swole sim origin/main -- -p rind-bench --bench mlkem`
+on x86_64 measured increases of 3.22%, 2.69% and 2.02% at ML-KEM-512,
+768 and 1024, with unchanged aws-lc-rs instruction counts.
+
 ## Release drop glue
 
 For Linux x86_64 and aarch64, `admin/prove lean` builds
@@ -920,7 +1004,7 @@ On AArch64, `admin/prove vg` also compares the
 [instruction inventory](verified-garbage/Cosim/aarch64-inventory.txt)
 with the constructor families actually in use. The first column names the
 source. The `rind` rows come from the functions and inline blocks in
-`RindIsa/Proven.lean` that the cosimulator traverses. The `vg` rows come
+`RindIsa/Proven.lean` and the programs in `RindIsa/Rust.lean`. The `vg` rows come
 from the AArch64 roots of `admin/import-vg` and the routines they reach.
 The cosimulation also exercises VG routines outside that set.
 
@@ -939,11 +1023,12 @@ by constructor, the inventory rejects any instance of a covered form
 outside its theorem's domain. When a form appears or disappears, inspect
 the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
-Rows marked `sail` have an encoded-word refinement. The unmarked rows
-are the new `bn_mul_mont` forms, including its stack adjustments, memory
-transfers, low-bit tests and zero-register operands. They rely on CPU
-cosimulation while [Sail refinement is pending](https://github.com/kixel-ai/rind/issues/2107).
-CPU cosimulation also checks the marked forms independently.
+Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
+every row and is the only check of instruction semantics for unmarked forms.
+These include [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
+and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
+`negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
+reuse the unmarked `movZero`.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.

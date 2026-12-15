@@ -474,7 +474,44 @@ private theorem instruction (h : Outside p s) (hl : lo.toNat ≤ s.lo.toNat) (i 
   case vg | vpxordX | vpxordY | vshufi64x2 | vmovdqu8Store | movPad | mulxD32 =>
     simp only [exec, view]
     exact liftVG h (vgStep h.clear _)
-  case lea | leaSym =>
+  case memset512 =>
+    intro t ht
+    simp only [exec, memset512, runAt, put] at ht ⊢
+    split at ht <;> cases ht
+    rename_i ha
+    obtain ⟨hz, hn, hw, hal, hc, hs⟩ := ha
+    refine ⟨still h rfl ⟨rfl, rfl⟩, ?_⟩
+    have ok : s.vg.gpr .rsi = 0 ∧ s.vg.gpr .rdx = 512 ∧ InRegions s.vg.wr (s.vg.gpr .rdi) 512 ∧
+        (s.vg.gpr .rsp).toNat % 16 = 0 ∧ claimed (put p s.vg) ≠ none ∧ lo.toNat + 8 ≤ (s.vg.gpr .rsp).toNat :=
+      ⟨hz, hn, hw, hal, hc, Nat.le_trans (Nat.add_le_add_right hl _) hs⟩
+    erw [ite_eq_left ok]
+    congr 3
+    funext b
+    simp only [applyMem, VG.Mem.writeW, VG.Mem.write, Nat.reduceDiv]
+    by_cases hd : (b - s.vg.gpr .rdi).toNat < 512
+    · simp only [hd, ↓reduceIte, h.clear.wr.byte hw hd]; rfl
+    · simp only [hd, ↓reduceIte]
+      by_cases hslot : (b - (s.vg.gpr .rsp - 8)).toNat < 8
+      · have hb : p b = none := by
+          apply h b
+          right
+          cases old : s.vg.wr with
+          | nil => simp [claimed, old] at hc
+          | cons r rs =>
+            simp only [claimed, old] at hc
+            split at hc <;> try contradiction
+            simp only [StackRoom, old, ‹r.base = s.vg.gpr .rsp›]
+            have ht : (b - (s.vg.gpr .rsp - 8)).toNat < 8 := by assumption
+            rw [BitVec.toNat_sub, BitVec.toNat_sub, show (8 : Addr).toNat = 8 by rfl] at ht
+            omega
+        simp only [hb, hslot, ↓reduceIte]; rfl
+      · simp only [hslot, ↓reduceIte]
+  case sub8Mem =>
+    simp only [exec, view, loads h.clear]
+    split
+    · intro _ e; cases e
+    · exact Step.map fun _ => ⟨still h rfl ⟨rfl, rfl⟩, rfl⟩
+  case movzx8Reg | lea | leaSym =>
     simp only [exec, view, addr]
     split
     · intro _ e; cases e

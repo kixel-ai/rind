@@ -1238,7 +1238,10 @@ only those modules and what they import. It regenerates and checks the
 translations those imports reach, as `admin/lean-translations` selects them.
 A module whose imports reach only committed `Rind` modules, such as
 `Rind.X86_64.Simd` or the assembly proofs over `RindIsa`, selects none.
-Copy guards run only for selected architectures.
+Copy guards run only for selected architectures. The special target
+`admin/prove lean RindIsa.Rust` runs all RindIsa ELF checks, including
+assembly and drop glue, on both Linux targets. See [release Rust](proofs/README.md#release-rust)
+for the SymCrypt bridge and shared ISA cosimulation.
 Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
 the external kernels (over an hour more; `admin/prove --fast lean` skips them
 and records no pass), and the rest of the proof suite.

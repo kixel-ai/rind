@@ -84,6 +84,17 @@ def Base.aligned (b : Base) (s : State) : Bool :=
   b != .sp || s.vg.sp.toNat % 16 == 0
 
 inductive Instr
+  /-- Unsigned offsets in units of the transfer size. -/
+  | ldrbSp (t : Reg) (off : Fin 4096)
+  | ldrSSp (t : VReg) (off : Fin 4096)
+  | stpQ (t u : VReg) (n : Reg) (off : Fin 64)
+  | strQRegShl (t : VReg) (n m : Reg)
+  | negW (d m : Reg)
+  /-- AND with a low mask of imms + 1 bits, and single-bit UBFX. -/
+  | andImmW (d n : Reg) (imms : Fin 31)
+  | ubfxW (d n : Reg) (bit : Fin 32)
+  | ld1S (t : VReg) (n : Reg) (lane : Fin 4)
+  | subhnS (high : Bool) (d n m : VReg)
   /-- TST of the low imms + 1 bits, and the explicit HINT #0. -/
   | tstLow (n : Reg) (imms : Fin 63)
   | nop
@@ -437,6 +448,32 @@ An access through `sp` faults unless it is 16-byte aligned, as Linux's
 SCTLR_EL1.SA0 makes it (DDI 0487 D1.3.10, "SP alignment checking"), and
 AAPCS64 keeps it (§6.4.5.1, "SP mod 16 = 0"). -/
 def exec : Instr → State → Option State
+  -- DDI 0487 C6.2, C7.2. LDR S clears the high bits, LD1 preserves other lanes.
+  | .ldrbSp t k, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      (s.vg.load (s.vg.sp + BitVec.ofNat 64 k.val) 1).map fun b =>
+        { s with vg := s.vg.write .w t (b.setWidth 32) }
+    else none
+  | .ldrSSp t k, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      (s.vg.load (s.vg.sp + BitVec.ofNat 64 (4 * k.val)) 4).map fun w =>
+        { s with vg := s.vg.setV t (w.setWidth 128) }
+    else none
+  | .stpQ t u n k, s =>
+    (stQ s.vg (s.vg.gpr n + BitVec.ofNat 64 (16 * k.val)) t u).map fun g => { s with vg := g }
+  | .strQRegShl t n m, s =>
+    (s.vg.store (s.vg.gpr n + (s.vg.gpr m <<< 4)) 16 (s.vg.v t)).map fun g => { s with vg := g }
+  | .negW d m, s => some { s with vg := s.vg.write .w d (-(s.vg.read .w m)) }
+  | .andImmW d n l, s =>
+    some { s with vg := s.vg.write .w d (s.vg.read .w n &&& BitVec.ofNat 32 (2^(l.val+1)-1)) }
+  | .ubfxW d n b, s =>
+    some { s with vg := s.vg.write .w d (((s.vg.read .w n).extractLsb' b.val 1).setWidth 32) }
+  | .ld1S t n i, s =>
+    (s.vg.load (s.vg.gpr n) 4).map fun w => { s with vg := s.vg.setV t (setLane (s.vg.v t) 32 i.val w) }
+  | .subhnS high d n m, s =>
+    let lane := fun i => (vword (s.vg.v n) i - vword (s.vg.v m) i).extractLsb' 16 16
+    let v := lane 3 ++ lane 2 ++ lane 1 ++ lane 0
+    some { s with vg := s.vg.setV d (if high then v ++ dreg s.vg d else v.setWidth 128) }
   -- DDI 0487 C6.2. Writeback never aliases a transfer register.
   | .tstLow n k, s =>
     let v := s.vg.gpr n &&& bitMask (k.val + 1) 0
@@ -756,6 +793,14 @@ def exec : Instr → State → Option State
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others each register's or doubleword's. -/
 def addrs : Instr → State → List Addr
+  | .ldrbSp _ k, s => [s.vg.sp + BitVec.ofNat 64 k.val]
+  | .ldrSSp _ k, s => [s.vg.sp + BitVec.ofNat 64 (4 * k.val)]
+  | .stpQ _ _ n k, s =>
+    let a := s.vg.gpr n + BitVec.ofNat 64 (16 * k.val)
+    [a, a + 16]
+  | .strQRegShl _ n m, s => [s.vg.gpr n + (s.vg.gpr m <<< 4)]
+  | .ld1S _ n _, s => [s.vg.gpr n]
+  | .negW .., _ | .andImmW .., _ | .ubfxW .., _ | .subhnS .., _ => []
   | .tstLow .., _ | .nop, _ | .movSp .., _ | .subToSp .., _ | .addFromSp .., _ | .subFromSp .., _
   | .cmpFp .., _ | .adcsZeroLeft .., _ | .extrZeroLeft .., _ | .movZero .., _ => []
   | .saveFp k, s => let a := s.vg.sp - BitVec.ofNat 64 (16 * k.val); [a, a + 8]
@@ -872,6 +917,17 @@ encoding of its own (`Instr.encode`); LD1 and ST1 (multiple structures),
 and `0 Q 0011001 L 0 11111 opcode size Rn Rt` post-index by the immediate,
 `L` 1 for LD1; and the frame's three fixed words. -/
 def Instr.encode : Instr → Option (List Nat)
+  | .ldrbSp t k => some [0x394003E0 ||| k.val <<< 10 ||| t.index]
+  | .ldrSSp t k => some [0xBD4003E0 ||| k.val <<< 10 ||| t.index]
+  | .stpQ t u n k => qpair 0xAD000000 t u n (16 * k.val : Nat)
+  | .strQRegShl t n m => some [0x3CA07800 ||| Enc.rdnm t.index n.index m.index]
+  | .negW d m => some [0x4B0003E0 ||| m.index <<< 16 ||| d.index]
+  | .andImmW d n l => some [0x12000000 ||| l.val <<< 10 ||| n.index <<< 5 ||| d.index]
+  | .ubfxW d n b => some [0x53000000 ||| b.val <<< 16 ||| b.val <<< 10 ||| n.index <<< 5 ||| d.index]
+  | .ld1S t n i =>
+    some [0x0D408000 ||| (i.val / 2) <<< 30 ||| (i.val % 2) <<< 12 ||| n.index <<< 5 ||| t.index]
+  | .subhnS high d n m =>
+    some [(if high then 0x4E606000 else 0x0E606000) ||| Enc.rdnm d.index n.index m.index]
   | .tstLow n k => some [0xF240001F ||| k.val <<< 10 ||| n.index <<< 5]
   | .nop => some [0xD503201F]
   | .saveFp k => some [0xA9807BFD ||| ((128 - 2 * k.val) % 128) <<< 15]

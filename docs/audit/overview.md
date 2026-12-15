@@ -249,7 +249,17 @@ establishes, and what it does not:
   proofs in [`proofs/`](../../proofs/README.md), checked nightly by `admin/prove`.
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
   `benchmarks/verified.toml`, marks the operations whose whole computation a
-  proof covers. Lean's proofs are about Charon and Aeneas's translation of
+  proof covers. [Release Rust proofs](../../proofs/README.md#release-rust)
+  check the output and branch and address traces of the 32-byte conditional
+  copy and ML-KEM message decoding, including its inlined select, on Linux
+  x86_64 and aarch64. Coverage ends at the standalone release symbols.
+  Copies inlined elsewhere in the crate are outside the proof.
+  The proofs use the shared ISA models and check stack and
+  callee-saved register restoration. They assume ELF binding, linking,
+  the ABI and a public x86_64 `memset` call. The [calibration](../../proofs/README.md#calibration)
+  measured 27.74 s wall time and 2,045,992 KiB peak RSS with warm imports
+  for 88 lines of programs and 1,002 lines of Lean proofs. The source proofs use
+  Charon and Aeneas's translation of
   the Rust and rest on hand models of what the Rust quotes and on
   restatements of the imported proofs as axioms, which
   [the trust base](../../proofs/README.md#trust-base) lists; libcrux's Rust is
