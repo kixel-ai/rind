@@ -15,7 +15,7 @@ aarch64 runs, about the opaque Rust wrapper around it: s2n-bignum's, at the
 revision rind transliterates (ff331f43), for the NTTs, the mulcache, base
 multiplication, reduction, Montgomery conversion, 12-bit packing, and
 rejection sampling, and mlkem-native's, at the revision
-`admin/import-mlkem-native` imports (4d69d6b0), for ciphertext compression.
+`admin/import-mlkem-native` imports (e03f864b), for ciphertext compression.
 Each theorem's preconditions on memory hold for every call from safe Rust:
 a `&mut` result cannot overlap an input, the routine's code, or its table,
 the routine's stack lies below the caller's frame, and the ABI keeps the
@@ -208,7 +208,7 @@ private theorem compress_bounds (a : MlkemPoly)
   exact ha i hi
 
 /-- `MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d4_aarch64_asm.ml#L203 -/
+https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d4_aarch64_asm.ml#L203 -/
 theorem mlkem_compress_d4_axiom (r : Std.Array U8 128#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.aarch64.mlkem.mlkem_compress_d4 r a ⦃ r' =>
@@ -218,7 +218,7 @@ theorem mlkem_compress_d4_axiom (r : Std.Array U8 128#usize) (a : MlkemPoly)
 
 /-- `MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT`, of the routine with
 mlkem-native's `mlkem_compress_d5_table`, which the wrapper passes,
-https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d5_aarch64_asm.ml#L407 -/
+https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d5_aarch64_asm.ml#L407 -/
 theorem mlkem_compress_d5_axiom (r : Std.Array U8 160#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.aarch64.mlkem.mlkem_compress_d5 r a ⦃ r' =>
@@ -227,7 +227,7 @@ theorem mlkem_compress_d5_axiom (r : Std.Array U8 160#usize) (a : MlkemPoly)
     simpa only [words, List.map_map, Function.comp_def] using h
 
 /-- `MLKEM_POLY_COMPRESS_D10_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d10_aarch64_asm.ml#L765 -/
+https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d10_aarch64_asm.ml#L765 -/
 theorem mlkem_compress_d10_axiom (r : Std.Array U8 320#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.aarch64.mlkem.mlkem_compress_d10 r a ⦃ r' =>
@@ -236,7 +236,7 @@ theorem mlkem_compress_d10_axiom (r : Std.Array U8 320#usize) (a : MlkemPoly)
     simpa only [words, List.map_map, Function.comp_def] using h
 
 /-- `MLKEM_POLY_COMPRESS_D11_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d11_aarch64_asm.ml#L843 -/
+https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/aarch64/proofs/mlkem_poly_compress_d11_aarch64_asm.ml#L843 -/
 theorem mlkem_compress_d11_axiom (r : Std.Array U8 352#usize) (a : MlkemPoly)
     (ha : ∀ i < 256, 0 ≤ (a.val[i]!).val ∧ (a.val[i]!).val ≤ 3328) :
     low.aarch64.mlkem.mlkem_compress_d11 r a ⦃ r' =>

@@ -240,7 +240,7 @@ mlkem-native <https://github.com/pq-code-package/mlkem-native>
   rind/src/low/x86_64/mlkem_compress.rs; and
   rind/src/low/aarch64/mlkem_native, which admin/import-mlkem-native takes
   from mlkem-native's aarch64 compression assembly and its table at commit
-  4d69d6b0358e678e3a694ea1bb8404a41770f68e.
+  e03f864b922a3162f31f32d62b49080a4ad9919c.
   Copyright (c) The mlkem-native project authors
   License: Apache-2.0 OR ISC OR MIT.
 

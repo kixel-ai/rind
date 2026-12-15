@@ -121,7 +121,7 @@ axiom mlkem_mulcache_compute_generated (x : Std.Array I16 128#usize) (a : Std.Ar
       ∀ i, ((i < 128) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.avx2Mulcache (fun k => ((fun (i' : ℕ) => (a.val[i']!).bv) k).toInt) i) [ZMOD ((3329 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((3328 : Nat) : Int)))) ⦄
 
 /-- `MLKEM_POLY_COMPRESS_D4_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d4_avx2_asm.ml#L468.
+https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d4_avx2_asm.ml#L468.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_compress_d4_generated (r : Std.Array U8 128#usize) (a : Std.Array I16 256#usize) :
     (a.val.map (fun x : I16 => x.bv)).length = 256 →
@@ -130,7 +130,7 @@ axiom mlkem_compress_d4_generated (r : Std.Array U8 128#usize) (a : Std.Array I1
       (rind.spec.leNat r'.val) = (rind.spec.s2n.numOfWords 4 ((a.val.map (fun x : I16 => x.bv)).map (fun x => rind.spec.s2n.compressD 4 x.toNat))) ⦄
 
 /-- `MLKEM_POLY_COMPRESS_D5_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d5_avx2_asm.ml#L739.
+https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d5_avx2_asm.ml#L739.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_compress_d5_generated (r : Std.Array U8 160#usize) (a : Std.Array I16 256#usize) :
     (a.val.map (fun x : I16 => x.bv)).length = 256 →
@@ -139,7 +139,7 @@ axiom mlkem_compress_d5_generated (r : Std.Array U8 160#usize) (a : Std.Array I1
       (rind.spec.leNat r'.val) = (rind.spec.s2n.numOfWords 5 ((a.val.map (fun x : I16 => x.bv)).map (fun x => rind.spec.s2n.compressD 5 x.toNat))) ⦄
 
 /-- `MLKEM_POLY_COMPRESS_D10_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d10_avx2_asm.ml#L934.
+https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d10_avx2_asm.ml#L934.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_compress_d10_generated (r : Std.Array U8 320#usize) (a : Std.Array I16 256#usize) :
     (a.val.map (fun x : I16 => x.bv)).length = 256 →
@@ -148,7 +148,7 @@ axiom mlkem_compress_d10_generated (r : Std.Array U8 320#usize) (a : Std.Array I
       (rind.spec.leNat r'.val) = (rind.spec.s2n.numOfWords 10 ((a.val.map (fun x : I16 => x.bv)).map (fun x => rind.spec.s2n.compressD 10 x.toNat))) ⦄
 
 /-- `MLKEM_POLY_COMPRESS_D11_SUBROUTINE_CORRECT`,
-https://github.com/pq-code-package/mlkem-native/blob/4d69d6b0358e678e3a694ea1bb8404a41770f68e/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d11_avx2_asm.ml#L1001.
+https://github.com/pq-code-package/mlkem-native/blob/e03f864b922a3162f31f32d62b49080a4ad9919c/proofs/hol_light/x86_64/proofs/mlkem_poly_compress_d11_avx2_asm.ml#L1001.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mlkem_compress_d11_generated (r : Std.Array U8 352#usize) (a : Std.Array I16 256#usize) :
     (a.val.map (fun x : I16 => x.bv)).length = 256 →
