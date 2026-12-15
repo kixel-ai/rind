@@ -38,11 +38,7 @@ opaque low.arm.ghashv8_armx.GhashTable : Type
 /-- NEON's GHASH table. -/
 opaque low.arm.ghash_armv4.NeonTable : Type
 
-/-! The P-384 and P-521 keys, left opaque in the shared agreement enum. -/
-
-opaque mid.p384.PrivateKey : Type
-
-opaque mid.p384.PublicKey : Type
+/-! The P-521 keys, left opaque in the shared agreement enum. -/
 
 opaque mid.p521.PrivateKey : Type
 

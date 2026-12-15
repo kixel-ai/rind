@@ -35,7 +35,7 @@ Implementation guidance:
 
 ## Required
 
-- [Extract rind tests and heavy differential oracles into unpublished crates](/quest/m0/dev-speed/extract-rind-tests-and-oracles.md) - removes heavy dev-deps and `--lib --test` blowup before splitting `low`
+- [Extract integration tests and differential oracles into rind-tests](/quest/m0/dev-speed/extract-rind-tests-and-oracles.md) - removes heavy dev-deps and `--lib --test` blowup before splitting `low`
 
 ## Related
 

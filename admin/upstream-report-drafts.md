@@ -63,7 +63,7 @@ Tiers are triage, not posting order: 1 has a clean reproduction or source readin
 | --- | --- |
 | Valgrind: `AT_HWCAP2` on 32-bit ARM | Valgrind's tracker is slow (the ADX bug 494162 has sat UNCONFIRMED since 2024) and 32-bit ARM on an AArch64 host is a niche setup; a maintainer may want each `HWCAP2` bit tested before it is passed. Not rerun on an ARM host: the claim rests on the source. |
 
-**Tier 2: post each once it has been rechecked and approved.** Drafts below for Valgrind `stc` and the EXIDX comment on KDE 489143. The rest need a recheck before drafting. The fork offers, s2n-bignum's, elliptic-curve's and blind-rsa-signatures' patch, wait for [upstream-reports](/quest/m5/upstream-reports.md).
+**Tier 2: post each once it has been rechecked and approved.** Drafts below for Valgrind `stc` and the EXIDX comment on KDE 489143. The rest need a recheck before drafting. The s2n-bignum and elliptic-curve fork offers wait for [upstream-reports](/quest/m5/upstream-reports.md).
 
 **Tier 3: skip, or combine into one issue per upstream.**
 
