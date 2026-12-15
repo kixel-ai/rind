@@ -38,18 +38,18 @@ Primitives. Only operations whose secret the API lets the test set, as before #9
 
 Deliverable, one PR:
 
-- the results (|t| per case per core type, with A/A controls) in a short section of AUDIT.md's timing-tests paragraph, plus TESTING.md's matching text;
+- the results (|t| per case per core type, with A/A controls) in a short section of docs/audit/overview.md's timing-tests paragraph, plus TESTING.md's matching text;
 - the restored harness (from `227f8119d^`) as an ad hoc `admin/timing dudect` subcommand with no workflow job, so anyone can rerun it on a new CPU.
 
 Decided 2026-12-09 (maintainer, /quest-run): run once and keep the ad hoc harness (rejected: commit only the results; drop the quest). With no scheduled run, the noise that ended dudect in [kixel-ai/rind#915](https://github.com/kixel-ai/rind/pull/915) costs nothing.
 
-If a leak reproduces, report it privately through the repository's Security tab, as [SECURITY.md](/SECURITY.md) says, before anything public. Keep its details out of AUDIT.md, TESTING.md, quests, issues, and pull requests until the advisory is coordinated, and fix it through that advisory. A clean result is recorded as a clean result on this one CPU, not as a general guarantee.
+If a leak reproduces, report it privately through the repository's Security tab, as [SECURITY.md](/SECURITY.md) says, before anything public. Keep its details out of docs/audit/overview.md, TESTING.md, quests, issues, and pull requests until the advisory is coordinated, and fix it through that advisory. A clean result is recorded as a clean result on this one CPU, not as a general guarantee.
 
 Recurrence: none. A rerun on another microarchitecture is a new quest, planned only if this run finds something or the maintainer asks for one.
 
 ## Waiting
 
-- steelhead99x: run the one-off Zen 5 and Zen 5c dudect and Marvin timing measurements on their AMD Ryzen AI 9 HX 470 laptop with owner-reserved cores, and post the results (or report privately via SECURITY.md if a leak reproduces). Check for a PR implementing `admin/timing dudect` and the `AUDIT.md` results.
+- steelhead99x: run the one-off Zen 5 and Zen 5c dudect and Marvin timing measurements on their AMD Ryzen AI 9 HX 470 laptop with owner-reserved cores, and post the results (or report privately via SECURITY.md if a leak reproduces). Check for a PR implementing `admin/timing dudect` and the `docs/audit/overview.md` results.
 
 ## Related
 

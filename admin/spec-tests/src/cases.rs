@@ -1,6 +1,8 @@
 //! The tests: each spec on its published vectors, then on random inputs
 //! against rind.
 
+mod hpke;
+
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 
@@ -55,6 +57,7 @@ pub const SECTIONS: &[Section] = &[
         slhdsa::<rind::slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f")
     }),
     ("ed25519", "rest", ed25519),
+    ("hpke", "rest", hpke::run),
     ("pbkdf2-sha1", "rest", |run| pbkdf2(run, "sha1")),
     ("ecdsa", "rest", ecdsa),
     ("rfc6979", "rest", rfc6979),
@@ -147,7 +150,6 @@ pub const SECTIONS: &[Section] = &[
     ("x25519", "rest", x25519),
     ("macs", "rest", macs),
     ("core", "rest", crate::core_models::run),
-    ("xmd", "rest", xmd),
 ];
 
 /// The lowercase hex of a hex or quoted string, as the server reads it.
@@ -353,72 +355,6 @@ fn verdict(run: &mut Run, label: &str, words: &[&str], want: &str, refused: &[&s
             "{label}: {}\n  spec: {got}\n  want: {want}",
             trim(words)
         ));
-    }
-}
-
-// ## Hash-to-curve message expansion
-
-fn xmd(run: &mut Run) {
-    for (name, hash) in [
-        ("expand_message_xmd_SHA256_38", "sha256"),
-        ("expand_message_xmd_SHA256_256", "sha256"),
-        ("expand_message_xmd_SHA512_38", "sha512"),
-    ] {
-        let name = format!("rfc9380/{name}.json");
-        run.source(&name);
-        let file: Value =
-            serde_json::from_str(&std::fs::read_to_string(run.path(&name)).unwrap()).unwrap();
-        let dst = hex(js(&file, "DST").as_bytes());
-        for t in file["tests"].as_array().unwrap() {
-            let msg = js(t, "msg").as_bytes();
-            let (first, last) = msg.split_at(msg.len() / 2);
-            let want = js(t, "uniform_bytes");
-            run.check(
-                Vector,
-                &name,
-                &[
-                    "xmd",
-                    hash,
-                    &dst,
-                    &(want.len() / 2).to_string(),
-                    &hex(first),
-                    "-",
-                    &hex(last),
-                ],
-                want,
-            );
-        }
-    }
-
-    let name = "rfc9380/P384_XMD_SHA-384_SSWU_RO_.json";
-    run.source(name);
-    let file: Value =
-        serde_json::from_str(&std::fs::read_to_string(run.path(name)).unwrap()).unwrap();
-    let dst = hex(js(&file, "dst").as_bytes());
-    for t in file["vectors"].as_array().unwrap() {
-        let msg = hex(js(t, "msg").as_bytes());
-        let u = t["u"].as_array().unwrap();
-        let coordinate = |i: usize| u[i].as_str().unwrap().strip_prefix("0x").unwrap();
-        let want = format!("{:0>96} {:0>96}", coordinate(0), coordinate(1));
-        run.check(Vector, name, &["xmd-p384-field", &dst, &msg], &want);
-    }
-
-    run.source("RFC 9380 XMD length limits");
-    for (hash, digest_len) in [("sha256", 32), ("sha384", 48), ("sha512", 64)] {
-        run.check(Vector, "zero output", &["xmd", hash, "61", "0", "-"], "-");
-        run.check(Vector, "empty DST", &["xmd", hash, "-", "0", "-"], "none");
-        run.check(
-            Vector,
-            "256 blocks",
-            &["xmd", hash, "61", &(255 * digest_len + 1).to_string(), "-"],
-            "none",
-        );
-        run.check(
-            Vector,
-            "two-byte length overflow",
-            &["xmd", hash, "61", "65536", "-"],
-            "none",
-        );
     }
 }
 
@@ -3314,16 +3250,17 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             );
         }
 
-        // rind signs pure SLH-DSA with the empty context.
+        // `message` draws below its bound, so 256 reaches the 255-byte maximum.
+        let context = run.rng.message(256);
         let message = run.rng.message(256);
-        let signature = key.sign(&message).unwrap();
+        let signature = key.sign(&context, &message).unwrap();
         let words = [
             "slhdsa-verify",
             set,
             "external",
             &hex(pk),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(signature.as_ref()),
         ];
         run.check(Rind, "random", &words, "1");
@@ -3336,7 +3273,7 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             "external",
             &hex(pk),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(&bad),
         ];
         run.check(Rind, "random (changed signature)", &words, "0");
@@ -3349,7 +3286,7 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
             "external",
             &hex(&extended),
             &hex(&message),
-            "-",
+            &hex(&context),
             &hex(signature.as_ref()),
         ];
         run.check(Rind, "random (extended key)", &words, "0");
@@ -3362,12 +3299,12 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
                 "external",
                 &hex(sk),
                 &hex(&message),
-                "-",
+                &hex(&context),
                 &hex(&addrnd),
             ];
             let got = run.ask(Rind, &words);
             let public = PublicKey::<P>::new(pk).unwrap();
-            if public.verify(&message, &unhex(&got)).is_err() {
+            if public.verify(&context, &message, &unhex(&got)).is_err() {
                 run.fail(format!(
                     "random: {}\n  spec: {got}\n  rind refuses it",
                     trim(&words)

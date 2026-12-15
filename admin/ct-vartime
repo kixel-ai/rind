@@ -64,7 +64,8 @@
 # standard library. From each
 # function in MUL16, the scan follows calls as above and fails on a
 # 32x32->64-bit multiply, a call to a multiply routine, or, on RISC-V, a
-# multiply instruction, and must find the one planted. On ARMv5TE it also
+# multiply instruction, unless `admin/ct-vartime.toml` lists it as above,
+# and must find the one planted. On ARMv5TE it also
 # requires every `mul` and `mla` in `blocks` and `finish` to take both
 # operands from `orr #0x80000000`: a plain `mul` of a raw half, or a `mul` by
 # five, ends early on ARM7TDMI and XScale, and the planted copies of those
@@ -83,8 +84,8 @@
 # backend, since a library build cannot name one.
 # `admin/ct-vartime-test` checks those two proofs on fixtures.
 #
-# Run it in `nix develop .#ct-vartime`, which has llvm-objdump and each
-# target's standard library.
+# Run it as `sh/subshell.sh ct-vartime -- admin/ct-vartime`, whose shell has
+# llvm-objdump and each target's standard library.
 
 import bisect, collections, concurrent.futures, json, multiprocessing, os, re, subprocess, sys, tomllib
 
@@ -167,7 +168,7 @@ BACKENDS = {
 # on the Pentium 4, which has no barrel shifter. The cores whose multiplier
 # exits early, such as the PowerPC G3's and G4's and the T-Head C906's,
 # need a masked multiply rind does not have, so the scan leaves them out
-# and PLATFORMS.md names them, as it would gain nothing by refusing every
+# and docs/platforms.md names them, as it would gain nothing by refusing every
 # multiply on every core of their architecture.
 # x86 floating-point moves, shuffles, and bitwise operations take no slow
 # path and are not listed; the other architectures' are told apart by name.
@@ -1626,13 +1627,17 @@ def check_early_operands(objects, target):
         failed |= more_failed
     return lines, failed
 
-def check_mul16(objects, target):
+def check_mul16(objects, target, public):
     """Scans the `+mul16` target's MUL16 functions for long multiplies: its
     report's lines, and whether it failed. RISC-V also refuses a multiply
-    instruction, which a core without the M extension must not emit."""
+    instruction, which a core without the M extension must not emit. A
+    function `admin/ct-vartime.toml` lists for the target must hold exactly
+    what it lists, and be reached."""
     riscv = target.split("-")[0].startswith("riscv")
     kind = "variable-time multiply" if riscv else "long multiply"
     kinds = "variable-time multiplies" if riscv else "long multiplies"
+    listed = {e["function"]: e["holds"][target] for e in public if target in e["holds"]}
+    matched = set()
     lines = []
     failed = False
     for function, planted in MUL16.items():
@@ -1650,6 +1655,16 @@ def check_mul16(objects, target):
             for function_name, counts in more.items():
                 findings[function_name].update(counts)
                 paths.setdefault(function_name, more_paths[function_name])
+        if not planted:
+            for f in sorted(set(findings) & set(listed)):
+                matched.add(f)
+                if listed[f] == describe(findings[f]):
+                    lines.append("ok   public {}: {}, from {}".format(f, listed[f], function))
+                else:
+                    lines.append("FAIL {}: {}, but listed public holding {}".format(
+                        f, describe(findings[f]), listed[f]))
+                    failed = True
+                del findings[f]
         found = "; ".join("{}: {}".format(f, describe(c)) for f, c in sorted(findings.items()))
         if planted and findings:
             lines.append("ok   planted {}: {}".format(function, found))
@@ -1664,6 +1679,9 @@ def check_mul16(objects, target):
             failed = True
         else:
             lines.append("ok   {}: no {} in {} sections".format(function, kind, reached))
+    for function in sorted(set(listed) - matched):
+        lines.append("FAIL {}: listed public, but holds nothing the scan refuses".format(function))
+        failed = True
     extra, extra_failed = check_early_operands(objects, target)
     return (
         ["{}: checked {} functions for {}".format(target, len(MUL16), kinds)] + lines + extra,
@@ -1677,7 +1695,7 @@ def check(tool, target, rind, others, public):
     arch = ARCH.get(arch, arch)
     objects = Objects(tool, arch, rind + others)
     if target.endswith(("+mul16", "+soft")):
-        return check_mul16(objects, target)
+        return check_mul16(objects, target, public)
     if target.endswith("+branch"):
         lines, failed = check_secret_branches(objects)
         return ["{}: checked {} functions for secret branches".format(target, len(BRANCH_ROOTS))] + lines, failed

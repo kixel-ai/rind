@@ -21,10 +21,9 @@ Apple build too.
 
 The routines are `admin/prove-bytes list`'s, the `proof` lines of
 `proofs/hol-light/objects.txt`, those `proofs/verified-garbage/RindIsa/Proven.lean`
-proves in `proven` (not the loops `provenLoops` proves ahead of their
-functions), and every pyca/verified-garbage `vg_*` function rind defines, and the
-statics their proofs read through a register; a row covers one whose upstream
-or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
+proves in `proven` and `provenBlocks`, every pyca/verified-garbage `vg_*`
+function rind defines, and the statics their proofs read through a register.
+A row covers one whose upstream or Rust name its proof names. A routine is covered on macOS only if its bytes match and they would
 match in any layout: on Linux each naked function has a section of its own,
 whose alignment the routine's own `.p2align` sets, but by default Mach-O puts them in
 one `__text` and promises the entry only the alignment rustc writes before it
@@ -94,8 +93,7 @@ HOL_LIGHT_READS = re.compile(r"reads (aarch64|x86_64|armv7) [A-Za-z0-9_]+\.ml( [
 
 
 def routines():
-    """The routines `admin/prove-bytes list` and `proofs/hol-light/objects.txt`
-    name: (arch, kind, path, name), kind `block` or `naked`."""
+    """Collect imported routines and HOL Light and Lean programs by Rust path."""
     found = {}
     listing = subprocess.run([sys.executable, os.path.join(ROOT, "admin", "prove-bytes"), "list"], capture_output=True, text=True, check=True).stdout
     for line in listing.splitlines():
@@ -125,7 +123,8 @@ def routines():
     statics += [(line.split()[0], line.split()[4]) for line in listing.splitlines() if line.split()[1] == "listed" and line.split()[4] != "-"]
     # The naked functions `admin/prove`'s `rind_isa` checks, which rind proves
     # in its own extension of VG's models.
-    proven = open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")).read()
+    with open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")) as f:
+        proven = f.read()
     paths = re.findall(r'\bpath := "(rind::low::(\w+)::[\w:]+)"', proven)
     if not paths:
         sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven.lean names no function")
@@ -135,6 +134,9 @@ def routines():
     for path, arch in re.findall(r'\bblockPath := "(rind::low::(\w+)::[\w:]+)"', proven):
         if (arch, path) not in found or found[arch, path][1] != "block":
             sys.exit(f"admin/apple-bytes: {path} missing from the asm! block inventory")
+    # Lean's inline block proofs can also be the only registration of a block.
+    for path, arch in re.findall(r'\("(rind::low::(\w+)::[\w:]+)",', proven):
+        found.setdefault((arch, path), (arch, "block", path, path.rsplit("::", 1)[1]))
     statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
     for arch, path in statics:
         if arch in ARCHES:
@@ -689,9 +691,32 @@ def check(args):
 # nothing checked; an entry whose routine now matches fails too, so the list
 # stays exact.
 UNCHECKED = {
+    # HaveCryptoExt always succeeds on Apple. Key setup and scalar SHA-256
+    # disappear, and the unreachable VPAES cores can have different padding.
+    **{
+        ("aarch64", name): "Apple enables the crypto extension at compile time. Only Linux rows use this fallback"
+        for name in (
+            "gcm_init_neon",
+            "sha256_block_data_order_nohw",
+            "vpaes_cbc_encrypt",
+            "vpaes_decrypt_2x",
+            "vpaes_decrypt_core",
+            "vpaes_encrypt_2x",
+            "vpaes_encrypt_core",
+            "vpaes_key_preheat",
+            "vpaes_schedule_192_smear",
+            "vpaes_schedule_core",
+            "vpaes_schedule_low_round",
+            "vpaes_schedule_mangle",
+            "vpaes_schedule_round",
+            "vpaes_schedule_transform",
+            "vpaes_set_decrypt_key",
+            "vpaes_set_encrypt_key",
+        )
+    },
     ("aarch64", "sha512_block_data_order_nohw"): "Apple's targets enable SHA-512 at compile time, so only the Linux rows run the scalar routine",
     ("x86_64", "bn_mulx4x_mont"): "Apple's copy includes an attribution string after the return. The RSA rows use Karatsuba",
-    ("x86_64", "chacha20_ctr32_ssse3_4x"): "the proof also needs ZERO and ROT16 in one fixed layout, which Mach-O does not guarantee. No row covers this path",
+    ("x86_64", "chacha20_ctr32_ssse3_4x"): "Apple omits the 32-byte entry alignment, so padding can move. Only the Linux row covers this path",
 }
 
 

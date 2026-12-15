@@ -13,7 +13,7 @@
 	stp	x29,x30,[sp,#-16]!
 	add	x29,sp,#0
 
-	mov	x17, x2		// reassign
+	mov	x12, x2		// reassign
 	mov	x2,  x3		// reassign
 
 	ld1	{{v0.16b}}, [x4]	// load ivec
@@ -26,7 +26,7 @@
 	eor	v7.16b, v7.16b, v0.16b	// xor with ivec
 	bl	{vpaes_encrypt_core}
 	st1	{{v0.16b}}, [x1],#16	// save output
-	subs	x17, x17, #16
+	subs	x12, x12, #16
 	b.hi	.Lvpaes_cbc_enc_loop
 
 	st1	{{v0.16b}}, [x4]	// write ivec
@@ -46,11 +46,11 @@
 	stp	d12,d13,[sp,#-16]!
 	stp	d14,d15,[sp,#-16]!
 
-	mov	x17, x2		// reassign
+	mov	x12, x2		// reassign
 	mov	x2,  x3		// reassign
 	ld1	{{v6.16b}}, [x4]	// load ivec
 	bl	{vpaes_decrypt_preheat}
-	tst	x17, #16
+	tst	x12, #16
 	b.eq	.Lvpaes_cbc_dec_loop2x
 
 	ld1	{{v7.16b}}, [x0], #16	// load input
@@ -58,7 +58,7 @@
 	eor	v0.16b, v0.16b, v6.16b	// xor with ivec
 	orr	v6.16b, v7.16b, v7.16b	// next ivec value
 	st1	{{v0.16b}}, [x1], #16
-	subs	x17, x17, #16
+	subs	x12, x12, #16
 	b.ls	.Lvpaes_cbc_dec_done
 
 .align	4
@@ -69,7 +69,7 @@
 	eor	v1.16b, v1.16b, v14.16b
 	orr	v6.16b, v15.16b, v15.16b
 	st1	{{v0.16b,v1.16b}}, [x1], #32
-	subs	x17, x17, #32
+	subs	x12, x12, #32
 	b.hi	.Lvpaes_cbc_dec_loop2x
 
 .Lvpaes_cbc_dec_done:

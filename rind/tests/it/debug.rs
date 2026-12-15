@@ -1,5 +1,59 @@
-//! Every symmetric key and keyed state's `Debug` names its algorithm and
-//! never shows its bytes, and neither does any other secret's.
+//! Secret-safe debug output and public error messages.
+
+#[test]
+fn errors_describe_the_failure() {
+    use rind::Error;
+
+    for (error, reason) in [
+        (Error::WrongLength, "wrong length"),
+        (Error::BadSignature, "did not verify"),
+        (Error::DecryptFailed, "did not authenticate"),
+        (Error::RngFailed, "random source failed"),
+        (Error::NotEqual, "not equal"),
+        (Error::Fault, "consistency check failed"),
+        (Error::MessageLimitReached, "message limit"),
+        (Error::Unsupported, "algorithm"),
+        (Error::OutOfMemory, "memory"),
+    ] {
+        assert!(error.to_string().contains(reason), "{error:?}: {error}");
+    }
+
+    use rind::agreement::{PrivateKey, X448, X25519};
+    for (algorithm, name) in [(&X25519, "X25519"), (&X448, "X448")] {
+        let key = PrivateKey::generate(algorithm).unwrap();
+        let error = rind::KeyPair::from_pkcs8(key.to_pkcs8().as_ref()).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("{name} key, which cannot sign"))
+        );
+    }
+}
+
+#[test]
+fn p256_rejections_describe_the_encoding() {
+    use rind::agreement::{ECDH_P256, PrivateKey, PublicKey};
+    use rind::hpke::{self, DHKEM_P256_HKDF_SHA256};
+
+    use crate::common::der;
+
+    // ECPrivateKey version 1 with a correctly sized, zero scalar.
+    let sec1 = der(0x30, &[&[2, 1, 1][..], &der(4, &[0; 32])].concat());
+    let error = PrivateKey::from_sec1(&ECDH_P256, &sec1).unwrap_err();
+    assert!(error.to_string().contains("private scalar of zero"));
+
+    // A valid hybrid point for ECDH is not an RFC 9180 public key.
+    let key = PrivateKey::generate(&ECDH_P256).unwrap();
+    let mut hybrid = key.public_key().as_ref().to_vec();
+    hybrid[0] = 0x06 | (hybrid[64] & 1);
+    PublicKey::new(&ECDH_P256, &hybrid).unwrap();
+    let error = hpke::PublicKey::new(&DHKEM_P256_HKDF_SHA256, &hybrid).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("neither compressed nor uncompressed")
+    );
+}
 
 /// Formats `value`, whose secret bytes are all 0xff, failing if they show.
 fn show(value: &impl core::fmt::Debug) -> String {
@@ -135,7 +189,7 @@ fn hmac() {
 
 #[test]
 fn kem() {
-    use rind::kem::{Algorithm, DecapsulationKey, MlKem768, XWing};
+    use rind::kem::{Algorithm, DecapsulationKey, MlKem512, MlKem768, MlKem1024, XWing};
     fn check<A: Algorithm>() {
         let key = DecapsulationKey::<A>::generate().unwrap();
         assert_eq!(format!("{key:?}"), "DecapsulationKey { .. }");
@@ -148,7 +202,9 @@ fn kem() {
         assert_eq!(format!("{ciphertext:?}"), format!("Ciphertext({shown})"));
         assert_eq!(format!("{secret:?}"), "SharedSecret(..)");
     }
+    check::<MlKem512>();
     check::<MlKem768>();
+    check::<MlKem1024>();
     check::<XWing>();
     let key = DecapsulationKey::<MlKem768>::from_seed(&[0xff; 64]).unwrap();
     assert_eq!(show(&key.to_bytes()), "DecapsulationKeyBytes(..)");
@@ -291,7 +347,7 @@ fn signature() {
     if cfg!(miri) {
         return;
     }
-    let signature = pair.sign(b"").unwrap();
+    let signature = pair.sign(&[], b"").unwrap();
     let bytes = format!("{:?}", signature.as_ref());
     assert_eq!(format!("{signature:?}"), format!("Signature({bytes})"));
 }
@@ -311,39 +367,12 @@ fn agreement() {
 }
 
 #[test]
-fn vrf() {
-    use rind::vrf::{ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_P256_SHA256_TAI, KeyPair};
-    for (algorithm, name) in [
-        (&ECVRF_EDWARDS25519_SHA512_TAI, "Edwards25519Sha512Tai"),
-        (&ECVRF_P256_SHA256_TAI, "P256Sha256Tai"),
-    ] {
-        assert_eq!(format!("{algorithm:?}"), name);
-        let key = KeyPair::from_seed(algorithm, &[0x11; 32]).unwrap();
-        // `show` flags "255", which `Edwards25519`'s name contains, so check
-        // the seed's decimal bytes (0x11) here.
-        let secret = |value: &dyn core::fmt::Debug| {
-            let shown = format!("{value:?}");
-            assert!(!shown.contains("17"), "{shown}");
-            shown
-        };
-        assert_eq!(secret(&key), format!("KeyPair {{ algorithm: {name}, .. }}"));
-        assert_eq!(secret(&key.to_seed()), "Seed(..)");
-
-        let public = key.public_key();
-        let bytes = format!("{:?}", public.as_ref());
-        assert_eq!(format!("{public:?}"), format!("PublicKey({bytes})"));
-        let (proof, output) = key.prove(b"alpha").unwrap();
-        let bytes = format!("{:?}", proof.as_ref());
-        assert_eq!(format!("{proof:?}"), format!("Proof({bytes})"));
-        let bytes = format!("{:?}", output.as_ref());
-        assert_eq!(format!("{output:?}"), format!("Output({bytes})"));
+fn agreement_algorithms_differ() {
+    use rind::agreement::{ECDH_P256, ECDH_P384, ECDH_P521, X25519};
+    let algorithms = [&X25519, &ECDH_P256, &ECDH_P384, &ECDH_P521];
+    for (i, a) in algorithms.iter().enumerate() {
+        for (j, b) in algorithms.iter().enumerate() {
+            assert_eq!(a == b, i == j, "{a:?} {b:?}");
+        }
     }
-}
-
-#[test]
-fn vrf_algorithms_differ() {
-    use rind::vrf::{ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_P256_SHA256_TAI};
-    assert_eq!(ECVRF_P256_SHA256_TAI, ECVRF_P256_SHA256_TAI);
-    assert_eq!(ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_EDWARDS25519_SHA512_TAI);
-    assert_ne!(ECVRF_EDWARDS25519_SHA512_TAI, ECVRF_P256_SHA256_TAI);
 }

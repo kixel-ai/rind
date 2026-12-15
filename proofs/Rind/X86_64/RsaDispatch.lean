@@ -1,8 +1,8 @@
 module
-public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaKey
 public import Rind.Der.Keys
 -- BEGIN x86_64
+public import Rind.X86_64.SignatureBuffer
 public import Rind.X86_64.RsaSign
 -- END x86_64
 @[expose] public section
@@ -216,7 +216,7 @@ type Pkcs1Der = low::WaitOnce<Buffer<{ rsa::MAX_PUBLIC_KEY_LEN }>>;
 impl PublicKey {
     /// Parses a PKCS#1 `RSAPublicKey`, refusing a malformed key before any
     /// signature arrives.
-    pub fn new(der: &[u8]) -> Result<Self, Error> {
+    pub fn from_pkcs1(der: &[u8]) -> Result<Self, Error> {
         Self::from_key(rsa::VerifyingKey::from_pkcs1_der(der)?)
     }
 
@@ -262,7 +262,7 @@ impl PublicKey {
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming
     /// `rsaEncryption`.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| self.key.to_spki_der(output)))
+        Spki::encode::<{ rsa::MAX_SPKI_LEN }>(|output| self.key.to_spki_der(output))
     }
 
     /// The modulus's length in bytes, which is also its signatures' length,
@@ -378,7 +378,7 @@ impl KeyPair {
 
     /// Encodes the private key as PKCS#8.
     pub fn to_pkcs8(&self) -> Pkcs8 {
-        Pkcs8(Buffer::encode(|output| self.key.to_pkcs8_der(output)))
+        Pkcs8::encode::<{ rsa::MAX_PKCS8_LEN }>(|output| self.key.to_pkcs8_der(output))
     }
 }
 
@@ -446,6 +446,8 @@ Drops are not modelled, as everywhere in the translation.
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 /-- `VerificationAlgorithm`: the smallest modulus it accepts, and its
 `verify` with its `verification.salt()` passed, as `(key, signature,
 message)`. -/
@@ -463,8 +465,8 @@ def high.signature.rsa.PublicKey.from_key (key : high.rsa.VerifyingKey) :
     Result (core.result.Result high.signature.rsa.PublicKey error.Error) :=
   ok (.Ok { key })
 
-/-- `PublicKey::new`. -/
-def high.signature.rsa.PublicKey.new (der : Slice Std.U8) :
+/-- `PublicKey::from_pkcs1`. -/
+def high.signature.rsa.PublicKey.from_pkcs1 (der : Slice Std.U8) :
     Result (core.result.Result high.signature.rsa.PublicKey error.Error) := do
   let r ← high.rsa.VerifyingKey.from_pkcs1_der der
   match r with
@@ -608,15 +610,15 @@ theorem spki_components_ok {der n e : Slice U8} (h : high.rsa.spki_components de
   subst h
   exact hs
 
-/-- `PublicKey::new`: a key it returns is the `(N, E)` key of 1017 to 8192
+/-- `PublicKey::from_pkcs1`: a key it returns is the `(N, E)` key of 1017 to 8192
 bits whose modulus and exponent `der` holds as PKCS#1 DER, which
 `pkcs1Components` decodes, and meets `KeyOk` with `E` in at most eight
 bytes. -/
-theorem rsa_signature_new_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ()) (der : Slice U8)
-    (pk : high.signature.rsa.PublicKey) (hpk : high.signature.rsa.PublicKey.new der = ok (.Ok pk)) :
+theorem rsa_signature_from_pkcs1_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ()) (der : Slice U8)
+    (pk : high.signature.rsa.PublicKey) (hpk : high.signature.rsa.PublicKey.from_pkcs1 der = ok (.Ok pk)) :
     ∃ n e, rind.der.pkcs1Components der.val = some (n, e) ∧ KeyLoaded pk.key (beNat n) (beNat e) ∧
       1017 ≤ (beNat n).size ∧ (beNat n).size ≤ 8192 ∧ e.length ≤ 8 ∧ KeyOk (beNat n) (beNat e) := by
-  unfold high.signature.rsa.PublicKey.new high.rsa.VerifyingKey.from_pkcs1_der at hpk
+  unfold high.signature.rsa.PublicKey.from_pkcs1 high.rsa.VerifyingKey.from_pkcs1_der at hpk
   obtain ⟨r, hr, hk⟩ := bind_eq_ok hpk
   obtain ⟨_, -, hr⟩ := bind_eq_ok hr
   obtain ⟨x, hx, hr⟩ := bind_eq_ok hr
@@ -661,7 +663,7 @@ theorem rsa_signature_from_spki_spec (h : Runs) (hheld : low.entry.Entry.assert_
     subst hr
     simp at hk
 
-/-- What `PublicKey::new` or `PublicKey::from_spki` returns for `der`, whose
+/-- What `PublicKey::from_pkcs1` or `PublicKey::from_spki` returns for `der`, whose
 modulus and exponent `decode` reads: refused if it does not decode; otherwise
 refused only when the exponent takes more than eight bytes or the numbers
 fail `KeyOk`, and else the `(n, e)` key, of 1017 to 8192 bits, whose
@@ -715,14 +717,14 @@ theorem rsa_signature_from_spki_load_spec (h : Runs) (hheld : low.entry.Entry.as
   · simp only [componentsOfDer, bind_ok, WP.spec_ok, rsaLoadDer, hx]
     exact ⟨_, rfl⟩
 
-/-- `PublicKey::new`, in full: refused unless `der` is PKCS#1 `RSAPublicKey`
+/-- `PublicKey::from_pkcs1`, in full: refused unless `der` is PKCS#1 `RSAPublicKey`
 DER, which `pkcs1Components` decodes, and otherwise the `(N, E)` key it
 holds, refused only when that fails `KeyOk` or `E` takes more than eight
 bytes. -/
-theorem rsa_signature_new_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+theorem rsa_signature_from_pkcs1_load_spec (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (der : Slice U8) :
-    high.signature.rsa.PublicKey.new der ⦃ r => rsaLoadDer rind.der.pkcs1Components der.val r ⦄ := by
-  unfold high.signature.rsa.PublicKey.new high.rsa.VerifyingKey.from_pkcs1_der
+    high.signature.rsa.PublicKey.from_pkcs1 der ⦃ r => rsaLoadDer rind.der.pkcs1Components der.val r ⦄ := by
+  unfold high.signature.rsa.PublicKey.from_pkcs1 high.rsa.VerifyingKey.from_pkcs1_der
   step with new_public_spec h
   unfold high.rsa.pkcs1_components
   step with rind.der.pkcs1_components_spec der as ⟨x, hx⟩
@@ -782,7 +784,7 @@ RSASSA-PKCS1-V1_5-VERIFY with SHA-256, over Montgomery products at its
 width, on any CPU whose check for AVX-512 IFMA returns. -/
 theorem rsa_pkcs1_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rsa.PublicKey)
     (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
-    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message signature ⦃ r =>
       if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
       else (r = .Ok () ↔ rsassaPkcs1v15Verify N E sha256.hash digestInfoSha256 (bv message.val)
@@ -791,7 +793,7 @@ theorem rsa_pkcs1_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.s
   obtain ⟨hinv, hN, hE, hused⟩ := hk
   dsimp only [high.signature.rsa.verify.PKCS1_SHA256]
   rw [← hN, ← hE]
-  exact verify_pkcs1_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma signature message hm
+  exact verify_pkcs1_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma signature message hm /- armv7: hm32 -/
 
 /-- `PublicKey::verify(&verify::PSS_SHA256, ..)` with a loaded `(N, E)` key:
 refused if the modulus is under 2048 bits, and otherwise RSASSA-PSS-VERIFY
@@ -799,7 +801,7 @@ with SHA-256, MGF1 with SHA-256, and a 32-byte salt, over Montgomery
 products at its width, on any CPU whose check for AVX-512 IFMA returns. -/
 theorem rsa_pss_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rsa.PublicKey)
     (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
-    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
     high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message signature ⦃ r =>
       if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
       else (r = .Ok () ↔ RsassaPss N E sha256.hash 32 (bv message.val) (bv signature.val) (some 32)) ⦄ := by
@@ -808,7 +810,7 @@ theorem rsa_pss_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.sig
   dsimp only [high.signature.rsa.verify.PSS_SHA256]
   rw [← hN, ← hE]
   have := verify_pss_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma (some .Hash)
-    signature message hm
+    signature message hm /- armv7: hm32 -/
   simpa [pssSaltLen] using this
 
 -- BEGIN x86_64
@@ -989,7 +991,7 @@ primes', whose result raised to `e` modulo `n` the fault check found to be
 the encoded message's representative. It refuses only a failed draw, with
 `RngFailed`, and with `Fault` where RSASP1's result raised to `e` modulo `n`
 is not that representative, which two primes rule out. -/
-theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
+theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrandom.Returns 32#usize)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hPn : MontProducts ((N.size + 63) / 64))
@@ -1019,7 +1021,7 @@ theorem rsa_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
         some (bv EM) ∧ SignedAs kp.key EM r)
     (fun out hout => by
       apply WP.spec_mono (sign_pss_sha256_spec h hb hfill t hadx hifma kp.key hinv (by rw [hused]; exact hPn)
-        (by rw [hpw]; exact hcrt) .Hash out message hm (by omega))
+        (by rw [hpw]; exact hcrt) .Hash out message hm (by omega) rfl)
       rintro ⟨r, sig'⟩ hr
       rw [hsalt] at hr
       rcases hr with ⟨e, he, hrng | ⟨-, hlt⟩⟩ | ⟨salt, hsl, EM, hEM, hSA, hok⟩
@@ -1089,7 +1091,7 @@ CPU with BMI2 and ADX, by either CRT: the Montgomery products at both widths
 are s2n-bignum's, and the dual RSAZ never takes 16 words. Like it, it takes
 `Sha256Blocks`, that the SHA-256 block function the CPU runs computes
 FIPS 180-4's. -/
-theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
+theorem rsa2048_pss_sha256_sign_spec (h : Runs) (hb : Sha256Blocks) (hfill : getrandom.Returns 32#usize)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (kp : high.signature.rsa.KeyPair) (N E D P Q DP DQ QINV : Nat)
     (hkp : RsaKeyPairOf kp N E D P Q DP DQ QINV) (hN : N.size = 2048) (hP : P.size ≤ 1024) (hQ : Q.size ≤ 1024)

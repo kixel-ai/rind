@@ -15,12 +15,13 @@ for the HKDF bytes. `admin/prove` writes the aarch64 copy of this file.
 -/
 
 namespace rind.x86_64.kdf
+open rind.x86_64.symmetric (aead.quic.AES_128 aead.quic.AES_256)
 
 /-- `HeaderProtectionKey::new` of an AES algorithm, for key bytes of its length,
 through the translation's wrapper: the key holds FIPS 197's round keys for the
 bytes, as `aes_header_new` states, and the wrapper refuses only what `new`
 does. -/
-theorem aes_header_new_spec (h : RunsAesHw) (alg : Algorithm) (algorithm : aead.quic.Algorithm)
+theorem aes_header_new_spec (h : RunsAes) (alg : Algorithm) (algorithm : aead.quic.Algorithm)
     (halg : (algorithm = aead.quic.AES_128 ∧ alg = .AES_128) ∨
       (algorithm = aead.quic.AES_256 ∧ alg = .AES_256))
     (key : Slice U8) (hk : key.length = 4 * nk alg) :
@@ -35,7 +36,7 @@ theorem aes_header_new_spec (h : RunsAesHw) (alg : Algorithm) (algorithm : aead.
 
 /-- `aead::quic::HeaderProtectionKey`'s conversion from `Okm` keys AES-128 or
 AES-256 header protection with the `4 * nk` bytes of HKDF-Expand. -/
-theorem aes_header_key_from_spec (h : RunsAesHw) (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem aes_header_key_from_spec (h : RunsAes) (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
     (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput)
     (alg : Algorithm) (algorithm : aead.quic.Algorithm)
@@ -45,7 +46,7 @@ theorem aes_header_key_from_spec (h : RunsAesHw) (a : high.hmac.Algorithm) (hr :
       { prk := k, info := info, len := algorithm } ⦃ key =>
       ∃ c, key = .Aes c ∧
         AesIs alg (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) (4 * nk alg)) c ⦄ := by
-  have hkl : (rind.x86_64.aead.quic.Algorithm.key_len algorithm).val = 4 * nk alg := by
+  have hkl : (rind.x86_64.symmetric.aead.quic.Algorithm.key_len algorithm).val = 4 * nk alg := by
     rcases halg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
   have hnk : nk alg ≤ 8 := by cases alg <;> decide
   have hpos := tagLen_pos a
@@ -53,7 +54,7 @@ theorem aes_header_key_from_spec (h : RunsAesHw) (a : high.hmac.Algorithm) (hr :
   unfold aead.quic.Algorithm.key_len
   simp only [bind_ok]
   apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 64#usize 0#u8)
-    { «end» := rind.x86_64.aead.quic.Algorithm.key_len algorithm } (by scalar_tac))
+    { «end» := rind.x86_64.symmetric.aead.quic.Algorithm.key_len algorithm } (by scalar_tac))
   rintro ⟨bytes, back⟩ ⟨hb1, hb2, -⟩
   have hblen : bytes.length = 4 * nk alg := by rw [hb2]; exact hkl
   apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo bytes (by rw [hblen]; omega))

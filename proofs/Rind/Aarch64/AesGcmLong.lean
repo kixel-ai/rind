@@ -1,18 +1,23 @@
 module
 public import Rind.Aarch64.AesGcmComposed
-public import Rind.Aarch64.S2nBignum
+public import Rind.Aarch64.S2nAesGcm
+public import Rind.Aarch64.AesGcm192
 public import Rind.Aarch64.AesModesLow
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
+open rind.aarch64.gcm8x192 (aes192Cipher aes192Cipher_eq)
 
 /-!
 # rind's AES-GCM on aarch64 past `short`'s lengths
 
-`cipher` with the crypto extension's key and a PMULL table: for an AES-128
+Without the crypto extension, `cipher` runs `composed` for all three key
+sizes. With the crypto extension's key and a PMULL table: for an AES-128
 or AES-256 key, `stitched` runs s2n-bignum's kernel on the whole blocks,
 whose theorems `Rind.Aarch64.S2nBignum` restates, and `partial` the last
-partial block; for an AES-192 key on a table without `eight_way`, the cores
-without SHA3, `composed` runs AES-CTR and GHASH in turn, which
+partial block; for an AES-192 key on a table with `eight_way`, the cores
+with SHA3, `stitched` runs rind's copy of aws-lc's eight-way kernel instead,
+whose theorems `Rind.Aarch64.AesGcm192` restates, and on a table without it
+`composed` runs AES-CTR and GHASH in turn, which
 `Rind.Aarch64.AesGcmComposed` proves. `Rind.S2nGcm` proves the kernels'
 specs are Vale's, so `cipher` is Vale's GCTR from the block after the counter
 block and GHASH over the AAD's and the ciphertext's padded blocks,
@@ -20,15 +25,14 @@ block and GHASH over the AAD's and the ciphertext's padded blocks,
 and `tagged` with a 96-bit nonce is `gcm_encrypt_LE` and `gcm_decrypt_LE`.
 On the cores with SHA3, `stitched` runs the `_alt` kernels only when the
 blocks' address plus their length is below 2^63, as their theorems require,
-and the four-way kernels otherwise; there each theorem also takes a key other
-than AES-192, whose eight-way kernels, aws-lc's, are proven only in their
-main loops.
+and the four-way kernels otherwise.
 -/
 
 local notation "P" => Polynomial (ZMod 2)
 local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
 
 namespace rind.aarch64.long
+open rind.aarch64.symmetric
 
 open rind.aarch64 rind.aarch64.pmull rind.s2n
 
@@ -135,10 +139,12 @@ theorem kernel_post (ENC : Bool) (enc : BitVec 128 → List (BitVec 128) → Bit
     rw [List.mem_range] at hi
     simp only [Function.comp_apply, hh i hi, polyLE]
 
-/-- `stitched` with an AES-128 or AES-256 key and a table for its hash key:
-s2n-bignum's kernels' theorems, as Vale states GCTR and GHASH. -/
+/-- `stitched` with a key and a table for its hash key, with eight powers
+for an AES-192 key: s2n-bignum's kernels' theorems for AES-128 and AES-256,
+and rind's of aws-lc's eight-way kernels for AES-192, as Vale states GCTR and
+GHASH. -/
 theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (h192 : alg ≠ .AES_192) (t : low.aarch64.ghash.PmullTable)
+    (hkey : HwKeyIs alg kw hk) (t : low.aarch64.ghash.PmullTable) (h192 : alg = .AES_192 → t.eight_way.isSome)
     (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
     (tag counter : Std.Array U8 16#usize) (x j : BitVec 128) (htag : loadBytes tag.val = reverseBytesQuad32 x)
     (hctr : loadBytes counter.val = reverseBytesQuad32 j) (blocks : Slice (Std.Array U8 16#usize))
@@ -172,7 +178,21 @@ theorem stitched_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
     rw [Std.Array.make_val]
     rw [htab enc keys hkeys henc, htable8, List.take_left' (by rfl)]
   cases hk with
-  | Aes192 k => obtain ⟨rfl, -⟩ := hkey; exact absurd rfl h192
+  | Aes192 k =>
+    obtain ⟨rfl, hrk⟩ := hkey
+    have hn0 : 0 < blocks.length := Nat.pos_of_ne_zero h0
+    -- By `ENC`: the table has `eight_way`, without which `stitched` panics.
+    cases ENC <;> rcases _he : t.eight_way with _ | s <;> simp only
+    · exact absurd (h192 rfl) (by simp [_he])
+    · apply WP.spec_bind (aesv8_gcm_8x_dec_192_spec blocks tag counter k.round_keys _ x _ _ _ _ hn0 hn (hin _)
+        (htab aes192Cipher _ hrk aes192Cipher_eq))
+      intro r hr; rw [WP.spec_ok]
+      exact kernel_post false aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks r _ rfl hr
+    · exact absurd (h192 rfl) (by simp [_he])
+    · apply WP.spec_bind (aesv8_gcm_8x_enc_192_spec blocks tag counter k.round_keys _ x _ _ _ _ hn0 hn (hin _)
+        (htab aes192Cipher _ hrk aes192Cipher_eq))
+      intro r hr; rw [WP.spec_ok]
+      exact kernel_post true aes192Cipher .AES_192 kw _ hrk aes192Cipher_eq x j blocks r _ rfl hr
   | Aes128 k =>
     obtain ⟨rfl, hrk⟩ := hkey
     -- By `ENC`, `eight_way`, and the address compare: the `_alt` kernels run
@@ -395,12 +415,11 @@ theorem blocks_out (alg : Algorithm) (kw : List (BitVec 32)) (j0 : Quad32) (W W'
     ← getElem!_pos W' k (by omega), ← inc32_inc32, ← h k hk, store_load, List.take_of_length_le (by simp)]
 
 /-- `cipher` with a key on the crypto extension and a PMULL table for its
-hash key, AES-192 only without `eight_way`: GCTR from the block after `j0`, and GHASH
-from `x` over the AAD's blocks, then the ciphertext's. -/
+hash key: GCTR from the block after `j0`, and GHASH from `x` over the AAD's
+blocks, then the ciphertext's. -/
 theorem cipher_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
     (hkey : HwKeyIs alg kw hk) (t : low.aarch64.ghash.PmullTable)
-    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (h192 : t.eight_way.isSome → alg ≠ .AES_192) (x : V) (j0 : Quad32)
+    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t) (x : V) (j0 : Quad32)
     (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
     (hin : inout.length < 2 ^ 61) :
     low.aarch64.aes_gcm.cipher ENC (.Hw hk) ⟨.Pmull t, x⟩ y0 aad inout ⦃ r =>
@@ -414,25 +433,29 @@ theorem cipher_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) 
   rw [hx1, bind_ok]
   apply WP.spec_bind (inc32_spec j0 y0 hy)
   intro c1 hc1
+  -- An AES-192 key without `eight_way` runs `composed`; the rest `stitched`.
   rcases hk with k | k | k
   rotate_left
-  · cases hew : t.eight_way with
-    | some _ => exact absurd hkey.1 (h192 (by rw [hew]; rfl))
-    | none =>
-      simp only [hew]
-      apply WP.spec_mono (composed.composed_spec ENC _ alg kw hkey H (small_toPoly _) t ht x1 (inc32 j0 1) c1 hc1
-        inout)
-      rintro ⟨g, out⟩ ⟨hgt, hl, hout, hg⟩
-      refine ⟨hgt, hl, hout, ?_⟩
-      rw [hg, hp1, ← ghashPoly_append, List.map_append]
+  rcases hew : t.eight_way with _ | e
+  · simp only [hew]
+    apply WP.spec_mono (composed.composed_spec ENC (.Hw (.Aes192 k)) alg kw (.inl ⟨_,rfl,hkey⟩) H (small_toPoly _) (.Pmull t) ht x1 (inc32 j0 1) c1 hc1
+      inout)
+    rintro ⟨g, out⟩ ⟨hgt, hl, hout, hg⟩
+    refine ⟨hgt, hl, hout, ?_⟩
+    rw [hg, hp1, ← ghashPoly_append, List.map_append]
   all_goals
-    have h192 : alg ≠ .AES_192 := by rw [hkey.1]; decide
-    simp only
+    have h192 : alg = .AES_192 → t.eight_way.isSome := by
+      first
+        | (intro; simp [hew])
+        | (intro h; rw [hkey.1] at h; cases h)
+    first
+      | simp only [hew]
+      | simp only
     step with as_chunks_mut_spec 16#usize inout (by decide) as ⟨W, R, back, hWl, hWi, hR, hback⟩
     simp only [low.aarch64.ghash.Ghash.state, low.aarch64.ghash.to_u128, bind_ok]
     have hn : W.length < 2 ^ 57 := by
       simp only [Slice.length] at hin hWl ⊢; omega
-    apply WP.spec_bind (stitched_spec ENC _ alg kw hkey h192 t ht _ c1 x1 (inc32 j0 1) (load_to_be _) hc1 W hn)
+    apply WP.spec_bind (stitched_spec ENC _ alg kw hkey t h192 ht _ c1 x1 (inc32 j0 1) (load_to_be _) hc1 W hn)
     rintro ⟨tag1, c2, W'⟩ ⟨hWl2, hW', hc2, hg2⟩
     dsimp only at hWl2 hW' hc2 hg2
     simp only [low.aarch64.ghash.Ghash.set_state, lift, low.aarch64.ghash.from_u128, bind_ok]
@@ -490,6 +513,51 @@ theorem cipher_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) 
         rw [hrange W' hWl2, hout, padBlocks_blocks _ _ (hL16 W') (by rw [hRl']; simpa using hRl), List.map_append,
           List.map_append, ghashPoly_append H (toPoly x)]
 
+/-- The same CPU test selects both halves of a key. -/
+inductive PairFor (alg : Algorithm) (kw : List (BitVec 32)) :
+    low.aarch64.aes.AesKey → low.aarch64.ghash.GhashTable → Prop
+  | hw {k t} (key : HwKeyIs alg kw k) (table : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t) :
+      PairFor alg kw (.Hw k) (.Pmull t)
+  | neon : PairFor alg kw (.Vpaes ⟨alg,kw⟩) (.Neon (reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0))))
+
+theorem PairFor.key {alg kw k t} (h : PairFor alg kw k t) : EncKeyIs alg kw k := by
+  cases h with
+  | hw key _ => exact .inl ⟨_,rfl,key⟩
+  | neon => exact .inr rfl
+
+theorem PairFor.table {alg kw k t} (h : PairFor alg kw k t) :
+    GhashFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t := by
+  cases h with
+  | hw _ table => exact table
+  | neon => rfl
+
+/-- Without the crypto extension the translated dispatcher takes the
+composed path at every length and key size. -/
+theorem cipher_dispatch (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (t : low.aarch64.ghash.GhashTable) (hp : PairFor alg kw key t) (x : V) (j0 : Quad32)
+    (y0 : Std.Array U8 16#usize) (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8)
+    (hin : inout.length < 2 ^ 61) :
+    low.aarch64.aes_gcm.cipher ENC key ⟨t, x⟩ y0 aad inout ⦃ r =>
+      r.1.table = t ∧ r.2.length = inout.length ∧
+      bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
+      toPoly r.1.current = ghashPoly (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) (toPoly x)
+        ((padBlocks aad.val ++ padBlocks (if ENC then r.2.val else inout.val)).map toPoly) ⦄ := by
+  cases hp with
+  | hw hkey ht => exact cipher_spec ENC _ alg kw hkey _ ht x j0 y0 hy aad inout hin
+  | neon =>
+    let key : low.aarch64.aes.AesKey := .Vpaes ⟨alg,kw⟩
+    let t : low.aarch64.ghash.GhashTable := .Neon (reverseBytesQuad32 (aesEncrypt alg kw (mkfour 0 0 0 0)))
+    have hp : PairFor alg kw key t := .neon
+    obtain ⟨x1, hx1, hp1⟩ := add_dispatch _ (small_toPoly _) t hp.table x aad
+    unfold low.aarch64.aes_gcm.cipher
+    rw [hx1, bind_ok]
+    apply WP.spec_bind (inc32_spec j0 y0 hy)
+    intro c1 hc1
+    apply WP.spec_mono (composed.composed_spec ENC key alg kw hp.key _ (small_toPoly _) t hp.table
+      x1 (inc32 j0 1) c1 hc1 inout)
+    rintro ⟨g, out⟩ ⟨hgt, hl, hout, hg⟩
+    exact ⟨hgt, hl, hout, by rw [hg, hp1, ← ghashPoly_append, List.map_append, polyLE]⟩
+
 /-! ## `tagged_from` and `tagged` -/
 
 theorem bvs_load (a : Std.Array U8 16#usize) : bvs a.val = leQuad32ToBytes (loadBytes a.val) := by
@@ -506,99 +574,115 @@ theorem tag_load (m : Std.Array U8 16#usize) (y : V) :
   refine (load_to_be _).trans ((congrArg reverseBytesQuad32 h).trans ?_)
   rw [rev_xor, rev_rev]
 
-/-- `tagged_from` with a key on the crypto extension and a PMULL table,
-AES-192 only without `eight_way`, at any length: GCTR from the block after `j0`, and the tag
+/-- `tagged_from` with either key and table, at
+any length: GCTR from the block after `j0`, and the tag
 GCTR from `j0` on `gcm_hash` of the AAD and the ciphertext. -/
-theorem tagged_from_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (t : low.aarch64.ghash.PmullTable)
-    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (h192 : t.eight_way.isSome → alg ≠ .AES_192) (j0 : Quad32)
+theorem tagged_from_spec (ENC : Bool) (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (t : low.aarch64.ghash.GhashTable) (hp : PairFor alg kw key t) (j0 : Quad32)
     (y0 : Std.Array U8 16#usize)
     (hy : loadBytes y0.val = reverseBytesQuad32 j0) (aad inout : Slice U8) (hin : inout.length < 2 ^ 61) :
-    low.aarch64.aes_gcm.tagged_from ENC (.Hw hk) (.Pmull t) y0 aad inout ⦃ r =>
+    low.aarch64.aes_gcm.tagged_from ENC key t y0 aad inout ⦃ r =>
       r.2.length = inout.length ∧
       bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
       bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
         (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-  by_cases hshort : (aad.length + 15) / 16 + (inout.length + 15) / 16 ≤ if ENC then 15 else 31
-  · exact tagged_from_short_spec ENC hk alg kw hkey t ht j0 y0 hy aad inout hshort
   set hLE := aesEncrypt alg kw (mkfour 0 0 0 0) with hhLE
-  have h16 : ¬ (16#usize : Usize).val = 0 := by decide
-  have hsb : (if ENC then ok low.aarch64.aes_gcm.SHORT_SEAL_BLOCKS else ok low.aarch64.aes_gcm.SHORT_OPEN_BLOCKS) =
-      (ok (if ENC then low.aarch64.aes_gcm.SHORT_SEAL_BLOCKS else low.aarch64.aes_gcm.SHORT_OPEN_BLOCKS) :
-        Result Usize) := by
-    cases ENC <;> rfl
-  unfold low.aarch64.aes_gcm.tagged_from
-  simp only [hsb, bind_ok, core.num.Usize.div_ceil, h16, _root_.dite_false]
-  step as ⟨i4, hi4⟩
-  simp only [Slice.len_val] at hi4
-  rw [ite_eq_right (by
-    cases ENC <;> simp only [Bool.false_eq_true, ite_false, ite_true, low.aarch64.aes_gcm.SHORT_SEAL_BLOCKS,
-      low.aarch64.aes_gcm.SHORT_OPEN_BLOCKS] at hshort ⊢ <;> scalar_tac)]
-  simp only [low.aarch64.ghash.Ghash.new, pmull.zero_eq, bind_ok]
-  apply WP.spec_bind (cipher_spec ENC hk alg kw hkey t ht h192 0 j0 y0 hy aad inout hin)
-  rintro ⟨⟨gt, gc⟩, out⟩ ⟨hgt, hl, hout, hgh⟩
-  dsimp only at hgt hl hout hgh ⊢
-  subst hgt
-  have hl' : (Slice.len out).val < 2 ^ 61 := by rw [Slice.len_val, hl]; exact hin
-  apply WP.spec_bind (lengths_spec (Slice.len aad) (Slice.len out) hl')
-  intro lb hlb
-  obtain ⟨y', hy', hyp'⟩ := pmull.ghash_add_spec (polyLE hLE) (small_toPoly _) t ht gc lb.to_slice
-  simp only [lift, bind_ok, hy', hw_encrypt_block hk alg kw hkey, low.aarch64.ghash.Ghash.into_bytes,
-    low.aarch64.ghash.Ghash.state, low.aarch64.ghash.to_u128, WP.spec_ok]
-  refine ⟨hl, hout, ?_⟩
-  have hpb : padBlocks lb.to_slice.val = [blockBE lb.val] := by
-    have hl : lb.to_slice.val = lb.val := by simp [Std.Array.to_slice]
-    have hr : chunksRest 16 lb.val = [] := List.eq_nil_of_length_eq_zero (by rw [chunksRest_length]; simp)
-    rw [hl, padBlocks, chunksOf_self _ (by omega) (by simp), hr]
-    rfl
-  have hc : (if ENC then out.val else inout.val).length = (Slice.len out).val := by
-    rw [Slice.len_val]; cases ENC
-    · exact hl.symm
-    · rfl
-  have hg := gcmHash_eq hLE aad.val (if ENC then out.val else inout.val) y' (by
-    rw [hyp', hpb, List.map_singleton, ghashPoly_cons, ghashPoly_nil, blockBE, hlb, hgh, toPoly_zero, Slice.len_val,
-      hc])
-  rw [gctr_block, ← hg, ← hy, bvs_load, tag_load, load_store, BitVec.xor_comm]
+  have finish : (do
+      let ghash ← low.aarch64.ghash.Ghash.new t
+      let (g, out) ← low.aarch64.aes_gcm.cipher ENC key ghash y0 aad inout
+      let a ← low.aarch64.aes_gcm.lengths aad.len out.len
+      let bytes ← lift a.to_slice
+      let ghash1 ← low.aarch64.ghash.Ghash.add g bytes
+      let a1 ← low.aarch64.aes.AesKey.encrypt_block key y0
+      let mask ← lift (core.num.U128.from_be_bytes a1)
+      let a2 ← low.aarch64.ghash.Ghash.into_bytes ghash1
+      let i ← lift (core.num.U128.from_be_bytes a2)
+      let tag ← lift (mask ^^^ i)
+      let a3 ← lift (core.num.U128.to_be_bytes tag)
+      ok (a3, out)) ⦃ r =>
+      r.2.length = inout.length ∧
+      bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
+      bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0)) (bvs aad.val)
+        (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
+    simp only [low.aarch64.ghash.Ghash.new, pmull.zero_eq, bind_ok]
+    apply WP.spec_bind (cipher_dispatch ENC key alg kw t hp 0 j0 y0 hy aad inout hin)
+    rintro ⟨⟨gt, gc⟩, out⟩ ⟨hgt, hl, hout, hgh⟩
+    dsimp only at hgt hl hout hgh ⊢
+    subst gt
+    have hl' : (Slice.len out).val < 2 ^ 61 := by rw [Slice.len_val, hl]; exact hin
+    apply WP.spec_bind (lengths_spec (Slice.len aad) (Slice.len out) hl')
+    intro lb hlb
+    obtain ⟨y', hy', hyp'⟩ := add_dispatch (polyLE hLE) (small_toPoly _) t hp.table gc lb.to_slice
+    simp only [lift, bind_ok, hy', encrypt_dispatch alg kw key hp.key, low.aarch64.ghash.Ghash.into_bytes,
+      low.aarch64.ghash.Ghash.state, low.aarch64.ghash.to_u128, WP.spec_ok]
+    refine ⟨hl, hout, ?_⟩
+    have hpb : padBlocks lb.to_slice.val = [blockBE lb.val] := by
+      have hl : lb.to_slice.val = lb.val := by simp [Std.Array.to_slice]
+      have hr : chunksRest 16 lb.val = [] := List.eq_nil_of_length_eq_zero (by rw [chunksRest_length]; simp)
+      rw [hl, padBlocks, chunksOf_self _ (by omega) (by simp), hr]
+      rfl
+    have hc : (if ENC then out.val else inout.val).length = (Slice.len out).val := by
+      rw [Slice.len_val]; cases ENC
+      · exact hl.symm
+      · rfl
+    have hg := gcmHash_eq hLE aad.val (if ENC then out.val else inout.val) y' (by
+      rw [hyp', hpb, List.map_singleton, ghashPoly_cons, ghashPoly_nil, blockBE, hlb, hgh, toPoly_zero, Slice.len_val,
+        hc])
+    rw [gctr_block, ← hg, ← hy, bvs_load, tag_load, load_store, BitVec.xor_comm]
 
-/-- `tagged` sealing with a 96-bit nonce, a key on the crypto extension, and a
-PMULL table, AES-192 only without `eight_way`, is Vale's `gcm_encrypt_LE`. -/
-theorem tagged_seal_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (t : low.aarch64.ghash.PmullTable)
-    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (h192 : t.eight_way.isSome → alg ≠ .AES_192)
+  cases hp with
+  | neon =>
+    unfold low.aarch64.aes_gcm.tagged_from
+    cases ENC <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] <;> exact finish
+  | hw hkey ht =>
+    by_cases hshort : (aad.length + 15) / 16 + (inout.length + 15) / 16 ≤ if ENC then 15 else 31
+    · exact tagged_from_short_spec ENC _ alg kw hkey _ ht j0 y0 hy aad inout hshort
+    have h16 : ¬ (16#usize : Usize).val = 0 := by decide
+    have hsb : (if ENC then ok low.aarch64.aes_gcm.SHORT_SEAL_BLOCKS else ok low.aarch64.aes_gcm.SHORT_OPEN_BLOCKS) =
+        (ok (if ENC then low.aarch64.aes_gcm.SHORT_SEAL_BLOCKS else low.aarch64.aes_gcm.SHORT_OPEN_BLOCKS) :
+          Result Usize) := by
+      cases ENC <;> rfl
+    unfold low.aarch64.aes_gcm.tagged_from
+    simp only [hsb, bind_ok, core.num.Usize.div_ceil, h16, _root_.dite_false]
+    step as ⟨i4, hi4⟩
+    simp only [Slice.len_val] at hi4
+    rw [ite_eq_right (by
+      cases ENC <;> simp only [Bool.false_eq_true, ite_false, ite_true, low.aarch64.aes_gcm.SHORT_SEAL_BLOCKS,
+        low.aarch64.aes_gcm.SHORT_OPEN_BLOCKS] at hshort ⊢ <;> scalar_tac)]
+    exact finish
+
+/-- `tagged` sealing with a 96-bit nonce on either path, is Vale's `gcm_encrypt_LE`. -/
+theorem tagged_seal_spec (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (t : low.aarch64.ghash.GhashTable) (hp : PairFor alg kw key t)
     (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (hin : inout.length < 2 ^ 61) :
-    low.aarch64.aes_gcm.tagged true (.Hw hk) (.Pmull t) nonce aad inout ⦃ r =>
+    low.aarch64.aes_gcm.tagged true key t nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧ (bvs r.2.val, bvs r.1.val) =
         gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   unfold low.aarch64.aes_gcm.tagged
   apply WP.spec_bind (counter_block_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) nonce)
   intro y0 hy
-  apply WP.spec_mono (tagged_from_spec true hk alg kw hkey t ht h192 _ y0 hy aad inout hin)
+  apply WP.spec_mono (tagged_from_spec true key alg kw t hp _ y0 hy aad inout hin)
   rintro r ⟨hl, ho, htag⟩
   refine ⟨hl, ?_⟩
   simp only [ite_true] at htag
   simp only [gcmEncrypt, seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]
   rw [← ho, ← htag]
 
-/-- `tagged` opening with a 96-bit nonce, a key on the crypto extension, and a
-PMULL table, AES-192 only without `eight_way`, is Vale's `gcm_decrypt_LE`,
+/-- `tagged` opening with a 96-bit nonce on either path, is Vale's `gcm_decrypt_LE`,
 its tag the one `open` compares. -/
-theorem tagged_open_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (t : low.aarch64.ghash.PmullTable)
-    (ht : TableFor (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) t)
-    (h192 : t.eight_way.isSome → alg ≠ .AES_192)
+theorem tagged_open_spec (key : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (t : low.aarch64.ghash.GhashTable) (hp : PairFor alg kw key t)
     (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (hin : inout.length < 2 ^ 61) :
-    low.aarch64.aes_gcm.tagged false (.Hw hk) (.Pmull t) nonce aad inout ⦃ r =>
+    low.aarch64.aes_gcm.tagged false key t nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧ ∀ tag : List (BitVec 8),
         gcmDecrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) tag =
           (bvs r.2.val, bvs r.1.val == tag) ⦄ := by
   unfold low.aarch64.aes_gcm.tagged
   apply WP.spec_bind (counter_block_eq (aesEncrypt alg kw (mkfour 0 0 0 0)) nonce)
   intro y0 hy
-  apply WP.spec_mono (tagged_from_spec false hk alg kw hkey t ht h192 _ y0 hy aad inout hin)
+  apply WP.spec_mono (tagged_from_spec false key alg kw t hp _ y0 hy aad inout hin)
   rintro r ⟨hl, ho, htag⟩
   refine ⟨hl, fun tag => ?_⟩
   simp only [Bool.false_eq_true, ite_false] at htag

@@ -36,11 +36,11 @@ impl ParameterSet for MlDsa87 {
 ```
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaPkcs8
 
-open MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.Loop MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaLoad MlDsaStream high.signature.ml_dsa
 
 variable {X : Type} {n m s : Usize}
@@ -100,6 +100,7 @@ private theorem slice_ne (x y : Slice U8) :
     core.cmp.impls.PartialEqShared.ne (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y ⦃ b =>
       b ↔ x.val ≠ y.val ⦄ := by
   unfold core.cmp.impls.PartialEqShared.ne
+  rw [slice_ne_uses_default]
   apply WP.spec_mono (core.cmp.PartialEq.ne.trait_default.spec (Slice.Insts.CoreCmpPartialEqSlice core.cmp.PartialEqU8) x y
     (core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 x y (fun a b => by simp [liftFun2])))
   intro b hb

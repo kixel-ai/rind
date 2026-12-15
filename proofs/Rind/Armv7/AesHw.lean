@@ -1,9 +1,7 @@
 module
-public import Rind.Armv7.AesInverseTables
+public import Rind.Armv7.AesSpec
+public import Rind.Armv7.Generated.HolLight
 public import Rind.Armv7.FunsExternal
-public import Rind.Aes
-public import Rind.S2nGcmAe
-public import Rind.Bytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.s2n
 
@@ -11,41 +9,24 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd rind.s2n
 # AES on armv7's crypto extension
 
 `low::arm::aesv8_armx`'s `AesHwKey` runs aws-lc's `aes_hw_set_encrypt_key`,
-`aes_hw_encrypt`, and `aes_hw_ctr32_encrypt_blocks`, which
-`proofs/hol-light/armv7/aes_hw_set_key.ml`, `aes_hw_encrypt.ml`, and
-`aes_hw_ctr32_encrypt_blocks.ml` prove, on s2n-bignum's AArch32 model of the
-bytes rind's build emits, write FIPS 197's round keys and run its cipher on
-them, stated in `proofs/hol-light/armv7/aesv8_spec.ml` and
-`aes_ctr32_spec.ml`. This file transliterates those specs, as
-`Rind.S2nGcm` does s2n-bignum's: `aesv8_encrypt` over s2n-bignum's `aese` and
-`aesmc` (`arm/proofs/utils/aes.ml`, over `common/aes.ml`'s tables), the key
-schedule `aesv8_key_schedule`, and `aes_ctr32_block`. It proves them Vale's:
-`aesv8_encrypt` on `nr alg + 1` round keys is `eval_cipher`
-(`aesv8Encrypt_eq`), and `aesv8_key_schedule` of the key's bytes, read as a
-little-endian number, is `key_to_round_keys_LE` of their words
-(`aesv8KeySchedule_eq`). Each axiom restates one of the HOL Light theorems,
-at rind's commit, about the opaque Rust wrapper around the routine, and
-`aes_hw_key_new_vale`, `aes_hw_encrypt_block_vale`, and `aes_hw_ctr32_vale`
-compose them: the key `AesHwKey::new` expands encrypts as Vale's AES does,
-and `ctr32` XORs in the cipher of the counter blocks Vale's `inc32` counts.
-
-Trusted: each restatement, the transliterations, and that each call meets its
-theorem's premises, which every call safe Rust makes does: the key is
-`AES_KEY`'s 244 bytes, 16-byte aligned (`repr(align(16))`), no Rust object
-wraps the address space or overlaps the code, `new` passes `8 * key.len()`
-bits, a slice on armv7 spans fewer than 2^31 bytes, so `16 * n < 2 ^ 32`, the
-return address is an A32 or T32 `bx` target, the AAPCS keeps sp 4-aligned,
-and the 96 bytes below sp that CTR saves registers to neither wrap the
-address space nor overlap the code, the call's buffers, or its stack argument
-at sp; the encryption key schedule and the block ciphers save nothing there.
-
-The inverse cipher uses the same little-endian state with AESD and AESIMC.
-The decryption-key expansion saves 8 bytes below sp, and CBC saves 88 bytes
-and reads two stack arguments; those bytes too neither wrap the address space
-nor overlap the code, the call's buffers, or its stack arguments. CBC passes
-one buffer as both input and output and a separate writable copy of the IV.
-The assembly writes back the last ciphertext block, or preserves the IV for
-zero blocks. Rust discards that copy on return.
+`aes_hw_encrypt`, `aes_hw_ctr32_encrypt_blocks`, and `aes_hw_cbc_encrypt`,
+and `AesHwDecKey` its `aes_hw_set_decrypt_key`, `aes_hw_decrypt`, and
+`aes_hw_cbc_encrypt` decrypting, which `proofs/hol-light/armv7/`'s
+`aes_hw_set_key.ml`, `aes_hw_encrypt.ml`, `aes_hw_decrypt.ml`,
+`aes_hw_ctr32_encrypt_blocks.ml`, and `aes_hw_cbc_encrypt.ml` prove, on
+s2n-bignum's AArch32 model of the bytes rind's build emits, write FIPS 197's
+round keys and run its cipher and inverse cipher on them, stated in the
+specs `Rind.Armv7.AesSpec` transliterates. `admin/hol-axioms-armv7` generates
+an axiom from each theorem about the Rust wrapper around the routine
+(`Rind.Armv7.Generated.HolLight`), and each theorem under "The routines"
+restates one over the round keys an `AES_KEY` holds (`hwRoundKeys`).
+This file proves the specs Vale's: `aesv8_encrypt` on `nr alg + 1` round keys
+is `eval_cipher` (`aesv8Encrypt_eq`), and `aesv8_key_schedule` of the key's
+bytes, read as a little-endian number, is `key_to_round_keys_LE` of their
+words (`aesv8KeySchedule_eq`), so `aes_hw_key_new_vale`,
+`aes_hw_encrypt_block_vale`, and `aes_hw_ctr32_vale` compose them: the key
+`AesHwKey::new` expands encrypts as Vale's AES does, and `ctr32` XORs in the
+cipher of the counter blocks Vale's `inc32` counts.
 
 For each routine HOL Light also proves that the code, key and buffer
 addresses, key length or round count, block count, CBC's direction, incoming
@@ -61,112 +42,6 @@ open low.arm.aesv8_armx (AesHwKey AesHwDecKey)
 
 /-- Bytes as the specs take them. -/
 abbrev bvs (l : List U8) : List (BitVec 8) := l.map (·.bv)
-
-/-! ## The instructions, from s2n-bignum's `common/aes.ml` and
-`arm/proofs/utils/aes.ml` at rind's pin (ff331f43) -/
-
-/-- `aes_shift_rows`. -/
-def aesShiftRows (op : BitVec 128) : BitVec 128 :=
-  wordJoinList16x8 ([88, 48, 8, 96, 56, 16, 104, 64, 24, 112, 72, 32, 120, 80, 40, 0].map fun p => op.extractLsb' p 8)
-
-/-- `aes_mix_columns`. -/
-def aesMixColumns (op : BitVec 128) : BitVec 128 :=
-  wordJoinList16x8
-    [aesMixWord op 120 96 104 112, aesMixWord op 112 120 96 104, aesMixWord op 104 112 120 96,
-     aesMixWord op 96 104 112 120, aesMixWord op 88 64 72 80, aesMixWord op 80 88 64 72,
-     aesMixWord op 72 80 88 64, aesMixWord op 64 72 80 88, aesMixWord op 56 32 40 48,
-     aesMixWord op 48 56 32 40, aesMixWord op 40 48 56 32, aesMixWord op 32 40 48 56,
-     aesMixWord op 24 0 8 16, aesMixWord op 16 24 0 8, aesMixWord op 8 16 24 0, aesMixWord op 0 8 16 24]
-
-/-- `aese`: `AESE`, the key XORed in, then `ShiftRows` and `SubBytes`. -/
-def aese (d n : BitVec 128) : BitVec 128 := aesSubBytes joinedGf2 (aesShiftRows (d ^^^ n))
-
-/-- `aesmc`: `AESMC`, `MixColumns`. -/
-def aesmc (n : BitVec 128) : BitVec 128 := aesMixColumns n
-
-/-! ## `aesv8_spec.ml` and `aes_ctr32_spec.ml` -/
-
-/-- `aesv8_rounds`: `AESE` and `AESMC` with each key in turn. -/
-def aesv8Rounds : List (BitVec 128) → BitVec 128 → BitVec 128
-  | [], s => s
-  | k :: ks, s => aesv8Rounds ks (aesmc (aese s k))
-
-/-- `aesv8_encrypt`: the rounds with all keys but the last two, `AESE` with
-the second to last, then the last XORed in. -/
-def aesv8Encrypt (ks : List (BitVec 128)) (b : BitVec 128) : BitVec 128 :=
-  aese (aesv8Rounds ks.dropLast.dropLast b) ks.dropLast.getLast! ^^^ ks.getLast!
-
-/-- `aesv8_dec_rounds`: `AESD` and `AESIMC` with each key in turn. -/
-def aesv8DecRounds : List Quad32 → Quad32 → Quad32
-  | [], s => s
-  | k :: ks, s => aesv8DecRounds ks (aesimc (aesd s k))
-
-/-- `aesv8_decrypt`: the inverse rounds, with `AESD` and XOR in the last round. -/
-def aesv8Decrypt (ks : List Quad32) (b : Quad32) : Quad32 :=
-  aesd (aesv8DecRounds ks.dropLast.dropLast b) ks.dropLast.getLast! ^^^ ks.getLast!
-
-/-- `aesv8_rcon`. -/
-def aesv8Rcon (i : Nat) : BitVec 32 :=
-  [0x01#32, 0x02#32, 0x04#32, 0x08#32, 0x10#32, 0x20#32, 0x40#32, 0x80#32, 0x1b#32, 0x36#32][i]!
-
-/-- `aesv8_next_key`. -/
-def aesv8NextKey (t : BitVec 128) (c : BitVec 32) : BitVec 128 :=
-  let w0 := t.extractLsb' 0 32 ^^^ c
-  let w1 := t.extractLsb' 32 32 ^^^ w0
-  let w2 := t.extractLsb' 64 32 ^^^ w1
-  let w3 := t.extractLsb' 96 32 ^^^ w2
-  (w3 ++ w2) ++ (w1 ++ w0)
-
-/-- `aesv8_rot_sub`. -/
-def aesv8RotSub (w : BitVec 32) (i : Nat) : BitVec 32 := gcm.aesSubword (w.rotateRight 8) ^^^ aesv8Rcon i
-
-/-- `aesv8_key128`. -/
-def aesv8Key128 (k : BitVec 128) : Nat → BitVec 128
-  | 0 => k
-  | r + 1 => aesv8NextKey (aesv8Key128 k r) (aesv8RotSub ((aesv8Key128 k r).extractLsb' 96 32) r)
-
-/-- `aesv8_key192`. -/
-def aesv8Key192 (q : BitVec 128) (d : BitVec 64) : Nat → BitVec 128 × BitVec 64
-  | 0 => (q, d)
-  | j + 1 =>
-    let x' := aesv8NextKey (aesv8Key192 q d j).1 (aesv8RotSub ((aesv8Key192 q d j).2.extractLsb' 32 32) j)
-    let w0 := (aesv8Key192 q d j).2.extractLsb' 0 32 ^^^ x'.extractLsb' 96 32
-    (x', ((aesv8Key192 q d j).2.extractLsb' 32 32 ^^^ w0) ++ w0)
-
-/-- `aesv8_key256`. -/
-def aesv8Key256 (a b : BitVec 128) : Nat → BitVec 128 × BitVec 128
-  | 0 => (a, b)
-  | s + 1 =>
-    let x' := aesv8NextKey (aesv8Key256 a b s).1 (aesv8RotSub ((aesv8Key256 a b s).2.extractLsb' 96 32) s)
-    (x', aesv8NextKey (aesv8Key256 a b s).2 (gcm.aesSubword (x'.extractLsb' 96 32)))
-
-/-- `aesv8_key_schedule`: the `nk + 7` round keys of the key of `nk` words
-that memory holds as the number `k`. -/
-def aesv8KeySchedule (nk k : Nat) : List (BitVec 128) :=
-  if nk = 4 then listOfSeq (aesv8Key128 (BitVec.ofNat 128 k)) 11
-  else if nk = 6 then
-    listOfSeq (fun i =>
-      let p := aesv8Key192 (BitVec.ofNat 128 k) (BitVec.ofNat 64 (k / 2 ^ 128))
-      if i % 3 = 0 then (p (2 * (i / 3))).1
-      else if i % 3 = 1 then (p (2 * (i / 3) + 1)).1.extractLsb' 0 64 ++ (p (2 * (i / 3))).2
-      else (p (2 * (i / 3) + 1)).2 ++ (p (2 * (i / 3) + 1)).1.extractLsb' 64 64) 13
-  else
-    listOfSeq (fun i =>
-      let p := aesv8Key256 (BitVec.ofNat 128 k) (BitVec.ofNat 128 (k / 2 ^ 128))
-      if i % 2 = 0 then (p (i / 2)).1 else (p (i / 2)).2) 15
-
-/-- `aesv8_dec_key_schedule`: reverse the encryption keys, applying
-`AESIMC` to the middle keys. -/
-def aesv8DecKeySchedule (nk k : Nat) : List Quad32 :=
-  listOfSeq (fun i =>
-    let rk := (aesv8KeySchedule nk k)[nk + 6 - i]!
-    if i = 0 ∨ i = nk + 6 then rk else aesimc rk) (nk + 7)
-
-/-- `aes_ctr32_block`: the counter block `i` after `iv`, whose top 32 bits,
-bytes 12 to 15 read big-endian, add `i` modulo `2^32`. `word_bytereverse` on
-a word is `Rind.S2nGcmAe`'s `bswap`. -/
-def aesCtr32Block (iv : BitVec 128) (i : Nat) : BitVec 128 :=
-  gcm.bswap (gcm.bswap (iv.extractLsb' 96 32) + BitVec.ofNat 32 i) ++ iv.extractLsb' 0 96
 
 /-! ## The cipher is Vale's -/
 
@@ -476,16 +351,6 @@ theorem aesv8Decrypt_schedule_eq (alg : Algorithm) (l : List (BitVec 8)) (hl : l
 
 /-! ## Counter blocks -/
 
-/-- A closed form of `reverseBytesQuad32`, for `bv_decide`. -/
-theorem rev_closed (q : BitVec 128) : reverseBytesQuad32 q =
-    q.extractLsb' 0 8 ++ q.extractLsb' 8 8 ++ q.extractLsb' 16 8 ++ q.extractLsb' 24 8 ++ q.extractLsb' 32 8 ++
-      q.extractLsb' 40 8 ++ q.extractLsb' 48 8 ++ q.extractLsb' 56 8 ++ q.extractLsb' 64 8 ++ q.extractLsb' 72 8 ++
-      q.extractLsb' 80 8 ++ q.extractLsb' 88 8 ++ q.extractLsb' 96 8 ++ q.extractLsb' 104 8 ++
-      q.extractLsb' 112 8 ++ q.extractLsb' 120 8 := by
-  apply eq_of_byte_eq; intro i hi
-  rw [byte_reverseBytes _ hi]
-  interval_cases i <;> simp only [byte] <;> bv_decide
-
 /-- `aes_ctr32_block` counts as Vale's `inc32`, on the counter block reversed. -/
 theorem aesCtr32Block_rev (J : Quad32) (i : Nat) :
     aesCtr32Block (reverseBytesQuad32 J) i = reverseBytesQuad32 (inc32 J i) := by
@@ -496,82 +361,161 @@ theorem aesCtr32Block_rev (J : Quad32) (i : Nat) :
 
 /-! ## The routines, restated -/
 
+/-- `count` round keys of an `AES_KEY`'s words, as aws-lc's routines read
+them: each the little-endian value of 16 bytes (`bytes128`), 16 bytes apart. -/
+def aesKeyQuads (rd : Std.Array U32 60#usize) (count : Nat) : List (BitVec 128) :=
+  (List.range count).map fun j => BitVec.ofNat 128 (rind.spec.words32Nat ((rd.val.drop (4 * j)).take 4))
+
+theorem length_aesKeyQuads (rd : Std.Array U32 60#usize) (count : Nat) : (aesKeyQuads rd count).length = count := by
+  simp [aesKeyQuads]
+
+theorem getElem!_aesKeyQuads (rd : Std.Array U32 60#usize) {count j : Nat} (hj : j < count) :
+    (aesKeyQuads rd count)[j]! = BitVec.ofNat 128 (rind.spec.words32Nat ((rd.val.drop (4 * j)).take 4)) := by
+  unfold aesKeyQuads
+  rw [getElem!_pos _ _ (by simpa using hj), List.getElem_map, List.getElem_range]
+
+/-- `count` round keys are `ks` when the key holds each of `ks`'s. -/
+theorem aesKeyQuads_eq (rd : Std.Array U32 60#usize) (count : Nat) (ks : List (BitVec 128)) (hl : ks.length = count)
+    (h : ∀ j < count, BitVec.ofNat 128 (rind.spec.words32Nat ((rd.val.drop (4 * j)).take 4)) = ks[j]!) :
+    aesKeyQuads rd count = ks := by
+  apply List.ext_getElem (by rw [length_aesKeyQuads, hl])
+  intro j h1 h2
+  rw [length_aesKeyQuads] at h1
+  rw [← getElem!_pos, ← getElem!_pos, getElem!_aesKeyQuads rd h1, h j h1]
+
+/-- A 32-bit word's value is `n` when its bits are `n`'s and `n` fits. -/
+theorem val_of_bv_eq {r : U32} {n : Nat} (h : r.bv = BitVec.ofNat 32 n) (hn : n < 2 ^ 32) : r.val = n := by
+  have := congrArg BitVec.toNat h
+  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hn] at this
+  exact this
+
+theorem bv_eq_ofNat_val (r : U32) : r.bv = BitVec.ofNat 32 r.val := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_ofNat]
+  exact (Nat.mod_eq_of_lt r.bv.isLt).symm
+
 /-- The round keys an `AesHwKey` holds, as aws-lc's routines read them: its
 `AES_KEY`'s round count `r`, the 32-bit word at byte 240, and its first
-`r + 1` round keys, each the little-endian value of 16 bytes (`bytes128`),
-16 bytes apart. -/
-opaque hwRoundKeys : AesHwKey → List (BitVec 128)
+`r + 1` round keys. -/
+def hwRoundKeys (k : AesHwKey) : List (BitVec 128) := aesKeyQuads k.rd_key (k.rounds.val + 1)
 
 /-- The round keys an `AesHwDecKey` holds, read from the same layout as
 `hwRoundKeys`. -/
-opaque hwDecRoundKeys : AesHwDecKey → List Quad32
+def hwDecRoundKeys (k : AesHwDecKey) : List Quad32 := aesKeyQuads k.rd_key (k.rounds.val + 1)
+
+/-- The generated axioms' premises on a key's round count and round keys,
+from the round keys it holds. -/
+theorem hw_premises (rd : Std.Array U32 60#usize) (r : U32) :
+    r.bv = BitVec.ofNat 32 ((aesKeyQuads rd (r.val + 1)).length - 1) ∧
+      ∀ j < (aesKeyQuads rd (r.val + 1)).length, BitVec.ofNat 128 (rind.spec.words32Nat ((rd.val.drop (4 * j)).take 4)) =
+        (aesKeyQuads rd (r.val + 1))[j]! := by
+  refine ⟨by rw [length_aesKeyQuads, Nat.add_sub_cancel, bv_eq_ofNat_val], fun j hj => ?_⟩
+  rw [length_aesKeyQuads] at hj
+  rw [getElem!_aesKeyQuads rd hj]
+
+/-- A key the routine stores `nk + 6` rounds and `ks`'s `nk + 7` keys in. -/
+theorem hw_stored (rd : Std.Array U32 60#usize) (r : U32) (nk : Nat) (ks : List (BitVec 128)) (hnk : nk ≤ 8)
+    (hl : ks.length = nk + 7) (hr : r.bv = BitVec.ofNat 32 (nk + 6))
+    (h : ∀ j < nk + 7, BitVec.ofNat 128 (rind.spec.words32Nat ((rd.val.drop (4 * j)).take 4)) = ks[j]!) :
+    aesKeyQuads rd (r.val + 1) = ks := by
+  rw [val_of_bv_eq hr (by omega)]
+  exact aesKeyQuads_eq rd _ ks hl h
+
+theorem length_aesv8KeySchedule (nk k : Nat) (h : nk = 4 ∨ nk = 6 ∨ nk = 8) :
+    (aesv8KeySchedule nk k).length = nk + 7 := by
+  rcases h with rfl | rfl | rfl <;> simp [aesv8KeySchedule, listOfSeq]
+
+theorem length_aesv8DecKeySchedule (nk k : Nat) : (aesv8DecKeySchedule nk k).length = nk + 7 := by
+  simp [aesv8DecKeySchedule, listOfSeq]
+
+theorem nk_of_length {n : Nat} (hk : n = 16 ∨ n = 24 ∨ n = 32) : n / 4 = 4 ∨ n / 4 = 6 ∨ n / 4 = 8 := by
+  omega
 
 /-- `AES_HW_SET_ENCRYPT_KEY_SUBROUTINE_CORRECT`: for a key of `nk` = 4, 6, or
 8 words, whose bytes memory holds as the number `k`, the routine stores the
 round count `nk + 6` and the `nk + 7` round keys of
 `aesv8_key_schedule nk k`, and returns 0, so `new`'s assertion holds. -/
 @[step]
-axiom aes_hw_key_new_spec (key : Slice U8) (token : low.arm.cpu.HaveCryptoExt)
+theorem aes_hw_key_new_spec (key : Slice U8) (token : low.arm.cpu.HaveCryptoExt)
     (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) :
     AesHwKey.new key token ⦃ k =>
-      hwRoundKeys k = aesv8KeySchedule (key.length / 4) (Nat.ofDigits 256 (key.val.map fun b => b.bv.toNat)) ⦄
+      hwRoundKeys k = aesv8KeySchedule (key.length / 4) (Nat.ofDigits 256 (key.val.map fun b => b.bv.toNat)) ⦄ := by
+  apply WP.spec_mono (aes_hw_key_new_spec_generated key token hk)
+  rintro k ⟨hr, h⟩
+  exact hw_stored _ _ _ _ (by omega) (length_aesv8KeySchedule _ _ (nk_of_length hk)) hr h
 
 /-- `AES_HW_ENCRYPT_SUBROUTINE_CORRECT`: for 11, 13, or 15 round keys `ks`
 and a round count one less, the routine writes `aesv8_encrypt ks` of the
 block, each block read little-endian. -/
 @[step]
-axiom aes_hw_encrypt_block_spec (k : AesHwKey) (b : Std.Array U8 16#usize)
+theorem aes_hw_encrypt_block_spec (k : AesHwKey) (b : Std.Array U8 16#usize)
     (hk : (hwRoundKeys k).length = 11 ∨ (hwRoundKeys k).length = 13 ∨ (hwRoundKeys k).length = 15) :
-    AesHwKey.encrypt_block k b ⦃ r => loadBytes r.val = aesv8Encrypt (hwRoundKeys k) (loadBytes b.val) ⦄
+    AesHwKey.encrypt_block k b ⦃ r => loadBytes r.val = aesv8Encrypt (hwRoundKeys k) (loadBytes b.val) ⦄ :=
+  aes_hw_encrypt_block_spec_generated k b _ hk (hw_premises _ _).1 (hw_premises _ _).2
 
 /-- `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT`, in place as `ctr32`
 calls it: block `i`, read little-endian, becomes itself XORed with
 `aesv8_encrypt ks (aes_ctr32_block iv i)`, for `iv` the counter block read
 little-endian. -/
-axiom aes_hw_ctr32_spec (k : AesHwKey) (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
+theorem aes_hw_ctr32_spec (k : AesHwKey) (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
     (hk : (hwRoundKeys k).length = 11 ∨ (hwRoundKeys k).length = 13 ∨ (hwRoundKeys k).length = 15) :
     AesHwKey.ctr32 k ivec blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val = loadBytes blocks.val[i]!.val ^^^
-        aesv8Encrypt (hwRoundKeys k) (aesCtr32Block (loadBytes ivec.val) i) ⦄
+        aesv8Encrypt (hwRoundKeys k) (aesCtr32Block (loadBytes ivec.val) i) ⦄ :=
+  aes_hw_ctr32_spec_generated k ivec blocks _ hk (hw_premises _ _).1 (hw_premises _ _).2
 
 /-- `AES_HW_SET_DECRYPT_KEY_SUBROUTINE_CORRECT`: the routine stores the
 round count and decryption schedule and returns 0. -/
 @[step]
-axiom aes_hw_dec_key_new_spec (key : Slice U8) (token : low.arm.cpu.HaveCryptoExt)
+theorem aes_hw_dec_key_new_spec (key : Slice U8) (token : low.arm.cpu.HaveCryptoExt)
     (hk : key.length = 16 ∨ key.length = 24 ∨ key.length = 32) :
     AesHwDecKey.new key token ⦃ k =>
-      hwDecRoundKeys k = aesv8DecKeySchedule (key.length / 4) (Nat.ofDigits 256 (key.val.map fun b => b.bv.toNat)) ⦄
+      hwDecRoundKeys k = aesv8DecKeySchedule (key.length / 4) (Nat.ofDigits 256 (key.val.map fun b => b.bv.toNat)) ⦄ := by
+  apply WP.spec_mono (aes_hw_dec_key_new_spec_generated key token hk)
+  rintro k ⟨hr, h⟩
+  exact hw_stored _ _ _ _ (by omega) (length_aesv8DecKeySchedule _ _) hr h
 
 /-- `AES_HW_DECRYPT_SUBROUTINE_CORRECT`: the routine writes the inverse
 cipher of the input to the same block, with both blocks read little-endian. -/
 @[step]
-axiom aes_hw_decrypt_block_spec (k : AesHwDecKey) (b : Std.Array U8 16#usize)
+theorem aes_hw_decrypt_block_spec (k : AesHwDecKey) (b : Std.Array U8 16#usize)
     (hk : (hwDecRoundKeys k).length = 11 ∨ (hwDecRoundKeys k).length = 13 ∨ (hwDecRoundKeys k).length = 15) :
-    AesHwDecKey.decrypt_block k b ⦃ r => loadBytes r.val = aesv8Decrypt (hwDecRoundKeys k) (loadBytes b.val) ⦄
+    AesHwDecKey.decrypt_block k b ⦃ r => loadBytes r.val = aesv8Decrypt (hwDecRoundKeys k) (loadBytes b.val) ⦄ :=
+  aes_hw_decrypt_block_spec_generated k b _ hk (hw_premises _ _).1 (hw_premises _ _).2
 
 /-- `AES_HW_CBC_ENCRYPT_SUBROUTINE_CORRECT`, projected onto the in-place
 buffer. The assembly's next IV is the last output block for a nonempty
 buffer, written to the wrapper's local IV copy. -/
 @[step]
-axiom aes_hw_cbc_encrypt_spec (k : AesHwKey) (iv : Std.Array U8 16#usize)
-    (blocks : Slice (Std.Array U8 16#usize)) (hn : 16 * blocks.length < 2 ^ 32)
+theorem aes_hw_cbc_encrypt_spec (k : AesHwKey) (iv : Std.Array U8 16#usize)
+    (blocks : Slice (Std.Array U8 16#usize)) (_hn : 16 * blocks.length < 2 ^ 32)
     (hk : (hwRoundKeys k).length = 11 ∨ (hwRoundKeys k).length = 13 ∨ (hwRoundKeys k).length = 15) :
     AesHwKey.cbc_encrypt k iv blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val =
         aesv8Encrypt (hwRoundKeys k) (loadBytes blocks.val[i]!.val ^^^
-          if i = 0 then loadBytes iv.val else loadBytes r.val[i - 1]!.val) ⦄
+          if i = 0 then loadBytes iv.val else loadBytes r.val[i - 1]!.val) ⦄ := by
+  apply WP.spec_mono (aes_hw_cbc_encrypt_spec_generated k iv blocks _ hk (hw_premises _ _).1 (hw_premises _ _).2)
+  rintro r ⟨hl, h⟩
+  refine ⟨hl, fun i hi => ?_⟩
+  rw [h i hi]
+  cases i with
+  | zero => rfl
+  | succ i =>
+    simp only [Nat.add_one_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
+    rw [aesCbcEncrypt, h i (by omega)]
 
 /-- `AES_HW_CBC_DECRYPT_SUBROUTINE_CORRECT`, projected onto the in-place
 buffer. The assembly's next IV is the last original ciphertext block for a
 nonempty buffer, written to the wrapper's local IV copy. -/
 @[step]
-axiom aes_hw_cbc_decrypt_spec (k : AesHwDecKey) (iv : Std.Array U8 16#usize)
-    (blocks : Slice (Std.Array U8 16#usize)) (hn : 16 * blocks.length < 2 ^ 32)
+theorem aes_hw_cbc_decrypt_spec (k : AesHwDecKey) (iv : Std.Array U8 16#usize)
+    (blocks : Slice (Std.Array U8 16#usize)) (_hn : 16 * blocks.length < 2 ^ 32)
     (hk : (hwDecRoundKeys k).length = 11 ∨ (hwDecRoundKeys k).length = 13 ∨ (hwDecRoundKeys k).length = 15) :
     AesHwDecKey.cbc_decrypt k iv blocks ⦃ r => r.length = blocks.length ∧
       ∀ i < blocks.length, loadBytes r.val[i]!.val =
         aesv8Decrypt (hwDecRoundKeys k) (loadBytes blocks.val[i]!.val) ^^^
-          if i = 0 then loadBytes iv.val else loadBytes blocks.val[i - 1]!.val ⦄
+          if i = 0 then loadBytes iv.val else loadBytes blocks.val[i - 1]!.val ⦄ :=
+  aes_hw_cbc_decrypt_spec_generated k iv blocks _ hk (hw_premises _ _).1 (hw_premises _ _).2
 
 /-! ## As Vale's AES -/
 

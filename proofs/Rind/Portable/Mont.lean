@@ -1,9 +1,7 @@
 module
-public import Rind.Portable.Funs
-public import Rind.ArrayFromFn
-public import Rind.RsaLemmas
+public import Rind.Portable.Bignum
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.portable.rsa
 
 /-!
 # The portable backend's Montgomery products
@@ -53,19 +51,6 @@ theorem shr_bits_lt (t : U128) : t.val >>> 64 < 2 ^ 64 := by
 theorem u64_lt (x : U64) : x.val < 2 ^ 64 := x.hBounds
 
 theorem u64_le (x : U64) : x.val ≤ 2 ^ 64 - 1 := Nat.le_pred_of_lt x.hBounds
-
-theorem u64_size : U64.size = 2 ^ 64 := by
-  simp [U64.size, U64.numBits]
-
-theorem lift_eq {α : Type} (x : α) : lift x = ok x := rfl
-
-/-! ## Lists of limbs -/
-
-theorem wordsNat_take_succ' (l : List U64) (i : Nat) (hi : i < l.length) :
-    wordsNat (l.take (i + 1)) = wordsNat (l.take i) + 2 ^ (64 * i) * l[i]!.val := by
-  rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, wordsNat_append, wordsNat_cons,
-    wordsNat_nil, List.length_take, getElem!_pos l i hi, Nat.min_eq_left hi.le]
-  ring
 
 theorem take_set_succ' {α : Type} (l : List α) (i : Nat) (v : α) (hi : i < l.length) :
     (l.set i v).take (i + 1) = l.take i ++ [v] := by
@@ -193,19 +178,6 @@ theorem mul_add_spec (x y : Slice U64) (u : U64) (hy : y.length = x.length) :
   rw [hy1v] at this
   exact this
 
-/-! ## Subtraction with borrow -/
-
-/-- One limb of a subtraction with borrow, as two `overflowing_sub`s. -/
-theorem sub_step (xi yi bw diff0 diff1 : Nat) (b1 b2 : Bool) (hxi : xi < 2 ^ 64) (hyi : yi < 2 ^ 64)
-    (hbw : bw ≤ 1)
-    (h1 : if xi < yi then diff0 + yi = xi + 2 ^ 64 ∧ b1 = true else diff0 = xi - yi ∧ b1 = false)
-    (h2 : if diff0 < bw then diff1 + bw = diff0 + 2 ^ 64 ∧ b2 = true else diff1 = diff0 - bw ∧ b2 = false) :
-    (xi : Int) - yi - bw = diff1 - 2 ^ 64 * (b1 || b2).toNat := by
-  split_ifs at h1 h2 <;> obtain ⟨h1, rfl⟩ := h1 <;> obtain ⟨h2, rfl⟩ := h2 <;> simp <;> omega
-
-theorem from_bool_val (b : Bool) : (core.convert.num.FromU64Bool.from b).val = b.toNat := by
-  cases b <;> rfl
-
 @[step]
 theorem mont_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
     low.generic.limb64.mont.sub_borrow x y b ⦃ r =>
@@ -218,28 +190,6 @@ theorem mont_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
     (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
   rw [← from_bool_val] at hstep
   exact ⟨by rw [from_bool_val]; cases (b1 || b2) <;> simp, hstep⟩
-
-@[step]
-theorem bignum_sub_borrow_spec (x y b : U64) (hb : b.val ≤ 1) :
-    low.generic.bignum.sub_borrow x y b ⦃ r =>
-      r.2.val ≤ 1 ∧ (x.val : Int) - y.val - b.val = r.1.val - 2 ^ 64 * r.2.val ⦄ := by
-  unfold low.generic.bignum.sub_borrow
-  step as ⟨diff, b1, hd1⟩
-  step as ⟨diff1, b2, hd2⟩
-  simp only [lift, bind_ok, WP.spec_ok]
-  have hstep := sub_step x.val y.val b.val diff.val diff1.val b1 b2 x.hBounds y.hBounds hb
-    (by simpa [u64_size] using hd1) (by simpa [u64_size] using hd2)
-  rw [← from_bool_val] at hstep
-  exact ⟨by rw [from_bool_val]; cases (b1 || b2) <;> simp, hstep⟩
-
-/-- The chain's invariant after `i` limbs: the difference of the prefixes is
-the limbs written so far, less the borrow out of them. -/
-theorem sub_chain_step {X Y D : Int} {bw b : Nat} {xi yi d : Int} (i : Nat)
-    (hinv : D - 2 ^ (64 * i) * (bw : Int) = X - Y)
-    (hstep : xi - yi - bw = d - 2 ^ 64 * (b : Int)) :
-    D + 2 ^ (64 * i) * d - 2 ^ (64 * (i + 1)) * (b : Int) = (X + 2 ^ (64 * i) * xi) - (Y + 2 ^ (64 * i) * yi) := by
-  rw [show 64 * (i + 1) = 64 * i + 64 by ring, pow_add]
-  linear_combination hinv - (2 ^ (64 * i) : Int) * hstep
 
 theorem cmp_lt_limbs_loop_spec (x y : Slice U64) (hy : y.length = x.length)
     (iter : core.ops.range.Range Usize) (borrow : U64)

@@ -20,9 +20,22 @@ opaque low.generic.zeroise.zeroise_value {T : Type} (inst : low.generic.zeroise.
 
 /-- Aeneas's explicit slice inequality is the target dictionary's default.
     `admin/prove` checks the explicit field's text before dropping it. -/
-private theorem slice_ne_uses_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
-    let inst := rind.portable.Slice.Insts.CoreCmpPartialEqSlice elem
-    inst.ne = core.cmp.PartialEq.ne.trait_default inst := rfl
+private theorem slice_ne_is_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
+    (rind.portable.Slice.Insts.CoreCmpPartialEqSlice elem).ne =
+      core.cmp.PartialEq.ne.trait_default (rind.portable.Slice.Insts.CoreCmpPartialEqSlice elem) := rfl
+
+/-- The same, for proofs, which cannot unfold the default's body. -/
+theorem slice_ne_uses_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
+    (rind.portable.Slice.Insts.CoreCmpPartialEqSlice elem).ne =
+      core.cmp.PartialEq.ne.trait_default (rind.portable.Slice.Insts.CoreCmpPartialEqSlice elem) :=
+  slice_ne_is_default elem
+
+/-- The same, for `MlKemKem` to rewrite with: the default's body is not
+    exposed, so a public `rfl` statement would not check. -/
+theorem slice_ne_eq_default {T U : Type _} (elem : core.cmp.PartialEq T U) :
+    (rind.portable.Slice.Insts.CoreCmpPartialEqSlice elem).ne =
+      core.cmp.PartialEq.ne.trait_default (rind.portable.Slice.Insts.CoreCmpPartialEqSlice elem) :=
+  slice_ne_uses_default elem
 
 /-- `sha3::SHAKE_PAD_BYTE`, the target's. -/
 @[global_simps] def mid.sha3.SHAKE_PAD_BYTE : Result Std.U8 :=

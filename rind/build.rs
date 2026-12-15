@@ -222,7 +222,7 @@ fn poly1305_half(
                 "" if os == "android" => Some(Half::Top),
                 "" if os == "linux" => None,
                 // A later version takes the same time for every operand.
-                // ARMv6's ARM1176 does (PLATFORMS.md).
+                // ARMv6's ARM1176 does (docs/platforms.md).
                 v if v.strip_prefix('v').is_some_and(|v| {
                     v.bytes().next().is_some_and(|d| (b'6'..=b'9').contains(&d))
                 }) =>
@@ -271,7 +271,8 @@ fn armv7_or_later() -> bool {
     version[..digits].parse::<u32>().is_ok_and(|v| v >= 7)
 }
 
-/// Whether the target has compare-and-swap on a byte, which `WaitOnce` needs.
+/// Whether the target has compare-and-swap on a 32-bit word, which `WaitOnce`
+/// needs.
 fn target_has_cas() -> bool {
-    env::var("CARGO_CFG_TARGET_HAS_ATOMIC").is_ok_and(|widths| widths.split(',').any(|w| w == "8"))
+    env::var("CARGO_CFG_TARGET_HAS_ATOMIC").is_ok_and(|widths| widths.split(',').any(|w| w == "32"))
 }

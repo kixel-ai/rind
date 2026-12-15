@@ -18,9 +18,11 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
+open rind.x86_64.mldsa
+
 namespace MlDsaVerify
 
-open MlKemCoding MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1
+open rind.Loop MlDsaRoutines MlDsaPack MlDsaBall MlDsaExpand MlDsaHints MlDsaW1
 open rind.spec.s2n.mldsa Fin.CommRing
 
 /-! ## `sub` -/
@@ -632,17 +634,15 @@ theorem expand_public_spec (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) {X PK S
     rw [show v.deref.val.length = v.deref.length from rfl, hvl]; omega⟩, Nat.sub_zero]
   exact hs4 i hi m hm j hj
 
-/-- `Rind.ReuseCache`'s invariant for a verifying key's expansion: its cache
-owns what its one build, `Some(expand_public(pk))` of the key's own encoding
-`pk`, which never changes after the key is made, returns. -/
+/-- A ready cache holds the expansion built from the key's immutable encoding. -/
 def Owned {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8) : Prop :=
   rind.reuseCache.Owns expanded
-    (mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
-      P pk ())
+    (fun v => mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly.call_once
+      P pk () = ok v)
 
 /-- `ReuseCache::new` of a verifying key's expansion returns a cache that
-owns every build. -/
+satisfies every invariant. -/
 theorem expansion_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
     (core.option.Option.Insts.CoreDefaultDefault (Slice low.generic.mldsa_poly.MldsaPoly)) = ok c ∧
     ∀ b, rind.reuseCache.Owns c b :=
@@ -673,17 +673,23 @@ def KeptDiv {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
       (mid.mldsa.verify_internal.closure.Insts.CoreOpsFunctionFnOnceTupleOptionBoxSliceMldsaPoly P)
       expanded pk ⦃ r => r = none ∨ ∃ m, r = some m ∧ Q m ⦄div
 
-/-- A key whose expansion's cache owns its build keeps it. -/
+/-- A cached expansion satisfies every postcondition of the build. -/
 theorem kept_of_owned {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8)
     (h : Owned P expanded pk) : Kept P expanded pk :=
-  fun Q hq => rind.reuseCache.get_or_build_spec _ expanded pk _ h Q hq hq
+  fun Q hq => rind.reuseCache.get_or_build_spec _ expanded pk Q (by
+    intro ready
+    rw [h ready, WP.spec_ok] at hq
+    exact hq) hq
 
 /-- `kept_of_owned` for builds that may diverge. -/
 theorem kept_div_of_owned {X PK SK Sig : Type} (P : mid.mldsa.Params X PK SK Sig)
     (expanded : low.generic.reuse_cache.ReuseCache (Option (Slice Coeffs))) (pk : Slice U8)
     (h : Owned P expanded pk) : KeptDiv P expanded pk :=
-  fun Q hq => rind.reuseCache.get_or_build_dspec _ expanded pk _ h Q hq hq
+  fun Q hq => rind.reuseCache.get_or_build_dspec _ expanded pk Q (by
+    intro ready
+    rw [h ready, WP.dspec_ok] at hq
+    exact hq) hq
 
 /-- `Ok` if `c` holds, else `BadSignature`. -/
 def Verdict (c : Prop) (r : core.result.Result Unit error.Error) : Prop :=

@@ -1,21 +1,32 @@
 module
 public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.ChaCha20Poly1305
+public import RindIsa.AArch64.Compare
 public import RindIsa.AArch64.GhashNeon
+public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
 public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
+public import RindIsa.AArch64.Sha256Scalar
+public import RindIsa.AArch64.Vpaes
+public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
+public import RindIsa.X86_64.ChaCha20Ssse3
 public import RindIsa.X86_64.MulP521
+public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
+public import RindIsa.X86_64.MontNohw
 public import RindIsa.X86_64.Mul4x
 public import RindIsa.X86_64.GcmInitAvx2
 public import RindIsa.X86_64.GcmInitAvx512
+public import RindIsa.X86_64.GhashSsse3
+public import RindIsa.X86_64.Vpaes
 public import RindIsa.X86_64.MlKemCompress
 public import RindIsa.X86_64.Mulx4x
+public import RindIsa.X86_64.Sha2
 public import RindIsa.X86_64.Sqrx8x
 public import RindIsa.X86_64.Sqrx8xMont
 public import RindIsa.X86_64.Sqr8x
@@ -47,10 +58,49 @@ def proven : List Proven :=
      prog := MlKemCompress.d10, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d11_aarch64_asm",
      prog := MlKemCompress.d11, statics := [] },
+   { path := "rind::low::aarch64::ghash_neon_armv8::gcm_init_neon", prog := GhashNeon.init, statics := [] },
    { path := "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon", prog := GhashNeon.prog,
      statics := [(GhashNeon.masksName, "rind::low::aarch64::ghash_neon_armv8::MASKS", GhashNeon.masks)] },
+   { path := "rind::low::aarch64::sha256::sha256_block_data_order_nohw", prog := Sha256Scalar.prog,
+     statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Scalar.table)] },
    { path := "rind::low::aarch64::sha256::sha256_block_data_order_hw", prog := Sha256Hw.prog,
      statics := [(Sha256Hw.kName, "rind::low::aarch64::sha256::K256", Sha256Hw.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_set_encrypt_key", prog := Vpaes.setKey false,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_set_decrypt_key", prog := Vpaes.setKey true,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_core", prog := Vpaes.scheduleCore,
+     statics := [(Vpaes.consts, "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_mangle", prog := Vpaes.scheduleMangle,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_ctr32_encrypt_blocks", prog := Vpaes.ctr,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_cbc_encrypt", prog := Vpaes.cbc,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_encrypt_core", prog := Vpaes.encryptOne,
+     statics := [(Vpaes.consts, "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_encrypt_2x", prog := Vpaes.encryptPair,
+     statics := [(Vpaes.consts, "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_encrypt", prog := Vpaes.encrypt, statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_decrypt_core", prog := Vpaes.decryptOne,
+     statics := [(Vpaes.consts, "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_decrypt_2x", prog := Vpaes.decryptPair,
+     statics := [(Vpaes.consts, "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_decrypt", prog := Vpaes.decrypt, statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_key_preheat", prog := .block Vpaes.keyPreheat,
+     statics := [(Vpaes.consts, "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_encrypt_preheat", prog := .block Vpaes.encryptPreheat,
+     statics := [(Vpaes.consts, "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_decrypt_preheat", prog := .block Vpaes.decryptPreheat,
+     statics := [(Vpaes.consts, "rind::low::aarch64::vpaes_armv8::VPAES_CONSTS", Vpaes.table)] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_transform", prog := .block Vpaes.transform,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_192_smear", prog := .block Vpaes.smear,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_low_round", prog := .block Vpaes.lowRound,
+     statics := [] },
+   { path := "rind::low::aarch64::vpaes_armv8::vpaes_schedule_round", prog := .block Vpaes.scheduleRound,
+     statics := [] },
    { path := "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_seal",
      prog := ChaCha20Poly1305.sealProg,
      statics := [(ChaCha20Poly1305.constsName, "rind::low::aarch64::chacha20poly1305::CHACHA20_CONSTS",
@@ -58,19 +108,17 @@ def proven : List Proven :=
    { path := "rind::low::aarch64::chacha20poly1305::chacha20_poly1305_open",
      prog := ChaCha20Poly1305.openProg,
      statics := [(ChaCha20Poly1305.constsName, "rind::low::aarch64::chacha20poly1305::CHACHA20_CONSTS",
-       ChaCha20Poly1305.consts)] }]
-
-/-- Loops rind proves ahead of their functions, paired with the function's
-Rust path. `rind-asm` prints each body and back branch for `admin/prove lean`
-to match in the build. `vg-cosim --rind` checks their instructions and
-branch conditions. -/
-def provenLoops : List (String × VG.Prog isa) :=
-  [("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", AesGcm8x192.encMainLoop),
-   ("rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", AesGcm8x192.decMainLoop)]
+       ChaCha20Poly1305.consts)] },
+   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_enc_192", prog := AesGcm8x192.encProg, statics := [] },
+   { path := "rind::low::aarch64::aes_gcm::aesv8_gcm_8x_dec_192", prog := AesGcm8x192.decProg, statics := [] }]
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
-  [("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
+  [("rind::low::aarch64::cpu::ct_compare_16", Compare.fixed),
+   ("rind::low::aarch64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::aarch64::p256_montjmixadd::p256_montjmixadd", MixAdd.program .p256),
+   ("rind::low::aarch64::p384_montjmixadd::p384_montjmixadd", MixAdd.program .p384),
+   ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
    ("rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
    ("rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
 
@@ -86,9 +134,20 @@ structure Proven where
   prog : VG.Prog isa
   ret : List Nat
   statics : List (String × String × List (BitVec 64))
+  locals : List Local := []
+
+/-- The symbol and contents of the shared permutation table. -/
+def vpaesStatics : List (String × String × List (BitVec 64)) :=
+  [(Vpaes.constsName, "rind::low::x86_64::vpaes_x86_64::VPAES_CONSTS", Vpaes.consts)]
 
 def proven : List Proven :=
-  [{ path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d4_avx2_asm",
+  [{ path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
+     prog := Affine.prog false, ret := repRet, locals := Affine.locals,
+     statics := [(Affine.polyName, "rind::low::x86_64::ecp_nistz256::POLY", Affine.poly)] },
+   { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affinex",
+     prog := Affine.prog true, ret := repRet, locals := Affine.locals,
+     statics := [(Affine.polyName, "rind::low::x86_64::ecp_nistz256::POLY", Affine.poly)] },
+   { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d4_avx2_asm",
      prog := MlKemCompress.d4, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d5_avx2_asm",
      prog := MlKemCompress.d5, ret := plainRet, statics := [] },
@@ -96,8 +155,44 @@ def proven : List Proven :=
      prog := MlKemCompress.d10, ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::mlkem_compress::mlkem_poly_compress_d11_avx2_asm",
      prog := MlKemCompress.d11, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::mont::bn_mul_mont_nohw", prog := MontNohw.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mul4x_mont", prog := Mul4x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_mulx4x_mont", prog := Mulx4x.prog, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_cbc_encrypt",
+     prog := Vpaes.cbcEncrypt, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_ctr32_encrypt_blocks",
+     prog := Vpaes.ctr32EncryptBlocks, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_decrypt",
+     prog := Vpaes.decrypt, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_decrypt_core",
+     prog := Vpaes.decryptCore, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_encrypt",
+     prog := Vpaes.encrypt, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_encrypt_core",
+     prog := Vpaes.encryptCore, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_encrypt_core_2x",
+     prog := Vpaes.encryptCore2x, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_preheat",
+     prog := Vpaes.preheat, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_schedule_192_smear",
+     prog := Vpaes.schedule192Smear, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_schedule_core",
+     prog := Vpaes.scheduleCore, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_schedule_low_round",
+     prog := Vpaes.scheduleLowRound, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_schedule_mangle",
+     prog := Vpaes.scheduleMangle, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_schedule_round",
+     prog := Vpaes.scheduleRound, ret := repRet, statics := vpaesStatics },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_schedule_transform",
+     prog := Vpaes.scheduleTransform, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_set_decrypt_key",
+     prog := Vpaes.setDecryptKey, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::vpaes_x86_64::vpaes_set_encrypt_key",
+     prog := Vpaes.setEncryptKey, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::ghash_ssse3_x86_64::gcm_ghash_ssse3", prog := GhashSsse3.prog, ret := repRet,
+     statics := [(GhashSsse3.reverseName, "rind::low::x86_64::ghash_ssse3_x86_64::REVERSE_BYTES", GhashSsse3.reverseBytes),
+       (GhashSsse3.maskName, "rind::low::x86_64::ghash_ssse3_x86_64::LOW4_MASK", GhashSsse3.low4Mask)] },
    { path := "rind::low::x86_64::aes_cbc::aes_cbc_decrypt_vaes", prog := AesCbcVaes.prog,
      ret := plainRet, statics := [] },
    { path := "rind::low::x86_64::aes_gcm_vaes::gcm_init_vpclmulqdq_avx2", prog := GcmInitAvx2.prog,
@@ -137,7 +232,39 @@ def proven : List Proven :=
    { path := "rind::low::x86_64::mont::bn_sqrx8x_internal", prog := Sqrx8x.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqrx8x_mont", prog := Sqrx8xMont.prog, ret := repRet, statics := [] },
    { path := "rind::low::x86_64::mont::bn_sqr8x_internal", prog := Sqr8x.prog, ret := repRet, statics := [] },
-   { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] }]
+   { path := "rind::low::x86_64::mont::bn_sqr8x_mont", prog := Sqr8xMont.prog, ret := repRet, statics := [] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_nohw", prog := Sha2.prog .scalar256,
+     ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_ssse3", prog := Sha2.prog .ssse3,
+     ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha256::sha256_block_data_order_avx", prog := Sha2.prog .avx,
+     ret := repRet, statics := [(Sha2.k256Name, "rind::low::x86_64::sha256::K256", Sha2.table256)] },
+   { path := "rind::low::x86_64::sha512::sha512_block_data_order_nohw", prog := Sha2.prog .scalar512,
+     ret := repRet, statics := [(Sha2.k512Name, "rind::low::x86_64::sha512::K512", Sha2.table512)] }]
+
+namespace ChaCha20Ssse3
+
+def path := "rind::low::x86_64::chacha20::chacha20_ctr32_ssse3_4x"
+
+def tables : List (String × String × List (BitVec 64)) :=
+  [(rotName, "rind::low::x86_64::chacha20::ROT16", rot16),
+   (zeroName, "rind::low::x86_64::chacha20::ZERO", zero)]
+
+/-- The graph's trace includes the return address read after restoring RSP. -/
+def GraphCT (pre : State → Prop) (pub : State → State → Prop) : Prop :=
+  ∀ s s' t t' u u', pre s → pre s' → pub s s' →
+    Run (some .start) s t u → Run (some .start) s' t' u' →
+    t ++ (isa.retAddrs u).map VG.Leak.addr = t' ++ (isa.retAddrs u').map VG.Leak.addr
+
+/-- Cosimulate the pieces and the conditional branches between them. -/
+def pieces : List (VG.Prog isa) :=
+  order.map fun l =>
+    let (body, exit) := piece l
+    match exit with
+    | .branch c .. => .seq body (.ite c (.block []) (.block []))
+    | _ => body
+
+end ChaCha20Ssse3
 
 /-- Inline assembly blocks with a proven rewrite. The HOL Light object
 ends in a return, which the Rust wrapper supplies separately. -/
@@ -169,6 +296,10 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::x86_64::mlkem_frombytes::mlkem_frombytes", S2nMlKem.fromBytes),
    ("rind::low::x86_64::mlkem_tobytes::mlkem_tobytes", S2nMlKem.toBytes),
    ("rind::low::x86_64::mlkem_unpack::mlkem_unpack", S2nMlKem.unpack),
+   ("rind::low::x86_64::p256_montjmixadd::p256_montjmixadd", MixAdd.block256 MixAdd.p256),
+   ("rind::low::x86_64::p256_montjmixadd_alt::p256_montjmixadd_alt", MixAdd.block256 MixAdd.p256Alt),
+   ("rind::low::x86_64::p384_montjmixadd::p384_montjmixadd", MixAdd.block384 MixAdd.p384),
+   ("rind::low::x86_64::p384_montjmixadd_alt::p384_montjmixadd_alt", MixAdd.block384 MixAdd.p384Alt),
    ("rind::low::x86_64::sha3_keccak_f1600::sha3_keccak_f1600", S2nKeccak.prog),
    ("rind::low::x86_64::sha3_keccak4_f1600_alt::sha3_keccak4_f1600", S2nKeccak4.prog)] ++
   rewrites.map fun p => (p.blockPath, p.rewritten)

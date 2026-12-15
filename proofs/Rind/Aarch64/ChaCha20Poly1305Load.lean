@@ -2,6 +2,8 @@ module
 public import Rind.Aarch64.ChaCha20Poly1305Hash
 @[expose] public section
 
+open rind.spec.chacha20stream
+
 open VG VG.AArch64 rind.aarch64.asm rind.spec.poly1305 Rind.AArch64.ChaCha20Poly1305 rind.spec
 open VG.Spec.Poly1305 (bytesAt)
 
@@ -66,7 +68,7 @@ theorem read16_of (m : Mem) (a : Addr) (ws : List chacha20.Word) (n : Nat) (hw :
   rw [read_toLEBytes, ← bytesAt_take _ _ (show 16 ≤ 4 * n - 16 * i by omega),
     ← bytesAt_drop m a (show 16 * i ≤ 4 * n by omega), h, show 16 * i = 4 * (4 * i) by ring, flatMap_drop4]
   conv_lhs => rw [show (16 : Nat) = 4 * 4 from rfl]
-  rw [flatMap_take4, take4_drop ws (4 * i) (by omega), toLEBytes_W]
+  rw [flatMap_take4, take4_drop ws (4 * i) (by omega), ofVWords, toLEBytes_W]
   simp
 
 /-! ## The state -/
@@ -609,13 +611,13 @@ theorem xs64_ok (c : Tc) (x : List chacha20.Word) (hx : x.length = 16) (N : Nat)
     (by rw [hx0, add16, add16]; exact rg _ (by omega)) (by rw [hx0, add16, add16, add16]; exact rg _ (by omega))
   obtain ⟨r0, r1, r2, r3⟩ := hr
   have k0 : (row y 0).toLEBytes = (c.ks.drop j).take 16 := by
-    rw [hks, show j = 64 * b + 16 * 0 by omega, ksOf_chunk x hx N b 0 hb (by omega)]
+    rw [hks, show j = 64 * b + 16 * 0 by omega, ksOf_chunk x hx N b 0 hb (by omega), ← row_eq_spec]
   have k1 : (row y 1).toLEBytes = (c.ks.drop (j + 16)).take 16 := by
-    rw [hks, show j + 16 = 64 * b + 16 * 1 by omega, ksOf_chunk x hx N b 1 hb (by omega)]
+    rw [hks, show j + 16 = 64 * b + 16 * 1 by omega, ksOf_chunk x hx N b 1 hb (by omega), ← row_eq_spec]
   have k2 : (row y 2).toLEBytes = (c.ks.drop (j + 16 + 16)).take 16 := by
-    rw [hks, show j + 16 + 16 = 64 * b + 16 * 2 by omega, ksOf_chunk x hx N b 2 hb (by omega)]
+    rw [hks, show j + 16 + 16 = 64 * b + 16 * 2 by omega, ksOf_chunk x hx N b 2 hb (by omega), ← row_eq_spec]
   have k3 : (row y 3).toLEBytes = (c.ks.drop (j + 16 + 16 + 16)).take 16 := by
-    rw [hks, show j + 16 + 16 + 16 = 64 * b + 16 * 3 by omega, ksOf_chunk x hx N b 3 hb (by omega)]
+    rw [hks, show j + 16 + 16 + 16 = 64 * b + 16 * 3 by omega, ksOf_chunk x hx N b 3 hb (by omega), ← row_eq_spec]
   have o0 := out_chunk c j (by omega) _ k0
   have o1 := out_chunk c (j + 16) (by omega) _ k1
   have o2 := out_chunk c (j + 16 + 16) (by omega) _ k2

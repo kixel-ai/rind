@@ -1,10 +1,11 @@
 module
-public import Rind.X86_64.S2nBignum
+public import Rind.X86_64.Curve25519.Funs
+public import Rind.X86_64.S2nCurve25519
 public import Rind.X86_64.Sha512
 public import Rind.X86_64.X25519
 public import Rind.Ed25519Group
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 /-!
 # Ed25519, proven from rind's signature API to s2n-bignum's contracts
@@ -22,37 +23,6 @@ Verification differs per target, so each target proves it in its own
 namespace rind.x86_64
 
 /-! ## Bytes and limbs -/
-
-@[simp]
-theorem length_leBytesOf (k n : Nat) : (leBytesOf k n).length = k := by
-  simp [leBytesOf]
-
-theorem leBytesOf_succ (k n : Nat) :
-    leBytesOf (k + 1) n = @UScalar.mk UScalarTy.U8 (BitVec.ofNat 8 n) :: leBytesOf k (n / 256) := by
-  simp only [leBytesOf, List.range_succ_eq_map, List.map_cons, List.map_map]
-  refine congrArg₂ _ (by simp) (List.map_congr_left fun i _ => ?_)
-  simp only [Function.comp, Nat.pow_succ, Nat.div_div_eq_div_mul, Nat.mul_comm]
-
-/-- Bytes are the little-endian bytes of the number they encode. -/
-theorem leBytesOf_leNat : ∀ b : List U8, leBytesOf b.length (leNat b) = b
-  | [] => rfl
-  | x :: xs => by
-    have h : leNat (x :: xs) = x.val + 256 * leNat xs := by simp [leNat, Nat.ofDigits_cons]
-    have hx : x.val < 256 := x.hBounds
-    rw [List.length_cons, leBytesOf_succ, h, show (x.val + 256 * leNat xs) / 256 = leNat xs by omega,
-      leBytesOf_leNat xs]
-    congr 1
-    cases x with
-    | mk bv =>
-      congr 1
-      apply BitVec.eq_of_toNat_eq
-      simp only [BitVec.toNat_ofNat] at hx ⊢
-      simp only [UScalar.val] at hx ⊢
-      omega
-
-/-- Bytes of one length are equal when the numbers they encode are. -/
-theorem leNat_inj (a b : List U8) (hl : a.length = b.length) (h : leNat a = leNat b) : a = b := by
-  rw [← leBytesOf_leNat a, ← leBytesOf_leNat b, hl, h]
 
 theorem leNat_lt (b : List U8) : leNat b < 256 ^ b.length := by
   unfold leNat
@@ -813,12 +783,13 @@ theorem high_seed_from_bytes_spec (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma
 
 theorem high_generate_of (h : Runs) (P : mid.ed25519.SigningKey → List U8 → Prop) (hfs : FromSeed P)
     (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.ed25519.Ed25519SigningKey.generate ⦃ key =>
       match (generalizing := false) r with
       | .Ok _ => ∃ k, key = core.result.Result.Ok k ∧ P k out.val
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
+  have hout : out.length = 32 := getrandom.fill_length hfill
   unfold high.ed25519.Ed25519SigningKey.generate mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   rcases r with _ | e <;> simp only [Array.to_slice_mut, lift] <;> step with new_secret_spec h <;> rw [hfill]
   · simp only [core.result.Result.map_err, core.result.Result.Insts.CoreOpsTry.branch]
@@ -839,14 +810,14 @@ theorem ed25519_generate_of (h : Runs) (P : mid.ed25519.SigningKey → List U8 �
     (hc : ∀ k seed, P k seed →
       mid.ed25519.Path.Insts.CoreCloneClone.clone k.verifying_key.path ⦃ p => p = k.verifying_key.path ⦄)
     (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.signature.ed25519.KeyPair.generate ⦃ kp =>
       match (generalizing := false) r with
       | .Ok _ => ∃ k, kp = core.result.Result.Ok k ∧ P k.key out.val ∧ k.«public» = k.key.verifying_key
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.signature.ed25519.KeyPair.generate
-  step with high_generate_of h P hfs r out hout hfill as ⟨key, hkey⟩
+  step with high_generate_of h P hfs r out hfill as ⟨key, hkey⟩
   rcases r with _ | _ <;> simp only at hkey ⊢
   · obtain ⟨k, rfl, hk⟩ := hkey
     simp only [core.result.Result.Insts.CoreOpsTry.branch]
@@ -859,13 +830,13 @@ theorem ed25519_generate_of (h : Runs) (P : mid.ed25519.SigningKey → List U8 �
 /-- A generated key pair's private key is the 32 bytes the random source drew,
 and a failed draw is refused. The draw itself is outside the functional spec. -/
 theorem ed25519_generate (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.signature.ed25519.KeyPair.generate ⦃ kp =>
       match (generalizing := false) r with
       | .Ok _ => ∃ k, kp = core.result.Result.Ok k ∧ KeyPairOf k out.val
       | .Err _ => kp = core.result.Result.Err error.Error.RngFailed ⦄ :=
-  ed25519_generate_of h SeedKey (from_seed_spec h hs hi) (fun _ _ hk => hk.clone) r out hout hfill
+  ed25519_generate_of h SeedKey (from_seed_spec h hs hi) (fun _ _ hk => hk.clone) r out hfill
 
 /-- `ed25519_from_seed_and_public_key` for keys that `FromSeed P` makes,
 whose path's clone gives it back, and whose public key's bytes are `pk` just

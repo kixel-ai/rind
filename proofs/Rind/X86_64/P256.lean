@@ -1,19 +1,19 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P256Base
 public import Rind.P256Multiples
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 
 /-!
-# P-256 key generation, proven from rind's agreement API to s2n-bignum's contracts
+# P-256 key generation, through rind's agreement API
 
 The `p256_*` theorems state the keys the agreement API generates and loads for
 `ECDH_P256`, in terms of `p256Pow`, HOL Light's `group_pow p256_group`,
 through the dispatch `Rind.X86_64.Dispatch` and `Rind.X86_64.P256Dispatch`
 model. Agreement itself is `Rind.X86_64.P256Agree`'s. Key generation
 multiplies the generator as `Rind.X86_64.P256Base` states, which each target
-proves its own way. `admin/prove` writes the aarch64 proof from this file by
-renaming the target.
+proves its own way. Only the 64-bit backends also dispatch to verified-garbage.
 -/
 
 namespace rind.x86_64
@@ -32,19 +32,22 @@ def p256Key (d : Nat) (key : high.agreement.PrivateKey) : Prop :=
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref key.«public» ⦃ b =>
       p256PublicKey d b.val ⦄
 
+/-- One status and buffer from a 32-byte key-generation draw. -/
+abbrev P256.Draw := getrandom.Draw (Array.repeat 32#usize 0#u8).to_slice.length
+
 /-- P-256 key generation's outcome, for the system source's successive
 draws: a `p256Key` whose scalar is the first of `n` draws, from the `i`th,
 whose bytes, read big-endian, are in [1, n), unless a draw fails first;
 refused if none is. -/
-def p256Keygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def p256Keygen (draws : Nat → P256.Draw) (i : Nat) :
     Nat → core.result.Result high.agreement.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val ∧ beNat out.val < n256 then
-        ∃ key', key = .Ok key' ∧ p256Key (beNat out.val) key'
+      if 0 < beNat out.val.val ∧ beNat out.val.val < n256 then
+        ∃ key', key = .Ok key' ∧ p256Key (beNat out.val.val) key'
       else p256Keygen draws (i + 1) n key
 
 namespace P256
@@ -165,6 +168,7 @@ theorem public_point_spec (h : Runs) (k : mid.p256.PrivateKey) (hk : wordsNat k.
     step
     rw [hqq, tomont_mod, tomont_mod]
 
+-- BEGIN vg
 /-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
 scalar below n, which rind checks is on the curve. -/
 theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p256.PrivateKey)
@@ -196,18 +200,22 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p256_vg.P256) (k : mid.p2
   simp only [WP.spec_ok]
   exact ⟨h4, hxy⟩
 
+-- END vg
 theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.PrivateKey) (hk : wordsNat k.scalar.val < n256)
     (x y : Nat) (hq : p256Pow p256G (wordsNat k.scalar.val) = some (x, y)) (hc : p256OnCurve (some (x, y))) :
     mid.p256.PrivateKey.public_key_uncompressed k ⦃ b =>
       b.val.head? = some 4#u8 ∧ x962Coords b.val = (x, y) ⦄ := by
   unfold mid.p256.PrivateKey.public_key_uncompressed
   step
+-- BEGIN vg
   obtain ⟨-, t, ht⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
   · exact vg_public_key_spec h vg k hk x y hq hc
   simp only
+-- END vg
+  -- armv7: simp only [low.generic.p256_vg.P256.check_public_key, bind_ok]
   step with public_point_spec h k hk x y hq hc as ⟨pt, hpt⟩
   have hp : 0 < p256 := by simp [p256]
   step with as_bytes_uncompressed_spec h pt (by rw [hpt]; exact Nat.mod_lt _ hp)
@@ -283,20 +291,19 @@ theorem private_key_spec (k : mid.p256.PrivateKey) (pk : high.agreement.PublicKe
   exact ⟨{ key := k, ops := () }, rfl, rfl, hpk⟩
 
 /-- `p256Keygen`, for the scalar `generate_loop` returns. -/
-def drawKeygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def drawKeygen (draws : Nat → P256.Draw) (i : Nat) :
     Nat → core.result.Result mid.p256.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val ∧ beNat out.val < n256 then
-        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val
+      if 0 < beNat out.val.val ∧ beNat out.val.val < n256 then
+        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val.val
       else drawKeygen draws (i + 1) n key
 
-theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 32) (n i : Nat) :
+theorem generate_loop_spec (draws : Nat → P256.Draw)
+    (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i)) (n i : Nat) :
     mid.p256.PrivateKey.generate_loop i n ⦃ key => drawKeygen draws i n key ⦄ := by
   induction n generalizing i with
   | zero => simp [mid.p256.PrivateKey.generate_loop, drawKeygen]
@@ -307,10 +314,10 @@ theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.er
       rw [hdraw]; simp [WP.spec_ok]
     step with hf as ⟨r, out, hd⟩
     simp only [drawKeygen, ← hd]
-    have hout : out.length = 32 := by simpa [← hd] using hlen i
-    have hfrom : ((Array.repeat 32#usize 0#u8).from_slice out).to_slice.val = out.val := by
+    have hout : out.val.length = 32 := out.property
+    have hfrom : ((Array.repeat 32#usize 0#u8).from_slice out.val).to_slice.val = out.val.val := by
       simp [Array.from_slice, hout]
-    have hl : ((Array.repeat 32#usize 0#u8).from_slice out).to_slice.length = 32 := by
+    have hl : ((Array.repeat 32#usize 0#u8).from_slice out.val).to_slice.length = 32 := by
       simp only [Slice.length, hfrom]; simpa [Slice.length] using hout
     rcases r with _ | e
     · simp only
@@ -325,7 +332,7 @@ theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.er
 
 /-- A scalar `generate_loop` returns is in [1, n), and is `p256Keygen`'s with
 any public key a `p256Key` holds for it. -/
-theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_ok (draws : Nat → P256.Draw)
     (n i : Nat) (k : mid.p256.PrivateKey) (hr : drawKeygen draws i n (.Ok k)) :
     0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n256 ∧
       ∀ key, p256Key (wordsNat k.scalar.val) key → p256Keygen draws i n (.Ok key) := by
@@ -347,7 +354,7 @@ theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.E
     · simp at hr
 
 /-- A failure `generate_loop` returns is `p256Keygen`'s. -/
-theorem drawKeygen_err (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_err (draws : Nat → P256.Draw)
     (n i : Nat) (e : error.Error) (hr : drawKeygen draws i n (.Err e)) :
     p256Keygen draws i n (.Err e) := by
   induction n generalizing i with
@@ -407,16 +414,15 @@ open P256
 system source whose bytes, read big-endian, are in [1, n), and key generation
 is refused if a draw fails before one is, or none is. The draws themselves are
 outside the functional spec. -/
-theorem p256_generate (h : Runs) (hvg : RunsP256) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 32) :
+theorem p256_generate (h : Runs) (hvg : RunsP256) (draws : Nat → P256.Draw)
+    (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i)) :
     high.agreement.PrivateKey.generate high.agreement.ECDH_P256 ⦃ key => p256Keygen draws 0 64 key ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.ECDH_P256 high.agreement.Algorithm.generate
     high.agreement.Keyed.generate
   simp only [p256Agree_random]
   unfold mid.p256.PrivateKey.generate
   step as ⟨_⟩
-  step with generate_loop_spec draws hdraw hlen 64 0 as ⟨r, hr⟩
+  step with generate_loop_spec draws hdraw 64 0 as ⟨r, hr⟩
   rcases r with k | e
   · obtain ⟨hk0, hk, hkey⟩ := drawKeygen_ok draws 64 0 k hr
     simp only [p256Agree_encode_public]

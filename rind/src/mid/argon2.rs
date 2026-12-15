@@ -54,22 +54,16 @@ pub(crate) fn argon2id(
     let mut memory = Memory::new(lanes, geometry.lane_len)?;
 
     let mut h = Blake2b::new(blake2b::MAX_OUT_LEN);
-    for word in [
-        cost.lanes,
-        out.len() as u32,
-        cost.memory_kib,
-        cost.passes,
-        VERSION,
-        ARGON2ID,
-        password.len() as u32,
-    ] {
-        h.update(&word.to_le_bytes());
-    }
-    h.update(password);
-    for input in [salt, secret, data] {
-        h.update(&(input.len() as u32).to_le_bytes());
-        h.update(input);
-    }
+    h.update(&cost.lanes.to_le_bytes());
+    h.update(&(out.len() as u32).to_le_bytes());
+    h.update(&cost.memory_kib.to_le_bytes());
+    h.update(&cost.passes.to_le_bytes());
+    h.update(&VERSION.to_le_bytes());
+    h.update(&ARGON2ID.to_le_bytes());
+    update_len_prefixed(&mut h, password);
+    update_len_prefixed(&mut h, salt);
+    update_len_prefixed(&mut h, secret);
+    update_len_prefixed(&mut h, data);
     let mut h0 = [0u8; blake2b::MAX_OUT_LEN];
     h.finish(&mut h0);
 
@@ -82,23 +76,25 @@ pub(crate) fn argon2id(
     let mut last = Block::ZERO;
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "`Cost` holds at least 8 KiB a lane, so lane_len >= 8"
+        clippy::indexing_slicing,
+        reason = "lane_len >= 8 and each block holds 128 words"
     )]
     for lane in 0..lanes {
-        for (last, word) in last
-            .0
-            .iter_mut()
-            .zip(&memory.block(lane, geometry.lane_len - 1).0)
-        {
-            *last ^= word;
+        let block = memory.block(lane, geometry.lane_len - 1);
+        for i in 0..128 {
+            last.0[i] ^= block.0[i];
         }
     }
-    let mut bytes = [0u8; BLOCK_BYTES];
-    for (bytes, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(&last.0) {
-        *bytes = word.to_le_bytes();
-    }
-    long_hash(&[&bytes], out);
+    let bytes = block_to_le_bytes(&last);
+    let mut h = long_hash_init(out.len());
+    h.update(&bytes);
+    long_hash_finish(h, out);
     Ok(())
+}
+
+fn update_len_prefixed(h: &mut Blake2b, input: &[u8]) {
+    h.update(&(input.len() as u32).to_le_bytes());
+    h.update(input);
 }
 
 #[derive(Clone, Copy)]
@@ -343,15 +339,40 @@ impl Geometry {
 // The block H'(H0 || column || lane) that seeds `lane` at `column`.
 fn seed_block(h0: &[u8; blake2b::MAX_OUT_LEN], column: u32, lane: u32) -> Block {
     let mut bytes = [0u8; BLOCK_BYTES];
-    long_hash(
-        &[h0, &column.to_le_bytes(), &lane.to_le_bytes()],
-        &mut bytes,
-    );
+    let mut h = long_hash_init(bytes.len());
+    h.update(h0);
+    h.update(&column.to_le_bytes());
+    h.update(&lane.to_le_bytes());
+    long_hash_finish(h, &mut bytes);
+    block_from_le_bytes(&bytes)
+}
+
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "a block holds 128 eight-byte words"
+)]
+fn block_from_le_bytes(bytes: &[u8; BLOCK_BYTES]) -> Block {
     let mut block = Block::ZERO;
-    for (word, bytes) in block.0.iter_mut().zip(bytes.as_chunks::<8>().0) {
-        *word = u64::from_le_bytes(*bytes);
+    for i in 0..128 {
+        let mut word = [0; 8];
+        word.copy_from_slice(&bytes[8 * i..8 * i + 8]);
+        block.0[i] = u64::from_le_bytes(word);
     }
     block
+}
+
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "a block holds 128 eight-byte words"
+)]
+fn block_to_le_bytes(block: &Block) -> [u8; BLOCK_BYTES] {
+    let mut bytes = [0; BLOCK_BYTES];
+    for i in 0..128 {
+        bytes[8 * i..8 * i + 8].copy_from_slice(&block.0[i].to_le_bytes());
+    }
+    bytes
 }
 
 // The next 128 data-independent references: G(0, G(0, input)), after
@@ -363,19 +384,19 @@ fn next_addresses(g: Argon2Kernel, input: &mut Block) -> Block {
     g.g(&Block::ZERO, &g.g(&Block::ZERO, input))
 }
 
-// RFC 9106's variable-length hash H', of `out.len()` bytes over the
-// concatenation of `input`.
+// RFC 9106's H' prefixes its input with the requested output length.
+fn long_hash_init(len: usize) -> Blake2b {
+    let mut h = Blake2b::new(len.min(blake2b::MAX_OUT_LEN));
+    h.update(&(len as u32).to_le_bytes());
+    h
+}
+
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
     reason = "past the early return out.len() > 64, and the loop stops once at most 64 bytes remain, so written + 32 <= out.len()"
 )]
-fn long_hash(input: &[&[u8]], out: &mut [u8]) {
-    let mut h = Blake2b::new(out.len().min(blake2b::MAX_OUT_LEN));
-    h.update(&(out.len() as u32).to_le_bytes());
-    for input in input {
-        h.update(input);
-    }
+fn long_hash_finish(h: Blake2b, out: &mut [u8]) {
     if out.len() <= blake2b::MAX_OUT_LEN {
         h.finish(out);
         return;

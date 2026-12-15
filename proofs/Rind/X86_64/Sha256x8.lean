@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Sha256x8Model
-public import Rind.X86_64.ChaCha20Avx2
+public import Rind.RowSelect
 public import Rind.Sha2Rounds
 public import Rind.Aes
 public import Rind.GhashSpec

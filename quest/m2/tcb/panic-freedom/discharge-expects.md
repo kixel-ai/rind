@@ -10,7 +10,7 @@ Split from `/quest/m2/tcb/panic-freedom/expect-guard.md` after multi-line attrib
 
 - **Prefer simplification where free:** Where a slice/index bound in `mid`/`high` can be eliminated cleanly (without hurting speed or Aeneas translatability), delete the `#[expect(...)]` instead of proving it.
 - **Prove remaining internal helpers:** For every translated internal helper that keeps its `#[expect(...)]` for speed or Aeneas loop structure, prove its `PanicFree` theorem (`∀ args, ∀ e, f args ≠ .fail e` over the full domain, or `∀ args, Pre args → ∀ e, f args ≠ .fail e` with a pinned precondition `Pre` plus Lean proofs that its translated callers establish `Pre`), register it in `PanicGuard.lean`, and clear all pinned caller-obligation entries until the translated `mid`/`high` baseline list is empty.
-- **Docs:** Update `AUDIT.md` and `proofs/README.md` once the translated baseline reaches zero to document that every panic-lint `expect` in translated `mid`/`high` code is machine-checked in Lean.
+- **Docs:** Update `docs/audit/overview.md` and `proofs/README.md` once the translated baseline reaches zero to document that every panic-lint `expect` in translated `mid`/`high` code is machine-checked in Lean.
 
 ## Required
 

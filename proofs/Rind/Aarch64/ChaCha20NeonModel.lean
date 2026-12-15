@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Aarch64.Types
+public import Rind.Aarch64.Symmetric.Types
 public import Rind.Aarch64.Neon
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -43,7 +43,7 @@ const fn u32_slice_to_uint32x4_t(value: &[u32; 4]) -> uint32x4_t {
 ```
 -/
 
-namespace rind.aarch64
+namespace rind.aarch64.symmetric
 
 open rind.simd rind.vale
 
@@ -65,4 +65,4 @@ def low.aarch64.chacha20.core_x4.xor (value : core.core_arch.arm_shared.neon.uin
     ok (Slice.from (storeBytes (value ^^^ loadBytes dst.val)).val (by simp; scalar_tac))
   else fail .panic
 
-end rind.aarch64
+end rind.aarch64.symmetric

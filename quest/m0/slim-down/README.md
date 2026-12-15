@@ -1,4 +1,4 @@
-# Slim down rind to its core Rust library and adapters
+# [M] Slim down rind to its core Rust library and adapters
 
 ## Goal
 
@@ -15,5 +15,5 @@ Planned with the maintainer on 2026-12-11 (`/quest-plan`, following the reposito
 
 The epic's own work, once every child has merged:
 
-- Sweep the whole repository (`README.md`, `AUDIT.md`, `AUDIT-SCOPE.md`, `ALGORITHMS.md`, `COMPATIBILITY.md`, `CONTRIBUTING.md`, `MIGRATE.md`, `MIGRATING.md`, `PLATFORMS.md`, `SECURITY.md`, `STABILITY.md`, `TESTING.md`, `UPSTREAM.md`, `site/`, `supply-chain/`, `sh/`, `.github/workflows/`, `flake.nix`, `quest/`) for any remaining references to deleted crates, protocols, workflows, or QEMU shells.
+- Sweep the whole repository (`README.md`, `docs/audit/overview.md`, `docs/audit/scope.md`, `ALGORITHMS.md`, `docs/compatibility.md`, `CONTRIBUTING.md`, `docs/migrating/agent-playbook.md`, `docs/migrating/guide.md`, `docs/platforms.md`, `SECURITY.md`, `docs/stability.md`, `TESTING.md`, `UPSTREAM.md`, `site/`, `supply-chain/`, `sh/`, `.github/workflows/`, `flake.nix`, `quest/`) for any remaining references to deleted crates, protocols, workflows, or QEMU shells.
 - Run `just ci --all` and `quest check` and verify zero broken links or stale CI/doc entries remain.

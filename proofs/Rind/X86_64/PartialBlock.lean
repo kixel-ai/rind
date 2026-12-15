@@ -14,6 +14,7 @@ first bit by bit and then as the bytes Vale's routines read and write.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-- Bit `k` of the bytes `l`, least significant first, and zero past them. -/
 def bit (l : List U8) (k : Nat) : Bool := (l[k / 8]!).bv.getLsbD (k % 8)
