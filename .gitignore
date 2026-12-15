@@ -150,7 +150,6 @@ proofs/Rind/Portable/SlhDsaFors.lean
 proofs/Rind/Portable/SlhDsaXmss.lean
 proofs/Rind/Portable/SlhDsaSign.lean
 proofs/Rind/Portable/SlhDsaWitnesses.lean
-proofs/Rind/Portable/SlhDsa/AssemblyExternal.lean
 proofs/Rind/Portable/SlhDsaGlue.lean
 proofs/Rind/Portable/SlhDsaGlueSpec.lean
 proofs/Rind/Aarch64/SlhDsaAddress.lean
