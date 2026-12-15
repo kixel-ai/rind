@@ -1945,7 +1945,8 @@ spec_server_build() {
 # Builds them as `proofs/`'s `spec-server` or takes `SPEC_TESTS_SERVER`'s
 # binary, which it does not rebuild after a spec changes. The driver compares
 # the specs with rind on published vectors in `thirdparty/vectors/` and
-# `thirdparty/acvp/`, and on `SPEC_TESTS_RANDOM` random inputs from
+# `thirdparty/acvp/`, plus rind-ring's NIST RSA-PSS vectors, and on
+# `SPEC_TESTS_RANDOM` random inputs from
 # `SPEC_TESTS_SEED`. It samples the larger vector files
 # and the slowest specs' vectors unless `SPEC_TESTS_FULL` is set, as in the
 # nightly, which runs every vector the driver's filters admit. Its `core`

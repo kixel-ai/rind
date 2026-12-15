@@ -96,7 +96,7 @@ private theorem p521KeyPair : ∃ kp, EcdsaKeyPairOf521 kp 1 := by
     rw [show p521Pow p521G 1 = p521G from rfl]
     decide
 
-theorem p521AffineOfJacobian (h : Runs) : hypotheses_of% P521.Swu.as_affine_spec := by
+theorem p521AffineOfJacobian (h : Runs) : hypotheses_of% P521.Field.as_affine_spec := by
   obtain ⟨pt, hp⟩ := WP.spec_exists P521.infinity_spec
   exact ⟨h, pt, none, hp, trivial⟩
 

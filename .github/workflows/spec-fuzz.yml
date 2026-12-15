@@ -1,0 +1,110 @@
+name: spec-fuzz
+
+on:
+  schedule:
+    - cron: "23 16 * * 0"
+  workflow_dispatch:
+
+concurrency:
+  group: spec-fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lean-oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # sh/fuzz-corpus.sh finds the last run's corpus.
+      actions: read
+    env:
+      CORPUS: admin/spec-fuzz/corpus/lean_oracle
+      ARTIFACTS: admin/spec-fuzz/artifacts/lean_oracle
+      SPEC_FUZZ_SERVER: ${{ github.workspace }}/proofs/.lake/build/bin/spec-server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: Link spec-server
+        run: nix develop .#prove --command admin/prove spec-server
+
+      - name: Install nightly toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: nightly
+
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest@0.9.149
+
+      # 100,000 requests to one server with its memory bounded, the binary
+      # framing's error paths, and every fuzzed operation once.
+      - name: Test the oracle
+        run: cargo nextest run --release --locked -p spec-fuzz --lib --run-ignored all
+
+      - name: Install cargo fuzz
+        run: cargo install cargo-fuzz --locked
+
+      - name: Restore the corpus
+        run: sh/fuzz-corpus.sh lean-oracle-corpus "$CORPUS" spec-fuzz.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      # The first byte selects an operation modulo FUZZ_OPERATIONS.
+      - name: Seed the corpus
+        run: |
+          python3 - <<'PY'
+          import os, re
+          with open("admin/spec-tests/src/cases.rs", encoding="utf-8") as f:
+              count = re.search(r"pub const FUZZ_OPERATIONS: u8 = (\d+);", f.read())
+          if not count:
+              raise SystemExit("admin/spec-tests/src/cases.rs no longer sets FUZZ_OPERATIONS")
+          for i in range(int(count[1])):
+              with open(os.path.join(os.environ["CORPUS"], f"seed-{i}"), "wb") as f:
+                  f.write(bytes([i]))
+          PY
+
+      # Start each fork at full input length. Short-lived workers may never
+      # grow past four bytes on a fresh corpus of one-byte selectors.
+      - name: Fuzz against Lean
+        run: |
+          cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle "$CORPUS" -- \
+            -fork="$(nproc)" -ignore_crashes=0 -ignore_timeouts=0 -ignore_ooms=0 \
+            -rss_limit_mb=4096 -max_len=4096 -len_control=0 -max_total_time=1200 -timeout=600
+
+      # A merge can skip a crashing input and still exit 0. Keep the original
+      # corpus on failure. A slow-unit-* artifact records a successful input.
+      - name: Minimize the corpus
+        run: |
+          mkdir .tmp-minimized
+          cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle .tmp-minimized "$CORPUS" -- \
+            -merge=1 -rss_limit_mb=4096 -timeout=600
+          failure=$(find "$ARTIFACTS" -type f ! -name 'slow-unit-*' -print -quit)
+          if [ -n "$failure" ]; then
+            ls -l "$ARTIFACTS"
+            echo "error: libFuzzer saved $failure. See the reproducer artifact." >&2
+            exit 1
+          fi
+          rm -r "$CORPUS"
+          mv .tmp-minimized "$CORPUS"
+
+      - name: Save the corpus
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lean-oracle-corpus
+          path: ${{ env.CORPUS }}/
+          retention-days: 90
+
+      - name: Upload reproducer
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lean-oracle-reproducer
+          path: ${{ env.ARTIFACTS }}/

@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
-# Restore the newest corpus artifact NAME that a fuzz.yml run on main saved
+# Restore the newest corpus artifact NAME that a WORKFLOW run (fuzz.yml unless
+# given) on main saved
 # into DIR, for the next run to start from. An artifact, not the Actions
 # cache: the weekly runs are further apart than the 7 days the cache keeps an
 # entry, and other workflows' caches evict it sooner. Without one, as on the
 # first run, DIR starts empty and the seeds fill it.
 #
-# Usage: sh/fuzz-corpus.sh NAME DIR
+# Usage: sh/fuzz-corpus.sh NAME DIR [WORKFLOW]
 # Needs GH_TOKEN with `actions: read` and GITHUB_REPOSITORY.
 set -euo pipefail
 
-usage="usage: sh/fuzz-corpus.sh NAME DIR"
+usage="usage: sh/fuzz-corpus.sh NAME DIR [WORKFLOW]"
 name=${1:?$usage}
 dir=${2:?$usage}
+workflow=${3:-fuzz.yml}
 : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
 
 mkdir -p "$dir"
-# Only a scheduled or dispatched fuzz.yml run on main in this repository runs
+# Only a scheduled or dispatched WORKFLOW run on main in this repository runs
 # main's own workflow file, so only its artifacts are trusted. Matching on the
 # artifact's branch alone would also take one from any workflow a fork's pull
 # request ran from a branch named main.
 repo_id=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
-runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/fuzz.yml/runs?branch=main&per_page=100" --jq "
+runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=main&per_page=100" --jq "
     .workflow_runs[]
     | select((.event == \"schedule\" or .event == \"workflow_dispatch\")
         and .head_repository.id == $repo_id)
