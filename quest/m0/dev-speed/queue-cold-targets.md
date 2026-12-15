@@ -6,13 +6,15 @@ On the `public` slots, x86_64 `Build` jobs that compile the whole dependency gra
 
 ## Plan
 
-Of 30 builds of 60 s or more after #1746, 9 recompiled everything and 6 of those wrote 3-6 GB; the rest wrote about 1 GB. Something drops the slot's managed target between jobs. Candidates, none checked:
+Re-measure after the public runners pick up [the slot fix](https://github.com/kixel-ai/dotfiles/pull/1161). A runner restart wipes its work directory. If another repository runs collection first, mbx sees the missing checkout and discards its managed target. Recreating the empty checkout directory preserved the target in an isolated mbx 2.1.0 reproduction. The slot restarted at 14:38 UTC during the December 13 gap in rind jobs. That does not establish which jobs ran collection or explain every cold build.
 
-- `queue-build.yml`'s version stamp runs `mbx clean --under "$RUNNER_WORKSPACE"` whenever the slot's mbx version differs from the last job's. Hosts update mbx (2.0.0 to 2.0.1 around 12-11), and each public slot has its own stamp.
-- The job-boundary `mbx gc` evicting rind's target from the 8 GiB pool the public slots share with other repositories (dotfiles' `ci-slot/README.md`).
-- A slot guest restart or home reset.
+Compare x86_64 `Queue build / Build` jobs on the same runner across a restart, including one where another repository collects first. Check the workspace record in `/var/lib/ci-slot/<slot>/mbx-targets/v1/` and the job completion hook's collection output. Check for missing workspace version stamps as well as actual version changes, since either triggers `mbx clean`.
 
-Compare the slot's `target.root` (`<home>/mbx-targets/targets/v1/`) and `mbx stats` before and after a cold job on a slot host, with root where the guest is not visible from the host's shell (it is not on fedora or desktop's). Fix the cause where it lives, in `kixel-ai/dotfiles` if it is slot configuration. Re-measure with `admin/queue-writes.py`.
+Count `Compiling` lines and measure writes with `admin/queue-writes.py` against the original baseline (9 of 30 builds lasting at least a minute compiled the graph, 6 wrote 3–6 GB). Track object hits and misses separately. [Job 150847518625](https://github.com/kixel-ai/rind/actions/runs/49041122819/job/150847518625) printed 537 compilation lines despite 791 hits and only 64 misses. Investigate remaining unexplained rebuilds against the slot's GC output and `mbx stats`.
+
+## Waiting
+
+- kixel-ai/dotfiles: [the runner change](https://github.com/kixel-ai/dotfiles/pull/1161) must reach the public slots. Verify the runner creates the empty rind workspace after setup and before taking jobs.
 
 ## Related
 

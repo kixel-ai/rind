@@ -12,7 +12,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist rind.x86_64.curves
 `p521_agree` states what the agreement API returns for `ECDH_P521`, in terms
 of `p521Pow`, HOL Light's `group_pow p521_group`. rind keeps P-521's points
 in reduced coordinates, rather than Montgomery forms, and runs s2n-bignum's
-`p521_jscalarmul` on Jacobian coordinates, which `Swu.as_affine_spec`
+`p521_jscalarmul` on Jacobian coordinates, which `Field.as_affine_spec`
 converts back. `admin/prove` writes the aarch64 proof from this file by
 renaming the target.
 -/
@@ -478,7 +478,7 @@ theorem diffie_hellman_spec (h : Runs) (k : mid.p521.PrivateKey) (peer : mid.p52
   unfold mid.p521.PrivateKey.diffie_hellman low.ct.into_public
   step with new_secret_spec h
   step with multiply_spec h _ _ P hP hrep as ⟨j, hj⟩
-  step with Swu.as_affine_spec h j _ hj as ⟨q, hqx, hqy, hq⟩
+  step with Field.as_affine_spec h j _ hj as ⟨q, hqx, hqy, hq⟩
   step with on_curve_spec h q hqx hqy as ⟨b, hb⟩
   rw [hq] at hb
   rcases hQ : p521Pow P (wordsNat k.scalar.val) with _ | ⟨x, y⟩

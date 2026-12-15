@@ -57,13 +57,10 @@ theorem existentialInput (_ : ∃ s : Slice U8, ∃ p, getrandom.fillBorrowed s 
 #guard_msgs in
 #check_witness noArguments using noArguments with [propext]
 
-set_option rind.requireWitness true
-
+set_option rind.requireWitness true in
 /-- error: missing hypothesis witness for rind.witness.test.incompatible -/
 #guard_msgs in
 #print axioms incompatible
-
-set_option rind.requireBvWitness true
 
 /-- error: missing hypothesis witness for rind.witness.noArguments -/
 #guard_msgs in

@@ -2,7 +2,7 @@
 
 Whose code rind runs for each algorithm on each CPU, where that code comes
 from and what of it is formally verified, and how the main paths work.
-[PLATFORMS.md](PLATFORMS.md) lists the CPU features each architecture
+[docs/platforms.md](docs/platforms.md) lists the CPU features each architecture
 requires.
 
 Each cell names whose code runs on that path: the [sources](#sources) below,
@@ -10,7 +10,7 @@ rind's own code, or Graviola's. A ✓ marks code its source formally verifies,
 to the extent [Sources](#sources) states, and a ⚡ unverified code chosen
 because it measured faster than a verified alternative. An empty cell runs the
 same sources as the one to its left. How fast each path runs, against
-aws-lc-rs and ring, is in [BENCHMARKS.md's CPU tiers](BENCHMARKS.md#cpu-tiers);
+aws-lc-rs and ring, is in [the CPU tiers](docs/benchmarks.md#cpu-tiers);
 the list under each table gives the reason wherever rind runs slower code by
 choice.
 

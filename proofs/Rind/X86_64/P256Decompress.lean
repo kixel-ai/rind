@@ -65,21 +65,21 @@ def ERep (X : C) (e : mid.p256.AffineMontPoint) : Prop :=
 theorem limb0 (n : Nat) :
     Std.Array.index_usize (limbArray 4#usize n) 0#usize = ok (⟨BitVec.ofNat 64 n⟩ : U64) := by rfl
 
-theorem rinv_R : (p256RInv : ZMod p256) * Swu.R = 1 := by
+theorem rinv_R : (p256RInv : ZMod p256) * Field.R = 1 := by
   decide +kernel
 
 /-! ## Decoding -/
 
-theorem a_mont : mid.p256.CURVE_A_MONT = Swu.repr (-3) := by
+theorem a_mont : mid.p256.CURVE_A_MONT = Field.repr (-3) := by
   apply eq_limbArray
   decide +kernel
 
-theorem b_mont : mid.p256.CURVE_B_MONT = Swu.repr b256 := by
+theorem b_mont : mid.p256.CURVE_B_MONT = Field.repr b256 := by
   apply eq_limbArray
   decide +kernel
 
 theorem as_mont_repr (h : Runs) (w : mid.p256.FieldElement) (_hw : feNat w < p256) :
-    mid.p256.FieldElement.as_mont w = ok (Swu.repr (feNat w : ZMod p256)) := by
+    mid.p256.FieldElement.as_mont w = ok (Field.repr (feNat w : ZMod p256)) := by
   apply result_limbArray
   apply WP.spec_mono (as_mont_spec h w)
   intro r hr
@@ -88,23 +88,23 @@ theorem as_mont_repr (h : Runs) (w : mid.p256.FieldElement) (_hw : feNat w < p25
 
 /-- The square-root candidate is the input to the (p + 1)/4. -/
 theorem sqrt_candidate (h : Runs) (a : ZMod p256) :
-    mid.p256.FieldElement.mont_sqrt_candidate (Swu.repr a) = ok (Swu.repr (a ^ ((p256 + 1) / 4))) := by
+    mid.p256.FieldElement.mont_sqrt_candidate (Field.repr a) = ok (Field.repr (a ^ ((p256 + 1) / 4))) := by
   have mm (m : ℕ) : a ^ m * a = a ^ (m + 1) := (pow_succ a m).symm
-  simp only [mid.p256.FieldElement.mont_sqrt_candidate, Swu.sqr_n h, Swu.mul h, bind_ok, ← pow_mul,
+  simp only [mid.p256.FieldElement.mont_sqrt_candidate, Field.sqr_n h, Field.mul h, bind_ok, ← pow_mul,
     ← pow_add, mm]
   rfl
 
-theorem repr_eq_iff (a b : ZMod p256) : feNat (Swu.repr a) = feNat (Swu.repr b) ↔ a = b := by
-  simp only [feNat, Swu.value]
+theorem repr_eq_iff (a b : ZMod p256) : feNat (Field.repr a) = feNat (Field.repr b) ↔ a = b := by
+  simp only [feNat, Field.value]
   constructor
   · intro hab
     have h1 := ZMod.val_injective _ hab
-    have hR : (Swu.R : ZMod p256) ≠ 0 := by decide +kernel
+    have hR : (Field.R : ZMod p256) ≠ 0 := by decide +kernel
     exact mul_right_cancel₀ hR h1
   · rintro rfl; rfl
 
-theorem rinv_repr (a : ZMod p256) : p256RInv * feNat (Swu.repr a) % p256 = a.val := by
-  rw [feNat, Swu.value, ← ZMod.val_natCast, Nat.cast_mul, ZMod.natCast_val, ZMod.cast_id', id,
+theorem rinv_repr (a : ZMod p256) : p256RInv * feNat (Field.repr a) % p256 = a.val := by
+  rw [feNat, Field.value, ← ZMod.val_natCast, Nat.cast_mul, ZMod.natCast_val, ZMod.cast_id', id,
     mul_comm a, ← mul_assoc, rinv_R, one_mul]
 
 private theorem flip_val (n : Nat) (tag : U8) :
@@ -203,7 +203,7 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     simp only [↓reduceIte]
     have hwp : feNat w < p256 := by rw [feNat, hw]; exact hlt
     rw [as_mont_repr h w hwp]
-    simp only [bind_ok, Swu.sqr h, a_mont, Swu.add, Swu.mul h, b_mont, sqrt_candidate h]
+    simp only [bind_ok, Field.sqr h, a_mont, Field.add, Field.mul h, b_mont, sqrt_candidate h]
     rw [feNat, hw]
     generalize hX : ((beNat xs : Nat) : ZMod p256) = X
     have hrhs : (X ^ 2 + -3) * X + (b256 : ZMod p256) = X ^ 3 - 3 * X + b256 := by ring
@@ -226,7 +226,7 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     simp only [↓reduceIte]
     have hYl : Y.val < p256 := ZMod.val_lt Y
     have hy1 : feNat (limbArray 4#usize Y.val) = Y.val := limbArray_value (lt_trans hYl p256_lt)
-    rw [Swu.demont h]
+    rw [Field.demont h]
     step with fe_negate_spec _ (by rw [hy1]; exact hYl.le) as ⟨ng, hng⟩
     rw [hy1, ← ZMod.neg_val'] at hng
     simp only [limb0, lift, bind_ok, Array.to_slice_mut]
@@ -250,7 +250,7 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     step with from_xy_spec _ _ as ⟨amp, hamp⟩
     refine ⟨amp, rfl, ?_⟩
     rw [ERep, hamp, pairNat_append, rinv_repr, rinv_repr, fromM_toM hon]
-    exact ⟨by simpa [feNat] using ZMod.val_lt (X * Swu.R),
-      by simpa [feNat] using ZMod.val_lt (ys * Swu.R), rfl⟩
+    exact ⟨by simpa [feNat] using ZMod.val_lt (X * Field.R),
+      by simpa [feNat] using ZMod.val_lt (ys * Field.R), rfl⟩
 
 end rind.x86_64.P256Decompress
