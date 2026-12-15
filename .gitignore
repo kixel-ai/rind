@@ -33,6 +33,8 @@ proofs/Rind/*/Symmetric/Types.lean
 proofs/Rind/*/Symmetric/Funs.lean
 proofs/Rind/*/Curve25519/Types.lean
 proofs/Rind/*/Curve25519/Funs.lean
+proofs/Rind/*/Curve448/Types.lean
+proofs/Rind/*/Curve448/Funs.lean
 proofs/Rind/Aarch64/Curve25519/TypesExternal.lean
 proofs/Rind/Aarch64/Curve25519/FunsExternal.lean
 proofs/Rind/*/Nist/Types.lean

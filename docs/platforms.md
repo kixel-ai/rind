@@ -71,6 +71,8 @@ them. Builds for `x86_64` macOS are untested.
   Sapphire Rapids, and AMD's Zen 4 and 5, ChaCha20-Poly1305 runs
   [verified-garbage]'s assembly at the
   [lengths selected by the dispatcher](../ALGORITHMS.md#symmetric-cryptography).
+  With `avx512dq` and `avx512vl` as well, Ed448 uses four-lane IFMA
+  arithmetic for base-point multiplication and verification.
   RSA-2048 and 4096 signing and
   the public operation of 2048-, 3072-, and 4096-bit moduli with
   e = 65537 run [verified-garbage]'s routines, and RSA-3072 signing too,
