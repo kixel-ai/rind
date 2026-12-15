@@ -670,16 +670,16 @@ fn symmetric() {
         });
     }
 
-    use rind::hkdf::{HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Prk, Salt, legacy::HKDF_SHA1};
+    use rind::hkdf::{HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Salt, legacy::HKDF_SHA1};
     use rind::hmac;
     for algorithm in [&HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512] {
         assert_independent("HKDF", keys, |ikm| {
-            let prk = Salt::new(algorithm, b"salt").extract(ikm).unwrap();
+            let prk = Salt::new(algorithm, b"salt").extract(ikm);
             let info: &[&[u8]] = &[b"info"];
             let mut out = [0u8; 200];
             prk.fill(info, &mut out).unwrap();
-            let next = Prk::from(prk.expand(info, algorithm).unwrap());
-            let key = aead::Key::from(prk.expand(info, &AES_256_GCM).unwrap());
+            let next = prk.expand(info, algorithm);
+            let key = prk.expand(info, &AES_256_GCM);
             (out, next, key)
         });
     }

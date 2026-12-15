@@ -219,6 +219,16 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms kdf.hkdf_fill
 
+/-- info: rind.portable.witness.expandHmac witnesses rind.portable.kdf.expand_hmac_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness kdf.expand_hmac_spec using witness.expandHmac
+
+/-- info: 'rind.portable.kdf.expand_hmac_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms kdf.expand_hmac_spec
+
 /-- info: rind.portable.witness.newPrk witnesses rind.portable.kdf.prk_new_fill; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/

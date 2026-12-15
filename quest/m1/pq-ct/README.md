@@ -1,4 +1,4 @@
-# Every hot-tier post-quantum assembly routine has a Lean constant-time proof
+# [XS] Every hot-tier post-quantum assembly routine has a Lean constant-time proof
 
 ## Goal
 

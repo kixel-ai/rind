@@ -667,9 +667,14 @@ impl JacobianPoint {
         p_digits: &[i8; 522],
         odd_multiples: &[AffinePoint; 8],
     ) -> Self {
-        let (rows, _) = precomp::CURVE_GENERATOR_PRECOMP_COMB[0].as_chunks::<18>();
-        let g = core::array::from_fn(|i| rows[2 * i]);
-        let p = odd_multiples.map(|point| point.xy);
+        let g = core::array::from_fn(|i| {
+            AffinePoint::public_lookup_comb(
+                &precomp::CURVE_GENERATOR_PRECOMP_COMB[0],
+                (2 * i + 1) as u8,
+            )
+            .xy
+        });
+        let p = core::array::from_fn(|i| odd_multiples[i].xy);
         Self {
             xyz: PublicSum::from_nafs(g_digits, &g, p_digits, &p).into_words(),
         }

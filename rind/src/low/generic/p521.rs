@@ -30,7 +30,7 @@ use super::{Limb, Wide, fiat_p521 as fp, mont::sub_borrow};
 use crate::low::ct::opaque;
 
 /// fiat-crypto's limbs in a field element, which are not all full.
-const FE_LIMBS: usize = size_of::<Fe>() / size_of::<Limb>();
+const FE_LIMBS: usize = if Limb::BITS == 32 { 19 } else { 9 };
 
 /// Limbs in a value mod n, which take 576 bits.
 const LIMBS: usize = (576 / Limb::BITS) as usize;
@@ -72,19 +72,20 @@ pub(crate) fn bignum_mod_n521(z: &mut [u64; 9], x: &[u64; 9]) {
     let mut r = *x;
     r[8] &= 0x1ff;
     let mut r: [Limb; LIMBS] = split(&r);
-    let c: [Limb; (320 / Limb::BITS) as usize] = split(&C);
-    // high * C, a limb of high at a time, each a product that a limb and
-    // carry cannot overflow.
+    let c: [Limb; LIMBS] = split(&C);
+    // high * C, a limb of high at a time. C is zero-padded to the
+    // accumulator's width so both passes use the same product loop.
     #[expect(
         clippy::arithmetic_side_effects,
-        reason = "shift < 64 / Limb::BITS, so Limb::BITS * shift < 64, and skip(shift) leaves i >= shift"
+        clippy::indexing_slicing,
+        reason = "shift < 64 / Limb::BITS and shift <= i < LIMBS"
     )]
     for shift in 0..(64 / Limb::BITS) as usize {
         let part = (high >> (Limb::BITS as usize * shift)) as Limb;
         let mut carry = 0;
-        for (i, r) in r.iter_mut().enumerate().skip(shift) {
-            let t = mul_add(*r, part, c.get(i - shift).copied().unwrap_or(0), carry);
-            *r = t as Limb;
+        for i in shift..LIMBS {
+            let t = mul_add(r[i], part, c[i - shift], carry);
+            r[i] = t as Limb;
             carry = t >> Limb::BITS;
         }
     }
@@ -96,18 +97,7 @@ pub(crate) fn bignum_mod_n521(z: &mut [u64; 9], x: &[u64; 9]) {
 /// table[index - 1] into z.  If `index` is zero or past the last row,
 /// `z` is set to zero (ie, the affine point at infinity).
 pub(crate) fn bignum_aff_point_select_p521(z: &mut [u64; 18], table: &[u64], index: u8) {
-    row_select(z, table, index);
-}
-
-fn row_select<const W: usize>(z: &mut [u64; W], table: &[u64], index: u8) {
-    *z = [0; W];
-    let (rows, _) = table.as_chunks::<W>();
-    for (i, row) in (1u64..).zip(rows) {
-        let mask = !mask_nonzero(i ^ u64::from(index));
-        for (z, w) in z.iter_mut().zip(row) {
-            *z |= w & mask;
-        }
-    }
+    super::p384::row_select(z, table, index);
 }
 
 /// p3 := p1 + p2, as Jacobian points over p_521.
@@ -123,10 +113,9 @@ pub(crate) fn p521_jadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 27]) {
 ///
 /// p1's z must be nonzero, and p1 and p2 neither the same point nor
 /// opposites.
-#[expect(clippy::indexing_slicing, reason = "p2 is 18 words, two chunks of 9")]
 pub(crate) fn p521_jmixadd(p3: &mut [u64; 27], p1: &[u64; 27], p2: &[u64; 18]) {
-    let (xy2, _) = p2.as_chunks::<9>();
-    *p3 = point(&jmixadd(&coords(p1), &fe(&xy2[0]), &fe(&xy2[1])));
+    let [x, y] = fes(p2);
+    *p3 = point(&jmixadd(&coords(p1), &x, &y));
 }
 
 /// p3 := 2 * p1, as a Jacobian point over p_521, whose z must be nonzero.
@@ -170,27 +159,24 @@ pub(crate) fn p521_jscalarmul(res: &mut [u64; 27], scalar: &[u64; 9], point_in: 
             _ => jadd(&table[i - 1], &table[0]),
         };
     }
-    let lookup = |digit: u8, sign: u8| {
-        let mut r = [Fe([0; FE_LIMBS]); 3];
-        for (i, entry) in (1u8..).zip(&table) {
-            let hit = 1u8.wrapping_sub(nonzero_u8(i ^ digit));
-            for (r, e) in r.iter_mut().zip(entry) {
-                *r = select(hit, r, e);
-            }
-        }
-        r[1] = select(sign, &r[1], &fe_opp(&r[1]));
-        r
-    };
-
-    let mut windows = booth_w5(&k);
-    let (digit, _) = windows.next().expect("booth_w5 yields 105 windows");
-    let mut acc = lookup(digit, 0);
-    for (digit, sign) in windows {
+    let mut bytes = [0u8; 73];
+    #[expect(
+        clippy::arithmetic_side_effects,
+        clippy::indexing_slicing,
+        reason = "each of the nine words ends at byte 8 * i + 8 <= 72"
+    )]
+    for (i, word) in k.iter().enumerate() {
+        bytes[8 * i..8 * i + 8].copy_from_slice(&word.to_le_bytes());
+    }
+    let (digit, _) = booth_w5(&bytes, 104);
+    let mut acc = lookup(&table, digit, 0);
+    for w in (0..104).rev() {
+        let (digit, sign) = booth_w5(&bytes, w);
         // Doubling keeps a zero z zero.
         for _ in 0..5 {
             acc = jdouble(&acc);
         }
-        let term = lookup(digit, sign);
+        let term = lookup(&table, digit, sign);
         let sum = jadd(&acc, &term);
         let at_infinity = 1u8.wrapping_sub(nonzero(&acc[2]));
         let sum = select_point(at_infinity, &sum, &term);
@@ -201,32 +187,40 @@ pub(crate) fn p521_jscalarmul(res: &mut [u64; 27], scalar: &[u64; 9], point_in: 
     *res = point(&select_point(point_at_infinity, &acc, &infinity));
 }
 
-/// The 105 Booth-recoded 5-bit windows of `k`, highest first, each a digit
-/// and its sign, as `mid::p521`'s.
+/// Select a signed table multiple, or infinity for digit zero.
 #[expect(
     clippy::arithmetic_side_effects,
-    clippy::indexing_slicing,
-    reason = "1 <= w <= 104 where bit = 5 * w - 1, so bit <= 519 and bit / 8 + 1 <= 65 < 73 = bytes.len()"
+    reason = "i < 16 entries, so i + 1 fits u8"
 )]
-fn booth_w5(k: &[u64; 9]) -> impl Iterator<Item = (u8, u8)> {
-    let mut bytes = [0u8; 73];
-    for (chunk, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(k) {
-        *chunk = word.to_le_bytes();
+fn lookup(table: &[[Fe; 3]; 16], digit: u8, sign: u8) -> [Fe; 3] {
+    let mut r = [Fe([0; FE_LIMBS]); 3];
+    for (i, entry) in table.iter().enumerate() {
+        let hit = 1u8.wrapping_sub(nonzero_u8((i + 1) as u8 ^ digit));
+        r = select_point(hit, &r, entry);
     }
-    (0..=104).rev().map(move |w: usize| {
-        let value = match w {
-            0 => (bytes[0] << 1) & 0x3f,
-            _ => {
-                let bit = 5 * w - 1;
-                let pair = u16::from(bytes[bit / 8]) | (u16::from(bytes[bit / 8 + 1]) << 8);
-                (pair >> (bit % 8)) as u8 & 0x3f
-            }
-        };
-        let sign = opaque(!((value >> 5).wrapping_sub(1)));
-        let d = 63u8.wrapping_sub(value);
-        let d = (d & sign) | (value & !sign);
-        ((d >> 1).wrapping_add(d & 1), sign & 1)
-    })
+    r[1] = select(sign, &r[1], &fe_opp(&r[1]));
+    r
+}
+
+/// Digit and sign of Booth window `w` of a scalar padded with one zero byte.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "1 <= w <= 104 there, so bit = 5 * w - 1 <= 519 and bit / 8 + 1 <= 65 < 73 bytes"
+)]
+fn booth_w5(bytes: &[u8; 73], w: usize) -> (u8, u8) {
+    let value = match w {
+        0 => (bytes[0] << 1) & 0x3f,
+        _ => {
+            let bit = 5 * w - 1;
+            let pair = u16::from(bytes[bit / 8]) | (u16::from(bytes[bit / 8 + 1]) << 8);
+            (pair >> (bit % 8)) as u8 & 0x3f
+        }
+    };
+    let sign = opaque(!((value >> 5).wrapping_sub(1)));
+    let d = 63u8.wrapping_sub(value);
+    let d = (d & sign) | (value & !sign);
+    ((d >> 1).wrapping_add(d & 1), sign & 1)
 }
 
 /// The point formulas of s2n-bignum's `p521_jadd`.
@@ -305,7 +299,10 @@ impl PublicSum {
     }
 
     pub(crate) fn double(&self) -> Self {
-        Self(self.0.map(|acc| jdouble(&acc)))
+        match self.0 {
+            Some(acc) => Self(Some(jdouble(&acc))),
+            None => Self::infinity(),
+        }
     }
 
     /// A pair of public width-5 NAFs with their eight odd multiples.
@@ -315,40 +312,40 @@ impl PublicSum {
         p_digits: &[i8; 522],
         p: &[[u64; 18]; 8],
     ) -> Self {
-        let g = g.each_ref().map(Self::affine);
-        let p = p.each_ref().map(Self::affine);
+        let g = Self::affine_table(g);
+        let p = Self::affine_table(p);
         let mut sum = Self::infinity();
-        for (&gd, &pd) in g_digits.iter().zip(p_digits).rev() {
+        #[expect(clippy::indexing_slicing, reason = "both NAFs have 522 digits")]
+        for i in (0..522).rev() {
             sum = sum.double();
-            for (digit, table) in [(pd, &p), (gd, &g)] {
-                if digit == 0 {
-                    continue;
-                }
-                #[expect(
-                    clippy::indexing_slicing,
-                    reason = "a width-5 NAF digit has magnitude at most 15"
-                )]
-                let [x, mut y] = table[usize::from(digit.unsigned_abs() / 2)];
-                if digit < 0 {
-                    y = fe_opp(&y);
-                }
-                sum = sum.add_limbs(x, y);
-            }
+            sum = sum.add_digit(&p, p_digits[i]);
+            sum = sum.add_digit(&g, g_digits[i]);
         }
         sum
     }
 
+    #[expect(clippy::indexing_slicing, reason = "from_fn gives i < 8")]
+    fn affine_table(table: &[[u64; 18]; 8]) -> [[Fe; 2]; 8] {
+        core::array::from_fn(|i| fes(&table[i]))
+    }
+
     #[expect(
         clippy::indexing_slicing,
-        reason = "an affine point is two chunks of 9 words"
+        reason = "a width-5 NAF digit has magnitude at most 15"
     )]
-    fn affine(p: &[u64; 18]) -> [Fe; 2] {
-        let (xy, _) = p.as_chunks::<9>();
-        [fe(&xy[0]), fe(&xy[1])]
+    fn add_digit(&self, table: &[[Fe; 2]; 8], digit: i8) -> Self {
+        if digit == 0 {
+            return *self;
+        }
+        let [x, mut y] = table[usize::from(digit.unsigned_abs() / 2)];
+        if digit < 0 {
+            y = fe_opp(&y);
+        }
+        self.add_limbs(x, y)
     }
 
     pub(crate) fn add(&self, p: &[u64; 18]) -> Self {
-        let [x, y] = Self::affine(p);
+        let [x, y] = fes(p);
         self.add_limbs(x, y)
     }
 
@@ -369,7 +366,10 @@ impl PublicSum {
     }
 
     pub(crate) fn into_words(self) -> [u64; 27] {
-        self.0.map_or([0; 27], |acc| point(&acc))
+        match self.0 {
+            Some(acc) => point(&acc),
+            None => [0; 27],
+        }
     }
 }
 
@@ -450,7 +450,13 @@ pub(crate) fn bignum_montifier(z: &mut [u64], m: &[u64], _t: &mut [u64]) {
 /// `x^(p - 2)`, which is `x^-1` for a nonzero `x`, by an addition chain
 /// of 520 squarings and 13 multiplications.
 fn fe_invert(x: &Fe) -> Fe {
-    let sqr_n = |x: &Fe, n: usize| (0..n).fold(*x, |acc, _| fe_sqr(&acc));
+    fn sqr_n(x: &Fe, n: usize) -> Fe {
+        let mut r = *x;
+        for _ in 0..n {
+            r = fe_sqr(&r);
+        }
+        r
+    }
 
     // x_k is x^(2^k - 1), whose exponent is k one bits.
     let x2 = fe_mul(&fe_sqr(x), x);
@@ -477,7 +483,7 @@ fn fe_invert(x: &Fe) -> Fe {
 #[expect(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "1 <= i < 16 = table.len(); bit < 576, so bit / 64 < 9 = e.len(); a window is 4 bits, so below 16"
+    reason = "1 <= i < 16 = table.len(); i < 144 gives i / 16 < 9 and a shift <= 60; a window is below 16"
 )]
 fn mont_pow(x: &[Limb; LIMBS], e: &[u64; 9]) -> [Limb; LIMBS] {
     let one = mont_mul(&split(&ONE), &split(&MM));
@@ -486,17 +492,18 @@ fn mont_pow(x: &[Limb; LIMBS], e: &[u64; 9]) -> [Limb; LIMBS] {
         table[i] = mont_mul(&table[i - 1], x);
     }
 
-    let window = |bit: usize| ((e[bit / 64] >> (bit % 64)) & 0xf) as usize;
     let mut acc = one;
-    for bit in (0..576)
-        .step_by(4)
-        .rev()
-        .skip_while(|&bit| window(bit) == 0)
-    {
+    let mut started = false;
+    for i in (0..144).rev() {
+        let window = ((e[i / 16] >> (4 * (i % 16))) & 0xf) as usize;
+        if !started && window == 0 {
+            continue;
+        }
+        started = true;
         for _ in 0..4 {
             acc = mont_mul(&acc, &acc);
         }
-        acc = mont_mul(&acc, &table[window(bit)]);
+        acc = mont_mul(&acc, &table[window]);
     }
     acc
 }
@@ -508,38 +515,50 @@ fn mont_pow(x: &[Limb; LIMBS], e: &[u64; 9]) -> [Limb; LIMBS] {
 /// limb, and drops it.  The running value stays below 2n, so the limbs and
 /// the two above them hold it, and one subtraction of n reduces it.
 #[expect(
-    clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
-    reason = "t is LIMBS + 2 limbs and n LIMBS, and 1 <= j < LIMBS"
+    reason = "t is LIMBS + 2 limbs, x is LIMBS limbs, and j < LIMBS"
 )]
 fn mont_mul(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> [Limb; LIMBS] {
     let n: [Limb; LIMBS] = split(&N);
     let mut t = [0; LIMBS + 2];
     for yi in y {
         let mut carry = 0;
-        for (t, x) in t.iter_mut().zip(x) {
-            let s = mul_add(*t, *x, *yi, carry);
-            *t = s as Limb;
+        for j in 0..LIMBS {
+            let s = mul_add(t[j], x[j], *yi, carry);
+            t[j] = s as Limb;
             carry = s >> Limb::BITS;
         }
         let s = Wide::from(t[LIMBS]).wrapping_add(carry);
         t[LIMBS] = s as Limb;
         t[LIMBS + 1] = (s >> Limb::BITS) as Limb;
 
-        let m = t[0].wrapping_mul(N_INV_NEG);
-        let mut carry = mul_add(t[0], m, n[0], 0) >> Limb::BITS;
-        for j in 1..LIMBS {
-            let s = mul_add(t[j], m, n[j], carry);
-            t[j - 1] = s as Limb;
-            carry = s >> Limb::BITS;
-        }
-        let s = Wide::from(t[LIMBS]).wrapping_add(carry);
-        t[LIMBS - 1] = s as Limb;
-        t[LIMBS] = t[LIMBS + 1].wrapping_add((s >> Limb::BITS) as Limb);
-        t[LIMBS + 1] = 0;
+        t = cancel_low(&t, &n);
     }
     // Below 2n < 2^576, so t[LIMBS] is zero.
     subtract_n_if_above(&t[..LIMBS].try_into().expect("t[..LIMBS] is LIMBS limbs"))
+}
+
+/// Add the multiple of n that zeroes the low word, then discard it.
+/// Keeping the input separate lets Aeneas track the shifted writes.
+#[inline(always)]
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "t and r are LIMBS + 2 limbs and n LIMBS, and 1 <= j < LIMBS"
+)]
+fn cancel_low(t: &[Limb; LIMBS + 2], n: &[Limb; LIMBS]) -> [Limb; LIMBS + 2] {
+    let mut r = [0; LIMBS + 2];
+    let m = t[0].wrapping_mul(N_INV_NEG);
+    let mut carry = mul_add(t[0], m, n[0], 0) >> Limb::BITS;
+    for j in 1..LIMBS {
+        let s = mul_add(t[j], m, n[j], carry);
+        r[j - 1] = s as Limb;
+        carry = s >> Limb::BITS;
+    }
+    let s = Wide::from(t[LIMBS]).wrapping_add(carry);
+    r[LIMBS - 1] = s as Limb;
+    r[LIMBS] = t[LIMBS + 1].wrapping_add((s >> Limb::BITS) as Limb);
+    r
 }
 
 /// `x - n` if `x` is at least n, else `x`, for `x` below 2n.
@@ -558,34 +577,34 @@ fn mul_add(a: Limb, b: Limb, c: Limb, carry: Wide) -> Wide {
 /// `x + y`, and the carry out.
 #[expect(
     clippy::indexing_slicing,
-    reason = "from_fn gives i < LIMBS = x.len() = y.len()"
+    reason = "i < LIMBS = x.len() = y.len() = r.len()"
 )]
 fn add(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
     let mut carry = 0;
-    let r = core::array::from_fn(|i| {
+    let mut r = [0; LIMBS];
+    for i in 0..LIMBS {
         let s = Wide::from(x[i])
             .wrapping_add(Wide::from(y[i]))
             .wrapping_add(carry);
         carry = s >> Limb::BITS;
-        s as Limb
-    });
+        r[i] = s as Limb;
+    }
     (r, carry as Limb)
 }
 
 /// `x - y`, and 1 if it borrowed.
 #[expect(
     clippy::indexing_slicing,
-    reason = "from_fn gives i < LIMBS = x.len() = y.len()"
+    reason = "i < LIMBS = x.len() = y.len() = r.len()"
 )]
 fn sub(x: &[Limb; LIMBS], y: &[Limb; LIMBS]) -> ([Limb; LIMBS], Limb) {
     let mut borrow: Limb = 0;
-    let r = core::array::from_fn(|i| {
+    let mut r = [0; LIMBS];
+    for i in 0..LIMBS {
         // Not a double-width subtraction's top bit, which LLVM lowers with a
         // branch on s390x before z196 and on PowerPC without `isel`.
-        let d;
-        (d, borrow) = sub_borrow(x[i], y[i], borrow);
-        d
-    });
+        (r[i], borrow) = sub_borrow(x[i], y[i], borrow);
+    }
     (r, opaque(borrow))
 }
 
@@ -608,14 +627,11 @@ fn scalar(x: &[u64]) -> [u64; 9] {
 /// The limbs of `x`, low first.
 #[expect(
     clippy::arithmetic_side_effects,
-    reason = "per_word = 64 / Limb::BITS is 1 or 2, so Limb::BITS * (i % per_word) < 64"
+    clippy::indexing_slicing,
+    reason = "i < LIMBS, so i * 9 / LIMBS < 9 and the shift is below 64"
 )]
-fn split<const N: usize, const W: usize>(x: &[u64; N]) -> [Limb; W] {
-    let per_word = (64 / Limb::BITS) as usize;
-    core::array::from_fn(|i| {
-        x.get(i / per_word)
-            .map_or(0, |w| (w >> (Limb::BITS as usize * (i % per_word))) as Limb)
-    })
+fn split(x: &[u64; 9]) -> [Limb; LIMBS] {
+    core::array::from_fn(|i| (x[i * 9 / LIMBS] >> (Limb::BITS as usize * i % 64)) as Limb)
 }
 
 /// The 64-bit words of a value mod n's limbs, low first.
@@ -680,19 +696,30 @@ fn fe(x: &[u64; 9]) -> Fe {
 )]
 fn words(x: &Fe) -> [u64; 9] {
     // Each limb of p is all ones across its width.
-    let mask = |i: usize| -> Limb { (1 << (offset(i + 1) - offset(i))) - 1 };
     let mut borrow: Limb = 0;
-    let mut r: [Limb; FE_LIMBS] = core::array::from_fn(|i| {
+    let mut r = [0; FE_LIMBS];
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "Aeneas cannot translate the mutable iterator"
+    )]
+    for i in 0..FE_LIMBS {
+        let mask = (1 << (offset(i + 1) - offset(i))) - 1;
         let d;
-        (d, borrow) = sub_borrow(x.0[i], mask(i), borrow);
-        d & mask(i)
-    });
+        (d, borrow) = sub_borrow(x.0[i], mask, borrow);
+        r[i] = d & mask;
+    }
     let add_back = Limb::from(opaque(borrow as u8)).wrapping_neg();
     let mut carry: Limb = 0;
-    for (i, r) in r.iter_mut().enumerate() {
-        let s = r.wrapping_add(mask(i) & add_back).wrapping_add(carry);
-        carry = s >> (offset(i + 1) - offset(i));
-        *r = s & mask(i);
+    #[expect(
+        clippy::needless_range_loop,
+        reason = "Aeneas cannot translate the mutable iterator"
+    )]
+    for i in 0..FE_LIMBS {
+        let width = offset(i + 1) - offset(i);
+        let mask = (1 << width) - 1;
+        let s = r[i].wrapping_add(mask & add_back).wrapping_add(carry);
+        carry = s >> width;
+        r[i] = s & mask;
     }
 
     let mut z = [0u64; 9];
@@ -755,7 +782,10 @@ fn fe_opp(x: &Fe) -> Fe {
 
 /// 1 if `x` is nonzero mod p, else 0.
 fn nonzero(x: &Fe) -> u8 {
-    let any = words(x).iter().fold(0, |acc, w| acc | w);
+    let mut any = 0u64;
+    for w in &words(x) {
+        any |= *w;
+    }
     opaque(((any | opaque(any.wrapping_neg())) >> 63) as u8)
 }
 
@@ -772,31 +802,49 @@ fn select(flag: u8, if_zero: &Fe, if_nonzero: &Fe) -> Fe {
 }
 
 /// `if_nonzero` if `flag` is 1, else `if_zero`.
+fn select_point(flag: u8, if_zero: &[Fe; 3], if_nonzero: &[Fe; 3]) -> [Fe; 3] {
+    let [x0, y0, z0] = if_zero;
+    let [x1, y1, z1] = if_nonzero;
+    [
+        select(flag, x0, x1),
+        select(flag, y0, y1),
+        select(flag, z0, z1),
+    ]
+}
+
+fn coords(p: &[u64; 27]) -> [Fe; 3] {
+    fes(p)
+}
+
+/// Split packed affine and Jacobian points into their field elements.
 #[expect(
     clippy::indexing_slicing,
-    reason = "from_fn gives i < 3 = if_zero.len() = if_nonzero.len()"
+    clippy::arithmetic_side_effects,
+    reason = "W = 9 * M, so i < M implies 9 * i + 8 < W"
 )]
-fn select_point(flag: u8, if_zero: &[Fe; 3], if_nonzero: &[Fe; 3]) -> [Fe; 3] {
-    core::array::from_fn(|i| select(flag, &if_zero[i], &if_nonzero[i]))
-}
-
-/// All ones if `x` is nonzero, else zero.
-fn mask_nonzero(x: u64) -> u64 {
-    opaque(((x | opaque(x.wrapping_neg())) >> 63).wrapping_neg())
-}
-
-#[expect(clippy::indexing_slicing, reason = "p is 27 words, three chunks of 9")]
-fn coords(p: &[u64; 27]) -> [Fe; 3] {
-    let (words, _) = p.as_chunks::<9>();
-    [fe(&words[0]), fe(&words[1]), fe(&words[2])]
+fn fes<const M: usize, const W: usize>(words: &[u64; W]) -> [Fe; M] {
+    const { assert!(W == 9 * M) };
+    core::array::from_fn(|i| {
+        let j = 9 * i;
+        fe(&[
+            words[j],
+            words[j + 1],
+            words[j + 2],
+            words[j + 3],
+            words[j + 4],
+            words[j + 5],
+            words[j + 6],
+            words[j + 7],
+            words[j + 8],
+        ])
+    })
 }
 
 fn point(p: &[Fe; 3]) -> [u64; 27] {
     let mut r = [0u64; 27];
-    let (out, _) = r.as_chunks_mut::<9>();
-    for (out, coord) in out.iter_mut().zip(p) {
-        *out = words(coord);
-    }
+    r[..9].copy_from_slice(&words(&p[0]));
+    r[9..18].copy_from_slice(&words(&p[1]));
+    r[18..].copy_from_slice(&words(&p[2]));
     r
 }
 
@@ -868,12 +916,16 @@ const N_INV_NEG: Limb = {
 };
 
 /// 2^521 - n_521, as little-endian words.
-const C: [u64; 5] = [
+const C: [u64; 9] = [
     0x4490_48e1_6ec7_9bf7,
     0xc44a_3647_7663_b851,
     0x8033_feb7_08f6_5a2f,
     0xae79_787c_40d0_6994,
     0x0000_0000_0000_0005,
+    0,
+    0,
+    0,
+    0,
 ];
 
 /// Checks each routine against s2n-bignum's: word for word, except the

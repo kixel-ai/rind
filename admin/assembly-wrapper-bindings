@@ -336,7 +336,33 @@ def accumulations(hol):
     return parsed
 
 
-def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls, chacha_call):
+def pointwise(hol):
+    """Check the aligned polynomial and table layouts the AVX2 blocks load."""
+    parsed = []
+    for rows in (1, 4, 5, 7):
+        name = "mldsa_pointwise" + (f"_acc_l{rows}" if rows > 1 else "")
+        path = f"rind::low::x86_64::{name}::{name}"
+        try:
+            block = hol["Wrapper"]("x86_64", path)
+        except hol["Untranslatable"] as e:
+            raise ValueError(str(e)) from e
+        expect(name, block.order, ["c", "a", "b", "qdata"])
+        poly = ("ref", "i32", 256 * rows)
+        expect(name, block.args, {"c": ("mut", "i32", 256), "a": poly, "b": poly,
+                                  "qdata": ("ref", "i32", 624 if rows > 1 else 16)})
+        expect(name, block.rows, {"a": 256, "b": 256} if rows > 1 else {})
+        expect(name, block.align, dict.fromkeys(block.order, 32))
+        expect(name, (block.return_type, block.options, block.prepared), (None, set(), {}))
+        expect(name, block.written, {"RAX", "RDI", "RSI", "RDX", "RCX"} | {f"ZMM{i}" for i in range(16)})
+        field = "" if rows > 1 else ".0"
+        inputs = ["c.0.as_mut_ptr()", f"a{field}.as_ptr()", f"b{field}.as_ptr()", "qdata.0.as_ptr()"]
+        expect(name, sorted(block.inputs.values()), sorted(inputs))
+        registers = {expr: reg for reg, expr in block.inputs.items()}
+        parsed.append((name, path, rows, " ".join("." + registers[arg].lower() for arg in inputs)))
+    return parsed
+
+
+def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call):
     imports, drivers = [], []
     for _, symbol, args in sha_calls:
         origins = dict(zip(args, AAPCS64))
@@ -378,6 +404,15 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, a
     sha2_module = "Rind.X86_64.Sha2Binding"
     sha2_ns = "rind.x86_64.sha2Binding"
     compare_import, x86_drivers = compare_drivers(folder, "x86_64", compare_blocks["x86_64"])
+    point_module = "Rind.X86_64.MlDsaPointBinding"
+    for name, path, rows, roles in point_blocks:
+        ns = "rind.x86_64.point"
+        stem = f"MlDsaAccL{rows}" if rows > 1 else "MlDsaPointwise"
+        binding = f"accBinding {roles} {rows}#usize" if rows > 1 else f"pointBinding {roles}"
+        x86_drivers.append(declaration(
+            folder, "X86_64", stem, point_module, f"rind.x86_64.{name}_generated",
+            path, f"{ns}.{name}_correct", f"{ns}.call{rows}", "c", f"{ns}.{binding}",
+        ))
     for bits, path, (_, symbol, args) in sha2_calls:
         origins = dict(zip(args, SYSV64))
         block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -434,7 +469,7 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, a
         path, f"{ns}.{symbol}_correct", f"{ns}.wrapperCall", "buffer", f"{ns}.binding {roles}",
     )
     (folder / "generate-x86_64-axioms.lean").write_text(
-        f"import {rsa_module}\nimport {sha2_module}\nimport {mix_module}\nimport {affine_module}\nimport {module}\n{compare_import}\n\n" + "\n".join([*x86_drivers, cipher]))
+        f"import {point_module}\nimport {rsa_module}\nimport {sha2_module}\nimport {mix_module}\nimport {affine_module}\nimport {module}\n{compare_import}\n\n" + "\n".join([*x86_drivers, cipher]))
 
 
 def main():
@@ -446,10 +481,11 @@ def main():
         hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
         sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         acc_blocks = accumulations(hol)
+        point_blocks = pointwise(hol)
         arm_mix, x86_mix = arm_mix_adds(hol), x86_mix_adds(hol)
         chacha_call = chacha(hol)
         if options.emit is not None:
-            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls, chacha_call)
+            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, point_blocks, arm_mix, x86_mix, affine_calls, chacha_call)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 
