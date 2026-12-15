@@ -2497,7 +2497,7 @@ every aarch64 CPU. Verification switches to rind's four-slice path once
 the key's table is ready. Each theorem assumes `RunsP256`, that VG's checks return, which
 read no input, and proves both what rind's own code and what VG's routine
 computes, the latter from `Rind/<Arch>/VgP256.lean`'s axioms, which restate
-VG's theorems, and `Rind/VgP256AgreementKeyLoad.lean`, which proves VG's spec of P-256 is
+VG's theorems, and `Rind/VgP256.lean`, which proves VG's spec of P-256 is
 the one stated here. `p256_agree` takes a scalar below n, as every key
 `p256_generate`, `p256_from_scalar`, `p256_from_pkcs8`, and `p256_from_sec1`
 make has, since VG's ECDH refuses any other.

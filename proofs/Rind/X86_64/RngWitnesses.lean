@@ -48,6 +48,9 @@ theorem p256FromScalar (h : Runs) (hc : RunsP256) : hypotheses_of% p256_from_sca
 theorem p384FromScalar (h : Runs) (hc : RunsP384) : hypotheses_of% p384_from_scalar :=
   ⟨h, hc, bytes 48#usize, trivial⟩
 
+theorem p521FromScalar (h : Runs) : hypotheses_of% p521_from_scalar :=
+  ⟨h, bytes 0#usize, trivial⟩
+
 theorem ed25519Load (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) :
     hypotheses_of% ed25519_from_seed_and_public_key :=
   ⟨h, hs, hi, bytes 32#usize, bytes 32#usize, trivial⟩

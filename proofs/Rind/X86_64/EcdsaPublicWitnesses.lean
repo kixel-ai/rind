@@ -4,7 +4,6 @@ public import Rind.X86_64.HashWitnesses
 public import Rind.X86_64.Rfc6979
 public import Rind.X86_64.EcdsaPublicKey
 public import Rind.X86_64.KeyLoad
-public import Rind.X86_64.P521Agreement
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -150,9 +149,6 @@ theorem p384EcdsaNew (h : Runs) (hv : RunsP384)
 theorem p384EcdsaNewAsn1 (h : Runs) (hv : RunsP384)
     (hs : RunsSha512) : hypotheses_of% p384_ecdsa_public_key_new_asn1 :=
   p384EcdsaNew h hv hs
-
-theorem p521FromScalar (h : Runs) : hypotheses_of% p521_from_scalar :=
-  ⟨h, emptyBytes, trivial⟩
 
 theorem p256EcdsaLoad (h : Runs) (hv : RunsP256) (held : rind.x86_64.Held) :
     hypotheses_of% p256_ecdsa_from_pkcs8 :=
