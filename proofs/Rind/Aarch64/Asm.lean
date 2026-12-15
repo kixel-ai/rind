@@ -1,7 +1,8 @@
 module
 public import Rind.Asm
 public import RindIsa.AArch64
-public import Mathlib.Tactic
+public import Mathlib.Tactic.IntervalCases
+public import Mathlib.Tactic.Ring
 public import Std.Tactic.BVDecide
 @[expose] public section
 

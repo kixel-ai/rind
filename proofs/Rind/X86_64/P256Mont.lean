@@ -5,8 +5,8 @@ public import Rind.P256Group
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
-/-! Montgomery representatives and repeated squaring, shared by SEC 1
-decompression and hash-to-curve. -/
+/-! Montgomery representatives and repeated squaring, for SEC 1
+decompression. -/
 
 set_option exponentiation.threshold 576
 

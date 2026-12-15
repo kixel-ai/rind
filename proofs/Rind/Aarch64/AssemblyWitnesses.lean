@@ -1,0 +1,43 @@
+module
+public import Rind.ExecWitness
+public import Rind.Aarch64.MlDsaCt
+public import Rind.Aarch64.MlKemCompressCt
+public section
+
+open rind.witness
+namespace rind.aarch64.witness.assembly
+
+-- The input pointers address writable zero memory, separate from the stack.
+private def start : Rind.AArch64.State where
+  x29 := 0
+  vg := { gpr := fun _ => 16384, sp := 131072, mem := fun _ => 0,
+          rd := [], wr := [⟨0, 65536⟩] }
+
+private theorem agree {names a} : taint.Agree names a start start := by
+  simp [taint.Agree, taint.AgreeV]
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 4000000
+
+theorem d4_constant_time : hypotheses_of% MlKemCompress.d4_constant_time :=
+  pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)
+
+theorem d5_constant_time : hypotheses_of% MlKemCompress.d5_constant_time :=
+  pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)
+
+theorem d10_constant_time : hypotheses_of% MlKemCompress.d10_constant_time :=
+  pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)
+
+theorem d11_constant_time : hypotheses_of% MlKemCompress.d11_constant_time :=
+  pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)
+
+theorem pointwise_acc_l4_ct : hypotheses_of% MlDsaCt.pointwise_acc_l4_ct :=
+  pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)
+
+theorem pointwise_acc_l5_ct : hypotheses_of% MlDsaCt.pointwise_acc_l5_ct :=
+  pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)
+
+theorem pointwise_acc_l7_ct : hypotheses_of% MlDsaCt.pointwise_acc_l7_ct :=
+  pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)
+
+end rind.aarch64.witness.assembly

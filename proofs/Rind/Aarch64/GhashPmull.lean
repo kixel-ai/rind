@@ -184,13 +184,12 @@ theorem closure_eq (a b : V) :
     xor_halves_eq, vzip1q_u64, zipm, lane64_0]
 
 theorem pmull_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
-    (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o)
-    (c : low.aarch64.aes_gcm_vg.LazyVgKey) (hc : low.aarch64.aes_gcm_vg.LazyVgKey.new tok = ok c) :
+    (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o) :
     ∃ t, low.aarch64.ghash.PmullTable.new h tok = ok t ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
-      t.vg = c := by
-  refine ⟨pmullTableOf h.bv o c, ?_, ⟨ghashPowers h.bv, ghashPowers_spec h.bv, rfl⟩, rfl, rfl⟩
+      t.vg = ⟨none, tok⟩ := by
+  refine ⟨pmullTableOf h.bv o ⟨none, tok⟩, ?_, ⟨ghashPowers h.bv, ghashPowers_spec h.bv, rfl⟩, rfl, rfl⟩
   simp only [low.aarch64.ghash.PmullTable.new, low.aarch64.ghash.from_u128, low.aarch64.ghash.htable,
-    big_endian_eq, mul_eq, ext1_eq, closure_eq, bind_ok, ho, hc]
+    big_endian_eq, mul_eq, ext1_eq, closure_eq, bind_ok, ho, low.aarch64.aes_gcm_vg.LazyVgKey.new]
   rfl
 
 /-! ## `mul!` against the table -/
@@ -345,11 +344,10 @@ of the key's powers, with `eight_way` what the SHA3 check found and the cell
 `LazyVgKey::new` makes. -/
 theorem ghash_table_new_spec (h : Std.U128) (tok : low.aarch64.cpu.HaveCryptoExt)
     (htok : low.aarch64.cpu.HaveCryptoExt.check = ok (some tok))
-    (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o)
-    (c : low.aarch64.aes_gcm_vg.LazyVgKey) (hc : low.aarch64.aes_gcm_vg.LazyVgKey.new tok = ok c) :
+    (o : Option low.aarch64.cpu.HaveSha3) (ho : low.aarch64.cpu.HaveSha3.check = ok o) :
     ∃ t, low.aarch64.ghash.GhashTable.new h = ok (.Pmull t) ∧ TableFor (toPoly h.bv) t ∧ t.eight_way = o ∧
-      t.vg = c := by
-  obtain ⟨t, ht, hf, he, hc⟩ := pmull_new_spec h tok o ho c hc
+      t.vg = ⟨none, tok⟩ := by
+  obtain ⟨t, ht, hf, he, hc⟩ := pmull_new_spec h tok o ho
   exact ⟨t, by simp [low.aarch64.ghash.GhashTable.new, htok, ht], hf, he, hc⟩
 
 end rind.aarch64.pmull

@@ -145,9 +145,8 @@ The model departs from the Rust in two ways, and adds no axiom:
   as `Rind.X86_64.DigestAlgorithm` models `Algorithm`, each the function that
   static holds there.
 
-`admin/prove` generates the armv7 model with only the SHA-1, SHA-256, and MD5
-branches. Its proofs show that a context created with any of them reaches only
-its own branches.
+`admin/prove` generates the armv7 model with the SHA-1, SHA-2 and MD5
+branches. A context created with one of them reaches only its own branches.
 -/
 
 namespace rind.x86_64
@@ -197,7 +196,6 @@ def high.digest.Algorithm.hash (algorithm : high.digest.Algorithm) (data : Slice
       let output ← mid.md5.Md5State.finish_with initial data
       let algorithm ← high.digest.MD5
       high.digest.Digest.new algorithm (Array.to_slice output)
--- BEGIN other digests
   | .SHA384 => high.hash.Hash.hash.default
       high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State data
   | .SHA512 => high.hash.Hash.hash.default
@@ -208,6 +206,7 @@ def high.digest.Algorithm.hash (algorithm : high.digest.Algorithm) (data : Slice
       let algorithm ← high.digest.SHA512_256
       let truncated ← mid.sha2.Sha512_256Context.truncate output
       high.digest.Digest.new algorithm (Array.to_slice truncated)
+-- BEGIN other digests
   | .SHA3_256 => high.digest.one_shot high.digest.Sha3_256Context.Insts.RindHighDigestVariant data
   | .SHA3_384 => high.digest.one_shot high.digest.Sha3_384Context.Insts.RindHighDigestVariant data
   | .SHA3_512 => high.digest.one_shot high.digest.Sha3_512Context.Insts.RindHighDigestVariant data
@@ -220,11 +219,11 @@ def high.digest.Algorithm.start :
   | .SHA256 => high.digest.Hashing.start high.hash.Sha256Context.Insts.RindHighDigestVariant
   | .SHA1 => high.digest.Hashing.start high.hash.Sha1Context.Insts.RindHighDigestVariant
   | .MD5 => high.digest.Hashing.start high.digest.Md5Context.Insts.RindHighDigestVariant
--- BEGIN other digests
   | .SHA384 => high.digest.Hashing.start high.hash.Sha384Context.Insts.RindHighDigestVariant
   | .SHA512 => high.digest.Hashing.start high.hash.Sha512Context.Insts.RindHighDigestVariant
   | .SHA512_256 =>
     high.digest.Hashing.start high.digest.Sha512_256Context.Insts.RindHighDigestVariant
+-- BEGIN other digests
   | .SHA3_256 => high.digest.Hashing.start high.digest.Sha3_256Context.Insts.RindHighDigestVariant
   | .SHA3_384 => high.digest.Hashing.start high.digest.Sha3_384Context.Insts.RindHighDigestVariant
   | .SHA3_512 => high.digest.Hashing.start high.digest.Sha3_512Context.Insts.RindHighDigestVariant
@@ -251,7 +250,6 @@ def high.digest.State.update (self : high.digest.State) (algorithm : high.digest
   | .Md5 hashing => do
     let hashing ← high.digest.Hashing.update high.digest.Md5Context.Insts.RindHighDigestVariant hashing data
     ok (.Md5 hashing)
--- BEGIN other digests
   | .Sha384 hashing => do
     let hashing ← high.digest.Hashing.update high.hash.Sha384Context.Insts.RindHighDigestVariant hashing data
     ok (.Sha384 hashing)
@@ -262,6 +260,7 @@ def high.digest.State.update (self : high.digest.State) (algorithm : high.digest
     let hashing ← high.digest.Hashing.update
       high.digest.Sha512_256Context.Insts.RindHighDigestVariant hashing data
     ok (.Sha512_256 hashing)
+-- BEGIN other digests
   | .Sha3_256 hashing => do
     let hashing ← high.digest.Hashing.update
       high.digest.Sha3_256Context.Insts.RindHighDigestVariant hashing data
@@ -288,13 +287,13 @@ def high.digest.State.finish (self : high.digest.State) (algorithm : high.digest
     high.digest.Hashing.finish high.hash.Sha1Context.Insts.RindHighDigestVariant hashing
   | .Md5 hashing =>
     high.digest.Hashing.finish high.digest.Md5Context.Insts.RindHighDigestVariant hashing
--- BEGIN other digests
   | .Sha384 hashing =>
     high.digest.Hashing.finish high.hash.Sha384Context.Insts.RindHighDigestVariant hashing
   | .Sha512 hashing =>
     high.digest.Hashing.finish high.hash.Sha512Context.Insts.RindHighDigestVariant hashing
   | .Sha512_256 hashing =>
     high.digest.Hashing.finish high.digest.Sha512_256Context.Insts.RindHighDigestVariant hashing
+-- BEGIN other digests
   | .Sha3_256 hashing =>
     high.digest.Hashing.finish high.digest.Sha3_256Context.Insts.RindHighDigestVariant hashing
   | .Sha3_384 hashing =>

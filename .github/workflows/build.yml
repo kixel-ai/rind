@@ -52,7 +52,7 @@ jobs:
 
       - name: Build (debug)
         run: cargo build -p rind
-      # check.yml's nightly `just ci --all` runs these two on x86_64 Linux.
+      # check.yml's nightly runs these two on x86_64 Linux.
       - name: Run tests (debug)
         if: matrix.os != 'ubuntu-latest' || matrix.rustc != 'stable'
         run: cargo nextest run

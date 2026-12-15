@@ -1,14 +1,14 @@
 module
 public import Aeneas
 public import Rind.Aarch64.Symmetric.Types
-public import Rind.Aarch64.Neon
+public import Rind.Aarch64.NeonModel
 public import Rind.GhashSpec
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-# rind's PMULL GHASH and one-pass AES-GCM, modelled by hand
+# rind's GHASH dispatch and one-pass AES-GCM, modelled by hand
 
 These transmute between vectors, integers, and word arrays, load and store
 through raw pointers, split slices with `as_chunks` and `chunks_mut`, and zip
@@ -600,9 +600,6 @@ def low.aarch64.ghash.eight_blocks (table : low.aarch64.ghash.PmullTable) (curre
   let b8 ← b 7
   low.aarch64.ghash._mul8 table b1 b2 b3 b4 b5 b6 b7 b8
 
-/-- `Ghash::add` on aws-lc's NEON table, which no proof covers. -/
-opaque low.aarch64.ghash.Ghash.add_neon : low.aarch64.ghash.Ghash → List U8 → Result low.aarch64.ghash.Ghash
-
 /-- `Ghash::add` on a PMULL table: its 128-byte chunks eight blocks at a
 time, the rest's whole blocks one at a time, then its tail zero-padded. -/
 def low.aarch64.ghash.Ghash.addPmull (table : low.aarch64.ghash.PmullTable) (current : V) (bytes : List U8) :
@@ -623,7 +620,11 @@ def low.aarch64.ghash.Ghash.add (self : low.aarch64.ghash.Ghash) (bytes : Slice 
   | .Pmull table => do
     let current ← low.aarch64.ghash.Ghash.addPmull table self.current bytes.val
     ok { self with current }
-  | .Neon _ => low.aarch64.ghash.Ghash.add_neon self bytes.val
+  | .Neon table =>
+    let xi := low.aarch64.ghash_neon_armv8.ghash table self.current ((chunksOf 16 bytes.val).map blockBE)
+    let tail := chunksRest 16 bytes.val
+    let current := if tail = [] then xi else low.aarch64.ghash_neon_armv8.ghash table xi [tailBlock tail]
+    ok { self with current }
 
 /-! ## `Aggregate` -/
 

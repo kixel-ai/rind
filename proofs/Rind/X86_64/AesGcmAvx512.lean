@@ -721,15 +721,6 @@ theorem lane_tailVec (X : List U8) (b : Nat) (hb : b < 16) :
 
 /-! ## `_cipher_avx512` -/
 
-theorem flatten_chunksOf_rest {α : Type} (k : Nat) (hk : 0 < k) (l : List α) :
-    (chunksOf k l).flatten ++ chunksRest k l = l := by
-  induction h : l.length using Nat.strong_induction_on generalizing l with
-  | _ n ih =>
-    by_cases hl : l.length < k
-    · simp [chunksOf_of_lt hl, chunksRest_of_lt hl]
-    · rw [chunksOf_cons hk (by omega), chunksRest_cons hk (by omega), List.flatten_cons, List.append_assoc,
-        ih (l.drop k).length (by simp; omega) (l.drop k) rfl, List.take_append_drop]
-
 theorem length_flatten_chunksOf256 (l : List U8) : ((chunksOf 256 l).flatten.length) % 16 = 0 := by
   have h := congrArg List.length (flatten_chunksOf_rest 256 (by omega) l)
   rw [List.length_append, chunksRest_length] at h
@@ -1079,7 +1070,7 @@ theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
       else
         r.1 = .Ok () ∧ r.2.1.length = inout.length ∧ (bvs r.2.1.val, bvs r.2.2.val) =
           gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
-  apply aes_gcm_encrypt_tagged he alg kw hk _ nonce aad inout tag (vale_avx512_none true hk t aad inout)
+  apply aes_gcm_encrypt_tagged he alg kw (.Hw hk) _ nonce aad inout tag (vale_avx512_none true hk t aad inout)
     (vg_avx512_none hk t inout.len hvg)
   intro hmsg y0 hy
   apply tagged_from_of_cipher true hk alg kw hkey t.vaes.lowPowers htc _ (.inr ⟨t, rfl, rfl⟩) _ y0 hy aad inout hmsg
@@ -1104,7 +1095,7 @@ theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
           (bvs tag.val)
         if out.2 then r.1 = .Ok () ∧ bvs r.2.val = out.1
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
-  apply aes_gcm_decrypt_tagged he hheld alg kw hk _ nonce aad inout tag (vale_avx512_none false hk t aad inout)
+  apply aes_gcm_decrypt_tagged he hheld alg kw (.Hw hk) _ nonce aad inout tag (vale_avx512_none false hk t aad inout)
     (vg_avx512_none hk t inout.len hvg)
   intro hmsg y0 hy
   apply tagged_from_of_cipher false hk alg kw hkey t.vaes.lowPowers htc _ (.inr ⟨t, rfl, rfl⟩) _ y0 hy aad inout hmsg
