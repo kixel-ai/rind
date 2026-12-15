@@ -12,7 +12,7 @@ On armv7, rind's Ed25519 is `mid::ed25519`'s portable code over
 curve25519-dalek's point and scalar arithmetic, whose Beneficial AI
 Foundation (BAIF) theorems `Rind.Armv7.Dalek` applies, and SHA-512, which
 `Rind.Armv7.Sha512Context` proves down to aws-lc's integer and NEON
-routines. `Rind.Armv7.Sha512Entry` restates their HOL Light theorems.
+routines. `Rind.Armv7.Sha512Entry` derives their contracts from generated axioms.
 The `ed25519_*` theorems state what the signature API's
 `ed25519` module returns, in `Rind.Ed25519`'s terms, as x86_64's and
 aarch64's do: `Rind.DalekEdwards` reads BAIF's group of points in those terms.
@@ -121,14 +121,20 @@ theorem context_new_spec : mid.sha2.Sha512Context.new ⦃ c => Hashed sha512Iv c
 
 @[step]
 theorem ed25519_digest_spec (h : RunsSha512) (x1 x2 x3 : Slice U8)
-    (hl : x1.length + x2.length + x3.length < 2 ^ 64) :
+    (hl : max x1.length (max x2.length x3.length) < 2 ^ 32) :
     mid.ed25519.ed25519_digest x1 x2 x3 ⦃ d => d.val = sha512 (x1.val ++ x2.val ++ x3.val) ⦄ := by
   unfold mid.ed25519.ed25519_digest
   simp only [Slice.length] at hl
   step with context_new_spec as ⟨c, hc⟩
-  step with context_update_spec h _ c [] x1 hc (by simp [Slice.length]; omega) as ⟨c1, hc1⟩
-  step with context_update_spec h _ c1 _ x2 hc1 (by simp [Slice.length]; omega) as ⟨c2, hc2⟩
-  step with context_update_spec h _ c2 _ x3 hc2 (by simp [Slice.length]; omega) as ⟨c3, hc3⟩
+  step with context_update_spec h _ c [] x1 hc (by simp [Slice.length]; omega)
+    (by simp only [Slice.length]; omega) -- ARMv7 slice bound
+    as ⟨c1, hc1⟩
+  step with context_update_spec h _ c1 _ x2 hc1 (by simp [Slice.length]; omega)
+    (by simp only [Slice.length]; omega) -- ARMv7 slice bound
+    as ⟨c2, hc2⟩
+  step with context_update_spec h _ c2 _ x3 hc2 (by simp [Slice.length]; omega)
+    (by simp only [Slice.length]; omega) -- ARMv7 slice bound
+    as ⟨c3, hc3⟩
   step with context_finish_spec h _ c3 _ hc3 as ⟨d, hd⟩
   simpa [sha512] using hd
 
@@ -658,7 +664,7 @@ open Classical in
 /-- `verify` with a key whose dalek point represents `A`, and whose bytes are
 `vk.bytes`: RFC 8032's verification. -/
 theorem mid_verify_spec (hs : RunsSha512) (vk : mid.ed25519.VerifyingKey) (A : EdPoint)
-    (hp : HoldsPoint vk A) (sig : Std.Array U8 64#usize) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (hp : HoldsPoint vk A) (sig : Std.Array U8 64#usize) (msg : Slice U8) (hm : msg.length < 2 ^ 32) :
     mid.ed25519.VerifyingKey.verify vk sig msg ⦃ r =>
       r = if ed25519Verifies A vk.bytes.val msg.val sig.val then
         (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄ := by
@@ -715,7 +721,7 @@ theorem mid_verify_spec (hs : RunsSha512) (vk : mid.ed25519.VerifyingKey) (A : E
 
 open Classical in
 theorem high_verify_spec (h : Runs) (hs : RunsSha512) (vk : high.ed25519.Ed25519VerifyingKey) (A : EdPoint)
-    (hp : HoldsPoint vk A) (sig msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (hp : HoldsPoint vk A) (sig msg : Slice U8) (hm : msg.length < 2 ^ 32) :
     high.ed25519.Ed25519VerifyingKey.verify vk sig msg ⦃ r =>
       r = if ed25519Verifies A (mid.ed25519.VerifyingKey.bytes vk).val msg.val sig.val then
         (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄ := by
@@ -779,7 +785,7 @@ theorem sign_mod (k a r n : Nat) : (k * (a % n) % n + r) % n = (k * a + r) % n :
 
 /-- `sign` with a key whose private key is `seed`: RFC 8032's signature. -/
 theorem mid_sign_spec (hs : RunsSha512) (sk : mid.ed25519.SigningKey) (seed : List U8)
-    (hk : SeedKey sk seed) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (hk : SeedKey sk seed) (msg : Slice U8) (hm : msg.length < 2 ^ 32) :
     mid.ed25519.SigningKey.sign sk msg ⦃ sig => sig.val = ed25519Sign seed msg.val ⦄ := by
   obtain ⟨-, hks, hkp, hkb, -⟩ := hk
   unfold mid.ed25519.SigningKey.sign low.ct.into_public curve25519_dalek.scalar.Scalar.as_bytes
@@ -791,6 +797,7 @@ theorem mid_sign_spec (hs : RunsSha512) (sk : mid.ed25519.SigningKey) (seed : Li
   case hs => rw [r_post]; exact lt_trans (Nat.mod_lt _ L_pos) L_lt
   case ha => rw [s4_post]; exact Nat.mod_lt _ L_pos
   case hb => rw [r_post]; exact Nat.mod_lt _ L_pos
+  case hl => simpa [s2_post, s3_post, max_lt_iff] using hm -- ARMv7 slice bound
   · rw [s9_post1, s10_post]; simp
   have hceyl : cey.val.length = 32 := cey.property
   have ha4l : s5.bytes.val.length = 32 := s5.bytes.property
@@ -821,7 +828,7 @@ theorem mid_sign_spec (hs : RunsSha512) (sk : mid.ed25519.SigningKey) (seed : Li
 /-! ## The Ed25519 keys, `high::ed25519` -/
 
 theorem high_sign_spec (h : Runs) (hs : RunsSha512) (k : high.ed25519.Ed25519SigningKey) (seed : List U8)
-    (hk : SeedKey k seed) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (hk : SeedKey k seed) (msg : Slice U8) (hm : msg.length < 2 ^ 32) :
     high.ed25519.Ed25519SigningKey.sign k msg ⦃ sig => sig.val = ed25519Sign seed msg.val ⦄ := by
   unfold high.ed25519.Ed25519SigningKey.sign
   step with new_secret_spec h
@@ -952,9 +959,9 @@ theorem ed25519_from_seed_and_public_key (h : Runs) (hs : RunsSha512) (seed pk :
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 /-- An Ed25519 signature's bytes: RFC 8032's PureEd25519 signature of the
-message under the key pair's seed, for messages under 2⁶⁴ - 64 bytes. -/
+message under the key pair's seed, for messages under 2³² bytes. -/
 theorem ed25519_sign (h : Runs) (hs : RunsSha512) (kp : high.signature.ed25519.KeyPair) (seed : List U8)
-    (hkp : KeyPairOf kp seed) (msg : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (hkp : KeyPairOf kp seed) (msg : Slice U8) (hm : msg.length < 2 ^ 32) :
     (do
       let sig ← high.signature.ed25519.KeyPair.sign kp msg
       high.signature.ed25519.Signature.Insts.CoreConvertAsRefSliceU8.as_ref sig) ⦃ b =>
@@ -981,7 +988,7 @@ open Classical in
 /-- Verification with a key pair's public key: RFC 8032's verification with
 its seed's public key, whose point is the base point times its secret scalar. -/
 theorem ed25519_key_pair_verify (h : Runs) (hs : RunsSha512) (kp : high.signature.ed25519.KeyPair)
-    (seed : List U8) (hkp : KeyPairOf kp seed) (msg sig : Slice U8) (hm : msg.length + 64 < 2 ^ 64) :
+    (seed : List U8) (hkp : KeyPairOf kp seed) (msg sig : Slice U8) (hm : msg.length < 2 ^ 32) :
     (do
       let pk ← high.signature.ed25519.KeyPair.public_key kp
       high.signature.ed25519.PublicKey.verify pk msg sig) ⦃ r =>
@@ -998,14 +1005,14 @@ open Classical in
 /-- An Ed25519 public key parsed from its encoding: refused unless it is 32
 bytes, refused if its y-coordinate is one of libsodium's small-order list,
 refused unless it encodes a point of the group, and otherwise its
-verification is RFC 8032's with that point, for messages under 2⁶⁴ - 64
+verification is RFC 8032's with that point, for messages under 2³²
 bytes. -/
 theorem ed25519_public_key_new (h : Runs) (hs : RunsSha512) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
       if key.length ≠ 32 then r = .Err (.KeyRejected .WrongLength)
       else if leNat key.val % 2 ^ 255 ∈ edSmallOrderY then r = .Err (.KeyRejected .SmallOrder)
       else if edValidEncode (leNat key.val) then
-        ∃ pk, r = .Ok pk ∧ ∀ msg sig : Slice U8, msg.length + 64 < 2 ^ 64 →
+        ∃ pk, r = .Ok pk ∧ ∀ msg sig : Slice U8, msg.length < 2 ^ 32 →
           high.signature.ed25519.PublicKey.verify pk msg sig ⦃ v =>
             v = if ed25519Verifies (edDecode (leNat key.val)) key.val msg.val sig.val then
               (.Ok () : core.result.Result Unit error.Error) else .Err .BadSignature ⦄

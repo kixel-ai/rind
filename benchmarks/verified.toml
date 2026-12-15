@@ -1542,3 +1542,27 @@ since = "c495e6040733208b0ca3bdfd3f7175e0826a7f1b"
 needs = ["aes128-gcm-open/1350B"]
 proof = "rind's Lean proof through Aeneas of RFC 9180 recipient opening with AES-128-GCM, including nonce derivation, sequence exhaustion and counter advancement only on success."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean"
+
+[[verified]]
+library = "rind"
+operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
+arch = "x86_64"
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. The quoted dispatch and block loops call Aeneas's translations of CTR and GHASH. The proof covers AES-NI and VG's VAES CTR, PCLMULQDQ and AVX-512 GHASH, SSSE3 vpaes and GHASH, and SSE2 AES with integer GHASH. SSE2 AES and integer GHASH have constant-time checks but no constant-time proof."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
+arch = "aarch64"
+cpu = ["aes", "pmull", "sha2"]
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. The quoted dispatch and block loops call Aeneas's translations of CTR and GHASH over hardware AES and PMULL. admin/prove copies the shared API proof to AArch64."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["aes128-gcm-sealer/*", "aes256-gcm-sealer/*"]
+arch = "aarch64"
+os = "linux"
+since = { added = "proofs/Rind/Aarch64/VpaesModes.lean" }
+proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. The quoted dispatch and block loops call Aeneas's translations of CTR and GHASH over hardware AES and PMULL or vpaes and NEON GHASH. admin/prove copies the shared API proof to AArch64. VpaesBinding relates the software path to the Linux machine code."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"

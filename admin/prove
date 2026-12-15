@@ -577,16 +577,17 @@ asm_routine() {
 
 # Fails unless rind's `arch` build places the symbol `sym` at a multiple of
 # the `.align` directly before the label `label` in rind's ARM assembly, if
-# any: the section's alignment, which the linker keeps, and `sym`'s offset in
-# it. `admin/hol-axioms-armv7` reads that directive to establish a theorem's
-# code alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
+# any, written `label:` or, for a `global_asm!` symbol operand, `{label}:`:
+# the section's alignment, which the linker keeps, and `sym`'s offset in it.
+# `admin/hol-axioms-armv7` reads that directive to establish a theorem's code
+# alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
 source_aligned() {
     local arch=$1 label=$2 sym=$3 align obj
-    align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" '
+    align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" -v b="{$label}:" '
         FNR == 1 { prev = "" }
         { sub(/@.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
         $0 == "" { next }
-        $0 == l && prev ~ /^\.align[ \t]+[0-9]+$/ { split(prev, a, /[ \t]+/); print 2 ^ a[2]; exit }
+        ($0 == l || $0 == b) && prev ~ /^\.align[ \t]+[0-9]+$/ { split(prev, a, /[ \t]+/); print 2 ^ a[2]; exit }
         { prev = $0 }')
     [[ -n $align ]] || return 0
     read -r obj _ <<<"$(rind_symbol "$arch" "$sym")"
@@ -2916,7 +2917,13 @@ check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' '
     'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
     'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
     'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
-    'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {'
+    'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
+    'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"
+gcm_stream_items() {
+    items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableBorrow<' "impl<'a, T> ZeroableBorrow<"
+    items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
+}
+check_quote GcmStreamModel gcm_stream_items
 gcm_items() {
     items rind/src/aead/gcm.rs 'pub enum TagLength {' 'impl TagLength {' "pub struct Iv<'a>(&'a [u8]);" \
         'pub struct Key {' 'impl Key {' 'pub struct Tag {' 'impl AsRef<[u8]> for Tag {'
@@ -3596,6 +3603,8 @@ symmetric=(
     --start-from 'crate::mid::aes_kw::AesKek::_'
     --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}'
     --start-from crate::mid::aes_gcm::AesGcm::new
+    --start-from crate::mid::aes_gcm::AesGcm::ctr
+    --start-from crate::mid::aes_gcm::AesGcm::ghash
     --start-from crate::mid::aes_gcm::AesGcm::encrypt
     --start-from crate::mid::aes_gcm::AesGcm::decrypt
     --start-from crate::mid::aes_gcm::AesGcm::encrypt_any
@@ -5138,7 +5147,7 @@ for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch
     Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P384Ecdsa P384Signature P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -5374,7 +5383,12 @@ for variant in Portable/Edwards Portable/Edwards32 Mcu/Edwards; do
         sed -n '/^\/-- The bitwise-or of a difference/,$p' proofs/Rind/Armv7/CtEqual.lean |
             sed "s/rind\\.armv7/$ns/g" >>"$dest/Bytes.lean"
     fi
-    sed -e "s/Rind.Armv7.Curve25519/$mod.Bytes\\npublic import $mod.Dalek\\npublic import Rind.$dir.Entry/" \
+    # Portable SHA-512 only needs the total byte count. ARMv7 also
+    # passes each of the three slices through a 32-bit register.
+    sed -e 's/msg.length < 2 \^ 32/msg.length + 64 < 2 ^ 64/g; s/2³²/2⁶⁴ - 64/g' \
+        -e 's/max x1.length (max x2.length x3.length) < 2 \^ 32/x1.length + x2.length + x3.length < 2 ^ 64/' \
+        -e '/-- ARMv7 slice bound$/d' \
+        -e "s/Rind.Armv7.Curve25519/$mod.Bytes\\npublic import $mod.Dalek\\npublic import Rind.$dir.Entry/" \
         -e "s/Rind.Armv7.Sha512Context/Rind.$dir.Sha512Context/; s/rind\\.armv7/$ns/g" \
         -e '/^# Ed25519 on armv7/,/^The `ed25519_\*`/c\
 # Portable Ed25519 over dalek and the portable SHA-512 context\
@@ -5391,6 +5405,7 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^ope
 # translation includes only ChaCha20-Poly1305, so reject AES keys, and
 # translates no symmetric family, so the copies read the target's alone.
 sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
+    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d' \
     -e '/^The model departs from the Rust in four ways/c\
 The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
 the AES statics and fails on an AES key. The shared dispatch model also\
@@ -5437,6 +5452,7 @@ for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
         s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
+        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d
         /^open rind\.armv7\.symmetric/d
         /^open /s/ rind\.armv7\.\(curve25519\|curves\)\>//g
         s/rind\.armv7\.symmetric/rind.armv7/g' \
@@ -5725,7 +5741,7 @@ for file in HmacDispatch HmacApi; do
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # The ARMv7 HashSpec takes a 32-bit bound on each slice.
-sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
+sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512Context,Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
 # ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
 # both discharge that extra premise from the same 64-byte bound.
 for file in HmacApi RsaPss; do

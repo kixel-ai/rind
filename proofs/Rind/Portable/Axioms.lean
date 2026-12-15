@@ -635,6 +635,47 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms rsa_pkcs1_verify_panic_free
 
+/-- info: rind.portable.witness.kem.ciphertextNew witnesses rind.portable.mlkem_ciphertext_new_panic_free; outside facts: [] -/
+#guard_msgs in
+#check_witness mlkem_ciphertext_new_panic_free using witness.kem.ciphertextNew
+
+/-- info: 'rind.portable.mlkem_ciphertext_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mlkem_ciphertext_new_panic_free
+
+/-- info: rind.portable.witness.kem.loadSafe witnesses rind.portable.mlkem_encapsulation_key_new_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness mlkem_encapsulation_key_new_panic_free using witness.kem.loadSafe
+
+/-- info: 'rind.portable.mlkem_encapsulation_key_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mlkem_encapsulation_key_new_panic_free
+
+/-- info: rind.portable.witness.kem.loadSafe witnesses rind.portable.mlkem_decapsulation_key_new_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness mlkem_decapsulation_key_new_panic_free using witness.kem.loadSafe
+
+/-- info: 'rind.portable.mlkem_decapsulation_key_new_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mlkem_decapsulation_key_new_panic_free
+
+/-- info: rind.portable.witness.kem.decapsulateSafe witnesses rind.portable.mlkem_decapsulate_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness mlkem_decapsulate_panic_free using witness.kem.decapsulateSafe
+
+/-- info: 'rind.portable.mlkem_decapsulate_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms mlkem_decapsulate_panic_free
+
 /-- info: rind.portable.witness.md5Digest witnesses rind.portable.md5_digest_api_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/

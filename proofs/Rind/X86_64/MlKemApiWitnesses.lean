@@ -188,6 +188,11 @@ theorem decaps (h : RunsSha3) : hypotheses_of% decaps_mitigated_fips := by
 
 -- portable: theorem dispatch : hypotheses_of% portable_dispatch := ⟨ps, trivial⟩
 
+-- portable: theorem loadSafe (h : Runs) (h3 : RunsSha3) : hypotheses_of% mlkem_encapsulation_key_new_panic_free :=
+-- portable:   ⟨h, h3, ps, ekBytes.to_slice, trivial⟩
+-- portable: theorem decapsulateSafe (h : Runs) (h3 : RunsSha3) : hypotheses_of% mlkem_decapsulate_panic_free :=
+-- portable:   ⟨h, h3, ps, sk, D, keyHolds, ctBytes, trivial⟩
+
 theorem toSeed (h : Runs) : hypotheses_of% to_seed_spec := ⟨h, ps, sk, trivial⟩
 
 theorem toBytes (h : Runs) : hypotheses_of% MlKemApi.to_bytes_spec := ⟨h, ps, sk, D, keyHolds, trivial⟩
