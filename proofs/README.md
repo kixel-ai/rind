@@ -1003,7 +1003,7 @@ view of the streaming state reads only its 768 bytes.
 about the x86_64 ChaCha20 routines rind runs, `Stream.init_verified` and
 `Stream.apply_verified` for AVX2 and AVX-512 VL, through a generated axiom per wrapper in
 `low::x86_64::chacha20`, and proves `cipher::ChaCha20` from them, with rind's
-own proofs of the two-block kernel and HACL*'s loop, as "What is proven"
+own proofs of the two- and six-block kernels and HACL*'s loop, as "What is proven"
 lists.
 `Rind/Aarch64/VgChaCha20.lean` does the same for aarch64's,
 `Stream.init_scrubbed` and `Stream.apply_verified` at its NEON and
@@ -4892,11 +4892,14 @@ It rests on the theorems `vg_chacha20_init_spec`,
 `Rind/X86_64/VgChaCha20.lean`, which project VG's checked contracts, and
 `chacha20_ctr32_ssse3_4x_spec`, derived from the generated binding to
 `Rind/X86_64/ChaCha20Ssse3Proof.lean`, and composes them
-as `cipher` does: VG's routines from 256 bytes over the whole buffer, or,
+as `cipher` does. On AVX2 without AVX-512 VL, the six-block kernel handles
+257–319 and 321–383 bytes. `six` in `Rind/X86_64/ChaCha20Avx2.lean` proves
+the three pairs start at offsets 0, 2 and 4 and XOR only the requested bytes.
+Otherwise VG runs from 256 bytes over the whole buffer or,
 when what follows its last whole 512-byte group is 65 to 255 bytes, over the
-groups, and the kernel over that remainder from the block counter past them;
-the kernel alone from 65 bytes; and HACL*'s rounds, in rind's loop,
-below. `Rind/X86_64/ChaCha20Avx2.lean` proves the kernel, `kernel`, over
+groups alone. The two-block kernel takes that remainder from the next
+block counter. It also handles 65 to 255 bytes, with HACL*'s rounds below
+that. `Rind/X86_64/ChaCha20Avx2.lean` proves the two-block kernel, `kernel`, over
 `Rind/X86_64/Simd.lean`'s models of the AVX2 intrinsics it calls, which
 `admin/prove` tests against the CPU: each double round is RFC 8439's inner
 block on both blocks' states at once, and the stored and XORed keystream is
@@ -5426,7 +5429,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   The AWS and Vale docstrings quote [pinned upstream excerpts](upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
-  two-block ChaCha20 kernel, multi-way Keccak kernels, eight-way ML-KEM
+  two- and six-block ChaCha20 kernels, multi-way Keccak kernels, eight-way ML-KEM
   sampler, and Ed25519 AVX2 multiplication call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw

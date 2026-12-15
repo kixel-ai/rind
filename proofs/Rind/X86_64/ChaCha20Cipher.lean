@@ -10,9 +10,10 @@ open Aeneas Aeneas.Std Result rind.spec
 /-!
 # `cipher::ChaCha20` on x86_64, at every length
 
-`ChaCha20::cipher` picks one of four routines by the CPU and the buffer's
+`ChaCha20::cipher` picks a routine by the CPU and the buffer's
 length: where `new` picked a VG routine (the CPU-feature checks found AVX2 or
 AVX-512 VL), pyca/verified-garbage's (VG's) from 256 bytes, with rind's
+six-block kernel for a partial fifth or sixth block on AVX2 alone and its
 two-block kernel over a remainder of 65 to 255 bytes after the last whole
 512-byte group, and the kernel alone from 65 bytes; where it picked none but
 found SSSE3, aws-lc's `ChaCha20_ctr32_ssse3_4x` from 129 bytes; and HACL*'s
@@ -75,7 +76,7 @@ theorem cipher_all_spec (hu : ∃ s, VgState.uninit = ok s)
       bvs r.val = chacha20.encrypt (wordBytes c.key.val) c.counter_nonce.val[0]!.bv
         (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
   by_cases hv : c.vg.isSome ∧ 256 ≤ buffer.length
-  · exact cipher_spec hu avx2.kernel c hv.1 buffer hv.2 hl
+  · exact cipher_spec avx2.six hu avx2.kernel c hv.1 buffer hv.2 hl
   unfold low.x86_64.chacha20.ChaCha20.cipher
   refine WP.spec_bind (Pₘ := fun b1 : Slice U8 => bvs b1.val = chacha20.encrypt (wordBytes c.key.val)
     c.counter_nonce.val[0]!.bv (wordBytes (c.counter_nonce.val.drop 1)) (bvs buffer.val)) ?_ ?_

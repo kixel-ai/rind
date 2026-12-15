@@ -11,7 +11,7 @@ ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 
 round constants follow its portable SHA-256
 '''
 verification = '''
-rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two-block AVX2 kernel and aarch64's
+rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two- and six-block AVX2 kernels and aarch64's
 four-block NEON code, through Aeneas over rind's models of the intrinsics they call, which
 `admin/prove` tests against the CPU, and aarch64's one-block code in general-purpose registers,
 from cifra: each computes RFC 8439's keystream for its blocks and XORs it into the buffer. They
@@ -527,7 +527,7 @@ license_note = "; the Lean modules taken under Apache-2.0"
 use = '''
 copied, by `admin/import-vg`: its aarch64 SVE2 and NEON and x86_64 AVX-512 IFMA
 ChaCha20-Poly1305 seal and open, with the ChaCha20 and Poly1305 routines they call, its x86_64
-ChaCha20 from 256 bytes on AVX2 and on AVX-512 VL, its aarch64 ChaCha20 on SVE2 and NEON, its
+ChaCha20 from 256 bytes on AVX2 (except partial fifth and sixth blocks) and on AVX-512 VL, its aarch64 ChaCha20 on SVE2 and NEON, its
 x86_64 X25519 and Ed25519 for AVX-512 IFMA, with the SHA-512 and field and point routines they
 call, and the X25519 exchange and Ed25519 verification among them re-encoded for AVX-IFMA by
 `admin/avx-ifma` ✓, its x86_64 RSA public operation and CRT for AVX-512 IFMA, with the
@@ -576,8 +576,8 @@ them through Lean's kernel, nanoda_bin and con-ron. `admin/prove lean` generates
 from checked contracts and pins the Rust calls. The [spec bridges](proofs/README.md) connect
 them to rind's algorithms. The ✓ also requires coverage of the Rust wrapper.
 [`proofs/`](proofs/README.md) uses the x86_64 ChaCha20 theorems, which earns the ✓, and proves
-rind's Rust around them from 256 bytes, assuming the contract of rind's two-block AVX2 kernel,
-which runs a remainder of 65 to 255 bytes after the last whole 512-byte group, and that the
+rind's Rust around them from 256 bytes, using the proven contracts of rind's two- and six-block
+AVX2 kernels and assuming that the
 CPU-feature checks find AVX2 or AVX-512 VL. It uses those of its aarch64 ChaCha20, which earns
 the ✓, and proves rind's Rust around them on the requests they run, from 192 to 255 bytes, from
 384 to 415, and from 448 with SVE2, and otherwise from 512 to 543, from 640 to 655, from 704 to

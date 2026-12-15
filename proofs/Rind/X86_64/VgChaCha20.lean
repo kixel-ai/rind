@@ -13,7 +13,9 @@ open VG.Spec.ChaCha20 (bytesAt keyAt leftAt restAt keystreamOf wordLE)
 Where the CPU-feature checks find AVX2 or AVX-512 VL,
 `cipher::ChaCha20` runs pyca/verified-garbage's (VG's) AVX2 routine, or its
 AVX-512 VL one, from 256 bytes, and a remainder of 65 to 255 bytes after the
-last whole 512-byte group on rind's two-block kernel. The proofs below use VG's Lean theorems about `vg_chacha20_init`,
+last whole 512-byte group on rind's two-block kernel. On AVX2 alone, rind's
+six-block kernel handles a partial fifth or sixth block instead of VG.
+The proofs below use VG's Lean theorems about `vg_chacha20_init`,
 `vg_chacha20_apply_avx2`, and `vg_chacha20_apply_avx512vl` about the Rust
 wrappers that call them, `VgState::init`, `VgState::apply_avx2`, and
 `VgState::apply_avx512vl`, over VG's own spec,
@@ -22,7 +24,7 @@ for byte. `cipher_vg_spec` composes them, and `cipher_spec` proves `cipher`'s
 result from them over 256 bytes: RFC 8439's encryption, as `Rind.Spec`
 transliterates it.
 
-`cipher_spec` takes the kernel's contract as the hypothesis `Kernel`, which
+`cipher_spec` takes both kernels' contracts as hypotheses `Kernel` and `Six`, which
 `Rind.X86_64.ChaCha20Avx2` proves, and `Rind.X86_64.ChaCha20Cipher` composes
 the two at every length and up to the API.
 
@@ -138,11 +140,20 @@ def Kernel : Prop :=
       bvs r.val = chacha20.encrypt (wordBytes key.val) counter_nonce.val[0]!.bv
         (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄
 
+/-- Three pairs supply two full 128-byte chunks and a final prefix. -/
+def Six : Prop :=
+  ∀ (key : Std.Array U32 8#usize) (cn : Std.Array U32 4#usize) (buffer : Slice U8),
+    256 ≤ buffer.length → buffer.length ≤ 384 →
+    low.x86_64.chacha20.core_6x key cn buffer ⦃ r =>
+      r.length = buffer.length ∧
+      bvs r.val = chacha20.encrypt (wordBytes key.val) cn.val[0]!.bv
+        (wordBytes (cn.val.drop 1)) (bvs buffer.val) ⦄
+
 /-- VG's routines XOR RFC 8439's keystream for the key and the counter and
 nonce into a buffer, for as many blocks as remain before the block counter
 wraps, on either routine. -/
 @[step]
-theorem cipher_vg_spec (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chacha20.Vg)
+theorem cipher_vg_spec (six : Six) (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chacha20.Vg)
     (key : Std.Array U32 8#usize) (counter_nonce : Std.Array U32 4#usize) (buffer : Slice U8)
     (hl : counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.x86_64.chacha20.cipher_vg v key counter_nonce buffer ⦃ r =>
@@ -151,17 +162,16 @@ theorem cipher_vg_spec (hu : ∃ s, VgState.uninit = ok s) (v : low.x86_64.chach
         (wordBytes (counter_nonce.val.drop 1)) (bvs buffer.val) ⦄ := by
   obtain ⟨s, hs⟩ := hu
   unfold low.x86_64.chacha20.cipher_vg
-  simp only [hs, bind_ok]
-  step as ⟨st, hst⟩
-  have hm := vg.bytesAt_mem_state
-  obtain ⟨-, hr⟩ := hst _ 0 (hm st)
-  have hn := vg.leftAt_init _ _ key counter_nonce hr buffer.length hl
-  have he := vg.keystream_encrypt key counter_nonce (bvs buffer.val) (by rw [bvs_length]; exact hl)
-  rw [bvs_length] at he
-  cases v <;>
-  · step as ⟨r, hlen, happ⟩
-    obtain ⟨r1, st', b'⟩ := r
-    simp only at happ hlen
+  cases v <;> simp only [hs, bind_ok]
+  split_ifs <;> first | exact six _ _ _ (by scalar_tac) (by scalar_tac) | skip
+  all_goals
+    step as ⟨st, hst⟩
+    have hm := vg.bytesAt_mem_state
+    obtain ⟨-, hr⟩ := hst _ 0 (hm st)
+    have hn := vg.leftAt_init _ _ key counter_nonce hr buffer.length hl
+    have he := vg.keystream_encrypt key counter_nonce (bvs buffer.val) (by rw [bvs_length]; exact hl)
+    rw [bvs_length] at he
+    step as ⟨r1, st', b', hlen, happ⟩
     obtain ⟨-, hif⟩ := happ _ _ 0 (hm st) (hm st')
     rw [ite_eq_left hn, hr] at hif
     obtain ⟨hr1, hb, -⟩ := hif
@@ -249,7 +259,7 @@ RFC 8439's keystream into the buffer: VG's routines over the whole buffer,
 partial final block included, unless `len % 512` is 65 to 255, when they take
 the bytes before that remainder and the kernel takes the remainder, from the
 block counter past them. -/
-theorem cipher_spec (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x86_64.chacha20.ChaCha20)
+theorem cipher_spec (six : Six) (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x86_64.chacha20.ChaCha20)
     (hv : c.vg.isSome) (buffer : Slice U8) (h256 : 256 ≤ buffer.length)
     (hl : c.counter_nonce.val[0]!.val + (buffer.length + 63) / 64 ≤ 2 ^ 32) :
     low.x86_64.chacha20.ChaCha20.cipher c buffer ⦃ _ r =>
@@ -276,7 +286,7 @@ theorem cipher_spec (hu : ∃ s, VgState.uninit = ok s) (hk : Kernel) (c : low.x
   step as ⟨i, hi⟩
   step as ⟨whole, rest, back, hwl, hrl, hwv, hrv, hback⟩
   rw [Slice.len_val] at hi htail
-  step with cipher_vg_spec hu v c.key c.counter_nonce whole (by rw [hwl, hi]; omega) as ⟨whole1, hw1l, hw1⟩
+  step with cipher_vg_spec six hu v c.key c.counter_nonce whole (by rw [hwl, hi]; omega) as ⟨whole1, hw1l, hw1⟩
   step as ⟨b, hb⟩
   split
   · -- `tail` is zero: VG took the whole buffer.
