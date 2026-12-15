@@ -4061,9 +4061,9 @@ backend, in the same six theorems, in `Rind/Armv7/Ed25519.lean`, which
 follows x86_64's above `mid::ed25519`, whose portable code calls dalek. It
 hashes through `Rind/X86_64/Sha512Context.lean`'s proof of SHA-512's
 context, which `admin/prove` writes for armv7. `RunsSha512` assumes the
-entry checks pass, CPU feature detection returns, and `Usize.max < 2 ^ 32`.
-The SHA-512 dispatch uses that bound to establish the length premise of
-the two generated axioms for `armv7/sha512_armv4.ml`.
+entry checks pass and CPU feature detection returns. Each input slice must
+fit in 32 bits, as the two generated axioms for `armv7/sha512_armv4.ml`
+require. A context can hash more than that across multiple updates.
 `Point::from_bytes`
 decodes with dalek's lenient `decompress` after refusing a y at or above p
 and an x of zero with the sign bit set, and the theorems prove those checks

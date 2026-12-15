@@ -47,10 +47,10 @@ private abbrev emptyBytes := (Array.repeat 0#usize 0#u8).to_slice
 private theorem blockBound : 64 ≤ maxInput := by unfold maxInput; scalar_tac
 
 theorem digest (h : RunsSha512) : hypotheses_of% sha512_family_digest :=
-  ⟨h, .SHA512, _, rfl, emptyBytes, trivial⟩
+  ⟨h, .SHA512, _, rfl, emptyBytes, by decide, trivial⟩
 
 theorem digestContext (h : RunsSha512) : hypotheses_of% sha512_family_context :=
-  ⟨h, .SHA512, _, rfl, [], by decide, trivial⟩
+  ⟨h, .SHA512, _, rfl, [], by decide, by simp, trivial⟩
 
 theorem hmacHash (h : HashChecks) : hypotheses_of% hmac_sha256_sign :=
   ⟨blocks h, emptyBytes, emptyBytes, by decide, by decide, blockBound, by decide, trivial⟩

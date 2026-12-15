@@ -5287,7 +5287,12 @@ for variant in Portable/Edwards Portable/Edwards32 Mcu/Edwards; do
         sed -n '/^\/-- The bitwise-or of a difference/,$p' proofs/Rind/Armv7/CtEqual.lean |
             sed "s/rind\\.armv7/$ns/g" >>"$dest/Bytes.lean"
     fi
-    sed -e "s/Rind.Armv7.Curve25519/$mod.Bytes\\npublic import $mod.Dalek\\npublic import Rind.$dir.Entry/" \
+    # Portable SHA-512 only needs the total byte count. ARMv7 also
+    # passes each of the three slices through a 32-bit register.
+    sed -e 's/msg.length < 2 \^ 32/msg.length + 64 < 2 ^ 64/g; s/2³²/2⁶⁴ - 64/g' \
+        -e 's/max x1.length (max x2.length x3.length) < 2 \^ 32/x1.length + x2.length + x3.length < 2 ^ 64/' \
+        -e '/-- ARMv7 slice bound$/d' \
+        -e "s/Rind.Armv7.Curve25519/$mod.Bytes\\npublic import $mod.Dalek\\npublic import Rind.$dir.Entry/" \
         -e "s/Rind.Armv7.Sha512Context/Rind.$dir.Sha512Context/; s/rind\\.armv7/$ns/g" \
         -e '/^# Ed25519 on armv7/,/^The `ed25519_\*`/c\
 # Portable Ed25519 over dalek and the portable SHA-512 context\
@@ -5519,7 +5524,7 @@ for file in HmacDispatch HmacApi; do
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # The ARMv7 HashSpec takes a 32-bit bound on each slice.
-sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
+sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512Context,Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
 # ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
 # both discharge that extra premise from the same 64-byte bound.
 for file in HmacApi RsaPss; do

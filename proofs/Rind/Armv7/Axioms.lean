@@ -50,16 +50,12 @@ set_option pp.privateNames true
 /-!
 The axioms each theorem rests on, beyond Lean's own. X25519's and
 Ed25519's use Beneficial AI Foundation's checked curve25519-dalek proofs
-with the external contracts pinned in `Rind.Armv7.Dalek`,
-X25519's agreement on `Rind.Armv7.Curve25519`'s restatement of the HOL Light
-proof of BoringSSL's NEON ladder too, and Ed25519's on
-`Rind.Armv7.Sha512Entry`'s of aws-lc's integer and NEON SHA-512 routines. The SHA-1
-dispatch rests on `Rind.Armv7.Sha1Entry`'s restatements of
-`SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`, and the
-SHA-256 dispatch on `Rind.Armv7.Sha256Entry`'s of
-`SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT`, `_NEON_`, and `_NOHW_`.
-The public digest proofs use the same restatements, and HMAC's over SHA-1
-and SHA-256 use both hashes', its `verify` the constant-time compares' too.
+with the external contracts pinned in `Rind.Armv7.Dalek`.
+X25519's agreement also uses the generated NEON ladder axiom. Ed25519,
+the digest API and HMAC use the SHA wrapper theorems derived from
+`Rind.Armv7.Generated.HolLight`. The generator reads three HOL Light
+statements each for SHA-1 and SHA-256 and two for SHA-512. HMAC verification
+also uses the constant-time comparison contracts.
 The AES and GHASH
 axioms are below.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
@@ -624,10 +620,14 @@ NEON's axioms below.
 -/
 
 #bv_axioms sha256_context_new
-#bv_axioms sha256_digest sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context_update sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context_finish sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
-#bv_axioms sha256_context sha256_block_data_order_hw_spec sha256_block_data_order_neon_spec sha256_block_data_order_nohw_spec
+#bv_axioms sha256_digest sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
+  sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context_update sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
+  sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context_finish sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
+  sha256_block_data_order_nohw_spec_generated
+#bv_axioms sha256_context sha256_block_data_order_hw_spec_generated sha256_block_data_order_neon_spec_generated
+  sha256_block_data_order_nohw_spec_generated
 
 #bv_axioms encrypt_batch_spec
 #bv_axioms encrypt_block_spec
