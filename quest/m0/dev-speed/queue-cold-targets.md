@@ -6,20 +6,15 @@ On the `public` slots, x86_64 `Build` jobs that compile the whole dependency gra
 
 ## Plan
 
-Of 30 builds of 60 s or more after #1746, 9 recompiled everything and 6 of those wrote 3-6 GB; the rest wrote about 1 GB. Something drops the slot's managed target between jobs.
+Re-measure after the public runners pick up [the slot fix](https://github.com/kixel-ai/dotfiles/pull/1161). A runner restart wipes its work directory. If another repository runs collection first, mbx sees the missing checkout and discards its managed target. Recreating the empty checkout directory preserved the target in an isolated mbx 2.1.0 reproduction. The slot restarted at 14:38 UTC during the December 13 gap in rind jobs. That does not establish which jobs ran collection or explain every cold build.
 
-What the job logs settle (59 `Queue build / Build` jobs on `azure-ci-kixel-ai-public-1`, renamed `azure-x64-kixel-ai-public-1` on 2026-12-13 around 04:00 UTC, from 2026-12-12 22:13 to 2026-12-13 21:34; [kixel-ai/rind#1889](https://github.com/kixel-ai/rind/pull/1889)):
+Compare x86_64 `Queue build / Build` jobs on the same runner across a restart, including one where another repository collects first. Check the workspace record in `/var/lib/ci-slot/<slot>/mbx-targets/v1/` and the job completion hook's collection output. Check for missing workspace version stamps as well as actual version changes, since either triggers `mbx clean`.
 
-- The version stamp is not it: every job set up mbx 2.0.1, so `queue-build.yml`'s `mbx clean --under "$RUNNER_WORKSPACE"` never ran in that window.
-- `Compiling` lines do not measure a cold target, since Cargo prints one for an mbx object-cache hit too. Each task's closing `mbx[cache]: object cache: H hits, M misses` line does. A warm `rs` task misses about 63 (rind's own crates); [job 150847518625](https://github.com/kixel-ai/rind/actions/runs/49041122819/job/150847518625) printed 537 `Compiling` lines but 791 hits and 64 misses, a dropped target that the local object cache refilled.
-- Four `rs` tasks missed nearly everything, with no hits from the local store either: 150836633447 (1 hit, 667 misses), 150866998320 (0, 855), 151120217560 (0, 841) and 151217101295 (123 remote hits, 737 misses). 151120217560 was the slot's first `rs` task after six hours with no rind job (09:32 to 15:17 UTC), so the local object store lost those entries while the slot sat idle, not only the target. 151217101295 ran #1939, which bumped `flake.lock`; the other quest bump in the window (#1870, job 150860578473) hit 631 and missed 37, so a lock bump alone does not explain it.
-- Each job ends in dotfiles' `ci-cache-gc.sh`, and mbx's job-boundary collection reports removing 90-130 GiB logical of targets "whose checkouts left" on most jobs. These, the 8 GiB pool the public slots share with other repositories, and a guest restart while idle remain the candidates.
-
-Compare the slot's `target.root` (`<home>/mbx-targets/targets/v1/`), its object store, and `mbx stats` at the end of one job and the start of the next after an idle gap, with root where the guest is not visible from the host's shell (it is not on fedora or desktop's), and read `ci-cache-gc.sh`'s log for that window. Fix the cause where it lives, in `kixel-ai/dotfiles` if it is slot configuration. Re-measure with `admin/queue-writes.py` and each task's object-cache misses.
+Count `Compiling` lines and measure writes with `admin/queue-writes.py` against the original baseline (9 of 30 builds lasting at least a minute compiled the graph, 6 wrote 3–6 GB). Track object hits and misses separately. [Job 150847518625](https://github.com/kixel-ai/rind/actions/runs/49041122819/job/150847518625) printed 537 compilation lines despite 791 hits and only 64 misses. Investigate remaining unexplained rebuilds against the slot's GC output and `mbx stats`.
 
 ## Waiting
 
-- Maintainer (PC): on the public slot's host, as root, record the guest's mbx `target.root`, object store size and `mbx stats` after one `Queue build / Build` job and before the next once the slot has idled an hour, plus `ci-cache-gc.sh`'s output between them, and post them on this quest's PR; an agent without slot access cannot see either
+- kixel-ai/dotfiles: [the runner change](https://github.com/kixel-ai/dotfiles/pull/1161) must reach the public slots. Verify the runner creates the empty rind workspace after setup and before taking jobs.
 
 ## Related
 
