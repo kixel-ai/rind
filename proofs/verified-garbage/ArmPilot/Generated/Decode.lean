@@ -28,6 +28,7 @@ inductive Fields where
   | andI (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (immr : BitVec 6) (N : BitVec 1) (opc : BitVec 2) (sf : BitVec 1)
   | andsI (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (immr : BitVec 6) (N : BitVec 1) (opc : BitVec 2) (sf : BitVec 1)
   | eorI (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (immr : BitVec 6) (N : BitVec 1) (opc : BitVec 2) (sf : BitVec 1)
+  | orrI (Rd : BitVec 5) (Rn : BitVec 5) (imms : BitVec 6) (immr : BitVec 6) (N : BitVec 1) (opc : BitVec 2) (sf : BitVec 1)
   | vand (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | vbic (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
   | vorn (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (Q : BitVec 1)
@@ -59,6 +60,8 @@ inductive Fields where
   | hi (Rd : BitVec 5) (Rn : BitVec 5) (eq : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | hs (Rd : BitVec 5) (Rn : BitVec 5) (eq : BitVec 1) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | csel (Rd : BitVec 5) (Rn : BitVec 5) (o2 : BitVec 1) (cond : BitVec 4) (Rm : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
+  | csinc (Rd : BitVec 5) (Rn : BitVec 5) (o2 : BitVec 1) (cond : BitVec 4) (Rm : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
+  | csinv (Rd : BitVec 5) (Rn : BitVec 5) (o2 : BitVec 1) (cond : BitVec 4) (Rm : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
   | csneg (Rd : BitVec 5) (Rn : BitVec 5) (o2 : BitVec 1) (cond : BitVec 4) (Rm : BitVec 5) (op : BitVec 1) (sf : BitVec 1)
   | dupS (Rd : BitVec 5) (Rn : BitVec 5) (imm5 : BitVec 5)
   | dupE (Rd : BitVec 5) (Rn : BitVec 5) (imm5 : BitVec 5) (Q : BitVec 1)
@@ -103,6 +106,7 @@ inductive Fields where
   | mlaE (Rd : BitVec 5) (Rn : BitVec 5) (H : BitVec 1) (o2 : BitVec 1) (Rm : BitVec 4) (M : BitVec 1) (L : BitVec 1) (size : BitVec 2) (Q : BitVec 1)
   | mlsE (Rd : BitVec 5) (Rn : BitVec 5) (H : BitVec 1) (o2 : BitVec 1) (Rm : BitVec 4) (M : BitVec 1) (L : BitVec 1) (size : BitVec 2) (Q : BitVec 1)
   | movk (Rd : BitVec 5) (imm16 : BitVec 16) (hw : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
+  | movn (Rd : BitVec 5) (imm16 : BitVec 16) (hw : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
   | movz (Rd : BitVec 5) (imm16 : BitVec 16) (hw : BitVec 2) (opc : BitVec 2) (sf : BitVec 1)
   | vmul (Rd : BitVec 5) (Rn : BitVec 5) (Rm : BitVec 5) (size : BitVec 2) (U : BitVec 1) (Q : BitVec 1)
   | mulE (Rd : BitVec 5) (Rn : BitVec 5) (H : BitVec 1) (Rm : BitVec 4) (M : BitVec 1) (L : BitVec 1) (size : BitVec 2) (Q : BitVec 1)
@@ -214,6 +218,12 @@ def dispatch (w : BitVec 32) : Option Fields :=
         (w.extractLsb' 16 6) (w.extractLsb' 22 1) (w.extractLsb' 29 2)
         (w.extractLsb' 31 1))
     else
+    -- SEE < 43
+    if w &&& 0x7f800000 = 0x32000000 then
+      some (.orrI (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
+        (w.extractLsb' 16 6) (w.extractLsb' 22 1) (w.extractLsb' 29 2)
+        (w.extractLsb' 31 1))
+    else
     -- SEE < 78
     if w &&& 0x7f800000 = 0x53000000 then
       some (.ubfm (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 6)
@@ -228,6 +238,11 @@ def dispatch (w : BitVec 32) : Option Fields :=
     -- SEE < 696
     if w &&& 0x7f800000 = 0x72800000 then
       some (.movk (w.extractLsb' 0 5) (w.extractLsb' 5 16) (w.extractLsb' 21 2)
+        (w.extractLsb' 29 2) (w.extractLsb' 31 1))
+    else
+    -- SEE < 697
+    if w &&& 0x7f800000 = 0x12800000 then
+      some (.movn (w.extractLsb' 0 5) (w.extractLsb' 5 16) (w.extractLsb' 21 2)
         (w.extractLsb' 29 2) (w.extractLsb' 31 1))
     else
     -- SEE < 698
@@ -527,6 +542,18 @@ def dispatch (w : BitVec 32) : Option Fields :=
     -- SEE < 187
     if w &&& 0x7fe00c00 = 0x1a800000 then
       some (.csel (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 188
+    if w &&& 0x7fe00c00 = 0x1a800400 then
+      some (.csinc (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
+        (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
+        (w.extractLsb' 31 1))
+    else
+    -- SEE < 189
+    if w &&& 0x7fe00c00 = 0x5a800000 then
+      some (.csinv (w.extractLsb' 0 5) (w.extractLsb' 5 5) (w.extractLsb' 10 1)
         (w.extractLsb' 12 4) (w.extractLsb' 16 5) (w.extractLsb' 30 1)
         (w.extractLsb' 31 1))
     else

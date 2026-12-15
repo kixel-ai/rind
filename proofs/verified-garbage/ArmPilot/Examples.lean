@@ -16,6 +16,20 @@ private def observe (w : BitVec 32) := do
   let s ← step execute w sample
   return (s.x 0, s.pc, s.trace)
 
+-- CSET CS and CSETM CC read XZR, even with a poisoned backing slot.
+-- Inverting the encoded condition swaps the two outcomes.
+example : observe 0x9a9f37e0 = some (1, 68, []) := by decide +kernel
+example : observe 0x9a9f27e0 = some (0, 68, []) := by decide +kernel
+example : observe 0xda9f23e0 = some (0, 68, []) := by decide +kernel
+example : observe 0xda9f33e0 = some (~~~0, 68, []) := by decide +kernel
+
+-- ORR X0, XZR, #0x8000000000000001 and MOVN X0, #0x1234.
+-- Reject all-ones imms and a 32-bit MOVN with a 32-bit shift.
+example : observe 0xb24107e0 = some (0x8000000000000001, 68, []) := by decide +kernel
+example : observe 0xb241ffe0 = none := by decide +kernel
+example : observe 0x92824680 = some (0xffffffffffffedcb, 68, []) := by decide +kernel
+example : observe 0x12c24680 = none := by decide +kernel
+
 -- LDR X0, [X1, #8]. Exchanging the two operands
 -- is still a valid LDR, but X0 is untouched and the address changes.
 example : observe 0xf9400420 = some (0x201f1e1d1c1b1a19, 68, [25]) := by decide +kernel

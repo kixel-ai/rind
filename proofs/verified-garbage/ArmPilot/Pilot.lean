@@ -7,6 +7,7 @@ public import ArmPilot.Compare
 public import ArmPilot.Copy
 public import ArmPilot.Masks
 public import ArmPilot.Mix
+public import ArmPilot.Mixed
 public import ArmPilot.Products
 public import ArmPilot.Shift
 public import ArmPilot.Symbol
@@ -196,8 +197,26 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact save_frame
   · exact restore_frame.1
   · exact restore_frame.2
-  · exact adjust_sp.1
-  · exact adjust_sp.2
+  · exact (adjust_sp 16).1
+  · exact (adjust_sp 16).2
+  · exact (adjust_sp _).1
+  · exact (adjust_sp _).2
+  · exact stack_load _ _ _ hl
+  · exact stack_store _ _ _
+  · exact save_pair _ _
+  · exact restore_pair _ _ hl
+  · exact adds_lsl _ _ _ _
+  · exact (constants _ 0 _ _).2
+  · exact (constants _ _ 0 0).1
+  · exact (zero_select _ .x0 .eq).2.1
+  · exact (zero_carry _ .x0).1
+  · exact (zero_select _ .x0 .eq).2.2
+  · exact (zero_select _ _ _).1
+  · exact (zero_carry _ _).2.1
+  · exact (zero_carry _ _).2.2.1
+  · exact (zero_carry _ _).2.2.2.1
+  · exact (zero_carry .x0 _).2.2.2.2.1
+  · exact (zero_carry .x0 _).2.2.2.2.2
   · contradiction
 
 end ArmPilot
