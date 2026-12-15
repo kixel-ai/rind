@@ -81,9 +81,11 @@ use by-8 there. No benchmark process failed.
 
 The update candidate sent these lengths to the existing VAES kernels,
 including the AVX2 partial-block handling. On Arrow Lake P-cores the
-median seal ratio was 0.78 for whole blocks but 1.00 for partial ones.
-On E-cores the corresponding ratios were 0.98 and 1.17. Zen 3 was
-unavailable. Keep Vale and its powers. Neither replacement beat it
+median seal ratio was 0.78 (0.55–1.00) for whole blocks but 1.00 (0.85–1.38)
+for partial ones. On E-cores the corresponding ratios were 0.98
+(0.82–1.15) and 1.17 (0.90–1.47). The two core types share dispatch,
+so even a whole-block-only switch would regress some E-core seals.
+Zen 3 seals and AES-192 opens still need a measurement. Keep Vale and its powers. Neither replacement beat it
 even on the two available core types across the range.
 
 The fused prototype encrypted the mask alongside eight YMM pairs of
@@ -104,10 +106,15 @@ For the AVX-512 control, lower only the `_cipher_avx512` guard in
 `cipher` to 65. This isolates the masked tail from the separate VAES
 thresholds. On desktop Zen 5, update and fused seals took 1.17
 (0.96–1.60) and 1.35 (0.80–2.45) times the masked tail, and opens
-1.05 (0.83–1.26) and 1.20 (0.94–1.71) times. Keep the crossover
+1.05 (0.83–1.26) and 1.20 (0.94–1.71) times. On Granite Rapids, update and fused seals
+took 1.00 (0.77–1.42) and 1.46 (1.02–2.82) times the masked tail,
+and opens 0.97 (0.87–1.08) and 1.22 (0.97–1.68) times. The update
+kernel's 0.73 median seal ratio against by-8 disappears against the
+masked tail, and some opens also regress. A blanket 65-byte update
+threshold would give up those wins. Keep the crossover
 with the [masked-tail work](https://github.com/kixel-ai/rind/pull/1951).
 
-Use the reproduction below with `65 <= n < 256`, AAD lengths 0, 13
+Use the reproduction below with `65 <= n + d < 256`, AAD lengths 0, 13
 and 32, and 105 rows. Build native binaries without the CPU-disable
 flag. Pin to CPU 4 on each machine and 14 for Arrow Lake E-cores.
 For the update candidate set both VAES-AVX2 cutoffs (Vale open and

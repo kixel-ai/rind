@@ -46,7 +46,7 @@ fn vaes_avx2(h: [u8; 16]) -> Option<GhashTable> {
 // checked against it here, under a key `admin/ctgrind` keeps secret: the
 // by-8 PCLMULQDQ kernel, which a CPU with AVX and MOVBE runs only for short
 // messages, Vale's AES-GCM, vpaes with SSSE3 GHASH, SSE2 AES with integer
-// GHASH, and on an AVX-512 CPU, VG's AES-GCM, which only Zen 5 picks, and
+// GHASH, and on an AVX-512 CPU, VAES-AVX2, Zen 5's VG AES-GCM and
 // rind's copies of BoringSSL's 512-bit kernels, which it replaces there.
 // Each key size, and AAD and message lengths around the block, six-,
 // eight-, and sixteen-block boundaries, the minimums of Vale's six-block
@@ -122,8 +122,7 @@ fn paths_match(key_len: usize, seals: &[usize], opens: &[usize]) {
     ];
     // A TLS record's 16 KB, and a partial block, on VG's side.
     msg_lens.push(16384 + 17);
-    // With zero, one or two AAD blocks, cross both the eight- and
-    // sixteen-power tables, including the final length block.
+    // Exercise each by-8 tail with and without a partial block.
     for n in (80..=240).step_by(16) {
         msg_lens.extend([n - 1, n, n + 1]);
     }
@@ -270,8 +269,8 @@ fn counter_wraps() {
 // The AVX-512 key setup, by-16 loop, rind's copies of BoringSSL's 512-bit
 // kernels, and VG's AES-GCM with its key preparation, both ways, then
 // through a clone of the key and its prepared context, with a secret key,
-// nonce, AAD, and message, for `admin/ct-sde`. After a short record
-// with a partial last block, each long message takes its
+// nonce, AAD, and message, for `admin/ct-sde`. After short records
+// with short and long AAD, each long message takes its
 // path's 16-block loop and a masked tail of 12 blocks and 8 bytes, and the
 // AAD the 512-bit GHASH and then a partial block.
 #[test]
@@ -324,7 +323,7 @@ fn trace_avx512(key_len: usize) {
 }
 
 // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for
-// each key size, as `trace_avx512`. The long message takes the kernel's 8-block
+// each key size and the same short records. The long message takes the 8-block
 // loop and a tail of 7 blocks, then a partial block of 8 bytes.
 #[test]
 #[ignore = "admin/ct-sde runs it under Intel SDE"]
@@ -353,8 +352,8 @@ fn traced_key(rng: &mut Rng, key_len: usize) -> (AesKey, GhashTable) {
     })
 }
 
-// Cross eight and sixteen GHASH blocks with a QUIC header. AES-192
-// also covers opens that bypass Vale on VAES-AVX2.
+// Cross the SSE short cutoff and by-8's first chunk with a QUIC header.
+// AES-192 also covers opens that bypass Vale on VAES-AVX2.
 fn trace_short(rng: &mut Rng, key: &AesKey, table: &GhashTable) {
     for len in [63, 65, 96, 97, 127, 128, 129, 224, 225, 255] {
         traced_seal_open(rng, key, table, len, 13);
