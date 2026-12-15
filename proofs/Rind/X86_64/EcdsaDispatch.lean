@@ -452,6 +452,11 @@ impl PublicKey {
         })
     }
 
+    /// The algorithm this key verifies with.
+    pub fn algorithm(&self) -> &'static VerificationAlgorithm {
+        self.algorithm.get()
+    }
+
     /// Verifies `signature` over `message`, refusing a malformed signature.
     ///
     /// ECDSA signatures are malleable: `(r, s)` and `(r, n - s)` both verify,
@@ -499,7 +504,7 @@ const fn ecdsa_signing(verification: &'static VerificationAlgorithm) -> SigningA
 pub struct SigningAlgorithm {
     verification: &'static VerificationAlgorithm,
     // The only path to the algorithm's code, as `VerificationAlgorithm`'s.
-    load: fn(&'static VerificationAlgorithm, EcdsaSource<'_>) -> Result<KeyPair, Error>,
+    load: fn(&'static Self, EcdsaSource<'_>) -> Result<KeyPair, Error>,
 }
 
 enum EcdsaSource<'a> {
@@ -514,6 +519,7 @@ enum EcdsaSource<'a> {
 
 pub struct KeyPair {
     key: EcdsaKey,
+    algorithm: low::ZeroableRef<SigningAlgorithm>,
     public: PublicKey,
 }
 
@@ -548,12 +554,12 @@ macro_rules! on_ecdsa {
 impl KeyPair {
     /// Generates a key pair for `algorithm` from the system random source.
     pub fn generate(algorithm: &'static SigningAlgorithm) -> Result<Self, Error> {
-        (algorithm.load)(algorithm.verification, EcdsaSource::Generate)
+        (algorithm.load)(algorithm, EcdsaSource::Generate)
     }
 
     /// Loads a PKCS#8 v1 `ECPrivateKey` on `algorithm`'s curve.
     pub fn from_pkcs8(algorithm: &'static SigningAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        (algorithm.load)(algorithm.verification, EcdsaSource::Pkcs8(der))
+        (algorithm.load)(algorithm, EcdsaSource::Pkcs8(der))
     }
 
     /// Loads a SEC1 (RFC 5915) `ECPrivateKey` on `algorithm`'s curve.
@@ -561,7 +567,7 @@ impl KeyPair {
     /// This refuses PKCS#8, which [`Self::from_pkcs8`] takes: a caller always
     /// knows which of the two it holds.
     pub fn from_sec1(algorithm: &'static SigningAlgorithm, der: &[u8]) -> Result<Self, Error> {
-        (algorithm.load)(algorithm.verification, EcdsaSource::Sec1(der))
+        (algorithm.load)(algorithm, EcdsaSource::Sec1(der))
     }
 
     /// Loads a fixed-length big-endian private scalar, refused unless
@@ -576,13 +582,13 @@ impl KeyPair {
         public_key: &[u8],
     ) -> Result<Self, Error> {
         let source = EcdsaSource::Scalar { scalar, public_key };
-        (algorithm.load)(algorithm.verification, source)
+        (algorithm.load)(algorithm, source)
     }
 
-    /// Loads a key pair for `verification`, whose curve, hash, and encoding are `C`,
+    /// Loads a key pair for `algorithm`, whose curve, hash, and encoding are `C`,
     /// `H`, and `E`, and derives its public key.
     fn load<C: EcdsaCurve, H: SignatureHash, E: Encoding>(
-        verification: &'static VerificationAlgorithm,
+        algorithm: &'static SigningAlgorithm,
         source: EcdsaSource<'_>,
     ) -> Result<Self, Error> {
         let signing = match source {
@@ -598,7 +604,7 @@ impl KeyPair {
         let point = signing.public_key_uncompressed();
         let public = PublicKey {
             key: C::key(EcdsaVerifier::parse::<H, E>(point.as_ref()).expect("its own point")),
-            algorithm: low::ZeroableRef::new(verification),
+            algorithm: low::ZeroableRef::new(algorithm.verification),
             point,
         };
         let ops = const {
@@ -614,8 +620,14 @@ impl KeyPair {
                 signing,
                 ops: low::ZeroableRef::new(ops),
             }),
+            algorithm: low::ZeroableRef::new(algorithm),
             public,
         })
+    }
+
+    /// The algorithm this key pair signs with.
+    pub fn algorithm(&self) -> &'static SigningAlgorithm {
+        self.algorithm.get()
     }
 
     /// Returns the public key, which verifies what this key pair signs.
@@ -777,9 +789,11 @@ The model departs from the Rust in these ways, and adds no axiom:
   `ops.get()`. Every other key is `Other`, holding what `verify` does for it,
   and `ZeroableRef`, which holds the ops, is left out.
 - A `PublicKey`'s `algorithm` points to the verification descriptor passed
-  to `new` or `load`. Only the unmodelled digest checks, formatting and
-  encoders read it, so it is left out.
-- A `SigningAlgorithm` is the `load` it holds, applied to its verification descriptor;
+  to `new`, or that of the signing descriptor passed to `load`. Only the
+  unmodelled digest checks, accessor, formatting and encoders read it, so it
+  is left out. So is a `KeyPair`'s, which points to the signing descriptor
+  passed to `load`, and which only the unmodelled accessor reads.
+- A `SigningAlgorithm` is the `load` it holds, applied to the descriptor itself;
   `with_ecdsa!` gives `sign::P256_SHA256_FIXED`
   `KeyPair::load::<P256, Sha256, Fixed>`, `sign::P384_SHA384_FIXED`
   `KeyPair::load::<P384, Sha384, Fixed>`, and `sign::P521_SHA512_FIXED`
@@ -797,9 +811,10 @@ The model departs from the Rust in these ways, and adds no axiom:
 - `admin/prove` checks that the quotes hold every mention of `Key::` and
   `EcdsaKey::`, every `VerifyOps`, `EcdsaOps`, and `EcdsaPair` built, every
   `Key` a clone builds, and every read of an `ops`.
-- `verify_digest`, `sign_digest`, `from_spki`, `to_spki`, and the `to_*`
-  encoders, which no theorem here is about, are quoted only because they
-  share their `impl`, and are not modelled, nor are the ops they read. So
+- `verify_digest`, `sign_digest`, `from_spki`, `to_spki`, the `to_*`
+  encoders, and the `algorithm` accessors, which no theorem here is about,
+  are quoted only because they share their `impl`, and are not modelled,
+  nor are the ops they read. So
   are `Asn1`'s `sign` and `sign_digest`: no `SigningAlgorithm` here signs DER.
   Neither are the clones, which compute no result here.
 - `.map(Signature)` is the identity: the translation's `Signature` is its
@@ -1196,7 +1211,7 @@ inductive high.signature.ecdsa.EcdsaSource where
   | Sec1 (der : Slice Std.U8)
   | Scalar (scalar public_key : Slice Std.U8)
 
-/-- `SigningAlgorithm`: its `load`, applied to its verification descriptor. -/
+/-- `SigningAlgorithm`: its `load`, applied to the descriptor itself. -/
 structure high.signature.ecdsa.SigningAlgorithm where
   load : high.signature.ecdsa.EcdsaSource →
     Result (core.result.Result high.signature.ecdsa.KeyPair error.Error)

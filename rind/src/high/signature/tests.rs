@@ -157,6 +157,22 @@ fn ecdsa_algorithms_are_distinct() {
     crate::test::assert_distinct(&algorithms.map(|(_, verification, _)| verification));
 }
 
+// A key pair, generated or loaded, reports the static it was made for, and
+// its public key, or one parsed from it, the matching verification static.
+#[test]
+fn ecdsa_keys_report_their_algorithm() {
+    for (signing, verification, _) in ecdsa_algorithms() {
+        let pair = ecdsa::KeyPair::generate(signing).unwrap();
+        assert!(core::ptr::eq(pair.algorithm(), signing), "{signing:?}");
+        assert!(core::ptr::eq(pair.public_key().algorithm(), verification));
+        let reloaded = ecdsa::KeyPair::from_pkcs8(signing, pair.to_pkcs8().as_ref()).unwrap();
+        assert!(core::ptr::eq(reloaded.algorithm(), signing));
+        let public = ecdsa::PublicKey::new(verification, pair.public_key().as_ref()).unwrap();
+        assert!(core::ptr::eq(public.algorithm(), verification));
+        assert!(core::ptr::eq(public.clone().algorithm(), verification));
+    }
+}
+
 #[test]
 fn rsa_algorithms_are_distinct() {
     use crate::rsa::verify::legacy;

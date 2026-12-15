@@ -143,6 +143,8 @@ fn ecdsa() {
         ),
     ] {
         let key = KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
+        // The pair holds its algorithm, which its drop wipes too.
+        assert_eq!(key.algorithm(), algorithm);
         check_heap_wiped(|| check_zeroed_on_drop(Box::pin(key.to_pkcs8())));
         check_zeroed_on_drop(Box::pin(key.to_scalar()));
         check_zeroed_on_drop(Box::pin(key.to_sec1()));
@@ -460,6 +462,7 @@ fn aead() {
 
     for algorithm in [&AES_128_GCM, &AES_192_GCM, &AES_256_GCM, &CHACHA20_POLY1305] {
         let key = Key::new(algorithm, &[0xffu8; 32][..algorithm.key_len()]).unwrap();
+        assert_eq!(key.algorithm(), algorithm);
         check_zeroed_on_drop(Box::pin(key.clone()));
         check_zeroed_on_drop(Box::pin(key));
         // A long message makes the state some CPUs keep for long messages,
