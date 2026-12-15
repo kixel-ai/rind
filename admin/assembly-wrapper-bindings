@@ -61,26 +61,82 @@ def expect(name, rust, model):
 
 
 def sha():
-    name = "compress_hw"
     source = (ROOT / SHA_RUST).read_text()
-    src = compact(wrapper(source, name))
-    body, invocations = calls(src, {})
-    expect(name, body, "unsafefncompress_hw(_:HaveCryptoExt,state:&mut[u32;8],blocks:&[u8]){unsafe{CALL}}")
-    expect(name, invocations, [("C", "sha256_block_data_order_hw", ("state", "blocks.as_ptr()", "blocks.len()/64"))])
-    check_callee(source, "sha256_block_data_order_hw", "C", "state:*mut[u32;8],data:*constu8,blocks:usize")
-    return invocations[0]
+    parsed = []
+    for suffix, token in [("hw", "_:HaveCryptoExt,"), ("nohw", "")]:
+        name = f"compress_{suffix}"
+        symbol = f"sha256_block_data_order_{suffix}"
+        body, invocations = calls(compact(wrapper(source, name)), {})
+        expect(name, body, f"unsafefn{name}({token}state:&mut[u32;8],blocks:&[u8]){{unsafe{{CALL}}}}")
+        expect(name, invocations, [("C", symbol, ("state", "blocks.as_ptr()", "blocks.len()/64"))])
+        check_callee(source, symbol, "C", "state:*mut[u32;8],data:*constu8,blocks:usize")
+        parsed.append(invocations[0])
+    return parsed
+
+
+def sha2():
+    parsed = []
+    for bits, suffix, path, token in [
+        (256, "nohw", "scalar256", ""),
+        (256, "ssse3", "ssse3", ",_token:super::cpu::HaveSsse3"),
+        (256, "avx", "avx", ",_token:super::cpu::HaveAvx"),
+        (512, "nohw", "scalar512", ""),
+    ]:
+        source = (ROOT / f"rind/src/low/x86_64/sha{bits}.rs").read_text()
+        name = f"compress_{suffix}"
+        symbol = f"sha{bits}_block_data_order_{suffix}"
+        word = f"u{bits // 8}"
+        body, invocations = calls(compact(wrapper(source, name)), {})
+        expect(name, body, f"unsafefn{name}(state:&mut[{word};8],blocks:&[u8]{token}){{unsafe{{CALL}}}}")
+        expect(name, invocations, [("sysv64", symbol, ("state", "blocks.as_ptr()", f"blocks.len()/{bits // 4}"))])
+        check_callee(source, symbol, "sysv64", f"state:*mut[{word};8],data:*constu8,blocks:usize")
+        parsed.append((bits, path, invocations[0]))
+    return parsed
+
+
+def affine(source):
+    model = (ROOT / "proofs/Rind/X86_64/FunsExternal.lean").read_text()
+    name = "p256_point_add_affine"
+    dispatch = re.findall(rf"^pub\(crate\) fn {name}\(.*?^\}}", source, re.M | re.S)
+    quotes = re.findall(rf"^```rust\n(pub\(crate\) fn {name}\(.*?^\}})\n\n```$", model, re.M | re.S)
+    expect(name, dispatch, quotes)
+    expect(name, list(map(compact, dispatch)), [
+        "pub(crate)fnp256_point_add_affine(p1:&mut[u64;12],p2:&[u64;8]){matchHaveBmi2Adx::check(){"
+        "Some(token)=>affinex_call(p1,p2,token),None=>affine_call(p1,p2),}}"
+    ])
+    expect(name, re.findall(r"^use super::cpu::HaveBmi2Adx;$", source, re.M), ["use super::cpu::HaveBmi2Adx;"])
+    signature = re.findall(r'^ +unsafe extern .* fn \$name\(.*$', source, re.M)
+    expect(name, list(map(compact, signature)), [
+        'unsafeextern"sysv64"fn$name(r:*mut[u64;12],a:*const[u64;12],b:*const[u64;8]){'
+    ])
+    table = "#[repr(C,align(16))]structPoly([u8;200]);staticPOLY:Poly=Poly("
+    expect(name, compact(source).count(table), 1)
+    parsed = []
+    for variant, token in [("affine", ""), ("affinex", ",_:HaveBmi2Adx")]:
+        call = variant + "_call"
+        symbol = "ecp_nistz256_point_add_" + variant
+        body, invocations = calls(compact(wrapper(source, call)), {})
+        expect(call, body, f"fn{call}(p1:&mut[u64;12],p2:&[u64;8]{token}){{unsafe{{CALL}}}}")
+        expect(call, invocations, [("sysv64", symbol, ("&rawmut*p1", "&rawmut*p1", "p2"))])
+        # Keep both occurrences of p1. A map keyed by expression loses the output register.
+        _, _, args = invocations[0]
+        jac = [reg for reg, arg in zip(SYSV64, args) if arg == "&rawmut*p1"]
+        aff = SYSV64[args.index("p2")]
+        parsed.append((variant, symbol, f".{jac[0]} .{jac[1]} .{aff}"))
+    return parsed
 
 
 def rsa():
     parsed = []
     source = (ROOT / RSA_RUST).read_text()
     quotes = "\n".join(re.findall(r"^```rust\n(.*?)^```$", (ROOT / RSA_MODEL).read_text(), re.M | re.S))
-    for name, width, has_y in [("mul4x", 4, True), ("sqr8x", 8, False)]:
+    for name, width, has_y in [("nohw", None, True), ("mul4x", 4, True), ("sqr8x", 8, False)]:
         quote = wrapper(quotes, name)
         expect(name, wrapper(source, name), quote)
         signature, _, body = compact(quote).partition("){")
         y_parameter = "y:&[u64]," if has_y else ""
-        expect(name, signature, f"fn{name}(z:&mut[u64],x:&[u64],{y_parameter}m:&[u64],n0:u64,adx:Option<HaveBmi2Adx>")
+        dispatch_arg = ",adx:Option<HaveBmi2Adx>" if width else ""
+        expect(name, signature, f"fn{name}(z:&mut[u64],x:&[u64],{y_parameter}m:&[u64],n0:u64{dispatch_arg}")
         parameters = re.findall(r"([a-z]+):&\[u64\]", signature)
         width_let, _, body = body.partition(";")
         expect(name, width_let, "letk=m.len()")
@@ -88,11 +144,12 @@ def rsa():
 
         assertion, _, body = body.partition(";")
         y_len = "&&y.len()==k" if has_y else ""
-        expect(name, assertion, f"assert!(k>=8&&k.is_multiple_of({width})&&z.len()==k&&x.len()==k{y_len})")
+        width_check = f"k>=8&&k.is_multiple_of({width})" if width else "k>=2"
+        expect(name, assertion, f"assert!({width_check}&&z.len()==k&&x.len()==k{y_len})")
 
         # Only mul4x binds the four pointer locals before dispatch.
         tuple_let = re.match(r"let\(([a-z,]+)\)=\(([^;]+)\);", body)
-        expect(name, tuple_let is not None, has_y)
+        expect(name, tuple_let is not None, name == "mul4x")
         if tuple_let:
             names, values = (x.split(",") for x in tuple_let.groups())
             expect(name, names, ["z", "x", "y", "m"])
@@ -104,10 +161,11 @@ def rsa():
             "unsafe{matchadx{Some(_)=>CALL,None=>CALL,}};}"
             if has_y else "matchadx{Some(_)=>unsafe{CALL},None=>unsafe{CALL},};}"
         )
-        expect(name, dispatch, expected_dispatch)
+        expect(name, dispatch, expected_dispatch if width else "unsafe{CALL};}")
         z, x, y, m, n0, k = "z.as_mut_ptr()", "x.as_ptr()", "y.as_ptr()" if has_y else "0", "m.as_ptr()", "&n0", "m.len()"
         adx = "mulx4x" if has_y else "sqrx8x"
-        expect(name, invocations, [("sysv64", f"bn_{fn}_mont", (z, x, y, m, n0, k)) for fn in (adx, name)])
+        symbols = [f"bn_{adx}_mont", f"bn_{name}_mont"] if width else ["bn_mul_mont_nohw"]
+        expect(name, invocations, [("sysv64", symbol, (z, x, y, m, n0, k)) for symbol in symbols])
         third = "bp:*constu64" if has_y else "_unused:u64"
         for abi, symbol, _ in invocations:
             check_callee(source, symbol, abi, f"rp:*mutu64,ap:*constu64,{third},np:*constu64,n0:*constu64,num:usize", "i32")
@@ -124,9 +182,36 @@ def declaration(folder, arch, stem, module, label, rust_path, source, call, outp
 '''
 
 
-def compares(arch):
+def x86_mix_adds(hol):
+    """Check the argument widths, register assignment and clobbers of the inline blocks."""
+    parsed = []
+    for words in (4, 6):
+        for suffix in ("", "_alt"):
+            name = f"p{64 * words}_montjmixadd{suffix}"
+            path = f"rind::low::x86_64::{name}::{name}"
+            try:
+                block = hol["Wrapper"]("x86_64", path)
+            except hol["Untranslatable"] as e:
+                raise ValueError(str(e)) from e
+            expect(name, block.order, ["p3", "p1", "p2"])
+            expect(name, block.args, {
+                "p3": ("mut", "u64", 3 * words),
+                "p1": ("ref", "u64", 3 * words),
+                "p2": ("ref", "u64", 2 * words),
+            })
+            expect(name, block.inputs, {"RDI": "p3.as_mut_ptr()", "RSI": "p1.as_ptr()", "RDX": "p2.as_ptr()"})
+            expect(name, block.written, {"RDI", "RSI", "RDX", "RAX", "RCX"} | {f"R{i}" for i in range(8, 16)})
+            expect(name, (block.output, block.return_type, block.prepared, block.options), (None, None, {}, set()))
+            registers = {expr: reg.lower() for reg, expr in block.inputs.items()}
+            roles = " ".join("." + registers[expr] for expr in ("p3.as_mut_ptr()", "p1.as_ptr()", "p2.as_ptr()"))
+            order = ("RAX", "RCX", "RDX", "RDI", "RSI", *(f"R{i}" for i in range(8, 16)))
+            writes = ", ".join("." + reg.lower() for reg in order if reg in block.written)
+            parsed.append((name, path, words, suffix, roles, writes))
+    return parsed
+
+
+def compares(hol, arch):
     """Use the same inline operand and result reader as the HOL Light bindings."""
-    hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
     fixed_writes, byte_writes = {
         "aarch64": ({"X0", "X1"}, {f"X{i}" for i in range(6)}),
         "x86_64": ({"RAX", "RCX"}, {"RAX", "RCX", "RDX", "RSI", "RDI", "R8"}),
@@ -143,7 +228,7 @@ def compares(arch):
         name = f"ct_compare_{suffix}"
         path = f"rind::low::{arch}::cpu::{name}"
         try:
-            block = hol["Wrapper"](arch, path)
+            block = hol["Wrapper"](arch, path, inline=arch == "x86_64")
         except hol["Untranslatable"] as e:
             raise ValueError(str(e)) from e
         expect(name, block.order, ["a", "b"])
@@ -173,30 +258,139 @@ def compare_drivers(folder, arch, blocks):
         )
         for name, path, kind, roles in blocks
     ]
-    return f"import {module}\n", drivers
+    return f"import {module}", drivers
 
 
-def emit(folder, sha_call, rsa_calls, compare_blocks):
-    _, sha_symbol, args = sha_call
-    origins = dict(zip(args, AAPCS64))
-    block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
-    state, blocks, count = (origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
-    block_bytes = int(block_count.split("/")[1])
-    sha_module = "Rind.Aarch64.Sha256HwBinding"
-    sha_ns = "rind.aarch64.sha256hw"
-    sha_driver = declaration(
-        folder, "Aarch64", "Sha256Hw", sha_module, f"rind.aarch64.{sha_symbol}_spec_generated",
-        f"rind::low::aarch64::sha256::{sha_symbol}", f"{sha_ns}.{sha_symbol}_correct", f"{sha_ns}.wrapperCall", "state",
-        f"{sha_ns}.binding .{state} .{blocks} .{count} {block_bytes}",
-    )
-    compare_import, drivers = compare_drivers(folder, "aarch64", compare_blocks["aarch64"])
+def chacha(hol):
+    """Keep both register occurrences of the single in-place buffer."""
+    name = "cipher_ssse3_4x"
+    module = "rind::low::x86_64::chacha20"
+    symbol = "chacha20_ctr32_ssse3_4x"
+    try:
+        block = hol["Wrapper"]("x86_64", f"{module}::{name}", sysv_symbol=symbol)
+    except hol["Untranslatable"] as e:
+        raise ValueError(str(e)) from e
+    expect(name, block.naked, symbol)
+    expect(name, block.order, ["token", "key", "counter_nonce", "buffer"])
+    expect(name, block.args, {"token": ("token", None, None), "key": ("ref", "u32", 8),
+                              "counter_nonce": ("ref", "u32", 4), "buffer": ("mut", "u8", None)})
+    expect(name, block.types, {"token": "low.x86_64.cpu.HaveSsse3"})
+    expect(name, (block.assertions, block.checked, block.early), ([], False, None))
+    expect(name, list(block.inputs.values()), ["buffer.as_mut_ptr()", "buffer.as_mut_ptr()",
+                                               "buffer.len()", "key.as_ptr()", "counter_nonce.as_ptr()"])
+    check_callee(Path(block.file).read_text(), block.naked, "sysv64",
+                 "out:*mutu8,input:*constu8,len:usize,key:*const[u32;8],counter_nonce:*const[u32;4]")
+    return block.naked, f"{module}::{block.naked}", " ".join("." + reg.lower() for reg in block.inputs)
+
+
+def arm_mix_adds(hol):
+    """Validate the inline array wrappers, including the extra declared P-384 clobbers."""
+    parsed = []
+    for curve, limbs in [("p256", 4), ("p384", 6)]:
+        name = f"{curve}_montjmixadd"
+        path = f"rind::low::aarch64::{name}::{name}"
+        try:
+            block = hol["Wrapper"]("aarch64", path)
+        except hol["Untranslatable"] as e:
+            raise ValueError(str(e)) from e
+        expect(name, block.order, ["p3", "p1", "p2"])
+        expect(name, block.args, {"p3": ("mut", "u64", 3*limbs), "p1": ("ref", "u64", 3*limbs),
+                                  "p2": ("ref", "u64", 2*limbs)})
+        expect(name, (block.prepared, block.options, block.return_type), ({}, set(), None))
+        writes = {f"X{i}" for i in range(18)}
+        if curve == "p384":
+            writes.update(f"X{i}" for i in range(20, 27))
+        expect(name, block.written, writes)
+        inputs = ["p3.as_mut_ptr()", "p1.as_ptr()", "p2.as_ptr()"]
+        expect(name, sorted(block.inputs.values()), sorted(inputs))
+        registers = {expr: reg for reg, expr in block.inputs.items()}
+        roles = " ".join("." + registers[arg].lower() for arg in inputs)
+        clobbers = ", ".join(f".x{i}" for i in range(18))
+        parsed.append((curve, name, path, f"{3*limbs}#usize {2*limbs}#usize {roles} [{clobbers}]"))
+    return parsed
+
+
+def accumulations(hol):
+    """The row arrays are read-only and the destination is the sole mutable operand."""
+    parsed = []
+    for rows in (4, 5, 7):
+        name = f"mldsa_pointwise_acc_l{rows}"
+        path = f"rind::low::aarch64::{name}::{name}"
+        try:
+            block = hol["Wrapper"]("aarch64", path)
+        except hol["Untranslatable"] as e:
+            raise ValueError(str(e)) from e
+        expect(name, block.order, ["c", "a", "b"])
+        row_array = ("ref", "i32", 256 * rows)
+        expect(name, block.args, {"c": ("mut", "i32", 256), "a": row_array, "b": row_array})
+        expect(name, block.rows, {"a": 256, "b": 256})
+        expect(name, (block.return_type, block.options, block.prepared), (None, set(), {}))
+        inputs = ["c.as_mut_ptr()", "a.as_ptr()", "b.as_ptr()"]
+        expect(name, sorted(block.inputs.values()), sorted(inputs))
+        registers = {expr: reg for reg, expr in block.inputs.items()}
+        roles = " ".join("." + registers[arg].lower() for arg in inputs)
+        vectors = [0, 1, *range(16, 32)]
+        expect(name, block.written, {"X0", "X1", "X2", "X3"} | {f"Q{i}" for i in vectors})
+        clobbers = ", ".join(f".v{i}" for i in vectors)
+        parsed.append((name, path, rows, f"{roles} [{clobbers}]"))
+    return parsed
+
+
+def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls, chacha_call):
+    imports, drivers = [], []
+    for _, symbol, args in sha_calls:
+        origins = dict(zip(args, AAPCS64))
+        block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
+        state, blocks, count = (origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
+        block_bytes = int(block_count.split("/")[1])
+        stem, ns = ("Sha256Hw", "sha256hw") if symbol.endswith("_hw") else ("Sha256Scalar", "sha256Scalar")
+        module = f"Rind.Aarch64.{stem}Binding"
+        imports.append(f"import {module}")
+        drivers.append(declaration(
+            folder, "Aarch64", stem, module, f"rind.aarch64.{symbol}_spec_generated",
+            f"rind::low::aarch64::sha256::{symbol}", f"rind.aarch64.{ns}.{symbol}_correct",
+            f"rind.aarch64.{ns}.wrapperCall", "state",
+            f"rind.aarch64.{ns}.binding .{state} .{blocks} .{count} {block_bytes}",
+        ))
+    compare_import, compare = compare_drivers(folder, "aarch64", compare_blocks["aarch64"])
+    imports.append(compare_import)
+    drivers.extend(compare)
+    mix_module = "Rind.Aarch64.MixBinding"
+    imports.append(f"import {mix_module}")
+    for curve, name, path, roles in arm_mix:
+        drivers.append(declaration(
+            folder, "Aarch64", f"MixAdd{curve.upper()}", mix_module, f"rind.aarch64.{name}_same_x_spec_generated",
+            path, f"rind.aarch64.mix.{curve}_correct", f"rind.aarch64.mix.{curve}Call", "p3",
+            f"rind.aarch64.mix.binding .{curve} {roles}",
+        ))
+    acc_module = "Rind.Aarch64.MlDsaAccBinding"
+    imports.append(f"import {acc_module}")
+    for name, path, rows, roles in acc_blocks:
+        drivers.append(declaration(
+            folder, "Aarch64", f"MlDsaAccL{rows}", acc_module, f"rind.aarch64.{name}_generated",
+            path, f"rind.aarch64.acc.l{rows}_correct", f"rind.aarch64.acc.call{rows}", "c",
+            f"rind.aarch64.acc.binding {roles} {rows}#usize",
+        ))
     (folder / "generate-aarch64-axioms.lean").write_text(
-        f"import {sha_module}\n{compare_import}\n" + "\n".join([sha_driver, *drivers]))
+        "\n".join(imports) + "\n\n" + "\n".join(drivers))
     rsa_module = "Rind.X86_64.RsaMontBinding"
     rsa_ns = "rind.x86_64.montBinding"
-    rsa_drivers = []
+    sha2_module = "Rind.X86_64.Sha2Binding"
+    sha2_ns = "rind.x86_64.sha2Binding"
+    compare_import, x86_drivers = compare_drivers(folder, "x86_64", compare_blocks["x86_64"])
+    for bits, path, (_, symbol, args) in sha2_calls:
+        origins = dict(zip(args, SYSV64))
+        block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
+        roles = " ".join("." + origins[arg] for arg in ("state", "blocks.as_ptr()", block_count))
+        stride = int(block_count.split("/")[1])
+        stem = f"Sha{bits}" + symbol.rsplit("_", 1)[1].capitalize()
+        x86_drivers.append(declaration(
+            folder, "X86_64", stem, sha2_module, f"rind.x86_64.{symbol}_spec_generated",
+            f"rind::low::x86_64::sha{bits}::{symbol}", f"rind.x86_64.sha2asm.{symbol}_correct",
+            f"{sha2_ns}.{path}Call", "state", f"{sha2_ns}.{path}Binding {roles} {stride}",
+        ))
     for symbol, args, parameters in rsa_calls:
-        name = symbol.removeprefix("bn_").removesuffix("_mont")
+        name = "nohw" if symbol == "bn_mul_mont_nohw" else symbol.removeprefix("bn_").removesuffix("_mont")
         origins = {arg: reg for reg, arg in zip(SYSV64, args, strict=True)}
         shared = [(reg, arg.removesuffix(".as_ptr()")) for arg, reg in origins.items() if arg.endswith(".as_ptr()")]
         params = " ".join(parameters)
@@ -205,15 +399,42 @@ def emit(folder, sha_call, rsa_calls, compare_blocks):
         roles = ", ".join("." + origins[arg] for arg in (output, "m.as_ptr()", "&n0", "m.len()"))
         operand_map = f"fun {params} => ⟨{roles}, [{slices}]⟩"
         source_ns = name + "mont" if name.startswith("sqr") else name
-        rsa_drivers.append(declaration(
+        if name == "nohw":
+            source_ns = "montNohw"
+        x86_drivers.append(declaration(
             folder, "X86_64", name[0].upper() + name[1:], rsa_module,
             f"rind.x86_64.{name}_spec_generated", f"rind::low::x86_64::mont::{symbol}",
             f"rind.x86_64.{source_ns}.{symbol}_correct",
             f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
-    compare_import, drivers = compare_drivers(folder, "x86_64", compare_blocks["x86_64"])
+    mix_module = "Rind.X86_64.MixAddBinding"
+    mix_ns = "rind.x86_64.mixAdd"
+    for name, path, words, suffix, roles, writes in x86_mix:
+        curve = f"p{words * 64}{suffix}"
+        stem = f"MixAddP{words * 64}" + ("Alt" if suffix else "")
+        x86_drivers.append(declaration(
+            folder, "X86_64", stem, mix_module, f"rind.x86_64.{name}_z_generated",
+            path, f"{mix_ns}.{curve}_correct", f"{mix_ns}.{curve}Call", "p3",
+            f"{mix_ns}.binding {str(words == 6).lower()} {3*words}#usize {2*words}#usize {roles} [{writes}]",
+        ))
+    affine_module = "Rind.X86_64.AffineBinding"
+    ns = "rind.x86_64.affine"
+    for variant, symbol, regs in affine_calls:
+        binding = "bindingX" if variant == "affinex" else "binding"
+        x86_drivers.append(declaration(
+            folder, "X86_64", variant.capitalize(), affine_module,
+            f"rind.x86_64.{variant}_spec_generated", f"rind::low::x86_64::ecp_nistz256::{symbol}",
+            f"{ns}.{variant}_correct", f"{ns}.{variant}Call", "p1", f"{ns}.{binding} {regs}",
+        ))
+    symbol, path, roles = chacha_call
+    module = "Rind.X86_64.ChaCha20Ssse3Binding"
+    ns = "rind.x86_64.chacha20ssse3"
+    cipher = declaration(
+        folder, "X86_64", "ChaCha20Ssse3", module, f"rind.x86_64.{symbol}_generated",
+        path, f"{ns}.{symbol}_correct", f"{ns}.wrapperCall", "buffer", f"{ns}.binding {roles}",
+    )
     (folder / "generate-x86_64-axioms.lean").write_text(
-        f"import {rsa_module}\n{compare_import}\n" + "\n".join([*rsa_drivers, *drivers]))
+        f"import {rsa_module}\nimport {sha2_module}\nimport {mix_module}\nimport {affine_module}\nimport {module}\n{compare_import}\n\n" + "\n".join([*x86_drivers, cipher]))
 
 
 def main():
@@ -221,9 +442,14 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        sha_call, rsa_calls, compare_blocks = sha(), rsa(), {arch: compares(arch) for arch in ("aarch64", "x86_64")}
+        affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
+        hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
+        sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
+        acc_blocks = accumulations(hol)
+        arm_mix, x86_mix = arm_mix_adds(hol), x86_mix_adds(hol)
+        chacha_call = chacha(hol)
         if options.emit is not None:
-            emit(options.emit, sha_call, rsa_calls, compare_blocks)
+            emit(options.emit, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, arm_mix, x86_mix, affine_calls, chacha_call)
     except ValueError as error:
         sys.exit(f"admin/assembly-wrapper-bindings: {error}")
 

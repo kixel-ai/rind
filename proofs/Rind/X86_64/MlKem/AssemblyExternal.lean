@@ -73,9 +73,6 @@ opaque low.x86_64.mlkem_rej_uniform_vartime.mlkem_rej_uniform_vartime_unchecked
   : low.generic.mlkem.MlkemPoly → Slice Std.U8 → Array I8 4096#usize →
     Result (Std.U64 × low.generic.mlkem.MlkemPoly)
 
-/-- The check for what the eight-way ML-KEM sampler needs. -/
-opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
-
 /-! The eight-way ML-KEM sampler's load and stores, which go through raw
 pointers, modelled by hand. `admin/prove` fails unless this quote is still
 that Rust:
@@ -127,12 +124,7 @@ def low.x86_64.mlkem_sample_poly_ntt_8x.store_low (out : Slice Std.I16)
     rw [List.length_mapIdx]; exact out.property))
 
 /-! pyca/verified-garbage's ML-KEM-768 routines, behind their Rust wrappers,
-whose contracts `Rind.X86_64.VgMlKem` states, and the checks for the CPU
-features they need. -/
-
-opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
-
-opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
+whose contracts `Rind.X86_64.VgMlKem` states. -/
 
 opaque low.x86_64.mlkem768_vg.Encaps.check_ek
   : low.x86_64.mlkem768_vg.Encaps → Array Std.U8 1184#usize → Result Bool

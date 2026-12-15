@@ -1,5 +1,6 @@
 module
 public import Rind.Armv7.Nist.Encoded
+public import Rind.NistJacobian
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -14,10 +15,8 @@ abbrev F := ZMod p256
 abbrev Triple := Std.Array Limbs 3#usize
 abbrev Pair := Std.Array Limbs 2#usize
 
-structure XYZ where
-  x : F
-  y : F
-  z : F
+abbrev XYZ := rind.spec.nist.Jacobian p256
+export rind.spec.nist.Jacobian (sum)
 
 structure Holds (p : Triple) (t : XYZ) : Prop where
   x : Encoded p.val[0]! t.x
@@ -72,16 +71,6 @@ def XYZ.double (p : XYZ) : XYZ :=
   let m := 3 * (p.x ^ 2 - p.z ^ 4)
   let x := m ^ 2 - 2 * s
   ⟨x, m * (s - x) - 8 * p.y ^ 4, 2 * p.y * p.z⟩
-
-/-- The common addition formula in a shared projective scale. -/
-def sum (u v s t z : F) : XYZ :=
-  let d := v - u
-  let h := t - s
-  let x := h ^ 2 - d ^ 2 * u - d ^ 2 * v
-  ⟨x, h * (d ^ 2 * u - x) - (d ^ 2 * v - d ^ 2 * u) * s, d * z⟩
-
-def XYZ.mix (p : XYZ) (u v : F) : XYZ :=
-  if p.z = 0 then ⟨u, v, 1⟩ else sum p.x (p.z ^ 2 * u) p.y (p.z ^ 2 * (p.z * v)) p.z
 
 def XYZ.add (p q : XYZ) : XYZ :=
   let r := sum (q.z ^ 2 * p.x) (p.z ^ 2 * q.x) (q.z ^ 2 * (q.z * p.y)) (p.z ^ 2 * (p.z * q.y)) (p.z * q.z)
@@ -189,7 +178,7 @@ theorem jmixadd_spec {p : Triple} {q : Pair} {a : XYZ} {u v : F} (hp : Holds p a
   step with select_spec f x2 x3 hb as ⟨rx, hdx⟩
   step with select_spec f y2 y3 hb as ⟨ry, hdy⟩
   step with select_spec f one z3 hb as ⟨rz, hdz⟩
-  rw [hdx, hdy, hdz, hf, XYZ.mix]
+  rw [hdx, hdy, hdz, hf, rind.spec.nist.Jacobian.mix]
   split
   · exact ⟨ex2, ey2, h1⟩
   · exact ⟨ex3, ey3, ez3⟩
@@ -203,7 +192,7 @@ theorem jmixadd_zero {p : Triple} {q : Pair} {a : XYZ} {u v : F} (hp : Holds p a
   apply WP.spec_mono (jmixadd_spec hp hu hv)
   intro r hr
   rw [hr.z.zero_iff]
-  simp [XYZ.mix, hz, sum, hx]
+  simp [rind.spec.nist.Jacobian.mix, hz, sum, hx]
 
 private theorem choose (f g : U8) (x y z : Limbs) (hf : f.val ≤ 1) (hg : g.val ≤ 1) :
     p256.jadd.closure.Insts.CoreOpsFunctionFnTupleShared4fiat_p256_montgomery_domain_field_elementShared5fiat_p256_montgomery_domain_field_elementShared6fiat_p256_montgomery_domain_field_elementfiat_p256_montgomery_domain_field_element.call

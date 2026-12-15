@@ -48,22 +48,63 @@ export interface Host extends Times {
 	build?: Build | { reason: string };
 }
 
-export interface Build {
-	date: string;
-	rustc: string;
-	cc: string;
-	jobs: string;
-	builds: {
-		name: string;
-		library: string;
-		seconds: number;
-		low: number;
-		high: number;
-		cpu_seconds: number;
-		stripped_mb: number;
-		tools: string[];
-		crates: number;
-	}[];
+interface BuildRow {
+	name: string;
+	library: string;
+	stripped_mb: number;
+	tools: string[];
+	crates: number;
+}
+
+interface TimedBuildRow extends BuildRow {
+	seconds: number;
+	low: number;
+	high: number;
+	cpu_seconds: number;
+}
+
+// A shared host times no builds, since other work would set their times.
+export type Build = { date: string; commit: string; target: string; rustc: string; cc: string } & (
+	| { mode: "dedicated"; jobs: string; builds: TimedBuildRow[] }
+	| { mode: "shared"; builds: BuildRow[] }
+);
+
+// A host's build cost as a table, which the page and its Markdown twin both show.
+export function buildTable(build: Build): { head: string[]; rows: { library: string; cells: string[] }[] } {
+	const row = (b: BuildRow, times: string[]) => ({
+		library: b.library,
+		cells: [b.name, ...times, b.stripped_mb.toFixed(2), b.tools.join(", ") || "none", `${b.crates}`],
+	});
+	const tail = ["Stripped MB", "Tools needed", "Crates"];
+	return build.mode === "dedicated"
+		? {
+				head: ["Build", "Wall s (range)", "CPU s", ...tail],
+				rows: build.builds.map((b) =>
+					row(b, [`${b.seconds.toFixed(1)} (${b.low.toFixed(1)} to ${b.high.toFixed(1)})`, `${b.cpu_seconds}`]),
+				),
+			}
+		: { head: ["Build", ...tail], rows: build.builds.map((b) => row(b, [])) };
+}
+
+// The toolchain a host built with, and whether it timed the builds.
+export const buildHow = (build: Build) =>
+	build.mode === "dedicated"
+		? `with ${build.rustc}, ${build.cc}, and ${build.jobs} jobs`
+		: `with ${build.rustc} and ${build.cc}, on a shared host, so untimed`;
+
+// A host's build cost section in the Markdown twin.
+export function buildMarkdown(h: Host): string {
+	const build = h.build;
+	const heading = `#### Build cost on \`${h.name}\``;
+	if (build === undefined) return `${heading}\n\nNot measured.`;
+	if ("reason" in build) return `${heading}\n\nNot measured: ${build.reason}`;
+	const t = buildTable(build);
+	const commit = link(build.commit.slice(0, 8), commitUrl(build.commit));
+	return [
+		heading,
+		`Measured ${build.date} at ${commit} for \`${build.target}\`, ${buildHow(build)}.`,
+		table(t.head, t.rows.map((r) => r.cells)),
+	].join("\n\n");
 }
 
 export interface Tier extends Times {
@@ -267,43 +308,22 @@ export const title = "Benchmarks";
 export const lead = `Compare native implementations on ${report.hosts.length} benchmark machines and ${tiers.columns.length} CPU configurations on GitHub runners. Libraries tested with rustls come first, ordered by TLS coverage and then speed. Pick a CPU for individual times. Bold marks the fastest result.`;
 
 function markdown(): string {
-	const hosts = report.hosts.flatMap((h) => {
-		const build = h.build;
-		return [
-			`### \`${h.name}\`: ${h.cpu}`,
-			`Measured ${hostMeasured(h)}, on ${h.os} with ${h.rustc}.`,
-			...(h.note ? [h.note] : []),
-			...(untimed(h).length ? [`Not timed on \`${h.name}\`: ${untimed(h).join(", ")}.`] : []),
-			...(h.scaling ? [h.scaling] : []),
-			...Object.entries(h.refused).map(
-				([lib, features]) =>
-					`${libraryName(lib)} isn't timed on \`${h.name}\`: it requires ${features.join(", ")}, which this CPU lacks.`,
-			),
-			timesTable(
-				h,
-				report.sections.flatMap((s) => s.operations),
-			),
-			`#### Build cost on \`${h.name}\``,
-			build === undefined
-				? "Not measured."
-				: "reason" in build
-					? `Not measured: ${build.reason}`
-					: [
-							`Measured ${build.date} with ${build.rustc}, ${build.cc}, and ${build.jobs} jobs.`,
-							table(
-								["Build", "Wall s (range)", "CPU s", "Stripped MB", "Tools needed", "Crates"],
-								build.builds.map((b) => [
-									b.name,
-									`${b.seconds.toFixed(1)} (${b.low.toFixed(1)} to ${b.high.toFixed(1)})`,
-									`${b.cpu_seconds}`,
-									b.stripped_mb.toFixed(2),
-									b.tools.join(", ") || "none",
-									`${b.crates}`,
-								]),
-							),
-						].join("\n\n"),
-		];
-	});
+	const hosts = report.hosts.flatMap((h) => [
+		`### \`${h.name}\`: ${h.cpu}`,
+		`Measured ${hostMeasured(h)}, on ${h.os} with ${h.rustc}.`,
+		...(h.note ? [h.note] : []),
+		...(untimed(h).length ? [`Not timed on \`${h.name}\`: ${untimed(h).join(", ")}.`] : []),
+		...(h.scaling ? [h.scaling] : []),
+		...Object.entries(h.refused).map(
+			([lib, features]) =>
+				`${libraryName(lib)} isn't timed on \`${h.name}\`: it requires ${features.join(", ")}, which this CPU lacks.`,
+		),
+		timesTable(
+			h,
+			report.sections.flatMap((s) => s.operations),
+		),
+		buildMarkdown(h),
+	]);
 	const tierTables = tiers.columns.flatMap((t) => [
 		`### ${t.name}`,
 		`On ${t.cpu}.`,

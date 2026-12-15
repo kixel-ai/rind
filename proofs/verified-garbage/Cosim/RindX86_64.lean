@@ -49,9 +49,9 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   | .pop _ => img := img.setReg .rsp (← stackPointer offset 8 false)
   | .aluRsp .add _ => img := img.setReg .rsp (windowBase + 8 * (← below 4))
   | .movRsp r => img := img.setReg r (windowBase + windowLen - 8 * (← below 4))
-  | .notMem m | .vload _ _ m | .vstoreQ _ m _
+  | .mulMem m | .notMem m | .vload _ _ m | .vstoreQ _ m _
   | .vpbroadcastdLoad _ m | .vpermqLoad _ m _
-  | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
+  | .cmpByteZero m | .lea _ m | .leaRsp m | .vpshufdLoad _ m _ | .imulMem _ m | .mulxD32 _ _ m | .pinsrb _ m _
   | .vmovdStore m _ | .vpextrw m _ _
   | .pextrb m _ _ | .vmovdqu8Store m _ | .prefetcht0 m | .zbinLoad _ _ _ m | .vmovdqu8Load _ m
   | .vmovdqu8LoadZ _ _ m | .vmovdqu8StoreK m _ _ =>
@@ -114,7 +114,7 @@ def attempt (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
 to fit in memory. -/
 def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) := Id.run do
   let progs := Rind.X86_64.proven.map (·.prog) ++ Rind.X86_64.provenBlocks.map (·.2) ++
-    Rind.X86_64.rewrites.map (·.original)
+    Rind.X86_64.rewrites.map (·.original) ++ Rind.X86_64.ChaCha20Ssse3.pieces
   let (is, cs) := progs.foldl
     (fun (is, cs) p => let (i, c) := parts p; (is ++ i, cs ++ c)) ([], [])
   let mut out : Array (Gen (Except String (List (Block × List String)))) := #[]

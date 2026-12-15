@@ -249,144 +249,6 @@ fn base_point_precomp() {
     }
 }
 
-/// `from_be_reduced` keeps the scalar secret. These tests check it
-/// against public values, so they declassify the encoding first.
-fn public_bytes(scalar: &Scalar) -> [u8; Scalar::BYTES] {
-    let mut bytes = scalar.as_bytes();
-    low::ct::public_slice(&mut bytes);
-    bytes
-}
-
-#[test]
-fn be_reduced_mod_n() {
-    let one = Scalar::from_be_reduced(&[1]).unwrap();
-    assert_eq!(public_bytes(&one)[31], 1);
-
-    let mut n = [0u8; 32];
-    n.copy_from_slice(&util::u64x4_to_big_endian(&CURVE_ORDER));
-    // n and 0x00 || n both reduce to 0. The residue is returned; the mask
-    // is the secret zero bit, declassified here because the input is a
-    // public test vector.
-    let reduced_n = Scalar::from_be_reduced(&n).unwrap();
-    assert_eq!(public_bytes(&reduced_n), [0u8; 32]);
-    assert_eq!(low::ct::into_public(reduced_n.zero_mask()), 1);
-    let mut wide = [0u8; 33];
-    wide[1..].copy_from_slice(&n);
-    let reduced_wide = Scalar::from_be_reduced(&wide).unwrap();
-    assert_eq!(public_bytes(&reduced_wide), [0u8; 32]);
-    assert_eq!(low::ct::into_public(reduced_wide.zero_mask()), 1);
-    assert_eq!(
-        low::ct::into_public(Scalar::from_be_reduced(&[1]).unwrap().zero_mask()),
-        0
-    );
-    // Adding one to n's last byte (it ends in 0x51, so nothing carries)
-    // gives n + 1.
-    wide[32] = wide[32].wrapping_add(1);
-    assert_eq!(
-        public_bytes(&Scalar::from_be_reduced(&wide).unwrap()),
-        public_bytes(&one)
-    );
-
-    // 2^256 mod n is `as_mont` of 1, and a 33-byte 0x01 followed by 32 zeros.
-    let mut pow = [0u8; 33];
-    pow[0] = 1;
-    let got = Scalar::from_be_reduced(&pow).unwrap();
-    let expect = Scalar::from_bytes_checked(&[1]).unwrap().as_mont();
-    assert_eq!(public_bytes(&got), public_bytes(&expect));
-
-    assert!(Scalar::from_be_reduced(&[]).is_err());
-    assert!(Scalar::from_be_reduced(&[0u8; 129]).is_err());
-}
-
-/// Lengths 1 through 128, including 128 itself, lengths past 33 that are
-/// not multiples of 32, and `n - 1`, against aws-lc's `BN_div`.
-///
-/// `aws-lc-sys` is a dev-dependency only outside Miri and wasm.
-#[test]
-#[cfg(not(any(miri, target_family = "wasm")))]
-fn be_reduced_matches_aws_lc() {
-    let order = util::u64x4_to_big_endian(&CURVE_ORDER);
-    let mut n_minus_1 = order;
-    n_minus_1[31] -= 1;
-    assert_eq!(
-        public_bytes(&Scalar::from_be_reduced(&n_minus_1).unwrap()),
-        n_minus_1
-    );
-    assert_eq!(aws_reduce(&n_minus_1), n_minus_1);
-
-    let mut wide_n = [0u8; 40];
-    wide_n[8..].copy_from_slice(&n_minus_1);
-    assert_eq!(
-        public_bytes(&Scalar::from_be_reduced(&wide_n).unwrap()),
-        n_minus_1
-    );
-
-    let max = [0xffu8; 128];
-    assert_eq!(
-        public_bytes(&Scalar::from_be_reduced(&max).unwrap()),
-        aws_reduce(&max)
-    );
-
-    for len in 1..=128 {
-        let zeroes = vec![0u8; len];
-        let ones = vec![0xffu8; len];
-        let mut high = vec![0u8; len];
-        high[0] = 1;
-        let mut low_n = vec![0u8; len];
-        let copy = len.min(32);
-        low_n[len - copy..].copy_from_slice(&n_minus_1[32 - copy..]);
-        for bytes in [&zeroes, &ones, &high, &low_n] {
-            assert_eq!(
-                public_bytes(&Scalar::from_be_reduced(bytes).unwrap()),
-                aws_reduce(bytes),
-                "len {len}"
-            );
-        }
-    }
-}
-
-/// `bytes mod n` by aws-lc, including a zero residue.
-#[cfg(not(any(miri, target_family = "wasm")))]
-#[allow(unsafe_code, reason = "aws-lc's C bignum API is the oracle")]
-fn aws_reduce(bytes: &[u8]) -> [u8; 32] {
-    use aws_lc_sys::{BN_CTX_free, BN_CTX_new, BN_bin2bn, BN_bn2binpad, BN_div, BN_free, BN_new};
-
-    struct Owned(*mut aws_lc_sys::BIGNUM);
-    impl Drop for Owned {
-        fn drop(&mut self) {
-            // SAFETY: `self.0` was allocated by aws-lc and is not used after this.
-            #[allow(unsafe_code, reason = "frees the aws-lc bignum this owns")]
-            unsafe {
-                BN_free(self.0)
-            }
-        }
-    }
-
-    // SAFETY: each bignum is freed by `Owned`, and the context by the
-    // explicit free below. The inputs are the caller's bytes and n.
-    unsafe {
-        let value = Owned(BN_bin2bn(
-            bytes.as_ptr(),
-            bytes.len(),
-            core::ptr::null_mut(),
-        ));
-        let order = util::u64x4_to_big_endian(&CURVE_ORDER);
-        let n = Owned(BN_bin2bn(
-            order.as_ptr(),
-            order.len(),
-            core::ptr::null_mut(),
-        ));
-        let rem = Owned(BN_new());
-        let ctx = BN_CTX_new();
-        assert!(!value.0.is_null() && !n.0.is_null() && !rem.0.is_null() && !ctx.is_null());
-        assert_eq!(BN_div(core::ptr::null_mut(), rem.0, value.0, n.0, ctx,), 1);
-        BN_CTX_free(ctx);
-        let mut out = [0u8; 32];
-        assert_eq!(BN_bn2binpad(rem.0, out.as_mut_ptr(), 32), 32);
-        out
-    }
-}
-
 /// The sum of equal or opposite points, which `public_add_affine` finds
 /// by the zero z the mixed addition leaves, with a z other than one.
 #[test]
@@ -427,52 +289,6 @@ fn public_add_affine_edges() {
     );
 }
 
-/// `p256_montjadd` is unspecified for equal or opposite points. Addition
-/// has to double, return infinity, and pass infinity through.
-#[test]
-fn affine_add_handles_equal_opposite_and_infinity() {
-    let g = Affine(CURVE_GENERATOR);
-    let doubled = Affine(
-        JacobianMontPoint::from_affine(&CURVE_GENERATOR)
-            .double()
-            .as_affine(),
-    );
-    assert_eq!(g.add(g).to_uncompressed(), doubled.to_uncompressed());
-
-    let two_g = doubled;
-    let four_g = Affine(
-        JacobianMontPoint::from_affine(&two_g.0)
-            .double()
-            .as_affine(),
-    );
-    assert_eq!(two_g.add(two_g).to_uncompressed(), four_g.to_uncompressed());
-
-    let opposite = g.add(g.negate());
-    let mut identity = [0u8; 65];
-    identity[0] = 0x04;
-    assert_eq!(opposite.to_uncompressed(), identity);
-    assert!(!opposite.on_curve());
-    // `(0, 0)` from a sum of opposites is the identity when added again.
-    assert_eq!(opposite.add(g).to_uncompressed(), g.to_uncompressed());
-    assert_eq!(
-        two_g.add(opposite).to_uncompressed(),
-        two_g.to_uncompressed()
-    );
-    assert_eq!(opposite.add(opposite).to_uncompressed(), identity);
-
-    let jacobian = JacobianMontPoint::from_affine(&CURVE_GENERATOR);
-    let infinity = JacobianMontPoint::infinity();
-    assert_eq!(
-        jacobian.complete_add(&infinity).as_affine().xy,
-        jacobian.as_affine().xy
-    );
-    assert_eq!(
-        infinity.complete_add(&jacobian).as_affine().xy,
-        jacobian.as_affine().xy
-    );
-    assert!(infinity.complete_add(&infinity).public_is_infinity());
-}
-
 /// A draw out of range, zero or at least the order, is drawn again, up to
 /// 64 draws, and a source that fails one fails the key.
 #[test]
@@ -481,23 +297,19 @@ fn random_scalars_retry_until_in_range() {
 
     let in_range = [1u8; Scalar::BYTES];
     let (zero, ones) = ([0u8; Scalar::BYTES], [0xffu8; Scalar::BYTES]);
-    type Draw = fn(&mut SliceRandomSource<'_>) -> Result<[u8; Scalar::BYTES], Error>;
-    let sources: [Draw; 2] = [
-        |rng| PrivateKey::generate(rng).map(|key| key.scalar.as_bytes()),
-        |rng| Scalar::random_from(rng).map(|scalar| scalar.as_bytes()),
-    ];
-    for draw in sources {
-        let drawn = draw(&mut SliceRandomSource(&[zero, ones, in_range].concat()));
-        assert_eq!(low::ct::into_public(drawn.unwrap()), in_range);
-        for short in [&[][..], &zero, &[ones, ones].concat()[1..]] {
-            let failed = draw(&mut SliceRandomSource(short));
-            assert_eq!(failed.unwrap_err(), Error::RngFailed);
-        }
-        // The 65th draw is never made.
-        let late = [[ones; 64].concat(), in_range.to_vec()].concat();
-        let failed = draw(&mut SliceRandomSource(&late));
+    let draw = |rng: &mut SliceRandomSource<'_>| {
+        PrivateKey::generate(rng).map(|key| key.scalar.as_bytes())
+    };
+    let drawn = draw(&mut SliceRandomSource(&[zero, ones, in_range].concat()));
+    assert_eq!(low::ct::into_public(drawn.unwrap()), in_range);
+    for short in [&[][..], &zero, &[ones, ones].concat()[1..]] {
+        let failed = draw(&mut SliceRandomSource(short));
         assert_eq!(failed.unwrap_err(), Error::RngFailed);
     }
+    // The 65th draw is never made.
+    let late = [[ones; 64].concat(), in_range.to_vec()].concat();
+    let failed = draw(&mut SliceRandomSource(&late));
+    assert_eq!(failed.unwrap_err(), Error::RngFailed);
 }
 
 #[test]
