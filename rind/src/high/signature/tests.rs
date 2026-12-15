@@ -788,11 +788,11 @@ fn slh_dsa_encodings() {
         if cfg!(miri) {
             return;
         }
-        let signature = pair.sign(b"message").unwrap();
+        let signature = pair.sign(&[], b"message").unwrap();
         assert_eq!(signature.as_ref().len(), P::SIG_LEN);
-        parsed.verify(b"message", signature.as_ref()).unwrap();
+        parsed.verify(&[], b"message", signature.as_ref()).unwrap();
         assert_eq!(
-            parsed.verify(b"massage", signature.as_ref()),
+            parsed.verify(&[], b"massage", signature.as_ref()),
             Err(Error::BadSignature)
         );
     }
@@ -809,6 +809,39 @@ fn slh_dsa_encodings() {
     check::<SlhDsaSha2_256f>(&asn1::oid::id_slh_dsa_sha2_128f);
     check::<SlhDsaShake192f>(&asn1::oid::id_slh_dsa_shake_256f);
     check::<SlhDsaShake256f>(&asn1::oid::id_slh_dsa_shake_192f);
+}
+
+#[cfg(feature = "slh-dsa")]
+#[test]
+fn slh_dsa_context() {
+    let pair = slh_dsa::KeyPair::<SlhDsaSha2_128f>::generate().unwrap();
+    let public = pair.public_key();
+    let message = b"message";
+    let too_long = [0xa5; 256];
+
+    for context in [b"".as_slice(), &too_long[..255]] {
+        let signature = pair.sign(context, message).unwrap();
+        public.verify(context, message, signature.as_ref()).unwrap();
+        assert_eq!(
+            public.verify(&too_long, message, signature.as_ref()),
+            Err(Error::BadSignature)
+        );
+    }
+
+    let signature = pair.sign(b"context", message).unwrap();
+    public
+        .verify(b"context", message, signature.as_ref())
+        .unwrap();
+    for other in [b"contexT".as_slice(), b""] {
+        assert_eq!(
+            public.verify(other, message, signature.as_ref()),
+            Err(Error::BadSignature)
+        );
+    }
+    assert_eq!(
+        pair.sign(&too_long, message).err(),
+        Some(Error::WrongLength)
+    );
 }
 
 #[cfg(feature = "slh-dsa")]
@@ -849,7 +882,7 @@ fn slh_dsa_rfc9909() {
     let signature = &body[tbs.len() + 13..];
     let signature = &signature[..field(signature, 0x03)][5..];
     let key = slh_dsa::PublicKey::<SlhDsaSha2_128s>::from_spki(&public).unwrap();
-    key.verify(tbs, signature).unwrap();
+    key.verify(&[], tbs, signature).unwrap();
 }
 
 #[test]
@@ -1236,12 +1269,12 @@ fn post_quantum_clones_verify() {
     clone.verify(b"", b"message", signature.as_ref()).unwrap();
 
     let key = slh_dsa::KeyPair::<SlhDsaSha2_128f>::generate().unwrap();
-    let signature = key.sign(b"message").unwrap();
+    let signature = key.sign(&[], b"message").unwrap();
     let copy = signature.clone();
     assert_eq!(copy.as_ref(), signature.as_ref());
     let public_key = key.public_key().clone();
     assert_eq!(public_key.as_ref(), key.public_key().as_ref());
-    public_key.verify(b"message", copy.as_ref()).unwrap();
+    public_key.verify(&[], b"message", copy.as_ref()).unwrap();
 }
 
 /// Ed25519 and RSA signatures show as their bytes.

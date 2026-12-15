@@ -71,7 +71,7 @@ impl PrivateKey {
                 z3 = u.mul(da.sub(cb).square());
                 x2 = aa.mul(bb);
                 // AA + (A-2)/4 * E, with A = 156326.
-                z2 = e.mul(aa.add(e.mul(Field::small(39081).loose())));
+                z2 = e.mul(aa.add_a24(e));
             }
         }
         // The low scalar bit is zero, so the final swap is the identity.

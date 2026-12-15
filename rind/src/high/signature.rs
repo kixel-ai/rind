@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! What the signature modules share: the owned encodings every key type
-//! exports, and the fixed-capacity buffer behind them and the signatures.
+//! exports, and the fixed-capacity buffer they encode into and signatures
+//! sit in.
 
+use alloc::boxed::Box;
 use core::fmt;
 
+use super::curve::MAX_UNCOMPRESSED_PUBLIC_KEY_LEN;
 use super::sec1;
 use crate::error::Error;
 use crate::low::{self, Zeroable};
-#[cfg(feature = "ml-dsa")]
-use crate::mid::mldsa::{self, MlDsa87};
 
 pub(crate) mod any;
 pub(crate) mod ecdsa;
@@ -94,6 +95,14 @@ impl<const N: usize> Buffer<N> {
         }
     }
 
+    /// Copies an encoding whose maximum length the caller bounded by N.
+    pub(super) fn from_slice(bytes: &[u8]) -> Self {
+        let mut buffer = Self::new();
+        buffer.bytes[..bytes.len()].copy_from_slice(bytes);
+        buffer.len = bytes.len();
+        buffer
+    }
+
     /// Runs `write`, which writes to the start of its argument and returns
     /// the written span.
     pub(super) fn write(
@@ -129,40 +138,33 @@ impl<const N: usize> Default for Buffer<N> {
     }
 }
 
-/// The longest public key encoding: ML-DSA-87's, longer than RSA's largest.
-#[cfg(feature = "ml-dsa")]
-const MAX_PUBLIC_KEY_LEN: usize = max(
-    super::rsa::MAX_PUBLIC_KEY_LEN,
-    mldsa::public_key_len::<MlDsa87>(),
-);
-/// The longest public key encoding: RSA's, longer than SLH-DSA's.
-#[cfg(not(feature = "ml-dsa"))]
-const MAX_PUBLIC_KEY_LEN: usize = super::rsa::MAX_PUBLIC_KEY_LEN;
+/// The longest PKCS#8 private key on a curve: a P-521 key with its public
+/// key, longer than X448's, X25519's, and Ed25519's.
+pub(super) const MAX_CURVE_PKCS8_LEN: usize = sec1::MAX_LEN + 32;
 
-/// The longest `SubjectPublicKeyInfo`: the longest key in a bit string,
-/// after its algorithm identifier.
-const MAX_SPKI_LEN: usize = MAX_PUBLIC_KEY_LEN + 32;
-
-/// The longest PKCS#8 private key: RSA's, or an ML-DSA-87 key in its
-/// expanded form.
-#[cfg(feature = "ml-dsa")]
-const MAX_PKCS8_LEN: usize = max(super::rsa::MAX_PKCS8_LEN, ml_dsa::MAX_PRIVATE_KEY_LEN + 64);
-/// The longest PKCS#8 private key: RSA's, longer than SLH-DSA's.
-#[cfg(not(feature = "ml-dsa"))]
-const MAX_PKCS8_LEN: usize = super::rsa::MAX_PKCS8_LEN;
-
-#[cfg(feature = "ml-dsa")]
-#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
-const fn max(a: usize, b: usize) -> usize {
-    if a > b { a } else { b }
-}
+/// The longest `SubjectPublicKeyInfo` of a curve's key: an uncompressed
+/// P-521 point after its algorithm identifier.
+pub(super) const MAX_CURVE_SPKI_LEN: usize = MAX_UNCOMPRESSED_PUBLIC_KEY_LEN + 32;
 
 /// A private key encoded as PKCS#8 DER, wiped on drop.
-pub struct Pkcs8(pub(super) Buffer<MAX_PKCS8_LEN>);
+pub struct Pkcs8(
+    /// The encoding, `None` only once wiped.
+    Option<Box<[u8]>>,
+);
+
+impl Pkcs8 {
+    /// Runs `encode` as [`Buffer::encode`] does, into `N` bytes on the
+    /// stack, and keeps the written span.
+    pub(super) fn encode<const N: usize>(
+        encode: impl FnOnce(&mut [u8]) -> Result<&[u8], Error>,
+    ) -> Self {
+        Self(Some(Buffer::<N>::encode(encode).as_ref().into()))
+    }
+}
 
 impl AsRef<[u8]> for Pkcs8 {
     fn as_ref(&self) -> &[u8] {
-        self.0.as_ref()
+        self.0.as_deref().unwrap_or_default()
     }
 }
 
@@ -174,17 +176,33 @@ impl fmt::Debug for Pkcs8 {
 
 impl Drop for Pkcs8 {
     fn drop(&mut self) {
-        low::zeroise_value(&mut self.0);
+        if let Some(mut bytes) = self.0.take() {
+            low::zeroise(&mut bytes);
+        }
+        low::zeroise_value(self);
     }
 }
 
+// `None` once wiped.
+impl Zeroable for Pkcs8 {}
+
 /// A public key encoded as a `SubjectPublicKeyInfo` in DER.
 #[derive(Clone)]
-pub struct Spki(pub(super) Buffer<MAX_SPKI_LEN>);
+pub struct Spki(Box<[u8]>);
+
+impl Spki {
+    /// Runs `encode` as [`Buffer::encode`] does, into `N` bytes on the
+    /// stack, and keeps the written span.
+    pub(super) fn encode<const N: usize>(
+        encode: impl FnOnce(&mut [u8]) -> Result<&[u8], Error>,
+    ) -> Self {
+        Self(Buffer::<N>::encode(encode).as_ref().into())
+    }
+}
 
 impl AsRef<[u8]> for Spki {
     fn as_ref(&self) -> &[u8] {
-        self.0.as_ref()
+        &self.0
     }
 }
 

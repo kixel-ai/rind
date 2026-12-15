@@ -3,6 +3,7 @@ public import Rind.X86_64.Funs
 public import Rind.X86_64.Symmetric.Types
 public import Rind.X86_64.AesGcmModel
 public import Rind.X86_64.AesNohwCbcModel
+public import Rind.X86_64.VpaesModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -28,29 +29,6 @@ opaque low.x86_64.aes_gcm_avx.aead
     low.x86_64.aes_gcm_avx.Buffers → low.x86_64.cpu.HaveAvxMovbeForAesGcm →
     Result (Std.U64 × low.x86_64.aes_gcm_avx.Buffers)
 
-opaque low.x86_64.vpaes_x86_64.VpaesKey.new
-  : Slice Std.U8 → low.x86_64.cpu.HaveSsse3 → Result low.x86_64.vpaes_x86_64.VpaesKey
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.Insts.CoreCloneClone.clone
-  : low.x86_64.vpaes_x86_64.VpaesKey → Result low.x86_64.vpaes_x86_64.VpaesKey
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.encrypt_block
-  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Result (Std.Array Std.U8 16#usize)
-
-opaque low.x86_64.vpaes_x86_64.VpaesDecKey.new
-  : Slice Std.U8 → low.x86_64.cpu.HaveSsse3 → Result low.x86_64.vpaes_x86_64.VpaesDecKey
-
-opaque low.x86_64.vpaes_x86_64.VpaesDecKey.decrypt_block
-  : low.x86_64.vpaes_x86_64.VpaesDecKey → Std.Array Std.U8 16#usize → Result (Std.Array Std.U8 16#usize)
-
-opaque low.x86_64.vpaes_x86_64.VpaesKey.cbc_encrypt
-  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
-
-opaque low.x86_64.vpaes_x86_64.VpaesDecKey.cbc_decrypt
-  : low.x86_64.vpaes_x86_64.VpaesDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
-    Result (Slice (Std.Array Std.U8 16#usize))
-
 /-- One call to rind's VAES CBC decryption program on whole blocks. -/
 opaque low.x86_64.aes_cbc.vaes_decrypt
   : low.x86_64.aes.HwDecKey → low.x86_64.cpu.HaveVaesForAesCbc → Std.Array Std.U8 16#usize →
@@ -67,12 +45,6 @@ its HOL Light theorem. -/
 opaque low.x86_64.aes_cbc.hw_decrypt
   : low.x86_64.aes.HwDecKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
-
-opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table.new
-  : Std.Array Std.U8 16#usize → low.x86_64.cpu.HaveSsse3 → Result low.x86_64.ghash_ssse3_x86_64.Ssse3Table
-
-opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table.Insts.CoreCloneClone.clone
-  : low.x86_64.ghash_ssse3_x86_64.Ssse3Table → Result low.x86_64.ghash_ssse3_x86_64.Ssse3Table
 
 /-- The empty cell for VG's AES-GCM context. -/
 opaque low.x86_64.aes_gcm_vg.LazyVgKey.with
@@ -133,8 +105,8 @@ opaque low.x86_64.chacha20poly1305.one_pass
 
 /-! `cipher::ChaCha20`'s routines: pyca/verified-garbage's, behind one
 wrapper each, whose contracts `Rind.X86_64.VgChaCha20` restates, and aws-lc's
-SSSE3 routine, whose HOL Light theorem `Rind.X86_64.ChaCha20Cipher`
-restates. -/
+SSSE3 routine, whose generated Lean binding `Rind.X86_64.ChaCha20Cipher`
+uses. -/
 
 opaque low.x86_64.chacha20.VgState.uninit : Result low.x86_64.chacha20.VgState
 

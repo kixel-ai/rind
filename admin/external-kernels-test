@@ -150,7 +150,7 @@ class PinTests(unittest.TestCase):
 
     def pinned(self, source, tree="Rind"):
         with tempfile.TemporaryDirectory() as dir:
-            (Path(dir) / tree).mkdir()
+            (Path(dir) / tree).mkdir(parents=True)
             (Path(dir) / tree / "Pins.lean").write_text(source)
             cwd = os.getcwd()
             os.chdir(dir)
@@ -171,6 +171,11 @@ class PinTests(unittest.TestCase):
     def test_dalek_pin(self):
         source = "/-- info: 't' depends on axioms: [RustAx.subtle] -/\n#guard_msgs in\n#print axioms t\n"
         self.assertEqual(self.pinned(source, "curve25519-dalek"), {("RustAx", "subtle")})
+
+    def test_only_rind_can_pin_axioms_for_vg(self):
+        source = "/-- info: 't' depends on axioms: [extra] -/\n#guard_msgs in\n#print axioms t\n"
+        self.assertEqual(self.pinned(source, "verified-garbage/ArmPilot"), {("extra",)})
+        self.assertEqual(self.pinned(source, "verified-garbage/VerifiedGarbage/Proof"), set())
 
     def test_ignores_a_pin_in_a_comment(self):
         source = (

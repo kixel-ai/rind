@@ -130,13 +130,13 @@ impl PrivateKey {
     /// does, with its public key.
     pub fn to_pkcs8(&self) -> Pkcs8 {
         let public = self.public.as_ref();
-        Pkcs8(Buffer::encode(|output| match &self.private {
+        Pkcs8::encode::<MAX_CURVE_PKCS8_LEN>(|output| match &self.private {
             Private::X25519(key) => key.to_pkcs8(public, output),
             Private::X448(key) => key.to_pkcs8(public, output),
             Private::P256(key) => key.to_pkcs8(public, output),
             Private::P384(key) => key.to_pkcs8(public, output),
             Private::P521(key) => key.to_pkcs8(public, output),
-        }))
+        })
     }
 
     /// Encodes the private key as the scalar [`Self::from_scalar`] loads.

@@ -34,7 +34,7 @@ private theorem fs_sqr (hx : Encoded x a) :
 private theorem fs_sqr_n (hx : Encoded x (a ^ i)) (n : Usize) :
     p256.fs_invert.sqr_n x n ⦃ r => Encoded r (a ^ (i * 2 ^ n.val)) ⦄ := by
   rw [pow_mul]
-  exact squares p256_mul.fs_sqr fs_sqr hx n
+  exact squares Encoded p256_mul.fs_sqr fs_sqr hx n
 
 private def powers (a : ZMod n256) (t : Table) (n : Nat) : Prop :=
   ∀ k < n, Encoded t.val[k]! (a ^ (k + 1))
@@ -73,20 +73,6 @@ private theorem table (hx : Encoded x a) :
     change k < 1 at hk
     rw [show k = 0 by omega, zero_add, pow_one]
     exact hx
-
-private theorem rev_i32 (r : core.iter.adapters.rev.Rev (core.ops.range.Range I32)) (hs : r.iter.start.val = 0) :
-    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
-      (core.ops.range.Range.Insts.DoubleEndedIterator core.iter.range.StepI32) r ⦃ o r' =>
-      r'.iter.start = r.iter.start ∧
-        (if 0 < r.iter.end.val then o = some r'.iter.end ∧ r'.iter.end.val + 1 = r.iter.end.val
-          else o = none) ⦄ := by
-  unfold core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
-  simp only [core.ops.range.Range.Insts.CoreIterTraitsDoubleEndedIterator.next_back,
-    core.iter.range.StepI32, core.iter.range.IScalarStep, core.iter.range.IScalarStep.backward_checked]
-  by_cases h : 0 < r.iter.end.val
-  · have h1 : 1 ≤ r.iter.end.val := by omega
-    simp [liftFun2, core.cmp.impls.PartialOrdI32.lt, hs, h, h1]
-  · simp [liftFun2, core.cmp.impls.PartialOrdI32.lt, hs, h]
 
 private def prefixN (i k : Nat) : Nat := (n256 - 2) / 2 ^ (64 * i + 4 * k)
 

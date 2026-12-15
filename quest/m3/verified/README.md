@@ -15,3 +15,4 @@ Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ unlink `m5/ver
 ## Related
 
 - [armv7 is proven](/quest/m3/verified-armv7/README.md) - armv7's assembly, curves, and Rust proofs
+- [Incremental AES-GCM sealing](/quest/m2/verified/gcm-sealer.md) - supplies the invariant for the [cold tiers](/quest/m3/verified/gcm-sealer.md)

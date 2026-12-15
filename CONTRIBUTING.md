@@ -38,8 +38,18 @@ Compare instruction counts only when their series labels match.
 
 [docs/benchmarks.md](docs/benchmarks.md#updating-this-report) says how to refresh the benchmark report.
 
-With [Nix](https://nixos.org), `nix develop` (or direnv) provides CI's
-toolchain. `sh/subshell.sh <shell> -- <command>` runs a command in one of
+The local gate and self-hosted merge queue use [Quest](https://github.com/kixel-ai/quest/blob/main/SETUP.md)
+from the host PATH. To match the locked version used by GitHub-hosted checks,
+install `jq` on the host and run this before entering `nix develop` or direnv:
+
+```shell
+rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock) &&
+  test -n "$rev" &&
+  nix shell "github:kixel-ai/quest/$rev"
+```
+
+[Nix](https://nixos.org) provides the rest of the toolchain.
+`sh/subshell.sh <shell> -- <command>` runs a command in one of
 `flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
 per checkout, where the maintainers' hosts have it, and as
 `nix develop .#<shell> --command <command>` otherwise. Neither collects
@@ -67,7 +77,8 @@ unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
 the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure,
 patch, and `admin/build-cost` fixture tasks among them. The
-full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one task over the
+nightly run selects the same matrix and reuses public Quest passes, as does
+the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
 including scoped Lean builds for proof development.

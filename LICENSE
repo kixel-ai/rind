@@ -302,11 +302,10 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   What: rind/src/low/x86_64/edwards25519_msm_avx2.rs, a port of
   curve25519-dalek 5.0.0's AVX2 backend (its field arithmetic, point
   formulas, and table of the base point's odd multiples), for Ed25519
-  verification and constant-time variable-base multiplication for
-  ristretto255 and edwards25519 on x86_64 CPUs with AVX2 but without ADX,
-  and on Zen 3, and for Ed25519 verification on Coffee Lake U0. Builds for
-  armv7 and the portable backend also link curve25519-dalek 5.1 itself,
-  whose license adds the Beneficial AI Foundation's line below.
+  verification on x86_64 CPUs with AVX2 but without ADX, on Zen 3, and on
+  Coffee Lake U0. Builds for armv7 and the portable backend also link
+  curve25519-dalek 5.1 itself, whose license adds the Beneficial AI
+  Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
@@ -375,17 +374,13 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause.
 
-  What: the Lean ISA models, the ML-KEM, SHA-3, SHA-512, X25519, Poly1305, and
-  ChaCha20-Poly1305 specs, and the RSA, ChaCha20, Ed25519, P-256, P-384, and
-  PBKDF2 specs and contracts rind's proofs import or restate, with the MD5, SHA-1,
-  SHA-2, and HMAC specs PBKDF2's import, and, for rind's leakage axioms, the
-  ML-KEM, ChaCha20-Poly1305, and P-256 ECDH contracts and their code (Impl/)
-  of the aarch64 SVE2 ChaCha20-Poly1305, x86_64 ML-KEM-768, and x86_64
-  AVX-512 IFMA P-256 ECDH routines, with the Impl/, spec (Spec/), and proof
-  framework (Proof/Framework/) modules it imports,
-  under proofs/verified-garbage/VerifiedGarbage, which admin/import-vg-models
-  copies byte for byte from verified-garbage
-  at the same commit. admin/import-vg-models --tables generates P-256's
+  What: the Lean ISA models, specifications, implementations, artifact
+  registrations and proofs under proofs/verified-garbage/VerifiedGarbage,
+  including their transitive imports, from the same commit. admin/import-vg-models
+  changes proofs in Proof/AesCtr/X86_64/Body.lean, Proof/Bignum/AArch64/CrtWs.lean
+  and Proof/Ed25519/X86_64/DecodePowers.lean as described in
+  proofs/verified-garbage/RIND.md and copies the other modules byte for byte.
+  admin/import-vg-models --tables generates P-256's
   Impl/P256/CombTable7.lean and GTable9.lean byte for byte. The modules
   carry no SPDX comment, so this entry names their license.
   Copyright (c) Individual contributors.

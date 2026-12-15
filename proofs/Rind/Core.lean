@@ -1,5 +1,5 @@
 module
-public import Aeneas
+public import Rind.FunsExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -239,6 +239,10 @@ def core.num.U32.wrapping_neg (x : Std.U32) : Result Std.U32 :=
 def core.num.U64.wrapping_neg (x : Std.U64) : Result Std.U64 :=
   Std.Result.ok ⟨-x.bv⟩
 
+/-- `usize::wrapping_neg` negates modulo the machine word size. -/
+def core.num.Usize.wrapping_neg (x : Std.Usize) : Result Std.Usize :=
+  ok ⟨-x.bv⟩
+
 /-- `i8::unsigned_abs`. -/
 def core.num.I8.unsigned_abs (x : Std.I8) : Result Std.U8 :=
   Std.Result.ok ⟨BitVec.ofNat 8 x.val.natAbs⟩
@@ -383,6 +387,10 @@ def Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (x y : Std.U8) : Result Std.U8 :
 def Shared0U64.Insts.CoreOpsBitBitAndU64U64.bitand (x y : Std.U64) : Result Std.U64 :=
   Std.Result.ok (x &&& y)
 
+/-- The boxed byte slice owns the same bytes. Only instantiated at u8. -/
+def BoxSlice.Insts.CoreConvertFromShared0Slice.from {T : Type} (_ : core.clone.Clone T)
+    (xs : Slice T) : Result (Slice T) := ok xs
+
 /-- `<Vec<T> as AsMut<[T]>>::as_mut`: the whole vector, which writes back to it. -/
 def alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut {T : Type _} (_A : Type _) (v : alloc.vec.Vec T) :
     Result ((Slice T) × (Slice T → alloc.vec.Vec T)) :=
@@ -446,12 +454,32 @@ def Mut1A.Insts.CoreCmpPartialEqMut0B.eq {A B : Type _} (inst : core.cmp.Partial
     (a : A) (b : B) : Result Bool :=
   inst.eq a b
 
-/-- `getrandom`'s error. -/
-opaque getrandom.error.Error : Type
+/-- `getrandom::fill` projected to the mutable-slice signature Aeneas translates. -/
+def getrandom.fill (s : Slice Std.U8) :
+    Result (core.result.Result Unit getrandom.error.Error × Slice Std.U8) := do
+  let (r, out) ← getrandom.fillBorrowed s
+  ok (r, out.val)
 
-/-- `getrandom::fill`, the system random source. -/
-opaque getrandom.fill :
-  Slice Std.U8 → Result ((core.result.Result Unit getrandom.error.Error) × (Slice Std.U8))
+/-- A returned borrow has the original length, including on a system error. -/
+theorem getrandom.fill_length {s out : Slice Std.U8} {r}
+    (h : getrandom.fill s = ok (r, out)) : out.length = s.length := by
+  unfold getrandom.fill at h
+  cases hr : getrandom.fillBorrowed s with
+  | ret p =>
+    rcases p with ⟨status, bytes⟩
+    simp [hr] at h
+    exact h.2 ▸ bytes.property
+  | vis e k => simp [hr] at h
+  | div => simp [hr] at h
+
+/-- The system source returns on the zeroed buffer a caller passes. -/
+def getrandom.Returns (n : Std.Usize) : Prop :=
+  ∃ p, getrandom.fillBorrowed (Array.repeat n 0#u8).to_slice = ok p
+
+theorem getrandom.fill_returns {n} (h : getrandom.Returns n) :
+    ∃ r out, getrandom.fill (Array.repeat n 0#u8).to_slice = ok (r, out) := by
+  obtain ⟨⟨r, out⟩, hr⟩ := h
+  exact ⟨r, out.val, by simp [getrandom.fill, hr]⟩
 
 /-- `core::array::from_fn`: `f` called on each index in order. -/
 def core.array.from_fn {T F : Type _} (N : Std.Usize)
@@ -524,6 +552,33 @@ def core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next {T : Type
   match it.rest with
   | [] => Std.Result.ok (none, it)
   | x :: xs => Std.Result.ok (some x, ⟨xs⟩)
+
+/-- `Chain` stops polling its first iterator once it yields `None`. -/
+structure core.iter.adapters.chain.Chain (A B : Type _) where
+  first : Option A
+  second : B
+
+/-- `Iterator::chain` converts the second input immediately. -/
+def core.iter.traits.iterator.Iterator.chain.default {A U T B : Type _}
+    (_ : core.iter.traits.iterator.Iterator A T) (inst : core.iter.traits.collect.IntoIterator U T B)
+    (a : A) (u : U) : Result (core.iter.adapters.chain.Chain A B) := do
+  let b ← inst.into_iter u
+  ok ⟨some a, b⟩
+
+/-- `Chain::next` switches to the second iterator on the same call. -/
+def core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next {A B T : Type _}
+    (left : core.iter.traits.iterator.Iterator A T) (right : core.iter.traits.iterator.Iterator B T)
+    (it : core.iter.adapters.chain.Chain A B) : Result (Option T × core.iter.adapters.chain.Chain A B) := do
+  let first ← match it.first with
+    | some a => do
+      let (t, a') ← left.next a
+      ok (t.map (·, a'))
+    | none => ok none
+  match first with
+  | some (t, a') => ok (some t, ⟨some a', it.second⟩)
+  | none =>
+    let (t, b') ← right.next it.second
+    ok (t, ⟨none, b'⟩)
 
 /-- `<&Vec<T> as IntoIterator>::into_iter`: the iterator over its slice. -/
 def SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter {T : Type _}

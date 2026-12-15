@@ -10,7 +10,7 @@ public import Rind.X86_64.VgP384
 open Aeneas Aeneas.Std Result rind.spec rind.spec.comb384 rind.x86_64.nist rind.x86_64.curves
 
 /-!
-# P-384 key generation, proven from rind's comb to s2n-bignum's contracts
+# P-384 key generation through the comb
 
 `p384_generate`, `p384_from_scalar`, and `p384_public_key` state what the
 agreement API's P-384 keys hold, through the dispatch `Rind.X86_64.Dispatch`
@@ -19,17 +19,19 @@ and X9.62's encoding of that scalar times G.
 
 rind computes k·G with `JacobianMontPoint::base_multiply`, the comb whose
 arithmetic `Rind.P384Comb` proves, over the tables `Rind.X86_64.P384Table`
-checks, adding with s2n-bignum's `p384_montjmixadd` and doubling with its
+checks, adding with `p384_montjmixadd` and doubling with
 `p384_montjdouble`. Their contracts need the points they add to differ,
 which `comb_ne` proves for a scalar below n.
 
+-- BEGIN vg
 The table lookup is rind's AVX2, SSE2, or NEON select, which
 `Rind.X86_64.P384Select` states from its proof.
 Where pyca/verified-garbage's `d·G` runs, as it does on every x86_64 and
 aarch64 CPU, key generation takes it instead, whose contract
 `Rind.X86_64.VgP384` states; each theorem assumes only `RunsP384`, so covers
 both.
-`admin/prove` writes the aarch64 proof from this file by renaming the target.
+-- END vg
+`admin/prove` replays the comb proof on aarch64 and on ARMv7's 32-bit backend.
 -/
 
 set_option exponentiation.threshold 400
@@ -38,6 +40,7 @@ namespace rind.x86_64
 
 /-! ## What the theorems state -/
 
+-- BEGIN vg
 /-- pyca/verified-garbage's P-384 checks return, whatever they find: they read
 no input. Where `MulBase::check` passes, key generation and ECDSA signing take
 VG's `d·G`, and where `Verify::check` does, verification takes VG's, whose
@@ -46,6 +49,7 @@ cover both. -/
 def RunsP384 : Prop :=
   (∃ t, low.x86_64.p384_vg.MulBase.check = ok t) ∧ ∃ t, low.x86_64.p384_vg.Verify.check = ok t
 
+-- END vg
 /-- `b` is X9.62's uncompressed encoding of `d` times the generator. -/
 def p384PublicKey (d : Nat) (b : List U8) : Prop :=
   b.length = 97 ∧ b.head? = some 4#u8 ∧ p384Pow p384G d = some (p384Coords b)
@@ -58,19 +62,22 @@ def p384Key (d : Nat) (key : high.agreement.PrivateKey) : Prop :=
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref key.«public» ⦃ b =>
       p384PublicKey d b.val ⦄
 
+/-- One status and buffer from a 48-byte key-generation draw. -/
+abbrev P384.Draw := getrandom.Draw (Array.repeat 48#usize 0#u8).to_slice.length
+
 /-- P-384 key generation's outcome, for the system source's successive
 draws: a `p384Key` whose scalar is the first of `n` draws, from the `i`th,
 whose bytes, read big-endian, are in [1, n), unless a draw fails first;
 refused if none is. -/
-def p384Keygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def p384Keygen (draws : Nat → P384.Draw) (i : Nat) :
     Nat → core.result.Result high.agreement.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val ∧ beNat out.val < n384 then
-        ∃ key', key = .Ok key' ∧ p384Key (beNat out.val) key'
+      if 0 < beNat out.val.val ∧ beNat out.val.val < n384 then
+        ∃ key', key = .Ok key' ∧ p384Key (beNat out.val.val) key'
       else p384Keygen draws (i + 1) n key
 
 namespace P384
@@ -194,7 +201,7 @@ theorem lookup_comb_spec (h : Runs) (table : Std.Array U64 192#usize) (index : U
 
 /-! ## Points -/
 
-/-- `pt` holds `P` in Jacobian Montgomery form, as s2n-bignum's routines read it. -/
+/-- `pt` holds `P` in Jacobian Montgomery form. -/
 def jrep (P : nist.Point) (pt : mid.p384.JacobianMontPoint) : Prop :=
   p384Represents P (tripleNat6 pt.xyz.val)
 
@@ -210,19 +217,23 @@ theorem infinity_spec : mid.p384.JacobianMontPoint.infinity ⦃ pt => jrep none 
 the affine point, which must differ from it. -/
 @[step]
 theorem add_inplace_affine_spec (_h : Runs) (pt : mid.p384.JacobianMontPoint) (p : mid.p384.AffineMontPoint)
-    (digit : U8) :
+    (digit : U8) {P1 P2 : nist.Point} (h1 : jrep P1 pt) (h2 : p384Represents2 P2 (pairNat6 p.xy.val)) :
     mid.p384.JacobianMontPoint.add_inplace_affine pt p digit ⦃ r =>
       (digit.val = 0 → r = pt) ∧
-        (digit.val ≠ 0 → ∀ P1 P2, jrep P1 pt → p384Represents2 P2 (pairNat6 p.xy.val) → P1 ≠ P2 →
+        (digit.val ≠ 0 → P1 ≠ P2 →
           jrep (p384Add P1 P2) r) ⦄ := by
   unfold mid.p384.JacobianMontPoint.add_inplace_affine
   step as ⟨inf, hinf⟩
-  step as ⟨a, ha⟩
+-- BEGIN assembly
+  step as ⟨a, ha'⟩
+  have ha := (ha' P1 P2 h1 h2).1
+-- END assembly
+  -- armv7: step with nist.P384.p384_montjmixadd_spec inf.xyz pt.xyz p.xy h1 h2 as ⟨a, ha, _⟩
   step as ⟨r, hr⟩
   rw [hr]
-  refine ⟨fun h0 => by simp [h0], fun h0 P1 P2 h1 h2 hne => ?_⟩
+  refine ⟨fun h0 => by simp [h0], fun h0 hne => ?_⟩
   simp only [h0, ↓reduceIte, jrep]
-  exact (ha P1 P2 h1 h2).1 hne
+  exact ha hne
 
 theorem double_inplace_n_spec (_h : Runs) (iter : core.ops.range.Range Usize) (pt : mid.p384.JacobianMontPoint)
     (P : nist.Point) (hP : jrep P pt) (hle : iter.start.val ≤ iter.end.val) :
@@ -239,12 +250,16 @@ theorem double_inplace_n_spec (_h : Runs) (iter : core.ops.range.Range Usize) (p
     split_ifs at ho with hlt
     · obtain ⟨rfl, hst⟩ := ho
       simp only
-      step as ⟨a, ha⟩
+-- BEGIN assembly
+      step as ⟨a, ha'⟩
+      have ha := ha' _ hq
+-- END assembly
+      -- armv7: step with nist.P384.p384_montjdouble_spec q.xyz q.xyz hq as ⟨a, ha⟩
       have he1' : iter1.end.val = it.end.val := by rw [he1]
       refine ⟨by omega, by omega, by rw [he1, he], ?_, by omega⟩
       rw [show iter1.start.val - iter.start.val = (it.start.val - iter.start.val) + 1 by omega,
         Function.iterate_succ_apply']
-      exact ha _ hq
+      exact ha
     · obtain ⟨rfl, hst⟩ := ho
       simp only [WP.spec_ok]
       rwa [show iter.end.val = it.start.val by omega]
@@ -481,23 +496,34 @@ theorem pairNat6_take12 (l : List U64) : pairNat6 (l.take 12) = pairNat6 l := by
 theorem boothD_le (v : Nat) (hv : v < 64) : boothD v ≤ 16 := by
   unfold boothD; split <;> omega
 
+/-- A number's value as a field element in Montgomery form: it times 2⁻³⁸⁴. -/
+abbrev dec (x : Nat) : ZMod p384 := (p384RInv : ZMod p384) * x
+
+theorem val_dec (x : Nat) : p384RInv * x % p384 = (dec x).val := by
+  rw [dec, ← Nat.cast_mul, ZMod.val_natCast]
+
+theorem ofJacobian_dec (x y z : Nat) :
+    nist.ofJacobian p384 (p384RInv * x % p384) (p384RInv * y % p384) (p384RInv * z % p384) =
+      if dec z = 0 then none
+      else some ((dec x * (dec z ^ 2)⁻¹).val, (dec y * (dec z ^ 3)⁻¹).val) := by
+  unfold nist.ofJacobian
+  simp only [val_dec, ZMod.natCast_val, ZMod.cast_id', id, ZMod.val_eq_zero]
+
+theorem neg_val (v : ZMod p384) : (p384 - v.val % p384) % p384 = (-v).val := by
+  have h := nist.natCast_neg_mod (p := p384) v.val
+  rw [ZMod.natCast_val, ZMod.cast_id', id] at h
+  rw [← h, ZMod.val_natCast, Nat.mod_eq_of_lt (Nat.mod_lt _ p384_pos)]
+
+theorem dec_neg (y : Nat) (hy : y < p384) : dec ((p384 - y) % p384) = -(dec y) := by
+  have := nist.natCast_neg_mod (p := p384) y
+  rw [Nat.mod_eq_of_lt hy] at this
+  simp only [dec]; rw [this]; ring
+
 theorem rep2_neg (P : nist.Point) (x y : Nat) (h : p384Represents2 P (x, y)) :
     p384Represents2 (p384Neg P) (x, (p384 - y) % p384) := by
   obtain ⟨hx, hy, rfl⟩ := h
   refine ⟨hx, Nat.mod_lt _ p384_pos, ?_⟩
-  simp only [p384Neg, nist.neg, Option.some.injEq, Prod.mk.injEq, true_and]
-  have h1 : (((p384 - y % p384) % p384 : Nat) : ZMod p384) = -(y : ZMod p384) := nist.natCast_neg_mod y
-  have h2 : (((p384 - p384RInv * y % p384 % p384) % p384 : Nat) : ZMod p384) = -((p384RInv * y : Nat) : ZMod p384) :=
-    by rw [Nat.mod_mod]; exact nist.natCast_neg_mod _
-  simp only at hy h1
-  rw [Nat.mod_eq_of_lt hy] at h1
-  have L : p384RInv * ((p384 - y) % p384) % p384 = ((p384RInv * ((p384 - y) % p384) : Nat) : ZMod p384).val :=
-    (ZMod.val_natCast _ _).symm
-  have R : (p384 - p384RInv * y % p384 % p384) % p384 =
-      (((p384 - p384RInv * y % p384 % p384) % p384 : Nat) : ZMod p384).val :=
-    (ZMod.val_cast_of_lt (Nat.mod_lt _ p384_pos)).symm
-  rw [L, R, h2, Nat.cast_mul, h1]
-  push_cast; ring_nf
+  simp only [p384Neg, nist.neg, val_dec, dec_neg y hy, neg_val]
 
 theorem fromM_inj (X Y : p384Curve.Point) (h : nist.fromM X = nist.fromM Y) : X = Y := by
   cases X <;> cases Y <;> simp [nist.fromM] at h ⊢
@@ -577,7 +603,10 @@ theorem comb_inner_spec (h : Runs) (X : p384Curve.Point) (hX : nist.fromM X = p3
         · have hz : pairNat6 tmp.xy.val = (0, 0) := by
             rw [htmp]; simp [hd0, pairNat6, wordsNat, Nat.ofDigits]
           step with maybe_negate_y_spec tmp sg (by rw [hz]; exact Nat.zero_le _) as ⟨tmp1, htmp1⟩
-          step as ⟨r1, hr0, hr1⟩
+          have hP2 : p384Represents2 (some (0, 0)) (pairNat6 tmp1.xy.val) := by
+            rw [htmp1, hz]
+            simp [p384Represents2, p384_pos]
+          step with add_inplace_affine_spec h _ _ _ hres hP2 as ⟨r1, hr0, hr1⟩
           refine ⟨by omega, by rw [he1', he], ?_, by omega⟩
           rw [hacc, hdig, hd0, hr0 hd0]
           simpa [signed] using hres
@@ -595,10 +624,10 @@ theorem comb_inner_spec (h : Runs) (X : p384Curve.Point) (hX : nist.fromM X = p3
             rw [hdig]; unfold signed; split <;> omega
           have hne' := gpt_ne X hord _ _ (comb_ne (digit k) (fun w _ => digit_abs k w) (digit_76 k hk384) k
             (booth_sum k hk384) hk t j ht hj hw77' hne)
-          step as ⟨r1, hr0, hr1⟩
+          step with add_inplace_affine_spec h _ _ _ hres hP2 as ⟨r1, hr0, hr1⟩
           refine ⟨by omega, by rw [he1', he], ?_, by omega⟩
           rw [hacc, gpt, add_zsmul, ← nist.fromM_add]
-          exact hr1 hd0 _ _ hres hP2 hne'
+          exact hr1 hd0 hne'
       · rename_i hw77
         have hw77' : ¬ 4 * it.start.val + tooth.val < 77 := by scalar_tac
         simp only [hw77', ↓reduceIte, add_zero] at hacc
@@ -949,6 +978,7 @@ theorem as_bytes_uncompressed_spec (h : Runs) (pt : mid.p384.AffineMontPoint) (h
     simp only [feNat] at fe_post fe1_post fe2_post fe3_post
     rw [fe1_post, fe3_post, fe_post, fe2_post]
 
+-- BEGIN vg
 /-- `PrivateKey::vg_public_key`: pyca/verified-garbage's public key of a
 scalar below n, which rind checks is on the curve. -/
 theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid.p384.PrivateKey)
@@ -980,6 +1010,7 @@ theorem vg_public_key_spec (h : Runs) (vg : low.x86_64.p384_vg.MulBase) (k : mid
   simp only [WP.spec_ok]
   exact ⟨h4, hxy⟩
 
+-- END vg
 theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.PrivateKey) (x y : Nat)
     (hk : wordsNat k.scalar.val < n384)
     (hq : p384Pow p384G (wordsNat k.scalar.val) = some (x, y)) (hc : p384OnCurve (some (x, y))) :
@@ -987,12 +1018,15 @@ theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP384) (k : mid.p384.P
       b.val.head? = some 4#u8 ∧ p384Coords b.val = (x, y) ⦄ := by
   unfold mid.p384.PrivateKey.public_key_uncompressed
   step
+-- BEGIN vg
   obtain ⟨⟨t, ht⟩, -⟩ := hvg
   simp only [ht, bind_ok]
   rcases t with _ | vg
   swap
   · exact vg_public_key_spec h vg k hk x y hq hc
   simp only
+-- END vg
+  -- armv7: simp only [low.generic.p384_vg.MulBase.check, bind_ok]
   step with public_point_spec h k x y hk hq hc as ⟨pt, hx, hy, hpx, hpy⟩
   step with as_bytes_uncompressed_spec h pt hx hy as ⟨b, hb4, hbc⟩
   exact ⟨hb4, hbc.trans (Prod.ext hpx hpy)⟩
@@ -1070,20 +1104,19 @@ theorem private_key_spec (k : mid.p384.PrivateKey) (pk : high.agreement.PublicKe
   exact ⟨{ key := k, ops := () }, rfl, rfl, hpk⟩
 
 /-- `p384Keygen`, for the scalar `generate_loop` returns. -/
-def drawKeygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def drawKeygen (draws : Nat → P384.Draw) (i : Nat) :
     Nat → core.result.Result mid.p384.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val ∧ beNat out.val < n384 then
-        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val
+      if 0 < beNat out.val.val ∧ beNat out.val.val < n384 then
+        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val.val
       else drawKeygen draws (i + 1) n key
 
-theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 48) (n i : Nat) :
+theorem generate_loop_spec (draws : Nat → P384.Draw)
+    (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i)) (n i : Nat) :
     mid.p384.PrivateKey.generate_loop i n ⦃ key => drawKeygen draws i n key ⦄ := by
   induction n generalizing i with
   | zero => simp [mid.p384.PrivateKey.generate_loop, drawKeygen]
@@ -1094,10 +1127,10 @@ theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.er
       rw [hdraw]; simp [WP.spec_ok]
     step with hf as ⟨r, out, hd⟩
     simp only [drawKeygen, ← hd]
-    have hout : out.length = 48 := by simpa [← hd] using hlen i
-    have hfrom : ((Array.repeat 48#usize 0#u8).from_slice out).to_slice.val = out.val := by
+    have hout : out.val.length = 48 := out.property
+    have hfrom : ((Array.repeat 48#usize 0#u8).from_slice out.val).to_slice.val = out.val.val := by
       simp [Array.from_slice, hout]
-    have hl : ((Array.repeat 48#usize 0#u8).from_slice out).to_slice.length = 48 := by
+    have hl : ((Array.repeat 48#usize 0#u8).from_slice out.val).to_slice.length = 48 := by
       simp only [Slice.length, hfrom]; simpa [Slice.length] using hout
     rcases r with _ | e
     · simp only
@@ -1112,7 +1145,7 @@ theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.er
 
 /-- A scalar `generate_loop` returns is in [1, n), and is `p384Keygen`'s with
 any public key a `p384Key` holds for it. -/
-theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_ok (draws : Nat → P384.Draw)
     (n i : Nat) (k : mid.p384.PrivateKey) (hr : drawKeygen draws i n (.Ok k)) :
     0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n384 ∧
       ∀ key, p384Key (wordsNat k.scalar.val) key → p384Keygen draws i n (.Ok key) := by
@@ -1134,7 +1167,7 @@ theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.E
     · simp at hr
 
 /-- A failure `generate_loop` returns is `p384Keygen`'s. -/
-theorem drawKeygen_err (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_err (draws : Nat → P384.Draw)
     (n i : Nat) (e : error.Error) (hr : drawKeygen draws i n (.Err e)) :
     p384Keygen draws i n (.Err e) := by
   induction n generalizing i with
@@ -1194,16 +1227,15 @@ open P384
 system source whose bytes, read big-endian, are in [1, n), and key generation
 is refused if a draw fails before one is, or none is. The draws themselves are
 outside the functional spec. -/
-theorem p384_generate (h : Runs) (hvg : RunsP384) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 48) :
+theorem p384_generate (h : Runs) (hvg : RunsP384) (draws : Nat → P384.Draw)
+    (hdraw : ∀ i, mid.p384.PrivateKey.draw i (Array.repeat 48#usize 0#u8).to_slice = ok (draws i)) :
     high.agreement.PrivateKey.generate high.agreement.ECDH_P384 ⦃ key => p384Keygen draws 0 64 key ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.ECDH_P384 high.agreement.Algorithm.generate
     high.agreement.Keyed.generate
   simp only [p384Agree_random]
   unfold mid.p384.PrivateKey.generate
   step as ⟨_⟩
-  step with generate_loop_spec draws hdraw hlen 64 0 as ⟨r, hr⟩
+  step with generate_loop_spec draws hdraw 64 0 as ⟨r, hr⟩
   rcases r with k | e
   · obtain ⟨hk0, hk, hkey⟩ := drawKeygen_ok draws 64 0 k hr
     simp only [p384Agree_encode_public]

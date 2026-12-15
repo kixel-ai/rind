@@ -5,7 +5,7 @@ public import Rind.Aes
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 /-!
-# The crypto extension's AES key expansion and block cipher
+# AArch64 AES key expansion and block cipher
 
 `Rind.Aarch64.Neon` models the NEON intrinsics they call. The key expansions
 compute FIPS 197's round keys as Vale's AES spec lays them out, and the block
@@ -680,9 +680,6 @@ def RunsAesHw : Prop :=
   (∃ e, low.entry.Entry.new_secret = ok e) ∧
   (∃ hw, low.aarch64.cpu.HaveCryptoExt.check = ok (some hw))
 
-/-- The shared AES API proofs use the crypto extension on aarch64. -/
-abbrev RunsAes := RunsAesHw
-
 /-- `expand_key` of a key of 16 bytes expands a copy of it that `expand_copy` makes. -/
 theorem expand_key_16_eq (key : Slice U8) (hk : key.length = 16) :
     mid.aes.expand_key key = mid.aes.expand_copy 16#usize key := by
@@ -881,52 +878,89 @@ theorem hw_decrypt_block_spec (hk : low.aarch64.aes.HwDecKey) (alg : Algorithm) 
     simp only [low.aarch64.aes.AesDecKey.decrypt_block, hw_decrypt_block_eq (N := 15#usize) .AES_256 rfl, hrk,
       aesDecrypt]
 
-/-! ## The keys -/
+/-! ## Dispatch on the public crypto-extension check -/
 
-/-- `k` holds FIPS 197's round keys, on the crypto extension's AES
-instructions, for the AES key bytes `key`, which `alg` sizes. -/
-def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesKey) : Prop :=
-  key.length = 4 * nk alg ∧ ∃ hk, k = .Hw hk ∧ HwKeyIs alg (seqNat8ToSeqNat32LE key) hk
+/-- Either result of the public CPU test selects a verified path. -/
+def RunsAes : Prop :=
+  (∃ e, low.entry.Entry.new_secret = ok e) ∧
+  (∃ opt, low.aarch64.cpu.HaveCryptoExt.check = ok opt)
 
-/-- `k` holds `KeyExpansionEIC`'s round keys, in reverse, on the crypto
-extension's AES instructions, for the AES key bytes `key`, which `alg` sizes. -/
+def EncKeyIs (alg : Algorithm) (kw : List (BitVec 32)) (k : mid.aes.Aes) : Prop :=
+  (∃ hk, k = .Hw hk ∧ HwKeyIs alg kw hk) ∨ k = .Vpaes ⟨alg, kw⟩
+
+def AesIs (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) : Prop :=
+  key.length = 4 * nk alg ∧ EncKeyIs alg (seqNat8ToSeqNat32LE key) k
+
 def AesDecIs (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey) : Prop :=
-  key.length = 4 * nk alg ∧ ∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk
+  key.length = 4 * nk alg ∧
+    ((∃ hk, k = .Hw hk ∧ HwDecKeyIs alg (seqNat8ToSeqNat32LE key) hk) ∨
+     k = .Vpaes ⟨alg, seqNat8ToSeqNat32LE key⟩)
 
-/-- `mid::aes::expand_key` expands an AES key of the algorithm's length on the
-crypto extension. -/
-theorem expand_key_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
-    mid.aes.expand_key key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
-  have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
-  cases alg
-  · exact WP.spec_mono (expand_key128_spec h key (by simpa [nk] using hk))
-      fun k ⟨k128, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-  · exact WP.spec_mono (expand_key192_spec h key (by simpa [nk] using hk))
-      fun k ⟨k192, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-  · exact WP.spec_mono (expand_key256_spec h key (by simpa [nk] using hk))
-      fun k ⟨k256, hk1, hk2⟩ => ⟨hl, _, hk1, rfl, hk2⟩
-
-/-- `AesDecKey::new` expands an AES key of the algorithm's length on the
-crypto extension. -/
-theorem dec_key_new_mode_spec (h : RunsAesHw) (alg : Algorithm) (key : Slice U8)
-    (hk : key.length = 4 * nk alg) :
-    low.aarch64.aes.AesDecKey.new key ⦃ k => AesDecIs alg (bvs key.val) k ⦄ := by
-  have hl : (bvs key.val).length = 4 * nk alg := by simpa using hk
-  exact WP.spec_mono (dec_key_new_spec h alg key hk) fun k ⟨hwk, hk1, hk2⟩ => ⟨hl, hwk, hk1, hk2⟩
+theorem encrypt_dispatch (alg : Algorithm) (kw : List (BitVec 32)) (k : mid.aes.Aes)
+    (hk : EncKeyIs alg kw k) (b : Std.Array U8 16#usize) :
+    low.aarch64.aes.AesKey.encrypt_block k b = ok (storeBytes (aesEncrypt alg kw (loadBytes b.val))) := by
+  rcases hk with ⟨hwk, rfl, hwk_is⟩ | rfl
+  · exact hw_encrypt_block hwk alg _ hwk_is b
+  · rfl
 
 theorem aes_encrypt (alg : Algorithm) (key : List (BitVec 8)) (k : mid.aes.Aes) (hk : AesIs alg key k)
     (b : Std.Array U8 16#usize) :
     low.aarch64.aes.AesKey.encrypt_block k b =
-      ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) := by
-  obtain ⟨-, hwk, rfl, hwk_is⟩ := hk
-  exact hw_encrypt_block hwk alg _ hwk_is b
+      ok (storeBytes (aesEncrypt alg (seqNat8ToSeqNat32LE key) (leBytesToQuad32 (bvs b.val)))) :=
+  encrypt_dispatch alg _ k hk.2 b
 
-/-- Decryption under a key returned by this backend agrees with FIPS 197. -/
 theorem aes_decrypt (alg : Algorithm) (key : List (BitVec 8)) (k : low.aarch64.aes.AesDecKey)
     (hk : AesDecIs alg key k) (b : Std.Array U8 16#usize) :
     low.aarch64.aes.AesDecKey.decrypt_block k b =
       ok (storeBytes (aesDecrypt alg (seqNat8ToSeqNat32LE key) (loadBytes b.val))) := by
-  obtain ⟨-, hwk, rfl, hwk_is⟩ := hk
-  exact hw_decrypt_block_spec hwk alg _ hwk_is b
+  rcases hk.2 with ⟨hwk, rfl, hwk_is⟩ | rfl
+  · exact hw_decrypt_block_spec hwk alg _ hwk_is b
+  · rfl
+
+theorem dec_key_new_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+    low.aarch64.aes.AesDecKey.new key ⦃ k => AesDecIs alg (bvs key.val) k ⦄ := by
+  obtain ⟨he, _ | tok, hc⟩ := h
+  · cases alg <;> simp [nk] at hk <;>
+      simp [low.aarch64.aes.AesDecKey.new, hc, hk, low.aarch64.vpaes_armv8.VpaesDecKey.new,
+        low.aarch64.vpaes_armv8.expand, WP.spec_ok, AesDecIs, bvs, nk]
+  · exact WP.spec_mono (dec_key_new_spec ⟨he, tok, hc⟩ alg key hk) fun _ h => ⟨by simpa using hk, .inl h⟩
+
+theorem vpaes_expand (hc : low.aarch64.cpu.HaveCryptoExt.check = ok none)
+    (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+    mid.aes.expand_key key = ok (.Vpaes ⟨alg, seqNat8ToSeqNat32LE (bvs key.val)⟩) := by
+  have hcopy : mid.aes.expand_key key = mid.aes.expand_copy key.len key := by
+    cases alg <;> simp [nk] at hk <;>
+      simp only [mid.aes.expand_key, Slice.len_val, hk] <;> congr 1 <;> scalar_tac
+  have hn : key.length ≤ 32 := by rw [hk]; cases alg <;> decide
+  rw [hcopy]
+  have he : mid.aes.expand_copy key.len key = low.aarch64.aes.AesKey.new key := by
+    simp only [mid.aes.expand_copy, core.array.Array.index_mut, core.ops.index.IndexMutSlice,
+      core.slice.index.Slice.index_mut, core.slice.index.SliceIndexRangeToUsizeSlice,
+      core.slice.index.SliceIndexRangeToUsizeSlice.index_mut, core.slice.Slice.copy_from_slice,
+      low.ct.secret_slice]
+    simp [hn]
+    split
+    · simp only [bind_ok]
+    · rename_i hne
+      exact absurd (by apply UScalar.eq_of_val_eq; simp [hn]) hne
+  rw [he]
+  cases alg <;> simp [nk] at hk <;>
+    simp [low.aarch64.aes.AesKey.new, hc, hk, low.aarch64.vpaes_armv8.VpaesKey.new,
+      low.aarch64.vpaes_armv8.expand, bvs]
+
+theorem expand_key_mode_spec (h : RunsAes) (alg : Algorithm) (key : Slice U8) (hk : key.length = 4 * nk alg) :
+    mid.aes.expand_key key ⦃ k => AesIs alg (bvs key.val) k ⦄ := by
+  have hl : (bvs key.val).length = 4 * nk alg := by simp [bvs, hk]
+  obtain ⟨he, _ | tok, hc⟩ := h
+  · rw [vpaes_expand hc alg key hk, WP.spec_ok]
+    exact ⟨hl, .inr rfl⟩
+  have h : RunsAesHw := ⟨he, tok, hc⟩
+  cases alg
+  · exact WP.spec_mono (expand_key128_spec h key (by simpa [nk] using hk))
+      fun k ⟨k128, hk1, hk2⟩ => ⟨hl, .inl ⟨_, hk1, rfl, hk2⟩⟩
+  · exact WP.spec_mono (expand_key192_spec h key (by simpa [nk] using hk))
+      fun k ⟨k192, hk1, hk2⟩ => ⟨hl, .inl ⟨_, hk1, rfl, hk2⟩⟩
+  · exact WP.spec_mono (expand_key256_spec h key (by simpa [nk] using hk))
+      fun k ⟨k256, hk1, hk2⟩ => ⟨hl, .inl ⟨_, hk1, rfl, hk2⟩⟩
 
 end rind.aarch64

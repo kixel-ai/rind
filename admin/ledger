@@ -72,6 +72,16 @@ GROUPS = [
         "rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms",
     ),
     (
+        r"X86_64/Vpaes(Modes)?Ffi\.lean",
+        "the six Rust calls to x86_64 vpaes",
+        "The System V bindings supply the register arguments, stack space, statics, buffer permissions, key layout and returned bytes. Lean checks the assembly's schedule, block, CTR32 and CBC results and memory effects. The byte checks cover the Linux routines, relocations and statics and compare Apple's copies.",
+    ),
+    (
+        r"X86_64/GhashSsse3Ffi\.lean",
+        "the Rust call to x86_64 SSSE3 GHASH",
+        "`ghash_ffi` binds the nonempty call to the System V arguments, aligned table and statics, input, writable state and returned bytes. `X86_64/GhashSsse3` proves the assembly computes SP 800-38D and preserves the rest of memory. `X86_64/GhashSsse3Table` proves the Rust constructor. The byte checks cover the Linux routine, relocations and statics and compare Apple's copy.",
+    ),
+    (
         r"X86_64/AesCbcVaesFfi\.lean",
         "the Rust call to rind's VAES AES-CBC decryption",
         "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy",
@@ -87,8 +97,8 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MlDsaAccL[457]|Sha256Hw)|X86_64/Generated/(Affine|Affinex|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x))\.lean",
-        "rind's Lean proofs of AArch64 constant-time comparisons, ML-DSA pointwise accumulation, the SHA-256 crypto-extension routine, x86_64 P-256 mixed addition and x86_64 RSA scalar and 4x multiplication and 8x squaring routines",
+        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MixAddP(256|384)|MlDsaAccL[457]|Sha256Hw|Sha256Scalar)|X86_64/Generated/(Affine|Affinex|ChaCha20Ssse3|MixAddP(256|384)(Alt)?|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
+        "rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, both SHA-256 routines, x86_64 SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
     ),
     (

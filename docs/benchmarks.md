@@ -15,7 +15,7 @@ How long rind and the usual Rust crypto libraries take for the same operations, 
 | `azure-x64` | Intel(R) Xeon(R) 6973P-C | NixOS 26.11 (Zokor) (Linux 6.18.63) | 2026-12-14 at [`45c4a9a9`](https://github.com/kixel-ai/rind/commit/45c4a9a909a6b82645560c792855fdef0188948c) |
 | `azure-arm` | Neoverse-V3 | NixOS 26.11 (Zokor) (Linux 6.18.63) | 2026-12-14 at [`45c4a9a9`](https://github.com/kixel-ai/rind/commit/45c4a9a909a6b82645560c792855fdef0188948c) |
 
-Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host runs `admin/bench-report` only when idle. A host that CI runners and agent sessions keep busy runs it on cores it keeps that work off for the timing: on Linux two whole cores, or on a hybrid Intel CPU two of each type, timed in a pass each, and on macOS the fastest cores, by moving the work into the background band. The work then shares only the caches and power budget, and the host times no every-logical-CPU rows and no build cost.
+Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host runs `admin/bench-report` only when idle. A host that CI runners and agent sessions keep busy runs it on cores it keeps that work off for the timing: on Linux two whole cores, or on a hybrid Intel CPU two of each type, timed in a pass each, and on macOS the fastest cores, by moving the work into the background band. The work then shares only the caches and power budget, and the host times no every-logical-CPU rows and no builds.
 
 ## Methodology
 
@@ -65,10 +65,6 @@ The versions of each library's crates that `rind-bench` built, from `Cargo.lock`
 | RustCrypto + dalek | `x25519-dalek` | 3.0.0 |
 | RustCrypto + dalek | `ed448-goldilocks` | 0.9.0 |
 | RustCrypto + dalek | `hpke` | 0.15.2 |
-| RustCrypto + dalek | `blind-rsa-signatures` | 0.19.0 (rind's fork in `thirdparty/blind-rsa-signatures`) |
-| RustCrypto + dalek | `voprf` | 0.6.0-pre.2 |
-| RustCrypto + dalek | `vrf-rfc9381` | 0.0.7 |
-| RustCrypto + dalek | `spake2plus` | 0.1.0 |
 | RustCrypto + dalek | `argon2` | 0.6.0 |
 | RustCrypto + dalek | `slh-dsa` | 0.2.0 |
 | libcrux | `libcrux-aes` | 0.0.10 |
@@ -92,7 +88,7 @@ The versions of each library's crates that `rind-bench` built, from `Cargo.lock`
 
 Libraries measured with rustls come first. Within each group, libraries with timings for more TLS 1.3 families come first. Ties go to the lower geometric mean time on TLS cases all libraries share. Each case pairs the same operation, message size and CPU. Each cell holds a square per host, colored by that library's time over the fastest library's on the same host, as the legend shows. A shield in a square marks a proof: whole with a check where it covers all the code (✓), with a question mark where it rests on an assumption (?), and half filled where it covers only part (◐). Each square's tooltip, in the SVG opened on its own, gives its time; the tables below each host give them all. A library with no square doesn't offer the operation, or the host didn't time it, as its section says.
 
-The rustls rows run both peers in one process. Only dedicated hosts time simultaneous handshakes on every logical CPU. A full handshake over rind-rustls's default provider, both peers, makes 207 heap allocations at the fewest, with an ECDSA P-256 certificate on x86_64, not counting ML-KEM-768's own, which vary with the CPU; `rind-rustls/tests/allocations.rs` pins the count. The next figure is not directly comparable: over rustls's aws-lc-rs provider a handshake makes 214 through Rust's allocator and about 90 more in AWS-LC's C code, which only a process-wide count such as valgrind's sees (2026-11-13).
+The rustls rows run both peers in one process. Only dedicated hosts time simultaneous handshakes on every logical CPU. A full handshake over rind-rustls's default provider, both peers, makes 206 heap allocations at the fewest, with an ECDSA P-256 certificate on x86_64, not counting ML-KEM-768's own, which vary with the CPU; `rind-rustls/tests/allocations.rs` pins the count. The next figure is not directly comparable: over rustls's aws-lc-rs provider a handshake makes 214 through Rust's allocator and about 90 more in AWS-LC's C code, which only a process-wide count such as valgrind's sees (2026-11-13).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/overview-dark.svg">
@@ -237,24 +233,6 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | X-Wing key generation | 13.09 µs ✓ | - | - | - | - | 76.17 µs | 53.85 µs |
 | X-Wing encapsulate | 31.74 µs ✓ | - | - | - | - | 124.94 µs | 83.97 µs |
 | X-Wing decapsulate | 25.39 µs ✓ | - | - | - | - | 206.25 µs | 102.24 µs |
-| Blind RSA-2048 blind | 57.67 µs | - | - | - | - | 429.80 µs | - |
-| Blind RSA-2048 sign | 421.23 µs | - | - | - | - | 1.88 ms | - |
-| Blind RSA-2048 finalize | 11.81 µs | - | - | - | - | 58.56 µs | - |
-| Blind RSA-2048 verify | 11.47 µs | - | - | - | - | 52.09 µs | - |
-| OPRF ristretto255 blind | 30.75 µs | - | - | - | - | 37.06 µs | - |
-| OPRF ristretto255 evaluate | 22.94 µs | - | - | - | - | 30.81 µs | - |
-| OPRF ristretto255 finalize | 24.60 µs | - | - | - | - | 41.03 µs | - |
-| VOPRF P-384 blind | 139.61 µs ✓ | - | - | - | - | 776.67 µs | - |
-| VOPRF P-384 evaluate | 495.76 µs ✓ | - | - | - | - | 3.39 ms | - |
-| VOPRF P-384 finalize | 655.82 µs ✓ | - | - | - | - | 4.73 ms | - |
-| ECVRF edwards25519 prove | 68.59 µs | - | - | - | - | 104.23 µs | - |
-| ECVRF edwards25519 verify | 73.37 µs ✓ | - | - | - | - | 114.80 µs | - |
-| ECVRF P-256 prove | 89.79 µs ✓ | - | - | - | - | 577.41 µs | - |
-| ECVRF P-256 verify | 95.40 µs ✓ | - | - | - | - | 741.65 µs | - |
-| SPAKE2+ P-256 prover share | 24.31 µs | - | - | - | - | 428.54 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | 112.00 µs | - | - | - | - | 1.08 ms | - |
-| SPAKE2+ P-256 prover confirmation and key | 87.84 µs | - | - | - | - | 647.48 µs | - |
-| SPAKE2+ P-256 verifier key | 51 ns | - | - | - | - | 68 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 2.96 ms | - | 6.13 ms | - | - | 4.52 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 78.19 ms | - | 131.39 ms | - | - | 107.66 ms | - |
 
@@ -398,24 +376,6 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | X-Wing key generation | 9.41 µs ✓ | - | - | - | - | 50.09 µs | 37.17 µs |
 | X-Wing encapsulate | 21.29 µs ✓ | - | - | - | - | 77.96 µs | 57.53 µs |
 | X-Wing decapsulate | 16.45 µs ✓ | - | - | - | - | 130.00 µs | 73.31 µs |
-| Blind RSA-2048 blind | 41.10 µs | - | - | - | - | 243.57 µs | - |
-| Blind RSA-2048 sign | 346.68 µs | - | - | - | - | 1.06 ms | - |
-| Blind RSA-2048 finalize | 8.94 µs | - | - | - | - | 34.24 µs | - |
-| Blind RSA-2048 verify | 8.77 µs | - | - | - | - | 29.64 µs | - |
-| OPRF ristretto255 blind | 27.45 µs ✓ | - | - | - | - | 31.44 µs | - |
-| OPRF ristretto255 evaluate | 21.55 µs ✓ | - | - | - | - | 25.78 µs | - |
-| OPRF ristretto255 finalize | 22.66 µs ✓ | - | - | - | - | 34.25 µs | - |
-| VOPRF P-384 blind | 104.09 µs ✓ | - | - | - | - | 411.42 µs | - |
-| VOPRF P-384 evaluate | 368.89 µs ✓ | - | - | - | - | 1.74 ms | - |
-| VOPRF P-384 finalize | 506.15 µs ✓ | - | - | - | - | 2.43 ms | - |
-| ECVRF edwards25519 prove | 60.79 µs ✓ | - | - | - | - | 84.57 µs | - |
-| ECVRF edwards25519 verify | 50.60 µs ✓ | - | - | - | - | 95.75 µs | - |
-| ECVRF P-256 prove | 66.45 µs ✓ | - | - | - | - | 266.03 µs | - |
-| ECVRF P-256 verify | 73.48 µs ✓ | - | - | - | - | 345.19 µs | - |
-| SPAKE2+ P-256 prover share | 17.76 µs | - | - | - | - | 196.61 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | 80.72 µs | - | - | - | - | 492.79 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | 62.72 µs | - | - | - | - | 295.12 µs | - |
-| SPAKE2+ P-256 verifier key | 36 ns | - | - | - | - | 58 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 3.66 ms | - | 7.89 ms | - | - | 4.94 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 63.88 ms | - | 129.59 ms | - | - | 100.39 ms | - |
 
@@ -551,24 +511,6 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | X-Wing key generation | 16.91 µs ✓ | - | - | - | - | 63.91 µs | 66.97 µs |
 | X-Wing encapsulate | 35.22 µs ✓ | - | - | - | - | 136.65 µs | 119.75 µs |
 | X-Wing decapsulate | 24.84 µs ✓ | - | - | - | - | 189.82 µs | 136.13 µs |
-| Blind RSA-2048 blind | 101.18 µs | - | - | - | - | 305.13 µs | - |
-| Blind RSA-2048 sign | 630.25 µs | - | - | - | - | 1.56 ms | - |
-| Blind RSA-2048 finalize | 17.07 µs | - | - | - | - | 50.79 µs | - |
-| Blind RSA-2048 verify | 15.85 µs | - | - | - | - | 45.45 µs | - |
-| OPRF ristretto255 blind | 46.52 µs ✓ | - | - | - | - | 57.47 µs | - |
-| OPRF ristretto255 evaluate | 39.35 µs ✓ | - | - | - | - | 46.30 µs | - |
-| OPRF ristretto255 finalize | 41.13 µs ✓ | - | - | - | - | 56.79 µs | - |
-| VOPRF P-384 blind | 171.74 µs ✓ | - | - | - | - | 536.67 µs | - |
-| VOPRF P-384 evaluate | 625.00 µs ✓ | - | - | - | - | 2.29 ms | - |
-| VOPRF P-384 finalize | 812.35 µs ✓ | - | - | - | - | 3.18 ms | - |
-| ECVRF edwards25519 prove | 103.38 µs ✓ | - | - | - | - | 167.61 µs | - |
-| ECVRF edwards25519 verify | 82.89 µs ✓ | - | - | - | - | 182.83 µs | - |
-| ECVRF P-256 prove | 119.20 µs ✓ | - | - | - | - | 343.44 µs | - |
-| ECVRF P-256 verify | 123.69 µs ✓ | - | - | - | - | 443.20 µs | - |
-| SPAKE2+ P-256 prover share | 30.75 µs | - | - | - | - | 270.08 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | 150.91 µs | - | - | - | - | 650.65 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | 119.55 µs | - | - | - | - | 397.31 µs | - |
-| SPAKE2+ P-256 verifier key | 45 ns | - | - | - | - | 65 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 5.26 ms | - | 10.27 ms | - | - | 8.02 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 89.08 ms | - | 134.69 ms | - | - | 132.16 ms | - |
 
@@ -714,24 +656,6 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | X-Wing key generation | 7.19 µs ✓ | - | - | - | - | 50.22 µs | 35.99 µs |
 | X-Wing encapsulate | 15.99 µs ✓ | - | - | - | - | 78.97 µs | 57.44 µs |
 | X-Wing decapsulate | 13.96 µs ✓ | - | - | - | - | 128.96 µs | 70.71 µs |
-| Blind RSA-2048 blind | 37.57 µs | - | - | - | - | 250.13 µs | - |
-| Blind RSA-2048 sign | 108.15 µs | - | - | - | - | 1.19 ms | - |
-| Blind RSA-2048 finalize | 5.91 µs | - | - | - | - | 38.15 µs | - |
-| Blind RSA-2048 verify | 5.29 µs | - | - | - | - | 33.32 µs | - |
-| OPRF ristretto255 blind | 24.81 µs ✓ | - | - | - | - | 29.00 µs | - |
-| OPRF ristretto255 evaluate | 19.33 µs ✓ | - | - | - | - | 24.93 µs | - |
-| OPRF ristretto255 finalize | 20.31 µs ✓ | - | - | - | - | 31.46 µs | - |
-| VOPRF P-384 blind | 94.00 µs ✓ | - | - | - | - | 435.74 µs | - |
-| VOPRF P-384 evaluate | 336.19 µs ✓ | - | - | - | - | 1.86 ms | - |
-| VOPRF P-384 finalize | 446.04 µs ✓ | - | - | - | - | 2.63 ms | - |
-| ECVRF edwards25519 prove | 54.54 µs ✓ | - | - | - | - | 77.56 µs | - |
-| ECVRF edwards25519 verify | 43.99 µs ✓ | - | - | - | - | 87.53 µs | - |
-| ECVRF P-256 prove | 59.31 µs ✓ | - | - | - | - | 288.57 µs | - |
-| ECVRF P-256 verify | 63.62 µs ✓ | - | - | - | - | 369.28 µs | - |
-| SPAKE2+ P-256 prover share | 16.79 µs | - | - | - | - | 214.70 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | 74.31 µs | - | - | - | - | 535.87 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | 57.15 µs | - | - | - | - | 322.59 µs | - |
-| SPAKE2+ P-256 verifier key | 41 ns | - | - | - | - | 72 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 1.41 ms | - | 4.42 ms | - | - | 3.47 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 36.76 ms | - | 81.09 ms | - | - | 69.61 ms | - |
 
@@ -879,24 +803,6 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | X-Wing key generation | 9.65 µs ✓ | - | - | - | - | 32.38 µs | 28.67 µs |
 | X-Wing encapsulate | 20.04 µs ✓ | - | - | - | - | 52.60 µs | 43.85 µs |
 | X-Wing decapsulate | 15.27 µs ✓ | - | - | - | - | 80.40 µs | 50.07 µs |
-| Blind RSA-2048 blind | 32.91 µs | - | - | - | - | 291.73 µs | - |
-| Blind RSA-2048 sign | 256.45 µs | - | - | - | - | 993.75 µs | - |
-| Blind RSA-2048 finalize | 7.50 µs | - | - | - | - | 34.42 µs | - |
-| Blind RSA-2048 verify | 6.92 µs | - | - | - | - | 29.82 µs | - |
-| OPRF ristretto255 blind | 22.54 µs ✓ | - | - | - | - | 38.20 µs | - |
-| OPRF ristretto255 evaluate | 16.95 µs ✓ | - | - | - | - | 20.59 µs | - |
-| OPRF ristretto255 finalize | 17.79 µs ✓ | - | - | - | - | 27.85 µs | - |
-| VOPRF P-384 blind | 86.78 µs ✓ | - | - | - | - | 399.26 µs | - |
-| VOPRF P-384 evaluate | 302.62 µs ✓ | - | - | - | - | 1.70 ms | - |
-| VOPRF P-384 finalize | 386.68 µs ✓ | - | - | - | - | 2.37 ms | - |
-| ECVRF edwards25519 prove | 48.83 µs ✓ | - | - | - | - | 65.76 µs | - |
-| ECVRF edwards25519 verify | 39.80 µs ✓ | - | - | - | - | 74.54 µs | - |
-| ECVRF P-256 prove | 51.08 µs ✓ | - | - | - | - | 259.58 µs | - |
-| ECVRF P-256 verify | 55.18 µs ✓ | - | - | - | - | 335.73 µs | - |
-| SPAKE2+ P-256 prover share | 14.93 µs | - | - | - | - | 190.31 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | 63.86 µs | - | - | - | - | 477.44 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | 48.93 µs | - | - | - | - | 285.98 µs | - |
-| SPAKE2+ P-256 verifier key | 25 ns | - | - | - | - | 38 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 2.21 ms | - | 4.66 ms | - | - | 4.03 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 24.67 ms | - | 67.33 ms | - | - | 60.24 ms | - |
 | AES-128-GCM seal, 32 B, without a DIT guard | 54 ns ✓ | - | - | - | - | - | - |
@@ -1052,24 +958,6 @@ Not timed on `azure-x64`: full handshake, X25519, every logical CPU, resumed han
 | X-Wing key generation | 12.93 µs ✓ | - | - | - | - | 77.24 µs | 56.32 µs |
 | X-Wing encapsulate | 27.89 µs ✓ | - | - | - | - | 117.81 µs | 87.93 µs |
 | X-Wing decapsulate | 22.26 µs ✓ | - | - | - | - | 197.09 µs | 111.09 µs |
-| Blind RSA-2048 blind | 64.69 µs | - | - | - | - | 427.68 µs | - |
-| Blind RSA-2048 sign | 207.66 µs | - | - | - | - | 1.78 ms | - |
-| Blind RSA-2048 finalize | 10.68 µs | - | - | - | - | 59.32 µs | - |
-| Blind RSA-2048 verify | 8.94 µs | - | - | - | - | 51.65 µs | - |
-| OPRF ristretto255 blind | 41.28 µs ✓ | - | - | - | - | 49.96 µs | - |
-| OPRF ristretto255 evaluate | 32.90 µs ✓ | - | - | - | - | 39.44 µs | - |
-| OPRF ristretto255 finalize | 34.78 µs ✓ | - | - | - | - | 51.39 µs | - |
-| VOPRF P-384 blind | 168.17 µs ✓ | - | - | - | - | 611.58 µs | - |
-| VOPRF P-384 evaluate | 649.49 µs ✓ | - | - | - | - | 2.61 ms | - |
-| VOPRF P-384 finalize | 792.51 µs ✓ | - | - | - | - | 3.63 ms | - |
-| ECVRF edwards25519 prove | 91.60 µs ✓ | - | - | - | - | 126.07 µs | - |
-| ECVRF edwards25519 verify | 74.45 µs ✓ | - | - | - | - | 144.03 µs | - |
-| ECVRF P-256 prove | 105.57 µs ✓ | - | - | - | - | 424.56 µs | - |
-| ECVRF P-256 verify | 113.06 µs ✓ | - | - | - | - | 546.79 µs | - |
-| SPAKE2+ P-256 prover share | 29.53 µs | - | - | - | - | 309.44 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | 130.76 µs | - | - | - | - | 777.64 µs | - |
-| SPAKE2+ P-256 prover confirmation and key | 101.19 µs | - | - | - | - | 467.17 µs | - |
-| SPAKE2+ P-256 verifier key | 77 ns | - | - | - | - | 124 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 2.99 ms | - | 7.96 ms | - | - | 6.18 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 65.00 ms | - | 156.59 ms | - | - | 129.42 ms | - |
 
@@ -1215,24 +1103,6 @@ Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed han
 | X-Wing key generation | 15.61 µs ✓ | - | - | - | - | 60.26 µs | 70.79 µs |
 | X-Wing encapsulate | 39.46 µs ✓ | - | - | - | - | 100.67 µs | 107.32 µs |
 | X-Wing decapsulate | 30.47 µs ✓ | - | - | - | - | 159.18 µs | 138.39 µs |
-| Blind RSA-2048 blind | 56.92 µs | - | - | - | - | 472.87 µs | - |
-| Blind RSA-2048 sign | 496.52 µs | - | - | - | - | 1.87 ms | - |
-| Blind RSA-2048 finalize | 14.05 µs | - | - | - | - | 60.54 µs | - |
-| Blind RSA-2048 verify | 13.01 µs | - | - | - | - | 50.30 µs | - |
-| OPRF ristretto255 blind | 40.43 µs ✓ | - | - | - | - | 48.87 µs | - |
-| OPRF ristretto255 evaluate | 32.69 µs ✓ | - | - | - | - | 41.13 µs | - |
-| OPRF ristretto255 finalize | 33.96 µs ✓ | - | - | - | - | 52.62 µs | - |
-| VOPRF P-384 blind | 165.08 µs ✓ | - | - | - | - | 805.45 µs | - |
-| VOPRF P-384 evaluate | 588.48 µs ✓ | - | - | - | - | 3.49 ms | - |
-| VOPRF P-384 finalize | 758.82 µs ✓ | - | - | - | - | 4.85 ms | - |
-| ECVRF edwards25519 prove | 89.17 µs ✓ | - | - | - | - | 128.30 µs | - |
-| ECVRF edwards25519 verify | 71.31 µs ✓ | - | - | - | - | 146.41 µs | - |
-| ECVRF P-256 prove | 95.16 µs ✓ | - | - | - | - | 612.17 µs | - |
-| ECVRF P-256 verify | 100.66 µs ✓ | - | - | - | - | 792.55 µs | - |
-| SPAKE2+ P-256 prover share | 26.37 µs | - | - | - | - | 459.11 µs | - |
-| SPAKE2+ P-256 verifier share and confirmation | 118.75 µs | - | - | - | - | 1.15 ms | - |
-| SPAKE2+ P-256 prover confirmation and key | 92.72 µs | - | - | - | - | 691.36 µs | - |
-| SPAKE2+ P-256 verifier key | 70 ns | - | - | - | - | 79 ns | - |
 | Argon2id 16 MiB t=1 p=1 | 6.36 ms | - | 7.35 ms | - | - | 6.10 ms | - |
 | Argon2id 64 MiB t=3 p=4 | 81.18 ms | - | 107.83 ms | - | - | 90.64 ms | - |
 | AES-128-GCM seal, 32 B, without a DIT guard | 38 ns ✓ | - | - | - | - | - | - |
@@ -1250,7 +1120,7 @@ Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed han
 
 ## Build cost
 
-Build cost was not measured because every host shared its CPUs with other work.
+No host has measured build cost yet.
 
 ## CPU tiers
 
@@ -1381,10 +1251,6 @@ This weekly snapshot has no comparable threaded TLS handshake results.
 | `aes256-kwp-wrap/*/32B` | 0.89 |  |  |  | 0.86 |  | 1.00 | 0.86 | 0.71 |  | 0.98 | 0.89 | 1.02 | 0.43 |
 | `argon2id-16MiB-t1-p1/*` | 0.58 |  |  |  |  |  |  |  | 0.98 |  |  | 0.99 |  |  |
 | `argon2id-64MiB-t3-p4/*` | 0.76 |  |  |  |  |  |  |  | 0.94 |  |  | 0.91 |  |  |
-| `blind-rsa2048-blind/*` | 0.13 |  |  |  |  |  |  |  | 0.13 |  |  | 0.15 |  |  |
-| `blind-rsa2048-finalize/*` | 0.20 |  |  |  |  |  |  |  | 0.25 |  |  | 0.18 |  |  |
-| `blind-rsa2048-sign/*` | 0.23 |  |  |  |  |  |  |  | 0.25 |  |  | 0.27 |  |  |
-| `blind-rsa2048-verify/*` | 0.21 |  |  |  |  |  |  |  | 0.26 |  |  | 0.20 |  |  |
 | `chacha20poly1305-open/*/1200B` | 1.00 | 0.99 |  |  | 0.98 |  | 1.06 | 1.07 | 0.81 | 0.92 | 0.92 | 0.96 | 0.96 | 0.84 |
 | `chacha20poly1305-open/*/1350B` | 0.99 | 0.99 |  |  | 0.99 |  | 1.07 | 1.07 | 0.82 | 0.96 | 0.96 | 0.95 | 0.96 | 0.84 |
 | `chacha20poly1305-open/*/16KB` | 1.00 | 1.00 |  |  | 1.00 |  | 1.13 | 1.11 | 0.81 | 0.90 | 0.90 | 0.99 | 0.99 | 0.87 |
@@ -1502,9 +1368,6 @@ This weekly snapshot has no comparable threaded TLS handshake results.
 | `mlkem768-decaps/*` | 0.56 |  | 0.53 |  | 0.55 |  |  |  | 0.37 | 0.46 | 0.46 | 0.35 | 0.36 | 0.37 |
 | `mlkem768-encaps/*` | 0.66 |  | 0.67 |  | 0.79 |  |  |  | 0.66 | 0.82 | 0.81 | 0.64 | 0.64 | 0.58 |
 | `mlkem768-keygen/*` | 1.01 |  | 0.99 |  | 0.95 |  |  |  | 0.66 | 0.87 | 0.84 | 0.65 | 0.64 | 0.69 |
-| `oprf-ristretto255-blind/*` | 0.97 |  |  |  |  |  |  |  | 0.79 |  |  | 1.01 |  |  |
-| `oprf-ristretto255-evaluate/*` | 0.89 |  |  |  |  |  |  |  | 0.76 |  |  | 1.00 |  |  |
-| `oprf-ristretto255-finalize/*` | 0.75 |  |  |  |  |  |  |  | 0.65 |  |  | 1.00 |  |  |
 | `p256-ecdh-stored/*` | 0.89 |  |  | 0.96 | 0.95 |  |  |  | 0.71 |  | 0.71 | 0.54 | 0.55 | 0.65 |
 | `p256-ecdh/*` | 0.90 |  |  | 0.96 | 0.94 |  |  |  | 0.90 |  | 0.74 | 0.53 | 0.49 | 0.60 |
 | `p256-ecdsa-keygen/*` | 0.98 |  |  | 0.99 | 1.02 |  |  |  | 1.00 |  | 0.92 | 0.35 | 0.34 | 0.43 |
@@ -1647,17 +1510,6 @@ This weekly snapshot has no comparable threaded TLS handshake results.
 | `slhdsa-shake-256f-keygen/*` | 0.16 |  |  |  |  |  |  |  | 0.16 |  |  | 0.19 |  |  |
 | `slhdsa-shake-256f-sign/*` | 0.16 |  |  |  |  |  |  |  | 0.16 |  |  | 0.19 |  |  |
 | `slhdsa-shake-256f-verify/*` | 0.19 |  |  |  |  |  |  |  | 0.17 |  |  | 0.19 |  |  |
-| `spake2plus-p256-prover-finish/*` | 0.16 |  |  |  |  |  |  |  | 0.18 |  |  | 0.21 |  |  |
-| `spake2plus-p256-prover-start/*` | 0.10 |  |  |  |  |  |  |  | 0.11 |  |  | 0.13 |  |  |
-| `spake2plus-p256-verifier-finish/*` | 0.81 |  |  |  |  |  |  |  | 0.71 |  |  | 0.88 |  |  |
-| `spake2plus-p256-verifier-start/*` | 0.14 |  |  |  |  |  |  |  | 0.15 |  |  | 0.18 |  |  |
-| `voprf-p384-blind/*` | 0.18 |  |  |  |  |  |  |  | 0.19 |  |  | 0.31 |  |  |
-| `voprf-p384-evaluate/*` | 0.15 |  |  |  |  |  |  |  | 0.16 |  |  | 0.26 |  |  |
-| `voprf-p384-finalize/*` | 0.15 |  |  |  |  |  |  |  | 0.16 |  |  | 0.28 |  |  |
-| `vrf-edwards25519-prove/*` | 0.76 |  |  |  |  |  |  |  | 0.68 |  |  | 0.83 |  |  |
-| `vrf-edwards25519-verify/*` | 0.88 |  |  |  |  |  |  |  | 0.75 |  |  | 0.94 |  |  |
-| `vrf-p256-prove/*` | 0.15 |  |  |  |  |  |  |  | 0.16 |  |  | 0.19 |  |  |
-| `vrf-p256-verify/*` | 0.16 |  |  |  |  |  |  |  | 0.17 |  |  | 0.20 |  |  |
 | `x25519-ecdh-stored/*` | 0.99 |  |  | 0.99 | 0.99 |  |  |  | 0.82 |  | 0.82 | 0.43 | 0.42 | 0.70 |
 | `x25519-ecdh/*` | 0.99 |  |  | 1.00 | 0.99 |  |  |  | 0.81 |  | 0.80 | 0.79 | 0.49 | 0.68 |
 | `x25519-keygen/*` | 1.01 |  |  | 0.98 | 0.98 |  |  |  | 0.76 |  | 0.73 | 0.70 | 0.69 | 0.58 |
@@ -1677,7 +1529,6 @@ Each row names a published comparison where another library is more than 10% fas
 
 The CPU tiers rank every weekly benchmark but these, so none of them is a gap, whatever its cell:
 
-- FROST has no comparison library in the benchmark.
 - Sealing in pieces: only rind is timed, as aws-lc-rs and ring offer no incremental seal; ALGORITHMS.md compares it with the one-shot seal's rows.
 - RSA key generation: its time varies too much from run to run to rank.
 - RSA SPKI and PKCS#8 key loading: only rind is timed, as no other library's load does its work: aws-lc-rs and OpenSSL defer the Montgomery constants to the first use, ring and RustCrypto check PKCS#8's CRT values differently, and OpenSSL's PKCS#8 decoding checks nothing.
@@ -1695,7 +1546,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | `dit-per-call/*` | `mini` | 1.12× to 1.90× (RustCrypto + dalek, aws-lc-rs, ring) | Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which on `mini`'s M5 Pro took 53.9 ns to seal 32 B with AES-128-GCM against 10.3 ns while holding it, and 195 against 131 ns with ChaCha20-Poly1305. The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone. |
 | `aes*-cbc-decrypt/*/32B` | x86_64 tier, no AVX2 tier, no AVX tier | 1.10× to 1.29× (aws-lc-rs) | Not reproduced: only the November 28 weekly run, which these tier columns still hold, timed it, on AMD's EPYC 7763 (Zen 3), 9V74 (Zen 4), and 9V45 (Zen 5). Twelve later hosted rows on those three CPUs, covering each tier on each but the 9V45 without AVX, took 0.57 to 0.89× aws-lc-rs's time with the same CBC code and harness; https://github.com/kixel-ai/rind/pull/1444 lists them and the Ryzen 9 5900XT and 9950X runs. Delete this entry once a tier refresh drops the gap. |
 | AES-128 header protection | `desktop` E-cores | 1.11× (aws-lc-rs) | The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in two runs, up from 4.72 against 4.32 ns. The difference on the E-cores is under half a nanosecond and the same code takes 2.05 against 3.82 ns on the P-cores. Keep one path for threads that can move between cores. |
-| X448 | `desktop` E-cores, `mini` | 1.16× to 1.53× (OpenSSL) | [Close the X448 agreement gap on Apple silicon and Arrow Lake](../quest/m5/speed/x448-agreement.md) |
+| X448 | `desktop` E-cores, `mini` | 1.16× to 1.53× (OpenSSL) | [Speed up X448 public-key derivation on Apple silicon](../quest/m5/speed/x448-public-key.md) |
 | SHA-256, 64 B | `azure-arm` | 1.17× (graviola) | At 64 B, SHA-256 took 80.2 ns against Graviola's 68.7 ns (1.17×). The other quiet run of the same commit took 77.9 ns against RustCrypto's 70.9 ns (1.099×), with Graviola at 74.9 ns. Rind trailed by 9.9% to 16.8%, with only one run over the 10% threshold. Recheck at the next refresh. |
 
 ## Verified code
@@ -1710,32 +1561,32 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-4) |
 | ✓ | rind | `rsa2048-load-spki` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-5) |
 | ✓ | rind | `rsa2048-pkcs1-sha256-verify` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-6) |
-| ✓ | rind | `rsa2048-pss-sha256-verify` | x86_64 with bmi2, adx, sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-7) |
-| ✓ | rind | `rsa2048-pss-sha256-verify` | x86_64 with bmi2, adx, avx, avx2, bmi1, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-8) |
-| ✓ | rind | `rsa2048-pkcs1-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-9) |
-| ✓ | rind | `rsa2048-pss-sha256-sign` | x86_64 with bmi2, adx, sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-10) |
-| ✓ | rind | `rsa2048-pss-sha256-sign` | x86_64 with bmi2, adx, avx, avx2, bmi1, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-11) |
-| ✓ | rind | `rsa2048-load-spki` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-12) |
-| ✓ | rind | `rsa2048-load-pkcs8` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean) · [Coverage](https://rind.kixel.me/verified#proof-13) |
-| ✓ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean) · [Coverage](https://rind.kixel.me/verified#proof-14) |
-| ✓ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ShaBlocks.lean) · [Coverage](https://rind.kixel.me/verified#proof-15) |
-| ✓ | rind | `x25519-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-16) |
-| ✓ | rind | `x25519-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-17) |
-| ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-18) |
-| ✓ | rind | `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512f, avx512vl, avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lean) · [Coverage](https://rind.kixel.me/verified#proof-19) |
-| ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-20) |
-| ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-21) |
-| ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 without sha3 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-22) |
-| ✓ | rind | `ed25519-sign`, `ed25519-verify` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-23) |
-| ✓ | rind | `ed25519-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-24) |
-| ✓ | rind | `ed25519-sign`, `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, adx, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ifma.lean) · [Coverage](https://rind.kixel.me/verified#proof-25) |
-| ✓ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without avx512ifma, zen3, coffee_lake_u0 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-26) |
-| ✓ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without adx, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-27) |
-| ✓ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, zen3 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-28) |
-| ✓ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, coffee_lake_u0 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-29) |
-| ✓ | rind | `ed25519-sign`, `ed25519-verify` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-30) |
-| ✓ | rind | `ed25519-sign`, `ed25519-verify` | aarch64 without sha3 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-31) |
-| ✓ | rind | `ed25519-sign`, `ed25519-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-32) |
+| ✓ | rind | `rsa2048-pss-sha256-verify` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-7) |
+| ✓ | rind | `rsa2048-pkcs1-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-8) |
+| ✓ | rind | `rsa2048-pss-sha256-sign` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-9) |
+| ✓ | rind | `rsa2048-load-spki` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-10) |
+| ✓ | rind | `rsa2048-load-pkcs8` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean) · [Coverage](https://rind.kixel.me/verified#proof-11) |
+| ✓ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean) · [Coverage](https://rind.kixel.me/verified#proof-12) |
+| ✓ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ShaBlocks.lean) · [Coverage](https://rind.kixel.me/verified#proof-13) |
+| ✓ | rind | `x25519-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-14) |
+| ✓ | rind | `x25519-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-15) |
+| ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-16) |
+| ✓ | rind | `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512f, avx512vl, avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lean) · [Coverage](https://rind.kixel.me/verified#proof-17) |
+| ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-18) |
+| ✓ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*`, `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha2Proof.lean) · [Coverage](https://rind.kixel.me/verified#proof-19) |
+| ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-20) |
+| ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | aarch64 without sha3 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-21) |
+| ✓ | rind | `ed25519-sign`, `ed25519-verify` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-22) |
+| ✓ | rind | `ed25519-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-23) |
+| ✓ | rind | `ed25519-sign`, `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, adx, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Ifma.lean) · [Coverage](https://rind.kixel.me/verified#proof-24) |
+| ✓ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without avx512ifma, zen3, coffee_lake_u0 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-25) |
+| ✓ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without adx, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-26) |
+| ✓ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, zen3 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-27) |
+| ✓ | rind | `ed25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, coffee_lake_u0 without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-28) |
+| ✓ | rind | `ed25519-sign`, `ed25519-verify` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-29) |
+| ✓ | rind | `ed25519-sign`, `ed25519-verify` | aarch64 without sha3 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-30) |
+| ✓ | rind | `ed25519-sign`, `ed25519-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-31) |
+| ✓ | rind | `ed25519-sign`, `ed25519-verify` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/README.md#curve25519-daleks-proofs) · [Coverage](https://rind.kixel.me/verified#proof-32) |
 | ✓ | rind | `p256-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256.lean) · [Coverage](https://rind.kixel.me/verified#proof-33) |
 | ✓ | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1`, `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-34) |
 | ✓ | rind | `p256-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256.lean) · [Coverage](https://rind.kixel.me/verified#proof-35) |
@@ -1746,121 +1597,117 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-40) |
 | ✓ | rind | `p384-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-41) |
 | ✓ | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-42) |
-| ✓ | rind | `p521-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-43) |
-| ✓ | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-44) |
-| ✓ | rind | `p521-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-45) |
-| ✓ | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-46) |
-| ✓ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified#proof-47) |
-| ✓ | rind | `sha256/*`, `sha256-updates/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-48) |
-| ✓ | rind | `sha1/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-49) |
-| ✓ | rind | `md5/*` | any architecture | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Md5.lean) · [Coverage](https://rind.kixel.me/verified#proof-50) |
-| ✓ | rind | `hmac-sha1/*`, `hmac-sha256/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HmacApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-51) |
-| ✓ | rind | `sha3-256/*`, `sha3-512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-52) |
-| ✓ | rind | `sha3-256/*`, `sha3-512/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-53) |
-| ✓ | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-54) |
-| ✓ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean) · [Coverage](https://rind.kixel.me/verified#proof-55) |
-| ✓ | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-56) |
-| ✓ | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-57) |
-| ✓ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean) · [Coverage](https://rind.kixel.me/verified#proof-58) |
-| ✓ | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-59) |
-| ✓ | rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) · [Coverage](https://rind.kixel.me/verified#proof-60) |
-| ✓ | rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sha, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) · [Coverage](https://rind.kixel.me/verified#proof-61) |
-| ✓ | rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) · [Coverage](https://rind.kixel.me/verified#proof-62) |
-| ✓ | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512vl | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-63) |
-| ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512vl | [Source](https://github.com/kixel-ai/rind/blob/8d9629f809f3b47edd6b14b6b7ee702439ead815/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-64) |
-| ✓ | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-65) |
-| ✓ | rind | `mlkem768-keygen`, `mlkem768-decaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-66) |
-| ? | rind | `mlkem768-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-67) |
-| ✓ | rind | `mlkem768-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-68) |
-| ✓ | rind | `mlkem768-encaps` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-69) |
-| ? | rind | `mlkem768-encaps` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-70) |
-| ✓ | rind | `mlkem768-encaps` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-71) |
-| ✓ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-72) |
-| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-73) |
-| ✓ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-74) |
-| ✓ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-75) |
-| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-76) |
-| ✓ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-77) |
-| ✓ | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-78) |
-| ✓ | rind | `mlkem768-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-79) |
-| ✓ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-80) |
-| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-81) |
-| ✓ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-82) |
-| ✓ | rind | `xwing-keygen` | x86_64 requiring mlkem768-keygen | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-83) |
-| ✓ | rind | `xwing-encaps` | x86_64 requiring mlkem768-encaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-84) |
-| ✓ | rind | `xwing-decaps` | x86_64 requiring mlkem768-decaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-85) |
-| ✓ | rind | `xwing-keygen` | aarch64 requiring mlkem768-keygen | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-86) |
-| ✓ | rind | `xwing-encaps` | aarch64 requiring mlkem768-encaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-87) |
-| ✓ | rind | `xwing-decaps` | aarch64 requiring mlkem768-decaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-88) |
-| ✓ | rind | `quic-header-protection/chacha20` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) · [Coverage](https://rind.kixel.me/verified#proof-89) |
-| ✓ | rind | `quic-header-protection/chacha20` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) · [Coverage](https://rind.kixel.me/verified#proof-90) |
-| ✓ | rind | `quic-header-protection/chacha20` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) · [Coverage](https://rind.kixel.me/verified#proof-91) |
-| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 without ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean) · [Coverage](https://rind.kixel.me/verified#proof-92) |
-| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 without ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-93) |
-| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean) · [Coverage](https://rind.kixel.me/verified#proof-94) |
-| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean) · [Coverage](https://rind.kixel.me/verified#proof-95) |
-| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, movbe without vaes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-96) |
-| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, avx2, bmi2, movbe, vaes, vpclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean) · [Coverage](https://rind.kixel.me/verified#proof-97) |
-| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 without avx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-98) |
-| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-99) |
-| ✓ | rind | `aes192-gcm/*`, `aes192-gcm-open/*` | aarch64 with aes, pmull, sha2, sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-100) |
-| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean) · [Coverage](https://rind.kixel.me/verified#proof-101) |
-| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 with sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-102) |
-| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 without sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-103) |
-| ✓ | rind | `chacha20poly1305/1350B`, `chacha20poly1305/16KB`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-104) |
-| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 with sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-105) |
-| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 without sse4.1, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#proof-106) |
-| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 with ssse3 without sse4.1 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#proof-107) |
-| ✓ | rind | `vrf-edwards25519-prove`, `vrf-edwards25519-verify` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) · [Coverage](https://rind.kixel.me/verified#proof-108) |
-| ✓ | rind | `vrf-edwards25519-prove` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without zen3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) · [Coverage](https://rind.kixel.me/verified#proof-109) |
-| ✓ | rind | `vrf-edwards25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without zen3, coffee_lake_u0 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) · [Coverage](https://rind.kixel.me/verified#proof-110) |
-| ✓ | rind | `vrf-edwards25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) · [Coverage](https://rind.kixel.me/verified#proof-111) |
-| ✓ | rind | `vrf-edwards25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, zen3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) · [Coverage](https://rind.kixel.me/verified#proof-112) |
-| ✓ | rind | `vrf-edwards25519-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, coffee_lake_u0 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) · [Coverage](https://rind.kixel.me/verified#proof-113) |
-| ✓ | rind | `vrf-edwards25519-prove`, `vrf-edwards25519-verify` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) · [Coverage](https://rind.kixel.me/verified#proof-114) |
-| ✓ | rind | `vrf-edwards25519-prove`, `vrf-edwards25519-verify` | aarch64 without sha3 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfEdwards.lean) · [Coverage](https://rind.kixel.me/verified#proof-115) |
-| ✓ | rind | `vrf-p256-prove`, `vrf-p256-verify` | x86_64 with sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfP256.lean) · [Coverage](https://rind.kixel.me/verified#proof-116) |
-| ✓ | rind | `vrf-p256-prove`, `vrf-p256-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfP256.lean) · [Coverage](https://rind.kixel.me/verified#proof-117) |
-| ✓ | rind | `vrf-p256-prove`, `vrf-p256-verify` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VrfP256.lean) · [Coverage](https://rind.kixel.me/verified#proof-118) |
-| ✓ | rind | `oprf-ristretto255-blind`, `oprf-ristretto255-evaluate`, `oprf-ristretto255-finalize` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean) · [Coverage](https://rind.kixel.me/verified#proof-119) |
-| ✓ | rind | `oprf-ristretto255-blind`, `oprf-ristretto255-evaluate`, `oprf-ristretto255-finalize` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx without zen3, coffee_lake_u0 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean) · [Coverage](https://rind.kixel.me/verified#proof-120) |
-| ✓ | rind | `oprf-ristretto255-blind`, `oprf-ristretto255-evaluate`, `oprf-ristretto255-finalize` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, adx, coffee_lake_u0 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean) · [Coverage](https://rind.kixel.me/verified#proof-121) |
-| ✓ | rind | `oprf-ristretto255-blind`, `oprf-ristretto255-evaluate`, `oprf-ristretto255-finalize` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean) · [Coverage](https://rind.kixel.me/verified#proof-122) |
-| ✓ | rind | `oprf-ristretto255-blind`, `oprf-ristretto255-evaluate`, `oprf-ristretto255-finalize` | aarch64 without sha3 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfRistretto.lean) · [Coverage](https://rind.kixel.me/verified#proof-123) |
-| ✓ | rind | `voprf-p384-blind`, `voprf-p384-evaluate`, `voprf-p384-finalize` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfP384.lean) · [Coverage](https://rind.kixel.me/verified#proof-124) |
-| ✓ | rind | `voprf-p384-blind`, `voprf-p384-evaluate`, `voprf-p384-finalize` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfP384.lean) · [Coverage](https://rind.kixel.me/verified#proof-125) |
-| ✓ | rind | `voprf-p384-blind`, `voprf-p384-evaluate`, `voprf-p384-finalize` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfP384.lean) · [Coverage](https://rind.kixel.me/verified#proof-126) |
-| ✓ | rind | `voprf-p384-blind`, `voprf-p384-evaluate`, `voprf-p384-finalize` | aarch64 without sha3 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/OprfP384.lean) · [Coverage](https://rind.kixel.me/verified#proof-127) |
-| ✓ | rind | `chacha20poly1305/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-128) |
-| ✓ | rind | `xchacha20poly1305/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-129) |
-| ◐ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha.lean) · [Coverage](https://rind.kixel.me/verified#proof-130) |
-| ◐ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 with ssse3 without sse4.1 on macOS | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#proof-131) |
-| ✓ | aws-lc-rs | `sha512/*` | x86_64 with intel, avx, ssse3 | [Source](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/verify-SHA512-x86.saw) · [Coverage](https://rind.kixel.me/verified#proof-132) |
-| ◐ | aws-lc-rs | `sha512/*` | aarch64 with sha3 | [Source](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/NSym/proof/proofs/SHA512/sha512_block_armv8_unbounded.ml#L138) · [Coverage](https://rind.kixel.me/verified#proof-133) |
-| ◐ | aws-lc-rs | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml) · [Coverage](https://rind.kixel.me/verified#proof-134) |
-| ◐ | aws-lc-rs | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519_byte.ml) · [Coverage](https://rind.kixel.me/verified#proof-135) |
-| ✓ | rind | `sha3-256/*`, `sha3-512/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-136) |
-| ✓ | rind | `mlkem512-keygen`, `mlkem512-encaps`, `mlkem512-decaps`, `mlkem768-keygen`, `mlkem768-encaps`, `mlkem768-decaps`, `mlkem1024-keygen`, `mlkem1024-encaps`, `mlkem1024-decaps` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean) · [Coverage](https://rind.kixel.me/verified#proof-137) |
-| ✓ | rind | `sha256/*`, `sha512/*`, `hmac-sha256/*`, `hkdf-sha256/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha256Compress.lean) · [Coverage](https://rind.kixel.me/verified#proof-138) |
-| ✓ | rind | `quic-header-protection/chacha20` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) · [Coverage](https://rind.kixel.me/verified#proof-139) |
-| ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml) · [Coverage](https://rind.kixel.me/verified#proof-140) |
-| ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519.ml) · [Coverage](https://rind.kixel.me/verified#proof-141) |
-| ✓ | libcrux | `sha256/*`, `sha512/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/streaming/Hacl.Streaming.SHA2.fst) · [Coverage](https://rind.kixel.me/verified#proof-142) |
-| ✓ | libcrux | `hmac-sha256/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hmac/Hacl.HMAC.fst) · [Coverage](https://rind.kixel.me/verified#proof-143) |
-| ✓ | libcrux | `hkdf-sha256/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hkdf/Hacl.HKDF.fst) · [Coverage](https://rind.kixel.me/verified#proof-144) |
-| ✓ | libcrux | `chacha20poly1305/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst) · [Coverage](https://rind.kixel.me/verified#proof-145) |
-| ◐ | libcrux | `xchacha20poly1305/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst) · [Coverage](https://rind.kixel.me/verified#proof-146) |
-| ✓ | libcrux | `x25519-ecdh` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/curve25519/Hacl.Curve25519_51.fst) · [Coverage](https://rind.kixel.me/verified#proof-147) |
-| ✓ | libcrux | `ed25519-sign`, `ed25519-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ed25519/Hacl.Ed25519.fst) · [Coverage](https://rind.kixel.me/verified#proof-148) |
-| ✓ | libcrux | `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ecdsap256/Hacl.P256.fst) · [Coverage](https://rind.kixel.me/verified#proof-149) |
-| ✓ | libcrux | `rsa2048-pss-sha256-sign`, `rsa2048-pss-sha256-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/rsapss/Hacl.RSAPSS.fst) · [Coverage](https://rind.kixel.me/verified#proof-150) |
+| ✓ | rind | `p384-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P384/Axioms.lean) · [Coverage](https://rind.kixel.me/verified#proof-43) |
+| ✓ | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P384/Axioms.lean) · [Coverage](https://rind.kixel.me/verified#proof-44) |
+| ✓ | rind | `p521-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-45) |
+| ✓ | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-46) |
+| ✓ | rind | `p521-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-47) |
+| ✓ | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-48) |
+| ✓ | rind | `sha256/*`, `sha256-updates/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified#proof-49) |
+| ✓ | rind | `sha256/*`, `sha256-updates/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified#proof-50) |
+| ✓ | rind | `sha256/*`, `sha256-updates/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-51) |
+| ✓ | rind | `sha1/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/DigestApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-52) |
+| ✓ | rind | `md5/*` | any architecture | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Md5.lean) · [Coverage](https://rind.kixel.me/verified#proof-53) |
+| ✓ | rind | `hmac-sha1/*`, `hmac-sha256/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HmacApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-54) |
+| ✓ | rind | `sha3-256/*`, `sha3-512/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-55) |
+| ✓ | rind | `sha3-256/*`, `sha3-512/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-56) |
+| ✓ | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-57) |
+| ✓ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean) · [Coverage](https://rind.kixel.me/verified#proof-58) |
+| ✓ | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-59) |
+| ✓ | rind | `mldsa44-verify`, `mldsa44-load-verify`, `mldsa65-verify`, `mldsa65-load-verify`, `mldsa87-verify`, `mldsa87-load-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-60) |
+| ✓ | rind | `mldsa44-keygen`, `mldsa65-keygen`, `mldsa87-keygen` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaKeyPair.lean) · [Coverage](https://rind.kixel.me/verified#proof-61) |
+| ✓ | rind | `mldsa44-sign`, `mldsa65-sign`, `mldsa87-sign` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlDsaSignApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-62) |
+| ✓ | rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) · [Coverage](https://rind.kixel.me/verified#proof-63) |
+| ✓ | rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, sha, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) · [Coverage](https://rind.kixel.me/verified#proof-64) |
+| ✓ | rind | `slhdsa-sha2-128s-keygen`, `slhdsa-sha2-128s-sign`, `slhdsa-sha2-128s-verify`, `slhdsa-sha2-128f-keygen`, `slhdsa-sha2-128f-sign`, `slhdsa-sha2-128f-verify`, `slhdsa-shake-128f-keygen`, `slhdsa-shake-128f-sign`, `slhdsa-shake-128f-verify` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign.lean) · [Coverage](https://rind.kixel.me/verified#proof-65) |
+| ✓ | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without avx512vl | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-66) |
+| ? | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512vl | [Source](https://github.com/kixel-ai/rind/blob/8d9629f809f3b47edd6b14b6b7ee702439ead815/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-67) |
+| ✓ | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-68) |
+| ✓ | rind | `mlkem768-keygen`, `mlkem768-decaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-69) |
+| ? | rind | `mlkem768-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-70) |
+| ✓ | rind | `mlkem768-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-71) |
+| ✓ | rind | `mlkem768-encaps` | aarch64 with sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-72) |
+| ? | rind | `mlkem768-encaps` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-73) |
+| ✓ | rind | `mlkem768-encaps` | aarch64 without sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-74) |
+| ✓ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-75) |
+| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-76) |
+| ✓ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-77) |
+| ✓ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-78) |
+| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-79) |
+| ✓ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-80) |
+| ✓ | rind | `mlkem768-keygen`, `mlkem768-decaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-81) |
+| ✓ | rind | `mlkem768-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-82) |
+| ✓ | rind | `mlkem512-keygen`, `mlkem512-decaps`, `mlkem1024-keygen`, `mlkem1024-decaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-83) |
+| ? | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-84) |
+| ✓ | rind | `mlkem512-encaps`, `mlkem1024-encaps` | x86_64 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/MlKemApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-85) |
+| ✓ | rind | `xwing-keygen` | x86_64 requiring mlkem768-keygen | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-86) |
+| ✓ | rind | `xwing-encaps` | x86_64 requiring mlkem768-encaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-87) |
+| ✓ | rind | `xwing-decaps` | x86_64 requiring mlkem768-decaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-88) |
+| ✓ | rind | `xwing-keygen` | aarch64 requiring mlkem768-keygen | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-89) |
+| ✓ | rind | `xwing-encaps` | aarch64 requiring mlkem768-encaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-90) |
+| ✓ | rind | `xwing-decaps` | aarch64 requiring mlkem768-decaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-91) |
+| ✓ | rind | `quic-header-protection/chacha20` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) · [Coverage](https://rind.kixel.me/verified#proof-92) |
+| ✓ | rind | `quic-header-protection/chacha20` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) · [Coverage](https://rind.kixel.me/verified#proof-93) |
+| ✓ | rind | `quic-header-protection/chacha20` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) · [Coverage](https://rind.kixel.me/verified#proof-94) |
+| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 without ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean) · [Coverage](https://rind.kixel.me/verified#proof-95) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 without ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-96) |
+| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3 without aes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean) · [Coverage](https://rind.kixel.me/verified#proof-97) |
+| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3, aes without pclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean) · [Coverage](https://rind.kixel.me/verified#proof-98) |
+| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with ssse3, aes, pclmulqdq without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean) · [Coverage](https://rind.kixel.me/verified#proof-99) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3 without aes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-100) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3, aes without pclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-101) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with ssse3, aes, pclmulqdq without sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-102) |
+| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesCipher.lean) · [Coverage](https://rind.kixel.me/verified#proof-103) |
+| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean) · [Coverage](https://rind.kixel.me/verified#proof-104) |
+| ✓ | rind | `quic-header-protection/aes128`, `quic-header-protection/aes256` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesKey.lean) · [Coverage](https://rind.kixel.me/verified#proof-105) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, movbe without vaes | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-106) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1, avx, avx2, bmi2, movbe, vaes, vpclmulqdq | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmVaes.lean) · [Coverage](https://rind.kixel.me/verified#proof-107) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | x86_64 with aes, pclmulqdq, ssse3, sse4.1 without avx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-108) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-109) |
+| ✓ | rind | `aes192-gcm/*`, `aes192-gcm-open/*` | aarch64 with aes, pmull, sha2, sha3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-110) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes192-gcm/*`, `aes192-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/AesGcmAead.lean) · [Coverage](https://rind.kixel.me/verified#proof-111) |
+| ✓ | rind | `aes128-gcm/*`, `aes128-gcm-open/*`, `aes256-gcm/*`, `aes256-gcm-open/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/AesGcm.lean) · [Coverage](https://rind.kixel.me/verified#proof-112) |
+| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 with sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-113) |
+| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | aarch64 without sve2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-114) |
+| ✓ | rind | `chacha20poly1305/1350B`, `chacha20poly1305/16KB`, `xchacha20poly1305/1350B`, `xchacha20poly1305/16KB` | x86_64 with avx, avx2, avx512f, avx512vl, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-115) |
+| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 with sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-116) |
+| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 without sse4.1, ssse3 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#proof-117) |
+| ✓ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 with ssse3 without sse4.1 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#proof-118) |
+| ✓ | rind | `chacha20poly1305/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/ChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-119) |
+| ✓ | rind | `xchacha20poly1305/*` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/XChaCha20Poly1305.lean) · [Coverage](https://rind.kixel.me/verified#proof-120) |
+| ✓ | rind | `argon2id-16MiB-t1-p1`, `argon2id-64MiB-t3-p4` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Argon2.lean) · [Coverage](https://rind.kixel.me/verified#proof-121) |
+| ✓ | rind | `argon2id-16MiB-t1-p1`, `argon2id-64MiB-t3-p4` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Argon2.lean) · [Coverage](https://rind.kixel.me/verified#proof-122) |
+| ◐ | rind | `chacha20poly1305/*`, `xchacha20poly1305/*` | x86_64 with ssse3 without sse4.1 on macOS | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20Poly1305Separate.lean) · [Coverage](https://rind.kixel.me/verified#proof-123) |
+| ✓ | aws-lc-rs | `sha512/*` | x86_64 with intel, avx, ssse3 | [Source](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/SAW/proof/SHA512/verify-SHA512-x86.saw) · [Coverage](https://rind.kixel.me/verified#proof-124) |
+| ◐ | aws-lc-rs | `sha512/*` | aarch64 with sha3 | [Source](https://github.com/awslabs/aws-lc-verification/blob/797302470c1703cbb1a3a6fa98daffef0bfd3d80/NSym/proof/proofs/SHA512/sha512_block_armv8_unbounded.ml#L138) · [Coverage](https://rind.kixel.me/verified#proof-125) |
+| ◐ | aws-lc-rs | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml) · [Coverage](https://rind.kixel.me/verified#proof-126) |
+| ◐ | aws-lc-rs | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519_byte.ml) · [Coverage](https://rind.kixel.me/verified#proof-127) |
+| ✓ | rind | `sha3-256/*`, `sha3-512/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha3.lean) · [Coverage](https://rind.kixel.me/verified#proof-128) |
+| ✓ | rind | `mlkem512-keygen`, `mlkem512-encaps`, `mlkem512-decaps`, `mlkem768-keygen`, `mlkem768-encaps`, `mlkem768-decaps`, `mlkem1024-keygen`, `mlkem1024-encaps`, `mlkem1024-decaps` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/MlKem.lean) · [Coverage](https://rind.kixel.me/verified#proof-129) |
+| ✓ | rind | `xwing-keygen` | portable requiring mlkem768-keygen and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-130) |
+| ✓ | rind | `xwing-encaps` | portable requiring mlkem768-encaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-131) |
+| ✓ | rind | `xwing-decaps` | portable requiring mlkem768-decaps and x25519-ecdh | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/XWingApi.lean) · [Coverage](https://rind.kixel.me/verified#proof-132) |
+| ✓ | rind | `sha256/*`, `sha512/*`, `hmac-sha256/*`, `hkdf-sha256/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Sha256Compress.lean) · [Coverage](https://rind.kixel.me/verified#proof-133) |
+| ✓ | rind | `quic-header-protection/chacha20` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaCha20.lean) · [Coverage](https://rind.kixel.me/verified#proof-134) |
+| ✓ | rind | `x25519-ecdh` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Curve25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-135) |
+| ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml) · [Coverage](https://rind.kixel.me/verified#proof-136) |
+| ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519.ml) · [Coverage](https://rind.kixel.me/verified#proof-137) |
+| ✓ | libcrux | `sha256/*`, `sha512/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/streaming/Hacl.Streaming.SHA2.fst) · [Coverage](https://rind.kixel.me/verified#proof-138) |
+| ✓ | libcrux | `hmac-sha256/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hmac/Hacl.HMAC.fst) · [Coverage](https://rind.kixel.me/verified#proof-139) |
+| ✓ | libcrux | `hkdf-sha256/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hkdf/Hacl.HKDF.fst) · [Coverage](https://rind.kixel.me/verified#proof-140) |
+| ✓ | libcrux | `chacha20poly1305/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst) · [Coverage](https://rind.kixel.me/verified#proof-141) |
+| ◐ | libcrux | `xchacha20poly1305/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst) · [Coverage](https://rind.kixel.me/verified#proof-142) |
+| ✓ | libcrux | `x25519-ecdh` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/curve25519/Hacl.Curve25519_51.fst) · [Coverage](https://rind.kixel.me/verified#proof-143) |
+| ✓ | libcrux | `ed25519-sign`, `ed25519-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ed25519/Hacl.Ed25519.fst) · [Coverage](https://rind.kixel.me/verified#proof-144) |
+| ✓ | libcrux | `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ecdsap256/Hacl.P256.fst) · [Coverage](https://rind.kixel.me/verified#proof-145) |
+| ✓ | libcrux | `rsa2048-pss-sha256-sign`, `rsa2048-pss-sha256-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/rsapss/Hacl.RSAPSS.fst) · [Coverage](https://rind.kixel.me/verified#proof-146) |
 
 ## Updating this report
 
 `admin/bench-report collect` runs each host in turn over ssh in the Nix dev shell under `quest gate`.
 Shared Linux hosts need systemd and passwordless sudo to reserve cores. Shared Macs move other work
-into the background band. Only dedicated hosts run `admin/build-cost`, and the collector skips them
-when busy. It writes results and host details as JSON under
+into the background band. Each host runs `admin/build-cost`, shared ones with `--shared`, which times
+no builds. The collector skips a dedicated host when busy. It writes results and host details as JSON under
 `.tmp/bench-report/`. `admin/bench-report weekly` saves the latest weekly
 `bench` run's results, and `admin/bench-report render --from DIR` imports a
 collection's measured hosts into `benchmarks/data/`, recording in each the newest commit on a freshly

@@ -110,6 +110,31 @@ impl Field {
         diff
     }
 
+    /// AA + 39081 E in the X448 doubling step. For radix R, split
+    /// each product at R and fold the last carry into limbs 0 and
+    /// LIMBS/2 since 2^448 = 1 + 2^224 mod p. Each high part is at
+    /// most 3 * 39081, so even the middle limb stays below 3R:
+    /// R + (R - 1) + 2 * 3 * 39081 < 3R for both radices.
+    pub(crate) fn add_a24(self, e: Loose) -> Loose {
+        #[cfg(rind_limb = "64")]
+        type Wide = u128;
+        #[cfg(rind_limb = "32")]
+        type Wide = u64;
+        const BITS: usize = 448 / LIMBS;
+        let mut sum = self.loose();
+        let mut carry = 0;
+        for (out, limb) in sum.0.iter_mut().zip(e.0) {
+            let product = Wide::from(limb).wrapping_mul(39081);
+            *out = out
+                .wrapping_add((product & ((1 << BITS) - 1)) as _)
+                .wrapping_add(carry);
+            carry = (product >> BITS) as _;
+        }
+        sum.0[0] = sum.0[0].wrapping_add(carry);
+        sum.0[LIMBS / 2] = sum.0[LIMBS / 2].wrapping_add(carry);
+        sum
+    }
+
     pub(crate) fn loose(self) -> Loose {
         let mut x = Loose([0; LIMBS]);
         fiat_p448_relax(&mut x, &self);
