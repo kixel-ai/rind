@@ -16,6 +16,6 @@ Holds all non-PQ/non-TLS hot-tier verification
 (`axiom-generation`, `aeneas-fn-pointers`, `re-audit`), deeper TCB
 hardening (`x86-flag-definedness`, `elf-lifting`,
 `leakage-contracts-remaining`, `panic-freedom`), and remaining confidence work
-(`oss-fuzz`, `ct-loongarch64`).
+(`oss-fuzz`).
 Adoption, repository layout, external waits, and
 performance work sit in later milestones so verification stays first.

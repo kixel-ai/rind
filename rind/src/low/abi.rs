@@ -1067,11 +1067,6 @@ mod tests {
             "always inlined into `sha256_finish_shaext`, whose harness call covers it",
         ),
         (
-            "arm/ct_qemu.rs",
-            "traced",
-            "test-only hints, which touch no register",
-        ),
-        (
             "arm/keccak1600_armv4.rs",
             "keccak_f1600_neon_regs",
             "an entry on registers that only `keccak_f1600_neon`, whose harness call covers it, reaches",

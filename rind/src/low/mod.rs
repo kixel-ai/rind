@@ -63,6 +63,14 @@ pub(crate) mod ct;
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_binsec;
+#[cfg(test)]
+#[cfg(any(
+    rind_backend = "arm",
+    rind_backend = "aarch64",
+    rind_backend = "portable"
+))]
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub(crate) mod ct_qemu;
 
 #[cfg(rind_vartime_planted)]
 mod vartime_planted;
@@ -611,8 +619,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::aes_ctr;
         pub(crate) use aarch64::cpu::HaveCryptoExt;
         #[cfg(test)]
-        pub(crate) use aarch64::ct_qemu;
-        #[cfg(test)]
         pub(crate) use aarch64::cpu::force_vg_contracts;
         pub(crate) use aarch64::aes_gcm;
         pub(crate) use aarch64::bignum_add::bignum_add;
@@ -737,8 +743,6 @@ cfg_if::cfg_if! {
         pub(crate) use arm::aes_ctr;
         pub(crate) use arm::aesv8_armx::AesHwKey;
         pub(crate) use arm::cpu::{HaveCryptoExt, HaveNeon};
-        #[cfg(test)]
-        pub(crate) use arm::ct_qemu;
         pub(crate) use arm::ghash_armv4::NeonTable;
         pub(crate) use arm::ghashv8_armx::GhashTable;
         pub(crate) use arm::vpaes_armv7::NeonKey;

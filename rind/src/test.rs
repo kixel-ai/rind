@@ -236,6 +236,8 @@ pub(crate) const CTGRIND_DEBUG: bool = cfg!(all(feature = "__ctgrind", debug_ass
 pub(crate) mod bignum;
 mod binsec;
 pub(crate) mod file_test;
+#[cfg(rind_backend = "portable")]
+mod qemu;
 pub(crate) mod replay;
 
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
