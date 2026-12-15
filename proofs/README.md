@@ -6036,7 +6036,7 @@ reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM and X-Wing encapsulations, ML-DSA signatures,
 ECDSA nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
 signatures), which the module
-documentation of `admin/spec-tests/src/main.rs` lists. RFC 6979's nonce,
+documentation of `admin/spec-tests/src/lib.rs` lists. RFC 6979's nonce,
 which rind computes only hedged with randomness of its own, is compared
 instead with RustCrypto's `rfc6979` on every curve under SHA-256, SHA-384,
 and SHA-512, so a P-521 candidate spans two or three HMAC outputs. By default
@@ -6054,7 +6054,7 @@ iterations (RFC 6070's 2^24), which would take hours. A case may send more than 
 spend a quarter of the budget, SLH-DSA's specs, which hash 1,000 to 2,000 times a
 second, run a handful of each set's ACVP vectors, and a few random cases
 whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` in
-`admin/spec-tests/src/main.rs` lists run on no random inputs; the driver's
+`admin/spec-tests/src/lib.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
 The `core` section, in the `rest` group, tests the standard-library models
