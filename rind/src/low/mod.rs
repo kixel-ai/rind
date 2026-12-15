@@ -258,6 +258,9 @@ mod generic {
         test
     ))]
     pub(super) mod sha512_rolled;
+    // pyca/verified-garbage's constant tables shared by x86_64 and aarch64.
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    pub(crate) mod vg;
     pub(super) mod zeroise;
 }
 

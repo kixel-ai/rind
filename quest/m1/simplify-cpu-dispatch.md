@@ -25,7 +25,6 @@ Decided 2026-12-14 (maintainer, `/quest-plan`): ✅ simplify x86_64 and aarch64 
 
 ## Related
 
-- [Deduplicate VG comb tables and shared x86_64 CPUID decoding](/quest/m0/dedup-vg-comb-tables-and-cpuid.md) - shares architectural CPUID decoding cleanly from stepping gates
 - [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - coordinates which VG tiers remain
 - [Prune bespoke MCU and museum-arch code paths in favor of portable](/quest/m1/prune-bespoke-mcu-and-exotic-paths.md) - sibling platform diet
 - [Mobile Zen 5 measures its 512-bit kernels and both core types](/quest/m5/speed/zen5-mobile-512.md) - tracks the >10% Zen 5 mobile vs. desktop gap
