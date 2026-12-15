@@ -516,6 +516,22 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signat
 
 [[verified]]
 library = "rind"
+operations = ["p384-ecdh"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/Nist/P384/Axioms.lean" }
+proof = "rind's Lean proof of its P-384 agreement API through Aeneas and models of dispatch and random draws, including key generation, loading from a 48-byte scalar, PKCS#8 or SEC 1, public key encoding and agreement. It checks the generator comb, the 77 signed Booth windows of variable-base multiplication, both table scans, the point formulas and the twelve-limb arithmetic against fiat-crypto's Coq synthesis lemmas for the imported 32-bit operations, trusting the Rust printer and importer edits"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P384/Axioms.lean"
+
+[[verified]]
+library = "rind"
+operations = ["p384-ecdsa-load-pkcs8", "p384-ecdsa-load-sec1", "p384-ecdsa-sign", "p384-ecdsa-verify", "p384-ecdsa-verify-der"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/Nist/P384/Axioms.lean" }
+proof = "rind's Lean proof of its P-384 ECDSA signature API with SHA-384, including key generation, PKCS#8 and SEC 1 loading, signing when the nonce loop returns, and verification of fixed-length and DER signatures with uncompressed, compressed or hybrid public keys. It composes the DER and point decoders, both verification paths and the twelve-limb arithmetic with armv7's SHA-512 block proofs and fiat-crypto's Coq synthesis lemmas for the imported 32-bit operations, trusting the Rust printer and importer edits and modelling dispatch, caches and nonce draws"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P384/Axioms.lean"
+
+[[verified]]
+library = "rind"
 operations = ["p521-ecdh"]
 arch = "x86_64"
 since = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
