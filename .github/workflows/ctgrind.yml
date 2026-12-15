@@ -55,6 +55,7 @@ jobs:
   select:
     if: inputs.jobs
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       exclude: ${{ steps.select.outputs.exclude }}
@@ -89,6 +90,7 @@ jobs:
         build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').build || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     env:
       RIND_TEST_ARM_CRYPTO_EXT: 1
       RIND_TEST_ARM_SHA3: 0
@@ -144,6 +146,7 @@ jobs:
           - cpu: no-ssse3
             deny: RIND_CPU_DISABLE_ssse3=1 RIND_TEST_X86_SSSE3=0 RIND_TEST_X86_SSE41=0 RIND_TEST_X86_AVX=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0
     runs-on: ubuntu-latest
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -184,6 +187,7 @@ jobs:
         build: [debug, release]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').portable || fromJSON('[{"limb":"32","build":"debug"}]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -250,6 +254,7 @@ jobs:
         test: [rsa3072, rsa4096, crt_ifma_2048, crt_ifma512_2048, crt_ifma512_nofp16, crt_ifma_3072, crt_ifma512_3072, crt_ifma_4096, crt_ifma512_4096, public_ifma, aes128_gcm, aes192_gcm, aes256_gcm, aes_gcm_vaes_avx2, aes_ctr_vaes_avx2, aes_cbc_vaes_avx2, hmac, chacha20, expand_mask, x25519, ed25519, curve448, argon2_avx512, keccak4x_vl, keccak8x]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['x86_64-sde'] || fromJSON('[]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -271,6 +276,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-portable')) }}
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -415,6 +421,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'armv7-qemu')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -436,6 +443,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'aarch64-qemu')) }}
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -454,6 +462,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'loongarch64-qemu')) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -480,6 +489,7 @@ jobs:
         backend: [x86_64, portable, aarch64]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').binsec || fromJSON('[]') }}
     runs-on: ${{ matrix.backend == 'aarch64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -512,6 +522,7 @@ jobs:
         profile: [lto, opt-z]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}').profile || fromJSON('[]') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     env:
       CARGO_PROFILE_RELEASE_LTO: ${{ matrix.profile == 'lto' && 'thin' || matrix.profile == 'opt-z' && 'fat' || 'false' }}
       CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ matrix.profile == 'opt-z' && 'z' || '3' }}

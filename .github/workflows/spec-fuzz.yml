@@ -49,7 +49,7 @@ jobs:
         run: cargo nextest run --release --locked -p spec-fuzz --lib --run-ignored all
 
       - name: Install cargo fuzz
-        run: cargo install cargo-fuzz --locked
+        run: cargo install --locked cargo-fuzz --version 0.13.2
 
       - name: Restore the corpus
         run: sh/fuzz-corpus.sh lean-oracle-corpus "$CORPUS" spec-fuzz.yml

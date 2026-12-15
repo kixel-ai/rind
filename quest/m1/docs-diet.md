@@ -21,5 +21,4 @@ Decided 2026-12-14 (maintainer, `/quest-plan`): ✅ slim `README.md` by moving t
 
 ## Related
 
-- [Fix CI guardrails, Nix shell waste, prove cache-key gap, and dead admin files](/quest/m0/ci-hygiene-and-dead-files.md) - sibling repo hygiene quest
 - [Unify sh/ and admin/ into tools/ and consolidate thirdparty/, proofs/verified.toml, and proof-coupled docs](/quest/m4/repo-layout/unify-tools-and-thirdparty.md) - later moves the root docs into `docs/`

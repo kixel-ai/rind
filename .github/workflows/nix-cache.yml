@@ -3,6 +3,16 @@ name: nix-cache
 on:
   push:
     branches: [main]
+    paths:
+      - flake.nix
+      - flake.lock
+      - Cargo.toml
+      - "*/Cargo.toml"
+      - "admin/*/Cargo.toml"
+      - quest.toml
+      - proofs/lean-toolchain
+      - .github/workflows/nix-cache.yml
+      - ".github/actions/nix/**"
   # Refresh reused paths before the CI cache's 30-day expiry even on a quiet branch.
   schedule:
     - cron: "37 4 * * 2"

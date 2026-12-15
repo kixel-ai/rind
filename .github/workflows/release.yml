@@ -71,6 +71,7 @@ jobs:
     name: Plz
     needs: proofs
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     if: ${{ github.repository_owner == 'kixel-ai' && github.ref == 'refs/heads/main' }}
     # The environment, which only `main` can deploy to, holds the App key, and
     # crates.io trusts only this workflow in it, so a workflow on another

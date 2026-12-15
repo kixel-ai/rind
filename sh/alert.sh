@@ -4,7 +4,7 @@
 #   sh/alert.sh discord    Post the current workflow_run failure to Discord.
 #   sh/alert.sh timed-out  Print yes when a cancelled job of the run hit its
 #                          time limit, no when none did.
-#   sh/alert.sh check      Verify alert.yml watches every alertable workflow.
+#   sh/alert.sh check      Check job time limits and alert.yml coverage.
 #
 # Environment (discord):
 #   DISCORD_WEBHOOK   Required. The #alerts channel webhook URL.
@@ -121,9 +121,21 @@ alertable='
     else .name end'
 
 check() {
-    local file name expected=() watched
+    local file name expected=() watched missing
     shopt -s nullglob
     for file in "$workflows"/*.yml "$workflows"/*.yaml; do
+        # Reusable workflow calls take their limits from the called jobs.
+        # public-async-remaining and azure-bench-workflow size these on migration.
+        case ${file##*/} in
+            bench.yml | build.yml | coverage.yml | miri.yml | x86-cpu.yml) ;;
+            *)
+                missing=$(yq '.jobs | to_entries | .[] | select(.value.uses == null and .value.timeout-minutes == null) | .key' "$file")
+                if [[ -n "$missing" ]]; then
+                    echo "$file: missing job timeout-minutes: $missing" >&2
+                    return 1
+                fi
+                ;;
+        esac
         # Watching itself would be a trigger loop.
         [[ ! "$file" =~ /alert\.ya?ml$ ]] || continue
         if ! name=$(yq -o=json . "$file" | jq -r "$alertable"); then

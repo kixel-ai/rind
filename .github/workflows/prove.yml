@@ -100,6 +100,7 @@ jobs:
   select:
     if: inputs.jobs
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     outputs:
       jobs: ${{ steps.select.outputs.jobs }}
       exclude: ${{ steps.select.outputs.exclude }}

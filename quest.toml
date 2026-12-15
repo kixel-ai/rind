@@ -212,6 +212,7 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/assembly-wrapper-bindings",
+  "admin/audit-scope",
   "admin/check-quote-test",
   "admin/check-quote.sh",
   "admin/external-kernels",
