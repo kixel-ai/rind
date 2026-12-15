@@ -22,7 +22,7 @@ release), with five mechanical edits:
   s390x, and big-endian PowerPC (see UPSTREAM.md, "fiat-crypto's Rust
   selects with no value barrier");
 - each `subborrowx` passes its borrow out through `opaque` too. Once a
-  field addition is inlined, as P-256's is into hash-to-curve, LLVM
+  field addition is inlined into its caller, LLVM
   otherwise rebuilds its conditional subtraction of the modulus, with the
   carry out of the addition before it, as a comparison and branches on it
   on s390x. A barrier on each `addcarryx` carry as well would stop x86_64

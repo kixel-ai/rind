@@ -248,6 +248,13 @@ const MODELS: &[Model] = &[
         )
     }),
     ("core.result.Result.ok", |i| opt(i.result().ok(), number)),
+    ("core.result.Result.is_err", |i| flag(i.result().is_err())),
+    ("alloc.vec.Vec.try_reserve_exact", |i| {
+        let mut v = i.a.clone();
+        // Either a small allocation or guaranteed capacity overflow.
+        let n = if i.x & 1 == 1 { usize::MAX } else { i.b.len() };
+        pair(flag(v.try_reserve_exact(n).is_ok()), hex(&v))
+    }),
     ("core.result.Result.map", |i| {
         match i.result().map(|x| x + i.y as u8) {
             Ok(x) => pair("1".into(), number(x)),
@@ -264,6 +271,10 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.split_last", |i| {
         opt(i.a.split_last(), split)
     }),
+    ("core.option.Option.as_deref", |i| {
+        let value = (i.x & 1 == 1).then(|| i.a.clone());
+        opt(value.as_deref(), hex)
+    }),
     ("core.option.Option.as_deref_mut", |i| {
         let mut value = (i.x & 1 == 1).then(|| i.a.clone());
         let before = opt(value.as_deref_mut(), |view| {
@@ -272,6 +283,13 @@ const MODELS: &[Model] = &[
             before
         });
         pair(before, opt(value.as_deref(), hex))
+    }),
+    ("Shared0Slice.Insts.CoreDefaultDefault.default", |_| {
+        hex(<&[u8]>::default())
+    }),
+    ("core.option.Option.unwrap_or_default_shared", |i| {
+        let value = (i.x & 1 == 1).then_some(i.a.as_slice());
+        hex(value.unwrap_or_default())
     }),
     ("Mut0Slice.Insts.CoreDefaultDefault.default", |_| {
         hex(<&mut [u8]>::default())
@@ -401,6 +419,9 @@ const MODELS: &[Model] = &[
             pair(number(before), number(ManuallyDrop::into_inner(value)))
         },
     ),
+    ("BoxSlice.Insts.CoreConvertFromShared0Slice.from", |i| {
+        hex(&Box::<[u8]>::from(i.a.as_slice()))
+    }),
     ("core.slice.Slice.last", |i| opt(i.a.last(), number)),
     ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
         number(<&u64>::shr(&i.x, i.y as usize))

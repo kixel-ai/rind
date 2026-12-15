@@ -8,7 +8,7 @@ This one Rust workspace holds the `rind` library, its `rind-<consumer>` adapter 
 - Keys, signatures, ciphertexts, and encodings are hostile input: a malformed one is an error, never a panic, and its cost is bounded by design.
   Clippy's panic lints enforce this in `rind` and its adapters except `rind-ring` (tests may panic): rewrite the code so it cannot panic, or state the bound in a targeted `#[expect(lint, reason = "...")]`.
 - Secret-dependent code runs in constant time: no branch, memory index, or variable-time instruction depends on a secret, and new secret-handling paths get a ctgrind test (`admin/ctgrind`).
-  The one exception is Argon2id's data-dependent addressing (after its first pass's first half), which RFC 9106 and RFC 9807 accept; it declassifies each such index so ctgrind checks the rest.
+  The one exception is Argon2id's data-dependent addressing (after its first pass's first half), which RFC 9106 specifies; it declassifies each such index so ctgrind checks the rest.
 - Pick the fastest permissively licensed source for each primitive on each backend. Prefer a formally verified one only where it measures as fast at every size; otherwise run the fastest and plan its proof. New arithmetic states where its correctness argument comes from.
 - The long-term goal is every path proven in Lean (functional correctness and the assembly's constant time, upstream theorems as axioms). Speed still wins: until then a path keeps whatever proofs it has.
 - Test every primitive against Wycheproof where vectors exist, differentially against aws-lc-rs (dev-dependency only), and against a Rust implementation sharing no code with rind's path. Where aws-lc-rs lacks the algorithm, use the latter alone and follow the standard and its LAMPS or IETF profile.

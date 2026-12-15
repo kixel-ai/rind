@@ -104,12 +104,12 @@ theorem public_key_bytes_spec (h : Runs) (hvg : RunsP384) (key : P384SigningKey)
     (high.ecdsa.SigningKey.public_key_uncompressed.closure.Insts.CoreOpsFunctionFnOnceTupleEncodedPoint P384C)
     key.public_key key _ hs.2.2.2 (point_build_spec h hvg key d hs)
 
-theorem signing_generate_spec (h : Runs) (hfill : Fills) :
+theorem signing_generate_spec (h : Runs) (hfill : getrandom.Returns 48#usize) :
     high.ecdsa.SigningKey.generate P384C ⦃ r =>
       (∀ key, r = .Ok key → ∃ d, SigningKeyOf384 key d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.ecdsa.SigningKey.generate
   step with new_secret_spec h
-  step with static_generate_spec h _ (system_draws hfill) () as ⟨rr, hrr⟩
+  step with static_generate_spec h _ (system_draws_at hfill) () trivial as ⟨rr, hrr⟩
   obtain ⟨hok, herr⟩ := hrr
   rcases rr with k | e
   · obtain ⟨hk0, hk⟩ := hok k rfl
@@ -374,10 +374,10 @@ theorem ecdsa_sha384_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length 
     ∃ d dg, Sha384Sig.HashInst.hash msg = ok d ∧
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧ 48 ≤ dg.length ∧
       beNat (dg.val.take 48) % n384 = sha384E msg.val := by
-  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha384Sig.HashInst.hash msg = ok d ∧ outLen d.algorithm = 48 ∧
+  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha384Hash.hash msg = ok d ∧ outLen d.algorithm = 48 ∧
       digestBytes d = sha384Bytes (bv msg.val) := by
     have h1 := (sha384_hashSpec hsha).hash_spec msg hm
-    generalize Sha384Sig.HashInst.hash msg = r at h1 ⊢
+    generalize Sha384Hash.hash msg = r at h1 ⊢
     cases r <;> simp_all
   obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = outLen d.algorithm ∧ bv dg.val = digestBytes d := by
@@ -440,7 +440,7 @@ end P384
 system random source, and it holds its public key; generation is refused only
 if a draw fails or none of its 64 draws is in [1, n). The draws themselves
 are outside the functional spec. -/
-theorem p384_ecdsa_generate (h : Runs) (hvg : RunsP384) (hheld : Held) (hfill : Fills) :
+theorem p384_ecdsa_generate (h : Runs) (hvg : RunsP384) (hheld : Held) (hfill : getrandom.Returns 48#usize) :
     high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P384_SHA384_FIXED ⦃ r =>
       (∀ kp, r = .Ok kp → ∃ d, EcdsaKeyPairOf384 kp d) ∧ ∀ e, r = .Err e → e = .RngFailed ⦄ := by
   unfold high.signature.ecdsa.KeyPair.generate high.signature.ecdsa.sign.P384_SHA384_FIXED
@@ -498,7 +498,7 @@ nonce in [1, n), neither zero. Signing is refused only if the nonce's random
 input cannot be drawn, a nonce draw fails, or none of a nonce's 64 draws is
 in [1, n). The nonces, RFC 6979's hedged with that input, are
 outside the functional spec. -/
-theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) (hfill : Fills)
+theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hdrbg : Drbg Sha384Sig.HashInst 48#usize) (hfill : getrandom.Returns 16#usize)
     (hsha : RunsSha512) (kp : high.signature.ecdsa.KeyPair) (d : Nat) (hkp : EcdsaKeyPairOf384 kp d)
     (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     high.signature.ecdsa.KeyPair.sign kp msg ⦃ r =>
@@ -514,7 +514,7 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hdrbg : Drbg) (hfill : Fill
   unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
   rw [hkey]
   simp only [lift, bind_ok, Array.to_slice_mut]
-  apply WP.dspec_bind (ecdsa_sign_spec h hvg hdrbg hfill Sha384Sig signing (by rw [hsd]; exact hd) msg _ dg dd
+  apply WP.dspec_bind (ecdsa_sign_spec h hvg hfill Sha384Sig hdrbg signing (by rw [hsd]; exact hd) msg _ dg dd
     hhash hdg' hdg)
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
   rw [hsd] at hok

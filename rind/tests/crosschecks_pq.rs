@@ -403,7 +403,6 @@ macro_rules! slh_dsa_crosschecks {
         use proptest::prelude::*;
         use proptest::sample::Index;
         use rind::slh_dsa::{KeyPair, PublicKey, $set};
-        use slh_dsa::signature::Verifier;
 
         type Theirs = slh_dsa::SigningKey<slh_dsa::$rustcrypto>;
 
@@ -418,6 +417,7 @@ macro_rules! slh_dsa_crosschecks {
             fn sign_verify(
                 seeds in any::<[[u8; $n]; 3]>(),
                 addrnd in any::<[u8; $n]>(),
+                context in vec(any::<u8>(), 0..=255),
                 message in vec(any::<u8>(), 0..300),
                 flip in any::<Option<Index>>(),
             ) {
@@ -439,34 +439,35 @@ macro_rules! slh_dsa_crosschecks {
                 prop_assert_eq!(ours_spki.as_ref(), spki.as_bytes());
 
                 // Each verifies the others' signatures.
-                let ours_signature = ours.sign(&message).unwrap();
+                let ours_signature = ours.sign(&context, &message).unwrap();
                 let parsed = slh_dsa::Signature::try_from(ours_signature.as_ref()).unwrap();
-                theirs.as_ref().verify(&message, &parsed).unwrap();
+                theirs.as_ref().try_verify_with_context(&message, &context, &parsed).unwrap();
                 prop_assert!(fips_public.verify(
                     &message,
                     ours_signature.as_ref().try_into().unwrap(),
-                    b""
+                    &context
                 ));
                 let verifier = PublicKey::<$set>::from_spki(spki.as_bytes()).unwrap();
                 let mut signature = theirs
-                    .try_sign_with_context(&message, b"", Some(&addrnd))
+                    .try_sign_with_context(&message, &context, Some(&addrnd))
                     .unwrap()
                     .to_vec();
-                verifier.verify(&message, &signature).unwrap();
-                let fips_signature = fips_private.try_sign(&message, b"", true).unwrap();
-                verifier.verify(&message, &fips_signature).unwrap();
+                verifier.verify(&context, &message, &signature).unwrap();
+                let fips_signature = fips_private.try_sign(&message, &context, true).unwrap();
+                verifier.verify(&context, &message, &fips_signature).unwrap();
 
                 // All refuse it with any one bit flipped.
                 if let Some(flip) = flip {
                     let bit = flip.index(signature.len() * 8);
                     signature[bit / 8] ^= 1 << (bit % 8);
-                    prop_assert!(verifier.verify(&message, &signature).is_err());
+                    prop_assert!(verifier.verify(&context, &message, &signature).is_err());
                     let parsed = slh_dsa::Signature::try_from(signature.as_slice()).unwrap();
-                    prop_assert!(theirs.as_ref().verify(&message, &parsed).is_err());
+                    prop_assert!(theirs.as_ref()
+                        .try_verify_with_context(&message, &context, &parsed).is_err());
                     prop_assert!(!fips_public.verify(
                         &message,
                         signature.as_slice().try_into().unwrap(),
-                        b""
+                        &context
                     ));
                 }
             }

@@ -3,6 +3,7 @@ public import Rind.Armv7.Nist.P384.OrderOps
 public import Rind.Armv7.Nist.P384.Coordinates
 public import Rind.Armv7.Nist.P384.Row
 public import Rind.Armv7.KeyLoad
+public import Rind.Armv7.EcdsaPublicKey
 @[expose] public section
 open rind.armv7.nist.P384
 
@@ -453,3 +454,41 @@ open rind.armv7.nist.P384
  fiat_p384_to_montgomery_spec] -/
 #guard_msgs in
 #print axioms rind.armv7.p384_ecdsa_from_uncompressed_asn1
+
+/-- info: 'rind.armv7.p384_ecdsa_public_key_new' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec,
+ rind.armv7.sha512_block_data_order_nohw_spec,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_public_key_new
+
+/-- info: 'rind.armv7.p384_ecdsa_public_key_new_asn1' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec,
+ rind.armv7.sha512_block_data_order_nohw_spec,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_public_key_new_asn1

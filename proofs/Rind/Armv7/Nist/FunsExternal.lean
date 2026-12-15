@@ -35,19 +35,6 @@ opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
 
-opaque high.hmac_drbg.Rfc6979.new
-  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
-  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
-    Result (high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State)
-
-opaque high.hmac_drbg.Rfc6979.Insts.RindMidRngRandomSource.fill
-  {H : Type _} {Clause0_Context : Type _} {Clause0_State : Type _}
-  (hashHashInst : high.hash.Hash H Clause0_Context Clause0_State) :
-  high.hmac_drbg.Rfc6979 H Clause0_Context Clause0_State → Slice Std.U8 →
-    Result ((core.result.Result Unit error.Error) × (high.hmac_drbg.Rfc6979 H
-    Clause0_Context Clause0_State) × (Slice Std.U8))
-
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 

@@ -1,5 +1,6 @@
 module
 public import Aeneas
+public import Curve25519Dalek.Types
 public import Rind.Core
 -- Load DER's discriminant instances first so Lean numbers the generated
 -- instances for identically named armv7 types instead of colliding at import.
@@ -43,10 +44,9 @@ opaque mid.p521.PrivateKey : Type
 
 opaque mid.p521.PublicKey : Type
 
-/-- curve25519-dalek's point, which the translation leaves opaque: rind only
-passes it between dalek's functions, and `Rind.Armv7.Dalek` states what they
-do to the point it represents. -/
-opaque curve25519_dalek.edwards.EdwardsPoint : Type
+/-- The serial backend with precomputed tables, the configuration checked
+against the crates.io release by `admin/prove dalek`. -/
+abbrev curve25519_dalek.edwards.EdwardsPoint := Curve25519Dalek.edwards.EdwardsPoint.«32bit-tables»
 
 /-- A `&'static T` that a wiped value may hold, as `Rind.Armv7.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/
