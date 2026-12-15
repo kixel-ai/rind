@@ -123,6 +123,12 @@ inputs = [
 ]
 run = "sh/dispatch.sh task audit"
 
+# Synthetic traces need neither Intel SDE nor an x86 host.
+[tests.ct-sde]
+tier = "pr"
+paths = ["admin/ct-sde", "admin/ct-sde-test"]
+run = "sh/dispatch.sh task ct-sde"
+
 # docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
 tier = "pr"

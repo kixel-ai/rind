@@ -293,15 +293,21 @@
           # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
           # A bump reruns `admin/x86-cpu sde-scan`, regroups its MODELS, and
           # retries the reproductions of UPSTREAM.md's other Intel SDE entries.
-          sde = pkgs.buildFHSEnv {
-            name = "sde";
-            runScript = "${
-              pkgs.fetchzip {
-                url = "https://downloadmirror.intel.com/924984/sde-external-10.13.1-2026-07-28-lin.tar.xz";
-                hash = "sha256-m4mHRhvHIwiJqr2p8MlPlbwYEB15svgsSQnOVPn38Xs=";
-              }
-            }/sde64";
-          };
+          sde = sdeWith "";
+          # Ubuntu's AppArmor profile transition into bubblewrap can clear
+          # ADDR_NO_RANDOMIZE. Set it inside the sandbox, just before SDE.
+          ct-sde = sdeWith "${pkgs.util-linux}/bin/setarch -R ";
+          sdeWith =
+            prefix:
+            pkgs.buildFHSEnv {
+              name = "sde";
+              runScript = "${prefix}${
+                pkgs.fetchzip {
+                  url = "https://downloadmirror.intel.com/924984/sde-external-10.13.1-2026-07-28-lin.tar.xz";
+                  hash = "sha256-m4mHRhvHIwiJqr2p8MlPlbwYEB15svgsSQnOVPn38Xs=";
+                }
+              }/sde64";
+            };
 
           # BINSEC, whose checkct plugin `admin/ct-binsec` runs, built from
           # its release with the decoders it takes from unisim-archisec and
@@ -1275,9 +1281,8 @@
                 openssl
                 python3
                 sde
-                # `admin/ct-sde` runs SDE without ASLR by its `setarch`.
-                util-linux
               ];
+              env.RIND_CT_SDE = "${ct-sde}/bin/sde";
 
               shellHook = sde-certs;
             };
