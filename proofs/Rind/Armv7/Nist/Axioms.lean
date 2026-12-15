@@ -2,6 +2,7 @@ module
 public import Rind.Armv7.P256AgreementKeyLoad
 public import Rind.Armv7.EcdsaPublicKey
 public import Rind.Armv7.Nist.OrderOps
+public import Rind.Armv7.Nist.P384.Axioms
 public import Rind.Armv7.DerDecode
 public import Rind.Armv7.P256Table
 public import Rind.Der.EcdsaSig

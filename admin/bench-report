@@ -78,6 +78,7 @@ import fnmatch
 import functools
 import glob
 import graphlib
+import itertools
 import json
 import os
 import pathlib
@@ -2564,27 +2565,51 @@ def build_table(cost):
     return lines
 
 
+def covers_every_cpu(entries, verified, arch):
+    """Check current code on every combination of the named CPU features.
+    Only individual benchmark results are subject to the since cutoff."""
+    features = set()
+
+    def gate(entry):
+        # load_verified rejects cycles. Each component must have a proof
+        # at least as strong on the same CPU and OS as the composite.
+        cpu = entry.get("cpu", [])
+        features.update(f.removeprefix("!") for f in cpu)
+        needs = [
+            [
+                gate(component)
+                for component in verified
+                if component["library"] == entry["library"]
+                and component.get("arch", arch) == arch
+                and status_of(component) in ("full", status_of(entry))
+                and any(fnmatch.fnmatchcase(need.removeprefix(DIT_PER_CALL), p) for p in component["operations"])
+            ]
+            for need in entry.get("needs", [])
+        ]
+
+        def matches(has, os_name):
+            return (
+                entry.get("os", os_name) == os_name
+                and all(has[f.removeprefix("!")] != f.startswith("!") for f in cpu)
+                and all(any(proof(has, os_name) for proof in proofs) for proofs in needs)
+            )
+
+        return matches
+
+    gates = [gate(entry) for entry in entries]
+    names = sorted(features)
+    for bits in itertools.product((False, True), repeat=len(names)):
+        has = dict(zip(names, bits))
+        for os_name in ("linux", "macos"):
+            if not any(matches(has, os_name) for matches in gates):
+                return False
+    return True
+
+
 def comparison_table(hosts, verified):
     """The README's table of rind against the libraries an adopter weighs it
     against, every cell drawn from the results, build costs, and verified
     code."""
-    def universal(entry, arch):
-        if entry.get("cpu") or entry.get("os"):
-            return False
-        # load_verified rejects cycles. A component needs a proof at least
-        # as strong as the composite's, on the same architecture.
-        return all(
-            any(
-                component["library"] == entry["library"]
-                and component.get("arch", arch) == arch
-                and status_of(component) in ("full", status_of(entry))
-                and any(fnmatch.fnmatchcase(need.removeprefix(DIT_PER_CALL), p) for p in component["operations"])
-                and universal(component, arch)
-                for component in verified
-            )
-            for need in entry.get("needs", [])
-        )
-
     rows = [row_name(op) for op in OPERATIONS]
     algorithm = {}
     for row in rows:
@@ -2628,9 +2653,9 @@ def comparison_table(hosts, verified):
             for name in timed
             if name not in offered[lib] or (lib, name) in OUTSIDE_API
         ]
-        # Each verified algorithm by architecture, marked when only some of
-        # that architecture's CPUs run the proven code of one of its
-        # operations, or the proofs cover only some of its benchmarked ones,
+        # Each verified algorithm by architecture, marked when the CPU and OS
+        # gates of one of its operations' proofs together leave out some of
+        # that architecture's CPUs, or the proofs cover only some of its benchmarked ones,
         # from its full proofs, or with a ? from those under an assumption
         # where it has no full one. A partial proof verifies no algorithm.
         proven = {}
@@ -2640,17 +2665,15 @@ def comparison_table(hosts, verified):
             covered = {r for p in e["operations"] for r in rows if r in algorithm and fnmatch.fnmatchcase(r, p)}
             # An entry with no arch runs the same code on every one.
             arch = e.get("arch", "all")
-            everywhere = universal(e, arch)
             for row in covered:
-                # Each row, and whether some proof of it runs on every CPU.
                 ops = proven.setdefault(arch, {}).setdefault(algorithm[row], {}).setdefault(status_of(e), {})
-                ops[row] = ops.get(row, False) or everywhere
+                ops.setdefault(row, []).append(e)
         order = [name for name, _ in ALGORITHMS]
 
-        def shown(name, by_status):
+        def shown(arch, name, by_status):
             status = "full" if "full" in by_status else "assumed"
             ops = by_status[status]
-            some = ["some CPUs"] if not all(ops.values()) else []
+            some = ["some CPUs"] if not all(covers_every_cpu(entries, verified, arch) for entries in ops.values()) else []
             if any(algorithm[r] == name and r not in ops for r in algorithm):
                 some.append("some operations")
             mark = "" if status == "full" else f" {MARKS[status][0]}"
@@ -2659,7 +2682,7 @@ def comparison_table(hosts, verified):
         arches = [
             f"{arch}: "
             + ", ".join(
-                shown(name, by_status)
+                shown(arch, name, by_status)
                 for name, by_status in sorted(proven[arch].items(), key=lambda item: order.index(item[0]))
             )
             for arch in sorted(proven, key=lambda arch: (arch != "all", arch))
