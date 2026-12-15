@@ -217,8 +217,9 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # mitigation, `rind::low::Mcdt`, runs `stmxcsr` and `ldmxcsr` on a CPU that
 # needs it. glibc's `malloc` reads the thread pointer with `mrs`, vpaes and
 # aws-lc's NEON ChaCha20 look up bytes with `tbl`, and ML-KEM's rejection
-# sampling counts bits with `cnt`. Only `ctgrind.yml`'s `opt-level = "z"`
-# build needs the rest: LLVM there loads ChaCha20's state with
+# sampling counts bits with `cnt`. LLVM reduces lanes with `umaxp` in
+# ML-DSA-87 key generation. Only `ctgrind.yml`'s `opt-level = "z"` build
+# needs the rest: LLVM there loads ChaCha20's state with
 # `vbroadcastf128`, halves it with `vextractf128`, stores a lane of it with
 # `vextractps`, and permutes Argon2's rows with `vpermpd` from memory.
 # See UPSTREAM.md, "BINSEC cannot decode instructions `admin/ct-binsec` stubs".
