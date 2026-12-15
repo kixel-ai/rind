@@ -27,7 +27,7 @@ Implementation checklist:
     - Post-quantum & HPKE: ML-KEM (all parameter sets exposed by pinned `boring-sys`, e.g. 768 and 1024), ML-DSA (all exposed parameter sets, verify and load+verify), SLH-DSA (if exposed by pinned BoringSSL), HPKE (X25519 + AES-128-GCM setup/seal/open, matching `hpke.rs`'s `Fresh` untimed-drop pattern on `open`)
     - Symmetric ciphers / QUIC: AES-CTR, AES-CBC, QUIC header protection (AES-128, AES-256, ChaCha20)
   - Verify every BoringSSL benchmark's cryptographic output against `rind` in setup so misconfigured FFI fails loudly.
-  - Ensure every BoringSSL bench matches the `swole` timing window (`sample` vs `call`) of the corresponding `rind` row (matching `hpke.rs`'s intentional `Fresh` `"call"` window for `open`, and `"sample"` with `!needs_drop` returns everywhere else).
+  - Ensure every BoringSSL bench matches the `swole` timing window (`sample` vs `call`) of the corresponding `rind` row (including `call` on `before = restore` AEAD open rows and `Fresh` HPKE open rows, and `sample` with `!needs_drop` returns on all other rows).
 - **Harness, report, CI, and gate wiring:**
   - Add `"boringssl"` (`"BoringSSL"`) to `admin/bench-report`'s `LIBRARIES`, `COLUMNS`, `CRATES` (`["boring", "boring-sys"]`), `COMPARED`, `BASELINES`, `bench_versions` (so it walks `rind-bench-boring`'s Cargo.lock entries too), `bench_names`, and headline comparisons (`aws-lc-rs`, `BoringSSL`, `OpenSSL`).
   - Update `admin/bench-report collect` to run `cargo swole` against both `rind-bench` and `rind-bench-boring` and merge results cleanly.
