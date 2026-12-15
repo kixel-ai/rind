@@ -20,6 +20,15 @@ theorem symbol_layout (d : Reg) (name : String) (o : Nat) :
   · rw [Nat.shiftLeft_eq]
     repeat' first | apply Nat.or_lt_two_pow | omega
 
+/-- Both sites carry the same byte addend, including when it crosses a page. -/
+theorem adrOffset_layout (d : Reg) (name : String) (off o : Nat) :
+    Rind.AArch64.layout (.block [.adrOffset d name off]) o =
+      some ([0x90000000 ||| d.index, 0x91000000 ||| d.index <<< 5 ||| d.index],
+        [⟨4 * o, "R_AARCH64_ADR_PREL_PG_HI21", name, off⟩,
+         ⟨4 * (o+1), "R_AARCH64_ADD_ABS_LO12_NC", name, off⟩]) ∧
+    (0x90000000 ||| d.index) < 2^32 ∧ (0x91000000 ||| d.index <<< 5 ||| d.index) < 2^32 :=
+  ⟨rfl, (symbol_layout d name o).2.2⟩
+
 def page (p : VG.Addr) := p &&& ~~~4095
 def delta (pc p : VG.Addr) := (p >>> 12) - (pc >>> 12)
 
@@ -66,17 +75,13 @@ private theorem low (d : Reg) (a : Machine) (v : BitVec 12) :
   rw [← plus]
   rfl
 
-theorem symbol (d : Reg) (name : String) (s t : State) (a : Machine)
-    (h : Related s a) (ok : exec (.adrSym d name) s = some t)
-    (fits : ((delta a.pc (s.syms name)).setWidth 21).signExtend 64 = delta a.pc (s.syms name)) :
-    let p := s.syms name
+private theorem relocated (d : Reg) (p : VG.Addr) (s : State) (a : Machine)
+    (h : Related s a)
+    (fits : ((delta a.pc p).setWidth 21).signExtend 64 = delta a.pc p) :
     ∃ b c, step execute (adrpWord d ((delta a.pc p).setWidth 21)) a = some b ∧
       After (s.write .x d (page p)) a b [] ∧
       step execute (loWord d (p.setWidth 12)) b = some c ∧
-      VGEffects t a c (addrs (.adrSym d name) s) (a.pc + 8) := by
-  simp only [exec, Option.some.injEq] at ok
-  subst t
-  intro p
+      VGEffects (s.write .x d p) a c [] (a.pc + 8) := by
   let b := { a.writeX d.index (page p) with pc := a.pc + 4 }
   have r := h.write .x d (page p)
   have first : After (s.write .x d (page p)) a b [] :=
@@ -91,13 +96,44 @@ theorem symbol (d : Reg) (name : String) (s t : State) (a : Machine)
   have same : (b.writeX d.index p).x = (a.writeX d.index p).x := by
     funext i
     by_cases e : i = d.index <;> simp [b, Machine.writeX, e]
-  refine ⟨⟨?_, h.sp, h.nzcv, h.dit, h.low, h.mem⟩, ⟨?_, rfl, ?_, by simp [b, Machine.writeX, addrs]⟩, ?_⟩
+  refine ⟨⟨?_, h.sp, h.nzcv, h.dit, h.low, h.mem⟩, ⟨?_, rfl, ?_, by simp [b, Machine.writeX]⟩, ?_⟩
   · exact fun i => (congrFun same _).trans (last.gpr i)
   · exact (congrFun same _).trans last.x18
   · change a.pc + 4 + 4 = a.pc + 8
     rw [BitVec.add_assoc]
     rfl
   · exact (congrFun same _).trans last.x29
+
+theorem symbol (d : Reg) (name : String) (s t : State) (a : Machine)
+    (h : Related s a) (ok : exec (.adrSym d name) s = some t)
+    (fits : ((delta a.pc (s.syms name)).setWidth 21).signExtend 64 = delta a.pc (s.syms name)) :
+    let p := s.syms name
+    ∃ b c, step execute (adrpWord d ((delta a.pc p).setWidth 21)) a = some b ∧
+      After (s.write .x d (page p)) a b [] ∧
+      step execute (loWord d (p.setWidth 12)) b = some c ∧
+      VGEffects t a c (addrs (.adrSym d name) s) (a.pc + 8) := by
+  simp only [exec, Option.some.injEq] at ok
+  subst t
+  intro p
+  exact relocated d p s a h fits
+
+/-- Assume the linker resolves S+A in both unrelaxed words. The signed
+page delta uses the PC of ADRP, before either instruction executes. -/
+theorem adrOffset (d : Reg) (name : String) (off : Nat) (s t : Rind.AArch64.State) (a : Machine)
+    (h : RindRelated s a) (ok : Rind.AArch64.exec (.adrOffset d name off) s = some t)
+    (fits : let p := s.vg.syms name + BitVec.ofNat 64 off
+            ((delta a.pc p).setWidth 21).signExtend 64 = delta a.pc p) :
+    let p := s.vg.syms name + BitVec.ofNat 64 off
+    ∃ b c, step execute (adrpWord d ((delta a.pc p).setWidth 21)) a = some b ∧
+      RindRelated { s with vg := s.vg.write .x d (page p) } b ∧ Effects a b [] (a.pc + 4) ∧
+      step execute (loWord d (p.setWidth 12)) b = some c ∧
+      RindRelated t c ∧ Effects a c (Rind.AArch64.addrs (.adrOffset d name off) s) (a.pc + 8) := by
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  intro p
+  obtain ⟨b, c, first, rb, second, rc⟩ := relocated d p s.vg a h.toRelated fits
+  exact ⟨b, c, first, ⟨rb.toRelated, rb.x29.trans h.fp⟩, rb.toEffects, second,
+    ⟨rc.toRelated, rc.x29.trans h.fp⟩, rc.toEffects⟩
 
 theorem rindSymbol (d : Reg) (name : String) (s t : Rind.AArch64.State) (a : Machine)
     (h : RindRelated s a) (ok : Rind.AArch64.exec (.vg (.adrSym d name)) s = some t)

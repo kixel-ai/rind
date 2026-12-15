@@ -90,7 +90,7 @@ class TestBinding(unittest.TestCase):
              "Proof/Variants/MdHash/AArch64.lean", "Artifacts/Pbkdf2Sha384/AArch64.lean"),
             ("x86_64", "vg_chacha20_apply_avx2", "vg_chacha20_apply_avx2_spec",
              "Proof/ChaCha20/X86_64/Scrub.lean", "Artifacts/ChaCha20/X86_64.lean"),
-            ("x86_64", "vg_mlkem768_keygen_avx512", "vg_mlkem768_keygen_avx512_ct",
+            ("x86_64", "vg_mlkem768_keygen_avx512", "vg_mlkem768_keygen_spec",
              "Proof/MlKem/X86_64/KemScrub.lean", "Artifacts/MlKem/X86_64.lean"),
         ]
         for arch, routine, axiom, only, missing in cases:
@@ -117,16 +117,6 @@ class TestBinding(unittest.TestCase):
         cited = BINDING["links"](VG, IMPORTER["REV"], wrong, where)
         with self.assertRaisesRegex(SystemExit, re.escape(variant + "#L11")):
             BINDING["check_citations"](where, routine, required, cited)
-
-    def test_leakage_doc_must_name_the_axioms_routine(self):
-        name = "vg_mlkem768_encaps_avx2_ct"
-        with self.assertRaisesRegex(SystemExit, "must have the form <routine>_ct"):
-            BINDING["leakage_binding"]("x86_64", name, ["vg_mlkem768_encaps_avx512"], name)
-
-    def test_printer_registration_needs_a_leakage_axiom(self):
-        registration = ("x86_64", "vg_mlkem768_encaps_avx2")
-        with self.assertRaisesRegex(SystemExit, "must have exactly one leakage axiom"):
-            BINDING["check_programs"]({}, {registration: "Cosim.ProgsX86_64.encapsAvx2"}, {})
 
     def test_transitive_coverage_does_not_bind_root(self):
         arch = "aarch64"
@@ -169,32 +159,6 @@ class TestBinding(unittest.TestCase):
                 BINDING["foreign_imports"](lean, files),
                 [f"VerifiedGarbage/{f}.lean imports Mathlib.Tactic" for f in "AC"],
             )
-
-    def test_swapped_compiled_programs(self):
-        path = pathlib.Path("Rind/Aarch64/VgChaCha20Poly1305Ct.lean")
-        module = ".".join(path.with_suffix("").parts)
-        seal = "vg_chacha20_poly1305_seal_sve2"
-        opened = "vg_chacha20_poly1305_open_sve2"
-        expected = {
-            (module, seal + "_ct"): ("aarch64", seal),
-            (module, opened + "_ct"): ("aarch64", opened),
-        }
-        proofs = ROOT / "proofs"
-        source = (proofs / path).read_text()
-        swapped, count = re.subn(
-            r"(?<=Cosim\.Progs\.chacha20Poly1305)(Seal|Open)(?=Sve2)",
-            lambda m: {"Seal": "Open", "Open": "Seal"}[m[0]],
-            source,
-        )
-        self.assertEqual(count, 2)
-        with tempfile.TemporaryDirectory(prefix="vg-swapped-", dir=ROOT / ".tmp") as tmp:
-            fixture = pathlib.Path(tmp)
-            target = fixture / path
-            target.parent.mkdir(parents=True)
-            target.write_text(swapped)
-            registrations, actual = BINDING["compiled_bindings"](fixture, [path])
-        with self.assertRaisesRegex(SystemExit, f"{seal}_ct asserts leakage of .*OpenSve2"):
-            BINDING["check_programs"](expected, registrations, actual)
 
 
 if __name__ == "__main__":

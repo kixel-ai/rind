@@ -1,10 +1,9 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.X86_64.NistKeyWitnesses
-public import Rind.X86_64.P384Keygen
-public import Rind.X86_64.P521Keygen
+public import Rind.X86_64.AgreementKeyWitnesses
+public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Ed25519
-public import Rind.X86_64.X25519
+public import Rind.X86_64.X25519Agreement
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.vale
@@ -13,7 +12,7 @@ open rind.x86_64.nist rind.x86_64.curves rind.x86_64.curve25519
 
 private abbrev peer := (Array.repeat 0#usize 0#u8).to_slice
 
-open keys
+open agreementKeys
 
 theorem p256Agree (h : Runs) (hc : RunsP256) : hypotheses_of% p256_agree :=
   ⟨h, hc, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, peer, trivial⟩

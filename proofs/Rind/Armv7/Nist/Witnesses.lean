@@ -1,6 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.Armv7.NistKeyWitnesses
+public import Rind.Armv7.AgreementKeyWitnesses
 public import Rind.Armv7.DigestWitnesses
 public import Rind.Armv7.Rfc6979
 public import Rind.Armv7.Nist.OrderOps
@@ -152,9 +153,11 @@ end p384arith
 
 theorem sha384 (h : RunsSha512) : hypotheses_of% sha384_hashSpec := ⟨h, trivial⟩
 
+open agreementKeys in
 theorem p256Agree (h : Runs) : hypotheses_of% p256_agree :=
   ⟨h, ⟨.P256 p256k, pk256⟩, p256k, rfl, by decide, empty, trivial⟩
 
+open agreementKeys in
 theorem p384Agree (h : Runs) : hypotheses_of% p384_agree :=
   ⟨h, ⟨.P384 p384k, pk384⟩, p384k, rfl, empty, by decide, trivial⟩
 
