@@ -5799,9 +5799,10 @@ for axiom_arch in Aarch64 X86_64; do
     done < <(find "$axiom_committed" -type f -name '*.lean' -print0)
     diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
 done
+echo "admin/prove: checking VG program bindings" >&2
+lake env lean ../admin/test-vg-programs.lean
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
 # Aeneas emits same-named instances in both targets' Types modules.
-lake env lean ../admin/test-vg-programs.lean
 lake env lean ../admin/test-hol-axioms.lean
 lake env lean ../admin/test-hol-axioms-aarch64.lean
 if [[ ${#skipped[@]} -eq 0 ]]; then

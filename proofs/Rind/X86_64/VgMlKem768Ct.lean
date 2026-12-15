@@ -12,7 +12,10 @@ public section
 /-!
 VG's checked assembly leakage contracts. `Rind.VgAudit` binds each program
 to vg-print and supplies the constant-time proof from its registration.
-Encapsulation may reveal `ρ` from the public key. The key checks read only public data.
+Key generation, encapsulation and decapsulation may reveal the public
+matrix seed `ρ` in the encapsulation key. The programs include their emitted
+cleanup. Each registration's `VerifiedScrubbed` proof covers that cleanup,
+and the theorems here project its constant-time guarantee.
 These results cover the assembly alone.
 -/
 
