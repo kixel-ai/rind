@@ -354,7 +354,9 @@ open md5_blocks
 /-- `low::generic::md5`'s block function computes RFC 1321's compression of
 each whole block in turn. -/
 theorem md5_compress_blocks_spec :
-    Compresses md5.compress low.generic.md5.md5_compress_blocks := by
+    ∀ (h : Std.Array U32 4#usize) (b : Slice U8), b.length % 64 = 0 →
+      low.generic.md5.md5_compress_blocks h b ⦃ h' =>
+        words h'.val = (rind.spec.blocks 64 (bv b.val)).foldl md5.compress (words h.val) ⦄ := by
   intro h0 bs hl
   have hlen : bs.len.val = bs.length := by simp [Slice.len, Slice.length]
   simp only [Slice.length] at hl hlen
@@ -567,9 +569,9 @@ theorem md5_ctx_update_spec (hr : RunsMd5) (p : List U8) (c : mid.md5.Md5Context
     mid.md5.Md5Context.update c bytes ⦃ c' => Md5Ctx (p ++ bytes.val) c' ⦄ := by
   unfold mid.md5.Md5Context.update
   step with update_spec (N := 64#usize)
-    mid.md5.Md5State.Insts.RindLowGenericBlockwiseUpdateBlocks Md5Absorbed (p.length + bytes.length)
-    (fun p s b hs hl _ => md5_update_blocks_spec hr p s b hs hl)
-    p c.blockwise bytes c.state hc (by decide) le_rfl as ⟨bw, s', h⟩
+    mid.md5.Md5State.Insts.RindLowGenericBlockwiseUpdateBlocks Md5Absorbed (p.length + bytes.length) Usize.max
+    (fun p s b hs hl _ _ => md5_update_blocks_spec hr p s b hs hl)
+    p c.blockwise bytes c.state hc (by decide) le_rfl (by scalar_tac) bytes.property as ⟨bw, s', h⟩
   exact h
 
 theorem md5_ctx_finish_spec (hr : RunsMd5) (p : List U8) (c : mid.md5.Md5Context)

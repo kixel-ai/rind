@@ -53,13 +53,13 @@ theorem dispatch_spec : Dispatch := by
   · cases k <;> rfl
 
 theorem derive_spec {params : high.argon2.Params} (hp : Legal params)
-    (h64 : System.Platform.numBits = 64) (password salt out : Slice U8) :
+    (hfit : 2 * params.memory_kib.val ≤ Usize.size) (password salt out : Slice U8) :
     Derives params password salt out :=
-  derives dispatch_spec hp h64 password salt out
+  derives dispatch_spec hp hfit password salt out
 
 theorem verify_spec {params : high.argon2.Params} (hp : Legal params)
-    (h64 : System.Platform.numBits = 64) (password salt expected : Slice U8) :
+    (hfit : 2 * params.memory_kib.val ≤ Usize.size) (password salt expected : Slice U8) :
     Verifies params password salt expected :=
-  verifies dispatch_spec hp h64 password salt expected
+  verifies dispatch_spec hp hfit password salt expected
 
 end Rind.Argon2.Aarch64

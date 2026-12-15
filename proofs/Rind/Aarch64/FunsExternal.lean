@@ -21,6 +21,24 @@ as a hypothesis. `Rind.Aarch64.RsaMont` states the contract for
 
 namespace rind.aarch64
 
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p521.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p384.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p256.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
 /-- `low::ct::opaque_u64`, the value barrier `low::ct::opaque` runs: an empty
 inline assembly block that hands the compiler back its operand unseen, so the
 value itself, as `core.hint.black_box` is. -/

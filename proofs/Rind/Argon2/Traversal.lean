@@ -194,12 +194,12 @@ theorem previous_word_spec {geometry : mid.argon2.Geometry} (hv : Valid geometry
 
 /-- Picking a reference never panics where the schedule asks for one. -/
 theorem reference_ok (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (pass : U32) (slice : Usize) (lane : U32)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (pass : U32) (slice : Usize) (lane : U32)
     (index : Usize) (word : U64) (hslice : slice.val < 4)
     (hfirst : firstIndex pass.val slice.val ≤ index.val)
     (hindex : index.val < geometry.segment_len.val) :
     geometry.reference pass slice lane index word ⦃ _ => True ⦄ :=
-  WP.spec_mono (reference_spec geometry pass slice lane index word h64 hv.lanes_pos hv.lanes_lt
+  WP.spec_mono (reference_spec geometry pass slice lane index word hfit hv.lanes_pos hv.lanes_lt
     hv.reciprocal hv.segment hv.lane_len hv.lane_len_lt hslice hfirst hindex) (fun _ _ => trivial)
 
 theorem visible_at {geometry : mid.argon2.Geometry} {m : Argon2Memory} {set : Nat → Nat}
@@ -248,7 +248,7 @@ theorem visit_done (f : Matrix → Nat → Matrix) (stop : Nat) (blocks : Matrix
 /-- One lane's step of a lockstep group compresses its block at `index`, then
 prefetches. -/
 theorem fill_lane_body_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
     (group : U32) (independent : Bool) (index column : Usize)
     (iter : core.ops.range.Range U32) (memory : Argon2Memory)
     (inputs addresses : Streams)
@@ -315,7 +315,7 @@ theorem fill_lane_body_spec (geometry : mid.argon2.Geometry) (hv : Valid geometr
           · split
             · step with Array.index_usize_spec addresses2 stream (by simp; omega) as ⟨ab, _⟩
               step with Array.index_usize_spec ab later (by simp; scalar_tac) as ⟨random1, _⟩
-              step with reference_ok geometry hv h64 pass slice iter.start ahead random1 hslice
+              step with reference_ok geometry hv hfit pass slice iter.start ahead random1 hslice
                 (by scalar_tac) (by scalar_tac)
               simp [Argon2Memory.prefetch]
             · simp
@@ -333,7 +333,7 @@ theorem fill_lane_body_spec (geometry : mid.argon2.Geometry) (hv : Valid geometr
   · rintro ⟨inputs1, addresses1, iter2, random⟩ ⟨hiter, hsync', hr⟩
     simp only at hiter hsync' hr
     subst hiter
-    step with reference_compressReady geometry pass slice iter.start index random h64 hv.lanes_pos
+    step with reference_compressReady geometry pass slice iter.start index random hfit hv.lanes_pos
       hv.lanes_lt hv.reciprocal hsegment hlen hmem hslice hfirst hindex hlane
       (set := initialized geometry.segment_len.val pass.val slice.val group.val iter.end.val
         iter.start.val index.val) hset (fun hp _ => initialized_before hp)
@@ -367,7 +367,7 @@ theorem fill_lane_body_spec (geometry : mid.argon2.Geometry) (hv : Valid geometr
           rw [initialized_step hgroup hlt, hset', hnc]
           simp only [previousColumn, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel]
           by_cases hp : pass.val = 0 <;> simp [hp] <;> omega) as ⟨random1, _⟩
-        step with reference_ok geometry hv h64 pass slice iter.start nextIndex random1 hslice
+        step with reference_ok geometry hv hfit pass slice iter.start nextIndex random1 hslice
           (by scalar_tac) (by scalar_tac)
         simp only [Argon2Memory.prefetch, bind_ok, WP.spec_ok]
         exact ⟨_, _, _, _, rfl, hst, hen, hnext, hsync', hstep⟩
@@ -376,7 +376,7 @@ theorem fill_lane_body_spec (geometry : mid.argon2.Geometry) (hv : Valid geometr
 
 /-- A lockstep group's lanes each compress their block at `index`. -/
 theorem fill_lanes_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
     (group : U32) (independent : Bool) (index column : Usize)
     (iter : core.ops.range.Range U32) (memory : Argon2Memory)
     (inputs addresses : Streams)
@@ -414,7 +414,7 @@ theorem fill_lanes_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
     by_cases hlt : iter1.start.val < iter1.end.val
     · have hend : iter1.end.val = iter.end.val := by rw [h3]
       rw [← hend] at h4 h5
-      apply WP.spec_mono (fill_lane_body_spec geometry hv h64 g pass slice group independent index
+      apply WP.spec_mono (fill_lane_body_spec geometry hv hfit g pass slice group independent index
         column iter1 memory1 inputs1 addresses1 hmode h5 hslice hfirst hindex hcolumn h1 hlt (by omega)
         (by omega) h4)
       rintro r ⟨iter', memory', inputs', addresses', rfl, hs, he, hh, hsx, hx⟩
@@ -440,7 +440,7 @@ theorem fill_lanes_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
 
 /-- A lockstep group's loop over indexes fills its lanes' segments. -/
 theorem fill_indexes_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
     (group stop : U32) (independent : Bool) (iter : core.ops.range.Range Usize)
     (memory : Argon2Memory) (inputs addresses : Streams)
     (hmode : independent = true ↔ pass.val = 0 ∧ slice.val < 2)
@@ -486,7 +486,7 @@ theorem fill_indexes_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
       have hindex : iter1.start.val < geometry.segment_len.val := by rw [← h3]; exact hlt
       step as ⟨base, hbase⟩
       step as ⟨column, hcolumn⟩
-      step with fill_lanes_spec geometry hv h64 g pass slice group independent iter1.start column
+      step with fill_lanes_spec geometry hv hfit g pass slice group independent iter1.start column
         ⟨group, stop⟩ memory1 inputs1 addresses1 hmode h5 hslice h1 hindex (by rw [hcolumn, hbase])
         (by simp) (by simpa using hgroup) (by simpa using hwidth) (by simpa using hlanes)
         (by simpa using h4) as ⟨memory2, inputs2, addresses2, hmemory2, hsync2, hx⟩
@@ -509,7 +509,7 @@ theorem fill_indexes_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
 /-- A lockstep group fills its lanes' segments: the seed blocks' two on the
 first pass's first slice excepted, as `firstIndex` says. -/
 theorem fill_segments_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
     (group stop : U32) (memory : Argon2Memory)
     (hslice : slice.val < 4) (hgroup : group.val ≤ stop.val) (hwidth : stop.val ≤ group.val + 4)
     (hlanes : stop.val ≤ geometry.lanes.val)
@@ -553,7 +553,7 @@ theorem fill_segments_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry
       rintro ⟨self1, inputs, addresses⟩ ⟨hself, hsync⟩
       simp only at hself hsync
       subst self1
-      apply WP.spec_mono (fill_indexes_spec geometry hv h64 g pass slice group stop independent
+      apply WP.spec_mono (fill_indexes_spec geometry hv hfit g pass slice group stop independent
         ⟨first, geometry.segment_len⟩
         memory inputs addresses hmode hsync hslice hgroup hwidth hlanes (by simp [hfirst])
         (by simp [hfirst]; unfold firstIndex; split <;> omega) rfl
@@ -585,7 +585,7 @@ theorem group_end_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry) (g
 
 /-- One slice fills its lanes' segments, a lockstep group after another. -/
 theorem fill_groups_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (g : low.Argon2Kernel) (pass : U32) (slice : Usize)
     (group : U32) (memory : Argon2Memory) (hslice : slice.val < 4)
     (hle : group.val ≤ geometry.lanes.val)
     (h : Holds geometry memory (initialized geometry.segment_len.val pass.val slice.val group.val
@@ -611,7 +611,7 @@ theorem fill_groups_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
     · rename_i hlt
       have hlt' : group1.val < geometry.lanes.val := by scalar_tac
       step with group_end_spec geometry hv group1 hlt' as ⟨stop, hgt, hwidth, hlanes, hend⟩
-      step with fill_segments_spec geometry hv h64 g pass slice group1 stop memory1 hslice
+      step with fill_segments_spec geometry hv hfit g pass slice group1 stop memory1 hslice
         (by omega) hwidth hlanes h2 as ⟨memory2, hmemory2, hx⟩
       refine ⟨hlanes, hmemory2, ?_, by omega⟩
       rw [← h3]
@@ -628,7 +628,7 @@ theorem fill_groups_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
 
 /-- One pass fills its four slices in turn. -/
 theorem fill_slices_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (pass : U32)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (g : low.Argon2Kernel) (pass : U32)
     (iter : core.ops.range.Range Usize) (memory : Argon2Memory)
     (hle : iter.start.val ≤ 4) (hend : iter.end.val = 4)
     (h : Holds geometry memory (initialized geometry.segment_len.val pass.val iter.start.val 0 0 0
@@ -654,7 +654,7 @@ theorem fill_slices_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
     · step with core.iter.range.IteratorRange.next_Usize_some_spec iter1 hlt as ⟨o, iter', ho, hs, he⟩
       subst ho
       simp only
-      step with fill_groups_spec geometry hv h64 g pass iter1.start 0#u32 memory1 (by omega)
+      step with fill_groups_spec geometry hv hfit g pass iter1.start 0#u32 memory1 (by omega)
         (by simp) (by simpa using h3) as ⟨memory2, hmemory2, hx⟩
       have he' : iter'.end.val = iter1.end.val := by rw [he]
       refine ⟨by omega, by omega, ?_, ?_, by omega⟩
@@ -674,7 +674,7 @@ theorem fill_slices_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
 
 /-- The passes, from the seeded memory on, leave every lane fully set. -/
 theorem fill_passes_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (g : low.Argon2Kernel)
     (iter : core.ops.range.Range U32) (memory : Argon2Memory)
     (hle : iter.start.val ≤ iter.end.val)
     (h : Holds geometry memory (initialized geometry.segment_len.val iter.start.val 0 0 0 0
@@ -701,7 +701,7 @@ theorem fill_passes_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
       subst ho
       simp only
       unfold mid.argon2.SYNC_POINTS
-      step with fill_slices_spec geometry hv h64 g iter1.start ⟨0#usize, 4#usize⟩ memory1
+      step with fill_slices_spec geometry hv hfit g iter1.start ⟨0#usize, 4#usize⟩ memory1
         (by simp) (by simp) (by simpa using h3) as ⟨memory2, hmemory2, hx⟩
       have he' : iter'.end.val = iter1.end.val := by rw [he]
       refine ⟨by omega, by rw [he, h2], ?_, ?_, by omega⟩
@@ -853,7 +853,7 @@ theorem fill_seed_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
 memory wrapper, so each `Argon2Memory::compress` reads two set blocks, neither
 of them its destination, and leaves every block of every lane set. -/
 theorem fill_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
-    (h64 : System.Platform.numBits = 64) (hpasses : 0 < geometry.passes.val)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size) (hpasses : 0 < geometry.passes.val)
     (g : low.Argon2Kernel) (memory : Argon2Memory) (h0 : Std.Array U8 64#usize)
     (h : Holds geometry memory (fun _ => 0)) :
     geometry.fill g memory h0 ⦃ memory' => Holds geometry memory' (fun _ => geometry.lane_len.val) ∧
@@ -861,7 +861,7 @@ theorem fill_spec (geometry : mid.argon2.Geometry) (hv : Valid geometry)
   unfold mid.argon2.Geometry.fill
   step with fill_seed_spec geometry hv h0 ⟨0#u32, geometry.lanes⟩ memory (by simp) rfl
     (by simp [Seeded, h]) as ⟨seeded, hseeded⟩
-  step with fill_passes_spec geometry hv h64 g ⟨0#u32, geometry.passes⟩ seeded (by simp)
+  step with fill_passes_spec geometry hv hfit g ⟨0#u32, geometry.passes⟩ seeded (by simp)
     (holds_congr hseeded.1 fun other _ => by simp [initialized]) as ⟨filled, hfilled, hx⟩
   have hseed : visible geometry seeded = initialMatrix geometry h0.val := by
     apply Matrix.ext
@@ -948,6 +948,11 @@ theorem new_holds {geometry : mid.argon2.Geometry} {lanes : Usize} {memory : Arg
     simp [List.getD_eq_getElem?_getD, hlanes, hother]
   · simp at h
 
+/-- The rounded lane length never exceeds the requested block count. -/
+theorem Legal.lane_bound {params : high.argon2.Params} (hp : Legal params) :
+    4 * segmentLength params.memory_kib.val params.lanes.val ≤ params.memory_kib.val :=
+  (Nat.le_mul_of_pos_left _ hp.2.1).trans (segmentLength_bounds _ _ hp.2.1 hp.2.2.2).2
+
 /-- On x86_64 and aarch64, for every cost a caller can construct, the actual
 Rust traversal, seeding and every pass, slice, lane, and segment index,
 meets every assertion of the memory wrapper from the memory it allocates on:
@@ -955,7 +960,7 @@ each `Argon2Memory::compress` call's inputs are set blocks, neither one its
 destination, and each `push` and `block` stays inside the set prefix. It
 ends with every block of every lane set, which the final xor reads. -/
 theorem traversal_spec (params : high.argon2.Params) (hp : Legal params)
-    (h64 : System.Platform.numBits = 64) (g : low.Argon2Kernel) (h0 : Std.Array U8 64#usize) :
+    (hfit : 2 * params.memory_kib.val ≤ Usize.size) (g : low.Argon2Kernel) (h0 : Std.Array U8 64#usize) :
     params.cost ⦃ cost => mid.argon2.Geometry.new cost ⦃ geometry =>
       ∀ lanes memory, lanes.val = cost.lanes.val →
         Argon2Memory.new lanes geometry.lane_len = ok (.Ok memory) →
@@ -965,8 +970,11 @@ theorem traversal_spec (params : high.argon2.Params) (hp : Legal params)
   have hvalid := geometry_valid params hp
   simp only [high.argon2.Params.cost, WP.spec_ok] at hvalid ⊢
   apply WP.spec_mono hvalid
-  rintro geometry ⟨hv, hlanes, _, _, hpasses⟩ lanes memory hl hnew
-  exact fill_spec geometry hv h64 hpasses g memory h0
+  rintro geometry ⟨hv, hlanes, _, hs, hpasses⟩ lanes memory hl hnew
+  have hroom : 2 * geometry.lane_len.val ≤ Usize.size := by
+    rw [hv.lane_len, hs]
+    exact (Nat.mul_le_mul_left 2 hp.lane_bound).trans hfit
+  exact fill_spec geometry hv hroom hpasses g memory h0
     (new_holds (by rw [hl, hlanes]) hnew)
 
 end Rind.Argon2

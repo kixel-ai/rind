@@ -77,6 +77,26 @@ on a `sorry`, a `native_decide`, or an axiom its groups do not cover. It holds n
 go stale whenever another pull request lands first. [The trust base](#trust-base)
 says what each trusted item is.
 
+In the five top-level `Rind/<Arch>/Axioms.lean` files, `#check_witness` checks
+one simultaneous assignment to the arguments of each theorem pinned with
+`#print axioms`, including implicit arguments, proofs and binders inside
+named contracts. On x86_64 this also covers every `#bv_axioms` theorem.
+The shared bitvector checker still rejects both unlisted ordinary axioms
+and named axioms the theorem no longer uses. For `VG.ConstantTime`,
+`Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
+execution with matching public inputs. The separate NIST, RSA, hash and Argon2
+[pin files](/quest/m1/auxiliary-hypothesis-witnesses.md) remain unchecked for
+joint satisfiability. The [ARMv7 and MCU bitvector pins](/quest/m1/bitvector-hypothesis-witnesses.md)
+use `#bv_axioms` and also lack this check.
+
+The guard records the witness and the opaque calls it assumes return. Direct axiom pins
+record the assumptions themselves. A witness that uses axioms beyond those
+of the pinned theorem and Lean's logic lists its
+exact additional dependencies with `with [axiom, …]`. For example,
+`getrandom::fill` and the indexed P-256, P-384 and P-521 draws receive a borrowed
+slice. Their modeled results carry that slice's length for every status,
+leaving the bytes and the system error arbitrary.
+
 <!-- admin/ledger: begin -->
 Lean axioms grouped by source. Each quoted upstream axiom is listed by declaration.
 
@@ -109,9 +129,10 @@ BAIF's [vector iterator contract](curve25519-dalek/ForHumans/Specs/External/Allo
 Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 
 - `Aarch64`: `AesGcmAead`, `AesGcmModel`, `Argon2`, `ChaCha20NeonModel`, `FunsExternal`, `NeonModel`, `PointSelectModel`, `Sha256HwBinding`, `Sha256ScalarBinding`, `Sha256x4Model`, `SlhDsaGlue`, `VgAesGcm`
+- `Aarch64/Kdf`: `VgExternal`
 - `Aarch64/MlKem`: `AssemblyExternal`
 - `Aarch64/SlhDsa`: `AssemblyExternal`
-- `Aarch64/Symmetric`: `TypesExternal`
+- `Aarch64/Symmetric`: `FunsExternal`, `TypesExternal`
 - `Argon2`: `FunsExternal`, `ScalarModel`, `Wipe`
 - `Argon2Avx2`: `DriverModel`
 - `Argon2Avx512`: `DriverModel`
@@ -160,12 +181,9 @@ the `Held` hypothesis on `Cell`, which Aeneas models as pure
 ([#1525](https://github.com/AeneasVerif/aeneas/issues/1525)); and
 `Rind/Core.lean` (and `Rind/CoreLittleEndian.lean` for the native-endian
 ones) on the other standard-library items, which Aeneas's library has no
-model of. The ECDSA theorems' `Drbg` hypothesis is opaque by
-`admin/prove`'s choice, not a limitation, and so are `X86_64/MlKem`'s
-`AssemblyExternal`'s model of `mlkem_keygen_interleaves`, since the translation
-leaves `crate::low` opaque, and `X86_64`'s `FunsExternal`'s of each
-`Curve::oid`, which it takes from DER's
-own translation.
+model of. `X86_64/MlKem/AssemblyExternal` models `mlkem_keygen_interleaves`
+because the translation leaves `crate::low` opaque. `X86_64/FunsExternal`
+takes each `Curve::oid` from DER's own translation.
 
 ## HOL Light proofs
 
@@ -465,8 +483,11 @@ those inputs, in any worktree, restores in under a second.
   function on every armv7 CPU, including its empty-input return.
   `Rind/Armv7/ShaBlocks.lean` composes the dispatch with the padded tail.
   The generated `Rind/Armv7/Sha.lean` then proves the SHA-256 `Hash` impl,
-  including streaming updates and finalization. Each call's slice fits the
-  32-bit address space, while the accumulated byte count can exceed it.
+  including streaming updates and finalization. The lines `Sha.lean` and
+  `Blockwise.lean` mark armv7's add a hypothesis that each slice a call
+  takes is under 2^32 bytes, the routines' length limit, rather than
+  assuming the platform's word size; the accumulated byte count can exceed
+  it.
   `Rind/Armv7/DigestApi.lean` composes that proof through the public digest
   dispatch. `sha256_context` covers the `SHA256` static, `Context::new`, any
   partition of a message into `update` calls, and the bytes `finish` returns
@@ -780,7 +801,8 @@ those inputs, in any worktree, restores in under a second.
   `Rind/Armv7/Rsa.lean` supplies the products to the public exponentiation
   and verification proofs shared with the portable backend. These cover
   PKCS#1 v1.5 with SHA-1, SHA-256, SHA-384 and SHA-512 and PSS with the
-  three SHA-2 hashes. The signature API proof covers its SHA-256 statics,
+  three SHA-2 hashes. As in the ARMv7 hash proofs, the input message
+  slice must be shorter than `2^32` bytes. The signature API proof covers its SHA-256 statics,
   PKCS#1 and SPKI public key loading and loading from components.
   `Rind/Armv7/Rsa/Axioms.lean` pins their dependencies. The products also
   apply to private primes. The proof stops short of RSA signing on armv7.
@@ -1102,7 +1124,13 @@ and `tr = H(pk, 64)`, as `MlDsaApi`'s `verify_*` take it, and the expanded
 polynomials `MlDsaSignApi`'s `sign_*` read (`Holds`), and refuses a seed of
 another length; `generate_44`, `generate_65`, and `generate_87` show
 `KeyPair::generate` is the same of the 32 bytes the system random source
-draws (`ML-DSA.KeyGen`, Algorithm 1), and refuses a failed draw. Each takes
+draws (`ML-DSA.KeyGen`, Algorithm 1), and refuses a failed draw. For each
+candidate key pair, `Generates` proves both directions. A successful draw
+produces that pair exactly when some rejection bounds suffice for Algorithm 6
+to produce it. Its stored expansion satisfies `Holds` at every bound because
+any two completed matrix samplers read the same first 256 coefficients.
+A failed draw returns `RngFailed` even if the unused bytes would never finish
+sampling. The witness leaves the draw arbitrary. Each theorem takes
 `IsKeygen`, the hand model of the `params!` macro's `keygen` that `MlDsaApi`
 quotes, as a hypothesis. `from_seed_44_returns` through `generate_87_returns`
 assume no bounds: whenever `from_seed` or `generate` returns a key pair, some
@@ -1121,8 +1149,13 @@ NTT routines' domain), for any bounds within which its `ExpandA`,
 returns `Fault` when, within bounds whose signing bound is rind's own limit,
 `signAttempts`, the `65535 / ℓ` attempts rind's `MAX_KAPPA` limit (`κ + ℓ ≤ 65535`) allows, past FIPS 204
 Appendix C's minimum of 814 (`minBounds_le_signAttempts`), every attempt
-rejects (`SignMuOutcome`). As for key generation, these say nothing of inputs
-on which a loop never finishes.
+rejects (`SignMuOutcome`). Given the expanded matrix, `SignsExactly` proves
+the converse too, for every candidate outcome. It equates a return with
+that outcome to the existence of fitting sampler and loop bounds. Neither
+direction assumes that signing terminates. The witnesses for the expanded
+keys use Algorithm 6 on a zero seed. The kernel checks the accepted sample
+counts for each parameter set in `Rind/MlDsaSeed{44,65,87}.lean`, leaving
+the key bytes symbolic.
 `sign_mu_44_returns` through `sign_mu_87_returns` assume bounds only for
 `ExpandA` and state the loop at `signAttempts` (`SignsOrRejects`): whenever
 `sign_internal` returns `Ok`, some `SampleInBall` bound makes `signMu`, with
@@ -2586,10 +2619,14 @@ signing and verification take its `Sha256Blocks` and messages of at most
 `maxInput` bytes. Signing draws nonces until r and s are both
 nonzero, with no bound, so `p256_ecdsa_sign` says what a returned signature
 is, not that one returns. The nonces come from RFC 6979's HMAC-DRBG, hedged
-with 16 bytes from the system source. Randomness is outside the functional
-spec, so the `Rfc6979` wrapper is opaque, and the theorems assume `Drbg`: it
-seeds and draws without panicking, and a draw never fails.
-They also assume `Fills`, that the system source returns, and `Held`, that
+with 16 bytes from the system source. `Rind/X86_64/Rfc6979.lean` proves
+the signing premise `Drbg` for the translated wrapper. Instantiation and
+each draw preserve the digest length, including the deferred update before
+each draw after the first. The signing theorems use only `Drbg`'s
+`DrawsAt` contract. It rules out a panic and preserves the invariant, allows
+an inner `RngFailed` error and makes no distribution claim. The system source need only return on the
+zeroed buffer the code supplies, 16 bytes for the hedge and 32, 48 or 66
+for key generation. The inner result may be an error. `Held` assumes that
 the entry guard holds. `Rind/ReuseCache.lean` models the lock-free
 caches. A ready verifying key cache holds four slices of Q (`Caches` in
 `VKey`), and a ready signing key cache holds a 65-byte uncompressed encoding
@@ -2678,8 +2715,9 @@ zero-extended 525-digit width-4 NAF of r/s across those rows and adds
 the signed comb windows of e/s at offsets 15, 10, 5 and 0. Both walks
 compute e/s·G + r/s·Q in Mathlib's group of points, skipping doublings
 at infinity and using `public_add_affine`, which `Rind/X86_64/P521Msm.lean`
-proves for any points. The theorems assume `Drbg`, `Fills`, `Held`, and
-the cache invariants for public key encodings and the four slices.
+proves for any points. The theorems assume `Drbg`, the same system and
+entry checks as P-256, and the cache invariants for public key encodings
+and the four slices.
 Loading and cloning preserve the latter through the quote-checked
 `Rind/ReuseCache.lean` model.
 
@@ -2725,8 +2763,8 @@ e/s·G + r/s·Q and that every finite point on the curve has order n
 (`p384_order`). Verification adds each term by s2n-bignum's
 `p384_montjmixadd` first and compares y's only when the sum's z is zero, which
 rind proves for equal or opposite points in Lean on both architectures.
-The theorems assume `Drbg`, `Fills`, and `Held`, and correct cached slices
-and public key encodings.
+The theorems assume `Drbg`, the same system and entry checks as P-256,
+and correct cached slices and public key encodings.
 
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
@@ -3002,7 +3040,8 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   whatever it finds; and `Secret::derive` and `Secret::verify` on either,
   from `Rind/Aarch64/VgPbkdf2.lean`'s axioms. VG's branch also takes the
   iteration count to be positive, which its `NonZeroU32` holds and the
-  translation forgets, and that `low::zeroise` returns. Only aarch64 translates `mid::pbkdf2_vg`; the other targets'
+  translation forgets. `Rind/Aarch64/Kdf/VgExternal.lean` models the slice
+  wipe by replacing each byte with zero. Only aarch64 translates `mid::pbkdf2_vg`; the other targets'
   second pass leaves it opaque, as no CPU of theirs runs it.
 
 HKDF's `From<Okm>` conversions, each filling the key's length of HKDF-Expand
@@ -3030,8 +3069,11 @@ HPKE's key schedule and contexts (RFC 9180), in `Rind/X86_64/Hpke.lean` on x86_6
 aarch64 (`admin/prove` writes the aarch64 file), against `Rind/HpkeSpec.lean`,
 RFC 9180's labeled functions transliterated over HKDF's spec, with its
 known-answer tests from RFC 9180's A.1.1 in `Rind/HpkeSpecTest.lean`. The
-second pass translates the schedule and context operations beside HKDF, with
-`high::agreement` and the AEAD opaque below it. Every caller-supplied input is
+second pass translates `high::hpke`'s key schedule beside HKDF, with
+`high::agreement` and the AEAD opaque below it. The KEM statics supply
+constructor tables. `Kdf/TypesExternal.lean` keeps the table type and a
+table for each identifier opaque together. The schedule reads the identifier
+and never calls the constructors. Every caller-supplied input is
 taken to be at most 2^56 bytes, below the hashes' 2^61-byte limit:
 
 - `kdf.shared_secret_dh_spec`, `kdf.shared_secret_kem_spec`:
@@ -3115,6 +3157,15 @@ boxed key to its KEM, allocation and drop remain trusted.
   The `_div` theorems propagate nonterminating SampleNTT through the
   constructors, sender and recipient setup and export-only setup. A parsed
   X-Wing key with a decoded matrix needs no new sampler witness.
+
+The `_result` pins bind the inputs shared by the outcomes of each operation.
+The original theorems follow by selecting the relevant implication. For
+example, `mlkem_encap_result` and `xwing_encap_result` take one random draw
+with arbitrary status and bytes. They prove the ciphertext and shared secret
+when the draw succeeds and sampling finishes, propagate divergence when
+sampling runs forever, and return `RngFailed` when the draw fails.
+`HpkeWitnesses.lean` supplies a single set of inputs for each contract.
+It need not find a nonterminating sample or assume a successful draw.
 
 The `hpke` section of `admin/spec-tests` runs the schedule, nonce, export
 and AEAD specs against RFC 9180 and draft-ietf-hpke-pq, exercises all twelve
@@ -3258,7 +3309,11 @@ use empty secret and associated data. The proofs include wrong lengths and
 refused allocations, with unchanged output on derive failure. Verify calls
 the wipe even when matrix allocation fails after reserving the key.
 `Backend.lean` specializes both contracts to `blockG`. The target proofs
-require only a legal cost and a 64-bit platform. Derivation uses only
+require a legal cost and room for twice the requested block count in
+the modeled `usize` range. The start and offset of a reference are
+each below the rounded lane length, so their sum fits before it wraps.
+Every 32-bit memory cost meets this bound on both 64-bit targets.
+Derivation uses only
 Lean's standard axioms. Verification reuses the `CtEqual.lean` proof over
 this translation and the two generated assembly comparison contracts on
 each target. `Wipe.lean` models the quoted vector, eight-byte and single-byte
@@ -3441,12 +3496,16 @@ Each theorem takes as hypotheses that each hash's dispatch runs the routines
 proven above (`Sha256Blocks`, `RunsSha512`, `RunsSha3`) and that the entry
 guard returns. Aeneas cannot translate a parameter set's `Params` impl, so
 each takes the set's constants (`Consts`) and that each key's `ByteArray`
-impl is its byte array's (`IsBytes`). Nor can it translate the multilane
-glue, `mid::sha3::shake256_xn` and each target's `sha256_finish_x8`, which
-pass kernels as function pointers and lanes as arrays of borrows, so each
-takes `Glue`: that they are the models in `Rind/<Arch>/SlhDsaGlue.lean`,
-which quote their dispatch, padding, and lane grouping, and which
-`admin/prove` checks against the Rust. Those files, with
+impl is its byte array's (`IsBytes`). The multilane glue passes kernels as
+function pointers and lanes as arrays of borrows, which Aeneas cannot
+translate. The translation calls the models of `mid::sha3::shake256_xn`
+and each target's `sha256_finish_x8` directly, so the two model equalities
+in `SlhDsaGlueSpec.lean`'s `Glue` hold by definition. The models apply
+even to unequal lanes. The SHAKE256 specification still requires
+`PartsAgree`, which the callers prove and Rust checks only in debug builds.
+`admin/prove` checks
+the dispatch, padding and lane grouping quoted in each target's
+`SlhDsaGlue.lean` against Rust. Those files, with
 `SlhDsaShake.lean`'s model of `shake256_xn` over either target's kernels,
 prove that each lane is its input's SHAKE256 or SHA-256, from the four- and
 eight-way kernels' theorems above, and `SlhDsaLanes.lean` that the multilane
@@ -4361,11 +4420,13 @@ context is VG's `KeyRepr` is proven from the FIPS 197 round keys `HwKeyIs`
 holds. The get axiom trusts that `LazyVgKey::get` returns `VgKey::new`'s
 context for the key it is asked about, on a cell that is empty or already
 holds that key's context (`VgCellFor`), with the powers VG's store wrote.
-`GcmReady` carries that
-invariant from `AesGcm::new` through `AesGcm`'s clone (`aes_gcm_clone_spec`),
-and `RunsAesGcm` holds that making the key cell succeeds and leaves it empty,
-and `aes_gcm_clone_spec` takes that its clone keeps the invariant
-(`VgCellClones`), facts about opaque functions no axiom pin shows.
+The quote-checked `LazyVgKey` model in `Rind/Aarch64/Symmetric/TypesExternal.lean`
+keeps the opaque CPU token and represents a null context by `none`.
+`Symmetric/FunsExternal.lean` constructs that empty cell, so `GcmReady`
+holds at setup with only the entry and CPU checks in `RunsAesGcm`.
+`aes_gcm_clone_spec` still assumes that cloning preserves the invariant
+(`VgCellClones`). The model cannot observe `get` filling the cell through
+a shared reference.
 `Rind/Aarch64/VgAesGcmCt.lean` restates VG's constant-time theorems of the
 three routines, which no theorem about rind's wrappers uses yet;
 `admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
@@ -4894,8 +4955,9 @@ source whose draws return, with the salt it drew, which the functional spec
 leaves out. The signing theorems assume `Runs`, `Sha256Blocks`, messages of
 at most `maxInput` bytes, and `IfmaCheckReturns`, and, as `private_op_spec`
 does, `MontProducts` at the modulus's width and, where rind's CRT runs, at
-the primes' with `NoRsazPair`; PSS's also `Fills`, that the system random
-source returns. A key pair `KeyPair::generate` returns is not covered yet:
+the primes' with `NoRsazPair`. PSS also assumes the system source returns on
+its zeroed 32-byte salt buffer. The proof tracks that slice through the
+padding and separator writes. A key pair `KeyPair::generate` returns is not covered yet:
 key generation's proof is [its quest's](/quest/m1/rsa-sign.md) last
 item. `KeyPair::sign` reaches each algorithm through a function pointer and
 writes the signature with `Buffer::write`, which

@@ -25,5 +25,4 @@ The epic's own work, once every child lands:
 ## Related
 
 - [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - moves rind's own HOL Light axioms to this epic's Lean generator when it ports them
-- [No pinned theorem rests on hypotheses that cannot hold together](/quest/m1/hypothesis-witnesses.md) - checks that the generated axioms' hypotheses can hold together
 - [pyca/verified-garbage's proofs are vendored and checked by rind](/quest/m1/vg-proofs/README.md) - vendors VG's Lean proofs and replaces VG's hand-restated axioms with direct theorems and generated FFI bridges

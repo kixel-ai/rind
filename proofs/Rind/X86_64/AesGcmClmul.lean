@@ -105,14 +105,18 @@ theorem nohw_hashes (H : P) (t : low.x86_64.ghash_nohw.NohwTable) (ht : HashesBl
   have hg : GhashOnSlices H (.Nohw t) := fun c => add_by_spec H t.ghash ht ⟨.Nohw t, c⟩
   exact ⟨hg, .inr ⟨rfl, hg⟩⟩
 
-/-- Only the nonempty case needs an assembly theorem. Its byte count is
-the exact size of the slice, even before rounding down in the kernel. -/
-theorem ssse3_hashes (H : P) (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table)
-    (call : ∀ xi (blocks : Slice (Std.Array U8 16#usize)) (len : BitVec 64),
+/-- The assembly callback on a nonempty whole-block slice. -/
+def Ssse3Call (H : P) (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table) : Prop :=
+  ∀ xi (blocks : Slice (Std.Array U8 16#usize)) (len : BitVec 64),
       0 < blocks.length → len.toNat = 16 * blocks.length → len.toNat < 2 ^ 63 →
       low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks len ⦃ r =>
         toPoly (blockBE r.val) = ghashPoly H (toPoly (blockBE xi.val))
-          (blocks.val.map fun b => toPoly (blockBE b.val)) ⦄) :
+          (blocks.val.map fun b => toPoly (blockBE b.val)) ⦄
+
+/-- Only the nonempty case needs an assembly theorem. Its byte count is
+the exact size of the slice, even before rounding down in the kernel. -/
+theorem ssse3_hashes (H : P) (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table)
+    (call : Ssse3Call H t) :
     GhashOnSlices H (.Ssse3 t) ∧ LengthsOf H (.Ssse3 t) := by
   have ht : HashesBlocks H t.ghash := by
     intro xi blocks _ hn

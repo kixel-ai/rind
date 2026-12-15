@@ -33,7 +33,8 @@
 # the audit, or after a `leanexport` failure, so one run names every failure.
 #
 # `--fixtures`, with `KernelReplayFixture` and `ExternalKernelFixture` on
-# `LEAN_PATH`, fails unless both kernels reject the former's theorem no
+# `LEAN_PATH`, checks that exporting Nat.mul first lets con-ron certify Nat.land.
+# It also fails unless both kernels reject the former's theorem no
 # kernel checked and accept the latter's clean theorem, and each kernel
 # refuses an axiom it was not allowed, accepts a proof from an allowed one,
 # and rejects an ill-typed theorem over it. A rejection counts only when the
@@ -660,7 +661,10 @@ def con_ron_rejects(path, decl, permitted):
 
 
 def fixtures(dir):
-    """The negative tests `--fixtures` describes."""
+    """The acceptance and rejection tests `--fixtures` describes."""
+    land = fixture(dir, "Init", "Nat.land")
+    status, text = con_ron(land, STANDARD, "Nat.land with Nat.mul")
+    expect(status == 0 and CON_RON_OK.search(text) is not None, "con-ron accepts Nat.land with Nat.mul", text)
     fake = parse_name("fake._native.bv_decide.ax_1_5")
     _, axioms, certificates = audit(fixture(dir, "ExternalKernelFixture", "usesFake"))
     expect(

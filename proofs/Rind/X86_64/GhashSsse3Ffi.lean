@@ -34,10 +34,9 @@ axiom ghash_ffi (xi : Std.Array U8 16#usize) (t : Ssse3Table)
         ∀ r, loadBytes r.val = u.vg.mem.readW (s.vg.gpr .rdi) 128 → Q r) :
     gcm_ghash_ssse3 xi t bs len ⦃ r => Q r ⦄
 
-/-- The SSSE3 table hashes arbitrary bytes, including the length block. -/
-theorem hashes {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) :
-    GhashOnSlices (toPoly h) (.Ssse3 t) ∧ LengthsOf (toPoly h) (.Ssse3 t) := by
-  apply ssse3_hashes
+/-- The assembly call preserves the hash interpretation of each table row. -/
+theorem callback {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) :
+    Ssse3Call (toPoly h) t := by
   intro xi bs len hne hlen hobj
   apply ghash_ffi xi t bs len hne hlen hobj
   intro s _ hc
@@ -48,6 +47,11 @@ theorem hashes {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) :
   rw [hm, VG.Mem.readW_writeW_self _ _ 16 _ (by decide)] at hr
   rw [blockBE, hr, reverseBytesQuad32_involutive, vg.toPoly_ghashFrom, List.map_map]
   rfl
+
+/-- The SSSE3 table hashes arbitrary bytes, including the length block. -/
+theorem hashes {h : Quad32} {t : Ssse3Table} (ht : TableFor h t) :
+    GhashOnSlices (toPoly h) (.Ssse3 t) ∧ LengthsOf (toPoly h) (.Ssse3 t) :=
+  ssse3_hashes _ _ (callback ht)
 
 /-- Rust's key setup establishes both GCM hash contracts on this tier. -/
 theorem new_hashes (h : Std.Array U8 16#usize) (cpu : low.x86_64.cpu.HaveSsse3) :

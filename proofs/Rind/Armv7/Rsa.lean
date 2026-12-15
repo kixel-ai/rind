@@ -19,19 +19,21 @@ private theorem loaded_products {pk : high.signature.rsa.PublicKey} {N E : Nat}
 
 /-- The signature API with PKCS#1 v1.5 and SHA-256, on every CPU tier. -/
 theorem pkcs1_sha256_verify (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rsa.PublicKey)
-    (N E : Nat) (hk : KeyLoaded pk.key N E) (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    (N E : Nat) (hk : KeyLoaded pk.key N E) (message signature : Slice U8) (hm : message.length ≤ maxInput)
+    (hm32 : message.length < 2 ^ 32) :
     high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message signature ⦃ r =>
       if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
       else (r = .Ok () ↔ rsassaPkcs1v15Verify N E sha256.hash digestInfoSha256 (bv message.val)
         (bv signature.val)) ⦄ :=
-  rsa_pkcs1_sha256_verify_spec h hb pk N E hk (loaded_products hk hb) message signature hm
+  rsa_pkcs1_sha256_verify_spec h hb pk N E hk (loaded_products hk hb) message signature hm hm32
 
 /-- The signature API with PSS, SHA-256, MGF1-SHA256 and a 32-byte salt. -/
 theorem pss_sha256_verify (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rsa.PublicKey)
-    (N E : Nat) (hk : KeyLoaded pk.key N E) (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    (N E : Nat) (hk : KeyLoaded pk.key N E) (message signature : Slice U8) (hm : message.length ≤ maxInput)
+    (hm32 : message.length < 2 ^ 32) :
     high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message signature ⦃ r =>
       if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
       else (r = .Ok () ↔ RsassaPss N E sha256.hash 32 (bv message.val) (bv signature.val) (some 32)) ⦄ :=
-  rsa_pss_sha256_verify_spec h hb pk N E hk (loaded_products hk hb) message signature hm
+  rsa_pss_sha256_verify_spec h hb pk N E hk (loaded_products hk hb) message signature hm hm32
 
 end rind.armv7

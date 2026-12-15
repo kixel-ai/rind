@@ -34,19 +34,29 @@ def Verifies (params : high.argon2.Params) (password salt expected : Slice U8) :
           then .Ok () else .Err .BadSignature ⦄
 
 theorem derives (hd : Dispatch) {params : high.argon2.Params} (hp : Legal params)
-    (h64 : System.Platform.numBits = 64) (password salt out : Slice U8) :
+    (hfit : 2 * params.memory_kib.val ≤ Usize.size) (password salt out : Slice U8) :
     Derives params password salt out := by
   obtain ⟨g, hk, hg⟩ := hd
-  have h := derive_spec hp h64 hk password salt out
+  have h := derive_spec hp hfit hk password salt out
   rw [hg] at h
   exact h
 
 theorem verifies [Comparisons target] (hd : Dispatch) {params : high.argon2.Params} (hp : Legal params)
-    (h64 : System.Platform.numBits = 64) (password salt expected : Slice U8) :
+    (hfit : 2 * params.memory_kib.val ≤ Usize.size) (password salt expected : Slice U8) :
     Verifies params password salt expected := by
   obtain ⟨g, hk, hg⟩ := hd
-  have h := verify_spec hp h64 hk password salt expected (ct_equal_spec rfl)
+  have h := verify_spec hp hfit hk password salt expected (ct_equal_spec rfl)
   rw [hg] at h
   exact h
+
+/-- The four public contracts share a legal one-lane cost, a password,
+an eight-byte salt and a full tag, independently of the allocator's decision. -/
+theorem apiWitness :
+    ∃ params : high.argon2.Params, ∃ _ : Legal params, ∃ _ : 2 * params.memory_kib.val ≤ Usize.size,
+      ∃ _ _ _ : Slice U8, True := by
+  refine ⟨⟨8#u32, 1#u32, 1#u32⟩, by simp [Legal], ?_,
+    (Array.repeat 8#usize 0#u8).to_slice, (Array.repeat 8#usize 0#u8).to_slice,
+    (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
+  rcases System.Platform.numBits_eq with h | h <;> simp [Usize.size, Usize.numBits, h]
 
 end Rind.Argon2

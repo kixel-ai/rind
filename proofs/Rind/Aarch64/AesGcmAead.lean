@@ -27,8 +27,7 @@ open rind.aarch64.long
 /-- Only the crypto extension arm queries SHA3 and initializes a VG cell. -/
 def RunsAesGcm : Prop :=
   RunsAes ∧ ∀ tok, low.aarch64.cpu.HaveCryptoExt.check = ok (some tok) →
-    (∃ o, low.aarch64.cpu.HaveSha3.check = ok o) ∧
-    ∃ c, low.aarch64.aes_gcm_vg.LazyVgKey.new tok = ok c ∧ VgCellEmpty c
+    ∃ o, low.aarch64.cpu.HaveSha3.check = ok o
 
 def CellFor (kw : List (BitVec 32)) : low.aarch64.ghash.GhashTable → Prop
   | .Pmull t => VgCellFor t.vg (seqNat32ToSeqNat8LE kw)
@@ -57,7 +56,7 @@ theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8)
       blockBE, short.rev_load_be, from_be_eq, load_store, WP.spec_ok]
     exact ⟨.neon, trivial⟩
   | some tok =>
-    obtain ⟨⟨o, ho⟩, c, hc, hempty⟩ := hvg tok htok
+    obtain ⟨o, ho⟩ := hvg tok htok
     have hhw : RunsAesHw := ⟨⟨e,he⟩,tok,htok⟩
     set kw := seqNat8ToSeqNat32LE (bvs key.val)
     have hkey : mid.aes.expand_key key ⦃ k => ∃ hwk, k = .Hw hwk ∧ HwKeyIs alg kw hwk ⦄ := by
@@ -71,10 +70,10 @@ theorem aes_gcm_new_spec (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8)
     rintro _ ⟨hwk, rfl, hwk_is⟩
     dsimp only
     rw [hw_encrypt_block hwk alg kw hwk_is, bind_ok, load_zero]
-    obtain ⟨t, ht, htf, -, rfl⟩ := pmull.ghash_table_new_spec
-      (core.num.U128.from_be_bytes (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0)))) tok htok o ho _ hc
+    obtain ⟨t, ht, htf, -, hcell⟩ := pmull.ghash_table_new_spec
+      (core.num.U128.from_be_bytes (storeBytes (aesEncrypt alg kw (mkfour 0 0 0 0)))) tok htok o ho
     simp only [lift, bind_ok, ht, WP.spec_ok]
-    refine ⟨.hw hwk_is ?_, Or.inl hempty⟩
+    refine ⟨.hw hwk_is ?_, Or.inl (by rw [hcell]; rfl)⟩
     rw [from_be_eq, load_store] at htf
     exact htf
 

@@ -135,6 +135,26 @@ theorem chacha20_poly1305_seal_spec (key : Std.Array U8 32#usize)
   · simp only [hi (Slice.len inout) hlen, hs, ha, bind_ok]
     exact (one_pass s a key nonce aad inout hl).1
 
+/-- The IFMA arm alone meets the dispatch contract, including the length
+on authentication failure. This also supplies the IFMA-only API witnesses. -/
+theorem open_ifma_dispatch_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
+    (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
+    (tag : Std.Array U8 16#usize) :
+    low.x86_64.chacha20poly1305.open_ifma t key nonce aad inout tag ⦃ r =>
+      let o := chacha20poly1305.open (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val)
+        (bvs tag.val)
+      r.2.length = inout.length ∧ r.1 = o.2 ∧ (o.2 → bvs r.2.val = o.1) ⦄ := by
+  apply WP.spec_mono (open_ifma_spec t key nonce aad inout tag)
+  rintro ⟨valid, pt⟩ ⟨hv, hpt⟩
+  have hk : (bvs key.val).length = 32 := by simp
+  have hn : (bvs nonce.val).length = 12 := by simp
+  refine ⟨?_, hv, fun ho => by rw [hpt, ite_eq_left ho]⟩
+  have hlen := congrArg List.length hpt
+  rw [bvs_length] at hlen
+  change pt.val.length = inout.val.length
+  rw [hlen]
+  split <;> simp [chacha20poly1305.open, spec.vg.length_encrypt _ _ _ _ hk hn, Slice.length]
+
 /-- The one-pass open returns whether RFC 8439's tag is `tag`, leaving the
 plaintext in place if it is. Where it is not, VG's leaves zeros and aws-lc's
 the plaintext, which `open_tail_spec` zeroes either way. -/
@@ -150,16 +170,7 @@ theorem chacha20_poly1305_open_spec (key : Std.Array U8 32#usize)
   unfold low.x86_64.chacha20poly1305.open
   obtain ⟨-, -, ⟨⟨t, hi⟩, ⟨s, hs⟩⟩ | ⟨hi, ⟨s, hs⟩, ⟨a, ha⟩⟩⟩ := h
   · simp only [hi (Slice.len inout) hlen, hs, bind_ok]
-    apply WP.spec_mono (open_ifma_spec t key nonce aad inout tag)
-    rintro ⟨valid, pt⟩ ⟨hv, hpt⟩
-    have hk : (bvs key.val).length = 32 := by simp
-    have hn : (bvs nonce.val).length = 12 := by simp
-    refine ⟨?_, hv, fun ho => by rw [hpt, ite_eq_left ho]⟩
-    have hlen := congrArg List.length hpt
-    rw [bvs_length] at hlen
-    change pt.val.length = inout.val.length
-    rw [hlen]
-    split <;> simp [chacha20poly1305.open, spec.vg.length_encrypt _ _ _ _ hk hn, Slice.length]
+    exact open_ifma_dispatch_spec t key nonce aad inout tag
   · simp only [hi (Slice.len inout) hlen, hs, ha, bind_ok]
     apply WP.spec_bind (one_pass s a key nonce aad inout hl).2
     rintro ⟨actual, pt⟩ ⟨hlen, hpt, hmac⟩
