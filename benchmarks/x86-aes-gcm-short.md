@@ -59,6 +59,64 @@ opens with empty AAD at 192, 224 and 240 bytes already took 1.10, 1.15
 and 1.16 times aws-lc-rs in the baseline. Those sizes warrant a separate
 test of the existing AVX-512 masked tail.
 
+## VAES from 65 through 255 bytes
+
+The table gives the median and range of elapsed time relative to the
+original dispatch across the sweep below. Each ratio divides the two
+medians of nine alternating trials. The last column compares the same
+candidate to aws-lc-rs, seal then open. On Arrow Lake the open columns
+isolate AES-128 and AES-256, where the baseline is Vale. AES-192 opens
+use by-8 there. No benchmark process failed.
+
+| CPU | Candidate | Seal | Open | vs aws-lc-rs |
+| --- | --- | --- | --- | --- |
+| 270K Plus P | update | 0.94 (0.55–1.38) | 1.12 (0.78–1.42) | 0.56 / 0.74 |
+| 270K Plus P | fused | 1.11 (0.69–1.80) | 1.30 (1.10–1.85) | 0.65 / 0.86 |
+| 270K Plus E | update | 1.13 (0.82–1.47) | 1.25 (1.12–1.42) | 0.65 / 0.74 |
+| 270K Plus E | fused | 1.26 (1.10–1.62) | 1.41 (1.19–1.57) | 0.76 / 0.82 |
+| 9950X | update | 0.79 (0.64–1.07) | 0.82 (0.64–1.07) | 0.68 / 0.78 |
+| 9950X | fused | 0.95 (0.69–1.35) | 0.95 (0.76–1.21) | 0.87 / 0.91 |
+| 6973P-C | update | 0.73 (0.52–1.00) | 0.80 (0.64–1.04) | 0.63 / 0.80 |
+| 6973P-C | fused | 1.09 (0.80–1.50) | 1.02 (0.86–1.34) | 0.93 / 1.00 |
+
+The update candidate sent these lengths to the existing VAES kernels,
+including the AVX2 partial-block handling. On Arrow Lake P-cores the
+median seal ratio was 0.78 for whole blocks but 1.00 for partial ones.
+On E-cores the corresponding ratios were 0.98 and 1.17. Zen 3 was
+unavailable. Keep Vale and its powers. Neither replacement beat it
+even on the two available core types across the range.
+
+The fused prototype encrypted the mask alongside eight YMM pairs of
+counters. It packed padded AAD, ciphertext and lengths, reducing each
+group of up to eight blocks with YMM VPCLMULQDQ or up to sixteen with
+the existing AVX-512 `_mul_tail`. A cycles profile on P-core 4 of
+AES-128 open at 129 bytes with 13 bytes of AAD sampled 49% in the
+fused function, including the VAES rounds and stack stores, 10% in
+memmove and 20% in the clock. This includes Swole's input restoration
+and timing overhead. Generating all sixteen counters and packing the
+inputs did not pay off. No fused code or extra key storage ships.
+
+AES-192 opens took 1.00 (0.84–1.24) and 1.13 (0.95–1.26) times
+by-8 on P- and E-cores respectively with the update candidate, and
+1.16 (1.01–1.60) and 1.24 (1.17–1.41) times with fusion.
+
+For the AVX-512 control, lower only the `_cipher_avx512` guard in
+`cipher` to 65. This isolates the masked tail from the separate VAES
+thresholds. On desktop Zen 5, update and fused seals took 1.17
+(0.96–1.60) and 1.35 (0.80–2.45) times the masked tail, and opens
+1.05 (0.83–1.26) and 1.20 (0.94–1.71) times. Keep the crossover
+with the [masked-tail work](https://github.com/kixel-ai/rind/pull/1951).
+
+Use the reproduction below with `65 <= n < 256`, AAD lengths 0, 13
+and 32, and 105 rows. Build native binaries without the CPU-disable
+flag. Pin to CPU 4 on each machine and 14 for Arrow Lake E-cores.
+For the update candidate set both VAES-AVX2 cutoffs (Vale open and
+VAES minimum) to 65 and return `len >= 65` from the first branch of
+`use_avx512_kernel`. For fusion bypass Vale from 65 and use the packed
+path described above before `cipher` for these lengths with AAD through
+32 bytes. Use the exploratory trial counts below, adding the masked
+control to the AVX-512 comparison.
+
 ## Reproduction
 
 Run the same sweep on the base and candidate. Replace `ROWS` in

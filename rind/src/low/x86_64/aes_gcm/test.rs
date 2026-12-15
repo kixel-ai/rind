@@ -4,9 +4,12 @@ use super::*;
 use crate::low::ct;
 use crate::low::generic::ghash::gcm_model;
 use crate::low::x86_64::adx_mux::tests::Rng;
+use crate::low::x86_64::aes_gcm_vaes::VaesKernel;
 use crate::low::x86_64::aes_gcm_vg::LazyVgKey;
 use crate::low::x86_64::aes_nohw::NohwKey;
-use crate::low::x86_64::cpu::{HaveAesHardware, HaveAvxMovbeForAesGcm, HaveSsse3};
+use crate::low::x86_64::cpu::{
+    HaveAesHardware, HaveAvxMovbeForAesGcm, HaveSsse3, HaveVaesAvx2ForAesGcm,
+};
 use crate::low::x86_64::ct_sde;
 use crate::low::x86_64::ghash::ClmulTable;
 use crate::low::x86_64::ghash_nohw::NohwTable;
@@ -28,6 +31,15 @@ fn paths_match_192() {
 #[test]
 fn paths_match_256() {
     paths_match(32, &[256, 449, 512, 705, 768], &[256]);
+}
+
+// AVX-512 hosts normally skip this tier entirely.
+fn vaes_avx2(h: [u8; 16]) -> Option<GhashTable> {
+    let token = HaveVaesAvx2ForAesGcm::check()?;
+    let h = u128::from_be_bytes(h);
+    let vaes = VaesKernel::avx2(h, token);
+    let vale = AvxKernel::new(vaes.low_powers(), h, token.avx_movbe());
+    Some(GhashTable::VaesAvx2(vaes, vale))
 }
 
 // Every other test sees only the path the CPU picks, so the slower ones are
@@ -77,6 +89,9 @@ fn paths_match(key_len: usize, seals: &[usize], opens: &[usize]) {
             slow.push((AesKey::new(&key), GhashTable::Avx(clmul, kernel)));
         }
         if let Some(token) = HaveAvx512ForAesGcm::check() {
+            if let Some(table) = vaes_avx2(h) {
+                slow.push((AesKey::new(&key), table));
+            }
             zen5_edges.extend_from_slice(seals);
             zen5_edges.extend_from_slice(opens);
             for zen5 in [false, true] {
@@ -102,12 +117,16 @@ fn paths_match(key_len: usize, seals: &[usize], opens: &[usize]) {
     .chain(zen5_edges)
     .flat_map(|n| [n.saturating_sub(1), n, n + 1]);
     let mut msg_lens = vec![
-        0, 1, 15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65, 95, 96, 97, 112, 127, 128, 129, 255,
-        256, 257, 287, 288, 289, 304, 320, 336, 368, 1000, 2048, 2049, 2112, 2120, 2176, 2240,
-        5000,
+        0, 1, 15, 16, 17, 31, 32, 33, 47, 48, 49, 63, 64, 65, 255, 256, 257, 287, 288, 289, 304,
+        320, 336, 368, 1000, 2048, 2049, 2112, 2120, 2176, 2240, 5000,
     ];
     // A TLS record's 16 KB, and a partial block, on VG's side.
     msg_lens.push(16384 + 17);
+    // With zero, one or two AAD blocks, cross both the eight- and
+    // sixteen-power tables, including the final length block.
+    for n in (80..=240).step_by(16) {
+        msg_lens.extend([n - 1, n, n + 1]);
+    }
     msg_lens.extend(crossovers);
     msg_lens.sort_unstable();
     msg_lens.dedup();
@@ -169,7 +188,13 @@ fn counter_wraps() {
             .map(|i| (i.wrapping_add(seed).wrapping_mul(0x9e3779b9) >> 24) as u8)
             .collect()
     };
-    for key_len in [16, 24, 32] {
+    // For each deterministic key below, solve (IV * H xor 128) * H = J0
+    // in the GHASH field. The sixth message block wraps the low word.
+    for (key_len, iv) in [
+        (16, 0x88cfaa6f1ce0b7102e3ad7b7375a0eacu128),
+        (24, 0xcde648a4571ade3c9b83b6786170a677),
+        (32, 0x33d27cd58f7a10200531454d23b0e789),
+    ] {
         let mut key = bytes(key_len, 1);
         ct::secret_slice(&mut key);
         let fast = AesKey::new(&key);
@@ -188,9 +213,16 @@ fn counter_wraps() {
             let clmul = ClmulTable::new(u128::from_be_bytes(h), hw);
             paths.push((AesKey::new(&key), GhashTable::Clmul(clmul)));
         }
+        if HaveAvx512ForAesGcm::check().is_some()
+            && let Some(table) = vaes_avx2(h)
+        {
+            paths.push((AesKey::new(&key), table));
+        }
         paths.push((fast, GhashTable::new(u128::from_be_bytes(h))));
 
         for (key, table) in &paths {
+            let wrap = initial_counter(table, &iv.to_be_bytes());
+            assert_eq!(ct::into_public(wrap), 0xffff_fffau128.to_be_bytes());
             // Starting at ffffff3f makes the first block after a 3 KiB
             // composed stride the one whose counter wraps to zero.
             let starts = [
@@ -201,21 +233,20 @@ fn counter_wraps() {
                 0xffff_f000,
                 7,
             ];
-            for start in starts.map(Some).into_iter().chain([None]) {
-                for msg_len in [
-                    16, 17, 47, 63, 64, 65, 100, 128, 300, 1000, 2400, 3071, 3072, 3073, 5000,
-                ] {
-                    let y0 = match start {
-                        Some(start) => {
-                            let mut y0: [u8; 16] = bytes(16, msg_len as u32).try_into().unwrap();
-                            y0[12..].copy_from_slice(&start.to_be_bytes());
-                            y0
-                        }
-                        None => initial_counter(table, &bytes(17, msg_len as u32)),
-                    };
+            for msg_len in [
+                16, 17, 47, 63, 64, 65, 80, 81, 100, 127, 128, 129, 208, 209, 255, 256, 300, 1000,
+                2400, 3071, 3072, 3073, 5000,
+            ] {
+                let counters = starts.map(|start| {
+                    let mut y0: [u8; 16] = bytes(16, msg_len as u32).try_into().unwrap();
+                    y0[12..].copy_from_slice(&start.to_be_bytes());
+                    y0
+                });
+                let partial = initial_counter(table, &bytes(17, msg_len as u32));
+                for (case, y0) in counters.into_iter().chain([wrap, partial]).enumerate() {
                     let aad = bytes(17, 2);
                     let plain = bytes(msg_len, 3);
-                    let what = format!("{key_len} {start:x?} {msg_len}");
+                    let what = format!("{key_len} {case} {msg_len}");
                     let (mut want, want_tag) =
                         gcm_model(|b| key.encrypt_block(b), &y0, &aad, &plain);
                     ct::public_slice(&mut want);
@@ -272,23 +303,24 @@ fn trace_avx512(key_len: usize) {
     // Trace by-16 and the long VAES path before switching to Zen 5's
     // earlier VAES crossover, independently of the emulated CPU.
     avx512.zen5 = false;
-    traced_seal_open(&mut rng, &key, &table, 63);
-    traced_seal_open(&mut rng, &key, &table, AVX512_MINIMUM_CIPHER_LEN + 200);
+    trace_short(&mut rng, &key, &table);
+    traced_seal_open(&mut rng, &key, &table, AVX512_MINIMUM_CIPHER_LEN + 200, 300);
     traced_seal_open(
         &mut rng,
         &key,
         &table,
         AVX512_KERNEL_MINIMUM_CIPHER_LEN + 200,
+        300,
     );
     let GhashTable::Avx512(avx512) = &mut table else {
         panic!("AVX-512 VAES");
     };
     avx512.zen5 = true;
-    traced_seal_open(&mut rng, &key, &table, 512 + 73);
-    traced_seal_open(&mut rng, &key, &table, VG_FROM + 200);
+    traced_seal_open(&mut rng, &key, &table, 512 + 73, 300);
+    traced_seal_open(&mut rng, &key, &table, VG_FROM + 200, 300);
     // A clone seals and opens with its copy of VG's context.
     let (key, table) = ct_sde::traced(|| (key.clone(), table.clone()));
-    traced_seal_open(&mut rng, &key, &table, VG_FROM + 200);
+    traced_seal_open(&mut rng, &key, &table, VG_FROM + 200, 300);
 }
 
 // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for
@@ -302,8 +334,8 @@ fn ct_sde_aes_gcm_vaes_avx2() {
     for key_len in [16, 24, 32] {
         let (key, table) = traced_key(&mut rng, key_len);
         assert!(matches!(table, GhashTable::VaesAvx2(..)), "VAES-AVX2");
-        traced_seal_open(&mut rng, &key, &table, 63);
-        traced_seal_open(&mut rng, &key, &table, len);
+        trace_short(&mut rng, &key, &table);
+        traced_seal_open(&mut rng, &key, &table, len, 300);
     }
 }
 
@@ -321,11 +353,20 @@ fn traced_key(rng: &mut Rng, key_len: usize) -> (AesKey, GhashTable) {
     })
 }
 
-/// Seals and opens a secret message of `len` bytes, under a secret nonce
-/// and secret AAD, a QUIC header on the short path.
-fn traced_seal_open(rng: &mut Rng, key: &AesKey, table: &GhashTable, len: usize) {
+// Cross eight and sixteen GHASH blocks with a QUIC header. AES-192
+// also covers opens that bypass Vale on VAES-AVX2.
+fn trace_short(rng: &mut Rng, key: &AesKey, table: &GhashTable) {
+    for len in [63, 65, 96, 97, 127, 128, 129, 224, 225, 255] {
+        traced_seal_open(rng, key, table, len, 13);
+    }
+    traced_seal_open(rng, key, table, 255, 32);
+    traced_seal_open(rng, key, table, 65, 300);
+}
+
+/// Seals and opens a secret message under a secret nonce and AAD.
+fn traced_seal_open(rng: &mut Rng, key: &AesKey, table: &GhashTable, len: usize, aad_len: usize) {
     let nonce = bytes(rng, 12).try_into().unwrap();
-    let aad = bytes(rng, if len <= 64 { 13 } else { 300 });
+    let aad = bytes(rng, aad_len);
     let mut msg = bytes(rng, len);
     let tag = ct_sde::traced(|| seal(key, table, &nonce, &aad, &mut msg));
     ct_sde::traced(|| open(key, table, &nonce, &aad, &mut msg, &tag));
