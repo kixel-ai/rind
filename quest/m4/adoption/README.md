@@ -6,9 +6,7 @@ Popular Rust projects that gain from rind's pure-Rust build or its ECC speed, an
 whose crypto is less security-critical, can choose rind: through `rind-*`
 adapters (`rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, and MoQ's adapters),
 with whatever rind itself lacks for them planned here too (rind files no
-upstream PRs to get itself adopted). Non-Rust language bindings (`rind-dart`,
-`rind-openssl`), `rind-fips`, `rind-openmls`, and the RustCrypto
-trait bridges are retired by [slim-down](/quest/m0/slim-down/README.md).
+upstream PRs to get itself adopted).
 
 ## Plan
 
