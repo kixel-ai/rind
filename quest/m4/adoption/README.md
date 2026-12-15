@@ -49,7 +49,7 @@ don't ask again (✅ is the chosen option):
   maintainer before posting and carries the AI marker. (The 2026-11-04 plan for
   provider-neutral upstream adoption PRs was superseded by the 2026-11-11
   decision above.)
-- The 2026-12-11 slim-down decision supersedes the plans for non-Rust
+- The [2026-12-11 slim-down decision](https://github.com/kixel-ai/rind/pull/1792) supersedes the plans for non-Rust
   bindings and RustCrypto trait bridges.
 - rind-rustls's `default_provider()` keeps aws-lc-rs's algorithm list,
   P-521 included ✅ / drop P-521 as ring does (decided 2026-11-05 on
@@ -86,7 +86,7 @@ don't ask again (✅ is the chosen option):
 - Decided 2026-11-21 (maintainer, /quest-plan; landed): add `no_std + alloc` to
   `rind-rustls` and `rind-aws-lc-rs` (beside the `m0` fix for `rind-ring`),
   close concrete parity gaps in `rind-rcgen`,
-  `rind-ring`, and `rind-aws-lc-rs`, and add optional `rand_core` and `zeroize`
+  `rind-ring`, and `rind-aws-lc-rs`, and add optional `zeroize`
   trait impls on `rind`.
   Considered and left out: standalone `no_std` `rustls-webpki`, `noq`, and
   `instant-acme 0.9` adapters.

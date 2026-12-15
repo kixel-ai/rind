@@ -25,7 +25,7 @@ Implementation guidance:
    - Update root `Cargo.toml` workspace `members` (sorted by group) and relative `path = "..."` dependencies across all crates, `fuzz/`, and `tools/fixtures/`.
    - Update `.claude/rules/adapters.md` to cover `adapters/**`.
    - Update `repository` / `Documentation` / README `tree/main/rind-*` URLs in adapter READMEs (`rind-str0m`, etc.) so subsequent releases link to the new paths.
-   - Update `sh/dispatch.sh` (simplifying path scopes to `^(adapters|tools/crates)/`), `site/inputs.txt` + `site/src/lib/`, `.github/workflows/` (`fuzz.yml`, `bench.yml`, `build.yml`, `timing.yml`, `release.yml`, `x86-cpu.yml` — **do not edit `prove.yml` or `admin/prove`**), `flake.nix`, and `admin/` / `sh/` path references.
+   - Update `sh/dispatch.sh` (simplifying path scopes to `^(adapters|tools/crates)/`), `site/inputs.txt` + `site/src/lib/`, `.github/workflows/` (`fuzz.yml`, `bench.yml`, `build.yml`, `timing.yml`, `release.yml`, `x86-cpu.yml` — **do not edit `prove.yml` or `admin/prove`**), `flake.nix`, and `admin/` / `sh/` path references, including the path from `thirdparty/vectors/` to rind-ring's `rsa_pss_sign_tests.txt` in `admin/spec-tests/src/cases.rs`.
    - Verify `.release-plz.toml` and `supply-chain/config.toml` resolve workspace paths cleanly (`cargo vet --locked`).
 4. **Cross-repo follow-up on merge:**
    - Once `adapters/rind-rustls` lands on `main`, file a follow-up issue in `moq-dev/web-transport` to update `rs/web-transport-quinn/README.md:73`'s link from `tree/main/rind-rustls` to `tree/main/adapters/rind-rustls` (do not file beforehand while the current URL is still live).
