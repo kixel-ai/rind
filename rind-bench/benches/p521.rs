@@ -74,9 +74,16 @@ fn aws_signing_key() -> aws_lc_rs::signature::EcdsaKeyPair {
     .unwrap()
 }
 
+// Build the reuse cache outside the measured call, including in single-call
+// instruction counts. Give both providers the same warmup.
 fn aws_verify_key() -> aws_lc_rs::signature::ParsedPublicKey {
     use aws_lc_rs::signature;
-    signature::ParsedPublicKey::new(&signature::ECDSA_P521_SHA512_FIXED, public_key()).unwrap()
+    let key =
+        signature::ParsedPublicKey::new(&signature::ECDSA_P521_SHA512_FIXED, public_key()).unwrap();
+    let sig = signature();
+    key.verify_sig(MESSAGE, &sig).unwrap();
+    key.verify_sig(MESSAGE, &sig).unwrap();
+    key
 }
 
 fn rind_ecdsa_key() -> rind::ecdsa::KeyPair {
@@ -85,7 +92,11 @@ fn rind_ecdsa_key() -> rind::ecdsa::KeyPair {
 
 fn rind_verify_key() -> rind::ecdsa::PublicKey {
     use rind::ecdsa::{PublicKey, verify};
-    PublicKey::new(&verify::P521_SHA512_FIXED, &public_key()).unwrap()
+    let key = PublicKey::new(&verify::P521_SHA512_FIXED, &public_key()).unwrap();
+    let sig = signature();
+    key.verify(MESSAGE, &sig).unwrap();
+    key.verify(MESSAGE, &sig).unwrap();
+    key
 }
 
 /// A verified-garbage signing key, after rind verifies its signature.

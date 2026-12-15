@@ -157,14 +157,25 @@ mod generic {
     pub(crate) mod order;
     // The 26-bit Poly1305's 32x32->64-bit products from 16-bit halves, where
     // that multiply ends early, is missing, or is a library call (build.rs).
-    #[cfg(any(all(rind_poly1305_32, rind_mul16), test))]
+    #[cfg(any(
+        all(
+            any(
+                rind_poly1305_32,
+                rind_backend = "arm",
+                all(rind_backend = "portable", target_pointer_width = "32")
+            ),
+            rind_mul16
+        ),
+        test
+    ))]
     pub(crate) mod mul16;
-    // x86_64's separate-pass Poly1305 and the 64-bit portable backend's.
-    // aarch64 runs Poly1305 only in aws-lc's one-pass ChaCha20-Poly1305,
-    // whose tests check it against this, as every backend's tests check
-    // `poly1305_32`.
+    // x86_64's and aarch64's separate-pass Poly1305, which sealing in
+    // pieces runs (aarch64 seals whole messages in aws-lc's one-pass
+    // ChaCha20-Poly1305, whose tests check it against this), and the 64-bit
+    // portable backend's. Every backend's tests check `poly1305_32`.
     #[cfg(any(
         rind_backend = "x86_64",
+        rind_backend = "aarch64",
         all(
             rind_backend = "portable",
             target_pointer_width = "64",
@@ -173,9 +184,16 @@ mod generic {
         test
     ))]
     pub(crate) mod poly1305;
-    // The portable backend's Poly1305 in 26-bit limbs held in `u32`s, where
-    // build.rs selects it (`rind_poly1305_32`), and in every backend's tests.
-    #[cfg(any(rind_poly1305_32, test))]
+    // Poly1305 in 26-bit limbs held in `u32`s: the portable backend's where
+    // build.rs selects it (`rind_poly1305_32`), and on 32-bit targets
+    // otherwise running HACL*'s, whose 2^32 - 1 byte cap a message sealed
+    // in pieces can pass, the sealer's. Every backend's tests check it.
+    #[cfg(any(
+        rind_poly1305_32,
+        rind_backend = "arm",
+        all(rind_backend = "portable", target_pointer_width = "32"),
+        test
+    ))]
     pub(crate) mod poly1305_32;
     pub(super) mod reuse_cache;
     // One SplitMix64, for the tests that need a reproducible stream.
@@ -308,6 +326,7 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
     path = "mcdt_none.rs"
 )]
 mod mcdt;
+pub(crate) mod p448;
 mod posint;
 
 pub(crate) use entry::Entry;
@@ -318,8 +337,6 @@ pub(crate) use generic::blockwise::{Blockwise, UpdateBlocks, pad, sha256_digest,
 pub(crate) use generic::chacha20::{chacha20_block, hchacha20};
 pub(crate) use generic::ct_copy::{ct_copy, ct_select_i16};
 pub(crate) use generic::ct_equal::{ct_equal, ct_equal_word};
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) use generic::edwards25519_msm::edwards25519_sum;
 #[cfg(test)]
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use generic::ghash::gcm_model;
@@ -329,12 +346,14 @@ pub(crate) use generic::keccak4x::{
 };
 pub(crate) use generic::md5::md5_compress_blocks;
 pub(crate) use generic::naf::public_naf;
-#[cfg(any(rind_backend = "x86_64", all(rind_backend = "aarch64", test)))]
+#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(crate) use generic::poly1305;
 pub(crate) use generic::reuse_cache::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub(crate) use generic::wait_once::WaitOnce;
-pub(crate) use generic::zeroise::{Zeroable, ZeroableBox, ZeroableRef, zeroise, zeroise_value};
+pub(crate) use generic::zeroise::{
+    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroise, zeroise_value,
+};
 pub(crate) use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub(crate) use portable::poly1305;
@@ -400,9 +419,9 @@ pub(crate) use generic::{
         p384_montjmixadd,
     },
     limbs::p521::{
-        Naf as P521Naf, bignum_add_p521, bignum_aff_point_select_p521, bignum_inv_p521,
+        PublicSum as P521PublicSum, bignum_add_p521, bignum_aff_point_select_p521, bignum_inv_p521,
         bignum_mod_n521, bignum_mul_p521, bignum_neg_p521, bignum_sqr_p521, p521_jadd,
-        p521_jdouble, p521_jmixadd, p521_jscalarmul, p521_public_twin_multiply,
+        p521_jdouble, p521_jmixadd, p521_jscalarmul,
     },
     limbs::safegcd::bignum_coprime,
     mlkem::{
@@ -456,7 +475,6 @@ cfg_if::cfg_if! {
         #[cfg(all(test, feature = "ml-dsa"))]
         pub(crate) use x86_64::cpu::HaveAvx512Vl;
         pub(crate) use x86_64::bignum_add::bignum_add;
-        pub(crate) use x86_64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use x86_64::bignum_add_p256::bignum_add_p256;
         pub(crate) use x86_64::bignum_add_p384::bignum_add_p384;
         pub(crate) use x86_64::bignum_add_p521::bignum_add_p521;
@@ -475,7 +493,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::bignum_digitsize::bignum_digitsize;
         pub(crate) use x86_64::bignum_eq::bignum_eq;
         pub(crate) use x86_64::bignum_inv_p256::bignum_inv_p256;
-        pub(crate) use x86_64::adx_mux::bignum_invsqrt_p25519;
         pub(crate) use x86_64::bignum_inv_p384::bignum_inv_p384;
         pub(crate) use x86_64::bignum_inv_p521::bignum_inv_p521;
         pub(crate) use x86_64::adx_mux::bignum_madd_n25519;
@@ -504,9 +521,7 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::bignum_negmodinv::bignum_negmodinv;
         pub(crate) use x86_64::bignum_optsub::bignum_optsub;
         pub(crate) use x86_64::word_recip::word_recip;
-        pub(crate) use x86_64::adx_mux::bignum_sqr_p25519;
         pub(crate) use x86_64::adx_mux::bignum_sqr_p521;
-        pub(crate) use x86_64::bignum_sub_p25519::bignum_sub_p25519;
         pub(crate) use x86_64::adx_mux::bignum_tomont_p256;
         pub(crate) use x86_64::adx_mux::bignum_tomont_p384;
         pub(crate) use x86_64::adx_mux::curve25519_x25519;
@@ -519,9 +534,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::adx_mux::edwards25519_pdouble;
         pub(crate) use x86_64::adx_mux::edwards25519_scalarmulbase;
         pub(crate) use x86_64::adx_mux::edwards25519_msm;
-        pub(crate) use x86_64::adx_mux::edwards25519_mul_avx2;
-        #[cfg(test)]
-        pub(crate) use x86_64::adx_mux::edwards25519_mul_avx2_any;
         pub(crate) use x86_64::ghash;
         #[cfg(feature = "ml-dsa")]
         pub(crate) use x86_64::mldsa::{
@@ -598,7 +610,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::cpu::force_vg_contracts;
         pub(crate) use aarch64::aes_gcm;
         pub(crate) use aarch64::bignum_add::bignum_add;
-        pub(crate) use aarch64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use aarch64::bignum_add_p256::bignum_add_p256;
         pub(crate) use aarch64::bignum_add_p384::bignum_add_p384;
         pub(crate) use aarch64::bignum_add_p521::bignum_add_p521;
@@ -616,7 +627,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::bignum_inv_p256::bignum_inv_p256;
         pub(crate) use aarch64::bignum_inv_p384::bignum_inv_p384;
         pub(crate) use aarch64::bignum_inv_p521::bignum_inv_p521;
-        pub(crate) use aarch64::bignum_invsqrt_p25519::bignum_invsqrt_p25519;
         pub(crate) use aarch64::bignum_madd_n25519::bignum_madd_n25519;
         pub(crate) use aarch64::bignum_mod_n25519::bignum_mod_n25519;
         pub(crate) use aarch64::bignum_mod_n256::bignum_mod_n256;
@@ -643,9 +653,7 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::bignum_negmodinv::bignum_negmodinv;
         pub(crate) use aarch64::bignum_optsub::bignum_optsub;
         pub(crate) use aarch64::word_recip::word_recip;
-        pub(crate) use aarch64::bignum_sqr_p25519::bignum_sqr_p25519;
         pub(crate) use aarch64::bignum_sqr_p521::bignum_sqr_p521;
-        pub(crate) use aarch64::bignum_sub_p25519::bignum_sub_p25519;
         pub(crate) use aarch64::bignum_tomont_p256::bignum_tomont_p256;
         pub(crate) use aarch64::bignum_tomont_p384::bignum_tomont_p384;
         pub(crate) use aarch64::curve25519_x25519::curve25519_x25519;

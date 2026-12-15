@@ -1,9 +1,9 @@
 module
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Rsa.Funs
 public import Rind.Spec
 public import VerifiedGarbage.Spec.Rsa.PrivatePrecompute
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.rsa
 
 /-!
 # pyca/verified-garbage's RSA routines on x86_64

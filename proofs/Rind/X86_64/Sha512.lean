@@ -461,11 +461,11 @@ theorem sha512_hashSpec (h : RunsSha512) :
     simp only [high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.initial]
     step with sha512_initial_spec as ⟨s, hh, hn⟩
     exact absorbed_initial _ s hh hn
-  update_blocks := fun p s b hs hb hm => by
+  update_blocks := fun p s b hs hb hm /- armv7: _ -/ => by
     simp only [high.hash.Sha512State.Insts.RindHighHashHashStateSha512Context.update_blocks]
     step with absorbed_update_blocks_spec h _ p s b hs hb hm as ⟨s', h'⟩
     exact h'
-  finish_with := fun p s m hs _ => by
+  finish_with := fun p s m hs _ /- armv7: _ -/ => by
     simp only [high.hash.Sha512State.Insts.RindHighHashHashStateSha512Context.finish_with,
       high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM, high.digest.SHA512]
     step with absorbed_finish_with_spec h _ p s m hs as ⟨r, hr⟩
@@ -482,7 +482,7 @@ theorem sha512_hashSpec (h : RunsSha512) :
     simp only [high.hash.Sha512State.Insts.RindHighHashHashStateSha512Context.resume]
     step with absorbed_resume_spec _ p s hs as ⟨c, hc⟩
     exact hc
-  update := fun p c b hc hm => by
+  update := fun p c b hc hm /- armv7: _ -/ => by
     simp only [high.hash.Sha512Context.Insts.RindHighHashHashContext.update]
     step with context_update_spec h _ c p b hc (maxInput_lt _ hm) as ⟨c', h'⟩
     exact h'
@@ -513,11 +513,11 @@ theorem sha384_hashSpec (h : RunsSha512) :
     simp only [high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.initial]
     step with sha384_initial_spec as ⟨s, hh, hn⟩
     exact absorbed_initial _ s hh hn
-  update_blocks := fun p s b hs hb hm => by
+  update_blocks := fun p s b hs hb hm /- armv7: _ -/ => by
     simp only [high.hash.Sha384State.Insts.RindHighHashHashStateSha384Context.update_blocks]
     step with absorbed_update_blocks_spec h _ p s b hs hb hm as ⟨s', h'⟩
     exact h'
-  finish_with := fun p s m hs _ => by
+  finish_with := fun p s m hs _ /- armv7: _ -/ => by
     simp only [high.hash.Sha384State.Insts.RindHighHashHashStateSha384Context.finish_with,
       high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.ALGORITHM, high.digest.SHA384]
     step with absorbed_finish_with_spec h _ p s m hs as ⟨r, hr⟩
@@ -536,7 +536,7 @@ theorem sha384_hashSpec (h : RunsSha512) :
       mid.sha2.Sha384Context.resume]
     step with absorbed_resume_spec _ p s hs as ⟨c, hc⟩
     exact hc
-  update := fun p c b hc hm => by
+  update := fun p c b hc hm /- armv7: _ -/ => by
     simp only [high.hash.Sha384Context.Insts.RindHighHashHashContext.update,
       mid.sha2.Sha384Context.update]
     step with context_update_spec h _ c.inner p b hc (maxInput_lt _ hm) as ⟨c', h'⟩

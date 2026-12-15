@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curve25519.Funs
 public import Rind.X86_64.Funs
 public import Rind.RsaLemmas
 public import Rind.Ed25519
@@ -6,7 +7,7 @@ public import Rind.Bytes
 public import Mathlib.Data.Nat.Log
 public import Mathlib.Data.Int.GCD
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.curve25519
 
 /-!
 # Half-size scalars, `mid::half_size::split`

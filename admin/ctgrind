@@ -3,11 +3,19 @@ set -e
 
 # Usage: admin/ctgrind [unit|adapters] [cargo nextest run args...]
 # Runs every suite unless one is named, so CI can run them in parallel.
-# Run it in `nix develop .#ctgrind`, which has the libclang and valgrind
-# headers crabgrind builds with.
+# Run it as `sh/subshell.sh ctgrind -- admin/ctgrind`, whose shell has the
+# libclang and valgrind headers crabgrind builds with.
 #
 # Set `RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'`
 # on x86_64 to check the portable backend, as `just portable` tests it.
+# Check it as each target that runs only it builds it with `unit --target
+# "$RIND_QEMU_TARGET"` in `nix develop .#ctgrind-<shell>`, whose `valgrind`
+# is that target's, under qemu-user where the host cannot run it.
+#
+# `--expensive-definedness-checks=yes` models additions exactly, without
+# which memcheck flags how LLVM reads an s390x compare's result.
+# See UPSTREAM.md, "Memcheck blames an s390x condition read on a register's
+# stale bits".
 #
 # Pass `--target armv7-unknown-linux-gnueabihf` on a host that executes
 # 32-bit ARM natively, such as an arm64 one, with an armhf valgrind.
@@ -45,7 +53,7 @@ set -e
 # See UPSTREAM.md, "Valgrind cannot unwind std's frame-pointer entries on
 # armv7".
 self="$(cd "$(dirname "$0")" && pwd)/ctgrind"
-valgrind="valgrind --error-exitcode=99 --unw-stack-scan-thresh=3 --suppressions=$(dirname "$self")/ctgrind.supp"
+valgrind="valgrind --error-exitcode=99 --expensive-definedness-checks=yes --unw-stack-scan-thresh=3 --suppressions=$(dirname "$self")/ctgrind.supp"
 
 # nextest runs each test in its own process, through this script, so the
 # tests spread over every core while valgrind runs each process's threads on
@@ -78,8 +86,19 @@ esac
 export VALGRIND_BUG_494162=1
 export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
 
-# valgrind's hang bound (.config/nextest.toml).
-export NEXTEST_PROFILE=ctgrind
+# Valgrind asks each debuginfod server in `DEBUGINFOD_URLS`, which Fedora
+# sets, for every object without its own debug info, at each test process's
+# start: about nine minutes a process under qemu-user, against half a minute
+# without. rind's test binaries carry their own line tables, which the
+# suppressions read.
+unset DEBUGINFOD_URLS
+
+# valgrind's hang bound (.config/nextest.toml): `ctgrind`, or the longer
+# `ctgrind-emulated` the qemu dev shells name.
+case "${NEXTEST_PROFILE:-}" in
+    ctgrind-emulated) ;;
+    *) export NEXTEST_PROFILE=ctgrind ;;
+esac
 
 # Cargo builds every `--target` it is given (`host-tuple` is the host), else
 # `CARGO_BUILD_TARGET`, else the host, and runs each test binary through this
@@ -96,21 +115,15 @@ for arg in "$@"; do
 done
 targets=$(echo "${targets:-${CARGO_BUILD_TARGET:-$host}}" | sed "s/host-tuple/$host/g")
 
-# RustCrypto's Keccak, behind the ML-KEM and SHA-3 oracles in rind's unit
-# tests, would take its EOR3 kernel on aarch64, which valgrind cannot run:
-# cpufeatures reads SHA3 from the SHA-512 bit valgrind passes alone.
-# See UPSTREAM.md, "cpufeatures reports SHA3 from SHA-512 alone".
-#
-# Cargo ignores a target's `CARGO_TARGET_<triple>_RUSTFLAGS` once `RUSTFLAGS`
-# is set, which would drop a dev shell's link flags, such as the PowerPC
-# shells' `-fuse-ld=bfd`, without which 32-bit PowerPC's test binary crashes at
-# exit. So the caller's `RUSTFLAGS` and this flag join each target's own.
-rustflags="${RUSTFLAGS:+$RUSTFLAGS }--cfg keccak_backend=\"soft\""
-unset RUSTFLAGS
 for target in $targets; do
     var=CARGO_TARGET_$(echo "$target" | tr a-z.- A-Z__)
-    eval "own=\${${var}_RUSTFLAGS-}"
-    export "${var}_RUSTFLAGS=${own:+$own }$rustflags" "${var}_RUNNER=$self --run"
+    runner="$self --run"
+    # 32-bit PowerPC's runner also passes valgrind the suppressions for
+    # curve25519-dalek's branches there (admin/ctgrind-powerpc.supp).
+    case "$target" in
+        powerpc-*) runner="$runner --suppressions=$(dirname "$self")/ctgrind-powerpc.supp" ;;
+    esac
+    export "${var}_RUNNER=$runner"
 done
 
 # `--no-fail-fast` reports every test memcheck fails, not just the first.
@@ -124,9 +137,8 @@ fi
 
 # Each adapter's `ctgrind` module of `tests/it` marks the secrets it hands
 # rind, while rind's hooks mark the keys rind generates or parses; the filter
-# leaves out the binary's other modules. Python's tests run through its
-# extension, not a Rust lib test binary, which would need libpython.
+# leaves out the binary's other modules.
 if [ "$suite" = all ] || [ "$suite" = adapters ]; then
-    cargo nextest run --workspace --exclude rind --exclude rind-python --lib --test it --features rind/__ctgrind \
+    cargo nextest run --workspace --exclude rind --lib --test it --features rind/__ctgrind \
         -E 'kind(lib) | (binary(=it) & test(/^ctgrind::/))' "$@"
 fi

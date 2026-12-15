@@ -3,6 +3,7 @@ public import Rind.X86_64.AesKey
 @[expose] public section
 open Aeneas Aeneas.Std rind.vale rind.simd
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 /-! ## HOL Light's specs, over Lean's models of the instructions -/
 
@@ -20,6 +21,15 @@ def aesHwEncrypt (ks : List Quad32) (b : Quad32) : Quad32 :=
 def aesHwDecrypt (ks : List Quad32) (b : Quad32) : Quad32 :=
   invShiftRows (invSubBytes (ks.tail.dropLast.foldl eqInvRound (b ^^^ ks.head!))) ^^^ ks.getLast!
 
+/-- HOL Light's `cbc_enc`, starting with the IV before block zero. -/
+def cbcEnc (ks : List Quad32) (iv : Quad32) (input : Nat → Quad32) : Nat → Quad32
+  | 0 => aesHwEncrypt ks (input 0 ^^^ iv)
+  | i + 1 => aesHwEncrypt ks (input (i + 1) ^^^ cbcEnc ks iv input i)
+
+/-- HOL Light's `cbc_dec`, chaining the previous ciphertext. -/
+def cbcDec (ks : List Quad32) (iv : Quad32) (input : Nat → Quad32) (i : Nat) : Quad32 :=
+  aesHwDecrypt ks (input i) ^^^ (if i = 0 then iv else input (i - 1))
+
 /-- HOL Light's `word_bytereverse` on a 32-bit word. -/
 def bswap32 (w : BitVec 32) : BitVec 32 :=
   w.extractLsb' 0 8 ++ w.extractLsb' 8 8 ++ w.extractLsb' 16 8 ++ w.extractLsb' 24 8
@@ -34,22 +44,10 @@ require them: `r + 2` round keys, `r` being 9, 11, or 13. -/
 def HwSchedule (ks : List Quad32) (r : Nat) : Prop :=
   ks.length = r + 2 ∧ (r = 9 ∨ r = 11 ∨ r = 13)
 
-/-- An AES-NI encryption key's `rounds`, its `AES_KEY`'s round count. -/
-def hwRounds : low.x86_64.aes.HwKey → Nat
-  | .Aes128 k => k.rounds.val
-  | .Aes192 k => k.rounds.val
-  | .Aes256 k => k.rounds.val
-
 /-- The round keys an AES-NI decryption key holds, as its `AES_KEY` holds them. -/
 def hwDecRoundKeys : low.x86_64.aes.HwDecKey → List Quad32
   | .Aes128 k => k.round_keys.val
   | .Aes192 k => k.round_keys.val
   | .Aes256 k => k.round_keys.val
-
-/-- An AES-NI decryption key's `rounds`, its `AES_KEY`'s round count. -/
-def hwDecRounds : low.x86_64.aes.HwDecKey → Nat
-  | .Aes128 k => k.rounds.val
-  | .Aes192 k => k.rounds.val
-  | .Aes256 k => k.rounds.val
 
 end rind.x86_64

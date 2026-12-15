@@ -11,8 +11,8 @@ Split from `parsers-and-entries` (maintainer, 2026-12-13, [kixel-ai/rind#1851](h
 - **The statics** (`rind/src/high/signature/rsa.rs`, `ecdsa.rs`):
   - RSA PSS with any salt length: `verify::PSS_SHA256_ANY_SALT`, `PSS_SHA384_ANY_SALT`, and `PSS_SHA512_ANY_SALT`.
   - RSA legacy: `verify::legacy::PKCS1_SHA1`, `PKCS1_1024_SHA1`, `PKCS1_1024_SHA256`, `PKCS1_1024_SHA512`, and `PKCS1_3072_SHA384`.
-  - ECDSA with a digest other than the curve's own: `verify::P256_SHA384_ASN1`, `P256_SHA512_ASN1`, `P384_SHA256_ASN1`, `P384_SHA512_ASN1`, `P521_SHA256_ASN1`, and `P521_SHA384_ASN1`.
-- **Route:** extend `RsaDispatch.lean` and `EcdsaDispatch.lean`'s quote-checked models to these statics (each a `verification(...)` or `with_ecdsa!` call over code the models already reach), prove each verifier's total correctness over the hash it names where that hash has a proven `HashSpec`, and derive `PanicFree` from it; prove `PanicFree` directly where no such spec exists (SHA-1). The new model lines join [aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md)'s retirement list under `RsaDispatch.lean` and `EcdsaDispatch.lean`.
+  - ECDSA with a digest other than the curve's own, in both `_ASN1` and `_FIXED` encodings for each of `P256_SHA384`, `P256_SHA512`, `P384_SHA256`, `P384_SHA512`, `P521_SHA256`, and `P521_SHA384`.
+- **Route** — Extend the quote-checked models in `RsaDispatch.lean` and `EcdsaDispatch.lean` to these statics and derive `PanicFree` from each verifier's total-correctness theorem. For both legacy SHA-1 statics, use `RsaVerify.lean`'s `verify_pkcs1_sha1_spec`, which already applies `Sha.lean`'s `sha1_hashSpec`. The new model lines retire with the dispatch models under [aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md).
 - **Pin and replay:** pin every theorem in `Rind/<Arch>/Axioms.lean`, check it under `admin/prove lean`, and list it in `proofs/README.md`'s Panic freedom section.
 
 ## Required

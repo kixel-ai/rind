@@ -24,7 +24,9 @@ open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
 
 namespace rind.x86_64
 
-open MlKemCoding MlDsaRoutines MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.x86_64.mldsa
+
+open rind.Loop MlDsaRoutines MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaSignFips
 
 namespace MlDsaSignApi
@@ -201,7 +203,7 @@ theorem sign_87 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_87 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_87_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -229,7 +231,7 @@ theorem sign_65 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_65 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_65_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs
@@ -257,7 +259,7 @@ theorem sign_44 (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3) (hmcdt : ∃ g, lo
   rw [hex]
   refine p_sign_spec _ _ hS _ ex mu rnd o fun sc sg hsc hsg => ?_
   have hskv : bv kp.pair.secret_key.to_slice.val = skS := by rw [Std.Array.val_to_slice, hsk]
-  refine WP.spec_mono (sign_mu_44 havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
+  refine WP.spec_mono (sign_mu_44_of_outcome havx h hmcdt _ hP b hsign _ (by simp [Slice.length]) ex (by rw [hskv]; exact hold)
     mu rnd sc hsc sg hsg o ?_) fun r' hr' => ⟨hr'.1, hr'.2.2⟩
   have hs := ho M' hM'
   rw [← hsk, ← hmu, ← hrnd] at hs

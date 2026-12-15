@@ -90,7 +90,7 @@ impl Secret {
     ///
     /// Give each password its own `salt`, such as 16 random bytes stored with
     /// the key, so an attacker's guesses at one cannot be reused on another.
-    /// The lanes are filled one after another, on the calling thread.
+    /// The lanes are filled on the calling thread, with no other threads.
     ///
     /// Fails with [`Error::WrongLength`] if `out` is shorter than the 4 bytes
     /// RFC 9106 allows, `salt` is shorter than 8 bytes, or `out`, the
@@ -120,11 +120,14 @@ impl Secret {
         self.check_lengths(salt, previously_derived.len())?;
         // On the heap, since the key may be far larger than a thread's stack.
         let mut key = Vec::new();
-        key.try_reserve_exact(previously_derived.len())
-            .map_err(|_| Error::OutOfMemory)?;
+        if key.try_reserve_exact(previously_derived.len()).is_err() {
+            return Err(Error::OutOfMemory);
+        }
         key.resize(previously_derived.len(), 0);
-        let result = argon2id(params.cost(), self.password(), salt, &[], &[], &mut key)
-            .map(|()| ct::into_public(ct_equal(&key, previously_derived)));
+        let result = match argon2id(params.cost(), self.password(), salt, &[], &[], &mut key) {
+            Ok(()) => Ok(ct::into_public(ct_equal(&key, previously_derived))),
+            Err(err) => Err(err),
+        };
         // Heap scratch as good as a key derived from the password.
         zeroise(&mut key);
         match result? {
@@ -136,10 +139,9 @@ impl Secret {
     // RFC 9106 encodes each length in 32 bits, and allows tags of 4 bytes or
     // more; its reference refuses salts shorter than 8 bytes.
     fn check_lengths(&self, salt: &[u8], out_len: usize) -> Result<(), Error> {
-        let fits = |len: usize| u32::try_from(len).is_ok();
-        match fits(self.password().len())
-            && fits(salt.len())
-            && fits(out_len)
+        match self.password().len() <= u32::MAX as usize
+            && salt.len() <= u32::MAX as usize
+            && out_len <= u32::MAX as usize
             && salt.len() >= 8
             && out_len >= 4
         {

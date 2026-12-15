@@ -1,7 +1,8 @@
 module
+public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.Funs
 @[expose] public section
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result rind.x86_64.nist
 
 /-!
 # P-384's key generation, modelled by hand
@@ -53,12 +54,6 @@ The model departs from the Rust in three ways, and adds no axiom:
 
 namespace rind.x86_64
 
-/-- What the system source, `getrandom::fill`, writes to the buffer it is
-given on the `i`th draw of one key generation, and whether it failed. Opaque:
-the functional spec leaves the draws out. -/
-opaque mid.p384.PrivateKey.draw :
-    Nat → Slice Std.U8 → Result ((core.result.Result Unit getrandom.error.Error) × Slice Std.U8)
-
 /-- The loop of `p384::PrivateKey::generate`, from its `i`th draw, with `n`
 draws left. -/
 def mid.p384.PrivateKey.generate_loop (i : Nat) :
@@ -71,7 +66,7 @@ def mid.p384.PrivateKey.generate_loop (i : Nat) :
     match r1 with
     | .Err _ => ok (.Err .RngFailed)
     | .Ok () =>
-      let p ← mid.p384.PrivateKey.from_bytes (to_slice_mut_back s1).to_slice
+      let p ← mid.p384.PrivateKey.from_bytes (to_slice_mut_back s1.val).to_slice
       match p with
       | .Ok p => ok (.Ok p)
       | .Err _ => mid.p384.PrivateKey.generate_loop (i + 1) n

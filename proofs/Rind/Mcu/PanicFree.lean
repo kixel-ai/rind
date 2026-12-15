@@ -5,13 +5,11 @@ public import Rind.Mcu.ChaCha20Poly1305Api
 open Aeneas Aeneas.Std Result rind.spec
 
 /-!
-# Hostile-input entry points never panic, on 32-bit microcontrollers
+# Panic freedom for AEAD opening on ESP32-S3
 
-As `Rind/X86_64/PanicFree.lean` states x86_64's: ChaCha20-Poly1305 and
-XChaCha20-Poly1305 opening, with the tag after the ciphertext or apart from
-it, from their total-correctness theorems in `ChaCha20Poly1305Api.lean`, for
-any nonce, AAD, ciphertext, and tag, under the entry checks those theorems
-take and a ciphertext that fits a 32-bit address space, as theirs do.
+The split 26-bit Poly1305 path covers ChaCha20-Poly1305 with appended or
+separate tags and XChaCha20-Poly1305 with appended tags. Each result follows
+from `ChaCha20Poly1305Api.lean` under its entry checks and 32-bit slice bound.
 -/
 
 namespace rind.mcu

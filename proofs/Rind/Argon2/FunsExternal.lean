@@ -1,90 +1,25 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-public import Aeneas
-public import Rind.Argon2.Types
+public import Rind.Core
+public import Rind.Argon2.Wipe
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-# Argon2's memory, kernel, and seed hash
+# Argon2's memory, kernel and CPU boundaries
 
 Hand models of the Rust Aeneas cannot translate, below, for the traversal
 the translation runs. The memory's `MaybeUninit` reservations and raw-pointer
 reads become a count of set blocks per lane and a function from lane and
 column to contents. Each assertion fails the model as it panics the Rust, so
 a traversal that succeeds met every assertion `compress`, `block`, and `push`
-make. The compression G and the seed hash H' never panic, and their values
-are opaque: no theorem here depends on a block's contents. That G never
-panics is assumed, not quoted: each target's `Argon2Kernel::compress` is
-opaque. The quote opens with all of `argon2id`, which `traversal_spec`
-assumes allocates one lane per cost lane, each of the geometry's length,
-and hands `Geometry::fill` that memory untouched. `admin/prove` checks this
-quote against the source.
+make. `prefetch` only hints at a read, so it is a no-op. Every selected kernel supplies its proof of both stores.
+The target proofs identify its G with the RFC compression function. The traversal uses the extracted
+seed hash proved in `Hash.lean`. `admin/prove` checks the
+memory, guard, barrier and dispatch quotes against the source.
 
 ```rust
-pub(crate) fn argon2id(
-    cost: Cost,
-    password: &[u8],
-    salt: &[u8],
-    secret: &[u8],
-    data: &[u8],
-    out: &mut [u8],
-) -> Result<(), Error> {
-    // The AVX2 kernel's `vpmuludq` multiplies password-derived words.
-    let _mcdt = low::Mcdt::enter();
-    let lanes = cost.lanes as usize;
-    let geometry = Geometry::new(cost);
-    let mut memory = Memory::new(lanes, geometry.lane_len)?;
-
-    let mut h = Blake2b::new(blake2b::MAX_OUT_LEN);
-    for word in [
-        cost.lanes,
-        out.len() as u32,
-        cost.memory_kib,
-        cost.passes,
-        VERSION,
-        ARGON2ID,
-        password.len() as u32,
-    ] {
-        h.update(&word.to_le_bytes());
-    }
-    h.update(password);
-    for input in [salt, secret, data] {
-        h.update(&(input.len() as u32).to_le_bytes());
-        h.update(input);
-    }
-    let mut h0 = [0u8; blake2b::MAX_OUT_LEN];
-    h.finish(&mut h0);
-
-    // Picked once, so no block checks the CPU again.
-    geometry.fill(Argon2Kernel::new(), &mut memory, &h0);
-
-    // The xor of each lane's last block, indexed rather than through
-    // `chunks_exact`, whose `len % chunk` the compiler folds away only in
-    // some builds, so `admin/ct-vartime` would find it in others.
-    let mut last = Block::ZERO;
-    #[expect(
-        clippy::arithmetic_side_effects,
-        reason = "`Cost` holds at least 8 KiB a lane, so lane_len >= 8"
-    )]
-    for lane in 0..lanes {
-        for (last, word) in last
-            .0
-            .iter_mut()
-            .zip(&memory.block(lane, geometry.lane_len - 1).0)
-        {
-            *last ^= word;
-        }
-    }
-    let mut bytes = [0u8; BLOCK_BYTES];
-    for (bytes, word) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(&last.0) {
-        *bytes = word.to_le_bytes();
-    }
-    long_hash(&[&bytes], out);
-    Ok(())
-}
-
 impl Argon2Kernel {
     /// G(`x`, `y`).
     pub(crate) fn g(self, x: &Argon2Block, y: &Argon2Block) -> Argon2Block {
@@ -140,6 +75,12 @@ pub(crate) struct Argon2Memory {
         // SAFETY: the block lies in the lane's reservation, since `set`
         // counts no further than `lane_len`, and is set.
         unsafe { &*self.lanes[lane].as_ptr().add(column) }
+    }
+
+    pub(crate) fn prefetch(&self, g: Argon2Kernel, (lane, column): (u32, usize)) {
+        if let Some(lane) = self.lanes.get(lane as usize) {
+            g.prefetch(lane.as_ptr().wrapping_add(column));
+        }
     }
 
     pub(crate) fn compress(
@@ -199,18 +140,63 @@ pub(crate) struct Argon2Memory {
         }
     }
 
-fn seed_block(h0: &[u8; blake2b::MAX_OUT_LEN], column: u32, lane: u32) -> Block {
-    let mut bytes = [0u8; BLOCK_BYTES];
-    long_hash(
-        &[h0, &column.to_le_bytes(), &lane.to_le_bytes()],
-        &mut bytes,
-    );
-    let mut block = Block::ZERO;
-    for (word, bytes) in block.0.iter_mut().zip(bytes.as_chunks::<8>().0) {
-        *word = u64::from_le_bytes(*bytes);
+    pub(crate) fn new_secret() -> Self {
+        let cpu_state = enter_cpu_state();
+        #[cfg(all(test, debug_assertions))]
+        SECRET_HELD.set(SECRET_HELD.get() + 1);
+        #[cfg(all(debug_assertions, not(test), rind_std))]
+        #[expect(
+            clippy::arithmetic_side_effects,
+            reason = "one count per live Entry, which the stack bounds far below usize::MAX"
+        )]
+        HELD.set(HELD.get() + 1);
+
+        Self {
+            secret: true,
+            cpu_state,
+            #[cfg(all(
+                rind_backend = "portable",
+                any(target_arch = "x86", target_arch = "x86_64")
+            ))]
+            _mcdt: super::Mcdt::enter(),
+        }
     }
-    block
+
+    pub(crate) fn assert_held() {
+        #[cfg(all(debug_assertions, not(test), rind_std))]
+        assert!(HELD.get() > 0, "computing outside an `Entry`");
+    }
+
+pub(crate) fn enter_cpu_state() -> u32 {
+    // DOIT: "Data Operand Independent Timing" -- turning this on
+    // is under kernel control, because MSRs are privileged.
+    // <https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/data-operand-independent-timing-isa-guidance.html>
+    0
 }
+
+pub(crate) fn enter_cpu_state() -> u32 {
+    dit::maybe_enable()
+}
+
+    pub(crate) fn enter() -> Self {
+        Self(enter())
+    }
+
+fn enter() -> Option<u32> {
+    if needed() { load() } else { None }
+}
+
+    pub(crate) fn enter() -> Self {
+        Self
+    }
+
+        fn opaque_u64(mut v: u64) -> u64 {
+            // SAFETY: as in `opaque_u32`.
+            unsafe {
+                core::arch::asm!("/* {0} */", inout(reg) v, options(pure, nomem, nostack, preserves_flags));
+            }
+            v
+        }
 
 ```
 -/
@@ -219,11 +205,53 @@ namespace rind.argon2
 
 open low.generic.argon2
 
-/-- G(`x`, `y`), whose value the proofs leave unspecified. -/
-opaque low.argon2G : low.Argon2Kernel → Argon2Block → Argon2Block → Argon2Block
+/-- The allocator's decision is opaque even for lengths that fit. -/
+opaque reserveSucceeds : Nat → Nat → Bool
 
-/-- H'^1024(H0 || column || lane), whose value the proofs leave unspecified. -/
-opaque mid.argon2.seedHash : Std.Array U8 64#usize → U32 → U32 → Argon2Block
+/-- In release builds the debug-only entry checks are absent. CPU guards
+and the value barrier have no output effect in the functional model. -/
+def low.entry.Entry.new_secret : Result low.entry.Entry := ok ()
+def low.entry.Entry.assert_held : Result Unit := ok ()
+def low.mcdt.Mcdt.enter : Result low.mcdt.Mcdt := ok ()
+def low.ct.opaque_u64 (x : U64) : Result U64 := ok x
+
+/-- The word-by-word xor `Argon2Out::Xor` writes. -/
+def low.argon2Xor (x y : Argon2Block) : Argon2Block :=
+  Std.Array.make 128#usize (List.zipWith (· ^^^ ·) x.val y.val) (by simp)
+
+/-- The selected driver and its contract for both Set and Xor. -/
+structure low.Argon2Kernel where
+  compress : Argon2Block → Argon2Block → Option Argon2Block → Result Argon2Block
+  G : Argon2Block → Argon2Block → Argon2Block
+  correct : ∀ x y out, compress x y out = ok (match out with
+    | none => G x y
+    | some old => low.argon2Xor old (G x y))
+
+abbrev low.argon2G (g : low.Argon2Kernel) := g.G
+
+inductive Target where
+  | x86_64
+  | aarch64
+
+/-- Each target instantiates the shared translation with its own dispatch,
+assembly comparisons, and store width. -/
+class Backend (target : outParam Target) where
+  new : Result low.Argon2Kernel
+  compare16 : Std.Array U8 16#usize → Std.Array U8 16#usize → Result Usize
+  compareBytes : Slice U8 → Slice U8 → Result U8
+  width : Width
+
+variable {target : Target} [b : Backend target]
+
+def low.Argon2Kernel.new := Backend.new
+def low.cpu.ct_compare_16 := Backend.compare16
+def low.cpu.ct_compare_bytes := Backend.compareBytes
+
+def low.generic.zeroise.zeroise (_ : low.generic.zeroise.Zeroable U8)
+    (s : Slice U8) : Result (Slice U8) := do
+  -- Both targets compare the remaining length as a signed 64-bit integer.
+  massert (s.length < 2 ^ 63)
+  ok (Slice.from (wipe b.width s.length) (by rw [wipe_eq, List.length_replicate]; exact s.property))
 
 /-- Whether the allocator grants every reservation `Argon2Memory::new` asks for. -/
 opaque low.argon2Allocates : Usize → Usize → Bool
@@ -233,15 +261,7 @@ opaque low.argon2Unset : Nat → Nat → Argon2Block
 
 def low.generic.argon2.Argon2Kernel.g (g : low.Argon2Kernel) (x y : Argon2Block) :
     Result Argon2Block :=
-  ok (low.argon2G g x y)
-
-def mid.argon2.seed_block (h0 : Std.Array U8 64#usize) (column lane : U32) :
-    Result Argon2Block :=
-  ok (mid.argon2.seedHash h0 column lane)
-
-/-- The word-by-word xor `Argon2Out::Xor` writes. -/
-def low.argon2Xor (x y : Argon2Block) : Argon2Block :=
-  Std.Array.make 128#usize (List.zipWith (· ^^^ ·) x.val y.val) (by simp)
+  g.compress x y none
 
 /-- `self.set[lane]`, which panics past the last lane. -/
 def low.generic.argon2.Argon2Memory.count (memory : Argon2Memory) (lane : Usize) : Result Usize :=
@@ -269,6 +289,11 @@ def low.generic.argon2.Argon2Memory.block (memory : Argon2Memory) (lane column :
   massert (column < set)
   ok (memory.blocks lane.val column.val)
 
+/-- A prefetch hint, which changes nothing the traversal reads. -/
+def low.generic.argon2.Argon2Memory.prefetch (_memory : Argon2Memory) (_g : low.Argon2Kernel)
+    (_reference : U32 × Usize) : Result Unit :=
+  ok ()
+
 def low.generic.argon2.Argon2Memory.compress (memory : Argon2Memory) (g : low.Argon2Kernel)
     (destination reference : Usize × Usize) : Result Argon2Memory := do
   let (lane, column) := destination
@@ -279,12 +304,14 @@ def low.generic.argon2.Argon2Memory.compress (memory : Argon2Memory) (g : low.Ar
   let referenceSet ← memory.count reference_lane
   massert (reference_column < referenceSet)
   massert (previous ≠ column ∧ (reference_lane, reference_column) ≠ (lane, column))
-  let out := low.argon2G g (memory.blocks lane.val previous.val)
-    (memory.blocks reference_lane.val reference_column.val)
+  let x := memory.blocks lane.val previous.val
+  let y := memory.blocks reference_lane.val reference_column.val
   if column = set then
+    let out ← g.compress x y none
     let next ← set + 1#usize
     ok { memory.write lane.val column.val out with set := memory.set.set lane.val next }
   else
-    ok (memory.write lane.val column.val (low.argon2Xor (memory.blocks lane.val column.val) out))
+    let out ← g.compress x y (some (memory.blocks lane.val column.val))
+    ok (memory.write lane.val column.val out)
 
 end rind.argon2

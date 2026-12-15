@@ -68,7 +68,8 @@ private meta partial def conjuncts (p : Expr) : MetaM (List Expr) := do
       let prop ← inferType field
       unless ← isProp prop do
         throwError "expected a proof field, got {prop}"
-      if (prop.getAppFn.constName?.bind (getStructureInfo? (← getEnv))).isSome then
+      -- Keep equivalences as single conditions instead of duplicating both sides.
+      if !prop.isAppOf ``Iff && (prop.getAppFn.constName?.bind (getStructureInfo? (← getEnv))).isSome then
         leaves := leaves ++ (← conjuncts prop)
       else
         leaves := leaves ++ [prop]
@@ -125,23 +126,33 @@ private meta def publicRelation (s : Expr) (observations : List Expr) : MetaM Ex
       | some last => equalities.pop.foldrM (fun p q => mkAppM ``And #[p, q]) last
     mkLambdaFVars #[s, s₂] body
 
+private inductive Program where
+  | vg (isa program : Expr)
+  | ssse3
+
 /-- Read the same registry as `rind-asm`, keyed by the callee's full Rust path. -/
-private meta def registeredProgram (path : String) : MetaM (Expr × Expr) := do
-  let mut matching := []
+private meta def registeredProgram (path : String) : MetaM Program := do
+  let mut matching : List Program := []
+  if ← same (mkConst ``Rind.X86_64.ChaCha20Ssse3.path) (mkStrLit path) then
+    matching := [.ssse3]
   for (registry, ctor, arity, isa) in
       [(``Rind.AArch64.proven, ``Rind.AArch64.Proven.mk, 3, ``Rind.AArch64.isa),
-       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 4, ``Rind.X86_64.isa)] do
+       (``Rind.AArch64.provenBlocks, ``Prod.mk, 4, ``Rind.AArch64.isa),
+       (``Rind.X86_64.proven, ``Rind.X86_64.Proven.mk, 5, ``Rind.X86_64.isa),
+       (``Rind.X86_64.provenBlocks, ``Prod.mk, 4, ``Rind.X86_64.isa)] do
     for entry in ← elems (mkConst registry) do
       let fields ← app (← withTransparency .default <| whnf entry) ctor arity
-      if ← same fields[0]! (mkStrLit path) then
-        matching := (mkConst isa, fields[1]!) :: matching
+      let first := if ctor == ``Prod.mk then 2 else 0
+      if ← same fields[first]! (mkStrLit path) then
+        matching := .vg (mkConst isa) fields[first + 1]! :: matching
   match matching with
   | [program] => return program
   | [] => throwError "no byte-checked program registered for {path}"
   | _ => throwError "multiple byte-checked programs registered for {path}"
 
-private meta def proposition (source call outputName : Name) (path : String) (binding : Expr) : MetaM Expr := do
-  let (isa, program) ← registeredProgram path
+private meta def proposition (source call : Name) (outputName : Option Name) (path : String)
+    (binding : Expr) : MetaM Expr := do
+  let registered ← registeredProgram path
   let .thmInfo info ← getConstInfo source | throwError "expected a checked theorem, got {source}"
   unless (← collectAxioms source).all (#[``propext, ``Classical.choice, ``Quot.sound].contains ·) do
     throwError "{source} has an axiom beyond Lean's standard three"
@@ -163,22 +174,42 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
       lambdaTelescope exit fun exitArgs happens => do
         let #[s'] := exitArgs | throwError "expected the exit state"
         let #[execution, post] ← app happens ``And 2 | throwError "expected execution and postcondition"
-        let expected := mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s']
+        let expected ← match registered with
+          | .vg isa program => pure (mkAppN (mkConst ``VG.Exec) #[isa, program, s, trace, s'])
+          | .ssse3 => do
+            let start ← mkAppM ``some #[mkConst ``Rind.X86_64.ChaCha20Ssse3.Label.start]
+            pure (mkAppN (mkConst ``Rind.X86_64.ChaCha20Ssse3.Run) #[start, s, trace, s'])
         unless ← same execution expected do
           throwError "{source} proves a different machine execution than the byte-checked program for {path}"
-        let #[ctIsa, ctPre, ctPub, ctProgram] ← app constantTime ``VG.ConstantTime 4
-          | throwError "expected a constant-time proof for {source}"
-        unless (← same ctIsa isa) && (← same ctPre precondition) && (← same ctProgram program) do
+        let (ctPre, ctPub) ← match registered with
+          | .vg isa program => do
+            let #[ctIsa, ctPre, ctPub, ctProgram] ← app constantTime ``VG.ConstantTime 4
+              | throwError "expected a constant-time proof for {source}"
+            unless (← same ctIsa isa) && (← same ctProgram program) do
+              throwError "{source}'s constant-time claim uses a different machine execution or precondition"
+            pure (ctPre, ctPub)
+          | .ssse3 => do
+            let #[ctPre, ctPub] ← app constantTime ``Rind.X86_64.ChaCha20Ssse3.GraphCT 2
+              | throwError "expected a graph constant-time proof for {source}"
+            pure (ctPre, ctPub)
+        unless ← same ctPre precondition do
           throwError "{source}'s constant-time claim uses a different machine execution or precondition"
         let pre ← conjuncts (← inferType hpre)
         let post ← conjuncts post
         forallTelescope (← getConstInfo call).type fun args result => do
           let resultType := (← app result ``Aeneas.Std.Result 1)[0]!
-          let some output ← args.findM? (fun arg => do
-            return (← arg.fvarId!.getDecl).userName == outputName)
-            | throwError "missing mutable output {outputName} for {source}"
-          unless ← same (← inferType output) resultType do
-            throwError "mutable output {outputName} has a different type than the result for {source}"
+          let output ← match outputName with
+            | some name => do
+              let some arg ← args.findM? (fun arg => do return (← arg.fvarId!.getDecl).userName == name)
+                | throwError "missing mutable output {name} for {source}"
+              unless ← same (← inferType arg) resultType do
+                throwError "mutable output {name} has a different type than the result for {source}"
+              pure (some arg)
+            | none => do
+              unless (← same resultType (mkConst ``Aeneas.Std.U8)) ||
+                  (← same resultType (mkConst ``Aeneas.Std.Usize)) do
+                throwError "expected a scalar return for {source}"
+              pure none
           withLocalDeclD `r resultType fun r => do
             let mapping ← withTransparency .default <| whnf
               (mkAppN binding (args ++ #[s, s', r]))
@@ -204,7 +235,8 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
             let post ← translate #[s, s'] reads (← elems frame) post
             let premises ← elems premises
             -- Arrays carry their length in the result type.
-            let post : List Expr ← if resultType.isAppOf ``Aeneas.Std.Slice then do
+            let slice := output.filter (fun _ => resultType.isAppOf ``Aeneas.Std.Slice)
+            let post : List Expr ← if let some output := slice then do
               let length ← mkAppM ``Aeneas.Std.Slice.length #[output]
               let resultLength ← mkAppM ``Aeneas.Std.Slice.length #[r]
               pure ((← mkEq resultLength length) :: post)
@@ -221,11 +253,16 @@ private meta def proposition (source call outputName : Name) (path : String) (bi
 /-- Render the generated declaration. `admin/prove` compares its bytes with
 the checked-in file after the proof build, including after a cache hit. -/
 elab "#assembly_axiom" out:str imports:str declared:str path:str source:ident call:ident
-    output:ident binding:term : command => do
+    output:binderIdent binding:term : command => do
+  -- A named mutable output supplies the result length. A scalar return
+  -- comes directly from the block's output register.
+  let outputName := match output with
+    | `(binderIdent| $id:ident) => some id.getId
+    | _ => none
   let type ← liftTermElabM do
     let layout ← Term.elabTerm binding none
     Term.synthesizeSyntheticMVarsNoPostponing
-    proposition source.getId call.getId output.getId path.getString (← instantiateMVars layout)
+    proposition source.getId call.getId outputName path.getString (← instantiateMVars layout)
   unless !type.hasFVar && !type.hasMVar do
     throwError "unbound locals in generated proposition for {source}"
   let rendered ← liftTermElabM <| withOptions

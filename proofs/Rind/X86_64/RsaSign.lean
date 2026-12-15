@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.RsaPrivKey
-public import Rind.X86_64.P256Ecdsa
+public import Rind.X86_64.Rng
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
@@ -15,8 +15,8 @@ hash meeting `HashSpec` and any random source whose draws return, for the salt
 the source drew, which the functional spec leaves out. Signing refuses only
 where `private_op`'s fault check does, RSASP1's result raised to `e` modulo `n`
 not being the encoded message's representative, and, for PSS, where the
-random source fails. The system source's draws are `Rind.X86_64.P256Ecdsa`'s
-`Draws`, given its `Fills`.
+random source fails. The salt is a slice of the zero-initialized message
+buffer. Only that draw needs to return.
 
 Key loading is `Rind.X86_64.RsaLoad`'s.
 -/
@@ -152,6 +152,8 @@ end rind.spec.rsa
 
 namespace rind.x86_64
 
+open rind.x86_64.rsa
+
 /-- A private key's modulus. -/
 abbrev keyN (key : mid.rsa_priv.RsaPrivateKey) : Nat := wordsNat (lowWords key.public.nInt key.public.nInt.used)
 
@@ -180,14 +182,14 @@ private theorem get_mut_prefix_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s
 
 private theorem get_mut_range_spec (s : Slice U8) (i j : Usize) (hij : i.val ≤ j.val) (hj : j.val ≤ s.length) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeUsizeSlice U8) s ⟨i, j⟩
-      ⦃ r back => ∃ p, r = some p ∧ p.length = j.val - i.val ∧
+      ⦃ r back => ∃ p, r = some p ∧ p.length = j.val - i.val ∧ p.val = s.val.slice i.val j.val ∧
         ∀ p', (back (some p')).val =
           if p'.length = j.val - i.val then s.val.setSlice! i.val p'.val else s.val ⦄ := by
   have hij' : i ≤ j := by scalar_tac
   unfold core.slice.Slice.get_mut
   simp only [core.slice.index.SliceIndexRangeUsizeSlice.get_mut, hij', hj, and_self, ite_true, WP.spec_ok,
     WP.uncurry'_pair]
-  refine ⟨_, rfl, ?_, ?_⟩
+  refine ⟨_, rfl, ?_, by rw [Slice.from_val], ?_⟩
   · simp only [Slice.length, Slice.from_val, List.slice, List.length_take, List.length_drop]
     exact Nat.min_eq_left (by unfold Slice.length at hj; omega)
   · intro p'
@@ -627,14 +629,28 @@ section
 variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → List Byte}
   {B L max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
 
+-- Neither the padding nor its separator overwrites any salt byte.
+private theorem salt_range (out pad : List U8) (i j n : Nat) (hz : out = List.replicate out.length 0#u8)
+    (hp : pad.length < i) (hj : j ≤ out.length) (hn : j - i = n) :
+    ((out.setSlice! 0 pad).set pad.length 1#u8).slice i j = List.replicate n 0#u8 := by
+  by_cases hij : i ≤ j
+  · simp only [List.slice, List.drop_set, ite_eq_left hp, List.setSlice!, List.take_zero, List.nil_append,
+      Nat.sub_zero, Nat.zero_add, Nat.min_eq_left (show pad.length ≤ out.length by omega), List.take_length]
+    rw [List.drop_append, List.drop_eq_nil_of_le hp.le, List.nil_append, List.drop_drop,
+      Nat.add_sub_of_le hp.le, hz, List.drop_replicate, List.take_replicate,
+      Nat.min_eq_left (by omega), hn]
+  · simp [List.slice, show j - i = 0 by omega, show n = 0 by omega]
+
 set_option maxHeartbeats 2000000 in
 /-- EMSA-PSS-ENCODE: `encode_pss_sig` refuses a salt too long for `out`, and
 otherwise writes RFC 8017's encoding of `M` with the salt it reads back from
 the buffer `rng` filled, or fails as the draw does. -/
 theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
-    (hL : 0 < L) (hmax : 2048 ≤ max) {T : Type} (rinst : mid.rng.RandomSource T) (hd : Draws rinst) (rng : T)
+    (hL : 0 < L) (hmax : 2048 ≤ max) {T : Type} (rinst : mid.rng.RandomSource T) {n : Usize}
+    (hd : DrawsAt rinst n (fun _ => True)) (rng : T)
     (out : Slice U8) (em_bits : Usize) (hem : out.length = (em_bits.val + 7) / 8) (hem1024 : out.length ≤ 1024)
-    (hash : Slice U8) (M : List Byte) (hmh : bv hash.val = H M) (s_len : Usize) (hsl : s_len.val ≤ 65535) :
+    (hash : Slice U8) (M : List Byte) (hmh : bv hash.val = H M) (s_len : Usize) (hsl : s_len.val ≤ 65535)
+    (hz : out.val = List.replicate ((em_bits.val + 7) / 8) 0#u8) (hn : s_len.val = n.val) :
     high.pkcs1.encode_pss_sig inst rinst out em_bits rng hash s_len ⦃ r =>
       match r.1 with
       | .Ok () => ∃ salt : List U8, salt.length = s_len.val ∧
@@ -698,9 +714,18 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
             rw [hZ0, hbackSep, List.length_set]
             exact hpreL
           step with get_mut_range_spec Z0 salt_start db_len (by omega) (by omega) as
-            ⟨saltResult, backSalt, salt, hsaltResult, _, hbackSalt⟩
+            ⟨saltResult, backSalt, salt, hsaltResult, _, hsaltVal, hbackSalt⟩
           subst saltResult
-          step with hd rng salt as ⟨r, rng1, salt1, hr⟩
+          have hsalt : salt = (Array.repeat n 0#u8).to_slice := by
+            apply Slice.ext
+            rw [hsaltVal, hbackSep, hback ps0 hps0L, Array.val_to_slice, Array.repeat_val]
+            have hpad : ps0.val.length = ps_len.val := hps0L
+            rw [← hpad]
+            exact salt_range _ _ _ _ _ (by rw [hz, List.length_replicate]) (by omega) (by omega) (by omega)
+          have hdraw := hd rng trivial
+          rw [← hsalt] at hdraw
+          step with hdraw as ⟨r, rng1, salt1, hr⟩
+          clear hsaltVal hsalt hz hdraw
           rcases r with ⟨⟩ | e
           · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
             set Z := backSalt (some salt1) with hZ
@@ -765,7 +790,7 @@ theorem encode_pss_sig_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst
               obtain ⟨_, htrailer, _⟩ := hcut
               have htrailer' : trailer.val = out.length - 1 := by scalar_tac
               step with get_mut_range_spec V db_len trailer (by omega) (by omega) as
-                ⟨hOutResult, backHash, hOut, hhOutResult, hhOutl, hbackHash⟩
+                ⟨hOutResult, backHash, hOut, hhOutResult, hhOutl, _, hbackHash⟩
               subst hOutResult
               have hcopyLen : hOut.length = sh.length := by omega
               step as ⟨copied, hcopied⟩
@@ -880,7 +905,8 @@ salt too long for its encoded message and a failed draw, and otherwise signs
 the EMSA-PSS encoding of `message` with the salt it reads back from the
 buffer the draw filled. -/
 theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
-    (hL : 0 < L) (hmax : 2048 ≤ max) (hd : Draws mid.rng.SystemRandom.Insts.RindMidRngRandomSource)
+    (hL : 0 < L) (hmax : 2048 ≤ max) {n : Usize}
+    (hd : DrawsAt mid.rng.SystemRandom.Insts.RindMidRngRandomSource n (fun _ => True))
     (havx : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok t)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
@@ -888,7 +914,8 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
       (key.p.used.val = 16 ∨ key.p.used.val = 32) ∧ NoRsazPair key.p.used.val)
     (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ max)
-    (hroom : octetLen (keyN key) ≤ signature.length) :
+    (hroom : octetLen (keyN key) ≤ signature.length)
+    (hn : pssSaltLen (((keyN key).size - 1 + 7) / 8) L salt = n.val) :
     high.rsa.SigningKey._sign_pss inst key salt signature message ⦃ r sig' =>
       (∃ e, r = .Err e ∧ (e = .RngFailed ∨ (e = .KeyRejected .RsaModulus ∧
         ((keyN key).size - 1 + 7) / 8 < L + pssSaltLen (((keyN key).size - 1 + 7) / 8) L salt + 2))) ∨
@@ -923,8 +950,15 @@ theorem sign_pss_core_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.
     have hslv' : sl.val = pssSaltLen (((keyN key).size - 1 + 7) / 8) L salt := by
       rw [hslv, show em1.len.val = em1.length from rfl, hemL, show sh.len.val = sh.length from rfl, hshl]
     have hHL := hs.out.2.2.2.2
+    have hz : em1.val = List.replicate ((em_bits.val + 7) / 8) 0#u8 := by
+      rw [hem1]
+      simp only [List.slice, Array.repeat_val, List.drop_zero, Nat.sub_zero, List.take_replicate]
+      rw [show (1024#usize).val = 1024 from rfl]
+      congr 1
+      unfold keyN at hemb'
+      omega
     step with encode_pss_sig_spec hs hnew hL hmax _ hd () em1 em_bits (by rw [hemL, hemb'])
-      (by rw [hemL]; unfold keyN; omega) sh (bv message.val) (by rw [hshv, hdv]) sl hslb as ⟨r, em2, hr⟩
+      (by rw [hemL]; unfold keyN; omega) sh (bv message.val) (by rw [hshv, hdv]) sl hslb hz (hslv'.trans hn) as ⟨r, em2, hr⟩
     rcases r with ⟨⟩ | e
     · obtain ⟨salt', hsl', henc⟩ := hr
       simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, low.ct.public_slice]
@@ -982,14 +1016,15 @@ end
 signs the EMSA-PSS encoding of `message` with a salt of the length `salt`
 names, which the system random source drew, or refuses a salt too long for
 the modulus, a failed draw, or what `private_op`'s fault check refuses. -/
-theorem sign_pss_sha256_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
+theorem sign_pss_sha256_spec (h : Runs) (hb : Sha256Blocks) {n : Usize} (hfill : getrandom.Returns n)
     (t : low.x86_64.cpu.HaveBmi2Adx) (hadx : low.x86_64.cpu.HaveBmi2Adx.check = ok (some t))
     (hifma : IfmaCheckReturns) (key : high.rsa.SigningKey) (hinv : PrivKeyInv key)
     (hPn : MontProducts key.public.nInt.used.val)
     (hcrt : key.ifma.w = 0#usize → MontProducts key.p.used.val ∧
       (key.p.used.val = 16 ∨ key.p.used.val = 32) ∧ NoRsazPair key.p.used.val)
     (salt : high.rsa.PssSalt) (signature message : Slice U8) (hm : message.length ≤ maxInput)
-    (hroom : octetLen (keyN key) ≤ signature.length) :
+    (hroom : octetLen (keyN key) ≤ signature.length)
+    (hn : pssSaltLen (((keyN key).size - 1 + 7) / 8) 32 salt = n.val) :
     high.rsa.SigningKey.sign_pss_sha256 key salt signature message ⦃ r sig' =>
       (∃ e, r = .Err e ∧ (e = .RngFailed ∨ (e = .KeyRejected .RsaModulus ∧
         ((keyN key).size - 1 + 7) / 8 < 32 + pssSaltLen (((keyN key).size - 1 + 7) / 8) 32 salt + 2))) ∨
@@ -999,8 +1034,8 @@ theorem sign_pss_sha256_spec (h : Runs) (hb : Sha256Blocks) (hfill : Fills)
           SignedAs key EM r ∧ ∀ s, r = .Ok s → sig'.length = signature.length ∧ sig'.val.take s.length = s.val ⦄ := by
   unfold high.rsa.SigningKey.sign_pss_sha256
   step with new_secret_spec h
-  exact sign_pss_core_spec (sha256_hashSpec hb) sha256_ctx_new_spec (by decide) maxInput_ge (system_draws hfill)
-    h.2.2.2 t hadx hifma key hinv hPn hcrt salt signature message hm hroom
+  exact sign_pss_core_spec (sha256_hashSpec hb) sha256_ctx_new_spec (by decide) maxInput_ge (system_draws_at hfill)
+    h.2.2.2 t hadx hifma key hinv hPn hcrt salt signature message hm hroom hn
 
 /-! ## The signing key's public key and width -/
 

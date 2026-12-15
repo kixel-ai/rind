@@ -1,7 +1,9 @@
 module
-public import Rind.Portable.Mont
+public import Rind.Portable.Rsa.Borrow
+public import Rind.ArrayFromFn
+public import Rind.RsaLemmas
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
+open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa rind.portable.rsa
 
 /-!
 # The portable backend's word routines on RSA verification's path
@@ -13,6 +15,25 @@ state, so that the RSA proofs `admin/prove` writes from x86_64's run on them.
 -/
 
 namespace rind.portable
+
+theorem lift_eq {α : Type} (x : α) : lift x = ok x := rfl
+
+/-! ## Lists of limbs -/
+
+theorem wordsNat_take_succ' (l : List U64) (i : Nat) (hi : i < l.length) :
+    wordsNat (l.take (i + 1)) = wordsNat (l.take i) + 2 ^ (64 * i) * l[i]!.val := by
+  rw [List.take_add_one, List.getElem?_eq_getElem hi, Option.toList_some, wordsNat_append, wordsNat_cons,
+    wordsNat_nil, List.length_take, getElem!_pos l i hi, Nat.min_eq_left hi.le]
+  ring
+
+/-- The chain's invariant after `i` limbs: the difference of the prefixes is
+the limbs written so far, less the borrow out of them. -/
+theorem sub_chain_step {X Y D : Int} {bw b : Nat} {xi yi d : Int} (i : Nat)
+    (hinv : D - 2 ^ (64 * i) * (bw : Int) = X - Y)
+    (hstep : xi - yi - bw = d - 2 ^ 64 * (b : Int)) :
+    D + 2 ^ (64 * i) * d - 2 ^ (64 * (i + 1)) * (b : Int) = (X + 2 ^ (64 * i) * xi) - (Y + 2 ^ (64 * i) * yi) := by
+  rw [show 64 * (i + 1) = 64 * i + 64 by ring, pow_add]
+  linear_combination hinv - (2 ^ (64 * i) : Int) * hstep
 
 /-! ## Words beyond a slice -/
 

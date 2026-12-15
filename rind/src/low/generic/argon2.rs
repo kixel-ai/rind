@@ -108,6 +108,14 @@ impl Argon2Memory {
         unsafe { &*self.lanes[lane].as_ptr().add(column) }
     }
 
+    /// Hints that block `column` of `lane` will be read soon. Changes
+    /// nothing, so it may name a block not yet set.
+    pub(crate) fn prefetch(&self, g: Argon2Kernel, (lane, column): (u32, usize)) {
+        if let Some(lane) = self.lanes.get(lane as usize) {
+            g.prefetch(lane.as_ptr().wrapping_add(column));
+        }
+    }
+
     /// Sets block `column` of `lane` to G of the block before it, wrapping
     /// around the lane, and block `reference`, as `(lane, column)`: setting
     /// it where it is the lane's next unset block, as the first pass does,
@@ -222,6 +230,10 @@ impl Argon2Kernel {
     pub(in crate::low) fn compress(self, x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
         argon2_compress(x, y, out)
     }
+
+    /// Prefetches nothing: portable Rust has no hint.
+    #[inline(always)]
+    pub(in crate::low) fn prefetch(self, _block: *const Argon2Block) {}
 }
 
 /// Writes G(`x`, `y`) to `out`.
@@ -233,72 +245,92 @@ impl Argon2Kernel {
         reason = "aarch64 runs NEON instead, and only its tests compare against this"
     )
 )]
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "row, column < 8 and v < 16, so every word index is below 128"
-)]
+#[expect(clippy::indexing_slicing, reason = "each block holds 128 words")]
 pub(crate) fn argon2_compress(x: &Argon2Block, y: &Argon2Block, out: Argon2Out<'_>) {
-    let mut r = x.clone();
-    for (r, y) in r.0.iter_mut().zip(&y.0) {
-        *r ^= y;
-    }
+    let r = xor_blocks(x, y);
     let mut q = r.clone();
-
-    // P over each row of sixteen consecutive words, then over each column of
-    // eight pairs of words, a row's length apart.
-    for row in 0..8 {
-        permute(&mut q, |v| 16 * row + v);
-    }
-    for column in 0..8 {
-        permute(&mut q, |v| 2 * column + (v & 1) + (v / 2) * 16);
-    }
+    permute_block(&mut q);
 
     match out {
         // Written word by word rather than moved in whole, which would copy
         // the block once more.
         Argon2Out::Set(out) => {
             let out = out.as_mut_ptr().cast::<u64>();
-            for (i, (q, r)) in q.0.iter().zip(&r.0).enumerate() {
+            for i in 0..128 {
                 // SAFETY: the block is 128 words, any of which may be written.
-                unsafe { out.add(i).write(q ^ r) };
+                unsafe { out.add(i).write(q.0[i] ^ r.0[i]) };
             }
         }
         Argon2Out::Xor(out) => {
-            for ((out, q), r) in out.0.iter_mut().zip(&q.0).zip(&r.0) {
-                *out ^= q ^ r;
+            for i in 0..128 {
+                out.0[i] ^= q.0[i] ^ r.0[i];
             }
         }
     }
 }
 
-// RFC 9106's P, over the sixteen words of `block` that `at` maps 0 through
-// 15 to.
 #[inline(always)]
-#[cfg_attr(
-    all(rind_backend = "aarch64", not(test)),
-    allow(dead_code, reason = "only argon2_compress calls this")
-)]
+#[expect(clippy::indexing_slicing, reason = "each block holds 128 words")]
+fn xor_blocks(x: &Argon2Block, y: &Argon2Block) -> Argon2Block {
+    let mut r = Argon2Block::ZERO;
+    for i in 0..128 {
+        r.0[i] = x.0[i] ^ y.0[i];
+    }
+    r
+}
+
+// RFC 9106's P over each row, then each column of eight pairs.
+#[inline(always)]
+fn permute_block(block: &mut Argon2Block) {
+    for row in 0..8 {
+        permute_row(&mut block.0, row);
+    }
+    for column in 0..8 {
+        permute_column(&mut block.0, column);
+    }
+}
+
+#[inline(always)]
 #[expect(
     clippy::indexing_slicing,
-    reason = "argon2_compress passes an at that maps 0..16 below 128 = words.len()"
+    clippy::arithmetic_side_effects,
+    reason = "row < 8 selects 16 consecutive words of 128"
 )]
-fn permute(block: &mut Argon2Block, at: impl Fn(usize) -> usize) {
-    let words = &mut block.0;
-    let mut v = [0u64; 16];
-    for (i, v) in v.iter_mut().enumerate() {
-        *v = words[at(i)];
+fn permute_row(words: &mut [u64; 128], row: usize) {
+    let mut v = [0; 16];
+    v.copy_from_slice(&words[16 * row..16 * row + 16]);
+    permute16(&mut v);
+    words[16 * row..16 * row + 16].copy_from_slice(&v);
+}
+
+#[inline(always)]
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "column < 8 selects one pair from each of eight 16-word rows"
+)]
+#[allow(clippy::needless_range_loop, reason = "Aeneas needs indexed loops")]
+fn permute_column(words: &mut [u64; 128], column: usize) {
+    let mut v = [0; 16];
+    for i in 0..16 {
+        v[i] = words[2 * column + (i & 1) + (i / 2) * 16];
     }
-    gb(&mut v, 0, 4, 8, 12);
-    gb(&mut v, 1, 5, 9, 13);
-    gb(&mut v, 2, 6, 10, 14);
-    gb(&mut v, 3, 7, 11, 15);
-    gb(&mut v, 0, 5, 10, 15);
-    gb(&mut v, 1, 6, 11, 12);
-    gb(&mut v, 2, 7, 8, 13);
-    gb(&mut v, 3, 4, 9, 14);
-    for (i, v) in v.iter().enumerate() {
-        words[at(i)] = *v;
+    permute16(&mut v);
+    for i in 0..16 {
+        words[2 * column + (i & 1) + (i / 2) * 16] = v[i];
     }
+}
+
+#[inline(always)]
+fn permute16(v: &mut [u64; 16]) {
+    gb(v, 0, 4, 8, 12);
+    gb(v, 1, 5, 9, 13);
+    gb(v, 2, 6, 10, 14);
+    gb(v, 3, 7, 11, 15);
+    gb(v, 0, 5, 10, 15);
+    gb(v, 1, 6, 11, 12);
+    gb(v, 2, 7, 8, 13);
+    gb(v, 3, 4, 9, 14);
 }
 
 // RFC 9106's GB: BLAKE2b's G with each addition `a + b` replaced by
@@ -310,7 +342,7 @@ fn permute(block: &mut Argon2Block, at: impl Fn(usize) -> usize) {
 )]
 #[expect(
     clippy::indexing_slicing,
-    reason = "permute passes a, b, c, and d below 16 = v.len()"
+    reason = "permute16 passes a, b, c, and d below 16 = v.len()"
 )]
 fn gb(v: &mut [u64; 16], a: usize, b: usize, c: usize, d: usize) {
     v[a] = fbla(v[a], v[b]);

@@ -28,6 +28,7 @@ other proofs both targets share.
 -/
 
 namespace rind.x86_64
+open rind.x86_64.symmetric
 
 theorem bvs_inj (x y : List U8) : bvs x = bvs y ↔ x = y := by
   constructor
@@ -397,7 +398,7 @@ theorem chacha20_poly1305_new (key : Slice U8) :
   · have hne : ¬ key.len ≠ aead.CHACHA20_POLY1305.key_len := by
       intro hne; apply hne; scalar_tac
     rw [ite_eq_right hne]
-    simp only [aead.CHACHA20_POLY1305, aead.Sealer.expand,
+    simp only [aead.CHACHA20_POLY1305, aead.Expanded.expand,
       mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.new,
       mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.inner,
       mid.chacha20poly1305.ChaCha20Poly1305.new, low.ct.secret_slice]
@@ -427,7 +428,7 @@ theorem chacha20_poly1305_seal (key : List (BitVec 8)) (k : aead.Key)
             chacha20poly1305.seal key (bvs nonce.bytes.val) (bvs aad.val) (bvs in_out.val)
       else r.1 = .Err .WrongLength ∧ r.2 = in_out ⦄ := by
   obtain ⟨c, rfl, rfl⟩ := hk
-  unfold aead.Key.seal_in_place_separate_tag aead.Sealer.seal
+  unfold aead.Key.seal_in_place_separate_tag aead.Expanded.seal
   simp only [mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.seal]
   apply WP.spec_bind (chacha20_poly1305_encrypt_spec c nonce.bytes aad in_out _ h)
   rintro ⟨r, out, tag⟩ hr
@@ -535,7 +536,7 @@ theorem chacha20_poly1305_open_separate_tag (key : List (BitVec 8))
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate in_out.length 0#u8
       else r.1 = .Err .WrongLength ∧ r.2 = in_out ⦄ := by
   obtain ⟨c, rfl, rfl⟩ := hk
-  unfold aead.Key.open_in_place_separate_tag aead.Sealer.open
+  unfold aead.Key.open_in_place_separate_tag aead.Expanded.open
   simp only [mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.open]
   apply WP.spec_bind (chacha20_poly1305_decrypt_spec c nonce.bytes aad in_out tag.bytes h)
   rintro ⟨r, out⟩ hr
@@ -603,7 +604,7 @@ vector past 2^38 - 64 bytes, leaving it as it is. -/
 theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
     (aad : Slice U8) (in_out : alloc.vec.Vec U8) (h : Seals in_out.length)
     (hroom : in_out.length + 16 ≤ Usize.max)
-    (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8) (hn : nonce.length = 24)
+    (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce)) :
     k.seal_in_place_append_tag VecAsMut VecExtend aad in_out ⦃ r =>
       (rr = .Ok () →
@@ -613,6 +614,7 @@ theorem randomized_nonce_key_seal_append_tag_vec (k : aead.RandomizedNonceKey)
               chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val)
         else r.1 = .Err .WrongLength ∧ r.2 = in_out) ∧
       (rr ≠ .Ok () → r.1 = .Err .RngFailed ∧ r.2 = in_out) ⦄ := by
+  have hn : nonce.length = 24 := getrandom.fill_length hfill
   unfold aead.RandomizedNonceKey.seal_in_place_append_tag mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   generalize Std.Array.repeat 24#usize 0#u8 = A at hfill ⊢
   generalize Std.Array.repeat 16#usize 0#u8 = T

@@ -11,11 +11,11 @@ state. The list of updates has no length bound, even in bytes. Only each
 individual slice has to fit in a usize.
 -/
 
-open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa
+open Aeneas Aeneas.Std Result VG.Spec.MlDsa rind.spec rind.spec.mldsa rind.x86_64.mldsa
 
 namespace rind.x86_64.MlDsaStream
 
-open MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
+open rind.Loop MlDsaVerify MlDsaVerifyFips MlDsaApi MlDsaKeygen MlDsaKeyPair
   MlDsaSignApi MlDsaLoad high.signature.ml_dsa
 
 variable {X : Type} {n m s : Usize}
@@ -102,24 +102,24 @@ def verify (sig : Slice U8) : Result (core.result.Result Unit error.Error) := do
     let t' ← chunks.foldlM (Verifier.update P) t
     Verifier.verify P t' sig
 
+private theorem hasher_wrong_length (h : RunsSha3) (hc : 255 < ctx.length) (tr : Std.Array U8 64#usize) :
+    mid.mldsa.MuHasher.new tr ctx = ok (.Err .WrongLength) := by
+  obtain ⟨r, hr, -, hno⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
+  exact hr.trans (congrArg ok (hno hc))
+
+/-- The verifier refuses an overlong context, whatever the key. -/
+theorem verifier_wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
+    PublicKey.verifier P key ctx = ok (.Err .WrongLength) := by
+  simp [PublicKey.verifier, mid.mldsa.PublicKey.hasher, hasher_wrong_length ctx h hc,
+    core.result.Result.Insts.CoreOpsTry.branch,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
+
 /-- Both constructors refuse overlong contexts, before taking any updates. -/
 theorem wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
     KeyPair.signer P kp ctx = ok (.Err .WrongLength) ∧
     PublicKey.verifier P key ctx = ok (.Err .WrongLength) := by
-  have he (tr : Std.Array U8 64#usize) : mid.mldsa.MuHasher.new tr ctx = ok (.Err .WrongLength) := by
-    obtain ⟨r, hr, -, hno⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
-    exact hr.trans (congrArg ok (hno hc))
-  simp [KeyPair.signer, PublicKey.verifier, mid.mldsa.PublicKey.hasher, he,
-    core.result.Result.Insts.CoreOpsTry.branch,
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
-
-/-- The verifier alone refuses an overlong context, whatever the key. -/
-theorem verifier_wrong_length (h : RunsSha3) (hc : 255 < ctx.length) :
-    PublicKey.verifier P key ctx = ok (.Err .WrongLength) := by
-  have he (tr : Std.Array U8 64#usize) : mid.mldsa.MuHasher.new tr ctx = ok (.Err .WrongLength) := by
-    obtain ⟨r, hr, -, hno⟩ := eq_ok_of_spec (mu_hasher_new_spec h tr ctx)
-    exact hr.trans (congrArg ok (hno hc))
-  simp [PublicKey.verifier, mid.mldsa.PublicKey.hasher, he,
+  refine ⟨?_, verifier_wrong_length P key ctx h hc⟩
+  simp [KeyPair.signer, mid.mldsa.PublicKey.hasher, hasher_wrong_length ctx h hc,
     core.result.Result.Insts.CoreOpsTry.branch,
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 

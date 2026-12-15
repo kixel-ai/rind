@@ -1,14 +1,14 @@
 module
 public import Aeneas
-public import Rind.Aarch64.Types
-public import Rind.Aarch64.Neon
+public import Rind.Aarch64.Symmetric.Types
+public import Rind.Aarch64.NeonModel
 public import Rind.GhashSpec
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
 /-!
-# rind's PMULL GHASH and one-pass AES-GCM, modelled by hand
+# rind's GHASH dispatch and one-pass AES-GCM, modelled by hand
 
 These transmute between vectors, integers, and word arrays, load and store
 through raw pointers, split slices with `as_chunks` and `chunks_mut`, and zip
@@ -437,7 +437,8 @@ fn stitched<const ENC: bool>(
     // (`AES*_GCM_*_NOIBT_SUBROUTINE_{CORRECT,SAFE}`) take the input and
     // output either equal, as here, or disjoint, and every other buffer
     // is a separate borrow; `low` meets the `_alt` ones' address bound.
-    // aws-lc runs its AES-192 routines in place too.
+    // The AES-192 copies' Lean theorems (`KernelPre`) take them in place
+    // too, with no bound on their address.
     unsafe {
         match (key, ENC, table.eight_way) {
             (HwKey::Aes128(k), true, Some(_)) if low => {
@@ -480,7 +481,7 @@ fn stitched<const ENC: bool>(
 ```
 -/
 
-namespace rind.aarch64
+namespace rind.aarch64.symmetric
 
 open rind.vale rind.simd core.core_arch.arm_shared.neon.generated core.core_arch.aarch64.neon.generated
 
@@ -599,9 +600,6 @@ def low.aarch64.ghash.eight_blocks (table : low.aarch64.ghash.PmullTable) (curre
   let b8 ← b 7
   low.aarch64.ghash._mul8 table b1 b2 b3 b4 b5 b6 b7 b8
 
-/-- `Ghash::add` on aws-lc's NEON table, which no proof covers. -/
-opaque low.aarch64.ghash.Ghash.add_neon : low.aarch64.ghash.Ghash → List U8 → Result low.aarch64.ghash.Ghash
-
 /-- `Ghash::add` on a PMULL table: its 128-byte chunks eight blocks at a
 time, the rest's whole blocks one at a time, then its tail zero-padded. -/
 def low.aarch64.ghash.Ghash.addPmull (table : low.aarch64.ghash.PmullTable) (current : V) (bytes : List U8) :
@@ -622,7 +620,11 @@ def low.aarch64.ghash.Ghash.add (self : low.aarch64.ghash.Ghash) (bytes : Slice 
   | .Pmull table => do
     let current ← low.aarch64.ghash.Ghash.addPmull table self.current bytes.val
     ok { self with current }
-  | .Neon _ => low.aarch64.ghash.Ghash.add_neon self bytes.val
+  | .Neon table =>
+    let xi := low.aarch64.ghash_neon_armv8.ghash table self.current ((chunksOf 16 bytes.val).map blockBE)
+    let tail := chunksRest 16 bytes.val
+    let current := if tail = [] then xi else low.aarch64.ghash_neon_armv8.ghash table xi [tailBlock tail]
+    ok { self with current }
 
 /-! ## `Aggregate` -/
 
@@ -846,11 +848,11 @@ opaque low.aarch64.aes256_gcm_enc_alt.aes256_gcm_enc_alt : Slice (Std.Array U8 1
 opaque low.aarch64.aes256_gcm_dec_alt.aes256_gcm_dec_alt : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
   Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 15#usize → Std.Array V 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
-/-- aws-lc's `aesv8_gcm_8x_enc_192`, through `asm_call!`. -/
+/-- rind's copy of aws-lc's `aesv8_gcm_8x_enc_192`, through `asm_call!`. -/
 opaque low.aarch64.aes_gcm.aesv8_gcm_8x_enc_192 : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
   Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize → Std.Array V 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
-/-- aws-lc's `aesv8_gcm_8x_dec_192`, through `asm_call!`. -/
+/-- rind's copy of aws-lc's `aesv8_gcm_8x_dec_192`, through `asm_call!`. -/
 opaque low.aarch64.aes_gcm.aesv8_gcm_8x_dec_192 : Slice (Std.Array U8 16#usize) → Std.Array U8 16#usize →
   Std.Array U8 16#usize → Std.Array core.core_arch.arm_shared.neon.uint8x16_t 13#usize → Std.Array V 12#usize →
   Result low.aarch64.aes_gcm.KernelOut
@@ -893,4 +895,4 @@ def low.aarch64.aes_gcm.stitched (ENC : Bool) (key : low.aarch64.aes.HwKey) (tab
       | .Aes192 _, _, none, _ => fail .panic
     ok (r.2.1, r.2.2, r.1)
 
-end rind.aarch64
+end rind.aarch64.symmetric

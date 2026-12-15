@@ -1,10 +1,11 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.X86_64.P521
 public import Rind.P521Comb
 public import Rind.X86_64.P521Table
 public import Rind.X86_64.P521Select
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.spec.comb521
+open Aeneas Aeneas.Std Result rind.spec rind.spec.comb521 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # P-521 key generation, proven from rind's comb to s2n-bignum's contracts
@@ -43,19 +44,22 @@ def p521Key (d : Nat) (key : high.agreement.PrivateKey) : Prop :=
     high.agreement.PublicKey.Insts.CoreConvertAsRefSliceU8.as_ref key.«public» ⦃ b =>
       p521PublicKey d b.val ⦄
 
+/-- One status and buffer from a 66-byte key-generation draw. -/
+abbrev P521.Draw := getrandom.Draw (Array.repeat 66#usize 0#u8).to_slice.length
+
 /-- P-521 key generation's outcome, for the system source's successive
 draws: a `p521Key` whose scalar is the leftmost 521 bits of the first of `n`
 draws, from the `i`th, whose 66 bytes, so read, are in [1, n), unless a draw
 fails first; refused if none is. -/
-def p521Keygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def p521Keygen (draws : Nat → P521.Draw) (i : Nat) :
     Nat → core.result.Result high.agreement.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val / 2 ^ 7 ∧ beNat out.val / 2 ^ 7 < n521 then
-        ∃ key', key = .Ok key' ∧ p521Key (beNat out.val / 2 ^ 7) key'
+      if 0 < beNat out.val.val / 2 ^ 7 ∧ beNat out.val.val / 2 ^ 7 < n521 then
+        ∃ key', key = .Ok key' ∧ p521Key (beNat out.val.val / 2 ^ 7) key'
       else p521Keygen draws (i + 1) n key
 
 namespace P521
@@ -1160,20 +1164,19 @@ theorem from_draw_spec (h : Runs) (r : Std.Array U8 66#usize) :
     simp [core.result.Result.map]
 
 /-- `p521Keygen`, for the scalar `generate_loop` returns. -/
-def drawKeygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def drawKeygen (draws : Nat → P521.Draw) (i : Nat) :
     Nat → core.result.Result mid.p521.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val / 2 ^ 7 ∧ beNat out.val / 2 ^ 7 < n521 then
-        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val / 2 ^ 7
+      if 0 < beNat out.val.val / 2 ^ 7 ∧ beNat out.val.val / 2 ^ 7 < n521 then
+        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val.val / 2 ^ 7
       else drawKeygen draws (i + 1) n key
 
-theorem generate_loop_spec (h : Runs) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 66) (n i : Nat) :
+theorem generate_loop_spec (h : Runs) (draws : Nat → P521.Draw)
+    (hdraw : ∀ i, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok (draws i)) (n i : Nat) :
     mid.p521.PrivateKey.generate_loop i n ⦃ key => drawKeygen draws i n key ⦄ := by
   induction n generalizing i with
   | zero => simp [mid.p521.PrivateKey.generate_loop, drawKeygen]
@@ -1184,8 +1187,8 @@ theorem generate_loop_spec (h : Runs) (draws : Nat → core.result.Result Unit g
       rw [hdraw]; simp [WP.spec_ok]
     step with hf as ⟨r, out, hd⟩
     simp only [drawKeygen, ← hd]
-    have hout : out.length = 66 := by simpa [← hd] using hlen i
-    have hfrom : ((Array.repeat 66#usize 0#u8).from_slice out).val = out.val := by
+    have hout : out.val.length = 66 := out.property
+    have hfrom : ((Array.repeat 66#usize 0#u8).from_slice out.val).val = out.val.val := by
       simp [Array.from_slice, hout]
     rcases r with _ | e
     · simp only
@@ -1200,7 +1203,7 @@ theorem generate_loop_spec (h : Runs) (draws : Nat → core.result.Result Unit g
 
 /-- A scalar `generate_loop` returns is in [1, n), and is `p521Keygen`'s with
 any public key a `p521Key` holds for it. -/
-theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_ok (draws : Nat → P521.Draw)
     (n i : Nat) (k : mid.p521.PrivateKey) (hr : drawKeygen draws i n (.Ok k)) :
     0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n521 ∧
       ∀ key, p521Key (wordsNat k.scalar.val) key → p521Keygen draws i n (.Ok key) := by
@@ -1222,7 +1225,7 @@ theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.E
     · simp at hr
 
 /-- A failure `generate_loop` returns is `p521Keygen`'s. -/
-theorem drawKeygen_err (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_err (draws : Nat → P521.Draw)
     (n i : Nat) (e : error.Error) (hr : drawKeygen draws i n (.Err e)) :
     p521Keygen draws i n (.Err e) := by
   induction n generalizing i with
@@ -1285,16 +1288,15 @@ open P521
 to 64 draws from the system source that, so read, are in [1, n), and key
 generation is refused if a draw fails before one is, or none is. The draws
 themselves are outside the functional spec. -/
-theorem p521_generate (h : Runs) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 66) :
+theorem p521_generate (h : Runs) (draws : Nat → P521.Draw)
+    (hdraw : ∀ i, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok (draws i)) :
     high.agreement.PrivateKey.generate high.agreement.ECDH_P521 ⦃ key => p521Keygen draws 0 64 key ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.ECDH_P521 high.agreement.Algorithm.generate
     high.agreement.Keyed.generate
   simp only [P521.p521Agree_random]
   unfold mid.p521.PrivateKey.generate
   step with new_secret_spec h
-  step with P521.generate_loop_spec h draws hdraw hlen 64 0 as ⟨r, hr⟩
+  step with P521.generate_loop_spec h draws hdraw 64 0 as ⟨r, hr⟩
   rcases r with k | e
   · obtain ⟨hk0, hk, hkey⟩ := P521.drawKeygen_ok draws 64 0 k hr
     simp only [P521.p521Agree_encode_public]

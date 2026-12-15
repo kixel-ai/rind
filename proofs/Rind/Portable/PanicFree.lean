@@ -6,7 +6,7 @@ public import Rind.Portable.MlKem
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 /-!
-# RSA's hostile-input entry points never panic, on the portable backend
+# Panic freedom for RSA and ML-KEM on the portable backend
 
 As `Rind/X86_64/PanicFree.lean` states x86_64's: RSA public-key loading for
 every DER input, and SHA-256 verification with any key it loads, of any
@@ -19,9 +19,9 @@ them, since the portable backend runs rind's own arithmetic everywhere.
 
 namespace rind.portable
 
-theorem rsa_signature_new_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.new der) :=
-  .of_spec (rsa_signature_new_load_spec h hheld der)
+theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_pkcs1 der) :=
+  .of_spec (rsa_signature_from_pkcs1_load_spec h hheld der)
 
 theorem rsa_signature_from_spki_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_spki der) :=
@@ -55,16 +55,16 @@ theorem rsa_spki_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_he
   · simp at hr
   · exact rsa_sha256_verify_panic_free h hb pk _ _ hr.1 hr.2.2.1 message signature hm
 
-/-- As `rsa_spki_verify_panic_free`, for `PublicKey::new`'s PKCS#1 DER. -/
+/-- As `rsa_spki_verify_panic_free`, for `PublicKey::from_pkcs1`'s PKCS#1 DER. -/
 theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hb : Sha256Blocks) (der : Slice U8) :
-    high.signature.rsa.PublicKey.new der ⦃ r =>
+    high.signature.rsa.PublicKey.from_pkcs1 der ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ message signature : Slice U8, message.length ≤ maxInput →
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message
           signature) ∧
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message
           signature) ⦄ := by
-  apply WP.spec_mono (rsa_signature_new_load_spec h hheld der)
+  apply WP.spec_mono (rsa_signature_from_pkcs1_load_spec h hheld der)
   rintro r hr pk rfl message signature hm
   unfold rsaLoadDer at hr
   split at hr

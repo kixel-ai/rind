@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Curves.Funs
 public import Rind.PanicFree
 public import Rind.Der.PanicFree
 public import Rind.X86_64.KeyLoad
@@ -28,11 +29,9 @@ public import Rind.X86_64.XWing
 public import Rind.X86_64.MlDsaApi
 public import Rind.X86_64.MlDsaLoad
 public import Rind.X86_64.MlDsaSpki
-public import Rind.X86_64.MlDsaPkcs8
-public import Rind.X86_64.MlDsaStream
 public import Rind.X86_64.SlhDsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.symmetric rind.x86_64.mldsa rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # Hostile-input entry points never panic, on x86_64
@@ -262,9 +261,9 @@ theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
 -- BEGIN x86_64
 /-! ## RSA keys and verification -/
 
-theorem rsa_signature_new_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.new der) :=
-  .of_spec (rsa_signature_new_load_spec h hheld der)
+theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_pkcs1 der) :=
+  .of_spec (rsa_signature_from_pkcs1_load_spec h hheld der)
 
 theorem rsa_signature_from_spki_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_spki der) :=
@@ -314,18 +313,18 @@ theorem rsa_spki_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_he
   · simp at hr
   · exact rsa_sha256_verify_panic_free h hb o hcheck hlinux hifma pk _ _ hr.1 message signature hm
 
-/-- As `rsa_spki_verify_panic_free`, for `PublicKey::new`'s PKCS#1 DER. -/
+/-- As `rsa_spki_verify_panic_free`, for `PublicKey::from_pkcs1`'s PKCS#1 DER. -/
 theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hb : Sha256Blocks) (o : Option low.x86_64.cpu.HaveBmi2Adx)
     (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
     (der : Slice U8) :
-    high.signature.rsa.PublicKey.new der ⦃ r =>
+    high.signature.rsa.PublicKey.from_pkcs1 der ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ message signature : Slice U8, message.length ≤ maxInput →
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message
           signature) ∧
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message
           signature) ⦄ := by
-  apply WP.spec_mono (rsa_signature_new_load_spec h hheld der)
+  apply WP.spec_mono (rsa_signature_from_pkcs1_load_spec h hheld der)
   rintro r hr pk rfl message signature hm
   unfold rsaLoadDer at hr
   split at hr
@@ -386,7 +385,7 @@ theorem randomized_nonce_key_open_panic_free (k : aead.RandomizedNonceKey)
     PanicFree (k.open_in_place nonce aad in_out) :=
   .of_spec (randomized_nonce_key_open k nonce aad in_out h)
 
-theorem kek_unwrap_panic_free (h : RunsAesHw) (hheld : low.entry.Entry.assert_held = ok ())
+theorem kek_unwrap_panic_free (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ())
     {alg : Algorithm} {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self)
     (mode : mid.aes_kw.Mode) (wrapped key : Slice U8) :
     PanicFree (mid.aes_kw.AesKek.unwrap self wrapped key) ∧
@@ -506,7 +505,7 @@ end
 /-! ## ML-DSA -/
 
 section
-open VG.Spec.MlDsa rind.spec.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
+open VG.Spec.MlDsa rind.spec.mldsa rind.x86_64.mldsa MlKemCoding MlDsaVerify MlDsaVerifyFips MlDsaApi
 
 theorem mldsa_public_key_new_panic_free (h : RunsSha3) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK Sig : Type} {n : Usize} (P : high.signature.ml_dsa.ParameterSet X (Std.Array U8 n) SK Sig)
@@ -552,11 +551,8 @@ theorem mldsa87_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     PanicFree (high.signature.ml_dsa.PublicKey.verify P key ctx msg sig) :=
   .of_dspec (verify_87_returns havx h hmcdt hent P hP hI key htr hown ctx msg sig)
 
-/-- Streaming verification, `PublicKey::verifier`, then `Verifier::update`
-with each chunk, then `Verifier::verify`, never panics, whatever the chunks
-and signature: it refuses a context over 255 bytes before taking any, and
-otherwise is one-shot verification of their concatenation, which fits one
-slice, `msg`. -/
+/-- ML-DSA-44 streaming verification never panics, even when the chunks
+together exceed the length of a single slice. -/
 theorem mldsa44_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X : Type} {m s : Usize}
@@ -565,20 +561,18 @@ theorem mldsa44_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : Run
     (key : mid.mldsa.PublicKey X (Std.Array U8 1312#usize) (Std.Array U8 m) (Std.Array U8 s))
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
-    (ctx : Slice U8) (chunks : List (Slice U8)) (msg sig : Slice U8)
-    (hm : MlDsaStream.message chunks = bv msg.val) :
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
     PanicFree (MlDsaStream.verify P key ctx chunks sig) := by
   by_cases hc : ctx.length ≤ 255
-  · rw [MlDsaStream.verify_eq P key ctx chunks sig h hent hI htr msg hm hc]
-    exact mldsa44_verify_panic_free havx h hmcdt hent P hP hI key htr hown ctx msg sig
+  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu P key ctx chunks sig h hent hI htr hc
+    rw [hv]
+    exact .of_dspec (verify_internal_44_returns havx h hmcdt P.midmldsaParamsInst hP
+      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
   · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
-    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+    exact fun _ => nofun
 
-/-- Streaming verification, `PublicKey::verifier`, then `Verifier::update`
-with each chunk, then `Verifier::verify`, never panics, whatever the chunks
-and signature: it refuses a context over 255 bytes before taking any, and
-otherwise is one-shot verification of their concatenation, which fits one
-slice, `msg`. -/
+/-- ML-DSA-65 streaming verification never panics, even when the chunks
+together exceed the length of a single slice. -/
 theorem mldsa65_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X : Type} {m s : Usize}
@@ -587,20 +581,18 @@ theorem mldsa65_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : Run
     (key : mid.mldsa.PublicKey X (Std.Array U8 1952#usize) (Std.Array U8 m) (Std.Array U8 s))
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
-    (ctx : Slice U8) (chunks : List (Slice U8)) (msg sig : Slice U8)
-    (hm : MlDsaStream.message chunks = bv msg.val) :
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
     PanicFree (MlDsaStream.verify P key ctx chunks sig) := by
   by_cases hc : ctx.length ≤ 255
-  · rw [MlDsaStream.verify_eq P key ctx chunks sig h hent hI htr msg hm hc]
-    exact mldsa65_verify_panic_free havx h hmcdt hent P hP hI key htr hown ctx msg sig
+  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu P key ctx chunks sig h hent hI htr hc
+    rw [hv]
+    exact .of_dspec (verify_internal_65_returns havx h hmcdt P.midmldsaParamsInst hP
+      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
   · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
-    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+    exact fun _ => nofun
 
-/-- Streaming verification, `PublicKey::verifier`, then `Verifier::update`
-with each chunk, then `Verifier::verify`, never panics, whatever the chunks
-and signature: it refuses a context over 255 bytes before taking any, and
-otherwise is one-shot verification of their concatenation, which fits one
-slice, `msg`. -/
+/-- ML-DSA-87 streaming verification never panics, even when the chunks
+together exceed the length of a single slice. -/
 theorem mldsa87_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : RunsSha3)
     (hmcdt : ∃ g, low.mcdt.Mcdt.enter = ok g) (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X : Type} {m s : Usize}
@@ -609,14 +601,15 @@ theorem mldsa87_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : Run
     (key : mid.mldsa.PublicKey X (Std.Array U8 2592#usize) (Std.Array U8 m) (Std.Array U8 s))
     (htr : bv key.key.tr.val = pkTr (bv key.bytes.val))
     (hown : Owned P.midmldsaParamsInst key.key.expanded key.bytes.to_slice)
-    (ctx : Slice U8) (chunks : List (Slice U8)) (msg sig : Slice U8)
-    (hm : MlDsaStream.message chunks = bv msg.val) :
+    (ctx : Slice U8) (chunks : List (Slice U8)) (sig : Slice U8) :
     PanicFree (MlDsaStream.verify P key ctx chunks sig) := by
   by_cases hc : ctx.length ≤ 255
-  · rw [MlDsaStream.verify_eq P key ctx chunks sig h hent hI htr msg hm hc]
-    exact mldsa87_verify_panic_free havx h hmcdt hent P hP hI key htr hown ctx msg sig
+  · obtain ⟨M', μ, -, hμ, hv⟩ := MlDsaStream.verify_mu P key ctx chunks sig h hent hI htr hc
+    rw [hv]
+    exact .of_dspec (verify_internal_87_returns havx h hmcdt P.midmldsaParamsInst hP
+      key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
   · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
-    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
+    exact fun _ => nofun
 
 end
 
@@ -692,15 +685,16 @@ open rind.spec.slhdsa mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaCha
   SlhDsaGlue SlhDsaApi
 
 /-- Verification never panics for any public key bytes and signature, with
-the message within the hash's input bound less the prefix SLH-DSA hashes. -/
+the prefixed message within the hash's input bound for accepted contexts. -/
 theorem slhdsa_verify_panic_free (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
     (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
     (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
-    (pk : Std.Array U8 mp) (message signature : Slice U8) (hmsg : message.length ≤ maxInput - 98) :
-    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk message signature) :=
-  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk message signature hmsg)
+    (pk : Std.Array U8 mp) (ctx message signature : Slice U8)
+    (hmsg : ctx.length ≤ 255 → 2 + ctx.length + message.length ≤ maxInput - 96) :
+    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk ctx message signature) :=
+  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk ctx message signature hmsg)
 
 end
 

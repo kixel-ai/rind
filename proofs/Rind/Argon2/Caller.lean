@@ -8,21 +8,11 @@ namespace Rind.Argon2
 
 open rind.argon2
 
-/-- The RFC forces the current lane in the first slice. Otherwise use J2 mod p. -/
-def referenceLane (lanes pass slice lane word : Nat) : Nat :=
-  if pass = 0 ∧ slice = 0 then lane else (word / wordBase) % lanes
-
-/-- The RFC's lane and rank in W for the low and high halves of one address word. -/
-def referenceRank (lanes segment pass slice lane index word : Nat) : Nat :=
-  referenceOrdinal
-    (referenceCount segment pass slice index (decide (referenceLane lanes pass slice lane word = lane)))
-    (word % wordBase)
-
 /-- The extracted selection produces the RFC's lane and column for every
 address word, regardless of which of Argon2id's two sources supplies it. -/
 theorem reference_spec (geometry : mid.argon2.Geometry) (pass : U32)
     (slice : Usize) (lane : U32) (index : Usize) (word : U64)
-    (h64 : System.Platform.numBits = 64)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size)
     (hl : 0 < geometry.lanes.val) (hlmax : geometry.lanes.val < 2 ^ 24)
     (hr : geometry.lane_reciprocal.val = reciprocal geometry.lanes.val)
     (hsegment : 2 ≤ geometry.segment_len.val)
@@ -75,34 +65,41 @@ theorem reference_spec (geometry : mid.argon2.Geometry) (pass : U32)
       have hforced (hp : pass.val = 0) (hs : slice.val = 0) : decide (r = lane) = true := by
         rw [hd]
         simp [selected, referenceLane, hp, hs]
-      step with reference_index_spec geometry pass slice index j1 (decide (r = lane)) h64
+      step with reference_index_spec geometry pass slice index j1 (decide (r = lane)) hfit
         hsegment hlen hmem hslice hfirst hindex hforced as ⟨column, hcolumn⟩
       refine ⟨hr', ?_⟩
       simpa [referenceRank, selected, hd, hj1'] using hcolumn
 
-/-- With the schedule's initialized prefixes, the indexes passed by an
+/-- With prefixes as `compressReady` asks, the indexes passed by an
 extracted reference selection satisfy the memory wrapper's caller contract. -/
 theorem reference_compressReady (geometry : mid.argon2.Geometry) (pass : U32)
     (slice : Usize) (lane : U32) (index : Usize) (word : U64)
-    (h64 : System.Platform.numBits = 64)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size)
     (hl : 0 < geometry.lanes.val) (hlmax : geometry.lanes.val < 2 ^ 24)
     (hr : geometry.lane_reciprocal.val = reciprocal geometry.lanes.val)
     (hsegment : 2 ≤ geometry.segment_len.val)
     (hlen : geometry.lane_len.val = 4 * geometry.segment_len.val)
     (hmem : geometry.lane_len.val < wordBase) (hslice : slice.val < 4)
     (hfirst : firstIndex pass.val slice.val ≤ index.val) (hindex : index.val < geometry.segment_len.val)
-    (hlane : lane.val < geometry.lanes.val) :
+    (hlane : lane.val < geometry.lanes.val) {set : Nat → Nat}
+    (hset : set lane.val = if pass.val = 0 then slice.val * geometry.segment_len.val + index.val
+      else 4 * geometry.segment_len.val)
+    (hbefore : pass.val = 0 → ∀ other, slice.val * geometry.segment_len.val ≤ set other)
+    (hlater : pass.val ≠ 0 → ∀ other, set other = 4 * geometry.segment_len.val) :
     let segment := geometry.segment_len.val
     let destination := slice.val * segment + index.val
     let previous := previousColumn segment destination
-    let set := initialized segment pass.val slice.val lane.val index.val
     geometry.reference pass slice lane index word ⦃ ref =>
       ref.1.val < geometry.lanes.val ∧ destination < 4 * segment ∧
       (if pass.val = 0 then destination = set lane.val else destination < set lane.val) ∧
       previous < set lane.val ∧ ref.2.val < set ref.1.val ∧
-      previous ≠ destination ∧ (ref.1.val, ref.2.val) ≠ (lane.val, destination) ⦄ := by
+      previous ≠ destination ∧ (ref.1.val, ref.2.val) ≠ (lane.val, destination) ∧
+      ref.1.val = referenceLane geometry.lanes.val pass.val slice.val lane.val word.val ∧
+      ref.2.val = (referenceStart segment pass.val slice.val +
+        referenceRank geometry.lanes.val segment pass.val slice.val lane.val index.val word.val) %
+          (4 * segment) ⦄ := by
   apply WP.spec_mono
-    (reference_spec geometry pass slice lane index word h64 hl hlmax hr hsegment hlen hmem hslice hfirst hindex)
+    (reference_spec geometry pass slice lane index word hfit hl hlmax hr hsegment hlen hmem hslice hfirst hindex)
   intro ref ⟨hrefLane, hrefCol⟩
   let sameLane := decide (ref.1.val = lane.val)
   have hforced (hp : pass.val = 0) (hs : slice.val = 0) : sameLane = true := by
@@ -115,15 +112,16 @@ theorem reference_compressReady (geometry : mid.argon2.Geometry) (pass : U32)
     · exact Nat.mod_lt _ hl
   obtain ⟨hcount, _⟩ := referenceCount_bounds hsegment hslice hfirst hindex hforced
   obtain ⟨_, hoffset⟩ := referenceOrdinal_lt hcount (Nat.mod_lt word.val (by decide : 0 < wordBase))
-  have hready := compressReady hsegment hslice hfirst hindex hlane href hoffset
+  have hready := compressReady hsegment hslice hfirst hindex hlane href hoffset hset
+    (fun hp => hbefore hp _) (fun hp => hlater hp _)
   have hcol :
       ref.2.val = (referenceStart geometry.segment_len.val pass.val slice.val +
         referenceOrdinal (referenceCount geometry.segment_len.val pass.val slice.val index.val sameLane)
           (word.val % wordBase)) % (4 * geometry.segment_len.val) := by
     rw [hrefCol, referenceRank]
     simp [sameLane, hrefLane]
-  rw [hcol]
-  exact hready.2
+  obtain ⟨_, h1, h2, h3, h4, h5, h6, h7⟩ := hready
+  exact ⟨h1, h2, h3, h4, by rwa [hcol], h6, by rwa [hcol], hrefLane, hrefCol⟩
 
 
 end Rind.Argon2
