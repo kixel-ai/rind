@@ -312,7 +312,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_generate
 
@@ -335,7 +335,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_scalar
 
@@ -358,7 +358,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8
 
@@ -381,7 +381,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_sec1
 
@@ -411,7 +411,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmul_spec_generated,
- vg_p256_ecdh_spec] -/
+ vg_p256_ecdh_ffi] -/
 #guard_msgs in
 #print axioms p256_agree
 
@@ -448,7 +448,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_generate
 
@@ -476,7 +476,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_scalar
 
@@ -504,7 +504,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_pkcs8
 
@@ -532,7 +532,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_sec1
 
@@ -590,7 +590,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms sha512_family_digest
 
@@ -604,7 +604,7 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  compress_aligned_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms sha512_family_context
 
@@ -620,7 +620,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms key_new_spec
 
@@ -636,7 +636,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms sign_spec
 
@@ -654,7 +654,7 @@ A change here is a change to the trust base.
  ct_compare_bytes_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms verify_spec
 
@@ -670,7 +670,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms context_with_key_spec
 
@@ -686,7 +686,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms context_update_spec'
 
@@ -702,7 +702,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms context_sign_spec
 
@@ -718,7 +718,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.salt_extract_spec
 
@@ -734,7 +734,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.prk_fill_spec
 
@@ -750,7 +750,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.hkdf_fill
 
@@ -766,7 +766,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.expand_hmac_spec
 
@@ -782,7 +782,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
 
@@ -801,7 +801,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.expand_aes_gcm_spec
 
@@ -817,7 +817,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.expand_chacha20_poly1305_spec
 
@@ -833,7 +833,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.derive_spec
 
@@ -851,7 +851,7 @@ A change here is a change to the trust base.
  ct_compare_bytes_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.verify_spec
 
@@ -867,7 +867,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.shared_secret_dh_spec
 
@@ -891,7 +891,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.exporter_export_spec
 
@@ -907,7 +907,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.context_export_spec
 
@@ -946,15 +946,15 @@ A change here is a change to the trust base.
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
  rind.aarch64.sha256_block_data_order_hw_spec_generated,
  rind.aarch64.sha256_block_data_order_nohw_spec_generated,
- rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec,
- rind.aarch64.vg_sha512_compress_sha512_spec] -/
+ rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi,
+ rind.aarch64.vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #check_witness kdf.sender_seal_spec using witness.hpke.sender_seal_spec with [
     compress_aligned_spec,
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated,
-    vg_chacha20_poly1305_seal_sve2_spec,
-    vg_sha512_compress_sha512_spec]
+    vg_chacha20_poly1305_seal_sve2_ffi,
+    vg_sha512_compress_sha512_ffi]
 
 /-- info: 'rind.aarch64.kdf.sender_seal_spec' depends on axioms: [propext,
  Classical.choice,
@@ -969,8 +969,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_seal_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms kdf.sender_seal_spec
 
@@ -985,15 +985,15 @@ A change here is a change to the trust base.
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
  rind.aarch64.sha256_block_data_order_hw_spec_generated,
  rind.aarch64.sha256_block_data_order_nohw_spec_generated,
- rind.aarch64.vg_chacha20_poly1305_open_sve2_spec,
- rind.aarch64.vg_sha512_compress_sha512_spec] -/
+ rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi,
+ rind.aarch64.vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #check_witness kdf.recipient_open_spec using witness.hpke.recipient_open_spec with [
     compress_aligned_spec,
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated,
-    vg_chacha20_poly1305_open_sve2_spec,
-    vg_sha512_compress_sha512_spec]
+    vg_chacha20_poly1305_open_sve2_ffi,
+    vg_sha512_compress_sha512_ffi]
 
 /-- info: 'rind.aarch64.kdf.recipient_open_spec' depends on axioms: [propext,
  Classical.choice,
@@ -1010,8 +1010,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms kdf.recipient_open_spec
 
@@ -1027,7 +1027,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.exporter_schedule_spec
 
@@ -1043,7 +1043,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.schedule_spec
 
@@ -1076,7 +1076,8 @@ A change here is a change to the trust base.
  rind.aarch64.sha3_keccak4_f1600_spec_generated,
  rind.aarch64.sha3_keccak_f1600_alt_spec_generated,
  rind.aarch64.sha3_keccak_f1600_spec_generated,
- rind.aarch64.vg_mlkem768_encaps_spec] -/
+ rind.aarch64.vg_mlkem768_encaps_ffi,
+ rind.aarch64.vg_mlkem768_encaps_h_ffi] -/
 #guard_msgs in
 #check_witness setup.sender_result using witness.hpke.sender_result with [
     mlkem_basemul_k2_generated,
@@ -1096,7 +1097,8 @@ A change here is a change to the trust base.
     sha3_keccak4_f1600_spec_generated,
     sha3_keccak_f1600_alt_spec_generated,
     sha3_keccak_f1600_spec_generated,
-    vg_mlkem768_encaps_spec]
+    vg_mlkem768_encaps_ffi,
+    vg_mlkem768_encaps_h_ffi]
 
 /-- info: 'rind.aarch64.setup.sender_result' depends on axioms: [propext,
  Classical.choice,
@@ -1104,7 +1106,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.sender_result
 
@@ -1167,7 +1169,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.recipient_result
 
@@ -1281,7 +1283,7 @@ A change here is a change to the trust base.
  curve25519_x25519base_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.dh_derive_x25519
 
@@ -1310,8 +1312,8 @@ A change here is a change to the trust base.
  p256_scalarmulbase_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_public_key_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p256_public_key_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.dh_derive_p256
 
@@ -1344,8 +1346,8 @@ A change here is a change to the trust base.
  p384_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p384_public_key_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p384_public_key_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.dh_derive_p384
 
@@ -1373,7 +1375,7 @@ A change here is a change to the trust base.
  p521_jmixadd_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.dh_derive_p521
 
@@ -1424,7 +1426,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.dh_decap_result
 
@@ -1441,7 +1443,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.dh_encap_result
 
@@ -1544,15 +1546,15 @@ A change here is a change to the trust base.
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
  rind.aarch64.sha256_block_data_order_hw_spec_generated,
  rind.aarch64.sha256_block_data_order_nohw_spec_generated,
- rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec,
- rind.aarch64.vg_sha512_compress_sha512_spec] -/
+ rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi,
+ rind.aarch64.vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #check_witness setup.first_seal using witness.hpke.first_seal with [
     compress_aligned_spec,
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated,
-    vg_chacha20_poly1305_seal_sve2_spec,
-    vg_sha512_compress_sha512_spec]
+    vg_chacha20_poly1305_seal_sve2_ffi,
+    vg_sha512_compress_sha512_ffi]
 
 /-- info: 'rind.aarch64.setup.first_seal' depends on axioms: [propext,
  Classical.choice,
@@ -1567,8 +1569,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_seal_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms setup.first_seal
 
@@ -1583,15 +1585,15 @@ A change here is a change to the trust base.
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
  rind.aarch64.sha256_block_data_order_hw_spec_generated,
  rind.aarch64.sha256_block_data_order_nohw_spec_generated,
- rind.aarch64.vg_chacha20_poly1305_open_sve2_spec,
- rind.aarch64.vg_sha512_compress_sha512_spec] -/
+ rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi,
+ rind.aarch64.vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #check_witness setup.first_open using witness.hpke.first_open with [
     compress_aligned_spec,
     sha256_block_data_order_hw_spec_generated,
     sha256_block_data_order_nohw_spec_generated,
-    vg_chacha20_poly1305_open_sve2_spec,
-    vg_sha512_compress_sha512_spec]
+    vg_chacha20_poly1305_open_sve2_ffi,
+    vg_sha512_compress_sha512_ffi]
 
 /-- info: 'rind.aarch64.setup.first_open' depends on axioms: [propext,
  Classical.choice,
@@ -1608,8 +1610,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms setup.first_open
 
@@ -1625,7 +1627,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.export_context
 
@@ -1641,7 +1643,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms setup.export_only
 
@@ -1774,7 +1776,7 @@ A change here is a change to the trust base.
  curve25519_x25519base_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms constructors.derive_x25519
 
@@ -1803,8 +1805,8 @@ A change here is a change to the trust base.
  p256_scalarmulbase_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_public_key_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p256_public_key_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms constructors.derive_p256
 
@@ -1837,8 +1839,8 @@ A change here is a change to the trust base.
  p384_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p384_public_key_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p384_public_key_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms constructors.derive_p384
 
@@ -1866,7 +1868,7 @@ A change here is a change to the trust base.
  p521_jmixadd_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms constructors.derive_p521
 
@@ -1982,10 +1984,10 @@ A change here is a change to the trust base.
  p521_jscalarmul_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_ecdh_spec,
- vg_p256_public_key_spec,
- vg_p384_public_key_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p256_ecdh_ffi,
+ vg_p256_public_key_ffi,
+ vg_p384_public_key_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms constructors.encap_dh
 
@@ -2028,8 +2030,8 @@ A change here is a change to the trust base.
  p521_jscalarmul_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_ecdh_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p256_ecdh_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms constructors.decap_dh
 
@@ -2064,7 +2066,8 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_encaps_spec] -/
+ vg_mlkem768_encaps_ffi,
+ vg_mlkem768_encaps_h_ffi] -/
 #guard_msgs in
 #print axioms constructors.mlkem_encap_result
 
@@ -2142,7 +2145,8 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_encaps_spec] -/
+ vg_mlkem768_encaps_ffi,
+ vg_mlkem768_encaps_h_ffi] -/
 #guard_msgs in
 #print axioms constructors.xwing_encap_result
 
@@ -2203,7 +2207,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.secret_new_spec
 
@@ -2219,11 +2223,11 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_pbkdf2_hmac_sha1_sha2_spec,
- vg_pbkdf2_hmac_sha256_sha2_spec,
- vg_pbkdf2_hmac_sha384_sha512_spec,
- vg_pbkdf2_hmac_sha512_sha512_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_pbkdf2_hmac_sha1_sha2_ffi,
+ vg_pbkdf2_hmac_sha256_sha2_ffi,
+ vg_pbkdf2_hmac_sha384_sha512_ffi,
+ vg_pbkdf2_hmac_sha512_sha512_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.secret_derive_spec
 
@@ -2241,11 +2245,11 @@ A change here is a change to the trust base.
  ct_compare_bytes_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_pbkdf2_hmac_sha1_sha2_spec,
- vg_pbkdf2_hmac_sha256_sha2_spec,
- vg_pbkdf2_hmac_sha384_sha512_spec,
- vg_pbkdf2_hmac_sha512_sha512_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_pbkdf2_hmac_sha1_sha2_ffi,
+ vg_pbkdf2_hmac_sha256_sha2_ffi,
+ vg_pbkdf2_hmac_sha384_sha512_ffi,
+ vg_pbkdf2_hmac_sha512_sha512_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms kdf.secret_verify_spec
 
@@ -2281,7 +2285,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms ed25519_generate
 
@@ -2299,7 +2303,7 @@ A change here is a change to the trust base.
  Quot.sound,
  compress_aligned_spec,
  edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms ed25519_from_seed_and_public_key
 
@@ -2318,7 +2322,7 @@ A change here is a change to the trust base.
  bignum_mod_n25519_spec_generated,
  compress_aligned_spec,
  edwards25519_scalarmulbase_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms ed25519_sign
 
@@ -2351,7 +2355,7 @@ A change here is a change to the trust base.
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms ed25519_key_pair_verify
 
@@ -2379,7 +2383,7 @@ A change here is a change to the trust base.
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
@@ -2404,7 +2408,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_generate
 
@@ -2428,7 +2432,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_scalar_and_public_key
 
@@ -2452,7 +2456,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8
 
@@ -2476,7 +2480,7 @@ A change here is a change to the trust base.
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1
 
@@ -2509,7 +2513,7 @@ A change here is a change to the trust base.
  p256_scalarmulbase_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_sign
 
@@ -2552,7 +2556,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_verify_spec] -/
+ vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_key_pair_verify
 
@@ -2589,7 +2593,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_verify_spec] -/
+ vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new
 
@@ -2682,7 +2686,7 @@ A change here is a change to the trust base.
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_verify_spec] -/
+ vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_public_key_new_asn1
 
@@ -2712,7 +2716,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_generate
 
@@ -2741,7 +2745,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_scalar_and_public_key
 
@@ -2770,7 +2774,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_pkcs8
 
@@ -2799,7 +2803,7 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_sec1
 
@@ -2835,8 +2839,8 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p384_public_key_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_sign
 
@@ -2877,8 +2881,8 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_verify_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p384_verify_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_key_pair_verify
 
@@ -2913,8 +2917,8 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_verify_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p384_verify_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new
 
@@ -2949,8 +2953,8 @@ A change here is a change to the trust base.
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_verify_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p384_verify_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_public_key_new_asn1
 
@@ -3074,7 +3078,7 @@ A change here is a change to the trust base.
  compress_aligned_spec,
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p521_ecdsa_sign
 
@@ -3110,7 +3114,7 @@ A change here is a change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p521_ecdsa_key_pair_verify
 
@@ -3140,7 +3144,7 @@ A change here is a change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new
 
@@ -3170,7 +3174,7 @@ A change here is a change to the trust base.
  p521_jadd_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p521_ecdsa_public_key_new_asn1
 
@@ -3859,7 +3863,8 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_encaps_spec] -/
+ vg_mlkem768_encaps_ffi,
+ vg_mlkem768_encaps_h_ffi] -/
 #guard_msgs in
 #print axioms MlKemKem.encaps_mitigated_fips
 
@@ -3882,7 +3887,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_spec] -/
+ vg_mlkem768_check_ek_ffi] -/
 #guard_msgs in
 #print axioms MlKemKem.parse_mitigated_fips
 
@@ -4176,7 +4181,7 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_spec] -/
+ vg_mlkem768_check_ek_ffi] -/
 #guard_msgs in
 #print axioms MlKemApi.encapsulation_key_new_fips
 
@@ -4211,7 +4216,8 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_encaps_spec] -/
+ vg_mlkem768_encaps_ffi,
+ vg_mlkem768_encaps_h_ffi] -/
 #guard_msgs in
 #print axioms MlKemApi.encapsulate_fips
 
@@ -4245,7 +4251,8 @@ A change here is a change to the trust base.
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_encaps_spec] -/
+ vg_mlkem768_encaps_ffi,
+ vg_mlkem768_encaps_h_ffi] -/
 #guard_msgs in
 #print axioms MlKemApi.message_encapsulate_fips
 
@@ -4504,8 +4511,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_seal_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_seal
 
@@ -4529,8 +4536,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_seal_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag
 
@@ -4554,8 +4561,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_seal_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag_vec
 
@@ -4582,8 +4589,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag
 
@@ -4610,8 +4617,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_open
 
@@ -4646,8 +4653,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_seal_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_seal
 
@@ -4671,8 +4678,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_seal_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_seal_append_tag
 
@@ -4699,8 +4706,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag
 
@@ -4727,8 +4734,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_open
 
@@ -4740,7 +4747,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.chacha20_poly1305_seal_sve2_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_poly1305_seal_sve2_spec] -/
+ vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_sve2_spec
 
@@ -4752,7 +4759,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.chacha20_poly1305_open_sve2_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_poly1305_open_sve2_spec] -/
+ vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_sve2_spec
 
@@ -4764,7 +4771,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.chacha20_poly1305_seal_neon_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_poly1305_seal_neon_spec] -/
+ vg_chacha20_poly1305_seal_neon_ffi] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_neon_spec
 
@@ -4776,7 +4783,7 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.chacha20_poly1305_open_neon_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_poly1305_open_neon_spec] -/
+ vg_chacha20_poly1305_open_neon_ffi] -/
 #guard_msgs in
 #print axioms chacha20_poly1305_open_neon_spec
 
@@ -4818,8 +4825,8 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  seal_aws_lc_spec,
- vg_chacha20_poly1305_seal_neon_spec,
- vg_chacha20_poly1305_seal_sve2_spec] -/
+ vg_chacha20_poly1305_seal_neon_ffi,
+ vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #print axioms seals
 
@@ -4836,8 +4843,8 @@ A change here is a change to the trust base.
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
  open_aws_lc_spec,
- vg_chacha20_poly1305_open_neon_spec,
- vg_chacha20_poly1305_open_sve2_spec] -/
+ vg_chacha20_poly1305_open_neon_ffi,
+ vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #print axioms opens
 
@@ -4853,10 +4860,10 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal using witness.chachaSeal
-  with [vg_chacha20_poly1305_seal_sve2_spec]
+  with [vg_chacha20_poly1305_seal_sve2_ffi]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_seal' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4866,10 +4873,10 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag using witness.chachaSealAppendTag
-  with [vg_chacha20_poly1305_seal_sve2_spec]
+  with [vg_chacha20_poly1305_seal_sve2_ffi]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_seal_append_tag' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4879,10 +4886,10 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag_vec using witness.chachaSealVec
-  with [vg_chacha20_poly1305_seal_sve2_spec]
+  with [vg_chacha20_poly1305_seal_sve2_ffi]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_seal_append_tag_vec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4892,10 +4899,10 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
-  with [vg_chacha20_poly1305_open_sve2_spec]
+  with [vg_chacha20_poly1305_open_sve2_ffi]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_open_separate_tag' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4905,10 +4912,10 @@ A change here is a change to the trust base.
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open using witness.chachaOpen
-  with [vg_chacha20_poly1305_open_sve2_spec]
+  with [vg_chacha20_poly1305_open_sve2_ffi]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4940,10 +4947,10 @@ theorem rind.aarch64.witness.randomNonceSeal
  ∃ t, symmetric.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t),
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice =
-     Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_spec] -/
+     Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_seal_append_tag_vec using witness.randomNonceSeal
-  with [vg_chacha20_poly1305_seal_sve2_spec]
+  with [vg_chacha20_poly1305_seal_sve2_ffi]
 
 /-- info: 'rind.aarch64.randomized_nonce_key_seal_append_tag_vec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4953,10 +4960,10 @@ theorem rind.aarch64.witness.randomNonceSeal
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open using witness.randomNonceOpen
-  with [vg_chacha20_poly1305_open_sve2_spec]
+  with [vg_chacha20_poly1305_open_sve2_ffi]
 
 /-- info: 'rind.aarch64.randomized_nonce_key_open' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -4972,9 +4979,9 @@ theorem rind.aarch64.witness.randomNonceSeal
 /-- info: 'rind.aarch64.chacha20_apply_keystream' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- vg_chacha20_apply_neon_spec,
- vg_chacha20_apply_sve2_spec,
- vg_chacha20_init_spec] -/
+ vg_chacha20_apply_neon_ffi,
+ vg_chacha20_apply_sve2_ffi,
+ vg_chacha20_init_ffi] -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
@@ -7498,7 +7505,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms SlhDsaApi.api_verify_spec
 
@@ -7527,7 +7534,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms SlhDsaSign.api_sign_spec
 
@@ -7556,7 +7563,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms SlhDsaSign.api_generate_spec
 
@@ -7584,7 +7591,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms SlhDsaSign.from_secret_key_spec
 
@@ -7658,8 +7665,9 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_spec,
- vg_mlkem768_encaps_spec] -/
+ vg_mlkem768_check_ek_ffi,
+ vg_mlkem768_encaps_ffi,
+ vg_mlkem768_encaps_h_ffi] -/
 #guard_msgs in
 #print axioms XWingApi.encapsulate
 
@@ -7759,7 +7767,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_spec] -/
+ vg_mlkem768_check_ek_ffi] -/
 #guard_msgs in
 #print axioms XWingApi.parse_encapsulation_key
 
@@ -7816,7 +7824,7 @@ theorem rind.aarch64.witness.xwingEncapsulate (h : Runs) (h3 : RunsSha3)
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_spec] -/
+ vg_mlkem768_check_ek_ffi] -/
 #guard_msgs in
 #print axioms XWingApi.encapsulation_key_new_panic_free
 
@@ -7905,7 +7913,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_pkcs8_panic_free
 
@@ -7928,7 +7936,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_from_sec1_panic_free
 
@@ -7956,7 +7964,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_pkcs8_panic_free
 
@@ -7984,7 +7992,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_from_sec1_panic_free
 
@@ -8052,7 +8060,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_pkcs8_panic_free
 
@@ -8076,7 +8084,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmulbase_spec_generated,
- vg_p256_public_key_spec] -/
+ vg_p256_public_key_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_from_sec1_panic_free
 
@@ -8105,7 +8113,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_pkcs8_panic_free
 
@@ -8134,7 +8142,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_public_key_spec] -/
+ vg_p384_public_key_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_from_sec1_panic_free
 
@@ -8217,7 +8225,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_verify_spec] -/
+ vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_verify_panic_free
 
@@ -8254,7 +8262,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p256_montjmixadd_unequal_spec_generated,
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
- vg_p256_verify_spec] -/
+ vg_p256_verify_ffi] -/
 #guard_msgs in
 #print axioms p256_ecdsa_verify_asn1_panic_free
 
@@ -8289,8 +8297,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_verify_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p384_verify_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_panic_free
 
@@ -8325,8 +8333,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p384_montjdouble_spec_generated,
  p384_montjmixadd_same_x_spec_generated,
  p384_montjmixadd_unequal_spec_generated,
- vg_p384_verify_spec,
- vg_sha512_compress_sha512_spec] -/
+ vg_p384_verify_ffi,
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p384_ecdsa_verify_asn1_panic_free
 
@@ -8356,7 +8364,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jadd_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_panic_free
 
@@ -8386,7 +8394,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  p521_jadd_spec_generated,
  p521_jdouble_spec_generated,
  p521_jmixadd_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms p521_ecdsa_verify_asn1_panic_free
 
@@ -8414,7 +8422,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  edwards25519_epadd_spec_generated,
  edwards25519_epdouble_spec_generated,
  edwards25519_pdouble_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms ed25519_verify_panic_free
 
@@ -8451,7 +8459,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  bignum_montsqr_p256_spec_generated,
  bignum_tomont_p256_spec_generated,
  p256_scalarmul_spec_generated,
- vg_p256_ecdh_spec] -/
+ vg_p256_ecdh_ffi] -/
 #guard_msgs in
 #print axioms p256_agree_panic_free
 
@@ -8516,8 +8524,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_open_panic_free
 
@@ -8544,8 +8552,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag_panic_free
 
@@ -8572,8 +8580,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_open_panic_free
 
@@ -8600,8 +8608,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_spec,
- vg_aes_gcm_store_powers_aes_spec] -/
+ vg_aes_gcm_open_with_powers_aes_ffi,
+ vg_aes_gcm_store_powers_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag_panic_free
 
@@ -8609,10 +8617,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
-  with [vg_chacha20_poly1305_open_sve2_spec]
+  with [vg_chacha20_poly1305_open_sve2_ffi]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -8622,10 +8630,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
-  with [vg_chacha20_poly1305_open_sve2_spec]
+  with [vg_chacha20_poly1305_open_sve2_ffi]
 
 /-- info: 'rind.aarch64.chacha20_poly1305_open_separate_tag_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -8635,10 +8643,10 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
      symmetric.low.aarch64.cpu.HaveSve2.check =
-       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_spec] -/
+       Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open_panic_free using witness.randomNonceOpen
-  with [vg_chacha20_poly1305_open_sve2_spec]
+  with [vg_chacha20_poly1305_open_sve2_ffi]
 
 /-- info: 'rind.aarch64.randomized_nonce_key_open_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -8688,7 +8696,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_mlkem768_check_ek_spec] -/
+ vg_mlkem768_check_ek_ffi] -/
 #guard_msgs in
 #print axioms mlkem_encapsulation_key_new_panic_free
 
@@ -9258,7 +9266,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  sha3_keccak4_f1600_spec_generated,
  sha3_keccak_f1600_alt_spec_generated,
  sha3_keccak_f1600_spec_generated,
- vg_sha512_compress_sha512_spec] -/
+ vg_sha512_compress_sha512_ffi] -/
 #guard_msgs in
 #print axioms slhdsa_verify_panic_free
 

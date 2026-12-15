@@ -97,9 +97,22 @@ opaque low.aarch64.aes_gcm_vg.LazyVgKey.Insts.CoreCloneClone.clone
 opaque low.aarch64.aes_gcm_vg.LazyVgKey.wipe
   : low.aarch64.aes_gcm_vg.LazyVgKey → Result low.aarch64.aes_gcm_vg.LazyVgKey
 
-opaque low.aarch64.aes_gcm_vg.LazyVgKey.get
-  : low.aarch64.aes_gcm_vg.LazyVgKey → low.aarch64.aes.AesKey192 →
-    Result low.aarch64.aes_gcm_vg.VgKey
+opaque low.aarch64.aes_gcm_vg.storePowers : List (BitVec 8) → Result low.aarch64.aes_gcm_vg.VgKey
+
+/- The context passed to store_powers. aes_block_eq identifies the translated
+encrypt_block with evalCipher on these thirteen round keys. -/
+open rind.vale rind.simd in
+def low.aarch64.aes_gcm_vg.VgKey.make (k : low.aarch64.aes.AesKey192) : Result low.aarch64.aes_gcm_vg.VgKey :=
+  let h := storeBytes (evalCipher .AES_192 (loadBytes (Std.Array.repeat 16#usize 0#u8).val) k.round_keys.val)
+  low.aarch64.aes_gcm_vg.storePowers
+    (leSeqQuad32ToBytes k.round_keys.val ++ List.replicate 32 0 ++ h.val.map (·.bv))
+
+/-- A miss makes a context. A racing initializer uses the same key. -/
+def low.aarch64.aes_gcm_vg.LazyVgKey.get (c : low.aarch64.aes_gcm_vg.LazyVgKey) (k : low.aarch64.aes.AesKey192) :
+    Result low.aarch64.aes_gcm_vg.VgKey :=
+  match c.ctx with
+  | none => low.aarch64.aes_gcm_vg.VgKey.make k
+  | some vk => ok vk
 
 opaque low.aarch64.aes_gcm_vg.VgKey.seal
   : low.aarch64.aes_gcm_vg.VgKey → Std.Array Std.U8 12#usize → Slice Std.U8 → Slice Std.U8 →

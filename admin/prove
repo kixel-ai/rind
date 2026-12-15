@@ -1430,7 +1430,7 @@ cosim_stop() {
 # VG's Lean models, so a theorem of VG's about a routine rind vendors from it
 # is about rind's machine code: `admin/import-vg-models --check` that
 # `proofs/verified-garbage` holds VG's models at its REV; `admin/vg-binding`
-# that each routine rind vendors is one an axiom's VG theorem covers or is
+# that each routine rind vendors has a generated binding or is
 # listed as uncovered;
 # `admin/vg-bytes`
 # that VG's machine code, and each routine rind vendors, is the text VG's
@@ -2689,6 +2689,25 @@ check_quote X86_64/VpaesModel items rind/src/low/x86_64/vpaes_x86_64.rs \
     'impl VpaesKey {' 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
 check_quote X86_64/AesNohwCbcModel items rind/src/low/generic/aes_nohw.rs \
     '    pub(crate) fn cbc_encrypt_blocks(' '    pub(crate) fn cbc_decrypt_blocks('
+check_quote X86_64/VgHmac items rind/src/low/x86_64/hmac_vg.rs 'type State =' 'type Init =' 'pub(crate) fn sha384(' 'pub(crate) fn sha512(' 'fn run(' 'fn hash_value('
+vg_aes_ctr_items() {
+    items rind/src/low/x86_64/aes.rs '    pub(crate) fn vg_schedule(' '    pub(crate) fn as_aes_key('
+    items rind/src/low/x86_64/aes_ctr.rs 'fn vg_ctr128('
+}
+check_quote X86_64/VgAesCtr vg_aes_ctr_items
+vg_rsa_items() {
+    items rind/src/low/x86_64/rsa_ifma.rs 'unsafe extern "sysv64" fn public_vg(' 'unsafe extern "sysv64" fn crt_vg(' 'unsafe extern "sysv64" fn crt_vg512(' 'const MAX_WORDS:' 'const MAX_PRIME_WORDS:' '    pub(crate) fn public(' '    fn takes_512(' '    pub(crate) fn crt(' '    fn words(' 'fn be_bytes('
+    items rind/src/low/x86_64/rsa_vg.rs 'const MAX_WORDS:' '    pub(crate) fn precompute('
+}
+check_quote X86_64/VgRsa vg_rsa_items
+check_quote Aarch64/VgMlKem items rind/src/low/aarch64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    fn encaps_with('
+check_quote Aarch64/VgP256 items rind/src/low/aarch64/p256_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdh(' '    pub(crate) fn verify('
+check_quote Aarch64/VgP384 items rind/src/low/aarch64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
+check_quote X86_64/VgMlKem items rind/src/low/x86_64/mlkem768_vg.rs 'struct Scratch(' '    pub(crate) fn check_ek(' '    pub(crate) fn encaps(' '    fn new(' '    fn as_mut_ptr(' '    fn best(' '    fn all(' 'fn check_ek(' 'fn encaps(' '    pub(crate) fn keygen(' '    pub(crate) fn decaps('
+check_quote X86_64/VgP256 items rind/src/low/x86_64/p256_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdh(' '    pub(crate) fn verify(' '    fn width(' 'fn ecdh(' 'fn verify('
+check_quote X86_64/VgP384 items rind/src/low/x86_64/p384_vg.rs '    pub(crate) fn public_key(' '    pub(crate) fn ecdsa_verify('
+check_quote X86_64/VgCurve25519 items rind/src/low/x86_64/curve25519_ifma.rs '    pub(super) fn new(' '    pub(super) fn as_mut_ptr(' '    pub(crate) fn x25519(' '    pub(crate) fn x25519_base(' '    pub(crate) fn ed25519_key_pair(' '    pub(crate) fn ed25519_sign(' '    pub(crate) fn ed25519_verify(' 'pub(super) fn as_bytes(' 'pub(super) fn as_bytes_mut('
+check_quote X86_64/AvxIfmaCurve25519 items rind/src/low/x86_64/curve25519_avx_ifma.rs '    pub(crate) fn x25519(' '    pub(crate) fn ed25519_verify('
 vg_aes_gcm_items() {
     items rind/src/low/x86_64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {' '    pub(crate) fn with(' \
         '    pub(crate) fn get(' '    fn init(' 'pub(crate) struct VgKey {' '    fn new(' '    pub(crate) fn seal(' \
@@ -2859,7 +2878,8 @@ aarch64_aes_gcm_items() {
 }
 check_quote Aarch64/AesGcmModel aarch64_aes_gcm_items
 check_quote Aarch64/VgAesGcm items rind/src/low/aarch64/aes_gcm_vg.rs '#[derive(Clone)]' \
-    '    fn new(key: &AesKey192' 'fn words_of('
+    '    fn new(key: &AesKey192' 'fn words_of(' \
+    '    pub(crate) fn get(' '    fn init(' 'const ROUNDS:' '    pub(crate) fn seal(' '    pub(crate) fn open('
 check_quote Aarch64/Symmetric/FunsExternal items rind/src/low/aarch64/aes_gcm_vg.rs '    pub(crate) fn new(token: HaveCryptoExt)'
 check_quote Aarch64/Kdf/VgExternal items rind/src/low/generic/zeroise.rs 'pub(crate) fn zeroise<'
 check_quote Aarch64/AesGcmAead items rind/src/low/aarch64/aes_gcm_vg.rs 'impl Clone for LazyVgKey {'
@@ -3103,7 +3123,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # that its first row holds G to 32G, which ECDSA verification looks up.
 # P-256's glue around pyca/verified-garbage's routines is translated, down to
 # `low::<arch>::p256_vg`, whose checks and wrappers are opaque and whose
-# routines `VgP256.lean`'s axioms state.
+# routines `VgP256.lean` proves.
 # P-384's key generation draws through a `dyn RandomSource` too, so it is
 # opaque, and `proofs/Rind/X86_64/P384Dispatch.lean` models it on both
 # targets; its comb tables are translated, which `P384Table.lean` checks.
@@ -3129,7 +3149,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # models the AVX2 gather. pyca/verified-garbage's AVX-512 IFMA public
 # operation and CRT, and its `R² mod n`, are opaque behind
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
-# `VgRsa.lean`'s axioms state. Its DER encoding is opaque too, its DER
+# `VgRsa.lean` proves. Its DER encoding is opaque too, its DER
 # decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
 # `signature::rsa::PublicKey` and `KeyPair` above it.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
@@ -6099,7 +6119,9 @@ rind_isa
 # the external kernels, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} && -z $fast ]]; then
     result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/external-kernels admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean \
+        admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
+        rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -6170,6 +6192,10 @@ for axiom_arch in Aarch64 X86_64; do
 done
 echo "admin/prove: checking VG program bindings" >&2
 lake env lean ../admin/test-vg-programs.lean
+echo "admin/prove: regenerating VG bridges from checked contracts" >&2
+rm -rf "../$out/vg-bridges"
+lake env lean ../admin/vg-contracts.lean >"../$out/vg-contracts.jsonl"
+../admin/vg-bridges "../$out/vg-bridges" --check <"../$out/vg-contracts.jsonl"
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
 # Aeneas emits same-named instances in both targets' Types modules.
 lake env lean ../admin/test-hol-axioms.lean

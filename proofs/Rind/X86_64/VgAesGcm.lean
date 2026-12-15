@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Generated.VgAesGcm
 public import Rind.X86_64.AesGcmAvx512
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.VaesKey
@@ -16,61 +17,66 @@ open rind.x86_64.symmetric
 /-!
 # verified-garbage's prepared AES-GCM on x86_64
 
-The axioms restate the functional postconditions of the three imported
+The generated bridges use the functional postconditions of the three imported
 routines at the Rust call boundary. `VgKey::new` builds the initial context
 from its AES-NI key (`VgCtxOf`) and calls prepare, and `seal` and `open` pass
-the prepared context and its round count to VG's. The prepare axiom states
+the prepared context and its round count to VG's. The cache proof shows
 what `LazyVgKey::get` returns on a cell `VgCellFor` its key
 (`Rind.X86_64.VgAesGcmModel`), which `VaesReady` carries from `AesGcm::new`.
 The open contract permits disclosure of the authentication result and leaves
 ciphertext intact on failure.
 -/
 
-/-- `LazyVgKey::get`, on a cell `VgCellFor` the key it is handed, returns the
-`VgKey` `VgKey::new` made for that key's round keys (`VgCtxOf`: the one the
-cell holds, or one `init` makes), whose call to
-`vg_aes_gcm_prepare_vpclmul_avx512` preserved the first 256 bytes and wrote
-the GHASH powers as `prepareContract` specifies:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L105
-(`prepareApi`'s `_vpclmul_avx512` registration,
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/X86_64.lean#L321
-whose emitted code is proven by
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Gcm/X86_64/PrepareScrub.lean#L137 ). -/
-axiom vg_aes_gcm_prepare_vpclmul_avx512_spec (c : low.x86_64.aes_gcm_vg.LazyVgKey)
+theorem vg_aes_gcm_prepare_vpclmul_avx512_spec (c : low.x86_64.aes_gcm_vg.LazyVgKey)
     (key : low.x86_64.aes.HwKey) (hc : VgCellFor c key) :
-    low.x86_64.aes_gcm_vg.LazyVgKey.get c key ⦃ vk => VgCtxOf key vk ∧ PreparedRepr vk.ctx 0 ⦄
+    low.x86_64.aes_gcm_vg.LazyVgKey.get c key ⦃ vk => VgCtxOf key vk ∧ PreparedRepr vk.ctx 0 ⦄ := by
+  have get : low.x86_64.aes_gcm_vg.LazyVgKey.get c key = low.x86_64.aes_gcm_vg.VgKey.make key := by
+    unfold low.x86_64.aes_gcm_vg.LazyVgKey.get
+    rcases hc with hempty | ⟨vk, hit, made⟩
+    · unfold VgCellEmpty at hempty
+      rw [hempty]
+    · rw [hit, made]
+  rw [get]
+  obtain ⟨h, hh⟩ : ∃ h, low.x86_64.aes_gcm.encrypt 0 key.round_keys.1 key.round_keys.2.1 key.round_keys.2.2 = ok h := by
+    simp only [low.x86_64.aes_gcm.encrypt, core.core_arch.x86.sse2._mm_xor_si128,
+      bind_ok, foldlM_aesenc, core.core_arch.x86.aes._mm_aesenclast_si128]
+    exact ⟨_, rfl⟩
+  simp only [low.x86_64.aes_gcm_vg.VgKey.make, hh, bind_ok]
+  apply WP.spec_bind (vg_aes_gcm_prepare_vpclmul_avx512_ffi _)
+  intro ctx post
+  rw [WP.spec_ok]
+  exact ⟨⟨rfl, h, hh, post.1⟩, post.2.1⟩
 
-/-- `vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512` encrypts in place and
-returns the tag, as `sealPreparedContract` specifies:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L264
-(`sealPreparedApi`'s registration for the variants reading 48 prepared
-powers,
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/X86_64.lean#L121
-with the `vaesVpclmulAvx512` variant,
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/AesGcm/X86_64.lean#L29
-whose emitted code is proven by
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/AesGcm/X86_64/Leaves.lean#L862 ). -/
-axiom vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+private theorem rounds_fit {vk : low.x86_64.aes_gcm_vg.VgKey} {key : List (BitVec 8)}
+    (hk : KeyRounds vk.ctx 0 vk.rounds key) : vk.rounds < 2 ^ 64 := by
+  rw [hk.2.1]
+  rcases hk.1 with h | h | h <;> rw [h] <;> decide
+
+theorem vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
     (hk : KeyRounds vk.ctx 0 vk.rounds key) (hp : PreparedRepr vk.ctx 0)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.x86_64.aes_gcm_vg.VgKey.seal vk nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
-        VG.Spec.Gcm.aesGcmEncrypt key 16 (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄
+        VG.Spec.Gcm.aesGcmEncrypt key 16 (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
+  apply WP.spec_mono (vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vk nonce aad inout (rounds_fit hk) (by
+    intro rounds iv a an d n t he
+    refine ⟨?_, hp⟩
+    change rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14
+    rw [he]
+    rw [hk.2.1]
+    rcases hk.1 with h | h | h <;> rw [h] <;> decide))
+  rintro r ⟨hl, iv, a, d, t, m, m', rounds, an, n, he, _, _, hs, hh, hi, ha, hd, ho, ht, post⟩
+  have hround := he.trans hk.2.1
+  have hkey : VG.Spec.Gcm.KeyRounds m 0 rounds.toNat key := by
+    rw [hround] at hs
+    exact ⟨hk.1, hround, hs.trans hk.2.2.1, hh.trans hk.2.2.2⟩
+  have h := post key hkey
+  rw [show (12 : BitVec 64).toNat = 12 from rfl, hi, ha, hd, ho, ht] at h
+  exact ⟨hl, h.symm⟩
 
-/-- `vg_aes_gcm_open_prepared_vaes_vpclmul_avx512` returns 1 and decrypts
-in place on success, or returns 0 and leaves the input intact, as
-`openPreparedContract` specifies. Rust returns whether the result is 1.
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Prepared.lean#L280
-(`openPreparedApi`'s registration for the variants reading 48 prepared
-powers,
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/X86_64.lean#L127
-with the `vaesVpclmulAvx512` variant,
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/AesGcm/X86_64.lean#L29
-whose emitted code is proven by
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/AesGcm/X86_64/Leaves.lean#L875 ). -/
-axiom vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
+theorem vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
     (hk : KeyRounds vk.ctx 0 vk.rounds key) (hp : PreparedRepr vk.ctx 0)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize) :
@@ -79,7 +85,30 @@ axiom vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
       match VG.Spec.Gcm.openResult (VG.Spec.Gcm.aes key) (VG.Spec.Gcm.aes key 0) 16
           (bvs nonce.val) (bvs inout.val) (bvs aad.val) (bvs tag.val) with
       | some pt => r.1 = true ∧ bvs r.2.val = pt
-      | none => r.1 = false ∧ r.2 = inout ⦄
+      | none => r.1 = false ∧ r.2 = inout ⦄ := by
+  apply WP.spec_mono (vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ffi vk nonce aad inout tag (rounds_fit hk) (by
+    intro rounds iv a an d n t he
+    refine ⟨?_, hp⟩
+    change rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14
+    rw [he]
+    rw [hk.2.1]
+    rcases hk.1 with h | h | h <;> rw [h] <;> decide))
+  rintro r ⟨hl, iv, a, d, t, m, m', rounds, an, n, v, he, _, _, hs, hh, hi, ha, hd, ho, ht, hv, post⟩
+  have hround := he.trans hk.2.1
+  have hkey : VG.Spec.Gcm.KeyRounds m 0 rounds.toNat key := by
+    rw [hround] at hs
+    exact ⟨hk.1, hround, hs.trans hk.2.2.1, hh.trans hk.2.2.2⟩
+  have h := post key hkey
+  rw [show (12 : BitVec 64).toNat = 12 from rfl, hi, ha, hd, ho, show (16 : BitVec 64).toNat = 16 from rfl, ht] at h
+  refine ⟨hl, ?_⟩
+  unfold bvs
+  split at h <;> rename_i heq <;> rw [heq, hv, h.1]
+  · exact ⟨rfl, h.2⟩
+  · refine ⟨rfl, Slice.ext _ _ ?_⟩
+    have inj : Function.Injective (fun x : U8 => x.bv) := by
+      intro x y e
+      cases x; cases y; simpa using e
+    exact List.map_injective_iff.2 inj h.2
 
 private theorem split_round_keys (l : List Quad32) (n : Nat) (hl : l.length = n + 1)
     (hn : 0 < n) :

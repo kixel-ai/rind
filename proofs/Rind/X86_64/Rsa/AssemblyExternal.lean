@@ -23,12 +23,28 @@ opaque low.x86_64.rsa_ifma.RsaIfma.public
 
 /-- pyca/verified-garbage's RSA `R² mod n`, behind the Rust that sizes its
 scratch and calls it, which `Rind.X86_64.VgRsa` states. -/
-opaque low.x86_64.rsa_vg.Precompute.precompute
+opaque low.x86_64.rsa_vg.Precompute.call
   : low.x86_64.rsa_vg.Precompute → Slice Std.U64 → Slice Std.U8 → Result (Bool × Slice Std.U64)
 
-opaque low.x86_64.rsa_ifma.IfmaCrt.crt
+def low.x86_64.rsa_vg.Precompute.precompute (self : low.x86_64.rsa_vg.Precompute)
+    (pre : Slice Std.U64) (n : Slice Std.U8) : Result (Bool × Slice Std.U64) :=
+  if 64 ≤ n.length ∧ n.length ≤ 1024 ∧ pre.length = 2 * ((n.length + 7) / 8) then
+    low.x86_64.rsa_vg.Precompute.call self pre n
+  else
+    ok (false, Slice.from (List.replicate pre.length 0#u64)
+      (by rw [List.length_replicate]; exact pre.length_ineq))
+
+opaque low.x86_64.rsa_ifma.IfmaCrt.call
   : low.x86_64.rsa_ifma.IfmaCrt → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 → Slice Std.U8 →
     Slice Std.U8 → Result (Bool × Slice Std.U8)
+
+/-- The quoted CRT wrapper only enters one of the two equivalent callees
+after checking the CPU and the key width. -/
+def low.x86_64.rsa_ifma.IfmaCrt.crt (self : low.x86_64.rsa_ifma.IfmaCrt)
+    (out x dp dq qinv : Slice Std.U8) : Result (Bool × Slice Std.U8) := do
+  let token ← low.x86_64.cpu.HaveAvx512ForRsa.check
+  if token.isSome && self.w.val != 0 then low.x86_64.rsa_ifma.IfmaCrt.call self out x dp dq qinv
+  else ok (false, out)
 
 /-! s2n-bignum's routines for RSA, transliterated to inline assembly. -/
 

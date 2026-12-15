@@ -121,6 +121,9 @@
 # neither ADX nor AVX-512 IFMA, on Zen 3, and on Coffee Lake U0 multiplies
 # by a port of curve25519-dalek's AVX2 backend, whose Rust `proofs/` proves
 # over models of its intrinsics that rind tests against the CPU.
+# rind vendors VG's Lean proofs, replays them with Lean, nanoda_bin and
+# con-ron and generates the FFI contracts for its spec bridges. Hardware,
+# SDE and QEMU cosimulation check the instruction models.
 # With AVX-512 IFMA, X25519 and Ed25519 run
 # pyca/verified-garbage's whole operations, SHA-512 included, whose Lean
 # proofs `proofs/` imports, under glue it proves. On x86_64 with AVX-512

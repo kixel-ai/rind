@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.HmacApi
+public import Rind.Aarch64.Generated.VgPbkdf2
 public import Rind.VgPbkdf2
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -11,13 +12,13 @@ open Aeneas Aeneas.Std Result rind.spec
 by the hash its `Pbkdf2` names: `vg_pbkdf2_hmac_sha1_sha2` and
 `vg_pbkdf2_hmac_sha256_sha2` on the crypto extension, and
 `vg_pbkdf2_hmac_sha384_sha512` and `vg_pbkdf2_hmac_sha512_sha512` on the
-SHA-512 instructions. Each axiom below restates VG's Lean theorem about one,
+SHA-512 instructions. Each theorem below uses VG's Lean theorem about one,
 `MdHash.pbkdf2_scrubbed` for its variant, about the wrapper with that hash, over VG's spec,
 which `Rind.VgPbkdf2` proves rind's: `vg_derive_spec` states the four as RFC
 8018's PBKDF2 over `Rind.Aarch64.HmacApi`'s `hmacOf`, which is what
 `Rind.Aarch64.Pbkdf2Vg` proves `Secret` derives.
 
-Trusted: each restatement, and that the wrapper passes the routine the
+The bridge assumes the wrapper passes the routine the
 password's, the salt's, and the output's pointers and lengths and the
 iteration count. VG's contract (`VG.Spec.Hmac.Instance.pbkdf2Contract`, at
 [`Spec/Pbkdf2/Generic.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Pbkdf2/Generic.lean))
@@ -40,61 +41,69 @@ length is its own, which no call changes.
 
 namespace rind.aarch64
 
-/-- `vg_pbkdf2_hmac_sha1_sha2` meets `pbkdf2Contract` of `VG.Spec.Hmac.sha1I`:
-`pbkdf2_scrubbed` for
-[`sha1Sha2`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L19)
-([`MdHash.pbkdf2_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1466)),
-which [`Artifacts/Pbkdf2Sha1/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha1/AArch64.lean#L18)
-registers for the code VG emits. -/
 @[step]
-axiom vg_pbkdf2_hmac_sha1_sha2_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
+theorem vg_pbkdf2_hmac_sha1_sha2_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
     (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * 20) :
     low.aarch64.pbkdf2_vg.Pbkdf2.derive .Sha1 password salt c out ⦃ r =>
       r.length = out.length ∧
       VG.Spec.Pbkdf2.pbkdf2Hmac VG.Spec.Hmac.sha1S (bv password.val) (bv salt.val) c.val
-        out.length = some (bv r.val) ⦄
+        out.length = some (bv r.val) ⦄ := by
+  apply WP.spec_mono (vg_pbkdf2_hmac_sha1_sha2_ffi password salt c out hc hl (by
+    intro p s o m pn sn n _ _ hn
+    exact ⟨hc, hn.symm ▸ hl⟩))
+  rintro r ⟨hr, p, s, o, m, m', pn, sn, n, hp, hs, hn, hpass, hsalt, hout, post⟩
+  refine ⟨hr, ?_⟩
+  unfold VG.Spec.Pbkdf2.pbkdf2Post at post
+  rw [hp, hs, hn, hpass, hsalt, hout] at post
+  exact post
 
-/-- `vg_pbkdf2_hmac_sha256_sha2` meets `pbkdf2Contract` of
-`VG.Spec.Hmac.sha256I`: `pbkdf2_scrubbed` for
-[`sha256Sha2`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L31)
-([`MdHash.pbkdf2_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1466)),
-which [`Artifacts/Pbkdf2Sha256/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha256/AArch64.lean#L18)
-registers for the code VG emits. -/
 @[step]
-axiom vg_pbkdf2_hmac_sha256_sha2_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
+theorem vg_pbkdf2_hmac_sha256_sha2_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
     (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * 32) :
     low.aarch64.pbkdf2_vg.Pbkdf2.derive .Sha256 password salt c out ⦃ r =>
       r.length = out.length ∧
       VG.Spec.Pbkdf2.pbkdf2Hmac VG.Spec.Hmac.sha256S (bv password.val) (bv salt.val) c.val
-        out.length = some (bv r.val) ⦄
+        out.length = some (bv r.val) ⦄ := by
+  apply WP.spec_mono (vg_pbkdf2_hmac_sha256_sha2_ffi password salt c out hc hl (by
+    intro p s o m pn sn n _ _ hn
+    exact ⟨hc, hn.symm ▸ hl⟩))
+  rintro r ⟨hr, p, s, o, m, m', pn, sn, n, hp, hs, hn, hpass, hsalt, hout, post⟩
+  refine ⟨hr, ?_⟩
+  unfold VG.Spec.Pbkdf2.pbkdf2Post at post
+  rw [hp, hs, hn, hpass, hsalt, hout] at post
+  exact post
 
-/-- `vg_pbkdf2_hmac_sha384_sha512` meets `pbkdf2Contract` of
-`VG.Spec.Hmac.sha384I`: `pbkdf2_scrubbed` for
-[`sha384Sha3`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L36)
-([`MdHash.pbkdf2_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1466)),
-which [`Artifacts/Pbkdf2Sha384/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha384/AArch64.lean#L18)
-registers for the code VG emits. -/
 @[step]
-axiom vg_pbkdf2_hmac_sha384_sha512_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
+theorem vg_pbkdf2_hmac_sha384_sha512_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
     (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * 48) :
     low.aarch64.pbkdf2_vg.Pbkdf2.derive .Sha384 password salt c out ⦃ r =>
       r.length = out.length ∧
       VG.Spec.Pbkdf2.pbkdf2Hmac VG.Spec.Hmac.sha384S (bv password.val) (bv salt.val) c.val
-        out.length = some (bv r.val) ⦄
+        out.length = some (bv r.val) ⦄ := by
+  apply WP.spec_mono (vg_pbkdf2_hmac_sha384_sha512_ffi password salt c out hc hl (by
+    intro p s o m pn sn n _ _ hn
+    exact ⟨hc, hn.symm ▸ hl⟩))
+  rintro r ⟨hr, p, s, o, m, m', pn, sn, n, hp, hs, hn, hpass, hsalt, hout, post⟩
+  refine ⟨hr, ?_⟩
+  unfold VG.Spec.Pbkdf2.pbkdf2Post at post
+  rw [hp, hs, hn, hpass, hsalt, hout] at post
+  exact post
 
-/-- `vg_pbkdf2_hmac_sha512_sha512` meets `pbkdf2Contract` of
-`VG.Spec.Hmac.sha512I`: `pbkdf2_scrubbed` for
-[`sha512Sha3`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/MdHash/AArch64.lean#L40)
-([`MdHash.pbkdf2_scrubbed`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Pbkdf2/Md/AArch64/Variant.lean#L1466)),
-which [`Artifacts/Pbkdf2Sha512/AArch64.lean`](https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/Pbkdf2Sha512/AArch64.lean#L18)
-registers for the code VG emits. -/
 @[step]
-axiom vg_pbkdf2_hmac_sha512_sha512_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
+theorem vg_pbkdf2_hmac_sha512_sha512_spec (password salt : Slice U8) (c : U32) (out : Slice U8)
     (hc : 0 < c.val) (hl : out.length ≤ (2 ^ 32 - 1) * 64) :
     low.aarch64.pbkdf2_vg.Pbkdf2.derive .Sha512 password salt c out ⦃ r =>
       r.length = out.length ∧
       VG.Spec.Pbkdf2.pbkdf2Hmac VG.Spec.Hmac.sha512S (bv password.val) (bv salt.val) c.val
-        out.length = some (bv r.val) ⦄
+        out.length = some (bv r.val) ⦄ := by
+  apply WP.spec_mono (vg_pbkdf2_hmac_sha512_sha512_ffi password salt c out hc hl (by
+    intro p s o m pn sn n _ _ hn
+    exact ⟨hc, hn.symm ▸ hl⟩))
+  rintro r ⟨hr, p, s, o, m, m', pn, sn, n, hp, hs, hn, hpass, hsalt, hout, post⟩
+  refine ⟨hr, ?_⟩
+  unfold VG.Spec.Pbkdf2.pbkdf2Post at post
+  rw [hp, hs, hn, hpass, hsalt, hout] at post
+  exact post
 
 /-! ## Over rind's spec -/
 
