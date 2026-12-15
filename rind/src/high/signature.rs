@@ -30,7 +30,7 @@ mod tests;
 ///
 /// No variant is SHA-1, so SHA-1 never reaches signing or ECDSA: only
 /// [`rsa::VerificationAlgorithm`]'s PKCS#1 v1.5 with SHA-1 takes it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum HashId {
     Sha256,

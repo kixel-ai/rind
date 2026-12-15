@@ -2907,7 +2907,7 @@ check_quote Aarch64/PointSelectModel items rind/src/low/aarch64/bignum_point_sel
     'pub(crate) fn bignum_aff_point_select_p384(' 'pub(crate) fn bignum_aff_point_select_p521(' 'fn select<' '#[target_feature(enable = "neon")]'
 check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' 'impl Algorithm {' \
     'pub static AES_128_GCM:' 'pub static AES_192_GCM:' 'pub static AES_256_GCM:' 'pub static CHACHA20_POLY1305:' 'impl Key {' \
-    'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
+    'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher + Named> Expanded<C> {' \
     'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
     'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
     'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {'

@@ -16,7 +16,7 @@ use crate::low::{self, Zeroable};
 use crate::mid::rsa_key_size::RsaKeySize;
 use crate::mid::rsa_pub::MAX_PUBLIC_MODULUS_BYTES;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RsaPadding {
     /// RSASSA-PKCS1-v1_5.
     Pkcs1,
@@ -24,7 +24,7 @@ enum RsaPadding {
     Pss(PssSalt),
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct RsaScheme {
     padding: RsaPadding,
     hash: HashId,
@@ -126,7 +126,7 @@ impl PssSaltLength {
 /// What an RSA verification algorithm verifies: a scheme rind also signs
 /// with, or PKCS#1 v1.5 with SHA-1 or PSS with any salt length, which it
 /// only verifies.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RsaVerification {
     Scheme(RsaScheme),
     Pkcs1Sha1,
@@ -168,6 +168,16 @@ impl fmt::Debug for VerificationAlgorithm {
             .finish()
     }
 }
+
+// What it verifies and its floor, since `floor_in_bytes` and the `pss_*`
+// constructors make algorithms that are no static.
+impl PartialEq for VerificationAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.verification == other.verification && self.min_bits == other.min_bits
+    }
+}
+
+impl Eq for VerificationAlgorithm {}
 
 impl VerificationAlgorithm {
     /// This algorithm with its modulus floor counted in whole bytes, as ring
@@ -253,6 +263,14 @@ impl fmt::Debug for SigningAlgorithm {
             .finish()
     }
 }
+
+impl PartialEq for SigningAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.scheme == other.scheme
+    }
+}
+
+impl Eq for SigningAlgorithm {}
 
 const fn signing(scheme: RsaScheme) -> SigningAlgorithm {
     SigningAlgorithm {
