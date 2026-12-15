@@ -1,10 +1,10 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.X86_64.P256
-public import Rind.X86_64.P384Keygen
-public import Rind.X86_64.P521Keygen
+public import Rind.X86_64.P256Agreement
+public import Rind.X86_64.P384Agreement
+public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Ed25519
-public import Rind.X86_64.X25519
+public import Rind.X86_64.X25519Agreement
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec rind.vale

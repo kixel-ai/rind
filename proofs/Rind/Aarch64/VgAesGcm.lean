@@ -38,7 +38,7 @@ key the invariant names. An empty cell is `VgCellFor` every key, and only
 
 Each axiom states only what its wrapper returns, not VG's wipe of its stack
 scratch, its memory safety, or that it runs in constant time
-(`Rind.Aarch64.VgAesGcmCt` restates the last). VG's contracts set no bound on
+(`Rind.Aarch64.VgAesGcmCt` proves the last from the checked registrations). VG's contracts set no bound on
 the lengths: the AEAD API refuses a message past GCM's limits before it
 reaches these.
 -/

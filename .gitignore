@@ -50,11 +50,16 @@ proofs/Rind/Aarch64/Rfc6979.lean
 proofs/Rind/Aarch64/HpkeWitnesses.lean
 proofs/Rind/Aarch64/X25519Bytes.lean
 proofs/Rind/Aarch64/X25519.lean
+proofs/Rind/Aarch64/X25519Agreement.lean
 proofs/Rind/Aarch64/P384.lean
+proofs/Rind/Aarch64/P384Agreement.lean
+proofs/Rind/Aarch64/P384AgreementKeyLoad.lean
 proofs/Rind/Aarch64/P384Dispatch.lean
 proofs/Rind/Aarch64/P384Table.lean
 proofs/Rind/Aarch64/P384Keygen.lean
 proofs/Rind/Aarch64/P521.lean
+proofs/Rind/Aarch64/P521Agreement.lean
+proofs/Rind/Aarch64/P521AgreementKeyLoad.lean
 proofs/Rind/Aarch64/P521Dispatch.lean
 proofs/Rind/Aarch64/P521Table.lean
 proofs/Rind/Aarch64/P521Keygen.lean
@@ -190,6 +195,7 @@ proofs/Rind/Portable/XWing.lean
 proofs/Rind/Portable/XWingApi.lean
 proofs/Rind/Portable/Dispatch.lean
 proofs/Rind/Portable/X25519.lean
+proofs/Rind/Portable/X25519Agreement.lean
 proofs/Rind/Portable/X25519Witnesses.lean
 proofs/Rind/Portable/X25519Bytes.lean
 proofs/Rind/Portable/BignumEq.lean
@@ -249,6 +255,8 @@ proofs/Rind/Mcu/Compare.lean
 proofs/Rind/Mcu/CtEqual.lean
 proofs/Rind/Aarch64/Sha3.lean
 proofs/Rind/Aarch64/P256.lean
+proofs/Rind/Aarch64/P256Agreement.lean
+proofs/Rind/Aarch64/P256AgreementKeyLoad.lean
 proofs/Rind/Aarch64/EcdsaDispatch.lean
 proofs/Rind/Aarch64/Naf.lean
 proofs/Rind/Aarch64/P256Ecdsa.lean
@@ -324,6 +332,8 @@ proofs/Rind/Armv7/Dispatch.lean
 proofs/Rind/Armv7/P256Dispatch.lean
 proofs/Rind/Armv7/P256Field.lean
 proofs/Rind/Armv7/P384.lean
+proofs/Rind/Armv7/P384Agreement.lean
+proofs/Rind/Armv7/P384AgreementKeyLoad.lean
 proofs/Rind/Armv7/P384Field.lean
 proofs/Rind/Armv7/P384Table.lean
 proofs/Rind/Armv7/P384Keygen.lean
@@ -339,6 +349,8 @@ proofs/Rind/Armv7/P256Affine.lean
 proofs/Rind/Armv7/P256Agree.lean
 proofs/Rind/Armv7/P256Base.lean
 proofs/Rind/Armv7/P256.lean
+proofs/Rind/Armv7/P256Agreement.lean
+proofs/Rind/Armv7/P256AgreementKeyLoad.lean
 proofs/Rind/Armv7/EcdsaDispatch.lean
 proofs/Rind/Armv7/P256Ecdsa.lean
 proofs/Rind/Armv7/P256Signature.lean
@@ -349,6 +361,7 @@ proofs/Rind/Armv7/P384Dispatch.lean
 proofs/Rind/Armv7/P521Dispatch.lean
 proofs/Rind/Armv7/X25519Bytes.lean
 proofs/Rind/Armv7/X25519.lean
+proofs/Rind/Armv7/X25519Agreement.lean
 proofs/Rind/Armv7/ChaCha20.lean
 proofs/Rind/Armv7/ChaChaWitnesses.lean
 proofs/Rind/Armv7/Blockwise.lean
