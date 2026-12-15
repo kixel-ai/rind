@@ -22,12 +22,11 @@ Decided 2026-11-12 (maintainer, /quest-plan): ✅ announce the site with a new p
 
 - [Every rind path is proven, with the smallest trust base](/quest/m2/verified/README.md) - every remaining hot tier of x86_64 and aarch64 proven, which is as far as the post's claim goes
 - [pyca/verified-garbage's proofs are vendored and checked by rind](/quest/m1/vg-proofs/README.md) - checks VG's proofs inside rind's Lake workspace and replaces hand-restated VG axioms
-- [Independent external Lean kernels re-check every proof](/quest/m1/external-lean-kernels.md) - cross-checks all proofs through `nanoda_bin` and `con-ron` beside Lean's C++ kernel
+- [ARMv7 and MCU bitvector pins check their hypotheses](/quest/m1/bitvector-hypothesis-witnesses.md) - extends the check to the separate certificate pin command
+- [The NIST, RSA, hash and Argon2 pin files check their hypotheses](/quest/m1/auxiliary-hypothesis-witnesses.md) - extends the architecture checks to the auxiliary proof roots
 - [Compiled .olean and ledger checks audit compiler overrides and kernel bypasses](/quest/m1/olean-tcb-audit.md) - closes compiler-override seams that kernels cannot see
-- [No pinned theorem rests on hypotheses that cannot hold together](/quest/m1/hypothesis-witnesses.md) - rules out vacuous theorems across pinned proofs
 - [Every hot-tier post-quantum assembly routine has a Lean constant-time proof](/quest/m1/pq-ct/README.md) - completes PQ assembly constant-time proofs
-- [HPKE (including post-quantum KEMs) is proven](/quest/m1/hpke.md) - proves HPKE on x86_64 and aarch64
-- [ChaCha20-Poly1305 is proven on x86_64](/quest/m1/chacha20-poly1305-x86/README.md) - completes TLS 1.3 ChaCha20-Poly1305 on x86_64
+- [HPKE benchmark credit](/quest/m1/hpke.md) - marks qualifying x86_64 and aarch64 measurements
 - [RSA verification and signing are proven end to end on aarch64](/quest/m1/rsa-aarch64-end-to-end.md) - completes hot-tier RSA proofs (transitively requiring `rsa-sign`)
 - [x86_64's other RSA Montgomery products are proven](/quest/m1/rsa-x86-mont.md) - completes x86_64 RSA Montgomery products
 - [x86_64's dual RSAZ IFMA exponentiation is proven](/quest/m1/rsa-x86-ifma.md) - completes x86_64 IFMA RSA exponentiation

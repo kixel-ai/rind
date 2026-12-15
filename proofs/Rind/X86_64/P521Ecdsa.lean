@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P521Keygen
-public import Rind.X86_64.NistScalars
+public import Rind.X86_64.P384Ecdsa
 public import Rind.X86_64.P256Ecdsa
 public import Rind.P521Multiples
 @[expose] public section
@@ -14,9 +14,10 @@ open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_spec naf_bounded_spec)
 The proof follows `Rind.X86_64.P384Ecdsa`'s, over P-521's field and point
 lemmas in `Rind.X86_64.P521Msm` and `Rind.X86_64.P521Keygen`, whose field is
 direct rather than Montgomery's, and over Mathlib's group of the curve's
-points rather than `P384Laws`. The twin multiplication of verification looks
-the generator's multiples up in the first comb table, which
-`Rind.X86_64.P521Table` checks holds G to 16G; key generation and each
+points rather than `P384Laws`. The first verification uses width-5 NAFs.
+Reused keys combine four shifted tables for the public point with the full
+generator comb checked by `Rind.X86_64.P521Table`. Both paths use complete
+public addition. For the private scalars, key generation and each
 signature's k·G run the comb `Rind.X86_64.P521Keygen` proves. `admin/prove`
 writes the aarch64 proof from this file by renaming the target.
 -/
@@ -27,6 +28,9 @@ namespace rind.x86_64
 namespace P521
 
 /-! ## Scalars mod n, `mid::p521::Scalar` -/
+
+/-- The number a scalar's limbs hold. -/
+abbrev scNat (s : mid.p521.Scalar) := wordsNat s.val
 
 /-- HOL Light's `inverse_mod n_521 (2 EXP 576)`. -/
 def n521RInv : Nat :=
@@ -176,16 +180,20 @@ theorem raw_ecdsa_sign_spec (d k : mid.p521.StaticPrivateKey) (e r : mid.p521.Sc
 /-! ## Non-adjacent form, `low::generic::naf::public_naf`, which `Rind.X86_64.Naf` proves -/
 
 @[step]
-theorem scalar_naf_spec (W : U32) (hW : W.val = 5 ∨ W.val = 6) (s : mid.p521.Scalar) (hs : scNat s < 2 ^ 521) :
-    mid.p521.Scalar.public_naf W s ⦃ ds =>
-      nafVal ds.val = scNat s ∧ ∀ j < 522, nafDigit (2 ^ (W.val - 1)) (ds.val[j]!).val ⦄ := by
+theorem scalar_naf_spec (W : U32) (hW : W.val = 4 ∨ W.val = 5) (N : Usize) (hN : N.val = 522 ∨ N.val = 525) (s : mid.p521.Scalar) (hs : scNat s < 2 ^ 521) :
+    mid.p521.Scalar.public_naf W N s ⦃ ds =>
+      nafVal ds.val = scNat s ∧ ∀ j < N.val, nafDigit (2 ^ (W.val - 1)) (ds.val[j]!).val ⦄ := by
   unfold mid.p521.Scalar.public_naf
   step as ⟨sl, hsl⟩
   step as ⟨s1, back, hs1, hback⟩
-  step with naf_bounded_spec W (Or.inr (hW.imp_right Or.inl)) sl 521 (by rw [hsl]; simpa using hs) (by norm_num)
-      (by rw [hsl]; simp) s1
-      (by rw [Slice.length, hs1]; exact (Array.repeat 522#usize 0#i8).property) as
-    ⟨s2, hl2, hv2, hd2⟩
+  have hB : wordsNat sl.val < 2 ^ (N.val - 1) := by
+    rw [hsl, Array.val_to_slice]
+    exact lt_of_lt_of_le hs (Nat.pow_le_pow_right (by decide) (by omega))
+  have hl : s1.length = N.val - 1 + 1 := by
+    rw [Slice.length, hs1, Std.Array.property]; omega
+  step with naf_bounded_spec W (by omega) sl (N.val - 1) hB (by norm_num; omega)
+      (by rw [hsl]; simp) s1 hl as ⟨s2, hl2, hv2, hd2⟩
+  rw [Nat.sub_add_cancel (by omega : 1 ≤ N.val)] at hl2 hd2
   have hv : (back s2).val = s2.val := by
     rw [hback]; exact Array.from_slice_val _ _ (by simpa [Slice.length] using hl2)
   rw [hv, hsl] at *
@@ -211,9 +219,9 @@ theorem public_lookup_spec (table : Std.Array U64 288#usize) (idx : U8) (h1 : 1 
 set_option quotPrecheck false in
 local notation "C" => p521Curve.Point
 
-/-- `odd` holds Y's odd multiples from `base`: entry i is Y times 2i + base. -/
-def OddMultiples (Y : C) (base : Nat) (odd : Std.Array mid.p521.AffinePoint 8#usize) : Prop :=
-  ∀ i < 8, p521Affine (nist.fromM ((2 * i + base : Nat) • Y)) (odd.val[i]!).xy.val
+/-- `odd` holds Y's odd multiples from Y to 15Y. -/
+def OddMultiples (Y : C) (odd : Std.Array mid.p521.AffinePoint 8#usize) : Prop :=
+  ∀ i < 8, p521Affine (nist.fromM ((2 * i + 1 : Nat) • Y)) (odd.val[i]!).xy.val
 
 /-- The point a nonzero digit names, as the twin multiplication looks it up. -/
 theorem digit_point (_hr : Runs) (Y : C) (d : I8) (pt : mid.p521.AffinePoint)
@@ -427,25 +435,22 @@ theorem twin_double_rep (_hr : Runs) (X Y : C) (a b : Int) (res : mid.p521.Jacob
     rwa [nist.fromM_add, ← e] at hr1
 
 theorem twin_loop_spec (_hr : Runs) (X Y : C) (_hX : nist.fromM X = p521G)
-    (odd : Std.Array mid.p521.AffinePoint 8#usize) (hodd : OddMultiples Y 1 odd)
-    (more : Option (Std.Array mid.p521.AffinePoint 8#usize))
-    (hmore : ∀ m, more = some m → OddMultiples Y 17 m)
+    (odd : Std.Array mid.p521.AffinePoint 8#usize) (hodd : OddMultiples Y odd)
     (g p : Std.Array I8 522#usize) (hg : ∀ j < 522, nafDigit 16 (g.val[j]!).val)
-    (hp : ∀ j < 522, nafDigit (if more = none then 16 else 32) (p.val[j]!).val)
+    (hp : ∀ j < 522, nafDigit 16 (p.val[j]!).val)
     (gm : Std.Array U64 288#usize) (hgm : GRow X gm)
     (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Usize)) (hs : iter.iter.start.val = 0)
     (he : iter.iter.end.val ≤ 522) (result : mid.p521.JacobianPoint)
     (hres : jrep (twin X Y (nafVal (g.val.drop iter.iter.end.val)) (nafVal (p.val.drop iter.iter.end.val)))
       result) :
-    mid.p521.JacobianPoint.public_twin_multiply_naf_loop iter g p odd more gm result ⦃ r =>
+    mid.p521.JacobianPoint.public_twin_multiply_naf_loop iter g p odd gm result ⦃ r =>
       jrep (twin X Y (nafVal g.val) (nafVal p.val)) r ⦄ := by
   unfold mid.p521.JacobianPoint.public_twin_multiply_naf_loop
   apply loop.spec_decr_nat (fun x => x.1.iter.end.val)
-    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 522 ∧ x.2.1 = more ∧
-      jrep (twin X Y (nafVal (g.val.drop x.1.iter.end.val)) (nafVal (p.val.drop x.1.iter.end.val))) x.2.2)
-  · rintro ⟨it, m1, res⟩ ⟨hs, he, hm1, hres⟩
-    simp only at hs he hm1 hres ⊢
-    rw [hm1]
+    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 522 ∧
+      jrep (twin X Y (nafVal (g.val.drop x.1.iter.end.val)) (nafVal (p.val.drop x.1.iter.end.val))) x.2)
+  · rintro ⟨it, res⟩ ⟨hs, he, hres⟩
+    simp only at hs he hres ⊢
     unfold mid.p521.JacobianPoint.public_twin_multiply_naf_loop.body
     step as ⟨o, it1, hst, ho⟩
     split_ifs at ho with hlt
@@ -463,8 +468,7 @@ theorem twin_loop_spec (_hr : Runs) (X Y : C) (_hX : nist.fromM X = p521G)
       step with is_infinity_spec res _ hres as ⟨bb, hbb⟩
       apply WP.spec_bind (twin_double_rep _hr X Y A B res hres bb hbb)
       intro r1 hr1
-      apply WP.spec_bind (Pₘ := fun x : Option (Std.Array mid.p521.AffinePoint 8#usize) ×
-          mid.p521.JacobianPoint => x.1 = more ∧ jrep (twin X Y (2 * A) (2 * B + pd.val)) x.2)
+      apply WP.spec_bind (Pₘ := fun x => jrep (twin X Y (2 * A) (2 * B + pd.val)) x)
       · split
         · rename_i hpne
           have hpv : pd.val ≠ 0 := by
@@ -481,31 +485,12 @@ theorem twin_loop_spec (_hr : Runs) (X Y : C) (_hX : nist.fromM X = p521G)
           have hi3v : i3.val = pd.val.natAbs / 2 := by
             rw [← hi3, core.convert.num.FromUsizeU8.from_val_eq, hi2, hi1]
           have h2i3 : 2 * i3.val + 1 = pd.val.natAbs := by omega
-          apply WP.spec_bind (Pₘ := fun tmp : mid.p521.AffinePoint =>
-            p521Affine (nist.fromM (pd.val.natAbs • Y)) tmp.xy.val)
-          · rcases hmo : more with _ | m
-            · simp only [hmo, ↓reduceIte] at hlt'
-              have h8 : i3.val < 8 := by omega
-              step as ⟨tmp, htmp⟩
-              rw [htmp, getElem_eq_getElem! _ _ (by simp; omega), ← h2i3]
-              exact hodd _ h8
-            · simp only [hmo, reduceCtorEq, ↓reduceIte] at hlt'
-              simp only
-              split
-              · rename_i hge
-                have hge' : 8 ≤ i3.val := by simpa using hge
-                step as ⟨i4, hi4⟩
-                step as ⟨tmp, htmp⟩
-                rw [htmp, getElem_eq_getElem! _ _ (by simp; omega)]
-                have := hmore m hmo (i4.val) (by omega)
-                rwa [show 2 * i4.val + 17 = pd.val.natAbs by omega] at this
-              · rename_i hge
-                have h8 : i3.val < 8 := by simp at hge; omega
-                step as ⟨tmp, htmp⟩
-                rw [htmp, getElem_eq_getElem! _ _ (by simp; omega), ← h2i3]
-                exact hodd _ h8
-          intro tmp htmp
-          step with digit_point _hr Y pd tmp htmp as ⟨tmp1, htmp1⟩
+          have h8 : i3.val < 8 := by omega
+          step as ⟨tmp, htmp⟩
+          have htmp' : p521Affine (nist.fromM (pd.val.natAbs • Y)) tmp.xy.val := by
+            rw [htmp, getElem_eq_getElem! _ _ (by simp; omega), ← h2i3]
+            exact hodd _ h8
+          step with digit_point _hr Y pd tmp htmp' as ⟨tmp1, htmp1⟩
           step with add_affine_spec _hr r1 tmp1 _ _ hr1 htmp1 as ⟨r3, hr3⟩
           rw [nist.fromM_add] at hr3
           simp only [twin] at hr3 ⊢
@@ -517,10 +502,8 @@ theorem twin_loop_spec (_hr : Runs) (X Y : C) (_hX : nist.fromM X = p521G)
           simp only [WP.spec_ok]
           have : pd.val = 0 := by simpa using hpe
           rw [this, add_zero]
-          exact ⟨trivial, hr1⟩
-      rintro ⟨m2, r2⟩ ⟨hm2, hr2⟩
-      simp only at hm2 hr2 ⊢
-      rw [hm2]
+          exact hr1
+      intro r2 hr2
       have hie : it1.iter.end.val + 1 = it.iter.end.val := he1
       have hA' : nafVal (g.val.drop it1.iter.end.val) = gd.val + 2 * A := by
         rw [nafVal_drop _ _ (by omega), hie, hgd']
@@ -559,34 +542,22 @@ theorem twin_loop_spec (_hr : Runs) (X Y : C) (_hX : nist.fromM X = p521G)
         exact hr3
       · rename_i hge
         have : gd.val = 0 := by simpa using hge
-        have h := hfin r2 (by rw [this, add_zero]; exact hr2)
-        show WP.spec (ok (ControlFlow.cont (it1, more, r2))) _
-        rw [WP.spec_ok]
-        exact ⟨h.1, h.2.1, rfl, h.2.2⟩
+        simp only [WP.spec_ok]
+        exact hfin r2 (by rw [this, add_zero]; exact hr2)
     · rw [ho]
       simp only [WP.spec_ok]
       have h0 : it.iter.end.val = 0 := by omega
       rwa [h0, List.drop_zero, List.drop_zero] at hres
-  · exact ⟨hs, he, rfl, hres⟩
+  · exact ⟨hs, he, hres⟩
 
 theorem twin_multiply_spec (_hr : Runs) (g p : mid.p521.Scalar) (hg : scNat g < 2 ^ 521) (hp : scNat p < 2 ^ 521)
     (X Y : C) (hX : nist.fromM X = p521G) (odd : Std.Array mid.p521.AffinePoint 8#usize)
-    (hodd : OddMultiples Y 1 odd) (more : Option (Std.Array mid.p521.AffinePoint 8#usize))
-    (hmore : ∀ m, more = some m → OddMultiples Y 17 m) :
-    mid.p521.JacobianPoint.public_twin_multiply g p odd more ⦃ r =>
+    (hodd : OddMultiples Y odd) :
+    mid.p521.JacobianPoint.public_twin_multiply g p odd ⦃ r =>
       jrep (twin X Y (scNat g) (scNat p)) r ⦄ := by
   unfold mid.p521.JacobianPoint.public_twin_multiply
-  step with scalar_naf_spec 5#u32 (by simp) g hg as ⟨gd, hgv, hgd⟩
-  apply WP.spec_bind (Pₘ := fun pd : Std.Array I8 522#usize => nafVal pd.val = scNat p ∧
-    ∀ j < 522, nafDigit (if more = none then 16 else 32) (pd.val[j]!).val)
-  · rcases more with _ | m
-    · simp only
-      apply WP.spec_mono (scalar_naf_spec 5#u32 (by simp) p hp)
-      intro pd hpd; simpa using hpd
-    · simp only
-      apply WP.spec_mono (scalar_naf_spec 6#u32 (by simp) p hp)
-      intro pd hpd; simpa using hpd
-  intro pd ⟨hpv, hpd⟩
+  step with scalar_naf_spec 5#u32 (by simp) 522#usize (by simp) g hg as ⟨gd, hgv, hgd⟩
+  step with scalar_naf_spec 5#u32 (by simp) 522#usize (by simp) p hp as ⟨pd, hpv, hpd⟩
   unfold mid.p521.JacobianPoint.public_twin_multiply_naf
   step as ⟨a1, ha1⟩
   step*
@@ -595,7 +566,7 @@ theorem twin_multiply_spec (_hr : Runs) (g p : mid.p521.Scalar) (hg : scNat g < 
   have hend : iter.iter.end.val = 522 := by rw [iter_post]; simp [s_post, Slice.len, hgl]
   have hrow : GRow X a1 := by
     rw [ha1, getElem_eq_getElem! _ _ (by simp)]; exact first_row X hX
-  apply WP.spec_mono (twin_loop_spec _hr X Y hX odd hodd more hmore gd pd (by simpa using hgd) hpd a1
+  apply WP.spec_mono (twin_loop_spec _hr X Y hX odd hodd gd pd (by simpa using hgd) (by simpa using hpd) a1
     hrow iter (by rw [iter_post]; rfl)
     (by omega) result (by
       rw [hend, List.drop_of_length_le (by omega), List.drop_of_length_le (by omega)]
@@ -665,29 +636,29 @@ theorem as_affine_by_spec (_hr : Runs) (pt : mid.p521.JacobianPoint) (P : nist.P
 instance : Inhabited mid.p521.JacobianPoint := ⟨⟨Array.repeat 27#usize 0#u64⟩⟩
 
 /-- The z of point `j`. -/
-abbrev zv (pts : Std.Array mid.p521.JacobianPoint 8#usize) (j : Nat) : ZMod p521 := zOf (pts.val[j]!)
+abbrev zv {N : Usize} (pts : Std.Array mid.p521.JacobianPoint N) (j : Nat) : ZMod p521 := zOf (pts.val[j]!)
 
 theorem jac_z_lt (P : nist.Point) (pt : mid.p521.JacobianPoint) (h : jrep P pt) :
     wordsNat ((pt.xyz.val.drop 18).take 9) < p521 := h.2.2.1
 
-theorem batch_loop0_spec (_hr : Runs) (pts : Std.Array mid.p521.JacobianPoint 8#usize)
-    (hz : ∀ j < 8, wordsNat (((pts.val[j]!).xyz.val.drop 18).take 9) < p521)
-    (iter : core.ops.range.Range Usize) (pre : Std.Array mid.p521.FieldElement 8#usize)
-    (hs1 : 1 ≤ iter.start.val) (hs : iter.start.val ≤ 8) (he : iter.end.val = 8)
+theorem batch_loop0_spec (_hr : Runs) {N : Usize} (pts : Std.Array mid.p521.JacobianPoint N)
+    (hz : ∀ j < N.val, wordsNat (((pts.val[j]!).xyz.val.drop 18).take 9) < p521)
+    (iter : core.ops.range.Range Usize) (pre : Std.Array mid.p521.FieldElement N)
+    (hs1 : 1 ≤ iter.start.val) (hs : iter.start.val ≤ N.val) (he : iter.end.val = N.val)
     (hpre : ∀ j < iter.start.val, feNat (pre.val[j]!) < p521 ∧
       (feNat (pre.val[j]!) : ZMod p521) = ∏ t ∈ Finset.range j, zv pts t) :
     mid.p521.JacobianPoint.public_batch_as_affine_loop0 iter pts pre ⦃ r =>
-      ∀ j < 8, feNat (r.val[j]!) < p521 ∧ (feNat (r.val[j]!) : ZMod p521) = ∏ t ∈ Finset.range j, zv pts t ⦄ := by
+      ∀ j < N.val, feNat (r.val[j]!) < p521 ∧ (feNat (r.val[j]!) : ZMod p521) = ∏ t ∈ Finset.range j, zv pts t ⦄ := by
   unfold mid.p521.JacobianPoint.public_batch_as_affine_loop0
-  apply loop.spec_decr_nat (fun x => 8 - x.1.start.val)
-    (fun x => 1 ≤ x.1.start.val ∧ x.1.start.val ≤ 8 ∧ x.1.end.val = 8 ∧
+  apply loop.spec_decr_nat (fun x => N.val - x.1.start.val)
+    (fun x => 1 ≤ x.1.start.val ∧ x.1.start.val ≤ N.val ∧ x.1.end.val = N.val ∧
       ∀ j < x.1.start.val, feNat (x.2.val[j]!) < p521 ∧
         (feNat (x.2.val[j]!) : ZMod p521) = ∏ t ∈ Finset.range j, zv pts t)
   · rintro ⟨it, pr⟩ ⟨hs1, hs, he, hpr⟩
     simp only at hs1 hs he hpr ⊢
     unfold mid.p521.JacobianPoint.public_batch_as_affine_loop0.body
-    have hprl : pr.val.length = 8 := pr.property
-    have hptl : pts.val.length = 8 := pts.property
+    have hprl : pr.val.length = N.val := pr.property
+    have hptl : pts.val.length = N.val := pts.property
     step as ⟨o, iter1, ho, he1⟩
     split_ifs at ho with hlt
     · obtain ⟨rfl, hst⟩ := ho
@@ -710,7 +681,7 @@ theorem batch_loop0_spec (_hr : Runs) (pts : Std.Array mid.p521.JacobianPoint 8#
       by_cases hji : j = it.start.val
       · subst hji
         have : a.val[it.start.val]! = fe2 := by
-          rw [hav]; simp [hprl, show it.start.val < 8 by omega]
+          rw [hav]; simp [hprl, show it.start.val < N.val by omega]
         rw [this, hfe2]
         refine ⟨Nat.mod_lt _ p521_pos, ?_⟩
         rw [ZMod.natCast_mod, Nat.cast_mul, hfev, hfzv]
@@ -723,39 +694,39 @@ theorem batch_loop0_spec (_hr : Runs) (pts : Std.Array mid.p521.JacobianPoint 8#
       intro j hj; exact hpr j (by omega)
   · exact ⟨hs1, hs, he, hpre⟩
 
-theorem zv_ne_zero (pts : Std.Array mid.p521.JacobianPoint 8#usize) (Ps : Nat → nist.Point)
-    (h : ∀ j < 8, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) (j : Nat) (hj : j < 8) : zv pts j ≠ 0 :=
+theorem zv_ne_zero {N : Usize} (pts : Std.Array mid.p521.JacobianPoint N) (Ps : Nat → nist.Point)
+    (h : ∀ j < N.val, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) (j : Nat) (hj : j < N.val) : zv pts j ≠ 0 :=
   zOf_ne _ _ (h j hj).1 (h j hj).2
 
-theorem batch_loop1_spec (_hr : Runs) (pts : Std.Array mid.p521.JacobianPoint 8#usize) (Ps : Nat → nist.Point)
-    (h : ∀ j < 8, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) (pre : Std.Array mid.p521.FieldElement 8#usize)
-    (hpre : ∀ j < 8, feNat (pre.val[j]!) < p521 ∧
+theorem batch_loop1_spec (_hr : Runs) {N : Usize} (pts : Std.Array mid.p521.JacobianPoint N) (Ps : Nat → nist.Point)
+    (h : ∀ j < N.val, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) (pre : Std.Array mid.p521.FieldElement N)
+    (hpre : ∀ j < N.val, feNat (pre.val[j]!) < p521 ∧
       (feNat (pre.val[j]!) : ZMod p521) = ∏ t ∈ Finset.range j, zv pts t)
     (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Usize)) (hs : iter.iter.start.val = 0)
-    (he : iter.iter.end.val ≤ 8) (inv : mid.p521.FieldElement)
+    (he : iter.iter.end.val ≤ N.val) (inv : mid.p521.FieldElement)
     (hinv : feNat inv < p521 ∧ (feNat inv : ZMod p521) = (∏ t ∈ Finset.range iter.iter.end.val, zv pts t)⁻¹)
-    (r : Std.Array mid.p521.AffinePoint 8#usize)
-    (hr : ∀ j, iter.iter.end.val ≤ j → j < 8 → p521Affine (Ps j) (r.val[j]!).xy.val) :
+    (r : Std.Array mid.p521.AffinePoint N)
+    (hr : ∀ j, iter.iter.end.val ≤ j → j < N.val → p521Affine (Ps j) (r.val[j]!).xy.val) :
     mid.p521.JacobianPoint.public_batch_as_affine_loop1 iter pts pre inv r ⦃ r' =>
-      ∀ j < 8, p521Affine (Ps j) (r'.val[j]!).xy.val ⦄ := by
+      ∀ j < N.val, p521Affine (Ps j) (r'.val[j]!).xy.val ⦄ := by
   unfold mid.p521.JacobianPoint.public_batch_as_affine_loop1
   have hlt : ∀ x, x % p521 < p521 := fun x => Nat.mod_lt _ p521_pos
   apply loop.spec_decr_nat (fun x => x.1.iter.end.val)
-    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 8 ∧
+    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ N.val ∧
       (feNat x.2.1 < p521 ∧ (feNat x.2.1 : ZMod p521) = (∏ t ∈ Finset.range x.1.iter.end.val, zv pts t)⁻¹) ∧
-      ∀ j, x.1.iter.end.val ≤ j → j < 8 → p521Affine (Ps j) (x.2.2.val[j]!).xy.val)
+      ∀ j, x.1.iter.end.val ≤ j → j < N.val → p521Affine (Ps j) (x.2.2.val[j]!).xy.val)
   · rintro ⟨it, iv, rr⟩ ⟨hs, he, ⟨hivl, hiv⟩, hrr⟩
     simp only at hs he hivl hiv hrr ⊢
     unfold mid.p521.JacobianPoint.public_batch_as_affine_loop1.body
-    have hrl : rr.val.length = 8 := rr.property
-    have hptl : pts.val.length = 8 := pts.property
-    have hprl : pre.val.length = 8 := pre.property
+    have hrl : rr.val.length = N.val := rr.property
+    have hptl : pts.val.length = N.val := pts.property
+    have hprl : pre.val.length = N.val := pre.property
     step as ⟨o, it1, hst, ho⟩
     split_ifs at ho with hlt'
     · obtain ⟨rfl, he1⟩ := ho
       simp only
       set i := it1.iter.end.val
-      have hi8 : i < 8 := by omega
+      have hi8 : i < N.val := by omega
       step as ⟨jmp, hjmp⟩
       step as ⟨fe, hfe⟩
       have hjmp' : jmp = pts.val[i]! := by rw [hjmp, getElem_eq_getElem! _ _ (by omega)]
@@ -779,7 +750,7 @@ theorem batch_loop1_spec (_hr : Runs) (pts : Std.Array mid.p521.JacobianPoint 8#
       have hiv1v : (feNat iv1 : ZMod p521) = (∏ t ∈ Finset.range i, zv pts t)⁻¹ := by
         rw [hiv1, ZMod.natCast_mod, Nat.cast_mul, hiv, hfz, ← he1, Finset.prod_range_succ, hjmp']
         field_simp
-      have hfin : ∀ j, i ≤ j → j < 8 → p521Affine (Ps j) (a.val[j]!).xy.val := by
+      have hfin : ∀ j, i ≤ j → j < N.val → p521Affine (Ps j) (a.val[j]!).xy.val := by
         have hav : a.val = rr.val.set i amp := by rw [ha, Std.Array.set_val_eq]
         intro j hj1' hj8
         by_cases hji : j = i
@@ -798,37 +769,38 @@ theorem batch_loop1_spec (_hr : Runs) (pts : Std.Array mid.p521.JacobianPoint 8#
       intro j hj; exact hrr j (by omega) hj
   · exact ⟨hs, he, hinv, hr⟩
 
-theorem batch_spec (_hr : Runs) (pts : Std.Array mid.p521.JacobianPoint 8#usize) (Ps : Nat → nist.Point)
-    (h : ∀ j < 8, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) :
+theorem batch_spec (_hr : Runs) {N : Usize} (hN : 0 < N.val) (pts : Std.Array mid.p521.JacobianPoint N) (Ps : Nat → nist.Point)
+    (h : ∀ j < N.val, jrep (Ps j) (pts.val[j]!) ∧ Ps j ≠ none) :
     mid.p521.JacobianPoint.public_batch_as_affine pts ⦃ r =>
-      ∀ j < 8, p521Affine (Ps j) (r.val[j]!).xy.val ⦄ := by
+      ∀ j < N.val, p521Affine (Ps j) (r.val[j]!).xy.val ⦄ := by
   unfold mid.p521.JacobianPoint.public_batch_as_affine
   have hlt : ∀ x, x % p521 < p521 := fun x => Nat.mod_lt _ p521_pos
-  have hptl : pts.val.length = 8 := pts.property
-  have hz : ∀ j < 8, wordsNat (((pts.val[j]!).xyz.val.drop 18).take 9) < p521 :=
+  have hptl : pts.val.length = N.val := pts.property
+  have hz : ∀ j < N.val, wordsNat (((pts.val[j]!).xyz.val.drop 18).take 9) < p521 :=
     fun j hj => jac_z_lt _ _ (h j hj).1
   step as ⟨sl, hsl⟩
   step with batch_loop0_spec _hr pts hz { start := 1#usize, «end» := Slice.len sl }
-    (Array.repeat 8#usize mid.p521.CURVE_ONE) (by simp) (by simp) (by simp [hsl, Slice.len])
+    (Array.repeat N mid.p521.CURVE_ONE) (by simp) (by simp; omega) (by simp [hsl, Slice.len])
     (by
       intro j hj
       have hj0 : j = 0 := by simp at hj; omega
       subst hj0
-      have : (Array.repeat 8#usize mid.p521.CURVE_ONE).val[0]! = mid.p521.CURVE_ONE := by
-        simp [Array.repeat]
+      have : (Array.repeat N mid.p521.CURVE_ONE).val[0]! = mid.p521.CURVE_ONE := by
+        simp [Array.repeat, hN]
       rw [this, show feNat mid.p521.CURVE_ONE = 1 from CURVE_ONE_val]
       exact ⟨by simp only [p521]; decide, by simp⟩) as ⟨pre, hpre⟩
+  step as ⟨last, hlast⟩
   step as ⟨fe, hfe⟩
   step as ⟨jmp, hjmp⟩
   step with jac_z_spec jmp as ⟨fz, hfz⟩
-  have hfe' : fe = pre.val[7]! := by rw [hfe, getElem_eq_getElem! _ _ (by simp)]
-  have hjmp' : jmp = pts.val[7]! := by rw [hjmp, getElem_eq_getElem! _ _ (by simp)]
-  have hfzv : feNat fz = wordsNat (((pts.val[7]!).xyz.val.drop 18).take 9) := by rw [hfz, hjmp']
-  obtain ⟨hfel, hfev⟩ := hpre 7 (by norm_num)
+  have hfe' : fe = pre.val[N.val - 1]! := by rw [hfe, getElem_eq_getElem! _ _ (by simp; omega), hlast]
+  have hjmp' : jmp = pts.val[N.val - 1]! := by rw [hjmp, getElem_eq_getElem! _ _ (by simp; omega), hlast]
+  have hfzv : feNat fz = wordsNat (((pts.val[N.val - 1]!).xyz.val.drop 18).take 9) := by rw [hfz, hjmp']
+  obtain ⟨hfel, hfev⟩ := hpre (N.val - 1) (by omega)
   rw [← hfe'] at hfel hfev
-  step with mul_spec _hr fe fz hfel (by rw [hfzv]; exact hz 7 (by norm_num)) as ⟨pr, hpr⟩
-  have hprv : (feNat pr : ZMod p521) = ∏ t ∈ Finset.range 8, zv pts t := by
-    rw [hpr, ZMod.natCast_mod, Nat.cast_mul, hfev, hfzv, Finset.prod_range_succ (fun t => zv pts t) 7]
+  step with mul_spec _hr fe fz hfel (by rw [hfzv]; exact hz (N.val - 1) (by omega)) as ⟨pr, hpr⟩
+  have hprv : (feNat pr : ZMod p521) = ∏ t ∈ Finset.range N.val, zv pts t := by
+    rw [hpr, ZMod.natCast_mod, Nat.cast_mul, hfev, hfzv, ← Finset.prod_range_succ, Nat.sub_add_cancel hN]
   step with fe_inv_spec pr (by rw [hpr]; exact hlt _) as ⟨iv, hivl, hiv⟩
   simp only [mid.p521.AffinePoint.Insts.CoreDefaultDefault.default, core.default.DefaultArray.default]
   step as ⟨sl1, hsl1⟩
@@ -913,7 +885,7 @@ theorem odd_loop_spec (_hr : Runs) (Y : C) (hord : addOrderOf Y = n521)
 
 theorem odd_multiples_spec (_hr : Runs) (pt : mid.p521.AffinePoint) (Y : C) (hord : addOrderOf Y = n521)
     (h : p521Affine (nist.fromM Y) pt.xy.val) :
-    mid.p521.AffinePoint.public_odd_multiples pt ⦃ m => OddMultiples Y 1 m ⦄ := by
+    mid.p521.AffinePoint.public_odd_multiples pt ⦃ m => OddMultiples Y m ⦄ := by
   unfold mid.p521.AffinePoint.public_odd_multiples
   have hn := n521_big
   step with from_affine_spec pt _ h as ⟨p, hp⟩
@@ -928,61 +900,450 @@ theorem odd_multiples_spec (_hr : Runs) (pt : mid.p521.AffinePoint) (Y : C) (hor
       subst hj0
       have : (Array.repeat 8#usize p).val[0]! = p := by simp [Array.repeat]
       rw [this]; simpa using hp) as ⟨m, hm⟩
-  apply WP.spec_mono (batch_spec _hr m (fun j => nist.fromM ((2 * j + 1) • Y))
-    (fun j hj => ⟨hm j hj, smul_ne_none Y hord _ (by omega) (by omega)⟩))
+  apply WP.spec_mono (batch_spec _hr (by decide) m (fun j => nist.fromM ((2 * j + 1) • Y))
+    (fun j hj => ⟨hm j hj, smul_ne_none Y hord _ (by omega) (by change j < 8 at hj; omega)⟩))
   intro r hr j hj
   exact hr j hj
 
-/-- The odd multiples a key's cache builds: 17Y to 31Y, from its Y to 15Y. -/
-theorem more_odd_spec (_hr : Runs) (Y : C) (hord : addOrderOf Y = n521)
-    (odd : Std.Array mid.p521.AffinePoint 8#usize) (hodd : OddMultiples Y 1 odd) :
-    mid.p521.AffinePoint.public_more_odd_multiples odd ⦃ m => OddMultiples Y 17 m ⦄ := by
-  unfold mid.p521.AffinePoint.public_more_odd_multiples
-  have hn := n521_big
-  have hol : odd.val.length = 8 := odd.property
-  step as ⟨a7, ha7⟩
-  have h7 := hodd 7 (by norm_num)
-  rw [← getElem_eq_getElem! _ _ (by omega), ← ha7] at h7
-  step with from_affine_spec a7 _ h7 as ⟨p16, hp16⟩
-  step as ⟨a0, ha0⟩
-  have h0 := hodd 0 (by norm_num)
-  rw [← getElem_eq_getElem! _ _ (by omega), ← ha0] at h0
-  step with add_affine_ne_spec _hr p16 a0 _ _ hp16 h0
-    (smul_ne Y hord _ _ (by norm_num; omega) (by norm_num; omega) (by norm_num)) as ⟨p161, hp161⟩
-  rw [nist.fromM_add, ← add_nsmul] at hp161
-  have hadd : ∀ x, mid.p521.JacobianPoint.add_affine p161 x ⦃ r =>
-      ∀ k : Nat, 1 ≤ k → k ≤ 15 → p521Affine (nist.fromM (k • Y)) x.xy.val →
-        jrep (nist.fromM ((16 + k) • Y)) r ⦄ := by
-    intro x
-    unfold mid.p521.JacobianPoint.add_affine mid.p521.JacobianPoint.infinity
+/-! ## Four slices of a public key
+
+Split the 525 digits of a single NAF. The three low slices each stop at
+their boundary, the fourth includes the carry and zero padding. In `columns` subtract the
+suffix beyond each of those three boundaries, shifted by the number of
+columns still to process. At column zero the subtractions cancel exactly.
+-/
+
+/-- Scalar represented by columns 131 down to i. -/
+def columns (ds : List I8) (i : Nat) : Int :=
+  nafVal (ds.drop i) + 2^131 * nafVal (ds.drop (i+131)) +
+    2^262 * nafVal (ds.drop (i+262)) + 2^393 * nafVal (ds.drop (i+393)) -
+    2^(131-i) * (nafVal (ds.drop 131) + 2^131 * nafVal (ds.drop 262) + 2^262 * nafVal (ds.drop 393))
+
+theorem columns_zero (ds : List I8) : columns ds 0 = nafVal ds := by
+  simp only [columns, List.drop_zero, Nat.zero_add, Nat.sub_zero]
+  ring
+
+theorem columns_top (ds : List I8) (hl : ds.length = 525) :
+    columns ds 131 = 2^393 * (ds[524]!).val := by
+  have h := nafVal_drop ds 524 (by omega)
+  rw [List.drop_of_length_le (by omega : ds.length ≤ 524 + 1), nafVal] at h
+  unfold columns
+  norm_num [h]
+
+theorem columns_step (ds : List I8) (hl : ds.length = 525) (i : Nat) (hi : i < 131) :
+    columns ds i = 2 * columns ds (i+1) + (ds[i]!).val + 2^131 * (ds[i+131]!).val +
+      2^262 * (ds[i+262]!).val + 2^393 * (ds[i+393]!).val := by
+  unfold columns
+  rw [nafVal_drop ds i (by omega), nafVal_drop ds (i+131) (by omega),
+      nafVal_drop ds (i+262) (by omega), nafVal_drop ds (i+393) (by omega),
+      show 131-i = 131-(i+1)+1 by omega, pow_succ (2 : Int) (131-(i+1))]
+  simp only [show i+131+1 = i+1+131 by omega, show i+262+1 = i+1+262 by omega,
+    show i+393+1 = i+1+393 by omega]
+  ring
+
+/-- Scalar of entry i in the flat table of four rows. -/
+def sliceScalar (i : Nat) : Nat := 2^(131 * (i / 4)) * (2 * (i % 4) + 1)
+
+theorem sliceScalar_bound (i : Nat) (hi : i < 16) :
+    0 < sliceScalar i ∧ sliceScalar i < n521 := by
+  interval_cases i <;> unfold sliceScalar n521 <;> decide
+
+/-- What the cache holds, including the offset of each slice. -/
+def Slices (Y : C) (t : Std.Array mid.p521.AffinePoint 16#usize) : Prop :=
+  ∀ i < 16, p521Affine (nist.fromM (sliceScalar i • Y)) (t.val[i]!).xy.val
+
+theorem add_slice_digit_spec (hr : Runs) (X Y : C)
+    (table : Std.Array mid.p521.AffinePoint 16#usize) (ht : Slices Y table)
+    (pt : mid.p521.JacobianPoint) {a : Int} (v : Int) (hpt : jrep (twin X Y a v) pt)
+    (start : Usize) (j : Nat) (hj : j < 4) (hs : start.val = 4 * j)
+    (d : I8) (hd : nafDigit 8 d.val) :
+    mid.p521.JacobianPoint.public_add_slice_digit pt table start d ⦃ r =>
+      jrep (twin X Y a (v + 2^(131*j) * d.val)) r ⦄ := by
+  unfold mid.p521.JacobianPoint.public_add_slice_digit
+  split
+  · rename_i he
+    have : d.val = 0 := by rw [he]; rfl
+    simpa [this] using hpt
+  · rename_i hne
+    have hd0 : d.val ≠ 0 := by
+      intro h
+      exact hne ((IScalar.eq_equiv _ _).mpr (by rw [h]; rfl))
+    obtain ⟨ho, hb⟩ := P256.i8_natAbs d 8 hd hd0
+    norm_num at hb
     step as ⟨a, ha⟩
-    intro k hk1 hk15 hrep
-    have := ha _ _ hp161 hrep (smul_ne Y hord _ _ (by omega) (by omega) (by omega))
-    rwa [nist.fromM_add, ← add_nsmul] at this
-  step with P256.map_spec
-    mid.p521.AffinePoint.public_more_odd_multiples.closure.Insts.CoreOpsFunctionFnMutTupleAffinePointJacobianPoint
-    odd p161 (fun x r => ∀ k : Nat, 1 ≤ k → k ≤ 15 → p521Affine (nist.fromM (k • Y)) x.xy.val →
-      jrep (nist.fromM ((16 + k) • Y)) r) (fun x _ => by
-    simp only [mid.p521.AffinePoint.public_more_odd_multiples.closure.Insts.CoreOpsFunctionFnMutTupleAffinePointJacobianPoint.call_mut]
-    step with hadd x as ⟨r, hr⟩
-    exact hr) as ⟨l, hl⟩
-  apply WP.spec_mono (batch_spec _hr l (fun j => nist.fromM ((16 + (2 * j + 1)) • Y)) (by
-    intro j hj
-    refine ⟨?_, smul_ne_none Y hord _ (by omega) (by omega)⟩
-    exact hl j (by simpa using hj) (2 * j + 1) (by omega) (by omega) (hodd j hj)))
-  intro r hr j hj
-  have := hr j hj
-  rwa [show 16 + (2 * j + 1) = 2 * j + 17 by omega] at this
+    step as ⟨b, hb'⟩
+    simp only [lift, bind_ok]
+    step as ⟨i, hi⟩
+    rw [core.convert.num.FromUsizeU8.from_val_eq, hb', ha, hs] at hi
+    step as ⟨p, hp⟩
+    have hrep : p521Affine (nist.fromM (sliceScalar i.val • Y)) p.xy.val := by
+      rw [hp, getElem_eq_getElem! _ _ (by simp; omega)]
+      exact ht i.val (by omega)
+    have hscalar : sliceScalar i.val = d.val.natAbs * 2^(131*j) := by
+      unfold sliceScalar
+      rw [show i.val / 4 = j by omega, show 2 * (i.val % 4) + 1 = d.val.natAbs by omega, mul_comm]
+    rw [hscalar, mul_smul] at hrep
+    step with digit_point hr (2^(131*j) • Y) d p hrep as ⟨q, hq⟩
+    step with add_affine_spec hr pt q _ _ hpt hq as ⟨r, hr1⟩
+    rw [nist.fromM_add, ← natCast_zsmul, Nat.cast_pow, Nat.cast_ofNat, ← mul_zsmul, mul_comm d.val,
+      add_assoc, ← add_zsmul] at hr1
+    exact hr1
+
+/-- Successive doublings advance one slice. -/
+theorem double_n_spec (hr : Runs) (Y : C) (base : mid.p521.JacobianPoint)
+    (v : Nat) (hb : jrep (nist.fromM (v • Y)) base) :
+    mid.p521.JacobianPoint.double_inplace_n base 131#usize ⦃ r =>
+      jrep (nist.fromM ((2^131 * v : Nat) • Y)) r ⦄ := by
+  unfold mid.p521.JacobianPoint.double_inplace_n
+  have hd := iterate_double Y 131 (v : Int)
+  unfold gpt at hd
+  rw [← natCast_zsmul, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, ← hd]
+  rw [← natCast_zsmul] at hb
+  exact double_inplace_n_spec hr {start := 0#usize, «end» := 131#usize} base _ hb (by decide)
+
+/-- The table builder adds 2B only to B, 3B or 5B, and all sums are finite. -/
+theorem next_odd_spec (hr : Runs) (Y : C) (hord : addOrderOf Y = n521)
+    (j : Nat) (hj : j < 4) (k : Nat) (hk : k < 3) (a b : mid.p521.JacobianPoint)
+    (ha : jrep (nist.fromM (sliceScalar (4*j+k) • Y)) a)
+    (hb : jrep (nist.fromM ((2^(131*j) + 2^(131*j) : Nat) • Y)) b) :
+    mid.p521.JacobianPoint.add a b ⦃ c =>
+      jrep (nist.fromM (sliceScalar (4*j+(k+1)) • Y)) c ⦄ := by
+  have hdiff : sliceScalar (4*j+k) ≠ 2^(131*j) + 2^(131*j) ∧
+      2^(131*j) + 2^(131*j) < n521 ∧
+      sliceScalar (4*j+k) + (2^(131*j) + 2^(131*j)) = sliceScalar (4*j+(k+1)) := by
+    interval_cases j <;> interval_cases k <;> unfold sliceScalar n521 <;> decide
+  apply WP.spec_mono (jac_add_spec hr a b _ _ ha hb
+    (smul_ne Y hord _ _ (sliceScalar_bound _ (by omega)).2 hdiff.2.1 hdiff.1))
+  intro c hc
+  rwa [nist.fromM_add, ← add_smul, hdiff.2.2] at hc
+
+/-- The completed prefix of the Jacobian table before batch normalization. -/
+def Built (Y : C) (n : Nat) (a : Std.Array mid.p521.JacobianPoint 16#usize) : Prop :=
+  ∀ i < n, jrep (nist.fromM (sliceScalar i • Y)) (a.val[i]!)
+
+theorem built_set (Y : C) (n : Nat) (a : Std.Array mid.p521.JacobianPoint 16#usize)
+    (h : Built Y n a) (hn : n < 16) (b : mid.p521.JacobianPoint)
+    (hb : jrep (nist.fromM (sliceScalar n • Y)) b)
+    (a' : Std.Array mid.p521.JacobianPoint 16#usize) (ha : a'.val = a.val.set n b) :
+    Built Y (n+1) a' := by
+  intro i hi
+  rw [ha]
+  have hl : a.val.length = 16 := a.property
+  by_cases e : n = i
+  · subst i; simpa [hl, hn] using hb
+  · simpa [List.getElem!_eq_getElem?_getD, e] using h i (by omega)
+
+theorem build_loop_spec (hr : Runs) (Y : C) (hord : addOrderOf Y = n521)
+    (iter : core.ops.range.Range Usize) (hs : iter.start.val = 0) (he : iter.end.val = 4)
+    (pt : mid.p521.JacobianPoint) (hpt : jrep (nist.fromM Y) pt) :
+    mid.p521.AffinePoint.build_slices_loop iter pt (Array.repeat 16#usize pt) ⦃ r =>
+      Built Y 16 r ⦄ := by
+  unfold mid.p521.AffinePoint.build_slices_loop
+  apply loop.spec_decr_nat (fun x => 4 - x.1.start.val)
+    (fun x => x.1.start.val ≤ 4 ∧ x.1.end.val = 4 ∧
+      jrep (nist.fromM ((2^(131*(x.1.start.val-1)) : Nat) • Y)) x.2.1 ∧ Built Y (4*x.1.start.val) x.2.2)
+  · rintro ⟨it, base, a⟩ ⟨hs, he, hb, ha⟩
+    simp only at hs he hb ha ⊢
+    unfold mid.p521.AffinePoint.build_slices_loop.body
+    step as ⟨o, next, ho, he1⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hn⟩ := ho
+      simp only
+      let j := it.start.val
+      have hj : j < 4 := by unfold j; omega
+      apply WP.spec_bind (Pₘ := fun b => jrep (nist.fromM ((2^(131*j) : Nat) • Y)) b)
+      · split
+        · rename_i hne
+          have hj0 : j ≠ 0 := by simpa [j] using hne
+          apply WP.spec_mono (double_n_spec hr Y base _ hb)
+          intro b h
+          rwa [← pow_add, show 131 + 131*(it.start.val-1) = 131*j by unfold j at *; omega] at h
+        · rename_i hz
+          have hj0 : j = 0 := by simpa [j] using hz
+          simpa [j, show it.start.val = 0 from hj0] using hb
+      intro b hb'
+      step with double_spec hr b _ hb' as ⟨twice, ht⟩
+      rw [nist.fromM_add, ← add_smul] at ht
+      step as ⟨i, hi⟩
+      step as ⟨a0, ha0⟩
+      have hb0 : jrep (nist.fromM (sliceScalar (4*j) • Y)) b := by
+        simpa [sliceScalar] using hb'
+      have h0 := built_set Y (4*j) a ha (by omega) b hb0 a0 (by rw [ha0, Std.Array.set_val_eq, hi])
+      step with next_odd_spec hr Y hord j hj 0 (by decide) b twice hb0 ht as ⟨p1, hp1⟩
+      step as ⟨i1, hi1⟩
+      step as ⟨a1, ha1⟩
+      have h1 := built_set Y (4*j+1) a0 h0 (by omega) p1 hp1 a1
+        (by rw [ha1, Std.Array.set_val_eq, hi1, hi])
+      step as ⟨q1, hq1⟩
+      have eq1 : q1 = p1 := by
+        rw [hq1, getElem_eq_getElem! _ _ (by simp; omega), ha1, Std.Array.set_val_eq, hi1]
+        simp [show i.val + 1 < 16 by omega]
+      rw [eq1]
+      step with next_odd_spec hr Y hord j hj 1 (by decide) p1 twice hp1 ht as ⟨p2, hp2⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨a2, ha2⟩
+      have h2 := built_set Y (4*j+2) a1 h1 (by omega) p2 hp2 a2
+        (by rw [ha2, Std.Array.set_val_eq, hi2, hi])
+      step as ⟨q2, hq2⟩
+      have eq2 : q2 = p2 := by
+        rw [hq2, getElem_eq_getElem! _ _ (by simp; omega), ha2, Std.Array.set_val_eq, hi2]
+        simp [show i.val + 2 < 16 by omega]
+      rw [eq2]
+      step with next_odd_spec hr Y hord j hj 2 (by decide) p2 twice hp2 ht as ⟨p3, hp3⟩
+      step as ⟨i3, hi3⟩
+      step as ⟨a3, ha3⟩
+      have h3 := built_set Y (4*j+3) a2 h2 (by omega) p3 hp3 a3
+        (by rw [ha3, Std.Array.set_val_eq, hi3, hi])
+      refine ⟨by omega, by rw [he1]; exact he, ?_, ?_, by omega⟩
+      · rwa [show next.start.val - 1 = j by unfold j; omega]
+      · rwa [show 4*next.start.val = 4*j+3+1 by unfold j; omega]
+    · obtain ⟨rfl, _⟩ := ho
+      simp only [WP.spec_ok]
+      rwa [show 4*it.start.val = 16 by omega] at ha
+  · simp [hs, he, hpt, Built]
+
+theorem build_slices_spec (hr : Runs) (pt : mid.p521.AffinePoint) (Y : C)
+    (hord : addOrderOf Y = n521) (h : p521Affine (nist.fromM Y) pt.xy.val) :
+    mid.p521.AffinePoint.build_slices pt ⦃ r => Slices Y r ⦄ := by
+  unfold mid.p521.AffinePoint.build_slices
+  step with from_affine_spec pt _ h as ⟨p, hp⟩
+  step with build_loop_spec hr Y hord { start := 0#usize, «end» := 4#usize } rfl rfl p hp as ⟨a, ha⟩
+  exact batch_spec hr (by decide) a (fun i => nist.fromM (sliceScalar i • Y)) fun i hi =>
+    ⟨ha i hi, smul_ne_none Y hord _ (sliceScalar_bound i hi).1 (sliceScalar_bound i hi).2⟩
+
+open rind.spec.comb521
+
+/-- Generator coefficient after column i. The last tooth processed is
+ceil(i/5), scaled by the intervening doublings. -/
+def generator (k i : Nat) : Int :=
+  if 15 < i then 0 else
+    let t := (i + 4) / 5
+    2^(5*t-i) * combAcc (digit k) t 27
+
+theorem generator_zero (k : Nat) (hk : k < 2^521) : generator k 0 = k := by
+  simpa [generator, combAcc_end] using booth_sum k hk
+
+theorem between_teeth (k i : Nat) (h : 15 < i ∨ i % 5 ≠ 0) :
+    generator k i = 2 * generator k (i+1) := by
+  by_cases hi : 15 < i
+  · simp [generator, hi, show 15 < i+1 by omega]
+  have ht : (i+1+4)/5 = (i+4)/5 := by omega
+  simp only [generator, hi, show ¬15 < i+1 by omega, ↓reduceIte, ht]
+  rw [show 5*((i+4)/5)-i = 5*((i+4)/5)-(i+1)+1 by omega, pow_succ', mul_assoc]
+
+theorem at_tooth (k t : Nat) (ht : t < 4) :
+    2 * generator k (5*t+1) = combAcc (digit k) t 0 ∧
+    generator k (5*t) = combAcc (digit k) t 27 := by
+  constructor
+  · by_cases h : t = 3
+    · subst t; norm_num [generator, combAcc_start]
+    rw [combAcc_tooth _ t (by omega)]
+    simp only [generator, show ¬15 < 5*t+1 by omega, ↓reduceIte,
+      show (5*t+1+4)/5 = t+1 by omega, show 5*(t+1)-(5*t+1) = 4 by omega]
+    rw [← mul_assoc]; norm_num
+  · simp [generator, show ¬15 < 5*t by omega, show (5*t+4)/5 = t by omega]
+
+/-- Public lookup uses all 16 entries, just as the fixed-base comb does. -/
+theorem signed_window_spec (hr : Runs) (X : C) (hX : nist.fromM X = p521G)
+    (j : Nat) (hj : j < 27) (d s : U8) (hd : 1 ≤ d.val) (hd' : d.val ≤ 16)
+    (pt : mid.p521.AffinePoint)
+    (hpt : pt.xy.val =
+      ((mid.p521.precomp.CURVE_GENERATOR_PRECOMP_COMB.val[j]!).val.drop (18 * (d.val - 1))).take 18) :
+    (if s != 0#u8 then mid.p521.AffinePoint.negate_y pt else ok pt) ⦃ q =>
+      p521Affine (gpt X (signed d.val s.val * 32^(4*j))) q.xy.val ⦄ := by
+  have hp := tabulated j hj _ hd hd'
+  rw [← affine_take18, ← hpt] at hp
+  rw [← entry_point X hX]
+  split
+  · rename_i hs
+    have hne : s.val ≠ 0 := by simpa using hs
+    rw [ite_eq_right hne]
+    exact negate_y_spec hr pt _ hp
+  · rename_i hs
+    have he : s.val = 0 := by simpa using hs
+    simpa [he] using hp
+
+theorem tooth_loop_spec (hr : Runs) (X Y : C) (hX : nist.fromM X = p521G)
+    (k : Nat) (windows : Std.Array (U8 × U8) 105#usize) (hw : WindowsOk k windows 105)
+    (tooth : Usize) (ht : tooth.val < 4) (result : mid.p521.JacobianPoint) (b : Int)
+    (hres : jrep (twin X Y (combAcc (digit k) tooth.val 0) b) result) :
+    mid.p521.JacobianPoint.public_add_tooth_loop {start := 0#usize, «end» := 27#usize}
+      windows tooth result ⦃ r => jrep (twin X Y (combAcc (digit k) tooth.val 27) b) r ⦄ := by
+  unfold mid.p521.JacobianPoint.public_add_tooth_loop
+  apply loop.spec_decr_nat (fun x => 27 - x.1.start.val)
+    (fun x => x.1.start.val ≤ 27 ∧ x.1.end.val = 27 ∧
+      jrep (twin X Y (combAcc (digit k) tooth.val x.1.start.val) b) x.2)
+  · rintro ⟨it, res⟩ ⟨hs, he, hres⟩
+    simp only at hs he hres ⊢
+    unfold mid.p521.JacobianPoint.public_add_tooth_loop.body
+    step as ⟨o, next, ho, he1⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hst⟩ := ho
+      simp only
+      have hj : it.start.val < 27 := by omega
+      have hacc := combAcc_succ (digit k) _ _ ht hj
+      rw [← hst] at hacc
+      step as ⟨i, hi⟩
+      step as ⟨w, hwv⟩
+      split
+      · rename_i hw105
+        have hw105' : 4 * it.start.val + tooth.val < 105 := by scalar_tac
+        simp only [hw105', ↓reduceIte] at hacc
+        step as ⟨pr, hpr⟩
+        obtain ⟨dg, sg⟩ := pr
+        have hwk := hw _ hw105'
+        rw [getElem_eq_getElem! _ _ (by simp; omega), hwv, hi] at hpr
+        rw [← hpr] at hwk
+        obtain ⟨hdg, hsg⟩ := hwk
+        simp only at hdg hsg
+        have hdig : digit k (4 * it.start.val + tooth.val) = signed dg.val sg.val := by rw [digit, hdg, hsg]
+        rw [hdig] at hacc
+        conv => lhs; change (if dg != 0#u8 then _ else _)
+        split
+        · rename_i hd
+          have hd0 : dg.val ≠ 0 := by simpa using hd
+          have hd16 : dg.val ≤ 16 := by rw [hdg]; exact boothD_le _ (window_lt _ _)
+          step as ⟨tbl, htbl⟩
+          step with public_lookup_spec tbl dg (by omega) hd16 as ⟨pt, hpt⟩
+          rw [htbl, getElem_eq_getElem! _ _ (by simp; omega)] at hpt
+          step with signed_window_spec hr X hX _ hj dg sg (by omega) hd16 pt hpt as ⟨q, hq⟩
+          step with add_affine_spec hr res q _ _ hres hq as ⟨r, hr1⟩
+          rw [nist.fromM_add, add_right_comm, ← add_zsmul] at hr1
+          exact ⟨by omega, by rw [he1, he], by rw [hacc]; exact hr1, by omega⟩
+        · rename_i hd
+          have hd0 : dg.val = 0 := by simpa using hd
+          simp only [WP.spec_ok]
+          refine ⟨by omega, by rw [he1, he], ?_, by omega⟩
+          rw [hacc]; simpa [signed, hd0] using hres
+      · rename_i hw105
+        have hw105' : ¬ 4 * it.start.val + tooth.val < 105 := by scalar_tac
+        simp only [hw105', ↓reduceIte, add_zero] at hacc
+        simp only [WP.spec_ok]
+        exact ⟨by omega, by rw [he1, he], by rw [hacc]; exact hres, by omega⟩
+    · obtain ⟨rfl, _⟩ := ho
+      simp only [WP.spec_ok]
+      rwa [show (27 : Nat) = it.start.val by omega]
+  · exact ⟨by simp, rfl, hres⟩
+
+theorem add_tooth_spec (hr : Runs) (X Y : C) (hX : nist.fromM X = p521G)
+    (k : Nat) (windows : Std.Array (U8 × U8) 105#usize) (hw : WindowsOk k windows 105)
+    (i : Usize) (r : mid.p521.JacobianPoint) (b : Int)
+    (h : jrep (twin X Y (2 * generator k (i.val+1)) b) r) :
+    mid.p521.JacobianPoint.public_add_tooth r windows i ⦃ out =>
+      jrep (twin X Y (generator k i.val) b) out ⦄ := by
+  unfold mid.p521.JacobianPoint.public_add_tooth
+  split
+  · rename_i hi
+    rw [between_teeth _ _ (.inl (by scalar_tac)), WP.spec_ok]
+    exact h
+  simp only [core.num.Usize.is_multiple_of, UScalar.is_multiple_of, bind_ok,
+    show (5#usize).val = 5 from rfl, beq_iff_eq]
+  by_cases hm : i.val % 5 = 0
+  case neg => simpa [hm, between_teeth k i.val (.inr hm)] using h
+  simp only [hm, ↓reduceIte]
+  step as ⟨t, ht⟩
+  have ht4 : t.val < 4 := by scalar_tac
+  have hi : i.val = 5 * t.val := by scalar_tac
+  have ⟨hstart, hend⟩ := at_tooth k t.val ht4
+  rw [hi, hstart] at h
+  rw [hi, hend]
+  exact tooth_loop_spec hr X Y hX k windows hw t ht4 r b h
+
+theorem columns_spec (hr : Runs) (X Y : C) (hX : nist.fromM X = p521G)
+    (table : Std.Array mid.p521.AffinePoint 16#usize) (ht : Slices Y table)
+    (k : Nat) (windows : Std.Array (U8 × U8) 105#usize) (hw : WindowsOk k windows 105)
+    (ds : Std.Array I8 525#usize) (hd : ∀ i < 525, nafDigit 8 (ds.val[i]!).val)
+    (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Usize))
+    (hs : iter.iter.start.val = 0) (he : iter.iter.end.val ≤ 131)
+    (pt : mid.p521.JacobianPoint) (hpt : jrep (twin X Y (generator k iter.iter.end.val) (columns ds.val iter.iter.end.val)) pt) :
+    mid.p521.JacobianPoint.public_sliced_multiply_loop iter table windows ds pt ⦃ r =>
+      jrep (twin X Y (generator k 0) (nafVal ds.val)) r ⦄ := by
+  unfold mid.p521.JacobianPoint.public_sliced_multiply_loop
+  have hl : ds.val.length = 525 := ds.property
+  apply loop.spec_decr_nat (fun x => x.1.iter.end.val)
+    (fun x => x.1.iter.start.val = 0 ∧ x.1.iter.end.val ≤ 131 ∧
+      jrep (twin X Y (generator k x.1.iter.end.val) (columns ds.val x.1.iter.end.val)) x.2)
+  · rintro ⟨it, res⟩ ⟨hs, he, hres⟩
+    simp only at hs he hres ⊢
+    unfold mid.p521.JacobianPoint.public_sliced_multiply_loop.body
+    step as ⟨o, next, hst, ho⟩
+    split_ifs at ho with hlt
+    · obtain ⟨rfl, hend⟩ := ho
+      simp only
+      have hi : next.iter.end.val < 131 := by omega
+      step with is_infinity_spec res _ hres as ⟨bb, hbb⟩
+      apply WP.spec_bind (twin_double_rep hr X Y _ _ res hres bb hbb)
+      intro r hr0
+      step as ⟨d0, hd0⟩
+      rw [getElem_eq_getElem! _ _ (by omega)] at hd0
+      subst d0
+      step with add_slice_digit_spec hr X Y table ht r _ hr0 0#usize 0 (by decide) rfl _
+        (hd (next.iter.end.val) (by omega))
+        as ⟨r1, hr1⟩
+      step as ⟨i1, hi1⟩
+      step as ⟨d1, hd1⟩
+      rw [getElem_eq_getElem! _ _ (by omega), hi1] at hd1
+      subst d1
+      step with add_slice_digit_spec hr X Y table ht r1 _ hr1 4#usize 1 (by decide) rfl _
+        (hd (next.iter.end.val+131) (by omega))
+        as ⟨r2, hr2⟩
+      step as ⟨i2, hi2⟩
+      step as ⟨d2, hd2⟩
+      rw [getElem_eq_getElem! _ _ (by omega), hi2] at hd2
+      subst d2
+      step with add_slice_digit_spec hr X Y table ht r2 _ hr2 8#usize 2 (by decide) rfl _
+        (hd (next.iter.end.val+262) (by omega))
+        as ⟨r3, hr3⟩
+      step as ⟨i3, hi3⟩
+      step as ⟨d3, hd3⟩
+      rw [getElem_eq_getElem! _ _ (by omega), hi3] at hd3
+      subst d3
+      step with add_slice_digit_spec hr X Y table ht r3 _ hr3 12#usize 3 (by decide) rfl _
+        (hd (next.iter.end.val+393) (by omega))
+        as ⟨r4, hr4⟩
+      rw [← hend] at hr4
+      step with add_tooth_spec hr X Y hX k windows hw next.iter.end r4 _ hr4 as ⟨r5, hr5⟩
+      refine ⟨by rw [hst]; exact hs, by omega, ?_, by omega⟩
+      rw [columns_step ds.val hl _ hi]
+      simpa only [Nat.mul_zero, pow_zero, one_mul] using hr5
+    · rw [ho]
+      simp only [WP.spec_ok]
+      rwa [show it.iter.end.val = 0 by omega, columns_zero] at hres
+  · exact ⟨hs, he, hpt⟩
+
+theorem sliced_multiply_spec (hr : Runs) (g p : mid.p521.Scalar) (X Y : C) (hX : nist.fromM X = p521G)
+    (table : Std.Array mid.p521.AffinePoint 16#usize) (ht : Slices Y table) (hg : scNat g < 2^521) (hp : scNat p < 2^521) :
+    mid.p521.JacobianPoint.public_sliced_multiply g p table ⦃ r =>
+      jrep (twin X Y (scNat g) (scNat p)) r ⦄ := by
+  unfold mid.p521.JacobianPoint.public_sliced_multiply
+  step with booth_w5_spec g as ⟨windows, hw⟩
+  step with scalar_naf_spec 4#u32 (by simp) 525#usize (by simp) p hp as ⟨ds, hv, hd⟩
+  step with infinity_spec as ⟨zero, hz⟩
+  step as ⟨digit, hdigit⟩
+  rw [getElem_eq_getElem! _ _ (by simp)] at hdigit
+  subst digit
+  have hz' : jrep (twin X Y 0 0) zero := by
+    simpa [twin, nist.fromM] using hz
+  step with add_slice_digit_spec hr X Y table ht zero 0 hz' 12#usize 3 (by decide) rfl _
+    (hd 524 (by decide)) as ⟨r, hr0⟩
+  step as ⟨it, hit⟩
+  apply WP.spec_mono (columns_spec hr X Y hX table ht (scNat g) windows hw ds hd it
+    (by rw [hit]; rfl) (by rw [hit]; decide) r (by
+      rw [hit]
+      change jrep (twin X Y (generator (scNat g) 131) (columns ds.val 131)) r
+      rw [columns_top ds.val ds.property]
+      simpa [generator] using hr0))
+  intro q hq
+  rwa [hv, generator_zero _ hg] at hq
 
 /-! ## Raw verification, `VerifyingKey::raw_ecdsa_verify` -/
 
-/-- Ready caches hold the odd multiples of `Y` from 1 to 15 and 17 to 31. -/
+/-- A ready cache holds the four slices of `Y`. -/
 def Caches (key : mid.p521.VerifyingKey) (Y : C) : Prop :=
-  rind.reuseCache.Owns key.odd_multiples (OddMultiples Y 1) ∧
-    rind.reuseCache.Owns key.more_odd_multiples (OddMultiples Y 17)
+  rind.reuseCache.Owns key.slices (Slices Y)
 
-/-- The default multiples a verifying key's caches start from. -/
-theorem multiples_default : ∃ v, (core.default.DefaultArray 8#usize
+/-- The default multiples a verifying key's cache starts from. -/
+theorem multiples_default : ∃ v, (core.default.DefaultArray 16#usize
     mid.p521.AffinePoint.Insts.CoreDefaultDefault).default = ok v :=
   ⟨_, by
     simp [core.default.DefaultArray.default, mid.p521.AffinePoint.Insts.CoreDefaultDefault.default]
@@ -991,21 +1352,20 @@ theorem multiples_default : ∃ v, (core.default.DefaultArray 8#usize
 /-- `ReuseCache::new` of a verifying key's multiples returns a cache that
 satisfies every invariant. -/
 theorem multiples_cache_new : ∃ c, low.generic.reuse_cache.ReuseCache.new
-    (core.default.DefaultArray 8#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault) = ok c ∧
+    (core.default.DefaultArray 16#usize mid.p521.AffinePoint.Insts.CoreDefaultDefault) = ok c ∧
     ∀ b, rind.reuseCache.Owns c b :=
   have ⟨v, hv⟩ := multiples_default
   rind.reuseCache.new_exists _ v hv
 
-/-- A clone of a verifying key owns its caches as the key does. -/
+/-- A clone of a verifying key owns its cache as the key does. -/
 theorem vk_clone_spec (key : mid.p521.VerifyingKey) (Y : C) (hc : Caches key Y) :
     mid.p521.VerifyingKey.Insts.CoreCloneClone.clone key ⦃ key' =>
       key'.point = key.point ∧ Caches key' Y ⦄ := by
   obtain ⟨v, hv⟩ := multiples_default
   unfold mid.p521.VerifyingKey.Insts.CoreCloneClone.clone
   simp only [mid.p521.AffinePoint.Insts.CoreCloneClone.clone, bind_ok]
-  step with rind.reuseCache.clone_spec _ v hv key.odd_multiples _ hc.1 as ⟨rc, hrc⟩
-  step with rind.reuseCache.clone_spec _ v hv key.more_odd_multiples _ hc.2 as ⟨rc1, hrc1⟩
-  exact ⟨hrc, hrc1⟩
+  step with rind.reuseCache.clone_spec _ v hv key.slices _ hc as ⟨rc, hrc⟩
+  exact hrc
 
 theorem lt_2_521 (x : Nat) (h : x < n521) : x < 2 ^ 521 := lt_trans h (by unfold n521; decide)
 
@@ -1035,14 +1395,9 @@ theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (Q : nist.Poi
   step with scalar_as_mont_spec r hr as ⟨rm, hrm⟩
   step with scalar_mont_mul_spec sm rm (by rw [hsm]; exact hlt _) (by rw [hrm]; exact hlt _) as ⟨s5, hs5⟩
   step as ⟨u2, hu2⟩
-  have hodd_spec := odd_multiples_spec _hr key.point Y hord hpt
-  step with rind.reuseCache.get_or_build_now_spec
-    mid.p521.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint8
-    key.odd_multiples key _ hc.1 hodd_spec as ⟨odd, hodd⟩
   step with rind.reuseCache.get_or_build_spec
-    mid.p521.VerifyingKey.raw_ecdsa_verify.closure_1.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint8
-    key.more_odd_multiples odd _ hc.2
-    (more_odd_spec _hr Y hord odd hodd) as ⟨more, hmore⟩
+    mid.p521.VerifyingKey.raw_ecdsa_verify.closure.Insts.CoreOpsFunctionFnOnceTupleArrayAffinePoint16
+    key.slices key _ hc (build_slices_spec _hr key.point Y hord hpt) as ⟨slices, hslices⟩
   have hs' : (scNat s : ZMod n521) ≠ 0 := by
     rw [Ne, ZMod.natCast_eq_zero_iff]; exact Nat.not_dvd_of_pos_of_lt hs0 hs
   have hsinv : (scNat si : ZMod n521) = (scNat s : ZMod n521)⁻¹ := by
@@ -1067,13 +1422,16 @@ theorem raw_verify_spec (_hr : Runs) (key : mid.p521.VerifyingKey) (Q : nist.Poi
     rw [hsinv]
     set t : ZMod n521 := (2 ^ 576 : ZMod n521) * (n521RInv : ZMod n521)
     linear_combination (scNat s : ZMod n521)⁻¹ * (scNat r : ZMod n521) * (t + 1) * hR
-  have hmore' : ∀ m, more = some m → OddMultiples Y 17 m := by
-    intro m hm
-    rcases hmore with h | ⟨m', h, hm'⟩
-    · rw [h] at hm; cases hm
-    · rw [h] at hm; cases hm; exact hm'
-  step with twin_multiply_spec _hr u1 u2 (lt_2_521 _ (by rw [hu1]; exact hlt _))
-    (lt_2_521 _ (by rw [hu2]; exact hlt _)) X Y hX odd hodd more hmore' as ⟨pt, hpt⟩
+  have hg := lt_2_521 _ (by rw [hu1]; exact hlt _ : scNat u1 < n521)
+  have hp := lt_2_521 _ (by rw [hu2]; exact hlt _ : scNat u2 < n521)
+  apply WP.spec_bind (Pₘ := fun pt => jrep (twin X Y (scNat u1) (scNat u2)) pt)
+  · unfold mid.p521.AffinePoint.public_mul_base_add
+    rcases slices with _ | table
+    · simp only
+      step with odd_multiples_spec _hr key.point Y hord hpt as ⟨odd, hodd⟩
+      exact twin_multiply_spec _hr u1 u2 hg hp X Y hX odd hodd
+    · exact sliced_multiply_spec _hr u1 u2 X Y hX table (by simpa using hslices) hg hp
+  intro pt hpt
   have hT : nist.add p521 (nist.pow p521 p521G ((scNat e : ZMod n521) * (scNat s : ZMod n521)⁻¹).val)
       (nist.pow p521 (nist.fromM Y) ((scNat r : ZMod n521) * (scNat s : ZMod n521)⁻¹).val) =
       twin X Y (scNat u1) (scNat u2) := by
@@ -1144,7 +1502,7 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
           obtain ⟨c, hcv, hco⟩ := multiples_cache_new
           rw [hcv]
           simp only [bind_ok, WP.spec_ok]
-          exact ⟨_, rfl, hon, by simp, hpk, fun _ _ => ⟨hco _, hco _⟩⟩
+          exact ⟨_, rfl, hon, by simp, hpk, fun _ _ => hco _⟩
         · subst hr; simp
       · subst hr; simp
     · subst hr; simp
@@ -1319,42 +1677,44 @@ def Keygen (res : core.result.Result mid.p521.PrivateKey error.Error) : Prop :=
   (∀ k, res = .Ok k → 0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n521) ∧
     ∀ e, res = .Err e → e = .RngFailed
 
-theorem generate_from_loop_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) (hd : Draws inst)
-    (n : Nat) (rng : T) : mid.p521.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ⦄ := by
+theorem generate_from_loop_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
+    (hd : DrawsAt inst 66#usize Inv)
+    (n : Nat) (rng : T) (hrng : Inv rng) : mid.p521.PrivateKey.generate_from_loop inst n rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
   induction n generalizing rng with
-  | zero => simp [mid.p521.PrivateKey.generate_from_loop, Keygen]
+  | zero => simp [mid.p521.PrivateKey.generate_from_loop, Keygen, hrng]
   | succ n ih =>
     simp only [mid.p521.PrivateKey.generate_from_loop, Array.to_slice_mut, lift, bind_ok]
-    apply WP.spec_bind (hd rng _)
-    rintro ⟨r1, rng1, s1⟩ hr1
+    apply WP.spec_bind (hd rng hrng)
+    rintro ⟨r1, rng1, s1⟩ ⟨hr1, hn⟩
     rcases r1 with _ | e
     · step with from_draw_spec h _ as ⟨p, hp⟩
       split_ifs at hp with hin
       · obtain ⟨k, rfl, hk⟩ := hp
-        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ⦄
+        show (ok (core.result.Result.Ok k, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
         simp only [WP.spec_ok, Keygen]
-        refine ⟨fun k' hk' => ?_, fun e h => nomatch h⟩
+        refine ⟨⟨fun k' hk' => ?_, fun e h => nomatch h⟩, hn⟩
         cases hk'
         rw [hk]; exact hin
       · subst hp
-        exact ih rng1
-    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ⦄
+        exact ih rng1 hn
+    · show (ok (core.result.Result.Err e, rng1) : Result _) ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄
       simp only [WP.spec_ok, Keygen]
-      exact ⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩
+      exact ⟨⟨fun k h => (nomatch h), fun e' h => by cases h; exact hr1 e rfl⟩, hn⟩
 
 /-- `p521::StaticPrivateKey::generate`, P-521's `generate_random_key`. -/
-theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) (hd : Draws inst)
-    (rng : T) : mid.p521.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ⦄ := by
+theorem static_generate_spec (h : Runs) {T : Type} (inst : mid.rng.RandomSource T) {Inv : T → Prop}
+    (hd : DrawsAt inst 66#usize Inv)
+    (rng : T) (hrng : Inv rng) : mid.p521.StaticPrivateKey.generate inst rng ⦃ res => Keygen res.1 ∧ Inv res.2 ⦄ := by
   unfold mid.p521.StaticPrivateKey.generate
-  exact generate_from_loop_spec h inst hd 64 rng
+  exact generate_from_loop_spec h inst hd 64 rng hrng
 
 /-- The nonce loop: if it returns a signature, it is (r, s) for some nonce in
 [1, n), with neither zero. -/
 theorem sign_nonces_spec (h : Runs) {T : Type}
-    (inst : mid.rng.RandomSource T) (hdr : Draws inst) (key : P521SigningKey)
+    (inst : mid.rng.RandomSource T) {Inv : T → Prop} (hdr : DrawsAt inst 66#usize Inv) (key : P521SigningKey)
     (hd : scNat key.private_key.scalar < n521)
-    (e : mid.p521.Scalar) (he : scNat e < n521) (rng : T) :
-    high.ecdsa.SigningKey.sign_with_nonces_loop P521C inst key e rng ⦃ res =>
+    (e : mid.p521.Scalar) (he : scNat e < n521) (rng : {x // Inv x}) :
+    high.ecdsa.SigningKey.sign_with_nonces_loop P521C inst key e rng.val ⦃ res =>
       (∀ rs, res.1 = .Ok rs → ∃ k, 0 < k ∧ k < n521 ∧
         ecdsaP521Sign (scNat key.private_key.scalar) k (scNat e) = some (scNat rs.1, scNat rs.2) ∧
         scNat rs.1 ≠ 0 ∧ scNat rs.2 ≠ 0) ∧ ∀ err, res.1 = .Err err → err = .RngFailed ⦄div := by
@@ -1368,7 +1728,7 @@ theorem sign_nonces_spec (h : Runs) {T : Type}
     mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.public_key_x_scalar,
     mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.raw_ecdsa_sign,
     mid.p521.Scalar.Insts.RindHighCurveScalar.is_zero]
-  step with static_generate_spec h inst hdr x as ⟨res, hres⟩
+  step with static_generate_spec h inst hdr x.val x.property as ⟨res, hres, hn⟩
   obtain ⟨hok, herr⟩ := hres
   obtain ⟨rr, nx⟩ := res
   simp only at hok herr ⊢
@@ -1380,7 +1740,7 @@ theorem sign_nonces_spec (h : Runs) {T : Type}
     step with scalar_is_zero_spec as ⟨b, hb⟩
     split
     · simp only [bind_ok]
-      exact ih nx
+      exact ih ⟨nx, hn⟩
     · rename_i hbf
       have hr0 : scNat r1 ≠ 0 := fun h0 => hbf (hb.mpr h0)
       step with raw_ecdsa_sign_spec key.private_key k e r1 hd hk0 hk he (by rw [hr1]; exact Nat.mod_lt _ n521_pos)
@@ -1388,7 +1748,7 @@ theorem sign_nonces_spec (h : Runs) {T : Type}
       step with scalar_is_zero_spec as ⟨b1, hb1⟩
       split
       · simp only [bind_ok]
-        exact ih nx
+        exact ih ⟨nx, hn⟩
       · rename_i hb1f
         have hs0 : scNat s1 ≠ 0 := fun h0 => hb1f (hb1.mpr h0)
         simp only [bind_ok, WP.dspec_ok]
@@ -1434,7 +1794,7 @@ theorem write_bytes_spec (sc : mid.p521.Scalar) (hsc : scNat sc < n521) (target 
 theorem encode_spec (k : mid.p521.StaticPrivateKey) (hk : scNat k.scalar < n521) (out : Slice U8)
     (hl : 66 ≤ out.length) :
     mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.encode k out ⦃ r =>
-      ∃ sl, r.1 = .Ok sl ⦄ := by
+      ∃ sl, r.1 = .Ok sl ∧ sl.length = 66 ⦄ := by
   unfold mid.p521.StaticPrivateKey.Insts.RindHighCurvePrivateKeyScalar.encode
   simp only [core.slice.Slice.get_mut, core.slice.index.SliceIndexRangeUsizeSlice.get_mut,
     mid.p521.Scalar.BYTES]
@@ -1462,10 +1822,10 @@ theorem get_mut_rangeTo (s : Slice U8) (r : core.ops.range.RangeTo Usize) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s r =
       core.slice.index.SliceIndexRangeToUsizeSlice.get_mut r s := rfl
 
-theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
-    (hinst : high.hash.Hash H Ctx St) (key : P521SigningKey)
+theorem rfc6979_spec (h : Runs) {H Ctx St : Type}
+    (hinst : high.hash.Hash H Ctx St) (hdrbg : Drbg hinst 66#usize) (key : P521SigningKey)
     (hd : scNat key.private_key.scalar < n521)
-    (msg random sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
+    (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
     (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.SigningKey.rfc6979_sign_with_random P521C hinst key msg random sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 66) % n521) sig.length r ⦄div := by
@@ -1487,7 +1847,7 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
   rw [hhash]
   simp only [bind_ok]
   step as ⟨s, back, hs, hback⟩
-  step with encode_spec key.private_key hd s (by simp [Slice.length, hs, Array.repeat]) as ⟨er, eb, sl, hsl⟩
+  step with encode_spec key.private_key hd s (by simp [Slice.length, hs, Array.repeat]) as ⟨er, eb, sl, hsl, hslLen⟩
   rw [hsl]
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   rw [hdg']
@@ -1499,10 +1859,10 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
   step as ⟨s2, back2, hs2, hs2l, hback2⟩
   step with write_bytes_spec e he' s2 (by simp [Slice.length, hs2, Array.repeat, List.slice]) as ⟨s3, hs3l, hs3⟩
   step as ⟨s4, hs4, hs4l⟩
-  obtain ⟨g, hg⟩ := hdrbg.seeds hinst sl s4 random
-  rw [hg]
-  simp only [bind_ok, high.ecdsa.SigningKey.sign_with_nonces]
-  apply WP.dspec_bind (sign_nonces_spec h _ (hdrbg.draws_spec hinst) key hd e he' g)
+  obtain ⟨Inv, seed, draws⟩ := hdrbg
+  step with seed sl s4 random hslLen (by scalar_tac) hrnd as ⟨g, hg⟩
+  simp only [high.ecdsa.SigningKey.sign_with_nonces]
+  apply WP.dspec_bind (sign_nonces_spec h _ draws key hd e he' ⟨g, hg⟩)
   rintro ⟨r2, g2⟩ ⟨hr2ok, hr2err⟩
   simp only at hr2ok hr2err
   simp only [uncurry]
@@ -1522,6 +1882,7 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
       · cases hsign
     simp only [bind_ok]
     step as ⟨s6, back6, hs6, hs6l, hback6⟩
+    · simp [Slice.length, List.slice, hi1]; omega
     step with write_bytes_spec rr hrr s6 (by rw [hs6l]) as ⟨s7, hs7l, hs7⟩
     set O := List.slice 0 i1.val sig.val with hOdef
     have hOl : O.length = 132 := by simp [hOdef, List.slice, hi1]; omega
@@ -1541,9 +1902,10 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
       simp only [List.append_nil, hs7l'] at this
       exact this
     step as ⟨i2, hi2⟩
-    step as ⟨s10, hs10, hs10l⟩
-    simp only [WP.dspec_ok, ecdsaSignOutcome]
     have hs9l' : s9.val.length = 66 := hs9l
+    step as ⟨s10, hs10, hs10l⟩
+    · simp [Slice.length, h8, hi2, hs7l', hs9l']
+    simp only [WP.dspec_ok, ecdsaSignOutcome]
     have hv : s10.val = s7.val ++ s9.val := by
       rw [hs10, h8, hi2]; simp [List.slice, hs7l', hs9l']
     refine ⟨fun out hout => ?_, fun err h => nomatch h⟩
@@ -1565,8 +1927,8 @@ theorem rfc6979_spec (h : Runs) (hdrbg : Drbg) {H Ctx St : Type}
     cases h; right; exact hr2err _ rfl
 
 /-- `ecdsa::SigningKey::sign` at P-521. -/
-theorem ecdsa_sign_spec (h : Runs) (hdrbg : Drbg) (hfill : Fills)
-    {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St) (key : P521SigningKey)
+theorem ecdsa_sign_spec (h : Runs) (hfill : getrandom.Returns 16#usize)
+    {H Ctx St : Type} (hinst : high.hash.SignatureHash H Ctx St) (hdrbg : Drbg hinst.HashInst 66#usize) (key : P521SigningKey)
     (hd : scNat key.private_key.scalar < n521)
     (msg sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.HashInst.hash msg = ok d)
     (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
@@ -1574,15 +1936,15 @@ theorem ecdsa_sign_spec (h : Runs) (hdrbg : Drbg) (hfill : Fills)
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 66) % n521) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.sign mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   step with new_secret_spec h
-  step as ⟨rs, back, hrs, hback⟩
-  obtain ⟨⟨fr, fs⟩, hf⟩ := hfill rs
+  simp only [Array.to_slice_mut, lift, bind_ok, uncurry]
+  obtain ⟨fr, fs, hf⟩ := getrandom.fill_returns hfill
   rw [hf]
-  simp only [bind_ok, uncurry]
+  simp only [bind_ok]
   rcases fr with _ | ferr
-  · simp only [core.result.Result.map_err, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
-    step as ⟨rnd, hrnd⟩
-    exact rfc6979_spec h hdrbg hinst.HashInst key hd msg rnd sig dg d hhash hdg'
-  · simp only [core.result.Result.map_err, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
+  · simp only [core.result.Result.map_err, uncurry, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
+    exact rfc6979_spec h hinst.HashInst hdrbg key hd msg ((Array.repeat 16#usize 0#u8).from_slice fs).to_slice sig dg
+      (by simp only [Slice.length, Array.val_to_slice]; exact ((Array.repeat 16#usize 0#u8).from_slice fs).property) d hhash hdg'
+  · simp only [core.result.Result.map_err, uncurry, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, ecdsaSignOutcome]
     simp

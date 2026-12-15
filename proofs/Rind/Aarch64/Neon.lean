@@ -370,3 +370,37 @@ def core.core_arch.arm_shared.neon.generated.vreinterpretq_u64_u32
 def core.core_arch.arm_shared.neon.generated.vreinterpretq_u32_u64
     (a : core.core_arch.arm_shared.neon.uint64x2_t) : Result core.core_arch.arm_shared.neon.uint32x4_t :=
   ok a
+
+/-! ## Argon2's two NEON fills -/
+
+/-- UZP1 collects the even words of each operand. -/
+def core.core_arch.aarch64.neon.generated.vuzp1q_u32 (a b : BitVec 128) : Result (BitVec 128) :=
+  ok ((lane32 b 2 ++ lane32 b 0) ++ (lane32 a 2 ++ lane32 a 0))
+
+/-- The low two words of a four-word vector. -/
+def core.core_arch.arm_shared.neon.generated.vget_low_u32 (a : BitVec 128) : Result (BitVec 64) :=
+  ok (lane64 a 0)
+
+/-- UMULL multiplies two pairs of unsigned words to full doublewords. -/
+def core.core_arch.arm_shared.neon.generated.vmull_u32 (a b : BitVec 64) : Result (BitVec 128) :=
+  let widen (v : BitVec 64) (offset : Nat) := (v.extractLsb' offset 32).setWidth 64
+  ok ((widen a 32 * widen b 32) ++ (widen a 0 * widen b 0))
+
+/-- UMULL2 takes the high halves of both source registers. -/
+def core.core_arch.aarch64.neon.generated.vmull_high_u32 (a b : BitVec 128) : Result (BitVec 128) :=
+  core.core_arch.arm_shared.neon.generated.vmull_u32 (lane64 a 1) (lane64 b 1)
+
+/-- REV64 on words exchanges each doubleword's two halves. -/
+def core.core_arch.arm_shared.neon.generated.vrev64q_u32 (a : BitVec 128) : Result (BitVec 128) :=
+  ok ((lane64 a 1).rotateRight 32 ++ (lane64 a 0).rotateRight 32)
+
+/-- USHR shifts each doubleword right, leaving zero for a shift of 64. -/
+def core.core_arch.arm_shared.neon.generated.vshrq_n_u64 (n : Std.I32) (a : BitVec 128) :
+    Result (BitVec 128) :=
+  ok ((lane64 a 1 >>> n.bv.toNat) ++ (lane64 a 0 >>> n.bv.toNat))
+
+/-- XAR rotates the two doublewords of the XOR independently. -/
+def core.core_arch.aarch64.neon.generated.vxarq_u64 (n : Std.I32) (a b : BitVec 128) :
+    Result (BitVec 128) :=
+  let turn (i : Nat) := (lane64 a i ^^^ lane64 b i).rotateRight n.bv.toNat
+  ok (turn 1 ++ turn 0)

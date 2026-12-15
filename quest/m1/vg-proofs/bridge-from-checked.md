@@ -17,10 +17,6 @@ Decided 2026-12-04 (maintainer, `/quest-plan`): ✅ bridge VG claims directly fr
 - **Ledger and negative tests:** Move `Vg*.lean` in `admin/ledger` from the hand-restated VG group to the generated-bridge group under `Rind/<Arch>/Generated/` (and delete the `Vg*Ct.lean` axiom entries), update `Rind/<Arch>/Axioms.lean` `#guard_msgs` pins, and add negative tests confirming that hand-editing a generated VG bridge axiom, omitting or swapping an artifact's `Prog` in `vg-print`, or introducing a new hand-written `Vg*.lean` axiom fails `admin/prove`.
 - **Retire superseded parts of `admin/vg-binding`:** Simplify `admin/vg-binding` once Lean itself checks every theorem-to-contract and theorem-to-`Prog` link, keeping only the check that every vendored `rind/src/low/<arch>/vg/vg_*.rs` root is covered by a bridged artifact or listed in `UNCOVERED`.
 
-## Required
-
-- [Vendor and check VG proofs](/quest/m1/vg-proofs/vendor-and-check.md) - provides the checked VG `Verified` artifacts in `proofs/`'s Lake workspace
-
 ## Related
 
 - [Remaining pyca/verified-garbage routines gain Lean leakage contracts](/quest/m2/tcb/leakage-contracts-remaining.md) - remaining VG leakage contracts that land as direct theorems once this lands

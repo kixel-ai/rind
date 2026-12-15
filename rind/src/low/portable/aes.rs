@@ -34,7 +34,7 @@ impl AesKey {
     /// Encrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
     pub(crate) fn cbc_encrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        self.0.cbc_encrypt(iv, blocks);
+        self.0.cbc_encrypt_blocks(iv, blocks);
     }
 
     /// The key's length in bytes, 16, 24, or 32, which no API reads but
@@ -69,7 +69,7 @@ impl AesDecKey {
     /// Decrypts whole blocks in place in CBC mode, the first chained from
     /// `iv`.
     pub(crate) fn cbc_decrypt(&self, iv: &[u8; 16], blocks: &mut [[u8; 16]]) {
-        self.0.cbc_decrypt(iv, blocks);
+        self.0.cbc_decrypt_blocks(iv, blocks);
     }
 }
 

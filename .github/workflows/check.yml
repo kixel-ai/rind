@@ -5,8 +5,11 @@ permissions:
 
 # The unscoped backstop for the local `just ci`'s and the queue's diff-scoped
 # gate, and the one run of the tasks that gate leaves out: every quest.toml
-# task, reusing no pass, on main's head once a day, rather than on each push, which the next push
-# cancelled a quarter of the time.
+# task on main's head once a day, rather than on each push, which the next push
+# cancelled a quarter of the time. It reuses passes through Kixel Quest's
+# remote task cache, compilations through the shared mbx cache (read-only),
+# and the dev shell through nix.kixel.quest, and its job summary reports how
+# much each layer served.
 on:
   schedule:
     - cron: "23 15 * * *"
@@ -22,6 +25,12 @@ jobs:
     runs-on: ubuntu-24.04
     # Backstop a hang instead of holding the runner for the 6-hour default.
     timeout-minutes: 60
+    permissions:
+      contents: read
+      # Kixel Quest trades the job's OIDC token for a read-only mbx key and for
+      # task-cache access, which records passes only on a protected main
+      # schedule; any other run reads public passes alone.
+      id-token: write
 
     steps:
       - name: Checkout
@@ -34,8 +43,45 @@ jobs:
 
       - uses: ./.github/actions/nix
 
+      # Realized alone, before the Rust cache's own `nix develop` would, so the
+      # summary can tell substituted paths from built ones.
+      - name: Dev shell
+        run: |
+          set -o pipefail
+          nix develop --command true 2>&1 | tee "$RUNNER_TEMP/nix.log"
+
       - name: Rust cache
         uses: ./.github/actions/rust-cache
 
+      - name: Set up mbx
+        uses: kixel-ai/quest/.github/actions/setup-mbx@5cdea3ba73435dfb88a6cbab10e19c82443719ca # main
+        with:
+          auth: oidc
+          # Keep the hosted runner read-only. Publishing a full build would
+          # exhaust its disk space.
+          mbx-write: false
+
       - name: Check
-        run: nix develop --command just ci --all
+        run: |
+          set -o pipefail
+          nix develop --command quest test --tier nightly --all 2>&1 | tee "$RUNNER_TEMP/quest.log"
+
+      - name: Cache report
+        if: always()
+        run: |
+          {
+            echo "### Cache layers"
+            echo
+            echo "| Layer | Served | Rebuilt |"
+            echo "| --- | --- | --- |"
+            nix_log="$RUNNER_TEMP/nix.log"
+            fetched=$(grep -c "^copying path '/nix/store" "$nix_log" || true)
+            built=$(grep -c "^building '/nix/store" "$nix_log" || true)
+            echo "| Nix dev shell | ${fetched} paths substituted | ${built} derivations built |"
+            stats=$(mbx stats --json 2>/dev/null || echo '{}')
+            jq -r '.savings.compilations // {} | "| mbx | \(.hits // 0) compilations hit | \(.misses // 0) missed, \(.unconsulted // 0) unconsulted, \(.bypasses // 0) bypassed |"' <<<"$stats"
+            quest_log="$RUNNER_TEMP/quest.log"
+            hit=$(grep -c "^quest: cached (hit) " "$quest_log" || true)
+            ran=$(grep -c "^quest: ran " "$quest_log" || true)
+            echo "| quest task cache | ${hit} units hit | ${ran} units ran |"
+          } >> "$GITHUB_STEP_SUMMARY"

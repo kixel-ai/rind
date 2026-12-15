@@ -303,20 +303,4 @@ axiom p521_jmixadd_spec_generated (p3 p1 : Std.Array U64 27#usize) (p2 : Std.Arr
     low.aarch64.p521_jmixadd.p521_jmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p521RepresentsCoords P1 (rind.spec.tripleNat9 p1.val)) ∧ ((rind.spec.p521Represents2 P2 (rind.spec.pairNat9 p2.val)) ∧ (¬(P1 = P2)))) → (rind.spec.p521RepresentsCoords (rind.spec.p521Add P1 P2) (rind.spec.tripleNat9 r.val)))) ⦄
 
-/-- `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
-proofs/hol-light/aarch64/p256_montjmixadd.ml#L2170, whose registers `P256_MONTJMIXADD_ALT_SAME_X_CORRECT` bounds,
-proofs/hol-light/aarch64/p256_montjmixadd.ml#L2047.
-Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom p256_montjmixadd_same_x_spec_generated (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
-    low.aarch64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
-      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p256Represents P1 (rind.spec.tripleNat p1.val)) ∧ ((rind.spec.p256Represents2 P2 (rind.spec.pairNat p2.val)) ∧ ((P1 = P2) ∨ (P1 = (rind.spec.p256Neg P2))))) → ((rind.spec.wordsNat ((r.val.drop 8).take 4)) = 0))) ⦄
-
-/-- `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
-proofs/hol-light/aarch64/p384_montjmixadd.ml#L3955, whose registers `P384_MONTJMIXADD_ALT_SAME_X_CORRECT` bounds,
-proofs/hol-light/aarch64/p384_montjmixadd.ml#L3832.
-Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom p384_montjmixadd_same_x_spec_generated (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
-    low.aarch64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
-      ∀ P1 : rind.spec.nist.Point, (∀ P2 : rind.spec.nist.Point, (((rind.spec.p384Represents P1 (rind.spec.tripleNat6 p1.val)) ∧ ((rind.spec.p384Represents2 P2 (rind.spec.pairNat6 p2.val)) ∧ ((P1 = P2) ∨ (P1 = (rind.spec.p384Neg P2))))) → ((rind.spec.wordsNat ((r.val.drop 12).take 6)) = 0))) ⦄
-
 end rind.aarch64

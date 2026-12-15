@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.SlhDsaGlue
+public import Rind.X86_64.SlhDsaGlueSpec
 public import Rind.X86_64.SlhDsaChains
 import Rind.Bytes
 @[expose] public section

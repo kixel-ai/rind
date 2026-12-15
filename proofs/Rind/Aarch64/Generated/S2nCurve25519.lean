@@ -3,7 +3,6 @@ module
 -- Do not edit: `admin/prove bytes` regenerates it and fails on any difference.
 
 public import Rind.Aarch64.Funs
-public import Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol
 public import Rind.Ed25519
 public import Rind.Spec
 @[expose] public section
@@ -31,13 +30,6 @@ axiom bignum_mod_n25519_spec_generated (z : Std.Array U64 4#usize) (x : Slice U6
     low.aarch64.bignum_mod_n25519.bignum_mod_n25519 z x ⦃ r =>
       (rind.spec.wordsNat r.val) = ((rind.spec.wordsNat x.val) % rind.spec.n25519) ⦄
 
-/-- `BIGNUM_SQR_P25519_ALT_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sqr_p25519_alt.ml#L106.
-Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_sqr_p25519_spec_generated (z x : Std.Array U64 4#usize) :
-    low.aarch64.bignum_sqr_p25519.bignum_sqr_p25519 z x ⦃ r =>
-      (rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) ^ 2) % rind.spec.p25519) ⦄
-
 /-- `BIGNUM_NEG_P25519_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p25519.ml#L47.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -52,20 +44,6 @@ axiom bignum_mul_p25519_spec_generated (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_mul_p25519.bignum_mul_p25519 z x y ⦃ r =>
       (rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) % rind.spec.p25519) ⦄
 
-/-- `BIGNUM_ADD_P25519_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p25519.ml#L47.
-Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_add_p25519_spec_generated (z x y : Std.Array U64 4#usize) :
-    low.aarch64.bignum_add_p25519.bignum_add_p25519 z x y ⦃ r =>
-      (((rind.spec.wordsNat x.val) < rind.spec.p25519) ∧ ((rind.spec.wordsNat y.val) < rind.spec.p25519)) → ((rind.spec.wordsNat r.val) = (((rind.spec.wordsNat x.val) + (rind.spec.wordsNat y.val)) % rind.spec.p25519)) ⦄
-
-/-- `BIGNUM_SUB_P25519_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sub_p25519.ml#L45.
-Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_sub_p25519_spec_generated (z x y : Std.Array U64 4#usize) :
-    low.aarch64.bignum_sub_p25519.bignum_sub_p25519 z x y ⦃ r =>
-      (((rind.spec.wordsNat x.val) < rind.spec.p25519) ∧ ((rind.spec.wordsNat y.val) < rind.spec.p25519)) → ((((rind.spec.wordsNat r.val) : Nat) : Int) = (((((rind.spec.wordsNat x.val) : Nat) : Int) - (((rind.spec.wordsNat y.val) : Nat) : Int)) % ((rind.spec.p25519 : Nat) : Int))) ⦄
-
 /-- `BIGNUM_MADD_N25519_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_madd_n25519_alt.ml#L829, whose registers `BIGNUM_MADD_N25519_ALT_CORRECT` bounds,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_madd_n25519_alt.ml#L223.
@@ -73,17 +51,6 @@ Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` chec
 axiom bignum_madd_n25519_spec_generated (z x y c : Std.Array U64 4#usize) :
     low.aarch64.bignum_madd_n25519.bignum_madd_n25519 z x y c ⦃ r =>
       (rind.spec.wordsNat r.val) = ((((rind.spec.wordsNat x.val) * (rind.spec.wordsNat y.val)) + (rind.spec.wordsNat c.val)) % rind.spec.n25519) ⦄
-
-/-- `BIGNUM_INVSQRT_P25519_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_invsqrt_p25519_alt.ml#L1307, whose registers `BIGNUM_INVSQRT_P25519_ALT_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_invsqrt_p25519_alt.ml#L945.
-Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
-axiom bignum_invsqrt_p25519_spec_generated (z x : Std.Array U64 4#usize) :
-    low.aarch64.bignum_invsqrt_p25519.bignum_invsqrt_p25519 z x ⦃ r =>
-      (r.1.bv.toInt = (jacobiSym (((rind.spec.wordsNat x.val) : Nat) : Int) rind.spec.p25519)) ∧
-      ((rind.spec.wordsNat r.2.val) < rind.spec.p25519) ∧
-      (Even (rind.spec.wordsNat r.2.val)) ∧
-      (((jacobiSym (((rind.spec.wordsNat x.val) : Nat) : Int) rind.spec.p25519) = ((1 : Nat) : Int)) → ((Nat.ModEq rind.spec.p25519) ((rind.spec.wordsNat x.val) * ((rind.spec.wordsNat r.2.val) ^ 2)) 1)) ⦄
 
 /-- `CURVE25519_X25519BASE_BYTE_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519base_byte_alt.ml#L3876, whose registers `CURVE25519_X25519BASE_BYTE_ALT_CORRECT` bounds,
