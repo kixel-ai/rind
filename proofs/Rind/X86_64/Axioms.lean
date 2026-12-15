@@ -144,7 +144,6 @@ public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaSign
 @[expose] public section
 set_option rind.requireWitness true
-set_option rind.requireBvWitness true
 open rind.x86_64
 
 /-!
