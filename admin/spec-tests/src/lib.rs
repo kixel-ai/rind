@@ -1,7 +1,7 @@
 //! Tests the Lean specs `proofs/README.md`'s trust base trusts as
 //! transliterations of their standards: runs each, as the compiled
 //! `spec-server` answers, on its algorithm's published vectors from
-//! `thirdparty/vectors/` and, for ML-DSA, SLH-DSA, and X25519, `thirdparty/acvp/`, and
+//! `thirdparty/vectors/`, `thirdparty/acvp/`, and rind-ring's RSA-PSS tests, and
 //! on random inputs from a fixed seed compared with rind's output, and fails
 //! on any disagreement. RFC 6979's nonces, which rind computes only hedged,
 //! are compared with RustCrypto's `rfc6979` instead. `admin/prove spec-tests` runs it.
