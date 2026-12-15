@@ -43,24 +43,24 @@ private theorem sealer_key (h : RunsAesGcm) (alg : Algorithm) (key : Slice U8)
 
 /-- The observable contract for any partition. Rejected pieces can be followed
 by further calls, and only successful pieces contribute to one-shot GCM. -/
-def Seals (d : Spec) (s : aead.Sealer) (plain cipher : Bytes) : List (Slice U8) → Prop
+def GcmSeals (d : Spec) (s : aead.Sealer) (plain cipher : Bytes) : List (Slice U8) → Prop
   | [] => s.finish ⦃ tag =>
       (bvs cipher, bvs tag.bytes.val) = gcmEncrypt d.alg d.key (bvs d.nonce.val) (bvs plain) (bvs d.aad) ⦄
   | input :: rest => s.update input ⦃ r =>
       if limit < plain.length + input.length then
-        r = (.Err .WrongLength, s, input) ∧ Seals d r.2.1 plain cipher rest
+        r = (.Err .WrongLength, s, input) ∧ GcmSeals d r.2.1 plain cipher rest
       else r.1 = .Ok () ∧ r.2.2.length = input.length ∧
-        Seals d r.2.1 (plain ++ input.val) (cipher ++ r.2.2.val) rest ⦄
+        GcmSeals d r.2.1 (plain ++ input.val) (cipher ++ r.2.2.val) rest ⦄
 
 private theorem updates {d : Spec} {k : Methods} (h : Correct d k)
     (he : ∃ e, low.entry.Entry.new_secret = ok e) (pieces : List (Slice U8))
     (st : State) (p c : Bytes) (ha : st.aadLen = d.aad.length) (hl : st.len = c.length)
     (hm : c.length ≤ limit) (ho : Output d 16 p c) (hs : gcm.Ready d st.cursor c) :
-    Seals d (.AesGcm k st) p c pieces := by
+    GcmSeals d (.AesGcm k st) p c pieces := by
   obtain ⟨e, he⟩ := he
   induction pieces generalizing st p c with
   | nil =>
-    simp only [Seals, aead.Sealer.finish, he, bind_ok]
+    simp only [GcmSeals, aead.Sealer.finish, he, bind_ok]
     apply WP.spec_bind (finish_spec h st hl ha hm hs)
     rintro tag ⟨ht, htag⟩
     simp only [dite_eq_left ht, low.ct.public_slice, bind_ok, WP.spec_ok, Std.Array.from_val]
@@ -70,7 +70,7 @@ private theorem updates {d : Spec} {k : Methods} (h : Correct d k)
     exact Prod.ext rfl htag
   | cons input rest ih =>
     have hlen := ho.1
-    simp only [Seals, aead.Sealer.update]
+    simp only [GcmSeals, aead.Sealer.update]
     by_cases tooLong : limit < p.length + input.length
     · have bad : ¬ accepted st input.length := by unfold accepted; omega
       simp only [ite_eq_right bad, WP.spec_ok, ite_eq_left tooLong]
@@ -89,6 +89,29 @@ private theorem updates {d : Spec} {k : Methods} (h : Correct d k)
       · rw [hlen] at hout
         exact ho.append hout
 
+/-- Start from any expanded AES-GCM key with the schedule and table for these bytes. -/
+theorem sealer_of_key (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
+    (key : List (BitVec 8)) (g : mid.aes_gcm.AesGcm)
+    (hg : GcmReady alg (seqNat8ToSeqNat32LE key) g) (hk : AesIs alg key g.key)
+    (nonce : aead.Nonce) (aad : Slice U8) (pieces : List (Slice U8)) :
+    aead.Sealer.new (.AesGcm g) nonce aad ⦃ started =>
+      if 2^61 ≤ aad.length then started = .Err .WrongLength
+      else ∃ s, started = .Ok s ∧ GcmSeals ⟨alg, key, nonce.bytes, aad.val⟩ s [] [] pieces ⦄ := by
+  simp only [aead.Sealer.new]
+  apply WP.spec_bind (check_gcm_lengths_eq aad.len 0#usize)
+  rintro _ rfl
+  simp only [Slice.len_val, show (0#usize).val = 0 from rfl, show ¬ 2^36 - 32 < 0 by decide, or_false]
+  by_cases ha : 2^61 ≤ aad.length
+  · simp only [ite_eq_left ha, WP.spec_ok]
+  · simp only [ite_eq_right ha]
+    obtain ⟨e, he⟩ := he
+    simp only [he, bind_ok]
+    let d : Spec := ⟨alg, key, nonce.bytes, aad.val⟩
+    have hc := sealer_methods d g hg hk
+    apply WP.spec_bind (start_spec hc (Nat.lt_of_not_ge ha) aad.property)
+    rintro st ⟨ha, hl, hs⟩
+    exact (WP.spec_ok _).2 ⟨_, rfl, updates hc ⟨e, he⟩ pieces st [] [] ha hl (by simp) ⟨rfl, by simp⟩ hs⟩
+
 /-- Starting with an AES-GCM key, a 96-bit nonce and any AAD, every sequence
 of updates followed by finish gives Vale's one-shot ciphertext and tag.
 An oversized AAD is rejected before any sealer exists. -/
@@ -100,7 +123,7 @@ theorem aes_gcm_sealer (h : RunsAesGcm) (alg : Algorithm) (algorithm : aead.Algo
       if key.length ≠ 4 * nk alg then r = .Err .WrongLength
       else ∃ k, r = .Ok k ∧ aead.Sealer.new k nonce aad ⦃ started =>
         if 2^61 ≤ aad.length then started = .Err .WrongLength
-        else ∃ s, started = .Ok s ∧ Seals ⟨alg, bvs key.val, nonce.bytes, aad.val⟩ s [] [] pieces ⦄ ⦄ := by
+        else ∃ s, started = .Ok s ∧ GcmSeals ⟨alg, bvs key.val, nonce.bytes, aad.val⟩ s [] [] pieces ⦄ ⦄ := by
   have hlen : algorithm.key_len.val = 4 * nk alg := by
     rcases halg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
   have hexp : algorithm.expand = aead.Expanded.expand mid.aes_gcm.AesGcm.Insts.RindAeadCipher := by
@@ -113,20 +136,7 @@ theorem aes_gcm_sealer (h : RunsAesGcm) (alg : Algorithm) (algorithm : aead.Algo
     rintro g ⟨hg, hk⟩
     simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.inner, bind_ok]
     refine (WP.spec_ok _).2 ⟨_, rfl, ?_⟩
-    simp only [aead.Sealer.new]
-    apply WP.spec_bind (check_gcm_lengths_eq aad.len 0#usize)
-    rintro _ rfl
-    simp only [Slice.len_val, show (0#usize).val = 0 from rfl, show ¬ 2^36 - 32 < 0 by decide, or_false]
-    by_cases ha : 2^61 ≤ aad.length
-    · simp only [ite_eq_left ha, WP.spec_ok]
-    · simp only [ite_eq_right ha]
-      obtain ⟨e, he⟩ := (sealer_runs h).1
-      simp only [he, bind_ok]
-      let d : Spec := ⟨alg, bvs key.val, nonce.bytes, aad.val⟩
-      have hc := sealer_methods d g hg hk
-      apply WP.spec_bind (start_spec hc (Nat.lt_of_not_ge ha) aad.property)
-      rintro st ⟨ha, hl, hs⟩
-      exact (WP.spec_ok _).2 ⟨_, rfl, updates hc ⟨e, he⟩ pieces st [] [] ha hl (by simp) ⟨rfl, by simp⟩ hs⟩
+    exact sealer_of_key (sealer_runs h).1 alg _ g hg hk nonce aad pieces
   · have hne : key.len ≠ algorithm.key_len := by intro he; apply hl; rw [← hlen, ← he]; simp
     simp only [ite_eq_left hne, ite_eq_left hl, WP.spec_ok]
 

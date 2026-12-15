@@ -8,9 +8,11 @@ for every partition on armv7 and both portable widths.
 ## Plan
 
 Decided 2026-12-14 (afk, /quest-afk): instantiate the shared incremental
-proof from x86_64 and aarch64 on the remaining targets.
+proof here so the hot tiers can land in m2 ahead of the cold tiers.
 
-Compose the translated API and partial-block invariant with each tier's
+The shared proof now covers every x86_64 and aarch64 tier.
+
+Compose the quote-checked API and partial-block invariant with each tier's
 CTR and GHASH proofs. Keep cumulative lengths independent of slice size
 on 32-bit targets. Pin the API axioms and extend the proof ledger and
 sealer benchmark coverage.

@@ -142,7 +142,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7/Rsa`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
-- `Rind`: `GcmStream`, `Hide`, `ReuseCache`
+- `Rind`: `GcmStreamModel`, `Hide`, `ReuseCache`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `VpaesModel`, `XWingModel`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -172,6 +172,9 @@ into a side branch
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)).
 `X86_64`'s `AesNohwCbcModel` and the composed loop in `AesGcmModel` also
 depend on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
+`GcmStreamModel` and the `Sealer` dispatch in `AeadDispatch` retain the
+key borrow across mutable calls, with mutable chunk and zipped iteration
+in `GcmSealer`.
 `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
@@ -4470,13 +4473,15 @@ needs the SHA3 check to return and the lazy VG cell to start empty.
 `aes_gcm_sealer` in `Rind/X86_64/GcmSealer.lean` and its aarch64 copy
 proves `aead::Key::new` and `aead::Sealer::{new, update, finish}` against
 Vale's one-shot `gcmEncrypt` for AES-128, AES-192 and AES-256 under the
-same `RunsAesGcm` hypotheses. It covers every partition, including empty
-pieces and splits inside a block. Wrong key lengths and AAD of 2^61 bytes
-or more are refused. Passing 2^36 - 32 message bytes leaves the sealer
-and buffer unchanged, and the proof continues through subsequent calls.
-Only individual slices must fit in `usize`.
+same `RunsAesGcm` hypotheses. The underlying `sealer_of_key` also accepts
+any expanded key with the matching schedule and GHASH table. The proof covers
+every partition, including empty pieces and splits inside a block. Wrong key
+lengths and AAD of 2^61 bytes or more are refused. A piece that would take
+the message past 2^36 - 32 bytes leaves the sealer and buffer unchanged,
+and the proof continues through subsequent calls. Only individual slices
+must fit in `usize`.
 
-`AeadDispatch` models the public dispatch. `Rind/GcmStream.lean` models
+`AeadDispatch` models the public dispatch. `Rind/GcmStreamModel.lean` models
 the live key borrow and mutable slice loops that Aeneas cannot translate.
 Both quote the Rust. `GcmStreamProof` tracks the counter, GHASH after
 padded AAD and complete ciphertext blocks, and the pending ciphertext
@@ -5374,7 +5379,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
   GCM-AD, and AES key schedules, likewise; `Rind/X86_64/GcmKey.lean`, the hand model
-  of `aead::gcm::Key` and its proofs. `Rind/{GcmCounter,GcmStream,GcmStreamProof,GcmMethods}.lean`,
+  of `aead::gcm::Key` and its proofs. `Rind/{GcmCounter,GcmStreamModel,GcmStreamProof,GcmMethods}.lean`,
   both targets' `GcmBackend.lean` and `Rind/X86_64/GcmSealer.lean` cover incremental
   AES-GCM. `Rind/X86_64/AeadVec.lean` covers the AEAD
   API's `Vec` buffers; `Rind/X86_64/ChaCha20Poly1305Api.lean`, the

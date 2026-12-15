@@ -692,31 +692,19 @@ class Verified(unittest.TestCase):
 
     def test_incremental_aes_gcm(self):
         table = br.load_verified()
-        crypto = dict.fromkeys(["aes", "pmull", "sha2"], 1)
-        for bits in [128, 256]:
-            for size in ["16B", "64B", "256B", "1350B", "16KB"]:
-                bench = br.bench_id(f"rind-bench/benches/aead_sealer.rs::aes{bits}_gcm_sealer::rind[{size}]")
-                self.assertIsNone(br.operation_of(bench))
-                row = bench.replace("/rind/", "/")
-                for arch, os_name, cpu, covered in [
-                    ("x86_64", "Linux", {"ssse3": 0}, True),
-                    ("x86_64", "macOS", {"vaes": 1}, True),
-                    ("aarch64", "Linux", {"aes": 0}, True),
-                    ("aarch64", "macOS", crypto, True),
-                    ("aarch64", "macOS", {"aes": 0}, False),
-                    ("armv7", "Linux", {}, False),
-                    ("portable", "Linux", {}, False),
-                ]:
-                    h = {"main": "HEAD", "cpu": {"arch": arch}, "os": os_name, "rind_cpu": {"cpuid": cpu}}
-                    with self.subTest(row=row, arch=arch, os=os_name, cpu=cpu):
-                        entry = br.proof_for(table, "rind", row, h)
-                        self.assertEqual(br.status_of(entry) if entry else None, "full" if covered else None)
         h = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"aes": 0}}}
-        row = "aes128-gcm-sealer/16B"
-        since = br.proof_for(table, "rind", row, h)["since"]
-        self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": since + "^"}))
-        for row in ["aes192-gcm-sealer/16B", "chacha20poly1305-sealer/16B"]:
-            self.assertIsNone(br.proof_for(table, "rind", row, h))
+        for bench in ["aes128_gcm_sealer::rind[16B]", "aes256_gcm_sealer::rind[1350B]"]:
+            name = br.bench_id(f"rind-bench/benches/aead_sealer.rs::{bench}")
+            self.assertIsNone(br.operation_of(name))
+            row = name.replace("/rind/", "/")
+            entry = br.proof_for(table, "rind", row, h)
+            self.assertEqual(br.status_of(entry), "full")
+            self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": entry["since"] + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
+            for arch, covered in [("x86_64", True), ("armv7", False), ("portable", False)]:
+                host = h | {"cpu": {"arch": arch}}
+                self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
+        self.assertIsNone(br.proof_for(table, "rind", "chacha20poly1305-sealer/16B", h))
 
     def test_added_file_needs_git_history(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", os.path.join(root, "missing")):

@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Symmetric.Funs
-public import Rind.GcmStream
+public import Rind.GcmStreamModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -352,6 +352,11 @@ The model departs from the Rust in four ways, and adds no axiom:
 - `open_in_place` returns the bytes before the tag, which it opens in place,
   and `split_last_chunk_mut` is `take` and `drop`; so does
   `RandomizedNonceKey`'s.
+
+For incremental AES-GCM, the two 64-bit targets also model `Sealer`.
+The live key borrow and nonce become the two methods in `GcmStreamModel`,
+the ChaCha20-Poly1305 arm stays opaque, and drops are ignored. The armv7
+and MCU copies keep the Rust quote but omit this model.
 
 Each `seal_in_place_append_tag` takes `InOut`'s `AsMut<[u8]>` and `Extend<&u8>`
 impls as arguments, Aeneas's structures for those traits, as the translation

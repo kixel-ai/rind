@@ -1,5 +1,5 @@
 module
-public import Rind.GcmStream
+public import Rind.GcmStreamModel
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
