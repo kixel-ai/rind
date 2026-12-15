@@ -708,6 +708,40 @@ link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/SlhDsaSign
 
 [[verified]]
 library = "rind"
+operations = [
+    "slhdsa-sha2-128s-keygen", "slhdsa-sha2-128s-sign", "slhdsa-sha2-128s-verify",
+    "slhdsa-sha2-128f-keygen", "slhdsa-sha2-128f-sign", "slhdsa-sha2-128f-verify",
+    "slhdsa-shake-128f-keygen", "slhdsa-shake-128f-sign", "slhdsa-shake-128f-verify",
+]
+arch = "x86_64"
+proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants and multilane hash glue. Without AVX2, the serial SHA-256 loop uses the proven SHA-NI, AVX, SSSE3 or scalar routines and SHAKE256 uses s2n-bignum's proven Keccak-f routines. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Axioms.lean"
+
+[[verified]]
+library = "rind"
+operations = [
+    "slhdsa-sha2-128s-keygen", "slhdsa-sha2-128s-sign", "slhdsa-sha2-128s-verify",
+    "slhdsa-sha2-128f-keygen", "slhdsa-sha2-128f-sign", "slhdsa-sha2-128f-verify",
+    "slhdsa-shake-128f-keygen", "slhdsa-shake-128f-sign", "slhdsa-shake-128f-verify",
+]
+arch = "aarch64"
+os = "linux"
+proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants and multilane hash glue. Without crypto instructions, the serial SHA-256 loop uses aws-lc's proven sha256_block_data_order_nohw and SHAKE256 uses s2n-bignum's proven Keccak-f routines including sha3_keccak4_f1600_alt. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Axioms.lean"
+
+[[verified]]
+library = "rind"
+operations = [
+    "slhdsa-sha2-128s-keygen", "slhdsa-sha2-128s-sign", "slhdsa-sha2-128s-verify",
+    "slhdsa-sha2-128f-keygen", "slhdsa-sha2-128f-sign", "slhdsa-sha2-128f-verify",
+    "slhdsa-shake-128f-keygen", "slhdsa-shake-128f-sign", "slhdsa-shake-128f-verify",
+]
+arch = "portable"
+proof = "rind's Lean proof through Aeneas of SLH-DSA key generation, hedged signing with the empty context and verification for all twelve FIPS 205 parameter sets, given the random bytes drawn, with quote-checked models of the parameter constants and multilane hash glue. On the 64-bit portable backend Lean proves the serial SHA-256 loop and SHAKE256 down to the Rust compression and Keccak-f functions. The three benchmarked sets use SHA-256 or SHAKE256 alone. The larger SHA-2 sets also use the proven SHA-512 backend."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Portable/Axioms.lean"
+
+[[verified]]
+library = "rind"
 operations = ["mlkem768-keygen", "mlkem768-decaps"]
 arch = "x86_64"
 cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3", "!avx512vl"]
