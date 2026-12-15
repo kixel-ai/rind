@@ -3001,6 +3001,8 @@ def run : Fields → SailM Unit
   | .aese Rd Rn D => decode_aese_advsimd_aarch64_instrs_vector_crypto_aes_round Rd Rn D
   | .aesmc Rd Rn D => decode_aesmc_advsimd_aarch64_instrs_vector_crypto_aes_mix Rd Rn D
   | .andI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf
+  | .andsI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf
+  | .eorI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf
   | .vand Rd Rn Rm size Q => decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q
   | .vbic Rd Rn Rm size Q => decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q
   | .vorn Rd Rn Rm size Q => decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q

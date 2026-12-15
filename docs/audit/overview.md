@@ -198,6 +198,11 @@ establishes, and what it does not:
   replayed on every tier and against the portable backend. Coverage does
   not measure what fuzzing reaches.
   [OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) is not running yet.
+- **Lean spec fuzzing** runs the compiled specs and rind on the same
+  generated cases, independently of assembly that rind shares with
+  aws-lc-rs. A disagreement can expose a bug in either implementation.
+  The weekly job runs the native x86_64 backend and checks results and
+  refusal verdicts. See [TESTING.md](../../TESTING.md#lean-spec-fuzzing).
 - **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
   included) runs the unit tests under valgrind, failing on a branch or address
   that depends on a marked secret. It sees only the paths the tests take,

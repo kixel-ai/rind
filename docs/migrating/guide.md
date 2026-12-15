@@ -18,7 +18,7 @@ binary patches it throughout its tree on aws-lc-rs 1.x.
 | A `_FOR_LEGACY_USE_ONLY` suffix | a `legacy` submodule, such as `digest::legacy::SHA1` |
 | An allocated `Document`, `Vec`, or `Box` output | an owned value of its own type, such as `encoding::Pkcs8` |
 | `error::Unspecified`, `error::KeyRejected` | `rind::Error`, by kind of call (see [error](#error)) |
-| One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
+| One `signature` module for every algorithm | a module for each: [ecdsa](#ecdsa), [ed25519](#ed25519), [ed448](#ed448), [ml_dsa](#ml_dsa), [rsa](#rsa), and [slh_dsa](#slh_dsa) (see [signature](#signature)) |
 | aws-lc-rs wipes keys and keyed state on drop; ring doesn't | rind wipes them too, always, and its `zeroize` feature marks each such type `zeroize::ZeroizeOnDrop` |
 
 ## digest
@@ -197,7 +197,7 @@ its bytes through `AsRef<[u8]>`.
 ## signature
 
 rind has no `signature` module: each algorithm is a module of its own,
-[ecdsa](#ecdsa), [ed25519](#ed25519), [ml_dsa](#ml_dsa), [rsa](#rsa),
+[ecdsa](#ecdsa), [ed25519](#ed25519), [ed448](#ed448), [ml_dsa](#ml_dsa), [rsa](#rsa),
 and [slh_dsa](#slh_dsa), each with a `KeyPair`, a `PublicKey`, and a
 `Signature`.
 A key's type names its algorithm, so a key of one cannot reach a call of
@@ -279,6 +279,13 @@ takes, and `from_spki` takes it. Both refuse a key of small order, as
 libsodium does, which aws-lc-rs and ring take: with the identity as the key,
 `R` the identity and `S = 0` verify any message. No honest key has small
 order.
+
+## ed448
+
+Neither aws-lc-rs nor ring has Ed448. `ed448` mirrors `ed25519` for pure Ed448
+(RFC 8032 with the empty context): 57-byte seeds and public keys, 114-byte
+signatures, RFC 8410 `id-Ed448` PKCS#8 (v1 and v2) and SPKI with absent
+parameters, and small-order public key rejection.
 
 ## ml_dsa
 

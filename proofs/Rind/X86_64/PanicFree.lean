@@ -1,4 +1,7 @@
 module
+public import Rind.X86_64.P256AgreementKeyLoad
+public import Rind.X86_64.P384AgreementKeyLoad
+public import Rind.X86_64.P521AgreementKeyLoad
 public import Rind.X86_64.Curves.Funs
 public import Rind.PanicFree
 public import Rind.Der.PanicFree
@@ -13,10 +16,10 @@ public import Rind.X86_64.Ed25519Verify
 public import Rind.X86_64.Ed25519Ifma
 public import Rind.X86_64.Ed25519AvxIfma
 -- END x86_64
-public import Rind.X86_64.X25519
-public import Rind.X86_64.P256Agree
-public import Rind.X86_64.P384
-public import Rind.X86_64.P521
+public import Rind.X86_64.X25519Agreement
+public import Rind.X86_64.P256Agreement
+public import Rind.X86_64.P384Agreement
+public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.AesKw
 -- BEGIN x86_64
 public import Rind.X86_64.AesGcmApi

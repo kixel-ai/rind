@@ -2,7 +2,7 @@ module
 public import Rind.Armv7.Nist.P384.OrderOps
 public import Rind.Armv7.Nist.P384.Coordinates
 public import Rind.Armv7.Nist.P384.Row
-public import Rind.Armv7.KeyLoad
+public import Rind.Armv7.P384AgreementKeyLoad
 public import Rind.Armv7.EcdsaPublicKey
 @[expose] public section
 open rind.armv7.nist.P384

@@ -35,6 +35,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
   "fuzz/",
@@ -239,6 +240,7 @@ workspace = "cargo"
 cpu_features = true
 paths = [
   "rind*/**",
+  "admin/spec-fuzz/",
   "admin/spec-tests/",
   "admin/wasm-fixture/",
   "fuzz/",

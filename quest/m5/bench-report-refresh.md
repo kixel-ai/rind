@@ -16,3 +16,11 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 - Recheck `README.md`'s opening performance claims against the new results.
 - Check that ML-KEM-512, -768 and -1024 key generation, encapsulation and decapsulation and ML-DSA-44, -65 and -87 key generation, signing and verification still render strict ✓ on AVX2 and up and on aarch64.
 - Recur before every minor release while rind ships minor versions. Update this quest for the next minor release and keep the milestone link current.
+
+## Related
+
+- [Reuse fetched OpenSSL 3 handles and contexts across rind-bench](/quest/m5/bench-fairness/openssl-evp-reuse.md) - refreshes OpenSSL timings once landed (does not block a minor-release refresh)
+- [Benchmark aws-lc-sys EVP_HPKE_CTX directly in hpke.rs](/quest/m5/bench-fairness/hpke-aws-lc-sys.md) - refreshes HPKE `aws-lc-rs` timings once landed
+- [Fix rind-bench parity bugs and enforce matched swole timing windows](/quest/m5/bench-fairness/harness-parity-and-window-check.md) - refreshes cipher/AEAD/ML-DSA/HMAC timings once landed
+- [Make README/report scoring family-weighted and surface DIT, ML-DSA cache, and HMAC reused-key rows](/quest/m5/bench-fairness/report-scoring-and-disclosures.md) - updates README/report scoring and disclosures once landed
+- [Add BoringSSL benchmarks in a separate rind-bench-boring crate](/quest/m5/bench-fairness/boringssl-benchmarks.md) - extends this library list with BoringSSL in its own PR once `rind-bench-boring` exists

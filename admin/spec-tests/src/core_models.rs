@@ -674,6 +674,10 @@ pub fn run(run: &mut Run) {
             );
         }
     }
+    random(run);
+}
+
+pub(crate) fn random(run: &mut Run) {
     for _ in 0..run.random {
         let x = run.rng.u64();
         let y = run.rng.u64();

@@ -2,20 +2,16 @@ module
 public import VerifiedGarbage.Impl.AesCtr.X86_64.Fn
 public import VerifiedGarbage.Impl.MlKem.X86_64.Fn
 public import VerifiedGarbage.Impl.Zeroize.X86_64
-public import VerifiedGarbage.Spec.MlKem.Contract
-public import VerifiedGarbage.Spec.MlKem.EncapsH
 public import VerifiedGarbage.TCB.X86_64.Target
 public import VerifiedGarbage.Impl.Xdh.X86_64
 public import VerifiedGarbage.Impl.X25519.X86_64.Ifma
 public import VerifiedGarbage.Impl.Ed25519.X86_64.VerifyMessage
 public import VerifiedGarbage.Impl.Ed25519.X86_64.VerifyIfma
 public import VerifiedGarbage.Impl.Ed25519.X86_64.BaseOdd
-public import VerifiedGarbage.Spec.X25519.Contract
-public import VerifiedGarbage.Spec.Ed25519.Contract
 @[expose] public section
 
 /-!
-# The code of VG's x86_64 routines that rind states leakage axioms about
+# The code of VG's x86_64 routines that rind uses for leakage and AVX-IFMA proofs
 
 As `Cosim/Progs.lean`, for x86_64: each is the `Prog` pyca/verified-garbage's
 (VG's) `Artifacts/MlKem/X86_64.lean` registers a function as, the function as

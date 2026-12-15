@@ -69,6 +69,7 @@ while ((${#stack[@]} > 0)); do
         Aarch64.Symmetric.*|Aarch64.CtrBlocks) echo Aarch64.Symmetric Aarch64 Der ;;
         X86_64.Curve25519.*) echo X86_64.Curve25519 Sha256x8Ops X86_64 Der ;;
         Aarch64.Curve25519.*) echo Aarch64.Curve25519 Aarch64 Der ;;
+        X86_64.Curve448.*) echo X86_64.Curve448 ;;
         X86_64.Nist.*) echo X86_64.Nist Sha256x8Ops X86_64 Der ;;
         Aarch64.Nist.*) echo Aarch64.Nist Aarch64 Der ;;
         X86_64.Curves.*) echo X86_64.Curves X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;

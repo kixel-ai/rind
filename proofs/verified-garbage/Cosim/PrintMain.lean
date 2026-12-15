@@ -1,8 +1,6 @@
-import Cosim.Progs
-import Cosim.ProgsX86_64
-import Cosim.ProgsX86_64P256
+import Cosim.ProgsAArch64
+import Cosim.ProgsX86_64Roots
 import AvxIfma.Progs
-import Lean
 import VerifiedGarbage.TCB.AArch64.Print
 import VerifiedGarbage.TCB.X86_64.Print
 
@@ -17,7 +15,7 @@ it), VG's printer's text of that function, as VG's assembly file
 line of its text after a tab. It fails if two calls name one function with
 different text. `admin/vg-bytes` checks that this is VG's assembly text of
 each function, and so that VG's assembly files are the printed text of the
-`Prog`s that rind's axioms are about; rind's machine code is checked against
+`Prog`s that Rind.VgAudit checks; rind's machine code is checked against
 that text.
 
 `vg-print x86_64-vex` prints the same of the routines of `AvxIfma.Progs`, the
@@ -26,10 +24,6 @@ code rind runs with AVX-IFMA, each `vpmadd52luq` and `vpmadd52huq` marked
 well as its EVEX one (`TCB/X86_64/Avx.lean`). `admin/vg-bytes` checks each
 function of `rind/src/low/x86_64/avx_ifma/` is the text printed of it, and
 that each other is VG's.
-
-`vg-print bindings <module> ...` reads the compiled registrations and leakage
-axioms without unfolding their `Prog` constants. `admin/vg-binding` compares
-the constants by routine name.
 -/
 
 open VG
@@ -74,87 +68,15 @@ def printRoutines {M : ISA} (E : Emitter M) (routines : List (String × Prog M))
         IO.println s!"\t{l}"
   return ok
 
-def aarch64Routines : List (String × Prog AArch64.isa) :=
-  [("vg_aes_gcm_seal_with_powers_aes", Cosim.Progs.aesGcmSealWithPowers),
-   ("vg_aes_gcm_open_with_powers_aes", Cosim.Progs.aesGcmOpenWithPowers),
-   ("vg_aes_gcm_store_powers_aes", Cosim.Progs.aesGcmStorePowers),
-   ("vg_chacha20_poly1305_seal_sve2", Cosim.Progs.chacha20Poly1305SealSve2),
-   ("vg_chacha20_poly1305_open_sve2", Cosim.Progs.chacha20Poly1305OpenSve2)]
-
-def x86_64Routines : List (String × Prog X86_64.isa) :=
-  [("vg_aes_ctr_vaes", Cosim.ProgsX86_64.aesCtrVaes),
-   ("vg_mlkem768_keygen_avx512", Cosim.ProgsX86_64.keygenAvx512),
-   ("vg_mlkem768_encaps_h_avx512", Cosim.ProgsX86_64.encapsHAvx512),
-   ("vg_mlkem768_encaps_avx512", Cosim.ProgsX86_64.encapsAvx512),
-   ("vg_mlkem768_decaps_avx512", Cosim.ProgsX86_64.decapsAvx512),
-   ("vg_mlkem768_encaps_avx2", Cosim.ProgsX86_64.encapsAvx2),
-   ("vg_mlkem768_encaps_h_avx2", Cosim.ProgsX86_64.encapsHAvx2),
-   ("vg_mlkem768_encaps_avx", Cosim.ProgsX86_64.encapsAvx),
-   ("vg_mlkem768_encaps_h_avx", Cosim.ProgsX86_64.encapsHAvx),
-   ("vg_mlkem768_encaps", Cosim.ProgsX86_64.encapsBase),
-   ("vg_mlkem768_encaps_h", Cosim.ProgsX86_64.encapsHBase),
-   ("vg_ecdh_p256_ifma", Cosim.ProgsX86_64.ecdhP256Ifma)]
-
-/-- VG's code that `AvxIfma` re-encodes, printed so `admin/vg-bytes` checks it
-is VG's text. rind states no leakage axiom of it (`AvxIfma` proves the
-re-encoding from VG's theorem), so `vg-print bindings` does not read it. -/
-def avxIfmaSources : List (String × Prog X86_64.isa) :=
-  [("vg_x25519_exchange_ifma", Cosim.ProgsX86_64.exchangeIfma),
-   ("vg_ed25519_verify_avx2_ifma", Cosim.ProgsX86_64.verifyAvx2Ifma)]
-
-def vexRoutines : List (String × Prog X86_64.isa) :=
-  [("vg_x25519_exchange_ifma", AvxIfma.exchange),
-   ("vg_ed25519_verify_avx2_ifma", AvxIfma.verify)]
-
 /-- `{vex}` before `vpmadd52luq` and `vpmadd52huq`. -/
 def markVex (l : String) : String :=
   if l.startsWith "vpmadd52luq " || l.startsWith "vpmadd52huq " then "{vex} " ++ l else l
 
-open Lean in
-/-- Read the literal `(symbol, Prog constant)` pairs from the same compiled
-definition that `printRoutines` uses. Reject computed or anonymous entries. -/
-private partial def routineConstants (list : Expr) : Option (List (String × Name)) := do
-  let head := list.getAppFn
-  if head.isConstOf ``List.nil then return []
-  guard (head.isConstOf ``List.cons)
-  let #[_, pair, tail] := list.getAppArgs | none
-  guard (pair.getAppFn.isConstOf ``Prod.mk)
-  let #[_, _, .lit (.strVal symbol), .const prog _] := pair.getAppArgs | none
-  return (symbol, prog) :: (← routineConstants tail)
-
-open Lean in
-private def printBindings (modules : List String) : IO Unit := do
-  initSearchPath (← findSysroot)
-  let files := modules.map String.toName
-  let imports := (`Cosim.PrintMain :: files).map fun m =>
-    { module := m, importAll := true : Import }
-  let env ← importModules imports.toArray {} (loadExts := false)
-  for (arch, name) in [("aarch64", ``aarch64Routines), ("x86_64", ``x86_64Routines)] do
-    let some (.defnInfo decl) := env.find? name
-      | throw <| IO.userError s!"vg-print: no compiled definition of {name}"
-    let some bindings := routineConstants decl.value
-      | throw <| IO.userError s!"vg-print: {name} must register literal symbol and Prog pairs"
-    for (symbol, prog) in bindings do
-      IO.println s!"registration\t{arch}\t{symbol}\t{prog}"
-  for (name, info) in env.constants.toList do
-    let .axiomInfo decl := info | continue
-    let some idx := env.getModuleIdxFor? name | continue
-    let file := env.header.moduleNames[idx.toNat]!
-    unless files.contains file do continue
-    let ty := decl.type
-    let error := IO.userError s!"vg-print: {file}'s {name} must assert ConstantTime of a Prog constant"
-    unless ty.getAppFn.isConstOf ``VG.ConstantTime do throw error
-    let #[_, _, _, .const prog _] := ty.getAppArgs | throw error
-    IO.println s!"axiom\t{file}\t{(privateToUserName name).getString!}\t{prog}"
-
 def main (args : List String) : IO UInt32 := do
-  if let "bindings" :: modules := args then
-    printBindings modules
-    return 0
-  let ok ← if args == ["aarch64"] then printRoutines AArch64.emitter aarch64Routines
-    else if args == ["x86_64"] then printRoutines X86_64.emitter (x86_64Routines ++ avxIfmaSources)
-    else if args == ["x86_64-vex"] then printRoutines X86_64.emitter vexRoutines markVex
+  let ok ← if args == ["aarch64"] then printRoutines AArch64.emitter Cosim.Progs.aarch64Routines
+    else if args == ["x86_64"] then printRoutines X86_64.emitter Cosim.ProgsX86_64.x86_64Routines
+    else if args == ["x86_64-vex"] then printRoutines X86_64.emitter AvxIfma.vexRoutines markVex
     else do
-      IO.eprintln "usage: vg-print aarch64 | x86_64 | x86_64-vex | bindings <module> ..."
+      IO.eprintln "usage: vg-print aarch64 | x86_64 | x86_64-vex"
       return 2
   return if ok then 0 else 1
