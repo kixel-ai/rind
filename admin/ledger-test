@@ -259,10 +259,16 @@ class RenderTests(unittest.TestCase):
         self.enterContext(patch.dict(main.__globals__, PAGE=page, AUDIT=audit, render=lambda: "current"))
         self.enterContext(patch.object(sys, "argv", ["ledger", "check"]))
         self.enterContext(patch("subprocess.run"))  # admin/prove quotes has its own suite.
-        text = f'{LEDGER["HEADING"]}\n{LEDGER["BEGIN"]}\ncurrent\n{LEDGER["END"]}\n'
+        text = f'## TCB & Axiom Ledger\n{LEDGER["BEGIN"]}\ncurrent\n{LEDGER["END"]}\n'
+        headings = ["## Trust base", "## curve25519-dalek's proofs"]
+        text = "\n".join([*headings, text])
         page.write_text(text)
         audit.write_text(f'[ledger]({LEDGER["LINK"]})')
         main()
+        for heading in headings:
+            with self.subTest(heading=heading), self.assertRaisesRegex(SystemExit, "lacks the heading"):
+                page.write_text(text.replace(heading, heading + " renamed"))
+                main()
         page.write_text(text.replace("current", "stale"))
         with self.assertRaisesRegex(SystemExit, "Ledger is stale"):
             main()

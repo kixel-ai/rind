@@ -968,10 +968,7 @@
               shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;
             };
 
-            # `just ci` runs `sh/site.sh` in it, which builds site/, the
-            # landing page, with Bun, and loads it in headless Chromium. Its own
-            # shell, since Chromium would add hundreds of MB to the closure
-            # every CI job downloads.
+            # `just ci` builds and checks the landing page with Bun.
             site =
               assert pkgs.lib.assertMsg
                 (
@@ -984,11 +981,6 @@
                   pkgs.bun
                   pkgs.git
                 ];
-                # Bun.WebView takes this browser over any on $PATH. nixpkgs has
-                # no Chromium for Darwin, where Bun finds an installed Chrome.
-                env = pkgs.lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin) {
-                  BUN_CHROME_PATH = pkgs.lib.getExe pkgs.chromium;
-                };
               };
 
             # `admin/prove` and the prove workflow run in it. Lake fetches the

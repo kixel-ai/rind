@@ -27,14 +27,19 @@ for name, task in tomllib.load(open("quest.toml", "rb"))["tests"].items():
             sys.exit(f"quest.toml task {name}: no path selects {manifest}")
 '
 
-# The site task's paths name every file site/inputs.txt lists.
+# Only the CI shell inputs and the deploy workflow differ between the two filters.
 python3 - <<'EOF'
-import pathlib, sys, tomllib
+import pathlib, subprocess, sys, tomllib
+workflow = ".github/workflows/site-deploy.yml"
+deploy = set(subprocess.check_output(["yq", ".on.push.paths[]", workflow], text=True).splitlines())
 paths = set(tomllib.load(open("quest.toml", "rb"))["tests"]["site"]["paths"])
-listed = [line for line in pathlib.Path("site/inputs.txt").read_text().splitlines() if line and not line.startswith("#")]
-missing = [path for path in listed if path not in paths]
-if missing:
-    sys.exit(f"quest.toml's site task lacks site/inputs.txt's {', '.join(missing)}")
+listed = {line for line in pathlib.Path("site/inputs.txt").read_text().splitlines() if line and not line.startswith("#")}
+for source, actual, extra in [
+    ("quest.toml site", paths, {"site/", "sh/site.sh", "flake.nix", "flake.lock", ".github/actions/nix/"}),
+    (workflow, deploy, {"site/**", workflow}),
+]:
+    if diff := actual ^ (listed | extra):
+        sys.exit(f"{source} paths disagree with site/inputs.txt: {sorted(diff)}")
 EOF
 
 # The merge queue runs this under its own CHECK_QUEUE and CHECK_MODULES, which

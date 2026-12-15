@@ -83,6 +83,8 @@ jobs:
       # publish token (trusted publishing).
       id-token: write
       attestations: write
+      # Dispatch Site deploy on main after publishing.
+      actions: write
 
     steps:
       # A GitHub App token, since the repository does not let GITHUB_TOKEN open
@@ -146,3 +148,10 @@ jobs:
             echo "::error::One or more published crates lack verified attestation subjects"
             exit 1
           fi
+
+      # A partial release can also change the versions the site reads.
+      - name: Redeploy site
+        if: ${{ !cancelled() && steps.crate-subjects.outputs.present == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run site-deploy.yml --ref main

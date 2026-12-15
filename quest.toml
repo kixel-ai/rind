@@ -180,7 +180,7 @@ run = "sh/dispatch.sh task quest"
 tier = "pr"
 # Cargo.toml's members, which sh/test-dispatch.sh checks the Cargo tasks'
 # paths against.
-paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".shellcheckrc", "Cargo.toml", "flake.nix"]
+paths = ["sh/", "justfile", "quest.toml", "site/inputs.txt", ".github/workflows/site-deploy.yml", ".shellcheckrc", "Cargo.toml", "flake.nix"]
 inputs = [".gitignore", "**/.gitignore"]
 run = "sh/dispatch.sh task shell"
 
@@ -321,7 +321,6 @@ paths = [
   "admin/wordmark.svg",
   "admin/wordmark-light.svg",
   "admin/logo.png",
-  "proofs/README.md",
   "rind-ring/README.md",
   "rind-ring/Cargo.toml",
   "rind-aws-lc-rs/README.md",

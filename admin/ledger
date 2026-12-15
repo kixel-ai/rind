@@ -33,7 +33,8 @@ PAGE = ROOT / "proofs" / "README.md"
 AUDIT = ROOT / "docs/audit/overview.md"
 BEGIN = "<!-- admin/ledger: begin -->"
 END = "<!-- admin/ledger: end -->"
-HEADING = "## TCB & Axiom Ledger"
+# docs/audit/overview.md links the ledger and the site links the other two.
+HEADINGS = ["## TCB & Axiom Ledger", "## Trust base", "## curve25519-dalek's proofs"]
 # As the audit page links the ledger, relative to where it sits.
 LINK = f"{pathlib.Path(os.path.relpath(PAGE, AUDIT.parent)).as_posix()}#tcb--axiom-ledger"
 
@@ -357,8 +358,10 @@ def main():
     match sys.argv[1:]:
         case ["check"]:
             text = PAGE.read_text()
-            if HEADING + "\n" not in text:
-                sys.exit(f"error: proofs/README.md lacks the heading {HEADING!r}, which docs/audit/overview.md links")
+            lines = set(text.splitlines())
+            for heading in HEADINGS:
+                if heading not in lines:
+                    sys.exit(f"error: proofs/README.md lacks the heading {heading!r}")
             if replace(text, render()) != text:
                 sys.exit("error: proofs/README.md's TCB & Axiom Ledger is stale; run `admin/ledger fix`")
             if f"]({LINK})" not in AUDIT.read_text():
