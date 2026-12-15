@@ -1555,9 +1555,9 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 
 | Mark | Library | Operations | Platform | Proof |
 |---|---|---|---|---|
-| ✓ | rind | `x25519-ecdh` | x86_64 without avxifma, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-1) |
-| ✓ | rind | `x25519-ecdh` | x86_64 with avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-2) |
-| ✓ | rind | `x25519-ecdh` | x86_64 with avxifma without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-3) |
+| ✓ | rind | `x25519-ecdh` | x86_64 without avxifma, avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-1) |
+| ✓ | rind | `x25519-ecdh` | x86_64 with avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-2) |
+| ✓ | rind | `x25519-ecdh` | x86_64 with avxifma without avx512ifma | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-3) |
 | ✓ | rind | `rsa2048-pkcs1-sha256-verify`, `rsa2048-pss-sha256-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Rsa.lean) · [Coverage](https://rind.kixel.me/verified#proof-4) |
 | ✓ | rind | `rsa2048-load-spki` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-5) |
 | ✓ | rind | `rsa2048-pkcs1-sha256-verify` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-6) |
@@ -1568,7 +1568,7 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | rind | `rsa2048-load-pkcs8` | x86_64 with bmi2, adx | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaLoad.lean) · [Coverage](https://rind.kixel.me/verified#proof-11) |
 | ✓ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with sha, ssse3, sse4.1 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha256Shaext.lean) · [Coverage](https://rind.kixel.me/verified#proof-12) |
 | ✓ | rind | `sha256/*`, `hmac-sha256/*`, `hkdf-sha256/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 without sha | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ShaBlocks.lean) · [Coverage](https://rind.kixel.me/verified#proof-13) |
-| ✓ | rind | `x25519-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-14) |
+| ✓ | rind | `x25519-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X25519Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-14) |
 | ✓ | rind | `x25519-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Curve25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-15) |
 | ✓ | rind | `sha512/*`, `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with intel, avx, ssse3 without avx2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Sha512.lean) · [Coverage](https://rind.kixel.me/verified#proof-16) |
 | ✓ | rind | `hmac-sha384/*`, `hmac-sha512/*`, `hkdf-sha384/*`, `hkdf-sha512/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3, avx512f, avx512vl, avx512fp16 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgHmac.lean) · [Coverage](https://rind.kixel.me/verified#proof-17) |
@@ -1587,21 +1587,21 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | rind | `ed25519-sign`, `ed25519-verify` | aarch64 without sha3 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Ed25519Verify.lean) · [Coverage](https://rind.kixel.me/verified#proof-30) |
 | ✓ | rind | `ed25519-sign`, `ed25519-verify` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Ed25519.lean) · [Coverage](https://rind.kixel.me/verified#proof-31) |
 | ✓ | rind | `ed25519-sign`, `ed25519-verify` | portable | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/README.md#curve25519-daleks-proofs) · [Coverage](https://rind.kixel.me/verified#proof-32) |
-| ✓ | rind | `p256-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256.lean) · [Coverage](https://rind.kixel.me/verified#proof-33) |
+| ✓ | rind | `p256-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-33) |
 | ✓ | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1`, `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-34) |
-| ✓ | rind | `p256-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256.lean) · [Coverage](https://rind.kixel.me/verified#proof-35) |
+| ✓ | rind | `p256-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-35) |
 | ✓ | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1`, `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P256Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-36) |
 | ✓ | rind | `p256-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/Axioms.lean) · [Coverage](https://rind.kixel.me/verified#proof-37) |
 | ✓ | rind | `p256-ecdsa-load-pkcs8`, `p256-ecdsa-load-sec1`, `p256-ecdsa-sign`, `p256-ecdsa-verify`, `p256-ecdsa-verify-der` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/Axioms.lean) · [Coverage](https://rind.kixel.me/verified#proof-38) |
-| ✓ | rind | `p384-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-39) |
+| ✓ | rind | `p384-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-39) |
 | ✓ | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-40) |
-| ✓ | rind | `p384-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-41) |
+| ✓ | rind | `p384-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-41) |
 | ✓ | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P384Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-42) |
 | ✓ | rind | `p384-ecdh` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P384/Axioms.lean) · [Coverage](https://rind.kixel.me/verified#proof-43) |
 | ✓ | rind | `p384-ecdsa-load-pkcs8`, `p384-ecdsa-load-sec1`, `p384-ecdsa-sign`, `p384-ecdsa-verify`, `p384-ecdsa-verify-der` | armv7 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P384/Axioms.lean) · [Coverage](https://rind.kixel.me/verified#proof-44) |
-| ✓ | rind | `p521-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-45) |
+| ✓ | rind | `p521-ecdh` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-45) |
 | ✓ | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-46) |
-| ✓ | rind | `p521-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Keygen.lean) · [Coverage](https://rind.kixel.me/verified#proof-47) |
+| ✓ | rind | `p521-ecdh` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Agreement.lean) · [Coverage](https://rind.kixel.me/verified#proof-47) |
 | ✓ | rind | `p521-ecdsa-sign`, `p521-ecdsa-verify`, `p521-ecdsa-verify-der` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean) · [Coverage](https://rind.kixel.me/verified#proof-48) |
 | ✓ | rind | `sha256/*`, `sha256-updates/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified#proof-49) |
 | ✓ | rind | `sha256/*`, `sha256-updates/*`, `hmac-sha256/*`, `hkdf-sha256/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Aarch64/Sha256Hw.lean) · [Coverage](https://rind.kixel.me/verified#proof-50) |
