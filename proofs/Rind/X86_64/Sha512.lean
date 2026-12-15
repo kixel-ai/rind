@@ -369,7 +369,8 @@ theorem context_updates (h : RunsSha512) (algorithm : high.digest.Algorithm)
 
 /-- The SHA-512 family through a context: `Context::new`, an `update` with each
 of `chunks` in turn, and `finish` return the hash of their concatenation, for
-any message shorter than 2^64 bytes, and leave the context fresh. -/
+any message shorter than 2^64 bytes, and leave the context fresh. On armv7
+each individual chunk must be shorter than 2^32 bytes. -/
 theorem sha512_family_context (h : RunsSha512) (algorithm : high.digest.Algorithm)
     (f : List U8 → List U8) (hf : sha512Family algorithm = some f) (chunks : List (Slice U8))
     (hl : (chunks.flatMap (·.val)).length < 2 ^ 64)

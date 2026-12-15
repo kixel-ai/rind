@@ -1148,7 +1148,7 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             if v.div != 1:
                 # `x = atom / d`, a count of `d`-byte units, which the wrapper's
                 # caller makes exact. The routine reads it in a word, so the
-                # axiom also bounds the length by `2 ^ 32` (`divided_hyps`).
+                # axiom also bounds the length by `2 ^ 32` (`divided_bound`).
                 if k != 1:
                     self.fail(f"cannot solve {hol.show(e)} = {v.rust}")
                 self.values_of[x] = f"({v.atom} / {v.div})"
