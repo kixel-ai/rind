@@ -348,3 +348,35 @@ fn decompress_needs_room_for_the_point() {
         public
     );
 }
+
+#[test]
+fn decompress_rejects_missing_or_wrong_tag() {
+    let mut out = [0; PublicKey::BYTES];
+    assert_eq!(
+        PublicKey::decompress(&[], &mut out),
+        Err(KeyFormatError::WrongLength.into())
+    );
+    assert_eq!(
+        PublicKey::decompress(&[4; Scalar::BYTES + 1], &mut out),
+        Err(KeyFormatError::PointEncoding.into())
+    );
+}
+
+#[test]
+fn scalar_accepts_only_zero_extension() {
+    let mut bytes = [0; 73];
+    *bytes.last_mut().unwrap() = 1;
+    assert_eq!(
+        Scalar::from_bytes_checked(&bytes).unwrap().as_bytes(),
+        Scalar::small_u64(1).as_bytes()
+    );
+    bytes[0] = 1;
+    assert_eq!(
+        Scalar::from_bytes_checked(&bytes).err(),
+        Some(KeyFormatError::ScalarOutOfRange.into())
+    );
+    assert!(matches!(
+        Scalar::from_bytes_reduced(&bytes),
+        Err(Error::WrongLength)
+    ));
+}

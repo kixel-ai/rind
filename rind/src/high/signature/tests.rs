@@ -841,3 +841,13 @@ fn encodings_fit_the_largest_keys() {
         ed448.public_key().as_ref()
     );
 }
+
+#[test]
+fn ed448_encodings_need_room_for_the_key() {
+    let key = Ed448SigningKey::from_bytes(&[7; 57]).unwrap();
+    assert_eq!(
+        key.public_key().to_spki_der(&mut []),
+        Err(Error::WrongLength)
+    );
+    assert_eq!(key.to_pkcs8_der(true, &mut []), Err(Error::WrongLength));
+}

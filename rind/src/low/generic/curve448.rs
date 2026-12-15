@@ -1218,3 +1218,6 @@ mod tests {
         assert_eq!(scalar_reduce_u448(&x2l), one);
     }
 }
+
+#[cfg(test)]
+mod test;

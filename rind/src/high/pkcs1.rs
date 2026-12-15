@@ -727,3 +727,6 @@ mod tests {
         verify_pss_sig::<hash::Sha256>(&mut buf, 2047, hash, None).unwrap();
     }
 }
+
+#[cfg(test)]
+mod test;

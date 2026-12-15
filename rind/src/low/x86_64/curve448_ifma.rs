@@ -181,6 +181,7 @@ struct Niels4Data([[u64; 4]; 10]);
     clippy::indexing_slicing,
     reason = "fixed 10-limb array"
 )]
+#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn affine_niels_to_niels4(p: &AffineNielsPoint) -> Niels4Data {
     let ymx = fe8_to_limbs10(&p.y_minus_x);
     let ypx = fe8_to_limbs10(&p.y_plus_x);
@@ -199,6 +200,7 @@ const fn affine_niels_to_niels4(p: &AffineNielsPoint) -> Niels4Data {
     clippy::indexing_slicing,
     reason = "fixed-size comb table [9][16]"
 )]
+#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn build_comb_ifma() -> [[Niels4Data; 16]; 9] {
     let mut out = [[Niels4Data([[0; 4]; 10]); 16]; 9];
     let mut c = 0;
@@ -218,6 +220,7 @@ const fn build_comb_ifma() -> [[Niels4Data; 16]; 9] {
     clippy::indexing_slicing,
     reason = "fixed-size odd multiples table [64]"
 )]
+#[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn build_odd_ifma(src: &[AffineNielsPoint; 64]) -> [Niels4Data; 64] {
     let mut out = [Niels4Data([[0; 4]; 10]); 64];
     let mut i = 0;

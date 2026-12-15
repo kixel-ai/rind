@@ -53,6 +53,10 @@ fn unallocatable() {
         Err(Error::OutOfMemory)
     );
     assert_eq!(out, [0; 4]);
+    assert_eq!(
+        Secret::new(b"password").verify(huge, &[0; 8], &out),
+        Err(Error::OutOfMemory)
+    );
 }
 
 #[test]
