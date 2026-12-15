@@ -2,6 +2,8 @@
 //! or an e2ee track key derives from a long-lived secret.
 
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use common::{Dit, dit};
 
@@ -44,25 +46,20 @@ fn vg_extract_expand<V: verified_garbage::hmac::HmacHash>(out: &mut [u8]) {
     vg_expand::<V>(prk.as_ref(), INFO[0], out);
 }
 
-/// OpenSSL's HKDF over `md`: it expands `key` as a PRK, or extracts from it
-/// with the salt first.
+/// OpenSSL's HKDF over `digest` using a fetched `EVP_KDF` and reused
+/// `EVP_KDF_CTX`, verified against `expected` on two consecutive calls.
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-fn openssl_derive(md: &openssl::md::MdRef, expand_only: bool, key: &[u8]) -> [u8; 32] {
-    use openssl::pkey::Id;
-    use openssl::pkey_ctx::{HkdfMode, PkeyCtx};
-    let mut out = [0u8; 32];
-    let mut ctx = PkeyCtx::new_id(Id::HKDF).unwrap();
-    ctx.derive_init().unwrap();
-    ctx.set_hkdf_md(md).unwrap();
-    if expand_only {
-        ctx.set_hkdf_mode(HkdfMode::EXPAND_ONLY).unwrap();
-    } else {
-        ctx.set_hkdf_salt(b"salt").unwrap();
-    }
-    ctx.set_hkdf_key(key).unwrap();
-    ctx.add_hkdf_info(INFO[0]).unwrap();
-    ctx.derive(Some(&mut out)).unwrap();
-    out
+fn openssl_hkdf(
+    digest: &std::ffi::CStr,
+    expand_only: bool,
+    key: &[u8],
+    expected: &[u8; 32],
+) -> ossl_evp::Hkdf {
+    let salt = (!expand_only).then_some(b"salt".as_slice());
+    let mut kdf = ossl_evp::Hkdf::new(digest, expand_only, salt, key, INFO[0]);
+    assert_eq!(kdf.derive::<32>(), *expected);
+    assert_eq!(kdf.derive::<32>(), *expected);
+    kdf
 }
 
 /// One hash's rows. `$hkdf` names the ring and aws-lc-rs algorithm, `$hmac`
@@ -70,7 +67,7 @@ fn openssl_derive(md: &openssl::md::MdRef, expand_only: bool, key: &[u8]) -> [u8
 /// libcrux's rows, where it has the hash, take its algorithm and PRK length.
 macro_rules! rows {
     (
-        $hkdf:ident, $hmac:ident, $rind:path, $rustcrypto:ty, $vg:ty, $md:ident
+        $hkdf:ident, $hmac:ident, $rind:path, $rustcrypto:ty, $vg:ty, $digest:literal
         $(, libcrux($libcrux:ident, $prk_len:literal))?
     ) => {
         // aws-lc-rs extracts lazily, inside each expansion, so extraction is
@@ -159,9 +156,20 @@ macro_rules! rows {
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            #[bench]
-            fn openssl() -> [u8; 32] {
-                openssl_derive(openssl::md::Md::$md(), false, &SECRET)
+            fn openssl_setup() -> ossl_evp::Hkdf {
+                let mut expected = [0u8; 32];
+                rind::hkdf::Salt::new(&$rind, b"salt")
+                    .extract(&SECRET)
+                    .unwrap()
+                    .fill(&INFO, &mut expected)
+                    .unwrap();
+                openssl_hkdf($digest, false, &SECRET, &expected)
+            }
+
+            #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+            #[bench(setup = openssl_setup)]
+            fn openssl(kdf: &mut ossl_evp::Hkdf) -> [u8; 32] {
+                kdf.derive()
             }
         }
 
@@ -253,17 +261,24 @@ macro_rules! rows {
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            fn openssl_prk() -> aws_lc_rs::hmac::Tag {
-                aws_lc_rs::hmac::sign(
+            fn openssl_setup() -> ossl_evp::Hkdf {
+                let prk = aws_lc_rs::hmac::sign(
                     &aws_lc_rs::hmac::Key::new(aws_lc_rs::hmac::$hmac, b"salt"),
                     &SECRET,
-                )
+                );
+                let mut expected = [0u8; 32];
+                rind::hkdf::Salt::new(&$rind, b"salt")
+                    .extract(&SECRET)
+                    .unwrap()
+                    .fill(&INFO, &mut expected)
+                    .unwrap();
+                openssl_hkdf($digest, true, prk.as_ref(), &expected)
             }
 
             #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-            #[bench(setup = openssl_prk)]
-            fn openssl(prk: &aws_lc_rs::hmac::Tag) -> [u8; 32] {
-                openssl_derive(openssl::md::Md::$md(), true, prk.as_ref())
+            #[bench(setup = openssl_setup)]
+            fn openssl(kdf: &mut ossl_evp::Hkdf) -> [u8; 32] {
+                kdf.derive()
             }
         }
 
@@ -306,7 +321,7 @@ mod hkdf_sha1 {
         rind::hkdf::legacy::HKDF_SHA1,
         hkdf::hmac::Hmac<sha1::Sha1>,
         verified_garbage::hashes::sha1::Sha1,
-        sha1
+        c"SHA1"
     );
 }
 
@@ -319,7 +334,7 @@ mod hkdf_sha256 {
         rind::hkdf::HKDF_SHA256,
         hkdf::hmac::Hmac<sha2::Sha256>,
         verified_garbage::hashes::sha256::Sha256,
-        sha256,
+        c"SHA256",
         libcrux(Sha256, 32)
     );
 }
@@ -333,7 +348,7 @@ mod hkdf_sha384 {
         rind::hkdf::HKDF_SHA384,
         hkdf::hmac::Hmac<sha2::Sha384>,
         verified_garbage::hashes::sha384::Sha384,
-        sha384,
+        c"SHA384",
         libcrux(Sha384, 48)
     );
 }
@@ -347,7 +362,7 @@ mod hkdf_sha512 {
         rind::hkdf::HKDF_SHA512,
         hkdf::hmac::Hmac<sha2::Sha512>,
         verified_garbage::hashes::sha512::Sha512,
-        sha512,
+        c"SHA512",
         libcrux(Sha512, 64)
     );
 }

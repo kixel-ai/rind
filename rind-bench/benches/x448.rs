@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 mod x448_ecdh {
     use std::hint::black_box;
@@ -43,18 +45,39 @@ mod x448_ecdh {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
+    fn openssl_keygen() -> super::ossl_evp::Keygen {
+        use openssl::derive::Deriver;
+        use openssl::pkey::{Id, PKey};
+        let scalar = [1u8; 56];
+        let priv_key = PKey::private_key_from_raw_bytes(&scalar, Id::X448).unwrap();
+        let peer = PKey::public_key_from_raw_bytes(&PEER, Id::X448).unwrap();
+        let rind_key =
+            rind::agreement::PrivateKey::from_scalar(&rind::agreement::X448, &scalar).unwrap();
+        assert_eq!(
+            super::ossl_evp::raw_public_key::<56, _>(&priv_key),
+            *rind_key.public_key().as_ref()
+        );
+        let mut deriver = Deriver::new(&priv_key).unwrap();
+        deriver.set_peer(&peer).unwrap();
+        let mut secret = [0u8; 56];
+        assert_eq!(deriver.derive(&mut secret).unwrap(), 56);
+        assert_eq!(secret, *rind_key.agree(&PEER).unwrap().as_ref());
+        super::ossl_evp::Keygen::new(c"X448")
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_keygen)]
+    fn openssl(keygen: &mut super::ossl_evp::Keygen) {
         use openssl::derive::Deriver;
         use openssl::pkey::{Id, PKey};
 
-        let key = PKey::generate_x448().unwrap();
-        black_box(key.raw_public_key().unwrap());
+        let key = keygen.generate();
+        black_box(super::ossl_evp::raw_public_key::<56, _>(&key));
         let peer = PKey::public_key_from_raw_bytes(&PEER, Id::X448).unwrap();
         let mut deriver = Deriver::new(&key).unwrap();
         deriver.set_peer(&peer).unwrap();
-        let mut secret = [0; 56];
-        deriver.derive(&mut secret).unwrap();
+        let mut secret = [0u8; 56];
+        assert_eq!(deriver.derive(&mut secret).unwrap(), 56);
         black_box(secret);
     }
 }

@@ -1,6 +1,8 @@
 //! RSA signing, OAEP decryption, and key loading, the private-key side.
 
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use std::hint::black_box;
 
@@ -169,12 +171,21 @@ mod rsa2048_pkcs1_sha256_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(key: &openssl::pkey::PKey<openssl::pkey::Private>) {
-        use openssl::hash::MessageDigest;
-        use openssl::sign::Signer;
-        let mut signer = Signer::new(MessageDigest::sha256(), key).unwrap();
-        black_box(signer.sign_oneshot_to_vec(MESSAGE).unwrap());
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let mut signer = ossl_evp::DigestSigner::new(openssl_key(), Some(c"SHA256"));
+        let expected = rind::rsa::KeyPair::from_pkcs1(PRIVATE_KEY_2048)
+            .unwrap()
+            .sign(&rind::rsa::sign::PKCS1_SHA256, MESSAGE)
+            .unwrap();
+        assert_eq!(signer.sign_array::<256>(MESSAGE), expected.as_ref());
+        assert_eq!(signer.sign_array::<256>(MESSAGE), expected.as_ref());
+        signer
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) -> [u8; 256] {
+        signer.sign_array::<256>(MESSAGE)
     }
 }
 
@@ -281,17 +292,23 @@ mod rsa2048_pss_sha256_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(key: &openssl::pkey::PKey<openssl::pkey::Private>) {
-        use openssl::hash::MessageDigest;
-        use openssl::rsa::Padding;
-        use openssl::sign::{RsaPssSaltlen, Signer};
-        let mut signer = Signer::new(MessageDigest::sha256(), key).unwrap();
-        signer.set_rsa_padding(Padding::PKCS1_PSS).unwrap();
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let mut signer = ossl_evp::DigestSigner::new_rsa_pss(openssl_key(), c"SHA256");
+        let rind_key = rind::rsa::KeyPair::from_pkcs1(PRIVATE_KEY_2048).unwrap();
+        let rind_pub = rind_key.public_key();
+        for _ in 0..2 {
+            let sig = signer.sign_array::<256>(MESSAGE);
+            rind_pub
+                .verify(&rind::rsa::verify::PSS_SHA256, MESSAGE, &sig)
+                .unwrap();
+        }
         signer
-            .set_rsa_pss_saltlen(RsaPssSaltlen::DIGEST_LENGTH)
-            .unwrap();
-        black_box(signer.sign_oneshot_to_vec(MESSAGE).unwrap());
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) -> [u8; 256] {
+        signer.sign_array::<256>(MESSAGE)
     }
 }
 
