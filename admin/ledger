@@ -97,8 +97,8 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MixAddP(256|384)|MlDsaAccL[457]|Sha256Hw|Sha256Scalar)|X86_64/Generated/(Affine|Affinex|ChaCha20Ssse3|MixAddP(256|384)(Alt)?|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
-        "rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, both SHA-256 routines, x86_64 SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring",
+        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MixAddP(256|384)|MlDsaAccL[457]|Sha256Hw|Sha256Scalar)|X86_64/Generated/(Affine|Affinex|ChaCha20Ssse3|CompareBytes|CompareFixed|MixAddP(256|384)(Alt)?|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
+        "rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, both SHA-256 routines, x86_64 constant-time comparisons, SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring",
         "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
     ),
     (
@@ -118,7 +118,7 @@ GROUPS = [
     ),
 ]
 QUOTED = {
-    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery arithmetic",
+    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 64-bit Solinas arithmetic",
     "vale": "Vale's procedures for HACL\\*'s AES-GCM",
     "saw": "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)",
     "nsym": "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)",

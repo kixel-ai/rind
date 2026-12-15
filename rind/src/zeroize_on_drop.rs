@@ -36,6 +36,8 @@ wipes!(
     crate::ecdsa::Scalar,
     crate::ed25519::KeyPair,
     crate::ed25519::Seed,
+    crate::ed448::KeyPair,
+    crate::ed448::Seed,
     crate::encoding::Pkcs8,
     crate::encoding::Sec1,
     crate::hkdf::Prk,
