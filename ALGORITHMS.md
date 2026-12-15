@@ -1470,20 +1470,27 @@ have some different options depending on CPU features:
 
 - We have a `SampleNTT()` which does 8-wide Keccak-f permutation followed by
   rejection sampling using AVX-512 (F, BW, VL, VBMI, VBMI2) on x86-64, for
-  ML-KEM-1024. ML-KEM-512's four polynomials never fill a batch of eight.
+  ML-KEM-1024. On AVX-512 (F, VL) CPUs without VBMI/VBMI2, ML-KEM-1024 still
+  squeezes eight SHAKE128 sponges at once before running rejection sampling
+  separately, and otherwise falls back to four at a time. ML-KEM-512's four
+  polynomials never fill a batch of eight.
   ML-KEM-768's nine could, but rind skips it for ML-KEM-768, including when
   it falls back from verified-garbage's routines, and samples eight four at
   a time and the ninth alone. Under the SHA-3 entry guard and dispatch
   hypotheses, Graviola's eight-way sampler returns FIPS 203's matrix when
   every `SampleNTT` finishes and diverges without failing or panicking otherwise.
-- ML-KEM-768 key generation with AVX2 and without AVX-512 VL samples three
+- ML-KEM-768 key generation with AVX2 and without AVX-512 VL on x86-64, and
+  with SHA3 on non-Apple aarch64 (`HaveSha3::check` without
+  `HaveSha3::check_fast`), samples three
   matrix polynomials per row. The fourth lane produces two noise samples
   while sampling the first row and absorbs five blocks of `H(ek)` while
   sampling the next two rows. The remaining hash blocks finish in keygen.
 - Its 8-wide Keccak-f also runs on its own for two to eight states on x86-64
   with AVX-512 F and VL: ML-DSA's matrix, secret, and mask expansion, eight
-  polynomials at a time, ML-KEM-512's and ML-KEM-1024's noise sampling
-  and their matrix sampling four polynomials at a time, and SLH-DSA's SHAKE
+  polynomials at a time, ML-KEM's noise sampling up to eight polynomials at a
+  time (including fused `y`, `e_1`, and `e_2` in ML-KEM-768/1024 encryption),
+  ML-KEM-512's matrix sampling four polynomials at a time (and ML-KEM-1024's
+  eight at a time on AVX-512 F and VL without VBMI/VBMI2), and SLH-DSA's SHAKE
   sets' one-block hashes five to eight lanes at a time. On Zen 5 eight
   states took 192 ns, against 291 ns for four on s2n-bignum's AVX2 routine
   and 172 ns for one on its scalar one, so four states run on it too, and
@@ -1512,7 +1519,9 @@ have some different options depending on CPU features:
   otherwise. Against four scalar states on Neoverse N2, it took 0.64-0.71x
   the time for SLH-DSA's SHAKE sets, 0.73-0.93x for ML-DSA's key generation
   and signing, and 0.79-0.97x for ML-KEM, and with NEON alone 0.83-0.87x,
-  0.87-0.97x, and 0.90-0.98x. One to three states still run one at a time.
+  0.87-0.97x, and 0.90-0.98x. With the SHA3 instructions, three states also
+  run on the four-way hybrid (leaving one or two states scalar); with NEON
+  alone, one to three states still run one at a time.
 - We have OpenSSL's Keccak-f, on NEON or bit-interleaved in integer code, on
   armv7.
 - We have rind's Keccak-f, proven in [`proofs/`](proofs/README.md), one state

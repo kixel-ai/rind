@@ -2803,7 +2803,12 @@ check_quote X86_64/Constructors/FunsExternal hpke_constructor_items
 check_quote X86_64/ChaCha20/TypesExternal items rind/src/low/x86_64/chacha20.rs 'struct VgState('
 check_quote Aarch64/Aes/TypesExternal items rind/src/low/aarch64/aes_gcm_vg.rs 'pub(crate) struct LazyVgKey {'
 check_quote Aarch64/ChaCha20/TypesExternal items rind/src/low/aarch64/chacha20.rs 'struct VgState('
-check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+aarch64_mlkem_assembly_external_items() {
+    items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
+    items <(sed -n '/^\/\/\/ The four-way scalar\/SHA3-NEON hybrid/,$p' rind/src/low/mod.rs) \
+        'pub(crate) fn mlkem_keygen_interleaves('
+}
+check_quote Aarch64/MlKem/AssemblyExternal aarch64_mlkem_assembly_external_items
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 check_quote Portable/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
@@ -2915,7 +2920,7 @@ slhdsa_assembly_external_items() {
 check_quote X86_64/SlhDsa/AssemblyExternal slhdsa_assembly_external_items
 mlkem_assembly_external_items() {
     items rind/src/low/x86_64/mlkem_sample_poly_ntt_8x.rs 'fn load(' 'fn store(' 'fn store_low('
-    items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves('
+    items rind/src/low/mod.rs 'pub(crate) fn mlkem_keygen_interleaves(' 'pub(crate) fn mlkem_sample_8x_keccak('
 }
 check_quote X86_64/MlKem/AssemblyExternal mlkem_assembly_external_items
 check_quote X86_64/MlKemRoutines items rind/src/low/x86_64/mlkem_compress.rs \
@@ -4544,6 +4549,7 @@ translating extract x86_64 X86_64 "${hashes[@]}" "${assembly[@]}" "${x86_64_chec
     --start-from crate::low::x86_64::bignum_modsub::bignum_modsub \
     --start-from crate::low::x86_64::bignum_montmul::bignum_montmul \
     --start-from crate::low::x86_64::bignum_mux::bignum_mux \
+    --start-from crate::mid::sha3::shake128_8x_squeeze \
     --start-from crate::mid::sha3::shake128_keygen_row_noise \
     --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::x86_64::sha512::sha512_compress_blocks \
@@ -4573,6 +4579,8 @@ translating extract aarch64 Aarch64 "${hashes[@]}" "${assembly[@]}" "${aarch64_c
     --start-from crate::low::aarch64::bignum_modsub::bignum_modsub \
     --start-from crate::low::aarch64::bignum_montmul::bignum_montmul \
     --start-from crate::low::aarch64::bignum_mux::bignum_mux \
+    --start-from crate::mid::sha3::shake128_keygen_row_noise \
+    --start-from crate::mid::sha3::shake128_keygen_row_hash \
     --include crate::low::aarch64::sha512 \
     --opaque crate::low::aarch64::sha512::compress_hw \
     --opaque crate::low::aarch64::sha512::aligned::compress_aligned \
@@ -5254,15 +5262,17 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
     s/bignum_\(mul\|sqr\)_p521_mux_spec _hr /bignum_\1_p521_spec /' \
     proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Aarch64/P521Msm.lean
 # Both targets use the four-way sampler at every rank. Only x86_64 has
-# Probes8x, interleaved keygen or VG key pairs. Portable also has no VG
-# encapsulation, and its RunsSha3 has no CPU checks after the entry guard.
+# Probes8x or VG key pairs; x86_64 and aarch64 share interleaved keygen.
+# Portable has neither interleaved keygen nor VG encapsulation, and its
+# RunsSha3 has no CPU checks after the entry guard.
 mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi MlKemApiWitnesses XWingApi)
 for dir in Aarch64 Portable; do
     files=("${mlkem_copies[@]}")
-    [[ $dir == Portable ]] || files+=(HpkeConstructors)
+    [[ $dir == Portable ]] || files+=(MlKemKeygenRow HpkeConstructors)
     edits=()
     if [[ $dir == Portable ]]; then
-        edits+=(-e '/-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
+        edits+=(-e '/-- BEGIN interleaved/,/-- END interleaved/d
+            /-- BEGIN vg_encaps/,/-- END vg_encaps/d; s/^\( *\)-- portable: /\1/
             s/low\.x86_64\.mlkem768_vg/low.generic.mlkem768_vg/g
             s/\(ct_equal_word_spec\|reduced_spec hv ps P hP\) h\.2\.1/\1 h.2/g
             s/^public import Rind\.X86_64\.S2nBignum$/public import Rind.X86_64.Entry/')

@@ -57,7 +57,9 @@ while ((${#stack[@]} > 0)); do
     if [[ $target =~ ^(Aarch64|Portable|Armv7|Mcu)$ ]] && hand_written "$source"; then
         # Copies drop target-specific sections, including RSA signing
         # and its buffer. Neither is a dependency of verification.
-        for dep in $(imports <(sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d' "$source")); do
+        sed_expr='/^-- BEGIN x86_64$/,/^-- END x86_64$/d'
+        [[ $target != Portable ]] || sed_expr+='; /^-- BEGIN interleaved$/,/^-- END interleaved$/d'
+        for dep in $(imports <(sed "$sed_expr" "$source")); do
             # ARMv7's loader fixtures use RSA directly, without the
             # architecture-wide panic-freedom proofs.
             if [[ $module == Rind.Armv7.RsaWitnesses && $dep == Rind.X86_64.PanicFree ]]; then

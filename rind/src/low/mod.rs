@@ -462,12 +462,28 @@ mod arm;
 #[cfg(rind_backend = "x86_64")]
 mod x86_64;
 
-/// The four-way AVX2 sampler can share a lane with keygen's noise or public-key hash.
+/// The four-way Keccak sampler can share a lane with keygen's noise or public-key hash.
 #[cfg(rind_backend = "x86_64")]
 pub(crate) fn mlkem_keygen_interleaves() -> bool {
     use x86_64::cpu::{HaveAvx2, HaveAvx512Vl};
 
     HaveAvx2::check().is_some() && HaveAvx512Vl::check().is_none()
+}
+
+/// The four-way scalar/SHA3-NEON hybrid can share a lane with keygen's noise or public-key hash.
+#[cfg(rind_backend = "aarch64")]
+pub(crate) fn mlkem_keygen_interleaves() -> bool {
+    use aarch64::cpu::HaveSha3;
+
+    HaveSha3::check().is_some() && HaveSha3::check_fast().is_none()
+}
+
+/// Whether x86_64 runs the eight-way AVX-512 Keccak-f permutation.
+#[cfg(rind_backend = "x86_64")]
+pub(crate) fn mlkem_sample_8x_keccak() -> bool {
+    use x86_64::cpu::HaveAvx512Vl;
+
+    HaveAvx512Vl::check().is_some()
 }
 
 cfg_if::cfg_if! {

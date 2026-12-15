@@ -3501,9 +3501,9 @@ SHA3-256, SHA3-384, and SHA3-512, and the generic SHAKE sponges ML-KEM and
 ML-DSA use, from rind's Rust sponge to s2n-bignum's Keccak-f routines, or on
 the portable backend to its own Keccak-f, in `Rind/X86_64/Sha3.lean`, which
 `admin/prove` also writes for aarch64 and the portable backend. The four-way
-Keccak proof covers the permutation AVX2 ML-KEM-768 key generation shares
-across its lanes, and `Rind/X86_64/MlKemKeygenRow.lean` how it schedules the
-lanes' inputs.
+Keccak proof covers the permutation interleaved ML-KEM-768 key generation shares
+across its lanes, and `Rind/X86_64/MlKemKeygenRow.lean` (copied to aarch64) how
+it schedules the lanes' inputs.
 
 - `sha3_family_digest`: `digest`'s bytes are the hash of the message;
 - `sha3_family_context`: a `Context` given the message in any chunks, then
@@ -3519,7 +3519,7 @@ lanes' inputs.
   writes the first 504 bytes of SHAKE128 on each of four 34-byte inputs, and
   returns the sponges to squeeze the rest;
 - `shake256_batch_spec`: `shake256_batch` writes the first 128 bytes of
-  SHAKE256 on each of its 33-byte inputs, four at a time;
+  SHAKE256 on each of its 33-byte inputs, up to eight at a time;
 - `shake_new_spec`, `shake_read_spec`: a `Shake` reader on a `Sponge` that
   has absorbed a message fills each `read`'s output with the next bytes of
   SHAKE on it, as ML-DSA's H (SHAKE256) and SampleInBall;
@@ -3821,7 +3821,7 @@ arrays.
 `sample_poly_cbd_spec` (`Rind/X86_64/MlKemCbd.lean`, which `admin/prove` also
 writes for aarch64 and portable): `mid::mlkem::sample_poly_cbd` with η of 2 or 3 writes
 FIPS 203's `SamplePolyCBD_η(PRF_η(σ, N))` into each polynomial it fills, `N`
-counting up from its first, each coefficient in `[-η, η]`, hashing up to four
+counting up from its first, each coefficient in `[-η, η]`, hashing up to eight
 inputs at once, through `shake256_batch_spec` for η = 2 and the eight-lane
 `shake8x_squeeze_spec` for η = 3.
 
@@ -3838,9 +3838,12 @@ the key's bytes. With AVX2 or on aarch64 it also uses s2n-bignum's rejection
 sampling axiom. It returns `DecodedHolds` when FIPS 203's `SampleNTT` finishes on every matrix
 input (`Halts`), and diverges without failing or panicking otherwise. `sample_ntt_spec`
 covers `sample_ntt` for every rank: on x86_64 a rank-4 matrix runs the
-eight-way sampler `sample_ntt_fips` below proves where the CPU has AVX-512,
-and the four-way one on each half where it does not (`samples8x_fallback`),
-so there it assumes the CPU's AVX-512 probe answers (`Probes8x`). The four-way
+eight-way sampler `sample_ntt_fips` below proves where the CPU has AVX-512
+with VBMI/VBMI2, eight-way SHAKE128 squeezing (`shake128_8x_squeeze_spec`)
+followed by separate rejection sampling where it has AVX-512 F and VL without
+VBMI/VBMI2, and the four-way sampler on each half where it does not
+(`samples8x_fallback`), so there it assumes the CPU's AVX-512 probe answers
+(`Probes8x`). The four-way
 sampler hashes four polynomials at a time through `shake128x4_squeeze_spec` and the
 rest one at a time, takes each one's first three blocks through the rejection
 sampler and then a block at a time through `tail_case`, and writes SHAKE128's
@@ -3865,8 +3868,9 @@ blocks keeps the 12-bit candidates below `q`, 32 at a time, through
 `VPERMB`, `VPSRLVW`, `VPCMPUW`, and `VPCOMPRESSW` over `Rind/X86_64/Simd.lean`'s
 models and `Rind/X86_64/MlKem/AssemblyExternal.lean`'s hand models of its load and
 stores, then hands back each tail's state, from which `tail_case` fills the
-rest. Without the CPU features it falls back to four at a time, over
-s2n-bignum's AVX2 rejection sampling, whose HOL Light theorem
+rest. Without VBMI/VBMI2 it falls back to eight-way SHAKE128 squeezing on
+AVX-512 F and VL and four at a time otherwise, over s2n-bignum's AVX2
+rejection sampling, whose HOL Light theorem
 `Rind/X86_64/MlKemRoutines.lean` restates, or without AVX2 the proved
 portable Rust sampler, and `samples8x_any`
 (`Rind/X86_64/MlKemSample.lean`) composes the two.
@@ -3878,13 +3882,16 @@ their hash, and the decoded form `kpke_encrypt_fips` takes (`EkHolds`). It uses
 the same sampling contracts, returning `K-PKE.KeyGen` when `SampleNTT` finishes
 on every matrix input and diverging without failing or panicking otherwise. `mul_add_spec` and `transpose_spec` state
 `Coeffs::mul_add` and `Coeffs::transpose`, and `keygen_eq` unrolls the spec's
-loops to the same terms. On x86_64 it covers both of `kpke_keygen`'s bodies
-for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) runs
+loops to the same terms. On x86_64 and aarch64 it covers both of `kpke_keygen`'s bodies
+for ML-KEM-768: a CPU with AVX2 but not AVX-512 VL (`HaveAvx512Vl`) on x86_64,
+or with SHA3 instructions that use the four-way hybrid (`HaveSha3::check`
+without `HaveSha3::check_fast`) on aarch64, runs
 `kpke_keygen_interleaved`, which squeezes each matrix row's three SHAKE128
 lanes in one four-way permutation beside the noise's SHAKE256 and `H(ek)`'s
 SHA3-256, and `kpke_keygen_interleaved_spec`
 shows it returns what the plain body does, over
-`Rind/X86_64/MlKemKeygenRow.lean`'s specs for each row's lanes.
+`Rind/X86_64/MlKemKeygenRow.lean`'s specs (copied to aarch64) for each row's
+lanes.
 
 `Rind/X86_64/MlKemKem.lean` composes them to FIPS 203's internal functions
 for each parameter set on all three targets, where rind's arithmetic runs:
@@ -5597,8 +5604,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   sampling and `Decoded::new`; `Rind/X86_64/MlKemSample8x.lean`:
   ML-KEM-1024's eight-way AVX-512 matrix sampling;
   `Rind/X86_64/MlKemKeygen.lean`: K-PKE key generation;
-  `Rind/X86_64/MlKemKeygenRow.lean`: the lanes of x86_64's interleaved key
-  generation;
+  `Rind/X86_64/MlKemKeygenRow.lean`: the lanes of x86_64's and aarch64's
+  interleaved key generation;
   `Rind/X86_64/MlKemKem.lean`: its encapsulation, the encapsulation key
   check, and decapsulation of a key with its decoded form, as FIPS 203's;
   `Rind/X86_64/MlKemDecapKey.lean`: its decapsulation key parsing, as FIPS

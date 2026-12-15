@@ -309,6 +309,7 @@ proofs/Rind/Aarch64/MlKemPoly.lean
 proofs/Rind/Aarch64/MlKemPke.lean
 proofs/Rind/Aarch64/MlKemEncrypt.lean
 proofs/Rind/Aarch64/MlKemSample.lean
+proofs/Rind/Aarch64/MlKemKeygenRow.lean
 proofs/Rind/Aarch64/MlKemKeygen.lean
 proofs/Rind/Aarch64/MlKemKem.lean
 proofs/Rind/Aarch64/MlKemDecapKey.lean
