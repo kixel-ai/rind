@@ -2671,7 +2671,7 @@ writes for aarch64:
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
 writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
-`Rind/X86_64/P521Msm.lean`'s `Swu.as_affine_spec`, the conversion of its
+`Rind/X86_64/P521Msm.lean`'s `Field.as_affine_spec`, the conversion of its
 Jacobian result to affine coordinates:
 
 - `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
@@ -5510,12 +5510,12 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/X86_64/Ed25519Msm.lean`: that multiplication, its static tables
   included.
 - `Rind/X86_64/P521Msm.lean`, on both targets: P-521's point operations over
-  s2n-bignum's routines, and `Swu.as_affine_spec`, that
+  s2n-bignum's routines, and `Field.as_affine_spec`, that
   `JacobianPoint::as_affine` returns the reduced affine coordinates of a
   finite point and `(0, 0)` at infinity. `Rind/X86_64/P256Mont.lean` covers Montgomery
-  representatives in `P256.Swu` on x86_64, aarch64 and armv7.
+  representatives in `P256.Field` on x86_64, aarch64 and armv7.
   `Rind/X86_64/NistField.lean` covers Montgomery representatives in
-  `P384.Swu` and reduced values in `P521.Swu` on x86_64 and aarch64.
+  `P384.Field` and reduced values in `P521.Field` on x86_64 and aarch64.
   `Rind/X86_64/NistBytes.lean`: P-521's big-endian reads.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
