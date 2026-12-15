@@ -109,7 +109,6 @@ macro_rules! rows {
                 let mut out = [0u8; 32];
                 rind::hkdf::Salt::new(&$rind, b"salt")
                     .extract(&SECRET)
-                    .unwrap()
                     .fill(&INFO, &mut out)
                     .unwrap();
                 out
@@ -145,7 +144,6 @@ macro_rules! rows {
                 let mut expected = [0u8; 32];
                 rind::hkdf::Salt::new(&$rind, b"salt")
                     .extract(&SECRET)
-                    .unwrap()
                     .fill(&INFO, &mut expected)
                     .unwrap();
                 let mut out = [0u8; 32];
@@ -200,7 +198,7 @@ macro_rules! rows {
             }
 
             pub(super) fn rind_prk() -> Dit<rind::hkdf::Prk> {
-                Dit::hold(rind::hkdf::Salt::new(&$rind, b"salt").extract(&SECRET).unwrap())
+                Dit::hold(rind::hkdf::Salt::new(&$rind, b"salt").extract(&SECRET))
             }
 
             #[bench(setup = rind_prk)]
@@ -293,9 +291,7 @@ macro_rules! rows {
 
             #[bench(setup = rind_prk)]
             fn rind(prk: &Dit<rind::hkdf::Prk>) {
-                black_box(rind::aead::Key::from(
-                    prk.expand(&INFO, &rind::aead::AES_256_GCM).unwrap(),
-                ));
+                black_box(prk.expand(&INFO, &rind::aead::AES_256_GCM));
             }
         }
     };

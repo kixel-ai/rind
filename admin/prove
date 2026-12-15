@@ -4108,9 +4108,7 @@ extract_kdf() {
         --start-from crate::high::pbkdf2::Secret::new \
         --start-from crate::high::pbkdf2::Secret::derive \
         --start-from crate::high::pbkdf2::Secret::verify \
-        --start-from '{impl core::convert::From for crate::aead::quic::HeaderProtectionKey}' \
-        --start-from '{impl core::convert::From for crate::high::hmac::Key}' \
-        --start-from '{impl core::convert::From for crate::high::hkdf::Prk}' \
+        --start-from crate::high::hkdf::keys \
         --opaque 'crate::high::hkdf::_::expand_into' \
         --opaque crate::high::hmac \
         --opaque crate::high::digest \
@@ -4791,9 +4789,13 @@ translating extract aarch64 Argon2Neon \
 translating extract x86_64 Argon2Ssse3 \
     --start-from crate::low::x86_64::argon2_ssse3::ssse3_round
 translating extract_curve448
-# The AEAD key's conversion from HKDF's output, which the portable backend,
-# having no AEAD model, leaves out.
-aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
+# Only the assembly targets model AEAD key derivation.
+aead_key_from=(
+    --start-from crate::high::hkdf::aead_key
+    --rustc-arg=--cfg=rind_kdf
+    '--rustc-arg=-Zcrate-attr=feature(register_tool)'
+    '--rustc-arg=-Zcrate-attr=register_tool(aeneas)'
+)
 # HPKE's schedule, contexts and PQ seed derivation beside HKDF. The portable
 # backend lacks an AEAD model. These roots use Kem.id without calling Ops.
 hpke=(
