@@ -22,7 +22,7 @@ Implementation guidance:
    - `tools/bench/` — `bench-report`, `bench-select.sh`, `build-cost`, `x86-cpu`, `x86-cpus/`.
    - `tools/lib/` — shared Python package (`.py` modules) imported cleanly by `tools/{ci,ct,prove,import,bench}/`, removing every `importlib.machinery.SourceFileLoader` and `runpy.run_path` hack. Update `tools/bench/bench-report`'s `collect --commit` probe to resolve both `tools/bench/bench-report` and legacy `admin/bench-report` on archived pre-move commits.
 2. **Consolidate `thirdparty/{forks,vectors}` and `proofs/verified.toml`:**
-   - Move `thirdparty/s2n-bignum/` → `thirdparty/forks/s2n-bignum/` and `proofs/elliptic-curve/` → `thirdparty/forks/elliptic-curve/` (updating `proofs/lakefile.toml`, path dev-deps in `rind-oracles`/`rind-bench`/`fuzz`, and `tools/import/{upstream,regenerate,parse-asm}`).
+   - Move `thirdparty/s2n-bignum/` → `thirdparty/forks/s2n-bignum/` and `proofs/elliptic-curve/` → `thirdparty/forks/elliptic-curve/` (updating `proofs/lakefile.toml`, and `tools/import/{upstream,regenerate,parse-asm}`).
    - Move `thirdparty/acvp/` → `thirdparty/vectors/acvp/` and `thirdparty/cavp-sha1/` → `thirdparty/vectors/cavp-sha1/`. **Update `.gitattributes`** so `thirdparty/vectors/cavp-sha1/** -text` preserves NIST `\r\n` line endings (matching the old `thirdparty/cavp-sha1/** -text` rule).
    - Move `benchmarks/verified.toml` → `proofs/verified.toml`, updating `tools/prove/apple-bytes`, `tools/bench/bench-report`, `.github/workflows/prove.yml`, and `quest.toml` / `tools/ci/dispatch.sh`. Exclude `proofs/verified.toml` from `tools/prove/prove`'s Lean `rooted_hash` so status-only edits do not re-trigger Lean builds while retaining workflow triggers and Apple byte checks.
 3. **Move the 3 proof-coupled root docs and update all `proofs/` + `prove.yml` references together:**
@@ -40,4 +40,4 @@ Implementation guidance:
 
 ## Required
 
-- [Group workspace crates into adapters/ and tools/crates/](/quest/m4/repo-layout/group-workspace-crates.md) - removes non-proof workspace crates and fixtures from `admin/` and finishes `m0/dev-speed` (`rind-tests`/`rind-oracles`) first
+- [Group workspace crates into adapters/ and tools/crates/](/quest/m4/repo-layout/group-workspace-crates.md) - removes non-proof workspace crates and fixtures from `admin/` and finishes `m0/dev-speed` (`rind-tests`) first
