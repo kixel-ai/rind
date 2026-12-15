@@ -107,16 +107,17 @@ fn read64(bytes: &[u8]) -> u64 {
 }
 
 fn add(h: &mut [u64; 3], x: &[u64; 3]) {
-    // Add h += x, with carry. The generated code is a little less efficient
-    // than hand-written assembly, but this is portable.
-    // FIXME: try u64::carrying_add once the MSRV >= 1.91
-    let carry: bool;
-    (h[0], carry) = h[0].overflowing_add(x[0]);
-    let (carry1, carry2): (bool, bool);
-    (h[1], carry1) = h[1].overflowing_add(carry as u64);
-    (h[1], carry2) = h[1].overflowing_add(x[1]);
-    h[2] = h[2].wrapping_add((carry1 | carry2) as u64);
-    h[2] = h[2].wrapping_add(x[2]);
+    let (lo, carry) = h[0].overflowing_add(x[0]);
+    let (mid, carry) = adc(h[1], x[1], carry);
+    *h = [lo, mid, h[2].wrapping_add(x[2]).wrapping_add(carry as u64)];
+}
+
+// u64::carrying_add on Rust 1.90. If x + y overflows, the wrapped
+// sum is at most u64::MAX - 1, so adding the carry cannot overflow too.
+fn adc(x: u64, y: u64, carry: bool) -> (u64, bool) {
+    let (sum, a) = x.overflowing_add(y);
+    let (sum, b) = sum.overflowing_add(carry as u64);
+    (sum, a | b)
 }
 
 fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
@@ -163,7 +164,7 @@ fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
     //     d3   d2
     //     d4
     // ----------------------
-    //     s5   e4   e3
+    //     e5   e4   e3
     let (d0, d1) = mul64(r[1], h[0]);
     let (d2, d3) = mul64(r[1], h[1]);
     let d4 = r[1].wrapping_mul(h[2]);
@@ -177,22 +178,19 @@ fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
     //     f3   f2   f1   f0
     let f0 = e0;
     let (f1, carry) = e1.overflowing_add(e3);
-    let (f2, carry1) = e2.overflowing_add(carry as u64);
-    let (f2, carry2) = f2.overflowing_add(e4);
-    let f3 = e5.wrapping_add((carry1 | carry2) as u64);
+    let (f2, carry) = adc(e2, e4, carry);
+    let f3 = e5.wrapping_add(carry as u64);
     debug_assert!(ct::into_public(f3) < 1u64 << 63);
 
-    // Partially reduce the result so it fits within 131 bits
-    let (carry1, carry2): (bool, bool);
-    (h[0], carry1) = f0.overflowing_add(f2 & !0x03);
-    (h[0], carry2) = h[0].overflowing_add((f3 << 62) | (f2 >> 2));
-    let carry3: bool;
-    (h[1], carry3) = f1.overflowing_add(
-        f3.wrapping_add(f3 >> 2)
-            .wrapping_add(carry1 as u64)
-            .wrapping_add(carry2 as u64),
-    );
-    h[2] = (f2 & 0x03).wrapping_add(carry3 as u64);
+    // Fold q = product >> 130 back into the low 130 bits as 5q.
+    // Add 4q, then q, propagating each carry through all three limbs.
+    // Poly1305Scalar.lean proves the result stays below 5 * 2^128.
+    let (lo, carry) = f0.overflowing_add(f2 & !3);
+    let (mid, carry) = adc(f1, f3.wrapping_add(f3 >> 2), carry);
+    let hi = (f2 & 3).wrapping_add(carry as u64);
+    let (lo, carry) = lo.overflowing_add((f3 << 62) | (f2 >> 2));
+    let (mid, carry) = mid.overflowing_add(carry as u64);
+    *h = [lo, mid, hi.wrapping_add(carry as u64)];
 }
 
 fn full_reduce(h: &mut [u64; 3]) {
