@@ -10,13 +10,15 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 decoding, as `Rind.Rsa` transliterates them, over any hash meeting
 `HashSpec` whose zeroed output is as long as its digests. `encode_oaep`
 refuses a message too long for the modulus, and otherwise writes the
-encoding for the seed it reads back from the buffer `rng` filled, or fails
+encoding for the seed returned by the length-preserving draw, or fails
 as the draw does. `decode_oaep`, which folds each check into a mask and
 finds the `0x01` by a scan of every octet, returns RFC 8017's message for
 every `EM` RFC 8017 decodes, and `DecryptFailed` for every other.
 -/
 
 namespace rind.x86_64
+
+open rind.x86_64.rsa
 
 /-! ## Slices -/
 
@@ -411,32 +413,28 @@ section
 variable {Self C S : Type} {inst : high.hash.Hash Self C S} {H : List Byte → List Byte}
   {B L max : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
 
-/-- The hash's output length, which `encode_oaep` and `decode_oaep` read from
-its zeroed output. -/
-theorem h_len_spec (hz : inst.zeroed_output ⦃ d => outLen d.algorithm = L ⦄) :
-    (do
-      let d ← inst.zeroed_output
-      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ s => s.length = L ⦄ := by
-  step with hz as ⟨d, hd⟩
-  step with digest_as_ref_spec d as ⟨s, hsl, _⟩
-  rw [hsl, hd]
-
 set_option maxHeartbeats 4000000 in
 /-- EME-OAEP encoding: `encode_oaep` refuses a message too long for `out`,
 and otherwise writes RFC 8017's encoding of `message` with `label`, for the
-seed it reads back from the buffer `rng` filled, or fails as the draw
-does. -/
+seed returned by the draw, or fails as the draw does. Only the draw on
+the original seed region of `out` needs to return and preserve length. -/
 theorem encode_oaep_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.new ⦃ c => CAbs [] c ⦄)
     (hz : inst.zeroed_output ⦃ d => outLen d.algorithm = L ⦄)
-    (hL : 0 < L) (hmax : 2048 ≤ max) {T : Type} (rinst : mid.rng.RandomSource T) (hd : Draws rinst) (rng : T)
-    (out : Slice U8) (hout : out.length ≤ 1024) (message label : Slice U8) (hlabel : label.length ≤ max) :
+    (hL : 0 < L) (hmax : 2048 ≤ max) {T : Type} (rinst : mid.rng.RandomSource T) (rng : T)
+    (out : Slice U8) (hout : out.length ≤ 1024) (message label : Slice U8) (hlabel : label.length ≤ max)
+    (hd : ∀ src : Slice U8, src.val = out.val.slice 1 (1 + L) → src.length = L →
+      ∃ r rng' seed, rinst.fill rng src = ok (r, rng', seed) ∧ seed.length = L ∧
+        ∀ e, r = .Err e → e = .RngFailed) :
     high.pkcs1.encode_oaep inst rinst out rng message label ⦃ r =>
-      match r.1 with
-      | .Ok () => ∃ seed : List U8, seed.length = L ∧
-          emeOaepEncode H L (bv label.val) (bv message.val) (bv seed) out.length = some (bv r.2.1.val)
-      | .Err e => e = .RngFailed ∨
-          (emeOaepEncode H L (bv label.val) (bv message.val) (List.replicate L 0) out.length = none ∧
-            e = .WrongLength) ⦄ := by
+      if out.length < 2 * L + 2 ∨ out.length - 2 * L - 2 < message.length then
+        r.1 = .Err .WrongLength ∧ r.2.2 = rng
+      else
+        ∃ src seed : Slice U8, src.val = out.val.slice 1 (1 + L) ∧
+          rinst.fill rng src = ok (r.1, r.2.2, seed) ∧ seed.length = L ∧
+          match r.1 with
+          | .Ok () => emeOaepEncode H L (bv label.val) (bv message.val) (bv seed.val) out.length =
+              some (bv r.2.1.val)
+          | .Err e => e = .RngFailed ⦄ := by
   have hHL := hs.out.2.2.2.2
   have hL64 := hs.out.2.1
   have hoL : out.length = out.val.length := rfl
@@ -452,21 +450,18 @@ theorem encode_oaep_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.ne
   step as ⟨min_k, hmin⟩
   split
   · rename_i hlt
-    simp only [WP.spec_ok]
-    refine Or.inr ⟨?_, trivial⟩
-    unfold emeOaepEncode
-    rw [ite_eq_left (Or.inl (by scalar_tac))]
+    have h : out.length < 2 * L + 2 := by scalar_tac
+    simp only [WP.spec_ok, h, true_or, ↓reduceIte, and_self]
   · rename_i hge
     have hkL : 2 * L + 2 ≤ out.length := by scalar_tac
     step as ⟨max_len, hmaxl⟩
     split
     · rename_i hgt
-      simp only [WP.spec_ok]
-      refine Or.inr ⟨?_, trivial⟩
-      unfold emeOaepEncode
-      rw [ite_eq_left (Or.inr (by rw [bv_length, ← hmL]; scalar_tac))]
+      have h : out.length - 2 * L - 2 < message.length := by scalar_tac
+      simp only [WP.spec_ok, h, or_true, ↓reduceIte, and_self]
     · rename_i hle
       have hnk : message.length ≤ out.length - 2 * L - 2 := by scalar_tac
+      simp only [Nat.not_lt.mpr hkL, Nat.not_lt.mpr hnk, or_self, ↓reduceIte]
       step with hs.hash_spec label hlabel as ⟨lh, hlhl, hlhv⟩
       step as ⟨db_start, hdbs⟩
       step as ⟨ps_start, hpss⟩
@@ -538,30 +533,34 @@ theorem encode_oaep_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.ne
           show out4.val.length = out.val.length
           rw [hout4, List.length_setSlice!]; exact hout3L
         step with get_mut_range_spec out4 1#usize db_start (by scalar_tac) (by omega) as
-          ⟨o5, back4, seed, ho5, hseedl, _, hback4⟩
+          ⟨o5, back4, seed, ho5, hseedl, hseedv, hback4⟩
         subst ho5
         simp only
-        step with hd rng seed as ⟨r, rng1, seed1, hr⟩
+        have hsrc : seed.val = out.val.slice 1 (1 + L) := by
+          rw [hseedv, hdbs', hDB]
+          simp only [List.slice, ← List.drop_take]
+          rw [List.take_append_of_le_length (by simp; omega), List.take_take, Nat.min_self]
+        obtain ⟨r, rng1, seed1, hfill, hlen, hr⟩ := hd seed hsrc (by scalar_tac)
+        simp only [hfill, bind_ok, uncurry_apply_pair]
         rcases r with ⟨⟩ | e
         · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok, low.ct.secret_slice]
           set out5 := back4 (some seed1) with hout5def
+          have h5 := hback4 seed1
+          rw [ite_eq_left (by scalar_tac)] at h5
+          have hlen' : seed1.val.length = L := hlen
           have hout5 : out5.val.drop (1 + L) = s1.val ++ List.replicate p 0#u8 ++ [1#u8] ++ message.val ∧
               out5.length = out.length := by
-            have h5 := hback4 seed1
             show out5.val.drop (1 + L) = _ ∧ out5.val.length = out.val.length
-            rw [h5]
-            split
-            · refine ⟨?_, by rw [List.length_setSlice!]; exact hout4L⟩
-              rw [drop_setSlice!_after _ _ _ _ (by scalar_tac), hDB, List.drop_left' (by simp; omega)]
-            · refine ⟨?_, hout4L⟩
-              rw [hDB, List.drop_left' (by simp; omega)]
+            rw [h5, List.length_setSlice!, drop_setSlice!_after _ _ _ _ (by scalar_tac)]
+            refine ⟨?_, hout4L⟩
+            rw [hDB, List.drop_left' (by simp; omega)]
           step with core.slice.Slice.split_at_mut.spec out5 db_start (by omega) as
             ⟨y_seed, db, sback, hysl, hdbl, hysv, hdbv, hsback⟩
-          step with get_mut_range_spec y_seed 1#usize db_start (by scalar_tac) (by omega) as
+          step with get_mut_range_spec y_seed 1#usize db_start (by show 1 ≤ db_start.val; omega) (by omega) as
             ⟨o6, back5, seed3, ho6, hs3l, hs3v, hback5⟩
           subst ho6
           simp only
-          have hs3L : seed3.length = L := by rw [hs3l]; scalar_tac
+          have hs3L : seed3.length = L := by rw [hs3l]; omega
           have hdbL : db.length = out.length - (1 + L) := by rw [hdbl, hout5.2, hdbs']
           step with mgf1_xor_spec hs hnew hL seed3 (by omega) (Slice.len s) hhl db (by omega) as ⟨db1, hd1l, hd1v⟩
           step with mgf1_xor_spec hs hnew hL db1 (by omega) (Slice.len s) hhl seed3 (by omega) as ⟨seed4, hs4l, hs4v⟩
@@ -569,10 +568,19 @@ theorem encode_oaep_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.ne
           rw [ite_eq_left (by omega)] at hy1
           step with get_mut_byte_spec (back5 (some seed4)) 0#usize (by
             show 0 < (back5 (some seed4)).val.length
-            rw [hy1, List.length_setSlice!]; scalar_tac) as ⟨o7, back6, ho7, hback6⟩
+            rw [hy1, List.length_setSlice!]; change 0 < y_seed.length; omega) as ⟨o7, back6, ho7, hback6⟩
           subst ho7
           simp only [WP.spec_ok]
-          refine ⟨seed3.val, hs3L, ?_⟩
+          refine ⟨seed, seed1, hsrc, hfill, hlen, ?_⟩
+          have hdrawn : seed3.val = seed1.val := by
+            rw [hs3v, hysv, hdbs', h5]
+            have ht := take_setSlice! out4.val seed1.val 1 (by change 1 + seed1.val.length ≤ out4.length; omega)
+            rw [hlen'] at ht
+            rw [ht]
+            have h1 : (out4.val.take 1).length = 1 := by
+              rw [List.length_take]; change min 1 out4.length = 1; omega
+            simp [List.slice, List.drop_left' h1, ← hlen']
+          rw [← hdrawn]
           have hfinal := (hsback (back6 (some 0#u8)) db1 (by
             show (back6 (some 0#u8)).val.length = _
             rw [hback6, List.length_set, hy1, List.length_setSlice!]; exact hysl) (by rw [hd1l, hdbl])).1
@@ -612,8 +620,7 @@ theorem encode_oaep_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.ne
         · simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok,
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
             core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
-          left
-          exact hr e rfl
+          exact ⟨seed, seed1, hsrc, hfill, hlen, hr e rfl⟩
 
 set_option maxHeartbeats 4000000 in
 /-- EME-OAEP decoding: `decode_oaep` writes RFC 8017's message to the front of
@@ -626,7 +633,8 @@ theorem decode_oaep_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.ne
     (hout : em.length - 2 * L - 2 ≤ out.length) :
     high.pkcs1.decode_oaep inst em label out ⦃ r =>
       match r.1 with
-      | .Ok m => emeOaepDecode H L (bv label.val) (bv em.val) = some (bv m.val)
+      | .Ok m => emeOaepDecode H L (bv label.val) (bv em.val) = some (bv m.val) ∧
+          r.2.1.length = out.length ∧ r.2.1.val.take m.length = m.val
       | .Err e => e = .DecryptFailed ∧ emeOaepDecode H L (bv label.val) (bv em.val) = none ⦄ := by
   have hHL := hs.out.2.2.2.2
   have hL64 := hs.out.2.1
@@ -766,16 +774,23 @@ theorem decode_oaep_spec (hs : HashSpec inst H B L max Abs CAbs) (hnew : inst.ne
         subst ho5
         simp only
         have hmlen : (Slice.len m).val ≤ out.length := by rw [Slice.len_val, hml]; scalar_tac
-        step with get_mut_prefix_spec out (Slice.len m) hmlen as ⟨o6, gb1, out1, ho6, ho1l, _, _⟩
+        step with get_mut_prefix_spec out (Slice.len m) hmlen as ⟨o6, gb1, out1, ho6, ho1l, _, hwrite⟩
         subst ho6
         simp only
         step with core.slice.Slice.copy_from_slice.step_spec core.marker.CopyU8 out1 m
           (by rw [ho1l, Slice.len_val]) as ⟨c, hc⟩
         subst c
+        have hprefix := hwrite m (Slice.len_val m).symm
         rw [hdw]
-        simp only [hl, h0, and_self, ↓reduceIte, hmv]
-        congr 3
-        scalar_tac
+        simp only [hl, h0, and_self, ↓reduceIte]
+        refine ⟨?_, ?_, ?_⟩
+        · rw [hmv]
+          congr 3
+          scalar_tac
+        · simp only [Slice.length, hprefix, List.length_setSlice!]
+        · rw [hprefix]
+          simpa [Slice.length] using take_setSlice! out.val m.val 0 (by
+            rw [Nat.zero_add]; exact hmlen)
 
 end
 

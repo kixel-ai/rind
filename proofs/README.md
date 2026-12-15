@@ -4968,11 +4968,11 @@ EME-OAEP (section 7.1.1 step 2 and section 7.1.2 step 3), over any hash
 meeting `HashSpec`, for buffers of at most 1024 bytes:
 
 - `encode_oaep_spec`: `pkcs1::encode_oaep` writes the encoding of the
-  message under the label, for the seed the random source drew, refuses with
-  `WrongLength` exactly where the spec refuses, or fails with `RngFailed`
-  where the draw fails;
+  message under the label for the seed returned by the length-preserving
+  draw on the original seed region. It returns `WrongLength` before the draw
+  exactly where the spec refuses, and `RngFailed` when the draw fails.
 - `decode_oaep_spec`: `pkcs1::decode_oaep` writes the decoded message to the
-  front of its output and returns it, or refuses with `DecryptFailed`
+  front of its output without resizing it and returns the message, or refuses with `DecryptFailed`
   exactly where the spec refuses. It scans the padding to its end, choosing
   by masks, which the functional spec does not state; it assumes the entry
   guard is held, as `Digest::ct_equal`'s proof does.

@@ -2484,15 +2484,19 @@ fn rsa(run: &mut Run) {
 }
 
 /// RSA-OAEP: Wycheproof's decryption vectors whose MGF1 hashes with the
-/// label's hash, as the spec's does, decrypted from the key's primes, then
+/// label's hash, as the spec's does, and a seeded encryption, then
 /// rind's ciphertexts decrypted by the spec, the spec's, from a seed of its
 /// own, decrypted by rind, and tampered ones refused by both.
 fn rsa_oaep(run: &mut Run) {
-    let mut files: Vec<String> = ["sha1_mgf1sha1", "sha256_mgf1sha256", "sha384_mgf1sha384"]
-        .iter()
-        .chain(&["sha512_mgf1sha512"])
-        .map(|h| format!("rsa_oaep_2048_{h}_test"))
-        .collect();
+    let mut files: Vec<String> = [
+        "sha1_mgf1sha1",
+        "sha256_mgf1sha256",
+        "sha384_mgf1sha384",
+        "sha512_mgf1sha512",
+    ]
+    .iter()
+    .map(|h| format!("rsa_oaep_2048_{h}_test"))
+    .collect();
     for bits in [3072, 4096] {
         for sha in [256, 512] {
             files.push(format!("rsa_oaep_{bits}_sha{sha}_mgf1sha{sha}_test"));
@@ -2520,6 +2524,24 @@ fn rsa_oaep(run: &mut Run) {
             ];
             let msg = jh(&t, "msg");
             let label = label(&file, &t);
+            // Recover this labeled case's seed once from the published ciphertext
+            // by RSADP and RFC 8017 §7.1.2 steps 3b–3d.
+            if file == "rsa_oaep_2048_sha256_mgf1sha256_test" && t["tcId"] == 8 {
+                run.check(
+                    Vector,
+                    &label,
+                    &[
+                        "rsa-oaep-encrypt",
+                        op,
+                        &n,
+                        &jh(&g["privateKey"], "publicExponent"),
+                        &msg,
+                        &jh(&t, "label"),
+                        "4bfcf300b8341a2173d3046372a943e2c4046945f48502d6a6730eab40c8fc82",
+                    ],
+                    &jh(&t, "ct"),
+                );
+            }
             match js(&t, "result") {
                 "valid" => run.check(Vector, &label, &words, &msg),
                 "invalid" => run.check(Vector, &label, &words, "none"),

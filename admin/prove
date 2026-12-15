@@ -3088,7 +3088,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # `RsaPrivateKey::private_op`, and SHA-256 signing and key loading from
 # `high::rsa::SigningKey`, OAEP's encoding and decoding from
 # `high::pkcs1::encode_oaep` and `decode_oaep`, the first over any random
-# source, whose draw `Draws` states, `SigningKey`'s `private_components` and
+# source whose draw returns a slice of the same length.
+# `SigningKey`'s `private_components` and
 # `pkcs8_private_components` are opaque here and `Rind.Der`'s through
 # `FunsExternal.lean`, down to
 # `low::posint`, `low::x86_64::mont_exp`, and the Montgomery products'
@@ -4546,6 +4547,9 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --start-from crate::high::rsa::SigningKey::modulus_len_bytes \
     --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256 \
     --start-from crate::high::rsa::SigningKey::sign_pss_sha256 \
+    --include crate::low::ct \
+    --opaque crate::low::ct::opaque_u32 \
+    --opaque crate::low::ct::opaque_u64 \
     --start-from crate::high::pkcs1::encode_oaep \
     --start-from crate::high::pkcs1::decode_oaep \
     --start-from '{impl core::convert::AsRef for crate::high::signature::rsa::Signature}' \
