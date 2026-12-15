@@ -56,8 +56,10 @@ self="$(cd "$(dirname "$0")" && pwd)/ctgrind"
 valgrind="valgrind --error-exitcode=99 --expensive-definedness-checks=yes --unw-stack-scan-thresh=3 --suppressions=$(dirname "$self")/ctgrind.supp"
 
 # nextest runs each test in its own process, through this script, so the
-# tests spread over every core while valgrind runs each process's threads on
-# one. `--track-origins=yes` roughly doubles memcheck's cost, so only a test
+# native runs use all cores by default. Under qemu-user, ctgrind-emulated
+# defaults to four workers. Override either with `--test-threads N` or
+# `NEXTEST_TEST_THREADS=N`.
+# `--track-origins=yes` roughly doubles memcheck's cost, so only a test
 # memcheck failed reruns with it, to name where each secret came from.
 if [ "$1" = --run ]; then
     shift
