@@ -4,20 +4,7 @@ mod ossl_aead;
 
 use std::hint::black_box;
 
-use common::{AEAD_ROWS, Aead, Buf, Dit, NONCE, Open, QUIC_AAD, dit, restore, restore_dit};
-
-/// The AEAD rows, then QUIC's ACK-sized packets under its 13 B short header.
-const ROWS: [Aead; 9] = [
-    AEAD_ROWS[0],
-    AEAD_ROWS[1],
-    AEAD_ROWS[2],
-    AEAD_ROWS[3],
-    AEAD_ROWS[4],
-    AEAD_ROWS[5],
-    AEAD_ROWS[6],
-    Aead::new(32, "quic-32B", QUIC_AAD),
-    Aead::new(64, "quic-64B", QUIC_AAD),
-];
+use common::{Aead, Buf, Dit, GCM_ROWS as ROWS, NONCE, Open, dit, restore, restore_dit};
 
 fn test_ring_aes_gcm(key: &ring::aead::LessSafeKey, nonce: &[u8; 12], aad: &[u8], buf: &mut [u8]) {
     let _tag = key

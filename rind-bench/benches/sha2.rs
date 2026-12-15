@@ -107,6 +107,19 @@ mod sha256 {
     }
 }
 
+mod sha384 {
+    use swole::bench;
+
+    use super::*;
+
+    rows!(
+        SHA384,
+        sha2::Sha384,
+        SHA384,
+        verified_garbage::hashes::sha384::Sha384
+    );
+}
+
 mod sha512 {
     use swole::bench;
 

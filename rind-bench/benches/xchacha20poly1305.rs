@@ -103,6 +103,14 @@ impl<K> Seal<K> {
 }
 
 mod xchacha20poly1305 {
+    mod rind {
+        #[swole::bench(setup = crate::common::dit)]
+        fn key(_: &crate::common::Dit<()>) {
+            std::hint::black_box(::rind::aead::RandomizedNonceKey::new(std::hint::black_box(
+                &super::KEY,
+            )));
+        }
+    }
     use swole::bench;
 
     use super::*;
@@ -129,13 +137,13 @@ mod xchacha20poly1305 {
         test_rc_chacha(&s.key, s.aad, &mut s.buf);
     }
 
-    fn rind_seal(row: Aead) -> Dit<(Seal<rind::aead::RandomizedNonceKey>, usize)> {
-        let key = rind::aead::RandomizedNonceKey::new(&KEY);
+    fn rind_seal(row: Aead) -> Dit<(Seal<::rind::aead::RandomizedNonceKey>, usize)> {
+        let key = ::rind::aead::RandomizedNonceKey::new(&KEY);
         Dit::hold((Seal::new(key, row), row.len()))
     }
 
     #[bench(args = AEAD_ROWS, setup = rind_seal)]
-    fn rind(s: &mut Dit<(Seal<rind::aead::RandomizedNonceKey>, usize)>) {
+    fn rind(s: &mut Dit<(Seal<::rind::aead::RandomizedNonceKey>, usize)>) {
         let (s, len) = &mut **s;
         test_rind_chacha(&s.key, s.aad, &mut s.buf, *len);
     }
@@ -150,7 +158,7 @@ mod xchacha20poly1305 {
     fn graviola(s: &mut Seal<(graviola::aead::XChaCha20Poly1305, [u8; 16])>) {
         let (key, tag) = &mut s.key;
         let mut nonce = [0u8; 24];
-        rind::rand::fill(&mut nonce).unwrap();
+        ::rind::rand::fill(&mut nonce).unwrap();
         key.encrypt(&nonce, s.aad, &mut s.buf, tag);
     }
 
@@ -163,8 +171,27 @@ mod xchacha20poly1305 {
     fn libcrux(s: &mut Seal<Vec<u8>>) {
         use libcrux_chacha20poly1305::xchacha20_poly1305::encrypt;
         let mut nonce = [0u8; 24];
-        rind::rand::fill(&mut nonce).unwrap();
+        ::rind::rand::fill(&mut nonce).unwrap();
         encrypt(&KEY, &s.buf, &mut s.key, s.aad, &nonce).unwrap();
+    }
+}
+
+mod xchacha20poly1305_open {
+    use common::{Open, restore_dit};
+
+    use super::*;
+
+    type Input = Dit<Open<(rind::aead::RandomizedNonceKey, rind::aead::RandomNonce)>>;
+
+    fn setup(row: Aead) -> Input {
+        Dit::hold(Open::randomized(row, &KEY, |key, nonce| (key, nonce)))
+    }
+
+    #[swole::bench(args = AEAD_ROWS, setup = setup, before = restore_dit)]
+    fn rind(input: &mut Input) {
+        let aad = input.aad;
+        let ((key, nonce), _, buf) = input.parts();
+        key.open_in_place(*nonce, aad, buf).unwrap();
     }
 }
 

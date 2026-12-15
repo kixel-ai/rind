@@ -12,7 +12,7 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 - Before triaging a gap or regression on any shared host, compare it with a second collection of the same commit: in the 0.5.0 refresh, `fedora`'s first run, with 16 other CPUs busy, showed VRF-P256 1.5 to 1.6× slower and three gaps that its quieter second run did not.
 - Drop each `benchmarks/gaps.toml` entry that says the next refresh measures or rechecks it once this run's data shows it closed.
 - Every host must give a quiet, successful result: rerun any noisy, busy, failed, or unreachable host until it does, since `render --from` preserves stale data for missing hosts.
-- Settled rules (do not reopen): each host on its native path; libraries rind, aws-lc-rs, ring, RustCrypto with dalek, graviola, libcrux, OpenSSL, and pyca/verified-garbage; a ✓ only where a published proof covers the whole computation run on that host; speed bar of the fastest permissively licensed source usable from Rust at symmetric sizes 32 B, 128 B, 256 B, 512 B, 1200 B, 1350 B, and 16 KB (plus 64 B and 8 KB for hashes); 1.10x threshold for `gaps.toml` triage.
+- Settled rules (do not reopen): each host on its native path; libraries rind, aws-lc-rs, ring, RustCrypto with dalek, graviola, libcrux, BoringSSL, OpenSSL, and pyca/verified-garbage; a ✓ only where a published proof covers the whole computation run on that host; speed bar of the fastest permissively licensed source usable from Rust at symmetric sizes 32 B, 128 B, 256 B, 512 B, 1200 B, 1350 B, and 16 KB (plus 64 B and 8 KB for hashes); 1.10x threshold for `gaps.toml` triage.
 - Recheck `README.md`'s opening performance claims against the new results.
 - Check that ML-KEM-512, -768 and -1024 key generation, encapsulation and decapsulation and ML-DSA-44, -65 and -87 key generation, signing and verification still render strict ✓ on AVX2 and up and on aarch64.
 - Recur before every minor release while rind ships minor versions. Update this quest for the next minor release and keep the milestone link current.
@@ -21,4 +21,3 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 
 - [Fix rind-bench parity bugs and enforce matched swole timing windows](/quest/m5/bench-fairness/harness-parity-and-window-check.md) - refreshes cipher/AEAD/ML-DSA/HMAC timings once landed
 - [Make README/report scoring family-weighted and surface DIT, ML-DSA cache, and HMAC reused-key rows](/quest/m5/bench-fairness/report-scoring-and-disclosures.md) - updates README/report scoring and disclosures once landed
-- [Add BoringSSL benchmarks in a separate rind-bench-boring crate](/quest/m5/bench-fairness/boringssl-benchmarks.md) - extends this library list with BoringSSL in its own PR once `rind-bench-boring` exists

@@ -9,12 +9,12 @@ Usage:
   admin/bench-report pair PREVIOUS NAMES [CARGO_ARGS...]
   admin/bench-report gate DIR [--previous DIR | --scheduled RUN_ID]
   admin/bench-report summary DIR
-  admin/bench-report names [--match REGEX] [CARGO_ARGS...]
+  admin/bench-report names [--package PACKAGE] [--match REGEX] [CARGO_ARGS...]
   admin/bench-report results METRICS
   admin/bench-report demote
 
 `collect` copies one commit to each host in turn, waits for room under
-`quest gate`, builds rind-bench there in the commit's Nix dev shell with
+`quest gate`, builds both benchmark packages there in the commit's Nix dev shell with
 its pinned toolchain, and times every operation in OPERATIONS for every
 library that offers it, then measures each library's build cost with
 admin/build-cost. On a host that CI runners and agent sessions share, it
@@ -55,7 +55,7 @@ Upload history.json alongside bench-results.json before running the gate.
 `summary` prints a Markdown table of a collection: rind's time per operation
 and host, against the fastest other library's.
 
-`names` prints the names of the rind-bench benchmarks CARGO_ARGS select, such
+`names` prints the names of the benchmarks CARGO_ARGS select, such
 as `--bench sha2`, a line each, using `swole list` and keeping those whose ID
 matches REGEX. `results` prints the IDs and times of a `swole bench --out`
 file as JSON. The weekly bench's native rows run both.
@@ -288,6 +288,7 @@ LIBRARIES = {
     "libcrux": "libcrux",
     "libcrux-kem": "libcrux",
     "libcrux-ml-kem": "libcrux",
+    "boringssl": "boringssl",
     "openssl": "openssl",
     "verified-garbage": "verified-garbage",
 }
@@ -346,6 +347,7 @@ CRATES = {
         "hpke-rs",
         "hpke-rs-libcrux",
     ],
+    "boringssl": ["boring-sys"],
     "openssl": ["openssl", "openssl-sys", "rustls-openssl"],
     "verified-garbage": ["verified-garbage"],
     "tls": ["rustls"],
@@ -367,7 +369,7 @@ def shown_path(path):
 
 
 def bench_id(name):
-    """The ID of a swole benchmark's name, as rind-bench/benches/common/mod.rs
+    """The ID of a swole benchmark's name, as rind-bench-common/src/lib.rs
     describes it: `rind-bench/benches/sha2.rs::sha256::rind[32B]` is
     `sha256/rind/32B`, the path after the file with `/` for `::` and `-` for
     `_`, then the argument."""
@@ -380,10 +382,13 @@ def bench_id(name):
     return f"{path}/{arg}" if arg else path
 
 
-def bench_names(swole_bin, env, args, match=None):
+BENCH_PACKAGES = {"rind-bench": ["--features", "__bench_openssl"], "rind-bench-boring": []}
+
+
+def bench_names(swole_bin, env, args, match=None, package="rind-bench"):
     """List the rind-bench benchmarks `args` selects whose ID `match` keeps."""
     out = subprocess.run(
-        [swole_bin, "list", "--", "-p", "rind-bench", *args],
+        [swole_bin, "list", "--", "-p", package, *args],
         env=env,
         check=True,
         stdout=subprocess.PIPE,
@@ -933,11 +938,11 @@ def os_name():
 
 
 def bench_versions(lock):
-    """Each package's version that rind-bench builds, from a Cargo.lock's
+    """Each package's version that either benchmark crate builds, from a Cargo.lock's
     text, with the commit of one from git, such as verified-garbage, whose
-    version never changes: the one rind-bench names, or every one it reaches.
+    version never changes: the one a benchmark crate names, or every one it reaches.
     A workspace crate's entry also lists its dev-dependencies, so the walk
-    passes through none but rind-bench."""
+    passes through none but the benchmark packages."""
     packages = tomllib.loads(lock)["package"]
     by_name = {}
     for p in packages:
@@ -956,8 +961,7 @@ def bench_versions(lock):
             return f"{p['version']} ({commit[1][:8]})"
         return p["version"]
 
-    (bench,) = by_name["rind-bench"]
-    direct = [resolve(d) for d in bench["dependencies"]]
+    direct = [resolve(d) for name in BENCH_PACKAGES for bench in by_name[name] for d in bench["dependencies"]]
     seen, stack, reached = set(), list(direct), {}
     while stack:
         p = stack.pop()
@@ -1042,22 +1046,20 @@ def run(args):
     if "graviola" in result["refused"]:
         env["RIND_BENCH_NO_GRAVIOLA"] = "1"
     # The report times and ranks only its own libraries.
-    bench_args = ["--features", "__bench_openssl"]
-    names = bench_names(
-        swole_bin,
-        env,
-        bench_args,
-        match=lambda i: operation_of(i)
-        and not (reserved and EVERY_CPU.match(i))
-        and not (args.match and not re.search(args.match, i)),
-    )
-    if not names:
+    def selected(i):
+        return operation_of(i) and not (reserved and EVERY_CPU.match(i)) and (not args.match or re.search(args.match, i))
+
+    directory = os.path.dirname(os.path.abspath(args.out))
+    runs = {}
+    for package, flags in BENCH_PACKAGES.items():
+        names = bench_names(swole_bin, env, flags, match=selected, package=package)
+        if names:
+            listed = os.path.join(directory, f"{package}.benchmarks")
+            with open(listed, "w") as f:
+                f.writelines(f"{n}\n" for n in names)
+            runs[package] = listed
+    if not runs:
         fail(f"{args.host}: no report row matches {args.match!r}")
-    # Beside the result, in this collection's own copy, since another may
-    # share the target directory.
-    listed = os.path.join(os.path.dirname(os.path.abspath(args.out)), "bench-report.benchmarks")
-    with open(listed, "w") as f:
-        f.writelines(f"{n}\n" for n in names)
 
     if reserved is None:
         try:
@@ -1066,14 +1068,24 @@ def run(args):
             finish("busy", reason=str(e))
             fail(f"{args.host}: {e}")
 
-    swole_args = ["bench", "--benchmarks", listed, "--out", None, "--", "-p", "rind-bench", *bench_args]
     lock = reserve_lock() if reserved else None
 
     def timed(cpus, out, launch):
         """Times the rows once with `launch(cmd)`, which returns the exit
         status and, on macOS, how many processes it moved, into the file
         `out`; returns the rows' results and the load during the run."""
-        cmd = [swole_bin, *(out if a is None else a for a in swole_args)]
+        # One launcher keeps both binaries under the same reservation and
+        # macOS demotion helper. A failed first run stops the pass.
+        commands = [
+            [swole_bin, "bench", "--benchmarks", listed, "--out", f"{out}.{package}.json",
+             "--", "-p", package, *BENCH_PACKAGES[package]]
+            for package, listed in runs.items()
+        ]
+        # run_reserved uses execve, which does not search PATH.
+        shell = shutil.which("sh", path=env["PATH"])
+        if not shell:
+            fail("sh not found on PATH")
+        cmd = [os.path.abspath(shell), "-ec", " && ".join(map(shlex.join, commands))]
         wall0 = time.monotonic()
         ticks0, cpus0 = cpu_times(), cpus and cpu_times(cpus)
         ours0 = children_seconds()
@@ -1106,15 +1118,16 @@ def run(args):
             if moved is not None:
                 load["background_processes"] = moved
         results = []
-        for t in swole_times(out):
-            op, lib = operation_of(t["id"])
-            results.append({"operation": op, "library": LIBRARIES[lib], **t})
+        for package in runs:
+            for t in swole_times(f"{out}.{package}.json"):
+                op, lib = operation_of(t["id"])
+                results.append({"operation": op, "library": LIBRARIES[lib], **t})
         order = {op: i for i, op in enumerate(OPERATIONS)}
         results.sort(key=lambda r: (order[r["operation"]], r["library"]))
         return {"load": load, "results": results}
 
     def times_file(i):
-        return os.path.join(os.path.dirname(listed), f"bench-report.times{i}.json")
+        return os.path.join(directory, f"bench-report.times{i}")
 
     if reserved is None:
         timings = [timed(None, times_file(0), lambda cmd: (subprocess.run(cmd, env=env, check=True).returncode, None))]
@@ -1135,7 +1148,8 @@ def run(args):
         "ok",
         finished=finished,
         # What timed the report's rows, less the files it read and wrote.
-        swole_args=[a for a in swole_args if a not in (listed, None, "--benchmarks", "--out")],
+        swole_args=["bench", "--", "-p", "rind-bench", *BENCH_PACKAGES["rind-bench"]],
+        **({"boringssl_args": ["bench", "--", "-p", "rind-bench-boring"]} if "rind-bench-boring" in runs else {}),
         load=load,
         results=results,
         # The efficiency cores' pass of a hybrid CPU, beside the performance
@@ -1347,6 +1361,7 @@ COLUMNS = {
     "rustcrypto": "RustCrypto + dalek",
     "graviola": "graviola",
     "libcrux": "libcrux",
+    "boringssl": "BoringSSL",
     "openssl": "OpenSSL",
 }
 
@@ -1467,6 +1482,7 @@ BUILDS = {
     "graviola": "graviola",
     "libcrux": "libcrux",
     "verified-garbage": "verified-garbage",
+    "boringssl": "BoringSSL, vendored",
     "openssl": "OpenSSL, the system's, linked dynamically",
     "openssl-vendored": "OpenSSL, vendored",
     "rustls-rind": "rustls + rind-rustls",
@@ -1481,6 +1497,7 @@ COMPARED = {
     "aws-lc-rs": "https://github.com/aws/aws-lc-rs",
     "ring": "https://github.com/briansmith/ring",
     "rustcrypto": "https://github.com/RustCrypto",
+    "boringssl": "https://boringssl.googlesource.com/boringssl/",
     "openssl": "https://github.com/sfackler/rust-openssl",
 }
 
@@ -1573,8 +1590,8 @@ TIERS = [
 ]
 
 # The libraries the weekly bench times rind against. It times RustCrypto only
-# for Argon2id, SLH-DSA, Ed448, X448 and X-Wing, which neither of the others offers.
-BASELINES = ["aws-lc-rs", "ring", "rustcrypto"]
+# for Argon2id, SLH-DSA, Ed448, X448 and X-Wing, which aws-lc-rs and ring lack.
+BASELINES = ["aws-lc-rs", "boringssl", "ring", "rustcrypto"]
 
 # Keep research implementations in collections, local comparisons and
 # internal gap tracking. Exclude them from published rankings and the gate.
@@ -1618,6 +1635,7 @@ TIER_ROWS = [
     ("SLH-DSA", r"slhdsa-"),
 ]
 
+RSA_PARSER = re.compile(r"rsa\d+-load-(spki|pkcs8)(?:/|$)")
 RSA_KEY_GENERATION = r"rsa\d+-key-generation"
 
 # The weekly benchmarks no CPU-tier row ranks, and why. Every other
@@ -1630,10 +1648,9 @@ UNRANKED = [
     ),
     (RSA_KEY_GENERATION, "RSA key generation: its time varies too much from run to run to rank"),
     (
-        r"rsa\d+-load-(spki|pkcs8)/",
-        "RSA SPKI and PKCS#8 key loading: only rind is timed, as no other library's load does its "
-        "work: aws-lc-rs and OpenSSL defer the Montgomery constants to the first use, ring and "
-        "RustCrypto check PKCS#8's CRT values differently, and OpenSSL's PKCS#8 decoding checks nothing",
+        RSA_PARSER.pattern,
+        "RSA SPKI and PKCS#8 key loading: rind prepares Montgomery constants during loading, "
+        "while BoringSSL can defer that work until first use",
     ),
     (
         r"jwt-[^/]+/\*/load$",
@@ -1973,10 +1990,19 @@ def site_places(entry, covered):
     ]
 
 
+def comparable(row, lib):
+    # BoringSSL can defer Montgomery setup for all three RSA encodings.
+    # Keep the other libraries' existing PKCS#1 comparisons.
+    return not (lib == "boringssl" and re.match(r"rsa\d+-load(?:-spki|-pkcs8)?(?:/|$)", row))
+
+
 def times(host):
     """Each operation's time by library on a host, by row name."""
     out = {}
     for r in host["results"]:
+        # Keep the parser timings in the raw collection, outside host comparisons.
+        if not comparable(r["operation"], r["library"]):
+            continue
         out.setdefault(row_name(r["operation"]), {})[r["library"]] = r["ns"]
     return out
 
@@ -2021,10 +2047,15 @@ def dit_cost(host):
     ]
 
 
+def tier_times(tier):
+    for key, libs in tier["benchmarks"].items():
+        yield key, {lib: ns for lib, ns in libs.items() if comparable(key, lib)}
+
+
 def tier_rows(tier, rivals):
     """rind's time over the fastest of `rivals`, per benchmark of a tier."""
     out = {}
-    for key, libs in tier["benchmarks"].items():
+    for key, libs in tier_times(tier):
         base = {lib: ns for lib, ns in libs.items() if lib in rivals}
         if "rind" in libs and base:
             best = min(base, key=base.get)
@@ -2766,7 +2797,7 @@ def readme_benchmarks(data, hosts):
     lines = []
     if common:
         comparisons = []
-        for lib in ["aws-lc-rs", "openssl"]:
+        for lib in ["aws-lc-rs", "boringssl", "openssl"]:
             if lib in libs:
                 percent = round(100 * (relative_time(common, lib) - 1))
                 if percent:
@@ -2981,7 +3012,7 @@ def site_data(hosts, tiers, verified, gaps):
             "fastest": {},
             "gaps": {},
         }
-        for key, libs in t["benchmarks"].items():
+        for key, libs in tier_times(t):
             rivals = {lib: ns for lib, ns in libs.items() if lib in out["rivals"]}
             if not rivals:
                 continue
@@ -3097,13 +3128,17 @@ def methodology(hosts, shown):
             else []
         ),
         "",
+        "RSA loading measures each library’s parser. Rind prepares Montgomery constants during loading, "
+        "while BoringSSL can defer that work until the first operation. Its PKCS#1, PKCS#8 and SPKI "
+        "load times stay in the raw results and are excluded from comparisons.",
+        "",
         "The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. "
         "Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message "
         "`03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty "
         "context. Each library loads its key before timing and verifies the same RFC signature.",
         "",
         "On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls "
-        "(`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. "
+        "(`Dit` in `rind-bench-common/src/lib.rs`) except in rows marked *without a DIT guard*. "
         "Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch "
         "instead of once per call. Elsewhere, including on x86_64, the guard does nothing. "
         "No other library sets DIT.",
@@ -3111,17 +3146,20 @@ def methodology(hosts, shown):
         "To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here "
         "AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, "
         "and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its "
-        "post-quantum rows.",
+        "post-quantum rows. On Unix, BoringSSL builds separately to keep its C symbols apart from OpenSSL. "
+        "It needs C and C++ compilers, CMake, make and libclang. The pinned bindings expose ML-KEM-768 "
+        "and ML-KEM-1024 and all three ML-DSA sets, but omit SLH-DSA. BoringSSL has no rustls rows.",
         "",
         "```sh",
         f"rustup toolchain install {toolchain}",
         f"cargo install --locked --git https://github.com/kixel-ai/swole --rev {pinned_swole()} cargo-swole",
         f"RUSTUP_TOOLCHAIN={toolchain} swole bench -- -p rind-bench --features __bench_openssl --bench aes_gcm",
+        f"RUSTUP_TOOLCHAIN={toolchain} swole bench -- -p rind-bench-boring --bench aes_gcm",
         "```",
         "",
         "### Versions",
         "",
-        "The versions of each library's crates that `rind-bench` built, from `Cargo.lock` at each host's "
+        "The versions of each library's crates that the benchmark packages built, from `Cargo.lock` at each host's "
         "measured commit, and the OpenSSL each host linked. A version some hosts did not build names the hosts that did.",
         "",
         "| Library | Crate | Version |",
@@ -3349,9 +3387,9 @@ def report(hosts, tiers, verified, gaps):
             "backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no "
             "such build.",
             "",
-            "Each cell divides rind’s time by the lowest time among aws-lc-rs, ring and RustCrypto for that "
-            "benchmark. Ring sits out tiers that deny a CPU feature. RustCrypto runs on x86_64, aarch64 and "
-            "armv7 for algorithms the other two lack. A blank means the tier has no comparable result.",
+            "Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that "
+            "benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and "
+            "armv7 for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result.",
             "",
             f"From [run {tiers['run']}]({tiers['url']}), {tiers['date'][:10]} at {commit_link(tiers['commit'])}, "
             f"on {', '.join(cpus)}.",
@@ -3698,7 +3736,7 @@ def gate(args):
         {
             f"{key} on {tier_column(t)}"
             for t in tiers["tiers"]
-            for key, libs in t["benchmarks"].items()
+            for key, libs in tier_times(t)
             if tier_row(key) and not set(libs) & set(BASELINES + TIMED)
         }
     )
@@ -3790,7 +3828,7 @@ def weekly(args):
 
 def names(args):
     match = re.compile(args.match).search if args.match else None
-    for name in bench_names("swole", os.environ, args.cargo_args, match=match):
+    for name in bench_names("swole", os.environ, args.cargo_args, match=match, package=args.package):
         print(name)
 
 
@@ -3841,6 +3879,7 @@ def main():
     p.set_defaults(func=gate)
 
     p = sub.add_parser("names", help="list the benchmarks cargo bench arguments select")
+    p.add_argument("--package", choices=BENCH_PACKAGES, default="rind-bench")
     p.add_argument("--match", metavar="REGEX", help="keep only the benchmarks whose ID this matches")
     p.set_defaults(func=names)
 

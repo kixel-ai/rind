@@ -412,8 +412,8 @@ step() {
                 # dependency, which only ctgrind.yml otherwise builds. bindgen
                 # accepts syn and prettyplease releases that don't compile
                 # together, so a lockfile update can pair them. Its build
-                # script needs libclang: on Linux only the ctgrind shell has
-                # it, whose minimal toolchain has no clippy; macOS has Xcode's.
+                # script needs libclang. Use the workflow's minimal toolchain
+                # on Linux, which has no clippy. macOS has Xcode's libclang.
                 if [[ $(uname -s) == Linux ]]; then
                     RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind --features __ctgrind --lib --locked
                 else

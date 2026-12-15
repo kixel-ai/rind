@@ -21,21 +21,24 @@ Each host builds with the pinned toolchain in the Nix dev shell. A dedicated hos
 
 Each host lists and times the report's rows with [swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its `benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' median time a call.
 
+RSA loading measures each library’s parser. Rind prepares Montgomery constants during loading, while BoringSSL can defer that work until the first operation. Its PKCS#1, PKCS#8 and SPKI load times stay in the raw results and are excluded from comparisons.
+
 The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message `03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty context. Each library loads its key before timing and verifies the same RFC signature.
 
-On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls (`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch instead of once per call. Elsewhere, including on x86_64, the guard does nothing. No other library sets DIT.
+On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls (`Dit` in `rind-bench-common/src/lib.rs`) except in rows marked *without a DIT guard*. Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch instead of once per call. Elsewhere, including on x86_64, the guard does nothing. No other library sets DIT.
 
-To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its post-quantum rows.
+To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its post-quantum rows. On Unix, BoringSSL builds separately to keep its C symbols apart from OpenSSL. It needs C and C++ compilers, CMake, make and libclang. The pinned bindings expose ML-KEM-768 and ML-KEM-1024 and all three ML-DSA sets, but omit SLH-DSA. BoringSSL has no rustls rows.
 
 ```sh
 rustup toolchain install 1.98.1
 cargo install --locked --git https://github.com/kixel-ai/swole --rev 123c9e7f25515c13e8a911a6f2648db0c7ef8a64 cargo-swole
 RUSTUP_TOOLCHAIN=1.98.1 swole bench -- -p rind-bench --features __bench_openssl --bench aes_gcm
+RUSTUP_TOOLCHAIN=1.98.1 swole bench -- -p rind-bench-boring --bench aes_gcm
 ```
 
 ### Versions
 
-The versions of each library's crates that `rind-bench` built, from `Cargo.lock` at each host's measured commit, and the OpenSSL each host linked. A version some hosts did not build names the hosts that did.
+The versions of each library's crates that the benchmark packages built, from `Cargo.lock` at each host's measured commit, and the OpenSSL each host linked. A version some hosts did not build names the hosts that did.
 
 | Library | Crate | Version |
 |---|---|---|
@@ -1149,7 +1152,7 @@ No host has measured build cost yet.
 
 GitHub's runners, timed by the weekly `bench` workflow with CPU features denied as `bench.yml` describes: x86_64 runs every feature, its name suffixed with the AES-GCM tier the runner drew (AVX-512 or VAES AVX2); no IFMA denies AVX-512 IFMA, and no AVX-512 all of AVX-512 but VAES and VPCLMULQDQ; from no ADX, each column denies more (no ADX: ADX and AVX-512 IFMA; no AVX2: also AVX2, BMI2, SHA-NI, AVX-512, VAES, and VPCLMULQDQ; no AVX: also AVX; no AES-NI: also AES-NI, PCLMULQDQ, and SSE4.1; SSE2: also SSSE3). aarch64 runs with the crypto extension, no SHA-3 without the SHA-512 and SHA-3 instructions, no crypto without any of them, armv7 in 32-bit mode on the same core, and armv7 NEON there without the crypto extension. portable times rind's portable backend, forced with `--cfg rind_portable`, against aws-lc's C built without assembly; ring has no such build.
 
-Each cell divides rind’s time by the lowest time among aws-lc-rs, ring and RustCrypto for that benchmark. Ring sits out tiers that deny a CPU feature. RustCrypto runs on x86_64, aarch64 and armv7 for algorithms the other two lack. A blank means the tier has no comparable result.
+Each cell divides rind’s time by the lowest time among aws-lc-rs, BoringSSL, ring and RustCrypto for that benchmark. Ring sits out tiers that deny a CPU feature. BoringSSL runs on native x86_64 and aarch64 only. RustCrypto runs on x86_64, aarch64 and armv7 for algorithms aws-lc-rs and ring lack. A blank means the tier has no comparable result.
 
 From [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689), 2026-11-28 at [`e2049e9d`](https://github.com/kixel-ai/rind/commit/e2049e9de229f3d696e6ae2f8a4d2a6bb7c3ef6b), on AMD EPYC 7763 64-Core Processor, AMD EPYC 9V45 96-Core Processor, AMD EPYC 9V74 80-Core Processor, INTEL(R) XEON(R) PLATINUM 8573C, Intel(R) Xeon(R) 6975P-C, Neoverse-N2.
 
@@ -1554,7 +1557,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 
 - Sealing in pieces: only rind is timed, as aws-lc-rs and ring offer no incremental seal; ALGORITHMS.md compares it with the one-shot seal's rows.
 - RSA key generation: its time varies too much from run to run to rank.
-- RSA SPKI and PKCS#8 key loading: only rind is timed, as no other library's load does its work: aws-lc-rs and OpenSSL defer the Montgomery constants to the first use, ring and RustCrypto check PKCS#8's CRT values differently, and OpenSSL's PKCS#8 decoding checks nothing.
+- RSA SPKI and PKCS#8 key loading: rind prepares Montgomery constants during loading, while BoringSSL can defer that work until first use.
 - A JWT's `load` rows: aws-lc-rs's provider parses the key only when it signs or verifies, so only `token`, which includes loading, compares.
 - Without a DIT guard: rind alone repeats these aarch64 rows without holding a guard across calls. Only hosts that expose DIT pay to toggle it per call.
 

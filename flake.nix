@@ -23,7 +23,7 @@
     # instructions under the Valgrind its own nixpkgs pins, and times the
     # native rows and the benchmark report's hosts. Bumping the rev can move
     # every count, and a new Valgrind starts new series: keep its nixpkgs, not
-    # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together.
+    # ours. Cargo.toml pins its `swole` harness: move both together.
     swole.url = "github:kixel-ai/swole/123c9e7f25515c13e8a911a6f2648db0c7ef8a64";
   };
 
@@ -802,7 +802,8 @@
                   jq
                   python3
                   # aws-lc-rs (dev-dependency, the differential-test oracle),
-                  # libfuzzer-sys, and the OpenSSL benchmarks build C.
+                  # libfuzzer-sys and both SSL benchmarks build C/C++.
+                  rustPlatform.bindgenHook
                   cmake
                   pkg-config
                   openssl
@@ -1077,8 +1078,7 @@
             };
 
             # `admin/ctgrind` and the ctgrind workflow run in it. A separate
-            # shell because crabgrind's bindgen needs libclang, which no other
-            # job does.
+            # shell keeps Valgrind's headers on the ctgrind path.
             ctgrind = mkDevShell {
               packages = [
                 rust-stable.minimal

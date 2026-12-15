@@ -64,6 +64,15 @@ impl<K> Seal<K> {
 }
 
 mod chacha20poly1305 {
+    mod rind {
+        #[swole::bench(setup = crate::common::dit)]
+        fn key(_: &crate::common::Dit<()>) {
+            std::hint::black_box(
+                ::rind::aead::Key::new(&::rind::aead::CHACHA20_POLY1305, &super::KEY).unwrap(),
+            );
+        }
+    }
+
     use swole::bench;
 
     use super::*;
@@ -100,13 +109,13 @@ mod chacha20poly1305 {
         test_rc_chacha(&s.key, &NONCE, s.aad, &mut s.buf);
     }
 
-    fn rind_seal(row: Aead) -> Dit<Seal<rind::aead::Key>> {
-        let key = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &KEY).unwrap();
+    fn rind_seal(row: Aead) -> Dit<Seal<::rind::aead::Key>> {
+        let key = ::rind::aead::Key::new(&::rind::aead::CHACHA20_POLY1305, &KEY).unwrap();
         Dit::hold(Seal::new(key, row))
     }
 
     #[bench(args = AEAD_ROWS, setup = rind_seal)]
-    fn rind(s: &mut Dit<Seal<rind::aead::Key>>) {
+    fn rind(s: &mut Dit<Seal<::rind::aead::Key>>) {
         let s = &mut **s;
         test_rind_chacha(&s.key, &NONCE, s.aad, &mut s.buf);
     }
@@ -118,10 +127,10 @@ mod chacha20poly1305 {
     fn vg_seal(row: Aead) -> Seal<Vg> {
         let key = Vg::new(&KEY);
         let mut expect = row.size.zeros();
-        let tag = rind::aead::Key::new(&rind::aead::CHACHA20_POLY1305, &KEY)
+        let tag = ::rind::aead::Key::new(&::rind::aead::CHACHA20_POLY1305, &KEY)
             .unwrap()
             .seal_in_place_separate_tag(
-                rind::aead::Nonce::assume_unique_for_key(NONCE),
+                ::rind::aead::Nonce::assume_unique_for_key(NONCE),
                 row.aad,
                 &mut expect,
             )
