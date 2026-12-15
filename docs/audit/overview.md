@@ -329,8 +329,8 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
-- **rind's own** unverified code includes parts of portable P-384, armv7
-  and portable P-521, and portable RSA multiplication except for its
+- **rind's own** unverified code includes parts of portable P-384 and
+  P-521, and portable RSA multiplication except for its
   Montgomery products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as

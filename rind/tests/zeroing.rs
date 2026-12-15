@@ -414,22 +414,14 @@ fn hpke() {
 fn hkdf() {
     use rind::hkdf::*;
 
-    // An `Okm` holds only references to its `Prk` and info, so the keys it
-    // converts into are what hold its bytes.
     for algorithm in [&legacy::HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512] {
         let salt = Salt::new(algorithm, b"salt");
-        let prk = salt.extract(b"ikm").unwrap();
+        let prk = salt.extract(b"ikm");
         let info: &[&[u8]] = &[b"info"];
-        check_zeroed_on_drop(Box::pin(Prk::from(prk.expand(info, algorithm).unwrap())));
-        check_zeroed_on_drop(Box::pin(rind::hmac::Key::from(
-            prk.expand(info, &rind::hmac::HMAC_SHA256).unwrap(),
-        )));
-        check_zeroed_on_drop(Box::pin(rind::aead::Key::from(
-            prk.expand(info, &rind::aead::AES_256_GCM).unwrap(),
-        )));
-        check_zeroed_on_drop(Box::pin(rind::aead::quic::HeaderProtectionKey::from(
-            prk.expand(info, &rind::aead::quic::CHACHA20).unwrap(),
-        )));
+        check_zeroed_on_drop(Box::pin(prk.expand(info, algorithm)));
+        check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::hmac::HMAC_SHA256)));
+        check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::aead::AES_256_GCM)));
+        check_zeroed_on_drop(Box::pin(prk.expand(info, &rind::aead::quic::CHACHA20)));
         check_zeroed_on_drop(Box::pin(Prk::new(algorithm, &[0xff; 32])));
         check_zeroed_on_drop(Box::pin(prk));
         check_zeroed_on_drop(Box::pin(salt));

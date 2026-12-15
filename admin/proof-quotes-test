@@ -13,6 +13,7 @@ MODULE = Path("proofs/Rind/X86_64/ValeAesGcm.lean")
 WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
 FIAT = Path("proofs/Rind/Armv7/Nist/Fiat.lean")
 FIAT384 = Path("proofs/Rind/Armv7/Nist/P384/Fiat.lean")
+FIAT521 = Path("proofs/Rind/Armv7/Nist/P521/Fiat.lean")
 FIAT_P448 = Path("proofs/Rind/X86_64/Curve448Fiat.lean")
 FIAT_SRC = Path("rind/src/low/generic/fiat")
 
@@ -52,9 +53,10 @@ class QuoteTests(unittest.TestCase):
         for file in (
             FIAT,
             FIAT384,
+            FIAT521,
             FIAT_P448,
             Path("admin/import-fiat"),
-            FIAT_SRC / "p448_solinas_64.rs",
+            *(FIAT_SRC / f"{filename}.rs" for _, filename, _, _ in CHECK["FIAT_SOLINAS"].values()),
             *(FIAT_SRC / f"{curve}_32.rs" for curve in CHECK["FIAT_OPS"]),
         ):
             (self.root / file).parent.mkdir(parents=True, exist_ok=True)
@@ -68,6 +70,10 @@ class QuoteTests(unittest.TestCase):
             (FIAT, "add_correct", "sub_correct", "missing citation"),
             (FIAT, "one_correct", "set_one_correct", "missing citation"),
             (FIAT384, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
+            (FIAT521, "0x0 ~> 0x18000000", "0x0 ~> 0x30000000", "quote differs"),
+            (FIAT521, "0x0 ~> 0x10000000", "0x0 ~> 0x8000000", "quote differs"),
+            (FIAT521, "fiat_p521_carry_mul z x y", "fiat_p521_add z x y", "Lean wrapper"),
+            (FIAT521, "carry_square_correct", "carry_correct", "missing citation"),
             (FIAT384, "fiat_p384_scalar_set_one z", "fiat_p384_set_one z", "Lean wrapper"),
         ):
             with self.subTest(file=file, before=before):

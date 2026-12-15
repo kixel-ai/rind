@@ -244,9 +244,7 @@ fn hkdf_tests() {
                 summary.start(&test);
 
                 let mut okm = vec![0u8; test.size];
-                let prk = hkdf::Salt::new(algorithm, &test.salt)
-                    .extract(&test.ikm)
-                    .unwrap();
+                let prk = hkdf::Salt::new(algorithm, &test.salt).extract(&test.ikm);
                 let info = [test.info.as_slice()];
                 let result = prk.fill(&info, &mut okm);
 

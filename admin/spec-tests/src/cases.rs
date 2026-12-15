@@ -673,7 +673,7 @@ fn hkdf_random(run: &mut Run, op: &str) {
         let mut okm = vec![0; 1 + run.rng.below(300)];
         rind::hkdf::Salt::new(alg, &salt)
             .extract(&ikm)
-            .and_then(|prk| prk.fill(&[&info], &mut okm))
+            .fill(&[&info], &mut okm)
             .unwrap();
         let len = okm.len().to_string();
         run.check(

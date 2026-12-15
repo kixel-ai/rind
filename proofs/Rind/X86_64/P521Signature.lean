@@ -20,7 +20,7 @@ at P-521's lengths: 66-byte scalars, 133-byte points, and 132-byte
 signatures, whose SHA-512 digest of 64 bytes ECDSA reads whole. Its key
 pairs loaded from PKCS#8 and SEC 1 are `Rind.X86_64.KeyLoad`'s `ecLoadDer`,
 through `SigningKey::from_decoded`, as P-384's are. `admin/prove`
-writes the aarch64 proof from this file by renaming the target.
+reuses this proof on aarch64 and armv7, with armv7's slice length bound.
 -/
 
 namespace rind.x86_64
@@ -324,10 +324,10 @@ theorem ecdsa_sha512_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length 
     ∃ d dg, Sha512Sig.HashInst.hash msg = ok d ∧
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       beNat (dg.val.take 66) % n521 = sha512E msg.val := by
-  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha512Hash.hash msg = ok d ∧ outLen d.algorithm = 64 ∧
+  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha512Sig.HashInst.hash msg = ok d ∧ outLen d.algorithm = 64 ∧
       digestBytes d = sha512Bytes (bv msg.val) := by
     have h1 := (sha512_hashSpec hsha).hash_spec msg hm
-    generalize Sha512Hash.hash msg = r at h1 ⊢
+    generalize Sha512Sig.HashInst.hash msg = r at h1 ⊢
     cases r <;> simp_all
   obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = outLen d.algorithm ∧ bv dg.val = digestBytes d := by
