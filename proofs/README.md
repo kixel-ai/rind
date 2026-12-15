@@ -898,16 +898,13 @@ outside its theorem's domain. When a form appears or disappears, inspect
 the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. The [unmarked mixed-add
-forms](../quest/m2/tcb/sail-mixed-add.md) and [unmarked
-VPAES and scalar SHA-256 forms](../quest/m2/tcb/sail-aarch64-fallback.md)
-rely on CPU cosimulation, except for `adrOffset`, whose address pair and
-relocations the object check verifies.
+forms](../quest/m2/tcb/sail-mixed-add.md) rely on CPU cosimulation.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
 
-- `adrSym` and `layout.sym` need the linker's page and low-offset
-  relocations to resolve the intended symbol. `ldrTbl` and `ldrqTbl` need
+- `adrSym`, `adrOffset` and `layout.sym` need the linker's page and low-offset
+  relocations to resolve the intended symbol plus its addend. `ldrTbl` and `ldrqTbl` need
   immutable table contents there. Their leakage addresses are byte offsets
   from a public table base, while the CPU accesses base plus offset.
 - `align` depends on function placement and the assembler's NOP padding.
@@ -1390,14 +1387,17 @@ states for every legal instance of the three instruction theorems.
   SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
-  flag-setting immediate ADD/SUB, NEG, ADD with LSR, ADC and CSEL
-  with XZR, MOV, MVN, LSRV, AND immediate, vector MOVI, signed
+  flag-setting immediate ADD/SUB, NEG, ADD with LSR or LSL, ADC and CSEL
+  with XZR, MOV, MVN, LSRV, AND and EOR immediate, single-bit TST,
+  word BIC and EOR with LSR, vector MOVI, signed
   widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
   loads with a register offset or
   pre-decrement, byte stores with post-increment, D loads, post-indexed
   Q transfers, UMOV of a byte and 8-byte vector EOR and EXT. It also
-  covers general-register pairs including the frame save, D and Q pairs,
-  and the inventoried LD1, ST1, LD2 and LD4R forms.
+  covers word loads with writeback, word and doubleword pairs, single
+  and paired transfers through SP or x29, the 16- and 128-byte frame
+  operations, D and Q pairs, and the inventoried LD1, ST1, LD2 and LD4R forms.
+  Loads reject duplicate destinations and writeback to a destination.
   VG preserves x29. RindIsa relates it to the model's frame pointer,
   which can change. Both preserve x18.
 - `framePilot` checks VG push, pop, allocation and release. VG assumes
@@ -1437,9 +1437,11 @@ guarded pages, GCS and pointer authentication.
 
 [Symbol.lean](verified-garbage/ArmPilot/Symbol.lean) checks the ADRP
 and ADD placeholders and the register and PC after each relocated word.
-The linker must resolve the same symbol at both sites, fit its signed
-page delta in 21 bits and apply the specified relocations without
-relaxation. [Tables.lean](verified-garbage/ArmPilot/Tables.lean)
+The linker must resolve the same symbol plus addend at both sites, fit
+the signed page delta from the ADRP PC in 21 bits and apply the specified
+relocations without relaxation. For `adrOffset` the inventory checks that
+the nonnegative addend fits ELF64's signed field. The proof adds it before
+extracting the page and low bits, so it may cross a page boundary. [Tables.lean](verified-garbage/ArmPilot/Tables.lean)
 assumes that reading each immutable 64-bit word at that symbol yields
 the emitted value. It derives both 32-bit halves, the 64-bit load and
 the ordered 128-bit load from this assumption. The base is public.

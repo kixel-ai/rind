@@ -23,6 +23,8 @@ NOTICE = """-- SPDX-License-Identifier: BSD-3-Clause-Clear
 """
 PILOT = {
     "andI": "decode_and_log_imm_aarch64_instrs_integer_logical_immediate",
+    "andsI": "decode_ands_log_imm_aarch64_instrs_integer_logical_immediate",
+    "eorI": "decode_eor_log_imm_aarch64_instrs_integer_logical_immediate",
     "ubfm": "decode_ubfm_aarch64_instrs_integer_bitfield",
     "movi": "decode_movi_advsimd_aarch64_instrs_vector_logical",
     "addv": "decode_addv_advsimd_aarch64_instrs_vector_reduce_add_simd",
@@ -349,8 +351,8 @@ def prepare(arm):
             source = source.replace("    (wmask, tmask) = DecodeBitMasks", "    let (wmask, tmask) = DecodeBitMasks")
             source, count = re.subn(r"    let \(__tup_0 : bits\('datasize\), _\) =\s+(DecodeBitMasks.*)\n    in\s+{\s+imm = __tup_0\s+};",
                                     r"    let (imm, _) = \1;", source)
-            if count != 1:
-                raise ValueError("changed AND mask assignment")
+            if count != 3:
+                raise ValueError("changed logical immediate mask assignments")
             sat = """        let (__tup_0 : bits('esize), __tup_1 : bool) =
           SignedSatQ(product, esize)
         in
@@ -1293,7 +1295,7 @@ def replicateLoads (p : BitVec 64) (n copies t : Nat) : Nat → SailM Unit
             decode = re.sub(r"  let (inzero|extend|wmask|tmask) ← .*undefined.*\n", "", decode)
             run = run.replace("Zeros (n := datasize)", "0").replace("(s : Nat)", "(_s : Nat)")
             run = run[:run.index("  let top ←")] + "  if extend then reject else pure ()\n  let top := dst\n" + run.splitlines()[-1]
-        if key == "andI":
+        if key in ("andI", "andsI", "eorI"):
             decode = re.sub(r"  let imm ← .*undefined.*\n", "", decode)
         if key in ("movi", "addv", "uaddlv", "aesmc", "cmeq", "hi", "hs", "dup", "dupS", "dupE", "ins", "insE",
                    "mulE", "mlaE", "mlsE", "pmull", "rev32V", "rev64V", "shl", "sli", "sri", "ushr", "sshr",
