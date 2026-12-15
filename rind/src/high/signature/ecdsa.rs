@@ -21,7 +21,7 @@ use crate::high::{sec1, spki};
 use crate::low::{self, Zeroable};
 use crate::mid::{p256, p384, p521};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum CurveId {
     P256,
@@ -29,7 +29,7 @@ enum CurveId {
     P521,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
 enum EcdsaEncoding {
     /// A DER `Ecdsa-Sig-Value`, as X.509 and TLS use.
@@ -39,7 +39,7 @@ enum EcdsaEncoding {
 }
 
 /// A curve, a hash, and a signature encoding.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Ecdsa {
     curve: CurveId,
     hash: HashId,
@@ -320,6 +320,14 @@ impl fmt::Debug for VerificationAlgorithm {
     }
 }
 
+impl PartialEq for VerificationAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.ecdsa == other.ecdsa
+    }
+}
+
+impl Eq for VerificationAlgorithm {}
+
 #[cfg_attr(coverage_nightly, coverage(off))] // const-evaluated only
 const fn ecdsa_verification(
     curve: CurveId,
@@ -517,6 +525,14 @@ impl fmt::Debug for SigningAlgorithm {
             .finish()
     }
 }
+
+impl PartialEq for SigningAlgorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.verification == other.verification
+    }
+}
+
+impl Eq for SigningAlgorithm {}
 
 /// Where a [`KeyPair`]'s private key comes from.
 enum EcdsaSource<'a> {

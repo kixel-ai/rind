@@ -192,8 +192,16 @@ pub struct Algorithm {
     key: fn(&[u8]) -> Keyed,
 }
 
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Algorithm {}
+
 // Only the digests HMAC offers, so a key is made for every value.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Id {
     Sha1,
     Sha256,
@@ -660,6 +668,18 @@ impl<H: HmacHash> Tagging<H> {
 mod tests {
     use super::*;
     use crate::test::*;
+
+    #[test]
+    fn algorithms_are_distinct() {
+        assert_distinct(&[&HMAC_SHA1, &HMAC_SHA256, &HMAC_SHA384, &HMAC_SHA512]);
+    }
+
+    #[test]
+    fn key_algorithm() {
+        for algorithm in [&HMAC_SHA1, &HMAC_SHA256, &HMAC_SHA384, &HMAC_SHA512] {
+            assert_eq!(Key::new(algorithm, b"key").algorithm(), algorithm);
+        }
+    }
 
     // Each inner context starts on a 16-byte boundary of a
     // cache-line-aligned `Context`.

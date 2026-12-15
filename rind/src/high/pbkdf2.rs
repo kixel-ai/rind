@@ -19,6 +19,15 @@ pub struct Algorithm {
     vg: pbkdf2_vg::Algorithm,
 }
 
+// `vg` names the same hash as `hmac`.
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.hmac == other.hmac
+    }
+}
+
+impl Eq for Algorithm {}
+
 impl fmt::Debug for Algorithm {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_tuple("Algorithm").field(self.hmac).finish()
@@ -242,6 +251,11 @@ mod tests {
         &PBKDF2_HMAC_SHA384,
         &PBKDF2_HMAC_SHA512,
     ];
+
+    #[test]
+    fn algorithms_are_distinct() {
+        crate::test::assert_distinct(&ALGORITHMS);
+    }
 
     // `secret` keyed on rind's loop, and on VG's routine where it runs.
     fn secrets(algorithm: &'static Algorithm, secret: &[u8]) -> Vec<Secret> {

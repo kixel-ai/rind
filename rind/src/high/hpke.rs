@@ -83,6 +83,14 @@ impl fmt::Debug for Kem {
     }
 }
 
+impl PartialEq for Kem {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Kem {}
+
 macro_rules! dhkem {
     ($id:expr, $name:literal, $dh:expr) => {{
         const DH: &DhKem = &$dh;
@@ -290,6 +298,14 @@ impl fmt::Debug for Kdf {
     }
 }
 
+impl PartialEq for Kdf {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Kdf {}
+
 /// HKDF-SHA256.
 pub static HKDF_SHA256: Kdf = Kdf {
     id: 0x0001,
@@ -320,6 +336,14 @@ impl fmt::Debug for Aead {
     }
 }
 
+impl PartialEq for Aead {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Aead {}
+
 /// AES-128-GCM.
 pub static AES_128_GCM: Aead = Aead {
     id: 0x0001,
@@ -346,7 +370,7 @@ const EXPORT_ONLY: u16 = 0xffff;
 ///
 /// The KEM, the suite's third part, is the key's: every combination is
 /// valid. An [`Exporter`] takes a [`Kdf`] alone.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Suite {
     /// The key schedule's KDF.
     pub kdf: &'static Kdf,
@@ -1458,6 +1482,20 @@ mod tests {
     ];
     const KDFS: [&Kdf; 3] = [&HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512];
     const AEADS: [&Aead; 3] = [&AES_128_GCM, &AES_256_GCM, &CHACHA20_POLY1305];
+
+    #[test]
+    fn descriptors_are_distinct() {
+        crate::test::assert_distinct(&KEMS);
+        crate::test::assert_distinct(&KDFS);
+        crate::test::assert_distinct(&AEADS);
+        let mut suites = Vec::new();
+        for kdf in KDFS {
+            for aead in AEADS {
+                suites.push(Suite { kdf, aead });
+            }
+        }
+        crate::test::assert_distinct(&suites.iter().collect::<Vec<_>>());
+    }
 
     fn kem(id: u16) -> Option<&'static Kem> {
         KEMS.into_iter().find(|kem| kem.id == id)

@@ -69,7 +69,15 @@ impl fmt::Debug for Algorithm {
     }
 }
 
-#[derive(Debug)]
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Algorithm {}
+
+#[derive(Debug, PartialEq, Eq)]
 enum AlgorithmId {
     Aes128Gcm,
     Aes192Gcm,
@@ -706,6 +714,11 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn algorithms_are_distinct() {
+        crate::test::assert_distinct(&ALGORITHMS);
     }
 
     #[test]

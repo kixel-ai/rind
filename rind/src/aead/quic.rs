@@ -23,7 +23,15 @@ impl fmt::Debug for Algorithm {
     }
 }
 
-#[derive(Debug)]
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Algorithm {}
+
+#[derive(Debug, PartialEq, Eq)]
 enum AlgorithmId {
     Aes128,
     Aes256,
@@ -165,6 +173,11 @@ impl Zeroable for Key {}
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn algorithms_are_distinct() {
+        crate::test::assert_distinct(&[&AES_128, &AES_256, &CHACHA20]);
+    }
 
     #[test]
     fn key_length_must_match_algorithm() {

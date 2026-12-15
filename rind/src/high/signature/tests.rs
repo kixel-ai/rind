@@ -150,6 +150,79 @@ fn ecdsa_verifies_only_under_its_algorithm() {
     }
 }
 
+#[test]
+fn ecdsa_algorithms_are_distinct() {
+    let algorithms = ecdsa_algorithms();
+    crate::test::assert_distinct(&algorithms.map(|(signing, _, _)| signing));
+    crate::test::assert_distinct(&algorithms.map(|(_, verification, _)| verification));
+}
+
+#[test]
+fn rsa_algorithms_are_distinct() {
+    use crate::rsa::verify::legacy;
+    use crate::rsa::{sign, verify};
+
+    crate::test::assert_distinct(&[
+        &sign::PKCS1_SHA256,
+        &sign::PKCS1_SHA384,
+        &sign::PKCS1_SHA512,
+        &sign::PSS_SHA256,
+        &sign::PSS_SHA384,
+        &sign::PSS_SHA512,
+    ]);
+    crate::test::assert_distinct(&[
+        &verify::PKCS1_SHA256,
+        &verify::PKCS1_SHA384,
+        &verify::PKCS1_SHA512,
+        &verify::PSS_SHA256,
+        &verify::PSS_SHA384,
+        &verify::PSS_SHA512,
+        &verify::PSS_SHA256_ANY_SALT,
+        &verify::PSS_SHA384_ANY_SALT,
+        &verify::PSS_SHA512_ANY_SALT,
+        &legacy::PKCS1_SHA1,
+        &legacy::PKCS1_1024_SHA1,
+        &legacy::PKCS1_1024_SHA256,
+        &legacy::PKCS1_1024_SHA512,
+        &legacy::PKCS1_3072_SHA384,
+    ]);
+}
+
+// Algorithms built at run time compare by what they verify and their floor,
+// not by address.
+#[test]
+fn rsa_built_algorithms_compare_by_value() {
+    use crate::rsa::verify::legacy;
+    use crate::rsa::{PssSaltLength, SigningAlgorithm, VerificationAlgorithm, sign, verify};
+
+    let floored = verify::PKCS1_SHA256.floor_in_bytes();
+    assert_eq!(floored, verify::PKCS1_SHA256.floor_in_bytes());
+    assert_ne!(floored, verify::PKCS1_SHA256);
+    assert_ne!(floored, legacy::PKCS1_1024_SHA256.floor_in_bytes());
+    // Flooring again changes nothing.
+    assert_eq!(floored.floor_in_bytes(), floored);
+
+    let custom = |len| VerificationAlgorithm::pss_sha256(PssSaltLength::Custom(len));
+    assert_eq!(custom(20), custom(20));
+    assert_ne!(custom(20), custom(21));
+    assert_ne!(custom(20), VerificationAlgorithm::pss_sha384(PssSaltLength::Custom(20)));
+    assert_ne!(custom(20), VerificationAlgorithm::pss_sha256(PssSaltLength::Max));
+    assert_ne!(
+        VerificationAlgorithm::pss_sha256(PssSaltLength::Max),
+        verify::PSS_SHA256_ANY_SALT
+    );
+    // A salt as long as the hash names its length apart from the hash's, as
+    // `Debug` shows.
+    assert_ne!(custom(32), verify::PSS_SHA256);
+
+    let custom = |len| SigningAlgorithm::pss_sha256(PssSaltLength::Custom(len));
+    assert_eq!(custom(20), custom(20));
+    assert_ne!(custom(20), custom(21));
+    assert_ne!(custom(20), SigningAlgorithm::pss_sha512(PssSaltLength::Custom(20)));
+    assert_ne!(custom(20), SigningAlgorithm::pss_sha256(PssSaltLength::Max));
+    assert_ne!(custom(32), sign::PSS_SHA256);
+}
+
 // Wycheproof lacks P-256/SHA-384 and P-521/SHA-256 or SHA-384 vectors.
 #[test]
 #[cfg(not(any(miri, target_family = "wasm")))]

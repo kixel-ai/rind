@@ -21,7 +21,15 @@ pub struct Algorithm {
     start: fn(&mut State, &[u8]),
 }
 
-#[derive(Clone, Copy, Debug)]
+impl PartialEq for Algorithm {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Algorithm {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Id {
     Md5,
     Sha1,
@@ -489,6 +497,21 @@ impl fmt::Debug for Digest {
 mod tests {
     use super::*;
     use crate::test::*;
+
+    #[test]
+    fn algorithms_are_distinct() {
+        assert_distinct(&[
+            &MD5,
+            &SHA1,
+            &SHA256,
+            &SHA384,
+            &SHA512,
+            &SHA512_256,
+            &SHA3_256,
+            &SHA3_384,
+            &SHA3_512,
+        ]);
+    }
 
     #[test]
     fn acvp_sha256() {

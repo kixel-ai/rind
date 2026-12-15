@@ -12,7 +12,7 @@ use crate::low::Entry;
 use crate::{Error, aead};
 
 /// An HKDF algorithm, chosen by one of this module's constants.
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Algorithm(&'static hmac::Algorithm);
 
 impl Algorithm {
@@ -248,7 +248,12 @@ impl From<Okm<'_, &'static Algorithm>> for Prk {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
-    use crate::test::{Acvp, acvp};
+    use crate::test::{Acvp, acvp, assert_distinct};
+
+    #[test]
+    fn algorithms_are_distinct() {
+        assert_distinct(&[&HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512]);
+    }
 
     /// SP 800-56C's two-step KDF over HKDF, with the fixed info its groups
     /// name: each party's identity and optional ephemeral data, then the
