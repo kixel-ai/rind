@@ -62,6 +62,9 @@ MODULES = ["p256", "p256_scalar", "p384", "p384_scalar", "p448_solinas", "p521"]
 PROVEN_SOURCES = {
     "p256_32": "8caec0b9010ab74d975450082afe30e5246162f917e0d3b706000bca1d1d0c08",
     "p256_scalar_32": "bee65330f36e57423088b66be2d71338f7f59e2fae23bfb061f6d529abc97d29",
+    "p384_32": "5977433b13d5aeb15d490743418a0d396c6ed3f6b707266f220fd661d65b915d",
+    "p384_scalar_32": "cdee3457a33150fc79e5c45ce09e15e09ff42ac5a841000d3fc28e0ff7bd06c7",
+    "p448_solinas_64": "9a3dd9d5567b28899b84d73403850e75a52ff21f81824b866af89d046a8fadb6",
 }
 
 SPDX = "MIT OR Apache-2.0 OR BSD-1-Clause"

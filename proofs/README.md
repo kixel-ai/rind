@@ -80,14 +80,14 @@ says what each trusted item is.
 In the five top-level `Rind/<Arch>/Axioms.lean` files, `#check_witness` checks
 one simultaneous assignment to the arguments of each theorem pinned with
 `#print axioms`, including implicit arguments, proofs and binders inside
-named contracts. On x86_64 this also covers every `#bv_axioms` theorem.
-The shared bitvector checker still rejects both unlisted ordinary axioms
+named contracts. `#bv_axioms` always requires a checked witness, including
+in the x86_64, ARMv7 and MCU pin files and the external-kernel fixture.
+The shared bitvector checker rejects both unlisted ordinary axioms
 and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 `Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
 execution with matching public inputs. The separate NIST, RSA, hash and Argon2
 [pin files](/quest/m1/auxiliary-hypothesis-witnesses.md) remain unchecked for
-joint satisfiability. The [ARMv7 and MCU bitvector pins](/quest/m1/bitvector-hypothesis-witnesses.md)
-use `#bv_axioms` and also lack this check.
+joint satisfiability.
 
 The guard records the witness and the opaque calls it assumes return. Direct axiom pins
 record the assumptions themselves. A witness that uses axioms beyond those
@@ -102,7 +102,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 
 | Restates | Under `proofs/Rind/` unless linked | Checked |
 |---|---|---|
-| fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery arithmetic | `Armv7/Nist/Fiat::fiat_p256_add_spec`, `Armv7/Nist/Fiat::fiat_p256_sub_spec`, `Armv7/Nist/Fiat::fiat_p256_opp_spec`, `Armv7/Nist/Fiat::fiat_p256_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_to_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_nonzero_spec`, `Armv7/Nist/Fiat::fiat_p256_selectznz_spec`, `Armv7/Nist/Fiat::fiat_p256_set_one_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_add_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_to_montgomery_spec` | `admin/prove quotes` checks the generated contracts, bounds, calls and pinned Rust before and after the importer edits. `admin/prove bytes` checks against upstream. Trust the Rust printer, the edits' semantics and the Lean restatements. |
+| fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 64-bit Solinas arithmetic | `Armv7/Nist/Fiat::fiat_p256_add_spec`, `Armv7/Nist/Fiat::fiat_p256_sub_spec`, `Armv7/Nist/Fiat::fiat_p256_opp_spec`, `Armv7/Nist/Fiat::fiat_p256_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_to_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_nonzero_spec`, `Armv7/Nist/Fiat::fiat_p256_selectznz_spec`, `Armv7/Nist/Fiat::fiat_p256_set_one_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_add_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_add_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_sub_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_opp_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_from_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_nonzero_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_selectznz_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_set_one_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_add_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_from_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_set_one_spec`, `X86_64/Curve448Fiat::fiat_p448_add_spec`, `X86_64/Curve448Fiat::fiat_p448_sub_spec`, `X86_64/Curve448Fiat::fiat_p448_opp_spec`, `X86_64/Curve448Fiat::fiat_p448_carry_spec`, `X86_64/Curve448Fiat::fiat_p448_relax_spec`, `X86_64/Curve448Fiat::fiat_p448_selectznz_spec`, `X86_64/Curve448Fiat::fiat_p448_from_bytes_spec`, `X86_64/Curve448Fiat::fiat_p448_to_bytes_spec` | `admin/prove quotes` checks the generated contracts, bounds, calls and pinned Rust before and after the importer edits. `admin/prove bytes` checks against upstream. Trust the Rust printer, the edits' semantics and the Lean restatements. |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm::counter_block_spec`, `X86_64/ValeAesGcm::gcm128_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm128_decrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_decrypt_opt_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
@@ -143,7 +143,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `Hide`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `VpaesModel`, `XWingModel`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
@@ -1037,8 +1037,7 @@ on branches and addresses given the same argument pointers (and on
 aarch64 the same stack pointer). This requires neither separation of the
 two shared inputs nor bounds on the operands. The BINSEC regions
 `ct_binsec_mldsa_44`, `_65`, and `_87` exercise the Rust wrappers during key
-generation and signing. On aarch64, [BINSEC stops at `umaxp` in the last
-region](https://github.com/kixel-ai/rind/issues/1606).
+generation and signing.
 
 `RindIsa/Proven.lean` lists these `asm!` blocks in `provenBlocks`.
 `admin/prove lean` compares their encodings, including the loop branches,
@@ -2468,6 +2467,29 @@ over those contracts, the ARMv7 SHA-256 proof and the DER decoders.
 The arithmetic relies on the quoted fiat-crypto synthesis lemmas for
 32-bit limbs. The Rust printer and the importer's edits are trusted.
 
+On armv7, `Rind/Armv7/Nist/P384/` checks the P-384 operations on twelve
+32-bit limbs. `admin/prove` replays the common product, square, scalar
+reduction and Jacobian proofs over P-384's translation. `Prime` proves
+the sparse reduction for 2³⁸⁴ − 2¹²⁸ − 2⁹⁶ + 2³² − 1. `Invert` checks the
+field addition chain. `ScalarInvert` checks all 96 digits of n − 2 against
+the Rust exponent, including the use of the Montgomery encoding of one for
+zero digits. The order dispatch proves its inputs reduced before calling
+fiat-crypto. `Row` proves the scan of both 16-entry tables, with 12 words
+per affine point and 18 per Jacobian point. `Precomp` verifies the chain
+that builds P through 16P and its packing into the scan table. `Multiply`
+proves all 77 Booth windows of variable-base multiplication for a scalar
+below n. At a nonzero digit the shifted prefix cannot equal that digit
+modulo n, so the incomplete addition formula never has to double.
+`P384Keygen` checks the 3,840-word generator table and the comb. The
+agreement and signature proofs include PKCS#8 and SEC 1 key loading,
+fixed-length and DER signatures, and verification with uncompressed,
+compressed and hybrid SEC 1 keys. `P384Decompress` checks the square root
+and parity choice. `EcdsaPublicKey` composes it with both verification
+algorithms, including the four cached slices of a reused public key.
+`Nist/P384/Axioms` pins these dependencies.
+`Rind/Armv7/Sha512.lean` proves SHA-384 through the `Hash` trait under
+`RunsSha512`, over the same block and context proofs as Ed25519.
+
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
 routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which
 `admin/prove` also writes for aarch64. Key generation multiplies the
@@ -2658,7 +2680,7 @@ writes for aarch64:
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
 writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
-`Rind/X86_64/P521Msm.lean`'s `Swu.as_affine_spec`, the conversion of its
+`Rind/X86_64/P521Msm.lean`'s `Field.as_affine_spec`, the conversion of its
 Jacobian result to affine coordinates:
 
 - `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
@@ -5498,12 +5520,12 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/X86_64/Ed25519Msm.lean`: that multiplication, its static tables
   included.
 - `Rind/X86_64/P521Msm.lean`, on both targets: P-521's point operations over
-  s2n-bignum's routines, and `Swu.as_affine_spec`, that
+  s2n-bignum's routines, and `Field.as_affine_spec`, that
   `JacobianPoint::as_affine` returns the reduced affine coordinates of a
   finite point and `(0, 0)` at infinity. `Rind/X86_64/P256Mont.lean` covers Montgomery
-  representatives in `P256.Swu` on x86_64, aarch64 and armv7.
+  representatives in `P256.Field` on x86_64, aarch64 and armv7.
   `Rind/X86_64/NistField.lean` covers Montgomery representatives in
-  `P384.Swu` and reduced values in `P521.Swu` on x86_64 and aarch64.
+  `P384.Field` and reduced values in `P521.Field` on x86_64 and aarch64.
   `Rind/X86_64/NistBytes.lean`: P-521's big-endian reads.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
@@ -6017,14 +6039,14 @@ satisfy it on one P-256 dispatch target.
 transliterate. `admin/prove spec-tests` builds the specs into an executable,
 `Rind/SpecTest/Server.lean`'s `spec-server`, and the driver runs each on its
 algorithm's published vectors in `thirdparty/vectors/` (CAVP's, Wycheproof's,
-CCTV's, aws-lc's, and the RFCs' own), and ML-DSA's and SLH-DSA's ACVP vectors in
-`thirdparty/acvp/`, and on random inputs from a fixed seed
+CCTV's, aws-lc's, and the RFCs' own), the ACVP vectors in `thirdparty/acvp/`,
+and rind-ring's NIST RSA-PSS signing vectors. It also runs on random inputs from a fixed seed
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM and X-Wing encapsulations, ML-DSA signatures,
 ECDSA nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
 signatures), which the module
-documentation of `admin/spec-tests/src/main.rs` lists. RFC 6979's nonce,
+documentation of `admin/spec-tests/src/lib.rs` lists. RFC 6979's nonce,
 which rind computes only hedged with randomness of its own, is compared
 instead with RustCrypto's `rfc6979` on every curve under SHA-256, SHA-384,
 and SHA-512, so a P-521 candidate spans two or three HMAC outputs. By default
@@ -6042,7 +6064,7 @@ iterations (RFC 6070's 2^24), which would take hours. A case may send more than 
 spend a quarter of the budget, SLH-DSA's specs, which hash 1,000 to 2,000 times a
 second, run a handful of each set's ACVP vectors, and a few random cases
 whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` in
-`admin/spec-tests/src/main.rs` lists run on no random inputs; the driver's
+`admin/spec-tests/src/lib.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
 The `core` section, in the `rest` group, tests the standard-library models

@@ -118,7 +118,7 @@ GROUPS = [
     ),
 ]
 QUOTED = {
-    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery arithmetic",
+    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 64-bit Solinas arithmetic",
     "vale": "Vale's procedures for HACL\\*'s AES-GCM",
     "saw": "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)",
     "nsym": "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)",

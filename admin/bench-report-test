@@ -473,6 +473,13 @@ class Render(unittest.TestCase):
         for key in ["aes256-gcm-open/*/16KB", "chacha20poly1305-open/*/16KB"]:
             self.assertIsNotNone(br.tier_row(key), key)
 
+    def test_ed448_host_and_weekly_rows(self):
+        for step in ["keygen", "sign", "verify"]:
+            name = f"ed448-{step}"
+            self.assertEqual(br.tier_row(f"{name}/*"), "Ed448")
+            for lib in ["rind", "rustcrypto", "openssl"]:
+                self.assertEqual(br.operation_of(f"{name}/{lib}"), (f"{name}/{{lib}}", lib))
+
     def test_refuses_a_benchmark_neither_ranked_nor_unranked(self):
         with self.assertRaises(SystemExit):
             br.tier_row("md6/*/32B")
@@ -1438,6 +1445,48 @@ class Comparison(unittest.TestCase):
         ]
         table = br.comparison_table(hosts(), verified)
         self.assertIn("[x86_64: Ed25519 (some CPUs)]", table[2])
+
+    # X25519's split by IFMA: the first three gates cover every CPU, and
+    # without the last, one with AVX-IFMA but not AVX-512 IFMA runs no proof.
+    IFMA_SPLIT = [["!avxifma"], ["avx512ifma"], ["avxifma", "!avx512ifma"]]
+
+    def ifma_split(self, gates, **extra):
+        verified = [
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": cpu, "proof": "p", "link": "l"}
+            | extra
+            for cpu in gates
+        ]
+        return br.comparison_table(hosts(), verified)[2]
+
+    def test_cpu_gates_that_together_cover_every_cpu_read_as_everywhere(self):
+        self.assertIn("[x86_64: X25519]", self.ifma_split(self.IFMA_SPLIT))
+
+    def test_cpu_gates_that_leave_out_a_cpu_read_some_cpus(self):
+        self.assertIn("[x86_64: X25519 (some CPUs)]", self.ifma_split(self.IFMA_SPLIT[:2]))
+
+    def test_composite_needs_its_component_on_the_same_cpu(self):
+        verified = [
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": cpu, "proof": "p", "link": "l"}
+            for cpu in self.IFMA_SPLIT[:2]
+        ] + [
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "cpu": self.IFMA_SPLIT[2],
+             "needs": ["ed25519-sign"], "proof": "p", "link": "l"},
+        ]
+        self.assertIn("[x86_64: X25519 (some CPUs)]", br.comparison_table(hosts(), verified)[2])
+
+        component = {"library": "rind", "operations": ["ed25519-sign"], "arch": "x86_64"}
+        verified.append(component | {"cpu": ["!avxifma"]})
+        self.assertIn("X25519 (some CPUs)", br.comparison_table(hosts(), verified)[2])
+        verified.append(component | {"cpu": ["avxifma", "!avx512ifma"]})
+        self.assertIn("X25519, Ed25519 (some CPUs, some operations)", br.comparison_table(hosts(), verified)[2])
+
+    def test_cpu_gates_on_one_os_read_some_cpus_unless_the_other_is_covered(self):
+        self.assertIn("[x86_64: X25519 (some CPUs)]", self.ifma_split(self.IFMA_SPLIT, os="linux"))
+        verified = [
+            {"library": "rind", "operations": ["x25519-ecdh"], "arch": "x86_64", "os": os_name, "proof": "p", "link": "l"}
+            for os_name in ["linux", "macos"]
+        ]
+        self.assertIn("[x86_64: X25519]", br.comparison_table(hosts(), verified)[2])
 
     def test_marks_an_assumed_algorithm_and_leaves_out_a_partial_one(self):
         verified = [

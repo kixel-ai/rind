@@ -213,7 +213,7 @@ fn kem_secret(run: &mut Run, g: &Value, t: &Value, sender: bool) -> Option<(Stri
 }
 
 /// Have rind open the spec's first message and export from the resulting context.
-fn random(run: &mut Run) {
+pub(super) fn random(run: &mut Run) {
     use rind::hpke;
 
     use super::Rind;

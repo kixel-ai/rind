@@ -14,7 +14,7 @@ open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_bounded_spec)
 # P-521's point operations
 
 `mid::p521`'s point operations over s2n-bignum's point routines, which hold
-reduced coordinates rather than Montgomery forms: `Swu.as_affine_spec`
+reduced coordinates rather than Montgomery forms: `Field.as_affine_spec`
 normalizes Jacobian coordinates, and `public_add_affine` compares the points
 before it adds, so it is P-521's addition for any two points.
 `Rind.X86_64.P521Ecdsa`'s verification builds on them.
@@ -23,10 +23,10 @@ namespace rind.x86_64.P521
 
 /-! ## Affine coordinates
 
-`Swu.as_affine_spec` normalizes a point's Jacobian coordinates, as
+`Field.as_affine_spec` normalizes a point's Jacobian coordinates, as
 `JacobianPoint::as_affine` does after a scalar multiplication. -/
 
-namespace Swu
+namespace Field
 
 theorem jac_x_spec (pt : mid.p521.JacobianPoint) :
     mid.p521.JacobianPoint.x pt ⦃ fe => fe.val = (pt.xyz.val.drop 0).take 9 ⦄ := by
@@ -182,7 +182,7 @@ theorem as_affine_spec (h : Runs) (pt : mid.p521.JacobianPoint) (P : nist.Point)
       simp [hz]
     · simp [div_eq_mul_inv]⟩
 
-end Swu
+end Field
 
 abbrev feNat (fe : mid.p521.FieldElement) := wordsNat fe.val
 
@@ -203,21 +203,21 @@ theorem point_y_spec (pt : mid.p521.AffinePoint) :
 @[step]
 theorem jac_x_spec (j : mid.p521.JacobianPoint) :
     mid.p521.JacobianPoint.x j ⦃ fe => feNat fe = wordsNat (j.xyz.val.take 9) ⦄ := by
-  apply WP.spec_mono (Swu.jac_x_spec j)
+  apply WP.spec_mono (Field.jac_x_spec j)
   intro fe hfe
   simp [feNat, hfe]
 
 @[step]
 theorem jac_y_spec (j : mid.p521.JacobianPoint) :
     mid.p521.JacobianPoint.y j ⦃ fe => feNat fe = wordsNat ((j.xyz.val.drop 9).take 9) ⦄ := by
-  apply WP.spec_mono (Swu.jac_y_spec j)
+  apply WP.spec_mono (Field.jac_y_spec j)
   intro fe hfe
   simp [feNat, hfe]
 
 @[step]
 theorem jac_z_spec (j : mid.p521.JacobianPoint) :
     mid.p521.JacobianPoint.z j ⦃ fe => feNat fe = wordsNat ((j.xyz.val.drop 18).take 9) ⦄ := by
-  apply WP.spec_mono (Swu.jac_z_spec j)
+  apply WP.spec_mono (Field.jac_z_spec j)
   intro fe hfe
   simp [feNat, hfe]
 
