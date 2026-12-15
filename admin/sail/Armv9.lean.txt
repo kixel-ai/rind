@@ -704,10 +704,10 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                                                       (decode_csel_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
                                                                   else
                                                                     (do
-                                                                      if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 190)) : Bool)
+                                                                      if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 188)) : Bool)
                                                                       then
                                                                         (do
-                                                                          writeReg SEE 190
+                                                                          writeReg SEE 188
                                                                           let Rd := (BitVec.slice __opcode 0 5)
                                                                           let Rn := (BitVec.slice __opcode 5 5)
                                                                           let o2 := (BitVec.slice __opcode 10 1)
@@ -715,46 +715,74 @@ def __DecodeA64_DataProcReg (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                                                           let Rm := (BitVec.slice __opcode 16 5)
                                                                           let op := (BitVec.slice __opcode 30 1)
                                                                           let sf := (BitVec.slice __opcode 31 1)
-                                                                          (decode_csneg_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
+                                                                          (decode_csinc_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
                                                                       else
                                                                         (do
-                                                                          if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011011000#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 15) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 690)) : Bool)
+                                                                          if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b00#2 : (BitVec 2)))) && ((← readReg SEE) <b 189)) : Bool)
                                                                           then
                                                                             (do
-                                                                              writeReg SEE 690
+                                                                              writeReg SEE 189
                                                                               let Rd := (BitVec.slice __opcode 0 5)
                                                                               let Rn := (BitVec.slice __opcode 5 5)
-                                                                              let Ra := (BitVec.slice __opcode 10 5)
-                                                                              let o0 := (BitVec.slice __opcode 15 1)
+                                                                              let o2 := (BitVec.slice __opcode 10 1)
+                                                                              let cond := (BitVec.slice __opcode 12 4)
                                                                               let Rm := (BitVec.slice __opcode 16 5)
+                                                                              let op := (BitVec.slice __opcode 30 1)
                                                                               let sf := (BitVec.slice __opcode 31 1)
-                                                                              (decode_madd_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub Rd Rn Ra o0 Rm sf))
+                                                                              (decode_csinv_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
                                                                           else
                                                                             (do
-                                                                              if ((((Sail.BitVec.extractLsb __opcode 30 11) == (0xB5801#20 : (BitVec 20))) && ((← readReg SEE) <b 736)) : Bool)
+                                                                              if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b1011010100#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 11 10) == (0b01#2 : (BitVec 2)))) && ((← readReg SEE) <b 190)) : Bool)
                                                                               then
                                                                                 (do
-                                                                                  writeReg SEE 736
+                                                                                  writeReg SEE 190
                                                                                   let Rd := (BitVec.slice __opcode 0 5)
                                                                                   let Rn := (BitVec.slice __opcode 5 5)
-                                                                                  let opc := (BitVec.slice __opcode 10 2)
+                                                                                  let o2 := (BitVec.slice __opcode 10 1)
+                                                                                  let cond := (BitVec.slice __opcode 12 4)
+                                                                                  let Rm := (BitVec.slice __opcode 16 5)
+                                                                                  let op := (BitVec.slice __opcode 30 1)
                                                                                   let sf := (BitVec.slice __opcode 31 1)
-                                                                                  (decode_rev_aarch64_instrs_integer_arithmetic_rev Rd Rn opc sf))
+                                                                                  (decode_csneg_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf))
                                                                               else
                                                                                 (do
-                                                                                  if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b10011011110#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b011111#6 : (BitVec 6)))) && ((← readReg SEE) <b 862)) : Bool)
+                                                                                  if (((((Sail.BitVec.extractLsb __opcode 30 21) == (0b0011011000#10 : (BitVec 10))) && ((Sail.BitVec.extractLsb __opcode 15 15) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 690)) : Bool)
                                                                                   then
                                                                                     (do
-                                                                                      writeReg SEE 862
+                                                                                      writeReg SEE 690
                                                                                       let Rd := (BitVec.slice __opcode 0 5)
                                                                                       let Rn := (BitVec.slice __opcode 5 5)
                                                                                       let Ra := (BitVec.slice __opcode 10 5)
+                                                                                      let o0 := (BitVec.slice __opcode 15 1)
                                                                                       let Rm := (BitVec.slice __opcode 16 5)
-                                                                                      let U := (BitVec.slice __opcode 23 1)
-                                                                                      if (((((((BitVec.join1 [(BitVec.access __opcode 10)]) != 1#1) || ((BitVec.join1 [(BitVec.access __opcode 11)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 12)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 13)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 14)]) != 1#1)) : Bool)
-                                                                                      then sailThrow ((Error_ConstrainedUnpredictable ()))
-                                                                                      else (decode_umulh_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi Rd Rn Ra Rm U))
-                                                                                  else sailThrow ((Error_Undefined ()))))))))))))))))))))))
+                                                                                      let sf := (BitVec.slice __opcode 31 1)
+                                                                                      (decode_madd_aarch64_instrs_integer_arithmetic_mul_uniform_add_sub Rd Rn Ra o0 Rm sf))
+                                                                                  else
+                                                                                    (do
+                                                                                      if ((((Sail.BitVec.extractLsb __opcode 30 11) == (0xB5801#20 : (BitVec 20))) && ((← readReg SEE) <b 736)) : Bool)
+                                                                                      then
+                                                                                        (do
+                                                                                          writeReg SEE 736
+                                                                                          let Rd := (BitVec.slice __opcode 0 5)
+                                                                                          let Rn := (BitVec.slice __opcode 5 5)
+                                                                                          let opc := (BitVec.slice __opcode 10 2)
+                                                                                          let sf := (BitVec.slice __opcode 31 1)
+                                                                                          (decode_rev_aarch64_instrs_integer_arithmetic_rev Rd Rn opc sf))
+                                                                                      else
+                                                                                        (do
+                                                                                          if (((((Sail.BitVec.extractLsb __opcode 31 21) == (0b10011011110#11 : (BitVec 11))) && ((Sail.BitVec.extractLsb __opcode 15 10) == (0b011111#6 : (BitVec 6)))) && ((← readReg SEE) <b 862)) : Bool)
+                                                                                          then
+                                                                                            (do
+                                                                                              writeReg SEE 862
+                                                                                              let Rd := (BitVec.slice __opcode 0 5)
+                                                                                              let Rn := (BitVec.slice __opcode 5 5)
+                                                                                              let Ra := (BitVec.slice __opcode 10 5)
+                                                                                              let Rm := (BitVec.slice __opcode 16 5)
+                                                                                              let U := (BitVec.slice __opcode 23 1)
+                                                                                              if (((((((BitVec.join1 [(BitVec.access __opcode 10)]) != 1#1) || ((BitVec.join1 [(BitVec.access __opcode 11)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 12)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 13)]) != 1#1)) || ((BitVec.join1 [(BitVec.access __opcode 14)]) != 1#1)) : Bool)
+                                                                                              then sailThrow ((Error_ConstrainedUnpredictable ()))
+                                                                                              else (decode_umulh_aarch64_instrs_integer_arithmetic_mul_widening_64_128hi Rd Rn Ra Rm U))
+                                                                                          else sailThrow ((Error_Undefined ()))))))))))))))))))))))))
 
 def decode_adc_aarch64_instrs_integer_arithmetic_add_sub_carry (Rd : (BitVec 5)) (Rn : (BitVec 5)) (Rm : (BitVec 5)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -2010,10 +2038,10 @@ def __DecodeA64_DataProcImm (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                   (decode_eor_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf))
                               else
                                 (do
-                                  if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0xA6#8 : (BitVec 8))) && ((← readReg SEE) <b 78)) : Bool)
+                                  if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0x64#8 : (BitVec 8))) && ((← readReg SEE) <b 43)) : Bool)
                                   then
                                     (do
-                                      writeReg SEE 78
+                                      writeReg SEE 43
                                       let Rd := (BitVec.slice __opcode 0 5)
                                       let Rn := (BitVec.slice __opcode 5 5)
                                       let imms := (BitVec.slice __opcode 10 6)
@@ -2021,45 +2049,71 @@ def __DecodeA64_DataProcImm (pc : Int) (__opcode : (BitVec 32)) : SailM Unit := 
                                       let N := (BitVec.slice __opcode 22 1)
                                       let opc := (BitVec.slice __opcode 29 2)
                                       let sf := (BitVec.slice __opcode 31 1)
-                                      (decode_ubfm_aarch64_instrs_integer_bitfield Rd Rn imms immr N opc sf))
+                                      (decode_orr_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf))
                                   else
                                     (do
-                                      if (((((Sail.BitVec.extractLsb __opcode 30 23) == (0x27#8 : (BitVec 8))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 206)) : Bool)
+                                      if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0xA6#8 : (BitVec 8))) && ((← readReg SEE) <b 78)) : Bool)
                                       then
                                         (do
-                                          writeReg SEE 206
+                                          writeReg SEE 78
                                           let Rd := (BitVec.slice __opcode 0 5)
                                           let Rn := (BitVec.slice __opcode 5 5)
                                           let imms := (BitVec.slice __opcode 10 6)
-                                          let Rm := (BitVec.slice __opcode 16 5)
+                                          let immr := (BitVec.slice __opcode 16 6)
                                           let N := (BitVec.slice __opcode 22 1)
+                                          let opc := (BitVec.slice __opcode 29 2)
                                           let sf := (BitVec.slice __opcode 31 1)
-                                          (decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate Rd Rn imms Rm N sf))
+                                          (decode_ubfm_aarch64_instrs_integer_bitfield Rd Rn imms immr N opc sf))
                                       else
                                         (do
-                                          if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0xE5#8 : (BitVec 8))) && ((← readReg SEE) <b 696)) : Bool)
+                                          if (((((Sail.BitVec.extractLsb __opcode 30 23) == (0x27#8 : (BitVec 8))) && ((Sail.BitVec.extractLsb __opcode 21 21) == (0#1 : (BitVec 1)))) && ((← readReg SEE) <b 206)) : Bool)
                                           then
                                             (do
-                                              writeReg SEE 696
+                                              writeReg SEE 206
                                               let Rd := (BitVec.slice __opcode 0 5)
-                                              let imm16 := (BitVec.slice __opcode 5 16)
-                                              let hw := (BitVec.slice __opcode 21 2)
-                                              let opc := (BitVec.slice __opcode 29 2)
+                                              let Rn := (BitVec.slice __opcode 5 5)
+                                              let imms := (BitVec.slice __opcode 10 6)
+                                              let Rm := (BitVec.slice __opcode 16 5)
+                                              let N := (BitVec.slice __opcode 22 1)
                                               let sf := (BitVec.slice __opcode 31 1)
-                                              (decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide Rd imm16 hw opc sf))
+                                              (decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate Rd Rn imms Rm N sf))
                                           else
                                             (do
-                                              if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0xA5#8 : (BitVec 8))) && ((← readReg SEE) <b 698)) : Bool)
+                                              if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0xE5#8 : (BitVec 8))) && ((← readReg SEE) <b 696)) : Bool)
                                               then
                                                 (do
-                                                  writeReg SEE 698
+                                                  writeReg SEE 696
                                                   let Rd := (BitVec.slice __opcode 0 5)
                                                   let imm16 := (BitVec.slice __opcode 5 16)
                                                   let hw := (BitVec.slice __opcode 21 2)
                                                   let opc := (BitVec.slice __opcode 29 2)
                                                   let sf := (BitVec.slice __opcode 31 1)
-                                                  (decode_movz_aarch64_instrs_integer_ins_ext_insert_movewide Rd imm16 hw opc sf))
-                                              else sailThrow ((Error_Undefined ())))))))))))))
+                                                  (decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide Rd imm16 hw opc sf))
+                                              else
+                                                (do
+                                                  if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0x25#8 : (BitVec 8))) && ((← readReg SEE) <b 697)) : Bool)
+                                                  then
+                                                    (do
+                                                      writeReg SEE 697
+                                                      let Rd := (BitVec.slice __opcode 0 5)
+                                                      let imm16 := (BitVec.slice __opcode 5 16)
+                                                      let hw := (BitVec.slice __opcode 21 2)
+                                                      let opc := (BitVec.slice __opcode 29 2)
+                                                      let sf := (BitVec.slice __opcode 31 1)
+                                                      (decode_movn_aarch64_instrs_integer_ins_ext_insert_movewide Rd imm16 hw opc sf))
+                                                  else
+                                                    (do
+                                                      if ((((Sail.BitVec.extractLsb __opcode 30 23) == (0xA5#8 : (BitVec 8))) && ((← readReg SEE) <b 698)) : Bool)
+                                                      then
+                                                        (do
+                                                          writeReg SEE 698
+                                                          let Rd := (BitVec.slice __opcode 0 5)
+                                                          let imm16 := (BitVec.slice __opcode 5 16)
+                                                          let hw := (BitVec.slice __opcode 21 2)
+                                                          let opc := (BitVec.slice __opcode 29 2)
+                                                          let sf := (BitVec.slice __opcode 31 1)
+                                                          (decode_movz_aarch64_instrs_integer_ins_ext_insert_movewide Rd imm16 hw opc sf))
+                                                      else sailThrow ((Error_Undefined ())))))))))))))))
 
 def decode_add_addsub_imm_aarch64_instrs_integer_arithmetic_add_sub_immediate (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (sh : (BitVec 1)) (S : (BitVec 1)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -2342,6 +2396,42 @@ def decode_ands_log_imm_aarch64_instrs_integer_logical_immediate (Rd : (BitVec 5
   (execute_aarch64_instrs_integer_logical_immediate d datasize imm n op setflags)
 
 def decode_eor_log_imm_aarch64_instrs_integer_logical_immediate (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imms : (BitVec 6)) (immr : (BitVec 6)) (N : (BitVec 1)) (opc : (BitVec 2)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let setflags ← (( do (undefined_bool ()) ) : SailM Bool )
+  let op ← (( do (undefined_LogicalOp ()) ) : SailM LogicalOp )
+  let (op, setflags) : (LogicalOp × Bool) :=
+    match opc with
+    | 0b00 =>
+      (let op : LogicalOp := LogicalOp_AND
+      let setflags : Bool := false
+      (op, setflags))
+    | 0b01 =>
+      (let op : LogicalOp := LogicalOp_ORR
+      let setflags : Bool := false
+      (op, setflags))
+    | 0b10 =>
+      (let op : LogicalOp := LogicalOp_EOR
+      let setflags : Bool := false
+      (op, setflags))
+    | _ =>
+      (let op : LogicalOp := LogicalOp_AND
+      let setflags : Bool := true
+      (op, setflags))
+  let op := op
+  let setflags := setflags
+  let imm ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
+  if (((sf == 0#1) && (N != 0#1)) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  let (imm, _) ← do (DecodeBitMasks N imms immr true datasize)
+  (execute_aarch64_instrs_integer_logical_immediate d datasize imm n op setflags)
+
+def decode_orr_log_imm_aarch64_instrs_integer_logical_immediate (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imms : (BitVec 6)) (immr : (BitVec 6)) (N : (BitVec 1)) (opc : (BitVec 2)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
   let n := (BitVec.toNat Rn)
   let datasize :=
@@ -2921,7 +3011,7 @@ def execute_aarch64_instrs_integer_bitfield (d : Nat) (datasize : Nat) (extend :
     if (extend : Bool)
     then
       (do
-        assert ((0 ≤b s) && (s <b datasize)) "src/instrs64.sail:2908.53-2908.54"
+        assert ((0 ≤b s) && (s <b datasize)) "src/instrs64.sail:2903.53-2903.54"
         (pure (BitVec.replicateBits (BitVec.join1 [(BitVec.access src s)]) datasize)))
     else (pure dst) ) : SailM (BitVec datasize) )
   (X_set d datasize ((top &&& (Complement.complement tmask)) ||| (bot &&& tmask)))
@@ -3511,6 +3601,32 @@ def execute_aarch64_instrs_integer_conditional_select (condition : (BitVec 4)) (
       (SPESampleAddOpOther conditional taken))
   else (pure ())
 
+def decode_csinc_aarch64_instrs_integer_conditional_select (Rd : (BitVec 5)) (Rn : (BitVec 5)) (o2 : (BitVec 1)) (cond : (BitVec 4)) (Rm : (BitVec 5)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let condition : (BitVec 4) := cond
+  let else_inv : Bool := (op == 1#1)
+  let else_inc : Bool := (o2 == 1#1)
+  (execute_aarch64_instrs_integer_conditional_select condition d datasize else_inc else_inv m n)
+
+def decode_csinv_aarch64_instrs_integer_conditional_select (Rd : (BitVec 5)) (Rn : (BitVec 5)) (o2 : (BitVec 1)) (cond : (BitVec 4)) (Rm : (BitVec 5)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let n := (BitVec.toNat Rn)
+  let m := (BitVec.toNat Rm)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let condition : (BitVec 4) := cond
+  let else_inv : Bool := (op == 1#1)
+  let else_inc : Bool := (o2 == 1#1)
+  (execute_aarch64_instrs_integer_conditional_select condition d datasize else_inc else_inv m n)
+
 def decode_csneg_aarch64_instrs_integer_conditional_select (Rd : (BitVec 5)) (Rn : (BitVec 5)) (o2 : (BitVec 1)) (cond : (BitVec 4)) (Rm : (BitVec 5)) (op : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
   let n := (BitVec.toNat Rn)
@@ -3531,7 +3647,7 @@ def decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd (R
   if ((size >b 3) : Bool)
   then sailThrow ((Error_Undefined ()))
   else (pure ())
-  assert (0 ≤b (size +i 1)) "src/instrs64.sail:10467.37-10467.38"
+  assert (0 ≤b (size +i 1)) "src/instrs64.sail:10462.37-10462.38"
   let index := (BitVec.toNat (Sail.BitVec.extractLsb imm5 4 (size +i 1)))
   let idxdsize :=
     if (((BitVec.join1 [(BitVec.access imm5 4)]) == 1#1) : Bool)
@@ -3540,7 +3656,7 @@ def decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd (R
   let esize := (_shl_int_general 8 size)
   let datasize := esize
   let elements := 1
-  assert (((((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) || (esize == 128)) || (esize == 256)) && ((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256))) "src/instrs64.sail:10473.101-10473.102"
+  assert (((((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) || (esize == 128)) || (esize == 256)) && ((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256))) "src/instrs64.sail:10468.101-10468.102"
   (execute_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd d datasize elements esize idxdsize index n)
 
 def execute_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd (d : Nat) (datasize : Nat) (elements : Int) (esize : Nat) (idxdsize : Nat) (index : Int) (n : Nat) : SailM Unit := do
@@ -3556,7 +3672,7 @@ def execute_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd (d : Nat) (datasi
       let result := loop_vars
       loop_vars ← do (Elem_set result e esize element)
     (pure loop_vars) ) : SailM (BitVec datasize) )
-  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:10454.56-10454.57"
+  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:10449.56-10449.57"
   (V_set d datasize result)
 
 def decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_simd (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm5 : (BitVec 5)) (Q : (BitVec 1)) : SailM Unit := do
@@ -3566,7 +3682,7 @@ def decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_simd (R
   if ((size >b 3) : Bool)
   then sailThrow ((Error_Undefined ()))
   else (pure ())
-  assert (0 ≤b (size +i 1)) "src/instrs64.sail:10494.37-10494.38"
+  assert (0 ≤b (size +i 1)) "src/instrs64.sail:10489.37-10489.38"
   let index := (BitVec.toNat (Sail.BitVec.extractLsb imm5 4 (size +i 1)))
   let idxdsize :=
     if (((BitVec.join1 [(BitVec.access imm5 4)]) == 1#1) : Bool)
@@ -3581,7 +3697,7 @@ def decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_simd (R
     then 128
     else 64
   let elements := (fdiv_int datasize esize)
-  assert ((((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) || (esize == 128)) || (esize == 256)) "src/instrs64.sail:10503.58-10503.59"
+  assert ((((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) || (esize == 128)) || (esize == 256)) "src/instrs64.sail:10498.58-10498.59"
   (execute_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd d datasize elements esize idxdsize index n)
 
 def decode_dup_advsimd_gen_aarch64_instrs_vector_transfer_integer_dup (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imm5 : (BitVec 5)) (Q : (BitVec 1)) : SailM Unit := do
@@ -3600,12 +3716,12 @@ def decode_dup_advsimd_gen_aarch64_instrs_vector_transfer_integer_dup (Rd : (Bit
     then 128
     else 64
   let elements := (fdiv_int datasize esize)
-  assert ((((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) || (esize == 128)) || (esize == 256)) "src/instrs64.sail:10546.58-10546.59"
+  assert ((((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) || (esize == 128)) || (esize == 256)) "src/instrs64.sail:10541.58-10541.59"
   (execute_aarch64_instrs_vector_transfer_integer_dup d datasize elements esize n)
 
 def execute_aarch64_instrs_vector_transfer_integer_dup (d : Nat) (datasize : Nat) (elements : Int) (esize : Nat) (n : Nat) : SailM Unit := do
   (CheckFPAdvSIMDEnabled64 ())
-  assert ((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) "src/instrs64.sail:10522.48-10522.49"
+  assert ((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) "src/instrs64.sail:10517.48-10517.49"
   let element ← (( do (X_read n esize) ) : SailM (BitVec esize) )
   let result ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
   let result ← (( do
@@ -3654,7 +3770,7 @@ def execute_aarch64_instrs_vector_transfer_vector_extract (d : Nat) (datasize : 
   let hi ← (( do (V_read m datasize) ) : SailM (BitVec datasize) )
   let lo ← (( do (V_read n datasize) ) : SailM (BitVec datasize) )
   let concat : (BitVec (datasize * 2)) := (hi +++ lo)
-  assert ((0 ≤b position) && (((position +i datasize) -i 1) <b (datasize *i 2))) "src/instrs64.sail:10677.83-10677.84"
+  assert ((0 ≤b position) && (((position +i datasize) -i 1) <b (datasize *i 2))) "src/instrs64.sail:10672.83-10672.84"
   (V_set d datasize (Sail.BitVec.extractLsb concat ((position +i datasize) -i 1) position))
 
 def decode_extr_aarch64_instrs_integer_ins_ext_extract_immediate (Rd : (BitVec 5)) (Rn : (BitVec 5)) (imms : (BitVec 6)) (Rm : (BitVec 5)) (N : (BitVec 1)) (sf : (BitVec 1)) : SailM Unit := do
@@ -3678,7 +3794,7 @@ def execute_aarch64_instrs_integer_ins_ext_extract_immediate (d : Nat) (datasize
   let operand1 ← (( do (X_read n datasize) ) : SailM (BitVec datasize) )
   let operand2 ← (( do (X_read m datasize) ) : SailM (BitVec datasize) )
   let concat : (BitVec (2 * datasize)) := (operand1 +++ operand2)
-  assert (((lsb +i datasize) -i 1) <b (2 *i datasize)) "src/instrs64.sail:10713.59-10713.60"
+  assert (((lsb +i datasize) -i 1) <b (2 *i datasize)) "src/instrs64.sail:10708.59-10708.60"
   let result : (BitVec datasize) := (Sail.BitVec.extractLsb concat ((lsb +i datasize) -i 1) lsb)
   (X_set d datasize result)
 
@@ -3689,9 +3805,9 @@ def decode_ins_advsimd_elt_aarch64_instrs_vector_transfer_vector_insert (Rd : (B
   if ((size >b 3) : Bool)
   then sailThrow ((Error_Undefined ()))
   else (pure ())
-  assert (0 ≤b (size +i 1)) "src/instrs64.sail:22536.37-22536.38"
+  assert (0 ≤b (size +i 1)) "src/instrs64.sail:22531.37-22531.38"
   let dst_index := (BitVec.toNat (Sail.BitVec.extractLsb imm5 4 (size +i 1)))
-  assert (0 ≤b size) "src/instrs64.sail:22538.33-22538.34"
+  assert (0 ≤b size) "src/instrs64.sail:22533.33-22533.34"
   let src_index := (BitVec.toNat (Sail.BitVec.extractLsb imm4 3 size))
   let idxdsize :=
     if (((BitVec.join1 [(BitVec.access imm4 3)]) == 1#1) : Bool)
@@ -3704,26 +3820,26 @@ def decode_ins_advsimd_elt_aarch64_instrs_vector_transfer_vector_insert (Rd : (B
       match idxdsize with
       | 64 => (execute_aarch64_instrs_vector_transfer_vector_insert d dst_index 8 64 n src_index)
       | 128 => (execute_aarch64_instrs_vector_transfer_vector_insert d dst_index 8 128 n src_index)
-      | _ => assert false "src/instrs64.sail:22552.28-22552.29")
+      | _ => assert false "src/instrs64.sail:22547.28-22547.29")
   | 16 =>
     (do
       match idxdsize with
       | 64 => (execute_aarch64_instrs_vector_transfer_vector_insert d dst_index 16 64 n src_index)
       | 128 => (execute_aarch64_instrs_vector_transfer_vector_insert d dst_index 16 128 n src_index)
-      | _ => assert false "src/instrs64.sail:22565.28-22565.29")
+      | _ => assert false "src/instrs64.sail:22560.28-22560.29")
   | 32 =>
     (do
       match idxdsize with
       | 64 => (execute_aarch64_instrs_vector_transfer_vector_insert d dst_index 32 64 n src_index)
       | 128 => (execute_aarch64_instrs_vector_transfer_vector_insert d dst_index 32 128 n src_index)
-      | _ => assert false "src/instrs64.sail:22578.28-22578.29")
+      | _ => assert false "src/instrs64.sail:22573.28-22573.29")
   | 64 =>
     (do
       match idxdsize with
       | 64 => (execute_aarch64_instrs_vector_transfer_vector_insert d dst_index 64 64 n src_index)
       | 128 => (execute_aarch64_instrs_vector_transfer_vector_insert d dst_index 64 128 n src_index)
-      | _ => assert false "src/instrs64.sail:22591.28-22591.29")
-  | _ => assert false "src/instrs64.sail:22622.22-22622.23"
+      | _ => assert false "src/instrs64.sail:22586.28-22586.29")
+  | _ => assert false "src/instrs64.sail:22617.22-22617.23"
 
 def execute_aarch64_instrs_vector_transfer_vector_insert (d : Nat) (dst_index : Int) (esize : Nat) (idxdsize : Nat) (n : Nat) (src_index : Int) : SailM Unit := do
   (CheckFPAdvSIMDEnabled64 ())
@@ -3739,16 +3855,16 @@ def decode_ins_advsimd_gen_aarch64_instrs_vector_transfer_integer_insert (Rd : (
   if ((size >b 3) : Bool)
   then sailThrow ((Error_Undefined ()))
   else (pure ())
-  assert (0 ≤b (size +i 1)) "src/instrs64.sail:22658.37-22658.38"
+  assert (0 ≤b (size +i 1)) "src/instrs64.sail:22653.37-22653.38"
   let index := (BitVec.toNat (Sail.BitVec.extractLsb imm5 4 (size +i 1)))
   let esize := (_shl_int_general 8 size)
   let datasize := 128
-  assert ((((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) || (esize == 128)) || (esize == 256)) "src/instrs64.sail:22662.58-22662.59"
+  assert ((((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) || (esize == 128)) || (esize == 256)) "src/instrs64.sail:22657.58-22657.59"
   (execute_aarch64_instrs_vector_transfer_integer_insert d datasize esize index n)
 
 def execute_aarch64_instrs_vector_transfer_integer_insert (d : Nat) (datasize : Nat) (esize : Nat) (index : Int) (n : Nat) : SailM Unit := do
   (CheckFPAdvSIMDEnabled64 ())
-  assert ((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) "src/instrs64.sail:22642.48-22642.49"
+  assert ((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) "src/instrs64.sail:22637.48-22637.49"
   let element ← (( do (X_read n esize) ) : SailM (BitVec esize) )
   let result ← (( do (V_read d datasize) ) : SailM (BitVec datasize) )
   let result ← (Elem_set result index esize element)
@@ -4193,7 +4309,7 @@ def decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_no_wb (Rt : (Bit
     then 128
     else 64
   let esize := (_shl_int_general 8 scale)
-  assert ((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) "src/instrs64.sail:23700.48-23700.49"
+  assert ((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) "src/instrs64.sail:23695.48-23695.49"
   (execute_aarch64_instrs_memory_vector_single_no_wb datasize esize index m memop n nontemporal replicate selem t tagchecked wback)
 
 def execute_aarch64_instrs_memory_vector_single_no_wb (datasize : Nat) (esize : Nat) (index : Int) (m : Int) (memop : MemOp) (n : Nat) (nontemporal : Bool) (replicate : Bool) (selem : Nat) (t__arg : Nat) (tagchecked : Bool) (wback : Bool) : SailM Unit := do
@@ -4338,7 +4454,7 @@ def decode_ld4_advsimd_sngl_aarch64_instrs_memory_vector_single_post_inc (Rt : (
     then 128
     else 64
   let esize := (_shl_int_general 8 scale)
-  assert ((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) "src/instrs64.sail:23770.48-23770.49"
+  assert ((((esize == 8) || (esize == 16)) || (esize == 32)) || (esize == 64)) "src/instrs64.sail:23765.48-23765.49"
   (execute_aarch64_instrs_memory_vector_single_no_wb datasize esize index m memop n nontemporal replicate selem t tagchecked wback)
 
 def decode_ld1_advsimd_mult_aarch64_instrs_memory_vector_multiple_no_wb (Rt : (BitVec 5)) (Rn : (BitVec 5)) (size : (BitVec 2)) (opcode : (BitVec 4)) (L : (BitVec 1)) (Q : (BitVec 1)) : SailM Unit := do
@@ -4724,7 +4840,7 @@ def decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx (Rt : (BitVec 5
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31212.84-31212.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31207.84-31207.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -4734,7 +4850,7 @@ def decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx (Rt : (BitVec 5
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31226.54-31226.55"
+  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31221.54-31221.55"
   (execute_aarch64_instrs_memory_pair_simdfp_post_idx datasize memop n nontemporal offset postindex rt_unknown t t2 tagchecked wback)
 
 def execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize : Nat) (memop : MemOp) (n : Nat) (nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (rt_unknown : Bool) (t : Nat) (t2 : Nat) (tagchecked : Bool) (wback : Bool) : SailM Unit := do
@@ -4760,7 +4876,7 @@ def execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize : Nat) (memop :
   match memop with
   | .MemOp_STORE =>
     (do
-      assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:31157.62-31157.63"
+      assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:31152.62-31152.63"
       let data1 ← (( do (V_read t datasize) ) : SailM (BitVec datasize) )
       let data2 ← (( do (V_read t2 datasize) ) : SailM (BitVec datasize) )
       (Mem_set (BitVec.addInt address 0) dbytes accdesc data1)
@@ -4777,7 +4893,7 @@ def execute_aarch64_instrs_memory_pair_simdfp_post_idx (datasize : Nat) (memop :
             let data2 ← (__UNKNOWN_bits datasize)
             (pure (data1, data2)))
         else (pure (data1, data2)) ) : SailM ((BitVec datasize) × (BitVec datasize)) )
-      assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:31170.62-31170.63"
+      assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:31165.62-31165.63"
       (V_set t datasize data1)
       (V_set t2 datasize data2))
   | _ => (pure ())
@@ -4820,7 +4936,7 @@ def decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset (Rt : (BitVec 5))
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31310.84-31310.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31305.84-31305.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -4830,7 +4946,7 @@ def decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset (Rt : (BitVec 5))
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31324.54-31324.55"
+  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31319.54-31319.55"
   (execute_aarch64_instrs_memory_pair_simdfp_post_idx datasize memop n nontemporal offset postindex rt_unknown t t2 tagchecked wback)
 
 def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
@@ -4857,7 +4973,7 @@ def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx (Rt : (BitVec 5
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31359.84-31359.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31354.84-31354.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -4867,7 +4983,7 @@ def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_post_idx (Rt : (BitVec 5
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31373.54-31373.55"
+  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31368.54-31368.55"
   (execute_aarch64_instrs_memory_pair_simdfp_post_idx datasize memop n nontemporal offset postindex rt_unknown t t2 tagchecked wback)
 
 def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
@@ -4894,7 +5010,7 @@ def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx (Rt : (BitVec 5)
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31408.84-31408.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31403.84-31403.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -4904,7 +5020,7 @@ def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_pre_idx (Rt : (BitVec 5)
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31422.54-31422.55"
+  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31417.54-31417.55"
   (execute_aarch64_instrs_memory_pair_simdfp_post_idx datasize memop n nontemporal offset postindex rt_unknown t t2 tagchecked wback)
 
 def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
@@ -4931,7 +5047,7 @@ def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset (Rt : (BitVec 5))
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31457.84-31457.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31452.84-31452.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -4941,7 +5057,7 @@ def decode_stp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset (Rt : (BitVec 5))
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31471.54-31471.55"
+  assert ((((datasize == 32) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) "src/instrs64.sail:31466.54-31466.55"
   (execute_aarch64_instrs_memory_pair_simdfp_post_idx datasize memop n nontemporal offset postindex rt_unknown t t2 tagchecked wback)
 
 def decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
@@ -4970,7 +5086,7 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx (Rt : (BitVec 5))
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPLD) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:31601.113-31601.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:31596.113-31596.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -4992,7 +5108,7 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx (Rt : (BitVec 5))
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:31620.107-31620.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:31615.107-31615.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -5008,7 +5124,7 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx (Rt : (BitVec 5))
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31639.84-31639.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31634.84-31634.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -5018,7 +5134,7 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx (Rt : (BitVec 5))
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:31653.44-31653.45"
+  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:31648.44-31648.45"
   (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex rt_unknown is_signed t t2 tagchecked wb_unknown wback)
 
 def execute_aarch64_instrs_memory_pair_general_post_idx (datasize : Nat) (memop : MemOp) (n : Nat) (nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (rt_unknown : Bool) (is_signed : Bool) (t : Nat) (t2 : Nat) (tagchecked : Bool) (wb_unknown : Bool) (wback : Bool) : SailM Unit := do
@@ -5162,7 +5278,7 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPLD) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:31779.113-31779.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:31774.113-31774.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -5184,7 +5300,7 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:31798.107-31798.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:31793.107-31793.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -5200,7 +5316,7 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31817.84-31817.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:31812.84-31812.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -5210,7 +5326,7 @@ def decode_ldp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:31831.44-31831.45"
+  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:31826.44-31826.45"
   (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex rt_unknown is_signed t t2 tagchecked wb_unknown wback)
 
 def decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
@@ -5239,7 +5355,7 @@ def decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx (Rt : (BitVec 5)) 
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPLD) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32224.113-32224.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32219.113-32219.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -5261,7 +5377,7 @@ def decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx (Rt : (BitVec 5)) 
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32243.107-32243.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32238.107-32238.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -5277,7 +5393,7 @@ def decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx (Rt : (BitVec 5)) 
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:32262.84-32262.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:32257.84-32257.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -5287,7 +5403,7 @@ def decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx (Rt : (BitVec 5)) 
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:32276.44-32276.45"
+  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:32271.44-32271.45"
   (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex rt_unknown is_signed t t2 tagchecked wb_unknown wback)
 
 def decode_stp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (Rn : (BitVec 5)) (Rt2 : (BitVec 5)) (imm7 : (BitVec 7)) (L : (BitVec 1)) (opc : (BitVec 2)) : SailM Unit := do
@@ -5316,7 +5432,7 @@ def decode_stp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPLD) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32313.113-32313.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32308.113-32308.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -5338,7 +5454,7 @@ def decode_stp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32332.107-32332.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32327.107-32327.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -5354,7 +5470,7 @@ def decode_stp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_LDPOVERLAP) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:32351.84-32351.85"
+        assert ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP))) "src/instrs64.sail:32346.84-32346.85"
         match c with
         | .Constraint_UNKNOWN => (pure true)
         | .Constraint_UNDEF => sailThrow ((Error_Undefined ()))
@@ -5364,7 +5480,7 @@ def decode_stp_gen_aarch64_instrs_memory_pair_general_offset (Rt : (BitVec 5)) (
             (pure rt_unknown))
         | _ => (pure rt_unknown))
     else (pure rt_unknown) ) : SailM Bool )
-  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:32365.44-32365.45"
+  assert ((datasize == 32) || (datasize == 64)) "src/instrs64.sail:32360.44-32360.45"
   (execute_aarch64_instrs_memory_pair_general_post_idx datasize memop n nontemporal offset postindex rt_unknown is_signed t t2 tagchecked wb_unknown wback)
 
 def decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
@@ -5384,7 +5500,7 @@ def decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_p
     else MemOp_STORE
   let datasize := (Int.shiftl 8 scale)
   let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
-  assert ((((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) || (datasize == 512)) || (datasize == 1024)) "src/instrs64.sail:32443.72-32443.73"
+  assert ((((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) || (datasize == 512)) || (datasize == 1024)) "src/instrs64.sail:32438.72-32438.73"
   (execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx datasize memop n nontemporal offset postindex t tagchecked wback)
 
 def execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datasize : Nat) (memop : MemOp) (n : Nat) (nontemporal : Bool) (offset : (BitVec 64)) (postindex : Bool) (t : Nat) (tagchecked : Bool) (wback : Bool) : SailM Unit := do
@@ -5408,13 +5524,13 @@ def execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (datas
   match memop with
   | .MemOp_STORE =>
     (do
-      assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:32400.62-32400.63"
+      assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:32395.62-32395.63"
       let data ← (( do (V_read t datasize) ) : SailM (BitVec datasize) )
       (Mem_set address (Int.ediv datasize 8) accdesc data))
   | .MemOp_LOAD =>
     (do
       let data ← (( do (Mem_read address (Int.ediv datasize 8) accdesc) ) : SailM (BitVec datasize) )
-      assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:32406.62-32406.63"
+      assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:32401.62-32401.63"
       (V_set t datasize data))
   | _ => (pure ())
   if (wback : Bool)
@@ -5449,7 +5565,7 @@ def decode_ldr_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned
     else MemOp_STORE
   let datasize := (Int.shiftl 8 scale)
   let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
-  assert ((((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) || (datasize == 512)) || (datasize == 1024)) "src/instrs64.sail:32503.72-32503.73"
+  assert ((((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) || (datasize == 512)) || (datasize == 1024)) "src/instrs64.sail:32498.72-32498.73"
   (execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx datasize memop n nontemporal offset postindex t tagchecked wback)
 
 def decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
@@ -5469,7 +5585,7 @@ def decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_signed_p
     else MemOp_STORE
   let datasize := (Int.shiftl 8 scale)
   let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
-  assert ((((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) || (datasize == 512)) || (datasize == 1024)) "src/instrs64.sail:32533.72-32533.73"
+  assert ((((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) || (datasize == 512)) || (datasize == 1024)) "src/instrs64.sail:32528.72-32528.73"
   (execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx datasize memop n nontemporal offset postindex t tagchecked wback)
 
 def decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm12 : (BitVec 12)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
@@ -5489,7 +5605,7 @@ def decode_str_imm_fpsimd_aarch64_instrs_memory_single_simdfp_immediate_unsigned
     else MemOp_STORE
   let datasize := (Int.shiftl 8 scale)
   let tagchecked : Bool := ((bne memop MemOp_PREFETCH) && (wback || (n != 31)))
-  assert ((((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) || (datasize == 512)) || (datasize == 1024)) "src/instrs64.sail:32593.72-32593.73"
+  assert ((((((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) || (datasize == 256)) || (datasize == 512)) || (datasize == 1024)) "src/instrs64.sail:32588.72-32588.73"
   (execute_aarch64_instrs_memory_single_simdfp_immediate_signed_post_idx datasize memop n nontemporal offset postindex t tagchecked wback)
 
 def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx (Rt : (BitVec 5)) (Rn : (BitVec 5)) (imm9 : (BitVec 9)) (opc : (BitVec 2)) (size : (BitVec 2)) : SailM Unit := do
@@ -5545,7 +5661,7 @@ def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pos
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32902.113-32902.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32897.113-32897.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -5567,7 +5683,7 @@ def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pos
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32921.107-32921.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:32916.107-32916.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -5624,11 +5740,11 @@ def execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx (data
       if (is_signed : Bool)
       then
         (do
-          assert ((datasize >b 0) && (regsize ≥b datasize)) "src/instrs64.sail:32836.72-32836.73"
+          assert ((datasize >b 0) && (regsize ≥b datasize)) "src/instrs64.sail:32831.72-32831.73"
           (X_set t regsize (sign_extend data regsize)))
       else
         (do
-          assert ((datasize ≥b 0) && (regsize ≥b datasize)) "src/instrs64.sail:32839.73-32839.74"
+          assert ((datasize ≥b 0) && (regsize ≥b datasize)) "src/instrs64.sail:32834.73-32834.74"
           (X_set t regsize (Sail.BitVec.zeroExtend data regsize))))
   | .MemOp_PREFETCH => (Prefetch address (integer_subrange t 4 0))
   if (wback : Bool)
@@ -5704,7 +5820,7 @@ def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned (
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33074.113-33074.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33069.113-33069.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -5726,7 +5842,7 @@ def decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned (
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33093.107-33093.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33088.107-33088.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -5792,7 +5908,7 @@ def decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_pre_id
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33246.113-33246.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33241.113-33241.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -5814,7 +5930,7 @@ def decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_signed_pre_id
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33265.107-33265.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33260.107-33260.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -5880,7 +5996,7 @@ def decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned (Rt 
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33332.113-33332.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33327.113-33327.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -5902,7 +6018,7 @@ def decode_ldrb_imm_aarch64_instrs_memory_single_general_immediate_unsigned (Rt 
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33351.107-33351.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:33346.107-33346.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -5968,7 +6084,7 @@ def decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34536.113-34536.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34531.113-34531.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -5990,7 +6106,7 @@ def decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_pre
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34555.107-34555.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34550.107-34550.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -6056,7 +6172,7 @@ def decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned (
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34622.113-34622.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34617.113-34617.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -6078,7 +6194,7 @@ def decode_str_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned (
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34641.107-34641.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34636.107-34636.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -6144,7 +6260,7 @@ def decode_strb_imm_aarch64_instrs_memory_single_general_immediate_signed_post_i
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34708.113-34708.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34703.113-34703.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -6166,7 +6282,7 @@ def decode_strb_imm_aarch64_instrs_memory_single_general_immediate_signed_post_i
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34727.107-34727.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34722.107-34722.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -6232,7 +6348,7 @@ def decode_strb_imm_aarch64_instrs_memory_single_general_immediate_unsigned (Rt 
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34880.113-34880.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34875.113-34875.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -6254,7 +6370,7 @@ def decode_strb_imm_aarch64_instrs_memory_single_general_immediate_unsigned (Rt 
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34899.107-34899.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:34894.107-34894.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -6334,7 +6450,7 @@ def decode_ldrb_reg_aarch64_instrs_memory_single_general_register (Rt : (BitVec 
     then
       (do
         let c ← (ConstrainUnpredictable Unpredictable_WBOVERLAPLD)
-        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:35398.113-35398.114"
+        assert ((BEq.beq c Constraint_WBSUPPRESS) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:35393.113-35393.114"
         let (wb_unknown, wback) ← (( do
           match c with
           | .Constraint_WBSUPPRESS =>
@@ -6356,7 +6472,7 @@ def decode_ldrb_reg_aarch64_instrs_memory_single_general_register (Rt : (BitVec 
     then
       (do
         let c ← (( do (ConstrainUnpredictable Unpredictable_WBOVERLAPST) ) : SailM Constraint )
-        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:35417.107-35417.108"
+        assert ((BEq.beq c Constraint_NONE) || ((BEq.beq c Constraint_UNKNOWN) || ((BEq.beq c Constraint_UNDEF) || (BEq.beq c Constraint_NOP)))) "src/instrs64.sail:35412.107-35412.108"
         match c with
         | .Constraint_NONE => (pure false)
         | .Constraint_UNKNOWN => (pure true)
@@ -6414,11 +6530,11 @@ def execute_aarch64_instrs_memory_single_general_register (datasize : Nat) (exte
       if (is_signed : Bool)
       then
         (do
-          assert ((datasize >b 0) && (regsize ≥b datasize)) "src/instrs64.sail:35226.72-35226.73"
+          assert ((datasize >b 0) && (regsize ≥b datasize)) "src/instrs64.sail:35221.72-35221.73"
           (X_set t regsize (sign_extend data regsize)))
       else
         (do
-          assert ((datasize ≥b 0) && (regsize ≥b datasize)) "src/instrs64.sail:35229.73-35229.74"
+          assert ((datasize ≥b 0) && (regsize ≥b datasize)) "src/instrs64.sail:35224.73-35224.74"
           (X_set t regsize (Sail.BitVec.zeroExtend data regsize))))
   | .MemOp_PREFETCH => (Prefetch address (integer_subrange t 4 0))
   if (wback : Bool)
@@ -6652,7 +6768,7 @@ def execute_aarch64_instrs_integer_ins_ext_insert_movewide (d : Nat) (datasize :
       (do
         (X_read d datasize))
     else (pure (Zeros (n := datasize))) ) : SailM (BitVec datasize) )
-  assert ((pos +i 15) <b datasize) "src/instrs64.sail:38711.44-38711.45"
+  assert ((pos +i 15) <b datasize) "src/instrs64.sail:38706.44-38706.45"
   let result : (BitVec datasize) := (Sail.BitVec.updateSubrange result (pos +i 15) pos imm)
   let result : (BitVec datasize) :=
     if ((BEq.beq opcode MoveWideOp_N) : Bool)
@@ -6660,6 +6776,27 @@ def execute_aarch64_instrs_integer_ins_ext_insert_movewide (d : Nat) (datasize :
     else result
   let result := result
   (X_set d datasize result)
+
+def decode_movn_aarch64_instrs_integer_ins_ext_insert_movewide (Rd : (BitVec 5)) (imm16 : (BitVec 16)) (hw : (BitVec 2)) (opc : (BitVec 2)) (sf : (BitVec 1)) : SailM Unit := do
+  let d := (BitVec.toNat Rd)
+  let datasize :=
+    if ((sf == 1#1) : Bool)
+    then 64
+    else 32
+  let imm : (BitVec 16) := imm16
+  let opcode ← (( do (undefined_MoveWideOp ()) ) : SailM MoveWideOp )
+  let opcode ← (( do
+    match opc with
+    | 0b00 => (pure MoveWideOp_N)
+    | 0b10 => (pure MoveWideOp_Z)
+    | 0b11 => (pure MoveWideOp_K)
+    | _ => sailThrow ((Error_Undefined ())) ) : SailM MoveWideOp )
+  let opcode := opcode
+  if (((sf == 0#1) && ((BitVec.join1 [(BitVec.access hw 1)]) == 1#1)) : Bool)
+  then sailThrow ((Error_Undefined ()))
+  else (pure ())
+  let pos := (BitVec.toNat (hw +++ 0b0000#4))
+  (execute_aarch64_instrs_integer_ins_ext_insert_movewide d datasize imm opcode pos)
 
 def decode_movz_aarch64_instrs_integer_ins_ext_insert_movewide (Rd : (BitVec 5)) (imm16 : (BitVec 16)) (hw : (BitVec 2)) (opc : (BitVec 2)) (sf : (BitVec 1)) : SailM Unit := do
   let d := (BitVec.toNat Rd)
@@ -6910,8 +7047,8 @@ def execute_aarch64_instrs_integer_arithmetic_rev (container_size : Nat) (d : Na
             loop_vars_1 ← do
               let rev_index := rev_index
               let index := index
-              assert ((0 ≤b rev_index) && ((rev_index +i 7) <b datasize)) "src/instrs64.sail:41046.83-41046.84"
-              assert ((0 ≤b index) && ((index +i 7) <b datasize)) "src/instrs64.sail:41047.75-41047.76"
+              assert ((0 ≤b rev_index) && ((rev_index +i 7) <b datasize)) "src/instrs64.sail:41041.83-41041.84"
+              assert ((0 ≤b index) && ((index +i 7) <b datasize)) "src/instrs64.sail:41042.75-41042.76"
               let result : (BitVec datasize) := (Sail.BitVec.updateSubrange result (rev_index +i 7) rev_index (Sail.BitVec.extractLsb operand (index +i 7) index))
               (pure ())
               let index : Int := (index +i 8)
@@ -7399,7 +7536,7 @@ def decode_shl_advsimd_aarch64_instrs_vector_shift_left_simd (Rd : (BitVec 5)) (
 
 def execute_aarch64_instrs_vector_shift_left_sisd (d : Nat) (datasize : Int) (elements : Int) (esize : Int) (n : Nat) (shift : Int) : SailM Unit := do
   (CheckFPAdvSIMDEnabled64 ())
-  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:44302.56-44302.57"
+  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:44297.56-44297.57"
   let operand ← (( do (V_read n datasize) ) : SailM (BitVec datasize) )
   let result ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
   let result ← (( do
@@ -7409,8 +7546,8 @@ def execute_aarch64_instrs_vector_shift_left_sisd (d : Nat) (datasize : Int) (el
     for e in [loop_e_lower:loop_e_upper:1]i do
       let result := loop_vars
       loop_vars ← do
-        assert (esize ≥b 0) "src/instrs64.sail:44306.38-44306.39"
-        assert (((e *i esize) ≤b (((e *i esize) +i esize) -i 1)) || ((! ((e ≥b 0) && (((e +i 1) *i esize) ≤b datasize))) || (! (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128))))) "src/instrs64.sail:44307.179-44307.180"
+        assert (esize ≥b 0) "src/instrs64.sail:44301.38-44301.39"
+        assert (((e *i esize) ≤b (((e *i esize) +i esize) -i 1)) || ((! ((e ≥b 0) && (((e +i 1) *i esize) ≤b datasize))) || (! (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128))))) "src/instrs64.sail:44302.179-44302.180"
         (Elem_set result e esize ((← (Elem_read operand e esize)) <<< shift))
     (pure loop_vars) ) : SailM (BitVec datasize) )
   (V_set d datasize result)
@@ -7435,11 +7572,11 @@ def decode_sli_advsimd_aarch64_instrs_vector_shift_left_insert_simd (Rd : (BitVe
 
 def execute_aarch64_instrs_vector_shift_left_insert_sisd (d : Nat) (datasize : Int) (elements : Int) (esize : Int) (n : Nat) (shift : Int) : SailM Unit := do
   (CheckFPAdvSIMDEnabled64 ())
-  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:44488.56-44488.57"
+  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:44483.56-44483.57"
   let operand ← (( do (V_read n datasize) ) : SailM (BitVec datasize) )
   let operand2 ← (( do (V_read d datasize) ) : SailM (BitVec datasize) )
   let result ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
-  assert (esize ≥b 0) "src/instrs64.sail:44492.34-44492.35"
+  assert (esize ≥b 0) "src/instrs64.sail:44487.34-44487.35"
   let mask : (BitVec esize) := ((Ones (n := esize)) <<< shift)
   let shifted ← (( do (undefined_bitvector esize) ) : SailM (BitVec esize) )
   let (result, shifted) ← (( do
@@ -7449,7 +7586,7 @@ def execute_aarch64_instrs_vector_shift_left_insert_sisd (d : Nat) (datasize : I
     for e in [loop_e_lower:loop_e_upper:1]i do
       let (result, shifted) := loop_vars
       loop_vars ← do
-        assert (((e *i esize) ≤b (((e *i esize) +i esize) -i 1)) || ((! ((e ≥b 0) && (((e +i 1) *i esize) ≤b datasize))) || ((! (esize ≥b 0)) || (! (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)))))) "src/instrs64.sail:44496.198-44496.199"
+        assert (((e *i esize) ≤b (((e *i esize) +i esize) -i 1)) || ((! ((e ≥b 0) && (((e +i 1) *i esize) ≤b datasize))) || ((! (esize ≥b 0)) || (! (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)))))) "src/instrs64.sail:44491.198-44491.199"
         let shifted ← (pure ((← (Elem_read operand e esize)) <<< shift))
         let result ← (Elem_set result e esize (((← (Elem_read operand2 e esize)) &&& (Complement.complement mask)) ||| shifted))
         (pure (result, shifted))
@@ -7803,11 +7940,11 @@ def decode_sri_advsimd_aarch64_instrs_vector_shift_right_insert_simd (Rd : (BitV
 
 def execute_aarch64_instrs_vector_shift_right_insert_sisd (d : Nat) (datasize : Int) (elements : Int) (esize : Int) (n : Nat) (shift : Int) : SailM Unit := do
   (CheckFPAdvSIMDEnabled64 ())
-  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:49692.56-49692.57"
+  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:49687.56-49687.57"
   let operand ← (( do (V_read n datasize) ) : SailM (BitVec datasize) )
   let operand2 ← (( do (V_read d datasize) ) : SailM (BitVec datasize) )
   let result ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
-  assert (esize ≥b 0) "src/instrs64.sail:49696.34-49696.35"
+  assert (esize ≥b 0) "src/instrs64.sail:49691.34-49691.35"
   let mask : (BitVec esize) := ((Ones (n := esize)) >>> shift)
   let shifted ← (( do (undefined_bitvector esize) ) : SailM (BitVec esize) )
   let (result, shifted) ← (( do
@@ -7817,7 +7954,7 @@ def execute_aarch64_instrs_vector_shift_right_insert_sisd (d : Nat) (datasize : 
     for e in [loop_e_lower:loop_e_upper:1]i do
       let (result, shifted) := loop_vars
       loop_vars ← do
-        assert (((e *i esize) ≤b (((e *i esize) +i esize) -i 1)) || ((! ((e ≥b 0) && (((e +i 1) *i esize) ≤b datasize))) || ((! (esize ≥b 0)) || (! (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)))))) "src/instrs64.sail:49700.198-49700.199"
+        assert (((e *i esize) ≤b (((e *i esize) +i esize) -i 1)) || ((! ((e ≥b 0) && (((e +i 1) *i esize) ≤b datasize))) || ((! (esize ≥b 0)) || (! (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)))))) "src/instrs64.sail:49695.198-49695.199"
         let shifted ← (pure ((← (Elem_read operand e esize)) >>> shift))
         let result ← (Elem_set result e esize (((← (Elem_read operand2 e esize)) &&& (Complement.complement mask)) ||| shifted))
         (pure (result, shifted))
@@ -7847,7 +7984,7 @@ def decode_sshr_advsimd_aarch64_instrs_vector_shift_right_simd (Rd : (BitVec 5))
 
 def execute_aarch64_instrs_vector_shift_right_sisd (accumulate : Bool) (d : Nat) (datasize : Int) (elements : Int) (esize : Int) (n : Nat) (round : Bool) (shift : Int) (is_unsigned : Bool) : SailM Unit := do
   (CheckFPAdvSIMDEnabled64 ())
-  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:49765.56-49765.57"
+  assert (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128)) "src/instrs64.sail:49760.56-49760.57"
   let operand ← (( do (V_read n datasize) ) : SailM (BitVec datasize) )
   let result ← (( do (undefined_bitvector datasize) ) : SailM (BitVec datasize) )
   let element ← (( do (undefined_int ()) ) : SailM Int )
@@ -7862,8 +7999,8 @@ def execute_aarch64_instrs_vector_shift_right_sisd (accumulate : Bool) (d : Nat)
     for e in [loop_e_lower:loop_e_upper:1]i do
       let (element, result) := loop_vars
       loop_vars ← do
-        assert (esize ≥b 0) "src/instrs64.sail:49772.38-49772.39"
-        assert (((e *i esize) ≤b (((e *i esize) +i esize) -i 1)) || ((! ((e ≥b 0) && (((e +i 1) *i esize) ≤b datasize))) || (! (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128))))) "src/instrs64.sail:49773.179-49773.180"
+        assert (esize ≥b 0) "src/instrs64.sail:49767.38-49767.39"
+        assert (((e *i esize) ≤b (((e *i esize) +i esize) -i 1)) || ((! ((e ≥b 0) && (((e +i 1) *i esize) ≤b datasize))) || (! (((((datasize == 8) || (datasize == 16)) || (datasize == 32)) || (datasize == 64)) || (datasize == 128))))) "src/instrs64.sail:49768.179-49768.180"
         let element ← (RShr (← (asl_Int (← (Elem_read operand e esize)) is_unsigned)) shift round)
         let result ← (Elem_set result e esize ((← (Elem_read operand2 e esize)) + (integer_subrange element (esize -i 1) 0)))
         (pure (element, result))
@@ -8046,7 +8183,7 @@ def execute_aarch64_instrs_vector_transfer_integer_move_unsigned (d : Nat) (data
   then (CheckFPEnabled64 ())
   else (CheckFPAdvSIMDEnabled64 ())
   let operand ← (( do (V_read n idxdsize) ) : SailM (BitVec idxdsize) )
-  assert (datasize ≥b esize) "src/instrs64.sail:52566.42-52566.43"
+  assert (datasize ≥b esize) "src/instrs64.sail:52561.42-52561.43"
   (X_set d datasize (Sail.BitVec.zeroExtend (← (Elem_read operand index esize)) datasize))
 
 def decode_uzp1_advsimd_aarch64_instrs_vector_transfer_vector_permute_unzip (Rd : (BitVec 5)) (Rn : (BitVec 5)) (op : (BitVec 1)) (Rm : (BitVec 5)) (size : (BitVec 2)) (Q : (BitVec 1)) : SailM Unit := do

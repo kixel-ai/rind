@@ -902,8 +902,8 @@ by constructor, the inventory rejects any instance of a covered form
 outside its theorem's domain. When a form appears or disappears, inspect
 the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
-Rows marked `sail` have an encoded-word refinement. The [unmarked mixed-add
-forms](../quest/m2/tcb/sail-mixed-add.md) rely on CPU cosimulation.
+Every current row is marked `sail` and has an encoded-word refinement.
+CPU cosimulation still checks the instruction models independently.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1394,15 +1394,17 @@ ADRP on the target page to satisfy the signed displacement bound.
   SHA-512 round and schedule instructions, and SHA3 (BCAX, EOR3, RAX1
   and XAR). SVE2 XAR covers 32-bit elements.
 - `rindPilot` covers RindIsa's frame pointer move and restore, CMP,
-  flag-setting immediate ADD/SUB, NEG, ADD with LSR or LSL, ADC and CSEL
-  with XZR, MOV, MVN, LSRV, AND and EOR immediate, single-bit TST,
+  flag-setting immediate ADD/SUB, NEG, ADD with LSR or LSL, ADDS with LSL,
+  ADC, ADCS, SBC, SBCS and CSEL with XZR, CSET CS, CSETM CC, MOV, MOVN,
+  MVN, LSRV, AND, ORR and EOR immediate, single-bit TST,
   word BIC and EOR with LSR, vector MOVI, signed
   widening SMULL/SMLAL/SMLSL and 32-bit SQRDMULH. It covers byte
   loads with a register offset or
   pre-decrement, byte stores with post-increment, D loads, post-indexed
   Q transfers, UMOV of a byte and 8-byte vector EOR and EXT. It also
   covers word loads with writeback, word and doubleword pairs, single
-  and paired transfers through SP or x29, the 16- and 128-byte frame
+  and paired transfers through SP or x29, SP adjustments, paired saves
+  and restores with writeback, the 16- and 128-byte frame
   operations, D and Q pairs, and the inventoried LD1, ST1, LD2 and LD4R forms.
   Loads reject duplicate destinations and writeback to a destination.
   VG preserves x29. RindIsa relates it to the model's frame pointer,
