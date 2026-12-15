@@ -72,6 +72,16 @@ GROUPS = [
         "rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms",
     ),
     (
+        r"X86_64/Vpaes(Modes)?Ffi\.lean",
+        "the six Rust calls to x86_64 vpaes",
+        "The System V bindings supply the register arguments, stack space, statics, buffer permissions, key layout and returned bytes. Lean checks the assembly's schedule, block, CTR32 and CBC results and memory effects. The byte checks cover the Linux routines, relocations and statics and compare Apple's copies.",
+    ),
+    (
+        r"X86_64/GhashSsse3Ffi\.lean",
+        "the Rust call to x86_64 SSSE3 GHASH",
+        "`ghash_ffi` binds the nonempty call to the System V arguments, aligned table and statics, input, writable state and returned bytes. `X86_64/GhashSsse3` proves the assembly computes SP 800-38D and preserves the rest of memory. `X86_64/GhashSsse3Table` proves the Rust constructor. The byte checks cover the Linux routine, relocations and statics and compare Apple's copy.",
+    ),
+    (
         r"X86_64/AesCbcVaesFfi\.lean",
         "the Rust call to rind's VAES AES-CBC decryption",
         "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy",
