@@ -217,8 +217,9 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # mitigation, `rind::low::Mcdt`, runs `stmxcsr` and `ldmxcsr` on a CPU that
 # needs it. glibc's `malloc` reads the thread pointer with `mrs`, vpaes and
 # aws-lc's NEON ChaCha20 look up bytes with `tbl`, and ML-KEM's rejection
-# sampling counts bits with `cnt`. Only `ctgrind.yml`'s `opt-level = "z"`
-# build needs the rest: LLVM there loads ChaCha20's state with
+# sampling counts bits with `cnt`. LLVM reduces lanes with `umaxp` in
+# ML-DSA-87 key generation. Only `ctgrind.yml`'s `opt-level = "z"` build
+# needs the rest: LLVM there loads ChaCha20's state with
 # `vbroadcastf128`, halves it with `vextractf128`, stores a lane of it with
 # `vextractps`, and permutes Argon2's rows with `vpermpd` from memory.
 # See UPSTREAM.md, "BINSEC cannot decode instructions `admin/ct-binsec` stubs".
@@ -356,6 +357,24 @@ def cnt(ops, _):
     return "q{} := {}".format(dst, " :: ".join(out))
 
 
+def umaxp(ops, _):
+    """Unsigned maxima of adjacent 32-bit lanes, as data selects so checkct
+    sees no branch. One assignment reads both sources before writing dst."""
+    m = re.fullmatch(r"v(\d+)\.([24])s, v(\d+)\.\2s, v(\d+)\.\2s", ", ".join(ops))
+    if not m:
+        return None
+    dst, lanes, left, right = map(int, m.groups())
+    out = []
+    for src in (left, right):
+        for bit in range(0, 32 * lanes, 64):
+            a = f"q{src}{{{bit + 31}..{bit}}}"
+            b = f"q{src}{{{bit + 63}..{bit + 32}}}"
+            out.append(f"({a} <u {b} ? {b} : {a})")
+    if lanes == 2:
+        out.append("0<64>")
+    return f"q{dst} := " + " :: ".join(reversed(out))
+
+
 def stmxcsr(ops, _):
     """MXCSR's default, which BINSEC does not model: Intel's mitigation then
     loads its own value, as on a CPU that needs it."""
@@ -375,8 +394,22 @@ STUBS = {
     | {"movmskps": movmskps, "vmovmskps": movmskps, "vpermpd": vpermpd, "vmovshdup": vmovshdup}
     | {"vbroadcastf128": vbroadcastf128, "vextractps": vextractps}
     | {"vextractf128": vextractf128},
-    "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt},
+    "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp},
 }
+
+
+def test_umaxp():
+    stub = STUBS["aarch64"]["umaxp"]
+    # ML-DSA-87 overwrites both inputs and clears the upper half.
+    pair = "(q0{31..0} <u q0{63..32} ? q0{63..32} : q0{31..0})"
+    assert stub(["v0.2s"] * 3, None) == f"q0 := 0<64> :: {pair} :: {pair}"
+    # Distinct registers expose swaps of either the sources or their pairs.
+    assert stub(["v31.4s", "v2.4s", "v3.4s"], None) == (
+        "q31 := (q3{95..64} <u q3{127..96} ? q3{127..96} : q3{95..64})"
+        " :: (q3{31..0} <u q3{63..32} ? q3{63..32} : q3{31..0})"
+        " :: (q2{95..64} <u q2{127..96} ? q2{127..96} : q2{95..64})"
+        " :: (q2{31..0} <u q2{63..32} ? q2{63..32} : q2{31..0})"
+    )
 
 
 @functools.cache
@@ -846,4 +879,5 @@ def main():
     sys.exit(failed)
 
 
+test_umaxp()
 main()
