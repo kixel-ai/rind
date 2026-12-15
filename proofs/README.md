@@ -228,9 +228,6 @@ the kernel, and the fork's files) checkpoints it with DMTCP into an image of
 about 400 MB in `~/.cache/rind/hol-light/`, which every later session on
 those inputs, in any worktree, restores in under a second.
 
-- `aarch64/bignum_eq.ml`: `BIGNUM_EQ_CORRECT`, s2n-bignum's proof of
-  `bignum_eq` on the block in `low::aarch64::bignum_eq::bignum_eq`, which is
-  s2n-bignum's routine without its `ret`.
 - `x86_64/sha512_block_data_order_avx2.ml`:
   `SHA512_AVX2_SUBROUTINE_CORRECT`, rind's proof that the naked function
   `low::x86_64::sha512::sha512_block_data_order_avx2`, OpenSSL's routine for
