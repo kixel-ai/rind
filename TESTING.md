@@ -315,9 +315,10 @@ Adapter fuzz targets: `fuzz::rustls`, `fuzz::dimpl`, `fuzz::str0m`.
 the published code its own tests run on one tier: the `rind` crate and its
 adapters under `cargo test`, leaving out the tools
 (rind-bench, rind-cpuid, rind-timing, and the fuzzer). The native tier runs
-the suites as the nightly jobs do, with `SLOW_TESTS=1`, and again under each
-CPU tier `build.yml` tests (on x86_64, under Intel SDE too), so a plain
-`cargo llvm-cov` reports less. SDE also runs an RSA-2048 signing test on
+the full suites with `SLOW_TESTS=1`, then exercises CPU fallbacks. On x86_64
+it reruns only the affected primitive tests under each CPU mask and Intel
+SDE, plus the TLS and DTLS suite preference and peer handshake tests without
+hardware AES. SDE also runs an RSA-2048 signing test on
 Ice Lake server to cover IFMA dispatch without FP16. `portable` forces the
 portable backend on x86_64 Linux, and `armv7` runs `just armv7`'s three tiers.
 
