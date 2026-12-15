@@ -11,22 +11,11 @@ fn invalid(message: impl Into<String>) -> io::Error {
 fn encode(words: &[&str]) -> Vec<u8> {
     let mut frame = vec![0; 4];
     for (index, word) in words.iter().enumerate() {
-        // The vector driver already formats its requests. Pack its byte
-        // arguments while preserving numbers and set names as text.
-        let text = match words[0] {
-            "shake128" | "shake256" | "shake128-symcrypt" | "chacha20" | "chacha20-s2n"
-            | "aes-ctr" => index == 2,
-            "xmd" => index == 3,
-            "hkdf" => index == 5,
-            "pbkdf2" => index >= 4,
-            "rsa-pss-verify" => index == 6,
-            // Not all models are named `core.*`, such as `Mut0Slice.*`.
-            op if spec_tests::is_core_model(op) => index >= 3,
-            op if op.starts_with("mlkem-") || op.starts_with("mldsa-") => index == 1,
-            _ => false,
-        };
+        // Short decimal tokens can also be hex byte strings. The server
+        // accepts text for either, so packing needs no per-operation schema.
+        let decimal = word.len() <= 128 && word.bytes().all(|b| b.is_ascii_digit());
         let packed = index != 0
-            && !text
+            && !decimal
             && (*word == "-"
                 || (word.len().is_multiple_of(2)
                     && word.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))));

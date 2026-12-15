@@ -498,6 +498,15 @@ pub(in crate::low) fn sha256_compress_blocks_avx2(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: the slice holds at least one whole block.
+    unsafe { sha256_compress_blocks_avx2_unchecked(state, blocks, _token) }
+}
+
+unsafe fn sha256_compress_blocks_avx2_unchecked(
+    state: &mut [u32; 8],
+    blocks: &[u8],
+    _token: super::cpu::HaveAvx2,
+) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves AVX2, BMI1, and BMI2.
     unsafe {
@@ -519,6 +528,14 @@ pub(in crate::low) fn sha256_compress_blocks_avx(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_avx(state, blocks, _token) }
+}
+
+/// # Safety
+///
+/// `blocks` must be nonempty and its length a multiple of 64.
+unsafe fn compress_avx(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveAvx) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves AVX.
     unsafe {
@@ -538,6 +555,14 @@ pub(in crate::low) fn sha256_compress_blocks_ssse3(
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_ssse3(state, blocks, _token) }
+}
+
+/// # Safety
+///
+/// `blocks` must be nonempty and its length a multiple of 64.
+unsafe fn compress_ssse3(state: &mut [u32; 8], blocks: &[u8], _token: super::cpu::HaveSsse3) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks, and `_token`
     // proves SSSE3.
     unsafe {
@@ -553,6 +578,14 @@ pub(in crate::low) fn sha256_compress_blocks_nohw(state: &mut [u32; 8], blocks: 
     if blocks.is_empty() {
         return;
     }
+    // SAFETY: The slice holds at least one whole block.
+    unsafe { compress_nohw(state, blocks) }
+}
+
+/// # Safety
+///
+/// `blocks` must be nonempty and its length a multiple of 64.
+unsafe fn compress_nohw(state: &mut [u32; 8], blocks: &[u8]) {
     // SAFETY: `blocks` is `blocks.len() / 64` readable blocks.
     unsafe {
         asm_call!(unsafe extern "sysv64" sha256_block_data_order_nohw(state, blocks.as_ptr(), blocks.len() / 64))
@@ -596,6 +629,10 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx2(
 }
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha256_a")
+)]
 unsafe extern "sysv64" fn sha256_block_data_order_avx(
     state: *mut [u32; 8],
     data: *const u8,
@@ -609,6 +646,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("aws_lc/sha256_block_data_order_avx.apple.s"),
         K256 = sym K256,
         options(att_syntax),
@@ -616,6 +654,10 @@ unsafe extern "sysv64" fn sha256_block_data_order_avx(
 }
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha256_s")
+)]
 unsafe extern "sysv64" fn sha256_block_data_order_ssse3(
     state: *mut [u32; 8],
     data: *const u8,
@@ -629,6 +671,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_ssse3(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("aws_lc/sha256_block_data_order_ssse3.apple.s"),
         K256 = sym K256,
         options(att_syntax),
@@ -636,6 +679,10 @@ unsafe extern "sysv64" fn sha256_block_data_order_ssse3(
 }
 
 #[unsafe(naked)]
+#[cfg_attr(
+    target_vendor = "apple",
+    unsafe(link_section = "__TEXT,__text_sha256_n")
+)]
 unsafe extern "sysv64" fn sha256_block_data_order_nohw(
     state: *mut [u32; 8],
     data: *const u8,
@@ -649,6 +696,7 @@ unsafe extern "sysv64" fn sha256_block_data_order_nohw(
     );
     #[cfg(target_vendor = "apple")]
     core::arch::naked_asm!(
+        ".p2align 6",
         include_str!("aws_lc/sha256_block_data_order_nohw.apple.s"),
         K256 = sym K256,
         options(att_syntax),

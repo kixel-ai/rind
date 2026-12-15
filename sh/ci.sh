@@ -8,7 +8,7 @@
 # stops at the first failure, and reuses no pass from the runner's disk.
 # CHECK_MODULES names the tasks to run instead, whatever their tier, or in the
 # queue the affected tasks to keep.
-# --all, check.yml's nightly run, runs every task over the whole tree and
+# --all runs every task over the whole tree and
 # reuses no pass.
 # --query prints the tasks it would run without running them.
 set -euo pipefail

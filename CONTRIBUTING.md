@@ -38,8 +38,18 @@ Compare instruction counts only when their series labels match.
 
 [docs/benchmarks.md](docs/benchmarks.md#updating-this-report) says how to refresh the benchmark report.
 
-With [Nix](https://nixos.org), `nix develop` (or direnv) provides CI's
-toolchain. `sh/subshell.sh <shell> -- <command>` runs a command in one of
+The local gate and self-hosted merge queue use [Quest](https://github.com/kixel-ai/quest/blob/main/SETUP.md)
+from the host PATH. To match the locked version used by GitHub-hosted checks,
+install `jq` on the host and run this before entering `nix develop` or direnv:
+
+```shell
+rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock) &&
+  test -n "$rev" &&
+  nix shell "github:kixel-ai/quest/$rev"
+```
+
+[Nix](https://nixos.org) provides the rest of the toolchain.
+`sh/subshell.sh <shell> -- <command>` runs a command in one of
 `flake.nix`'s named shells: through `dev-shell-exec`, which caches the shell
 per checkout, where the maintainers' hosts have it, and as
 `nix develop .#<shell> --command <command>` otherwise. Neither collects
@@ -67,7 +77,8 @@ unchanged inputs, such as the pre-push hook's after a `just ci`, takes
 seconds. `just ci --all` runs every task over the whole tree with no reuse,
 the cross, MSRV, wasm, no-std, adapter-API, constant-time, structure,
 patch, and `admin/build-cost` fixture tasks among them. The
-full matrix runs nightly. `CHECK_MODULES=cross just ci` runs one task over the
+nightly run selects the same matrix and reuses public Quest passes, as does
+the queue. Both Rust suites key passes on the host's CPU features. `CHECK_MODULES=cross just ci` runs one task over the
 diff. The
 scheduled workflows' tools are in [TESTING.md](TESTING.md#running-the-tools),
 including scoped Lean builds for proof development.
@@ -198,7 +209,7 @@ check those declarations.
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
-A tool rind runs rather than builds, such as Charon and Aeneas on Windows, is the exception: its fork lives in its own kixel-ai repository, which publishes release binaries that rind pins by hash.
+A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, either that branch's head revision, as for nanoda and con-ron, or the release binaries the fork publishes, as for Charon and Aeneas on Windows.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.

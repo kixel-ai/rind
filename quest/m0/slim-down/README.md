@@ -1,4 +1,4 @@
-# Slim down rind to its core Rust library and adapters
+# [M] Slim down rind to its core Rust library and adapters
 
 ## Goal
 

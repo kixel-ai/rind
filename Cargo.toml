@@ -18,8 +18,6 @@ members = [
   "admin/spec-fuzz",
   "admin/wasm-fixture"
 ]
-# Vendored upstream forks, which members take as path dependencies.
-exclude = ["thirdparty/blind-rsa-signatures"]
 
 [workspace.dependencies]
 ed448-goldilocks = "0.9"

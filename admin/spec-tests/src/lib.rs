@@ -69,8 +69,7 @@ const SPECS: &[&str] = &[
     "shake128-symcrypt",
     "hmac",
     "hkdf",
-    "xmd",
-    "xmd-p384-field",
+    "hpke",
     "pbkdf2",
     "chacha20",
     "chacha20-s2n",
@@ -149,9 +148,6 @@ fn group_of(spec: &str) -> &'static str {
 /// hedged, from randomness no seed reproduces, so the spec verifies rind's
 /// signatures instead.
 const NO_RANDOM: &[&str] = &[
-    // Rind has no public API for raw XMD output or the P-384 field values.
-    "xmd",
-    "xmd-p384-field",
     "shake128",
     "shake256",
     "sha3_256-symcrypt",
@@ -727,12 +723,6 @@ pub fn fuzz_case(input: &[u8], ask: &mut dyn FnMut(&[&str]) -> String) {
         source: None,
     };
     cases::fuzz_case(&mut run, selector);
-}
-
-/// Whether `name` is a core model, which the server takes as two byte strings
-/// and then two numbers.
-pub fn is_core_model(name: &str) -> bool {
-    core_models::names().any(|model| model == name)
 }
 
 /// Validates a reply before a shared comparison uses it.

@@ -195,15 +195,18 @@ verify 28 rsa_pss_misc_test.json SHA-512
 verify 29 mldsa_44_verify_test.json
 verify 30 mldsa_65_verify_test.json
 verify 31 mldsa_87_verify_test.json
-# SLH-DSA from ACVP's verification vectors, a few of each group: the fuzzer
-# verifies pure SLH-DSA with the empty context, under which most of them fail,
-# but their keys and signatures are well formed.
+# SLH-DSA from ACVP's verification vectors. External groups seed both
+# verdicts with their context. Internal groups seed well-formed inputs
+# that exercise rejection by the pure-mode API.
 jq -r '
     def hex16: (length / 2) as $n
         | [4096, 256, 16, 1] | map(($n / . | floor) % 16 | "0123456789abcdef"[.:. + 1]) | join("");
-    .testGroups[] | (.parameterSet) as $set | .tests[:2][]
-    | "\(.tcId) \($set) \((.pk | hex16) + .pk + (.signature | hex16) + .signature + .message | ascii_upcase)"
-' thirdparty/acvp/SLH-DSA-sigVer-FIPS205.json | while read -r id set seed; do
+    .testGroups[] | .parameterSet as $set | .signatureInterface as $interface
+    | if $interface == "external" then .tests | (map(select(.testPassed))[0], map(select(.testPassed | not))[0])
+      else .tests[:2][] end
+    | (if $interface == "external" then (.context | hex16) + .context else "" end) as $context
+    | "\(.tcId) \($set) \($interface) \((.pk | hex16) + .pk + (.signature | hex16) + .signature + $context + .message | ascii_upcase)"
+' thirdparty/acvp/SLH-DSA-sigVer-FIPS205.json | while read -r id set interface seed; do
     case $set in
         SLH-DSA-SHA2-128s) selector=32 ;;
         SLH-DSA-SHA2-128f) selector=33 ;;
@@ -218,6 +221,9 @@ jq -r '
         SLH-DSA-SHAKE-256s) selector=42 ;;
         SLH-DSA-SHAKE-256f) selector=43 ;;
     esac
+    if [[ $interface == external ]]; then
+        selector=$((selector + 128))
+    fi
     { printf %b "\\x$(printf %02x "$selector")"; basenc --base16 -d <<<"$seed"; } >"$corpus/$selector-slhdsa-$id"
 done
 

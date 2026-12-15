@@ -15,4 +15,3 @@ shake = "0.1"
 # hedged, from randomness no seed reproduces.
 rfc6979 = "0.6"
 sha2 = "0.11"
-num-bigint = "0.5"

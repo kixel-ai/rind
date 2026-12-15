@@ -13,6 +13,5 @@ mod common;
 mod cpu;
 #[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
 mod debug;
-mod spake2plus_entry;
 #[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
 mod wycheproof;
