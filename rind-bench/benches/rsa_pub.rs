@@ -118,7 +118,7 @@ mod rsa2048_pkcs1_sha256_verify {
     #[bench(setup = dit)]
     fn rind(_: &Dit<()>) {
         use rind::rsa::{PublicKey, verify};
-        let key = PublicKey::new(PUBLIC_KEY_2048).unwrap();
+        let key = PublicKey::from_pkcs1(PUBLIC_KEY_2048).unwrap();
         key.verify(&verify::PKCS1_SHA256, MESSAGE, SIGNATURE_2048)
             .unwrap()
     }
@@ -184,7 +184,7 @@ mod rsa2048_pkcs1_sha256_verify_parsed {
     }
 
     fn rind_key() -> Dit<rind::rsa::PublicKey> {
-        Dit::hold(rind::rsa::PublicKey::new(PUBLIC_KEY_2048).unwrap())
+        Dit::hold(rind::rsa::PublicKey::from_pkcs1(PUBLIC_KEY_2048).unwrap())
     }
 
     #[bench(setup = rind_key)]
@@ -242,7 +242,7 @@ mod rsa1024_pkcs1_sha1_verify {
     #[bench(setup = dit)]
     fn rind(_: &Dit<()>) {
         use rind::rsa::{PublicKey, verify};
-        let key = PublicKey::new(PUBLIC_KEY_1024).unwrap();
+        let key = PublicKey::from_pkcs1(PUBLIC_KEY_1024).unwrap();
         key.verify(&verify::legacy::PKCS1_1024_SHA1, b"", SIGNATURE_1024)
             .unwrap()
     }
@@ -316,7 +316,7 @@ mod rsa2048_pss_sha256_verify {
     #[bench(setup = rind_input)]
     fn rind(signed: &Dit<Signed>) {
         use rind::rsa::{PublicKey, verify};
-        let key = PublicKey::new(&signed.public_key).unwrap();
+        let key = PublicKey::from_pkcs1(&signed.public_key).unwrap();
         key.verify(&verify::PSS_SHA256, MESSAGE, &signed.signature)
             .unwrap()
     }
@@ -441,7 +441,9 @@ mod rsa2048_oaep_sha256_encrypt {
 
     fn rind_key() -> Dit<EncryptingKey> {
         let private_key = private_key();
-        Dit::hold(EncryptingKey::new(&OAEP_SHA256, private_key.public_key().as_ref()).unwrap())
+        Dit::hold(
+            EncryptingKey::from_pkcs1(&OAEP_SHA256, private_key.public_key().as_ref()).unwrap(),
+        )
     }
 
     #[bench(setup = rind_key)]
@@ -535,7 +537,7 @@ macro_rules! verify_size {
             #[bench(setup = rind_input)]
             fn rind(signed: &Dit<Signed>) {
                 use rind::rsa::{PublicKey, verify};
-                let key = PublicKey::new(&signed.public_key).unwrap();
+                let key = PublicKey::from_pkcs1(&signed.public_key).unwrap();
                 key.verify(&verify::PKCS1_SHA256, MESSAGE, &signed.signature)
                     .unwrap()
             }
@@ -600,7 +602,7 @@ mod rsa2048_load_spki {
     use super::*;
 
     fn spki() -> Dit<Vec<u8>> {
-        let key = rind::rsa::PublicKey::new(PUBLIC_KEY_2048).unwrap();
+        let key = rind::rsa::PublicKey::from_pkcs1(PUBLIC_KEY_2048).unwrap();
         Dit::hold(key.to_spki().as_ref().to_vec())
     }
 

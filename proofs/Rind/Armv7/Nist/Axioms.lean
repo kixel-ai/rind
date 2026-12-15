@@ -2,6 +2,7 @@ module
 public import Rind.Armv7.KeyLoad
 public import Rind.Armv7.EcdsaPublicKey
 public import Rind.Armv7.Nist.OrderOps
+public import Rind.Armv7.Nist.P384.Axioms
 public import Rind.Armv7.DerDecode
 public import Rind.Armv7.P256Table
 public import Rind.Der.EcdsaSig
@@ -384,9 +385,9 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 /-- info: 'rind.armv7.p256_ecdsa_sign' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- rind.armv7.sha256_block_data_order_hw_spec,
- rind.armv7.sha256_block_data_order_neon_spec,
- rind.armv7.sha256_block_data_order_nohw_spec,
+ rind.armv7.sha256_block_data_order_hw_spec_generated,
+ rind.armv7.sha256_block_data_order_neon_spec_generated,
+ rind.armv7.sha256_block_data_order_nohw_spec_generated,
  fiat_p256_add_spec,
  fiat_p256_from_montgomery_spec,
  fiat_p256_nonzero_spec,
@@ -408,9 +409,9 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 /-- info: 'rind.armv7.p256_ecdsa_key_pair_verify' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- rind.armv7.sha256_block_data_order_hw_spec,
- rind.armv7.sha256_block_data_order_neon_spec,
- rind.armv7.sha256_block_data_order_nohw_spec,
+ rind.armv7.sha256_block_data_order_hw_spec_generated,
+ rind.armv7.sha256_block_data_order_neon_spec_generated,
+ rind.armv7.sha256_block_data_order_nohw_spec_generated,
  fiat_p256_add_spec,
  fiat_p256_from_montgomery_spec,
  fiat_p256_nonzero_spec,
@@ -427,9 +428,9 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 /-- info: 'rind.armv7.p256_ecdsa_public_key_new' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- rind.armv7.sha256_block_data_order_hw_spec,
- rind.armv7.sha256_block_data_order_neon_spec,
- rind.armv7.sha256_block_data_order_nohw_spec,
+ rind.armv7.sha256_block_data_order_hw_spec_generated,
+ rind.armv7.sha256_block_data_order_neon_spec_generated,
+ rind.armv7.sha256_block_data_order_nohw_spec_generated,
  fiat_p256_add_spec,
  fiat_p256_from_montgomery_spec,
  fiat_p256_nonzero_spec,
@@ -446,9 +447,9 @@ The field operations additionally use the specified fiat-crypto contracts. -/
 /-- info: 'rind.armv7.p256_ecdsa_public_key_new_asn1' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- rind.armv7.sha256_block_data_order_hw_spec,
- rind.armv7.sha256_block_data_order_neon_spec,
- rind.armv7.sha256_block_data_order_nohw_spec,
+ rind.armv7.sha256_block_data_order_hw_spec_generated,
+ rind.armv7.sha256_block_data_order_neon_spec_generated,
+ rind.armv7.sha256_block_data_order_nohw_spec_generated,
  fiat_p256_add_spec,
  fiat_p256_from_montgomery_spec,
  fiat_p256_nonzero_spec,

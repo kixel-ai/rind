@@ -25,16 +25,7 @@ private theorem bits_eq : UScalar.cast .Usize core.num.U32.BITS = 32#usize := by
 private theorem pairs (x : Limbs) (y : Words)
     (h : ∀ i < 4, x.val[2 * i]!.val + 2 ^ 32 * x.val[2 * i + 1]!.val = y.val[i]!.val) :
     eval256 x = wordsNat y.val := by
-  have expand (l : List U32) (hl : l.length = 8) :
-      words32Nat l = l[0]!.val + 2^32 * (l[1]!.val + 2^32 * (l[2]!.val + 2^32 * (l[3]!.val +
-        2^32 * (l[4]!.val + 2^32 * (l[5]!.val + 2^32 * (l[6]!.val + 2^32 * l[7]!.val)))))) := by
-    match l, hl with
-    | [a,b,c,d,e,f,g,h], _ => simp [words32Nat, Nat.ofDigits]
-  change words32Nat x.val = _
-  rw [expand _ x.property, wordsNat_four _ y.property, ← h 0 (by decide),
-    ← h 1 (by decide), ← h 2 (by decide), ← h 3 (by decide)]
-  norm_num
-  ring
+  exact word_pairs x.val y.val (by simp) (by simpa using h)
 
 @[step]
 theorem split_spec (x : Words) :

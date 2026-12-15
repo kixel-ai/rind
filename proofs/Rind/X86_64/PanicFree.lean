@@ -261,9 +261,9 @@ theorem p521_agree_panic_free (h : Runs) (key : high.agreement.PrivateKey)
 -- BEGIN x86_64
 /-! ## RSA keys and verification -/
 
-theorem rsa_signature_new_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
-    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.new der) :=
-  .of_spec (rsa_signature_new_load_spec h hheld der)
+theorem rsa_signature_from_pkcs1_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
+    (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_pkcs1 der) :=
+  .of_spec (rsa_signature_from_pkcs1_load_spec h hheld der)
 
 theorem rsa_signature_from_spki_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (der : Slice U8) : PanicFree (high.signature.rsa.PublicKey.from_spki der) :=
@@ -313,18 +313,18 @@ theorem rsa_spki_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_he
   · simp at hr
   · exact rsa_sha256_verify_panic_free h hb o hcheck hlinux hifma pk _ _ hr.1 message signature hm
 
-/-- As `rsa_spki_verify_panic_free`, for `PublicKey::new`'s PKCS#1 DER. -/
+/-- As `rsa_spki_verify_panic_free`, for `PublicKey::from_pkcs1`'s PKCS#1 DER. -/
 theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_held = ok ())
     (hb : Sha256Blocks) (o : Option low.x86_64.cpu.HaveBmi2Adx)
     (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o) (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
     (der : Slice U8) :
-    high.signature.rsa.PublicKey.new der ⦃ r =>
+    high.signature.rsa.PublicKey.from_pkcs1 der ⦃ r =>
       ∀ pk, r = .Ok pk → ∀ message signature : Slice U8, message.length ≤ maxInput →
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PKCS1_SHA256 message
           signature) ∧
         PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256 message
           signature) ⦄ := by
-  apply WP.spec_mono (rsa_signature_new_load_spec h hheld der)
+  apply WP.spec_mono (rsa_signature_from_pkcs1_load_spec h hheld der)
   rintro r hr pk rfl message signature hm
   unfold rsaLoadDer at hr
   split at hr
@@ -385,7 +385,7 @@ theorem randomized_nonce_key_open_panic_free (k : aead.RandomizedNonceKey)
     PanicFree (k.open_in_place nonce aad in_out) :=
   .of_spec (randomized_nonce_key_open k nonce aad in_out h)
 
-theorem kek_unwrap_panic_free (h : RunsAesHw) (hheld : low.entry.Entry.assert_held = ok ())
+theorem kek_unwrap_panic_free (h : RunsAes) (hheld : low.entry.Entry.assert_held = ok ())
     {alg : Algorithm} {kek : List (BitVec 8)} {self : mid.aes_kw.AesKek} (hk : KekIs alg kek self)
     (mode : mid.aes_kw.Mode) (wrapped key : Slice U8) :
     PanicFree (mid.aes_kw.AesKek.unwrap self wrapped key) ∧
@@ -589,15 +589,16 @@ open rind.spec.slhdsa mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaCha
   SlhDsaGlue SlhDsaApi
 
 /-- Verification never panics for any public key bytes and signature, with
-the message within the hash's input bound less the prefix SLH-DSA hashes. -/
+the prefixed message within the hash's input bound for accepted contexts. -/
 theorem slhdsa_verify_panic_free (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
     (hent : ∃ e, low.entry.Entry.new_public = ok e)
     {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
     (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
     (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
-    (pk : Std.Array U8 mp) (message signature : Slice U8) (hmsg : message.length ≤ maxInput - 98) :
-    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk message signature) :=
-  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk message signature hmsg)
+    (pk : Std.Array U8 mp) (ctx message signature : Slice U8)
+    (hmsg : ctx.length ≤ 255 → 2 + ctx.length + message.length ≤ maxInput - 96) :
+    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk ctx message signature) :=
+  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk ctx message signature hmsg)
 
 end
 

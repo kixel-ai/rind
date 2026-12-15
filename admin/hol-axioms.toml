@@ -16,6 +16,12 @@
 # - `theorem`: the theorem the axiom restates.
 # - `core`: for a block inlined without its `ret`, the routine's core theorem,
 #   whose frame names the registers its body writes.
+# - `frame` is used only with `fold` and names the original theorem whose
+#   frame the corollary must match. `fold` lists definitions to fold after
+#   expanding lets and before projecting the returned equalities.
+# - `table` and `statics`: a checked read-only section and the Rust statics
+#   that fix its size and alignment. `shared` names a shared instruction list.
+# - `peephole`: the Lean contract for a block marked as rewritten by RindIsa.
 #
 # Each `[[vocab]]` maps one HOL Light constant, at one type, or one closed
 # term, to Lean:
@@ -33,6 +39,12 @@
 # - `curry`: the constant takes a pair, which must be written out, and its Lean
 #   takes the pair's components as separate arguments.
 # - `import`: the Lean module that defines the Lean, if not `Rind.Spec`.
+# - `packed`: the input digit width for a prefix computed from a byte
+#   buffer. `signed` distinguishes signed results from nonnegative ones.
+# - `bytes`: the exact size of a checked lookup table.
+# - `schedules`: each Rust schedule type and its Lean word and count projections.
+# - `static`: a checked static supplying the table instead of a parameter.
+# - `store`: the byte order of the words a vector store serializes.
 # - `why`: why the Lean means what the HOL Light means.
 
 [[axiom]]
@@ -123,38 +135,6 @@ theorem = "BIGNUM_MOD_N25519_SUBROUTINE_CORRECT"
 core = "BIGNUM_MOD_N25519_CORRECT"
 
 [[axiom]]
-name = "bignum_add_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_add_p25519::bignum_add_p25519"
-file = "x86/proofs/bignum_add_p25519.ml"
-theorem = "BIGNUM_ADD_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_ADD_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sub_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sub_p25519::bignum_sub_p25519"
-file = "x86/proofs/bignum_sub_p25519.ml"
-theorem = "BIGNUM_SUB_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_SUB_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sqr_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sqr_p25519::bignum_sqr_p25519"
-file = "x86/proofs/bignum_sqr_p25519.ml"
-theorem = "BIGNUM_SQR_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_SQR_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sqr_p25519_alt_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sqr_p25519_alt::bignum_sqr_p25519_alt"
-file = "x86/proofs/bignum_sqr_p25519_alt.ml"
-theorem = "BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT"
-core = "BIGNUM_SQR_P25519_ALT_CORRECT"
-
-[[axiom]]
 name = "bignum_add_p521_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_add_p521::bignum_add_p521"
@@ -183,6 +163,7 @@ name = "bignum_mul_p521_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521"
 file = "x86/proofs/bignum_mul_p521.ml"
+peephole = { import = "Rind.X86_64.MulP521", contract = "MulP521.Contract Rind.X86_64.MulP521.rewritten" }
 theorem = "BIGNUM_MUL_P521_SUBROUTINE_CORRECT"
 core = "BIGNUM_MUL_P521_CORRECT"
 
@@ -1666,13 +1647,6 @@ type = "int#int"
 lean = "rind.spec.edB"
 import = "Rind.Ed25519"
 why = "`edB` in `Rind/Ed25519.lean` is the numerals of `E_25519`'s definition in s2n-bignum's `EC/edwards25519.ml`"
-
-[[vocab]]
-shape = "(jacobi (, ?0 p_25519))"
-type = "int"
-lean = "(jacobiSym (({0} : Nat) : Int) rind.spec.p25519)"
-import = "Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol"
-why = "HOL Light's `JACOBI_PRIME` gives `jacobi (a, p)` for a prime p as 0 when p divides a, 1 when a is a square mod p, and -1 otherwise, which is Mathlib's `legendreSym p a` and so its `jacobiSym a p` (`jacobiSym_eq_legendreSym`) for the prime p_25519 (`PRIME_P25519`)"
 
 [[vocab]]
 hol = "EVEN"

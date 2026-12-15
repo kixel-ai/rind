@@ -15,8 +15,6 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # The quest CLI, which also serves the quest guide and skills the stubs in
-    # .claude/skills call. Bump the rev to upgrade them.
     quest = {
       url = "github:kixel-ai/quest";
       inputs.flake-utils.follows = "flake-utils";
@@ -34,7 +32,6 @@
       nixpkgs,
       flake-utils,
       rust-overlay,
-      quest,
       swole,
       ...
     }:
@@ -89,8 +86,6 @@
             ];
           };
 
-          quest-cli = quest.packages.${system}.default;
-
           # rind itself builds for armv7 without C. Only its tests need this
           # ARM C toolchain, for the aws-lc-rs dev-dependency they check
           # against, so it lives in `devShells.armv7` and nothing rind ships
@@ -132,7 +127,8 @@
           # aws-lc-rs dev-dependency builds with; rind itself needs none.
           # `rustflags`, if set, is passed to every build for `target`, its
           # doctests included.
-          qemu-shell =
+          qemu-shell = args: mkDevShell (qemu-shell-attrs args);
+          qemu-shell-attrs =
             {
               target,
               cross,
@@ -145,7 +141,7 @@
               lower = builtins.replaceStrings [ "-" ] [ "_" ] target;
               native = pkgs.stdenv.hostPlatform.canExecute cross.stdenv.hostPlatform;
             in
-            mkDevShell {
+            {
               packages = [
                 (rust-stable.minimal.override {
                   extensions = [ "clippy" ];
@@ -174,6 +170,102 @@
                 RUSTDOCFLAGS = rustflags;
               };
             };
+
+          # Toolchains shared by the portable tests and ctgrind.
+          portable = {
+            s390x = {
+              target = "s390x-unknown-linux-gnu";
+              cross = pkgs.pkgsCross.s390x;
+            };
+            i686 = {
+              target = "i686-unknown-linux-gnu";
+              cross = pkgs.pkgsCross.gnu32;
+            };
+            riscv64 = {
+              target = "riscv64gc-unknown-linux-gnu";
+              cross = pkgs.pkgsCross.riscv64;
+            };
+            powerpc = {
+              target = "powerpc-unknown-linux-gnu";
+              cross = pkgs.pkgsCross.ppc32;
+              rustflags = "-C link-arg=-fuse-ld=bfd";
+            };
+          };
+
+          # `qemu-shell`'s, with the valgrind `admin/ctgrind` runs the
+          # target's tests under: the target's own, run through qemu-user
+          # when the host cannot run it, which valgrind's JIT survives.
+          # nixpkgs caches no valgrind for these targets, and its own pulls
+          # in gdb and perl built for the target, so this one leaves them,
+          # and its self-tests, out. s390x's needs z196 instructions, which
+          # the cross compiler's default CPU lacks (see UPSTREAM.md, "nixpkgs'
+          # valgrind cannot be cross-built for s390x"). Valgrind's header is
+          # the same on every architecture, so crabgrind takes the host's
+          # rather than its own stub, whose requests do nothing.
+          ctgrind-shell =
+            args@{ cross, ... }:
+            let
+              base = qemu-shell-attrs args;
+              # qemu-arm cannot run memcheck. The workflow checks that the
+              # arm64 runner can execute AArch32 before entering this shell.
+              arm = cross.stdenv.hostPlatform.isAarch32;
+              native = arm || pkgs.stdenv.hostPlatform.canExecute cross.stdenv.hostPlatform;
+              built = (cross.valgrind.override { gdb = null; }).overrideAttrs (
+                prev:
+                {
+                  buildInputs = [ ];
+                  doCheck = false;
+                  separateDebugInfo = false;
+                  outputs = [ "out" ];
+                  postInstall = "";
+                }
+                // pkgs.lib.optionalAttrs arm {
+                  # GCC probes below SP before allocating even small frames.
+                  # See UPSTREAM.md, "Memcheck flags its own armhf stack probes".
+                  hardeningDisable = prev.hardeningDisable ++ [ "stackclashprotection" ];
+
+                  # Rust's ARMv6 compare_exchange emits a predicated DMB.
+                  # Keep its predicate visible to memcheck, as for a load.
+                  postPatch = ''
+                    substituteInPlace VEX/priv/guest_arm_toIR.c --replace-fail \
+                      'if (0xEE070FBA == (insn & 0xFFFF0FFF)) {' \
+                      'if (INSN_COND != 15 && 0x0E070FBA == (insn & 0x0FFF0FFF)) {
+                        if (condT != IRTemp_INVALID)
+                           mk_skip_over_A32_if_cond_is_false(condT);'
+                  '';
+                }
+                // pkgs.lib.optionalAttrs cross.stdenv.hostPlatform.isS390x {
+                  env.NIX_CFLAGS_COMPILE = "-march=z196";
+                }
+              );
+              # qemu-user cannot follow the launcher's exec of the tool, so
+              # this runs memcheck's tool directly, telling it the launcher
+              # it would have come from.
+              emulated = pkgs.runCommand "valgrind-qemu" { } ''
+                tool=$(echo ${built}/libexec/valgrind/memcheck-*-linux)
+                mkdir -p $out/bin
+                cat >$out/bin/valgrind <<EOF
+                #!${pkgs.runtimeShell}
+                export VALGRIND_LIB=${built}/libexec/valgrind VALGRIND_LAUNCHER=${built}/bin/valgrind
+                exec ${pkgs.qemu-user}/bin/qemu-${cross.stdenv.hostPlatform.qemuArch} $tool --vgdb=no "\$@"
+                EOF
+                chmod +x $out/bin/valgrind
+              '';
+            in
+            mkDevShell (
+              base
+              // {
+                packages = base.packages ++ [ (if native then built else emulated) ];
+                env =
+                  base.env
+                  // {
+                    LIBCLANG_PATH = "${pkgs.llvmPackages.libclang.lib}/lib";
+                    VALGRIND_INCLUDE = "${pkgs.valgrind.dev}/include";
+                  }
+                  # admin/ctgrind's longer hang bound for valgrind under qemu.
+                  // pkgs.lib.optionalAttrs (!native) { NEXTEST_PROFILE = "ctgrind-emulated"; };
+              }
+            );
 
           # The tracer `admin/ct-qemu` loads into qemu-arm or qemu-aarch64,
           # built against the plugin API of the qemu-user its shells run.
@@ -328,25 +420,21 @@
           };
           isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
 
-          # The nightly a Charon's driver links against, given its
-          # `rust-toolchain`'s date.
-          mk-rust-charon =
-            date:
-            pkgs.rust-bin.nightly.${date}.minimal.override {
-              extensions = [
-                "rustc-dev"
-                "rust-src"
-                "llvm-tools"
-                "miri"
-              ];
-              targets = [
-                "x86_64-unknown-linux-gnu"
-                "aarch64-unknown-linux-gnu"
-                "armv7-unknown-linux-gnueabihf"
-                "armv7a-none-eabi"
-              ];
-            };
-          rust-charon = mk-rust-charon "2026-11-25";
+          # The nightly Charon's driver links, from its `rust-toolchain`.
+          rust-charon = pkgs.rust-bin.nightly."2026-11-25".minimal.override {
+            extensions = [
+              "rustc-dev"
+              "rust-src"
+              "llvm-tools"
+              "miri"
+            ];
+            targets = [
+              "x86_64-unknown-linux-gnu"
+              "aarch64-unknown-linux-gnu"
+              "armv7-unknown-linux-gnueabihf"
+              "armv7a-none-eabi"
+            ];
+          };
 
           # The standard library with full MIR, which Charon reads, for the
           # targets `admin/prove` translates; as Charon's own flake builds it.
@@ -371,9 +459,9 @@
           # fallback path. Not `DYLD_LIBRARY_PATH`, which also reaches the
           # build scripts' linker and makes it load Rust's `libLLVM`, which
           # aborts.
-          darwin-install = rust: ''
+          darwin-install = ''
             cp -r libs $out/bin/libs
-            wrapProgram $out/bin/charon --set DYLD_FALLBACK_LIBRARY_PATH ${rust}/lib
+            wrapProgram $out/bin/charon --set DYLD_FALLBACK_LIBRARY_PATH ${rust-charon}/lib
           '';
 
           # The Linux release is patched to Nix's loader; the macOS one needs
@@ -414,7 +502,7 @@
                 buildInputs = [ ];
                 # Stripping would invalidate the release's signatures.
                 dontStrip = true;
-                installPhase = old.installPhase + darwin-install rust-charon;
+                installPhase = old.installPhase + darwin-install;
               })
             else
               aeneas-linux;
@@ -498,48 +586,6 @@
                 "ocamlfind ocamlmktop -package zarith -o ocaml-hol" \
                 "ocamlfind ocamlmktop -package zarith,findlib -o ocaml-hol"
             '';
-          });
-
-          # The Charon and Aeneas that Beneficial AI Foundation's Lean proofs
-          # of curve25519-dalek translate it with, the tag their
-          # `curve25519-dalek/lean/AENEAS_VERSION.txt` names at
-          # `admin/import-dalek`'s REV, with the nightly its Charon's
-          # `rust-toolchain` names. `admin/prove dalek` runs them, from
-          # `$DALEK_AENEAS`, to check that the dalek rind builds translates
-          # to the code those proofs are about. Bump it with
-          # `aeneas-dalek-windows-hash`, from kixel-ai/aeneas's Windows release
-          # of the new tag.
-          aeneas-dalek-release = "nightly-2026.11.10-0d21a9e";
-          # Windows' build of it, as `aeneas-windows-hash` describes.
-          aeneas-dalek-windows-hash = "sha256-bXBc3k0ncmUqzKWhLdVN51s0zXyMClP1Ix57H3SLn4U=";
-          rust-charon-dalek = mk-rust-charon "2026-09-17";
-          aeneas-dalek = aeneas.overrideAttrs (old: {
-            version = aeneas-dalek-release;
-            src = pkgs.fetchurl {
-              url = "https://github.com/AeneasVerif/aeneas/releases/download/${aeneas-dalek-release}/aeneas-${
-                aeneas-tarball.${system}.target
-              }.tar.gz";
-              hash =
-                {
-                  x86_64-linux = "sha256-n5v1/VJwy4NAdAcrJGiukKTFptUDx2IpOkGakowt9Zs=";
-                  aarch64-linux = "sha256-EgRADVVDMHQzbaicKb404sha+A9ukeSiZ6skiJcAoAI=";
-                  aarch64-darwin = "sha256-4eH+c3qB6VT5ikslnin49OczZXkRJkg4dODHbGGxUio=";
-                }
-                .${system};
-            };
-            buildInputs = pkgs.lib.optionals (!isDarwin) [
-              rust-charon-dalek
-              pkgs.stdenv.cc.cc.lib
-            ];
-            # BAIF's translation builds `core` and `alloc` for its own target
-            # specs, so it needs no sysroot of rind's.
-            installPhase = ''
-              install -Dm755 -t $out/bin aeneas charon charon-driver
-              wrapProgram $out/bin/charon \
-                --set CHARON_TOOLCHAIN_IS_IN_PATH 1 \
-                --prefix PATH : ${rust-charon-dalek}/bin
-            ''
-            + pkgs.lib.optionalString isDarwin (darwin-install rust-charon-dalek);
           });
 
           # `admin/prove hol-light` and `admin/prove bytes` run in it: HOL
@@ -668,6 +714,79 @@
                 };
               }) versions
             );
+
+          # nanoda 0.4.33 plus rind's change, the head of the `rind/<base>`
+          # branch of rind's fork, whose `RIND.md` lists the change. The Lean
+          # toolchain `proofs/lean-toolchain` names ships 0.4.17, whose
+          # checking workers use Rust's default stack and which unfolds proofs
+          # of different propositions. See UPSTREAM.md, "nanoda". Bump the
+          # revision and both hashes together. Built with the same Rust as the
+          # prove shell, since a nixpkgs `cargo` can be older than the
+          # lockfile's crates. A `let` binding, so `prove` below can name it;
+          # an attribute of `devShells` would not be in scope.
+          nanoda =
+            let
+              rustPlatform = pkgs.makeRustPlatform {
+                cargo = rust-stable.minimal;
+                rustc = rust-stable.minimal;
+              };
+            in
+            rustPlatform.buildRustPackage {
+              pname = "nanoda";
+              version = "0.4.33";
+              src = pkgs.fetchFromGitHub {
+                owner = "kixel-ai";
+                repo = "nanoda";
+                # `rind/7aa17cf`.
+                rev = "8924643fb2739354ed3bbf9b0cf9774d22a2bf20";
+                hash = "sha256-bE2qRZ/3BtzVQ/Vo0xZMSvfFMaqrGgurQNKhMUye+k4=";
+              };
+              cargoHash = "sha256-CMH2WOvzBCl3nNLiwlZoO5ISkhE0c7EXHYS+civFlo8=";
+              # Upstream's CI runs its tests; every prove-shell job would rerun them.
+              doCheck = false;
+              meta = {
+                description = "Independent Lean 4 type checker, rind's fork of nanoda";
+                license = pkgs.lib.licenses.asl20;
+              };
+            };
+
+          # con-ron at upstream's master plus rind's changes, the head of the
+          # `rind/<base>` branch of rind's fork, whose `RIND.md` lists them.
+          # The Lean toolchain's bundled `con-ron` predates upstream's 2^62
+          # loop fuel and exhausts its fuel on a rind declaration, and declines
+          # rind's pinned axioms. See UPSTREAM.md, "con-ron". Bump the
+          # revision and both hashes together. Built like `nanoda`, with its
+          # default allocator; only the `con-ron` crate's binaries, and no
+          # tests, which upstream's CI runs and whose harness reads the Aeneas
+          # submodule this source leaves out.
+          con-ron =
+            let
+              rustPlatform = pkgs.makeRustPlatform {
+                cargo = rust-stable.minimal;
+                rustc = rust-stable.minimal;
+              };
+            in
+            rustPlatform.buildRustPackage {
+              pname = "con-ron";
+              version = "0.1.0";
+              src = pkgs.fetchFromGitHub {
+                owner = "kixel-ai";
+                repo = "con-ron";
+                # `rind/27711c4`.
+                rev = "5029846f05020c9a7efd1eb7fb624b4999397db5";
+                hash = "sha256-8yKTmfQyNsy6m23A04CycpZPRtjzMhvNUQp+Yg/yBSg=";
+              };
+              cargoHash = "sha256-cxUCIOZDmZ1F2YoNQ2+C5XRUxPowGHZdVJ7ZPhnOjUc=";
+              cargoBuildFlags = [
+                "-p"
+                "con-ron"
+              ];
+              doCheck = false;
+              meta = {
+                description = "Lean 4 checker in Rust verified against con-leche, rind's fork of con-ron";
+                license = pkgs.lib.licenses.asl20;
+              };
+            };
         in
         {
           devShells = {
@@ -708,7 +827,6 @@
                   nixfmt
                   cargo-modules
                   rustfmt-unstable
-                  quest-cli
                   release-plz
                   # admin/translation-cache-test, which the ledger module runs,
                   # locks as admin/prove does.
@@ -867,6 +985,9 @@
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
             # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
+            # `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` are rind's forks of
+            # `nanoda_bin` and `con-ron`, which `admin/external-kernels` runs in
+            # place of the toolchain's copies and requires.
             # On macOS it translates and builds the Lean proofs but runs no
             # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
             # tools there, since it uses their `sed -i`, `realpath -e`, and
@@ -875,6 +996,8 @@
               inputsFrom = [ hol-light ];
               packages = [
                 aeneas
+                nanoda
+                con-ron
                 pkgs.elan
                 pkgs.git
                 pkgs.curl
@@ -888,7 +1011,8 @@
                 pkgs.gnused
                 pkgs.gnutar
               ];
-              DALEK_AENEAS = "${aeneas-dalek}/bin";
+              RIND_NANODA_BIN = "${nanoda}/bin/nanoda_bin";
+              RIND_CON_RON_BIN = "${con-ron}/bin/con-ron";
             };
 
             # `just ci` runs `admin/ct-vartime` in it: llvm-objdump, and the
@@ -1028,17 +1152,19 @@
 
             # `just qemu s390x` tests the portable backend on big-endian
             # s390x in it.
-            s390x = qemu-shell {
-              target = "s390x-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.s390x;
+            s390x = qemu-shell portable.s390x;
+            ctgrind-s390x = ctgrind-shell portable.s390x;
+
+            ctgrind-armv6 = ctgrind-shell {
+              target = "arm-unknown-linux-gnueabihf";
+              cross = pkgs.pkgsCross.armv7l-hf-multiplatform;
             };
+            ctgrind-i686 = ctgrind-shell portable.i686;
 
             # `just qemu riscv64` tests the portable backend on riscv64gc
             # Linux in it.
-            riscv64 = qemu-shell {
-              target = "riscv64gc-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.riscv64;
-            };
+            riscv64 = qemu-shell portable.riscv64;
+            ctgrind-riscv64 = ctgrind-shell portable.riscv64;
 
             # `just qemu powerpc` tests the portable backend on big-endian
             # 32-bit PowerPC Linux in it. Rust links the target with its own
@@ -1049,11 +1175,8 @@
             # handles it. gcc obeys the last `-fuse-ld`, so a trailing one
             # picks GNU ld. See UPSTREAM.md, "lld links BSS-PLT objects into
             # a crashing ppc32 binary".
-            powerpc = qemu-shell {
-              target = "powerpc-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.ppc32;
-              rustflags = "-C link-arg=-fuse-ld=bfd";
-            };
+            powerpc = qemu-shell portable.powerpc;
+            ctgrind-powerpc = ctgrind-shell portable.powerpc;
 
             # `admin/ct-binsec` runs in it: the release tests under gdb, which
             # dumps each at its region, and BINSEC on the dump.

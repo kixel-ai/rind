@@ -38,9 +38,6 @@ theorem byte8 (x : BitVec 8) : ((x.setWidth 32).setWidth 64).setWidth 8 = x := b
   simp only [BitVec.toNat_setWidth, Nat.reducePow]
   omega
 
-theorem toLEBytes_byte (b : BitVec 8) : b.toLEBytes = [b] :=
-  bytes_ext (by simp) (by rw [leNum_toLEBytes]; simp [leNum, Nat.ofDigits_cons, Nat.ofDigits_nil])
-
 /-- `ext v21, v22, v21, #15` with `v22` all ones: a byte of ones shifted in below `v21`. -/
 theorem mask_step (v : BitVec 128) (h : v.toNat < 2 ^ 120) :
     (((v ++ ~~~0#128) >>> 120).extractLsb' 0 128).toNat = v.toNat * 256 + 255 := by
@@ -72,13 +69,6 @@ theorem sub_one_addr (b : Addr) (n : Nat) :
 theorem memOut_byte {M Mb : Mem} {buf : Addr} {out : List (BitVec 8)} (h : MemOut M Mb buf out) (off : Nat)
     (ho : out.length ≤ off) (hn : off < 2 ^ 64) : M (buf + BitVec.ofNat 64 off) = Mb (buf + BitVec.ofNat 64 off) := by
   rw [h, add_sub_left, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hn, List.getElem?_eq_none ho, Option.getD_none]
-
-theorem leNum_take_mod (l : List (BitVec 8)) (k : Nat) (hk : k ≤ l.length) :
-    leNum (l.take k) = leNum l % 256 ^ k := by
-  have hlt := leNum_lt (l.take k)
-  rw [List.length_take, Nat.min_eq_left hk] at hlt
-  conv_rhs => rw [← List.take_append_drop k l]
-  rw [leNum_append, List.length_take, Nat.min_eq_left hk, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hlt]
 
 theorem zipWith_take_right' {α β γ : Type} (f : α → β → γ) (l : List α) (l' : List β) :
     List.zipWith f l l' = List.zipWith f l (l'.take l.length) := by

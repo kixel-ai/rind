@@ -12,6 +12,7 @@ CHECK = runpy.run_path(str(ROOT / "admin/proof-quotes"))
 MODULE = Path("proofs/Rind/X86_64/ValeAesGcm.lean")
 WRAPPER = Path("rind/src/low/x86_64/aes_gcm_avx.rs")
 FIAT = Path("proofs/Rind/Armv7/Nist/Fiat.lean")
+FIAT384 = Path("proofs/Rind/Armv7/Nist/P384/Fiat.lean")
 FIAT_SRC = Path("rind/src/low/generic/fiat")
 
 
@@ -47,23 +48,25 @@ class QuoteTests(unittest.TestCase):
             self.check(self.symbols)
 
     def test_fiat_contracts(self):
-        for file in (FIAT, Path("admin/import-fiat"), *(FIAT_SRC / f"{curve}_32.rs" for curve in CHECK["FIAT_OPS"])):
+        for file in (FIAT, FIAT384, Path("admin/import-fiat"), *(FIAT_SRC / f"{curve}_32.rs" for curve in CHECK["FIAT_OPS"])):
             (self.root / file).parent.mkdir(parents=True, exist_ok=True)
             (self.root / file).write_bytes((ROOT / file).read_bytes())
         check = CHECK["check_fiat"]
         check()
-        for before, after, error in (
-            ("0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
-            ("0x0 ~> 0xffffffff", "0x0 ~> 0xfffffffe", "quote differs"),
-            ("fiat_p256_add z x y", "fiat_p256_sub z x y", "Lean wrapper"),
-            ("add_correct", "sub_correct", "missing citation"),
-            ("one_correct", "set_one_correct", "missing citation"),
+        for file, before, after, error in (
+            (FIAT, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
+            (FIAT, "0x0 ~> 0xffffffff", "0x0 ~> 0xfffffffe", "quote differs"),
+            (FIAT, "fiat_p256_add z x y", "fiat_p256_sub z x y", "Lean wrapper"),
+            (FIAT, "add_correct", "sub_correct", "missing citation"),
+            (FIAT, "one_correct", "set_one_correct", "missing citation"),
+            (FIAT384, "0 ≤ eval arg1 < m", "0 ≤ eval arg1 ≤ m", "quote differs"),
+            (FIAT384, "fiat_p384_scalar_set_one z", "fiat_p384_set_one z", "Lean wrapper"),
         ):
-            with self.subTest(before=before):
-                self.replace(FIAT, before, after)
+            with self.subTest(file=file, before=before):
+                self.replace(file, before, after)
                 with self.assertRaisesRegex(ValueError, error):
                     check()
-                (self.root / FIAT).write_bytes((ROOT / FIAT).read_bytes())
+                (self.root / file).write_bytes((ROOT / file).read_bytes())
 
     def test_fiat_import(self):
         importer = runpy.run_path(str(ROOT / "admin/import-fiat"))

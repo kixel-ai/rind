@@ -2,7 +2,7 @@
 
 ## Goal
 
-An uncached `bytes` job in `.github/workflows/prove.yml` (nightly, dispatched, or a push that misses the statement cache) finishes in under 60 minutes on hosted `ubuntu-24.04` without dropping any check, and its `timeout-minutes` comes back down to about twice the measured time.
+An uncached `bytes` job in `.github/workflows/prove.yml` on a branch dispatch finishes in under 60 minutes on hosted `ubuntu-24.04` without dropping any check, and its `timeout-minutes` comes back down to about twice the measured time. Measure uncached nightlies and cache-miss pushes on `main` on `public-async` too and size the limit to cover both runners.
 
 ## Plan
 
