@@ -1,5 +1,5 @@
 module
-public import Rind.Armv7.KeyLoad
+public import Rind.Armv7.P256AgreementKeyLoad
 public import Rind.Armv7.EcdsaPublicKey
 public import Rind.Armv7.Nist.OrderOps
 public import Rind.Armv7.Nist.P384.Axioms

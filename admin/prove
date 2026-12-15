@@ -1430,7 +1430,7 @@ cosim_stop() {
 # is about rind's machine code: `admin/import-vg-models --check` that
 # `proofs/verified-garbage` holds VG's models at its REV; `admin/vg-binding`
 # that each routine rind vendors is one an axiom's VG theorem covers or is
-# listed as uncovered, and that the leakage axioms use the printed programs;
+# listed as uncovered;
 # `admin/vg-bytes`
 # that VG's machine code, and each routine rind vendors, is the text VG's
 # proofs are about; and the cosimulation, which runs each distinct
@@ -1472,7 +1472,7 @@ vg() {
         echo "admin/prove: lake build did not produce $vgprint" >&2
         return 1
     fi
-    # The text of each `Prog` rind's axioms about VG's leakage are about, which
+    # The text of each root Rind.VgAudit binds to its proof, which
     # `admin/vg-bytes` checks is VG's assembly (so VG's printer is trusted to
     # print that `Prog` as it does, which it does not check).
     "$vgprint" "$arch" >"$dir/progs.txt"
@@ -5119,8 +5119,8 @@ theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ 
 end rind.${dir,,}
 LEAN
 }
-for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Agree P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
-    P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
+for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Agree P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 X25519Agreement P384 P384Table P384Keygen \
+    P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
@@ -5406,7 +5406,7 @@ done
 # block-function contract, as the portable backend's is. armv7's compares are
 # its own `CtEqual.lean`, over its generated axioms. The agreement model
 # calls P-256 and P-384 through its Nist translation and the rest through Armv7.
-for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
+for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 X25519Agreement Blockwise DigestAlgorithm \
     Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey ChaChaWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
@@ -5434,7 +5434,7 @@ sed 's/X86_64/Armv7/g; s/rind\.x86_64\.integer/rind.armv7/g; s/low\.x86_64/low.p
 # The generic backend never enters verified-garbage. Its field arithmetic
 # takes reduced operands and its variable-base multiplication uses the
 # same Rust affine conversion as x86_64's generator multiplication.
-for file in P256Field P256Affine P256Agree P256 EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature KeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey; do
+for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey; do
     sed '/^-- BEGIN vg$/,/^-- END vg$/d
         /^-- BEGIN assembly$/,/^-- END assembly$/d
         /^ *-- BEGIN P521$/,/^ *-- END P521$/d
@@ -5444,11 +5444,16 @@ for file in P256Field P256Affine P256Agree P256 EcdsaDispatch P256Ecdsa P256Sign
         s/ (hvg : RunsP256)//g; s/ (hvg : RunsP384)//g; s/ hvg / /g
         s/X86_64/Armv7/g; s/x86_64/armv7/g
         s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/
-        s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.Multiply\npublic import Rind.Armv7.Nist.Invert/
+        s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.Multiply\npublic import Rind.Armv7.Nist.Invert\npublic import Rind.Armv7.Curve25519/
         s/Rind\.Armv7\.VgP256$/Rind.Armv7.P256Multiply/
         /^public import Rind\.Armv7\.EcdsaDispatch$/a public import Rind.Armv7.P256Scalar
         s/Rind\.Armv7\.P384Keygen$/Rind.Armv7.P384/
         /^public import Rind\.Armv7\.P384$/a public import Rind.Armv7.P384Scalar
+        /^theorem agree_spec .*mid\.p384\.PrivateKey/,/^end rind\.armv7$/ {
+            /^theorem agree_spec /s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
+            /^    (peer : Slice U8) :$/s/ :$/ (hs : wordsNat k.key.scalar.val < n384) :/
+            /step with \(diffie_hellman\|agree\)_spec /s/ as / hs as /
+        }
         /^theorem fe_negate_spec /s/feNat a ≤ p256/feNat a < p256/
         /^    step with fe_negate_spec /s/exact hYl.le/exact hYl/
         /^public import Rind\.Armv7\.P256Mont$/a public import Rind.Armv7.Nist.Mux
@@ -5503,7 +5508,7 @@ sed '/^-- BEGIN product bound$/,/^-- END product bound$/d
     /^-- BEGIN agreement$/,$d
     s/X86_64/Armv7/g; s/x86_64/armv7/g
     s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/
-    s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.P384.Coordinates\npublic import Rind.Armv7.Nist.P384.Invert/
+    s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.P384.Coordinates\npublic import Rind.Armv7.Nist.P384.Invert\npublic import Rind.Armv7.Curve25519/
     /^open /s/ rind\.armv7\.curves\>//g' \
     proofs/Rind/X86_64/P384.lean >proofs/Rind/Armv7/P384Field.lean
 printf 'end P384\nend rind.armv7\n' >>proofs/Rind/Armv7/P384Field.lean
@@ -5540,9 +5545,7 @@ sed '/^-- BEGIN vg$/,/^-- END vg$/d
     sed '1,/^-- BEGIN agreement$/d
         s/x86_64/armv7/g
         /^    (P : nist.Point).*peer.point.xy.val/s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
-        /^theorem agree_spec /s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
-        /^    (peer : Slice U8) :$/s/ :$/ (hs : wordsNat k.key.scalar.val < n384) :/
-        /step with \(multiply\|diffie_hellman\|agree\)_spec /s/ as / hs as /' \
+        /step with multiply_spec /s/ as / hs as /' \
         proofs/Rind/X86_64/P384.lean
 } >proofs/Rind/Armv7/P384.lean
 # A single ECDSA message must also fit armv7's borrowed SHA-2 slice.
@@ -5601,12 +5604,14 @@ sed -E '/^public import .*P(256|384|521)Dispatch/d
     s/high.curve.P([0-9]+).Insts.RindHighAgreementAgreePrivateKey/high.agreement.p\1Agree/g
     s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/Dispatch.lean >proofs/Rind/Portable/Dispatch.lean
 sed 's/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519Bytes.lean >proofs/Rind/Portable/X25519Bytes.lean
-sed '/^variable {o :/d
+for file in X25519 X25519Agreement; do
+    sed '/^variable {o :/d
     /The CPU-check hypotheses/,/NEON dispatch proof/d
     s/ (hi : NeonCheck o)//g; s/ h hi / h /g
     s/ (o : Option low.arm.cpu.HaveNeon)//
     s/x25519Key o/x25519Key/g; s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
-    s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519.lean >proofs/Rind/Portable/X25519.lean
+    s/Armv7/Portable/g; s/armv7/portable/g' "proofs/Rind/Armv7/$file.lean" >"proofs/Rind/Portable/$file.lean"
+done
 # The portable witnesses need neither a NEON check nor a dispatch choice.
 sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
     s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
@@ -5898,7 +5903,7 @@ rind_isa
 # the external kernels, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} && -z $fast ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/external-kernels admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -5967,6 +5972,8 @@ for axiom_arch in Aarch64 X86_64; do
     done < <(find "$axiom_committed" -type f -name '*.lean' -print0)
     diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
 done
+echo "admin/prove: checking VG program bindings" >&2
+lake env lean ../admin/test-vg-programs.lean
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
 # Aeneas emits same-named instances in both targets' Types modules.
 lake env lean ../admin/test-hol-axioms.lean
