@@ -1050,6 +1050,7 @@
             # for the Lean that `proofs/lean-toolchain` names, which builds
             # VG's models; and the emulator that runs the instructions this
             # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64.
+            # On x86_64 GNU time reports peak RSS for the VG job.
             vg = mkDevShell {
               packages = [
                 (rust-stable.minimal.override {
@@ -1066,7 +1067,10 @@
                 pkgs.python3
                 pkgs.flock
               ]
-              ++ pkgs.lib.optionals (system == "x86_64-linux") [ sde ]
+              ++ pkgs.lib.optionals (system == "x86_64-linux") [
+                sde
+                pkgs.time
+              ]
               ++ pkgs.lib.optionals (system == "aarch64-linux") [ pkgs.qemu-user ];
 
               shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;

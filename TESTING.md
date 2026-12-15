@@ -572,6 +572,49 @@ posts a scheduled run that fails, times out, or is cancelled to Discord: a
 job past its timeout ends cancelled, so a suite that stops finishing alerts
 like one that fails.
 
+### public-async canary
+
+On 2026-12-15 UTC, a [push to main](https://github.com/kixel-ai/rind/actions/runs/49450421899)
+put all six proof jobs on azure-x64. GitHub's job timestamps give the wait
+from creation to start and wall time from start to completion. The HOL Light
+jobs were created after `keys` finished.
+
+| Job | Wait | Wall time | Result |
+| --- | ---: | ---: | --- |
+| keys | 76m05s | 1m09s | passed |
+| bytes | 77m26s | 17m07s | passed |
+| cosim | 77m15s | 8m37s | failed |
+| hol-light-aarch64 | 30m14s | 10s | passed |
+| hol-light-armv7 | 30m26s | 35m50s | passed |
+| hol-light-x86_64 | 24m09s | 47m01s | passed |
+
+No runner disappeared or timed out in that run. The [hosted nightly](https://github.com/kixel-ai/rind/actions/runs/49234489183)
+queued for 2–3 seconds but failed bytes after 87m18s and timed out x86 VG.
+Pushes reuse proof results and omit VG. Size timeouts from uncached runs,
+excluding queue wait. On the [next push](https://github.com/kixel-ai/rind/actions/runs/49450657591/job/152222990926)
+all four x86 shards again failed because NixOS lacks `/bin/bash`. The failed
+CPU probe left the executor at 112 words where AVX-512 required 312.
+
+The shared `async.slice` on azure-x64 peaked at 34,364,260,352 bytes since
+activation on Dec 14 UTC, about 4.3 MiB over its 32 GiB `MemoryHigh`, with
+reclaim and no OOM kills at 05:26 UTC. That includes other jobs. For x86 VG
+use GNU time's maximum process RSS alongside the slice peak.
+
+During proof load, three public merge builds waited
+[2 s](https://github.com/kixel-ai/rind/actions/runs/49450425619),
+[1 s](https://github.com/kixel-ai/rind/actions/runs/49461108507) and
+[1 s](https://github.com/kixel-ai/rind/actions/runs/49468286141), within the
+earlier 1–52 s range. They ran 65, 88 and 34 seconds against 41, 83 and 59
+before. The diffs selected six tasks including the ledger, 21 including Rust
+tests, and three without either, respectively. The waits show no queue
+regression in this sample. The builds did different work.
+
+The unscoped [lint](https://github.com/kixel-ai/rind/actions/runs/49470909612)
+and [proof](https://github.com/kixel-ai/rind/actions/runs/49470909634)
+dispatches at 05:25 UTC started before the interpreter fix. At 05:36 UTC
+hosted ARM Clippy had passed in 3m04s, but powerset and x86 VG had each
+waited over ten minutes for a slot.
+
 [Wycheproof]: https://github.com/C2SP/wycheproof
 [CCTV]: https://github.com/C2SP/CCTV
 [Miri]: https://github.com/rust-lang/miri

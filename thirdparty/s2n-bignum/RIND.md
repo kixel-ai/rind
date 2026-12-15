@@ -33,6 +33,8 @@ Each bullet names one file.
 - `x86/proofs/mlkem_tobytes.ml`: require the return slot to be disjoint from
   the 384-byte output, the range the core proof writes, in both System V
   subroutine theorems. Upstream asks for 512 bytes, the input size.
+- `x86/proofs/x86simulate`: find Bash on PATH for the CPU probe and each
+  instruction on NixOS, which has no `/bin/bash`.
 - `x86/proofs/instruction.ml`: the two sets of instructions below.
 - `x86/proofs/decode.ml`: their decoders.
 - `x86/proofs/x86.ml`: their semantics.
