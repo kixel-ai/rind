@@ -167,10 +167,6 @@ criteria = "safe-to-deploy"
 version = "0.11.3"
 criteria = "safe-to-deploy"
 
-[[exemptions.ff]]
-version = "0.14.0"
-criteria = "safe-to-deploy"
-
 [[exemptions.find-msvc-tools]]
 version = "0.1.0"
 criteria = "safe-to-deploy"
@@ -185,10 +181,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.getrandom]]
 version = "0.4.1"
-criteria = "safe-to-deploy"
-
-[[exemptions.group]]
-version = "0.14.0"
 criteria = "safe-to-deploy"
 
 [[exemptions.hybrid-array]]
@@ -209,10 +201,6 @@ criteria = "safe-to-deploy"
 
 [[exemptions.libcrux-macros]]
 version = "0.0.4"
-criteria = "safe-to-deploy"
-
-[[exemptions.libcrux-poly1305]]
-version = "0.0.8"
 criteria = "safe-to-deploy"
 
 [[exemptions.libloading]]
