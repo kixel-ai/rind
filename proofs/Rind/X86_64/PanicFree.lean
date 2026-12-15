@@ -569,7 +569,7 @@ theorem mldsa44_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : Run
     exact .of_dspec (verify_internal_44_returns havx h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
   · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
-    exact fun _ => nofun
+    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
 
 /-- ML-DSA-65 streaming verification never panics, even when the chunks
 together exceed the length of a single slice. -/
@@ -589,7 +589,7 @@ theorem mldsa65_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : Run
     exact .of_dspec (verify_internal_65_returns havx h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
   · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
-    exact fun _ => nofun
+    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
 
 /-- ML-DSA-87 streaming verification never panics, even when the chunks
 together exceed the length of a single slice. -/
@@ -609,7 +609,7 @@ theorem mldsa87_stream_verify_panic_free (havx : MlDsaRoutines.HasAvx2) (h : Run
     exact .of_dspec (verify_internal_87_returns havx h hmcdt P.midmldsaParamsInst hP
       key.bytes.to_slice key.key.expanded hown M' μ (by rw [Std.Array.val_to_slice]; exact hμ) sig)
   · rw [MlDsaStream.verify_wrong_length P key ctx chunks sig h (by omega)]
-    exact fun _ => nofun
+    exact .of_spec (P := fun _ => True) ((WP.spec_ok _).2 trivial)
 
 end
 

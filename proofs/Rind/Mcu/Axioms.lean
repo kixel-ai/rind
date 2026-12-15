@@ -280,8 +280,8 @@ give the same answer.
 #check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
 #bv_axioms chacha20_poly1305_open_panic_free
 
-/-- info: rind.mcu.witness.chachaOpenTag witnesses rind.mcu.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [∃
-   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+/-- info: rind.mcu.witness.chachaOpenTag witnesses rind.mcu.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
