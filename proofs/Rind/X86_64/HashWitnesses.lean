@@ -1,6 +1,8 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.HmacApi
+public import Rind.X86_64.DigestApi
+public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.Md5
 @[expose] public section
 
@@ -53,5 +55,45 @@ theorem md5Digest (h : RunsMd5) : hypotheses_of% md5_digest_api_spec :=
 
 theorem md5Context (h : RunsMd5) : hypotheses_of% md5_context_spec :=
   ⟨h, [], trivial⟩
+
+theorem sha1Hash (h : Sha1Checks) : hypotheses_of% sha1_hash :=
+  ⟨sha1Blocks h, emptyBytes, by decide, trivial⟩
+
+theorem sha1Sign (h : Sha1Checks) : hypotheses_of% hmac_sha1_sign :=
+  ⟨sha1Blocks h, emptyBytes, emptyBytes, by decide, by unfold maxInput; scalar_tac, trivial⟩
+
+theorem sha256Hash (h : Sha256Checks) : hypotheses_of% sha256_hash :=
+  ⟨sha256Blocks h, emptyBytes, by decide, trivial⟩
+
+theorem sha256Sign (h : Sha256Checks) : hypotheses_of% hmac_sha256_sign :=
+  ⟨sha256Blocks h, emptyBytes, emptyBytes, by decide, by unfold maxInput; scalar_tac, trivial⟩
+
+theorem hmacStart (h : Sha256Checks) : hypotheses_of% hmac_start_spec := by
+  obtain ⟨k, hk⟩ := WP.spec_exists (hmac_key_new_spec (sha256_hashSpec (sha256Blocks h)) emptyBytes (by decide))
+  exact ⟨_, _, _, _, _, _, _, _, _, _, sha256_hashSpec (sha256Blocks h), _, k, hk, trivial⟩
+
+theorem hmacUpdate (h : Sha256Checks) : hypotheses_of% hmac_update_spec := by
+  obtain ⟨k, hk⟩ := WP.spec_exists (hmac_key_new_spec (sha256_hashSpec (sha256Blocks h)) emptyBytes (by decide))
+  obtain ⟨c, hc⟩ := WP.spec_exists (hmac_start_spec (sha256_hashSpec (sha256Blocks h)) _ k hk)
+  exact ⟨_, _, _, _, _, _, _, _, _, _, sha256_hashSpec (sha256Blocks h), _, [], Slice U8,
+    ⟨ok⟩, c, hc, emptyBytes, emptyBytes, rfl,
+    by unfold maxInput; scalar_tac, trivial⟩
+
+theorem hmacFinish (h : Sha256Checks) : hypotheses_of% hmac_finish_spec := by
+  obtain ⟨k, hk⟩ := WP.spec_exists (hmac_key_new_spec (sha256_hashSpec (sha256Blocks h)) emptyBytes (by decide))
+  obtain ⟨c, hc⟩ := WP.spec_exists (hmac_start_spec (sha256_hashSpec (sha256Blocks h)) _ k hk)
+  exact ⟨_, _, _, _, _, _, _, _, _, _, sha256_hashSpec (sha256Blocks h), _, [], c, hc,
+    by unfold maxInput; scalar_tac, trivial⟩
+
+theorem digest256 (h : Sha256Checks) : hypotheses_of% digest_spec :=
+  ⟨.SHA256, ⟨.inr rfl, h.1, sha256Blocks h⟩, emptyBytes, by decide, trivial⟩
+
+theorem digestNew : hypotheses_of% digest_ctx_new_spec := ⟨.SHA256, trivial⟩
+
+theorem digestUpdate (h : Sha256Checks) : hypotheses_of% digest_ctx_update_spec :=
+  ⟨.SHA256, ⟨.inr rfl, h.1, sha256Blocks h⟩, [], ⟨.SHA256, .Fresh⟩, ⟨rfl, rfl⟩, emptyBytes, by decide, trivial⟩
+
+theorem digestFinish (h : Sha256Checks) : hypotheses_of% digest_ctx_finish_spec :=
+  ⟨.SHA256, ⟨.inr rfl, h.1, sha256Blocks h⟩, [], ⟨.SHA256, .Fresh⟩, ⟨rfl, rfl⟩, by decide, trivial⟩
 
 end rind.x86_64.witness

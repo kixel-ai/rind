@@ -49,14 +49,22 @@ theorem verifies [Comparisons target] (hd : Dispatch) {params : high.argon2.Para
   rw [hg] at h
   exact h
 
+namespace witness
+
+abbrev params : high.argon2.Params := ⟨8#u32, 1#u32, 1#u32⟩
+theorem legal : Legal params := by simp [Legal]
+theorem fits : 2 * params.memory_kib.val ≤ Usize.size := by
+  rcases System.Platform.numBits_eq with h | h <;> simp [Usize.size, Usize.numBits, h]
+abbrev bytes := (Array.repeat 8#usize 0#u8).to_slice
+abbrev tagBytes := (Array.repeat 32#usize 0#u8).to_slice
+
+end witness
+
 /-- The four public contracts share a legal one-lane cost, a password,
 an eight-byte salt and a full tag, independently of the allocator's decision. -/
 theorem apiWitness :
     ∃ params : high.argon2.Params, ∃ _ : Legal params, ∃ _ : 2 * params.memory_kib.val ≤ Usize.size,
-      ∃ _ _ _ : Slice U8, True := by
-  refine ⟨⟨8#u32, 1#u32, 1#u32⟩, by simp [Legal], ?_,
-    (Array.repeat 8#usize 0#u8).to_slice, (Array.repeat 8#usize 0#u8).to_slice,
-    (Array.repeat 32#usize 0#u8).to_slice, trivial⟩
-  rcases System.Platform.numBits_eq with h | h <;> simp [Usize.size, Usize.numBits, h]
+      ∃ _ _ _ : Slice U8, True :=
+  ⟨witness.params, witness.legal, witness.fits, witness.bytes, witness.bytes, witness.tagBytes, trivial⟩
 
 end Rind.Argon2

@@ -47,6 +47,7 @@ proofs/Rind/Aarch64/Curves/TypesExternal.lean
 proofs/Rind/Aarch64/Curves/FunsExternal.lean
 proofs/Rind/Aarch64/Rng.lean
 proofs/Rind/Aarch64/Rfc6979.lean
+proofs/Rind/Aarch64/NistKeyWitnesses.lean
 proofs/Rind/Aarch64/HpkeWitnesses.lean
 proofs/Rind/Aarch64/X25519Bytes.lean
 proofs/Rind/Aarch64/X25519.lean
@@ -182,6 +183,7 @@ proofs/Rind/Portable/Sha512.lean
 proofs/Rind/Portable/ChaCha20.lean
 proofs/Rind/Portable/ChaChaWitnesses.lean
 proofs/Rind/Portable/HashWitnesses.lean
+proofs/Rind/Portable/Sha256Witnesses.lean
 proofs/Rind/Portable/KdfWitnesses.lean
 proofs/Rind/Portable/Sha3Witnesses.lean
 proofs/Rind/Portable/Blockwise.lean
@@ -215,6 +217,7 @@ proofs/Rind/Mcu/Sha512.lean
 proofs/Rind/Mcu/ChaCha20.lean
 proofs/Rind/Mcu/ChaChaWitnesses.lean
 proofs/Rind/Mcu/HashWitnesses.lean
+proofs/Rind/Mcu/Sha256Witnesses.lean
 proofs/Rind/Mcu/ChaCha20Generic.lean
 proofs/Rind/Mcu/AeadDispatch.lean
 proofs/Rind/Mcu/AeadVec.lean
@@ -298,6 +301,8 @@ proofs/Rind/Armv7/AesNohwCtrLoop.lean
 proofs/Rind/Armv7/GhashFold.lean
 proofs/Rind/Armv7/Naf.lean
 proofs/Rind/Armv7/Rng.lean
+proofs/Rind/Armv7/Rfc6979.lean
+proofs/Rind/Armv7/NistKeyWitnesses.lean
 proofs/Rind/Armv7/SignatureBuffer.lean
 proofs/Rind/Armv7/DerLink.lean
 proofs/Rind/Armv7/DerDecode.lean
@@ -350,6 +355,7 @@ proofs/Rind/Armv7/RsaVerify.lean
 proofs/Rind/Armv7/RsaPss.lean
 proofs/Rind/Armv7/RsaKey.lean
 proofs/Rind/Armv7/RsaDispatch.lean
+proofs/Rind/Armv7/RsaWitnesses.lean
 proofs/Rind/Armv7/AeadDispatch.lean
 proofs/Rind/Armv7/AeadVec.lean
 proofs/Rind/Armv7/AesGcmApi.lean
