@@ -49,7 +49,8 @@ and the lemmas Mathlib and Aeneas prove:
 | Trusted | For | What checks it |
 |---|---|---|
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. On Linux and macOS, unless `--fast`, it then re-checks those declarations, and every declaration they reach in Mathlib and Aeneas, through rind's forks of `nanoda_bin` and `con-ron` ([UPSTREAM.md](../UPSTREAM.md#forks)), as `admin/external-kernels` describes, each kernel checking the types of the exported axioms it is allowed. Beyond Lean's own axioms and the pins, the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. This checks the shape of the claim, without rerunning the checker. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
-| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does; drops are ignored | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
+| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
+| [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
@@ -795,6 +796,46 @@ instructions armv7's assembly runs, which `aarch32/proofs/simulator.ml`
 checks against qemu-arm.
 `sh/subshell.sh hol-light -- admin/prove cosim` runs both
 cosimulations, on an x86_64 CPU with AVX2.
+
+## Release drop glue
+
+For Linux x86_64 and aarch64, `admin/prove lean` builds
+[one downstream instantiation](../admin/drop-glue.rs) of
+`core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
+and no LTO. The helper exports each target's `size_of::<T>()`. The proof
+covers these release objects. Other code generation, including copies
+inlined into downstream callers, and heap and stack scratch are outside it.
+
+[The lifter](../admin/drop-glue) follows the ELF relocations into the same
+release rlib that the byte check uses. It recognizes a tail call, or a
+call with `self` saved and restored followed by a tail call. It checks the
+complete instruction sequences and relocation sites, kinds, targets and
+addends, rejecting any other form. On x86_64 both the cached and cold
+paths reach the same argument setup. Either feature branch tail-calls a
+proved wipe. The lifter, ELF tools, linker, calling conventions and disjoint
+stack are trusted. We assume `FEATURES` is disjoint from the value and
+selects supported instructions, and `detect_once` returns a valid mask,
+preserves callee-saved registers and leaves the value untouched.
+
+`rind-asm drops` must match the lifted calls and sizes on both targets.
+[Drop.lean](verified-garbage/RindIsa/Drop.lean) proves the calls stay within
+the object and compose to a whole-value wipe from arbitrary memory.
+
+| Type | Bytes | Calls in order (offset + length) |
+| --- | ---: | --- |
+| `agreement::PrivateKey` | 240 | 0 + 240 |
+| `agreement::SharedSecret` | 67 | 0 + 67 |
+| `hmac::Key` | 160 | 0 + 160 |
+| `ed25519::KeyPair` | 304 | 200 + 104, 0 + 200 |
+
+[Zero.lean](verified-garbage/RindIsa/Zero.lean) proves the loop invariant
+for the AVX2, SSE2 and AArch64 programs. For any pointer and 64-bit length,
+VG execution succeeds with only that region writable, zeroes its bytes and
+preserves the rest of memory. It also preserves the register in which
+two-call glue saves `self` across the first field drop (RBX or X19).
+`rind-asm` binds the entire Linux routines through
+RET, `admin/prove vg` cosimulates their instructions on the host architecture,
+and the theorems are in the replay `admin/prove lean` runs.
 
 ## verified-garbage's models
 
@@ -3388,7 +3429,7 @@ Lean's standard axioms. Verification reuses the `CtEqual.lean` proof over
 this translation and the two generated assembly comparison contracts on
 each target. `Wipe.lean` models the quoted vector, eight-byte and single-byte
 stores and proves that either vector width zeroes the full scratch slice.
-The 32-bit tag limit keeps the signed loop counts in range on both paths.
+Both paths use unsigned comparisons against the remaining length.
 This functional model does not cover physical memory effects or Rust
 destructors. The heap wipe tests check the allocations at deallocation.
 

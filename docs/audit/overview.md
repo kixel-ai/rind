@@ -258,7 +258,11 @@ establishes, and what it does not:
   fails on any byte left nonzero, and `rind/tests/heap_scratch.rs` fails on a
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
-  itself and the heap blocks it frees.
+  itself and the heap blocks it frees. [Release ELF proofs](../../proofs/README.md#release-drop-glue)
+  cover one optimized Linux x86_64 and aarch64 instantiation (aborting
+  panics, no LTO) of
+  `drop_in_place` for `agreement::PrivateKey`, `agreement::SharedSecret`,
+  `hmac::Key` and `ed25519::KeyPair`, including field drops and padding.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly

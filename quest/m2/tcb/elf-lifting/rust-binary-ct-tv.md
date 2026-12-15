@@ -8,6 +8,7 @@
 
 Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ calibrate both binary `ConstantTime` and functional translation validation together on 3 to 4 small pure-Rust functions reusing the `drop_in_place` ELF-to-`RindIsa` lifter, respecting the 2026-11-18 decision in `/quest/m2/verified/README.md` rejecting a Charon source-level taint pass (rejected: binary CT only first while deferring functional refinement; a Charon taint pass; dropping).
 
+- Reuse the complete-section and relocation checks in `admin/drop-glue`. Its range calls suffice for the [revised drop calibration](https://github.com/kixel-ai/rind/pull/1848#issuecomment-7675210104). This quest must also decode the pure-Rust instructions into `VG.Prog`.
 - **Verified per-backend target list and inlining cost:** Each target function is chosen because it compiles into the shipped release backend on both x86_64 and aarch64 (unlike `low::portable` or `low::generic::mlkem_poly`, which native backends exclude, or `aes_nohw::sub_bytes`, which is `#[inline(always)]` and absent on aarch64):
   1. `low::generic::ct_copy::ct_copy::<32>` (ML-KEM implicit-rejection conditional copy, shipped on all backends).
   2. `low::generic::ct_copy::ct_select_i16` (branchless secret select, shipped on all backends).
@@ -16,7 +17,3 @@ Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ calibrate both binary `Const
   - None of targets 1 to 3 currently carries `#[inline(never)]`. Add `#[inline(never)]` only where `swole` benchmarks confirm zero measurable regression on ML-KEM decapsulation; if `#[inline(never)]` on a hot helper costs measurable speed, keep the hot helper inlined and note the trade-off rather than regressing benchmarks.
 - **Independent Lean contracts (genuinely removing Charon/Aeneas from the TCB):** Prove each lifted ELF `VG.Prog` directly against an independently written mathematical Lean specification (bytewise conditional select, `i16` select, and FIPS 203 `Compress_1`/`Decompress_1` from `Rind/SymCrypt/`), NOT against the Aeneas-generated Lean model of the Rust source. Agreement with Aeneas's output alone would still trust Charon/Aeneas not to mistranslate; proving directly against the independent contract closes `rustc + LLVM + Charon + Aeneas` together on these functions.
 - **Binary constant-time + maintenance calibration:** Prove VG-style `ConstantTime` (branch and memory-address traces depend only on public pointers/lengths, ruling out LLVM `cmov`-to-branch regressions) alongside the functional theorem for each target. Record check wall time, peak RSS, and proof resilience across an optimization or toolchain perturbation so future expansion targets are data-driven. Update `proofs/README.md` and `docs/audit/overview.md`.
-
-## Required
-
-- [Automated ELF drop_in_place zeroization proofs calibrated on four core key types](/quest/m2/tcb/elf-lifting/drop-zeroing-calibration.md) - builds and calibrates the shared ELF-to-`RindIsa` lifter

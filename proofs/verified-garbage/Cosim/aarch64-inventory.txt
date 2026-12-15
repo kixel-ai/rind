@@ -119,6 +119,7 @@ rind VG.AArch64.Instr.sbc sail
 rind VG.AArch64.Instr.sbcs sail
 rind VG.AArch64.Instr.stp sail
 rind VG.AArch64.Instr.str sail
+rind VG.AArch64.Instr.strb sail
 rind VG.AArch64.Instr.strq sail
 rind VG.AArch64.Instr.sub sail
 rind VG.AArch64.Instr.subImm sail

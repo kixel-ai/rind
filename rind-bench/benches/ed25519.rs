@@ -374,3 +374,27 @@ mod dit_per_call {
 fn main() {
     swole::main();
 }
+
+// Each iteration consumes a fresh key. Swole runs key construction outside
+// the measurement, leaving both field drops in the measured operation.
+mod ed25519_drop {
+    use swole::bench;
+
+    fn rind_key() -> rind::ed25519::KeyPair {
+        rind::ed25519::KeyPair::from_seed(&[7; 32]).unwrap()
+    }
+
+    fn aws_key() -> aws_lc_rs::signature::Ed25519KeyPair {
+        aws_lc_rs::signature::Ed25519KeyPair::from_seed_unchecked(&[7; 32]).unwrap()
+    }
+
+    #[bench(setup = rind_key)]
+    fn rind(key: rind::ed25519::KeyPair) {
+        drop(key);
+    }
+
+    #[bench(setup = aws_key)]
+    fn aws_lc_rs(key: aws_lc_rs::signature::Ed25519KeyPair) {
+        drop(key);
+    }
+}

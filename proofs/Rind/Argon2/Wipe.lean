@@ -7,8 +7,8 @@ open Aeneas Aeneas.Std Result
 /-!
 The verification scratch is a byte slice. The assembly stores vector zeros,
 then complete eight-byte zeros, then single bytes up to the end of the
-allocation. The length of a Rust byte slice fits in isize, so the signed
-loop tests agree with these counts. This models the stores, not Drop.
+allocation. The unsigned guards admit a store only when its full width
+fits. This models the stores, not Drop.
 
 ```rust
 pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
@@ -27,110 +27,124 @@ pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
 }
 
 unsafe fn zero_bytes_avx2(ptr: *mut u8, len: usize) {
-    // Typed so rustc sees a 256-bit register written and ends the function
-    // with `vzeroupper`, sparing the SSE code that runs next a transition.
+    // A typed output tells rustc to emit vzeroupper before returning.
     let _zero: __m256i;
-    // SAFETY: writes to `len` bytes at `ptr`, which the caller guarantees
+    // SAFETY: each unsigned guard admits only a full store in the caller's
+    // writable range. Fixed registers bind the whole routine to RindIsa.
     unsafe {
         core::arch::asm!(
-            "       vpxor   {zero}, {zero}, {zero}",
-            // by-32 loop
-            "   2:  cmp {len}, 32",
-            "       jl  3f",
-            "       vmovdqu [{ptr}], {zero}",
-            "       add {ptr}, 32",
-            "       sub {len}, 32",
-            "       jmp 2b",
-            // by-8 loop
-            "   3:  cmp {len}, 8",
-            "       jl  4f",
-            "       mov qword ptr [{ptr}], 0",
-            "       add {ptr}, 8",
-            "       sub {len}, 8",
-            "       jmp 3b",
-            // by-1 loop
-            "   4:  sub {len}, 1",
-            "       jl  5f",
-            "       mov byte ptr [{ptr}], 0",
-            "       add {ptr}, 1",
-            "       jmp 4b",
-            "   5:  ",
-
-            ptr = inout(reg) ptr => _,
-            len = inout(reg) len => _,
-
-            zero = out(ymm_reg) _zero,
-        )
+            "vpxor ymm0, ymm0, ymm0",
+            "xor eax, eax",
+            "cmp rsi, 32",
+            "jb 3f",
+            "2: vmovdqu [rdi], ymm0",
+            "add rdi, 32",
+            "sub rsi, 32",
+            "cmp rsi, 32",
+            "jae 2b",
+            "3:",
+            "cmp rsi, 8",
+            "jb 5f",
+            "4: mov [rdi], rax",
+            "add rdi, 8",
+            "sub rsi, 8",
+            "cmp rsi, 8",
+            "jae 4b",
+            "5:",
+            "cmp rsi, 1",
+            "jb 7f",
+            "6: mov [rdi], al",
+            "add rdi, 1",
+            "sub rsi, 1",
+            "cmp rsi, 1",
+            "jae 6b",
+            "7:",
+            inout("rdi") ptr => _,
+            inout("rsi") len => _,
+            out("rax") _,
+            out("ymm0") _zero,
+            options(nostack),
+        );
     }
 }
 
 unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
-    // SAFETY: writes to `len` bytes at `ptr`, which the caller guarantees
+    // SAFETY: each unsigned guard admits only a full store in the caller's
+    // writable range. Fixed registers bind the whole routine to RindIsa.
     unsafe {
         core::arch::asm!(
-            "       pxor    {zero}, {zero}",
-            // by-16 loop
-            "   2:  cmp {len}, 16",
-            "       jl  3f",
-            "       movdqu  [{ptr}], {zero}",
-            "       add {ptr}, 16",
-            "       sub {len}, 16",
-            "       jmp 2b",
-            // by-8 loop
-            "   3:  cmp {len}, 8",
-            "       jl  4f",
-            "       mov qword ptr [{ptr}], 0",
-            "       add {ptr}, 8",
-            "       sub {len}, 8",
-            "       jmp 3b",
-            // by-1 loop
-            "   4:  sub {len}, 1",
-            "       jl  5f",
-            "       mov byte ptr [{ptr}], 0",
-            "       add {ptr}, 1",
-            "       jmp 4b",
-            "   5:  ",
-
-            ptr = inout(reg) ptr => _,
-            len = inout(reg) len => _,
-
-            // clobbers
-            zero = out(xmm_reg) _,
-        )
+            "pxor xmm0, xmm0",
+            "xor eax, eax",
+            "cmp rsi, 16",
+            "jb 3f",
+            "2: movdqu [rdi], xmm0",
+            "add rdi, 16",
+            "sub rsi, 16",
+            "cmp rsi, 16",
+            "jae 2b",
+            "3:",
+            "cmp rsi, 8",
+            "jb 5f",
+            "4: mov [rdi], rax",
+            "add rdi, 8",
+            "sub rsi, 8",
+            "cmp rsi, 8",
+            "jae 4b",
+            "5:",
+            "cmp rsi, 1",
+            "jb 7f",
+            "6: mov [rdi], al",
+            "add rdi, 1",
+            "sub rsi, 1",
+            "cmp rsi, 1",
+            "jae 6b",
+            "7:",
+            inout("rdi") ptr => _,
+            inout("rsi") len => _,
+            out("rax") _,
+            out("xmm0") _,
+            options(nostack),
+        );
     }
 }
 
 pub(in crate::low) unsafe fn zero_bytes(ptr: *mut u8, len: usize) {
-    // SAFETY: inline assembly.
+    // SAFETY: each unsigned guard admits only a full store in the caller's
+    // writable range. Fixed registers bind the whole routine to RindIsa.
     unsafe {
         core::arch::asm!(
-            "       eor {zero}.16b, {zero}.16b, {zero}.16b",
-            // by-16 loop
-            "   2:  cmp {len}, #16",
-            "       blt 3f",
-            "       st1 {{{zero}.16b}}, [{ptr}]",
-            "       add {ptr}, {ptr}, #16",
-            "       sub {len}, {len}, #16",
-            "       b 2b",
-            // by-8 loop
-            "   3:  cmp {len}, #8",
-            "       blt 4f",
-            "       str xzr, [{ptr}], #8",
-            "       sub {len}, {len}, #8",
-            "       b 3b",
-            // by-1 loop
-            "   4:  subs {len}, {len}, #1",
-            "       blt 5f",
-            "       strb wzr, [{ptr}], #1",
-            "       b 4b",
-            "   5:  ",
-
-            ptr = inout(reg) ptr => _,
-            len = inout(reg) len => _,
-
-            // clobbers
-            zero = out(vreg) _,
-        )
+            "movi v0.2d, #0",
+            "eor x2, x2, x2",
+            "cmp x1, #16",
+            "b.lo 3f",
+            "2: str q0, [x0]",
+            "add x0, x0, #16",
+            "sub x1, x1, #16",
+            "cmp x1, #16",
+            "b.hs 2b",
+            "3:",
+            "cmp x1, #8",
+            "b.lo 5f",
+            "4: str x2, [x0]",
+            "add x0, x0, #8",
+            "sub x1, x1, #8",
+            "cmp x1, #8",
+            "b.hs 4b",
+            "5:",
+            "cmp x1, #1",
+            "b.lo 7f",
+            "6: strb w2, [x0]",
+            "add x0, x0, #1",
+            "sub x1, x1, #1",
+            "cmp x1, #1",
+            "b.hs 6b",
+            "7:",
+            inout("x0") ptr => _,
+            inout("x1") len => _,
+            out("x2") _,
+            out("v0") _,
+            options(nostack),
+        );
     }
 }
 

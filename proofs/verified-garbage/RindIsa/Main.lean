@@ -125,5 +125,10 @@ def originals : IO UInt32 := do
 def main : List String → IO UInt32
   | ["aarch64"] => aarch64
   | ["x86_64"] => x86_64
+  | ["drops"] => do
+    for g in Rind.Drop.cases do
+      let calls := g.calls.map fun (i, n) => s!"{i}+{n}"
+      IO.println s!"{g.name} {g.size} {String.intercalate " " calls}"
+    return 0
   | ["originals"] => originals
-  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | originals"; return 2
+  | _ => do IO.eprintln "usage: rind-asm aarch64 | x86_64 | drops | originals"; return 2
