@@ -5071,27 +5071,35 @@ stated within that constructor's post, for every key it returns.
   `XWingModel`'s abstract ML-KEM-768, whose `from_bytes` and decapsulation
   returning are hypotheses until
   `quest/m2/verified/aeneas-fn-pointers.md` lands; ML-DSA public
-  keys, alone and from SPKI, verification, and expanded secret keys; and
-  SLH-DSA verification; `Rind/X86_64/XWingApi.lean` adds X-Wing's seed
-  import, encapsulation keys, and decapsulation over the concrete ML-KEM-768
-  on every CPU tier;
+  keys, alone and from SPKI, one-shot verification, streaming verification
+  with no limit on the combined length of the chunks, expanded secret keys
+  and PKCS#8 key pairs; and SLH-DSA verification;
+  `Rind/X86_64/XWingApi.lean` adds X-Wing's seed import, encapsulation keys,
+  and decapsulation over the concrete ML-KEM-768 on every CPU tier;
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
   IFMA sections, which aarch64 has no proof of yet, and its copy of
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
-- the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
-  and their SHA-256 verification, and SLH-DSA verification. Its copy of `XWingApi.lean` covers seed
-  import, encapsulation key parsing and decapsulation over portable ML-KEM-768;
+- the portable backend covers RSA public keys, their SHA-256 verification
+  and SLH-DSA verification in `Rind/Portable/PanicFree.lean`.
+  `Rind/Portable/MlKem.lean` covers ML-KEM
+  ciphertexts, encapsulation and decapsulation keys, and decapsulation
+  without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
+  encapsulation key parsing and decapsulation over portable ML-KEM-768;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
-  XChaCha20-Poly1305 opening.
+  XChaCha20-Poly1305 opening;
+- ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
+  XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
 Not covered yet, since no theorem states the entry point:
 `rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, and SLH-DSA
-SPKI and PKCS#8 wrappers, ML-DSA's PKCS#8 wrapper, X25519's PKCS#8 loading, RSA and ECDSA
+SPKI and PKCS#8 wrappers, agreement SPKI and X25519 PKCS#8 loading, RSA and ECDSA
 verification with the digests no theorem models, and aarch64's RSA.
 
 HPKE has entry-point theorems in `HpkeConstructors.lean`, `HpkeSetup.lean`
-and `Hpke.lean`. Their `PanicFree` corollaries remain to be added.
+and `Hpke.lean`. Those entry points still need `PanicFree` corollaries, as
+do portable X25519 agreement, X-Wing ciphertext parsing, and Ed25519 public
+key parsing and verification on both portable limb widths and ESP32-S3.
 
 ## The portable backend
 
