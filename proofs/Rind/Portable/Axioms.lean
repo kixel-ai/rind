@@ -7,6 +7,7 @@ public import Rind.Portable.HashWitnesses
 public import Rind.Portable.KdfWitnesses
 public import Rind.Portable.MlKemApiWitnesses
 public import Rind.Portable.Sha3Witnesses
+public import Rind.Portable.SlhDsaWitnesses
 public import Rind.Portable.X25519Witnesses
 public import Rind.Portable.Md5
 public import Rind.Portable.Sha512
@@ -34,7 +35,8 @@ RSA's word routines and Montgomery products are proven here too, the last
 in `rsa2048_mont_products`, which discharges RSA's `MontProducts`, as is the
 SHA-3 sponge down to its Keccak-f. ML-KEM uses that sponge and the same
 compares. Its two VG probes return no token on every input, including for
-ML-KEM-768.
+ML-KEM-768. SLH-DSA uses the proven SHA-2 and SHA-3 functions, with
+quote-checked models of the multilane glue and parameter constants.
 MD5's digest API rests on no axiom, only on `Rind.Hide`'s hand model of
 the optimiser barrier its steps run; `RunsMd5`, its hypothesis, states only
 its entry checks.
@@ -42,6 +44,80 @@ Ed25519 also uses BAIF's RustAx.subtle contract. The Edwards families pin
 all six signature API theorems for each limb width this target runs.
 A change here is a change to the trust base.
 -/
+
+/-- info: rind.portable.witness.slh.verify witnesses rind.portable.SlhDsaApi.api_verify_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness SlhDsaApi.api_verify_spec using witness.slh.verify
+
+/-- info: 'rind.portable.SlhDsaApi.api_verify_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms SlhDsaApi.api_verify_spec
+
+/-- info: rind.portable.witness.slh.sign witnesses rind.portable.SlhDsaSign.api_sign_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 16#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness SlhDsaSign.api_sign_spec using witness.slh.sign
+
+/-- info: 'rind.portable.SlhDsaSign.api_sign_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms SlhDsaSign.api_sign_spec
+
+/-- info: rind.portable.witness.slh.generate witnesses rind.portable.SlhDsaSign.api_generate_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 48#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness SlhDsaSign.api_generate_spec using witness.slh.generate
+
+/-- info: 'rind.portable.SlhDsaSign.api_generate_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms SlhDsaSign.api_generate_spec
+
+/-- info: rind.portable.witness.slh.load witnesses rind.portable.SlhDsaSign.from_secret_key_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness SlhDsaSign.from_secret_key_spec using witness.slh.load
+
+/-- info: 'rind.portable.SlhDsaSign.from_secret_key_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms SlhDsaSign.from_secret_key_spec
+
+/-- info: rind.portable.witness.slh.verify witnesses rind.portable.slhdsa_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
+ ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness slhdsa_verify_panic_free using witness.slh.verify
+
+/-- info: 'rind.portable.slhdsa_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms slhdsa_verify_panic_free
 
 /-- info: rind.portable.witness.digest witnesses rind.portable.sha512_family_digest; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

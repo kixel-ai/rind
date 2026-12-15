@@ -3482,10 +3482,13 @@ pick them by CPU feature.
 SLH-DSA is proven against `Rind/SlhDsa.lean`'s transliteration of FIPS 205
 for every parameter set of its table 2 (`P ∈ all`): the SHA2 and SHAKE sets
 at each security category, small and fast. Each proof is written once, in the
-`Rind/X86_64/SlhDsa*.lean` files below, and `admin/prove` writes aarch64's
-copy of each, since both targets translate every function they cover alike;
-only the multilane glue, `SlhDsaGlue.lean`, is each target's own. The
-signature API's theorems:
+`Rind/X86_64/SlhDsa*.lean` files below. `admin/prove` replays them over
+separate SLH-DSA translations for aarch64 and 64-bit portable. The dispatch
+proofs include x86_64 without AVX2 and aarch64 without crypto instructions.
+Portable shares aarch64's serial SHA-256 loop and inactive SHAKE kernels,
+using portable Keccak-f for full and partial groups of four states. Each
+target's `Axioms.lean` pins verification's panic freedom and the following
+signature API theorems:
 
 - `api_verify_spec` (`SlhDsaApi.lean`): `rind::slh_dsa::PublicKey::verify` is
   `slh_verify` (algorithm 24), over `verify_spec`:
@@ -3537,7 +3540,7 @@ even to unequal lanes. The SHAKE256 specification still requires
 `admin/prove` checks
 the dispatch, padding and lane grouping quoted in each target's
 `SlhDsaGlue.lean` against Rust. Those files, with
-`SlhDsaShake.lean`'s model of `shake256_xn` over either target's kernels,
+`SlhDsaShake.lean`'s model of `shake256_xn` over each target's kernels,
 prove that each lane is its input's SHAKE256 or SHA-256, from the four- and
 eight-way kernels' theorems above, and `SlhDsaLanes.lean` that the multilane
 `Hasher::thash` is `F`, `H`, and `T_l` of each lane. `SlhDsaShake.lean`
@@ -5040,7 +5043,7 @@ stated within that constructor's post, for every key it returns.
   IFMA sections, which aarch64 has no proof of yet, and its copy of
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
 - the portable backend, in `Rind/Portable/PanicFree.lean`: RSA public keys
-  and their SHA-256 verification. Its copy of `XWingApi.lean` covers seed
+  and their SHA-256 verification, and SLH-DSA verification. Its copy of `XWingApi.lean` covers seed
   import, encapsulation key parsing and decapsulation over portable ML-KEM-768;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and

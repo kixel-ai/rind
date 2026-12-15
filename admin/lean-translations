@@ -82,6 +82,7 @@ while ((${#stack[@]} > 0)); do
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64 Der ;;
         Portable.Edwards*.*) echo Portable.Edwards Portable Der ;;
         Mcu.Edwards.*) echo Mcu.Edwards Mcu ;;
+        Portable.SlhDsa.*) echo Portable.SlhDsa Portable Der ;;
         Portable.MlKem.*) echo Portable.MlKem Portable Der ;;
         X86_64.*) echo Sha256x8Ops X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;
