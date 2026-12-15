@@ -2,8 +2,30 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use std::fs::File;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
+
+/// Opens a zstd-compressed vector file at `path` for buffered reading.
+pub(crate) fn open_zst(
+    path: impl AsRef<Path>,
+) -> BufReader<ruzstd::decoding::StreamingDecoder<BufReader<File>, ruzstd::decoding::FrameDecoder>>
+{
+    let path = path.as_ref();
+    let file = File::open(path).unwrap_or_else(|e| panic!("cannot open {}: {e}", path.display()));
+    let decoder = ruzstd::decoding::StreamingDecoder::new(BufReader::new(file))
+        .unwrap_or_else(|e| panic!("cannot decode {}: {e}", path.display()));
+    BufReader::new(decoder)
+}
+
+/// Reads a zstd-compressed vector file at `path` into a UTF-8 string.
+pub(crate) fn read_zst_to_string(path: impl AsRef<Path>) -> String {
+    let path = path.as_ref();
+    let mut text = String::new();
+    open_zst(path)
+        .read_to_string(&mut text)
+        .unwrap_or_else(|e| panic!("cannot read {}: {e}", path.display()));
+    text
+}
 
 pub(crate) trait CavpSink {
     fn on_meta(&mut self, meta: &str);
@@ -35,9 +57,9 @@ impl Value<'_> {
 /// Feeds `sink` the CAVP vector file at `filename`, relative to this crate's
 /// directory, so the tests run from any directory, as the iOS simulator's do.
 pub(crate) fn process_cavp(filename: impl AsRef<Path>, sink: &mut dyn CavpSink) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(filename);
-    let f = File::open(&path).unwrap_or_else(|_| panic!("cannot open {}", path.display()));
-    for line in BufReader::new(f).lines() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("{}.zst", filename.as_ref().display()));
+    for line in open_zst(&path).lines() {
         let line = line.unwrap();
         // Some of NIST's files end their lines with CRLF.
         let line = line.strip_suffix('\r').unwrap_or(&line);
@@ -92,12 +114,10 @@ pub(crate) fn wycheproof_groups<G: serde::de::DeserializeOwned>(name: &str) -> V
     }
 
     let path = format!(
-        "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}",
+        "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}.zst",
         env!("CARGO_MANIFEST_DIR")
     );
-    let file = File::open(&path).unwrap_or_else(|_| panic!("cannot open {path}"));
-    let file: TestFile<G> =
-        serde_json::from_reader(BufReader::new(file)).expect("invalid test JSON");
+    let file: TestFile<G> = serde_json::from_reader(open_zst(&path)).expect("invalid test JSON");
     assert!(!file.groups.is_empty(), "{path} has no test groups");
     file.groups
 }
@@ -112,11 +132,10 @@ pub(crate) fn acvp(name: &str) -> Vec<serde_json::Value> {
     }
 
     let path = format!(
-        "{}/../thirdparty/acvp/{name}.json",
+        "{}/../thirdparty/acvp/{name}.json.zst",
         env!("CARGO_MANIFEST_DIR")
     );
-    let file = File::open(&path).unwrap_or_else(|_| panic!("cannot open {path}"));
-    let set: VectorSet = serde_json::from_reader(BufReader::new(file)).expect("invalid ACVP JSON");
+    let set: VectorSet = serde_json::from_reader(open_zst(&path)).expect("invalid ACVP JSON");
     assert!(!set.groups.is_empty(), "{path} has no test groups");
     set.groups
 }
@@ -198,8 +217,8 @@ pub(crate) fn cctv(name: &str) -> String {
 /// Reads a CCTV file of `name = hex` lines, each blank-line-separated record
 /// as its values in order.
 pub(crate) fn cctv_records(name: &str) -> Vec<Vec<(String, Vec<u8>)>> {
-    let path = cctv(name);
-    let text = std::fs::read_to_string(&path).unwrap_or_else(|_| panic!("cannot open {path}"));
+    let path = format!("{}.zst", cctv(name));
+    let text = read_zst_to_string(&path);
     let records: Vec<_> = text
         .split("\n\n")
         .map(|record| {

@@ -25,11 +25,14 @@ struct Ed25519Vector {
 
 fn ed25519_vectors() -> Vec<Ed25519Vector> {
     let path = format!(
-        "{}/../thirdparty/vectors/cctv/ed25519/ed25519vectors.json",
+        "{}/../thirdparty/vectors/cctv/ed25519/ed25519vectors.json.zst",
         env!("CARGO_MANIFEST_DIR")
     );
-    let file = std::fs::File::open(&path).unwrap_or_else(|_| panic!("cannot open {path}"));
-    let vectors: Vec<Ed25519Vector> = serde_json::from_reader(file).unwrap();
+    let file = std::fs::File::open(&path).unwrap_or_else(|e| panic!("cannot open {path}: {e}"));
+    let decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
+        .unwrap_or_else(|e| panic!("cannot decode {path}: {e}"));
+    let vectors: Vec<Ed25519Vector> =
+        serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
     assert_eq!(vectors.len(), 914);
     // The verdict file is indexed by vector number.
     for (i, v) in vectors.iter().enumerate() {

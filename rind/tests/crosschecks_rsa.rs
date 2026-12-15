@@ -665,11 +665,14 @@ mod rsa {
             "rsa_pkcs1_2048_sig_gen_test.json",
         ] {
             let path = format!(
-                "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{file}",
+                "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{file}.zst",
                 env!("CARGO_MANIFEST_DIR")
             );
+            let f = std::fs::File::open(&path).unwrap();
+            let decoder =
+                ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(f)).unwrap();
             let tests: serde_json::Value =
-                serde_json::from_reader(std::fs::File::open(path).unwrap()).unwrap();
+                serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
             for group in tests["testGroups"].as_array().unwrap() {
                 let hex = |value: &serde_json::Value| hex::decode(value.as_str().unwrap()).unwrap();
                 let der = hex(&group["keyAsn"]);

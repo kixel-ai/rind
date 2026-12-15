@@ -288,7 +288,7 @@ dependencies = [
  "regex",
  "rustc-hash",
  "shlex 2.0.1",
- "syn 2.0.119",
+ "syn 3.0.10",
 ]
 
 [[package]]
@@ -3302,6 +3302,7 @@ dependencies = [
  "pkcs8",
  "proptest",
  "rsa",
+ "ruzstd",
  "serde",
  "serde_json",
  "sha1",
@@ -3326,6 +3327,7 @@ dependencies = [
  "p521",
  "proptest",
  "rind",
+ "ruzstd",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -3432,6 +3434,7 @@ dependencies = [
  "pem-rfc7468",
  "rcgen",
  "rind",
+ "ruzstd",
  "serde_json",
  "x509-cert",
  "zeroize",
@@ -3542,6 +3545,7 @@ dependencies = [
  "proptest",
  "rind",
  "ring",
+ "ruzstd",
  "serde",
  "serde_json",
  "untrusted 0.9.0",
@@ -3755,6 +3759,15 @@ dependencies = [
  "quick-error",
  "tempfile",
  "wait-timeout",
+]
+
+[[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
+dependencies = [
+ "twox-hash",
 ]
 
 [[package]]
@@ -4059,6 +4072,7 @@ version = "0.0.0"
 dependencies = [
  "rfc6979",
  "rind",
+ "ruzstd",
  "serde_json",
  "sha2 0.11.3",
  "shake",
@@ -4437,6 +4451,12 @@ dependencies = [
  "keccak 0.2.2",
  "sponge-cursor",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "typenum"

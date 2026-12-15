@@ -1437,9 +1437,6 @@ const VERSION: &[u8] = b"HPKE-v1";
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
-    use std::fs::File;
-    use std::io::BufReader;
-
     use serde::Deserialize;
 
     use super::*;
@@ -1613,10 +1610,10 @@ mod tests {
     #[test]
     fn rfc9180() {
         let path = format!(
-            "{}/../thirdparty/vectors/rfc9180/test-vectors.json",
+            "{}/../thirdparty/vectors/rfc9180/test-vectors.json.zst",
             env!("CARGO_MANIFEST_DIR")
         );
-        let file = BufReader::new(File::open(&path).unwrap());
+        let file = crate::test::open_zst(&path);
         let mut count = 0;
         for vector in serde_json::Deserializer::from_reader(file).into_iter::<Rfc9180>() {
             let v = vector.unwrap();
@@ -1702,10 +1699,10 @@ mod tests {
     #[test]
     fn hpke_pq() {
         let path = format!(
-            "{}/../thirdparty/vectors/hpke-pq/test-vectors.json",
+            "{}/../thirdparty/vectors/hpke-pq/test-vectors.json.zst",
             env!("CARGO_MANIFEST_DIR")
         );
-        let file = BufReader::new(File::open(&path).unwrap());
+        let file = crate::test::open_zst(&path);
         let mut suites = Vec::new();
         for vector in serde_json::Deserializer::from_reader(file).into_iter::<HpkePq>() {
             let v = vector.unwrap();
@@ -2111,7 +2108,7 @@ mod tests {
         // `crate::test::wycheproof` reads tests alone; these need their
         // group's suite.
         let path = format!(
-            "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}",
+            "{}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}.zst",
             env!("CARGO_MANIFEST_DIR")
         );
         #[derive(Deserialize)]
@@ -2119,8 +2116,7 @@ mod tests {
             #[serde(rename = "testGroups")]
             groups: Vec<WycheproofGroup>,
         }
-        let file: TestFile =
-            serde_json::from_reader(BufReader::new(File::open(&path).unwrap())).unwrap();
+        let file: TestFile = serde_json::from_reader(crate::test::open_zst(&path)).unwrap();
         let tests: Vec<_> = file
             .groups
             .into_iter()

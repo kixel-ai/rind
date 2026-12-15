@@ -800,6 +800,7 @@
                   just
                   git
                   jq
+                  zstd
                   python3
                   # aws-lc-rs (dev-dependency, the differential-test oracle),
                   # libfuzzer-sys and both SSL benchmarks build C/C++.

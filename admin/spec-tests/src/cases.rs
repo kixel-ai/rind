@@ -225,13 +225,40 @@ impl Record {
     }
 }
 
+/// Reads a vector file at `path`, decompressing `<path>.zst` when present.
+pub(super) fn read_vector_bytes(path: &std::path::Path) -> Vec<u8> {
+    use std::io::Read;
+
+    let mut zst = path.as_os_str().to_os_string();
+    zst.push(".zst");
+    let zst = std::path::PathBuf::from(zst);
+    if zst.exists() {
+        let file = std::fs::File::open(&zst)
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        let mut decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        let mut out = Vec::new();
+        decoder
+            .read_to_end(&mut out)
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        out
+    } else {
+        std::fs::read(path).unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()))
+    }
+}
+
+/// Reads a UTF-8 vector file at `path`, decompressing `<path>.zst` when present.
+pub(super) fn read_vector_string(path: &std::path::Path) -> String {
+    String::from_utf8(read_vector_bytes(path))
+        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()))
+}
+
 /// The records of a FileTest (`Key = value` or `KEY: value`) or CAVP
 /// response file, sampled.
 fn records(run: &mut Run, rel: &str) -> Vec<Record> {
     run.source(rel);
     let path = run.path(rel);
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let mut out = Vec::new();
     let mut section = BTreeMap::new();
     let mut headers: Vec<String> = Vec::new();
@@ -297,8 +324,7 @@ fn records(run: &mut Run, rel: &str) -> Vec<Record> {
 fn wycheproof(run: &mut Run, name: &str) -> Vec<(Value, Value)> {
     run.source(&format!("wycheproof/{name}"));
     let path = run.path(&format!("wycheproof/testvectors_v1/{name}.json"));
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -2056,8 +2082,7 @@ fn rfc6979(run: &mut Run) {
     for (rel, want) in [("rfc6979/rfc6979.txt", 24), ("cctv/RFC6979/README.md", 1)] {
         run.source(rel);
         let path = run.path(rel);
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+        let text = read_vector_string(&path);
         let cases: Vec<_> = rfc6979_cases(&text)
             .into_iter()
             .filter(|(_, _, h, _, _)| h != "sha224")
@@ -2105,8 +2130,7 @@ fn x25519_acvp(run: &mut Run, base: &str) {
     ] {
         run.source(&format!("acvp/{file}"));
         let path = run.path(&format!("../acvp/{file}.json"));
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+        let text = read_vector_string(&path);
         let json: Value = serde_json::from_str(&text).unwrap();
         for group in json["testGroups"].as_array().unwrap() {
             assert_eq!(js(group, "curve"), "Curve25519");
@@ -2280,8 +2304,7 @@ fn ed25519(run: &mut Run) {
     // which `edSmallOrderY` lists.
     let rel = "cctv/ed25519/ed25519vectors.json";
     run.source(rel);
-    let json: Value =
-        serde_json::from_str(&std::fs::read_to_string(run.path(rel)).unwrap()).unwrap();
+    let json: Value = serde_json::from_str(&read_vector_string(&run.path(rel))).unwrap();
     let cases = run.sample(json.as_array().unwrap().clone());
     for t in cases {
         let (key, sig) = (unhex(js(&t, "key")), unhex(js(&t, "sig")));
@@ -3089,7 +3112,7 @@ fn mlkem_random<A: rind::kem::MlKem>(run: &mut Run, set: &str) {
 fn xwing(run: &mut Run) {
     let rel = "xwing/spec/test-vectors.json";
     run.source(rel);
-    let text = std::fs::read_to_string(run.path(rel)).unwrap();
+    let text = read_vector_string(&run.path(rel));
     let vectors: Vec<Value> = serde_json::from_str(&text).unwrap();
     for (i, t) in vectors.iter().enumerate() {
         let label = format!("{rel} #{i}");
@@ -3097,7 +3120,7 @@ fn xwing(run: &mut Run) {
     }
     let rel = "hpke-pq/test-vectors.json";
     run.source(rel);
-    let text = std::fs::read_to_string(run.path(rel)).unwrap();
+    let text = read_vector_string(&run.path(rel));
     for (i, t) in serde_json::Deserializer::from_str(&text)
         .into_iter::<Value>()
         .enumerate()
@@ -3229,8 +3252,7 @@ fn mldsa_acvp(run: &mut Run, kind: &str, set: &str) -> Vec<(Value, Value)> {
     let rel = format!("../acvp/ML-DSA-{kind}-FIPS204.json");
     run.source(&format!("acvp/ML-DSA-{kind}-FIPS204"));
     let path = run.path(&rel);
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -3521,8 +3543,7 @@ fn slhdsa_acvp(run: &mut Run, op: &str, set: &str, interface: Option<&str>) -> V
     let name = format!("SLH-DSA-{op}-FIPS205");
     run.source(&format!("acvp/{name}"));
     let path = run.path(&format!("../acvp/{name}.json"));
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -3781,7 +3802,7 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
     static VECTORS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
     let vectors = VECTORS.get_or_init(|| {
         let path = run.path("../acvp/SLH-DSA-sigVer-FIPS205.json");
-        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+        serde_json::from_slice(&read_vector_bytes(&path)).unwrap()
     });
     let group = vectors["testGroups"]
         .as_array()

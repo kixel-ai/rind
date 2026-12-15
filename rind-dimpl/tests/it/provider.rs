@@ -714,8 +714,11 @@ fn wycheproof_public_keys_match_aws_lc() {
         ("x25519_test.json", NamedGroup::X25519),
         ("x25519_asn_test.json", NamedGroup::X25519),
     ] {
-        let json = std::fs::read_to_string(format!("{dir}{file}")).unwrap();
-        let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let path = format!("{dir}{file}.zst");
+        let f = std::fs::File::open(&path).unwrap();
+        let decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(f)).unwrap();
+        let json: serde_json::Value =
+            serde_json::from_reader(std::io::BufReader::new(decoder)).unwrap();
         for test in json["testGroups"]
             .as_array()
             .unwrap()

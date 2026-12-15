@@ -6,6 +6,8 @@
 # fuzz/fuzzer/dimpl.rs).
 set -euo pipefail
 
+command -v zstd >/dev/null || { echo "fuzz-seed: zstd not found" >&2; exit 1; }
+
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 corpus=fuzz/corpus/keys
@@ -88,7 +90,8 @@ unhex() {
 # Wycheproof FILE, in hex: the selector byte, then the key.
 wycheproof() {
     local selector=$1 file=$2 filter=$3 key
-    jq -r "[$filter] | unique[]" "thirdparty/vectors/wycheproof/testvectors_v1/$file" | while read -r key; do
+    zstd -dc "thirdparty/vectors/wycheproof/testvectors_v1/$file.zst" |
+        jq -r "[$filter] | unique[]" | while read -r key; do
         printf %02x%s "$selector" "$key" | unhex >"$corpus/$selector-${file%_test.json}-${key: -16}"
     done
 }
@@ -144,14 +147,14 @@ wycheproof=thirdparty/vectors/wycheproof/testvectors_v1
 # signature, each after its 16-bit length, then the message.
 verify() {
     local selector=$1 file=$2 sha=${3:-} id seed
-    jq -r --arg selector "$(printf %02x "$selector")" --arg sha "$sha" '
+    zstd -dc "$wycheproof/$file.zst" | jq -r --arg selector "$(printf %02x "$selector")" --arg sha "$sha" '
         def hex16: (length / 2) as $n
             | [4096, 256, 16, 1] | map(($n / . | floor) % 16 | "0123456789abcdef"[.:. + 1]) | join("");
         .testGroups[] | select($sha == "" or .sha == $sha)
         | ((.publicKey | if type == "string" then . else .uncompressed // .pk end) // .publicKeyAsn // .keyAsn) as $key
         | .tests[]
         | "\(.tcId) \($selector + ($key | hex16) + $key + (.sig | hex16) + .sig + .msg)"
-    ' "$wycheproof/$file" | while read -r id seed; do
+    ' | while read -r id seed; do
         unhex <<<"$seed" >"$corpus/$selector-${file%_test.json}${sha:+-$sha}-$id"
     done
 }
@@ -198,7 +201,7 @@ verify 31 mldsa_87_verify_test.json
 # SLH-DSA from ACVP's verification vectors. External groups seed both
 # verdicts with their context. Internal groups seed well-formed inputs
 # that exercise rejection by the pure-mode API.
-jq -r '
+zstd -dc thirdparty/acvp/SLH-DSA-sigVer-FIPS205.json.zst | jq -r '
     def hex16: (length / 2) as $n
         | [4096, 256, 16, 1] | map(($n / . | floor) % 16 | "0123456789abcdef"[.:. + 1]) | join("");
     .testGroups[] | .parameterSet as $set | .signatureInterface as $interface
@@ -206,7 +209,7 @@ jq -r '
       else .tests[:2][] end
     | (if $interface == "external" then (.context | hex16) + .context else "" end) as $context
     | "\(.tcId) \($set) \($interface) \((.pk | hex16) + .pk + (.signature | hex16) + .signature + $context + .message | ascii_upcase)"
-' thirdparty/acvp/SLH-DSA-sigVer-FIPS205.json | while read -r id set interface seed; do
+' | while read -r id set interface seed; do
     case $set in
         SLH-DSA-SHA2-128s) selector=32 ;;
         SLH-DSA-SHA2-128f) selector=33 ;;

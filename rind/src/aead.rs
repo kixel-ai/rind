@@ -791,10 +791,10 @@ mod tests {
         }
 
         let path = format!(
-            "{}/../thirdparty/vectors/rfc9180/test-vectors.json",
+            "{}/../thirdparty/vectors/rfc9180/test-vectors.json.zst",
             env!("CARGO_MANIFEST_DIR")
         );
-        let file = std::io::BufReader::new(std::fs::File::open(&path).unwrap());
+        let file = crate::test::open_zst(&path);
         let mut count = 0;
         for suite in serde_json::Deserializer::from_reader(file).into_iter::<Suite>() {
             let suite = suite.unwrap();

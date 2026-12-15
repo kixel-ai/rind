@@ -1210,12 +1210,12 @@ mod tests {
         bytes
     }
 
-    fn thirdparty(path: &str) -> std::fs::File {
+    fn thirdparty(path: &str) -> impl std::io::BufRead {
         let path = format!(
-            "{}/../thirdparty/vectors/{path}",
+            "{}/../thirdparty/vectors/{path}.zst",
             env!("CARGO_MANIFEST_DIR")
         );
-        std::fs::File::open(&path).unwrap_or_else(|_| panic!("cannot open {path}"))
+        crate::test::open_zst(&path)
     }
 
     // The draft's three vectors: key generation from the seed, then
@@ -1256,7 +1256,7 @@ mod tests {
             assert_eq!(decapsulate(&key, &v.enc).unwrap(), v.shared_secret);
         }
 
-        let file = std::io::BufReader::new(thirdparty("hpke-pq/test-vectors.json"));
+        let file = thirdparty("hpke-pq/test-vectors.json");
         let mut ids = Vec::new();
         for vector in serde_json::Deserializer::from_reader(file).into_iter::<HpkePqVector>() {
             let v = vector.unwrap();

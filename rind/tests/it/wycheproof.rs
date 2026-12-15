@@ -17,11 +17,15 @@ use serde::Deserialize;
 
 use crate::common::der;
 
-/// The path of the Wycheproof vector file `name`, from any directory, as the
-/// iOS simulator runs the tests.
-fn vectors(name: &str) -> String {
+/// Loads and deserializes the zstd-compressed Wycheproof vector file `name`,
+/// from any directory, as the iOS simulator runs the tests.
+fn load_vectors<T: serde::de::DeserializeOwned>(name: &str) -> T {
     let dir = env!("CARGO_MANIFEST_DIR");
-    format!("{dir}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}")
+    let path = format!("{dir}/../thirdparty/vectors/wycheproof/testvectors_v1/{name}.zst");
+    let file = File::open(&path).unwrap_or_else(|e| panic!("failed to open data file {path}: {e}"));
+    let decoder = ruzstd::decoding::StreamingDecoder::new(BufReader::new(file))
+        .unwrap_or_else(|e| panic!("failed to decode data file {path}: {e}"));
+    serde_json::from_reader(BufReader::new(decoder)).expect("invalid test JSON")
 }
 
 #[derive(Deserialize, Debug)]
@@ -193,11 +197,7 @@ fn hmac_tests() {
         ("hmac_sha384_test.json", &hmac::HMAC_SHA384),
         ("hmac_sha512_test.json", &hmac::HMAC_SHA512),
     ] {
-        let data_file =
-            File::open(vectors(file)).unwrap_or_else(|_| panic!("failed to open data file {file}"));
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -232,10 +232,7 @@ fn truncated(tag: &[u8], expected: &[u8]) -> Result<(), Error> {
 #[test]
 fn hkdf_tests() {
     fn check(file: &str, algorithm: &'static hkdf::Algorithm) {
-        let data_file =
-            File::open(file).unwrap_or_else(|_| panic!("failed to open data file {file}"));
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -263,7 +260,7 @@ fn hkdf_tests() {
         ("hkdf_sha384_test.json", &hkdf::HKDF_SHA384),
         ("hkdf_sha512_test.json", &hkdf::HKDF_SHA512),
     ] {
-        check(&vectors(file), algorithm);
+        check(file, algorithm);
     }
 }
 
@@ -299,11 +296,7 @@ fn pbkdf2_tests() {
             64,
         ),
     ] {
-        let data_file =
-            File::open(vectors(file)).unwrap_or_else(|_| panic!("failed to open data file {file}"));
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -399,11 +392,7 @@ fn ecdsa_vectors() -> [(
 #[test]
 fn test_verify_ecdsa() {
     for (file, algorithm, _) in ecdsa_vectors() {
-        let data_file = File::open(vectors(file))
-            .unwrap_or_else(|_| panic!("failed to open data file {}", file));
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -467,11 +456,7 @@ fn algorithm_identifier(spki: &[u8]) -> &[u8] {
 #[test]
 fn test_verify_ecdsa_digest() {
     for (file, algorithm, hash) in ecdsa_vectors() {
-        let data_file = File::open(vectors(file))
-            .unwrap_or_else(|_| panic!("failed to open data file {}", file));
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -509,10 +494,7 @@ fn test_aes_gmac() {
 /// AAD of an empty one, through `gcm::Key`, and those with 96-bit IVs through
 /// `aead::Key` too.
 fn aes_gcm(file: &str, gmac: bool) {
-    let data_file = File::open(vectors(file)).expect("failed to open data file");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    let tests: TestFile = load_vectors(file);
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -595,11 +577,7 @@ fn check_open(valid: bool, malformed: bool, result: Result<(), Error>) {
 
 #[test]
 fn test_aes_cbc_pkcs7() {
-    let data_file =
-        File::open(vectors("aes_cbc_pkcs5_test.json")).expect("failed to open data file");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    let tests: TestFile = load_vectors("aes_cbc_pkcs5_test.json");
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -649,10 +627,7 @@ fn test_aes_cbc_pkcs7() {
 
 #[test]
 fn test_aes_wrap() {
-    let data_file = File::open(vectors("aes_wrap_test.json")).expect("failed to open data file");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    let tests: TestFile = load_vectors("aes_wrap_test.json");
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -703,10 +678,7 @@ fn test_aes_wrap() {
 
 #[test]
 fn test_aes_kwp() {
-    let data_file = File::open(vectors("aes_kwp_test.json")).expect("failed to open data file");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    let tests: TestFile = load_vectors("aes_kwp_test.json");
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -765,11 +737,8 @@ fn test_rsa_pkcs1_verify() {
         "rsa_signature_8192_sha384_test.json",
         "rsa_signature_8192_sha512_test.json",
     ] {
-        let data_file = File::open(vectors(file)).expect("failed to open data file");
-        println!("file: {data_file:?}");
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        println!("file: {file}");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -854,11 +823,8 @@ fn test_rsa_pkcs1_legacy_verify() {
         "rsa_pkcs1_1536_sig_gen_test.json",
         "rsa_pkcs1_2048_sig_gen_test.json",
     ] {
-        let data_file = File::open(vectors(file)).expect("failed to open data file");
-        println!("file: {data_file:?}");
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        println!("file: {file}");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -920,11 +886,8 @@ fn test_rsa_pkcs1_sign() {
         "rsa_pkcs1_3072_sig_gen_test.json",
         "rsa_pkcs1_4096_sig_gen_test.json",
     ] {
-        let data_file = File::open(vectors(file)).expect("failed to open data file");
-        println!("file: {data_file:?}");
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        println!("file: {file}");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -970,11 +933,8 @@ fn test_rsa_oaep_decrypt() {
         "rsa_oaep_4096_sha512_mgf1sha512_test.json",
         "rsa_oaep_misc_test.json",
     ] {
-        let data_file = File::open(vectors(file)).expect("failed to open data file");
-        println!("file: {data_file:?}");
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        println!("file: {file}");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -1033,11 +993,8 @@ fn test_rsa_pss_verify() {
         "rsa_pss_4096_sha512_mgf1_64_test.json",
         "rsa_pss_misc_test.json",
     ] {
-        let data_file = File::open(vectors(file)).expect("failed to open data file");
-        println!("file: {data_file:?}");
-
-        let reader = BufReader::new(data_file);
-        let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+        println!("file: {file}");
+        let tests: TestFile = load_vectors(file);
         let mut summary = Summary::new();
 
         for group in tests.groups {
@@ -1115,11 +1072,8 @@ fn test_rsa_pss_verify() {
 
 #[test]
 fn test_ed25519_verify() {
-    let data_file = File::open(vectors("ed25519_test.json")).expect("failed to open data file");
-    println!("file: {data_file:?}");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    println!("file: ed25519_test.json");
+    let tests: TestFile = load_vectors("ed25519_test.json");
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -1163,11 +1117,8 @@ fn test_ed25519_verify() {
 
 #[test]
 fn test_ed448_verify() {
-    let data_file = File::open(vectors("ed448_test.json")).expect("failed to open data file");
-    println!("file: {data_file:?}");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    println!("file: ed448_test.json");
+    let tests: TestFile = load_vectors("ed448_test.json");
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -1211,11 +1162,7 @@ fn test_ed448_verify() {
 
 #[test]
 fn test_chacha20poly1305() {
-    let data_file =
-        File::open(vectors("chacha20_poly1305_test.json")).expect("failed to open data file");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    let tests: TestFile = load_vectors("chacha20_poly1305_test.json");
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -1291,11 +1238,7 @@ fn seal_in_pieces(key: &Key, nonce: [u8; 12], aad: &[u8], msg: &[u8], seed: u64)
 
 #[test]
 fn test_chacha20() {
-    let data_file =
-        File::open(vectors("chacha20_counter_test.json")).expect("failed to open data file");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    let tests: TestFile = load_vectors("chacha20_counter_test.json");
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -1326,11 +1269,7 @@ fn test_chacha20() {
 
 #[test]
 fn test_xchacha20poly1305() {
-    let data_file =
-        File::open(vectors("xchacha20_poly1305_test.json")).expect("failed to open data file");
-
-    let reader = BufReader::new(data_file);
-    let tests: TestFile = serde_json::from_reader(reader).expect("invalid test JSON");
+    let tests: TestFile = load_vectors("xchacha20_poly1305_test.json");
     let mut summary = Summary::new();
 
     for group in tests.groups {
@@ -1425,8 +1364,7 @@ impl MlDsaTest {
 }
 
 fn ml_dsa_file(name: &str) -> MlDsaFile {
-    let file = File::open(vectors(name)).expect("failed to open data file");
-    serde_json::from_reader(BufReader::new(file)).expect("invalid test JSON")
+    load_vectors(name)
 }
 
 /// A PKCS#8 v1 ML-DSA key of RFC 9881's `id-ml-dsa-*` OID with last arc
