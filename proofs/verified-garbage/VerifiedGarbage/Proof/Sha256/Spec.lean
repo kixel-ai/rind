@@ -1,0 +1,137 @@
+module
+
+public import VerifiedGarbage.Spec.Sha256
+public import VerifiedGarbage.Proof.Framework.GetElem
+
+/-!
+# SHA-256: lemmas about the specification
+-/
+
+@[expose] public section
+
+namespace VG.Proof.Sha256
+
+open VG.Spec.Sha256
+
+/-! ## The message schedule -/
+
+theorem schedule_succ (M : Block) (t : Nat) : schedule M (t + 1) = W M t :: schedule M t := rfl
+
+theorem schedule_getElem! (M : Block) {t i : Nat} (hi : i < t) :
+    (schedule M t)[i]! = W M (t - 1 - i) := by
+  induction t generalizing i with
+  | zero => omega
+  | succ t ih =>
+    rw [schedule_succ]
+    cases i with
+    | zero => simp
+    | succ i =>
+      simp only [getElem!_pos (W M t :: schedule M t) (i + 1) (by
+          simp only [List.length_cons]
+          have : (schedule M t).length = t := by
+            clear ih hi; induction t with
+            | zero => rfl
+            | succ t ih => rw [schedule_succ, List.length_cons, ih]
+          omega_using [hi, this]),
+        List.getElem_cons_succ]
+      rw [← getElem!_pos, ih (by omega_using [hi])]
+      congr 1; omega_using []
+
+theorem W_lt (M : Block) {t : Nat} (h : t < 16) : W M t = M ⟨t, h⟩ := by
+  simp [W, schedule, h]
+
+theorem W_ge (M : Block) {t : Nat} (h : 16 ≤ t) :
+    W M t = ssig1 (W M (t - 2)) + W M (t - 7) + ssig0 (W M (t - 15)) + W M (t - 16) := by
+  show (schedule M (t + 1)).headD 0 = _
+  simp only [schedule, show ¬ t < 16 by omega_using [h], dite_false, List.headD_cons]
+  rw [schedule_getElem! M (by omega_using [h]), schedule_getElem! M (by omega_using [h]),
+    schedule_getElem! M (by omega_using [h]), schedule_getElem! M (by omega_using [h]),
+    show t - 1 - 1 = t - 2 by omega_using [], show t - 1 - 6 = t - 7 by omega_using [],
+    show t - 1 - 14 = t - 15 by omega_using [], show t - 1 - 15 = t - 16 by omega_using []]
+
+/-! ## Rounds -/
+
+/-- One round with explicit `Kₜ` and `Wₜ`. -/
+def roundKW (v : HashValue) (k w : Word) : HashValue :=
+  let a := v[0]; let b := v[1]; let c := v[2]; let d := v[3]
+  let e := v[4]; let f := v[5]; let g := v[6]; let h := v[7]
+  let T₁ := h + bsig1 e + ch e f g + k + w
+  let T₂ := bsig0 a + maj a b c
+  #v[T₁ + T₂, a, b, c, d + T₁, e, f, g]
+
+/-! The words of `roundKW`, for rewriting without unfolding the vector literal. -/
+section
+variable (v : HashValue) (k w : Word)
+theorem roundKW_0 : (roundKW v k w)[0] =
+    v[7] + bsig1 v[4] + ch v[4] v[5] v[6] + k + w + (bsig0 v[0] + maj v[0] v[1] v[2]) := rfl
+theorem roundKW_1 : (roundKW v k w)[1] = v[0] := rfl
+theorem roundKW_2 : (roundKW v k w)[2] = v[1] := rfl
+theorem roundKW_3 : (roundKW v k w)[3] = v[2] := rfl
+theorem roundKW_4 : (roundKW v k w)[4] = v[3] + (v[7] + bsig1 v[4] + ch v[4] v[5] v[6] + k + w) := rfl
+theorem roundKW_5 : (roundKW v k w)[5] = v[4] := rfl
+theorem roundKW_6 : (roundKW v k w)[6] = v[5] := rfl
+theorem roundKW_7 : (roundKW v k w)[7] = v[6] := rfl
+end
+
+theorem round_eq (M : Block) (v : HashValue) (t : Nat) :
+    round M v t = roundKW v (K t) (W M t) := rfl
+
+theorem rounds_zero (H : HashValue) (M : Block) : rounds H M 0 = H := rfl
+
+theorem rounds_succ (H : HashValue) (M : Block) (t : Nat) :
+    rounds H M (t + 1) = round M (rounds H M t) t := by
+  simp [rounds, List.range_succ, List.foldl_append]
+
+/-! ## Bitwise identities used by the implementations -/
+
+/-- Bit `i` of a rotated word. -/
+theorem getLsbD_rotateRight (x : Word) (r : Nat) {i : Nat} (hi : i < 32) :
+    (x.rotateRight r).getLsbD i = x.getLsbD ((i + r) % 32) := by
+  rw [BitVec.getLsbD_rotateRight]
+  have := Nat.mod_lt r (show 32 > 0 by decide)
+  split
+  · exact congrArg x.getLsbD (by omega_arith)
+  · rw [decide_eq_true hi, Bool.true_and]; exact congrArg x.getLsbD (by omega_arith)
+
+theorem rotateRight_rotateRight (x : Word) {a b : Nat} :
+    (x.rotateRight a).rotateRight b = x.rotateRight (a + b) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [getLsbD_rotateRight _ _ hi, getLsbD_rotateRight _ _ (Nat.mod_lt _ (by decide)),
+    getLsbD_rotateRight _ _ hi]
+  exact congrArg x.getLsbD (by omega_using [])
+
+theorem ch_eq (x y z : Word) : ch x y z = (y ^^^ z) &&& x ^^^ z := by
+  ext i; simp only [ch, BitVec.getElem_xor, BitVec.getElem_and, BitVec.getElem_not]
+  cases x[i] <;> cases y[i] <;> cases z[i] <;> rfl
+
+theorem maj_eq (x y z : Word) : maj x y z = (x ||| y) &&& z ||| x &&& y := by
+  ext i; simp only [maj, BitVec.getElem_xor, BitVec.getElem_and, BitVec.getElem_or]
+  cases x[i] <;> cases y[i] <;> cases z[i] <;> rfl
+
+theorem bsig0_eq (x : Word) :
+    bsig0 x = x.rotateRight 2 ^^^ x.rotateRight 13 ^^^ (x.rotateRight 13).rotateRight 9 := by
+  rw [rotateRight_rotateRight x]; rfl
+
+theorem bsig1_eq (x : Word) :
+    bsig1 x = x.rotateRight 6 ^^^ x.rotateRight 11 ^^^ (x.rotateRight 11).rotateRight 14 := by
+  rw [rotateRight_rotateRight x]; rfl
+
+theorem rotateRight_xor (x y : Word) (n : Nat) :
+    (x ^^^ y).rotateRight n = x.rotateRight n ^^^ y.rotateRight n := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_xor, getLsbD_rotateRight _ _ hi, getLsbD_rotateRight _ _ hi,
+    getLsbD_rotateRight _ _ hi, BitVec.getLsbD_xor]
+
+theorem ssig0_eq (x : Word) :
+    ssig0 x = (x.rotateRight 11 ^^^ x).rotateRight 7 ^^^ x >>> 3 := by
+  rw [rotateRight_xor, rotateRight_rotateRight x, BitVec.xor_comm (x.rotateRight (11 + 7))]
+  rfl
+
+theorem ssig1_eq (x : Word) :
+    ssig1 x = (x.rotateRight 2 ^^^ x).rotateRight 17 ^^^ x >>> 10 := by
+  rw [rotateRight_xor, rotateRight_rotateRight x, BitVec.xor_comm (x.rotateRight (2 + 17))]
+  rfl
+
+end VG.Proof.Sha256

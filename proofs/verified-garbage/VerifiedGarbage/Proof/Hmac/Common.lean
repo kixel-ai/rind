@@ -1,0 +1,167 @@
+module
+
+public import VerifiedGarbage.Spec.Hmac
+public import VerifiedGarbage.Proof.Framework.WriteBytes
+import VerifiedGarbage.Proof.Framework.AddrArith
+import VerifiedGarbage.Proof.Framework.OmegaLit
+import VerifiedGarbage.Proof.Sha256.Stream
+import VerifiedGarbage.Proof.Framework.InstancePriority
+import VerifiedGarbage.Proof.Framework.GetElem
+import VerifiedGarbage.Proof.Framework.Offset
+import VerifiedGarbage.Proof.Framework.RegionsSub
+import VerifiedGarbage.Proof.Sha256.StateMem
+public import VerifiedGarbage.Proof.Framework.Mem
+public import VerifiedGarbage.Spec.Sha256
+
+/-!
+# HMAC-SHA-256: lemmas shared by every target
+
+Bytes copied between memory regions and read back, hash values written and
+read, and the streaming states `init` and `finalize` leave, about memory
+alone: every target's proof uses them, so they import no target's ISA or
+proofs.
+-/
+
+@[expose] public section
+
+namespace VG.Proof.Hmac.Common
+open VG
+open VG.Proof.Sha256.Stream (writeBytes write_eq_writeBytes writeBytes_append writeBytes_nil
+  compressList_append repr_nil repr_append_block)
+open VG.Spec.Sha256 (bytesAt stateAt Repr H0 HashValue Word)
+open VG.Spec.Hmac (xorPad opad)
+
+/-! ## Bytes -/
+
+private theorem toNat_ofNat_lt {n : Nat} (h : n < 2 ^ 64) : (BitVec.ofNat 64 n).toNat = n := by
+  rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt h
+
+theorem extractLsb'_read (m : Mem) (a : Addr) {n j : Nat} (hj : j < n) :
+    (m.read a n).extractLsb' (8 * j) 8 = m (a + BitVec.ofNat 64 j) := by
+  induction n generalizing a j with
+  | zero => omega_nat
+  | succ n ih =>
+    simp only [Mem.read]
+    cases j with
+    | zero =>
+      rw [BitVec.ofNat_eq_ofNat, BitVec.add_zero]
+      ext i hi
+      simp only [BitVec.getElem_extractLsb', BitVec.getLsbD_append]
+      simp [hi]
+    | succ j =>
+      rw [Offset.add_ofNat_succ a j,
+        ← ih (a := a + 1) (by omega_nat)]
+      ext i hi
+      simp only [BitVec.getElem_extractLsb', BitVec.getLsbD_append,
+        show ¬ (8 * (j + 1) + i < 8) by omega_nat, ite_false]
+      congr 1; omega_nat
+
+/-- Writing a word read from memory writes its bytes. -/
+theorem writeW_readW (m m' : Mem) (d s : Addr) (n : Nat) :
+    m.writeW d (m'.readW s (8 * n)) = writeBytes m d (bytesAt m' s n) := by
+  simp only [Mem.writeW, Mem.readW]
+  rw [show 8 * n / 8 = n by omega_nat, BitVec.setWidth_eq, BitVec.setWidth_eq, write_eq_writeBytes]
+  congr 1
+  simp only [bytesAt]
+  exact List.map_congr_left fun j hj => extractLsb'_read _ _ (List.mem_range.mp hj)
+
+theorem bytesAt_add (m : Mem) (p : Addr) (a b : Nat) :
+    bytesAt m p (a + b) = bytesAt m p a ++ bytesAt m (p + BitVec.ofNat 64 a) b := by
+  simp only [bytesAt, List.range_add, List.map_append, List.map_map]
+  congr 1
+  exact List.map_congr_left fun i _ => by
+    simp only [Function.comp_apply, BitVec.ofNat_add, BitVec.add_assoc]
+
+theorem bytesAt_writeBytes_sep (m : Mem) {p q : Addr} {n : Nat} (xs : List Byte)
+    (h : Mem.Sep p n q xs.length) (hn : n < 2 ^ 64) :
+    bytesAt (writeBytes m q xs) p n = bytesAt m p n := by
+  simp only [bytesAt]
+  refine List.map_congr_left fun i hi => ?_
+  have hi := List.mem_range.mp hi
+  simp only [writeBytes]
+  split
+  · exact absurd ‹_› (h _ (by rw [Mem.sub_ofNat_toNat p (by omega_nat)]; exact hi))
+  · rfl
+
+/-- One more word copied from `A` to `B`. -/
+theorem copy_mem (m : Mem) (A B : Addr) (n w : Nat)
+    (hsep : Mem.Sep A (w * n + w) B (w * n + w)) (hlt : w * n + w < 2 ^ 64) :
+    (writeBytes m B (bytesAt m A (w * n))).writeW (B + BitVec.ofNat 64 (w * n))
+      ((writeBytes m B (bytesAt m A (w * n))).readW (A + BitVec.ofNat 64 (w * n)) (8 * w)) =
+      writeBytes m B (bytesAt m A (w * n + w)) := by
+  rw [writeW_readW, bytesAt_writeBytes_sep]
+  · rw [bytesAt_add]
+    have := writeBytes_append m B (bytesAt m A (w * n)) (bytesAt m (A + BitVec.ofNat 64 (w * n)) w)
+      (by simp [bytesAt]; omega_nat)
+    simpa [bytesAt] using this
+  · intro x hx hy
+    simp only [bytesAt, List.length_map, List.length_range] at hy
+    apply hsep x _ (by omega_nat)
+    rw [show x - A = (x - (A + BitVec.ofNat 64 (w * n))) + BitVec.ofNat 64 (w * n) by rw [← BitVec.sub_sub, BitVec.sub_add_cancel],
+      BitVec.toNat_add, toNat_ofNat_lt (by omega_nat)]
+    have := Nat.mod_le ((x - (A + BitVec.ofNat 64 (w * n))).toNat + w * n) (2 ^ 64)
+    omega_nat
+  · omega_nat
+
+theorem bytesAt_zero (m : Mem) (p : Addr) : bytesAt m p 0 = [] := rfl
+
+theorem read_congr₂ {m m' : Mem} {a b : Addr} {n : Nat}
+    (h : ∀ i < n, m (a + BitVec.ofNat 64 i) = m' (b + BitVec.ofNat 64 i)) : m.read a n = m'.read b n := by
+  induction n generalizing a b with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Mem.read]
+    have h0 := h 0 (by omega_nat)
+    simp only [BitVec.add_zero] at h0
+    rw [h0, ih fun i hi => ?_]
+    have := h (i + 1) (by omega_nat)
+    rwa [Offset.add_ofNat_succ a i, Offset.add_ofNat_succ b i] at this
+
+/-- A hash value is determined by its 32 bytes. -/
+theorem stateAt_eq_of_bytes {m m' : Mem} {p q : Addr}
+    (h : ∀ i < 32, m (p + BitVec.ofNat 64 i) = m' (q + BitVec.ofNat 64 i)) : stateAt m p = stateAt m' q := by
+  apply Vector.ext
+  intro j hj
+  simp only [stateAt, Vector.getElem_ofFn, Mem.readW]
+  refine congrArg (BitVec.setWidth _) ?_
+  refine read_congr₂ fun i hi => ?_
+  have := h (4 * j + i) (by omega_nat)
+  rwa [show p + BitVec.ofNat 64 (4 * j + i) = p + BitVec.ofNat 64 (4 * j) + BitVec.ofNat 64 i by
+      simp only [BitVec.ofNat_add, BitVec.add_assoc],
+    show q + BitVec.ofNat 64 (4 * j + i) = q + BitVec.ofNat 64 (4 * j) + BitVec.ofNat 64 i by
+      simp only [BitVec.ofNat_add, BitVec.add_assoc]] at this
+
+theorem writeBytes_at (m : Mem) (q : Addr) (xs : List Byte) {i : Nat} (hi : i < xs.length)
+    (hl : xs.length < 2 ^ 64) : writeBytes m q xs (q + BitVec.ofNat 64 i) = xs.getD i 0 := by
+  simp only [writeBytes, Mem.sub_ofNat_toNat q (show i < 2 ^ 64 by omega_nat), hi, ite_true]
+
+theorem writeBytes_other (m : Mem) (q : Addr) (xs : List Byte) {x : Addr}
+    (hx : ¬ (x - q).toNat < xs.length) : writeBytes m q xs x = m x := by
+  simp only [writeBytes, hx, ite_false]
+
+theorem bytesAt_getD' (m : Mem) (p : Addr) {n i : Nat} (hi : i < n) :
+    (bytesAt m p n).getD i 0 = m (p + BitVec.ofNat 64 i) := by
+  simp [bytesAt, List.getD_eq_getElem?_getD, hi]
+
+theorem bytesAt_length (m : Mem) (p : Addr) (n : Nat) : (bytesAt m p n).length = n := by
+  simp [bytesAt]
+
+theorem bytesAt_writeBytes_self (m : Mem) (q : Addr) (xs : List Byte) (hl : xs.length < 2 ^ 64) :
+    bytesAt (writeBytes m q xs) q xs.length = xs := by
+  apply List.ext_getElem (by simp [bytesAt])
+  intro i h₁ h₂
+  simp only [bytesAt, List.getElem_map, List.getElem_range]
+  rw [writeBytes_at _ _ _ h₂ hl, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h₂, Option.getD_some]
+
+/-! ## Hash values
+
+Those of `Proof/Sha256/StateMem.lean`. -/
+
+export VG.Proof.Sha256.StateMem (word_sep readW_writeW_word stateAt_eq writeState stateAt_writeState)
+
+/-! ## Streaming states -/
+
+theorem xorPad_length (k : List Byte) (p : Byte) : (xorPad k p).length = k.length := by
+  simp [xorPad]
+
+end VG.Proof.Hmac.Common

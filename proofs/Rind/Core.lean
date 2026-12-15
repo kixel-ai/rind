@@ -1,5 +1,5 @@
 module
-public import Aeneas
+public import Rind.FunsExternal
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -8,8 +8,9 @@ open Aeneas Aeneas.Std Result
 
 Models of the standard-library items rind's translation and theorems use that
 Aeneas's library lacks, each following the Rust standard library, and opaque
-declarations for the random source, whose draw the functional spec leaves out.
-`Rind.X86_64.Simd` models the x86_64 intrinsics.
+declarations for the random source and assertion formatting, both outside
+the functional spec.
+`Rind.X86_64.Simd`, `Rind.X86_64.Argon2Simd` and `Rind.Aarch64.Neon` model intrinsics.
 -/
 
 /-- `Option::and_then`. -/
@@ -31,6 +32,18 @@ def core.result.Result.ok {T E : Type _} :
     core.result.Result T E → Result (Option T)
   | .Ok x => Std.Result.ok (some x)
   | .Err _ => Std.Result.ok none
+
+/-- Only the error variant is observed, not the error value. -/
+def core.result.Result.is_err {T E : Type _} : core.result.Result T E → Result Bool
+  | .Err _ => Std.Result.ok true
+  | .Ok _ => Std.Result.ok false
+
+/-- `Vec::try_reserve_exact` preserves the elements on either outcome. The caller
+supplies the allocator decision and observes only the error discriminant. -/
+def alloc.vec.Vec.try_reserve_exact {T : Type _} (granted : Nat → Nat → Bool)
+    (_A : Type _) (v : alloc.vec.Vec T) (n : Usize) :
+    Result (core.result.Result Unit Unit × alloc.vec.Vec T) :=
+  Std.Result.ok (if granted v.val.length n.val then .Ok () else .Err (), v)
 
 /-- `Result::map`. -/
 def core.result.Result.map {T E U F : Type _} (inst : core.ops.function.FnOnce F T U) :
@@ -66,6 +79,14 @@ def core.slice.Slice.split_last {T : Type _} (s : Slice T) : Result (Option (T �
   | some x => Std.Result.ok (some (x, .from s.val.dropLast (by
       have := s.property; simp only [List.length_dropLast]; omega)))
 
+/-- `Option::as_deref` borrows the contents through `Deref`. -/
+def core.option.Option.as_deref {T U : Type _} (inst : core.ops.deref.Deref T U) :
+    Option T → Result (Option U)
+  | none => Std.Result.ok none
+  | some x => do
+    let y ← inst.deref x
+    Std.Result.ok (some y)
+
 /-- `Option::as_deref_mut`: the contents' `deref_mut` borrow. Its write-back
 keeps the variant, which the borrow cannot change. -/
 def core.option.Option.as_deref_mut {T Target : Type _} (inst : core.ops.deref.DerefMut T Target) :
@@ -75,13 +96,22 @@ def core.option.Option.as_deref_mut {T Target : Type _} (inst : core.ops.deref.D
     let (y, back) ← inst.deref_mut x
     Std.Result.ok (some y, fun o => some (match o with | some y' => back y' | none => x))
 
+/-- `<&[T]>::default` is the empty slice. -/
+def Shared0Slice.Insts.CoreDefaultDefault.default (T : Type _) : Result (Slice T) :=
+  Std.Result.ok (Slice.new T)
+
 /-- `<&mut [T]>::default`: the empty slice. -/
 def Mut0Slice.Insts.CoreDefaultDefault.default (T : Type _) : Result (Slice T) :=
   Std.Result.ok (Slice.new T)
 
-/-- `Option::unwrap_or_default` of a mutable borrow, the one instance the
-translation reaches: the contents, or the default, whose write-back leaves
-`None`. -/
+/-- A shared borrow has no write-back. -/
+def core.option.Option.unwrap_or_default_shared {T : Type _} (inst : core.default.Default T) :
+    Option T → Result T
+  | some x => Std.Result.ok x
+  | none => inst.default
+
+/-- `Option::unwrap_or_default` of a mutable borrow returns the contents,
+or the default, whose write-back leaves `None`. -/
 def core.option.Option.unwrap_or_default {T : Type _} (inst : core.default.Default T) :
     Option T → Result (T × (T → Option T))
   | some x => Std.Result.ok (x, fun y => some y)
@@ -195,6 +225,14 @@ def core.num.I16.wrapping_neg (x : Std.I16) : Result Std.I16 :=
 
 /-- `i32::wrapping_neg`: the negation modulo 2^32. -/
 def core.num.I32.wrapping_neg (x : Std.I32) : Result Std.I32 :=
+  Std.Result.ok ⟨-x.bv⟩
+
+/-- `u8::wrapping_neg` computes negation modulo 2^8. -/
+def core.num.U8.wrapping_neg (x : Std.U8) : Result Std.U8 :=
+  Std.Result.ok ⟨-x.bv⟩
+
+/-- `u32::wrapping_neg` computes negation modulo 2^32. -/
+def core.num.U32.wrapping_neg (x : Std.U32) : Result Std.U32 :=
   Std.Result.ok ⟨-x.bv⟩
 
 /-- `u64::wrapping_neg`: the negation modulo 2^64. -/
@@ -345,6 +383,10 @@ def Shared0U8.Insts.CoreOpsBitBitAndU8U8.bitand (x y : Std.U8) : Result Std.U8 :
 def Shared0U64.Insts.CoreOpsBitBitAndU64U64.bitand (x y : Std.U64) : Result Std.U64 :=
   Std.Result.ok (x &&& y)
 
+/-- The boxed byte slice owns the same bytes. Only instantiated at u8. -/
+def BoxSlice.Insts.CoreConvertFromShared0Slice.from {T : Type} (_ : core.clone.Clone T)
+    (xs : Slice T) : Result (Slice T) := ok xs
+
 /-- `<Vec<T> as AsMut<[T]>>::as_mut`: the whole vector, which writes back to it. -/
 def alloc.vec.Vec.Insts.CoreConvertAsMutSlice.as_mut {T : Type _} (_A : Type _) (v : alloc.vec.Vec T) :
     Result ((Slice T) × (Slice T → alloc.vec.Vec T)) :=
@@ -408,12 +450,32 @@ def Mut1A.Insts.CoreCmpPartialEqMut0B.eq {A B : Type _} (inst : core.cmp.Partial
     (a : A) (b : B) : Result Bool :=
   inst.eq a b
 
-/-- `getrandom`'s error. -/
-opaque getrandom.error.Error : Type
+/-- `getrandom::fill` projected to the mutable-slice signature Aeneas translates. -/
+def getrandom.fill (s : Slice Std.U8) :
+    Result (core.result.Result Unit getrandom.error.Error × Slice Std.U8) := do
+  let (r, out) ← getrandom.fillBorrowed s
+  ok (r, out.val)
 
-/-- `getrandom::fill`, the system random source. -/
-opaque getrandom.fill :
-  Slice Std.U8 → Result ((core.result.Result Unit getrandom.error.Error) × (Slice Std.U8))
+/-- A returned borrow has the original length, including on a system error. -/
+theorem getrandom.fill_length {s out : Slice Std.U8} {r}
+    (h : getrandom.fill s = ok (r, out)) : out.length = s.length := by
+  unfold getrandom.fill at h
+  cases hr : getrandom.fillBorrowed s with
+  | ret p =>
+    rcases p with ⟨status, bytes⟩
+    simp [hr] at h
+    exact h.2 ▸ bytes.property
+  | vis e k => simp [hr] at h
+  | div => simp [hr] at h
+
+/-- The system source returns on the zeroed buffer a caller passes. -/
+def getrandom.Returns (n : Std.Usize) : Prop :=
+  ∃ p, getrandom.fillBorrowed (Array.repeat n 0#u8).to_slice = ok p
+
+theorem getrandom.fill_returns {n} (h : getrandom.Returns n) :
+    ∃ r out, getrandom.fill (Array.repeat n 0#u8).to_slice = ok (r, out) := by
+  obtain ⟨⟨r, out⟩, hr⟩ := h
+  exact ⟨r, out.val, by simp [getrandom.fill, hr]⟩
 
 /-- `core::array::from_fn`: `f` called on each index in order. -/
 def core.array.from_fn {T F : Type _} (N : Std.Usize)
@@ -430,6 +492,12 @@ def core.num.U32.swap_bytes (x : Std.U32) : Result Std.U32 :=
 /-- `u32::count_ones`: how many of its bits are set. -/
 def core.num.U32.count_ones (x : Std.U32) : Result Std.U32 :=
   Std.Result.ok ⟨BitVec.ofNat 32 ((List.range 32).filter fun i => x.bv.getLsbD i).length⟩
+
+/-- `[T]::fmt` is only needed to construct the Debug instance for
+`assert_eq!`. Leave it opaque. The order proofs establish equality before
+any failure formatting could run. -/
+opaque Slice.Insts.CoreFmtDebug.fmt {T : Type} (inst : core.fmt.Debug T) :
+  Slice T → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 
 /-- `Formatter::debug_c_like_enum_write_str`, which `derive(Debug)` calls for a
 fieldless enum with the names of all its variants and the offset of this one's:
@@ -538,6 +606,10 @@ partial_fixpoint
 
 /-- `<i32 as From<u8>>::from`: the byte, zero-extended. -/
 def I32.Insts.CoreConvertFromU8.from (x : Std.U8) : Result Std.I32 :=
+  ok ⟨x.bv.setWidth _⟩
+
+/-- `<i64 as From<u32>>::from` zero-extends the word. -/
+def I64.Insts.CoreConvertFromU32.from (x : Std.U32) : Result Std.I64 :=
   ok ⟨x.bv.setWidth _⟩
 
 /-- `u8::try_from(usize)`, used to validate ML-DSA's context length. -/

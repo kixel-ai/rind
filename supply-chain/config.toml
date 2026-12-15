@@ -16,16 +16,9 @@ url = "https://raw.githubusercontent.com/divviup/libprio-rs/main/supply-chain/au
 [imports.mozilla]
 url = "https://raw.githubusercontent.com/mozilla/supply-chain/main/audits.toml"
 
-[policy.blind-rsa-signatures]
-audit-as-crates-io = false
-
 [policy.rind]
 audit-as-crates-io = false
 criteria = "safe-to-deploy"
-dev-criteria = []
-
-[policy.rind-aead]
-criteria = []
 dev-criteria = []
 
 [policy.rind-aws-lc-rs]
@@ -38,10 +31,6 @@ criteria = []
 dev-criteria = []
 
 [policy.rind-cpuid]
-criteria = []
-dev-criteria = []
-
-[policy.rind-digest]
 criteria = []
 dev-criteria = []
 
@@ -59,25 +48,7 @@ audit-as-crates-io = false
 criteria = []
 dev-criteria = []
 
-[policy.rind-kem]
-criteria = []
-dev-criteria = []
-
 [policy.rind-object-store]
-audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-openmls]
-audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-python]
-criteria = []
-dev-criteria = []
-
-[policy.rind-rand-core]
 audit-as-crates-io = false
 criteria = []
 dev-criteria = []
@@ -94,10 +65,6 @@ dev-criteria = []
 
 [policy.rind-rustls]
 audit-as-crates-io = false
-criteria = []
-dev-criteria = []
-
-[policy.rind-signature]
 criteria = []
 dev-criteria = []
 

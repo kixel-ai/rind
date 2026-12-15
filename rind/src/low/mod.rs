@@ -326,6 +326,7 @@ pub(crate) const fn cpu_enabled(enabled: u32, wanted: u32) -> bool {
     path = "mcdt_none.rs"
 )]
 mod mcdt;
+pub(crate) mod p448;
 mod posint;
 
 pub(crate) use entry::Entry;
@@ -336,8 +337,6 @@ pub(crate) use generic::blockwise::{Blockwise, UpdateBlocks, pad, sha256_digest,
 pub(crate) use generic::chacha20::{chacha20_block, hchacha20};
 pub(crate) use generic::ct_copy::{ct_copy, ct_select_i16};
 pub(crate) use generic::ct_equal::{ct_equal, ct_equal_word};
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub(crate) use generic::edwards25519_msm::edwards25519_sum;
 #[cfg(test)]
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use generic::ghash::gcm_model;
@@ -420,9 +419,9 @@ pub(crate) use generic::{
         p384_montjmixadd,
     },
     limbs::p521::{
-        Naf as P521Naf, bignum_add_p521, bignum_aff_point_select_p521, bignum_inv_p521,
+        PublicSum as P521PublicSum, bignum_add_p521, bignum_aff_point_select_p521, bignum_inv_p521,
         bignum_mod_n521, bignum_mul_p521, bignum_neg_p521, bignum_sqr_p521, p521_jadd,
-        p521_jdouble, p521_jmixadd, p521_jscalarmul, p521_public_twin_multiply,
+        p521_jdouble, p521_jmixadd, p521_jscalarmul,
     },
     limbs::safegcd::bignum_coprime,
     mlkem::{
@@ -476,7 +475,6 @@ cfg_if::cfg_if! {
         #[cfg(all(test, feature = "ml-dsa"))]
         pub(crate) use x86_64::cpu::HaveAvx512Vl;
         pub(crate) use x86_64::bignum_add::bignum_add;
-        pub(crate) use x86_64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use x86_64::bignum_add_p256::bignum_add_p256;
         pub(crate) use x86_64::bignum_add_p384::bignum_add_p384;
         pub(crate) use x86_64::bignum_add_p521::bignum_add_p521;
@@ -495,7 +493,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::bignum_digitsize::bignum_digitsize;
         pub(crate) use x86_64::bignum_eq::bignum_eq;
         pub(crate) use x86_64::bignum_inv_p256::bignum_inv_p256;
-        pub(crate) use x86_64::adx_mux::bignum_invsqrt_p25519;
         pub(crate) use x86_64::bignum_inv_p384::bignum_inv_p384;
         pub(crate) use x86_64::bignum_inv_p521::bignum_inv_p521;
         pub(crate) use x86_64::adx_mux::bignum_madd_n25519;
@@ -524,9 +521,7 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::bignum_negmodinv::bignum_negmodinv;
         pub(crate) use x86_64::bignum_optsub::bignum_optsub;
         pub(crate) use x86_64::word_recip::word_recip;
-        pub(crate) use x86_64::adx_mux::bignum_sqr_p25519;
         pub(crate) use x86_64::adx_mux::bignum_sqr_p521;
-        pub(crate) use x86_64::bignum_sub_p25519::bignum_sub_p25519;
         pub(crate) use x86_64::adx_mux::bignum_tomont_p256;
         pub(crate) use x86_64::adx_mux::bignum_tomont_p384;
         pub(crate) use x86_64::adx_mux::curve25519_x25519;
@@ -539,9 +534,6 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::adx_mux::edwards25519_pdouble;
         pub(crate) use x86_64::adx_mux::edwards25519_scalarmulbase;
         pub(crate) use x86_64::adx_mux::edwards25519_msm;
-        pub(crate) use x86_64::adx_mux::edwards25519_mul_avx2;
-        #[cfg(test)]
-        pub(crate) use x86_64::adx_mux::edwards25519_mul_avx2_any;
         pub(crate) use x86_64::ghash;
         #[cfg(feature = "ml-dsa")]
         pub(crate) use x86_64::mldsa::{
@@ -618,7 +610,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::cpu::force_vg_contracts;
         pub(crate) use aarch64::aes_gcm;
         pub(crate) use aarch64::bignum_add::bignum_add;
-        pub(crate) use aarch64::bignum_add_p25519::bignum_add_p25519;
         pub(crate) use aarch64::bignum_add_p256::bignum_add_p256;
         pub(crate) use aarch64::bignum_add_p384::bignum_add_p384;
         pub(crate) use aarch64::bignum_add_p521::bignum_add_p521;
@@ -636,7 +627,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::bignum_inv_p256::bignum_inv_p256;
         pub(crate) use aarch64::bignum_inv_p384::bignum_inv_p384;
         pub(crate) use aarch64::bignum_inv_p521::bignum_inv_p521;
-        pub(crate) use aarch64::bignum_invsqrt_p25519::bignum_invsqrt_p25519;
         pub(crate) use aarch64::bignum_madd_n25519::bignum_madd_n25519;
         pub(crate) use aarch64::bignum_mod_n25519::bignum_mod_n25519;
         pub(crate) use aarch64::bignum_mod_n256::bignum_mod_n256;
@@ -663,9 +653,7 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::bignum_negmodinv::bignum_negmodinv;
         pub(crate) use aarch64::bignum_optsub::bignum_optsub;
         pub(crate) use aarch64::word_recip::word_recip;
-        pub(crate) use aarch64::bignum_sqr_p25519::bignum_sqr_p25519;
         pub(crate) use aarch64::bignum_sqr_p521::bignum_sqr_p521;
-        pub(crate) use aarch64::bignum_sub_p25519::bignum_sub_p25519;
         pub(crate) use aarch64::bignum_tomont_p256::bignum_tomont_p256;
         pub(crate) use aarch64::bignum_tomont_p384::bignum_tomont_p384;
         pub(crate) use aarch64::curve25519_x25519::curve25519_x25519;

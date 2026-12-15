@@ -288,6 +288,11 @@ OpenSSL <https://github.com/openssl/openssl>
   crypto/sha/asm/sha512-x86_64.pl, written by Andy Polyakov;
   for 32-bit ARM, Keccak-f[1600] in integer code and on NEON, generated from
   crypto/sha/asm/keccak1600-armv4.pl, written by Andy Polyakov.
+  Also rind/src/low/p448/openssl.rs, a Rust port of Mike Hamburg's field
+  multiplication and squaring in OpenSSL 3.5.9's
+  crypto/ec/curve448/arch_64/f_impl64.c with extra carries for fiat bounds.
+  Copyright 2014 Cryptography Research, Inc.
+  Copyright 2017-2024 The OpenSSL Project Authors. All Rights Reserved.
   Copyright 2005-2026 The OpenSSL Project Authors. All Rights Reserved.
   Copyright 2017-2026 The OpenSSL Project Authors. All Rights Reserved.
   License: Apache-2.0. OpenSSL has no NOTICE file.
@@ -297,11 +302,10 @@ curve25519-dalek <https://github.com/dalek-cryptography/curve25519-dalek>
   What: rind/src/low/x86_64/edwards25519_msm_avx2.rs, a port of
   curve25519-dalek 5.0.0's AVX2 backend (its field arithmetic, point
   formulas, and table of the base point's odd multiples), for Ed25519
-  verification and constant-time variable-base multiplication for
-  ristretto255 and edwards25519 on x86_64 CPUs with AVX2 but without ADX,
-  and on Zen 3, and for Ed25519 verification on Coffee Lake U0. Builds for
-  armv7 and the portable backend also link curve25519-dalek 5.1 itself,
-  whose license adds the Beneficial AI Foundation's line below.
+  verification on x86_64 CPUs with AVX2 but without ADX, on Zen 3, and on
+  Coffee Lake U0. Builds for armv7 and the portable backend also link
+  curve25519-dalek 5.1 itself, whose license adds the Beneficial AI
+  Foundation's line below.
   Copyright (c) 2016-2021 isis agora lovecruft. All rights reserved.
   Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
@@ -312,8 +316,8 @@ fiat-crypto <https://github.com/mit-plv/fiat-crypto>
   What: the files under rind/src/low/generic/fiat, which admin/import-fiat
   takes from fiat-crypto's generated Rust at commit
   67316f05d771f7f2db62beede59e9b56406a9efd, its fiat-crypto crate's 0.3.0
-  release: the P-256, P-384, and P-521 field arithmetic and the P-256 and
-  P-384 scalar arithmetic, on 64-bit and 32-bit words.
+  release: field arithmetic for P-256, P-384, P-521 and Curve448, and
+  P-256 and P-384 scalar arithmetic, on 64-bit and 32-bit words.
   Copyright (c) 2015-2020 the fiat-crypto authors.
   License: MIT OR Apache-2.0 OR BSD-1-Clause, which the files keep, taken
   under Apache-2.0. fiat-crypto has no NOTICE file.
@@ -370,22 +374,29 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause.
 
-  What: the Lean ISA models, the ML-KEM, SHA-3, SHA-512, X25519, Poly1305, and
-  ChaCha20-Poly1305 specs, and the RSA, ChaCha20, Ed25519, P-256, P-384, and
-  PBKDF2 specs and contracts rind's proofs import or restate, with the MD5, SHA-1,
-  SHA-2, and HMAC specs PBKDF2's import, and, for rind's leakage axioms, the
-  ML-KEM, ChaCha20-Poly1305, and P-256 ECDH contracts and their code (Impl/)
-  of the aarch64 SVE2 ChaCha20-Poly1305, x86_64 ML-KEM-768, and x86_64
-  AVX-512 IFMA P-256 ECDH routines, with the Impl/, spec (Spec/), and proof
-  framework (Proof/Framework/) modules it imports,
-  under proofs/verified-garbage/VerifiedGarbage, which admin/import-vg-models
-  copies byte for byte from verified-garbage
-  at the same commit. admin/import-vg-models --tables generates P-256's
+  What: the Lean ISA models, specifications, implementations, artifact
+  registrations and proofs under proofs/verified-garbage/VerifiedGarbage,
+  including their transitive imports, from the same commit. admin/import-vg-models
+  changes proofs in Proof/AesCtr/X86_64/Body.lean, Proof/Bignum/AArch64/CrtWs.lean
+  and Proof/Ed25519/X86_64/DecodePowers.lean as described in
+  proofs/verified-garbage/RIND.md and copies the other modules byte for byte.
+  admin/import-vg-models --tables generates P-256's
   Impl/P256/CombTable7.lean and GTable9.lean byte for byte. The modules
   carry no SPDX comment, so this entry names their license.
   Copyright (c) Individual contributors.
   License: Apache-2.0 OR BSD-3-Clause, taken under Apache-2.0.
   verified-garbage has no NOTICE file.
+
+sail-arm <https://github.com/rems-project/sail-arm>
+
+  What: excerpts from the Armv9.4-A model at commit
+  329d5009fe33afcf6fa2cda0e52c1c1ed3d8a1d8, translated to Lean for
+  the AArch64 instruction proofs only. The snapshot under admin/sail
+  and the generated EL0 slice under proofs/verified-garbage/ArmPilot
+  carry the upstream notices.
+  Copyright (c) 2023 Arm Limited (or its affiliates), Thomas Bauereiss,
+  Brian Campbell, Alasdair Armstrong, Alastair Reid, Peter Sewell
+  License: BSD-3-Clause-Clear.
 
 Beneficial AI Foundation's elliptic-curve
 <https://github.com/Beneficial-AI-Foundation/elliptic-curve>
@@ -746,3 +757,42 @@ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
 LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+BSD 3-Clause Clear license
+-------------------------------------
+
+Copyright (c) 2023
+  Arm Limited (or its affiliates),
+  Thomas Bauereiss,
+  Brian Campbell,
+  Alasdair Armstrong,
+  Alastair Reid,
+  Peter Sewell
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted (subject to the limitations in the
+disclaimer below) provided that the following conditions are met:
+
+  * Redistributions of source code must retain the above copyright
+    notice, this list of conditions and the following disclaimer.
+  * Redistributions in binary form must reproduce the above copyright
+    notice, this list of conditions and the following disclaimer in the
+    documentation and/or other materials provided with the distribution.
+  * Neither the name of ARM Limited nor the names of its contributors
+    may be used to endorse or promote products derived from this
+    software without specific prior written permission.
+
+NO EXPRESS OR IMPLIED LICENSES TO ANY PARTY'S PATENT RIGHTS ARE GRANTED
+BY THIS LICENSE. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND
+CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING,
+BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE
+COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT
+NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
+USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

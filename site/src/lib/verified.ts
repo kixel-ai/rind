@@ -133,7 +133,7 @@ export const operationCount = sections.reduce((n, s) => n + s.rows.length, 0);
 // What rind's proofs trust, and the record of the proofs themselves.
 export const trustBase = `${repoUrl}/blob/main/proofs/README.md#trust-base`;
 export const verifiedToml = `${repoUrl}/blob/main/benchmarks/verified.toml`;
-export const benchmarksMd = `${repoUrl}/blob/main/BENCHMARKS.md`;
+export const benchmarksMd = `${repoUrl}/blob/main/docs/benchmarks.md`;
 
 // A host's column heading.
 export const hostHeading = (h: Host) => `${h.name}: ${h.cpu}, ${osName[h.os]}`;

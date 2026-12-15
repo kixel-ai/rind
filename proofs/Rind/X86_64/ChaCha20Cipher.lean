@@ -2,7 +2,7 @@ module
 public import Rind.X86_64.ChaCha20Avx2
 public import Rind.X86_64.ChaCha20Generic
 public import Rind.X86_64.LinuxBuild
-import Rind.X86_64.Generated.S2nSymmetric
+import Rind.X86_64.Generated.ChaCha20Ssse3
 import Rind.X86_64.HolBindings
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -21,33 +21,20 @@ over axioms restating VG's theorems, `Rind.X86_64.ChaCha20Avx2` the kernel,
 `Rind.X86_64.ChaCha20Generic` HACL*'s loop, and this file `cipher` and the
 API's `apply_keystream`, at every length.
 
-For aws-lc's SSSE3 routine, rind proves the routine itself: its HOL Light
-proof `CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT`, in
-`proofs/hol-light/x86_64/chacha20_ctr32_ssse3_4x.ml` at rind's commit, that
-rind's naked function, as rind's Linux build emits it, computes s2n-bignum's
-`chacha20_encrypt` in place on a nonempty buffer, gives the generated
-axiom from which `chacha20_ctr32_ssse3_4x_spec` follows. `admin/prove` checks the HOL Light proof against the object code
-rind's release build emits, its instructions, relocations, and the table they
-read, on s2n-bignum's x86 model with the instructions rind adds to it, which
-`admin/prove cosim` checks against the CPU, but for the `rep ret` (`F3 C3`) the
-routine returns with, which the proof steps as `RET` and cosimulation omits
-because the return leaves its harness. The safety contract itself
-asks only for a nonempty buffer; the theorem's other hypotheses hold of every
-call under the generator's platform assumptions. In particular, the buffer is a live
-`&mut [u8]` allocation, so it overlaps neither the code, the table, nor the
-336 bytes from the 328 below the stack pointer, where the routine keeps its
-frame, through the return address (the call's own frame, which the buffer
-predates), and it ends at or below 2^64, as x86_64's user addresses do; the
-ABI aligns the stack pointer to 16 bytes before the call; and the linker
-places the table, which its type aligns to 16 bytes, within the reach of the
-five instructions that address it. The 32-bit block counter wraps, in the
-routine and in the spec alike. The generator checks the key, counter, nonce,
-and buffer arguments against the wrapper.
+`ChaCha20Ssse3Proof.lean` proves the Linux routine computes RFC 8439
+encryption in place for every nonempty length, including counter wrap.
+It also proves the System V frame and equal branch and address traces.
+`admin/prove` matches the instructions, relocations and aligned table
+prefixes to the release object. The generated binding follows the wrapper's
+two uses of the same buffer pointer, its byte length, key and counter/nonce.
+The mutable slice is disjoint from the statics and the call's frame, which
+extends from 328 bytes below RSP through the eight-byte return address.
+The routine writes only the first 320 bytes of scratch before releasing all
+328. The ABI aligns RSP plus eight to 16 bytes at entry.
 
 The proof is of the `x86_64-unknown-linux-gnu` build's object only. Apple's build assembles its own
 copy, `ChaCha20_ctr32_ssse3_4x.apple.s`, which lacks the entry's `.align 32`,
-so its branches can land at other offsets, and whose two tables are separate
-statics, not one section, so nothing here covers an x86_64 Mac's SSSE3 routine. The axiom and
+so its branches can land at other offsets. The axiom and
 `RunsCipher` take `LinuxBuild`, that rind's build assembled the Linux object,
 as a hypothesis, which no axiom states; `cipher_all_spec` and `RunsCipher` take
 it only where `new` picks no VG routine and finds SSSE3, so a CPU that runs
@@ -61,7 +48,7 @@ open low.x86_64.chacha20 (VgState)
 
 /-! ## The dispatch, `ChaCha20::cipher` -/
 
-/-- `CHACHA20_CTR32_SSSE3_4X_SUBROUTINE_CORRECT`: aws-lc's
+/-- aws-lc's
 `ChaCha20_ctr32_ssse3_4x`, as `cipher_ssse3_4x` calls it, XORs RFC 8439's
 keystream into a nonempty buffer in place, the block counter wrapping, in
 rind's Linux build: the proof is of that object only. -/
@@ -220,12 +207,8 @@ theorem apply_keystream_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
         have := congrArg BitVec.toNat hcn0
         simpa only [UScalar.bv_toNat] using this
       have hsc : cc.ssse3.isSome → vs.isSome := by
-        intro h
-        first
-          | exact h
-          | (rw [← ‹cc.ssse3 = vs›]; exact h)
-          | (rw [‹vs = cc.ssse3›]; exact h)
-          | simp_all
+        rw [‹cc.ssse3 = vs›]
+        exact id
       have hvg : cc.vg = none → ¬ (va.isSome ∨ vb.isSome) := by
         intro hv h
         have := cc_post2.mpr h

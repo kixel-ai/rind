@@ -30,8 +30,10 @@ def RunsVaesAesGcm : Prop :=
   (∃ s, low.x86_64.cpu.HaveSsse3.check = ok s) ∧
   ((∃ token zen5 vg, low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok (some token) ∧
       low.x86_64.cpu.HaveAvx512ForAesGcm.is_zen5 token = ok zen5 ∧
-      core.bool.Bool.then low.x86_64.ghash.GhashTableAvx512.new.closure.Insts.CoreOpsFunctionFnOnceTupleLazyVgKey
-        zen5 token = ok vg ∧ ∀ c, vg = some c → VgCellEmpty c) ∨
+      (do
+        let vg ← low.x86_64.cpu.HaveAvx512ForAesGcm.vg_anywhere token
+        let cell ← low.x86_64.aes_gcm_vg.LazyVgKey.with vg
+        core.bool.Bool.then_some zen5 cell) = ok vg ∧ ∀ c, vg = some c → VgCellEmpty c) ∨
     (low.x86_64.cpu.HaveAvx512ForAesGcm.check = ok none ∧
       ∃ token movbe, low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = ok (some token) ∧
         low.x86_64.cpu.HaveVaesAvx2ForAesGcm.avx_movbe token = ok movbe))
@@ -64,11 +66,7 @@ theorem aes_gcm_new_vaes_spec (h : RunsVaesAesGcm) (alg : Algorithm) (key : Slic
   set kw := seqNat8ToSeqNat32LE (bvs key.val)
   have hkl : kw.length = nk alg := by
     rcases hk with ⟨rfl, hl⟩ | ⟨rfl, hl⟩ | ⟨rfl, hl⟩ <;> simp [kw, seqNat8ToSeqNat32LE_length, bvs, hl, nk]
-  have hkey : mid.aes.expand_key key ⦃ k => ∃ hwk, k = .Hw hwk ∧ HwKeyIs alg kw hwk ⦄ := by
-    rcases hk with ⟨rfl, hl⟩ | ⟨rfl, hl⟩ | ⟨rfl, hl⟩
-    · exact WP.spec_mono (expand_key128_spec hni key hl) fun k ⟨k128, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
-    · exact WP.spec_mono (expand_key192_spec hni key hl) fun k ⟨k192, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
-    · exact WP.spec_mono (expand_key256_spec hni key hl) fun k ⟨k256, hk1, hk2⟩ => ⟨_, hk1, rfl, hk2⟩
+  have hkey := expand_hw_key_spec hni alg key hk
   unfold mid.aes_gcm.AesGcm.new
   rw [he, bind_ok]
   apply WP.spec_bind hkey

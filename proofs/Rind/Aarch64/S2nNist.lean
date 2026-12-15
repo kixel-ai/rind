@@ -1,8 +1,11 @@
 module
 public import Rind.Aarch64.S2nBignum
 import Rind.Aarch64.Generated.S2nNist
+import Rind.Aarch64.Generated.MixAddP256
+import Rind.Aarch64.Generated.MixAddP384
+import Rind.NistMixAdd
 public import Rind.Nist
-import Rind.P256Group
+public import Rind.P256Table
 import Rind.P384Group
 import Rind.P521Group
 @[expose] public section
@@ -99,14 +102,6 @@ rind's aarch64 P-256 runs the `_alt` scalar multiplications and Montgomery
 multiplication and squaring under the plain names, and the plain sources of
 the other routines, which have no `_alt`. -/
 
-/-- `p256_tabulates P 6 tab len tabulation`, for the table rind passes: entry
-`j` of row `i`, counting entries from 1, represents `P` times 2⁶ⁱ·j. Its length
-condition, (256 / 6 + 1) · 2⁵ · 64 ≤ len, is the type's 43 rows of 256 words,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmulbase_alt.ml#L3063 -/
-def p256Tabulates (P : P256Point) (table : Std.Array (Std.Array U64 256#usize) 43#usize) : Prop :=
-  ∀ i < 43, ∀ j, 1 ≤ j → j ≤ 32 →
-    p256Represents2 (p256Pow P (2 ^ (6 * i) * j)) (pairNat ((table.val[i]!).val.drop (8 * (j - 1))))
-
 /-- `BIGNUM_TOMONT_P256_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_tomont_p256.ml#L415 -/
 @[step]
@@ -197,21 +192,38 @@ theorem p256_montjdouble_spec (p3 p1 : Std.Array U64 12#usize) :
       ∀ P, p256Represents P (tripleNat p1.val) → p256Represents (p256Add P P) (tripleNat r.val) ⦄ :=
   p256_montjdouble_spec_generated p3 p1
 
+private theorem same_words {x y : List U64} (h : x.map (·.bv) = y.map (·.bv)) :
+    wordsNat x = wordsNat y := by
+  have e := congrArg (List.map (@BitVec.toNat 64)) h
+  simp only [List.map_map, Function.comp_def, U64.bv_toNat] at e
+  unfold wordsNat
+  rw [e]
+
 /-- `P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjmixadd_alt.ml#L2108,
-for unequal points, and rind's `P256_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
-in `proofs/hol-light/aarch64/p256_montjmixadd.ml`, for equal or opposite ones,
-whose sum's z is zero. -/
+for unequal points. The inline block's z does not depend on affine y, so
+changing y proves z is zero even for equal or opposite inputs. -/
 @[step]
 theorem p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U64 8#usize) :
     low.aarch64.p256_montjmixadd.p256_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p256Represents P1 (tripleNat p1.val) → p256Represents2 P2 (pairNat p2.val) →
         (P1 ≠ P2 → p256Represents (p256Add P1 P2) (tripleNat r.val)) ∧
-        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ :=
-  WP.spec_mono
-    (WP.spec_and (p256_montjmixadd_unequal_spec_generated p3 p1 p2)
-      (p256_montjmixadd_same_x_spec_generated p3 p1 p2)) fun _ h P Q hp hq =>
-    ⟨fun hne => h.1 P Q ⟨hp, hq, hne⟩, fun he => h.2 P Q ⟨hp, hq, he⟩⟩
+        (P1 = P2 ∨ P1 = p256Neg P2 → (tripleNat r.val).2.2 = 0) ⦄ := by
+  have run (q) := WP.spec_and (p256_montjmixadd_unequal_spec_generated p3 p1 q)
+    (p256_montjmixadd_same_x_spec_generated p3 p1 q)
+  refine WP.spec_mono (run p2) fun r h P Q hp hq =>
+    ⟨fun hne => h.1 P Q ⟨hp, hq, hne⟩, fun he => ?_⟩
+  obtain ⟨q, R, hx, hy, hR, ne, sum⟩ := nist.different_y (n := 4) rfl (by decide)
+    (by unfold p256RInv; decide) p256RInv_spec.1 p2 hq.2.2 he
+  obtain ⟨u, hu, seen⟩ := WP.spec_exists (run q)
+  have hr := hu P R ⟨hp, ⟨by change wordsNat (q.val.take 4) < p256; rw [hx]; exact hq.1, hy, hR⟩, ne⟩
+  change q.val.take ((8#usize).val / 2) = p2.val.take _ at hx
+  rw [hx] at seen
+  have z : (tripleNat r.val).2.2 = (tripleNat u.val).2.2 := same_words (h.2.unique seen)
+  rw [z]
+  have hu' := hr.2.2.2
+  rw [show p256Add P R = none from sum] at hu'
+  exact nist.infinity_z p256RInv_spec.2 hr.2.2.1 hu'
 
 /-! ### P-384 -/
 
@@ -301,19 +313,29 @@ theorem p384_montjdouble_spec (p3 p1 : Std.Array U64 18#usize) :
 
 /-- `P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjmixadd_alt.ml#L3895,
-for unequal points, and rind's `P384_MONTJMIXADD_ALT_SAME_X_SUBROUTINE_CORRECT`,
-in `proofs/hol-light/aarch64/p384_montjmixadd.ml`, for equal or opposite
-ones, whose sum's z is zero. -/
+for unequal points. The inline block's z does not depend on affine y, so
+changing y proves z is zero even for equal or opposite inputs. -/
 @[step]
 theorem p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U64 12#usize) :
     low.aarch64.p384_montjmixadd.p384_montjmixadd p3 p1 p2 ⦃ r =>
       ∀ P1 P2, p384Represents P1 (tripleNat6 p1.val) → p384Represents2 P2 (pairNat6 p2.val) →
         (P1 ≠ P2 → p384Represents (p384Add P1 P2) (tripleNat6 r.val)) ∧
-        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ :=
-  WP.spec_mono
-    (WP.spec_and (p384_montjmixadd_unequal_spec_generated p3 p1 p2)
-      (p384_montjmixadd_same_x_spec_generated p3 p1 p2)) fun _ h P Q hp hq =>
-    ⟨fun hne => h.1 P Q ⟨hp, hq, hne⟩, fun he => h.2 P Q ⟨hp, hq, he⟩⟩
+        (P1 = P2 ∨ P1 = p384Neg P2 → (tripleNat6 r.val).2.2 = 0) ⦄ := by
+  have run (q) := WP.spec_and (p384_montjmixadd_unequal_spec_generated p3 p1 q)
+    (p384_montjmixadd_same_x_spec_generated p3 p1 q)
+  refine WP.spec_mono (run p2) fun r h P Q hp hq =>
+    ⟨fun hne => h.1 P Q ⟨hp, hq, hne⟩, fun he => ?_⟩
+  obtain ⟨q, R, hx, hy, hR, ne, sum⟩ := nist.different_y (n := 6) rfl (by decide)
+    (by unfold p384RInv; decide) p384RInv_spec.1 p2 hq.2.2 he
+  obtain ⟨u, hu, seen⟩ := WP.spec_exists (run q)
+  have hr := hu P R ⟨hp, ⟨by change wordsNat (q.val.take 6) < p384; rw [hx]; exact hq.1, hy, hR⟩, ne⟩
+  change q.val.take ((12#usize).val / 2) = p2.val.take _ at hx
+  rw [hx] at seen
+  have z : (tripleNat6 r.val).2.2 = (tripleNat6 u.val).2.2 := same_words (h.2.unique seen)
+  rw [z]
+  have hu' := hr.2.2.2
+  rw [show p384Add P R = none from sum] at hu'
+  exact nist.infinity_z p384RInv_spec.2 hr.2.2.1 hu'
 
 /-- `BIGNUM_NEG_P384_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p384.ml#L99 -/
