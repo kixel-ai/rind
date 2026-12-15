@@ -68,7 +68,52 @@ def FrameBase.index : FrameBase → Nat
   | .sp => 31
   | .fp => 29
 
+/-- A general register or SP (encoding 31) used as an address base. -/
+inductive Base | reg (r : Reg) | sp
+  deriving DecidableEq, Repr
+
+def Base.addr : Base → State → Addr
+  | .sp, s => s.vg.sp
+  | .reg r, s => s.vg.gpr r
+
+def Base.index : Base → Nat
+  | .sp => 31
+  | .reg r => r.index
+
+def Base.aligned (b : Base) (s : State) : Bool :=
+  b != .sp || s.vg.sp.toNat % 16 == 0
+
 inductive Instr
+  /-- TST of the low imms + 1 bits, and the explicit HINT #0. -/
+  | tstLow (n : Reg) (imms : Fin 63)
+  | nop
+  /-- The frame record, with the adjustment in 16-byte units. -/
+  | saveFp (units : Fin 33)
+  | loadFp (units : Fin 16)
+  /-- MOV SP, Xn (none names the frame pointer), SUB SP, Xn, #imm. -/
+  | movSp (n : Option Reg)
+  | subToSp (n : Reg) (bytes : Fin 4096)
+  /-- Extended-register ADD/SUB from SP, UXTX. -/
+  | addFromSp (d m : Reg)
+  | subFromSp (d m : Reg) (sh : Fin 5)
+  | cmpFp (n : Reg)
+  /-- Zero as the left operand of ADCS or EXTR, or MOV's source. -/
+  | adcsZeroLeft (d m : Reg)
+  | extrZeroLeft (d m : Reg) (lsb : Fin 64)
+  | movZero (d : Reg)
+  /-- LDR and STR X with positive writeback, or unsigned register offset. -/
+  | ldrPost (t n : Reg) (bytes : Fin 256)
+  | ldrPre (t n : Reg) (bytes : Fin 256)
+  | strPost (t n : Reg) (bytes : Fin 256)
+  | ldrReg (t : Reg) (n : Base) (m : Reg)
+  /-- LDUR/STUR at a nonpositive byte offset. None as data denotes XZR. -/
+  | ldur (t n : Reg) (back : Fin 257)
+  | stur (t : Option Reg) (n : Reg) (back : Fin 257)
+  /-- STP at a nonpositive offset, with post-index, or of XZR twice.
+  All offsets are in doublewords. -/
+  | stpBack (t u n : Reg) (back : Fin 65)
+  | stpPost (t u n : Reg) (off : Fin 64)
+  | stpZeros (n : Base) (off : Fin 64)
   /-- ADRP and ADD of the same symbol plus a byte offset, relocated as a pair. -/
   | adrOffset (d : Reg) (name : String) (off : Nat)
   /-- BIC (32-bit, no shift), EOR (32-bit, LSR), ADD (64-bit, LSL). -/
@@ -392,6 +437,64 @@ An access through `sp` faults unless it is 16-byte aligned, as Linux's
 SCTLR_EL1.SA0 makes it (DDI 0487 D1.3.10, "SP alignment checking"), and
 AAPCS64 keeps it (§6.4.5.1, "SP mod 16 = 0"). -/
 def exec : Instr → State → Option State
+  -- DDI 0487 C6.2. Writeback never aliases a transfer register.
+  | .tstLow n k, s =>
+    let v := s.vg.gpr n &&& bitMask (k.val + 1) 0
+    some { s with vg := { s.vg with nf := v.msb, zf := decide (v = 0), c := false, vf := false } }
+  | .nop, s => some s
+  | .saveFp k, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      let a := s.vg.sp - BitVec.ofNat 64 (16 * k.val)
+      (s.vg.store a 8 s.x29).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr .x30)).map fun g => { s with vg := { g with sp := a } }
+    else none
+  | .loadFp k, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      (s.vg.load s.vg.sp 8).map fun x =>
+        { vg := { s.vg with sp := s.vg.sp + BitVec.ofNat 64 (16 * k.val) }, x29 := x }
+    else none
+  | .movSp n, s => some { s with vg := { s.vg with sp := n.elim s.x29 s.vg.gpr } }
+  | .subToSp n k, s => some { s with vg := { s.vg with sp := s.vg.gpr n - BitVec.ofNat 64 k.val } }
+  | .addFromSp d m, s => some { s with vg := s.vg.write .x d (s.vg.sp + s.vg.gpr m) }
+  | .subFromSp d m sh, s => some { s with vg := s.vg.write .x d (s.vg.sp - (s.vg.gpr m <<< sh.val)) }
+  | .cmpFp n, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~s.x29) true }
+  | .adcsZeroLeft d m, s => some { s with vg := s.vg.addWithCarry .x d 0 (s.vg.gpr m) s.vg.c }
+  | .extrZeroLeft d m k, s => some { s with vg := s.vg.write .x d (s.vg.gpr m >>> k.val) }
+  | .movZero d, s => some { s with vg := s.vg.write .x d 0 }
+  | .ldrPost t n k, s =>
+    if t = n then none else
+    (s.vg.load (s.vg.gpr n) 8).map fun x =>
+      { s with vg := (s.vg.write .x t x).write .x n (s.vg.gpr n + BitVec.ofNat 64 k.val) }
+  | .ldrPre t n k, s =>
+    if t = n then none else
+    let a := s.vg.gpr n + BitVec.ofNat 64 k.val
+    (s.vg.load a 8).map fun x => { s with vg := (s.vg.write .x t x).write .x n a }
+  | .strPost t n k, s =>
+    if t = n then none else
+    (s.vg.store (s.vg.gpr n) 8 (s.vg.gpr t)).map fun g =>
+      { s with vg := g.write .x n (s.vg.gpr n + BitVec.ofNat 64 k.val) }
+  | .ldrReg t n m, s =>
+    if n.aligned s then
+      (s.vg.load (n.addr s + s.vg.gpr m) 8).map fun x => { s with vg := s.vg.write .x t x }
+    else none
+  | .ldur t n k, s =>
+    (s.vg.load (s.vg.gpr n - BitVec.ofNat 64 k.val) 8).map fun x => { s with vg := s.vg.write .x t x }
+  | .stur t n k, s =>
+    (s.vg.store (s.vg.gpr n - BitVec.ofNat 64 k.val) 8 (t.elim 0 s.vg.gpr)).map fun g => { s with vg := g }
+  | .stpBack t u n k, s =>
+    let a := s.vg.gpr n - BitVec.ofNat 64 (8 * k.val)
+    (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+      (g.store (a + 8) 8 (s.vg.gpr u)).map fun g => { s with vg := g }
+  | .stpPost t u n k, s =>
+    if t = n ∨ u = n then none else
+    let a := s.vg.gpr n
+    (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+      (g.store (a + 8) 8 (s.vg.gpr u)).map fun g => { s with vg := g.write .x n (a + BitVec.ofNat 64 (8 * k.val)) }
+  | .stpZeros n k, s =>
+    if n.aligned s then
+      let a := n.addr s + BitVec.ofNat 64 (8 * k.val)
+      (s.vg.store a 8 0).bind fun g => (g.store (a + 8) 8 0).map fun g => { s with vg := g }
+    else none
   | .adrOffset d name off, s =>
     some { s with vg := s.vg.write .x d (s.vg.syms name + BitVec.ofNat 64 off) }
   -- DDI 0487 C6.2, shifted register operations. W writes zero-extend.
@@ -653,6 +756,17 @@ def exec : Instr → State → Option State
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others each register's or doubleword's. -/
 def addrs : Instr → State → List Addr
+  | .tstLow .., _ | .nop, _ | .movSp .., _ | .subToSp .., _ | .addFromSp .., _ | .subFromSp .., _
+  | .cmpFp .., _ | .adcsZeroLeft .., _ | .extrZeroLeft .., _ | .movZero .., _ => []
+  | .saveFp k, s => let a := s.vg.sp - BitVec.ofNat 64 (16 * k.val); [a, a + 8]
+  | .loadFp _, s => [s.vg.sp]
+  | .ldrPost _ n _, s | .strPost _ n _, s => [s.vg.gpr n]
+  | .ldrPre _ n k, s => [s.vg.gpr n + BitVec.ofNat 64 k.val]
+  | .ldrReg _ n m, s => [n.addr s + s.vg.gpr m]
+  | .ldur _ n k, s | .stur _ n k, s => [s.vg.gpr n - BitVec.ofNat 64 k.val]
+  | .stpBack _ _ n k, s => let a := s.vg.gpr n - BitVec.ofNat 64 (8 * k.val); [a, a + 8]
+  | .stpPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + 8]
+  | .stpZeros n k, s => let a := n.addr s + BitVec.ofNat 64 (8 * k.val); [a, a + 8]
   | .adrOffset .., _ => []
   | .bicW .., _ | .eorLsrW .., _ | .addLsl .., _ | .subSp16, _ | .addSp16, _ => []
   | .ldrWPost _ n, s => [s.vg.gpr n]
@@ -728,6 +842,7 @@ abbrev isa : ISA where
   ret s u := (VG.AArch64.ret s.vg u.vg).map fun g => {u with vg := g}
   retAddrs _ := []
   writesSp
+    | .saveFp .. | .loadFp .. | .movSp .. | .subToSp .. => true
     | .saveFrame128 | .restoreFrame128 | .restoreFrame16 | .subSp16 | .addSp16 => true
     | .subSp .. | .addSp .. | .savePair .. | .restorePair .. => true
     | .stpFrame | .ldrFp | .stpDPre .. | .ldpDPost .. => true
@@ -757,6 +872,28 @@ encoding of its own (`Instr.encode`); LD1 and ST1 (multiple structures),
 and `0 Q 0011001 L 0 11111 opcode size Rn Rt` post-index by the immediate,
 `L` 1 for LD1; and the frame's three fixed words. -/
 def Instr.encode : Instr → Option (List Nat)
+  | .tstLow n k => some [0xF240001F ||| k.val <<< 10 ||| n.index <<< 5]
+  | .nop => some [0xD503201F]
+  | .saveFp k => some [0xA9807BFD ||| ((128 - 2 * k.val) % 128) <<< 15]
+  | .loadFp k => some [0xF84007FD ||| k.val <<< 16]
+  | .movSp n => some [0x9100001F ||| (n.elim 29 Reg.index) <<< 5]
+  | .subToSp n k => some [0xD100001F ||| k.val <<< 10 ||| n.index <<< 5]
+  | .addFromSp d m => some [0x8B2063E0 ||| m.index <<< 16 ||| d.index]
+  | .subFromSp d m sh => some [0xCB2063E0 ||| m.index <<< 16 ||| sh.val <<< 10 ||| d.index]
+  | .cmpFp n => some [0xEB1D001F ||| n.index <<< 5]
+  | .adcsZeroLeft d m => some [0xBA0003E0 ||| m.index <<< 16 ||| d.index]
+  | .extrZeroLeft d m k => some [0x93C003E0 ||| m.index <<< 16 ||| k.val <<< 10 ||| d.index]
+  | .movZero d => some [0xAA1F03E0 ||| d.index]
+  | .ldrPost t n k => some [0xF8400400 ||| k.val <<< 12 ||| n.index <<< 5 ||| t.index]
+  | .ldrPre t n k => some [0xF8400C00 ||| k.val <<< 12 ||| n.index <<< 5 ||| t.index]
+  | .strPost t n k => some [0xF8000400 ||| k.val <<< 12 ||| n.index <<< 5 ||| t.index]
+  | .ldrReg t n m => some [0xF8606800 ||| Enc.rdnm t.index n.index m.index]
+  | .ldur t n k => some [0xF8400000 ||| ((512 - k.val) % 512) <<< 12 ||| n.index <<< 5 ||| t.index]
+  | .stur t n k => some [0xF8000000 ||| ((512 - k.val) % 512) <<< 12 ||| n.index <<< 5 ||| t.elim 31 Reg.index]
+  | .stpBack t u n k =>
+    some [0xA9000000 ||| ((128 - k.val) % 128) <<< 15 ||| u.index <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .stpPost t u n k => some [0xA8800000 ||| k.val <<< 15 ||| u.index <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .stpZeros n k => some [0xA9007C1F ||| k.val <<< 15 ||| n.index <<< 5]
   | .adrOffset .. => none -- layout supplies the two ELF relocations
   -- DDI 0487 C6.2: shift field 01 for LSR, 00 for LSL.
   | .bicW d n m => some [0x0A200000 ||| Enc.rdnm d.index n.index m.index]

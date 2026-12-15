@@ -12,14 +12,15 @@ Decided with steelhead99x on 2026-12-13 ([PR #1926](https://github.com/kixel-ai/
 
 [PR #1926](https://github.com/kixel-ai/rind/pull/1926) cites upstream s2n-bignum's `BIGNUM_EQ_CORRECT` for AArch64 `bignum_eq`. The theorem ends before RET, where rind's inline block ends. `admin/prove bytes` compares that block to upstream and `admin/apple-bytes` checks Apple's build.
 
+[PR #2098](https://github.com/kixel-ai/rind/pull/2098) proves the generic path and registers all three paths for byte checks and hardware cosimulation. Both architectures now use the same word arithmetic.
+
 ### Remains
 
-Reuse ISA-independent word arithmetic from the x86_64 Montgomery proofs. Keep the HOL Light proof and binding until the three Lean paths compose into the wrapper contract.
+Keep the HOL Light proof and binding until the three Lean paths compose into the wrapper contract.
 
 - [Generic s2n-bignum leakage proofs](/quest/m3/verified/aarch64-s2n-bignum-leakage.md) tracks the missing `bignum_eq` branch and address trace theorem with the other generic routines.
 
 ## Required
 
-- [Generic multiplication](/quest/m3/verified/hol-light-to-lean/aarch64-bn-mul-mont-generic.md) - proves the generic path and registers the program
 - [Four-limb multiplication](/quest/m3/verified/hol-light-to-lean/aarch64-bn-mul-mont-4x.md) - proves `__bn_mul4x_mont`
 - [Eight-limb squaring and dispatch](/quest/m3/verified/hol-light-to-lean/aarch64-bn-mul-mont-sqr8x.md) - proves `__bn_sqr8x_mont`, joins dispatch, and retires HOL Light and this tracker

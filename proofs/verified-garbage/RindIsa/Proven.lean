@@ -1,5 +1,6 @@
 module
 public import RindIsa.AArch64.AesGcm8x192
+public import RindIsa.AArch64.BnMulMont
 public import RindIsa.AArch64.ChaCha20Poly1305
 public import RindIsa.AArch64.Compare
 public import RindIsa.Drop
@@ -126,6 +127,20 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),
    ("rind::low::aarch64::mldsa_pointwise_acc_l5::mldsa_pointwise_acc_l5", MlDsa.pointwiseAcc 5),
    ("rind::low::aarch64::mldsa_pointwise_acc_l7::mldsa_pointwise_acc_l7", MlDsa.pointwiseAcc 7)]
+
+namespace BnMulMont
+
+def path := "rind::low::aarch64::mont::bn_mul_mont"
+
+/-- The same blocks and branch tests for inventory and hardware comparison. -/
+def pieces : List (String × VG.Prog isa) :=
+  order.map fun l =>
+    let (is, exit) := piece l
+    (path, match exit with
+      | .branch c .. => .seq (.block is) (.ite c (.block []) (.block []))
+      | _ => .block is)
+
+end BnMulMont
 
 end Rind.AArch64
 

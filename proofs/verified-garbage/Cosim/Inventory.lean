@@ -201,6 +201,10 @@ def printForms (path : System.FilePath) : IO Unit := do
   -- Inspect the actual function layout, including shared exits and padding.
   -- Inline blocks have no implicit return.
   let mut layouts := #[]
+  let some mont := Rind.AArch64.BnMulMont.code
+    | throw (IO.userError "cannot lay out bn_mul_mont")
+  unless mont.getLast? == some retWord do throw (IO.userError "bn_mul_mont: missing return")
+  layouts := layouts.push (Rind.AArch64.BnMulMont.path, mont)
   for p in Rind.AArch64.proven do
     let some (words, _) := Rind.AArch64.function p.prog
       | throw (IO.userError s!"{p.path}: cannot emit AArch64 function")

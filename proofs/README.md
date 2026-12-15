@@ -939,8 +939,11 @@ by constructor, the inventory rejects any instance of a covered form
 outside its theorem's domain. When a form appears or disappears, inspect
 the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
-Every current row is marked `sail` and has an encoded-word refinement.
-CPU cosimulation still checks the instruction models independently.
+Rows marked `sail` have an encoded-word refinement. The unmarked rows
+are the new `bn_mul_mont` forms, including its stack adjustments, memory
+transfers, low-bit tests and zero-register operands. They rely on CPU
+cosimulation while [Sail refinement is pending](https://github.com/kixel-ai/rind/issues/2107).
+CPU cosimulation also checks the marked forms independently.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1615,9 +1618,13 @@ back. The byte comparison shares the entry and loop-tail zero tests.
 Its `cmp; b.eq exit; body; b header` layout requires the same register in
 both tests. After the initial test, the emitted exit branch inverts the
 modeled continuation decision and the unconditional jump is fixed.
-Each routine is a `Code` program there, such as `RindIsa/AArch64/Sha256Hw.lean`'s, which
-`RindIsa/Proven.lean` lists with the Rust path of the naked function it is
-and the statics it reads. `admin/prove lean` builds `rind-asm`, which prints
+Most routines use a `Code` program like the one in `RindIsa/AArch64/Sha256Hw.lean`.
+`RindIsa/Proven.lean` lists each with the Rust path of the naked function
+and the statics it reads. [BnMulMont](verified-garbage/RindIsa/AArch64/BnMulMont.lean)
+uses a labeled graph for its three returns and jumps between paths.
+`Run` and the encoder use the same blocks and exits. `Proven.lean` exposes
+the blocks and branch tests as `Code` pieces for cosimulation.
+`admin/prove lean` builds `rind-asm`, which prints
 each program's machine code from the model's encoder, its `adrp` and `add`
 relocations, and each static's leading bytes, and fails unless rind's Linux
 release build emits the same: the function's `.text`, its relocations against
@@ -1700,6 +1707,19 @@ none, do not.
   inputs, the modified sum is infinity. The upstream theorem accepts any
   reduced coordinates for unequal points, so `Rind/X86_64/S2nNist.lean`
   derives z = 0 for the modified inputs and transfers it to the originals.
+- [Rind/Aarch64/BnMulMont.lean](Rind/Aarch64/BnMulMont.lean) proves
+  `bn_mul_mont_generic_correct` from the dispatch through return for
+  `2 ≤ k < 2^58` with `k` not divisible by four. The read-only inputs can
+  overlap. The output and the `8k + 72` bytes below the aligned stack
+  pointer must be disjoint from each other and the inputs. Given the
+  inverse word, the routine preserves the callee-saved registers and
+  returns 1. If `a·b ≤ 2^(64k)·m`, it writes the Montgomery product.
+  Only X0–X5 and SP are public in the branch and address trace proof.
+  The `BnMont*` modules share the word arithmetic in `Rind/Word64.lean`,
+  the pass recurrence in `Rind/MontPass.lean` and the final subtraction in
+  `Rind/MontSub.lean` with x86_64. The wrapper still uses the joined HOL
+  Light theorem for all three paths.
+
 - `Rind/X86_64/MontNohwProof.lean` proves `bn_mul_mont_nohw_correct`
   for aws-lc's scalar Montgomery multiplication. It shares the 4x
   multiplier's arithmetic, stack walk and register restoration. Its
@@ -1719,12 +1739,12 @@ none, do not.
   other memory outside that frame and no register SysV makes the callee
   save; that its trace is a function of its pointers, width, and stack
   pointer (`ConstantTime`); and that some state meets `Pre`. The other
-  `Mul4x*` files build it: `Mul4xModel` the words a pass computes,
-  `Mul4xRun` the tactics that run a block, which `Mulx4x*` and `Sqrx8x*`
-  share, `Mul4xAsm` and `Mul4xHeadAsm` the program's blocks, `Mul4xHead` the
-  prologue and page walk, `Mul4xLoop` and `Mul4xOuter` the passes,
-  `Mul4xSub`, `Mul4xTailAsm`, and `Mul4xFinal` the subtraction and the
-  constant-time copy.
+  `Mul4x*` files build it. `Mul4xModel` and `Mul4xSub` re-export the shared
+  pass and subtraction lemmas. `Mul4xRun` supplies the block tactics that
+  `Mulx4x*` and `Sqrx8x*` share. `Mul4xAsm` and `Mul4xHeadAsm` define the
+  blocks. `Mul4xHead` proves the prologue and page walk, `Mul4xLoop` and
+  `Mul4xOuter` prove the passes, and `Mul4xTailAsm` and `Mul4xFinal` cover
+  subtraction and the constant-time copy.
   `Rind/X86_64/RsaMont.lean` proves `mul4x_spec` from `mul4x_spec_generated`.
 
 - `Rind/X86_64/Mulx4xProof.lean`: `bn_mulx4x_mont_correct`, the same of
@@ -1736,7 +1756,7 @@ none, do not.
   blocks, `Mulx4xHead` the prologue, page walk, and frame's slots,
   `Mulx4xLoop` and `Mulx4xPass` the passes, and `Mulx4xTail` and
   `Mulx4xFinal` the subtraction and the constant-time copy, over
-  `Mul4xSub`'s selection.
+  `Rind/MontSub.lean`'s selection.
   `Rind/X86_64/RsaMont.lean` proves `mulx4x_spec` from `mulx4x_spec_generated`.
 
 - `Rind/X86_64/Sqrx8xInternal.lean`: `bn_sqrx8x_mont_correct`, the same of

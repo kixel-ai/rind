@@ -53,6 +53,10 @@ def calls {I C : Type} : VG.Code I C → List (String × VG.Code I C)
   | _ => []
 
 def aarch64 : IO UInt32 := do
+  let some words := Rind.AArch64.BnMulMont.code
+    | IO.eprintln s!"rind-asm: {Rind.AArch64.BnMulMont.path} does not encode"; return 1
+  IO.println s!"function {Rind.AArch64.BnMulMont.path}"
+  for w in words do IO.println s!"insn {hex 8 w}"
   for p in Rind.AArch64.proven do
     let some (ws, rs) := Rind.AArch64.function p.prog
       | IO.eprintln s!"rind-asm: {p.path} does not encode"; return 1

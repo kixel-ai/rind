@@ -37,6 +37,7 @@ def parts : VG.Code Rind.AArch64.Instr Rind.AArch64.Cond →
 
 /-- All the functions and inline blocks whose bytes rind checks. -/
 def programs : List (String × VG.Prog Rind.AArch64.isa) :=
+  BnMulMont.pieces ++
   proven.map (fun p => (p.path, p.prog)) ++ provenBlocks
 
 /-- The same concrete inputs for the inventory and the CPU cases. -/
@@ -52,6 +53,29 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
   for _ in [0:32] do
     let mut img ← randomImg
     match i with
+    | .saveFp k =>
+      img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase + 16 * k.val) (windowBase + windowLen)) }
+    | .loadFp _ =>
+      img := { img with sp := BitVec.ofNat 64 (← spIn windowBase (windowBase + windowLen - 8)) }
+    | .movSp (some n) | .subToSp n _ => img := img.setReg n (← spIn windowBase (windowBase + windowLen))
+    | .movSp none =>
+      let fp ← spIn windowBase (windowBase + windowLen)
+      img := { img with gpr := img.gpr.set! 29 (BitVec.ofNat 64 fp) }
+    | .ldrPost _ n _ | .strPost _ n _ => img := img.setReg n (windowBase + (← below (windowLen - 7)))
+    | .ldrPre _ n k => img := img.setReg n (windowBase + (← below (windowLen - 7)) - k.val)
+    | .ldur _ n k | .stur _ n k => img := img.setReg n (windowBase + (← below (windowLen - 7)) + k.val)
+    | .ldrReg _ b m =>
+      let a := windowBase + (← below (windowLen - 7))
+      let base := match b with
+        | .sp => img.sp
+        | .reg n => img.gpr[n.index]!
+      img := img.setReg m (BitVec.ofNat 64 a - base).toNat
+    | .stpPost _ _ n _ => img := img.setReg n (windowBase + (← below (windowLen - 15)))
+    | .stpBack _ _ n k => img := img.setReg n (windowBase + (← below (windowLen - 15)) + 8 * k.val)
+    | .stpZeros (.reg n) k => img := img.setReg n (windowBase + (← below (windowLen - 15)) - 8 * k.val)
+    | .stpZeros .sp k =>
+      let off := 8 * k.val
+      img := { img with sp := BitVec.ofNat 64 (← spIn (windowBase - off) (windowBase + windowLen - 16 - off)) }
     | .ldrWPost _ n => img := img.setReg n (windowBase + (← below (windowLen - 3)))
     | .ldpWPost _ _ n => img := img.setReg n (windowBase + (← below (windowLen - 7)))
     | .ldpW _ _ n off | .stpW _ _ n off =>
