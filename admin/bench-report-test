@@ -1512,7 +1512,17 @@ class Comparison(unittest.TestCase):
             rows[re.sub(r"^\[([^]]*)\].*", r"\1", cells[0])] = cells[1:]
         return table[0], rows
 
-    def test_lacks_only_what_another_library_has_and_flags_outside_api(self):
+    def test_saved_aws_lc_sys_timings_are_excluded_from_host_and_tier_comparisons(self):
+        for algorithm in ["xchacha20poly1305", "md5"]:
+            with self.subTest(algorithm=algorithm):
+                libs = {"rind": 2, "aws-lc-rs": 1}
+                op = algorithm + "/{lib}/32B"
+                host = {"results": [{"operation": op, "library": lib, "ns": ns} for lib, ns in libs.items()]}
+                key = algorithm + "/*/32B"
+                self.assertEqual(br.times(host), {algorithm + "/32B": {"rind": 2}})
+                self.assertEqual(dict(br.tier_times({"benchmarks": {key: libs}})), {key: {"rind": 2}})
+
+    def test_lacks_only_what_another_library_has(self):
         h = hosts()
         h["nixos"]["results"] += [
             {"operation": "xchacha20poly1305/{lib}/32B", "library": lib, "ns": 1.0} for lib in ["rind", "aws-lc-rs"]
@@ -1521,7 +1531,7 @@ class Comparison(unittest.TestCase):
         # AES-GCM, XChaCha20-Poly1305, and X25519 are timed; nothing else is.
         self.assertIn("Lacks, of the 3 algorithms benchmarked", header)
         self.assertEqual(rows["rind"][1], "none")
-        self.assertEqual(rows["aws-lc-rs"][1], "XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X25519")
+        self.assertEqual(rows["aws-lc-rs"][1], "XChaCha20-Poly1305, X25519")
         self.assertEqual(rows["ring"][1], "AES-GCM, XChaCha20-Poly1305")
 
     def test_verified_by_arch_marks_cpu_os_or_operation_limits(self):

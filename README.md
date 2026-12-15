@@ -101,7 +101,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | Records | 1.00× | 1.18× | 2.33× | 1.15× | 1.51× | - | - |
 | **Other algorithms** | | | | | | | |
 | ML-DSA verify (cached key) | 1.00× ✓ | 4.72× | 17.99× | - | - | 11.23× | 8.02× |
-| XChaCha20-Poly1305 | 1.00× ✓ | 1.19× | - | - | 1.86× | 3.12× | 2.64× ◐ |
+| XChaCha20-Poly1305 | 1.00× ✓ | - | - | - | 1.86× | 3.12× | 2.64× ◐ |
 | SHA-3 | 1.00× ✓ | 1.05× | 1.30× | - | - | 1.19× | 1.12× |
 | X-Wing | 1.00× ✓ | - | - | - | - | 5.07× | 3.68× |
 | Argon2id | 1.00× | - | 2.06× | - | - | 1.65× | - |
@@ -231,9 +231,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-DSA-44 verify (cached key) | **5.54 µs** ✓ | 19.50 µs | 91.50 µs | - | - | 79.81 µs | 30.04 µs |
 | ML-DSA-65 verify (cached key) | **6.53 µs** ✓ | 31.81 µs | 140.92 µs | - | - | 113.36 µs | 50.89 µs |
 | ML-DSA-87 verify (cached key) | **8.48 µs** ✓ | 49.72 µs | 219.92 µs | - | - | 166.55 µs | 83.57 µs |
-| XChaCha20-Poly1305 seal, 32 B | **238 ns** ✓ | 266 ns | - | - | 361 ns | 1.40 µs | 348 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | **685 ns** ✓ | 716 ns | - | - | 1.28 µs | 2.24 µs | 2.60 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | **5.02 µs** ✓ | 5.06 µs | - | - | 10.60 µs | 10.59 µs | 27.64 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | **238 ns** ✓ | - | - | - | 361 ns | 1.40 µs | 348 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | **685 ns** ✓ | - | - | - | 1.28 µs | 2.24 µs | 2.60 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | **5.02 µs** ✓ | - | - | - | 10.60 µs | 10.59 µs | 27.64 µs ◐ |
 | SHA3-256, 64 B | **250 ns** ✓ | 291 ns | 440 ns | - | - | 293 ns | 291 ns |
 | SHA3-256, 1350 B | **2.24 µs** ✓ | 2.26 µs | 2.43 µs | - | - | 2.76 µs | 2.64 µs |
 | SHA3-256, 16 KB | 26.69 µs ✓ | **26.54 µs** | 27.29 µs | - | - | 33.18 µs | 31.64 µs |
@@ -364,9 +364,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-DSA-44 verify (cached key) | **3.92 µs** ✓ | 15.17 µs | 60.52 µs | - | - | 39.09 µs | 24.46 µs |
 | ML-DSA-65 verify (cached key) | **4.71 µs** ✓ | 25.21 µs | 91.77 µs | - | - | 53.64 µs | 41.89 µs |
 | ML-DSA-87 verify (cached key) | **6.21 µs** ✓ | 39.52 µs | 142.73 µs | - | - | 77.37 µs | 68.48 µs |
-| XChaCha20-Poly1305 seal, 32 B | **182 ns** ✓ | 195 ns | - | - | 264 ns | 1.18 µs | 247 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | **541 ns** ✓ | 551 ns | - | - | 992 ns | 1.79 µs | 1.86 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | **4.19 µs** ✓ | 4.29 µs | - | - | 8.53 µs | 8.21 µs | 19.95 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | **182 ns** ✓ | - | - | - | 264 ns | 1.18 µs | 247 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | **541 ns** ✓ | - | - | - | 992 ns | 1.79 µs | 1.86 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | **4.19 µs** ✓ | - | - | - | 8.53 µs | 8.21 µs | 19.95 µs ◐ |
 | SHA3-256, 64 B | 183 ns ✓ | 191 ns | 313 ns | - | - | **176 ns** | 189 ns |
 | SHA3-256, 1350 B | 1.60 µs ✓ | 1.60 µs | 1.74 µs | - | - | 1.62 µs | **1.59 µs** |
 | SHA3-256, 16 KB | 19.00 µs ✓ | **18.95 µs** | 19.39 µs | - | - | 19.63 µs | 19.17 µs |
@@ -497,9 +497,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-DSA-44 verify (cached key) | **3.95 µs** ✓ | 16.00 µs | 68.16 µs | - | - | 44.00 µs | 21.80 µs |
 | ML-DSA-65 verify (cached key) | **4.59 µs** ✓ | 26.26 µs | 105.01 µs | - | - | 61.58 µs | 37.15 µs |
 | ML-DSA-87 verify (cached key) | **6.04 µs** ✓ | 41.93 µs | 163.67 µs | - | - | 88.72 µs | 60.39 µs |
-| XChaCha20-Poly1305 seal, 32 B | **253 ns** ✓ | 261 ns | - | - | 476 ns | 1.14 µs | 264 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | **567 ns** ✓ | 635 ns | - | - | 1.36 µs | 2.12 µs | 1.76 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | **3.01 µs** ✓ | 4.83 µs | - | - | 9.42 µs | 11.41 µs | 18.41 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | **253 ns** ✓ | - | - | - | 476 ns | 1.14 µs | 264 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | **567 ns** ✓ | - | - | - | 1.36 µs | 2.12 µs | 1.76 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | **3.01 µs** ✓ | - | - | - | 9.42 µs | 11.41 µs | 18.41 µs ◐ |
 | SHA3-256, 64 B | **196 ns** ✓ | 216 ns | 341 ns | - | - | 215 ns | 206 ns |
 | SHA3-256, 1350 B | **1.76 µs** ✓ | 1.79 µs | 1.90 µs | - | - | 2.05 µs | 1.94 µs |
 | SHA3-256, 16 KB | 20.96 µs ✓ | 21.19 µs | **20.95 µs** | - | - | 24.55 µs | 23.17 µs |
@@ -630,9 +630,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-DSA-44 verify (cached key) | **3.18 µs** ✓ | 11.11 µs | 44.74 µs | - | - | 30.06 µs | 19.39 µs |
 | ML-DSA-65 verify (cached key) | **3.84 µs** ✓ | 18.87 µs | 68.88 µs | - | - | 43.11 µs | 32.17 µs |
 | ML-DSA-87 verify (cached key) | **5.26 µs** ✓ | 30.72 µs | 108.60 µs | - | - | 63.97 µs | 51.84 µs |
-| XChaCha20-Poly1305 seal, 32 B | **903 ns** ✓ | 1.05 µs | - | - | 1.07 µs | 1.24 µs | 1.07 µs ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | **1.42 µs** ✓ | 1.66 µs | - | - | 2.12 µs | 2.68 µs | 2.83 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | **5.89 µs** ✓ | 8.24 µs | - | - | 13.58 µs | 15.66 µs | 21.89 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | **903 ns** ✓ | - | - | - | 1.07 µs | 1.24 µs | 1.07 µs ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | **1.42 µs** ✓ | - | - | - | 2.12 µs | 2.68 µs | 2.83 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | **5.89 µs** ✓ | - | - | - | 13.58 µs | 15.66 µs | 21.89 µs ◐ |
 | SHA3-256, 64 B | 131 ns ✓ | 164 ns | 279 ns | - | - | **125 ns** | 146 ns |
 | SHA3-256, 1350 B | 1.24 µs ✓ | 1.28 µs | 1.36 µs | - | - | **1.22 µs** | 1.56 µs |
 | SHA3-256, 16 KB | 15.07 µs ✓ | 15.12 µs | **14.63 µs** | - | - | 14.65 µs | 18.99 µs |
@@ -773,9 +773,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-DSA-44 verify (cached key) | **7.98 µs** ✓ | 27.33 µs | 112.92 µs | - | - | 58.10 µs | 39.06 µs |
 | ML-DSA-65 verify (cached key) | **8.46 µs** ✓ | 45.32 µs | 154.24 µs | - | - | 80.32 µs | 65.94 µs |
 | ML-DSA-87 verify (cached key) | **11.16 µs** ✓ | 71.67 µs | 239.77 µs | - | - | 116.97 µs | 107.40 µs |
-| XChaCha20-Poly1305 seal, 32 B | **300 ns** ✓ | 324 ns | - | - | 448 ns | 1.65 µs | 408 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | **795 ns** ✓ | 963 ns | - | - | 1.60 µs | 2.75 µs | 3.21 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | **4.72 µs** ✓ | 7.52 µs | - | - | 13.30 µs | 14.31 µs | 34.37 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | **300 ns** ✓ | - | - | - | 448 ns | 1.65 µs | 408 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | **795 ns** ✓ | - | - | - | 1.60 µs | 2.75 µs | 3.21 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | **4.72 µs** ✓ | - | - | - | 13.30 µs | 14.31 µs | 34.37 µs ◐ |
 | SHA3-256, 64 B | **301 ns** ✓ | 329 ns | 539 ns | - | - | 324 ns | 331 ns |
 | SHA3-256, 1350 B | **2.68 µs** ✓ | 2.78 µs | 3.02 µs | - | - | 3.09 µs | 3.03 µs |
 | SHA3-256, 16 KB | **32.45 µs** ✓ | 32.62 µs | 33.07 µs | - | - | 37.88 µs | 36.35 µs |
@@ -906,9 +906,9 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | ML-DSA-44 verify (cached key) | **7.62 µs** ✓ | 23.15 µs | 83.61 µs | - | - | 59.03 µs | 56.13 µs |
 | ML-DSA-65 verify (cached key) | **9.95 µs** ✓ | 38.18 µs | 126.40 µs | - | - | 83.18 µs | 100.18 µs |
 | ML-DSA-87 verify (cached key) | **13.74 µs** ✓ | 62.72 µs | 194.61 µs | - | - | 120.47 µs | 164.58 µs |
-| XChaCha20-Poly1305 seal, 32 B | **367 ns** ✓ | 443 ns | - | - | 400 ns | 724 ns | 407 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | **1.16 µs** ✓ | 1.56 µs | - | - | 2.10 µs | 3.57 µs | 2.83 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | **9.43 µs** ✓ | 13.72 µs | - | - | 20.70 µs | 28.27 µs | 29.80 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | **367 ns** ✓ | - | - | - | 400 ns | 724 ns | 407 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | **1.16 µs** ✓ | - | - | - | 2.10 µs | 3.57 µs | 2.83 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | **9.43 µs** ✓ | - | - | - | 20.70 µs | 28.27 µs | 29.80 µs ◐ |
 | SHA3-256, 64 B | **170 ns** ✓ | 203 ns | 438 ns | - | - | 290 ns | 186 ns |
 | SHA3-256, 1350 B | **1.50 µs** ✓ | 1.54 µs | 1.95 µs | - | - | 2.73 µs | 1.75 µs |
 | SHA3-256, 16 KB | **17.90 µs** ✓ | 18.06 µs | 20.88 µs | - | - | 32.75 µs | 20.91 µs |
@@ -939,7 +939,7 @@ Expand a CPU for median times. **Bold** marks the fastest time. A dash means no 
 | Library | Build tools beyond rustc | Lacks, of the 21 algorithms benchmarked | Formally verified |
 |---|---|---|---|
 | rind | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [aarch64: AES-GCM (some CPUs), ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256 (some CPUs), SHA-512 (some CPUs), SHA-3, HMAC (some CPUs), HKDF (some CPUs), X25519, Ed25519 (some CPUs), P-256, P-384, P-521, ML-KEM, X-Wing, ML-DSA, HPKE (some CPUs), Argon2id, SLH-DSA (some CPUs); armv7: AES-GCM, ChaCha20-Poly1305, XChaCha20-Poly1305, SHA-256, HMAC (some operations), X25519, Ed25519, P-256, P-384, P-521, RSA (some operations); portable: SHA-256, SHA-512, SHA-3, HMAC, HKDF, X25519, Ed25519, ML-KEM, X-Wing, SLH-DSA; x86_64: AES-GCM (some CPUs), ChaCha20-Poly1305 (some CPUs), XChaCha20-Poly1305 (some CPUs), SHA-256, SHA-512, SHA-3, HMAC, HKDF, X25519, Ed25519 (some CPUs), P-256, P-384, P-521, RSA (some CPUs), ML-KEM (some CPUs), X-Wing (some CPUs), ML-DSA (some CPUs), HPKE (some CPUs), Argon2id, SLH-DSA](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
-| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305 (aws-lc has it, through aws-lc-sys), X448, X-Wing, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
+| [aws-lc-rs](https://github.com/aws/aws-lc-rs) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X448, X-Wing, Argon2id, SLH-DSA | [x86_64: SHA-512 (some CPUs)](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [OpenSSL](https://github.com/sfackler/rust-openssl) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, X-Wing, HPKE (OpenSSL has it, but the openssl crate does not) | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [ring](https://github.com/briansmith/ring) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | XChaCha20-Poly1305, SHA-3, X448, P-521, ML-KEM, X-Wing, ML-DSA, HPKE, Argon2id, SLH-DSA | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |
 | [RustCrypto + dalek](https://github.com/RustCrypto) | [not measured](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#build-cost) | none | [none](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#verified-code) |

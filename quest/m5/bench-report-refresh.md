@@ -16,7 +16,3 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 - Recheck `README.md`'s opening performance claims against the new results.
 - Check that ML-KEM-512, -768 and -1024 key generation, encapsulation and decapsulation and ML-DSA-44, -65 and -87 key generation, signing and verification still render strict ✓ on AVX2 and up and on aarch64.
 - Recur before every minor release while rind ships minor versions. Update this quest for the next minor release and keep the milestone link current.
-
-## Related
-
-- [Remove raw aws-lc-sys C FFI benchmark rows and OUTSIDE_API](/quest/m5/bench-fairness/remove-outside-api-ffi-rows.md) - remeasures host data without raw `aws-lc-sys` XChaCha20-Poly1305 and MD5 rows once landed

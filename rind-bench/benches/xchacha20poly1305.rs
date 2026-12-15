@@ -5,59 +5,6 @@ use common::{AEAD_ROWS, Aead, Dit};
 /// Each seal draws a fresh random nonce, as a randomized-nonce key must.
 const KEY: [u8; 32] = [0; 32];
 
-/// aws-lc's XChaCha20-Poly1305, which aws-lc-rs does not expose.
-struct AwsXChaCha(*mut aws_lc_sys::EVP_AEAD_CTX);
-
-impl AwsXChaCha {
-    fn new(key: &[u8; 32]) -> Self {
-        // SAFETY: the key pointer and length describe `key`, and aws-lc copies it.
-        let ctx = unsafe {
-            aws_lc_sys::EVP_AEAD_CTX_new(
-                aws_lc_sys::EVP_aead_xchacha20_poly1305(),
-                key.as_ptr(),
-                key.len(),
-                16,
-            )
-        };
-        assert!(!ctx.is_null());
-        Self(ctx)
-    }
-
-    fn seal(&self, aad: &[u8], buf: &mut [u8]) {
-        let mut nonce = [0u8; 24];
-        rind::rand::fill(&mut nonce).unwrap();
-        let mut tag = [0u8; 16];
-        let mut tag_len = 0;
-        // SAFETY: each pointer and length describes a live buffer, and aws-lc
-        // allows `out` to equal `in`.
-        let ok = unsafe {
-            aws_lc_sys::EVP_AEAD_CTX_seal_scatter(
-                self.0,
-                buf.as_mut_ptr(),
-                tag.as_mut_ptr(),
-                &mut tag_len,
-                tag.len(),
-                nonce.as_ptr(),
-                nonce.len(),
-                buf.as_ptr(),
-                buf.len(),
-                std::ptr::null(),
-                0,
-                aad.as_ptr(),
-                aad.len(),
-            )
-        };
-        assert_eq!(ok, 1);
-    }
-}
-
-impl Drop for AwsXChaCha {
-    fn drop(&mut self) {
-        // SAFETY: `self.0` came from `EVP_AEAD_CTX_new` and is freed once.
-        unsafe { aws_lc_sys::EVP_AEAD_CTX_free(self.0) }
-    }
-}
-
 fn test_rc_chacha(key: &chacha20poly1305::XChaCha20Poly1305, aad: &[u8], buf: &mut [u8]) {
     use chacha20poly1305::AeadInOut;
     let mut nonce = [0u8; 24];
@@ -114,15 +61,6 @@ mod xchacha20poly1305 {
     use swole::bench;
 
     use super::*;
-
-    fn aws_seal(row: Aead) -> Seal<AwsXChaCha> {
-        Seal::new(AwsXChaCha::new(&KEY), row)
-    }
-
-    #[bench(args = AEAD_ROWS, setup = aws_seal)]
-    fn aws_lc_rs(s: &mut Seal<AwsXChaCha>) {
-        s.key.seal(s.aad, &mut s.buf);
-    }
 
     fn rustcrypto_seal(row: Aead) -> Seal<chacha20poly1305::XChaCha20Poly1305> {
         use chacha20poly1305::KeyInit;

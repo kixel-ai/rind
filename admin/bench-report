@@ -1545,12 +1545,6 @@ ALGORITHMS = [
 # or, setting DIT per call, rind alone.
 INTEGRATIONS = [r"rustls-", r"quic-header-protection/", re.escape(DIT_PER_CALL)]
 
-# Algorithms rind-bench times under a library's name through something other
-# than that library's API, by library and algorithm, with what it runs.
-OUTSIDE_API = {
-    ("aws-lc-rs", "XChaCha20-Poly1305"): "aws-lc has it, through aws-lc-sys",
-}
-
 # Why a library's column lacks an algorithm it has, by library and algorithm,
 # shown only while the results time none of its rows under that library.
 UNTIMED = {
@@ -2003,6 +1997,9 @@ def site_places(entry, covered):
 
 
 def comparable(row, lib):
+    # Older results timed these through aws-lc-sys, outside the Rust API.
+    if lib == "aws-lc-rs" and row.startswith(("xchacha20poly1305/", "md5/")):
+        return False
     # BoringSSL can defer Montgomery setup for all three RSA encodings.
     # Keep the other libraries' existing PKCS#1 comparisons.
     return not (lib == "boringssl" and re.match(r"rsa\d+-load(?:-spki|-pkcs8)?(?:/|$)", row))
@@ -2012,7 +2009,6 @@ def times(host):
     """Each operation's time by library on a host, by row name."""
     out = {}
     for r in host["results"]:
-        # Keep the parser timings in the raw collection, outside host comparisons.
         if not comparable(r["operation"], r["library"]):
             continue
         out.setdefault(row_name(r["operation"]), {})[r["library"]] = r["ns"]
@@ -2679,9 +2675,6 @@ def comparison_table(hosts, verified):
             fail(f"{row} matches {len(names)} of the comparison's algorithms, not one")
         if len(names) == 1:
             algorithm[row] = names[0]
-    for (lib, name), why in OUTSIDE_API.items():
-        if lib not in COMPARED or name not in dict(ALGORITHMS):
-            fail(f"OUTSIDE_API names {lib} and {name}, which the comparison lacks")
     for (lib, name), why in UNTIMED.items():
         if lib not in COMPARED or name not in dict(ALGORITHMS):
             fail(f"UNTIMED names {lib} and {name}, which the comparison lacks")
@@ -2708,11 +2701,10 @@ def comparison_table(hosts, verified):
                 if b["name"] == lib:
                     tools.update(b["tools"])
                     built = True
-        notes = OUTSIDE_API | UNTIMED
         lacks = [
-            f"{name} ({notes[lib, name]})" if (lib, name) in notes else name
+            f"{name} ({UNTIMED[lib, name]})" if (lib, name) in UNTIMED else name
             for name in timed
-            if name not in offered[lib] or (lib, name) in OUTSIDE_API
+            if name not in offered[lib]
         ]
         # Each verified algorithm by architecture, marked when the CPU and OS
         # gates of one of its operations' proofs together leave out some of

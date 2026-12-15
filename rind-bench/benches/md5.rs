@@ -18,26 +18,6 @@ mod md5 {
 
     use super::*;
 
-    // aws-lc's MD5, which aws-lc-rs does not export, through aws-lc-sys.
-    #[bench(args = HASH_SIZES, setup = input)]
-    fn aws_lc_rs(input: &[u8]) -> [u8; 16] {
-        let mut out = [0u8; 16];
-        // SAFETY: `input` is readable for its length, and `out` is writable
-        // for MD5's 16-byte digest.
-        let ok = unsafe {
-            aws_lc_sys::EVP_Digest(
-                input.as_ptr().cast(),
-                input.len(),
-                out.as_mut_ptr(),
-                core::ptr::null_mut(),
-                aws_lc_sys::EVP_md5(),
-                core::ptr::null_mut(),
-            )
-        };
-        assert_eq!(ok, 1);
-        out
-    }
-
     #[bench(args = HASH_SIZES, setup = input)]
     fn rustcrypto(input: &[u8]) {
         use ::md5::Digest;

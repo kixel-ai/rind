@@ -239,9 +239,9 @@ Not timed on `nixos`: Ed448 key generation, Ed448 sign, Ed448 verify, full hands
 | HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
-| XChaCha20-Poly1305 seal, 32 B | 238 ns ✓ | 266 ns | - | - | 361 ns | 1.40 µs | 348 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | 685 ns ✓ | 716 ns | - | - | 1.28 µs | 2.24 µs | 2.60 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | 5.02 µs ✓ | 5.06 µs | - | - | 10.60 µs | 10.59 µs | 27.64 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | 238 ns ✓ | - | - | - | 361 ns | 1.40 µs | 348 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | 685 ns ✓ | - | - | - | 1.28 µs | 2.24 µs | 2.60 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | 5.02 µs ✓ | - | - | - | 10.60 µs | 10.59 µs | 27.64 µs ◐ |
 | SHA3-256, 64 B | 250 ns ✓ | 291 ns | 440 ns | - | - | 293 ns | 291 ns |
 | SHA3-256, 1350 B | 2.24 µs ✓ | 2.26 µs | 2.43 µs | - | - | 2.76 µs | 2.64 µs |
 | SHA3-256, 16 KB | 26.69 µs ✓ | 26.54 µs | 27.29 µs | - | - | 33.18 µs | 31.64 µs |
@@ -391,9 +391,9 @@ Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full han
 | HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
-| XChaCha20-Poly1305 seal, 32 B | 182 ns ✓ | 195 ns | - | - | 264 ns | 1.18 µs | 247 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | 541 ns ✓ | 551 ns | - | - | 992 ns | 1.79 µs | 1.86 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | 4.19 µs ✓ | 4.29 µs | - | - | 8.53 µs | 8.21 µs | 19.95 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | 182 ns ✓ | - | - | - | 264 ns | 1.18 µs | 247 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | 541 ns ✓ | - | - | - | 992 ns | 1.79 µs | 1.86 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | 4.19 µs ✓ | - | - | - | 8.53 µs | 8.21 µs | 19.95 µs ◐ |
 | SHA3-256, 64 B | 183 ns ✓ | 191 ns | 313 ns | - | - | 176 ns | 189 ns |
 | SHA3-256, 1350 B | 1.60 µs ✓ | 1.60 µs | 1.74 µs | - | - | 1.62 µs | 1.59 µs |
 | SHA3-256, 16 KB | 19.00 µs ✓ | 18.95 µs | 19.39 µs | - | - | 19.63 µs | 19.17 µs |
@@ -535,9 +535,9 @@ Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full han
 | HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
-| XChaCha20-Poly1305 seal, 32 B | 264 ns ✓ | 285 ns | - | - | 304 ns | 776 ns | 323 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | 831 ns ✓ | 855 ns | - | - | 1.34 µs | 1.78 µs | 2.53 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | 6.41 µs ✓ | 6.42 µs | - | - | 12.57 µs | 12.10 µs | 27.20 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | 264 ns ✓ | - | - | - | 304 ns | 776 ns | 323 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | 831 ns ✓ | - | - | - | 1.34 µs | 1.78 µs | 2.53 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | 6.41 µs ✓ | - | - | - | 12.57 µs | 12.10 µs | 27.20 µs ◐ |
 | SHA3-256, 64 B | 208 ns ✓ | 236 ns | 383 ns | - | - | 227 ns | 229 ns |
 | SHA3-256, 1350 B | 1.90 µs ✓ | 1.93 µs | 2.09 µs | - | - | 2.17 µs | 2.09 µs |
 | SHA3-256, 16 KB | 22.72 µs ✓ | 22.84 µs | 23.55 µs | - | - | 26.74 µs | 25.02 µs |
@@ -689,9 +689,9 @@ Not timed on `fedora`: Ed448 key generation, Ed448 sign, Ed448 verify, full hand
 | HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
-| XChaCha20-Poly1305 seal, 32 B | 253 ns ✓ | 261 ns | - | - | 476 ns | 1.14 µs | 264 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | 567 ns ✓ | 635 ns | - | - | 1.36 µs | 2.12 µs | 1.76 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | 3.01 µs ✓ | 4.83 µs | - | - | 9.42 µs | 11.41 µs | 18.41 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | 253 ns ✓ | - | - | - | 476 ns | 1.14 µs | 264 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | 567 ns ✓ | - | - | - | 1.36 µs | 2.12 µs | 1.76 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | 3.01 µs ✓ | - | - | - | 9.42 µs | 11.41 µs | 18.41 µs ◐ |
 | SHA3-256, 64 B | 196 ns ✓ | 216 ns | 341 ns | - | - | 215 ns | 206 ns |
 | SHA3-256, 1350 B | 1.76 µs ✓ | 1.79 µs | 1.90 µs | - | - | 2.05 µs | 1.94 µs |
 | SHA3-256, 16 KB | 20.96 µs ✓ | 21.19 µs | 20.95 µs | - | - | 24.55 µs | 23.17 µs |
@@ -845,9 +845,9 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
-| XChaCha20-Poly1305 seal, 32 B | 903 ns ✓ | 1.05 µs | - | - | 1.07 µs | 1.24 µs | 1.07 µs ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | 1.42 µs ✓ | 1.66 µs | - | - | 2.12 µs | 2.68 µs | 2.83 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | 5.89 µs ✓ | 8.24 µs | - | - | 13.58 µs | 15.66 µs | 21.89 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | 903 ns ✓ | - | - | - | 1.07 µs | 1.24 µs | 1.07 µs ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | 1.42 µs ✓ | - | - | - | 2.12 µs | 2.68 µs | 2.83 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | 5.89 µs ✓ | - | - | - | 13.58 µs | 15.66 µs | 21.89 µs ◐ |
 | SHA3-256, 64 B | 131 ns ✓ | 164 ns | 279 ns | - | - | 125 ns | 146 ns |
 | SHA3-256, 1350 B | 1.24 µs ✓ | 1.28 µs | 1.36 µs | - | - | 1.22 µs | 1.56 µs |
 | SHA3-256, 16 KB | 15.07 µs ✓ | 15.12 µs | 14.63 µs | - | - | 14.65 µs | 18.99 µs |
@@ -1013,9 +1013,9 @@ Not timed on `azure-x64`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
-| XChaCha20-Poly1305 seal, 32 B | 300 ns ✓ | 324 ns | - | - | 448 ns | 1.65 µs | 408 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | 795 ns ✓ | 963 ns | - | - | 1.60 µs | 2.75 µs | 3.21 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | 4.72 µs ✓ | 7.52 µs | - | - | 13.30 µs | 14.31 µs | 34.37 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | 300 ns ✓ | - | - | - | 448 ns | 1.65 µs | 408 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | 795 ns ✓ | - | - | - | 1.60 µs | 2.75 µs | 3.21 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | 4.72 µs ✓ | - | - | - | 13.30 µs | 14.31 µs | 34.37 µs ◐ |
 | SHA3-256, 64 B | 301 ns ✓ | 329 ns | 539 ns | - | - | 324 ns | 331 ns |
 | SHA3-256, 1350 B | 2.68 µs ✓ | 2.78 µs | 3.02 µs | - | - | 3.09 µs | 3.03 µs |
 | SHA3-256, 16 KB | 32.45 µs ✓ | 32.62 µs | 33.07 µs | - | - | 37.88 µs | 36.35 µs |
@@ -1167,9 +1167,9 @@ Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
 | HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
-| XChaCha20-Poly1305 seal, 32 B | 367 ns ✓ | 443 ns | - | - | 400 ns | 724 ns | 407 ns ◐ |
-| XChaCha20-Poly1305 seal, 1350 B | 1.16 µs ✓ | 1.56 µs | - | - | 2.10 µs | 3.57 µs | 2.83 µs ◐ |
-| XChaCha20-Poly1305 seal, 16 KB | 9.43 µs ✓ | 13.72 µs | - | - | 20.70 µs | 28.27 µs | 29.80 µs ◐ |
+| XChaCha20-Poly1305 seal, 32 B | 367 ns ✓ | - | - | - | 400 ns | 724 ns | 407 ns ◐ |
+| XChaCha20-Poly1305 seal, 1350 B | 1.16 µs ✓ | - | - | - | 2.10 µs | 3.57 µs | 2.83 µs ◐ |
+| XChaCha20-Poly1305 seal, 16 KB | 9.43 µs ✓ | - | - | - | 20.70 µs | 28.27 µs | 29.80 µs ◐ |
 | SHA3-256, 64 B | 170 ns ✓ | 203 ns | 438 ns | - | - | 290 ns | 186 ns |
 | SHA3-256, 1350 B | 1.50 µs ✓ | 1.54 µs | 1.95 µs | - | - | 2.73 µs | 1.75 µs |
 | SHA3-256, 16 KB | 17.90 µs ✓ | 18.06 µs | 20.88 µs | - | - | 32.75 µs | 20.91 µs |
@@ -1420,12 +1420,6 @@ This weekly snapshot has no comparable threaded TLS handshake results.
 | `jwt-rs256-sign/*/token` | 0.59 |  |  |  | 0.68 |  |  |  | 0.45 |  | 0.44 | 0.70 | 0.70 | 0.68 |
 | `jwt-rs256-verify/*/load` | 12.74 |  |  |  | 21.91 |  |  |  | 10.16 |  | 10.12 | 69.50 | 69.54 | 21.91 |
 | `jwt-rs256-verify/*/token` | 0.78 |  |  |  | 0.93 |  |  |  | 0.58 |  | 0.58 | 0.95 | 0.95 | 0.82 |
-| `md5/*/1200B` | 0.99 |  |  |  | 0.98 |  |  |  | 1.01 |  | 1.01 | 0.88 | 0.87 | 0.87 |
-| `md5/*/1350B` | 0.99 |  |  |  | 0.96 |  |  |  | 1.01 |  | 1.01 | 0.87 | 0.87 | 0.90 |
-| `md5/*/16KB` | 1.01 |  |  |  | 0.97 |  |  |  | 1.03 |  | 1.03 | 0.89 | 0.89 | 0.88 |
-| `md5/*/32B` | 0.86 |  |  |  | 0.87 |  |  |  | 0.78 |  | 0.79 | 0.70 | 0.70 | 0.85 |
-| `md5/*/64B` | 0.91 |  |  |  | 0.91 |  |  |  | 0.89 |  | 0.90 | 0.79 | 0.79 | 0.87 |
-| `md5/*/8KB` | 1.00 |  |  |  | 0.96 |  |  |  | 1.02 |  | 1.02 | 0.89 | 0.89 | 0.94 |
 | `mldsa44-keygen/*` | 0.91 |  |  |  | 1.06 |  |  |  | 0.66 | 0.86 | 0.85 | 0.85 | 0.80 | 0.97 |
 | `mldsa44-load-verify/*` | 0.87 |  |  |  | 0.84 |  |  |  | 0.63 | 0.79 | 0.79 | 0.74 | 0.71 | 0.86 |
 | `mldsa44-sign/*` | 0.51 |  |  |  | 0.59 |  |  |  | 0.44 | 0.58 | 0.57 | 0.64 | 0.55 | 0.56 |
@@ -1593,13 +1587,6 @@ This weekly snapshot has no comparable threaded TLS handshake results.
 | `x25519-ecdh-stored/*` | 0.99 |  |  | 0.99 | 0.99 |  |  |  | 0.82 |  | 0.82 | 0.43 | 0.42 | 0.70 |
 | `x25519-ecdh/*` | 0.99 |  |  | 1.00 | 0.99 |  |  |  | 0.81 |  | 0.80 | 0.79 | 0.49 | 0.68 |
 | `x25519-keygen/*` | 1.01 |  |  | 0.98 | 0.98 |  |  |  | 0.76 |  | 0.73 | 0.70 | 0.69 | 0.58 |
-| `xchacha20poly1305/*/1200B` | 0.98 | 0.94 |  |  | 1.00 |  | 1.04 | 1.06 | 0.88 | 1.00 | 1.00 | 0.94 | 0.95 | 0.84 |
-| `xchacha20poly1305/*/1350B` | 0.98 | 0.97 |  |  | 0.99 |  | 1.04 | 1.06 | 0.85 | 0.98 | 0.98 | 0.94 | 0.95 | 0.86 |
-| `xchacha20poly1305/*/16KB` | 1.01 | 0.99 |  |  | 1.02 |  | 1.13 | 1.12 | 0.81 | 0.89 | 0.89 | 0.99 | 0.99 | 0.89 |
-| `xchacha20poly1305/*/32B` | 0.94 | 0.95 |  |  | 1.04 |  | 0.88 | 0.89 | 0.98 | 1.01 | 1.00 | 0.87 | 0.88 | 0.92 |
-| `xchacha20poly1305/*/quic-128B` | 0.94 | 0.95 |  |  | 1.00 |  | 0.92 | 0.94 | 0.97 | 1.01 | 1.00 | 0.86 | 0.87 | 0.86 |
-| `xchacha20poly1305/*/quic-256B` | 0.93 | 0.95 |  |  | 1.00 |  | 0.93 | 0.97 | 0.89 | 1.00 | 1.00 | 0.90 | 0.90 | 0.85 |
-| `xchacha20poly1305/*/quic-512B` | 0.95 | 0.95 |  |  | 0.99 |  | 0.98 | 1.02 | 0.92 | 1.00 | 1.00 | 0.92 | 0.92 | 0.84 |
 
 </details>
 
@@ -1617,7 +1604,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 
 | Operation | On | rind's time over the fastest | Decision |
 |---|---|---|---|
-| `chacha20poly1305/*/16KB`, `chacha20poly1305-open/*/16KB`, `xchacha20poly1305/*/16KB` | no AES-NI tier, SSE2 tier | 1.11× to 1.13× (aws-lc-rs) | Without SSE4.1 rind runs Graviola's scalar Poly1305 rather than port BoringSSL's SSE2 `poly1305_vec.c` for CPUs older than Westmere, as ALGORITHMS.md records. |
+| `chacha20poly1305/*/16KB`, `chacha20poly1305-open/*/16KB` | no AES-NI tier, SSE2 tier | 1.11× to 1.13× (aws-lc-rs) | Without SSE4.1 rind runs Graviola's scalar Poly1305 rather than port BoringSSL's SSE2 `poly1305_vec.c` for CPUs older than Westmere, as ALGORITHMS.md records. |
 | `sha1/*`, `hmac-sha1/*` | portable tier | 1.15× to 1.30× (aws-lc-rs) | rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). SHA-1 survives only for legacy signatures and HMAC-SHA-1, which are rare on targets without assembly, so it stays rather than take aws-lc's integer `sha1_block_data_order_nohw`, which armv7 without NEON already runs, as a speed quest. |
 | `aes*-kw-unwrap/*/16B`, `aes*-kwp-unwrap/*/16B`, `aes*-kw-unwrap/*/32B` | x86_64 tier, no AVX2 tier | 1.10× to 1.19× (aws-lc-rs) | Unwrapping a short key takes a fixed 30 to 55 ns more than aws-lc-rs on AMD runners: in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689) the x86_64 tier's EPYC 7763 unwrapped a 16-byte AES-128 key in 365 ns against aws-lc-rs's 321 (1.14×), and the no AVX2 tier's EPYC 9V45 took 1.11 to 1.19× at 16 B and 1.10 to 1.11× at 32 B. The Xeon 6975P-C of the run before unwrapped in 0.94 to 1.00× aws-lc-rs's time, every longer key and every wrap are within 10%, and aarch64 unwraps in 0.71 to 0.76×. Key wrap is rare and runs once per stored key, so the fixed cost stays without a quest; the next refresh rechecks it. |
 | AES-256-GCM open, 1350 B, AES-128-GCM seal, 16 KB, AES-128-GCM open, 16 KB, AES-256-GCM seal, 16 KB, AES-256-GCM open, 16 KB, 1 MB transfer, AES-128-GCM, 1 MB transfer, AES-256-GCM | `desktop` E-cores | 1.10× to 1.36× (aws-lc-rs) | AES-256-GCM at 1350 B takes 1.12 to 1.15× aws-lc-rs's time, and the AES-128/256 seals and opens at 16 KB take 1.23 to 1.36×. The rustls bulk rows, which seal and open full 16 KB records, take 1.22 to 1.23×. The lead comes from aws-lc's 128-bit six-block stitched kernel: under rind's glue it took 0.73 to 0.82× the time of rind's BoringSSL VAES AVX2 kernel on the E-cores but 1.38 to 1.71× on the P-cores, and rind's HACL* Vale kernel of the same design behaved alike. A thread can run on either core type, so rind keeps BoringSSL's kernel. [kixel-ai/rind#1520](https://github.com/kixel-ai/rind/pull/1520) |
