@@ -58,6 +58,11 @@ while ((${#stack[@]} > 0)); do
         # Copies drop target-specific sections, including RSA signing
         # and its buffer. Neither is a dependency of verification.
         for dep in $(imports <(sed '/^-- BEGIN x86_64$/,/^-- END x86_64$/d' "$source")); do
+            # ARMv7's loader fixtures use RSA directly, without the
+            # architecture-wide panic-freedom proofs.
+            if [[ $module == Rind.Armv7.RsaWitnesses && $dep == Rind.X86_64.PanicFree ]]; then
+                dep=Rind.Armv7.Rsa
+            fi
             stack+=("${dep/#Rind.X86_64./Rind.$target.}")
         done
     fi
