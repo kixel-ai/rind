@@ -92,8 +92,12 @@ dev builds stay unoptimized.
 Run Rust tests with `cargo nextest run`, never plain `cargo test`:
 `.config/nextest.toml` ends a test that runs past its profile's hang bound,
 about twice the slowest healthy test, so a deadlock fails the run instead of
-holding it until the job's timeout. nextest runs no doc tests, so run those as
-`timeout 5m cargo test --doc`.
+holding it until the job's timeout. nextest runs no doc tests, so from the workspace
+root run those with the same per-executable deadline as `rs-extended`:
+
+```bash
+CARGO_ENCODED_RUSTDOCFLAGS=$'--test-runtool\x1f'"$PWD/sh/doctest.sh" cargo test --doc --profile test-fast
+```
 
 Each crate's integration test files are modules of one binary,
 `tests/it/main.rs`, since every test binary compiles and links the crate's

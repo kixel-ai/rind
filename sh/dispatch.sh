@@ -429,10 +429,12 @@ step() {
             mapfile -t libs <<<"$out"
             [[ -n "$out" ]] || libs=()
             ((${#libs[@]})) || return 0
-            # nextest runs no doc tests, so this bounds theirs. timeout leads a
-            # process group of its own and kills all of it at the deadline, a
-            # deadlocked doctest included.
-            run timeout 5m cargo test "${libs[@]}" --locked --doc --profile test-fast
+            # Keep the all-targets package set for feature unification.
+            # Cargo skips non-libraries for --doc, but dropping them here
+            # rebuilds shared dependencies with fewer features. Time only
+            # the executables rustdoc launches, including their children.
+            CARGO_ENCODED_RUSTDOCFLAGS=$'--test-runtool\x1f'"$PWD/sh/doctest.sh" \
+                run cargo test "${packages[@]}" --locked --doc --profile test-fast
             # A broken or private intra-doc link renders as plain text on
             # docs.rs. Its dependencies build in check mode, which the tests'
             # build never shares, so clippy there would only cost.
