@@ -903,7 +903,7 @@ theorem public_point_spec (h : Runs) (k : mid.p521.PrivateKey) (x y : Nat) (hk :
         wordsNat (pt.xy.val.take 9) = x ∧ wordsNat ((pt.xy.val.drop 9).take 9) = y ⦄ := by
   unfold mid.p521.PrivateKey.public_point low.ct.into_public
   step with base_multiply_spec h tabulated k.scalar hk as ⟨j, hj⟩
-  step with Swu.as_affine_spec h j _ hj as ⟨q, hqx, hqy, hq'⟩
+  step with Field.as_affine_spec h j _ hj as ⟨q, hqx, hqy, hq'⟩
   rw [hq] at hq'
   simp only [Option.getD_some] at hq'
   step with on_curve_spec h q hqx hqy as ⟨b, hb⟩

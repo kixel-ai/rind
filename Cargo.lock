@@ -3988,6 +3988,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "spec-fuzz"
+version = "0.0.0"
+dependencies = [
+ "libfuzzer-sys",
+ "spec-tests",
+]
+
+[[package]]
 name = "spec-tests"
 version = "0.0.0"
 dependencies = [

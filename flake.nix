@@ -15,8 +15,6 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    # The quest CLI, which also serves the quest guide and skills the stubs in
-    # .claude/skills call. Bump the rev to upgrade them.
     quest = {
       url = "github:kixel-ai/quest";
       inputs.flake-utils.follows = "flake-utils";
@@ -34,7 +32,6 @@
       nixpkgs,
       flake-utils,
       rust-overlay,
-      quest,
       swole,
       ...
     }:
@@ -88,8 +85,6 @@
               "x86_64-unknown-none"
             ];
           };
-
-          quest-cli = quest.packages.${system}.default;
 
           # rind itself builds for armv7 without C. Only its tests need this
           # ARM C toolchain, for the aws-lc-rs dev-dependency they check
@@ -832,7 +827,6 @@
                   nixfmt
                   cargo-modules
                   rustfmt-unstable
-                  quest-cli
                   release-plz
                   # admin/translation-cache-test, which the ledger module runs,
                   # locks as admin/prove does.

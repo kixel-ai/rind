@@ -2,15 +2,19 @@
 
 ## Goal
 
-RSA-2048 PKCS#1 v1.5 and PSS verification on the portable backend are proven over 32-bit limbs (`low::generic::mont` over `low::generic::limb32`, run on `wasm32` without `wide-arithmetic` and 32-bit microcontrollers), and `benchmarks/verified.toml` records portable RSA verification coverage across both 64-bit and 32-bit limbs (noting that lazy PKCS#1 DER encoding via `rind_lazy_der` covers Unix and Windows, while `wasm32` and 32-bit MCUs either require proving `to_pkcs1_der` or noting the eager encoder on non-Unix/Windows targets).
+Prove portable RSA-2048 PKCS#1 v1.5 and PSS verification over 32-bit limbs on `armv7a-none-eabi`. This exercises the limb width and eager DER encoding used by wasm32 without wide arithmetic and 32-bit MCUs. Report both limb widths in `benchmarks/verified.toml`, including key loading and its explicit encoder hypothesis on the 32-bit path.
 
 ## Plan
 
-Found by [the portable backend's RSA verification](https://github.com/kixel-ai/rind/pull/1085), which proved `low::generic::mont` over 64-bit limbs only, since `admin/prove` translates the portable backend on x86_64, where `rind_limb` is 64.
+Decided 2026-12-14 (maintainer, /quest-run, [kixel-ai/rind#1861](https://github.com/kixel-ai/rind/pull/1861#issuecomment-7719377567)):
 
-- Translation: a second portable pass under `--cfg rind_limb="32"`, as CI's 32-bit-limb check builds, with the RSA proofs `admin/prove` writes from x86_64's copied to it as to the 64-bit pass.
-- Proof: `Rind/Portable/Mont.lean`'s lemmas over a limb width of either 32 or 64 bits rather than `U64`, and `limb32`'s `join` and `limbs`, which split the 64-bit words `PosInt` holds into limbs and back.
-- Report: add/update portable RSA verification entries in `benchmarks/verified.toml` naming both 64-bit and 32-bit limb proofs (no portable RSA entries exist in `verified.toml` yet; note `rind_lazy_der` in `rind/build.rs` enables lazy PKCS#1 encoding only on Unix and Windows, so `wasm32` and 32-bit MCUs eagerly call `to_pkcs1_der` in `PublicKey::from_pkcs1` unless `to_pkcs1_der` is also proven).
+- Build target: ✅ Translate on armv7a-none-eabi (Mcu pass with --cfg rind_portable) so verified.toml proves the real 32-bit target wasm32/MCUs run (rejected: keep x86_64 + --cfg rind_limb="32" hybrid).
+- Eager `to_pkcs1_der` on 32-bit targets: ✅ Named hypothesis for to_pkcs1_der success in from_key + follow-up quest to prove the encoder (rejected: prove to_pkcs1_der inside #1861; omit key loading from 32-bit rows).
+- Extending `Rind/Portable/Mont.lean`: ✅ Make pure Nat lemmas width-parametric and generate/restate limb32 @[step] specs from the 64-bit file to preserve tuned 64-bit omega times (rejected: width-generic rewrite of Mont.lean).
+
+1. Extend `admin/prove`'s existing `Mcu` translation with the portable RSA verification path. Check that it selects `low::generic::limb32` and takes the eager encoder branch without `rind_lazy_der`.
+2. Share the pure `Nat` lemmas with [the 64-bit proof](https://github.com/kixel-ai/rind/pull/1085). Prove how `limbs` and `join` split and reconstruct `PosInt`'s 64-bit words. Specialize the Montgomery `@[step]` specs for each width and check both proofs and the existing 64-bit `omega` timings.
+3. Carry the named encoder-success hypothesis through `from_key` to the 32-bit verification theorems. Cite it in both padding schemes' coverage rows alongside the 64-bit proofs. Limit the coverage claim to the translated target. The shared limb width does not establish wasm32’s distinct SHA-2 implementation. Add a follow-up quest to discharge it by proving `to_pkcs1_der`.
 
 ## Related
 

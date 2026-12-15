@@ -36,10 +36,13 @@ NSYM_QUOTES = (
     "sha512-program-init.ml",
     "sha512-program.ml",
 )
-FIAT = "Armv7/Nist/Fiat"
+FIELD_OPS = ("add", "sub", "opp", "from_montgomery", "to_montgomery", "nonzero", "selectznz", "set_one")
+SCALAR_OPS = ("add", "from_montgomery", "to_montgomery")
 FIAT_OPS = {
-    "p256": ("add", "sub", "opp", "from_montgomery", "to_montgomery", "nonzero", "selectznz", "set_one"),
-    "p256_scalar": ("add", "from_montgomery", "to_montgomery"),
+    "p256": ("Armv7/Nist/Fiat", FIELD_OPS),
+    "p256_scalar": ("Armv7/Nist/Fiat", SCALAR_OPS),
+    "p384": ("Armv7/Nist/P384/Fiat", FIELD_OPS),
+    "p384_scalar": ("Armv7/Nist/P384/Fiat", (*SCALAR_OPS, "set_one")),
 }
 AEAD = [
     ("true", "128", "encrypt", "Gcm_blocks_stdcall"),
@@ -52,7 +55,7 @@ GROUPS = {
     + [(VALE_MODULE, f"gcm{bits}_{op}_opt_spec") for _, bits, op, _ in AEAD],
     "saw": [(SHA_MODULES["x86_64"], "compress_avx_spec")],
     "nsym": [(SHA_MODULES["aarch64"], "compress_aligned_spec")],
-    "fiat-crypto": [(FIAT, f"fiat_{curve}_{op}_spec") for curve, ops in FIAT_OPS.items() for op in ops],
+    "fiat-crypto": [(module, f"fiat_{curve}_{op}_spec") for curve, (module, ops) in FIAT_OPS.items() for op in ops],
 }
 LANGUAGES = {".vaf": "vale", ".saw": "saw", ".ml": "ocaml"}
 
@@ -189,7 +192,7 @@ def fiat_contract(source, name):
 def check_fiat():
     importer = runpy.run_path(str(ROOT / "admin/import-fiat"))
     rev = importer["REV"]
-    for curve, ops in FIAT_OPS.items():
+    for curve, (module, ops) in FIAT_OPS.items():
         if f"{curve}_32" not in importer["PROVEN_SOURCES"]:
             raise ValueError(f"unverified fiat-crypto source for {curve}")
         source = (Path(importer["OUT"]) / f"{curve}_32.rs").read_text()
@@ -199,7 +202,7 @@ def check_fiat():
             call = f"low.generic.limb32.fiat_{curve}.{name} {args}"
             lemma = "one" if op == "set_one" else op
             citation = f"`{lemma}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/WordByWordMontgomery.v"
-            check_axiom(FIAT, name + "_spec", call, [("rust", fiat_contract(source, name))], citation)
+            check_axiom(module, name + "_spec", call, [("rust", fiat_contract(source, name))], citation)
 
 
 def quote(path):

@@ -13,7 +13,7 @@ set_option exponentiation.threshold 576
 namespace rind.x86_64
 
 /-- The reduced Montgomery representative x·R mod p. -/
-def swuMont {p : Nat} (k : Usize) (r x : ZMod p) := limbArray k (x * r).val
+def fieldMont {p : Nat} (k : Usize) (r x : ZMod p) := limbArray k (x * r).val
 
 theorem mont_mul_value {p : Nat} [NeZero p] (r : ZMod p) (inv : Nat)
     (hr : r * (inv : ZMod p) = 1) (a b : ZMod p) :
@@ -69,10 +69,10 @@ theorem mont_demont_value {p : ℕ} [NeZero p] (r a : ZMod p) (inv : ℕ)
   simp only [Nat.cast_mul, ZMod.natCast_zmod_val]
   linear_combination a * hr
 
-namespace P256.Swu
+namespace P256.Field
 
 abbrev R : ZMod p256 := 2 ^ 256
-abbrev repr (a : ZMod p256) : mid.p256.FieldElement := swuMont 4#usize R a
+abbrev repr (a : ZMod p256) : mid.p256.FieldElement := fieldMont 4#usize R a
 
 @[simp] theorem value (a : ZMod p256) : wordsNat (repr a).val = (a * R).val :=
   limbArray_value (lt_trans (ZMod.val_lt _) p256_lt)
@@ -113,6 +113,6 @@ theorem demont (h : Runs) (a : ZMod p256) :
   intro y hy
   simpa only [feNat, value, mont_demont_value R a _ inverse] using hy
 
-end P256.Swu
+end P256.Field
 
 end rind.x86_64

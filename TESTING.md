@@ -270,7 +270,7 @@ secret names a zeroing test, or says why it has none.
 | HMAC | `hmac::{Algorithm, Context, Key, Tag, sign, verify, HMAC_SHA256, HMAC_SHA384, HMAC_SHA512}`, `hmac::legacy::HMAC_SHA1` | `hmac_sha*_test`, `cavp/hmac`, `aws_lc::hmac`, ACVP: `high::hmac::acvp` | `fuzz::legacy`, `fuzz::sha2` | `crosschecks_symmetric::hmac_matches`, and, on x86_64 with AVX-512 FP16, where only the x86-cpu workflow's SDE models give a test one, `high::hmac::key_setup_routine_matches_compression` for pyca/verified-garbage's key setup against rind's compressions | RustCrypto's `hmac` | ctgrind: `high::hmac::secret_key_and_message`; SDE: `high::hmac::ct_sde_hmac`, `high::hmac::ct_sde_key_fp16`; qemu: `high::hmac::ct_qemu_hmac`; BINSEC: `test::binsec::ct_binsec_hmac` | `zeroing::hmac` |
 | HKDF | `hkdf::{Algorithm, KeyType, Okm, Prk, Salt, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512}`, `hkdf::legacy::HKDF_SHA1` | `hkdf_sha*_test`, RFC 5869: `high::hkdf::rfc5869`, ACVP's SP 800-56C KDA: `high::hkdf::acvp_kda` | `fuzz::hkdf` | `crosschecks_symmetric::hkdf::matches`, `crosschecks_symmetric::hkdf::keys` | RustCrypto's `hkdf`, which refuses a PRK shorter than the hash, so aws-lc-rs alone checks those | ctgrind: `high::hkdf::secret_ikm`; BINSEC: `test::binsec::ct_binsec_hkdf` | `zeroing::hkdf` |
 | PBKDF2 | `pbkdf2::{Algorithm, Secret, PBKDF2_HMAC_SHA256, PBKDF2_HMAC_SHA384, PBKDF2_HMAC_SHA512}`, `pbkdf2::legacy::PBKDF2_HMAC_SHA1` | `pbkdf2_hmacsha*_test` | `fuzz::pbkdf2` | `crosschecks_symmetric::pbkdf2::matches`, and on aarch64 `high::pbkdf2::vg_matches_rind` for pyca/verified-garbage's routine against rind's loop | RustCrypto's `pbkdf2` | ctgrind: `high::pbkdf2::secret_password`, on aarch64 over both rind's loop and verified-garbage's routine; SDE: `high::pbkdf2::ct_sde_pbkdf2_hmac_sha256` for the SHA-256 round loop on the SHA extensions; qemu: `high::pbkdf2::ct_qemu_pbkdf2` for verified-garbage's PBKDF2-HMAC-SHA384 and -SHA512; BINSEC: `test::binsec::ct_binsec_pbkdf2` | `zeroing::pbkdf2` |
-| Argon2id | `argon2::{Params, Secret}` | RFC 9106: `mid::argon2::rfc9106_vector`, the reference implementation's test.c: `mid::argon2::reference_kat`, BLAKE2b's RFC 7693 and reference: `mid::blake2b::rfc7693_appendix_a` | `fuzz::argon2`, against RustCrypto's argon2 crate | `mid::argon2::matches_rustcrypto`, against RustCrypto's argon2 crate, as aws-lc-rs has no Argon2; BLAKE2b at every output length: `mid::blake2b::matches_rustcrypto`, against RustCrypto's blake2 crate; each SIMD kernel against the portable one: `low::x86_64::argon2::matches_portable` (AVX2), `low::x86_64::argon2_avx512::matches_portable`, `low::x86_64::argon2_ssse3::matches_portable`, `low::aarch64::argon2::neon_matches_portable`, `low::aarch64::argon2::sha3_matches_portable` | RustCrypto's `argon2` and `blake2` | ctgrind: `high::argon2::secret_password`, but for the data-dependent references, which it declassifies, over AVX2, SSSE3 with AVX2 denied, the portable G, and plain NEON; SDE: `low::x86_64::argon2_avx512::ct_sde_argon2_avx512`; qemu: `low::aarch64::argon2::ct_qemu_argon2` for plain NEON and the SHA3 fill; BINSEC, but not on aarch64, where it cannot finish in a nightly's time: `test::binsec::ct_binsec_argon2` | `zeroing::argon2`, and tests/heap_scratch.rs checks that its memory and the password's copy are wiped |
+| Argon2id | `argon2::{Params, Secret}` | RFC 9106: `mid::argon2::rfc9106_vector`, the reference implementation's test.c: `mid::argon2::reference_kat`, whose 64 and 256 MiB vectors run only when SLOW_TESTS is set, BLAKE2b's RFC 7693 and reference: `mid::blake2b::rfc7693_appendix_a` | `fuzz::argon2`, against RustCrypto's argon2 crate | `mid::argon2::matches_rustcrypto`, against RustCrypto's argon2 crate, as aws-lc-rs has no Argon2; BLAKE2b at every output length: `mid::blake2b::matches_rustcrypto`, against RustCrypto's blake2 crate; each SIMD kernel against the portable one: `low::x86_64::argon2::matches_portable` (AVX2), `low::x86_64::argon2_avx512::matches_portable`, `low::x86_64::argon2_ssse3::matches_portable`, `low::aarch64::argon2::neon_matches_portable`, `low::aarch64::argon2::sha3_matches_portable` | RustCrypto's `argon2` and `blake2` | ctgrind: `high::argon2::secret_password`, but for the data-dependent references, which it declassifies, over AVX2, SSSE3 with AVX2 denied, the portable G, and plain NEON; SDE: `low::x86_64::argon2_avx512::ct_sde_argon2_avx512`; qemu: `low::aarch64::argon2::ct_qemu_argon2` for plain NEON and the SHA3 fill; BINSEC, but not on aarch64, where it cannot finish in a nightly's time: `test::binsec::ct_binsec_argon2` | `zeroing::argon2`, and tests/heap_scratch.rs checks that its memory and the password's copy are wiped |
 | X25519 | `agreement::{Algorithm, PrivateKey, PublicKey, Scalar, SharedSecret, X25519}` | `x25519_test`, `x25519_asn_test`, `aws_lc::evp`, ACVP: `high::agreement::acvp_x25519`, `high::agreement::acvp_x25519_key_gen`, `high::agreement::acvp_x25519_key_ver` | `fuzz::kx`, `fuzz::keys` | `crosschecks_curves::ecdh_scalars::x25519`, `crosschecks_curves::ecdh_scalars::x25519_pkcs8` | libcrux's `libcrux-curve25519`, HACL*'s, which rind runs nowhere | ctgrind: the key `mid::x25519::from_bytes`, `mid::x25519::new_random`, `high::agreement::loads_in_constant_time`, `low::arm::curve25519::neon_matches_dalek`; SDE: `low::x86_64::curve25519_ifma::ct_sde_x25519`, `low::x86_64::curve25519_ifma::ct_sde_x25519_base`, and the re-encoded AVX-IFMA ladder, `low::x86_64::curve25519_avx_ifma::ct_sde_x25519_avx_ifma`; proof: [the branch and memory-access trace of armv7's NEON ladder](proofs/hol-light/armv7/x25519_neon.ml); s2n-bignum's _SAFE theorems, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one, and for the AVX-IFMA ladder VG's leakage contract, which rind's Lean proof carries to the re-encoded exchange (proofs/README.md, "The AVX-IFMA re-encoding"); BINSEC: `test::binsec::ct_binsec_x25519` | `zeroing::ecdh` |
 | X448 | `agreement::X448` | `x448_test`, `x448_asn_test`, RFC 7748 sections 5.2 and 6.2 including 1,000 iterations. The ACVP XECDH files feed the X25519-only Lean spec tests and omit Curve448. | none, `fuzz::kx` compares with aws-lc-rs, which lacks X448 | `crosschecks_curves::ecdh_scalars::x448` | Montgomery doubling and differential addition over `num-bigint` | ctgrind: `high::agreement::agrees`, `high::agreement::loads_in_constant_time` | `zeroing::ecdh` |
 | ECDH P-256, P-384, P-521 | `agreement::{Algorithm, PrivateKey, PublicKey, Scalar, SharedSecret, ECDH_P256, ECDH_P384, ECDH_P521}` | `ecdh_secp*r1_test`, `ecdh_secp*r1_ecpoint_test`, `cavp/ecdsa` (key pairs and public key validation), `aws_lc::ecdh`, `aws_lc::ec_scalar_base_mult`, `aws_lc::evp`; x86_64 P-256 point addition: `low::x86_64::ecp_nistz256::aws_lc_point_add_affine`, `cavp/ecdh`: `high::agreement::cavp_ecdh`; P-384's verified-garbage d·G against rind's comb: `mid::p384::test::vg_public_key_matches_comb` | `fuzz::kx`, `fuzz::keys` | `crosschecks_curves::*::ecdh`, `crosschecks_curves::*::ecdh_stored`, `crosschecks_curves::ecdh_scalars::p256`, `crosschecks_curves::*::ec_oracle` | RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7 and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's `libcrux-p256` for P-256 and the textbook reference in `rind/src/test/reference.rs`, over `num-bigint` for P-384 and P-521 | ctgrind: the keys `mid::p256::from_bytes`, `mid::p256::generate`, `mid::p384::from_bytes`, `mid::p384::generate`, `mid::p521::from_bytes`, `mid::p521::generate`, `high::agreement::loads_in_constant_time`, and P-384's verified-garbage d·G, as for ECDSA signing; proof: s2n-bignum's _SAFE theorems, but not for P-256's scalar multiplications on aarch64 or its variable-base one on x86_64, for the routines [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean: [the P-256 axiom](proofs/Rind/X86_64/VgP256Ct.lean) restates the leakage of verified-garbage's AVX-512 IFMA ECDH from exchangeIfma_scrubbed at 7768cb5e, including the registered scrub; BINSEC: `test::binsec::ct_binsec_ecdh_p256`, `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh` (the Rust wrapper of that ECDH, the assembly stubbed by its contract), `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521` | `zeroing::ecdh` |
@@ -454,10 +454,44 @@ Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
 the external kernels (over an hour more; `admin/prove --fast lean` skips them
 and records no pass), and the rest of the proof suite.
 
+## Lean spec fuzzing
+
+The weekly `spec-fuzz` job builds `spec-server` in the pinned Lean shell,
+runs `admin/spec-fuzz`'s server tests (100,000 requests to one server with
+its memory bounded, each malformed binary frame answered by one error frame
+and a non-zero exit, and every fuzzed operation once), then fuzzes for
+twenty minutes with one worker per core, starting from the corpus the last
+run saved. Each fuzz worker keeps one server open in binary mode. It reuses
+the vector driver's comparisons with rind and its reference implementations
+for operations rind exposes only through higher-level APIs. The target is
+a root workspace member outside `fuzz/`, so it shares the vetted
+`Cargo.lock` but stays off the usual fuzz target list and replay matrix;
+`just ci` runs its unit tests, which need no Lean, with the other crates'.
+
+Saved crashes reproduce from the input and the checkout's vectors.
+ML-KEM keys come from `DecapsulationKey::from_seed` and encapsulations
+from `kem::Message`. RSA-PSS signs with an empty salt. SLH-DSA fuzzes
+verification across all twelve parameter sets by selecting ACVP cases
+and mutating the key, message, context or signature. The line-mode suite
+checks SLH-DSA key generation and signing, which can take minutes per case
+in Lean. For ECDSA, hedged ML-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
+which take no caller randomness, the spec signs, encapsulates, or seals
+with input bytes and rind must verify, decapsulate, or open the result. The
+line-mode vector driver still checks rind's own randomized outputs.
+
+From the repository root on a host with cargo-fuzz and nightly Rust, build the server with
+`nix develop .#prove --command admin/prove spec-server`, then run:
+
+```shell
+SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
+  cargo +nightly fuzz run --fuzz-dir admin/spec-fuzz lean_oracle -- \
+  -max_len=4096 -len_control=0 -max_total_time=120 -timeout=600
+```
+
 ## Scheduled workflows
 
 The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
-and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, and the
+and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, `spec-fuzz`, and the
 ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
