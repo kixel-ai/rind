@@ -294,6 +294,7 @@ proofs/Rind/Armv7/Nist/P384/OrderOps.lean
 proofs/Rind/Armv7/Nist/P384/Jacobian.lean
 proofs/Rind/Armv7/Nist/P384/Group.lean
 proofs/Rind/Armv7/Nist/P384/Coordinates.lean
+proofs/Rind/Armv7/Nist/P521/Booth.lean
 proofs/Rind/Armv7/AesNohwCtrLoop.lean
 proofs/Rind/Armv7/GhashFold.lean
 proofs/Rind/Armv7/Naf.lean
@@ -310,6 +311,17 @@ proofs/Rind/Armv7/P384Table.lean
 proofs/Rind/Armv7/P384Keygen.lean
 proofs/Rind/Armv7/P384Scalar.lean
 proofs/Rind/Armv7/NistField.lean
+proofs/Rind/Armv7/NistBytes.lean
+proofs/Rind/Armv7/P521.lean
+proofs/Rind/Armv7/P521Msm.lean
+proofs/Rind/Armv7/P521Table.lean
+proofs/Rind/Armv7/P521Keygen.lean
+proofs/Rind/Armv7/P521KeyLoad.lean
+proofs/Rind/Armv7/P521Scalar.lean
+proofs/Rind/Armv7/P521Signature.lean
+proofs/Rind/Armv7/P521Ecdsa.lean
+proofs/Rind/Armv7/P521EcdsaBase.lean
+proofs/Rind/Armv7/P521KeyCheck.lean
 proofs/Rind/Armv7/P384Decompress.lean
 proofs/Rind/Armv7/P384Ecdsa.lean
 proofs/Rind/Armv7/P384KeyCheck.lean

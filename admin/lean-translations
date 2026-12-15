@@ -88,7 +88,7 @@ while ((${#stack[@]} > 0)); do
         Portable.Rsa.*) echo Portable.Rsa Portable Der ;;
         Portable.*) echo Portable Der ;;
         Armv7.Rsa.*|Armv7.Bignum) echo Armv7.Rsa Armv7 Der ;;
-        Armv7.Nist.*|Armv7.P384*|Armv7.Naf|Armv7.Rng|Armv7.SignatureBuffer) echo Armv7.Nist Armv7 Der ;;
+        Armv7.Nist.*|Armv7.P384*|Armv7.P521*|Armv7.Naf|Armv7.Rng|Armv7.SignatureBuffer) echo Armv7.Nist Armv7 Der ;;
         Armv7.*) echo Armv7 Der ;;
         Mcu.*) echo Mcu ;;
         Der.*) echo Der ;;
