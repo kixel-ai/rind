@@ -167,7 +167,7 @@ def SignedAs (key : mid.rsa_priv.RsaPrivateKey) (EM : List U8) :
       keyRsasp1 key (beNat EM) ^ key.public.e.val % keyN key = beNat EM
   | .Err e => e = .Fault ∧ keyRsasp1 key (beNat EM) ^ key.public.e.val % keyN key ≠ beNat EM
 
-private theorem get_mut_prefix_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s.length) :
+theorem get_mut_prefix_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s.length) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s ⟨n⟩
       ⦃ r back => ∃ p, r = some p ∧ p.length = n.val ∧
         p.val = s.val.take n.val ∧
@@ -391,7 +391,7 @@ private theorem i2osp_loop_spec (excess : Slice U8) (iter : core.ops.range.Range
 
 /-- I2OSP: `i2osp` writes `x` to all of `out` if it fits in that many bytes,
 and refuses it otherwise. -/
-private theorem i2osp_spec (x : RsaInt) (out : Slice U8) (hu : x.used.val ≤ 128) :
+theorem i2osp_spec (x : RsaInt) (out : Slice U8) (hu : x.used.val ≤ 128) :
     high.rsa.i2osp x out ⦃ r out' =>
       (wordsNat (lowWords x x.used) < 256 ^ out.length →
         r = .Ok () ∧ out'.length = out.length ∧ beNat out'.val = wordsNat (lowWords x x.used)) ∧

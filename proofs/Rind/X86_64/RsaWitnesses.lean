@@ -2,7 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.PanicFree
 -- BEGIN x86_64
-public import Rind.X86_64.RsaOaep
+public import Rind.X86_64.RsaOaepApi
 public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPrivate
@@ -121,20 +121,7 @@ theorem oaepEncode (h : Sha256Checks) (hf : getrandom.Returns 32#usize) :
     sha256Output, by decide, maxInput_ge, _, mid.rng.SystemRandom.Insts.RindMidRngRandomSource, (),
     oaepBuffer, by decide +kernel, emptyBytes, emptyBytes, emptyBound, ?_, trivial⟩
   intro src hsrc _
-  have heq : src = (Array.repeat 32#usize 0#u8).to_slice := by
-    apply Slice.ext
-    rw [hsrc]
-    decide +kernel
-  subst src
-  obtain ⟨r, seed, hr⟩ := getrandom.fill_returns hf
-  have hl : seed.length = 32 := getrandom.fill_length hr
-  rcases r with _ | e
-  · exact ⟨.Ok (), (), seed, by simp [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill, hr,
-      core.result.Result.map_err], hl, by simp⟩
-  · exact ⟨.Err .RngFailed, (), seed, by simp [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill,
-      hr, core.result.Result.map_err,
-      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once],
-      hl, by simp⟩
+  exact oaep_seed_draw hf src (by rw [hsrc]; decide +kernel)
 
 theorem oaepDecode (h : Sha256Checks) : hypotheses_of% decode_oaep_spec :=
   ⟨_, _, _, _, _, _, _, _, _, _, sha256_hashSpec (sha256Blocks h), sha256_ctx_new_spec,
@@ -232,6 +219,21 @@ theorem rsaSign (hc : SignatureChecks) (hi : IfmaCheckReturns) :
   exact ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, rsa2048_mont_products _ ht rfl N hn,
     fun _ => ⟨karatsuba_products _ ht rfl (Or.inl h16), Or.inl h16,
       Or.inl ⟨by omega, by omega, hi⟩⟩, m, hm, trivial⟩
+
+theorem oaepEncrypt (hc : SignatureChecks) (hi : IfmaCheckReturns) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% rsa_oaep_encrypt_spec := by
+  obtain ⟨h, hb, pk, N, E, hk, hp, hi, m, _, hm, _⟩ := rsaPkcs1 hc hi
+  exact ⟨_, _, _, _, _, _, _, _, _, h, 32#usize, sha256_hashSpec hb, sha256_ctx_new_spec,
+    sha256Output, by decide, maxInput_ge, hf, ⟨pk.key, high.oaep.OAEP_SHA256⟩, rfl,
+    N, E, hk, hp, hi, m, m, hm, trivial⟩
+
+theorem oaepDecrypt (hc : SignatureChecks) (hi : IfmaCheckReturns) :
+    hypotheses_of% rsa_oaep_decrypt_spec := by
+  obtain ⟨h, hb, t, ht, hi, kp, N, E, D, P, Q, DP, DQ, IQ, hk, hn, hcrt, m, hm, _⟩ := rsaSign hc hi
+  exact ⟨_, _, _, _, _, _, _, _, _, h, 32, sha256_hashSpec hb, sha256_ctx_new_spec,
+    sha256Output, by decide, maxInput_ge, hc.2.2.2.2.1, t, ht, hi,
+    ⟨kp.key, ⟨kp.public.key, high.oaep.OAEP_SHA256⟩⟩, rfl,
+    N, E, D, P, Q, DP, DQ, IQ, hk, hn, hcrt, oaepBuffer, m, hm, trivial⟩
 
 theorem signPss2048 (hc : SignatureChecks) (hi : IfmaCheckReturns) (hf : getrandom.Returns 32#usize) :
     hypotheses_of% rsa2048_pss_sha256_sign_spec := by

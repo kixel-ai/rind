@@ -3047,6 +3047,16 @@ rsa_items() {
         '    pub static PKCS1_SHA256: VerificationAlgorithm' '    pub static PSS_SHA256: VerificationAlgorithm'
 }
 check_quote X86_64/RsaDispatch rsa_items
+oaep_items() {
+    items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableRef<' 'impl<T> ZeroableRef<'
+    items rind/src/high/oaep.rs 'type Encrypt =' 'type Decrypt =' 'pub struct OaepAlgorithm {' \
+        'enum OaepHash {' 'const fn oaep<' 'pub static OAEP_SHA256:' 'pub static OAEP_SHA384:' \
+        'pub static OAEP_SHA512:' 'pub static OAEP_SHA1:' 'pub struct DecryptingKey {' \
+        '    fn algorithm(' '    pub fn decrypt(' 'pub struct EncryptingKey {' '    fn new_unchecked('
+    sed -n '/^impl EncryptingKey {/,/^}/p' rind/src/high/oaep.rs | items /dev/stdin '    fn algorithm('
+    items rind/src/high/oaep.rs '    pub fn encrypt('
+}
+check_quote X86_64/RsaOaepApi oaep_items
 # The models' `Ops` hold nothing, since the quoted constructor builds the only
 # one; `Masker<C>` holds only the key, since the quoted `Masker::new` builds
 # each with `C::mask`; and a digest `Algorithm` is which static it is. That
@@ -3057,8 +3067,8 @@ check_quote X86_64/RsaDispatch rsa_items
 # holds while the quotes have each mention of `Key::` and `EcdsaKey::`, each
 # `Key` a clone builds, each `VerifyOps`, `EcdsaOps`, and `EcdsaPair` built,
 # which `parse` and `load` alone build, and each read of their `ops`. RSA's
-# four statics are built wholly by quoted code, so its model needs no such
-# check.
+# modeled signature and OAEP statics are built wholly by quoted code, so
+# neither model needs such a check.
 # An AEAD `Expanded<C>` is its key, since the quoted `Expanded::expand` builds
 # every `Ops`, of `C`'s own functions, while the quote has each mention of
 # `Ops` in `aead.rs` and each `Algorithm` it builds.
@@ -3155,9 +3165,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # On x86_64, RSA verification is translated from `high::rsa::VerifyingKey`,
 # the private key's loading and operation from `RsaPrivateKey::new` and
 # `RsaPrivateKey::private_op`, and SHA-256 signing and key loading from
-# `high::rsa::SigningKey`, OAEP's encoding and decoding from
-# `high::pkcs1::encode_oaep` and `decode_oaep`, the first over any random
-# source whose draw returns a slice of the same length.
+# `high::rsa::SigningKey`, OAEP from `VerifyingKey::encrypt_oaep` and
+# `SigningKey::decrypt_oaep` over `pkcs1::encode_oaep` and `decode_oaep`.
 # `SigningKey`'s `private_components` and
 # `pkcs8_private_components` are opaque here and `Rind.Der`'s through
 # `FunsExternal.lean`, down to
@@ -3171,7 +3180,8 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
 # `VgRsa.lean` proves. Its DER encoding is opaque too, its DER
 # decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
-# `signature::rsa::PublicKey` and `KeyPair` above it.
+# `signature::rsa::PublicKey` and `KeyPair` above it. `RsaOaepApi.lean` models
+# OAEP's function pointers and buffer writes over the translated operations.
 # x86_64's RSA reaches `Digest::ct_equal`, so every target starts from it,
 # for the HMAC model all share.
 # On x86_64, the portable ML-DSA routines a CPU without AVX2 runs are opaque:
@@ -4707,8 +4717,11 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include crate::low::ct \
     --opaque crate::low::ct::opaque_u32 \
     --opaque crate::low::ct::opaque_u64 \
-    --start-from crate::high::pkcs1::encode_oaep \
-    --start-from crate::high::pkcs1::decode_oaep \
+    --start-from crate::high::rsa::VerifyingKey::encrypt_oaep \
+    --start-from crate::high::rsa::SigningKey::decrypt_oaep \
+    --include crate::high::oaep \
+    --start-from '{impl core::convert::AsRef for crate::high::oaep::Ciphertext}' \
+    --start-from '{impl core::convert::AsRef for crate::high::oaep::Plaintext}' \
     --start-from '{impl core::convert::AsRef for crate::high::signature::rsa::Signature}' \
     --opaque crate::high::rsa::private_components \
     --opaque crate::high::rsa::pkcs8_private_components \

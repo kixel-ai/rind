@@ -37,19 +37,6 @@ private theorem get_mut_range_spec (s : Slice U8) (i j : Usize) (hij : i.val ≤
   · intro p'
     split <;> simp
 
-private theorem get_mut_prefix_spec (s : Slice U8) (n : Usize) (hn : n.val ≤ s.length) :
-    core.slice.Slice.get_mut (core.slice.index.SliceIndexRangeToUsizeSlice U8) s ⟨n⟩
-      ⦃ r back => ∃ p, r = some p ∧ p.length = n.val ∧
-        p.val = s.val.take n.val ∧
-        ∀ p', p'.length = n.val → (back (some p')).val = s.val.setSlice! 0 p'.val ⦄ := by
-  unfold core.slice.Slice.get_mut
-  simp only [core.slice.index.SliceIndexRangeToUsizeSlice.get_mut, hn, ite_true, WP.spec_ok, WP.uncurry'_pair]
-  refine ⟨_, rfl, ?_, ?_, ?_⟩
-  · simp [Slice.length, List.slice, Nat.min_eq_left hn]
-  · simp [List.slice]
-  · intro p' hp'
-    simp [hp']
-
 private theorem get_mut_byte_spec (s : Slice U8) (n : Usize) (hn : n.val < s.length) :
     core.slice.Slice.get_mut (core.slice.index.SliceIndexUsizeSlice U8) s n
       ⦃ r back => r = some s.val[n.val]! ∧ ∀ b, (back (some b)).val = s.val.set n.val b ⦄ := by

@@ -145,7 +145,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `GcmStreamModel`, `Hide`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -157,7 +157,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 The hand models [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
-`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `EcdsaDispatch`,
+`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `EcdsaDispatch`,
 `P256Dispatch`, and `P384Dispatch`, on function pointers and calls through `&dyn`
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `DigestAlgorithm`'s `Digest` also on `'static` borrows
@@ -5237,16 +5237,35 @@ meeting `HashSpec`, for buffers of at most 1024 bytes:
   by masks, which the functional spec does not state; it assumes the entry
   guard is held, as `Digest::ct_equal`'s proof does.
 
-The OAEP API, `oaep::EncryptingKey::encrypt` and `DecryptingKey::decrypt`,
-is not translated yet: [its quest](/quest/m1/rsa-sign.md) lists it.
+`Rind/X86_64/RsaOaepApi.lean` models the OAEP API's algorithm pointers
+and calls through `Buffer::write` on live keys. Aeneas translates the
+operations from `high::rsa` down and the returned buffers' `AsRef`.
+The proof starts after key loading and DER encoding, and excludes drop.
+
+- `rsa_oaep_encrypt_spec` proves that `oaep::EncryptingKey::encrypt` on a
+  key meeting `KeyLoaded` returns `rsaesOaepEncrypt` for the seed the system
+  source drew. The leading zero octet puts the encoded message below the
+  modulus. The length and randomness errors are the encoder's.
+- `rsa_oaep_decrypt_spec` proves that `oaep::DecryptingKey::decrypt` on a
+  key meeting `RsaKeyPairOf` returns `rsaesOaepDecrypt` by the CRT. It
+  reports `Fault` if an in-range ciphertext of the right length fails
+  the private operation's check, and `DecryptFailed` for every other
+  refusal, including a wrong length or an out-of-range representative.
+
+Both assume the hash's input bound for the label, `HashSpec` and the hash
+initializers' contracts, `Runs`, `IfmaCheckReturns` and `MontProducts` at the
+modulus width. Encryption assumes the system draw returns on a zeroed seed
+buffer. Decryption assumes the entry guard and the private operation's CPU
+and prime-width hypotheses. The model binds SHA-1, SHA-256, SHA-384 and
+SHA-512. The witnesses instantiate the hash hypotheses with SHA-256.
 
 `admin/prove` fails if a hand model's quote no longer matches the source, if
 the source names `Ops`, builds a `Masker`, or writes its `mask` outside the
 dispatch models' quotes, if it builds a digest `Algorithm` outside
 `DigestAlgorithm.lean`'s, or if `signature/ecdsa.rs` mentions `Key::` or
 `EcdsaKey::`, clones a `Key`, builds a `VerifyOps`, `EcdsaOps`, or
-`EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. RSA's two
-statics are built wholly by quoted code.
+`EcdsaPair`, or reads an `ops` outside `EcdsaDispatch.lean`'s. The modeled RSA
+signature and OAEP statics are built wholly by quoted code.
 
 ### Panic freedom
 
@@ -5299,13 +5318,14 @@ stated within that constructor's post, for every key it returns.
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
 Not covered yet, since no theorem states the entry point:
-`rind::KeyPair::from_pkcs8`, RSA-OAEP, the Ed25519, ECDSA, and SLH-DSA
+`rind::KeyPair::from_pkcs8`, RSA-OAEP key loading, the Ed25519, ECDSA, and SLH-DSA
 SPKI and PKCS#8 wrappers, agreement SPKI and X25519 PKCS#8 loading, RSA and ECDSA
 verification with the digests no theorem models, and aarch64's RSA.
 
 HPKE has entry-point theorems in `HpkeConstructors.lean`, `HpkeSetup.lean`
 and `Hpke.lean`. Those entry points still need `PanicFree` corollaries, as
-do portable X25519 agreement, X-Wing ciphertext parsing, and Ed25519 public
+do x86_64 RSA-OAEP encryption and decryption, portable X25519 agreement,
+X-Wing ciphertext parsing, and Ed25519 public
 key parsing and verification on both portable limb widths and ESP32-S3.
 
 ## The portable backend
@@ -5662,15 +5682,15 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   deriving what VG's ML-KEM-768 routines return; `Rind/VgMlKemSpec.lean`, the
   proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
 - `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing,
-  verification, and EME-OAEP, transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
+  verification, and RSAES-OAEP, transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
   the RSA verification proof shared with armv7 and the portable backend.
   Each uses its own Montgomery products from
   `Rind/{X86_64,Armv7,Portable}/RsaMont.lean`.
   `Rind/X86_64/RsaDispatch.lean` gives the hand model of the signature API's RSA
   public keys and key pairs and its theorems. `Rind/X86_64/{RsaGather,RsaExp,RsaPrivate}.lean`:
   the private operation's proof, and `Rind/X86_64/{RsaPrivKey,RsaLoad,RsaSign}.lean`:
-  private key loading's and signing's, and `Rind/X86_64/RsaOaep.lean`:
-  OAEP's encoding's and decoding's.
+  private key loading's and signing's. `Rind/X86_64/{RsaOaep,RsaOaepApi}.lean`
+  prove OAEP encoding and decoding and the API operations over them.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
   `Rind/Aarch64/Generated/RsaMont.lean`.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;
@@ -5918,7 +5938,8 @@ Beyond Lean's kernel:
   `Rind/HolSha1.lean` rind's HOL Light SHA-1 spec, `sha1_spec.ml`, and
   `Rind/S2nChaCha20Poly1305.lean` rind's HOL Light ChaCha20-Poly1305 spec.
 - That `Rind/Rsa.lean` transliterates RFC 8017's RSASSA-PKCS1-v1_5 and
-  RSASSA-PSS signing and verification and RSASP1 by the CRT.
+  RSASSA-PSS signing and verification, RSAES-OAEP encryption and decryption,
+  and RSASP1 and RSADP by the CRT.
 - That `Rind/Spec.lean`'s ChaCha20, Poly1305, and ChaCha20-Poly1305
   transliterate RFC 8439 and RFC 9001, its HChaCha20 and XChaCha20-Poly1305
   draft-irtf-cfrg-xchacha-03, its ECDSA FIPS 186-5, and
@@ -6389,7 +6410,8 @@ it:
   square-and-multiply mod `n` and mod each prime, RSASSA-PKCS1-v1_5's and
   RSASSA-PSS's verifications, propositions with existential witnesses,
   decided, PSS's computing MGF1's mask once, and their signings over
-  `rsasp1Crt`'s twin (`Rsa.lean`);
+  `rsasp1Crt`'s twin. RSAES-OAEP encryption and decryption use the same
+  twins in `oaepEncryptC` and `oaepDecryptC` (`Rsa.lean`);
 - Vale's `gf128MulLE`, a product of Mathlib polynomials, through
   `Rind/Gf128.lean`'s bitwise multiplication, and GHASH and AES-GCM over it
   (`Gcm.lean`);
