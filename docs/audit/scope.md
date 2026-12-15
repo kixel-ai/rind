@@ -165,8 +165,9 @@ Where the hand-written lines are, and what the reviewer does with each:
 
 ## Reproducing the project's own checks
 
-Everything runs from a clean clone with [Nix](https://nixos.org); the
-`flake.nix` pins the toolchains. [TESTING.md](../../TESTING.md) says which check
+Use a clean clone with [Nix](https://nixos.org) and the host Quest CLI.
+[CONTRIBUTING.md](../../CONTRIBUTING.md#building-and-testing) explains how to select
+the locked Quest revision for the full gate. [TESTING.md](../../TESTING.md) says which check
 reaches which primitive on which CPU tier, and [CONTRIBUTING.md](../../CONTRIBUTING.md)
 says how to run them. The ones an auditor will want:
 
