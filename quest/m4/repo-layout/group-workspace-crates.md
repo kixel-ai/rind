@@ -2,7 +2,7 @@
 
 ## Goal
 
-Relocate flat root crates and scattered fixtures into domain directories — `adapters/` (the eight published Rust ecosystem adapters), `tools/crates/` (`rind-bench`, `rind-cpuid`, `rind-timing`, `rind-tests`, `rind-oracles`, `wasm-fixture`), and `tools/fixtures/` (`patch/`, `build-cost/`) — keeping `rind/` (and `rind-low/` if extracted) and `fuzz/` (where `cargo-fuzz` and OSS-Fuzz expect it) at root, repointing all relative `LICENSE` symlinks, and leaving `admin/spec-tests` for [unify-tools-and-thirdparty](/quest/m4/repo-layout/unify-tools-and-thirdparty.md) so proof cache keys stay untouched, with zero public crate-name, version, or API changes.
+Relocate flat root crates and scattered fixtures into domain directories — `adapters/` (the eight published Rust ecosystem adapters), `tools/crates/` (`rind-bench`, `rind-cpuid`, `rind-timing`, `rind-tests`, `wasm-fixture`), and `tools/fixtures/` (`patch/`, `build-cost/`) — keeping `rind/` (and `rind-low/` if extracted) and `fuzz/` (where `cargo-fuzz` and OSS-Fuzz expect it) at root, repointing all relative `LICENSE` symlinks, and leaving `admin/spec-tests` for [unify-tools-and-thirdparty](/quest/m4/repo-layout/unify-tools-and-thirdparty.md) so proof cache keys stay untouched, with zero public crate-name, version, or API changes.
 
 Non-goals: moving `rind/` or `rind-low/` out of root (avoids Charon/Aeneas and proof-path churn), moving `fuzz/` out of root (breaks `cargo-fuzz` defaults and OSS-Fuzz's `projects/rind/build.sh`), touching `fuzz/build.rs` (already a symlink to `../rind/build.rs`) or `fuzz/`'s edition, moving `admin/spec-tests/` or editing `.github/workflows/prove.yml` / `admin/prove` (deferred to [unify-tools-and-thirdparty](/quest/m4/repo-layout/unify-tools-and-thirdparty.md) to avoid an extra proof-cache invalidation), or changing `rind/src/` internals.
 
@@ -16,7 +16,7 @@ Implementation guidance:
 
 1. **Workspace directory layout:**
    - `adapters/`: `rind-aws-lc-rs`, `rind-dimpl`, `rind-jsonwebtoken`, `rind-object-store`, `rind-rcgen`, `rind-ring`, `rind-rustls`, `rind-str0m`.
-   - `tools/crates/`: `rind-bench`, `rind-cpuid`, `rind-oracles`, `rind-tests`, `rind-timing`, `wasm-fixture` (from `admin/wasm-fixture/`). Leave `admin/spec-tests/` in place until [unify-tools-and-thirdparty](/quest/m4/repo-layout/unify-tools-and-thirdparty.md) so `admin/prove` and `prove.yml` stay untouched here.
+   - `tools/crates/`: `rind-bench`, `rind-cpuid`, `rind-tests`, `rind-timing`, `wasm-fixture` (from `admin/wasm-fixture/`). Leave `admin/spec-tests/` in place until [unify-tools-and-thirdparty](/quest/m4/repo-layout/unify-tools-and-thirdparty.md) so `admin/prove` and `prove.yml` stay untouched here.
    - `tools/fixtures/`: `patch/` (from `patch/fixture/`, removing empty top-level `patch/`), `build-cost/` (from `admin/build-cost-fixtures/`).
    - Keep `fuzz/` at root (`fuzz/build.rs` remains a symlink to `../rind/build.rs`); update only `fuzz/Cargo.toml` / `fuzz/fuzzer/` path dependencies pointing at moved workspace crates (`adapters/`, `tools/crates/`).
 2. **Repoint relative `LICENSE` symlinks:**
@@ -25,7 +25,7 @@ Implementation guidance:
    - Update root `Cargo.toml` workspace `members` (sorted by group) and relative `path = "..."` dependencies across all crates, `fuzz/`, and `tools/fixtures/`.
    - Update `.claude/rules/adapters.md` to cover `adapters/**`.
    - Update `repository` / `Documentation` / README `tree/main/rind-*` URLs in adapter READMEs (`rind-str0m`, etc.) so subsequent releases link to the new paths.
-   - Update `sh/dispatch.sh` (simplifying path scopes to `^(adapters|tools/crates)/`), `site/inputs.txt` + `site/src/lib/`, `.github/workflows/` (`fuzz.yml`, `bench.yml`, `build.yml`, `timing.yml`, `release.yml`, `x86-cpu.yml` — **do not edit `prove.yml` or `admin/prove`**), `flake.nix`, and `admin/` / `sh/` path references.
+   - Update `sh/dispatch.sh` (simplifying path scopes to `^(adapters|tools/crates)/`), `site/inputs.txt` + `site/src/lib/`, `.github/workflows/` (`fuzz.yml`, `bench.yml`, `build.yml`, `timing.yml`, `release.yml`, `x86-cpu.yml` — **do not edit `prove.yml` or `admin/prove`**), `flake.nix`, and `admin/` / `sh/` path references, including the path from `thirdparty/vectors/` to rind-ring's `rsa_pss_sign_tests.txt` in `admin/spec-tests/src/cases.rs`.
    - Verify `.release-plz.toml` and `supply-chain/config.toml` resolve workspace paths cleanly (`cargo vet --locked`).
 4. **Cross-repo follow-up on merge:**
    - Once `adapters/rind-rustls` lands on `main`, file a follow-up issue in `moq-dev/web-transport` to update `rs/web-transport-quinn/README.md:73`'s link from `tree/main/rind-rustls` to `tree/main/adapters/rind-rustls` (do not file beforehand while the current URL is still live).
@@ -33,5 +33,5 @@ Implementation guidance:
 
 ## Required
 
-- [Cut local development and merge-queue CPU and memory 10x](/quest/m0/dev-speed/README.md) - finishes adding `rind-tests`, `rind-oracles`, and `rind-low` before relocating crates once cleanly
+- [Cut local development and merge-queue CPU and memory 10x](/quest/m0/dev-speed/README.md) - finishes adding `rind-tests` and `rind-low` before relocating crates once cleanly
 - [Derive crate/target/tier lists from metadata and deduplicate CI workflows](/quest/m4/repo-layout/metadata-and-ci-dedup.md) - replaces hardcoded crate regexes with metadata queries before changing crate paths

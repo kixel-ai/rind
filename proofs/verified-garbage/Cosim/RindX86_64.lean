@@ -39,6 +39,31 @@ def parts : VG.Code Rind.X86_64.Instr Rind.X86_64.Cond → List Rind.X86_64.Inst
 in all its cases, so its static is at the same address in each. -/
 def symTarget : Nat := windowBase + 256
 
+/-- Only these bytes of a contiguous store need a fresh snapshot. -/
+private def storeSpan : Rind.X86_64.Instr → Option (MemOp × Nat)
+  | .notMem m | .vstoreQ _ m _ => some (m, 8)
+  | .movdqaStore m _ | .vmovdqaStore .l128 m _ => some (m, 16)
+  | .vmovdqaStore .l256 m _ => some (m, 32)
+  | .vmovdStore m _ => some (m, 4)
+  | .vpextrw m .. => some (m, 2)
+  | .pextrb m .. => some (m, 1)
+  | .vmovdqu8Store m _ => some (m, 64)
+  | _ => none
+
+private theorem storeSpan_preserves {i : Rind.X86_64.Instr} {s t : Rind.X86_64.State}
+    {m : MemOp} {n : Nat} (hs : storeSpan i = some (m, n)) (hr : Rind.X86_64.exec i s = some t)
+    (x : Addr) (outside : ¬ (x - s.vg.ea m).toNat < n) : t.vg.mem x = s.vg.mem x := by
+  unfold storeSpan at hs
+  split at hs <;> cases hs
+  all_goals
+    simp only [Rind.X86_64.exec, exec, State.store64, State.store32, State.store16, State.store8,
+      State.store128, State.store256, State.store512, Option.map] at hr
+    repeat' split at hr
+    all_goals cases hr
+    all_goals rename_i hstore
+    all_goals split at hstore <;> cases hstore
+    all_goals simp only [Mem.writeW, Mem.write, Nat.reduceDiv, ite_eq_right outside]
+
 /-- One of rind's own instructions. The stack's claimed region runs from
 `rsp` to the window's end, and `lo` is 0. Bit 4 compares opmasks. -/
 def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
@@ -68,7 +93,7 @@ def extCase (i : Rind.X86_64.Instr) (img : Img) (offset : Option Nat) :
   let s : Rind.X86_64.State :=
     ⟨{ g with wr := ⟨g.gpr .rsp, windowBase + windowLen - sp⟩ :: g.wr }, 0, fun k => img.k[k.idx]!⟩
   let some s' := Rind.X86_64.exec i s | return none
-  let (out, mask) := ofState img g s'.vg
+  let (out, mask) := ofState img g s'.vg (storeSpan i)
   let k := #[img.k[0]!] ++ #[.k1, .k2, .k3, .k4, .k5, .k6, .k7].map s'.k
   return some (img, { out with k }, mask ||| 16)
 
@@ -134,6 +159,18 @@ def blocks (n : Nat) : List (Gen (Except String (List (Block × List String)))) 
         let some (img, taken) ← branchOf c | return .error s!"{reprStr c}: the model's condition is undefined"
         cases := cases.push (caseBytes img img taken 15)
       return .ok [({ text := reprStr c, kind := .branch, code := jccOf c, cases }, [])]
+  -- Layout emits the unconditional back edge, so it is absent from the conditions.
+  -- Jump over an exit stub first, then take the same short backward displacement
+  -- as the compare loop. The stub joins the runner's usual taken path.
+  -- All current loop back edges fit in rel8, so only the two-byte jmp is exercised.
+  out := out.push do
+    let stub := Rind.X86_64.jmp (insnAddr + 2) targetAddr
+    let bs := Rind.X86_64.jmp insnAddr (insnAddr + 32) ++ stub ++
+      List.replicate (30 - stub.length) 0xCC ++ Rind.X86_64.jmp (insnAddr + 32) (insnAddr + 2)
+    let img ← randomImg
+    return .ok [({
+      text := "jmp rel8 (backward)", kind := .branch,
+      code := ⟨(bs.map (·.toUInt8)).toArray⟩, cases := #[caseBytes img img true 15] }, [])]
   return out.toList
 
 end Cosim.RindX86_64

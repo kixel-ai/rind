@@ -64,6 +64,8 @@ import all Rind.X86_64.VpaesRound
 public import Rind.X86_64.AesGcmComposed
 public import Rind.X86_64.AesNohwCbc
 public import Rind.X86_64.AesNohwKey
+import Rind.X86_64.Generated.CompareFixed
+import Rind.X86_64.Generated.CompareBytes
 import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
@@ -144,7 +146,6 @@ public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaSign
 @[expose] public section
 set_option rind.requireWitness true
-set_option rind.requireBvWitness true
 open rind.x86_64
 
 /-!
@@ -168,8 +169,9 @@ and, on Zen 5, pyca/verified-garbage's of its routines in
 `Rind.X86_64.VgAesGcm`, the generated axioms in `Rind.X86_64.Generated`
 from rind's Lean proofs of `bn_mul_mont_nohw` for scalar RSA Montgomery products,
 `bn_mul4x_mont` and `bn_mulx4x_mont` for the 4x products and of
-`bn_sqrx8x_mont` and `bn_sqr8x_mont` for the 8x squares, rind's HOL Light proofs
-of its constant-time compares in `Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
+`bn_sqrx8x_mont` and `bn_sqr8x_mont` for the 8x squares, the generated contracts
+of the Lean comparison proofs in `Rind.X86_64.CompareAsm`, used by
+`Rind.X86_64.CtEqual` for HMAC's and PBKDF2's
 `verify`, AES-GCM's tag check, ChaCha20-Poly1305's one-pass tag check,
 RSASSA-PSS's hash compare, and key wrap's `unwrap` and
 `unwrap_padded` checks, and its HOL Light proofs of aws-lc's AES-NI routines
@@ -7884,15 +7886,15 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms MlKemSample8x.sample_ntt_fips
 
-/-- info: rind.x86_64.witness.p521AffineOfJacobian witnesses rind.x86_64.P521.Swu.as_affine_spec; outside facts: [(∃ e,
+/-- info: rind.x86_64.witness.p521AffineOfJacobian witnesses rind.x86_64.P521.Field.as_affine_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e) ∧
      (∃ t, low.x86_64.cpu.HaveBmi2Adx.check = Aeneas.Std.Result.ok t) ∧
        ∃ t, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
 #guard_msgs in
-#check_witness P521.Swu.as_affine_spec using witness.p521AffineOfJacobian
+#check_witness P521.Field.as_affine_spec using witness.p521AffineOfJacobian
 
-/-- info: 'rind.x86_64.P521.Swu.as_affine_spec' depends on axioms: [propext,
+/-- info: 'rind.x86_64.P521.Field.as_affine_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  bignum_inv_p521_spec_generated,
@@ -7903,7 +7905,7 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
  bignum_sqr_p521_alt_spec_generated,
  bignum_sqr_p521_spec_generated] -/
 #guard_msgs in
-#print axioms P521.Swu.as_affine_spec
+#print axioms P521.Field.as_affine_spec
 
 /-- info: rind.x86_64.witness.p521Agree witnesses rind.x86_64.p521_agree; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

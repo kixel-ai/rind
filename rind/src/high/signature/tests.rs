@@ -4,6 +4,7 @@ use core::fmt;
 
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1::{self, Type, pkix};
+use crate::high::ed448::Ed448SigningKey;
 use crate::high::ed25519::Ed25519SigningKey;
 #[cfg(any(feature = "ml-dsa", feature = "slh-dsa"))]
 use crate::high::pkcs8;
@@ -16,7 +17,7 @@ use crate::slh_dsa::{
     self, SlhDsaSha2_128f, SlhDsaSha2_128s, SlhDsaSha2_192f, SlhDsaSha2_256f, SlhDsaShake128f,
     SlhDsaShake192f, SlhDsaShake256f,
 };
-use crate::{ecdsa, ed25519, rsa};
+use crate::{ecdsa, ed448, ed25519, rsa};
 
 const ECDSA_SIGNING: [&ecdsa::SigningAlgorithm; 6] = [
     &ecdsa::sign::P256_SHA256_ASN1,
@@ -253,6 +254,37 @@ fn public_keys_refuse_malformed_keys() {
     // An Ed25519 encoding of the right length but off the curve.
     let off_curve = ed25519::PublicKey::new(&[0xff; 32]);
     assert_eq!(off_curve.err(), Some(KeyFormatError::NotOnCurve.into()));
+
+    // Ed448: wrong length, off-curve, non-canonical sign byte, and all 4 small-order points.
+    assert!(ed448::PublicKey::new(&point[..56]).is_err());
+    assert_eq!(
+        ed448::PublicKey::new(&[0xff; 57]).err(),
+        Some(KeyFormatError::NotOnCurve.into())
+    );
+    let mut small_id = [0u8; 57];
+    small_id[0] = 1;
+    assert_eq!(
+        ed448::PublicKey::new(&small_id).err(),
+        Some(KeyFormatError::SmallOrder.into())
+    );
+    let mut small_neg_id = [0xffu8; 57];
+    small_neg_id[0] = 0xfe;
+    small_neg_id[28] = 0xfe;
+    small_neg_id[56] = 0x00;
+    assert_eq!(
+        ed448::PublicKey::new(&small_neg_id).err(),
+        Some(KeyFormatError::SmallOrder.into())
+    );
+    assert_eq!(
+        ed448::PublicKey::new(&[0u8; 57]).err(),
+        Some(KeyFormatError::SmallOrder.into())
+    );
+    let mut small_o4 = [0u8; 57];
+    small_o4[56] = 0x80;
+    assert_eq!(
+        ed448::PublicKey::new(&small_o4).err(),
+        Some(KeyFormatError::SmallOrder.into())
+    );
 }
 
 #[test]
@@ -928,6 +960,76 @@ fn ed25519_seed_loads_alone() {
 }
 
 #[test]
+fn ed448_seed_and_public_key() {
+    use crate::ed448::KeyPair;
+
+    let seed = [7u8; 57];
+    let public = Ed448SigningKey::from_bytes(&seed)
+        .unwrap()
+        .public_key()
+        .as_bytes();
+    let pair = KeyPair::from_seed_and_public_key(&seed, &public).unwrap();
+    let encoded = pair.public_key();
+    assert_eq!(encoded.as_ref(), public);
+    let signature = pair.sign(b"message");
+    assert_eq!(signature.as_ref().len(), 114);
+    encoded.verify(b"message", signature.as_ref()).unwrap();
+
+    let other = KeyPair::generate().unwrap();
+    for public in [other.public_key().as_ref(), &public[..56]] {
+        assert_eq!(
+            rejected(KeyPair::from_seed_and_public_key(&seed, public)),
+            KeyFormatError::MismatchedPublicKey.into()
+        );
+    }
+    for seed in [&seed[..56], &[seed.as_slice(), &[0]].concat()] {
+        assert_eq!(
+            rejected(KeyPair::from_seed_and_public_key(seed, &public)),
+            KeyFormatError::WrongLength.into()
+        );
+    }
+}
+
+#[test]
+fn ed448_seed_round_trips() {
+    use crate::ed448::KeyPair;
+
+    // The seed stays secret, so ctgrind checks the copy out and the load
+    // back in.
+    let pair = KeyPair::generate().unwrap();
+    let seed = pair.to_seed();
+    let public = pair.public_key();
+    let reloaded = KeyPair::from_seed_and_public_key(seed.as_ref(), public.as_ref()).unwrap();
+    assert_eq!(reloaded.to_pkcs8().as_ref(), pair.to_pkcs8().as_ref());
+}
+
+#[test]
+fn ed448_seed_loads_alone() {
+    use crate::ed448::KeyPair;
+
+    // The seed stays secret, so ctgrind checks the load and both PKCS#8
+    // encodings.
+    let pair = KeyPair::generate().unwrap();
+    let seed = pair.to_seed();
+    let reloaded = KeyPair::from_seed(seed.as_ref()).unwrap();
+    assert_eq!(reloaded.public_key().as_ref(), pair.public_key().as_ref());
+    assert_eq!(reloaded.to_pkcs8().as_ref(), pair.to_pkcs8().as_ref());
+
+    // v1 is RFC 8410's fixed 16-byte prefix (OID 1.3.101.113) + 57-byte seed = 73 bytes.
+    let v1 = pair.to_pkcs8v1();
+    assert_eq!(v1.as_ref().len(), 73);
+    let reloaded = KeyPair::from_pkcs8(v1.as_ref()).unwrap();
+    assert_eq!(reloaded.public_key().as_ref(), pair.public_key().as_ref());
+
+    for seed in [&[0; 56][..], &[0; 58]] {
+        assert_eq!(
+            rejected(KeyPair::from_seed(seed)),
+            KeyFormatError::WrongLength.into()
+        );
+    }
+}
+
+#[test]
 fn ecdsa_sec1_round_trips() {
     for signing in ECDSA_SIGNING {
         // The key is secret, so ctgrind checks the encoding.
@@ -954,6 +1056,7 @@ fn public_keys_round_trip_through_spki() {
 
     let rsa = rsa::KeyPair::from_pkcs1(include_bytes!("../rsa/rsa2048.der")).unwrap();
     let ed25519 = ed25519::KeyPair::generate().unwrap();
+    let ed448 = ed448::KeyPair::generate().unwrap();
     // Each kind of key: its encoding, its SPKI, and its parser.
     let mut keys: Vec<(String, Vec<u8>, Vec<u8>, Parse)> = vec![
         (
@@ -967,6 +1070,12 @@ fn public_keys_round_trip_through_spki() {
             ed25519.public_key().as_ref().to_vec(),
             ed25519.public_key().to_spki().as_ref().to_vec(),
             |der| ed25519::PublicKey::from_spki(der).map(|key| key.as_ref().to_vec()),
+        ),
+        (
+            "Ed448".into(),
+            ed448.public_key().as_ref().to_vec(),
+            ed448.public_key().to_spki().as_ref().to_vec(),
+            |der| ed448::PublicKey::from_spki(der).map(|key| key.as_ref().to_vec()),
         ),
     ];
     #[cfg(feature = "ml-dsa")]
@@ -1130,6 +1239,16 @@ fn encodings_fit_the_largest_keys() {
         parsed.subjectPublicKey.as_octets(),
         ed25519.public_key().as_ref()
     );
+
+    let ed448 = ed448::KeyPair::generate().unwrap();
+    let reloaded = ed448::KeyPair::from_pkcs8(ed448.to_pkcs8().as_ref()).unwrap();
+    assert_eq!(reloaded.public_key().as_ref(), ed448.public_key().as_ref());
+    let spki = ed448.public_key().to_spki();
+    let parsed = pkix::SubjectPublicKeyInfo::from_bytes(spki.as_ref()).unwrap();
+    assert_eq!(
+        parsed.subjectPublicKey.as_octets(),
+        ed448.public_key().as_ref()
+    );
 }
 
 /// A cloned public key verifies what the original does, with an expansion
@@ -1158,10 +1277,16 @@ fn post_quantum_clones_verify() {
     public_key.verify(&[], b"message", copy.as_ref()).unwrap();
 }
 
-/// Ed25519 and RSA signatures show as their bytes.
+/// Ed25519, Ed448 and RSA signatures show as their bytes.
 #[test]
 fn signatures_debug_as_bytes() {
     let key = ed25519::KeyPair::from_seed(&[7; 32]).unwrap();
+    let signature = key.sign(b"message");
+    assert_eq!(
+        format!("{signature:?}"),
+        format!("Signature({:?})", signature.as_ref())
+    );
+    let key = ed448::KeyPair::from_seed(&[7; 57]).unwrap();
     let signature = key.sign(b"message");
     assert_eq!(
         format!("{signature:?}"),

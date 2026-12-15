@@ -210,18 +210,25 @@ def x86_mix_adds(hol):
     return parsed
 
 
-def compares(hol):
+def compares(hol, arch):
     """Use the same inline operand and result reader as the HOL Light bindings."""
+    fixed_writes, byte_writes = {
+        "aarch64": ({"X0", "X1"}, {f"X{i}" for i in range(6)}),
+        "x86_64": ({"RAX", "RCX"}, {"RAX", "RCX", "RDX", "RSI", "RDI", "R8"}),
+    }[arch]
+    fixed_options = {"pure", "nomem", "nostack"}
+    if arch == "aarch64":
+        fixed_options.add("preserves_flags")
     parsed = []
     for suffix, result, size, inputs, writes, options in [
         ("16", "usize", 16, ["a as u64", "(a >> 64) as u64", "b as u64", "(b >> 64) as u64"],
-         {"X0", "X1"}, {"pure", "nomem", "nostack", "preserves_flags"}),
-        ("bytes", "u8", None, ["a", "b", "len", "0u64"], {f"X{i}" for i in range(6)}, {"nostack", "readonly"}),
+         fixed_writes, fixed_options),
+        ("bytes", "u8", None, ["a", "b", "len", "0u64"], byte_writes, {"nostack", "readonly"}),
     ]:
         name = f"ct_compare_{suffix}"
-        path = f"rind::low::aarch64::cpu::{name}"
+        path = f"rind::low::{arch}::cpu::{name}"
         try:
-            block = hol["Wrapper"]("aarch64", path)
+            block = hol["Wrapper"](arch, path, inline=arch == "x86_64")
         except hol["Untranslatable"] as e:
             raise ValueError(str(e)) from e
         expect(name, block.order, ["a", "b"])
@@ -236,6 +243,22 @@ def compares(hol):
         roles = " ".join("." + reg.lower() for reg in [*(registers[arg] for arg in inputs), block.output])
         parsed.append((name, path, "fixed" if size else "bytes", roles))
     return parsed
+
+
+def compare_drivers(folder, arch, blocks):
+    module = f"Rind.{arch.capitalize()}.CompareBinding"
+    ns = f"rind.{arch}"
+    # Unlike aarch64, x86_64 keeps its existing names to preserve the 128 allow-list entries pinned in Axioms.lean.
+    suffix = "spec_generated" if arch == "aarch64" else "generated"
+    drivers = [
+        declaration(
+            folder, arch.capitalize(), f"Compare{kind.capitalize()}", module, f"{ns}.{name}_{suffix}",
+            path, f"{ns}.compare.{name}_correct", f"{ns}.low.{arch}.cpu.{name}", "_",
+            f"{ns}.compare.{kind}Binding {roles}",
+        )
+        for name, path, kind, roles in blocks
+    ]
+    return f"import {module}", drivers
 
 
 def chacha(hol):
@@ -329,14 +352,9 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, a
             f"rind.aarch64.{ns}.wrapperCall", "state",
             f"rind.aarch64.{ns}.binding .{state} .{blocks} .{count} {block_bytes}",
         ))
-    compare_module = "Rind.Aarch64.CompareBinding"
-    imports.append(f"import {compare_module}")
-    for name, path, kind, roles in compare_blocks:
-        drivers.append(declaration(
-            folder, "Aarch64", f"Compare{kind.capitalize()}", compare_module, f"rind.aarch64.{name}_spec_generated",
-            path, f"rind.aarch64.compare.{name}_correct", f"rind.aarch64.low.aarch64.cpu.{name}", "_",
-            f"rind.aarch64.compare.{kind}Binding {roles}",
-        ))
+    compare_import, compare = compare_drivers(folder, "aarch64", compare_blocks["aarch64"])
+    imports.append(compare_import)
+    drivers.extend(compare)
     mix_module = "Rind.Aarch64.MixBinding"
     imports.append(f"import {mix_module}")
     for curve, name, path, roles in arm_mix:
@@ -359,7 +377,7 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, a
     rsa_ns = "rind.x86_64.montBinding"
     sha2_module = "Rind.X86_64.Sha2Binding"
     sha2_ns = "rind.x86_64.sha2Binding"
-    x86_drivers = []
+    compare_import, x86_drivers = compare_drivers(folder, "x86_64", compare_blocks["x86_64"])
     for bits, path, (_, symbol, args) in sha2_calls:
         origins = dict(zip(args, SYSV64))
         block_count = next(arg for arg in args if arg.startswith("blocks.len()/"))
@@ -416,7 +434,7 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, a
         path, f"{ns}.{symbol}_correct", f"{ns}.wrapperCall", "buffer", f"{ns}.binding {roles}",
     )
     (folder / "generate-x86_64-axioms.lean").write_text(
-        f"import {rsa_module}\nimport {sha2_module}\nimport {mix_module}\nimport {affine_module}\nimport {module}\n\n" + "\n".join([*x86_drivers, cipher]))
+        f"import {rsa_module}\nimport {sha2_module}\nimport {mix_module}\nimport {affine_module}\nimport {module}\n{compare_import}\n\n" + "\n".join([*x86_drivers, cipher]))
 
 
 def main():
@@ -426,7 +444,7 @@ def main():
     try:
         affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
         hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
-        sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), compares(hol)
+        sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         acc_blocks = accumulations(hol)
         arm_mix, x86_mix = arm_mix_adds(hol), x86_mix_adds(hol)
         chacha_call = chacha(hol)

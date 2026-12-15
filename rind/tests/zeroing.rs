@@ -164,6 +164,18 @@ fn ed25519() {
 }
 
 #[test]
+fn ed448() {
+    use rind::ed448::KeyPair;
+    let ed448 = KeyPair::generate().unwrap();
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed448.to_pkcs8())));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed448.to_pkcs8v1())));
+    check_zeroed_on_drop(Box::pin(ed448.to_seed()));
+    let seed = ed448.to_seed();
+    check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_ref()).unwrap()));
+    check_zeroed_on_drop(Box::pin(ed448));
+}
+
+#[test]
 fn ml_dsa() {
     use rind::ml_dsa::{KeyPair, MlDsa44, MlDsa65, MlDsa87, ParameterSet};
     fn check<P: ParameterSet>() {
@@ -223,6 +235,11 @@ fn key_pair() {
         include_bytes!("../src/high/ecdsa/secp384r1.pkcs8.der").to_vec(),
         include_bytes!("../src/high/ecdsa/secp521r1.pkcs8.der").to_vec(),
         include_bytes!("../src/high/asn1/testdata/ed25519-p8v2.bin").to_vec(),
+        rind::ed448::KeyPair::generate()
+            .unwrap()
+            .to_pkcs8()
+            .as_ref()
+            .to_vec(),
         include_bytes!("../src/high/rsa/rsa8192.pkcs8.der").to_vec(),
         ml_dsa::KeyPair::<MlDsa44>::generate()
             .unwrap()
@@ -246,6 +263,7 @@ fn key_pair() {
             let (at, len) = match &*key {
                 KeyPair::EcdsaP256(k) | KeyPair::EcdsaP384(k) | KeyPair::EcdsaP521(k) => span(k),
                 KeyPair::Ed25519(k) => span(k),
+                KeyPair::Ed448(k) => span(k),
                 KeyPair::Rsa(k) => {
                     k.public_key().as_ref();
                     boxed(k)
