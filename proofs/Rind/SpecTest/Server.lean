@@ -3,6 +3,7 @@ public import Rind.S2nSha256
 public import Rind.SpecTest.Core
 public import Rind.SpecTest.S2nSha512
 public import Rind.SpecTest.Sha2
+public import Rind.HpkeSpec
 public import Rind.Sha3
 public import Rind.SpecTest.MlKem
 public import Rind.SpecTest.XWing
@@ -13,7 +14,6 @@ public import Rind.SpecTest.Gcm
 public import Rind.SpecTest.Ed25519
 public import VerifiedGarbage.Spec.MlDsa
 public import Rind.SlhDsa
-public import Rind.Xmd.Rfc
 public import Rind.Rfc6979
 @[expose] public section
 
@@ -200,10 +200,56 @@ def mldsaMu (tr : List Byte) : List String → Except String (Option (List Byte)
     return (VG.Spec.MlDsa.formatMessage (← unhex ctx) (← unhex m)).map (VG.Spec.MlDsa.messageRep tr)
   | w => throw s!"no ML-DSA message {w}"
 
+/-- HPKE over the same executable hashes as the HKDF requests. -/
+def hpkeRequest : List String → Except String String
+  | ["derive", kem, ikm] => do
+    let id ← nat kem
+    let ikm ← unhex ikm
+    if [16, 17, 18].contains id then
+      let C ← curveOf (if id == 16 then "p256" else if id == 17 then "p384" else "p521")
+      let (H, B, len) ← hashOf (if id == 16 then "sha256" else if id == 17 then "sha384" else "sha512")
+      return opt (hpke.deriveNist (hmac H B) len id C.len C.n ikm)
+    if id == 32 then return hex (hpke.deriveX25519 (hmac sha256.hashC 64) ikm)
+    unless [64, 65, 66, 0x647a].contains id do throw s!"unsupported HPKE derivation {id}"
+    let n := if id == 0x647a then 32 else 64
+    return hex (shake256 (hpke.deriveSeedInput id ikm n) n)
+  | ["dh", dh, enc, pk] => do
+    return hex (hpke.extractAndExpand (hmac sha256.hashC 64) 32 32 (← unhexN 32 dh)
+      ((← unhexN 32 enc) ++ (← unhexN 32 pk)))
+  | ["nonce", base, seq] => do
+    let seq ← nat seq
+    if seq ≥ 2^64 - 1 then return "none"
+    return hex (hpke.computeNonce (← unhexN 12 base) (BitVec.ofNat 64 seq))
+  | [kem, kdf, aead, ss, info] => do
+    let (H, B, len) ← hashOf (← hpkeHash kdf)
+    let suite := hpke.hpkeSuiteId (← nat kem) (← nat kdf) (← nat aead)
+    let ss ← unhex ss
+    let info ← unhex info
+    let ex := hpke.scheduleExporterSecret (hmac H B) len suite ss info
+    if aead == "65535" then return s!"- - {hex ex}"
+    unless ["1", "2", "3"].contains aead do throw s!"unsupported HPKE AEAD {aead}"
+    let key := hpke.scheduleKey (hmac H B) len suite ss info (if aead == "1" then 16 else 32)
+    let iv := hpke.scheduleBaseNonce (hmac H B) len suite ss info 12
+    return s!"{hex key} {hex iv} {hex ex}"
+  | ["export", kem, kdf, aead, ex, ctx, L] => do
+    let (H, B, len) ← hashOf (← hpkeHash kdf)
+    let suite := hpke.hpkeSuiteId (← nat kem) (← nat kdf) (← nat aead)
+    let L ← nat L
+    if L > 255 * len then return "none"
+    return hex (hpke.secretExport (hmac H B) len suite (← unhexN len ex) (← unhex ctx) L)
+  | args => throw s!"bad HPKE request {args}"
+where
+  hpkeHash : String → Except String String
+    | "1" => pure "sha256"
+    | "2" => pure "sha384"
+    | "3" => pure "sha512"
+    | s => throw s!"unsupported HPKE KDF {s}"
+
 /-! ## Requests -/
 
 def answer (args : List String) : Except String String := do
   match args with
+  | "hpke" :: rest => hpkeRequest rest
   | ["sha1", m] => return hex (sha1.hash (← unhex m))
   | ["md5", m] => return hex (md5.hash (← unhex m))
   | ["sha256", m] => return hex (sha256.hash (← unhex m))
@@ -221,17 +267,6 @@ def answer (args : List String) : Except String String := do
   | ["shake256", m, n] => return hex (shake256 (← unhex m) (← nat n))
   | ["sha3_256-symcrypt", m] => return hex (Spec.SHA3.sha3_256 (toB (← unhex m))).toList
   | ["shake128-symcrypt", m, n] => return hex (Spec.SHA3.shake128 (toB (← unhex m)) (← nat n)).toList
-  | "xmd" :: h :: dst :: n :: parts =>
-    let (H, B, len) ← hashOf h
-    let msg := (← parts.mapM unhex).flatten
-    return opt (xmd.expand H B len msg (← unhex dst) (← nat n))
-  | ["xmd-p384-field", dst, m] =>
-    match xmd.expand sha384B 128 48 (← unhex m) (← unhex dst) 144 with
-    | some bytes =>
-      let u0 := beBytesOf 48 (beNum (bytes.take 72) % p384)
-      let u1 := beBytesOf 48 (beNum (bytes.drop 72) % p384)
-      return s!"{hex u0} {hex u1}"
-    | none => return "none"
   | ["hmac", h, k, m] =>
     let (H, B, _) ← hashOf h
     return hex (hmac H B (← unhex k) (← unhex m))

@@ -133,7 +133,7 @@ expect "test $q --query
 test $q --only rs --only scope"
 rm -r rind
 
-# The nightly run takes every task and reuses no pass.
+# Local --all takes every task and reuses no pass.
 bash sh/ci.sh --all >/dev/null 2>&1
 expect "test --tier nightly --all --no-cache"
 
