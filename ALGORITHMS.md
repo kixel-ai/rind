@@ -316,7 +316,9 @@ different one, updates this table and [LICENSE] in the same PR.
 
 ## s2n-bignum's constant-time theorems
 
-s2n-bignum's `_SAFE` theorems prove, for every input, that the instructions a
+For the `_VARIABLE_TIME` rejection samplers in the table, s2n-bignum's
+`_SAFE` theorems prove only that memory accesses stay in bounds. For the
+other routines they prove, under their hypotheses, that the instructions a
 routine executes and the addresses it accesses depend on no secret, and that
 it runs no instruction whose timing depends on its operands. `admin/prove
 bytes`, in the `prove` workflow, checks that each directly imported `asm!` block in
