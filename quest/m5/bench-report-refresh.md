@@ -19,7 +19,6 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 
 ## Related
 
-- [Benchmark aws-lc-sys EVP_HPKE_CTX directly in hpke.rs](/quest/m5/bench-fairness/hpke-aws-lc-sys.md) - refreshes HPKE `aws-lc-rs` timings once landed
 - [Fix rind-bench parity bugs and enforce matched swole timing windows](/quest/m5/bench-fairness/harness-parity-and-window-check.md) - refreshes cipher/AEAD/ML-DSA/HMAC timings once landed
 - [Make README/report scoring family-weighted and surface DIT, ML-DSA cache, and HMAC reused-key rows](/quest/m5/bench-fairness/report-scoring-and-disclosures.md) - updates README/report scoring and disclosures once landed
 - [Add BoringSSL benchmarks in a separate rind-bench-boring crate](/quest/m5/bench-fairness/boringssl-benchmarks.md) - extends this library list with BoringSSL in its own PR once `rind-bench-boring` exists
