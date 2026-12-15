@@ -1125,7 +1125,7 @@ library = "rind"
 operations = ["aes128-gcm/*", "aes128-gcm-open/*", "aes256-gcm/*", "aes256-gcm-open/*"]
 arch = "aarch64"
 cpu = ["aes", "pmull", "sha2"]
-proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, the NEON transmutes, the one-pass short path, and the kernel dispatch Aeneas cannot translate, and of the NEON intrinsics as Arm's manual defines them, tested on an aarch64 CPU, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to its PMULL GHASH, its one-pass AES-GCM for short messages, and s2n-bignum's aes128_gcm_enc, aes128_gcm_dec, aes256_gcm_enc, and aes256_gcm_dec for the whole blocks of longer ones, and on cores with SHA3 their _alt forms, which rind runs only when the blocks' address plus their length is below 2^63, as their proofs require, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with s2n-bignum's HOL Light proofs of those kernels at ff331f43 and with rind's Lean proofs of its constant-time tag compare"
+proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, the NEON transmutes, the one-pass short path, and the kernel dispatch Aeneas cannot translate, and of the NEON intrinsics as Arm's manual defines them, tested on an aarch64 CPU, of its AEAD API's AES-GCM key setup, seal, and open, for every AAD and message length it takes, down to its PMULL GHASH, its one-pass AES-GCM for short messages, and s2n-bignum's aes128_gcm_enc, aes128_gcm_dec, aes256_gcm_enc, and aes256_gcm_dec for the whole blocks of longer ones, and on cores with SHA3 their _alt forms, which rind runs only when the blocks' address plus their length is below 2^63, as their proofs require, against Vale's gcm_encrypt_LE and gcm_decrypt_LE, composed with s2n-bignum's HOL Light proofs of those kernels at aa59eba4 and with rind's Lean proofs of its constant-time tag compare"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean"
 
 [[verified]]
@@ -1286,7 +1286,7 @@ arch = "x86_64"
 status = "partial"
 note = "the C around them, which clamps the scalar, refuses X25519's all-zero secret, decodes and encodes points, and composes Ed25519's SHA-512, has no proof"
 proof = "s2n-bignum's HOL Light proofs of curve25519_x25519_byte, curve25519_x25519base_byte, edwards25519_decode, edwards25519_scalarmulbase, edwards25519_scalarmuldouble, and their _alt forms, which aws-lc runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
-link = "https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml"
+link = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519.ml"
 
 [[verified]]
 library = "aws-lc-rs"
@@ -1295,7 +1295,7 @@ arch = "aarch64"
 status = "partial"
 note = "the C around them, which clamps the scalar, refuses X25519's all-zero secret, decodes and encodes points, and composes Ed25519's SHA-512, has no proof"
 proof = "s2n-bignum's HOL Light proofs of curve25519_x25519_byte, curve25519_x25519base_byte, edwards25519_decode, edwards25519_scalarmulbase, edwards25519_scalarmuldouble, and their _alt forms, which aws-lc runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
-link = "https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519_byte.ml"
+link = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519_byte.ml"
 
 [[verified]]
 library = "rind"
@@ -1365,7 +1365,7 @@ arch = "x86_64"
 status = "partial"
 note = "the Rust around them, which converts between bytes and limbs, clamps the scalar, and composes Ed25519's SHA-512, has no proof"
 proof = "s2n-bignum's HOL Light proofs of curve25519_x25519, curve25519_x25519base, edwards25519_decode, edwards25519_scalarmulbase, and edwards25519_scalarmuldouble, which graviola runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
-link = "https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml"
+link = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/curve25519_x25519.ml"
 
 [[verified]]
 library = "graviola"
@@ -1374,7 +1374,7 @@ arch = "aarch64"
 status = "partial"
 note = "the Rust around them, which converts between bytes and limbs, clamps the scalar, and composes Ed25519's SHA-512, has no proof"
 proof = "s2n-bignum's HOL Light proofs of curve25519_x25519, curve25519_x25519base, edwards25519_decode, edwards25519_scalarmulbase, and edwards25519_scalarmuldouble, which graviola runs for the whole scalar multiplications and point decoding, of s2n-bignum's own object code"
-link = "https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519.ml"
+link = "https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/curve25519_x25519.ml"
 
 # libcrux: portable Rust that KaRaMeL generates from HACL*, with no CPU
 # dispatch. libcrux records no HACL* revision, so these link to HACL*'s main

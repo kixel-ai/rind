@@ -571,18 +571,17 @@
           };
 
           # HOL Light at the commit s2n-bignum's CI checks the fork's base
-          # with, `HOLLIGHT_COMMIT` in its
-          # `.github/actions/setup-hol-light/action.yml`: the
+          # with, `HOLLIGHT_COMMIT` in its `tools/hol-light-version.env`: the
           # fork's GHASH and POLYVAL specs need the algebra libraries it
           # revamped, `Library/finite_fields.ml` among them, which nixpkgs'
           # older commit lacks.
           hol-light-pkg = pkgs.hol_light.overrideAttrs (old: {
-            version = "0-unstable-2026-11-24";
+            version = "0-unstable-2026-12-07";
             src = pkgs.fetchFromGitHub {
               owner = "jrh13";
               repo = "hol-light";
-              rev = "096417cac706ff0818f739bbc19f2ed499e43283";
-              hash = "sha256-IWcFxgQPeoPd5nr+u+KNYA0RMlKm3aVjy9HmOYh6IT0=";
+              rev = "a4e3638841f84c246c7fd58f092f1f2734a0514d";
+              hash = "sha256-P7ThTzCd1OEepVKP8vcr1trfuhUOCqyABLVXAuwo8Rk=";
             };
             # nixpkgs' patch, which links findlib into the toplevel, as an
             # edit: the Makefile's lines moved since its commit.

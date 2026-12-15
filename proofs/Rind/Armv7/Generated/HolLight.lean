@@ -139,7 +139,7 @@ axiom neon_ctr32_vpaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec
       (r.length = blocks.length) ∧
       (∀ i < blocks.length, ((rind.simd.loadBytes r.val[i]!.val) = ((rind.simd.loadBytes blocks.val[i]!.val) ^^^ (rind.vale.reverseBytesQuad32 (rind.armv7.aesFipsCipher n (rind.vale.reverseBytesQuad32 (rind.armv7.aesCtr32Block (rind.simd.loadBytes ivec.val) i)) ks))))) ⦄
 
-/-- `BSAES_CTR32_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/bsaes_ctr32.ml:3338`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
+/-- `BSAES_CTR32_SUBROUTINE_CORRECT` in `proofs/hol-light/armv7/bsaes_ctr32.ml:3339`. Its bytes are those of armv7-unknown-linux-gnueabihf, checked by `admin/prove hol-light`. -/
 axiom neon_ctr32_bsaes_spec_generated (self : low.arm.vpaes_armv7.NeonKey) (ivec : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize)) (n : ℕ) (ks : List (BitVec 128)) :
     (n = 9) ∨ ((n = 11) ∨ (n = 13)) →
     8 ≤ blocks.length →

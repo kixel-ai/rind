@@ -5,7 +5,7 @@ This directory is rind's fork of
 proofs build, from which `admin/parse-asm` transliterates rind's s2n-bignum
 routines, and whose proofs `admin/prove bytes` checks rind's code against.
 
-Base: `ff331f43baabebaf6512620b2834db6b4739826a`
+Base: `aa59eba476b9f08fd1f09b6db5ede656f2f48eb0`
 
 Every file here is upstream's at that commit, unchanged, except this one and
 those listed under "Changed files", so each change can be offered upstream.
@@ -220,11 +220,13 @@ takes any condition but the unconditional space. An instruction
 whose condition fails changes nothing but the events it records, which are
 the ones it records when it runs, as s2n-bignum's safety proofs require of
 every instruction: a branch (`B`, `BL`, `BX`, or a load into PC) its jump to
-the next instruction, as s2n-bignum's other models' conditional branches do,
-and a load or store an access of no bytes at the address it would have used,
-which `memaccess_inbounds` accepts of any list of ranges that is not empty.
-Its length differs from a taken access's, so a condition that depends on a
-secret shows in the trace, as a branch's does.
+the next instruction with taken clear (`F`), as s2n-bignum's other models'
+conditional branches do, and a load or store an access of no bytes at the
+address it would have used, which `memaccess_inbounds` accepts of any list of
+ranges that is not empty.
+Its length differs from a taken access's, and a branch's event records its
+taken condition even when the target is the next instruction, so a condition
+that depends on a secret shows in the trace.
 Such an instruction does not fault, wherever its address points, as the CPU
 transfers nothing, but one whose bytes would run past 0xffffffff leaves the
 model as if it ran, which is sound whatever the CPU does. R15 is an operand, the instruction's

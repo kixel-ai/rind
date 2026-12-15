@@ -12,7 +12,7 @@ integer. At the top of the coefficient range the high part wraps to zero
 and the low part is one smaller than the centered remainder.
 
 The HOL definitions below are from
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/common/mlkem_mldsa.ml#L2339-L2361
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/common/mlkem_mldsa.ml#L2339-L2361
 and the corresponding `_88` definitions at lines 2417 and 2613.
 -/
 

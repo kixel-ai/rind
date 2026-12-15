@@ -15,7 +15,7 @@ The generated axioms restate the HOL Light theorems about the AVX2 routines
 x86_64's ML-KEM runs, about the opaque Rust function around it, which the
 translated wrapper in `low::x86_64::mlkem` calls once `HaveAvx2::check` finds
 AVX2 (`HasAvx2`): s2n-bignum's, at the revision rind transliterates
-(ff331f43), for the NTTs, the mulcache, base multiplication, Montgomery
+(aa59eba4), for the NTTs, the mulcache, base multiplication, Montgomery
 conversion, 12-bit unpacking, the reordering into the
 AVX2 layout, and rejection sampling, rind's fork of s2n-bignum's, whose
 `thirdparty/s2n-bignum/RIND.md` records the load and output range fixes,
@@ -89,7 +89,7 @@ private theorem qdata_words (q : QData) (h : q.val.map (·.val) = qdataFull) :
 
 /-- `MLKEM_NTT_SUBROUTINE_CORRECT`, which assumes its input's coefficients
 below `2^13` in magnitude,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_ntt.ml#L1256 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_ntt.ml#L1256 -/
 theorem mlkem_ntt_axiom (a : MlkemPoly) (qdata : QData)
     (hq : qdata.val.map (·.val) = qdataFull) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8191) :
     low.x86_64.mlkem_ntt.mlkem_ntt a qdata ⦃ r => ∀ i < 256,
@@ -97,7 +97,7 @@ theorem mlkem_ntt_axiom (a : MlkemPoly) (qdata : QData)
   mlkem_ntt_generated a qdata (qdata_words qdata hq) hb
 
 /-- `MLKEM_INTT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_intt.ml#L1248 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_intt.ml#L1248 -/
 theorem mlkem_intt_axiom (a : MlkemPoly) (qdata : QData)
     (hq : qdata.val.map (·.val) = qdataFull) :
     low.x86_64.mlkem_intt.mlkem_intt a qdata ⦃ r => ∀ i < 256,
@@ -105,7 +105,7 @@ theorem mlkem_intt_axiom (a : MlkemPoly) (qdata : QData)
   mlkem_intt_generated a qdata (qdata_words qdata hq)
 
 /-- `MLKEM_MULCACHE_COMPUTE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_mulcache_compute.ml#L321 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_mulcache_compute.ml#L321 -/
 theorem mlkem_mulcache_compute_axiom (x : MlkemMulCache) (a : MlkemPoly)
     (qdata : QData) (hq : qdata.val.map (·.val) = qdataFull) :
     low.x86_64.mlkem_mulcache_compute.mlkem_mulcache_compute x a qdata ⦃ r => ∀ i < 128,
@@ -137,7 +137,7 @@ mulcaches as `bt`'s are. Its `a k i j`, `b k i j`, `c k i j`, `d k i j`, and
 `dz k i j` are polynomial `k`'s coefficients at `32 * j + i` and
 `32 * j + 16 + i` of the first and second factors and its mulcache's at
 `16 * j + i`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_basemul_k3.ml#L1548 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k3.ml#L1548 -/
 theorem mlkem_basemul_k3_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 3#usize) (bt : Std.Array MlkemMulCache 3#usize)
     (ha : ∀ k < 3, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
@@ -185,7 +185,7 @@ def basemulHi2 (x0 y0 t0 x1 y1 t1 : ℕ → ℤ) (j i : ℕ) : ℤ :=
 /-- `MLKEM_BASEMUL_K2_SUBROUTINE_CORRECT`, which assumes the first factor's
 coefficients at most `2^12` in magnitude, for two polynomials laid out as
 `mlkem_basemul_k3_axiom`'s three are,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_basemul_k2.ml#L1078 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k2.ml#L1078 -/
 theorem mlkem_basemul_k2_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 2#usize) (bt : Std.Array MlkemMulCache 2#usize)
     (ha : ∀ k < 2, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
@@ -234,7 +234,7 @@ def basemulHi4 (x0 y0 t0 x1 y1 t1 x2 y2 t2 x3 y3 t3 : ℕ → ℤ) (j i : ℕ) :
 /-- `MLKEM_BASEMUL_K4_SUBROUTINE_CORRECT`, which assumes the first factor's
 coefficients at most `2^12` in magnitude, for four polynomials laid out as
 `mlkem_basemul_k3_axiom`'s three are,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_basemul_k4.ml#L2025 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_basemul_k4.ml#L2025 -/
 theorem mlkem_basemul_k4_axiom (r : MlkemPoly)
     (a b : Std.Array MlkemPoly 4#usize) (bt : Std.Array MlkemMulCache 4#usize)
     (ha : ∀ k < 4, ∀ i < 256, |((a.val[k]!).val[i]!).val| ≤ 4096) :
@@ -371,7 +371,7 @@ theorem mlkem_unpack_axiom (a : MlkemPoly) :
 12-byte blocks, as it requires, about the routine called with its table,
 the precondition `admin/prove` checks: it returns how many coefficients it
 kept and writes them, leaving the rest of `r` unspecified,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml#L1075 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mlkem_rej_uniform_VARIABLE_TIME.ml#L1075 -/
 theorem mlkem_rej_uniform_vartime_unchecked_axiom (r : MlkemPoly) (input : Slice U8)
     (hlen : input.length % 12 = 0) :
     (do
