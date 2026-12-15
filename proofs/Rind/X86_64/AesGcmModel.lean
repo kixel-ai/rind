@@ -1039,6 +1039,19 @@ fn add_to_counter(block: &[u8; 16], n: u32) -> [u8; 16] {
         self.current = byte_reverse(unsafe { _mm_loadu_si128(xi.as_ptr().cast()) });
     }
 
+    pub(crate) fn ghash(&self, xi: &mut [u8; 16], input: &[[u8; 16]]) {
+        // aws-lc's loop runs at least once.
+        if input.is_empty() {
+            return;
+        }
+        // SAFETY: `input` is `size_of_val(input)` readable bytes, a multiple
+        // of 16, and `self` an aligned table. The routine needs only SSSE3,
+        // and only a `HaveSsse3` token builds `self`.
+        unsafe {
+            asm_call!(unsafe extern "sysv64" gcm_ghash_ssse3(xi, self, input.as_ptr().cast(), size_of_val(input)))
+        }
+    }
+
 ```
 
 The model departs from the Rust in these ways, and adds no axiom:
@@ -1082,7 +1095,8 @@ The model departs from the Rust in these ways, and adds no axiom:
   what `xor_halves`'s `_mm_shuffle_epi32(h, 0b01_00_11_10)` and
   `_mm_xor_si128` compute. `_mul8`'s loop over its eight inputs is unrolled.
 - `add_by` calls the table on whole blocks, then on a zero-padded last
-  block only when needed. The SSSE3 table's assembly stays opaque.
+  block only when needed. SSSE3 passes the byte count in a 64-bit register
+  only for nonempty input.
 - In `VaesKernel::cipher`, the four `asm_call!`s are one opaque `update`, which
   takes and returns the counter and accumulator as memory-order values and
   `State` as a tuple; `add_to_counter`'s SSE body is `addToCounter` (reverse
@@ -1396,8 +1410,16 @@ def low.x86_64.ghash.GhashTableAvx512.add (self : low.x86_64.ghash.GhashTableAvx
 /-- A table's whole-block GHASH callback, with the state in GCM byte order. -/
 abbrev BlockHash := Std.Array U8 16#usize → Slice (Std.Array U8 16#usize) → Result (Std.Array U8 16#usize)
 
-opaque low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash :
-  low.x86_64.ghash_ssse3_x86_64.Ssse3Table → BlockHash
+/-- The SysV call, including the byte length passed in RCX. -/
+opaque low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 :
+  Std.Array U8 16#usize → low.x86_64.ghash_ssse3_x86_64.Ssse3Table →
+    Slice (Std.Array U8 16#usize) → BitVec 64 → Result (Std.Array U8 16#usize)
+
+/-- The assembly loop would read a block even at length zero. -/
+def low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash
+    (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table) : BlockHash := fun xi blocks =>
+  if blocks.val = [] then ok xi
+  else low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks (BitVec.ofNat 64 (16 * blocks.length))
 
 /-- `Ghash::add_by`, including `xi` and `set_xi`'s byte reversals. -/
 def low.x86_64.ghash.Ghash.add_by (self : low.x86_64.ghash.Ghash) (bytes : List U8)

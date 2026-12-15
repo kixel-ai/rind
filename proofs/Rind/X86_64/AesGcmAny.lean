@@ -54,7 +54,7 @@ theorem initial_counter_spec (hLE : Quad32) (table : low.x86_64.ghash.GhashTable
     rw [hy, hav]
   · rw [try_from_ne 12#usize iv h12, bind_ok]
     simp only [low.x86_64.ghash.Ghash.new, low.x86_64.ghash.zero, core.core_arch.x86.sse2._mm_setzero_si128, bind_ok]
-    apply WP.spec_bind (hgh 0 iv)
+    apply WP.spec_bind (hgh 0 iv (by omega))
     rintro ⟨tb, y⟩ ⟨htb, hyp⟩
     simp only at htb hyp
     subst tb
@@ -83,20 +83,19 @@ theorem GcmReady.tagged {alg : Algorithm} {kw : List (BitVec 32)} {g : mid.aes_g
     GhashOnSlices (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) g.gh ∧
     LengthsOf (polyLE (aesEncrypt alg kw (mkfour 0 0 0 0))) g.gh ∧
       ∀ (ENC : Bool) (j0 : Quad32) (y0 : Std.Array U8 16#usize), loadBytes y0.val = reverseBytesQuad32 j0 →
-        ∀ aad inout : Slice U8, inout.length < 2 ^ 61 →
+        ∀ aad inout : Slice U8, aad.length < 2 ^ 61 → inout.length < 2 ^ 61 →
         low.x86_64.aes_gcm.tagged_from ENC g.key g.gh y0 aad inout ⦃ r =>
           r.2.length = inout.length ∧
           bvs r.2.val = gctrEncrypt (inc32 j0 1) (bvs inout.val) alg kw ∧
           bvs r.1.val = gctrEncrypt j0 (leQuad32ToBytes (gcmHash (aesEncrypt alg kw (mkfour 0 0 0 0))
             (bvs aad.val) (bvs (if ENC then r.2.val else inout.val)))) alg kw ⦄ := by
-  rcases hg with ⟨hk, t, hkey, hhk, hgt, ht, -⟩ | hg | ⟨k, t, rfl, hk, ht⟩
+  rcases hg with ⟨hk, t, hkey, hhk, hgt, ht, -⟩ | hg | ⟨b, ht⟩
   · refine ⟨(hgt.clmulOf.ghashOf (small_toPoly _) ht).onSlices, lengthsOf_clmul ht (.inl hgt.clmulOf), ?_⟩
     rw [hkey]
-    exact fun ENC j0 y0 hy aad inout hin => tagged_from_spec ENC hk alg kw hhk t ht _ hgt j0 y0 hy aad inout hin
+    exact fun ENC j0 y0 hy aad inout _ hin => tagged_from_spec ENC hk alg kw hhk t ht _ hgt j0 y0 hy aad inout hin
   · obtain ⟨hk, t, hkey, -, ht, hcl, hgh, htag⟩ := hg.tagged
-    exact ⟨hgh.onSlices, lengthsOf_clmul ht hcl, by rw [hkey]; exact htag⟩
-  · obtain ⟨hh, hl⟩ := nohw_hashes _ t ht
-    exact ⟨hh, hl, fun enc => nohw_tagged_from enc hk t ht⟩
+    exact ⟨hgh.onSlices, lengthsOf_clmul ht hcl, by rw [hkey]; exact fun enc j y hy a i _ => htag enc j y hy a i⟩
+  · exact ⟨ht, .inr ⟨b.no_clmul, ht⟩, fun enc => composed_tagged_from enc b ht⟩
 
 /-- A slice of `tag` up to `n`, at most 16, is its first `n` bytes. -/
 theorem index_tag (tag : Std.Array U8 16#usize) (n : Usize) (hn : n.val ≤ 16) :
@@ -149,7 +148,7 @@ theorem aes_gcm_encrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   have hiv' : iv.length < 2 ^ 61 := by omega
   apply WP.spec_bind (initial_counter_spec (aesEncrypt alg kw (mkfour 0 0 0 0)) g.gh hgh hlengths iv hiv')
   intro y0 hy
-  apply WP.spec_bind (htag true _ y0 hy aad inout (by omega))
+  apply WP.spec_bind (htag true _ y0 hy aad inout (by omega) (by omega))
   rintro ⟨tag, out⟩ ⟨hlen, hout, htag⟩
   simp only [ite_true] at htag
   apply WP.spec_bind (index_tag tag tag_out.len (by rw [Slice.len_val]; exact htl))
@@ -205,7 +204,7 @@ theorem aes_gcm_decrypt_any_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
   have hiv' : iv.length < 2 ^ 61 := by omega
   apply WP.spec_bind (initial_counter_spec (aesEncrypt alg kw (mkfour 0 0 0 0)) g.gh hgh hlengths iv hiv')
   intro y0 hy
-  apply WP.spec_bind (htag false _ y0 hy aad inout (by omega))
+  apply WP.spec_bind (htag false _ y0 hy aad inout (by omega) (by omega))
   rintro ⟨want, out⟩ ⟨hlen, hout, htag⟩
   simp only [Bool.false_eq_true, ite_false] at htag
   apply WP.spec_bind (index_tag want tag.len (by rw [Slice.len_val]; exact htl))
