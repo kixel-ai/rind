@@ -2,10 +2,10 @@ module
 public import Rind.Iter
 public import Rind.Bytes
 public import Rind.X86_64.Hpke
-public import Rind.X86_64.X25519
-public import Rind.X86_64.P256
-public import Rind.X86_64.P384Keygen
-public import Rind.X86_64.P521Keygen
+public import Rind.X86_64.X25519Agreement
+public import Rind.X86_64.P256Agreement
+public import Rind.X86_64.P384Agreement
+public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.Setup.Funs
 public import Rind.X86_64.EcdsaPublicKey
 @[expose] public section

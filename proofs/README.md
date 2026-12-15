@@ -2403,10 +2403,14 @@ before updating those pins.
 
 ## What is proven
 
+The x86_64 and aarch64 curve proofs use their own NIST or Curve25519
+translation. The `*Agreement` and `*AgreementKeyLoad` modules apply them
+through `Dispatch` and the shared Curves translation.
+
 X25519 on x86_64 and aarch64, from the agreement API's `PrivateKey` to
 s2n-bignum's routines, on x86_64 CPUs with AVX-512 IFMA to
 pyca/verified-garbage's, and agreement on those with AVX-IFMA alone to rind's
-re-encoding of VG's ladder, in `Rind/X86_64/X25519.lean`, which `admin/prove`
+re-encoding of VG's ladder, in `Rind/X86_64/X25519Agreement.lean`, which `admin/prove`
 also writes for aarch64, armv7 and portable. On portable,
 `Rind/Portable/Curve25519.lean` proves both multiplications through dalek
 without a CPU check. The agreement model leaves the NIST curves and X448
@@ -2439,7 +2443,7 @@ from rind's proof that the re-encoding meets VG's contract
 `CurveIfmaLadder o` is `CurveIfma o` alone.
 
 On armv7, `admin/prove` writes the same five theorems from
-`Rind/X86_64/X25519.lean` over `Rind/Armv7/Curve25519.lean`'s dispatch and
+`Rind/X86_64/X25519Agreement.lean` over `Rind/Armv7/Curve25519.lean`'s dispatch and
 `NeonCheck o`. The shared secret runs on BoringSSL's NEON ladder when the
 CPU has NEON and on curve25519-dalek's serial 32-bit backend otherwise.
 The public key runs on dalek on every CPU. `dalekX25519_eq_rfcx25519`
@@ -2495,7 +2499,7 @@ algorithms, including the four cached slices of a reused public key.
 `RunsSha512`, over the same block and context proofs as Ed25519.
 
 P-256 ECDH on x86_64 and aarch64, from the same `PrivateKey` to s2n-bignum's
-routines, in `Rind/X86_64/P256Agree.lean` and `Rind/X86_64/P256.lean`, which
+routines, in `Rind/X86_64/P256Agreement.lean` and `Rind/X86_64/P256AgreementKeyLoad.lean`, which
 `admin/prove` also writes for aarch64. Key generation multiplies the
 generator as each target's `Rind/<Arch>/P256Base.lean` states it: aarch64 by
 s2n-bignum's `p256_scalarmulbase`, and x86_64 by rind's Booth driver, which
@@ -2672,7 +2676,7 @@ preserves `SigningKeyOf` (`key_check_keeps`). Only the length and the bytes
 in use matter.
 
 P-384 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
-s2n-bignum's routines, in `Rind/X86_64/P384.lean`, which `admin/prove` also
+s2n-bignum's routines, in `Rind/X86_64/P384Agreement.lean`, which `admin/prove` also
 writes for aarch64:
 
 - `p384_agree`: a peer key is refused unless it is a 97-byte uncompressed
@@ -2682,7 +2686,7 @@ writes for aarch64:
 - `p384_shared_secret`: the secret's bytes are those.
 
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
-s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
+s2n-bignum's routines, in `Rind/X86_64/P521Agreement.lean`, which `admin/prove` also
 writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
 `Rind/X86_64/P521Msm.lean`'s `Field.as_affine_spec`, the conversion of its
 Jacobian result to affine coordinates:
@@ -2693,8 +2697,8 @@ Jacobian result to affine coordinates:
   that point, or a fault unless that is a finite point on the curve;
 - `p521_shared_secret`: the secret's bytes are those.
 
-P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Keygen.lean`
-and, from PKCS#8 and SEC 1, `Rind/X86_64/P521KeyLoad.lean`, which
+P-521's key generation on x86_64 and aarch64, in `Rind/X86_64/P521Agreement.lean`
+and, from PKCS#8 and SEC 1, `Rind/X86_64/P521AgreementKeyLoad.lean`, which
 `admin/prove` also writes for aarch64:
 
 - `p521_generate`: the key's scalar is the leftmost 521 bits of the first of
@@ -2756,7 +2760,7 @@ and the four slices.
 Loading and cloning preserve the latter through the quote-checked
 `Rind/ReuseCache.lean` model.
 
-P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Keygen.lean`,
+P-384's key generation on x86_64 and aarch64, in `Rind/X86_64/P384Agreement.lean`,
 which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
 
 - `p384_generate`: the key's scalar is the first of up to 64 draws from the
@@ -2764,7 +2768,8 @@ which `admin/prove` also writes for aarch64, as P-256's is on aarch64:
   refused if a draw fails first or none is;
 - `p384_from_scalar`: a scalar that is not 48 bytes is refused, so is one
   outside [1, n), and otherwise the key's scalar is the scalar;
-- `p384_from_pkcs8`, `p384_from_sec1`: P-256's, at P-384;
+- `p384_from_pkcs8`, `p384_from_sec1`: P-256's, at P-384, in
+  `Rind/X86_64/P384AgreementKeyLoad.lean`;
 - `p384_public_key`: a key's public key is the X9.62 uncompressed encoding of
   its scalar times G.
 
@@ -5533,7 +5538,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/X86_64/NistBytes.lean`: P-521's big-endian reads.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
-  P-256 agreement and key generation proofs, on both targets.
+  P-256 curve proofs on both targets. `Rind/X86_64/P256Agreement.lean`
+  applies them to the agreement API.
 - `Rind/VgNist.lean`: that pyca/verified-garbage's NIST curve specs are
   rind's for any curve that matches; `Rind/VgP256.lean` and
   `Rind/VgP384.lean`: that VG's P-256 and P-384 match, and
@@ -5558,8 +5564,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   targets, over `Rind/<Arch>/P521KeyCheck.lean`, one per target: the same for
   P-521 with SHA-512.
 - `Rind/X86_64/KeyLoad.lean`, on both targets: P-256 and P-384 PKCS#8 and
-  SEC 1 key loading for the agreement and signature APIs, over
-  `Rind/Der/Keys.lean`'s decoders.
+  SEC 1 key loading for signatures over `Rind/Der/Keys.lean`'s decoders.
+  `P256AgreementKeyLoad.lean` and `P384AgreementKeyLoad.lean` apply the
+  same decoders to the agreement API.
 - `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
   P-256, P-384, and P-521 `ecdsa::PublicKey::new` of every SEC 1 point form, over
   `sec1::hybrid` and each curve's `PublicKey::decompress`;

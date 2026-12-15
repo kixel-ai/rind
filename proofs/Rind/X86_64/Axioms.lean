@@ -75,7 +75,7 @@ import Rind.X86_64.Generated.ChaCha20Ssse3
 public import Rind.X86_64.Argon2
 public import Rind.X86_64.Md5
 public import Rind.X86_64.PanicFree
-public import Rind.X86_64.X25519
+public import Rind.X86_64.X25519Agreement
 public import Rind.X86_64.P256Agree
 public import Rind.X86_64.P256
 public import Rind.X86_64.P256Base
@@ -83,7 +83,9 @@ public import Rind.X86_64.P384
 public import Rind.X86_64.P384Keygen
 public import Rind.X86_64.P521
 public import Rind.X86_64.P521Keygen
-public import Rind.X86_64.P521KeyLoad
+public import Rind.X86_64.P256AgreementKeyLoad
+public import Rind.X86_64.P384AgreementKeyLoad
+public import Rind.X86_64.P521AgreementKeyLoad
 public import Rind.X86_64.Sha512
 public import Rind.X86_64.Pbkdf2
 public import Rind.X86_64.ChaCha20

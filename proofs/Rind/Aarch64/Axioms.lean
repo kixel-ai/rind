@@ -38,12 +38,14 @@ import Rind.Aarch64.Generated.MixAddP384
 public import Rind.Aarch64.Generated.S2nBignum
 public import Rind.Aarch64.Generated.S2nCurve25519
 public import Rind.Aarch64.Generated.S2nNist
-public import Rind.Aarch64.X25519
+public import Rind.Aarch64.X25519Agreement
 public import Rind.Aarch64.P384
 public import Rind.Aarch64.P384Keygen
 public import Rind.Aarch64.P521
 public import Rind.Aarch64.P521Keygen
-public import Rind.Aarch64.P521KeyLoad
+public import Rind.Aarch64.P256AgreementKeyLoad
+public import Rind.Aarch64.P384AgreementKeyLoad
+public import Rind.Aarch64.P521AgreementKeyLoad
 public import Rind.Aarch64.Sha512
 public import Rind.Aarch64.Pbkdf2
 public import Rind.Aarch64.Pbkdf2Vg

@@ -1,6 +1,6 @@
 module
 public import Rind.PanicFree
-public import Rind.Armv7.X25519
+public import Rind.Armv7.X25519Agreement
 public import Rind.Armv7.Ed25519
 public import Rind.Armv7.AesGcmApi
 public import Rind.Armv7.GcmKey
