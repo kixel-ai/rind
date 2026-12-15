@@ -1735,6 +1735,9 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | rind | `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient` | aarch64 requiring x25519-ecdh, hkdf-sha256/extract-expand, hkdf-sha256/expand, and aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeConstructors.lean) · [Coverage](https://rind.kixel.me/verified#proof-155) |
 | ✓ | rind | `hpke-x25519-aes128-gcm-seal/1350B` | aarch64 requiring aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#proof-156) |
 | ✓ | rind | `hpke-x25519-aes128-gcm-open/1350B` | aarch64 requiring aes128-gcm-open/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#proof-157) |
+| ✓ | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-158) |
+| ✓ | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-159) |
+| ✓ | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-160) |
 
 ## Updating this report
 

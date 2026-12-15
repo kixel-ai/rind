@@ -297,6 +297,7 @@ proofs/Rind/Aarch64/MlKemDecapKey.lean
 proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/MlKemApiWitnesses.lean
 proofs/Rind/Aarch64/GcmKey.lean
+proofs/Rind/Aarch64/GcmSealer.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Aarch64/Hpke.lean
 proofs/Rind/*/Setup/Types.lean
