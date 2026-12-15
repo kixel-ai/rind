@@ -112,11 +112,11 @@ unsafe fn zero_bytes_sse2(ptr: *mut u8, len: usize) {
 #[inline(never)]
 pub(in crate::low) fn ct_compare_bytes(a: &[u8], b: &[u8]) -> u8 {
     let (len, a, b) = (a.len().min(b.len()), a.as_ptr(), b.as_ptr());
-    // The HOL precondition fixes all 64 bits, including on the empty path.
+    // The Lean precondition fixes all 64 bits, including on the empty path.
     let acc: u64;
     // SAFETY: reads `len` bytes from `a` and `b`, which both hold.
     // Its registers are fixed, and it is never inlined, so its proof in
-    // `proofs/hol-light/x86_64/ct_compare_bytes.ml` is of one copy.
+    // `proofs/Rind/X86_64/CompareAsm.lean` is of one copy.
     unsafe {
         core::arch::asm!(
             "   2: cmp   rdx, 0",
@@ -151,7 +151,7 @@ pub(in crate::low) fn ct_compare_16(a: &[u8; 16], b: &[u8; 16]) -> usize {
     let (a, b) = (u128::from_ne_bytes(*a), u128::from_ne_bytes(*b));
     let diff: u64;
     // SAFETY: register-only arithmetic, proven in
-    // `proofs/hol-light/x86_64/ct_compare_16.ml`.
+    // `proofs/Rind/X86_64/CompareAsm.lean`.
     unsafe {
         core::arch::asm!(
             "xor rax, rdx",

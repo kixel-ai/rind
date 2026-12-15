@@ -20,5 +20,4 @@ Port `mldsa_pointwise.ml` and `mldsa_pointwise_acc_l{4,5,7}.ml` with their libra
 
 ## Related
 
-- [x86 comparisons](/quest/m3/verified/hol-light-to-lean/x86-compare.md) - shared x86_64 operand reader
 - [x86 SHAEXT SHA-256](/quest/m3/verified/hol-light-to-lean/x86-sha2.md) - shared emitted-static check
