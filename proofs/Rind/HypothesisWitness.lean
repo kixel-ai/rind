@@ -139,7 +139,8 @@ partial def outsideFact (p : Expr) (vars indices : Array Expr := #[]) : MetaM Ex
           [`rind.argon2.reserveSucceeds, `rind.argon2.low.argon2Allocates].contains call &&
           (rhs.isConstOf ``true || rhs.isConstOf ``false) then return e
     unless mod == `Rind.FunsExternal || (mod.getPrefix.getPrefix == `Rind && mod.getString! == "FunsExternal") ||
-        mod == `Rind.Aarch64.Symmetric.FunsExternal || mod == `Rind.X86_64.Symmetric.FunsExternal ||
+        mod == `Rind.Aarch64.Aes.FunsExternal || mod == `Rind.X86_64.Aes.FunsExternal ||
+        mod == `Rind.Aarch64.ChaCha20.FunsExternal || mod == `Rind.X86_64.ChaCha20.FunsExternal ||
         (mod == `Rind.X86_64.Rsa.AssemblyExternal && call == `rind.x86_64.low.x86_64.cpu.HaveAvx512ForRsa.check) do
       throwError "{call} is outside the architecture's FunsExternal module"
     let_expr Aeneas.Std.Result.ok _ result := rhs | throwError "expected a successful return at {rhs}"

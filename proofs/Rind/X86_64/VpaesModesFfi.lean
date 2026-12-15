@@ -13,9 +13,9 @@ wrapper. Its value after the call is unobservable by the caller.
 
 namespace rind.x86_64.vpaes
 open Aeneas Aeneas.Std Result rind.vale rind.simd
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 open rind.x86_64.low.x86_64.vpaes_x86_64
-open rind.x86_64.symmetric.low.x86_64.vpaes_x86_64
+open rind.x86_64.aes.low.x86_64.vpaes_x86_64
 open Rind.X86_64 Rind.X86_64.Vpaes
 
 def batch (a : Algorithm) (kw : List (BitVec 32)) (iv : Block) (blocks : Slice Block)

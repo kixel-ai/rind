@@ -11,7 +11,7 @@ use super::Poly1305;
 
 // Dropping wipes the whole value, padding included, whether or not any
 // input was buffered. The drop runs in place and the bytes are read
-// before the storage goes, as `rind/tests/zeroing.rs` does for the
+// before the storage goes, as `rind-tests/tests/zeroing.rs` does for the
 // public key types, which cannot reach this crate-internal type.
 #[test]
 fn zeroes_on_drop() {

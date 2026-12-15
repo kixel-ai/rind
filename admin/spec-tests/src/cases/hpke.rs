@@ -1,5 +1,5 @@
 //! Base-mode vectors, composing the server's KEM, schedule and AEAD requests.
-use super::{Run, Value, Vector, hex, jh, jn, js, label, unhex, wycheproof};
+use super::{Run, Value, Vector, hex, jh, jn, js, label, read_vector_string, unhex, wycheproof};
 
 pub(super) fn run(run: &mut Run) {
     for _ in 0..run.random {
@@ -7,7 +7,7 @@ pub(super) fn run(run: &mut Run) {
     }
     for file in ["rfc9180/test-vectors.json", "hpke-pq/test-vectors.json"] {
         run.source(file);
-        let text = std::fs::read_to_string(run.path(file)).unwrap();
+        let text = read_vector_string(&run.path(file));
         for (i, t) in serde_json::Deserializer::from_str(&text)
             .into_iter::<Value>()
             .enumerate()

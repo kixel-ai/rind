@@ -620,7 +620,7 @@ theorem md5_digest_api_spec (hr : RunsMd5) (data : Slice U8) :
 /-- A digest context's state, of MD5, that has been given `p`. -/
 def Md5StateOf (p : List U8) : high.digest.State → Prop
   | .Fresh => p = []
-  | .Md5 h => Md5Ctx p h.context
+  | .Started (.Md5 h) => Md5Ctx p h.context
   | _ => False
 
 /-- A digest context of MD5 that has been given `p`. -/
@@ -639,12 +639,11 @@ theorem md5_context_update_spec (hr : RunsMd5) (p : List U8) (c : high.digest.Co
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
-  rcases s with _ | h | h | h | h | h | h | h | h | h <;> simp only [Md5StateOf] at hc
+  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only [Md5StateOf] at hc
   · subst hc
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start]
     step with md5_variant_new_spec as ⟨c0, hc0⟩
     simp only [high.digest.Md5Context.Insts.RindHighDigestVariant.state,
-      high.digest.Md5Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Md5Context.Insts.RindHighHashHashContext.update, bind_ok]
     step with md5_ctx_update_spec hr [] c0 data hc0 as ⟨c', hc'⟩
     simpa [Md5CtxOf, Md5StateOf] using hc'
@@ -659,7 +658,7 @@ theorem md5_context_finish_spec (hr : RunsMd5) (p : List U8) (c : high.digest.Co
       outLen d.algorithm = 16 ∧ digestBytes d = md5.hash (bv p) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  rcases s with _ | h | h | h | h | h | h | h | h | h <;> simp only [Md5StateOf] at hc
+  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only [Md5StateOf] at hc
   · subst hc
     apply high.digest.Context.finish_fresh
     apply WP.spec_mono (md5_digest_api_spec hr _)

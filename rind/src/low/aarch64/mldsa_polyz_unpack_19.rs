@@ -92,7 +92,7 @@ pub(crate) fn mldsa_polyz_unpack_19(r: &mut [i32; 256], b: &[u8; 640], t: &[u8; 
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

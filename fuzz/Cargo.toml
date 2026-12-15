@@ -68,7 +68,7 @@ libcrux-p256 = { version = "0.0.10", features = ["expose-hacl"] }
 p256 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }
 p384 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }
 p521 = { version = "0.14", default-features = false, features = ["ecdh", "ecdsa", "pkcs8"] }
-# The textbook curves in `rind/src/test/reference.rs`, the oracle on armv7
+# The textbook curves in `rind-tests/tests/oracle/reference.rs`, the oracle on armv7
 # and the portable backend where every crate covering a curve runs rind's.
 num-bigint = "0.5"
 hpke-rs = { version = "0.8", default-features = false, features = ["draft-ietf-hpke-pq", "hazmat", "libcrux", "rustcrypto", "std"] }

@@ -2025,6 +2025,6 @@ call {vg_ecdsa_p256_verify_tail_adx}
         vg_ecdsa_p256_verify_uv_adx = sym super::vg_ecdsa_p256_verify_uv_adx::vg_ecdsa_p256_verify_uv_adx,
         vg_p256_jac_add_tail_adx = sym super::vg_p256_jac_add_tail_adx::vg_p256_jac_add_tail_adx,
         vg_ecdsa_p256_verify_tail_adx = sym super::vg_ecdsa_p256_verify_tail_adx::vg_ecdsa_p256_verify_tail_adx,
-        VG_P256_GTAB = sym super::vg_p256_gtab_table::VG_P256_GTAB,
+        VG_P256_GTAB = sym crate::low::generic::vg::vg_p256_gtab_table::VG_P256_GTAB,
     )
 }

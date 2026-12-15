@@ -10,7 +10,7 @@ namespace rind.armv7
 def Sha256ContextOf (p : List U8) (c : high.digest.Context) : Prop :=
   c.algorithm = .SHA256 ∧ match c.state with
     | .Fresh => p = []
-    | .Sha256 h => Sha256Ctx p h.context
+    | .Started (.Sha256 h) => Sha256Ctx p h.context
     | _ => False
 
 /-- `digest::digest(&SHA256, data)`, also used when finishing a fresh context. -/
@@ -45,14 +45,13 @@ theorem sha256_context_update (hb : Sha256Blocks) (p : List U8) (c : high.digest
     high.digest.Context.update c data ⦃ c' => Sha256ContextOf (p ++ data.val) c' ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  cases s <;> simp only at hc
+  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only at hc
   · subst p
     unfold high.digest.Context.update high.digest.State.update high.digest.Algorithm.start
       high.digest.Hashing.start
     simp only [Std.bind_assoc]
     step with sha256_variant_new as ⟨c, hc⟩
-    simp only [high.hash.Sha256Context.Insts.RindHighDigestVariant.state,
-      high.hash.Sha256Context.Insts.RindHighDigestVariant.hashing, bind_ok]
+    simp only [high.hash.Sha256Context.Insts.RindHighDigestVariant.state, bind_ok]
     step with (sha256_hashSpec hb).update [] c data hc hl hsl as ⟨c', hc'⟩
     exact ⟨rfl, hc'⟩
   · unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
@@ -67,7 +66,7 @@ theorem sha256_context_finish (hb : Sha256Blocks) (p : List U8) (c : high.digest
       outLen d.algorithm = 32 ∧ digestBytes d = sha256.hash (bv p) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  cases s <;> simp only at hc
+  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only at hc
   · subst p
     apply high.digest.Context.finish_fresh
     apply WP.spec_mono (sha256_digest hb _ (by simp [Slice.length]) (by simp [Slice.length]))
@@ -120,7 +119,7 @@ theorem sha256_context (hb : Sha256Blocks) (chunks : List (Slice U8))
 def Sha1ContextOf (p : List U8) (c : high.digest.Context) : Prop :=
   c.algorithm = .SHA1 ∧ match c.state with
     | .Fresh => p = []
-    | .Sha1 h => Sha1Ctx p h.context
+    | .Started (.Sha1 h) => Sha1Ctx p h.context
     | _ => False
 
 /-- `digest::digest(&SHA1, data)`, also used when finishing a fresh context. -/
@@ -155,14 +154,13 @@ theorem sha1_context_update (hb : Sha1Blocks) (p : List U8) (c : high.digest.Con
     high.digest.Context.update c data ⦃ c' => Sha1ContextOf (p ++ data.val) c' ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  cases s <;> simp only at hc
+  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only at hc
   · subst p
     unfold high.digest.Context.update high.digest.State.update high.digest.Algorithm.start
       high.digest.Hashing.start
     simp only [Std.bind_assoc]
     step with sha1_variant_new as ⟨c, hc⟩
-    simp only [high.hash.Sha1Context.Insts.RindHighDigestVariant.state,
-      high.hash.Sha1Context.Insts.RindHighDigestVariant.hashing, bind_ok]
+    simp only [high.hash.Sha1Context.Insts.RindHighDigestVariant.state, bind_ok]
     step with (sha1_hashSpec hb).update [] c data hc hl hsl as ⟨c', hc'⟩
     exact ⟨rfl, hc'⟩
   · unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
@@ -177,7 +175,7 @@ theorem sha1_context_finish (hb : Sha1Blocks) (p : List U8) (c : high.digest.Con
       outLen d.algorithm = 20 ∧ digestBytes d = sha1.hash (bv p) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  cases s <;> simp only at hc
+  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only at hc
   · subst p
     apply high.digest.Context.finish_fresh
     apply WP.spec_mono (sha1_digest hb _ (by simp [Slice.length]) (by simp [Slice.length]))

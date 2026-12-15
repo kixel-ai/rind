@@ -14,9 +14,7 @@
     reason = "imported verbatim: rind runs only some of the routines, tables and macros, and lints none of their text"
 )]
 
-/// A table of constants, aligned to a cache line.
-#[repr(C, align(64))]
-pub struct Table<const N: usize>(pub [u8; N]);
+pub(crate) use crate::low::generic::vg::Table;
 
 #[rustfmt::skip]
 pub(crate) mod vg_aes_ctr32_to_vaes;
@@ -222,13 +220,8 @@ pub(crate) mod vg_mlkem_sample_tbl_table;
 pub(crate) mod vg_mlkem_yconsts_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_check_point_adx;
-#[cfg(test)]
-#[rustfmt::skip]
-pub(crate) mod vg_p256_comb_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_ecdh_table_adx;
-#[rustfmt::skip]
-pub(crate) mod vg_p256_gtab_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_inv_mod_n_adx;
 #[rustfmt::skip]
@@ -240,11 +233,7 @@ pub(crate) mod vg_p256_mul_base_adx;
 #[rustfmt::skip]
 pub(crate) mod vg_p384_check_point_adx;
 #[rustfmt::skip]
-pub(crate) mod vg_p384_comb_table;
-#[rustfmt::skip]
 pub(crate) mod vg_p384_double_in_adx;
-#[rustfmt::skip]
-pub(crate) mod vg_p384_gtab_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p384_inv_mod_n_adx;
 #[rustfmt::skip]
@@ -305,8 +294,6 @@ pub(crate) mod vg_sha512_finalize_scratch_avx2;
 pub(crate) mod vg_sha512_init_core;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_k2_table;
-#[rustfmt::skip]
-pub(crate) mod vg_sha512_k_table;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_update_scratch_avx2;
 #[rustfmt::skip]

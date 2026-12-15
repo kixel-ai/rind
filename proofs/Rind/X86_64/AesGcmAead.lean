@@ -21,7 +21,7 @@ message length rind takes, which this file states for `AesGcm`, and
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- The entry guard passes and the CPU selects a verified AES-GCM tier. -/
 def RunsAesGcm : Prop := RunsValeAesGcm ∨ RunsClmulAesGcm ∨ RunsVaesAesGcm ∨

@@ -40,23 +40,20 @@ theorem hashing_finish_spec (hs : HashSpec inst H B L max Abs CAbs)
   rw [hV]
   exact hs.finish p _ hc hl
 
-/-- `Hashing::<C>::start`, for a variant `V` whose `state` wraps a `Hashing` as
-`S` does, and whose `hashing` unwraps it. -/
+/-- `Hashing::<C>::start`, for a variant `V` whose `state` wraps a `Hashing` as `S` does. -/
 theorem hashing_start_spec (hs : HashSpec inst H B L max Abs CAbs)
     (V : high.digest.Variant C) (hV : V.hashHashContextInst = inst.HashContextInst)
-    (hnew : V.NEW ⦃ c => CAbs [] c ⦄) (S : high.digest.Hashing C → high.digest.State)
+    (hnew : V.NEW ⦃ c => CAbs [] c ⦄) (S : high.digest.Hashing C → high.digest.Active)
     (hstate : ∀ h, V.state h = ok (S h))
-    (hhash : ∀ h, ∃ back, V.hashing (S h) = ok (some h, back) ∧ ∀ h', back (some h') = S h')
-    (st : high.digest.State) (data : Slice U8) (hl : data.length ≤ max)
-    (P : high.digest.State → Prop) (hP : ∀ h : high.digest.Hashing C, CAbs data.val h.context → P (S h)) :
-    high.digest.Hashing.start V st data ⦃ P ⦄ := by
+    (data : Slice U8) (hl : data.length ≤ max)
+    (P : high.digest.Active → Prop) (hP : ∀ h : high.digest.Hashing C, CAbs data.val h.context → P (S h)) :
+    high.digest.Hashing.start V data ⦃ P ⦄ := by
   unfold high.digest.Hashing.start
   rw [hV]
   step with hnew as ⟨c, hc⟩
-  obtain ⟨back, hb1, hb2⟩ := hhash { context := c, ops := () }
-  simp only [hstate, hb1, bind_ok]
   step with hs.update [] _ data hc (by simpa using hl) as ⟨c', hc'⟩
-  simpa [hb2] using hP _ (by simpa using hc')
+  rw [hstate]
+  exact (WP.spec_ok _).mpr (hP _ (by simpa using hc'))
 
 end
 
@@ -97,8 +94,8 @@ def RunsDigest (a : high.digest.Algorithm) : Prop :=
 /-- `s` is the state of a `Context` of `a` that has been given `p`. -/
 def StateOf (a : high.digest.Algorithm) (p : List U8) : high.digest.State → Prop
   | .Fresh => p = []
-  | .Sha1 h => a = .SHA1 ∧ Sha1Ctx p h.context
-  | .Sha256 h => a = .SHA256 ∧ Sha256Ctx p h.context
+  | .Started (.Sha1 h) => a = .SHA1 ∧ Sha1Ctx p h.context
+  | .Started (.Sha256 h) => a = .SHA256 ∧ Sha256Ctx p h.context
   | _ => False
 
 /-- `c` is a `Context` of `a` that has been given `p`. -/
@@ -135,19 +132,19 @@ theorem digest_ctx_update_spec (a : high.digest.Algorithm) (hr : RunsDigest a) (
   obtain ⟨a', s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   unfold high.digest.Context.update high.digest.State.update
-  rcases s with _ | h | h | h | h | h | h | h | h | h <;> simp only [StateOf] at hc
+  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only [StateOf] at hc
   · subst hc
     rcases hr.1 with rfl | rfl <;> simp only [high.digest.Algorithm.start]
     · step with hashing_start_spec (sha1_hashSpec hb)
         high.hash.Sha1Context.Insts.RindHighDigestVariant rfl sha1_variant_new_spec .Sha1
-        (fun _ => rfl) (fun _ => ⟨_, rfl, fun _ => rfl⟩) _ data (by simpa using hl)
-        (fun st => CtxOf .SHA1 data.val { algorithm := .SHA1, state := st })
+        (fun _ => rfl) data (by simpa using hl)
+        (fun st => CtxOf .SHA1 data.val { algorithm := .SHA1, state := .Started st })
         (fun h hh => by simpa [CtxOf, StateOf] using hh) as ⟨st, hst⟩
       simpa [CtxOf] using hst
     · step with hashing_start_spec (sha256_hashSpec hb)
         high.hash.Sha256Context.Insts.RindHighDigestVariant rfl sha256_variant_new_spec .Sha256
-        (fun _ => rfl) (fun _ => ⟨_, rfl, fun _ => rfl⟩) _ data (by simpa using hl)
-        (fun st => CtxOf .SHA256 data.val { algorithm := .SHA256, state := st })
+        (fun _ => rfl) data (by simpa using hl)
+        (fun st => CtxOf .SHA256 data.val { algorithm := .SHA256, state := .Started st })
         (fun h hh => by simpa [CtxOf, StateOf] using hh) as ⟨st, hst⟩
       simpa [CtxOf] using hst
   all_goals obtain ⟨rfl, hc⟩ := hc
@@ -165,7 +162,7 @@ theorem digest_ctx_finish_spec (a : high.digest.Algorithm) (hr : RunsDigest a) (
       outLen d.algorithm = outLen a ∧ digestBytes d = digestHash a (bv p) ⦄ := by
   obtain ⟨a', s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  rcases s with _ | h | h | h | h | h | h | h | h | h <;> simp only [StateOf] at hc
+  rcases s with _ | ⟨h | h | h | h | h | h | h | h | h⟩ <;> simp only [StateOf] at hc
   · subst hc
     apply high.digest.Context.finish_fresh
     apply WP.spec_mono (digest_spec a' hr _ (by simp [Slice.length]))

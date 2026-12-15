@@ -160,7 +160,6 @@ macro_rules! rows {
                 let mut expected = [0u8; 32];
                 rind::hkdf::Salt::new(&$rind, b"salt")
                     .extract(&SECRET)
-                    .unwrap()
                     .fill(&INFO, &mut expected)
                     .unwrap();
                 openssl_hkdf($digest, false, &SECRET, &expected)
@@ -269,7 +268,6 @@ macro_rules! rows {
                 let mut expected = [0u8; 32];
                 rind::hkdf::Salt::new(&$rind, b"salt")
                     .extract(&SECRET)
-                    .unwrap()
                     .fill(&INFO, &mut expected)
                     .unwrap();
                 openssl_hkdf($digest, true, prk.as_ref(), &expected)

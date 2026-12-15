@@ -96,14 +96,14 @@ def poly1305(rows, arch):
     target = ARCH[arch]
     text = f"""module
 {HEADER}
-public import Rind.{target}.Symmetric.FunsExternal
+public import Rind.{target}.ChaCha20.FunsExternal
 public import VerifiedGarbage.Spec.ChaCha20Poly1305.Contract
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
 open VG.Spec.Poly1305 (bytesAt)
 namespace rind.{arch}
-open rind.{arch}.symmetric
+open rind.{arch}.chacha20
 """
     source = (LOW / arch / "chacha20poly1305.rs").read_text()
     abi = "sysv64" if arch == "x86_64" else "C"
@@ -147,14 +147,14 @@ def stream(rows, arch):
     target = ARCH[arch]
     text = f"""module
 {HEADER}
-public import Rind.{target}.Symmetric.FunsExternal
+public import Rind.{target}.ChaCha20.FunsExternal
 public import VerifiedGarbage.Spec.ChaCha20.Contract
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
 open VG.Spec.ChaCha20 (bytesAt)
 namespace rind.{arch}
-open rind.{arch}.symmetric
+open rind.{arch}.chacha20
 open low.{arch}.chacha20 (VgState)
 """
     source = (LOW / arch / "chacha20.rs").read_text()
@@ -542,7 +542,7 @@ axiom vg_mlkem768_decaps_ffi (self : {ty}.KeyPair)
 def ctr(rows):
     text = f"""module
 {HEADER}
-public import Rind.X86_64.Funs
+public import Rind.X86_64.AesOps.Funs
 public import VerifiedGarbage.Spec.Ctr.Contract
 @[expose] public section
 
@@ -575,13 +575,13 @@ def gcm(rows, arch):
     ty = f"low.{arch}.aes_gcm_vg"
     text = f"""module
 {HEADER}
-public import Rind.{ARCH[arch]}.Symmetric.Funs
+public import Rind.{ARCH[arch]}.Aes.Funs
 public import VerifiedGarbage.Spec.Gcm.{'Prepared' if x86 else 'Powers8'}
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
 namespace rind.{arch}
-open rind.{arch}.symmetric
+open rind.{arch}.aes
 """
     if x86:
         name = "vg_aes_gcm_prepare_vpclmul_avx512"
@@ -871,7 +871,7 @@ def check_sources(path, arch, rows):
     admin/prove checks the quotes themselves byte for byte against Rust."""
     text = path.read_text()
     for module in re.findall(r"\bimport\s+(\S+)", text):
-        require(re.fullmatch(rf"Rind\.{ARCH[arch]}\.(?:(?:Symmetric|MlKem|Rsa)\.)?(?:Funs(?:External)?|AssemblyExternal)"
+        require(re.fullmatch(rf"Rind\.{ARCH[arch]}\.(?:(?:Aes|AesOps|ChaCha20|MlKem|Rsa)\.)?(?:Funs(?:External)?|AssemblyExternal)"
                              r"|VerifiedGarbage\.Spec\.\w[\w.]*|VerifiedGarbage\.Proof\.Sha512\.Spec", module),
                 f"proof import in {path}: {module}")
     # These callers are compared to their complete Rust bodies during rendering.

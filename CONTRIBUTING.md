@@ -59,12 +59,14 @@ local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed
 crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
-A change to rind's private code under `rind/src/low/` skips its dependents, and
-one to `rind/src/{low,mid,high}/` runs only rind's tests for the primitive
-families it touches, by the map in `admin/test-scope.toml`, and skips the
-dependents too unless it changes a public signature or a file other than Rust
-source; a test added to
-`rind/tests/`, or a primitive's new file, needs its entry there, which `just
+Private tests live in `rind`. Public-API tests and differential oracles live
+in the unpublished `rind-tests`, with public unit tests under `it::unit`.
+`just check` selects the affected primitive families across both packages
+for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
+An unmapped file runs both suites in full. Private changes skip downstream
+adapters. The dedicated `abi-check` task runs both suites through assembly
+trampolines on supported hosts (`sh/abi-check.sh`). A test added to
+`rind-tests/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just check` runs three modules at a time (`sh/dispatch.sh`
 lists the `CHECK_*` variables that change that).
 `just ci` runs the pre-PR gate over the same diff: the tasks in
@@ -92,8 +94,12 @@ dev builds stay unoptimized.
 Run Rust tests with `cargo nextest run`, never plain `cargo test`:
 `.config/nextest.toml` ends a test that runs past its profile's hang bound,
 about twice the slowest healthy test, so a deadlock fails the run instead of
-holding it until the job's timeout. nextest runs no doc tests, so run those as
-`timeout 5m cargo test --doc`.
+holding it until the job's timeout. nextest runs no doc tests, so from the workspace
+root run those with the same per-executable deadline as `rs-extended`:
+
+```bash
+CARGO_ENCODED_RUSTDOCFLAGS=$'--test-runtool\x1f'"$PWD/sh/doctest.sh" cargo test --doc --profile test-fast
+```
 
 Each crate's integration test files are modules of one binary,
 `tests/it/main.rs`, since every test binary compiles and links the crate's

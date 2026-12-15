@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Symmetric.Types
+public import Rind.Aarch64.Aes.Types
 public import Rind.Aarch64.Neon
 public import Rind.S2nGcm
 public import Rind.GhashSpec
@@ -193,7 +193,7 @@ impl NeonTable {
 ```
 -/
 
-namespace rind.aarch64.symmetric
+namespace rind.aarch64.aes
 namespace low.aarch64.vpaes_armv8
 
 abbrev Block := Std.Array U8 16#usize
@@ -253,4 +253,4 @@ def ghash (t : NeonTable) (xi : Quad32) (xs : List Quad32) : Quad32 :=
   | _ :: _ => rind.s2n.nistGhash t xi xs
 
 end low.aarch64.ghash_neon_armv8
-end rind.aarch64.symmetric
+end rind.aarch64.aes

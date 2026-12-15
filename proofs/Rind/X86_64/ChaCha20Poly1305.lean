@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.ChaCha20Poly1305Api
+public import Rind.X86_64.ChaCha20Poly1305Core
 public import Rind.X86_64.ChaCha20Poly1305Correct
 public import Rind.X86_64.CtEqual
 public import Rind.X86_64.VgChaCha20Poly1305
@@ -48,7 +48,7 @@ not import it because `VgChaCha20` already imports this one.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 /-- The one-pass routines behind `one_pass`, rind's structured copies of
 aws-lc's seal and open, compute RFC 8439's AEAD for a message of at most

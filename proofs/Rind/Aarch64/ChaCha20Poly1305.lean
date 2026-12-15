@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.VgChaCha20Poly1305
-public import Rind.Aarch64.ChaCha20Poly1305Api
+public import Rind.Aarch64.ChaCha20Poly1305Core
 public import Rind.Aarch64.CtEqual
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -51,7 +51,7 @@ tag from `Data`'s first 16 bytes, are trusted.
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.chacha20
 
 /-- `seal_correct`: from a state `Pre` holds of, `sealProg` ends in one
 `SealPost` relates it to, where the message in place becomes RFC 8439's

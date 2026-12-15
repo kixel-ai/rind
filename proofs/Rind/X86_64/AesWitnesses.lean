@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.X86_64.AesCipher
+public import Rind.X86_64.AesQuic
 public import Rind.X86_64.AesGcmComposed
 public import Rind.X86_64.GhashFold
 public import Rind.X86_64.AesModesApi
@@ -10,7 +10,7 @@ public import Rind.X86_64.AesNohwKey
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 namespace rind.x86_64.witness
-open rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.symmetric
 
 private abbrev aesBytes := (Array.repeat 16#usize 0#u8).to_slice
 private abbrev keyBytes := bvs aesBytes.val

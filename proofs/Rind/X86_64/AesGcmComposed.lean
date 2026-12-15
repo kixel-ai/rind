@@ -14,7 +14,7 @@ ciphertext in both directions, before decryption or after encryption.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 local notation "P" => Polynomial (ZMod 2)
 
 namespace composed

@@ -29,7 +29,9 @@ public import Rind.X86_64.MlKemApiWitnesses
 public import Rind.X86_64.Sha3Witnesses
 public import Rind.X86_64.XWingWitnesses
 public import Rind.X86_64.ShakeWitnesses
-import all Rind.X86_64.Symmetric.FunsExternal
+import all Rind.X86_64.AesOps.FunsExternal
+import all Rind.X86_64.Aes.FunsExternal
+import all Rind.X86_64.ChaCha20.FunsExternal
 import Rind.X86_64.Generated.MixAddP256
 import Rind.X86_64.Generated.MixAddP256Alt
 import Rind.X86_64.Generated.MixAddP384
@@ -70,7 +72,7 @@ import Rind.X86_64.Generated.S2nBignum
 import Rind.X86_64.Generated.S2nMlDsa
 import Rind.X86_64.Generated.S2nMlKem
 import Rind.X86_64.Generated.S2nSha3
-import Rind.X86_64.Generated.S2nSymmetric
+import Rind.X86_64.Generated.S2nAes
 import Rind.X86_64.Generated.ChaCha20Ssse3
 public import Rind.X86_64.Argon2
 public import Rind.X86_64.Md5
@@ -109,6 +111,7 @@ public import Rind.X86_64.RsaLoad
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesModesApi
+public import Rind.X86_64.VaesApi
 public import Rind.X86_64.VgAesCtrCt
 public import Rind.X86_64.P256Signature
 public import Rind.X86_64.P384Signature
@@ -766,7 +769,7 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.aesGcmNewSsse3 witnesses rind.x86_64.aes_gcm_new_ssse3; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+ aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
    ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
 #guard_msgs in
 #check_witness aes_gcm_new_ssse3 using witness.aesGcmNewSsse3
@@ -794,7 +797,7 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.aesGcmNewSse2 witnesses rind.x86_64.aes_gcm_new_sse2; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+ aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
    low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness aes_gcm_new_sse2 using witness.aesGcmNewSse2
@@ -1540,11 +1543,11 @@ calls to checked assembly and expose only their buffers and return values. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kdf.expand_aes_gcm_spec using witness.hkdfAesGcm
@@ -1720,9 +1723,9 @@ calls to checked assembly and expose only their buffers and return values. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
          Aeneas.Std.Result.ok
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
@@ -1853,9 +1856,9 @@ calls to checked assembly and expose only their buffers and return values. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
          Aeneas.Std.Result.ok
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
@@ -2616,9 +2619,9 @@ calls to checked assembly and expose only their buffers and return values. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
          Aeneas.Std.Result.ok
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
@@ -2750,9 +2753,9 @@ calls to checked assembly and expose only their buffers and return values. -/
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
          Aeneas.Std.Result.ok
            (some
              t)]; additional axioms: [rind.x86_64.compress_avx_spec,
@@ -3693,7 +3696,7 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.chachaCipher witnesses rind.x86_64.chacha20_apply_keystream; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ s, symmetric.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s,
+ ∃ s, chacha20.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s,
  ∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a,
  ∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b,
  low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none] -/
@@ -3736,9 +3739,9 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.chachaSeal witnesses rind.x86_64.chacha20_poly1305_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal using witness.chachaSeal
@@ -3750,9 +3753,9 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.chachaSealAppendTag witnesses rind.x86_64.chacha20_poly1305_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag using witness.chachaSealAppendTag
@@ -3764,9 +3767,9 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.chachaSealVec witnesses rind.x86_64.chacha20_poly1305_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag_vec using witness.chachaSealVec
@@ -3778,9 +3781,9 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.chachaOpenTag witnesses rind.x86_64.chacha20_poly1305_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
@@ -3792,9 +3795,9 @@ calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.chachaOpen witnesses rind.x86_64.chacha20_poly1305_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open using witness.chachaOpen
@@ -3812,7 +3815,7 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #print axioms randomized_nonce_key_new
 
-open Aeneas Aeneas.Std Result rind.x86_64.symmetric in
+open Aeneas Aeneas.Std Result rind.x86_64.chacha20 in
 theorem rind.x86_64.witness.randomNonceSeal
     (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hc : ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t))
@@ -3827,8 +3830,8 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.randomNonceSeal witnesses rind.x86_64.randomized_nonce_key_seal_append_tag_vec; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ t, symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok (some t),
- ∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
+ ∃ t, chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok (some t),
+ ∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok p]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_seal_ifma_ffi] -/
@@ -3842,9 +3845,9 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.randomNonceOpen witnesses rind.x86_64.randomized_nonce_key_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open using witness.randomNonceOpen
@@ -3855,7 +3858,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #print axioms randomized_nonce_key_open
 
 /-- info: rind.x86_64.witness.onePass witnesses rind.x86_64.one_pass; outside facts: [∃ s,
-   symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok (some s)] -/
+   chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok (some s)] -/
 #guard_msgs in
 #check_witness one_pass using witness.onePass
 
@@ -3876,8 +3879,8 @@ theorem rind.x86_64.witness.randomNonceSeal
 /-- info: rind.x86_64.witness.sealsDispatch witnesses rind.x86_64.seals; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
- ∃ t, symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok (some t)] -/
+ ∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
+ ∃ t, chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness seals using witness.sealsDispatch
 
@@ -3899,8 +3902,8 @@ theorem rind.x86_64.witness.randomNonceSeal
 /-- info: rind.x86_64.witness.opensDispatch witnesses rind.x86_64.opens; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
- ∃ t, symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = Aeneas.Std.Result.ok (some t)] -/
+ ∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s,
+ ∃ t, chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness opens using witness.opensDispatch
 
@@ -3923,12 +3926,12 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.sealSeparate witnesses rind.x86_64.seals_separate; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- (∃ s, symmetric.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
+ (∃ s, chacha20.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
    (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a) ∧
      (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
        low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok none,
- symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok none] -/
+         chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok none,
+ chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness seals_separate using witness.sealSeparate
 
@@ -3945,12 +3948,12 @@ theorem rind.x86_64.witness.randomNonceSeal
 /-- info: rind.x86_64.witness.openSeparate witnesses rind.x86_64.opens_separate; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- (∃ s, symmetric.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
+ (∃ s, chacha20.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
    (∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a) ∧
      (∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok b) ∧
        low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok none,
- symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = Aeneas.Std.Result.ok none] -/
+         chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok none,
+ chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness opens_separate using witness.openSeparate
 
@@ -3968,11 +3971,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesNew witnesses rind.x86_64.aes_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_new using witness.aesNew
@@ -3986,11 +3989,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesHeaderNew witnesses rind.x86_64.aes_header_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_header_new using witness.aesHeaderNew
@@ -4006,11 +4009,11 @@ theorem rind.x86_64.witness.randomNonceSeal
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kdf.expand_aes_header_spec using witness.hkdfAesHeader
@@ -4023,11 +4026,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesGcmNew witnesses rind.x86_64.aes_gcm_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
@@ -4035,11 +4038,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesGcmSealer witnesses rind.x86_64.aes_gcm_sealer; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_sealer using witness.aesGcmSealer
@@ -4048,11 +4051,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesGcmSeal witnesses rind.x86_64.aes_gcm_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_seal using witness.aesGcmSeal
@@ -4062,11 +4065,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesGcmAppend witnesses rind.x86_64.aes_gcm_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag using witness.aesGcmAppend
@@ -4076,11 +4079,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesGcmSealVec witnesses rind.x86_64.aes_gcm_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_seal_append_tag_vec using witness.aesGcmSealVec
@@ -4090,11 +4093,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag using witness.aesGcmOpenTag
@@ -4105,11 +4108,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.aesGcmOpen witnesses rind.x86_64.aes_gcm_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open using witness.aesGcmOpen
@@ -4120,11 +4123,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.gcmNew witnesses rind.x86_64.gcm_key_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
@@ -4132,11 +4135,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.gcmSeal witnesses rind.x86_64.gcm_key_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_seal using witness.gcmSeal
@@ -4146,11 +4149,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.gcmAppend witnesses rind.x86_64.gcm_key_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_seal_append_tag using witness.gcmAppend
@@ -4160,11 +4163,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag using witness.gcmOpenTag
@@ -4175,11 +4178,11 @@ theorem rind.x86_64.witness.randomNonceSeal
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open using witness.gcmOpen
@@ -6342,11 +6345,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekNew witnesses rind.x86_64.kek_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_new_spec using witness.kekNew
@@ -6357,11 +6360,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekWrap witnesses rind.x86_64.kek_wrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_spec using witness.kekWrap
@@ -6369,11 +6372,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekUnwrap witnesses rind.x86_64.kek_unwrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -6383,11 +6386,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekWrapPadded witnesses rind.x86_64.kek_wrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_padded_spec using witness.kekWrapPadded
@@ -6395,11 +6398,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekUnwrapPadded witnesses rind.x86_64.kek_unwrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -6409,11 +6412,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekWrapKey witnesses rind.x86_64.kek_wrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_key_spec using witness.kekWrapKey
@@ -6421,11 +6424,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
@@ -6435,11 +6438,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesModeNew witnesses rind.x86_64.expand_key_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness expand_key_mode_spec using witness.aesModeNew
@@ -6447,11 +6450,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesModeDecNew witnesses rind.x86_64.dec_key_new_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness dec_key_new_mode_spec using witness.aesModeDecNew
@@ -6474,11 +6477,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCtrNew witnesses rind.x86_64.aes_ctr_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aesCtrNew
@@ -6486,11 +6489,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCtrApi witnesses rind.x86_64.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_ctr_apply_keystream_spec using witness.aesCtrApi
@@ -6506,11 +6509,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCbcNew witnesses rind.x86_64.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aesCbcNew
@@ -6518,11 +6521,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCbcDecNew witnesses rind.x86_64.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aesCbcDecNew
@@ -6530,11 +6533,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCbcEncryptBlocks witnesses rind.x86_64.aes_cbc_encrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_blocks_spec using witness.aesCbcEncryptBlocks
@@ -6542,11 +6545,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCbcDecryptBlocks witnesses rind.x86_64.aes_cbc_decrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_blocks_spec using witness.aesCbcDecryptBlocks
@@ -6554,11 +6557,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCbcEncryptVec witnesses rind.x86_64.aes_cbc_encrypt_vec_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_vec_spec using witness.aesCbcEncryptVec
@@ -6566,11 +6569,11 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 
 /-- info: rind.x86_64.witness.aesCbcDecryptApi witnesses rind.x86_64.aes_cbc_decrypting_key_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
@@ -12288,11 +12291,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.aesGcmOpen witnesses rind.x86_64.aes_gcm_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open_panic_free using witness.aesGcmOpen
@@ -12303,11 +12306,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_open_separate_tag_panic_free using witness.aesGcmOpenTag
@@ -12318,11 +12321,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open_panic_free using witness.gcmOpen
@@ -12333,11 +12336,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
      (∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∧
-       symmetric.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-         symmetric.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
-           symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAvx512ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+         aes.low.x86_64.cpu.HaveVaesAvx2ForAesGcm.check = Aeneas.Std.Result.ok none ∧
+           aes.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_open_separate_tag_panic_free using witness.gcmOpenTag
@@ -12348,9 +12351,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.chachaOpen witnesses rind.x86_64.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
@@ -12362,9 +12365,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.chachaOpenTag witnesses rind.x86_64.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
@@ -12376,9 +12379,9 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.randomNonceOpen witnesses rind.x86_64.randomized_nonce_key_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
+   (∃ s, chacha20.low.x86_64.cpu.HaveSse41.check = Aeneas.Std.Result.ok s) ∧
      ∃ t,
-       symmetric.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
+       chacha20.low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_open 0#usize =
          Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.x86_64.vg_chacha20_poly1305_open_ifma_ffi] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open_panic_free using witness.randomNonceOpen
@@ -12390,11 +12393,11 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
+   (((∃ hw, aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
-     symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+     aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
-       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+       aes.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in

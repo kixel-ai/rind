@@ -369,6 +369,7 @@ Aeneas reads it as, and the tag through the slice iterator that `&[u8]`'s
 -/
 
 namespace rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.chacha20
 
 /-- `Nonce`. -/
 structure aead.Nonce where

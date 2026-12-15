@@ -29,6 +29,12 @@ proofs/Rind/Aarch64/SlhDsa/TypesExternal.lean
 proofs/Rind/Aarch64/SlhDsa/FunsExternal.lean
 proofs/Rind/*/Rsa/Types.lean
 proofs/Rind/*/Rsa/Funs.lean
+proofs/Rind/X86_64/AesOps/Types.lean
+proofs/Rind/X86_64/AesOps/Funs.lean
+proofs/Rind/*/Aes/Types.lean
+proofs/Rind/*/Aes/Funs.lean
+proofs/Rind/*/ChaCha20/Types.lean
+proofs/Rind/*/ChaCha20/Funs.lean
 proofs/Rind/*/Symmetric/Types.lean
 proofs/Rind/*/Symmetric/Funs.lean
 proofs/Rind/*/Curve25519/Types.lean
@@ -70,6 +76,7 @@ proofs/Rind/Aarch64/DerLink.lean
 proofs/Rind/Aarch64/DerDecode.lean
 proofs/Rind/Aarch64/Dispatch.lean
 proofs/Rind/Aarch64/AesQuicDispatch.lean
+proofs/Rind/Aarch64/CipherConstants.lean
 proofs/Rind/Aarch64/QuicDispatch.lean
 proofs/Rind/Aarch64/P256Dispatch.lean
 proofs/Rind/Aarch64/P256Field.lean
@@ -81,6 +88,7 @@ proofs/Rind/Aarch64/DigestDispatch.lean
 proofs/Rind/Aarch64/Sha512Context.lean
 proofs/Rind/Aarch64/Sha512.lean
 proofs/Rind/Aarch64/ChaCha20.lean
+proofs/Rind/Aarch64/ChaChaQuic.lean
 proofs/Rind/Aarch64/ChaChaWitnesses.lean
 proofs/Rind/Aarch64/HashWitnesses.lean
 proofs/Rind/Aarch64/RngWitnesses.lean
@@ -108,6 +116,10 @@ proofs/Rind/Aarch64/HmacApi.lean
 proofs/Rind/Aarch64/DigestApi.lean
 proofs/Rind/Aarch64/Hkdf.lean
 proofs/Rind/Aarch64/AesCipher.lean
+proofs/Rind/Aarch64/CipherBytes.lean
+proofs/Rind/Aarch64/AesQuic.lean
+proofs/Rind/Aarch64/AesGcmApi.lean
+proofs/Rind/Aarch64/ChaCha20Poly1305Core.lean
 proofs/Rind/Aarch64/HkdfAes.lean
 proofs/Rind/Aarch64/AesModesApi.lean
 proofs/Rind/Aarch64/CtrBlocks.lean
@@ -207,6 +219,7 @@ proofs/Rind/Portable/DigestDispatch.lean
 proofs/Rind/Portable/Sha512Context.lean
 proofs/Rind/Portable/Sha512.lean
 proofs/Rind/Portable/ChaCha20.lean
+proofs/Rind/Portable/ChaChaQuic.lean
 proofs/Rind/Portable/ChaChaWitnesses.lean
 proofs/Rind/Portable/HashWitnesses.lean
 proofs/Rind/Portable/Sha256Witnesses.lean
@@ -241,6 +254,7 @@ proofs/Rind/Mcu/DigestDispatch.lean
 proofs/Rind/Mcu/Sha512Context.lean
 proofs/Rind/Mcu/Sha512.lean
 proofs/Rind/Mcu/ChaCha20.lean
+proofs/Rind/Mcu/ChaChaQuic.lean
 proofs/Rind/Mcu/ChaChaWitnesses.lean
 proofs/Rind/Mcu/HashWitnesses.lean
 proofs/Rind/Mcu/Sha256Witnesses.lean
@@ -317,6 +331,7 @@ proofs/Rind/Aarch64/HpkeConstructors.lean
 proofs/Rind/Aarch64/PanicFree.lean
 proofs/Rind/Armv7/QuicDispatch.lean
 proofs/Rind/Armv7/AesQuicDispatch.lean
+proofs/Rind/Armv7/CipherConstants.lean
 proofs/Rind/Armv7/Nist/P384/Wide.lean
 proofs/Rind/Armv7/Nist/P384/Square.lean
 proofs/Rind/Armv7/Nist/P384/Montgomery.lean
@@ -385,6 +400,7 @@ proofs/Rind/Armv7/X25519Bytes.lean
 proofs/Rind/Armv7/X25519.lean
 proofs/Rind/Armv7/X25519Agreement.lean
 proofs/Rind/Armv7/ChaCha20.lean
+proofs/Rind/Armv7/ChaChaQuic.lean
 proofs/Rind/Armv7/ChaChaWitnesses.lean
 proofs/Rind/Armv7/Blockwise.lean
 proofs/Rind/Armv7/DigestAlgorithm.lean

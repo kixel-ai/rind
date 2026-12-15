@@ -15,32 +15,32 @@ open Aeneas Aeneas.Std
 namespace rind.x86_64
 
 /-- `MLDSA_NTTUNPACK_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_nttunpack.ml#L516, whose registers `MLDSA_NTTUNPACK_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_nttunpack.ml#L417.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_nttunpack.ml#L516, whose registers `MLDSA_NTTUNPACK_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_nttunpack.ml#L417.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_nttunpack_generated (a : Std.Array I32 256#usize) :
     low.x86_64.mldsa_nttunpack.mldsa_nttunpack a ⦃ r =>
       ∀ (l : (List (BitVec 32))), (rind.spec.s2n.numOfWords 32 (a.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 32 (l.map (·.toNat))) → ((l.length = 256) → ((rind.spec.s2n.numOfWords 32 (r.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 32 ((rind.spec.s2n.mldsa.unpackNttunpack l).map (·.toNat))))) ⦄
 
 /-- `MLDSA_POLYZ_UNPACK_17_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_polyz_unpack_17.ml#L895, whose registers `MLDSA_POLYZ_UNPACK_17_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_polyz_unpack_17.ml#L762.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_polyz_unpack_17.ml#L895, whose registers `MLDSA_POLYZ_UNPACK_17_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_polyz_unpack_17.ml#L762.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_polyz_unpack_17_generated (r : Std.Array I32 256#usize) (b : Std.Array U8 576#usize) :
     low.x86_64.mldsa_polyz_unpack_17.mldsa_polyz_unpack_17 r b ⦃ r' =>
       ∀ (l : (List (BitVec 18))), l.length = 256 → (rind.spec.leNat b.val) = (rind.spec.s2n.numOfWords 18 (l.map (·.toNat))) → ((rind.spec.s2n.numOfWords 32 (r'.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 32 ((l.map (fun x => BitVec.ofNat 32 (2 ^ 17) - x.setWidth 32)).map (·.toNat)))) ∧ (∀ i, ((i < 256) → (((-((((2 ^ 17) : Nat) : Int) - ((1 : Nat) : Int))) ≤ ((l.map (fun x => BitVec.ofNat 32 (2 ^ 17) - x.setWidth 32))[i]!).toInt) ∧ (((l.map (fun x => BitVec.ofNat 32 (2 ^ 17) - x.setWidth 32))[i]!).toInt ≤ (((2 ^ 17) : Nat) : Int))))) ⦄
 
 /-- `MLDSA_POLYZ_UNPACK_19_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_polyz_unpack_19.ml#L896, whose registers `MLDSA_POLYZ_UNPACK_19_CORRECT` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_polyz_unpack_19.ml#L763.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_polyz_unpack_19.ml#L896, whose registers `MLDSA_POLYZ_UNPACK_19_CORRECT` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_polyz_unpack_19.ml#L763.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_polyz_unpack_19_generated (r : Std.Array I32 256#usize) (b : Std.Array U8 640#usize) :
     low.x86_64.mldsa_polyz_unpack_19.mldsa_polyz_unpack_19 r b ⦃ r' =>
       ∀ (l : (List (BitVec 20))), l.length = 256 → (rind.spec.leNat b.val) = (rind.spec.s2n.numOfWords 20 (l.map (·.toNat))) → ((rind.spec.s2n.numOfWords 32 (r'.val.map (·.bv.toNat))) = (rind.spec.s2n.numOfWords 32 ((l.map (fun x => BitVec.ofNat 32 (2 ^ 19) - x.setWidth 32)).map (·.toNat)))) ∧ (∀ i, ((i < 256) → (((-((((2 ^ 19) : Nat) : Int) - ((1 : Nat) : Int))) ≤ ((l.map (fun x => BitVec.ofNat 32 (2 ^ 19) - x.setWidth 32))[i]!).toInt) ∧ (((l.map (fun x => BitVec.ofNat 32 (2 ^ 19) - x.setWidth 32))[i]!).toInt ≤ (((2 ^ 19) : Nat) : Int))))) ⦄
 
 /-- `MLDSA_REDUCE_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_reduce.ml#L554, whose registers `MLDSA_REDUCE_BARRED` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_reduce.ml#L413.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_reduce.ml#L554, whose registers `MLDSA_REDUCE_BARRED` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_reduce.ml#L413.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_reduce_generated (a : Std.Array I32 256#usize) :
     (∀ i, ((i < 256) → ((a.val[i]!).bv.toInt ≤ ((2143289343 : Nat) : Int)))) →
@@ -48,8 +48,8 @@ axiom mldsa_reduce_generated (a : Std.Array I32 256#usize) :
       ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (a.val[i]!).bv.toInt [ZMOD ((8380417 : Nat) : Int)]) ∧ (((-((6283009 : Nat) : Int)) ≤ ((r.val[i]!).bv).toInt) ∧ (((r.val[i]!).bv).toInt ≤ ((6283008 : Nat) : Int))))) ⦄
 
 /-- `MLDSA_CADDQ_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_caddq.ml#L409, whose registers `MLDSA_CADDQ_SAFE` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_caddq.ml#L452.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_caddq.ml#L409, whose registers `MLDSA_CADDQ_SAFE` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_caddq.ml#L452.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_caddq_generated (a : Std.Array I32 256#usize) :
     (∀ i, ((i < 256) → (|(a.val[i]!).bv.toInt| < ((8380417 : Nat) : Int)))) →
@@ -59,8 +59,8 @@ axiom mldsa_caddq_generated (a : Std.Array I32 256#usize) :
 
 open Classical in
 /-- `MLDSA_CHKNORM_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_chknorm.ml#L372, whose registers `MLDSA_CHKNORM_SAFE` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_chknorm.ml#L405.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_chknorm.ml#L372, whose registers `MLDSA_CHKNORM_SAFE` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_chknorm.ml#L405.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_chknorm_generated (a : Std.Array I32 256#usize) (bound : U64) :
     bound.val < 2 ^ 32 →
@@ -70,8 +70,8 @@ axiom mldsa_chknorm_generated (a : Std.Array I32 256#usize) (bound : U64) :
       r.val = (if ¬(∀ i, ((i < 256) → (|(a.val[i]!).bv.toInt| < (bound.bv.setWidth 32).toInt))) then 1 else 0) ⦄
 
 /-- `MLDSA_DECOMPOSE_32_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_decompose_32.ml#L1298, whose registers `MLDSA_DECOMPOSE_32_SAFE` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_decompose_32.ml#L1360.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_decompose_32.ml#L1298, whose registers `MLDSA_DECOMPOSE_32_SAFE` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_decompose_32.ml#L1360.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_decompose_32_generated (a1 a0 : Std.Array I32 256#usize) :
     (∀ i, ((i < 256) → ((a0.val[i]!).bv.toNat < 8380417))) →
@@ -82,8 +82,8 @@ axiom mldsa_decompose_32_generated (a1 a0 : Std.Array I32 256#usize) :
       (∀ i, ((i < 256) → (((-((261888 : Nat) : Int)) ≤ (r.2.val[i]!).bv.toInt) ∧ ((r.2.val[i]!).bv.toInt ≤ ((261888 : Nat) : Int))))) ⦄
 
 /-- `MLDSA_DECOMPOSE_88_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_decompose_88.ml#L1295, whose registers `MLDSA_DECOMPOSE_88_SAFE` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_decompose_88.ml#L1357.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_decompose_88.ml#L1295, whose registers `MLDSA_DECOMPOSE_88_SAFE` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_decompose_88.ml#L1357.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_decompose_88_generated (a1 a0 : Std.Array I32 256#usize) :
     (∀ i, ((i < 256) → ((a0.val[i]!).bv.toNat < 8380417))) →
@@ -94,8 +94,8 @@ axiom mldsa_decompose_88_generated (a1 a0 : Std.Array I32 256#usize) :
       (∀ i, ((i < 256) → (((-((95232 : Nat) : Int)) ≤ (r.2.val[i]!).bv.toInt) ∧ ((r.2.val[i]!).bv.toInt ≤ ((95232 : Nat) : Int))))) ⦄
 
 /-- `MLDSA_POLY_USE_HINT_32_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_poly_use_hint_32.ml#L1254, whose registers `MLDSA_POLY_USE_HINT_32_SAFE` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_poly_use_hint_32.ml#L1309.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_poly_use_hint_32.ml#L1254, whose registers `MLDSA_POLY_USE_HINT_32_SAFE` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_poly_use_hint_32.ml#L1309.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_poly_use_hint_32_generated (a h : Std.Array I32 256#usize) :
     (∀ i, ((i < 256) → ((a.val[i]!).bv.toNat < 8380417))) →
@@ -105,8 +105,8 @@ axiom mldsa_poly_use_hint_32_generated (a h : Std.Array I32 256#usize) :
       (∀ i, ((i < 256) → ((r.val[i]!).bv.toNat < 16))) ⦄
 
 /-- `MLDSA_POLY_USE_HINT_88_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_poly_use_hint_88.ml#L1536, whose registers `MLDSA_POLY_USE_HINT_88_SAFE` bounds,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_poly_use_hint_88.ml#L1590.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_poly_use_hint_88.ml#L1536, whose registers `MLDSA_POLY_USE_HINT_88_SAFE` bounds,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_poly_use_hint_88.ml#L1590.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_poly_use_hint_88_generated (a h : Std.Array I32 256#usize) :
     (∀ i, ((i < 256) → ((a.val[i]!).bv.toNat < 8380417))) →
@@ -116,7 +116,7 @@ axiom mldsa_poly_use_hint_88_generated (a h : Std.Array I32 256#usize) :
       (∀ i, ((i < 256) → ((r.val[i]!).bv.toNat < 44))) ⦄
 
 /-- `MLDSA_NTT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_ntt.ml#L4700.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_ntt.ml#L4700.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_ntt_generated (a : Std.Array I32 256#usize) (qdata : Std.Array I32 624#usize) :
     (qdata.val.map (·.bv)) = (rind.x86_64.MlDsaTables.completeQdata.map (BitVec.ofInt 32)) →
@@ -125,7 +125,7 @@ axiom mldsa_ntt_generated (a : Std.Array I32 256#usize) (qdata : Std.Array I32 6
       ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.forwardNtt (fun k => ((fun (i' : ℕ) => (a.val[i']!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((42035261 : Nat) : Int)))) ⦄
 
 /-- `MLDSA_INTT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_intt.ml#L4540.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_intt.ml#L4540.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_intt_generated (a : Std.Array I32 256#usize) (qdata : Std.Array I32 624#usize) :
     (qdata.val.map (·.bv)) = (rind.x86_64.MlDsaTables.completeQdata.map (BitVec.ofInt 32)) →
@@ -134,7 +134,7 @@ axiom mldsa_intt_generated (a : Std.Array I32 256#usize) (qdata : Std.Array I32 
       ∀ i, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.inverseNtt (fun k => ((fun (i' : ℕ) => (a.val[i']!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((8380416 : Nat) : Int)))) ⦄
 
 /-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L4122.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L4122.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_rej_uniform_vartime_generated (r : Std.Array I32 256#usize) (buf : Std.Array U8 840#usize) (table : Std.Array U8 2048#usize) :
     table.val.map (·.val) = rind.x86_64.MlDsaTables.rejUniformTable →
@@ -143,7 +143,7 @@ axiom mldsa_rej_uniform_vartime_generated (r : Std.Array I32 256#usize) (buf : S
       (∀ i < (MlDsaRoutines.rejOut buf.val).length, (r'.2.val[i]!).val = ((MlDsaRoutines.rejOut buf.val)[i]! : ℤ)) ⦄
 
 /-- `MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L8344.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L8344.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_rej_uniform_eta2_vartime_generated (r : Std.Array I32 256#usize) (buf : Std.Array U8 136#usize) (table : Std.Array U8 2048#usize) :
     table.val.map (·.val) = rind.x86_64.MlDsaTables.rejUniformTable →
@@ -152,7 +152,7 @@ axiom mldsa_rej_uniform_eta2_vartime_generated (r : Std.Array I32 256#usize) (bu
       (∀ i < (MlDsaRoutines.rejEta2Out buf.val).length, (r'.2.val[i]!).val = (MlDsaRoutines.rejEta2Out buf.val)[i]!) ⦄
 
 /-- `MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L7328.
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L7328.
 Its bytes are those of x86_64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
 axiom mldsa_rej_uniform_eta4_vartime_generated (r : Std.Array I32 256#usize) (buf : Std.Array U8 272#usize) (table : Std.Array U8 2048#usize) :
     table.val.map (·.val) = rind.x86_64.MlDsaTables.rejUniformTable →

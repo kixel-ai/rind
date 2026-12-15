@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Symmetric.Funs
+public import Rind.X86_64.Aes.Funs
 public import Rind.X86_64.GhashFold
 import Rind.Aes
 public import VerifiedGarbage.Spec.Gcm
@@ -15,7 +15,7 @@ significant bit. Index 8 therefore selects H and 1 selects x³H.
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 namespace rind.x86_64.ssse3
-open rind.x86_64.symmetric low.x86_64.ghash_ssse3_x86_64
+open rind.x86_64.aes low.x86_64.ghash_ssse3_x86_64
 
 abbrev Pair := Std.Array U64 2#usize
 

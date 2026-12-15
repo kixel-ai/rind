@@ -2066,7 +2066,7 @@ let SHA1_NOHW_INV =
 let sha1_armv4_loop_events = new_recursive_definition num_RECURSION
  `(sha1_armv4_loop_events head branch done_pc body n 0 = []) /\
   (sha1_armv4_loop_events head branch done_pc body n (SUC i) =
-   CONS (EventJump (word branch:int32,word (if SUC i = n then done_pc else head)))
+   CONS (EventJump (word branch:int32,word (if SUC i = n then done_pc else head),~(SUC i = n)))
      (APPEND (body i) (sha1_armv4_loop_events head branch done_pc body n i)))`;;
 
 (* The trace loop runs the branch in its iteration, so its head needs only
@@ -2158,7 +2158,7 @@ let sha1_nohw_trace =
   let loop = vsubst [`word_sub stackpointer (word 360):int32`,`sp:int32`]
                     (mk_comb(sha1_nohw_loop_events,`n:num`)) in
   vsubst [loop,`loop:aarch32_uarch_event list`]
-   `CONS (EventJump (word (pc + 0x4fc):int32,returnaddress))
+   `CONS (EventJump (word (pc + 0x4fc):int32,returnaddress,T))
      (CONS (EventLoad (word_sub stackpointer (word 40),40))
        (APPEND loop [EventLoad (state,20); EventStore (word_sub stackpointer (word 40),40)]))`;;
 

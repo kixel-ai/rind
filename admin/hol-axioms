@@ -3546,7 +3546,7 @@ class Axiom:
         # A proposition the routine's result depends on need not be decidable.
         lines = ["open Classical in"] if any("(if " in x for x in self.hyps + self.results) else []
         if w.gcm:
-            lines.append("open rind.aarch64.symmetric rind.s2n rind.simd in")
+            lines.append("open rind.aarch64.aes rind.s2n rind.simd in")
         fork = "\nrind's fork changes the proof or its routine, as its `RIND.md` lists, and `admin/prove hol-light` checks it." \
             if self.fork else ""
         binding = ("The rewritten block takes its RindIsa contract. `admin/prove lean` checks both encodings "

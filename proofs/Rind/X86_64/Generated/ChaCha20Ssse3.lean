@@ -9,7 +9,7 @@ axiom rind.x86_64.chacha20_ctr32_ssse3_4x_generated :
     rind.x86_64.LinuxBuild →
       0 < buffer.length →
         buffer.length < 2 ^ 64 →
-          Aeneas.Std.WP.spec (rind.x86_64.symmetric.low.x86_64.chacha20.cipher_ssse3_4x token key counter_nonce buffer)
+          Aeneas.Std.WP.spec (rind.x86_64.chacha20.low.x86_64.chacha20.cipher_ssse3_4x token key counter_nonce buffer)
             fun (r : Aeneas.Std.Slice Aeneas.Std.U8) =>
             r.length = buffer.length ∧
               rind.spec.bvs (↑r : List Aeneas.Std.U8) =

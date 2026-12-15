@@ -2,6 +2,7 @@ module
 public import Rind.X86_64.Hkdf
 public import Rind.X86_64.AesGcmApi
 public import Rind.X86_64.ChaCha20Poly1305
+public import Rind.X86_64.ChaCha20Poly1305Api
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.spec
 

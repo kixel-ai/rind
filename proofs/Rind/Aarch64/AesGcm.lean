@@ -1,5 +1,6 @@
 module
 public import Rind.Aarch64.AesGcmShort
+public import Rind.GcmSlices
 public import Rind.Aarch64.AesKey
 public import Rind.Aarch64.GhashDispatch
 @[expose] public section
@@ -21,7 +22,7 @@ copies of aws-lc's eight-way ones, or for AES-192 on cores without SHA3,
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
 theorem counter_block_val (nonce : Std.Array U8 12#usize) :
     low.aarch64.aes_gcm.counter_block nonce ⦃ y0 => y0.val = nonce.val ++ [0#u8, 0#u8, 0#u8, 1#u8] ⦄ := by
@@ -137,23 +138,6 @@ theorem tagged_open_short_spec (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (k
   rw [← ho, ← htag]
 
 /-! ## The counter block of any IV -/
-
-/-- `try_into` of a slice of length `N` to an array holds the slice's bytes. -/
-theorem try_from_len (N : Usize) (s : Slice U8) (h : s.length = N.val) :
-    ∃ a : Std.Array U8 N, core.array.TryFromSharedArraySlice.try_from N s = ok (.Ok a) ∧
-      a.val = s.val := by
-  have hs : s.len = N := by scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_left hs]
-  refine ⟨_, rfl, ?_⟩
-  simp [Std.Array.from_val]
-
-/-- `try_into` of a slice of another length fails. -/
-theorem try_from_ne (N : Usize) (s : Slice U8) (h : s.length ≠ N.val) :
-    core.array.TryFromSharedArraySlice.try_from N s = ok (.Err ()) := by
-  have hs : ¬ s.len = N := by intro he; apply h; rw [← he]; scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_right hs]
 
 /-- `lengths` is the model's `lengthsBytes`, which `short` hashes, so a change
 to the Rust breaks this. -/

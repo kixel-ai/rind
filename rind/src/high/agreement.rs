@@ -703,43 +703,7 @@ mod tests {
 
     use super::*;
     use crate::ecdsa::{KeyPair as EcdsaKeyPair, sign};
-    use crate::test::{Acvp, Expected, wycheproof};
-
-    #[test]
-    fn acvp_x25519_key_gen() {
-        for group in crate::test::acvp("XECDH-keyGen-RFC7748") {
-            for test in group.tests() {
-                let key = PrivateKey::from_scalar(&X25519, &test.hex("privateKey")).unwrap();
-                assert_eq!(key.public_key().as_ref(), test.hex("publicKey"));
-            }
-        }
-    }
-
-    /// ACVP checks only an X25519 public key's length.
-    #[test]
-    fn acvp_x25519_key_ver() {
-        for group in crate::test::acvp("XECDH-keyVer-RFC7748") {
-            for test in group.tests() {
-                let valid = PublicKey::new(&X25519, &test.hex("publicKey")).is_ok();
-                assert_eq!(valid, test.flag("testPassed"), "{}", test.str("reason"));
-            }
-        }
-    }
-
-    #[test]
-    fn acvp_x25519() {
-        for group in crate::test::acvp("XECDH-SSC-RFC7748") {
-            for test in group.tests() {
-                let key = PrivateKey::from_scalar(&X25519, &test.hex("privateIut")).unwrap();
-                assert_eq!(key.public_key().as_ref(), test.hex("publicIut"));
-                let shared = key.agree(&test.hex("publicServer"));
-                match test.flag("testPassed") {
-                    true => assert_eq!(public(&shared.unwrap()), test.hex("z")),
-                    false => assert!(shared.is_err()),
-                }
-            }
-        }
-    }
+    use crate::test::{Expected, wycheproof};
 
     /// CAVP's ECC CDH primitive vectors, as no ACVP sample set holds a curve
     /// rind offers.
@@ -815,53 +779,6 @@ mod tests {
         let mut secret = secret.as_ref().to_vec();
         low::ct::public_slice(&mut secret);
         secret
-    }
-
-    #[test]
-    fn agrees() {
-        for algorithm in ALGORITHMS {
-            let alice = PrivateKey::generate(algorithm).unwrap();
-            let bob = PrivateKey::generate(algorithm).unwrap();
-            let alice_public = alice.public_key();
-            let bob_public = bob.public_key();
-
-            let alice_secret = public(&alice.agree(bob_public.as_ref()).unwrap());
-            let bob_secret = public(&bob.agree(alice_public.as_ref()).unwrap());
-            assert_eq!(alice_secret, bob_secret);
-            // A key agrees again, with the same result.
-            assert_eq!(
-                public(&alice.agree(bob_public.as_ref()).unwrap()),
-                alice_secret
-            );
-        }
-    }
-
-    #[test]
-    fn round_trips() {
-        for algorithm in ALGORITHMS {
-            let key = PrivateKey::generate(algorithm).unwrap();
-            let peer = PrivateKey::generate(algorithm)
-                .unwrap()
-                .public_key()
-                .clone();
-            let secret = public(&key.agree(peer.as_ref()).unwrap());
-
-            let scalar = key.to_scalar();
-            let pkcs8 = key.to_pkcs8();
-            for loaded in [
-                PrivateKey::from_scalar(algorithm, scalar.as_ref()).unwrap(),
-                PrivateKey::from_pkcs8(algorithm, pkcs8.as_ref()).unwrap(),
-            ] {
-                assert_eq!(loaded.public_key().as_ref(), key.public_key().as_ref());
-                assert_eq!(public(&loaded.agree(peer.as_ref()).unwrap()), secret);
-                let (loaded_scalar, loaded_pkcs8) = (loaded.to_scalar(), loaded.to_pkcs8());
-                let loaded_scalar = low::ct::public_bytes(loaded_scalar.as_ref());
-                let scalar = low::ct::public_bytes(scalar.as_ref());
-                let pkcs8 = low::ct::public_bytes(pkcs8.as_ref());
-                assert_eq!(loaded_scalar.as_ref(), scalar.as_ref());
-                assert_eq!(loaded_pkcs8.as_ref(), pkcs8.as_ref());
-            }
-        }
     }
 
     /// Each loader, with the scalar inside its encoding marked secret, so

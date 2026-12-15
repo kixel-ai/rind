@@ -1384,6 +1384,6 @@ cbnz x19, 220b
         vg_p256_check_point = sym super::vg_p256_check_point::vg_p256_check_point,
         vg_p256_verify_cached_digit = sym super::vg_p256_verify_cached_digit::vg_p256_verify_cached_digit,
         vg_p256_verify_mixed_add = sym super::vg_p256_verify_mixed_add::vg_p256_verify_mixed_add,
-        VG_P256_GTAB = sym super::vg_p256_gtab_table::VG_P256_GTAB,
+        VG_P256_GTAB = sym crate::low::generic::vg::vg_p256_gtab_table::VG_P256_GTAB,
     )
 }

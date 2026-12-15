@@ -111,7 +111,7 @@ jobs:
           path: metrics.json
           if-no-files-found: error
 
-  # Each row reads rind's time relative to the fastest of aws-lc-rs and ring
+  # Each row reads rind's time relative to the fastest comparable baseline
   # in the same run, not as a device's: the arm64 runner's Neoverse core is
   # no phone or board, and it times the armv7 build natively too.
   #
@@ -269,7 +269,13 @@ jobs:
             [ -n "$args" ] || { echo "skip=true" >>"$GITHUB_OUTPUT"; echo "This row times none of: $BENCHES"; }
           fi
           echo "args=$args" >>"$GITHUB_OUTPUT"
+          if [[ $PORTABLE == false && $TARGET != armv7-* ]]; then
+            # BoringSSL has its own CPU detection. Only time native builds.
+            boring=$(sh/bench-select.sh "${names[*]}" rind-bench-boring)
+            echo "boring=$boring" >>"$GITHUB_OUTPUT"
+          fi
         env:
+          TARGET: ${{ matrix.target }}
           ROW: ${{ matrix.benches }}
           BENCHES: ${{ inputs.benches }}
           PORTABLE: ${{ matrix.portable && 'true' || 'false' }}
@@ -302,7 +308,7 @@ jobs:
 
       - name: Install OpenSSL
         if: steps.select.outputs.skip != 'true' && matrix.target != 'armv7-unknown-linux-gnueabihf'
-        run: sudo apt-get update && sudo apt-get install -y libssl-dev
+        run: sudo apt-get update && sudo apt-get install -y libssl-dev libclang-dev cmake
 
       - name: Install armhf toolchain and OpenSSL
         if: steps.select.outputs.skip != 'true' && matrix.target == 'armv7-unknown-linux-gnueabihf'
@@ -341,7 +347,7 @@ jobs:
             export VG_CPU_FEATURES
             echo "VG_CPU_FEATURES=$VG_CPU_FEATURES"
           }
-          libs='rind|aws-lc-rs|ring|verified-garbage'
+          libs='rind|aws-lc-rs|boringssl|ring|verified-garbage'
           config=()
           if [ "${{ matrix.portable }}" = true ]; then
             libs='rind|aws-lc-rs|verified-garbage'
@@ -439,13 +445,23 @@ jobs:
           admin/bench-report names --match "$filter" "${cargo[@]}" >"$RUNNER_TEMP/benchmarks"
           swole bench --benchmarks "$RUNNER_TEMP/benchmarks" --out "$RUNNER_TEMP/times.json" -- -p rind-bench "${cargo[@]}"
 
+          times=("$RUNNER_TEMP/times.json")
+          read -ra boring <<<"${{ steps.select.outputs.boring }}"
+          if ((${#boring[@]})); then
+            flags=(--target "$TARGET")
+            for name in "${boring[@]}"; do flags+=(--bench "$name"); done
+            admin/bench-report names --package rind-bench-boring --match "$filter" "${flags[@]}" >"$RUNNER_TEMP/benchmarks-boring"
+            swole bench --benchmarks "$RUNNER_TEMP/benchmarks-boring" --out "$RUNNER_TEMP/times-boring.json" -- -p rind-bench-boring "${flags[@]}"
+            times+=("$RUNNER_TEMP/times-boring.json")
+          fi
+
           # Whether the runner has the features rind's AVX-512 AES-GCM needs, so
           # the native x86_64 column names the tier it drew.
           avx512=true
           for f in avx512f avx512bw avx512vl vaes vpclmulqdq; do
             grep -m1 '^flags' /proc/cpuinfo | grep -qw "$f" || avx512=false
           done
-          admin/bench-report results "$RUNNER_TEMP/times.json" |
+          for file in "${times[@]}"; do admin/bench-report results "$file" || exit 1; done | jq -s add |
             jq --arg target "$TARGET" --argjson portable "$PORTABLE" --arg tier "$TIER" \
               --arg cpu "$(lscpu | sed -n 's/^Model name: *//p' | head -n1)" --arg commit "$GITHUB_SHA" \
               --argjson avx512 "$avx512" \
@@ -486,15 +502,17 @@ jobs:
         shell: bash
         run: |
           jq -c '.results[] | .ns as $ns | .id | split("/")
-                | {lib: map(select(. == "rind" or . == "aws-lc-rs" or . == "ring" or . == "rustcrypto" or . == "verified-garbage"))[0],
-                   key: map(if . == "rind" or . == "aws-lc-rs" or . == "ring" or . == "rustcrypto" or . == "verified-garbage" then "*" else . end) | join("/"),
+                | {lib: map(select(. == "rind" or . == "aws-lc-rs" or . == "boringssl" or . == "ring" or . == "rustcrypto" or . == "verified-garbage"))[0],
+                   key: map(if . == "rind" or . == "aws-lc-rs" or . == "boringssl" or . == "ring" or . == "rustcrypto" or . == "verified-garbage" then "*" else . end) | join("/"),
                    ns: $ns}' bench-results.json |
             jq -rs 'def time: if . == null then "-" elif . < 1e3 then "\(round) ns"
                       elif . < 1e6 then "\(. / 10 | round / 100) µs" else "\(. / 1e4 | round / 100) ms" end;
               reduce (.[] | select(.lib)) as $b ({}; .[$b.key][$b.lib] = $b.ns)
-              | "| benchmark | rind | aws-lc-rs | ring | RustCrypto | rind / fastest | verified-garbage | rind / verified-garbage |", "|---|---|---|---|---|---|---|---|",
-                (to_entries[] | .value as $v | ([$v["aws-lc-rs"], $v.ring, $v.rustcrypto] | map(select(.)) | min) as $best
-                  | "| \(.key) | \($v.rind | time) | \($v["aws-lc-rs"] | time) | \($v.ring | time) | \($v.rustcrypto | time) | \(if $v.rind and $best then $v.rind / $best * 100 | round / 100 else "-" end) | \($v["verified-garbage"] | time) | \(if $v.rind and $v["verified-garbage"] then $v.rind / $v["verified-garbage"] * 100 | round / 100 else "-" end) |")' |
+              | "| benchmark | rind | aws-lc-rs | BoringSSL | ring | RustCrypto | rind / fastest | verified-garbage | rind / verified-garbage |", "|---|---|---|---|---|---|---|---|---|",
+                (to_entries[] | .value as $v
+                  | (if .key | test("^rsa[0-9]+-load(-spki|-pkcs8)?/") then null else $v.boringssl end) as $boring
+                  | ([$v["aws-lc-rs"], $boring, $v.ring, $v.rustcrypto] | map(select(.)) | min) as $best
+                  | "| \(.key) | \($v.rind | time) | \($v["aws-lc-rs"] | time) | \($v.boringssl | time) | \($v.ring | time) | \($v.rustcrypto | time) | \(if $v.rind and $best then $v.rind / $best * 100 | round / 100 else "-" end) | \($v["verified-garbage"] | time) | \(if $v.rind and $v["verified-garbage"] then $v.rind / $v["verified-garbage"] * 100 | round / 100 else "-" end) |")' |
             tee -a "$GITHUB_STEP_SUMMARY"
 
   # Fails the scheduled run, and so alerts, on a gap over 10% that

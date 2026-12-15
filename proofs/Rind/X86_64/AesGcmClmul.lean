@@ -17,7 +17,7 @@ of 2^32 bytes: its counter block is `compute_iv_BE`'s, its length block
 local notation "P" => Polynomial (ZMod 2)
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- On a Rust slice the table hashes the zero-padded blocks. The byte-oriented
 kernels prove this on arbitrary lists, but the callbacks take actual slices. -/

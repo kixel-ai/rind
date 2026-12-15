@@ -217,7 +217,7 @@ UNSAFE = [
 
 # Test code and tooling, which the table leaves out: integration tests, and
 # the crates nothing ships.
-TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-cpuid/", "rind-timing/")
+TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-bench-boring/", "rind-bench-common/", "rind-cpuid/", "rind-timing/", "rind-tests/")
 
 
 def unsafe_counts():

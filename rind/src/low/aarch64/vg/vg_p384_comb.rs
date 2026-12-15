@@ -1416,6 +1416,6 @@ cbnz x4, 20b
 .inst 0xfa0701a2,0x9a882028,0x9a892069,0x9a8a208a,0x9a9620b6,0x9a8b20cb,0x9a8c220c,0xf901a008
 .inst 0xf901a409,0xf901a80a,0xf901ac16,0xf901b00b,0xf901b40c,0x4e083f7e,0xd65f03c0
 .p2align 6",
-        VG_P384_COMB = sym super::vg_p384_comb_table::VG_P384_COMB,
+        VG_P384_COMB = sym crate::low::generic::vg::vg_p384_comb_table::VG_P384_COMB,
     )
 }

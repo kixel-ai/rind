@@ -21,10 +21,7 @@ public import Rind.X86_64.P256Agreement
 public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521Agreement
 public import Rind.X86_64.AesKw
--- BEGIN x86_64
 public import Rind.X86_64.AesGcmApi
--- END x86_64
--- aarch64: public import Rind.X86_64.AesGcmAead
 public import Rind.X86_64.GcmKey
 public import Rind.X86_64.ChaCha20Poly1305Api
 public import Rind.X86_64.MlKemApi
@@ -34,7 +31,7 @@ public import Rind.X86_64.MlDsaLoad
 public import Rind.X86_64.MlDsaSpki
 public import Rind.X86_64.SlhDsaApi
 @[expose] public section
-open Aeneas Aeneas.Std Result rind.spec rind.x86_64.symmetric rind.x86_64.mldsa rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
+open Aeneas Aeneas.Std Result rind.spec rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric rind.x86_64.mldsa rind.x86_64.slhdsa rind.x86_64.curve25519 rind.x86_64.nist rind.x86_64.curves
 
 /-!
 # Hostile-input entry points never panic, on x86_64

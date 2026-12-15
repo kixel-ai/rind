@@ -27,7 +27,8 @@ public import Rind.Aarch64.HpkeWitnesses
 public import Rind.Aarch64.MlKemApiWitnesses
 public import Rind.Aarch64.Sha3Witnesses
 public import Rind.Aarch64.XWingWitnesses
-import all Rind.Aarch64.Symmetric.FunsExternal
+import all Rind.Aarch64.Aes.FunsExternal
+import all Rind.Aarch64.ChaCha20.FunsExternal
 public import Rind.Aarch64.Argon2
 public import Rind.Aarch64.Md5
 public import Rind.Aarch64.PanicFree
@@ -944,7 +945,7 @@ A change here is a change to the trust base.
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok
          (some
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
@@ -983,7 +984,7 @@ A change here is a change to the trust base.
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok
          (some
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
@@ -1544,7 +1545,7 @@ A change here is a change to the trust base.
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok
          (some
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
@@ -1583,7 +1584,7 @@ A change here is a change to the trust base.
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok
          (some
            t)]; additional axioms: [rind.aarch64.compress_aligned_spec,
@@ -4744,7 +4745,7 @@ A change here is a change to the trust base.
 #print axioms gcm_key_open
 
 /-- info: rind.aarch64.witness.sealSve2 witnesses rind.aarch64.chacha20_poly1305_seal_sve2_spec; outside facts: [∃ t,
-   symmetric.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
+   chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_sve2_spec using witness.sealSve2
 
@@ -4756,7 +4757,7 @@ A change here is a change to the trust base.
 #print axioms chacha20_poly1305_seal_sve2_spec
 
 /-- info: rind.aarch64.witness.openSve2 witnesses rind.aarch64.chacha20_poly1305_open_sve2_spec; outside facts: [∃ t,
-   symmetric.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
+   chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_sve2_spec using witness.openSve2
 
@@ -4767,7 +4768,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_poly1305_open_sve2_spec
 
-/-- info: rind.aarch64.witness.sealNeon witnesses rind.aarch64.chacha20_poly1305_seal_neon_spec; outside facts: [symmetric.low.aarch64.cpu.HaveSve2.check =
+/-- info: rind.aarch64.witness.sealNeon witnesses rind.aarch64.chacha20_poly1305_seal_neon_spec; outside facts: [chacha20.low.aarch64.cpu.HaveSve2.check =
    Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_neon_spec using witness.sealNeon
@@ -4779,7 +4780,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_poly1305_seal_neon_spec
 
-/-- info: rind.aarch64.witness.openNeon witnesses rind.aarch64.chacha20_poly1305_open_neon_spec; outside facts: [symmetric.low.aarch64.cpu.HaveSve2.check =
+/-- info: rind.aarch64.witness.openNeon witnesses rind.aarch64.chacha20_poly1305_open_neon_spec; outside facts: [chacha20.low.aarch64.cpu.HaveSve2.check =
    Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_neon_spec using witness.openNeon
@@ -4791,7 +4792,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms chacha20_poly1305_open_neon_spec
 
-/-- info: rind.aarch64.witness.sealAwsLc witnesses rind.aarch64.chacha20_poly1305_seal_aws_lc_spec; outside facts: [symmetric.low.aarch64.cpu.HaveSve2.check =
+/-- info: rind.aarch64.witness.sealAwsLc witnesses rind.aarch64.chacha20_poly1305_seal_aws_lc_spec; outside facts: [chacha20.low.aarch64.cpu.HaveSve2.check =
    Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_aws_lc_spec using witness.sealAwsLc
@@ -4805,7 +4806,7 @@ A change here is a change to the trust base.
 
 /-- info: rind.aarch64.witness.openAwsLc witnesses rind.aarch64.chacha20_poly1305_open_aws_lc_spec; outside facts: [low.entry.Entry.assert_held =
    Aeneas.Std.Result.ok (),
- symmetric.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok none] -/
+ chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok none] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_aws_lc_spec using witness.openAwsLc
 
@@ -4821,7 +4822,7 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.sealsDispatch witnesses rind.aarch64.seals; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ t, symmetric.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
+ ∃ t, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness seals using witness.sealsDispatch
 
@@ -4837,7 +4838,7 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.opensDispatch witnesses rind.aarch64.opens; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok (),
- ∃ t, symmetric.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
+ ∃ t, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t)] -/
 #guard_msgs in
 #check_witness opens using witness.opensDispatch
 
@@ -4863,7 +4864,7 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.chachaSeal witnesses rind.aarch64.chacha20_poly1305_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal using witness.chachaSeal
@@ -4876,7 +4877,7 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.chachaSealAppendTag witnesses rind.aarch64.chacha20_poly1305_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag using witness.chachaSealAppendTag
@@ -4889,7 +4890,7 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.chachaSealVec witnesses rind.aarch64.chacha20_poly1305_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_seal_append_tag_vec using witness.chachaSealVec
@@ -4902,7 +4903,7 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.chachaOpenTag witnesses rind.aarch64.chacha20_poly1305_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
@@ -4915,7 +4916,7 @@ A change here is a change to the trust base.
 /-- info: rind.aarch64.witness.chachaOpen witnesses rind.aarch64.chacha20_poly1305_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open using witness.chachaOpen
@@ -4933,7 +4934,7 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms randomized_nonce_key_new
 
-open Aeneas Aeneas.Std Result rind.aarch64.symmetric in
+open Aeneas Aeneas.Std Result rind.aarch64.chacha20 in
 theorem rind.aarch64.witness.randomNonceSeal
     (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hc : ∃ t, low.aarch64.cpu.HaveSve2.check = ok (some t)) (hf : getrandom.Returns 24#usize) :
@@ -4948,7 +4949,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 
 /-- info: rind.aarch64.witness.randomNonceSeal witnesses rind.aarch64.randomized_nonce_key_seal_append_tag_vec; outside facts: [∃
    e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
- ∃ t, symmetric.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t),
+ ∃ t, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok (some t),
  ∃ p,
    getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice =
      Aeneas.Std.Result.ok p]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_seal_sve2_ffi] -/
@@ -4963,7 +4964,7 @@ theorem rind.aarch64.witness.randomNonceSeal
 /-- info: rind.aarch64.witness.randomNonceOpen witnesses rind.aarch64.randomized_nonce_key_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open using witness.randomNonceOpen
@@ -4975,8 +4976,8 @@ theorem rind.aarch64.witness.randomNonceSeal
 
 /-- info: rind.aarch64.witness.chachaCipher witnesses rind.aarch64.chacha20_apply_keystream; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
-   (∃ s, symmetric.low.aarch64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
-     ∃ s, symmetric.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok s] -/
+   (∃ s, chacha20.low.aarch64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
+     ∃ s, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok s] -/
 #guard_msgs in
 #check_witness chacha20_apply_keystream using witness.chachaCipher
 
@@ -8739,7 +8740,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: rind.aarch64.witness.chachaOpen witnesses rind.aarch64.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
@@ -8752,7 +8753,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: rind.aarch64.witness.chachaOpenTag witnesses rind.aarch64.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [(∃
      e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
@@ -8765,7 +8766,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 /-- info: rind.aarch64.witness.randomNonceOpen witnesses rind.aarch64.randomized_nonce_key_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ t,
-     symmetric.low.aarch64.cpu.HaveSve2.check =
+     chacha20.low.aarch64.cpu.HaveSve2.check =
        Aeneas.Std.Result.ok (some t)]; additional axioms: [rind.aarch64.vg_chacha20_poly1305_open_sve2_ffi] -/
 #guard_msgs in
 #check_witness randomized_nonce_key_open_panic_free using witness.randomNonceOpen

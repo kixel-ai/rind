@@ -9,7 +9,7 @@
 //! Correctness argument: every scalar and point formula follows Hamburg's
 //! Goldilocks/Decaf 4-isogeny construction and RFC 8032, and is proven in Lean 4
 //! (`proofs/Rind/X86_64/Curve448*.lean`) and tested differentially against the
-//! independent `num-bigint` reference in `src/test/reference.rs`, RFC 8032
+//! independent `num-bigint` reference in `rind-tests/tests/oracle/reference.rs`, RFC 8032
 //! vectors, and Wycheproof vectors.
 
 use core::fmt;

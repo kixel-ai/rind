@@ -9,7 +9,7 @@ public import Rind.Aarch64.Sha256x4
 open Aeneas Aeneas.Std Result rind.spec
 
 namespace rind.aarch64.witness
-open rind.aarch64.symmetric
+open rind.aarch64.aes rind.aarch64.chacha20 rind.aarch64.symmetric
 
 private abbrev emptyInfo := (Array.repeat 0#usize emptyBytes).to_slice
 

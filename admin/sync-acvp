@@ -8,7 +8,25 @@
 # parameters rind offers; the tests, and `admin/spec-tests` for ML-DSA and
 # SLH-DSA, fail on any group they do not expect, so a filter here is the only
 # place a group is skipped.
+#
+# Sets are stored zstd-compressed (`.json.zst`) at fixed level 19,
+# single-threaded (`zstd -19 -T1`) for deterministic output. Pass `--check` to
+# verify the committed files match the pinned ACVP-Server revision without
+# modifying the working tree.
 set -euo pipefail
+
+check=0
+case "${1:-}" in
+    "") ;;
+    --check) check=1 ;;
+    *) echo "usage: $0 [--check]" >&2; exit 2 ;;
+esac
+if (($# > 1)); then
+    echo "usage: $0 [--check]" >&2
+    exit 2
+fi
+
+command -v zstd >/dev/null || { echo "sync-acvp: zstd not found (try: nix shell nixpkgs#zstd)" >&2; exit 1; }
 
 # v1.1.0.44
 ACVP_SERVER=c719d09ba78c58c8a2083f0967c23fafb2e088bc
@@ -71,11 +89,17 @@ sets=(
 )
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../thirdparty/acvp"
-find . -name '*.json' -delete
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+expected_list="$tmp/expected"
+: >"$expected_list"
 
 for ((i = 0; i < ${#sets[@]}; i += 2)); do
     name=${sets[i]}
     filter=${sets[i + 1]}
+    printf '%s.json.zst\n' "$name" >>"$expected_list"
     curl --fail --silent --show-error --location \
         "https://raw.githubusercontent.com/usnistgov/ACVP-Server/$ACVP_SERVER/gen-val/json-files/$name/internalProjection.json" |
         # Every set drops SP 800-106's randomized hashing groups, which carry a
@@ -85,9 +109,34 @@ for ((i = 0; i < ${#sets[@]}; i += 2)); do
         # their Ed25519ctx tests, which have a context. ML-DSA's and
         # SLH-DSA's tests keep their contexts, which their internal APIs take.
         jq --indent 1 --arg name "$name" ".testGroups |= map(select(.conformance == null and $filter) | .tests |= map(select((.len // 0) % 8 == 0 and ((.context // \"\") == \"\" or (\$name | test(\"^(ML|SLH)-DSA\"))))))" \
-            > "$name.json"
-    if [[ $(jq '[.testGroups[].tests[]] | length' "$name.json") == 0 ]]; then
+            >"$tmp/$name.json"
+    if [[ $(jq '[.testGroups[].tests[]] | length' "$tmp/$name.json") == 0 ]]; then
         echo "$name: no test rind runs" >&2
         exit 1
     fi
+    if ((check)); then
+        if [[ ! -f "$name.json.zst" ]]; then
+            echo "sync-acvp: missing $name.json.zst" >&2
+            exit 1
+        fi
+        if ! zstd -dc "$name.json.zst" | cmp -s "$tmp/$name.json" -; then
+            echo "sync-acvp: mismatch in $name.json.zst" >&2
+            exit 1
+        fi
+    else
+        zstd -19 -T1 -q -c "$tmp/$name.json" >"$tmp/$name.json.zst"
+    fi
 done
+
+if ((check)); then
+    actual_list="$tmp/actual"
+    find . -maxdepth 1 \( -name '*.json' -o -name '*.json.zst' \) | sed 's|^\./||' | sort >"$actual_list"
+    sort -o "$expected_list" "$expected_list"
+    if ! diff -u "$expected_list" "$actual_list"; then
+        echo "sync-acvp: file list drift in thirdparty/acvp" >&2
+        exit 1
+    fi
+else
+    find . -maxdepth 1 \( -name '*.json' -o -name '*.json.zst' \) -delete
+    mv "$tmp"/*.json.zst .
+fi

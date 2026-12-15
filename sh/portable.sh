@@ -20,12 +20,12 @@ packages=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p ri
 # differ.
 target=x86_64-unknown-linux-gnu
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
-cargo clippy "${packages[@]}" --locked --target "$target" --all-targets -- --deny warnings
+cargo clippy -p rind-tests "${packages[@]}" --locked --target "$target" --all-targets -- --deny warnings
 
 # Optimised, as the armv7 run is, but keeping the checks a debug build has.
 export CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
 export CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
-SLOW_TESTS=1 cargo nextest run "${packages[@]}" --locked --release --target "$target"
+SLOW_TESTS=1 cargo nextest run -p rind-tests "${packages[@]}" --locked --release --target "$target"
 # nextest runs no doc tests; this bounds theirs (.config/nextest.toml).
 timeout 5m cargo test --doc "${packages[@]}" --locked --release --target "$target"
 
@@ -33,4 +33,4 @@ timeout 5m cargo test --doc "${packages[@]}" --locked --release --target "$targe
 # one the ESP32-S3 runs, so its AEADs meet Wycheproof's edge-case Poly1305
 # vectors and aws-lc-rs here too.
 export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS --cfg rind_limb=\"32\""
-cargo nextest run -p rind --locked --release --target "$target" --test it --test crosschecks_symmetric -E 'test(/poly1305/)'
+cargo nextest run -p rind-tests --locked --release --target "$target" --test it --test crosschecks_symmetric -E 'test(/poly1305/)'

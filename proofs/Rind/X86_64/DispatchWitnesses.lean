@@ -11,7 +11,7 @@ public import Rind.X86_64.Sha256x8
 open Aeneas Aeneas.Std Result rind.vale rind.spec
 
 namespace rind.x86_64.witness
-open rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric
 
 private abbrev emptyInfo := (Array.repeat 0#usize emptyBytes).to_slice
 

@@ -4,7 +4,7 @@ public import Rind.X86_64.AesModesSpec
 public import Rind.X86_64.AesNohwCtr
 public import Rind.X86_64.VpaesModesFfi
 public import Rind.X86_64.AesNohwCbc
-import Rind.X86_64.Generated.S2nSymmetric
+import Rind.X86_64.Generated.S2nAes
 public import Rind.AesModesBytes
 public import Rind.Bytes
 public import Rind.X86_64.VgAesCtr
@@ -42,7 +42,7 @@ both contracts on SSSE3 under the rotated schedule predicate.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## The routines, restated -/
 

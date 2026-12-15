@@ -47,7 +47,7 @@ trusted.
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
 open rind.s2n rind.simd rind.aarch64.gcm8x192 in
 /-- `enc_correct`: from a state `KernelPre` holds of, `encProg` ends in one

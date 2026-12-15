@@ -21,7 +21,7 @@ The generated axioms describe the opaque Rust calls the translated wrappers
 in `low::x86_64::mldsa` make once `HaveAvx2::check` finds AVX2 (`HasAvx2`).
 The pointwise product and multiply-accumulates come from rind's Lean proofs
 of the emitted blocks, including overlapping inputs. The other contracts
-come from s2n-bignum's HOL Light theorems at ff331f43.
+come from s2n-bignum's HOL Light theorems at aa59eba4.
 A `&mut` result cannot overlap an input, the routine's code, or its table, the
 routine's stack lies below the caller's frame, and total correctness
 gives the `ok`. The routines' aligned loads and stores need each
@@ -82,7 +82,7 @@ theorem run_avx2 {α : Type} (hv : HasAvx2) (f : Option low.x86_64.cpu.HaveAvx2 
 /-! ## Rounding -/
 
 /-- `MLDSA_DECOMPOSE_32_SUBROUTINE_CORRECT`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_decompose_32.ml#L1298 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_decompose_32.ml#L1298 -/
 theorem decompose32_axiom (a1 a : Coeffs) (ha : Canonical a) :
   low.x86_64.mldsa_decompose_32.mldsa_decompose_32 a1 a
     ⦃ out => ∀ i, parts out i = holDecompose 523776 (unsigned a i) ⦄ :=
@@ -90,7 +90,7 @@ theorem decompose32_axiom (a1 a : Coeffs) (ha : Canonical a) :
     Prod.ext (h.1 i.val i.isLt) (h.2.1 i.val i.isLt)
 
 /-- `MLDSA_DECOMPOSE_88_SUBROUTINE_CORRECT`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_decompose_88.ml#L1295 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_decompose_88.ml#L1295 -/
 theorem decompose88_axiom (a1 a : Coeffs) (ha : Canonical a) :
   low.x86_64.mldsa_decompose_88.mldsa_decompose_88 a1 a
     ⦃ out => ∀ i, parts out i = holDecompose 190464 (unsigned a i) ⦄ :=
@@ -98,7 +98,7 @@ theorem decompose88_axiom (a1 a : Coeffs) (ha : Canonical a) :
     Prod.ext (h.1 i.val i.isLt) (h.2.1 i.val i.isLt)
 
 /-- `MLDSA_POLY_USE_HINT_32_SUBROUTINE_CORRECT`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_poly_use_hint_32.ml#L1254 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_poly_use_hint_32.ml#L1254 -/
 theorem useHint32_axiom (a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigned h i ≤ 1) :
   low.x86_64.mldsa_poly_use_hint_32.mldsa_poly_use_hint_32 a h
     ⦃ out => ∀ i, (out.val[i.val]!).bv =
@@ -107,7 +107,7 @@ theorem useHint32_axiom (a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigned 
     (fun i hi => hh ⟨i, hi⟩)) fun _ hout i => hout.1 i.val i.isLt
 
 /-- `MLDSA_POLY_USE_HINT_88_SUBROUTINE_CORRECT`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_poly_use_hint_88.ml#L1536 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_poly_use_hint_88.ml#L1536 -/
 theorem useHint88_axiom (a h : Coeffs) (ha : Canonical a) (hh : ∀ i, unsigned h i ≤ 1) :
   low.x86_64.mldsa_poly_use_hint_88.mldsa_poly_use_hint_88 a h
     ⦃ out => ∀ i, (out.val[i.val]!).bv =
@@ -277,7 +277,7 @@ private theorem table_words {n : Usize} (q : Std.Array I32 n) {table : List ℤ}
 
 /-- `MLDSA_NTT_SUBROUTINE_CORRECT`, whose conclusion assumes the table and its
 input's coefficients at most `q - 1` in magnitude.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_ntt.ml#L4700 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_ntt.ml#L4700 -/
 theorem ntt_axiom (a : Coeffs) (qdata : Std.Array I32 624#usize)
     (hq : qdata.val.map (·.val) = completeQdata) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
     low.x86_64.mldsa_ntt.mldsa_ntt a qdata ⦃ r => ∀ i < 256,
@@ -286,7 +286,7 @@ theorem ntt_axiom (a : Coeffs) (qdata : Std.Array I32 624#usize)
 
 /-- `MLDSA_INTT_SUBROUTINE_CORRECT`, whose conclusion assumes the table and its
 input's coefficients at most `q - 1` in magnitude.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_intt.ml#L4540 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_intt.ml#L4540 -/
 theorem intt_axiom (a : Coeffs) (qdata : Std.Array I32 624#usize)
     (hq : qdata.val.map (·.val) = completeQdata) (hb : ∀ i < 256, |(a.val[i]!).val| ≤ 8380416) :
     low.x86_64.mldsa_intt.mldsa_intt a qdata ⦃ r => ∀ i < 256,
@@ -330,7 +330,7 @@ theorem nttunpack_axiom (a : Coeffs) :
 
 /-- `MLDSA_REDUCE_SUBROUTINE_CORRECT`, whose conclusion assumes its input's
 coefficients at most `0x7fbfffff`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_reduce.ml#L554 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_reduce.ml#L554 -/
 theorem reduce_axiom (a : Coeffs) (hb : ∀ i < 256, (a.val[i]!).val ≤ 0x7fbfffff) :
     low.x86_64.mldsa_reduce.mldsa_reduce a ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ (a.val[i]!).val [ZMOD 8380417] ∧
@@ -339,7 +339,7 @@ theorem reduce_axiom (a : Coeffs) (hb : ∀ i < 256, (a.val[i]!).val ≤ 0x7fbff
 
 /-- `MLDSA_CADDQ_SUBROUTINE_CORRECT`, whose `rem` is the remainder in `[0, q)`,
 as Lean's `%` on integers is.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_caddq.ml#L409 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_caddq.ml#L409 -/
 theorem caddq_axiom (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417) :
     low.x86_64.mldsa_caddq.mldsa_caddq a ⦃ r => ∀ i < 256,
       (r.val[i]!).val = (a.val[i]!).val % 8380417 ⦄ :=
@@ -348,7 +348,7 @@ theorem caddq_axiom (a : Coeffs) (hb : ∀ i < 256, |(a.val[i]!).val| < 8380417)
 /-- `MLDSA_CHKNORM_SUBROUTINE_CORRECT`, for a bound below `2 ^ 31`, which the
 wrapper passes zero-extended, as the theorem's `word_zx bound` reads it: 1 if
 a coefficient's magnitude reaches the bound, else 0.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_chknorm.ml#L372 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_chknorm.ml#L372 -/
 theorem chknorm_axiom (a : Coeffs) (bound : U64) (hbound : bound.val < 2 ^ 31)
     (hb : ∀ i < 256, |(a.val[i]!).val| < 2 ^ 31) :
     low.x86_64.mldsa_chknorm.mldsa_chknorm a bound ⦃ r =>
@@ -419,7 +419,7 @@ theorem polyzUnpack19_axiom (r : Coeffs) (b : Std.Array U8 640#usize) :
 /-- `MLDSA_REJ_UNIFORM_SUBROUTINE_CORRECT`, whose conclusion assumes the table,
 for its 840-byte input: it returns how many coefficients it kept and writes
 them, leaving the rest of `r` unspecified.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L4122 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_VARIABLE_TIME.ml#L4122 -/
 theorem rejUniform_axiom (r : Coeffs) (buf : Std.Array U8 840#usize) (t : Std.Array U8 2048#usize)
     (ht : t.val.map (·.val) = rejUniformTable) :
     low.x86_64.mldsa_rej_uniform_vartime.mldsa_rej_uniform_vartime r buf t ⦃ res =>
@@ -430,7 +430,7 @@ theorem rejUniform_axiom (r : Coeffs) (buf : Std.Array U8 840#usize) (t : Std.Ar
 /-- `MLDSA_REJ_UNIFORM_ETA2_SUBROUTINE_CORRECT`, whose conclusion assumes the
 table, for its 136-byte input: it returns how many coefficients it kept and
 writes them, each `x` as `word_sx` reads its 4-bit `2 - x mod 5`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L8344 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_eta2_VARIABLE_TIME.ml#L8344 -/
 theorem rejEta2_axiom (r : Coeffs) (buf : Std.Array U8 136#usize) (t : Std.Array U8 2048#usize)
     (ht : t.val.map (·.val) = rejUniformTable) :
     low.x86_64.mldsa_rej_uniform_eta2_vartime.mldsa_rej_uniform_eta2_vartime r buf t ⦃ res =>
@@ -440,7 +440,7 @@ theorem rejEta2_axiom (r : Coeffs) (buf : Std.Array U8 136#usize) (t : Std.Array
 
 /-- `MLDSA_REJ_UNIFORM_ETA4_SUBROUTINE_CORRECT`, likewise for its 272-byte
 input, each `x` as `4 - x`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L7328 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/mldsa_rej_uniform_eta4_VARIABLE_TIME.ml#L7328 -/
 theorem rejEta4_axiom (r : Coeffs) (buf : Std.Array U8 272#usize) (t : Std.Array U8 2048#usize)
     (ht : t.val.map (·.val) = rejUniformTable) :
     low.x86_64.mldsa_rej_uniform_eta4_vartime.mldsa_rej_uniform_eta4_vartime r buf t ⦃ res =>

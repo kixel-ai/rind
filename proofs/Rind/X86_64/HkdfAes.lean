@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.Hkdf
-public import Rind.X86_64.AesCipher
+public import Rind.X86_64.AesQuic
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.spec
 
@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result rind.vale rind.spec
 `Prk::expand` for a QUIC algorithm
 fills the algorithm's key length of HKDF-Expand into a buffer, then keys the
 algorithm with it through `HeaderProtectionKey::new`. This file composes that
-with `AesCipher`'s `aes_header_new`, so the key holds FIPS 197's round keys
+with `AesQuic`'s `aes_header_new`, so the key holds FIPS 197's round keys
 for the HKDF bytes. `admin/prove` writes the aarch64 copy of this file.
 -/
 

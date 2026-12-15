@@ -190,8 +190,9 @@ def build():
     """Builds the release tests, lists them in TESTS, and returns them."""
     # `cargo test` also runs the doc tests, which this leaves to the native runs: none asserts a CPU path, and each path
     # they reach, the unit tests check on every model.
+    # Some assembly runs only on these CPU models. Check its ABI there.
     out = subprocess.run(
-        ["cargo", "test", "--release", "--workspace"]
+        ["sh/abi-check.sh", "x86_64-unknown-linux-gnu", "cargo", "test", "--release", "--workspace"]
         + ["--locked", "--no-run", "--message-format=json-render-diagnostics"],
         stdout=subprocess.PIPE,
         check=True,

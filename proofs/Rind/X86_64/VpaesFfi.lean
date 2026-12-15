@@ -14,9 +14,9 @@ be related across calls. The decryption block call aliases its pointers.
 
 namespace rind.x86_64.vpaes
 open Aeneas Aeneas.Std Result rind.vale rind.simd
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 open rind.x86_64.low.x86_64.vpaes_x86_64
-open rind.x86_64.symmetric.low.x86_64.vpaes_x86_64
+open rind.x86_64.aes.low.x86_64.vpaes_x86_64
 open Rind.X86_64 Rind.X86_64.Vpaes Rind.X86_64.Ssse3
 
 structure Schedule where

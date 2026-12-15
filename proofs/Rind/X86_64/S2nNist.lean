@@ -179,7 +179,7 @@ theorem p521_jdouble_alt_spec (z x : Std.Array U64 27#usize) :
     (p521Represents_xyz _ _).2 (h P ((p521Represents_xyz _ _).1 h1))
 
 /-- `P521_JSCALARMUL_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul.ml#L7657 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/p521_jscalarmul.ml#L7657 -/
 @[step]
 theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
@@ -190,7 +190,7 @@ theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array 
     (p521Represents_xyz _ _).2 (h P ⟨h1, (p521Represents_xyz _ _).1 h2⟩)
 
 /-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/p521_jscalarmul_alt.ml#L7574 -/
 @[step]
 theorem p521_jscalarmul_alt_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :

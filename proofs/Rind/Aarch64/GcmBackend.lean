@@ -1,11 +1,11 @@
 module
-public import Rind.Aarch64.AesGcmAead
+public import Rind.Aarch64.AesGcmApi
 public import Rind.GcmMethods
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.aes rind.aarch64.symmetric
 
 theorem sealer_runs (h : RunsAesGcm) : RunsAes := h.1
 

@@ -93,6 +93,6 @@ b 21f
 21:
 .inst 0xd65f03c0
 .p2align 6",
-        VG_SHA512_K = sym super::vg_sha512_k_table::VG_SHA512_K,
+        VG_SHA512_K = sym crate::low::generic::vg::vg_sha512_k_table::VG_SHA512_K,
     )
 }

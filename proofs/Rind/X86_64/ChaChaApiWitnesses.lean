@@ -1,12 +1,13 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.ChaCha20Poly1305
+public import Rind.X86_64.ChaCha20Poly1305Api
 public import Rind.X86_64.ChaChaDispatchWitnesses
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20 rind.x86_64.symmetric
 
 -- BEGIN x86_64
 abbrev SealIfma := ∃ t, low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305.check_seal 0#usize = ok (some t)

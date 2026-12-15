@@ -4,7 +4,7 @@
 
 `README.md`'s `[wipe-proof]` reference (`README.md:1114`) links directly to an in-repo machine-checked Lean theorem stating ML-KEM-768's scratch and register scrubbing (`VerifiedScrubbed`), rather than to `proofs/Rind/X86_64/VgMlKem768Ct.lean`'s constant-time theorems.
 
-Non-goals: linking outside `kixel-ai/rind` to upstream `pyca/verified-garbage`, or changing any proof statement in `bridge-from-checked.md`.
+Non-goals: linking outside `kixel-ai/rind` to upstream `pyca/verified-garbage`, or changing any proof statement in [the VG bridges](/proofs/README.md#verified-garbages-models).
 
 ## Plan
 

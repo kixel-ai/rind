@@ -820,6 +820,6 @@ cbnz x4, 20b
 .inst 0xfa020125,0xfa070142,0x9a8c202c,0x9a8d206d,0x9a882088,0x9a8920a9,0xf901200c,0xf901240d
 .inst 0xf9012808,0xf9012c09,0xd65f03c0
 .p2align 6",
-        VG_P256_COMB = sym super::vg_p256_comb_table::VG_P256_COMB,
+        VG_P256_COMB = sym crate::low::generic::vg::vg_p256_comb_table::VG_P256_COMB,
     )
 }

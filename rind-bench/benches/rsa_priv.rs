@@ -591,11 +591,7 @@ macro_rules! load {
 
 // Loading an RSA-2048 private key from PKCS#8: parsing the DER, checking the
 // components agree, and computing the Montgomery constants signing takes.
-// Only rind is timed: ring and RustCrypto check PKCS#8's CRT values
-// differently, and OpenSSL's PKCS#8 decoding checks nothing, while its
-// `RSA_check_key` also tests primality, so no other library's load does
-// rind's work, and the row is left out of the host ranking
-// (admin/bench-report's UNRANKED).
+// BoringSSL also checks the CRT components when parsing the key.
 mod rsa2048_load_pkcs8 {
     use swole::bench;
 
@@ -611,6 +607,32 @@ mod rsa2048_load_pkcs8 {
 
 load!(rsa2048_load, "../../rind/src/high/rsa/rsa2048.der");
 load!(rsa8192_load, "../../rind/src/high/rsa/rsa8192.der");
+
+macro_rules! large_oaep {
+    ($name:ident, $bits:literal) => {
+        mod $name {
+            use rind::rsa::{DecryptingKey, OAEP_SHA256};
+
+            use super::*;
+            const DER: &[u8] = include_bytes!(concat!(
+                "../../rind/src/high/rsa/rsa",
+                stringify!($bits),
+                ".pkcs8.der"
+            ));
+            fn setup() -> Dit<(DecryptingKey, Vec<u8>)> {
+                let key = DecryptingKey::from_pkcs8(&OAEP_SHA256, DER).unwrap();
+                let ct = key.public_key().encrypt(&[0; 32], b"").unwrap();
+                Dit::hold((key, ct.as_ref().to_vec()))
+            }
+            #[swole::bench(setup = setup)]
+            fn rind(input: &Dit<(DecryptingKey, Vec<u8>)>) {
+                black_box(input.0.decrypt(&input.1, b"").unwrap());
+            }
+        }
+    };
+}
+large_oaep!(rsa3072_oaep_sha256_decrypt, 3072);
+large_oaep!(rsa4096_oaep_sha256_decrypt, 4096);
 
 fn main() {
     swole::main();

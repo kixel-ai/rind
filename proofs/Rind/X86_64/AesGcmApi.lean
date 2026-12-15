@@ -14,26 +14,7 @@ names.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
-
-/-! ## Slices -/
-
-/-- `try_into` of a slice of length `N` to an array holds the slice's bytes. -/
-theorem try_from_len (N : Usize) (s : Slice U8) (h : s.length = N.val) :
-    ∃ a : Std.Array U8 N, core.array.TryFromSharedArraySlice.try_from N s = ok (.Ok a) ∧
-      a.val = s.val := by
-  have hs : s.len = N := by scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_left hs]
-  refine ⟨_, rfl, ?_⟩
-  simp [Std.Array.from_val]
-
-/-- `try_into` of a slice of another length fails. -/
-theorem try_from_ne (N : Usize) (s : Slice U8) (h : s.length ≠ N.val) :
-    core.array.TryFromSharedArraySlice.try_from N s = ok (.Err ()) := by
-  have hs : ¬ s.len = N := by intro he; apply h; rw [← he]; scalar_tac
-  unfold core.array.TryFromSharedArraySlice.try_from
-  rw [dite_eq_right hs]
+open rind.x86_64.aes rind.x86_64.symmetric
 
 /-! ## The AEAD API -/
 
@@ -41,6 +22,8 @@ theorem try_from_ne (N : Usize) (s : Slice U8) (h : s.length ≠ N.val) :
 def KeyReady (alg : Algorithm) (key : List (BitVec 8)) (k : aead.Key) : Prop :=
   key.length = 4 * nk alg ∧ ∃ g, k = .AesGcm g ∧ GcmReady alg (seqNat8ToSeqNat32LE key) g
 
+/-- `Key::new` for AES-128, AES-192, or AES-256: a key of the algorithm's
+length holds AES-GCM, and any other length is refused. -/
 theorem aes_gcm_new (h : RunsAesGcm) (alg : Algorithm) (algorithm : aead.Algorithm)
     (halg : (algorithm = aead.AES_128_GCM ∧ alg = .AES_128) ∨ (algorithm = aead.AES_192_GCM ∧ alg = .AES_192) ∨
       (algorithm = aead.AES_256_GCM ∧ alg = .AES_256))

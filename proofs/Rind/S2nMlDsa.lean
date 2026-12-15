@@ -6,7 +6,7 @@ public import Rind.MlDsaNtt
 # s2n-bignum's ML-DSA specs
 
 The functions s2n-bignum's ML-DSA postconditions name, from
-`common/mlkem_mldsa.ml` at ff331f43, which `thirdparty/s2n-bignum` holds,
+`common/mlkem_mldsa.ml` at aa59eba4, which `thirdparty/s2n-bignum` holds,
 transliterated: HOL Light's `num->int` is `ℕ → ℤ`, `isum (0..255)` is
 `∑ j ∈ range 256`, `&a pow n` is `(a : ℤ) ^ n`, `x rem &8380417` is
 `x % 8380417`, both the remainder in `[0, 8380417)`, `nsum` over

@@ -10,11 +10,10 @@ publish = false
 rind = { path = "../rind" }
 
 [dev-dependencies]
+rind-bench-common = { path = "../rind-bench-common" }
 aes-gcm = "0.11"
 argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
 aws-lc-rs = { version = "1.19", features = ["non-fips"], default-features = false }
-# For XChaCha20-Poly1305, which aws-lc-rs does not expose.
-aws-lc-sys = { version = "0.47", default-features = false }
 chacha20poly1305 = "0.11"
 ed25519-dalek = { version = "3", features = ["alloc", "pkcs8", "rand_core"] }
 ed448-goldilocks = { workspace = true }
@@ -57,9 +56,7 @@ sha1 = "0.11"
 sha2 = "0.11"
 sha3 = "0.12"
 slh-dsa = "=0.2.0"
-# The benchmark harness tracks the runner's swole pin in flake.lock so the
-# harness and runner move together.
-swole = { git = "https://github.com/kixel-ai/swole", rev = "123c9e7f25515c13e8a911a6f2648db0c7ef8a64" }
+swole = { workspace = true }
 # Pin pyca/verified-garbage to the revision in admin/import-vg so benchmarks
 # compare against the same source revision as rind's imported assembly.
 # `cpu-features-env` lets weekly benchmarks apply each tier's CPU feature

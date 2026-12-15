@@ -1,6 +1,8 @@
 module
+public import Rind.X86_64.CtEqual
 public import Rind.X86_64.ChaCha20Cipher
 public import Rind.X86_64.Poly1305Scalar
+public import Rind.X86_64.ChaCha20Poly1305Core
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -20,7 +22,7 @@ API, XChaCha included, applies on those CPUs.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 
 theorem wp_spec_eq_ok {α} (m : Result α) (p : α → Prop) (h : m ⦃ p ⦄) :

@@ -1,6 +1,7 @@
 module
 public import Rind.Aarch64.Generated.VgChaCha20Poly1305
-public import Rind.Aarch64.AesKey
+public import Rind.Aarch64.ChaCha20.Funs
+public import Rind.Aarch64.CipherBytes
 public import Rind.VgChaCha20Poly1305
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -29,7 +30,7 @@ these.
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.chacha20
 
 theorem vg_chacha20_poly1305_seal_sve2_spec (t : low.aarch64.cpu.HaveSve2)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
