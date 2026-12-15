@@ -80,14 +80,14 @@ says what each trusted item is.
 In the five top-level `Rind/<Arch>/Axioms.lean` files, `#check_witness` checks
 one simultaneous assignment to the arguments of each theorem pinned with
 `#print axioms`, including implicit arguments, proofs and binders inside
-named contracts. On x86_64 this also covers every `#bv_axioms` theorem.
+named contracts. On x86_64, ARMv7 and MCU, `#bv_axioms` also requires a
+witness for every theorem it pins.
 The shared bitvector checker still rejects both unlisted ordinary axioms
 and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 `Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
 execution with matching public inputs. The separate NIST, RSA, hash and Argon2
 [pin files](/quest/m1/auxiliary-hypothesis-witnesses.md) remain unchecked for
-joint satisfiability. The [ARMv7 and MCU bitvector pins](/quest/m1/bitvector-hypothesis-witnesses.md)
-use `#bv_axioms` and also lack this check.
+joint satisfiability.
 
 The guard records the witness and the opaque calls it assumes return. Direct axiom pins
 record the assumptions themselves. A witness that uses axioms beyond those
