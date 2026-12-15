@@ -113,10 +113,12 @@ case $tier in
                 env RIND_CPU_DISABLE_avx512bw=1 RIND_CPU_DISABLE_avx512f=1 RIND_CPU_DISABLE_vaes=1 \
                     "${core[@]}" "${aes[@]}" "${wide[@]}" shake_128f half_size_check_matches
                 # Alternate curve and bignum routines, including RSAZ on AVX2.
+                # Signing from different call sites exercises both layouts
+                # of RSAZ's scratch when its modulus would cross a page.
                 env RIND_CPU_DISABLE_adx=1 \
                     timeout 2h cargo test --locked -p rind --lib --test it --test crosschecks_rsa -- \
-                    "${curves[@]}" "${rsa[@]}" x86_64::mont x86_64::rsaz:: posint::tests::aws_lc_mod_exp \
-                    pairwise_rsa2048 rsa::sign_verify rsa::pss_salt_lengths rsa::oaep::
+                    "${curves[@]}" x86_64::mont x86_64::rsaz:: posint::tests::aws_lc_mod_exp \
+                    high::rsa:: high::oaep:: rsa::key_generation_2048
                 # SSSE3 SHA and ChaCha, SSE4.1 AEAD, scalar SHA-512,
                 # portable lattice arithmetic and SSE2 table selects.
                 env RIND_CPU_DISABLE_avx2=1 RIND_CPU_DISABLE_sha=1 RIND_CPU_DISABLE_intel=1 \
