@@ -52,7 +52,7 @@ theorem expand_aes_header_spec (h : RunsAes) (a : high.hmac.Algorithm) (hr : Run
   apply prk_expand_spec a hr prk k hk info hinfo RindHighHkdfKeyTypeHeaderProtectionKey algorithm
     (rind.x86_64.symmetric.aead.quic.Algorithm.key_len algorithm) (4 * nk alg) rfl hkl (by omega)
   intro bytes1 hl1 hbv
-  simp only [RindHighHkdfKeyTypeHeaderProtectionKey, RindHighHkdfKeyTypeHeaderProtectionKey.from_bytes]
+  simp only [RindHighHkdfKeyTypeHeaderProtectionKey.from_bytes]
   apply WP.spec_bind (aes_header_new_spec h alg algorithm halg bytes1 (by rw [hl1]))
   rintro r ⟨c, rfl, hc⟩
   unfold core.result.Result.expect

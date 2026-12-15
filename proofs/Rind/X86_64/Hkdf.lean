@@ -314,7 +314,7 @@ theorem prk_fill_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List By
   · rename_i hgt
     simp only [GT.gt, UScalar.lt_equiv, Slice.len_val] at hgt
     simp only [WP.spec_ok]
-    rw [if_neg (by omega)]
+    rw [ite_eq_right (by omega)]
     trivial
   · rename_i hle
     simp only [GT.gt, UScalar.lt_equiv, Slice.len_val, not_lt] at hle
@@ -322,7 +322,7 @@ theorem prk_fill_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List By
     apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo out hL)
     rintro r ⟨h1, h2⟩
     simp only [WP.spec_ok]
-    rw [if_pos hL]
+    rw [ite_eq_left hL]
     exact ⟨trivial, h1, h2⟩
 
 /-- `Salt::new` keys HMAC with the salt. -/
@@ -388,7 +388,7 @@ theorem hkdf_fill (a : high.hmac.Algorithm) (hr : RunsHmac a)
   intro prk hprk
   apply WP.spec_mono (prk_fill_spec a hr _ prk hprk info hinfo out)
   intro r hr'
-  rw [if_pos hL] at hr'
+  rw [ite_eq_left hL] at hr'
   exact ⟨hr'.1, hr'.2.2⟩
 
 /-- HKDF-Expand alone, from a PRK the caller holds: `Prk::new(a, prk).fill(info, out)`
@@ -408,7 +408,7 @@ theorem prk_new_fill (a : high.hmac.Algorithm) (hr : RunsHmac a)
   intro k hk
   apply WP.spec_mono (prk_fill_spec a hr _ k hk info hinfo out)
   intro r hr'
-  rw [if_pos hL] at hr'
+  rw [ite_eq_left hL] at hr'
   exact ⟨hr'.1, hr'.2.2⟩
 
 /-! ## Typed expansion
@@ -450,7 +450,7 @@ theorem expand_hmac_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List
   have h64 : tagLen a ≤ 64 := by cases a <;> decide
   apply prk_expand_spec a hr prk k hk info hinfo RindHighHkdfKeyTypeKey a m (tagLen a) hm hmv h64
   intro bytes1 hl1 hbv
-  simp only [RindHighHkdfKeyTypeKey, RindHighHkdfKeyTypeKey.from_bytes]
+  simp only [RindHighHkdfKeyTypeKey.from_bytes]
   apply WP.spec_mono (key_new_spec a hr bytes1 (by rw [hl1]; unfold maxInput; scalar_tac))
   intro key hkey
   rwa [hbv] at hkey
@@ -464,7 +464,7 @@ theorem header_new_spec (key : Slice U8) (hk : key.length = 32) :
   unfold aead.quic.HeaderProtectionKey.new
   apply WP.spec_bind (rind.x86_64.chacha20_new key)
   intro r hr
-  rw [if_pos hk] at hr
+  rw [ite_eq_left hk] at hr
   obtain ⟨c, rfl, hc⟩ := hr
   exact (WP.spec_ok _).mpr ⟨c, rfl, hc⟩
 
@@ -480,7 +480,7 @@ theorem expand_chacha_header_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (p
   apply prk_expand_spec a hr prk k hk info hinfo RindHighHkdfKeyTypeHeaderProtectionKey rind.x86_64.symmetric.aead.quic.CHACHA20
     (rind.x86_64.symmetric.aead.quic.Algorithm.key_len rind.x86_64.symmetric.aead.quic.CHACHA20) 32 rfl hkl (by decide)
   intro bytes1 hl1 hbv
-  simp only [RindHighHkdfKeyTypeHeaderProtectionKey, RindHighHkdfKeyTypeHeaderProtectionKey.from_bytes]
+  simp only [RindHighHkdfKeyTypeHeaderProtectionKey.from_bytes]
   apply WP.spec_bind (header_new_spec bytes1 (by rw [hl1]))
   rintro r ⟨c, rfl, hc⟩
   unfold core.result.Result.expect
@@ -497,7 +497,7 @@ theorem expand_prk_spec (a : high.hmac.Algorithm) (hr : RunsHmac a) (prk : List 
   have h64 : tagLen a ≤ 64 := by cases a <;> decide
   apply prk_expand_spec a hr prk k hk info hinfo RindHighHkdfKeyTypePrk a m (tagLen a) hm hmv h64
   intro bytes1 hl1 hbv
-  simp only [RindHighHkdfKeyTypePrk, RindHighHkdfKeyTypePrk.from_bytes]
+  simp only [RindHighHkdfKeyTypePrk.from_bytes]
   apply WP.spec_mono (prk_new_spec a hr bytes1 (by rw [hl1]; unfold maxInput; scalar_tac))
   intro key hkey
   rwa [hbv] at hkey

@@ -52,7 +52,7 @@ theorem expand_aes_gcm_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
   apply prk_expand_spec a hr prk k hk info hinfo AeadKeyType algorithm
     (rind.x86_64.symmetric.aead.Algorithm.key_len algorithm) (4 * nk alg) rfl hkl (by omega)
   intro bytes1 hl1 hbv
-  simp only [AeadKeyType, AeadKeyType.from_bytes]
+  simp only [AeadKeyType.from_bytes]
   apply WP.spec_bind (aead_key_new_spec alg h algorithm halg bytes1 (by rw [hl1]))
   rintro r ⟨k', rfl, hk'⟩
   unfold core.result.Result.expect
@@ -82,7 +82,7 @@ theorem expand_chacha20_poly1305_spec (a : high.hmac.Algorithm) (hr : RunsHmac a
   apply prk_expand_spec a hr prk k hk info hinfo AeadKeyType aead.CHACHA20_POLY1305
     (rind.x86_64.symmetric.aead.Algorithm.key_len aead.CHACHA20_POLY1305) 32 rfl hkl (by decide)
   intro bytes1 hl1 hbv
-  simp only [AeadKeyType, AeadKeyType.from_bytes]
+  simp only [AeadKeyType.from_bytes]
   change bvs bytes1.val = _ at hbv
   apply WP.spec_bind (aead_key_new_chacha20_poly1305_spec bytes1 (by rw [hl1]))
   rintro r ⟨k', rfl, hk'⟩
