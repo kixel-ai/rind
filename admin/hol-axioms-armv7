@@ -624,19 +624,23 @@ def generate(hol, entries, stmts, vocab, prove_bytes):
             """Whether the proof source checks the routine's offset in the
             object, by one of the three checks `admin/prove`'s `.symbols` and
             `.offset` files serve."""
-            # OCaml's `\` at a line's end continues a string past the newline
-            # and the next line's indentation.
-            text = re.sub(r"\s+", " ", re.sub(r"\\\n\s*", "", self.source.read_text()))
+            # Match live OCaml tokens only. Strip string continuations after
+            # lexing so a nested comment cannot supply a disabled assertion.
+            def code(src):
+                return " ".join(t for t in prove_bytes.tokens(src) if t != "(*)")
+
+            text = re.sub(r"\\\n\s*", "", code(self.source.read_text()))
             symbols = f'load_file "armv7/{stem}.symbols"'
             listed = (f'{symbols}) in if not (List.mem (Printf.sprintf "{self.routine} %d" 0x{offset:x}) '
                       f"(String.split_on_char '\\n' symbols)) then failwith")
             last = spec.split("..")[-1] == self.routine
             single = (f'int_of_string (String.trim (Bytes.to_string (load_file "armv7/{stem}.offset"))) in '
                       f"if offset <> 0x{offset:x} then failwith")
-            if listed in text or (last and single in text):
+            if code(listed) in text or (last and code(single) in text):
                 return True
-            m = re.search(r'String\.trim \(Bytes\.to_string \(' + re.escape(symbols) + r'\)\) in let expected = "((?:[^"\\]|\\.)*)" in '
-                          r"if symbols <> expected then failwith", text)
+            prefix = code(f"String.trim (Bytes.to_string ({symbols})) in let expected =")
+            suffix = code("in if symbols <> expected then failwith")
+            m = re.search(re.escape(prefix) + r' "((?:[^"\\]|\\.)*)" ' + re.escape(suffix), text)
             return bool(m) and f"{self.routine} {offset}" in [x.strip() for x in m[1].split("\\n")]
 
         def code_aligned(self, n):
