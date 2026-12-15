@@ -73,6 +73,7 @@ import collections
 import contextlib
 import ctypes
 import datetime
+import decimal
 import errno
 import fnmatch
 import functools
@@ -209,10 +210,10 @@ TLS = {
         "RSA key loading": ["rsa2048-load-spki/{lib}", "rsa2048-load-pkcs8/{lib}"],
     },
     "Post-quantum signatures": {
-        **{
-            f"ML-DSA-{level}": [f"mldsa{level}-{step}/{{lib}}" for step in ["keygen", "sign", "verify", "load-verify"]]
-            for level in [44, 65, 87]
-        },
+        "ML-DSA keygen & sign": [
+            f"mldsa{level}-{step}/{{lib}}" for level in [44, 65, 87] for step in ["keygen", "sign"]
+        ],
+        "ML-DSA load + verify": [f"mldsa{level}-load-verify/{{lib}}" for level in [44, 65, 87]],
         "SLH-DSA (draft)": [
             f"slhdsa-{variant}-{step}/{{lib}}"
             for variant in ["sha2-128s", "sha2-128f", "shake-128f"]
@@ -255,6 +256,10 @@ TLS = {
 
 # Benchmark IDs (see `bench_id`) with `{lib}` in the library's place.
 OTHER = {
+    "ML-DSA verify (cached key)": [f"mldsa{level}-verify/{{lib}}" for level in [44, 65, 87]],
+    "HMAC (reused key)": [
+        f"hmac-sha{bits}/{{lib}}/reused-key/{size}" for bits in [256, 384, 512] for size in ["64B", "1350B"]
+    ],
     "XChaCha20-Poly1305": [f"xchacha20poly1305/{{lib}}/{size}" for size in ["32B", "1350B", "16KB"]],
     "SHA-3": [f"sha3-{bits}/{{lib}}/{size}" for bits in [256, 512] for size in ["64B", "1350B", "16KB"]],
     "X-Wing": [f"xwing-{step}/{{lib}}" for step in ["keygen", "encaps", "decaps"]],
@@ -267,7 +272,11 @@ OTHER = {
         f"{DIT_PER_CALL}ed25519-verify/{{lib}}",
         f"{DIT_PER_CALL}p256-ecdsa-sign/{{lib}}",
         f"{DIT_PER_CALL}p256-ecdsa-verify/{{lib}}",
-        f"{DIT_PER_CALL}rustls-records/aes128-gcm/{{lib}}/64B",
+        *(
+            f"{DIT_PER_CALL}rustls-records/{suite}/{{lib}}/{size}"
+            for suite in ["aes128-gcm", "chacha20poly1305"] for size in ["64B", "1KB"]
+        ),
+        f"{DIT_PER_CALL}rustls-full-handshake-group/x25519/{{lib}}",
     ],
 }
 GROUPS = {**TLS, "Other algorithms": OTHER}
@@ -1412,12 +1421,15 @@ NAMES = {
     "sha3-256": "SHA3-256",
     "sha3-512": "SHA3-512",
     "hmac-sha256": "HMAC-SHA256",
+    "hmac-sha256/reused-key": "HMAC-SHA256 (reused key)",
     "hkdf-sha256/extract-expand": "HKDF-SHA256 extract and expand",
     "hkdf-sha256/expand": "HKDF-SHA256 expand",
     "hmac-sha384": "HMAC-SHA384",
+    "hmac-sha384/reused-key": "HMAC-SHA384 (reused key)",
     "hkdf-sha384/extract-expand": "HKDF-SHA384 extract and expand",
     "hkdf-sha384/expand": "HKDF-SHA384 expand",
     "hmac-sha512": "HMAC-SHA512",
+    "hmac-sha512/reused-key": "HMAC-SHA512 (reused key)",
     "hkdf-sha512/extract-expand": "HKDF-SHA512 extract and expand",
     "hkdf-sha512/expand": "HKDF-SHA512 expand",
     "rsa2048-pkcs1-sha256-sign": "RSA-2048 PKCS#1 sign",
@@ -1440,15 +1452,15 @@ NAMES = {
     "xwing-decaps": "X-Wing decapsulate",
     "mldsa65-keygen": "ML-DSA-65 key generation",
     "mldsa65-sign": "ML-DSA-65 sign",
-    "mldsa65-verify": "ML-DSA-65 verify",
+    "mldsa65-verify": "ML-DSA-65 verify (cached key)",
     "mldsa65-load-verify": "ML-DSA-65 load and verify",
     "mldsa87-keygen": "ML-DSA-87 key generation",
     "mldsa87-sign": "ML-DSA-87 sign",
-    "mldsa87-verify": "ML-DSA-87 verify",
+    "mldsa87-verify": "ML-DSA-87 verify (cached key)",
     "mldsa87-load-verify": "ML-DSA-87 load and verify",
     "mldsa44-keygen": "ML-DSA-44 key generation",
     "mldsa44-sign": "ML-DSA-44 sign",
-    "mldsa44-verify": "ML-DSA-44 verify",
+    "mldsa44-verify": "ML-DSA-44 verify (cached key)",
     "mldsa44-load-verify": "ML-DSA-44 load and verify",
     "p384-ecdh": "P-384 ECDH",
     "p384-ecdsa-sign": "P-384 ECDSA sign",
@@ -2022,8 +2034,12 @@ def ranked_against(host_times, row):
 # run-to-run noise; a signature's noise alone outweighs it.
 DIT_COST_ROWS = [
     *(f"{aead}/{{lib}}/32B" for aead in ["aes128-gcm", "chacha20poly1305"]),
-    "rustls-records/aes128-gcm/{lib}/64B",
+    *(f"rustls-records/{suite}/{{lib}}/64B" for suite in ["aes128-gcm", "chacha20poly1305"]),
 ]
+
+
+def has_dit(host):
+    return host.get("rind_cpu", {}).get("cpuid", {}).get("dit") == 1
 
 
 def dit_cost(host):
@@ -2031,7 +2047,7 @@ def dit_cost(host):
     host that times both, as report lines. rind sets DIT only where the OS
     reports it, so elsewhere the two rows run the same code and differ only
     by noise."""
-    if not host.get("rind_cpu", {}).get("cpuid", {}).get("dit"):
+    if not has_dit(host):
         return []
     t = times(host)
     pairs = [(t.get(row_name(DIT_PER_CALL + op), {}), t.get(row_name(op), {})) for op in DIT_COST_ROWS]
@@ -2042,7 +2058,7 @@ def dit_cost(host):
     rows = "the row" if len(costs) == 1 else f"the {len(costs)} rows"
     return [
         f"Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, "
-        f"takes rind {spread} more a call than holding it, in {rows} timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.",
+        f"takes rind {spread} more a call than holding it, in {rows} timed both ways among 32 B AEAD calls and 64 B rustls records.",
         "",
     ]
 
@@ -2343,12 +2359,15 @@ TLS_ROWS = {row_name(op) for section, ops in SECTIONS if section in TLS for op i
 
 def measured_cases(hosts):
     """Keep full precision for the comparison, even when the displayed medians round to a tie."""
-    return [
-        (i, row, cells)
-        for i, host in enumerate(hosts)
-        for row, cells in times(host).items()
-        if row in FAMILY and "rind" in cells
-    ]
+    cases = []
+    for i, host in enumerate(hosts):
+        host_times = times(host)
+        for row, cells in host_times.items():
+            if row.startswith(DIT_PER_CALL) and not has_dit(host):
+                continue
+            if row in FAMILY and "rind" in cells:
+                cases.append((i, row, ranked_against(host_times, row)))
+    return cases
 
 
 def shared_tls(cases, libraries):
@@ -2358,7 +2377,10 @@ def shared_tls(cases, libraries):
 
 def relative_time(cases, library):
     """Time relative to rind, also rind's throughput relative to the library."""
-    return statistics.geometric_mean(c[library] / c["rind"] for _, _, c in cases)
+    ratios = collections.defaultdict(list)
+    for _, row, cells in cases:
+        ratios[FAMILY[row]].append(cells[library] / cells["rind"])
+    return statistics.geometric_mean(statistics.geometric_mean(group) for group in ratios.values())
 
 
 def columns(*hosts):
@@ -2749,6 +2771,13 @@ def readme_with_comparison(lines, path=README):
     return head + start + "\n" + "\n".join(lines) + "\n" + end + tail
 
 
+ML_DSA_CACHE = (
+    "ML-DSA load + verify includes loading a fresh public key. Cached verification reuses the same key. "
+    "On reuse, `rind::ml_dsa::PublicKey` lazily caches the expanded matrix Â and transformed public vector "
+    "(64 KiB or 65,536 B for ML-DSA-87)."
+)
+
+
 def readme_benchmarks(data, hosts):
     """Compare every family, then put all the raw times under each CPU."""
     def row(host, op, title):
@@ -2773,6 +2802,11 @@ def readme_benchmarks(data, hosts):
     cases = measured_cases(hosts)
     common = shared_tls(cases, libs)
 
+    def multiplier(ratio):
+        # 1.005 is just below the decimal halfway point as a float.
+        rounded = decimal.Decimal(str(ratio)).quantize(decimal.Decimal("0.01"), rounding=decimal.ROUND_HALF_UP)
+        return f"{rounded:.2f}×"
+
     def score(lib, group):
         group = [case for case in group if lib in case[2]]
         if not group:
@@ -2789,7 +2823,7 @@ def readme_benchmarks(data, hosts):
             mark = " ?"
         elif statuses != {None}:
             mark = " ◐"
-        return f"{ratio:.2f}×{mark}"
+        return f"{multiplier(ratio)}{mark}"
 
     def scores(title, group):
         return f"| {title} | " + " | ".join(score(lib, group) for lib in libs) + " |"
@@ -2799,19 +2833,24 @@ def readme_benchmarks(data, hosts):
         comparisons = []
         for lib in ["aws-lc-rs", "boringssl", "openssl"]:
             if lib in libs:
-                percent = round(100 * (relative_time(common, lib) - 1))
-                if percent:
-                    direction = "faster" if percent > 0 else "slower"
-                    comparisons.append(f"**{abs(percent)}% {direction} than {COLUMNS[lib]}**")
-                else:
+                ratio = relative_time(common, lib)
+                if 0.995 <= ratio < 1.005:
                     comparisons.append(f"within 1% of {COLUMNS[lib]}")
+                elif ratio < 0.995:
+                    comparisons.append(f"**{multiplier(1 / ratio)} slower than {COLUMNS[lib]}**")
+                else:
+                    comparisons.append(f"**{multiplier(ratio)} faster than {COLUMNS[lib]}**")
         if comparisons:
             count = len({i for i, _, _ in common})
+            families = len({FAMILY[row] for _, row, _ in common})
             lines += [
                 f"Across TLS 1.3 primitives, Rind is {and_list(comparisons)}.",
                 "",
-                f"Geometric mean of throughput ratios across {len(common)} matched cases on {count} "
-                f"CPU{'s' if count != 1 else ''}. Only cases every library ran count toward the overall result.",
+                f"We take the geometric mean of throughput "
+                f"ratios within each TLS family, then give each family equal weight in the geometric mean across "
+                f"{families} {'families' if families != 1 else 'family'} ({len(common)} matched "
+                f"{'cases' if len(common) != 1 else 'case'} on {count} "
+                f"CPU{'s' if count != 1 else ''}). Only cases every library ran count toward the overall result.",
                 "",
             ]
     if cases:
@@ -2831,6 +2870,13 @@ def readme_benchmarks(data, hosts):
                 lines.append(f"| **{section}** |" + " |" * len(libs))
                 lines.extend(scores(name, by_family[name]) for name in families if name in by_family)
         lines.append("")
+        if "ML-DSA verify (cached key)" in by_family:
+            lines += [ML_DSA_CACHE, ""]
+        if "Without a DIT guard" in by_family:
+            lines += [
+                "Without a DIT guard compares Rind setting DIT per call with rivals’ usual timings on CPUs that expose DIT.",
+                "",
+            ]
     lines += [
         "✓ means fully proven, ? proven under an assumption, and ◐ partly proven.",
         "",
@@ -2945,14 +2991,17 @@ def site_data(hosts, tiers, verified, gaps):
                 continue
             against = ranked_against(host_times, row)
             best = fastest(against)
-            out["times"][row] = cells(out["libraries"], libs, against[best])
+            # On DIT hosts show the same baseline rivals the per-call row ranks
+            # against. The verification grid still tracks actual harness rows.
+            compared = against if has_dit(h) else libs
+            out["times"][row] = cells(out["libraries"], compared, against[best])
             # One library alone has no rival, so no fastest.
             if len(against) > 1:
                 out["fastest"][row] = best
             proofs = {
                 lib: proof_index[id(p)]
-                for lib in libs
-                if (p := proof_for(verified, lib, row, h)) is not None
+                for lib in compared
+                if (p := proof_for(verified, lib, row if lib == "rind" else row.removeprefix(DIT_PER_CALL), h)) is not None
             }
             if proofs:
                 out["proofs"][row] = proofs
@@ -3136,6 +3185,8 @@ def methodology(hosts, shown):
         "while BoringSSL can defer that work until the first operation. Its PKCS#1, PKCS#8 and SPKI "
         "load times stay in the raw results and are excluded from comparisons.",
         "",
+        ML_DSA_CACHE,
+        "",
         "The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. "
         "Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message "
         "`03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty "
@@ -3274,7 +3325,8 @@ def report(hosts, tiers, verified, gaps):
             "## Speed",
             "",
             "Libraries measured with rustls come first. Within each group, libraries with timings for more TLS 1.3 "
-            "families come first. Ties go to the lower geometric mean time on TLS cases all libraries share. "
+            "families come first. Ties go to the lower geometric mean of time relative to rind on shared TLS cases, "
+            "first within each family and then across families with equal weight. "
             "Each case pairs the same operation, message size and CPU. Each cell holds a square per host, colored "
             "by that library's time over the fastest library's on the same host, as the legend shows. A shield in "
             "a square marks a proof: whole with a check where it covers all the code (✓), with a question mark "

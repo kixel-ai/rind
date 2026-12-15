@@ -382,7 +382,7 @@ class Render(unittest.TestCase):
             for lib, ns in zip(["rind", "aws-lc-rs", "openssl", "boringssl"], values)
         ]
         files = br.report({"nixos": h}, None, [], [])
-        for comparison in ["20% faster than aws-lc-rs", "100% faster than BoringSSL", "50% faster than OpenSSL"]:
+        for comparison in ["1.20× faster than aws-lc-rs", "2.00× faster than BoringSSL", "1.50× faster than OpenSSL"]:
             self.assertIn(comparison, files[br.README])
         self.assertIn("boringssl", json.loads(files[br.SITE_DATA])["hosts"][0]["libraries"])
         tiers = copy.deepcopy(TIERS)
@@ -428,9 +428,46 @@ class Render(unittest.TestCase):
         ]
         data = br.report({"nixos": h}, None, [], [])
         self.assertEqual(json.loads(data[br.SITE_DATA])["hosts"][0]["libraries"], ["ring", "rind", "aws-lc-rs", "openssl"])
-        self.assertIn("100% faster than OpenSSL", data[br.README])
+        self.assertIn("2.00× faster than OpenSSL", data[br.README])
         self.assertIn("| TLS 1.3 overall | 0.80× | 1.00× | 1.00× | 2.00× |", data[br.README])
         self.assertNotIn("faster than aws-lc-rs", data[br.README])
+
+    def test_equal_family_weights_reverse_the_row_weighted_order(self):
+        h = hosts()["nixos"]
+        h["results"] = [
+            {"operation": op, "library": lib, "ns": ns}
+            for op, values in [
+                ("aes128-gcm/{lib}/32B", (100, 400, 100)),
+                ("aes128-gcm/{lib}/16KB", (100, 400, 100)),
+                ("x25519-ecdh/{lib}", (100, 16, 100)),
+                ("hmac-sha256/{lib}/reused-key/64B", (100, 10000, 100)),
+            ]
+            for lib, ns in zip(["rind", "aws-lc-rs", "openssl"], values)
+        ]
+        files = br.report({"nixos": h}, None, [], [])
+        self.assertEqual(json.loads(files[br.SITE_DATA])["hosts"][0]["libraries"], ["aws-lc-rs", "rind", "openssl"])
+        self.assertIn("1.25× slower than aws-lc-rs", files[br.README])
+        self.assertIn("within 1% of OpenSSL", files[br.README])
+        self.assertIn("| TLS 1.3 overall | 0.80× | 1.00× | 1.00× |", files[br.README])
+        self.assertIn("| HMAC (reused key) | 100.00× | 1.00× | 1.00× |", files[br.README])
+
+    def test_boringssl_headline_at_rounding_boundary(self):
+        h = hosts()["nixos"]
+        h["results"] = [
+            {"operation": "x25519-ecdh/{lib}", "library": lib, "ns": ns}
+            for lib, ns in [("rind", 1000), ("boringssl", 1005), ("openssl", 995)]
+        ]
+        readme = br.report({"nixos": h}, None, [], [])[br.README]
+        self.assertIn("1.01× faster than BoringSSL", readme)
+        self.assertIn("within 1% of OpenSSL", readme)
+
+    def test_libcrux_hmac_proof_is_one_shot_only(self):
+        h = hosts()["nixos"] | {"main": "HEAD"}
+        h["results"].append({"operation": "hmac-sha256/{lib}/64B", "library": "libcrux", "ns": 100})
+        grid = br.site_data({"nixos": h}, None, br.load_verified(), [])["hosts"][0]["grid"]
+        for size in ["64B", "1350B"]:
+            self.assertIsInstance(grid[f"hmac-sha256/{size}"]["libcrux"], int)
+            self.assertEqual(grid[f"hmac-sha256/reused-key/{size}"]["libcrux"], "untimed")
 
     def test_rustls_and_broad_tls_coverage_come_first_across_cpus(self):
         h = hosts()
@@ -468,7 +505,7 @@ class Render(unittest.TestCase):
         files = br.report({"nixos": h}, None, VERIFIED, [])
         self.assertEqual(json.loads(files[br.SITE_DATA])["hosts"][0]["libraries"], ["rind", "aws-lc-rs", "ring"])
         summary = files[br.README].split(br.COMPARISON_MARKERS[0])[1].split("<details>")[0]
-        self.assertIn("100% faster than aws-lc-rs", summary)
+        self.assertIn("2.00× faster than aws-lc-rs", summary)
         self.assertIn("| TLS 1.3 overall | 1.00× ◐ | 2.00× | 1.26× ◐ |", summary)
         self.assertIn("| X25519 | 1.00× ✓ | 2.00× | 4.00× ✓ |", summary)
         self.assertIn("| Ed25519 | 1.00× | 4.00× | 1.00× |", summary)
@@ -480,6 +517,7 @@ class Render(unittest.TestCase):
         h = hosts()
         lead, timed = br.standing(h)
         h["mini"]["results"].append({"operation": "dit-per-call/x25519-ecdh/{lib}", "library": "rind", "ns": 50000.0})
+        self.assertIn("| Without a DIT guard | 1.00× | 0.80× ✓ |", br.report({"mini": h["mini"]}, None, VERIFIED, [])[br.README])
         # The tally counts it as one more rind time, trailing ring's held one.
         self.assertEqual(br.standing(h), (lead, timed + 1))
         # It repeats the held row's code, so the held row's proof covers it.
@@ -489,6 +527,10 @@ class Render(unittest.TestCase):
         self.assertIn("X25519, without a DIT guard, rind on mini: 50.00 µs, 1.25× the fastest", titles)
         mini = next(x for x in br.site_data(h, None, VERIFIED, [])["hosts"] if x["name"] == "mini")
         self.assertEqual(mini["fastest"]["dit-per-call/x25519-ecdh"], "ring")
+        ring = mini["libraries"].index("ring")
+        self.assertEqual(mini["times"]["dit-per-call/x25519-ecdh"][ring][2], 1.0)
+        self.assertEqual(mini["proofs"]["dit-per-call/x25519-ecdh"]["ring"], mini["proofs"]["x25519-ecdh"]["ring"])
+        self.assertEqual(mini["grid"]["dit-per-call/x25519-ecdh"]["ring"], "untimed")
         # nixos's x25519 proof doesn't reach a DIT row it never runs.
         nixos = next(x for x in br.site_data(h, None, VERIFIED, [])["hosts"] if x["name"] == "nixos")
         self.assertEqual(nixos["grid"]["dit-per-call/x25519-ecdh"]["rind"], "untimed")
@@ -504,6 +546,7 @@ class Render(unittest.TestCase):
         hidden = copy.deepcopy(h)
         hidden["mini"]["rind_cpu"]["cpuid"]["dit"] = 0
         self.assertNotIn("more a call than holding it", br.report(hidden, None, VERIFIED, [])[br.REPORT])
+        self.assertNotIn("| Without a DIT guard |", br.report(hidden, None, VERIFIED, [])[br.README])
         # Only aarch64 has DIT, so an x86_64 host never lists the rows as untimed.
         nixos = md.split("### `nixos`")[1].split("### `desktop`")[0]
         self.assertNotIn("without a DIT guard", nixos)
@@ -1456,7 +1499,7 @@ class Comparison(unittest.TestCase):
             for lib, ns in [("rind", 100), ("aws-lc-rs", 200)]
         ]
         readme = br.report({"desktop": h}, None, VERIFIED, [])[br.README]
-        self.assertIn("45% faster than aws-lc-rs", readme)
+        self.assertIn("1.45× faster than aws-lc-rs", readme)
         self.assertIn("| AES-256-GCM | 1.00× ◐ | 1.45× |", readme)
         self.assertIn("| TLS 1.3 overall | 1.00× ◐ | 1.45× |", readme)
         self.assertIn("| AES-256-GCM open, 32 B | **100 ns** | 200 ns |", readme)

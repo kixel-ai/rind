@@ -1397,7 +1397,7 @@ link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa99
 
 [[verified]]
 library = "libcrux"
-operations = ["hmac-sha256/*"]
+operations = ["hmac-sha256/64B", "hmac-sha256/1350B"]
 proof = "HACL*'s F* proof of Hacl.HMAC's compute_sha2_256, compiled to Rust by an unverified step"
 link = "https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hmac/Hacl.HMAC.fst"
 

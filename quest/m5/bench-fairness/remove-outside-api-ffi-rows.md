@@ -27,10 +27,6 @@ Implementation details:
    - Confirm `benchmarks/gaps.toml` (`33-36`) remains valid after filtering `xchacha20poly1305` for `aws-lc-rs` (the `chacha20poly1305` rows still trigger the `no AES-NI` / `SSE2` gap).
    - Verify `admin/bench-report render --check`, `admin/bench-report-test`, and `just ci` pass.
 
-## Required
-
-- [Make README/report scoring family-weighted and surface DIT, ML-DSA cache, and HMAC reused-key rows](/quest/m5/bench-fairness/report-scoring-and-disclosures.md) - also edits `admin/bench-report`, `admin/bench-report-test`, and rendered report outputs
-
 ## Closes
 
 - [#2078](https://github.com/kixel-ai/rind/issues/2078)

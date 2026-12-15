@@ -19,5 +19,4 @@ Decided with the maintainer on 2026-11-09: ✅ refresh the benchmark report once
 
 ## Related
 
-- [Make README/report scoring family-weighted and surface DIT, ML-DSA cache, and HMAC reused-key rows](/quest/m5/bench-fairness/report-scoring-and-disclosures.md) - updates README/report scoring and disclosures once landed
 - [Remove raw aws-lc-sys C FFI benchmark rows and OUTSIDE_API](/quest/m5/bench-fairness/remove-outside-api-ffi-rows.md) - remeasures host data without raw `aws-lc-sys` XChaCha20-Poly1305 and MD5 rows once landed

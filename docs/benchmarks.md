@@ -25,6 +25,8 @@ The workspace sets `lto = "thin"` in `[profile.bench]` to reflect Rust release b
 
 RSA loading measures each library’s parser. Rind prepares Montgomery constants during loading, while BoringSSL can defer that work until the first operation. Its PKCS#1, PKCS#8 and SPKI load times stay in the raw results and are excluded from comparisons.
 
+ML-DSA load + verify includes loading a fresh public key. Cached verification reuses the same key. On reuse, `rind::ml_dsa::PublicKey` lazily caches the expanded matrix Â and transformed public vector (64 KiB or 65,536 B for ML-DSA-87).
+
 The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message `03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty context. Each library loads its key before timing and verifies the same RFC signature.
 
 On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls (`Dit` in `rind-bench-common/src/lib.rs`) except in rows marked *without a DIT guard*. Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch instead of once per call. Elsewhere, including on x86_64, the guard does nothing. No other library sets DIT.
@@ -93,7 +95,7 @@ The versions of each library's crates that the benchmark packages built, from `C
 
 ## Speed
 
-Libraries measured with rustls come first. Within each group, libraries with timings for more TLS 1.3 families come first. Ties go to the lower geometric mean time on TLS cases all libraries share. Each case pairs the same operation, message size and CPU. Each cell holds a square per host, colored by that library's time over the fastest library's on the same host, as the legend shows. A shield in a square marks a proof: whole with a check where it covers all the code (✓), with a question mark where it rests on an assumption (?), and half filled where it covers only part (◐). Each square's tooltip, in the SVG opened on its own, gives its time; the tables below each host give them all. A library with no square doesn't offer the operation, or the host didn't time it, as its section says.
+Libraries measured with rustls come first. Within each group, libraries with timings for more TLS 1.3 families come first. Ties go to the lower geometric mean of time relative to rind on shared TLS cases, first within each family and then across families with equal weight. Each case pairs the same operation, message size and CPU. Each cell holds a square per host, colored by that library's time over the fastest library's on the same host, as the legend shows. A shield in a square marks a proof: whole with a check where it covers all the code (✓), with a question mark where it rests on an assumption (?), and half filled where it covers only part (◐). Each square's tooltip, in the SVG opened on its own, gives its time; the tables below each host give them all. A library with no square doesn't offer the operation, or the host didn't time it, as its section says.
 
 The rustls rows run both peers in one process. Only dedicated hosts time simultaneous handshakes on every logical CPU. A full handshake over rind-rustls's default provider, both peers, makes 206 heap allocations at the fewest, with an ECDSA P-256 certificate on x86_64, not counting ML-KEM-768's own, which vary with the CPU; `rind-rustls/tests/allocations.rs` pins the count. The next figure is not directly comparable: over rustls's aws-lc-rs provider a handshake makes 214 through Rust's allocator and about 90 more in AWS-LC's C code, which only a process-wide count such as valgrind's sees (2026-11-13).
 
@@ -108,7 +110,7 @@ Measured 2026-12-13 at [`c3a8e494`](https://github.com/kixel-ai/rind/commit/c3a8
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `nixos`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `nixos`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA256 (reused key), 64 B, HMAC-SHA256 (reused key), 1350 B, HMAC-SHA384 (reused key), 64 B, HMAC-SHA384 (reused key), 1350 B, HMAC-SHA512 (reused key), 64 B, HMAC-SHA512 (reused key), 1350 B.
 
 <details>
 <summary>Times on nixos</summary>
@@ -170,15 +172,12 @@ Not timed on `nixos`: Ed448 key generation, Ed448 sign, Ed448 verify, full hands
 | RSA-2048 key pair load, PKCS#8 | 9.75 µs ✓ | - | - | - | - | - | - |
 | ML-DSA-44 key generation | 18.16 µs ✓ | 21.07 µs | 80.59 µs | - | - | 170.05 µs | 26.08 µs |
 | ML-DSA-44 sign | 38.52 µs ✓ | 67.54 µs | 441.49 µs | - | - | 437.18 µs | 73.51 µs |
-| ML-DSA-44 verify | 5.54 µs ✓ | 19.50 µs | 91.50 µs | - | - | 79.81 µs | 30.04 µs |
-| ML-DSA-44 load and verify | 16.87 µs ✓ | 20.02 µs | 96.36 µs | - | - | 129.17 µs | 29.96 µs |
 | ML-DSA-65 key generation | 30.08 µs ✓ | 35.67 µs | 140.63 µs | - | - | 270.62 µs | 47.83 µs |
 | ML-DSA-65 sign | 58.51 µs ✓ | 98.20 µs | 701.98 µs | - | - | 938.80 µs | 116.71 µs |
-| ML-DSA-65 verify | 6.53 µs ✓ | 31.81 µs | 140.92 µs | - | - | 113.36 µs | 50.89 µs |
-| ML-DSA-65 load and verify | 27.31 µs ✓ | 32.00 µs | 147.27 µs | - | - | 198.80 µs | 50.91 µs |
 | ML-DSA-87 key generation | 47.42 µs ✓ | 55.34 µs | 201.24 µs | - | - | 419.86 µs | 77.69 µs |
 | ML-DSA-87 sign | 59.25 µs ✓ | 123.25 µs | 829.83 µs | - | - | 878.12 µs | 152.52 µs |
-| ML-DSA-87 verify | 8.48 µs ✓ | 49.72 µs | 219.92 µs | - | - | 166.55 µs | 83.57 µs |
+| ML-DSA-44 load and verify | 16.87 µs ✓ | 20.02 µs | 96.36 µs | - | - | 129.17 µs | 29.96 µs |
+| ML-DSA-65 load and verify | 27.31 µs ✓ | 32.00 µs | 147.27 µs | - | - | 198.80 µs | 50.91 µs |
 | ML-DSA-87 load and verify | 42.62 µs ✓ | 49.90 µs | 227.04 µs | - | - | 306.22 µs | 81.59 µs |
 | SLH-DSA-SHA2-128s key generation | 8.11 ms ✓ | - | 30.13 ms | - | - | 17.72 ms | - |
 | SLH-DSA-SHA2-128s sign | 62.00 ms ✓ | - | 228.26 ms | - | - | 137.75 ms | - |
@@ -231,6 +230,15 @@ Not timed on `nixos`: Ed448 key generation, Ed448 sign, Ed448 verify, full hands
 | one record, ChaCha20-Poly1305, 64 B | 432 ns | 457 ns | 1.33 µs | 435 ns | 679 ns | - | - |
 | one record, ChaCha20-Poly1305, 256 B | 555 ns | 582 ns | 1.57 µs | 563 ns | 1.14 µs | - | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.12 µs | 1.17 µs | 2.02 µs | 1.13 µs | 2.01 µs | - | - |
+| ML-DSA-44 verify (cached key) | 5.54 µs ✓ | 19.50 µs | 91.50 µs | - | - | 79.81 µs | 30.04 µs |
+| ML-DSA-65 verify (cached key) | 6.53 µs ✓ | 31.81 µs | 140.92 µs | - | - | 113.36 µs | 50.89 µs |
+| ML-DSA-87 verify (cached key) | 8.48 µs ✓ | 49.72 µs | 219.92 µs | - | - | 166.55 µs | 83.57 µs |
+| HMAC-SHA256 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA256 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
 | XChaCha20-Poly1305 seal, 32 B | 238 ns ✓ | 266 ns | - | - | 361 ns | 1.40 µs | 348 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | 685 ns ✓ | 716 ns | - | - | 1.28 µs | 2.24 µs | 2.60 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | 5.02 µs ✓ | 5.06 µs | - | - | 10.60 µs | 10.59 µs | 27.64 µs ◐ |
@@ -254,7 +262,7 @@ Measured 2026-12-13 at [`c3a8e494`](https://github.com/kixel-ai/rind/commit/c3a8
 
 Timed twice, each pass on two whole cores reserved for it: CPUs 6,7, performance cores (P-cores), for the first table below, and CPUs 22,23, efficiency cores (E-cores), for the second table. A thread runs on either type, and a gap can reverse between them, so Known gaps names the core type of each.
 
-Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA256 (reused key), 64 B, HMAC-SHA256 (reused key), 1350 B, HMAC-SHA384 (reused key), 64 B, HMAC-SHA384 (reused key), 1350 B, HMAC-SHA512 (reused key), 64 B, HMAC-SHA512 (reused key), 1350 B.
 
 <details>
 <summary>Times on desktop</summary>
@@ -316,15 +324,12 @@ Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full han
 | RSA-2048 key pair load, PKCS#8 | 7.11 µs ✓ | - | - | - | - | - | - |
 | ML-DSA-44 key generation | 13.20 µs ✓ | 17.23 µs | 53.27 µs | - | - | 91.56 µs | 22.53 µs |
 | ML-DSA-44 sign | 28.41 µs ✓ | 49.68 µs | 291.62 µs | - | - | 281.65 µs | 58.67 µs |
-| ML-DSA-44 verify | 3.92 µs ✓ | 15.17 µs | 60.52 µs | - | - | 39.09 µs | 24.46 µs |
-| ML-DSA-44 load and verify | 12.26 µs ✓ | 15.36 µs | 63.57 µs | - | - | 68.39 µs | 24.45 µs |
 | ML-DSA-65 key generation | 22.83 µs ✓ | 28.17 µs | 95.20 µs | - | - | 149.48 µs | 41.73 µs |
 | ML-DSA-65 sign | 42.98 µs ✓ | 74.55 µs | 440.06 µs | - | - | 455.65 µs | 94.15 µs |
-| ML-DSA-65 verify | 4.71 µs ✓ | 25.21 µs | 91.77 µs | - | - | 53.64 µs | 41.89 µs |
-| ML-DSA-65 load and verify | 20.30 µs ✓ | 25.13 µs | 96.65 µs | - | - | 103.38 µs | 41.69 µs |
 | ML-DSA-87 key generation | 35.58 µs ✓ | 42.93 µs | 130.73 µs | - | - | 225.60 µs | 67.00 µs |
 | ML-DSA-87 sign | 46.13 µs ✓ | 94.07 µs | 471.90 µs | - | - | 493.74 µs | 123.79 µs |
-| ML-DSA-87 verify | 6.21 µs ✓ | 39.52 µs | 142.73 µs | - | - | 77.37 µs | 68.48 µs |
+| ML-DSA-44 load and verify | 12.26 µs ✓ | 15.36 µs | 63.57 µs | - | - | 68.39 µs | 24.45 µs |
+| ML-DSA-65 load and verify | 20.30 µs ✓ | 25.13 µs | 96.65 µs | - | - | 103.38 µs | 41.69 µs |
 | ML-DSA-87 load and verify | 31.89 µs ✓ | 39.42 µs | 148.96 µs | - | - | 161.05 µs | 68.30 µs |
 | SLH-DSA-SHA2-128s key generation | 4.43 ms ✓ | - | 18.16 ms | - | - | 12.77 ms | - |
 | SLH-DSA-SHA2-128s sign | 34.15 ms ✓ | - | 137.93 ms | - | - | 96.90 ms | - |
@@ -377,6 +382,15 @@ Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full han
 | one record, ChaCha20-Poly1305, 64 B | 320 ns | 331 ns | 791 ns | 316 ns | 515 ns | - | - |
 | one record, ChaCha20-Poly1305, 256 B | 441 ns | 449 ns | 964 ns | 437 ns | 875 ns | - | - |
 | one record, ChaCha20-Poly1305, 1 KB | 846 ns | 872 ns | 1.32 µs | 848 ns | 1.56 µs | - | - |
+| ML-DSA-44 verify (cached key) | 3.92 µs ✓ | 15.17 µs | 60.52 µs | - | - | 39.09 µs | 24.46 µs |
+| ML-DSA-65 verify (cached key) | 4.71 µs ✓ | 25.21 µs | 91.77 µs | - | - | 53.64 µs | 41.89 µs |
+| ML-DSA-87 verify (cached key) | 6.21 µs ✓ | 39.52 µs | 142.73 µs | - | - | 77.37 µs | 68.48 µs |
+| HMAC-SHA256 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA256 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
 | XChaCha20-Poly1305 seal, 32 B | 182 ns ✓ | 195 ns | - | - | 264 ns | 1.18 µs | 247 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | 541 ns ✓ | 551 ns | - | - | 992 ns | 1.79 µs | 1.86 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | 4.19 µs ✓ | 4.29 µs | - | - | 8.53 µs | 8.21 µs | 19.95 µs ◐ |
@@ -454,15 +468,12 @@ Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full han
 | RSA-2048 key pair load, PKCS#8 | 11.82 µs ✓ | - | - | - | - | - | - |
 | ML-DSA-44 key generation | 24.48 µs ✓ | 25.80 µs | 69.33 µs | - | - | 121.85 µs | 25.98 µs |
 | ML-DSA-44 sign | 49.67 µs ✓ | 80.58 µs | 392.57 µs | - | - | 368.79 µs | 85.52 µs |
-| ML-DSA-44 verify | 6.52 µs ✓ | 24.63 µs | 81.67 µs | - | - | 52.39 µs | 28.01 µs |
-| ML-DSA-44 load and verify | 22.20 µs ✓ | 24.85 µs | 85.45 µs | - | - | 91.26 µs | 28.11 µs |
 | ML-DSA-65 key generation | 42.29 µs ✓ | 43.06 µs | 123.57 µs | - | - | 201.00 µs | 46.74 µs |
 | ML-DSA-65 sign | 74.32 µs ✓ | 118.68 µs | 606.73 µs | - | - | 605.16 µs | 138.98 µs |
-| ML-DSA-65 verify | 8.12 µs ✓ | 39.39 µs | 125.08 µs | - | - | 73.09 µs | 47.86 µs |
-| ML-DSA-65 load and verify | 37.52 µs ✓ | 39.56 µs | 129.16 µs | - | - | 138.95 µs | 47.41 µs |
 | ML-DSA-87 key generation | 67.61 µs ✓ | 70.72 µs | 170.16 µs | - | - | 301.17 µs | 74.87 µs |
 | ML-DSA-87 sign | 80.60 µs ✓ | 155.20 µs | 744.38 µs | - | - | 650.84 µs | 171.86 µs |
-| ML-DSA-87 verify | 10.87 µs ✓ | 65.41 µs | 192.41 µs | - | - | 105.42 µs | 76.29 µs |
+| ML-DSA-44 load and verify | 22.20 µs ✓ | 24.85 µs | 85.45 µs | - | - | 91.26 µs | 28.11 µs |
+| ML-DSA-65 load and verify | 37.52 µs ✓ | 39.56 µs | 129.16 µs | - | - | 138.95 µs | 47.41 µs |
 | ML-DSA-87 load and verify | 60.93 µs ✓ | 65.99 µs | 198.43 µs | - | - | 218.17 µs | 76.53 µs |
 | SLH-DSA-SHA2-128s key generation | 5.61 ms ✓ | - | 21.31 ms | - | - | 12.05 ms | - |
 | SLH-DSA-SHA2-128s sign | 44.30 ms ✓ | - | 149.78 ms | - | - | 93.01 ms | - |
@@ -515,6 +526,15 @@ Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full han
 | one record, ChaCha20-Poly1305, 64 B | 468 ns | 480 ns | 956 ns | 475 ns | 578 ns | - | - |
 | one record, ChaCha20-Poly1305, 256 B | 763 ns | 772 ns | 1.34 µs | 767 ns | 1.01 µs | - | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.30 µs | 1.32 µs | 2.05 µs | 1.31 µs | 2.28 µs | - | - |
+| ML-DSA-44 verify (cached key) | 6.52 µs ✓ | 24.63 µs | 81.67 µs | - | - | 52.39 µs | 28.01 µs |
+| ML-DSA-65 verify (cached key) | 8.12 µs ✓ | 39.39 µs | 125.08 µs | - | - | 73.09 µs | 47.86 µs |
+| ML-DSA-87 verify (cached key) | 10.87 µs ✓ | 65.41 µs | 192.41 µs | - | - | 105.42 µs | 76.29 µs |
+| HMAC-SHA256 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA256 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
 | XChaCha20-Poly1305 seal, 32 B | 264 ns ✓ | 285 ns | - | - | 304 ns | 776 ns | 323 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | 831 ns ✓ | 855 ns | - | - | 1.34 µs | 1.78 µs | 2.53 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | 6.41 µs ✓ | 6.42 µs | - | - | 12.57 µs | 12.10 µs | 27.20 µs ◐ |
@@ -540,7 +560,7 @@ The maintainer's AMD Zen 5 workstation. Compare its AVX-512 AES-GCM, IFMA RSA, a
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `fedora`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `fedora`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA256 (reused key), 64 B, HMAC-SHA256 (reused key), 1350 B, HMAC-SHA384 (reused key), 64 B, HMAC-SHA384 (reused key), 1350 B, HMAC-SHA512 (reused key), 64 B, HMAC-SHA512 (reused key), 1350 B.
 
 <details>
 <summary>Times on fedora</summary>
@@ -602,15 +622,12 @@ Not timed on `fedora`: Ed448 key generation, Ed448 sign, Ed448 verify, full hand
 | RSA-2048 key pair load, PKCS#8 | 8.91 µs ✓ | - | - | - | - | - | - |
 | ML-DSA-44 key generation | 9.47 µs ✓ | 17.63 µs | 58.78 µs | - | - | 101.15 µs | 19.21 µs |
 | ML-DSA-44 sign | 26.12 µs ✓ | 56.83 µs | 321.89 µs | - | - | 312.49 µs | 52.99 µs |
-| ML-DSA-44 verify | 3.95 µs ✓ | 16.00 µs | 68.16 µs | - | - | 44.00 µs | 21.80 µs |
-| ML-DSA-44 load and verify | 9.48 µs ✓ | 16.26 µs | 71.67 µs | - | - | 76.77 µs | 21.77 µs |
 | ML-DSA-65 key generation | 15.11 µs ✓ | 30.05 µs | 106.79 µs | - | - | 167.31 µs | 35.29 µs |
 | ML-DSA-65 sign | 36.32 µs ✓ | 85.42 µs | 503.25 µs | - | - | 518.22 µs | 84.16 µs |
-| ML-DSA-65 verify | 4.59 µs ✓ | 26.26 µs | 105.01 µs | - | - | 61.58 µs | 37.15 µs |
-| ML-DSA-65 load and verify | 13.92 µs ✓ | 26.45 µs | 109.55 µs | - | - | 118.20 µs | 37.37 µs |
 | ML-DSA-87 key generation | 22.72 µs ✓ | 46.47 µs | 147.71 µs | - | - | 243.51 µs | 57.23 µs |
 | ML-DSA-87 sign | 36.47 µs ✓ | 109.26 µs | 538.74 µs | - | - | 552.33 µs | 111.33 µs |
-| ML-DSA-87 verify | 6.04 µs ✓ | 41.93 µs | 163.67 µs | - | - | 88.72 µs | 60.39 µs |
+| ML-DSA-44 load and verify | 9.48 µs ✓ | 16.26 µs | 71.67 µs | - | - | 76.77 µs | 21.77 µs |
+| ML-DSA-65 load and verify | 13.92 µs ✓ | 26.45 µs | 109.55 µs | - | - | 118.20 µs | 37.37 µs |
 | ML-DSA-87 load and verify | 20.97 µs ✓ | 41.73 µs | 168.57 µs | - | - | 184.22 µs | 59.92 µs |
 | SLH-DSA-SHA2-128s key generation | 6.51 ms ✓ | - | 22.47 ms | - | - | 14.78 ms | - |
 | SLH-DSA-SHA2-128s sign | 49.44 ms ✓ | - | 171.87 ms | - | - | 113.24 ms | - |
@@ -663,6 +680,15 @@ Not timed on `fedora`: Ed448 key generation, Ed448 sign, Ed448 verify, full hand
 | one record, ChaCha20-Poly1305, 64 B | 417 ns | 434 ns | 1.21 µs | 417 ns | 734 ns | - | - |
 | one record, ChaCha20-Poly1305, 256 B | 500 ns | 513 ns | 1.27 µs | 509 ns | 1.33 µs | - | - |
 | one record, ChaCha20-Poly1305, 1 KB | 952 ns | 1.04 µs | 1.40 µs | 993 ns | 1.86 µs | - | - |
+| ML-DSA-44 verify (cached key) | 3.95 µs ✓ | 16.00 µs | 68.16 µs | - | - | 44.00 µs | 21.80 µs |
+| ML-DSA-65 verify (cached key) | 4.59 µs ✓ | 26.26 µs | 105.01 µs | - | - | 61.58 µs | 37.15 µs |
+| ML-DSA-87 verify (cached key) | 6.04 µs ✓ | 41.93 µs | 163.67 µs | - | - | 88.72 µs | 60.39 µs |
+| HMAC-SHA256 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA256 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
 | XChaCha20-Poly1305 seal, 32 B | 253 ns ✓ | 261 ns | - | - | 476 ns | 1.14 µs | 264 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | 567 ns ✓ | 635 ns | - | - | 1.36 µs | 2.12 µs | 1.76 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | 3.01 µs ✓ | 4.83 µs | - | - | 9.42 µs | 11.41 µs | 18.41 µs ◐ |
@@ -688,9 +714,9 @@ The maintainer's Mac mini, the report's Apple silicon host. Except in rows marke
 
 Timed on CPUs 10,11,12,13,14, the fastest cores, while every other process of its user ran in macOS's background band, which keeps them off those cores: 1816 processes over the run.
 
-Not timed on `mini`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `mini`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA256 (reused key), 64 B, HMAC-SHA256 (reused key), 1350 B, HMAC-SHA384 (reused key), 64 B, HMAC-SHA384 (reused key), 1350 B, HMAC-SHA512 (reused key), 64 B, HMAC-SHA512 (reused key), 1350 B, one record, AES-128-GCM, 1 KB, without a DIT guard, one record, ChaCha20-Poly1305, 64 B, without a DIT guard, one record, ChaCha20-Poly1305, 1 KB, without a DIT guard, full handshake, X25519, without a DIT guard.
 
-Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 44 ns to 74 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
+Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 44 ns to 74 ns more a call than holding it, in the 3 rows timed both ways among 32 B AEAD calls and 64 B rustls records.
 
 <details>
 <summary>Times on mini</summary>
@@ -752,15 +778,12 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | RSA-2048 key pair load, PKCS#8 | 7.65 µs | - | - | - | - | - | - |
 | ML-DSA-44 key generation | 12.71 µs ✓ | 13.86 µs | 41.63 µs | - | - | 68.31 µs | 19.44 µs |
 | ML-DSA-44 sign | 24.25 µs ✓ | 38.65 µs | 224.49 µs | - | - | 216.09 µs | 74.29 µs |
-| ML-DSA-44 verify | 3.18 µs ✓ | 11.11 µs | 44.74 µs | - | - | 30.06 µs | 19.39 µs |
-| ML-DSA-44 load and verify | 11.19 µs ✓ | 11.23 µs | 47.33 µs | - | - | 51.56 µs | 19.68 µs |
 | ML-DSA-65 key generation | 21.22 µs ✓ | 22.72 µs | 85.60 µs | - | - | 116.21 µs | 42.30 µs |
 | ML-DSA-65 sign | 35.90 µs ✓ | 58.86 µs | 357.32 µs | - | - | 360.41 µs | 120.89 µs |
-| ML-DSA-65 verify | 3.84 µs ✓ | 18.87 µs | 68.88 µs | - | - | 43.11 µs | 32.17 µs |
-| ML-DSA-65 load and verify | 18.07 µs ✓ | 19.09 µs | 71.96 µs | - | - | 79.48 µs | 32.12 µs |
 | ML-DSA-87 key generation | 34.71 µs ✓ | 35.16 µs | 104.50 µs | - | - | 162.60 µs | 51.86 µs |
 | ML-DSA-87 sign | 38.08 µs ✓ | 74.94 µs | 410.83 µs | - | - | 390.15 µs | 138.44 µs |
-| ML-DSA-87 verify | 5.26 µs ✓ | 30.72 µs | 108.60 µs | - | - | 63.97 µs | 51.84 µs |
+| ML-DSA-44 load and verify | 11.19 µs ✓ | 11.23 µs | 47.33 µs | - | - | 51.56 µs | 19.68 µs |
+| ML-DSA-65 load and verify | 18.07 µs ✓ | 19.09 µs | 71.96 µs | - | - | 79.48 µs | 32.12 µs |
 | ML-DSA-87 load and verify | 30.24 µs ✓ | 30.86 µs | 112.56 µs | - | - | 126.52 µs | 51.57 µs |
 | SLH-DSA-SHA2-128s key generation | 6.58 ms ✓ | - | 15.86 ms | - | - | 10.05 ms | - |
 | SLH-DSA-SHA2-128s sign | 49.66 ms ✓ | - | 117.59 ms | - | - | 74.73 ms | - |
@@ -813,6 +836,15 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | one record, ChaCha20-Poly1305, 64 B | 439 ns | 439 ns | 863 ns | 424 ns | 593 ns | - | - |
 | one record, ChaCha20-Poly1305, 256 B | 690 ns | 689 ns | 1.09 µs | 673 ns | 837 ns | - | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.24 µs | 1.46 µs | 1.67 µs | 1.45 µs | 2.06 µs | - | - |
+| ML-DSA-44 verify (cached key) | 3.18 µs ✓ | 11.11 µs | 44.74 µs | - | - | 30.06 µs | 19.39 µs |
+| ML-DSA-65 verify (cached key) | 3.84 µs ✓ | 18.87 µs | 68.88 µs | - | - | 43.11 µs | 32.17 µs |
+| ML-DSA-87 verify (cached key) | 5.26 µs ✓ | 30.72 µs | 108.60 µs | - | - | 63.97 µs | 51.84 µs |
+| HMAC-SHA256 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA256 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
 | XChaCha20-Poly1305 seal, 32 B | 903 ns ✓ | 1.05 µs | - | - | 1.07 µs | 1.24 µs | 1.07 µs ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | 1.42 µs ✓ | 1.66 µs | - | - | 2.12 µs | 2.68 µs | 2.83 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | 5.89 µs ✓ | 8.24 µs | - | - | 13.58 µs | 15.66 µs | 21.89 µs ◐ |
@@ -837,6 +869,10 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | P-256 ECDSA sign, without a DIT guard | 6.18 µs ✓ | - | - | - | - | - | - |
 | P-256 ECDSA verify, without a DIT guard | 19.48 µs ✓ | - | - | - | - | - | - |
 | one record, AES-128-GCM, 64 B, without a DIT guard | 212 ns | - | - | - | - | - | - |
+| one record, AES-128-GCM, 1 KB, without a DIT guard | - | - | - | - | - | - | - |
+| one record, ChaCha20-Poly1305, 64 B, without a DIT guard | - | - | - | - | - | - | - |
+| one record, ChaCha20-Poly1305, 1 KB, without a DIT guard | - | - | - | - | - | - | - |
+| full handshake, X25519, without a DIT guard | - | - | - | - | - | - | - |
 
 </details>
 
@@ -848,7 +884,7 @@ The Intel AVX-512 server host (Granite Rapids), alongside AMD Zen 5 on `fedora`.
 
 Timed on CPUs 60,61,62,63, two whole cores reserved for the run.
 
-Not timed on `azure-x64`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `azure-x64`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA256 (reused key), 64 B, HMAC-SHA256 (reused key), 1350 B, HMAC-SHA384 (reused key), 64 B, HMAC-SHA384 (reused key), 1350 B, HMAC-SHA512 (reused key), 64 B, HMAC-SHA512 (reused key), 1350 B.
 
 <details>
 <summary>Times on azure-x64</summary>
@@ -910,15 +946,12 @@ Not timed on `azure-x64`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | RSA-2048 key pair load, PKCS#8 | 15.00 µs ✓ | - | - | - | - | - | - |
 | ML-DSA-44 key generation | 17.03 µs ✓ | 28.80 µs | 89.41 µs | - | - | 141.41 µs | 36.38 µs |
 | ML-DSA-44 sign | 48.05 µs ✓ | 88.63 µs | 468.19 µs | - | - | 336.45 µs | 96.98 µs |
-| ML-DSA-44 verify | 7.98 µs ✓ | 27.33 µs | 112.92 µs | - | - | 58.10 µs | 39.06 µs |
-| ML-DSA-44 load and verify | 16.68 µs ✓ | 27.50 µs | 106.37 µs | - | - | 108.10 µs | 39.12 µs |
 | ML-DSA-65 key generation | 28.61 µs ✓ | 48.34 µs | 159.84 µs | - | - | 233.54 µs | 65.32 µs |
 | ML-DSA-65 sign | 70.74 µs ✓ | 135.08 µs | 729.46 µs | - | - | 674.48 µs | 162.53 µs |
-| ML-DSA-65 verify | 8.46 µs ✓ | 45.32 µs | 154.24 µs | - | - | 80.32 µs | 65.94 µs |
-| ML-DSA-65 load and verify | 25.33 µs ✓ | 45.57 µs | 160.62 µs | - | - | 165.27 µs | 67.44 µs |
 | ML-DSA-87 key generation | 42.75 µs ✓ | 76.58 µs | 221.59 µs | - | - | 353.97 µs | 106.02 µs |
 | ML-DSA-87 sign | 71.42 µs ✓ | 173.50 µs | 771.18 µs | - | - | 658.14 µs | 209.03 µs |
-| ML-DSA-87 verify | 11.16 µs ✓ | 71.67 µs | 239.77 µs | - | - | 116.97 µs | 107.40 µs |
+| ML-DSA-44 load and verify | 16.68 µs ✓ | 27.50 µs | 106.37 µs | - | - | 108.10 µs | 39.12 µs |
+| ML-DSA-65 load and verify | 25.33 µs ✓ | 45.57 µs | 160.62 µs | - | - | 165.27 µs | 67.44 µs |
 | ML-DSA-87 load and verify | 39.47 µs ✓ | 72.14 µs | 248.80 µs | - | - | 260.92 µs | 107.78 µs |
 | SLH-DSA-SHA2-128s key generation | 11.51 ms ✓ | - | 33.74 ms | - | - | 22.87 ms | - |
 | SLH-DSA-SHA2-128s sign | 87.95 ms ✓ | - | 258.46 ms | - | - | 177.46 ms | - |
@@ -971,6 +1004,15 @@ Not timed on `azure-x64`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | one record, ChaCha20-Poly1305, 64 B | 538 ns | 542 ns | 1.68 µs | 520 ns | 818 ns | - | - |
 | one record, ChaCha20-Poly1305, 256 B | 722 ns | 727 ns | 1.84 µs | 702 ns | 1.42 µs | - | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.32 µs | 1.46 µs | 2.27 µs | 1.48 µs | 2.43 µs | - | - |
+| ML-DSA-44 verify (cached key) | 7.98 µs ✓ | 27.33 µs | 112.92 µs | - | - | 58.10 µs | 39.06 µs |
+| ML-DSA-65 verify (cached key) | 8.46 µs ✓ | 45.32 µs | 154.24 µs | - | - | 80.32 µs | 65.94 µs |
+| ML-DSA-87 verify (cached key) | 11.16 µs ✓ | 71.67 µs | 239.77 µs | - | - | 116.97 µs | 107.40 µs |
+| HMAC-SHA256 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA256 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
 | XChaCha20-Poly1305 seal, 32 B | 300 ns ✓ | 324 ns | - | - | 448 ns | 1.65 µs | 408 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | 795 ns ✓ | 963 ns | - | - | 1.60 µs | 2.75 µs | 3.21 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | 4.72 µs ✓ | 7.52 µs | - | - | 13.30 µs | 14.31 µs | 34.37 µs ◐ |
@@ -996,7 +1038,7 @@ The Linux aarch64 server host (Microsoft Cobalt 200). Unlike the Mac mini, this 
 
 Timed on CPUs 62,63, two whole cores reserved for the run.
 
-Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU, HMAC-SHA256 (reused key), 64 B, HMAC-SHA256 (reused key), 1350 B, HMAC-SHA384 (reused key), 64 B, HMAC-SHA384 (reused key), 1350 B, HMAC-SHA512 (reused key), 64 B, HMAC-SHA512 (reused key), 1350 B, one record, AES-128-GCM, 1 KB, without a DIT guard, one record, ChaCha20-Poly1305, 64 B, without a DIT guard, one record, ChaCha20-Poly1305, 1 KB, without a DIT guard, full handshake, X25519, without a DIT guard.
 
 <details>
 <summary>Times on azure-arm</summary>
@@ -1058,15 +1100,12 @@ Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | RSA-2048 key pair load, PKCS#8 | 9.73 µs | - | - | - | - | - | - |
 | ML-DSA-44 key generation | 22.12 µs ✓ | 23.84 µs | 71.48 µs | - | - | 144.30 µs | 56.24 µs |
 | ML-DSA-44 sign | 51.77 µs ✓ | 78.14 µs | 406.80 µs | - | - | 433.65 µs | 185.49 µs |
-| ML-DSA-44 verify | 7.62 µs ✓ | 23.15 µs | 83.61 µs | - | - | 59.03 µs | 56.13 µs |
-| ML-DSA-44 load and verify | 19.86 µs ✓ | 23.48 µs | 87.59 µs | - | - | 104.93 µs | 56.22 µs |
 | ML-DSA-65 key generation | 37.29 µs ✓ | 40.38 µs | 122.74 µs | - | - | 231.12 µs | 111.95 µs |
 | ML-DSA-65 sign | 81.33 µs ✓ | 118.84 µs | 625.72 µs | - | - | 600.12 µs | 291.96 µs |
-| ML-DSA-65 verify | 9.95 µs ✓ | 38.18 µs | 126.40 µs | - | - | 83.18 µs | 100.18 µs |
-| ML-DSA-65 load and verify | 32.47 µs ✓ | 38.10 µs | 131.69 µs | - | - | 162.13 µs | 100.29 µs |
 | ML-DSA-87 key generation | 58.71 µs ✓ | 65.93 µs | 174.08 µs | - | - | 335.03 µs | 166.36 µs |
 | ML-DSA-87 sign | 91.11 µs ✓ | 151.62 µs | 740.62 µs | - | - | 656.54 µs | 367.25 µs |
-| ML-DSA-87 verify | 13.74 µs ✓ | 62.72 µs | 194.61 µs | - | - | 120.47 µs | 164.58 µs |
+| ML-DSA-44 load and verify | 19.86 µs ✓ | 23.48 µs | 87.59 µs | - | - | 104.93 µs | 56.22 µs |
+| ML-DSA-65 load and verify | 32.47 µs ✓ | 38.10 µs | 131.69 µs | - | - | 162.13 µs | 100.29 µs |
 | ML-DSA-87 load and verify | 51.89 µs ✓ | 62.95 µs | 200.55 µs | - | - | 252.37 µs | 164.64 µs |
 | SLH-DSA-SHA2-128s key generation | 9.83 ms ✓ | - | 30.40 ms | - | - | 21.34 ms | - |
 | SLH-DSA-SHA2-128s sign | 74.05 ms ✓ | - | 228.74 ms | - | - | 166.69 ms | - |
@@ -1119,6 +1158,15 @@ Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | one record, ChaCha20-Poly1305, 64 B | 542 ns | 707 ns | 1.38 µs | 687 ns | 821 ns | - | - |
 | one record, ChaCha20-Poly1305, 256 B | 875 ns | 1.20 µs | 1.63 µs | 1.19 µs | 1.25 µs | - | - |
 | one record, ChaCha20-Poly1305, 1 KB | 1.88 µs | 2.55 µs | 2.85 µs | 2.53 µs | 3.23 µs | - | - |
+| ML-DSA-44 verify (cached key) | 7.62 µs ✓ | 23.15 µs | 83.61 µs | - | - | 59.03 µs | 56.13 µs |
+| ML-DSA-65 verify (cached key) | 9.95 µs ✓ | 38.18 µs | 126.40 µs | - | - | 83.18 µs | 100.18 µs |
+| ML-DSA-87 verify (cached key) | 13.74 µs ✓ | 62.72 µs | 194.61 µs | - | - | 120.47 µs | 164.58 µs |
+| HMAC-SHA256 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA256 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA384 (reused key), 1350 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 64 B | - | - | - | - | - | - | - |
+| HMAC-SHA512 (reused key), 1350 B | - | - | - | - | - | - | - |
 | XChaCha20-Poly1305 seal, 32 B | 367 ns ✓ | 443 ns | - | - | 400 ns | 724 ns | 407 ns ◐ |
 | XChaCha20-Poly1305 seal, 1350 B | 1.16 µs ✓ | 1.56 µs | - | - | 2.10 µs | 3.57 µs | 2.83 µs ◐ |
 | XChaCha20-Poly1305 seal, 16 KB | 9.43 µs ✓ | 13.72 µs | - | - | 20.70 µs | 28.27 µs | 29.80 µs ◐ |
@@ -1143,6 +1191,10 @@ Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full h
 | P-256 ECDSA sign, without a DIT guard | 9.44 µs ✓ | - | - | - | - | - | - |
 | P-256 ECDSA verify, without a DIT guard | 36.82 µs ✓ | - | - | - | - | - | - |
 | one record, AES-128-GCM, 64 B, without a DIT guard | 251 ns | - | - | - | - | - | - |
+| one record, AES-128-GCM, 1 KB, without a DIT guard | - | - | - | - | - | - | - |
+| one record, ChaCha20-Poly1305, 64 B, without a DIT guard | - | - | - | - | - | - | - |
+| one record, ChaCha20-Poly1305, 1 KB, without a DIT guard | - | - | - | - | - | - | - |
+| full handshake, X25519, without a DIT guard | - | - | - | - | - | - | - |
 
 </details>
 
@@ -1726,7 +1778,7 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | x86_64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/curve25519_x25519.ml) · [Coverage](https://rind.kixel.me/verified#proof-141) |
 | ◐ | graviola | `x25519-ecdh`, `ed25519-sign`, `ed25519-verify` | aarch64 | [Source](https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/curve25519_x25519.ml) · [Coverage](https://rind.kixel.me/verified#proof-142) |
 | ✓ | libcrux | `sha256/*`, `sha512/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/streaming/Hacl.Streaming.SHA2.fst) · [Coverage](https://rind.kixel.me/verified#proof-143) |
-| ✓ | libcrux | `hmac-sha256/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hmac/Hacl.HMAC.fst) · [Coverage](https://rind.kixel.me/verified#proof-144) |
+| ✓ | libcrux | `hmac-sha256/64B`, `hmac-sha256/1350B` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hmac/Hacl.HMAC.fst) · [Coverage](https://rind.kixel.me/verified#proof-144) |
 | ✓ | libcrux | `hkdf-sha256/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/hkdf/Hacl.HKDF.fst) · [Coverage](https://rind.kixel.me/verified#proof-145) |
 | ✓ | libcrux | `chacha20poly1305/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst) · [Coverage](https://rind.kixel.me/verified#proof-146) |
 | ◐ | libcrux | `xchacha20poly1305/*` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/chacha20poly1305/Hacl.Chacha20Poly1305_32.fst) · [Coverage](https://rind.kixel.me/verified#proof-147) |
