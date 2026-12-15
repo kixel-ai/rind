@@ -1,34 +1,32 @@
-# [L] Extract rind tests and heavy differential oracles into unpublished crates
+# [L] Extract integration tests and differential oracles into rind-tests
 
 ## Goal
 
-Move `rind`'s remaining dev-dependencies and differential/integration test suites out of `rind` into unpublished workspace crates (`rind-tests` for fast core/vector/property tests and `rind-oracles` for heavy transitive differential oracles like `hpke-rs`, `fips205`/`slh-dsa`, and duplicated `libcrux-*`), and gate `asm_call!` ABI trampoline expansion behind `--cfg rind_abi_check` (independent of `cfg(test)` so it propagates across crates), eliminating the `rind --lib --test` second compile overhead on everyday edits.
-
-Non-goals: dropping any test vector, differential oracle, or ABI check; changing `rind`'s public API; publishing `rind-tests` or `rind-oracles` to crates.io.
+Reduce the cost of compiling `rind` unit tests on everyday edits. Move public-API tests and their oracles into one unpublished workspace crate, `rind-tests`. Compile assembly ABI trampolines only for dedicated checks that exercise calls from both packages. Preserve vector, differential, platform and ABI coverage and leave the public API unchanged.
 
 ## Plan
 
-Settled 2026-12-10 (maintainer, `/quest-plan`): ✅ move tests and 60+ dev-dependencies out of `rind` into unpublished `rind-tests` and `rind-oracles` crates (isolating heavy oracles `rs-matter-sc`, `akd_core`, `hpke-rs`, and duplicated `libcrux-*` in `rind-oracles`, compiled only when their covered primitive families change or in nightly/full CI), and gate `asm_call!` ABI trampolines behind `--cfg rind_abi_check` (rejected: replacing live `rs-matter-sc`/`akd_core` oracles with golden vectors; keeping all 60+ dev-deps in one `rind-tests` crate).
+Decided 2026-12-14 (maintainer, /quest-run): ✅ Collapse rind-tests + rind-oracles into a single unpublished rind-tests crate and apply the pre-start advisor's cfg(rind_abi_check) and workspace/CI contract fixes (rejected: keep two-crate split; start as written; drop quest).
 
-Measured baseline (2026-12-10):
-- `rind --lib` (`clippy-driver`, `opt=1`): 5.62s wall, 13.02s CPU, 1.10 GiB peak RSS.
-- `rind --lib --test` (`clippy-driver`, `opt=1`): **18.29s wall, 61.08s CPU, 2.51 GiB peak RSS** (4.7x CPU, 2.3x RAM of `--lib`).
-- `rind/Cargo.toml` `[dev-dependencies]` drag in `rs-matter-sc` -> `rs-matter-transport` -> `domain` (DNS, 15.4 MiB) -> `jiff` (11.5 MiB), `akd_core` -> `protobuf`/`protobuf-parse`/`protobuf-codegen` (32.3 MiB), `hpke-rs` -> `k256`, and 2-3 duplicate copies of every `libcrux-*` and `p256`/`p384`/`p521` crate (684 workspace packages total, 918 MiB `target/test-fast` for `-p rind`).
-- Under `#[cfg(test)]`, `asm_call!` expands 170 assembly calls through `low::abi::call!` (1,565 LOC), driving a 3x jump in `macro_expand_crate`, `type_check_crate`, and `MIR_borrow_checking`.
+### Test ownership
 
-Implementation guidance:
-1. **Create unpublished `rind-tests/` and `rind-oracles/` workspace members (`publish = false`):**
-   - `rind-tests`: holds `rind`'s integration tests (`wycheproof`, `aws_lc`, `cctv`, `cpu`, `debug`, `heap_scratch`, `zeroing`, and core differential checks against `aws-lc-rs` and lightweight RustCrypto crates), keeping `rind/tests/it/`'s single binary and the `#[global_allocator]` binaries separate, as CONTRIBUTING.md says.
-   - `rind-oracles`: holds the heavy differential tests that remain after the niche-protocol removal (kixel-ai/rind#1813) deleted `spake2plus`, `vrf`, `oprf`/`opaque`, `frost`, and `blind_rsa` (`hpke` vs `hpke-rs`, `xwing` vs `libcrux-kem`/`x-wing`, `slh-dsa` vs `fips205`/`slh-dsa`, and `libcrux-*` curves; re-measure the baseline on current `main`).
-   - Leave `rind`'s own `[dev-dependencies]` minimal (only what true private-item unit tests need, ideally zero heavy crates; migrate public-API `#[cfg(test)]` tests out of `rind/src/` into `rind-tests`/`rind-oracles`).
-2. **Gate `asm_call!` ABI trampolines on `cfg(rind_abi_check)` alone (not `cfg(all(test, rind_abi_check))`):**
-   - Change `rind/src/low/mod.rs` (and later `rind-low`) so `asm_call!` and `low::abi` compile under `#[cfg(rind_abi_check)]` (registered in `check-cfg`), so `RUSTFLAGS='--cfg rind_abi_check'` reaches every crate in the dependency graph even after tests move to `rind-tests` and `low` moves to `rind-low`.
-   - Run `RUSTFLAGS='--cfg rind_abi_check' cargo nextest run -p rind -p rind-tests --tests --target-dir target/abi-check` automatically in `sh/dispatch.sh` whenever `rind/src/low/(x86_64|aarch64|arm)/`, `rind/src/low/abi*`, or `rind-low/` changes, and in nightly `check.yml` / `build.yml` (using a dedicated `--target-dir target/abi-check` so `RUSTFLAGS` changes never dirty the main `target/` directory).
-3. **Preserve scoped `just check` coverage, derive `rind-oracles` triggers, and update all `rind/tests` references:**
-   - Extend `admin/test-scope` (`args`, `check`, and `[tests.BINARY]` discovery) and `sh/dispatch.sh`'s scoped `rs` run so family-scoped `just check` runs `-p rind` AND `-p rind-tests` with the same family filter (so editing `rind/src/mid/aes_gcm.rs` still runs `wycheproof` and `crosschecks` for `aes` locally rather than waiting for the merge queue).
-   - Do not maintain a separate hand-written family list for `rind-oracles`: derive `rind-oracles`'s trigger set in `sh/select.sh` directly from `admin/test-scope.toml`'s families for the tests moved into `rind-oracles` (covering `hpke`'s `aes`/`chacha`/`hash`/`sha3`/`p384`/`p521`, `xwing`, `slh-dsa`, and `libcrux-*` curves), plus `rind-oracles/` edits and `--all`.
-   - Grep the entire repository for `rind/tests` and `-p rind --test` and update every caller and `#[path]` include (including `fuzz/fuzzer/oracle.rs`, `rind-rustls/tests/hkdf.rs`, `sh/dispatch.sh:537`'s `--features zeroize --test zeroing`, `AGENTS.md`, `admin/testing`, `sh/miri.sh`, `sh/wasm.sh`, `sh/portable.sh`, and `admin/ctgrind`).
-4. **Validation:** verify identical test coverage across `rind` + `rind-tests` + `rind-oracles`, verify `--cfg rind_abi_check` exercises the ABI trampoline for calls originating in `rind-tests`, run `just check` and `just ci`, and record before/after `rind --lib --test` CPU, wall time, peak RSS, and `target/test-fast` size in the PR body.
+- Re-measure on current main after [the protocol removals](https://github.com/kixel-ai/rind/pull/1958). Compare `rind --lib` and `rind --lib --test` under the same test-fast Clippy build before and after extraction. Report wall time, CPU, peak RSS and test-fast disk use, including the cost of running both packages.
+- Add `rind-tests` with `publish = false`. Omit `rust-version` so `check:msrv` on Rust 1.90 skips it. Keep `rind` and test libraries under `[dev-dependencies]` with their target guards. Symlink `rind-tests/build.rs` to `../rind/build.rs` and match `rind_backend` check-cfg entries.
+- Move integration and public-API unit tests together. Keep one `tests/it/main.rs` binary and separate global-allocator binaries. Keep `crosschecks_curves.rs` and `crosschecks_pq.rs` intact. Use the existing family filters without adding oracle triggers to `sh/select.sh`. Leave only private-item tests and their dependencies in `rind`.
+- Move `xwing_crosscheck` interop, altered-ciphertext and malformed-key checks through the public API. Keep deterministic `eseed` coverage in `rind` via `xwing_draft_vectors` and `hpke_pq_kem_vectors`.
+
+### ABI checks
+
+- Register `cfg(rind_abi_check)` with check-cfg. In `rind/src/lib.rs`, include it in the `extern crate std;` condition for non-test `rind_std` builds. In `rind/src/low/mod.rs`, gate `low::abi` and the trampoline form of `asm_call!` on `all(rind_abi_check, rind_std)` independently of `cfg(test)`. Use direct calls otherwise. Keep `every_routine_has_a_harness_call` and its source scan in ordinary unit tests outside the trampoline gate. Add targeted `#![allow(..., reason = "...")]` attributes in `rind/src/low/abi.rs` for the lints enforced by `clippy_wrapper`.
+- Add a `pr`-tier `[tests.abi-check]` in `quest.toml` and dispatch it from `sh/dispatch.sh` for assembly, ABI harness, macro and build configuration changes, including future `rind-low/` paths. Cover `just ci`, nightly `check.yml` and both merge-queue jobs. Include `abi-check` in the ARM job's `CHECK_MODULES` filter in `.github/workflows/queue-build.yml`.
+- Run `cargo nextest run -p rind -p rind-tests --tests --target "$(rustc --print host-tuple)"` with `CARGO_TARGET_<HOST>_RUSTFLAGS='--cfg rind_abi_check'` (uppercase host with hyphens converted to underscores). Derive any separate target directory from `cargo metadata`'s `target_directory` to respect mbx. Add explicit ABI runs to `.github/workflows/build.yml` for Windows (`win64`), macOS, aarch64 and armv7, using the actual target triple and preserving existing target flags and runners for cross builds.
+
+### Workspace and platform coverage
+
+- Update `admin/test-scope`'s `args`, `check`, binary discovery and map for both packages. Apply the same family filter to `-p rind -p rind-tests` in scoped `just check`. Include `rind-tests/` in `quest.toml`'s `scope`, `testing` and `cross` inputs and verify package selection for edits to either crate.
+- Include `-p rind-tests` alongside `-p rind` in `sh/dispatch.sh`'s `check:cross`, `sh/cpu-tiers.sh`, `sh/qemu.sh`, `sh/armv7.sh`, `admin/coverage`, `admin/testing` and `.github/workflows/build.yml` (musl, i686-windows, ios and android). Point `task:rs-extended`'s `--features zeroize --test zeroing` at `rind-tests` with `zeroize = ["rind/zeroize"]`. Add `--exclude rind-tests` to the `admin/ctgrind` adapters suite.
+- Audit `rind/tests` and package-specific invocations across the repository, including `sh/{miri,wasm,portable}.sh`, `fuzz/fuzzer/oracle.rs`, `rind-rustls/tests/hkdf.rs` and documentation. Fix relative `#[path]`, `CARGO_MANIFEST_DIR` and `include_bytes!` paths.
+- Compare test inventories before and after the move. Verify an AES-GCM edit selects both vector and differential checks, and demonstrate that calls from `rind-tests` exercise the ABI trampoline in the dedicated run. Run `just check` and `just ci` and report the measurements.
 
 ## Related
 
