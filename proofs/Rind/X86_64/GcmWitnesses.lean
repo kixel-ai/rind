@@ -23,6 +23,10 @@ theorem aesGcmNewSse2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (hs : AesS
     hypotheses_of% aes_gcm_new_sse2 :=
   ⟨he, hs, .AES_128, data, .inl ⟨rfl, rfl⟩, trivial⟩
 
+theorem aesGcmNewSsse3 (he : ∃ e, low.entry.Entry.new_secret = ok e) (hs : AesSsse3Checks) :
+    hypotheses_of% aes_gcm_new_ssse3 :=
+  ⟨he, hs, .AES_128, data, .inl ⟨rfl, rfl⟩, trivial⟩
+
 private theorem keyReady (h : RunsClmulAesGcm) : ∃ k, KeyReady .AES_128 key k := by
   obtain ⟨g, hk, t, hkey, hhk, hgt, ht⟩ := WP.spec_exists
     (aes_gcm_new_clmul_spec h .AES_128 data (.inl ⟨rfl, rfl⟩))

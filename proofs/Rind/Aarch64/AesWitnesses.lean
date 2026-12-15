@@ -57,7 +57,7 @@ theorem aesCtrApi (h : RunsAes) : hypotheses_of% aes_ctr_apply_keystream_spec :=
 
 theorem aesCbcEncryptBlocks (h : RunsAes) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := modeKey h
-  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, empty, trivial⟩
+  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, empty, Nat.zero_le _, trivial⟩
 
 theorem aesCbcDecryptBlocks (h : RunsAes) : hypotheses_of% aes_cbc_decrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := modeDecKey h
@@ -69,7 +69,7 @@ theorem aesCbcDecryptApi (h : RunsAes) : hypotheses_of% aes_cbc_decrypting_key_d
 theorem aesCbcEncryptVec (h : RunsAes) : hypotheses_of% aes_cbc_encrypt_vec_spec := by
   obtain ⟨k, hk⟩ := modeKey h
   exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, alloc.vec.Vec.new U8, by
-    change 16 ≤ Usize.max
+    change 16 ≤ Usize.max / 2
     scalar_tac, trivial⟩
 
 end rind.aarch64.witness
