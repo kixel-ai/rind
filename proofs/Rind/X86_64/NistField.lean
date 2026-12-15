@@ -14,7 +14,7 @@ open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 /-!
 # NIST field elements as values of `ZMod p`
 
-`P256.Swu.repr`, `P384.Swu.repr`, and `P521.Swu.repr` name the limb array that
+`P256.Field.repr`, `P384.Field.repr`, and `P521.Field.repr` name the limb array that
 holds a field element: its Montgomery form on P-256 and P-384, and the reduced
 value itself on P-521. The theorems below state each curve's field
 operations on those representatives, for the point decompression proofs in
@@ -28,10 +28,10 @@ set_option exponentiation.threshold 576
 
 namespace rind.x86_64
 
-namespace P384.Swu
+namespace P384.Field
 
 abbrev R : ZMod p384 := 2 ^ 384
-abbrev repr (a : ZMod p384) : mid.p384.FieldElement := swuMont 6#usize R a
+abbrev repr (a : ZMod p384) : mid.p384.FieldElement := fieldMont 6#usize R a
 
 @[simp] theorem value (a : ZMod p384) : wordsNat (repr a).val = (a * R).val :=
   limbArray_value (lt_trans (ZMod.val_lt _) p384_lt)
@@ -68,11 +68,10 @@ theorem add (a b : ZMod p384) :
 theorem neg (a : ZMod p384) :
     mid.p384.FieldElement.negate_mod_p (repr a) = ok (repr (-a)) := by
   apply result_limbArray
-  unfold mid.p384.FieldElement.negate_mod_p mid.p384.FieldElement.Insts.CoreDefaultDefault.default
-    core.default.DefaultArray.default
-  step as ⟨r, hr⟩
-  simp only [value] at hr
-  simpa only [neg_mul, ZMod.neg_val'] using hr (a * R).val_lt.le
+  have hlt := (a * R).val_lt
+  apply WP.spec_mono (fe_negate_spec _ (by simp only [feNat, value]; omega))
+  intro x hx
+  simpa only [feNat, value, neg_mul, ZMod.neg_val'] using hx
 
 theorem demont (h : Runs) (a : ZMod p384) :
     mid.p384.FieldElement.demont (repr a) = ok (limbArray 6#usize a.val) := by
@@ -81,9 +80,10 @@ theorem demont (h : Runs) (a : ZMod p384) :
   intro y hy
   simpa only [feNat, value, mont_demont_value R a _ inverse] using hy
 
-end P384.Swu
+end P384.Field
 
-namespace P521.Swu
+-- BEGIN P521
+namespace P521.Field
 
 abbrev repr (a : ZMod p521) : mid.p521.FieldElement := limbArray 9#usize a.val
 
@@ -126,6 +126,7 @@ theorem neg (a : ZMod p521) :
   simp only [value] at hr
   simpa only [ZMod.neg_val'] using hr a.val_lt.le
 
-end P521.Swu
+end P521.Field
+-- END P521
 
 end rind.x86_64

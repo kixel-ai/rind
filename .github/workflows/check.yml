@@ -63,6 +63,11 @@ jobs:
 
       - name: Check
         run: |
+          rev=$(jq -er '.nodes[.nodes.root.inputs.quest].locked.rev' flake.lock)
+          echo "Quest revision $rev"
+          nix build --out-link "$RUNNER_TEMP/quest" "github:kixel-ai/quest/$rev"
+          "$RUNNER_TEMP/quest/bin/quest" --version
+          export PATH="$RUNNER_TEMP/quest/bin:$PATH"
           set -o pipefail
           nix develop --command quest test --tier nightly --all 2>&1 | tee "$RUNNER_TEMP/quest.log"
 

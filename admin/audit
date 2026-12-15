@@ -59,7 +59,6 @@ PINS = [
     ("CAVP", "test vectors", "admin/sync-vectors", rf"^CAVP={SHA}$"),
     ("CCTV", "test vectors", "admin/sync-vectors", rf"^CCTV={SHA}$"),
     ("RFC 9180", "HPKE test vectors", "admin/sync-vectors", rf"^HPKE={SHA}$"),
-    ("blind-rsa-signatures", "RFC 9474 test vectors", "admin/sync-vectors", rf"^BLIND_RSA={SHA}$"),
     ("draft-connolly-cfrg-xwing-kem", "X-Wing test vectors", "admin/sync-vectors", rf"^XWING={SHA}$"),
     ("draft-ietf-hpke-pq", "ML-KEM and MLKEM768-X25519 test vectors", "admin/sync-vectors", rf"^HPKE_PQ={SHA}$"),
 ]

@@ -127,7 +127,6 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
-| blind-rsa-signatures | `910a4d905ba2` | `admin/sync-vectors` | RFC 9474 test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
@@ -325,9 +324,9 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
-- **rind's own**, which ALGORITHMS.md marks ⚡, such as its parts of P-384 and
-  P-521 and the portable RSA multiplication but its Montgomery
-  products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
+- **rind's own** unverified code includes parts of portable P-384, armv7
+  and portable P-521, and portable RSA multiplication except for its
+  Montgomery products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as
   [TESTING.md](../../TESTING.md#vector-suites) describes.
