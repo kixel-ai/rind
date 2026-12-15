@@ -175,12 +175,8 @@ fn hmac() {
 
     let salt = hkdf::Salt::new(&hkdf::HKDF_SHA256, &[0xff; 32]);
     assert_eq!(show(&salt), "Salt { algorithm: Sha256, .. }");
-    let prk = salt.extract(&[0xff; 32]).unwrap();
+    let prk = salt.extract(&[0xff; 32]);
     assert_eq!(show(&prk), "Prk { algorithm: Sha256, .. }");
-    assert_eq!(
-        show(&prk.expand(&[], &hkdf::HKDF_SHA256).unwrap()),
-        "Okm { algorithm: Sha256, .. }"
-    );
 
     let secret = pbkdf2::Secret::new(&pbkdf2::PBKDF2_HMAC_SHA512, &[0xff; 8]);
     assert_eq!(show(&secret), "Secret { algorithm: Sha512, .. }");
@@ -254,7 +250,7 @@ fn rsa() {
 
 #[test]
 fn signature() {
-    use rind::{ecdsa, ed25519, ml_dsa, rsa};
+    use rind::{ecdsa, ed448, ed25519, ml_dsa, rsa};
     let ecdsa = r#"Ecdsa { curve: P256, hash: Sha256, encoding: Asn1 }"#;
     assert_eq!(
         format!("{:?}", ecdsa::verify::P256_SHA256_ASN1),
@@ -305,6 +301,18 @@ fn signature() {
     assert_eq!(format!("{public:?}"), format!("PublicKey({bytes})"));
 
     let pair = ed25519::KeyPair::generate().unwrap();
+    let bytes = format!("{:?}", pair.public_key().as_ref());
+    assert_eq!(
+        format!("{pair:?}"),
+        format!("KeyPair {{ public_key: {bytes}, .. }}")
+    );
+    assert_eq!(
+        format!("{:?}", pair.public_key()),
+        format!("PublicKey({bytes})")
+    );
+    assert_eq!(format!("{:?}", pair.to_seed()), "Seed(..)");
+
+    let pair = ed448::KeyPair::generate().unwrap();
     let bytes = format!("{:?}", pair.public_key().as_ref());
     assert_eq!(
         format!("{pair:?}"),

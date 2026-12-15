@@ -1,7 +1,9 @@
-import AvxIfma.Sim
-import AvxIfma.Det
-import AvxIfma.Contract
-import AvxIfma.Progs
+module
+public import AvxIfma.Sim
+public import AvxIfma.Det
+public import AvxIfma.Contract
+public import AvxIfma.Progs
+@[expose] public section
 
 /-!
 # `vg_x25519_exchange_ifma`, re-encoded, meets its contract

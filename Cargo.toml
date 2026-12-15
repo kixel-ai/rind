@@ -20,7 +20,7 @@ members = [
 ]
 
 [workspace.dependencies]
-ed448-goldilocks = "0.9"
+ed448-goldilocks = "0.14.0-pre.15"
 
 [workspace.package]
 rust-version = "1.90"

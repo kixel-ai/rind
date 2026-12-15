@@ -1281,7 +1281,9 @@ mutual
 /-- The machine code of a program from byte offset `o` on, and its
 relocations, as rind's build emits aws-lc's and BoringSSL's text and rind's
 own copies of aws-lc's: each instruction's bytes; a do-while loop as its
-body then the `Jcc` that branches back to its entry; `if c then t else e` as
+body then the `Jcc` that branches back to its entry; a loop that tests
+the same register against zero at entry and at its tail as a shared
+`cmp`/`je` header with a back `jmp`; `if c then t else e` as
 a `Jcc` to `t`'s entry, `e`, a `jmp` past `t`, then `t`;
 `if c then (nothing) else e` as a `Jcc` past `e`, then `e`. For
 `enter; if c then (do head; enter while c)`, share the two identical
@@ -1310,6 +1312,18 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let (be, re) ← layoutBlock enter q
       let back ← jcc c (q + be.length) (p + entry (.block head) p)
       return (j ++ bh ++ be ++ back, rh ++ re)
+  | .seq (.block [.vg (.alu .cmp r (.imm ⟨⟨0, _⟩⟩))]) (.ite (.vg .e) (.block [])
+      (.loop (.seq body (.block [.vg (.alu .cmp r' (.imm ⟨⟨0, _⟩⟩))])) (.vg .ne))), o => do
+    guard (r == r')
+    let test ← Instr.encode o (.vg (.alu .cmp r (.imm 0)))
+    let p := o + test.length
+    [2, 6].firstM fun jc => do
+      let (bb, rb) ← layout body (p + jc)
+      let q := p + jc + bb.length
+      let back := jmp q o
+      let exit ← jcc (.vg .e) p (q + back.length)
+      guard (exit.length == jc)
+      return (test ++ exit ++ bb ++ back, rb)
   | .seq a b, o => do
     if let .block [.align n] := b then
       let shared := (layoutArms a o).firstM (m := Option) fun arm => do

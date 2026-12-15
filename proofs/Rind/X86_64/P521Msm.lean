@@ -3,9 +3,9 @@ public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.S2nNist
 public import Rind.X86_64.Naf
 public import Rind.X86_64.NistField
-public import Rind.X86_64.Ed25519
 public import Rind.RsaLemmas
 public import Rind.P521Group
+import Rind.Slice
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 open rind.x86_64.Naf (nafVal nafDigit nafVal_drop naf_bounded_spec)
@@ -20,6 +20,9 @@ before it adds, so it is P-521's addition for any two points.
 `Rind.X86_64.P521Ecdsa`'s verification builds on them.
 -/
 namespace rind.x86_64.P521
+
+-- Jacobian and affine coordinates are fixed-length slices.
+attribute [local step] try_from_copy_ok
 
 /-! ## Affine coordinates
 

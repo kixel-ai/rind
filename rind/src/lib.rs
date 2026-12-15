@@ -115,10 +115,10 @@ pub mod doc {
 /// let mut alice_key = [0u8; 32];
 /// let mut bob_key = [0u8; 32];
 /// salt.extract(alice_secret.as_ref())
-///     .and_then(|prk| prk.fill(&[b"key"], &mut alice_key))
+///     .fill(&[b"key"], &mut alice_key)
 ///     .unwrap();
 /// salt.extract(bob_secret.as_ref())
-///     .and_then(|prk| prk.fill(&[b"key"], &mut bob_key))
+///     .fill(&[b"key"], &mut bob_key)
 ///     .unwrap();
 /// assert_eq!(alice_key, bob_key);
 /// ```
@@ -166,9 +166,9 @@ pub mod agreement {
 /// let salt = rind::hkdf::Salt::new(&rind::hkdf::HKDF_SHA256, b"session salt");
 /// let mut sender_key = [0u8; 32];
 /// let mut recipient_key = [0u8; 32];
-/// salt.extract(sender_secret.as_ref())?
+/// salt.extract(sender_secret.as_ref())
 ///     .fill(&[b"key"], &mut sender_key)?;
-/// salt.extract(recipient_secret.as_ref())?
+/// salt.extract(recipient_secret.as_ref())
 ///     .fill(&[b"key"], &mut recipient_key)?;
 /// assert_eq!(sender_key, recipient_key);
 /// # Ok(())
@@ -386,6 +386,26 @@ pub mod ed25519 {
     pub use crate::high::signature::ed25519::{KeyPair, PublicKey, Seed, Signature};
 }
 
+/// Ed448 signatures ([RFC 8032], pure with the empty context).
+///
+/// ```
+/// # fn main() -> Result<(), rind::Error> {
+/// use rind::ed448::{KeyPair, PublicKey};
+///
+/// let key_pair = KeyPair::generate()?;
+/// let signature = key_pair.sign(b"hello");
+///
+/// let public_key = PublicKey::new(key_pair.public_key().as_ref())?;
+/// public_key.verify(b"hello", signature.as_ref())?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// [RFC 8032]: https://www.rfc-editor.org/rfc/rfc8032.html
+pub mod ed448 {
+    pub use crate::high::signature::ed448::{KeyPair, PublicKey, Seed, Signature};
+}
+
 /// ML-DSA signatures (FIPS 204): ML-DSA-44, ML-DSA-65, and ML-DSA-87, pure,
 /// signed and verified under a context string of up to 255 bytes.
 ///
@@ -532,10 +552,10 @@ pub mod constant_time {
 /// # fn main() -> Result<(), rind::Error> {
 /// use rind::{aead, hkdf, hmac};
 ///
-/// let prk = hkdf::Salt::new(&hkdf::HKDF_SHA256, b"salt").extract(b"input key material")?;
+/// let prk = hkdf::Salt::new(&hkdf::HKDF_SHA256, b"salt").extract(b"input key material");
 ///
-/// let aead_key = aead::Key::from(prk.expand(&[b"aead"], &aead::AES_256_GCM)?);
-/// let hmac_key = hmac::Key::from(prk.expand(&[b"hmac"], &hmac::HMAC_SHA256)?);
+/// let aead_key = prk.expand(&[b"aead"], &aead::AES_256_GCM);
+/// let hmac_key = prk.expand(&[b"hmac"], &hmac::HMAC_SHA256);
 ///
 /// let info: [&[u8]; 2] = [b"label", b"context"];
 /// let mut bytes = [0u8; 16];
@@ -548,7 +568,7 @@ pub mod constant_time {
 /// ```
 pub mod hkdf {
     pub use super::high::hkdf::{
-        Algorithm, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, KeyType, Okm, Prk, Salt,
+        Algorithm, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, KeyType, Prk, Salt,
     };
 
     /// HKDF algorithms only legacy protocols should use.

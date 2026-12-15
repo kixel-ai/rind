@@ -228,9 +228,7 @@ fn ct_binsec_hkdf() {
     use crate::hkdf::*;
 
     checked(|| {
-        let prk = Salt::new(&HKDF_SHA256, &[1; 32])
-            .extract(&secret::<32>(2))
-            .unwrap();
+        let prk = Salt::new(&HKDF_SHA256, &[1; 32]).extract(&secret::<32>(2));
         let mut okm = [0; 80];
         prk.fill(&[b"info"], &mut okm).unwrap();
         Prk::new(&HKDF_SHA256, &secret::<32>(3))

@@ -1,6 +1,8 @@
 module
 public import ArmPilot.Relation
 public import ArmPilot.Scope
+public import ArmPilot.Symbol
+import Std.Tactic.BVDecide
 
 /-!
 Each legal instance can actually execute, including every scaled offset.
@@ -137,15 +139,17 @@ private theorem rind_ok (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : Rind
     obtain ⟨r, mem, ok⟩ := writable p n h
     exact ⟨r, List.mem_append_right _ mem, ok⟩
   have count (k : Nat) (h : 1 ≤ k ∧ k ≤ 4) : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
+  have bound (sz : Size) : sz.bytes ≤ 32 := by cases sz <;> decide
   unfold rindCovered at hc
   split at hc <;> first | contradiction | simp only [RindLegal] at hl
   all_goals
     try rcases count _ hl with rfl | rfl | rfl | rfl
   all_goals
-    simp (disch := decide) [Rind.AArch64.exec, Rind.AArch64.ldVecs, Rind.AArch64.stVecs, Rind.AArch64.ldReps,
+    simp (disch := first | apply bound | decide) [Rind.AArch64.exec, Rind.AArch64.ldVecs, Rind.AArch64.stVecs, Rind.AArch64.ldReps,
       Rind.AArch64.ldQ, Rind.AArch64.stQ, Rind.AArch64.ldD, Rind.AArch64.stD, hl,
-      State.load, State.store, State.setV, aligned, readable, writable, vectors]
-  all_goals exact ⟨_, _, rfl, rfl⟩
+      Rind.AArch64.loadPairW, guard, Rind.AArch64.FrameBase.aligned, State.load, State.store, State.setV,
+      aligned, readable, writable, vectors]
+  all_goals first | rfl | exact ⟨_, _, rfl, rfl⟩
 
 theorem rindSucceeds (i : Rind.AArch64.Instr) (vl : VL) (hc : rindCovered i) (hl : RindLegal i) :
     ∃ s a t, RindRelated s a ∧ a.pc = 0 ∧ a.sp = 0 ∧ a.vl = vl ∧ Rind.AArch64.exec i s = some t := by
@@ -160,6 +164,26 @@ theorem rindSucceeds (i : Rind.AArch64.Instr) (vl : VL) (hc : rindCovered i) (hl
     omega
   obtain ⟨t, ht⟩ := rind_ok i hc hl g rfl rfl ok
   exact ⟨_, _, t, rel, rfl, rfl, rfl, ht⟩
+
+/-- Place ADRP on the page of S+A to witness the signed displacement premise. -/
+theorem adrOffsetSucceeds (d : Reg) (name : String) (off : Nat) (vl : VL) :
+    ∃ s a t, RindRelated s a ∧ a.vl = vl ∧ a.pc.toNat % 4 = 0 ∧
+      Rind.AArch64.exec (.adrOffset d name off) s = some t ∧
+      let p := s.vg.syms name + BitVec.ofNat 64 off
+      ((delta a.pc p).setWidth 21).signExtend 64 = delta a.pc p := by
+  let p := zero.syms name + BitVec.ofNat 64 off
+  let a := { machine vl with pc := page p }
+  have h := zero_related vl
+  refine ⟨⟨zero, 0⟩, a, _, ⟨⟨h.gpr, h.sp, h.nzcv, h.dit, h.low, h.mem⟩, rfl⟩, rfl, ?_, rfl, ?_⟩
+  · change (page p).toNat % 4 = 0
+    rw [show 4 = 2^2 by decide, ← BitVec.toNat_setWidth]
+    have z : (page p).setWidth 2 = 0 := by unfold page; bv_decide
+    rw [z]; rfl
+  · change ((delta (page p) p).setWidth 21).signExtend 64 = delta (page p) p
+    have z : delta (page p) p = 0 := by
+      unfold delta page
+      bv_decide
+    rw [z]; rfl
 
 theorem frameSucceeds (i : Instr) (vl : VL) (hc : frame i) (hl : Legal i) :
     ∃ s a t, Related s a ∧ a.sp.toNat % 16 = 0 ∧ a.vl = vl ∧

@@ -428,12 +428,11 @@ jobs:
             esac
           fi
           filter="(^|/)($libs)(/|\$)"
-          # RustCrypto, where aws-lc-rs and ring offer nothing to time rind
-          # against: Argon2id, SLH-DSA, X448 and X-Wing. All but X448 and X-Wing,
-          # whose bench targets also time rind, are the operations of the bench
-          # targets in RUSTCRYPTO_ONLY: change both.
+          # Time RustCrypto where aws-lc-rs and ring offer no baseline.
+          # RUSTCRYPTO_ONLY skips Argon2id and SLH-DSA on portable rows.
+          # Keep the portable rind rows for Ed448, X448 and X-Wing.
           if [ "${{ matrix.portable }}" != true ]; then
-            filter+='|^(argon2id|slhdsa|x448|xwing)-[^/]+/rustcrypto$'
+            filter+='|^(argon2id|slhdsa|ed448|x448|xwing)-[^/]+/rustcrypto$'
           fi
           read -ra args <<<"${{ steps.select.outputs.args }}"
           cargo=("${config[@]}" "${args[@]}" --target ${{ matrix.target }})
