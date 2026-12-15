@@ -16,4 +16,4 @@ Upstream harness work lives in `kixel-ai/swole` rather than here:
 ## Related
 
 - [bench](/quest/m5/bench/README.md) - weekly bench gating and shared-host collection rules
-- [bench-report-refresh](/quest/m5/bench-report-refresh.md) - regenerates `docs/benchmarks.md` and `README.md` before `rind` 0.7.0 once fairness fixes land
+- [bench-report-refresh](/quest/m5/bench-report-refresh.md) - regenerates `docs/benchmarks.md` and `README.md` before `rind` 0.7.0 (picks up whichever fairness quests have landed; not blocked by this epic)
