@@ -1133,9 +1133,9 @@ def Sha3StateHashed (s : high.digest.State) (algorithm : high.digest.Algorithm) 
   | .Fresh, .SHA3_256 => m = []
   | .Fresh, .SHA3_384 => m = []
   | .Fresh, .SHA3_512 => m = []
-  | .Sha3_256 hs, .SHA3_256 => Sha3Hashed hs.context m
-  | .Sha3_384 hs, .SHA3_384 => Sha3Hashed hs.context m
-  | .Sha3_512 hs, .SHA3_512 => Sha3Hashed hs.context m
+  | .Started (.Sha3_256 hs), .SHA3_256 => Sha3Hashed hs.context m
+  | .Started (.Sha3_384 hs), .SHA3_384 => Sha3Hashed hs.context m
+  | .Started (.Sha3_512 hs), .SHA3_512 => Sha3Hashed hs.context m
   | _, _ => False
 
 /-- A digest context of `algorithm`, a SHA-3, that has hashed `m`. -/
@@ -1159,13 +1159,12 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
-  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+  rcases s with _ | ⟨hs | hs | hs | hs | hs | hs | hs | hs | hs⟩ <;> cases a <;>
     simp only [Sha3StateHashed] at hc
   · subst hc
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_256Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_256Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_256Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_256Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 136#usize 32#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1175,7 +1174,6 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_384Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_384Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_384Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_384Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 104#usize 48#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1185,7 +1183,6 @@ theorem sha3_context_update (h : RunsSha3) (c : high.digest.Context)
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start,
       high.digest.Sha3_512Context.Insts.RindHighDigestVariant.NEW,
       high.digest.Sha3_512Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha3_512Context.Insts.RindHighDigestVariant.hashing,
       high.digest.Sha3_512Context.Insts.RindHighHashHashContext.update]
     step with sha3ctx_new_spec 72#usize 64#usize rfl (by decide) as ⟨c0, hc0⟩
     step with sha3ctx_update_spec h (by decide) _ _ hc0 data as ⟨c', hc'⟩
@@ -1210,7 +1207,7 @@ theorem sha3_context_finish (h : RunsSha3) (c : high.digest.Context)
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b => bv b.val = f (bv m) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+  rcases s with _ | ⟨hs | hs | hs | hs | hs | hs | hs | hs | hs⟩ <;> cases a <;>
     simp only [Sha3StateHashed] at hc
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA3_256

@@ -18,7 +18,7 @@ pub struct Algorithm {
     // The only paths to the hash's code, so a binary links only the hashes
     // whose algorithms it names.
     hash: fn(&[u8]) -> Digest,
-    start: fn(&mut State, &[u8]),
+    start: fn(&[u8]) -> Active,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -144,42 +144,34 @@ pub fn digest(algorithm: &'static Algorithm, data: &[u8]) -> Digest {
 #[derive(Clone)]
 pub struct Context(Computation);
 
-/// A [`Context`]'s algorithm and state.
-///
-/// `Copy`, so a clone copies the whole value at once rather than each field,
-/// through a temporary, around the padding after `algorithm`.
+/// Copy the whole computation at once when cloning a context.
 #[derive(Clone, Copy)]
-#[repr(C)]
+#[repr(C, align(16))]
 struct Computation {
     algorithm: &'static Algorithm,
     state: State,
 }
 
-// `repr(u8)` lays every variant out as the tag then its `Hashing`, so `ops`
-// sits at one offset in each, and, on 64-bit targets, each context 16
-// bytes in, and 32 bytes into a `Context`, after its algorithm.
-//
-// A load cannot take its bytes from a store still in flight that it only
-// partly overlaps, or that crosses a cache line, and waits for the stores to
-// reach the cache: on Zen 5 that cost a SHA-256 context 16 ns at 16 bytes.
-// Keep the stores and loads aligned and avoid moves during updates.
-// A consuming finish can still copy the context even when inlined.
-//
-// - 16-byte aligned, with the contexts' 16-byte lanes on 16-byte offsets,
-//   so no lane crosses a cache line, and a `Box` of it takes `malloc`'s
-//   ordinary path rather than the slower aligned one a cache line's
-//   alignment needs.
-// - Started as `Fresh`, so moving a new context, as into a `Box`, moves no
-//   hash state through `memcpy`, whose wide loads would wait on the stores
-//   that built it.
-// - `Copy`, so a clone is one copy of the source rather than a copy of its
-//   variant into a temporary and then of the temporary.
+// Keep the fresh tag separate from the value returned by `start`. With a
+// pointer-sized tag there is no padding before that value on 64-bit targets,
+// so LLVM can build it directly in the consuming finish's stack slot.
 #[derive(Clone, Copy)]
-#[repr(u8, align(16))]
+#[repr(usize)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "keep streaming hashes allocation-free and the computation Copy"
+)]
 enum State {
-    /// Nothing hashed yet: the first update starts the context's algorithm
-    /// in place.
     Fresh,
+    Started(Active),
+}
+
+// Each variant puts its ops pointer at the same offset. On 64-bit targets
+// the hash context starts 32 bytes into the aligned computation, so its
+// 16-byte lanes never straddle cache lines (see `mid::sha2`).
+#[derive(Clone, Copy)]
+#[repr(u8)]
+enum Active {
     Md5(Hashing<Md5Context>),
     Sha1(Hashing<Sha1Context>),
     Sha256(Hashing<Sha256Context>),
@@ -192,39 +184,45 @@ enum State {
 }
 
 impl State {
+    #[inline]
     fn update(&mut self, algorithm: &Algorithm, data: &[u8]) {
         match self {
-            Self::Fresh => (algorithm.start)(self, data),
-            Self::Md5(hashing) => hashing.update(data),
-            Self::Sha1(hashing) => hashing.update(data),
-            Self::Sha256(hashing) => hashing.update(data),
-            Self::Sha384(hashing) => hashing.update(data),
-            Self::Sha512(hashing) => hashing.update(data),
-            Self::Sha512_256(hashing) => hashing.update(data),
-            Self::Sha3_256(hashing) => hashing.update(data),
-            Self::Sha3_384(hashing) => hashing.update(data),
-            Self::Sha3_512(hashing) => hashing.update(data),
+            Self::Fresh => *self = Self::Started((algorithm.start)(data)),
+            Self::Started(active) => match active {
+                Active::Md5(hashing) => hashing.update(data),
+                Active::Sha1(hashing) => hashing.update(data),
+                Active::Sha256(hashing) => hashing.update(data),
+                Active::Sha384(hashing) => hashing.update(data),
+                Active::Sha512(hashing) => hashing.update(data),
+                Active::Sha512_256(hashing) => hashing.update(data),
+                Active::Sha3_256(hashing) => hashing.update(data),
+                Active::Sha3_384(hashing) => hashing.update(data),
+                Active::Sha3_512(hashing) => hashing.update(data),
+            },
         }
     }
 
+    #[inline]
     fn finish(&self, algorithm: &Algorithm) -> Digest {
         match self {
             Self::Fresh => (algorithm.hash)(&[]),
-            Self::Md5(hashing) => hashing.finish(),
-            Self::Sha1(hashing) => hashing.finish(),
-            Self::Sha256(hashing) => hashing.finish(),
-            Self::Sha384(hashing) => hashing.finish(),
-            Self::Sha512(hashing) => hashing.finish(),
-            Self::Sha512_256(hashing) => hashing.finish(),
-            Self::Sha3_256(hashing) => hashing.finish(),
-            Self::Sha3_384(hashing) => hashing.finish(),
-            Self::Sha3_512(hashing) => hashing.finish(),
+            Self::Started(active) => match active {
+                Active::Md5(hashing) => hashing.finish(),
+                Active::Sha1(hashing) => hashing.finish(),
+                Active::Sha256(hashing) => hashing.finish(),
+                Active::Sha384(hashing) => hashing.finish(),
+                Active::Sha512(hashing) => hashing.finish(),
+                Active::Sha512_256(hashing) => hashing.finish(),
+                Active::Sha3_256(hashing) => hashing.finish(),
+                Active::Sha3_384(hashing) => hashing.finish(),
+                Active::Sha3_512(hashing) => hashing.finish(),
+            },
         }
     }
 }
 
 /// A hash context with its hash's code, which it reaches only through
-/// `ops`: matching on [`State`] then names no hash's code.
+/// `ops`: matching on [`Active`] then names no hash's code.
 ///
 /// `ops` comes first, so every variant holds it at one offset and the match
 /// folds to a single load rather than a jump per variant.
@@ -241,21 +239,18 @@ struct Ops<C> {
 }
 
 impl<C: Variant> Hashing<C> {
-    /// Starts `state` hashing with `C`, from `data`, building the context
-    /// where `state` lives.
-    fn start(state: &mut State, data: &[u8]) {
-        *state = C::state(Self {
+    fn start(data: &[u8]) -> Active {
+        let mut context = C::NEW;
+        context.update(data);
+        C::state(Self {
             ops: const {
                 &Ops {
                     update: C::update,
                     finish: C::finish,
                 }
             },
-            context: C::NEW,
-        });
-        if let Some(hashing) = C::hashing(state) {
-            hashing.context.update(data);
-        }
+            context,
+        })
     }
 
     fn update(&mut self, data: &[u8]) {
@@ -267,17 +262,14 @@ impl<C: Variant> Hashing<C> {
     }
 }
 
-/// A hash's context, as a [`State`] variant holds it.
+/// A hash's context, as an [`Active`] variant holds it.
 trait Variant: HashContext + Copy + 'static {
     /// A context before any input.
     // A constant rather than a function, so starting a context copies it
     // from read-only memory instead of building it on the stack.
     const NEW: Self;
 
-    fn state(hashing: Hashing<Self>) -> State;
-
-    /// The `Hashing` `state` holds, if it is this hash's.
-    fn hashing(state: &mut State) -> Option<&mut Hashing<Self>>;
+    fn state(hashing: Hashing<Self>) -> Active;
 }
 
 macro_rules! variant {
@@ -285,15 +277,8 @@ macro_rules! variant {
         impl Variant for $context {
             const NEW: Self = $new;
 
-            fn state(hashing: Hashing<Self>) -> State {
-                State::$variant(hashing)
-            }
-
-            fn hashing(state: &mut State) -> Option<&mut Hashing<Self>> {
-                match state {
-                    State::$variant(hashing) => Some(hashing),
-                    _ => None,
-                }
+            fn state(hashing: Hashing<Self>) -> Active {
+                Active::$variant(hashing)
             }
         }
     };
@@ -398,6 +383,7 @@ impl Context {
     }
 
     /// Adds `data` to the message.
+    #[inline]
     pub fn update(&mut self, data: &[u8]) {
         // The compressors enter instead, so an update that only buffers skips
         // the cost of enabling DIT.
@@ -787,11 +773,14 @@ mod tests {
         for algorithm in [&SHA256, &SHA384, &SHA512, &SHA512_256] {
             let mut ctx = Context::new(algorithm);
             ctx.update(&[]);
-            let context: *const u8 = match &ctx.0.state {
-                State::Sha256(hashing) => core::ptr::from_ref(&hashing.context).cast(),
-                State::Sha384(hashing) => core::ptr::from_ref(&hashing.context).cast(),
-                State::Sha512(hashing) => core::ptr::from_ref(&hashing.context).cast(),
-                State::Sha512_256(hashing) => core::ptr::from_ref(&hashing.context).cast(),
+            let State::Started(active) = &ctx.0.state else {
+                unreachable!()
+            };
+            let context: *const u8 = match active {
+                Active::Sha256(hashing) => core::ptr::from_ref(&hashing.context).cast(),
+                Active::Sha384(hashing) => core::ptr::from_ref(&hashing.context).cast(),
+                Active::Sha512(hashing) => core::ptr::from_ref(&hashing.context).cast(),
+                Active::Sha512_256(hashing) => core::ptr::from_ref(&hashing.context).cast(),
                 _ => unreachable!(),
             };
             assert_eq!(

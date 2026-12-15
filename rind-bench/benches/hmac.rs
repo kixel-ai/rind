@@ -116,6 +116,14 @@ macro_rules! rows {
 
             use super::*;
 
+            #[bench(args = HASH_SIZES, setup = rind_input)]
+            fn streaming(input: &Dit<Buf>) {
+                let key = ::rind::hmac::Key::new(&$rind, &KEY);
+                let mut ctx = ::rind::hmac::Context::with_key(&key);
+                ctx.update(input);
+                black_box(ctx.sign());
+            }
+
             fn keyed(size: Size) -> Dit<(::rind::hmac::Key, Buf)> {
                 Dit::hold((::rind::hmac::Key::new(&$rind, &KEY), size.zeros()))
             }

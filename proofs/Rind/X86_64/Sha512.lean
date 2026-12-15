@@ -176,9 +176,9 @@ def StateHashed (s : high.digest.State) (algorithm : high.digest.Algorithm) (m :
   | .Fresh, .SHA384 => m = []
   | .Fresh, .SHA512 => m = []
   | .Fresh, .SHA512_256 => m = []
-  | .Sha384 hs, .SHA384 => Hashed sha384Iv hs.context.inner m
-  | .Sha512 hs, .SHA512 => Hashed sha512Iv hs.context m
-  | .Sha512_256 hs, .SHA512_256 => Hashed sha512_256Iv hs.context.inner m
+  | .Started (.Sha384 hs), .SHA384 => Hashed sha384Iv hs.context.inner m
+  | .Started (.Sha512 hs), .SHA512 => Hashed sha512Iv hs.context m
+  | .Started (.Sha512_256 hs), .SHA512_256 => Hashed sha512_256Iv hs.context.inner m
   | _, _ => False
 
 /-- A digest context of `algorithm`, in the SHA-512 family, that has hashed `m`. -/
@@ -226,13 +226,12 @@ theorem context_update (h : RunsSha512) (c : high.digest.Context) (algorithm : h
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   unfold high.digest.Context.update high.digest.State.update high.digest.Hashing.update
-  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+  rcases s with _ | ⟨hs | hs | hs | hs | hs | hs | hs | hs | hs⟩ <;> cases a <;>
     simp only [StateHashed] at hc
   · subst hc
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start]
     step with sha384_variant_new as ⟨c0, hc0⟩
-    simp only [high.hash.Sha384Context.Insts.RindHighDigestVariant.state,
-      high.hash.Sha384Context.Insts.RindHighDigestVariant.hashing, bind_ok]
+    simp only [high.hash.Sha384Context.Insts.RindHighDigestVariant.state, bind_ok]
     simp only [high.hash.Sha384Context.Insts.RindHighHashHashContext.update,
       mid.sha2.Sha384Context.update]
     step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- armv7: h32 -/ as ⟨c', hc'⟩
@@ -241,8 +240,7 @@ theorem context_update (h : RunsSha512) (c : high.digest.Context) (algorithm : h
   · subst hc
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start]
     step with sha512_variant_new as ⟨c0, hc0⟩
-    simp only [high.hash.Sha512Context.Insts.RindHighDigestVariant.state,
-      high.hash.Sha512Context.Insts.RindHighDigestVariant.hashing, bind_ok]
+    simp only [high.hash.Sha512Context.Insts.RindHighDigestVariant.state, bind_ok]
     simp only [high.hash.Sha512Context.Insts.RindHighHashHashContext.update]
     step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- armv7: h32 -/ as ⟨c', hc'⟩
     simpa [ContextHashed, StateHashed,
@@ -250,8 +248,7 @@ theorem context_update (h : RunsSha512) (c : high.digest.Context) (algorithm : h
   · subst hc
     simp only [high.digest.Algorithm.start, high.digest.Hashing.start]
     step with sha512_256_variant_new as ⟨c0, hc0⟩
-    simp only [high.digest.Sha512_256Context.Insts.RindHighDigestVariant.state,
-      high.digest.Sha512_256Context.Insts.RindHighDigestVariant.hashing, bind_ok]
+    simp only [high.digest.Sha512_256Context.Insts.RindHighDigestVariant.state, bind_ok]
     simp only [high.digest.Sha512_256Context.Insts.RindHighHashHashContext.update,
       mid.sha2.Sha512_256Context.update]
     step with context_update_spec h _ _ _ data hc0 (by simpa using hl) /- armv7: h32 -/ as ⟨c', hc'⟩
@@ -278,7 +275,7 @@ theorem context_finish (h : RunsSha512) (c : high.digest.Context) (algorithm : h
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b => b.val = f m ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
-  rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
+  rcases s with _ | ⟨hs | hs | hs | hs | hs | hs | hs | hs | hs⟩ <;> cases a <;>
     simp only [StateHashed, sha512Family, Option.some.injEq] at hc hf <;> subst hf
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA384
