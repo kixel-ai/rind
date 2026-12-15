@@ -2905,7 +2905,13 @@ check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' '
     'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
     'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
     'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
-    'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {'
+    'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
+    'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"
+gcm_stream_items() {
+    items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableBorrow<' "impl<'a, T> ZeroableBorrow<"
+    items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
+}
+check_quote GcmStream gcm_stream_items
 gcm_items() {
     items rind/src/aead/gcm.rs 'pub enum TagLength {' 'impl TagLength {' "pub struct Iv<'a>(&'a [u8]);" \
         'pub struct Key {' 'impl Key {' 'pub struct Tag {' 'impl AsRef<[u8]> for Tag {'
@@ -3586,6 +3592,8 @@ symmetric=(
     --start-from 'crate::mid::aes_kw::AesKek::_'
     --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}'
     --start-from crate::mid::aes_gcm::AesGcm::new
+    --start-from crate::mid::aes_gcm::AesGcm::ctr
+    --start-from crate::mid::aes_gcm::AesGcm::ghash
     --start-from crate::mid::aes_gcm::AesGcm::encrypt
     --start-from crate::mid::aes_gcm::AesGcm::decrypt
     --start-from crate::mid::aes_gcm::AesGcm::encrypt_any
@@ -5063,7 +5071,7 @@ for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch
     Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P384Ecdsa P384Signature P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -5303,6 +5311,7 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^ope
 # translation includes only ChaCha20-Poly1305, so reject AES keys, and
 # translates no symmetric family, so the copies read the target's alone.
 sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
+    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStream$/d' \
     -e '/^The model departs from the Rust in four ways/c\
 The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
 the AES statics and fails on an AES key. The shared dispatch model also\
@@ -5349,6 +5358,7 @@ for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
         s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
+        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStream$/d
         /^open rind\.armv7\.symmetric/d
         /^open /s/ rind\.armv7\.\(curve25519\|curves\)\>//g
         s/rind\.armv7\.symmetric/rind.armv7/g' \

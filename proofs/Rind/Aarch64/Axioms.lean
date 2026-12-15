@@ -4454,6 +4454,17 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms aes_gcm_new
 
+/-- info: rind.aarch64.witness.aesGcmSealer witnesses rind.aarch64.aes_gcm_sealer; outside facts: [((∃ e,
+       low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+     ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧
+   ∃ o, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness aes_gcm_sealer using witness.aesGcmSealer
+
+/-- info: 'rind.aarch64.aes_gcm_sealer' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms aes_gcm_sealer
+
 /-- info: rind.aarch64.witness.aesGcmSeal witnesses rind.aarch64.aes_gcm_seal; outside facts: [((∃ e,
        low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
      ∃ opt, low.aarch64.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok opt) ∧

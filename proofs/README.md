@@ -142,7 +142,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Armv7/Rsa`: `FunsExternal`
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
-- `Rind`: `Hide`, `ReuseCache`
+- `Rind`: `GcmStream`, `Hide`, `ReuseCache`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `VpaesModel`, `XWingModel`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -4467,6 +4467,27 @@ do, under `RunsAesGcm`: the entry guard
 passes and the crypto extension check returns. Only the hardware path
 needs the SHA3 check to return and the lazy VG cell to start empty.
 
+`aes_gcm_sealer` in `Rind/X86_64/GcmSealer.lean` and its aarch64 copy
+proves `aead::Key::new` and `aead::Sealer::{new, update, finish}` against
+Vale's one-shot `gcmEncrypt` for AES-128, AES-192 and AES-256 under the
+same `RunsAesGcm` hypotheses. It covers every partition, including empty
+pieces and splits inside a block. Wrong key lengths and AAD of 2^61 bytes
+or more are refused. Passing 2^36 - 32 message bytes leaves the sealer
+and buffer unchanged, and the proof continues through subsequent calls.
+Only individual slices must fit in `usize`.
+
+`AeadDispatch` models the public dispatch. `Rind/GcmStream.lean` models
+the live key borrow and mutable slice loops that Aeneas cannot translate.
+Both quote the Rust. `GcmStreamProof` tracks the counter, GHASH after
+padded AAD and complete ciphertext blocks, and the pending ciphertext
+prefix and unused keystream. It proves final padding, big-endian bit
+lengths and masking at counter one. `GcmMethods` and each target's
+`GcmBackend` connect this invariant to the translated `AesGcm::ctr` and
+`AesGcm::ghash` from any accumulator. The constructor establishes both
+the GHASH table and the AES schedule, including the round count CTR
+reads. These paths use separate CTR and GHASH proofs on every tier,
+including VAES CTR on x86_64 and vpaes with NEON GHASH on aarch64.
+
 `aead::gcm::Key`, which takes an IV of any length and tags of any
 `TagLength`, is proven on the same tiers, in `Rind/X86_64/GcmKey.lean`, a
 hand model over `AeadDispatch` that quotes `rind/src/aead/gcm.rs`, and on
@@ -5353,7 +5374,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/S2nGcm.lean`, s2n-bignum's AES and GHASH specs, transliterated, and
   their proofs that they are Vale's; `Rind/S2nGcmAe.lean`, its GCM-AE,
   GCM-AD, and AES key schedules, likewise; `Rind/X86_64/GcmKey.lean`, the hand model
-  of `aead::gcm::Key` and its proofs; `Rind/X86_64/AeadVec.lean`, the AEAD
+  of `aead::gcm::Key` and its proofs. `Rind/{GcmCounter,GcmStream,GcmStreamProof,GcmMethods}.lean`,
+  both targets' `GcmBackend.lean` and `Rind/X86_64/GcmSealer.lean` cover incremental
+  AES-GCM. `Rind/X86_64/AeadVec.lean` covers the AEAD
   API's `Vec` buffers; `Rind/X86_64/ChaCha20Poly1305Api.lean`, the
   ChaCha20-Poly1305 and XChaCha20-Poly1305 proof down to the one pass, both
   shared with aarch64; `Rind/X86_64/ChaCha20Poly1305.lean`, the x86_64 one

@@ -2,6 +2,7 @@ module
 public import Rind.HypothesisWitness
 public import Rind.Aarch64.AesGcmAead
 public import Rind.Aarch64.GcmKey
+public import Rind.Aarch64.GcmSealer
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
@@ -88,6 +89,9 @@ private theorem keyReady (h : GcmChecks) : ∃ k, KeyReady .AES_128 key k := by
 
 theorem aesGcmNew (h : GcmChecks) : hypotheses_of% aes_gcm_new :=
   ⟨h.runs, .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, trivial⟩
+
+theorem aesGcmSealer (h : GcmChecks) : hypotheses_of% aes_gcm_sealer :=
+  ⟨h.runs, .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, nonce, data, [data], trivial⟩
 
 theorem aesGcmSeal (h : GcmChecks) : hypotheses_of% aes_gcm_seal := by
   obtain ⟨k, hk⟩ := keyReady h

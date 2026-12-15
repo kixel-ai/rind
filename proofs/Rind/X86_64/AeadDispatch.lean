@@ -1,5 +1,6 @@
 module
 public import Rind.X86_64.Symmetric.Funs
+public import Rind.GcmStream
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -292,6 +293,50 @@ impl From<[u8; 24]> for RandomNonce {
     }
 }
 
+pub struct Sealer<'a>(SealerState<'a>);
+
+enum SealerState<'a> {
+    AesGcm(GcmSealer<'a>),
+    ChaCha20Poly1305(ChaCha20Poly1305Sealer<'a>),
+}
+
+impl<'a> Sealer<'a> {
+    /// Starts sealing a message under `key` and `nonce`, authenticating `aad`.
+    ///
+    /// Fails with [`Error::WrongLength`] if `aad` is past AES-GCM's limit of
+    /// 2^61 - 1 bytes.
+    pub fn new(key: &'a Key, nonce: Nonce, aad: &[u8]) -> Result<Self, Error> {
+        Ok(Self(match &key.0 {
+            Inner::AesGcm(expanded) => {
+                SealerState::AesGcm(GcmSealer::new(&expanded.key, &nonce.0, aad)?)
+            }
+            Inner::ChaCha20Poly1305(expanded) => SealerState::ChaCha20Poly1305(
+                ChaCha20Poly1305Sealer::new(&expanded.key, &nonce.0, aad),
+            ),
+        }))
+    }
+
+    /// Encrypts the message's next piece in place, of any length.
+    ///
+    /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if the
+    /// message would pass the algorithm's limit: 2^36 - 32 bytes for AES-GCM,
+    /// and 2^38 - 64 bytes for ChaCha20-Poly1305.
+    pub fn update(&mut self, in_out: &mut [u8]) -> Result<(), Error> {
+        match &mut self.0 {
+            SealerState::AesGcm(sealer) => sealer.update(in_out),
+            SealerState::ChaCha20Poly1305(sealer) => sealer.update(in_out),
+        }
+    }
+
+    /// Returns the message's tag.
+    pub fn finish(mut self) -> Tag {
+        Tag(match &mut self.0 {
+            SealerState::AesGcm(sealer) => sealer.finish(),
+            SealerState::ChaCha20Poly1305(sealer) => sealer.finish(),
+        })
+    }
+}
+
 ```
 
 The model departs from the Rust in four ways, and adds no axiom:
@@ -490,5 +535,71 @@ def aead.RandomizedNonceKey.open_in_place (self : aead.RandomizedNonceKey) (nonc
       | .Ok () => ok (.Ok body, body)
       | .Err e => ok (.Err e, body)
     else fail .panic
+
+-- BEGIN incremental GCM
+/-- The other sealer is outside the AES proof. -/
+opaque aead.ChaChaState : Type
+
+inductive aead.Sealer where
+  | AesGcm (key : rind.gcm.Methods) (state : rind.gcm.State)
+  | ChaCha20Poly1305 (state : aead.ChaChaState)
+
+opaque aead.ChaChaState.new : mid.chacha20poly1305.ChaCha20Poly1305 → aead.Nonce → Slice U8 →
+  Result aead.ChaChaState
+opaque aead.ChaChaState.update : aead.ChaChaState → Slice U8 →
+  Result (core.result.Result Unit error.Error × aead.ChaChaState × Slice U8)
+opaque aead.ChaChaState.finish : aead.ChaChaState → Result aead.Tag
+
+/-- Bind the live borrow and nonce to the two translated methods. -/
+def aead.sealerMethods (g : mid.aes_gcm.AesGcm) (nonce : aead.Nonce) : rind.gcm.Methods :=
+  rind.gcm.methods (g.ctr nonce.bytes) g.ghash
+
+/-- `Sealer::new` and the length check before the AAD loop. -/
+def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice U8) :
+    Result (core.result.Result aead.Sealer error.Error) := do
+  match key with
+  | .AesGcm g =>
+    let checked ← mid.aes.check_gcm_lengths aad.len 0#usize
+    match checked with
+    | .Err e => ok (.Err e)
+    | .Ok () =>
+      let _ ← low.entry.Entry.new_secret
+      let k := aead.sealerMethods g nonce
+      let st ← rind.gcm.start k aad.val
+      ok (.Ok (.AesGcm k st))
+  | .ChaCha20Poly1305 g =>
+    let st ← aead.ChaChaState.new g nonce aad
+    ok (.Ok (.ChaCha20Poly1305 st))
+
+/-- `Sealer::update`, returning both mutable arguments, including on refusal. -/
+def aead.Sealer.update (self : aead.Sealer) (input : Slice U8) :
+    Result (core.result.Result Unit error.Error × aead.Sealer × Slice U8) := do
+  match self with
+  | .AesGcm k st =>
+    if rind.gcm.accepted st input.length then
+      let _ ← low.entry.Entry.new_secret
+      let (cursor, out) ← rind.gcm.piece k st.cursor (st.len % 16) input.val
+      if h : out.length ≤ Usize.max then
+        let buf ← low.ct.public_slice (Slice.from out h)
+        ok (.Ok (), .AesGcm k { st with cursor, len := st.len + input.length }, buf)
+      else fail .panic
+    else ok (.Err .WrongLength, self, input)
+  | .ChaCha20Poly1305 st =>
+    let (r, next, buf) ← aead.ChaChaState.update st input
+    ok (r, .ChaCha20Poly1305 next, buf)
+
+/-- `Sealer::finish` consumes the state. Only the tag escapes. -/
+def aead.Sealer.finish (self : aead.Sealer) : Result aead.Tag := do
+  match self with
+  | .AesGcm k st =>
+    let _ ← low.entry.Entry.new_secret
+    let tag ← rind.gcm.finish k st
+    if h : tag.length = 16 then
+      let bytes := Std.Array.from tag (n := 16#usize) h
+      let _ ← low.ct.public_slice bytes.to_slice
+      ok ⟨bytes⟩
+    else fail .panic
+  | .ChaCha20Poly1305 st => aead.ChaChaState.finish st
+-- END incremental GCM
 
 end rind.x86_64.symmetric
