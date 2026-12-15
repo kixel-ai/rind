@@ -583,14 +583,14 @@ theorem range_i32_next (it : core.ops.range.Range I32) (hs : 0 ≤ it.start.val)
 /-- The square-root candidate, 519 squarings, is the input to the
 (p + 1)/4 = 2⁵¹⁹. -/
 theorem sqrt_candidate_spec (h : Runs) (a : ZMod p521) :
-    mid.p521.FieldElement.sqrt_candidate (Swu.repr a) ⦃ r =>
-      r = Swu.repr (a ^ ((p521 + 1) / 4)) ⦄ := by
+    mid.p521.FieldElement.sqrt_candidate (Field.repr a) ⦃ r =>
+      r = Field.repr (a ^ ((p521 + 1) / 4)) ⦄ := by
   have hexp : (p521 + 1) / 4 = 2 ^ 519 := by decide +kernel
   rw [hexp]
   unfold mid.p521.FieldElement.sqrt_candidate mid.p521.FieldElement.sqrt_candidate_loop
   apply loop.spec_decr_nat (fun x => (519 - x.1.start.val).toNat)
     (fun x => 0 ≤ x.1.start.val ∧ x.1.start.val ≤ 519 ∧ x.1.«end».val = 519 ∧
-      x.2 = Swu.repr (a ^ (2 ^ x.1.start.val.toNat)))
+      x.2 = Field.repr (a ^ (2 ^ x.1.start.val.toNat)))
   · rintro ⟨it, r⟩ ⟨hs0, hs519, hend, hr⟩
     dsimp only at hs0 hs519 hend hr ⊢
     subst hr
@@ -599,7 +599,7 @@ theorem sqrt_candidate_spec (h : Runs) (a : ZMod p521) :
     by_cases hlt : it.start.val < 519
     · obtain ⟨hsome, hst, hen⟩ := hn1 hlt
       obtain ⟨i, rfl⟩ := Option.isSome_iff_exists.mp hsome
-      simp only [Swu.sqr h, bind_ok, WP.spec_ok]
+      simp only [Field.sqr h, bind_ok, WP.spec_ok]
       refine ⟨by omega, by omega, by rw [hen]; exact hend, ?_, by omega⟩
       rw [hst, ← pow_mul, show (it.start.val + 1).toNat = it.start.val.toNat + 1 by omega, pow_succ]
     · rw [hn2 hlt]
@@ -607,11 +607,11 @@ theorem sqrt_candidate_spec (h : Runs) (a : ZMod p521) :
       rw [show it.start.val.toNat = 519 by omega]
   · simp
 
-theorem curve_a : mid.p521.CURVE_A = Swu.repr (-3) := by
+theorem curve_a : mid.p521.CURVE_A = Field.repr (-3) := by
   apply eq_limbArray
   decide +kernel
 
-theorem curve_b : mid.p521.CURVE_B = Swu.repr b521 := by
+theorem curve_b : mid.p521.CURVE_B = Field.repr b521 := by
   apply eq_limbArray
   decide +kernel
 
@@ -710,21 +710,21 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     subst this
     simp only [↓reduceIte]
     generalize hX : ((beNat xs : Nat) : ZMod p521) = X
-    have hwX : w = Swu.repr X := by
+    have hwX : w = Field.repr X := by
       apply eq_limbArray
       rw [hw, ← hX, ZMod.val_natCast, Nat.mod_eq_of_lt hlt]
     subst hwX
-    simp only [bind_ok, Swu.sqr h, curve_a, Swu.add, Swu.mul h, curve_b]
+    simp only [bind_ok, Field.sqr h, curve_a, Field.add, Field.mul h, curve_b]
     have hrhs : (X ^ 2 + -3) * X + (b521 : ZMod p521) = X ^ 3 - 3 * X + b521 := by ring
     rw [hrhs]
     generalize hY : (X ^ 3 - 3 * X + (b521 : ZMod p521)) ^ ((p521 + 1) / 4) = Y
     rw [decompress_cons t xs hxl htag hlt X Y hX hY]
     step with sqrt_candidate_spec h _ as ⟨y, hy⟩
     subst hy
-    rw [hY, Swu.sqr h]
+    rw [hY, Field.sqr h]
     simp only [bind_ok]
     step with fe_public_eq_spec _ _ as ⟨b1, hb1⟩
-    simp only [feNat, Swu.value, (ZMod.val_injective p521).eq_iff] at hb1
+    simp only [feNat, Field.value, (ZMod.val_injective p521).eq_iff] at hb1
     by_cases hsq : Y ^ 2 = X ^ 3 - 3 * X + b521
     swap
     · have : b1 = false := by simpa [hsq] using hb1
@@ -736,12 +736,12 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     have : b1 = true := by simpa [hsq] using hb1
     subst this
     rw [if_pos hsq]
-    simp only [↓reduceIte, Swu.neg, bind_ok]
-    have fst : Array.index_usize (Swu.repr Y) 0#usize = ok (⟨BitVec.ofNat 64 Y.val⟩ : U64) := by rfl
+    simp only [↓reduceIte, Field.neg, bind_ok]
+    have fst : Array.index_usize (Field.repr Y) 0#usize = ok (⟨BitVec.ofNat 64 Y.val⟩ : U64) := by rfl
     simp only [fst, lift, bind_ok]
     step with fe_select_spec _ _ _ as ⟨y2, hy2⟩
     rw [flip_val] at hy2
-    have hys : y2 = Swu.repr (if Y.val % 2 = t.val % 2 then Y else -Y) := by
+    have hys : y2 = Field.repr (if Y.val % 2 = t.val % 2 then Y else -Y) := by
       rw [hy2]
       by_cases hp : Y.val % 2 = t.val % 2
       · rw [if_pos (by omega), if_pos hp]
@@ -749,13 +749,13 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     subst hys
     step with from_xy_spec _ _ as ⟨pt, hpt⟩
     refine ⟨pt, rfl, ?_, ?_⟩
-    · have h9 : (Swu.repr X).val.length = 9 := (Swu.repr X).property
-      rw [hpt, List.take_append_of_le_length (by omega), List.take_of_length_le (by omega), Swu.value]
-    · have h9 : (Swu.repr X).val.length = 9 := (Swu.repr X).property
-      have h9' : (Swu.repr (if Y.val % 2 = t.val % 2 then Y else -Y)).val.length = 9 :=
-        (Swu.repr _).property
+    · have h9 : (Field.repr X).val.length = 9 := (Field.repr X).property
+      rw [hpt, List.take_append_of_le_length (by omega), List.take_of_length_le (by omega), Field.value]
+    · have h9 : (Field.repr X).val.length = 9 := (Field.repr X).property
+      have h9' : (Field.repr (if Y.val % 2 = t.val % 2 then Y else -Y)).val.length = 9 :=
+        (Field.repr _).property
       rw [hpt, List.drop_append_of_le_length (by omega), List.drop_of_length_le (by omega), List.nil_append,
-        List.take_of_length_le (by omega), Swu.value]
+        List.take_of_length_le (by omega), Field.value]
 
 /-- `p521::PublicKey::decompress`, into an output of at least 133 bytes: the
 uncompressed point SEC 1's decompression gives, or an error if none. -/

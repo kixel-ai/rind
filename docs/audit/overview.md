@@ -127,7 +127,6 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
-| blind-rsa-signatures | `910a4d905ba2` | `admin/sync-vectors` | RFC 9474 test vectors |
 | draft-connolly-cfrg-xwing-kem | `984c2f7a93b8` | `admin/sync-vectors` | X-Wing test vectors |
 | draft-ietf-hpke-pq | `6433c8fce0b8` | `admin/sync-vectors` | ML-KEM and MLKEM768-X25519 test vectors |
 | cfg-if | 1.0.5 | `Cargo.lock` | a macro for `cfg` blocks |
@@ -199,6 +198,11 @@ establishes, and what it does not:
   replayed on every tier and against the portable backend. Coverage does
   not measure what fuzzing reaches.
   [OSS-Fuzz](/quest/m2/confidence/oss-fuzz.md) is not running yet.
+- **Lean spec fuzzing** runs the compiled specs and rind on the same
+  generated cases, independently of assembly that rind shares with
+  aws-lc-rs. A disagreement can expose a bug in either implementation.
+  The weekly job runs the native x86_64 backend and checks results and
+  refusal verdicts. See [TESTING.md](../../TESTING.md#lean-spec-fuzzing).
 - **ctgrind** (`admin/ctgrind`, weekly, in release and debug builds, armv7's
   included) runs the unit tests under valgrind, failing on a branch or address
   that depends on a marked secret. It sees only the paths the tests take,

@@ -174,24 +174,124 @@ The opaque alignment choice has no specification axiom. Both loads must
 give the same answer.
 -/
 
+/-- info: rind.mcu.witness.mac witnesses rind.mcu.poly.mac_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness poly.mac_spec using witness.mac
 #bv_axioms poly.mac_spec
+
+/-- info: rind.mcu.witness.sealSpec witnesses rind.mcu.chacha20poly1305.seal_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20poly1305.seal_spec using witness.sealSpec
 #bv_axioms chacha20poly1305.seal_spec
+
+/-- info: rind.mcu.witness.openTag witnesses rind.mcu.chacha20poly1305.open_spec; outside facts: [low.entry.Entry.assert_held =
+   Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.open_spec using witness.openTag
 #bv_axioms chacha20poly1305.open_spec
+
+/-- info: rind.mcu.witness.encrypt witnesses rind.mcu.chacha20poly1305.encrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20poly1305.encrypt_spec using witness.encrypt
 #bv_axioms chacha20poly1305.encrypt_spec
+
+/-- info: rind.mcu.witness.decrypt witnesses rind.mcu.chacha20poly1305.decrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.decrypt_spec using witness.decrypt
 #bv_axioms chacha20poly1305.decrypt_spec
+
+/-- info: rind.mcu.witness.xencrypt witnesses rind.mcu.chacha20poly1305.xencrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20poly1305.xencrypt_spec using witness.xencrypt
 #bv_axioms chacha20poly1305.xencrypt_spec
+
+/-- info: rind.mcu.witness.xdecrypt witnesses rind.mcu.chacha20poly1305.xdecrypt_spec; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.xdecrypt_spec using witness.xdecrypt
 #bv_axioms chacha20poly1305.xdecrypt_spec
+
+/-- info: rind.mcu.witness.chachaKey witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_new using witness.chachaKey
 #bv_axioms chacha20poly1305.chacha20_poly1305_new
+
+/-- info: rind.mcu.witness.chachaSeal witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_seal; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_seal using witness.chachaSeal
 #bv_axioms chacha20poly1305.chacha20_poly1305_seal
+
+/-- info: rind.mcu.witness.chachaAppend witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_seal_append_tag; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_seal_append_tag using witness.chachaAppend
 #bv_axioms chacha20poly1305.chacha20_poly1305_seal_append_tag
+
+/-- info: rind.mcu.witness.chachaOpenTag witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_open_separate_tag; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_open_separate_tag using witness.chachaOpenTag
 #bv_axioms chacha20poly1305.chacha20_poly1305_open_separate_tag
+
+/-- info: rind.mcu.witness.chachaOpen witnesses rind.mcu.chacha20poly1305.chacha20_poly1305_open; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.chacha20_poly1305_open using witness.chachaOpen
 #bv_axioms chacha20poly1305.chacha20_poly1305_open
+
+/-- info: rind.mcu.witness.bytes32 witnesses rind.mcu.chacha20poly1305.randomized_nonce_key_new; outside facts: [] -/
+#guard_msgs in
+#check_witness chacha20poly1305.randomized_nonce_key_new using witness.bytes32
 #bv_axioms chacha20poly1305.randomized_nonce_key_new
+
+/-- info: rind.mcu.witness.randomAppend witnesses rind.mcu.chacha20poly1305.randomized_nonce_key_seal_append_tag; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness chacha20poly1305.randomized_nonce_key_seal_append_tag using witness.randomAppend
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag
+
+/-- info: rind.mcu.witness.randomAppendVec witnesses rind.mcu.chacha20poly1305.randomized_nonce_key_seal_append_tag_vec; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 24#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness chacha20poly1305.randomized_nonce_key_seal_append_tag_vec using witness.randomAppendVec
 #bv_axioms chacha20poly1305.randomized_nonce_key_seal_append_tag_vec
+
+/-- info: rind.mcu.witness.randomOpen witnesses rind.mcu.chacha20poly1305.randomized_nonce_key_open; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20poly1305.randomized_nonce_key_open using witness.randomOpen
 #bv_axioms chacha20poly1305.randomized_nonce_key_open
+
+/-- info: rind.mcu.witness.chachaOpen witnesses rind.mcu.chacha20_poly1305_open_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
 #bv_axioms chacha20_poly1305_open_panic_free
+
+/-- info: rind.mcu.witness.chachaOpenTag witnesses rind.mcu.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [∃
+   e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
 #bv_axioms chacha20_poly1305_open_separate_tag_panic_free
+
+/-- info: rind.mcu.witness.randomOpen witnesses rind.mcu.randomized_nonce_key_open_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness randomized_nonce_key_open_panic_free using witness.randomOpen
 #bv_axioms randomized_nonce_key_open_panic_free
 
 /-- info: rind.mcu.witness.md5Digest witnesses rind.mcu.md5_digest_api_spec; outside facts: [(∃ e,

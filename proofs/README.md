@@ -80,14 +80,14 @@ says what each trusted item is.
 In the five top-level `Rind/<Arch>/Axioms.lean` files, `#check_witness` checks
 one simultaneous assignment to the arguments of each theorem pinned with
 `#print axioms`, including implicit arguments, proofs and binders inside
-named contracts. On x86_64 this also covers every `#bv_axioms` theorem.
-The shared bitvector checker still rejects both unlisted ordinary axioms
+named contracts. `#bv_axioms` always requires a checked witness, including
+in the x86_64, ARMv7 and MCU pin files and the external-kernel fixture.
+The shared bitvector checker rejects both unlisted ordinary axioms
 and named axioms the theorem no longer uses. For `VG.ConstantTime`,
 `Rind/ExecWitness.lean` derives two runs from one concrete non-faulting
 execution with matching public inputs. The separate NIST, RSA, hash and Argon2
 [pin files](/quest/m1/auxiliary-hypothesis-witnesses.md) remain unchecked for
-joint satisfiability. The [ARMv7 and MCU bitvector pins](/quest/m1/bitvector-hypothesis-witnesses.md)
-use `#bv_axioms` and also lack this check.
+joint satisfiability.
 
 The guard records the witness and the opaque calls it assumes return. Direct axiom pins
 record the assumptions themselves. A witness that uses axioms beyond those
@@ -2671,7 +2671,7 @@ writes for aarch64:
 P-521 ECDH's agreement on x86_64 and aarch64, from the same `PrivateKey` to
 s2n-bignum's routines, in `Rind/X86_64/P521.lean`, which `admin/prove` also
 writes for aarch64, over s2n-bignum's `p521_jscalarmul` and
-`Rind/X86_64/P521Msm.lean`'s `Swu.as_affine_spec`, the conversion of its
+`Rind/X86_64/P521Msm.lean`'s `Field.as_affine_spec`, the conversion of its
 Jacobian result to affine coordinates:
 
 - `p521_agree`: a peer key is refused unless it is a 133-byte uncompressed
@@ -5518,12 +5518,12 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/X86_64/Ed25519Msm.lean`: that multiplication, its static tables
   included.
 - `Rind/X86_64/P521Msm.lean`, on both targets: P-521's point operations over
-  s2n-bignum's routines, and `Swu.as_affine_spec`, that
+  s2n-bignum's routines, and `Field.as_affine_spec`, that
   `JacobianPoint::as_affine` returns the reduced affine coordinates of a
   finite point and `(0, 0)` at infinity. `Rind/X86_64/P256Mont.lean` covers Montgomery
-  representatives in `P256.Swu` on x86_64, aarch64 and armv7.
+  representatives in `P256.Field` on x86_64, aarch64 and armv7.
   `Rind/X86_64/NistField.lean` covers Montgomery representatives in
-  `P384.Swu` and reduced values in `P521.Swu` on x86_64 and aarch64.
+  `P384.Field` and reduced values in `P521.Field` on x86_64 and aarch64.
   `Rind/X86_64/NistBytes.lean`: P-521's big-endian reads.
 - `Rind/X86_64/P256Dispatch.lean`, `Rind/X86_64/P256Agree.lean`, and
   `Rind/X86_64/P256.lean`: the hand model of P-256's key generation, and the
@@ -6037,14 +6037,14 @@ satisfy it on one P-256 dispatch target.
 transliterate. `admin/prove spec-tests` builds the specs into an executable,
 `Rind/SpecTest/Server.lean`'s `spec-server`, and the driver runs each on its
 algorithm's published vectors in `thirdparty/vectors/` (CAVP's, Wycheproof's,
-CCTV's, aws-lc's, and the RFCs' own), and ML-DSA's and SLH-DSA's ACVP vectors in
-`thirdparty/acvp/`, and on random inputs from a fixed seed
+CCTV's, aws-lc's, and the RFCs' own), the ACVP vectors in `thirdparty/acvp/`,
+and rind-ring's NIST RSA-PSS signing vectors. It also runs on random inputs from a fixed seed
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM and X-Wing encapsulations, ML-DSA signatures,
 ECDSA nonces, RSA-PSS salts, XChaCha20-Poly1305 nonces, and SLH-DSA keys and
 signatures), which the module
-documentation of `admin/spec-tests/src/main.rs` lists. RFC 6979's nonce,
+documentation of `admin/spec-tests/src/lib.rs` lists. RFC 6979's nonce,
 which rind computes only hedged with randomness of its own, is compared
 instead with RustCrypto's `rfc6979` on every curve under SHA-256, SHA-384,
 and SHA-512, so a P-521 candidate spans two or three HMAC outputs. By default
@@ -6062,7 +6062,7 @@ iterations (RFC 6070's 2^24), which would take hours. A case may send more than 
 spend a quarter of the budget, SLH-DSA's specs, which hash 1,000 to 2,000 times a
 second, run a handful of each set's ACVP vectors, and a few random cases
 whatever the budget, as `slhdsa` in `cases.rs` lists, and the specs `NO_RANDOM` in
-`admin/spec-tests/src/main.rs` lists run on no random inputs; the driver's
+`admin/spec-tests/src/lib.rs` lists run on no random inputs; the driver's
 table prints what each ran.
 
 The `core` section, in the `rest` group, tests the standard-library models
