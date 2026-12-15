@@ -227,7 +227,7 @@ class Render(unittest.TestCase):
         for meaning in ["fully proven", "proven under an assumption", "partly proven"]:
             self.assertEqual(svg.count(f'aria-label="{meaning}"'), 1)
         md = br.report(hosts(), None, verified, [])[br.REPORT]
-        self.assertIn("| X25519 | 30.00 µs ? | - | 33.00 µs ◐ | 300.00 µs |", md)
+        self.assertIn("| X25519 | **30.00 µs** ? | - | 33.00 µs ◐ | 300.00 µs |", md)
         self.assertIn("| ? | rind | `x25519-ecdh` | x86_64 | [Source](l) · [Coverage](https://rind.kixel.me/verified#proof-1) |", md)
 
     def test_shows_the_strongest_mark_that_holds(self):
@@ -320,10 +320,10 @@ class Render(unittest.TestCase):
                     "name": "ring", "library": "ring", "stripped_mb": 0.64, "tools": ["cc"], "crates": 1,
                     **({"seconds": 6.9, "low": 6.7, "high": 7.0, "cpu_seconds": 16} if timed else {}),
                 })
-                # Either mode gives the README the tools.
-                readme = files[br.README].split(br.COMPARISON_MARKERS[0])[1]
-                self.assertIn("| [ring](https://github.com/briansmith/ring) | [cc]", readme)
-                self.assertIn("| rind | [none]", readme)
+                # Either mode gives the report the tools.
+                report = files[br.REPORT]
+                self.assertIn("| [ring](https://github.com/briansmith/ring) | [cc]", report)
+                self.assertIn("| rind | [none]", report)
 
     def test_build_cost_from_before_its_mode_renders_as_dedicated(self):
         h = hosts()
@@ -432,6 +432,9 @@ class Render(unittest.TestCase):
         self.assertIn("| TLS 1.3 overall | 0.80× | 1.00× | 1.00× | 2.00× |", data[br.README])
         self.assertNotIn("faster than aws-lc-rs", data[br.README])
 
+    def test_readme_highlights_are_report_families(self):
+        self.assertLessEqual(br.HIGHLIGHTS, set(br.FAMILY.values()))
+
     def test_equal_family_weights_reverse_the_row_weighted_order(self):
         h = hosts()["nixos"]
         h["results"] = [
@@ -449,7 +452,7 @@ class Render(unittest.TestCase):
         self.assertIn("1.25× slower than aws-lc-rs", files[br.README])
         self.assertIn("within 1% of OpenSSL", files[br.README])
         self.assertIn("| TLS 1.3 overall | 0.80× | 1.00× | 1.00× |", files[br.README])
-        self.assertIn("| HMAC (reused key) | 100.00× | 1.00× | 1.00× |", files[br.README])
+        self.assertIn("| HMAC (reused key) | 100.00× | 1.00× | 1.00× |", files[br.REPORT])
 
     def test_boringssl_headline_at_rounding_boundary(self):
         h = hosts()["nixos"]
@@ -504,20 +507,21 @@ class Render(unittest.TestCase):
         ]
         files = br.report({"nixos": h}, None, VERIFIED, [])
         self.assertEqual(json.loads(files[br.SITE_DATA])["hosts"][0]["libraries"], ["rind", "aws-lc-rs", "ring"])
-        summary = files[br.README].split(br.COMPARISON_MARKERS[0])[1].split("<details>")[0]
+        summary = files[br.README].split(br.COMPARISON_MARKERS[0])[1].split(br.COMPARISON_MARKERS[1])[0]
         self.assertIn("2.00× faster than aws-lc-rs", summary)
         self.assertIn("| TLS 1.3 overall | 1.00× ◐ | 2.00× | 1.26× ◐ |", summary)
         self.assertIn("| X25519 | 1.00× ✓ | 2.00× | 4.00× ✓ |", summary)
         self.assertIn("| Ed25519 | 1.00× | 4.00× | 1.00× |", summary)
         self.assertIn("| HPKE for ECH | 1.00× | 6.00× | - |", summary)
         self.assertIn("| X25519MLKEM768 | 1.00× | 3.00× | - |", summary)
-        self.assertIn("| Argon2id | 1.00× | 0.01× | 0.01× |", summary)
+        self.assertNotIn("| Argon2id |", summary)
+        self.assertIn("| Argon2id | 1.00× | 0.01× | 0.01× |", files[br.REPORT])
 
     def test_dit_per_call_row_ranks_against_the_held_rows_rivals(self):
         h = hosts()
         lead, timed = br.standing(h)
         h["mini"]["results"].append({"operation": "dit-per-call/x25519-ecdh/{lib}", "library": "rind", "ns": 50000.0})
-        self.assertIn("| Without a DIT guard | 1.00× | 0.80× ✓ |", br.report({"mini": h["mini"]}, None, VERIFIED, [])[br.README])
+        self.assertIn("| Without a DIT guard | 1.00× | 0.80× ✓ |", br.report({"mini": h["mini"]}, None, VERIFIED, [])[br.REPORT])
         # The tally counts it as one more rind time, trailing ring's held one.
         self.assertEqual(br.standing(h), (lead, timed + 1))
         # It repeats the held row's code, so the held row's proof covers it.
@@ -546,7 +550,7 @@ class Render(unittest.TestCase):
         hidden = copy.deepcopy(h)
         hidden["mini"]["rind_cpu"]["cpuid"]["dit"] = 0
         self.assertNotIn("more a call than holding it", br.report(hidden, None, VERIFIED, [])[br.REPORT])
-        self.assertNotIn("| Without a DIT guard |", br.report(hidden, None, VERIFIED, [])[br.README])
+        self.assertNotIn("| Without a DIT guard |", br.report(hidden, None, VERIFIED, [])[br.REPORT])
         # Only aarch64 has DIT, so an x86_64 host never lists the rows as untimed.
         nixos = md.split("### `nixos`")[1].split("### `desktop`")[0]
         self.assertNotIn("without a DIT guard", nixos)
@@ -581,7 +585,7 @@ class Render(unittest.TestCase):
         self.assertNotIn("`fedora` |", md)
         self.assertIn("No weekly results yet.", md)
         self.assertIn("| Operation | rind | aws-lc-rs | ring | OpenSSL |", md)
-        self.assertIn("| X25519 | 30.00 µs ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
+        self.assertIn("| X25519 | **30.00 µs** ✓ | - | 33.00 µs ✓ | 300.00 µs |", md)
 
     def test_handshake_allocations_follow_the_pinned_test(self):
         md = br.report(hosts(), None, VERIFIED, [])[br.REPORT]
@@ -1064,7 +1068,7 @@ class Gaps(unittest.TestCase):
         self.assertIn("and CPUs 22,23, efficiency cores", md)
         self.assertIn("<summary>Times on desktop's E-cores</summary>", md)
         # The E-cores keep the same column order even though the winner changes.
-        self.assertIn("| AES-256-GCM seal, 16 KB | 2.40 µs ✓ | 2.00 µs |", md)
+        self.assertIn("| AES-256-GCM seal, 16 KB | 2.40 µs ✓ | **2.00 µs** |", md)
         self.assertIn(", noisy |", md)
         data = br.site_data(self.hosts, None, VERIFIED, gaps)
         # The site has no table for the E-cores, so the place links to none.
@@ -1482,15 +1486,15 @@ class Demote(unittest.TestCase):
 
 
 class Comparison(unittest.TestCase):
-    def test_readme_compares_every_timing_with_its_host_proof(self):
+    def test_report_compares_every_timing_with_its_host_proof(self):
         h = hosts()
         h["nixos"]["results"][1]["ns"] = 29999.9  # ties only after rounding
-        readme = br.report(h, None, VERIFIED, [])[br.README]
-        self.assertIn("| X25519 | 30.00 µs ✓ | - | **30.00 µs** ✓ | 300.00 µs |", readme)
+        report = br.report(h, None, VERIFIED, [])[br.REPORT]
+        self.assertIn("| X25519 | 30.00 µs ✓ | - | **30.00 µs** ✓ | 300.00 µs |", report)
         # The aarch64 proof is Linux-only. The Mac gets no check.
-        self.assertIn("| X25519 | **20.00 µs** | 40.00 µs ✓ |", readme)
-        self.assertIn("| AES-256-GCM seal, 16 KB | **2.00 µs** ✓ | 2.10 µs |", readme)
-        self.assertNotIn("| TLS 1.3 overall |", readme)
+        self.assertIn("| X25519 | **20.00 µs** | 40.00 µs ✓ |", report)
+        self.assertIn("| AES-256-GCM seal, 16 KB | **2.00 µs** ✓ | 2.10 µs |", report)
+        self.assertNotIn("| TLS 1.3 overall |", report)
 
     def test_readme_shows_geometric_mean_and_marks_partial_proof_coverage(self):
         h = hosts()["desktop"]
@@ -1498,11 +1502,13 @@ class Comparison(unittest.TestCase):
             {"operation": "aes256-gcm-open/{lib}/32B", "library": lib, "ns": ns}
             for lib, ns in [("rind", 100), ("aws-lc-rs", 200)]
         ]
-        readme = br.report({"desktop": h}, None, VERIFIED, [])[br.README]
+        files = br.report({"desktop": h}, None, VERIFIED, [])
+        readme = files[br.README]
         self.assertIn("1.45× faster than aws-lc-rs", readme)
         self.assertIn("| AES-256-GCM | 1.00× ◐ | 1.45× |", readme)
         self.assertIn("| TLS 1.3 overall | 1.00× ◐ | 1.45× |", readme)
-        self.assertIn("| AES-256-GCM open, 32 B | **100 ns** | 200 ns |", readme)
+        self.assertNotIn("AES-256-GCM open, 32 B", readme)
+        self.assertIn("| AES-256-GCM open, 32 B | **100 ns** | 200 ns |", files[br.REPORT])
 
     def cells(self, hosts):
         table = br.comparison_table(hosts, VERIFIED)

@@ -94,7 +94,7 @@ Outside the model:
 ## Provenance
 
 rind began as a copy of [Graviola](https://github.com/ctz/graviola) and no
-longer tracks it. [ALGORITHMS.md's Sources table](../../ALGORITHMS.md#sources)
+longer tracks it. [ALGORITHMS.md's Sources section](../../ALGORITHMS.md#sources)
 names every source of rind's code, Graviola and rind itself among them, and
 says what rind takes from each, under which license, and what of it is
 formally verified. Each file under `rind/src` names its license in an SPDX

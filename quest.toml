@@ -129,16 +129,19 @@ tier = "pr"
 paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
 run = "sh/dispatch.sh task versions"
 
+# ALGORITHMS.md's sources share the overview's pins and the license manifest.
 # docs/audit/overview.md's pins table is generated from the files that hold the pins, its
 # `unsafe` table must name every area whose Rust files hold `unsafe`, and the
 # quests it links name gaps that finishing them closes.
 [tests.audit]
 tier = "pr"
-paths = ["docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
+paths = ["ALGORITHMS.md", "docs/audit/overview.md", "Cargo.lock", "rind/Cargo.toml", "**/*.rs", "quest/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/audit",
+  "admin/sources.toml",
+  "admin/upstream-licenses.toml",
   "admin/import-*",
   "admin/sail-snapshot",
   "admin/prove-bytes",
