@@ -15,6 +15,7 @@ public import Rind.X86_64.Ed25519Witnesses
 public import Rind.X86_64.GcmWitnesses
 public import Rind.X86_64.KwWitnesses
 public import Rind.X86_64.AesWitnesses
+public import Rind.X86_64.Ssse3Witnesses
 public import Rind.SpecWitnesses
 public import Rind.X86_64.DispatchWitnesses
 public import Rind.X86_64.MlKemWitnesses
@@ -49,7 +50,17 @@ import all Rind.X86_64.AesNohwKey
 import all Rind.X86_64.AesNohwRound
 import all Rind.X86_64.GhashFold
 import all Rind.X86_64.GhashNohw
+import all Rind.X86_64.GhashSsse3
+import all Rind.X86_64.GhashSsse3Product
+import all Rind.X86_64.GhashSsse3Reduce
+import all Rind.X86_64.GhashSsse3Table
 import all Rind.X86_64.GhashWide
+import all Rind.X86_64.VpaesBasis
+import all Rind.X86_64.VpaesCipher
+import all Rind.X86_64.VpaesCtr
+import all Rind.X86_64.VpaesHelpers
+import all Rind.X86_64.VpaesKeys
+import all Rind.X86_64.VpaesRound
 public import Rind.X86_64.AesGcmComposed
 public import Rind.X86_64.AesNohwCbc
 public import Rind.X86_64.AesNohwKey
@@ -105,6 +116,9 @@ public import Rind.X86_64.S2nMlKemCt
 public import Rind.X86_64.S2nKeccakCt
 public import Rind.X86_64.MlKemCoding
 public import Rind.X86_64.MlKemCompressCt
+public import Rind.X86_64.VpaesCt
+public import Rind.X86_64.VpaesModesFfi
+public import Rind.X86_64.GhashSsse3Ffi
 public import Rind.X86_64.MlKemGeneric
 public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
@@ -276,7 +290,9 @@ change to the trust base.
 the compiled certificate checker for bit identities. The mode proofs
 consume the key and GHASH contracts that setup establishes.
 The CBC and GCM iterators are the quoted models in
-`AesNohwCbcModel` and `AesGcmModel`. -/
+`AesNohwCbcModel` and `AesGcmModel`. For SSSE3, `VpaesModel` quotes
+the Rust wrappers. The seven System V bindings below connect opaque
+calls to checked assembly and expose only their buffers and return values. -/
 
 /-- info: rind.x86_64.witness.nohwNew witnesses rind.x86_64.low.x86_64.aes_nohw.new_spec; outside facts: [] -/
 #guard_msgs in
@@ -323,15 +339,427 @@ The CBC and GCM iterators are the quoted models in
 #check_witness integer.ghash_spec using witness.integerGhash
 #bv_axioms integer.ghash_spec
 
-/-- info: rind.x86_64.witness.aesGcmNewSse2 witnesses rind.x86_64.aes_gcm_new_sse2; outside facts: [∃ e,
+/-- info: rind.x86_64.witness.ssse3.table_new_spec witnesses rind.x86_64.ssse3.table_new_spec; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
+#guard_msgs in
+#check_witness ssse3.table_new_spec using witness.ssse3.table_new_spec
+#bv_axioms ssse3.table_new_spec
+
+/-- info: rind.x86_64.witness.ssse3.rows_spec witnesses rind.x86_64.ssse3.TableFor.rows; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check =
+     Aeneas.Std.Result.ok
+       (some
+         ss)]; additional axioms: [_private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17] -/
+#guard_msgs in
+#check_witness ssse3.TableFor.rows using witness.ssse3.rows_spec with [
+  rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17]
+#bv_axioms ssse3.TableFor.rows
+
+/-- info: rind.x86_64.witness.ssse3.product_spec witnesses rind.x86_64.ssse3.product_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.product_spec using witness.ssse3.product_spec
+#bv_axioms ssse3.product_spec
+
+/-- info: rind.x86_64.witness.ssse3.ghash_spec witnesses rind.x86_64.ssse3.ghash_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.ghash_spec using witness.ssse3.ghash_spec
+#bv_axioms ssse3.ghash_spec
+
+/-- info: rind.x86_64.witness.ssse3.new_hashes witnesses rind.x86_64.ssse3.new_hashes; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
+#guard_msgs in
+#check_witness ssse3.new_hashes using witness.ssse3.new_hashes
+#bv_axioms ssse3.new_hashes ssse3.ghash_ffi
+
+/-- info: rind.x86_64.witness.ssse3.hashes witnesses rind.x86_64.ssse3_hashes; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check =
+     Aeneas.Std.Result.ok
+       (some
+         ss)]; additional axioms: [rind.x86_64.ssse3.ghash_ffi,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.rows_top._native.bv_decide.ax_1_14,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_eight._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_low._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.fold_row._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.high_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.reduce_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_15,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_25,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_30,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17] -/
+#guard_msgs in
+#check_witness ssse3_hashes using witness.ssse3.hashes with [
+  ssse3.ghash_ffi,
+  rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
+  rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
+  rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
+  rind.x86_64.ssse3.rows_top._native.bv_decide.ax_1_14,
+  rind.x86_64.ssse3.advance_eight._native.bv_decide.ax_1_5,
+  rind.x86_64.ssse3.advance_low._native.bv_decide.ax_1_5,
+  rind.x86_64.ssse3.fold_row._native.bv_decide.ax_1_5,
+  rind.x86_64.ssse3.high_eq._native.bv_decide.ax_1_17,
+  rind.x86_64.ssse3.reduce_eq._native.bv_decide.ax_1_17,
+  rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_10,
+  rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_15,
+  rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_20,
+  rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_25,
+  rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_30,
+  rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_5,
+  rind.x86_64.ssse3.spill_eq._native.bv_decide.ax_1_17,
+  rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17]
+#bv_axioms ssse3_hashes
+
+/-- info: rind.x86_64.witness.ssse3.preheat_spec witnesses Rind.X86_64.Vpaes.preheat_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.preheat_spec using witness.ssse3.preheat_spec
+#bv_axioms Rind.X86_64.Vpaes.preheat_spec
+
+/-- info: rind.x86_64.witness.ssse3.smear_spec witnesses Rind.X86_64.Vpaes.smear_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.smear_spec using witness.ssse3.smear_spec
+#bv_axioms Rind.X86_64.Vpaes.smear_spec
+
+/-- info: rind.x86_64.witness.ssse3.transform_spec witnesses Rind.X86_64.Vpaes.transform_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.transform_spec using witness.ssse3.transform_spec
+#bv_axioms Rind.X86_64.Vpaes.transform_spec
+
+/-- info: rind.x86_64.witness.ssse3.transform_encode witnesses Rind.X86_64.Vpaes.transform_encode; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.transform_encode using witness.ssse3.transform_encode
+#bv_axioms Rind.X86_64.Vpaes.transform_encode
+
+/-- info: rind.x86_64.witness.ssse3.transform_decode witnesses Rind.X86_64.Vpaes.transform_decode; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.transform_decode using witness.ssse3.transform_decode
+#bv_axioms Rind.X86_64.Vpaes.transform_decode
+
+/-- info: rind.x86_64.witness.ssse3.transform_inverse witnesses Rind.X86_64.Vpaes.transform_inverse; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.transform_inverse using witness.ssse3.transform_inverse
+#bv_axioms Rind.X86_64.Vpaes.transform_inverse
+
+/-- info: rind.x86_64.witness.ssse3.substitute_encode witnesses Rind.X86_64.Vpaes.substitute_encode; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.substitute_encode using witness.ssse3.substitute_encode
+#bv_axioms Rind.X86_64.Vpaes.substitute_encode
+
+/-- info: rind.x86_64.witness.ssse3.substitute_double witnesses Rind.X86_64.Vpaes.substitute_double; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.substitute_double using witness.ssse3.substitute_double
+#bv_axioms Rind.X86_64.Vpaes.substitute_double
+
+/-- info: rind.x86_64.witness.ssse3.substitute_last witnesses Rind.X86_64.Vpaes.substitute_last; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.substitute_last using witness.ssse3.substitute_last
+#bv_axioms Rind.X86_64.Vpaes.substitute_last
+
+/-- info: rind.x86_64.witness.ssse3.inverse_substitute witnesses Rind.X86_64.Vpaes.inverse_substitute; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.inverse_substitute using witness.ssse3.inverse_substitute
+#bv_axioms Rind.X86_64.Vpaes.inverse_substitute
+
+/-- info: rind.x86_64.witness.ssse3.low_round_spec witnesses Rind.X86_64.Vpaes.low_round_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.low_round_spec using witness.ssse3.low_round_spec
+#bv_axioms Rind.X86_64.Vpaes.low_round_spec
+
+/-- info: rind.x86_64.witness.ssse3.round_spec witnesses Rind.X86_64.Vpaes.round_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.round_spec using witness.ssse3.round_spec
+#bv_axioms Rind.X86_64.Vpaes.round_spec
+
+/-- info: rind.x86_64.witness.ssse3.mangle_spec witnesses Rind.X86_64.Vpaes.mangle_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.mangle_spec using witness.ssse3.mangle_spec
+#bv_axioms Rind.X86_64.Vpaes.mangle_spec
+
+/-- info: rind.x86_64.witness.ssse3.byte_permute witnesses Rind.X86_64.Vpaes.byte_permute; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.byte_permute using witness.ssse3.byte_permute
+#bv_axioms Rind.X86_64.Vpaes.byte_permute
+
+/-- info: rind.x86_64.witness.ssse3.byte_forwardKey witnesses Rind.X86_64.Vpaes.byte_forwardKey; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.byte_forwardKey using witness.ssse3.byte_forwardKey
+#bv_axioms Rind.X86_64.Vpaes.byte_forwardKey
+
+/-- info: rind.x86_64.witness.ssse3.backwardKey_encode witnesses Rind.X86_64.Vpaes.backwardKey_encode; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.backwardKey_encode using witness.ssse3.backwardKey_encode
+#bv_axioms Rind.X86_64.Vpaes.backwardKey_encode
+
+/-- info: rind.x86_64.witness.ssse3.expand128 witnesses Rind.X86_64.Vpaes.expand128; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.expand128 using witness.ssse3.expand128
+#bv_axioms Rind.X86_64.Vpaes.expand128
+
+/-- info: rind.x86_64.witness.ssse3.expand192 witnesses Rind.X86_64.Vpaes.expand192; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.expand192 using witness.ssse3.expand192
+#bv_axioms Rind.X86_64.Vpaes.expand192
+
+/-- info: rind.x86_64.witness.ssse3.expand192_tail witnesses Rind.X86_64.Vpaes.expand192_tail; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.expand192_tail using witness.ssse3.expand192_tail
+#bv_axioms Rind.X86_64.Vpaes.expand192_tail
+
+/-- info: rind.x86_64.witness.ssse3.expand256_even witnesses Rind.X86_64.Vpaes.expand256_even; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.expand256_even using witness.ssse3.expand256_even
+#bv_axioms Rind.X86_64.Vpaes.expand256_even
+
+/-- info: rind.x86_64.witness.ssse3.expand256_odd witnesses Rind.X86_64.Vpaes.expand256_odd; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.expand256_odd using witness.ssse3.expand256_odd
+#bv_axioms Rind.X86_64.Vpaes.expand256_odd
+
+/-- info: rind.x86_64.witness.ssse3.inverse_mask witnesses Rind.X86_64.Vpaes.inverse_mask; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.inverse_mask using witness.ssse3.inverse_mask
+#bv_axioms Rind.X86_64.Vpaes.inverse_mask
+
+/-- info: rind.x86_64.witness.ssse3.encrypt_result witnesses Rind.X86_64.Vpaes.encrypt_result; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.encrypt_result using witness.ssse3.encrypt_result
+#bv_axioms Rind.X86_64.Vpaes.encrypt_result
+
+/-- info: rind.x86_64.witness.ssse3.decrypt_result witnesses Rind.X86_64.Vpaes.decrypt_result; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.decrypt_result using witness.ssse3.decrypt_result
+#bv_axioms Rind.X86_64.Vpaes.decrypt_result
+
+/-- info: rind.x86_64.witness.ssse3.encrypt_core_spec witnesses Rind.X86_64.Vpaes.encrypt_core_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.encrypt_core_spec using witness.ssse3.encrypt_core_spec
+#bv_axioms Rind.X86_64.Vpaes.encrypt_core_spec
+
+/-- info: rind.x86_64.witness.ssse3.decrypt_core_spec witnesses Rind.X86_64.Vpaes.decrypt_core_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.decrypt_core_spec using witness.ssse3.decrypt_core_spec
+#bv_axioms Rind.X86_64.Vpaes.decrypt_core_spec
+
+/-- info: rind.x86_64.witness.ssse3.encrypt_core_2x_spec witnesses Rind.X86_64.Vpaes.encrypt_core_2x_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.encrypt_core_2x_spec using witness.ssse3.encrypt_core_2x_spec
+#bv_axioms Rind.X86_64.Vpaes.encrypt_core_2x_spec
+
+/-- info: rind.x86_64.witness.ssse3.schedule_core_spec witnesses Rind.X86_64.Vpaes.schedule_core_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.schedule_core_spec using witness.ssse3.schedule_core_spec
+#bv_axioms Rind.X86_64.Vpaes.schedule_core_spec
+
+/-- info: rind.x86_64.witness.ssse3.set_encrypt_key_spec witnesses Rind.X86_64.Vpaes.set_encrypt_key_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.set_encrypt_key_spec using witness.ssse3.set_encrypt_key_spec
+#bv_axioms Rind.X86_64.Vpaes.set_encrypt_key_spec
+
+/-- info: rind.x86_64.witness.ssse3.set_decrypt_key_spec witnesses Rind.X86_64.Vpaes.set_decrypt_key_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.set_decrypt_key_spec using witness.ssse3.set_decrypt_key_spec
+#bv_axioms Rind.X86_64.Vpaes.set_decrypt_key_spec
+
+/-- info: rind.x86_64.witness.ssse3.encrypt_spec witnesses Rind.X86_64.Vpaes.encrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.encrypt_spec using witness.ssse3.encrypt_spec
+#bv_axioms Rind.X86_64.Vpaes.encrypt_spec
+
+/-- info: rind.x86_64.witness.ssse3.decrypt_spec witnesses Rind.X86_64.Vpaes.decrypt_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.decrypt_spec using witness.ssse3.decrypt_spec
+#bv_axioms Rind.X86_64.Vpaes.decrypt_spec
+
+/-- info: rind.x86_64.witness.ssse3.cbc_spec witnesses Rind.X86_64.Vpaes.cbc_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.cbc_spec using witness.ssse3.cbc_spec
+#bv_axioms Rind.X86_64.Vpaes.cbc_spec
+
+/-- info: rind.x86_64.witness.ssse3.ctr_spec witnesses Rind.X86_64.Vpaes.ctr_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness Rind.X86_64.Vpaes.ctr_spec using witness.ssse3.ctr_spec
+#bv_axioms Rind.X86_64.Vpaes.ctr_spec
+
+/-- info: rind.x86_64.witness.ssse3.new_spec witnesses rind.x86_64.vpaes.new_spec; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
+#guard_msgs in
+#check_witness vpaes.new_spec using witness.ssse3.new_spec
+#bv_axioms vpaes.new_spec vpaes.set_encrypt_ffi
+
+/-- info: rind.x86_64.witness.ssse3.dec_new_spec witnesses rind.x86_64.vpaes.dec_new_spec; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
+#guard_msgs in
+#check_witness vpaes.dec_new_spec using witness.ssse3.dec_new_spec
+#bv_axioms vpaes.dec_new_spec vpaes.set_decrypt_ffi
+
+/-- info: rind.x86_64.witness.ssse3.encrypt witnesses rind.x86_64.vpaes.KeyIs.encrypt; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check =
+     Aeneas.Std.Result.ok
+       (some
+         ss)]; additional axioms: [rind.x86_64.vpaes.set_encrypt_ffi,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
+#guard_msgs in
+#check_witness vpaes.KeyIs.encrypt using witness.ssse3.encrypt with [
+  vpaes.set_encrypt_ffi,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
+#bv_axioms vpaes.KeyIs.encrypt vpaes.encrypt_ffi
+
+/-- info: rind.x86_64.witness.ssse3.decrypt witnesses rind.x86_64.vpaes.DecKeyIs.decrypt; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check =
+     Aeneas.Std.Result.ok
+       (some
+         ss)]; additional axioms: [rind.x86_64.vpaes.set_decrypt_ffi,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
+#guard_msgs in
+#check_witness vpaes.DecKeyIs.decrypt using witness.ssse3.decrypt with [
+  vpaes.set_decrypt_ffi,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
+#bv_axioms vpaes.DecKeyIs.decrypt vpaes.decrypt_ffi
+
+/-- info: rind.x86_64.witness.ssse3.cbc_encrypt witnesses rind.x86_64.vpaes.KeyIs.cbc_encrypt; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check =
+     Aeneas.Std.Result.ok
+       (some
+         ss)]; additional axioms: [rind.x86_64.vpaes.set_encrypt_ffi,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
+#guard_msgs in
+#check_witness vpaes.KeyIs.cbc_encrypt using witness.ssse3.cbc_encrypt with [
+  vpaes.set_encrypt_ffi,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
+#bv_axioms vpaes.KeyIs.cbc_encrypt vpaes.cbc_ffi
+
+/-- info: rind.x86_64.witness.ssse3.cbc_decrypt witnesses rind.x86_64.vpaes.DecKeyIs.cbc_decrypt; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check =
+     Aeneas.Std.Result.ok
+       (some
+         ss)]; additional axioms: [rind.x86_64.vpaes.set_decrypt_ffi,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
+#guard_msgs in
+#check_witness vpaes.DecKeyIs.cbc_decrypt using witness.ssse3.cbc_decrypt with [
+  vpaes.set_decrypt_ffi,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
+#bv_axioms vpaes.DecKeyIs.cbc_decrypt vpaes.cbc_ffi
+
+/-- info: rind.x86_64.witness.ssse3.ctr32 witnesses rind.x86_64.vpaes.KeyIs.ctr32; outside facts: [∃ ss,
+   low.x86_64.cpu.HaveSsse3.check =
+     Aeneas.Std.Result.ok
+       (some
+         ss)]; additional axioms: [rind.x86_64.vpaes.set_encrypt_ffi,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7] -/
+#guard_msgs in
+#check_witness vpaes.KeyIs.ctr32 using witness.ssse3.ctr32 with [
+  vpaes.set_encrypt_ffi,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7]
+#bv_axioms vpaes.KeyIs.ctr32 vpaes.ctr_ffi
+
+/-- info: rind.x86_64.witness.aesGcmNewSsse3 witnesses rind.x86_64.aes_gcm_new_ssse3; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
  symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-   low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none] -/
+   ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)] -/
 #guard_msgs in
-#check_witness aes_gcm_new_sse2 using witness.aesGcmNewSse2
-#bv_axioms aes_gcm_new_sse2
+#check_witness aes_gcm_new_ssse3 using witness.aesGcmNewSsse3
+#bv_axioms aes_gcm_new_ssse3 vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
 
-/-- info: rind.x86_64.witness.nohwTagged witnesses rind.x86_64.nohw_tagged_from; outside facts: []; additional axioms: [_private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+/-- info: rind.x86_64.witness.composedTagged witnesses rind.x86_64.composed_tagged_from; outside facts: []; additional axioms: [_private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
@@ -340,16 +768,24 @@ The CBC and GCM iterators are the quoted models in
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5] -/
 #guard_msgs in
-#check_witness nohw_tagged_from using witness.nohwTagged
-  with [rind.x86_64.join_masked._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
-    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5]
-#bv_axioms nohw_tagged_from
+#check_witness composed_tagged_from using witness.composedTagged with [
+  rind.x86_64.join_masked._native.bv_decide.ax_1_5,
+  rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
+  rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
+  rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+  rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
+  rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
+  rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
+  rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5]
+#bv_axioms composed_tagged_from vpaes.encrypt_ffi vpaes.ctr_ffi
+
+/-- info: rind.x86_64.witness.aesGcmNewSse2 witnesses rind.x86_64.aes_gcm_new_sse2; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+   low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none] -/
+#guard_msgs in
+#check_witness aes_gcm_new_sse2 using witness.aesGcmNewSse2
+#bv_axioms aes_gcm_new_sse2
 
 /-- info: rind.x86_64.witness.sha256Compress witnesses rind.x86_64.sha256x8.compress_spec; outside facts: [] -/
 #guard_msgs in
@@ -1064,7 +1500,6 @@ The CBC and GCM iterators are the quoted models in
 #guard_msgs in
 #print axioms kdf.prk_new_fill
 
-
 /-- info: rind.x86_64.witness.hkdfAesGcm witnesses rind.x86_64.kdf.aead_key_from_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
@@ -1082,6 +1517,7 @@ The CBC and GCM iterators are the quoted models in
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
+  vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
 
 /-- info: rind.x86_64.witness.hkdfChaCha witnesses rind.x86_64.kdf.aead_key_from_chacha20_poly1305_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1265,15 +1701,45 @@ The CBC and GCM iterators are the quoted models in
  rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec,
  rind.x86_64.vg_hmac_sha384_init_avx512_spec,
  rind.x86_64.vg_hmac_sha512_init_avx512_spec,
+ rind.x86_64.ssse3.ghash_ffi,
+ rind.x86_64.vpaes.set_encrypt_ffi,
  _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.rows_top._native.bv_decide.ax_1_14,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_eight._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_low._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.fold_row._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.high_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.reduce_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_15,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_25,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_30,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
@@ -1284,38 +1750,68 @@ The CBC and GCM iterators are the quoted models in
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
 #guard_msgs in
 #check_witness kdf.sender_seal_spec using witness.hpke.sender_seal_spec with [
-    compress_avx_spec,
-    sha256_block_data_order_avx2_generated,
-    sha256_block_data_order_avx_spec_generated,
-    sha256_block_data_order_nohw_spec_generated,
-    sha256_block_data_order_ssse3_spec_generated,
-    sha256_compress_blocks_shaext_generated,
-    sha256_finish_shaext_generated,
-    sha512_block_data_order_avx2_generated,
-    sha512_block_data_order_nohw_spec_generated,
-    vg_chacha20_poly1305_seal_ifma_spec,
-    vg_hmac_sha384_init_avx512_spec,
-    vg_hmac_sha512_init_avx512_spec,
-    rind.x86_64.join_masked._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
-    rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
-    rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+  compress_avx_spec,
+  sha256_block_data_order_avx2_generated,
+  sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated,
+  sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated,
+  sha512_block_data_order_avx2_generated,
+  sha512_block_data_order_nohw_spec_generated,
+  vg_chacha20_poly1305_seal_ifma_spec,
+  vg_hmac_sha384_init_avx512_spec,
+  vg_hmac_sha512_init_avx512_spec,
+  ssse3.ghash_ffi,
+  vpaes.set_encrypt_ffi,
+  join_masked._native.bv_decide.ax_1_5,
+  integer.join_halves._native.bv_decide.ax_1_5,
+  integer.reduce_bv._native.bv_decide.ax_1_6,
+  integer.skBV_halves._native.bv_decide.ax_1_5,
+  integer.xor_halves._native.bv_decide.ax_1_5,
+  ssse3.mask_high._native.bv_decide.ax_1_7,
+  ssse3.round_len._native.bv_decide.ax_1_5,
+  ssse3.advance_xor._native.bv_decide.ax_1_5,
+  ssse3.rows_top._native.bv_decide.ax_1_14,
+  ssse3.advance_eight._native.bv_decide.ax_1_5,
+  ssse3.advance_low._native.bv_decide.ax_1_5,
+  ssse3.fold_row._native.bv_decide.ax_1_5,
+  ssse3.high_eq._native.bv_decide.ax_1_17,
+  ssse3.reduce_eq._native.bv_decide.ax_1_17,
+  ssse3.spill_bound._native.bv_decide.ax_1_10,
+  ssse3.spill_bound._native.bv_decide.ax_1_15,
+  ssse3.spill_bound._native.bv_decide.ax_1_20,
+  ssse3.spill_bound._native.bv_decide.ax_1_25,
+  ssse3.spill_bound._native.bv_decide.ax_1_30,
+  ssse3.spill_bound._native.bv_decide.ax_1_5,
+  ssse3.spill_eq._native.bv_decide.ax_1_17,
+  ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  ssse3.xor_spec._native.bv_decide.ax_1_17,
+  wide.distribute._native.bv_decide.ax_1_5,
+  wide.extra_eq._native.bv_decide.ax_1_7,
+  wide.mul_spec._native.bv_decide.ax_1_10,
+  wide.mul_spec._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
+  low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+  low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
 #bv_axioms kdf.sender_seal_spec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.hpke.recipient_open_spec witnesses rind.x86_64.kdf.recipient_open_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1338,15 +1834,45 @@ The CBC and GCM iterators are the quoted models in
  rind.x86_64.vg_chacha20_poly1305_open_ifma_spec,
  rind.x86_64.vg_hmac_sha384_init_avx512_spec,
  rind.x86_64.vg_hmac_sha512_init_avx512_spec,
+ rind.x86_64.ssse3.ghash_ffi,
+ rind.x86_64.vpaes.set_encrypt_ffi,
  _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.rows_top._native.bv_decide.ax_1_14,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_eight._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_low._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.fold_row._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.high_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.reduce_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_15,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_25,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_30,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
@@ -1357,39 +1883,69 @@ The CBC and GCM iterators are the quoted models in
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
 #guard_msgs in
 #check_witness kdf.recipient_open_spec using witness.hpke.recipient_open_spec with [
-    compress_avx_spec,
-    sha256_block_data_order_avx2_generated,
-    sha256_block_data_order_avx_spec_generated,
-    sha256_block_data_order_nohw_spec_generated,
-    sha256_block_data_order_ssse3_spec_generated,
-    sha256_compress_blocks_shaext_generated,
-    sha256_finish_shaext_generated,
-    sha512_block_data_order_avx2_generated,
-    sha512_block_data_order_nohw_spec_generated,
-    vg_chacha20_poly1305_open_ifma_spec,
-    vg_hmac_sha384_init_avx512_spec,
-    vg_hmac_sha512_init_avx512_spec,
-    rind.x86_64.join_masked._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
-    rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
-    rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+  compress_avx_spec,
+  sha256_block_data_order_avx2_generated,
+  sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated,
+  sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated,
+  sha512_block_data_order_avx2_generated,
+  sha512_block_data_order_nohw_spec_generated,
+  vg_chacha20_poly1305_open_ifma_spec,
+  vg_hmac_sha384_init_avx512_spec,
+  vg_hmac_sha512_init_avx512_spec,
+  ssse3.ghash_ffi,
+  vpaes.set_encrypt_ffi,
+  join_masked._native.bv_decide.ax_1_5,
+  integer.join_halves._native.bv_decide.ax_1_5,
+  integer.reduce_bv._native.bv_decide.ax_1_6,
+  integer.skBV_halves._native.bv_decide.ax_1_5,
+  integer.xor_halves._native.bv_decide.ax_1_5,
+  ssse3.mask_high._native.bv_decide.ax_1_7,
+  ssse3.round_len._native.bv_decide.ax_1_5,
+  ssse3.advance_xor._native.bv_decide.ax_1_5,
+  ssse3.rows_top._native.bv_decide.ax_1_14,
+  ssse3.advance_eight._native.bv_decide.ax_1_5,
+  ssse3.advance_low._native.bv_decide.ax_1_5,
+  ssse3.fold_row._native.bv_decide.ax_1_5,
+  ssse3.high_eq._native.bv_decide.ax_1_17,
+  ssse3.reduce_eq._native.bv_decide.ax_1_17,
+  ssse3.spill_bound._native.bv_decide.ax_1_10,
+  ssse3.spill_bound._native.bv_decide.ax_1_15,
+  ssse3.spill_bound._native.bv_decide.ax_1_20,
+  ssse3.spill_bound._native.bv_decide.ax_1_25,
+  ssse3.spill_bound._native.bv_decide.ax_1_30,
+  ssse3.spill_bound._native.bv_decide.ax_1_5,
+  ssse3.spill_eq._native.bv_decide.ax_1_17,
+  ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  ssse3.xor_spec._native.bv_decide.ax_1_17,
+  wide.distribute._native.bv_decide.ax_1_5,
+  wide.extra_eq._native.bv_decide.ax_1_7,
+  wide.mul_spec._native.bv_decide.ax_1_10,
+  wide.mul_spec._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
+  low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+  low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
 #bv_axioms kdf.recipient_open_spec avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
   gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
-  vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vg_aes_gcm_prepare_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.hpkeExporterSchedule witnesses rind.x86_64.kdf.exporter_schedule_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1414,7 +1970,6 @@ The CBC and GCM iterators are the quoted models in
 #guard_msgs in
 #print axioms kdf.exporter_schedule_spec
 
-
 /-- info: rind.x86_64.witness.hpkeSchedule witnesses rind.x86_64.kdf.schedule_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
@@ -1426,6 +1981,7 @@ The CBC and GCM iterators are the quoted models in
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
   vg_hmac_sha384_init_avx512_spec vg_hmac_sha512_init_avx512_spec
+  vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
 
 /-- info: rind.x86_64.witness.hpke.sender_result witnesses rind.x86_64.setup.sender_result; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1483,6 +2039,7 @@ The CBC and GCM iterators are the quoted models in
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_spec
   vg_hmac_sha512_init_avx512_spec
+  vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
 
 /-- info: rind.x86_64.witness.hpke.recipient_result witnesses rind.x86_64.setup.recipient_result; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1544,6 +2101,7 @@ The CBC and GCM iterators are the quoted models in
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated vg_hmac_sha384_init_avx512_spec
   vg_hmac_sha512_init_avx512_spec
+  vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
 
 /-- info: rind.x86_64.witness.hpke.x25519_parse witnesses rind.x86_64.setup.x25519_parse; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2037,15 +2595,45 @@ The CBC and GCM iterators are the quoted models in
  rind.x86_64.vg_chacha20_poly1305_seal_ifma_spec,
  rind.x86_64.vg_hmac_sha384_init_avx512_spec,
  rind.x86_64.vg_hmac_sha512_init_avx512_spec,
+ rind.x86_64.ssse3.ghash_ffi,
+ rind.x86_64.vpaes.set_encrypt_ffi,
  _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.rows_top._native.bv_decide.ax_1_14,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_eight._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_low._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.fold_row._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.high_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.reduce_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_15,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_25,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_30,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
@@ -2056,38 +2644,69 @@ The CBC and GCM iterators are the quoted models in
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
 #guard_msgs in
 #check_witness setup.first_seal using witness.hpke.first_seal with [
-    compress_avx_spec,
-    sha256_block_data_order_avx2_generated,
-    sha256_block_data_order_avx_spec_generated,
-    sha256_block_data_order_nohw_spec_generated,
-    sha256_block_data_order_ssse3_spec_generated,
-    sha256_compress_blocks_shaext_generated,
-    sha256_finish_shaext_generated,
-    sha512_block_data_order_avx2_generated,
-    sha512_block_data_order_nohw_spec_generated,
-    vg_chacha20_poly1305_seal_ifma_spec,
-    vg_hmac_sha384_init_avx512_spec,
-    vg_hmac_sha512_init_avx512_spec,
-    rind.x86_64.join_masked._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
-    rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
-    rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+  compress_avx_spec,
+  sha256_block_data_order_avx2_generated,
+  sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated,
+  sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated,
+  sha512_block_data_order_avx2_generated,
+  sha512_block_data_order_nohw_spec_generated,
+  vg_chacha20_poly1305_seal_ifma_spec,
+  vg_hmac_sha384_init_avx512_spec,
+  vg_hmac_sha512_init_avx512_spec,
+  ssse3.ghash_ffi,
+  vpaes.set_encrypt_ffi,
+  join_masked._native.bv_decide.ax_1_5,
+  integer.join_halves._native.bv_decide.ax_1_5,
+  integer.reduce_bv._native.bv_decide.ax_1_6,
+  integer.skBV_halves._native.bv_decide.ax_1_5,
+  integer.xor_halves._native.bv_decide.ax_1_5,
+  ssse3.mask_high._native.bv_decide.ax_1_7,
+  ssse3.round_len._native.bv_decide.ax_1_5,
+  ssse3.advance_xor._native.bv_decide.ax_1_5,
+  ssse3.rows_top._native.bv_decide.ax_1_14,
+  ssse3.advance_eight._native.bv_decide.ax_1_5,
+  ssse3.advance_low._native.bv_decide.ax_1_5,
+  ssse3.fold_row._native.bv_decide.ax_1_5,
+  ssse3.high_eq._native.bv_decide.ax_1_17,
+  ssse3.reduce_eq._native.bv_decide.ax_1_17,
+  ssse3.spill_bound._native.bv_decide.ax_1_10,
+  ssse3.spill_bound._native.bv_decide.ax_1_15,
+  ssse3.spill_bound._native.bv_decide.ax_1_20,
+  ssse3.spill_bound._native.bv_decide.ax_1_25,
+  ssse3.spill_bound._native.bv_decide.ax_1_30,
+  ssse3.spill_bound._native.bv_decide.ax_1_5,
+  ssse3.spill_eq._native.bv_decide.ax_1_17,
+  ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  ssse3.xor_spec._native.bv_decide.ax_1_17,
+  wide.distribute._native.bv_decide.ax_1_5,
+  wide.extra_eq._native.bv_decide.ax_1_7,
+  wide.mul_spec._native.bv_decide.ax_1_10,
+  wide.mul_spec._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
+  low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+  low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
 #bv_axioms setup.first_seal avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
   vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.hpke.first_open witnesses rind.x86_64.setup.first_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2110,15 +2729,45 @@ The CBC and GCM iterators are the quoted models in
  rind.x86_64.vg_chacha20_poly1305_open_ifma_spec,
  rind.x86_64.vg_hmac_sha384_init_avx512_spec,
  rind.x86_64.vg_hmac_sha512_init_avx512_spec,
+ rind.x86_64.ssse3.ghash_ffi,
+ rind.x86_64.vpaes.set_encrypt_ffi,
  _private.Rind.X86_64.GhashNohw.0.rind.x86_64.join_masked._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashFold.0.rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.mask_high._native.bv_decide.ax_1_7,
+ _private.Rind.X86_64.GhashSsse3.0.rind.x86_64.ssse3.round_len._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.advance_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Product.0.rind.x86_64.ssse3.rows_top._native.bv_decide.ax_1_14,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_eight._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.advance_low._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.fold_row._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.high_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.reduce_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_15,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_25,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_30,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_bound._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.GhashSsse3Reduce.0.rind.x86_64.ssse3.spill_eq._native.bv_decide.ax_1_17,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.times_x_spec._native.bv_decide.ax_1_20,
+ _private.Rind.X86_64.GhashSsse3Table.0.rind.x86_64.ssse3.xor_spec._native.bv_decide.ax_1_17,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
  _private.Rind.X86_64.GhashWide.0.rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesHelpers.0.Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+ _private.Rind.X86_64.VpaesKeys.0.Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+ _private.Rind.X86_64.VpaesRound.0.Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
@@ -2129,39 +2778,70 @@ The CBC and GCM iterators are the quoted models in
  _private.Rind.X86_64.AesNohwKey.0.rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5] -/
 #guard_msgs in
 #check_witness setup.first_open using witness.hpke.first_open with [
-    compress_avx_spec,
-    sha256_block_data_order_avx2_generated,
-    sha256_block_data_order_avx_spec_generated,
-    sha256_block_data_order_nohw_spec_generated,
-    sha256_block_data_order_ssse3_spec_generated,
-    sha256_compress_blocks_shaext_generated,
-    sha256_finish_shaext_generated,
-    sha512_block_data_order_avx2_generated,
-    sha512_block_data_order_nohw_spec_generated,
-    vg_chacha20_poly1305_open_ifma_spec,
-    vg_hmac_sha384_init_avx512_spec,
-    vg_hmac_sha512_init_avx512_spec,
-    rind.x86_64.join_masked._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.join_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.reduce_bv._native.bv_decide.ax_1_6,
-    rind.x86_64.integer.skBV_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.integer.xor_halves._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.distribute._native.bv_decide.ax_1_5,
-    rind.x86_64.wide.extra_eq._native.bv_decide.ax_1_7,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.wide.mul_spec._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
-    rind.x86_64.low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
-    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
-    rind.x86_64.low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
+  compress_avx_spec,
+  sha256_block_data_order_avx2_generated,
+  sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated,
+  sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated,
+  sha256_finish_shaext_generated,
+  sha512_block_data_order_avx2_generated,
+  sha512_block_data_order_nohw_spec_generated,
+  vg_chacha20_poly1305_open_ifma_spec,
+  vg_hmac_sha384_init_avx512_spec,
+  vg_hmac_sha512_init_avx512_spec,
+  ssse3.ghash_ffi,
+  vpaes.set_encrypt_ffi,
+  join_masked._native.bv_decide.ax_1_5,
+  integer.join_halves._native.bv_decide.ax_1_5,
+  integer.reduce_bv._native.bv_decide.ax_1_6,
+  integer.skBV_halves._native.bv_decide.ax_1_5,
+  integer.xor_halves._native.bv_decide.ax_1_5,
+  ssse3.mask_high._native.bv_decide.ax_1_7,
+  ssse3.round_len._native.bv_decide.ax_1_5,
+  ssse3.advance_xor._native.bv_decide.ax_1_5,
+  ssse3.rows_top._native.bv_decide.ax_1_14,
+  ssse3.advance_eight._native.bv_decide.ax_1_5,
+  ssse3.advance_low._native.bv_decide.ax_1_5,
+  ssse3.fold_row._native.bv_decide.ax_1_5,
+  ssse3.high_eq._native.bv_decide.ax_1_17,
+  ssse3.reduce_eq._native.bv_decide.ax_1_17,
+  ssse3.spill_bound._native.bv_decide.ax_1_10,
+  ssse3.spill_bound._native.bv_decide.ax_1_15,
+  ssse3.spill_bound._native.bv_decide.ax_1_20,
+  ssse3.spill_bound._native.bv_decide.ax_1_25,
+  ssse3.spill_bound._native.bv_decide.ax_1_30,
+  ssse3.spill_bound._native.bv_decide.ax_1_5,
+  ssse3.spill_eq._native.bv_decide.ax_1_17,
+  ssse3.times_x_spec._native.bv_decide.ax_1_20,
+  ssse3.xor_spec._native.bv_decide.ax_1_17,
+  wide.distribute._native.bv_decide.ax_1_5,
+  wide.extra_eq._native.bv_decide.ax_1_7,
+  wide.mul_spec._native.bv_decide.ax_1_10,
+  wide.mul_spec._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.smear_eq._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.join192._native.bv_decide.ax_1_6,
+  Rind.X86_64.Vpaes.smear_window._native.bv_decide.ax_1_10,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_11,
+  Rind.X86_64.Vpaes.encodeWord_xor._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.low_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.next_eq._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.pre._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rcon_next._native.bv_decide.ax_1_5,
+  Rind.X86_64.Vpaes.rotate._native.bv_decide.ax_1_7,
+  low.x86_64.aes_nohw.inject_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.inject_word._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.propagate_eq._native.bv_decide.ax_1_6,
+  low.x86_64.aes_nohw.rotate_last._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepA_spec._native.bv_decide.ax_1_5,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_10,
+  low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
 #bv_axioms setup.first_open avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec
   gcm256_decrypt_opt_spec vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec
   vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.hpke.export_context witnesses rind.x86_64.setup.export_context; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3246,38 +3926,41 @@ theorem rind.x86_64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms opens_separate
 
-
 /-- info: rind.x86_64.witness.aesNew witnesses rind.x86_64.aes_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_new using witness.aesNew
-#bv_axioms aes_new
+#bv_axioms aes_new vpaes.set_encrypt_ffi
 
 /-- info: rind.x86_64.witness.aesEncrypt witnesses rind.x86_64.aes_encrypt_block; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness aes_encrypt_block using witness.aesEncrypt
-#bv_axioms aes_encrypt_block
+#bv_axioms aes_encrypt_block vpaes.encrypt_ffi
 
 /-- info: rind.x86_64.witness.aesHeaderNew witnesses rind.x86_64.aes_header_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_header_new using witness.aesHeaderNew
-#bv_axioms aes_header_new
+#bv_axioms aes_header_new vpaes.set_encrypt_ffi
 
 /-- info: rind.x86_64.witness.aesHeaderMask witnesses rind.x86_64.aes_header_mask; outside facts: [∃ e,
    low.entry.Entry.new_secret = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
 #check_witness aes_header_mask using witness.aesHeaderMask
-#bv_axioms aes_header_mask
+#bv_axioms aes_header_mask vpaes.encrypt_ffi
 
 /-- info: rind.x86_64.witness.hkdfAesHeader witnesses rind.x86_64.kdf.aes_header_key_from_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3286,7 +3969,9 @@ theorem rind.x86_64.witness.randomNonceSeal
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kdf.aes_header_key_from_spec using witness.hkdfAesHeader
 #bv_axioms kdf.aes_header_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
@@ -3294,6 +3979,7 @@ theorem rind.x86_64.witness.randomNonceSeal
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
+  vpaes.set_encrypt_ffi
 
 /-- info: rind.x86_64.witness.aesGcmNew witnesses rind.x86_64.aes_gcm_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3305,7 +3991,7 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness aes_gcm_new using witness.aesGcmNew
-#bv_axioms aes_gcm_new
+#bv_axioms aes_gcm_new vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
 
 /-- info: rind.x86_64.witness.aesGcmSeal witnesses rind.x86_64.aes_gcm_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3319,7 +4005,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal using witness.aesGcmSeal
 #bv_axioms aes_gcm_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmAppend witnesses rind.x86_64.aes_gcm_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3333,7 +4019,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal_append_tag using witness.aesGcmAppend
 #bv_axioms aes_gcm_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmSealVec witnesses rind.x86_64.aes_gcm_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3347,7 +4033,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal_append_tag_vec using witness.aesGcmSealVec
 #bv_axioms aes_gcm_seal_append_tag_vec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3362,6 +4048,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms aes_gcm_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmOpen witnesses rind.x86_64.aes_gcm_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3376,6 +4063,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms aes_gcm_open avx2_update_spec avx512_update_spec counter_block_spec ct_compare_16_generated
   ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmNew witnesses rind.x86_64.gcm_key_new; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3387,7 +4075,7 @@ theorem rind.x86_64.witness.randomNonceSeal
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness gcm_key_new using witness.gcmNew
-#bv_axioms gcm_key_new
+#bv_axioms gcm_key_new vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
 
 /-- info: rind.x86_64.witness.gcmSeal witnesses rind.x86_64.gcm_key_seal; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3401,7 +4089,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness gcm_key_seal using witness.gcmSeal
 #bv_axioms gcm_key_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmAppend witnesses rind.x86_64.gcm_key_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3415,7 +4103,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness gcm_key_seal_append_tag using witness.gcmAppend
 #bv_axioms gcm_key_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3430,6 +4118,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms gcm_key_open_separate_tag avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3444,6 +4133,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #bv_axioms gcm_key_open avx2_update_spec avx512_update_spec counter_block_spec ct_compare_16_generated
   ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.ed25519Generate witnesses rind.x86_64.ed25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -5554,7 +6244,9 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_new_spec using witness.kekNew
 
@@ -5562,189 +6254,223 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms kek_new_spec
 
-
 /-- info: rind.x86_64.witness.kekWrap witnesses rind.x86_64.kek_wrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_spec using witness.kekWrap
-#bv_axioms kek_wrap_spec
+#bv_axioms kek_wrap_spec vpaes.set_encrypt_ffi vpaes.encrypt_ffi
 
 /-- info: rind.x86_64.witness.kekUnwrap witnesses rind.x86_64.kek_unwrap_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none),
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_spec using witness.kekUnwrap
 #bv_axioms kek_unwrap_spec ct_compare_16_generated ct_compare_bytes_generated
+  vpaes.set_decrypt_ffi vpaes.decrypt_ffi
 
 /-- info: rind.x86_64.witness.kekWrapPadded witnesses rind.x86_64.kek_wrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_padded_spec using witness.kekWrapPadded
-#bv_axioms kek_wrap_padded_spec
+#bv_axioms kek_wrap_padded_spec vpaes.set_encrypt_ffi vpaes.encrypt_ffi
 
 /-- info: rind.x86_64.witness.kekUnwrapPadded witnesses rind.x86_64.kek_unwrap_padded_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none),
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_padded_spec using witness.kekUnwrapPadded
 #bv_axioms kek_unwrap_padded_spec ct_compare_16_generated ct_compare_bytes_generated
+  vpaes.set_decrypt_ffi vpaes.decrypt_ffi
 
 /-- info: rind.x86_64.witness.kekWrapKey witnesses rind.x86_64.kek_wrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness kek_wrap_key_spec using witness.kekWrapKey
-#bv_axioms kek_wrap_key_spec
+#bv_axioms kek_wrap_key_spec vpaes.set_encrypt_ffi vpaes.encrypt_ffi
 
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_key_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none),
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_key_spec using witness.kekUnwrapKey
 #bv_axioms kek_unwrap_key_spec ct_compare_16_generated ct_compare_bytes_generated
+  vpaes.set_decrypt_ffi vpaes.decrypt_ffi
 
 /-- info: rind.x86_64.witness.aesModeNew witnesses rind.x86_64.expand_key_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness expand_key_mode_spec using witness.aesModeNew
-#bv_axioms expand_key_mode_spec
+#bv_axioms expand_key_mode_spec vpaes.set_encrypt_ffi
 
 /-- info: rind.x86_64.witness.aesModeDecNew witnesses rind.x86_64.dec_key_new_mode_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness dec_key_new_mode_spec using witness.aesModeDecNew
-#bv_axioms dec_key_new_mode_spec
+#bv_axioms dec_key_new_mode_spec vpaes.set_decrypt_ffi
 
 /-- info: rind.x86_64.witness.aesCtr witnesses rind.x86_64.aes_ctr_apply_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_ctr_apply_spec using witness.aesCtr
-#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_spec
+#bv_axioms aes_ctr_apply_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_spec vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesCbcEncrypt witnesses rind.x86_64.aes_cbc_encrypt_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_spec using witness.aesCbcEncrypt
-#bv_axioms aes_cbc_encrypt_spec hw_encrypt_generated
+#bv_axioms aes_cbc_encrypt_spec hw_encrypt_generated vpaes.cbc_ffi
 
 /-- info: rind.x86_64.witness.aesCbcDecrypt witnesses rind.x86_64.aes_cbc_decrypt_spec; outside facts: [] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_spec using witness.aesCbcDecrypt
-#bv_axioms aes_cbc_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
+#bv_axioms aes_cbc_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi vpaes.cbc_ffi
 
 /-- info: rind.x86_64.witness.aesCtrNew witnesses rind.x86_64.aes_ctr_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_ctr_new_spec using witness.aesCtrNew
-#bv_axioms aes_ctr_new_spec
+#bv_axioms aes_ctr_new_spec vpaes.set_encrypt_ffi
 
 /-- info: rind.x86_64.witness.aesCtrApi witnesses rind.x86_64.aes_ctr_apply_keystream_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_ctr_apply_keystream_spec using witness.aesCtrApi
 #bv_axioms aes_ctr_apply_keystream_spec aes_hw_ctr32_encrypt_blocks_generated vg_aes_ctr_vaes_spec
+  vpaes.ctr_ffi
 
 /-- info: 'rind.x86_64.vg_aes_ctr_vaes_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_aes_ctr_vaes_ct] -/
 #guard_msgs in
 #print axioms vg_aes_ctr_vaes_ct
-
 
 /-- info: rind.x86_64.witness.aesCbcNew witnesses rind.x86_64.aes_cbc_encrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypting_key_new_spec using witness.aesCbcNew
-#bv_axioms aes_cbc_encrypting_key_new_spec
+#bv_axioms aes_cbc_encrypting_key_new_spec vpaes.set_encrypt_ffi
 
 /-- info: rind.x86_64.witness.aesCbcDecNew witnesses rind.x86_64.aes_cbc_decrypting_key_new_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_new_spec using witness.aesCbcDecNew
-#bv_axioms aes_cbc_decrypting_key_new_spec
+#bv_axioms aes_cbc_decrypting_key_new_spec vpaes.set_decrypt_ffi
 
 /-- info: rind.x86_64.witness.aesCbcEncryptBlocks witnesses rind.x86_64.aes_cbc_encrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_blocks_spec using witness.aesCbcEncryptBlocks
-#bv_axioms aes_cbc_encrypt_blocks_spec hw_encrypt_generated
+#bv_axioms aes_cbc_encrypt_blocks_spec hw_encrypt_generated vpaes.cbc_ffi
 
 /-- info: rind.x86_64.witness.aesCbcDecryptBlocks witnesses rind.x86_64.aes_cbc_decrypt_blocks_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypt_blocks_spec using witness.aesCbcDecryptBlocks
-#bv_axioms aes_cbc_decrypt_blocks_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
+#bv_axioms aes_cbc_decrypt_blocks_spec hw_decrypt_generated vaes_cbc_decrypt_ffi vpaes.cbc_ffi
 
 /-- info: rind.x86_64.witness.aesCbcEncryptVec witnesses rind.x86_64.aes_cbc_encrypt_vec_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_encrypt_vec_spec using witness.aesCbcEncryptVec
-#bv_axioms aes_cbc_encrypt_vec_spec hw_encrypt_generated
+#bv_axioms aes_cbc_encrypt_vec_spec hw_encrypt_generated vpaes.cbc_ffi
 
 /-- info: rind.x86_64.witness.aesCbcDecryptApi witnesses rind.x86_64.aes_cbc_decrypting_key_decrypt_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none)] -/
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
 #check_witness aes_cbc_decrypting_key_decrypt_spec using witness.aesCbcDecryptApi
-#bv_axioms aes_cbc_decrypting_key_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi
+#bv_axioms aes_cbc_decrypting_key_decrypt_spec hw_decrypt_generated vaes_cbc_decrypt_ffi vpaes.cbc_ffi
 
 /-- info: rind.x86_64.witness.p256Select witnesses rind.x86_64.bignum_aff_point_select_p256_spec; outside facts: [∃ t,
    low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
@@ -5846,6 +6572,142 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.vg_ecdh_p256_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound, vg_ecdh_p256_ifma_ct] -/
 #guard_msgs in
 #print axioms vg_ecdh_p256_ifma_ct
+
+/-- info: rind.x86_64.witness.ssse3.ghash_ct witnesses rind.x86_64.ssse3.ghash_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.ghash_ct using witness.ssse3.ghash_ct
+
+/-- info: 'rind.x86_64.ssse3.ghash_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.ghash_ct
+
+/-- info: rind.x86_64.witness.ssse3.preheat_ct witnesses rind.x86_64.ssse3.preheat_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.preheat_ct using witness.ssse3.preheat_ct
+
+/-- info: 'rind.x86_64.ssse3.preheat_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.preheat_ct
+
+/-- info: rind.x86_64.witness.ssse3.transform_ct witnesses rind.x86_64.ssse3.transform_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.transform_ct using witness.ssse3.transform_ct
+
+/-- info: 'rind.x86_64.ssse3.transform_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.transform_ct
+
+/-- info: rind.x86_64.witness.ssse3.smear_ct witnesses rind.x86_64.ssse3.smear_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.smear_ct using witness.ssse3.smear_ct
+
+/-- info: 'rind.x86_64.ssse3.smear_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.smear_ct
+
+/-- info: rind.x86_64.witness.ssse3.low_round_ct witnesses rind.x86_64.ssse3.low_round_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.low_round_ct using witness.ssse3.low_round_ct
+
+/-- info: 'rind.x86_64.ssse3.low_round_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.low_round_ct
+
+/-- info: rind.x86_64.witness.ssse3.round_ct witnesses rind.x86_64.ssse3.round_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.round_ct using witness.ssse3.round_ct
+
+/-- info: 'rind.x86_64.ssse3.round_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.round_ct
+
+/-- info: rind.x86_64.witness.ssse3.mangle_ct witnesses rind.x86_64.ssse3.mangle_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.mangle_ct using witness.ssse3.mangle_ct
+
+/-- info: 'rind.x86_64.ssse3.mangle_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.mangle_ct
+
+/-- info: rind.x86_64.witness.ssse3.schedule_ct witnesses rind.x86_64.ssse3.schedule_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.schedule_ct using witness.ssse3.schedule_ct
+
+/-- info: 'rind.x86_64.ssse3.schedule_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.schedule_ct
+
+/-- info: rind.x86_64.witness.ssse3.set_encrypt_key_ct witnesses rind.x86_64.ssse3.set_encrypt_key_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.set_encrypt_key_ct using witness.ssse3.set_encrypt_key_ct
+
+/-- info: 'rind.x86_64.ssse3.set_encrypt_key_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.set_encrypt_key_ct
+
+/-- info: rind.x86_64.witness.ssse3.set_decrypt_key_ct witnesses rind.x86_64.ssse3.set_decrypt_key_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.set_decrypt_key_ct using witness.ssse3.set_decrypt_key_ct
+
+/-- info: 'rind.x86_64.ssse3.set_decrypt_key_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.set_decrypt_key_ct
+
+/-- info: rind.x86_64.witness.ssse3.encrypt_core_ct witnesses rind.x86_64.ssse3.encrypt_core_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.encrypt_core_ct using witness.ssse3.encrypt_core_ct
+
+/-- info: 'rind.x86_64.ssse3.encrypt_core_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.encrypt_core_ct
+
+/-- info: rind.x86_64.witness.ssse3.encrypt_core_2x_ct witnesses rind.x86_64.ssse3.encrypt_core_2x_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.encrypt_core_2x_ct using witness.ssse3.encrypt_core_2x_ct
+
+/-- info: 'rind.x86_64.ssse3.encrypt_core_2x_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.encrypt_core_2x_ct
+
+/-- info: rind.x86_64.witness.ssse3.decrypt_core_ct witnesses rind.x86_64.ssse3.decrypt_core_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.decrypt_core_ct using witness.ssse3.decrypt_core_ct
+
+/-- info: 'rind.x86_64.ssse3.decrypt_core_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.decrypt_core_ct
+
+/-- info: rind.x86_64.witness.ssse3.encrypt_ct witnesses rind.x86_64.ssse3.encrypt_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.encrypt_ct using witness.ssse3.encrypt_ct
+
+/-- info: 'rind.x86_64.ssse3.encrypt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.encrypt_ct
+
+/-- info: rind.x86_64.witness.ssse3.decrypt_ct witnesses rind.x86_64.ssse3.decrypt_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.decrypt_ct using witness.ssse3.decrypt_ct
+
+/-- info: 'rind.x86_64.ssse3.decrypt_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.decrypt_ct
+
+/-- info: rind.x86_64.witness.ssse3.ctr_ct witnesses rind.x86_64.ssse3.ctr_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.ctr_ct using witness.ssse3.ctr_ct
+
+/-- info: 'rind.x86_64.ssse3.ctr_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.ctr_ct
+
+/-- info: rind.x86_64.witness.ssse3.cbc_ct witnesses rind.x86_64.ssse3.cbc_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness ssse3.cbc_ct using witness.ssse3.cbc_ct
+
+/-- info: 'rind.x86_64.ssse3.cbc_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms ssse3.cbc_ct
 
 /-- info: rind.x86_64.witness.assembly.d4_constant_time witnesses rind.x86_64.MlKemCompress.d4_constant_time; outside facts: [] -/
 #guard_msgs in
@@ -11114,7 +11976,6 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms rsa_pkcs1_verify_panic_free
 
-
 /-- info: rind.x86_64.witness.aesGcmOpen witnesses rind.x86_64.aes_gcm_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
@@ -11128,6 +11989,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #bv_axioms aes_gcm_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -11142,6 +12004,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #bv_axioms aes_gcm_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmOpen witnesses rind.x86_64.gcm_key_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -11156,6 +12019,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #bv_axioms gcm_key_open_panic_free avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -11170,6 +12034,7 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #bv_axioms gcm_key_open_separate_tag_panic_free avx2_update_spec avx512_update_spec counter_block_spec
   ct_compare_16_generated ct_compare_bytes_generated gcm128_decrypt_opt_spec gcm256_decrypt_opt_spec
   vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_spec vg_aes_gcm_prepare_vpclmul_avx512_spec
+  vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.chachaOpen witnesses rind.x86_64.chacha20_poly1305_open_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -11213,17 +12078,19 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
 #guard_msgs in
 #print axioms randomized_nonce_key_open_panic_free
 
-
 /-- info: rind.x86_64.witness.kekUnwrapKey witnesses rind.x86_64.kek_unwrap_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    (((∃ hw, symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok (some hw)) ∧
        ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s) ∨
      symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
-       low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none),
+         low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok none ∨
+       symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
+         ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss)),
  low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
 #check_witness kek_unwrap_panic_free using witness.kekUnwrapKey
 #bv_axioms kek_unwrap_panic_free ct_compare_16_generated ct_compare_bytes_generated
+  vpaes.set_decrypt_ffi vpaes.decrypt_ffi
 
 /-- info: rind.x86_64.witness.kem.ciphertextNew witnesses rind.x86_64.mlkem_ciphertext_new_panic_free; outside facts: [] -/
 #guard_msgs in

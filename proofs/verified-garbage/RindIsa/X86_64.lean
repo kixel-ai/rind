@@ -1,5 +1,6 @@
 module
 public import VerifiedGarbage.TCB.X86_64.Encode
+public import VerifiedGarbage.Impl.Scrub.CodeOnce
 @[expose] public section
 
 /-!
@@ -286,6 +287,8 @@ inductive Instr
   | bt (r : Reg) (n : Nat)
   /-- Legacy SSE2 MOVD from a 32-bit register. -/
   | movd (d : XReg) (r : Reg)
+  /-- MOVHLPS xmm1, xmm2 (0F 12 /r, register source only). -/
+  | movhlps (d r : XReg)
   | mulD (op : MulD) (d a b : XReg)
   /-- VMOVSHDUP (high) or VMOVSLDUP (low) of a YMM register. -/
   | vmovsdup (high : Bool) (d r : XReg)
@@ -679,6 +682,9 @@ def exec : Instr → State → Option State
     (s.vg.store64 (s.vg.ea m) (qword (s.vg.xmm r) (if high then 1 else 0))).map fun g => { s with vg := g }
   -- SDM Vol. 2, MOVD/MOVQ. Bits 127:32 clear, bits above 127 stay.
   | .movd d r, s => some { s with vg := s.vg.setXmm d (((s.vg.gpr r).setWidth 32).setWidth 128) }
+  -- SDM Vol. 2, MOVHLPS. Only bits 63:0 change, to the source's high half.
+  | .movhlps d r, s =>
+    some { s with vg := s.vg.setXmm d (qword (s.vg.xmm d) 1 ++ qword (s.vg.xmm r) 1) }
   | .mulD op d a b, s =>
     let lane := fun i => op.eval (s.vg.lane a i) (s.vg.lane b i)
     some { s with vg := s.vg.setV .l256 d (lane 0) (lane 1) }
@@ -865,7 +871,7 @@ static's address does not depend on the data. -/
 def addrs : Instr → State → List Addr
   | .mulMem m, s | .notMem m, s | .vload _ _ m, s | .vstoreQ _ m _, s => [s.vg.ea m]
   | .movRsp _, _ | .notReg _, _ | .xchg .., _ | .rol .., _
-  | .vmovdqu .., _ => []
+  | .vmovdqu .., _ | .movhlps .., _ => []
   | .vg i, s => VG.X86_64.addrs i s.vg
   | .bt .., _ | .endbr64, _ | .movd .., _ | .mulD .., _ | .vmovsdup .., _ => []
   | .vpbroadcastdLoad _ m, s | .vpermqLoad _ m _, s => [s.vg.ea m]
@@ -1122,6 +1128,7 @@ def Instr.encode (o : Nat) : Instr → Option (List Nat)
   | .pop r => some (Enc.plusReg false [] 0x58 (Enc.reg r))
   | .endbr64 => some [0xf3, 0x0f, 0x1e, 0xfa]
   | .movd d r => Enc.sse 1 1 0x6e (Enc.xreg d) (.reg (Enc.reg r))
+  | .movhlps d r => Enc.sse 0 1 0x12 (Enc.xreg d) (.reg (Enc.xreg r))
   | .mulD op d a b =>
     let opcode := match op with | .vpmuldq => 0x28 | .vpmulld => 0x40
     Enc.vex 1 2 false 1 (Enc.xreg a) opcode (Enc.xreg d) (.reg (Enc.xreg b))
@@ -1263,6 +1270,14 @@ def layoutBlock (is : List Instr) (o : Nat) : Option (List Nat × List Reloc) :=
   is.foldlM (init := ([], [])) fun (bs, rs) i =>
     (i.encode (o + bs.length)).map fun b => (bs ++ b, rs ++ i.relocs (o + bs.length) b)
 
+/-- An arm which cannot fall through. Its conditional exit displacement
+depends on how much code follows it before the shared continuation. -/
+structure ArmLayout where
+  stop : Nat
+  emit : Nat → Option (List Nat × List Reloc)
+
+mutual
+
 /-- The machine code of a program from byte offset `o` on, and its
 relocations, as rind's build emits aws-lc's and BoringSSL's text and rind's
 own copies of aws-lc's: each instruction's bytes; a do-while loop as its
@@ -1296,6 +1311,12 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let back ← jcc c (q + be.length) (p + entry (.block head) p)
       return (j ++ bh ++ be ++ back, rh ++ re)
   | .seq a b, o => do
+    if let .block [.align n] := b then
+      let shared := (layoutArms a o).firstM (m := Option) fun arm => do
+        let pad ← Instr.encode arm.stop (.align n)
+        let (bs, rs) ← arm.emit (arm.stop + pad.length)
+        return (bs ++ pad, rs)
+      if let some result := shared then return result
     let (ba, ra) ← layout a o
     let (bb, rb) ← layout b (o + ba.length)
     return (ba ++ bb, ra ++ rb)
@@ -1308,7 +1329,19 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let (be, re) ← layout e (o + jc)
       let j ← jcc c o (o + jc + be.length)
       if j.length = jc then return (j ++ be, re) else none
-  | .ite c t e, o =>
+  | .ite c t e, o => do
+    -- CTR either enters the pair loop directly or runs one block, then
+    -- skips the loop on zero. Share the loop only for identical bodies.
+    if let .seq a (.ite d (.block []) t') := e then
+      if t = t' then
+        return ← [(2, 2), (2, 6), (6, 2), (6, 6)].firstM fun (jc, jd) => do
+          let (ba, ra) ← layout a (o + jc)
+          let p := o + jc + ba.length
+          let (bt, rt) ← layout t (p + jd)
+          let j ← jcc c o (p + jd + entry t (p + jd))
+          let k ← jcc d p (p + jd + bt.length)
+          guard (j.length == jc && k.length == jd)
+          return (j ++ ba ++ k ++ bt, ra ++ rt)
     [(2, 2), (2, 5), (4, 2), (4, 5), (6, 2), (6, 5), (7, 2), (7, 5)].firstM fun (jc, jm) => do
       let (be, re) ← layout e (o + jc)
       let p := o + jc + be.length
@@ -1318,6 +1351,43 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       if j.length = jc ∧ k.length = jm then return (j ++ be ++ k ++ bt, re ++ rt) else none
   | .call name _, o => some ([0xE8, 0, 0, 0, 0], [⟨o + 1, "R_X86_64_PLT32", name, -4⟩])
   | _, _ => none
+termination_by structural c => c
+
+/-- vpaes key selection. Both sides of every test end in a loop with
+the same exit, so there is no jump over the other arm. The loop runs
+`head; if ne then (do tail; head while ne)` as `head; je exit; tail; jmp head`.
+Every emitted conditional exit thus observes the complement of the
+modeled continue bit. The fixed jump discloses nothing. Try both widths
+and check the displacement once the aligned exit is known. -/
+def layoutArms : Prog isa → Nat → List ArmLayout
+  | .ite c t e, o =>
+    [2, 6].flatMap fun jc =>
+    (layoutArms e (o + jc)).flatMap fun a =>
+    (layoutArms t a.stop).filterMap fun b => do
+      let j ← jcc c o (a.stop + entry t a.stop)
+      guard (j.length == jc)
+      return ⟨b.stop, fun exit => do
+        let (be, re) ← a.emit exit
+        let (bt, rt) ← b.emit exit
+        return (j ++ be ++ bt, re ++ rt)⟩
+  | .seq init (.seq head (.ite (.vg .ne) (.loop (.seq tail head') (.vg .ne)) (.block []))), o =>
+    if head ≠ head' then [] else
+    (layout init o).toList.flatMap fun (bi, ri) =>
+    let p := o + bi.length
+    (layout head p).toList.flatMap fun (bh, rh) =>
+    let q := p + bh.length
+    [2, 6].filterMap fun jc => do
+      let (bt, rt) ← layout tail (q + jc)
+      let r := q + jc + bt.length
+      let back := jmp r (p + entry head p)
+      return ⟨r + back.length, fun exit => do
+        let j ← jcc (.vg .e) q exit
+        guard (j.length == jc)
+        return (bi ++ bh ++ j ++ bt ++ back, ri ++ rh ++ rt)⟩
+  | _, _ => []
+termination_by structural c => c
+
+end
 
 /-- `rep ret` (`F3 C3`), aws-lc's return. -/
 def repRet : List Nat := [0xF3, 0xC3]

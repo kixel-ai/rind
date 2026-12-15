@@ -22,19 +22,21 @@ open rind.x86_64.symmetric
 /-- On a Rust slice the table hashes the zero-padded blocks. The byte-oriented
 kernels prove this on arbitrary lists, but the callbacks take actual slices. -/
 def GhashOnSlices (H : P) (tb : low.x86_64.ghash.GhashTable) : Prop :=
-  ∀ (c : BitVec 128) (b : Slice U8), low.x86_64.ghash.Ghash.add ⟨tb, c⟩ b ⦃ g =>
+  ∀ (c : BitVec 128) (b : Slice U8), b.length < 2 ^ 63 → low.x86_64.ghash.Ghash.add ⟨tb, c⟩ b ⦃ g =>
     g.table = tb ∧ toPoly g.current = ghashPoly H (toPoly c) ((padBlocks b.val).map toPoly) ⦄
 
 theorem GhashOf.onSlices {H : P} {tb : low.x86_64.ghash.GhashTable} (hg : GhashOf H tb) :
     GhashOnSlices H tb := by
-  intro c b
+  intro c b _
   obtain ⟨y, hy, hp⟩ := hg c b.val
   rw [low.x86_64.ghash.Ghash.add, hy, WP.spec_ok]
   exact ⟨rfl, hp⟩
 
-/-- The state entering and leaving the callback is in GCM's byte order. -/
+/-- Aeneas bounds the element count. The byte count must also fit a
+`usize` and Rust's maximum object size on x86_64 (`isize::MAX`). -/
 def HashesBlocks (H : P) (hash : BlockHash) : Prop :=
-  ∀ xi blocks, hash xi blocks ⦃ r => toPoly (blockBE r.val) =
+  ∀ xi (blocks : Slice (Std.Array U8 16#usize)), 16 * blocks.length ≤ Usize.max →
+    16 * blocks.length < 2 ^ 63 → hash xi blocks ⦃ r => toPoly (blockBE r.val) =
     ghashPoly H (toPoly (blockBE xi.val)) (blocks.val.map fun b => toPoly (blockBE b.val)) ⦄
 
 private theorem ghash_chunks (s : Slice U8) :
@@ -50,14 +52,18 @@ private theorem ghash_chunks (s : Slice U8) :
 /-- Both fallback tables hash the whole blocks, then a single padded block
 only when there is a tail. The callback sees the state in memory order. -/
 theorem add_by_spec (H : P) (hash : BlockHash) (hh : HashesBlocks H hash)
-    (g : low.x86_64.ghash.Ghash) (data : Slice U8) :
+    (g : low.x86_64.ghash.Ghash) (data : Slice U8) (hobj : data.length < 2 ^ 63) :
     g.add_by data.val hash ⦃ out => out.table = g.table ∧
       toPoly out.current = ghashPoly H (toPoly g.current) ((padBlocks data.val).map toPoly) ⦄ := by
   simp only [low.x86_64.ghash.Ghash.add_by, dite_eq_left data.property, Slice.val_from, byte_reverse_eq, bind_ok]
   apply WP.spec_bind (ghash_chunks data)
   rintro ⟨blocks, tail⟩ ⟨hb, ht⟩
   simp only at hb ht
-  apply WP.spec_bind (hh _ blocks)
+  have size : 16 * blocks.length ≤ data.length := by
+    have h := congrArg List.length hb
+    simp only [List.length_map, chunksOf_length, Slice.length] at h ⊢
+    omega
+  apply WP.spec_bind (hh _ blocks (size.trans data.property) (size.trans_lt hobj))
   intro xi hx
   have hbm : blocks.val.map (fun b => toPoly (blockBE b.val)) =
       (chunksOf 16 data.val).map (toPoly ∘ blockBE) := by
@@ -70,7 +76,8 @@ theorem add_by_spec (H : P) (hash : BlockHash) (hh : HashesBlocks H hash)
     rw [padBlocks, ← ht, ite_eq_left he, List.append_nil, List.map_map]
     exact hx
   · simp only [he, ite_false]
-    apply WP.spec_bind (hh xi _)
+    apply WP.spec_bind (hh xi _ (by simp [Slice.length, Slice.from_val]; scalar_tac)
+      (by simp [Slice.length, Slice.from_val]))
     intro last hl
     simp only [WP.spec_ok, true_and]
     have hlast : blockBE (storeBytes (low.x86_64.ghash.loadPadded tail.val)).val = tailBlock tail.val := by
@@ -95,7 +102,33 @@ def LengthsOf (H : P) (table : low.x86_64.ghash.GhashTable) : Prop :=
 /-- Integer GHASH feeds IVs and length blocks to the same whole-block routine. -/
 theorem nohw_hashes (H : P) (t : low.x86_64.ghash_nohw.NohwTable) (ht : HashesBlocks H t.ghash) :
     GhashOnSlices H (.Nohw t) ∧ LengthsOf H (.Nohw t) := by
-  have hg : GhashOnSlices H (.Nohw t) := fun c b => add_by_spec H t.ghash ht ⟨.Nohw t, c⟩ b
+  have hg : GhashOnSlices H (.Nohw t) := fun c => add_by_spec H t.ghash ht ⟨.Nohw t, c⟩
+  exact ⟨hg, .inr ⟨rfl, hg⟩⟩
+
+/-- The assembly callback on a nonempty whole-block slice. -/
+def Ssse3Call (H : P) (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table) : Prop :=
+  ∀ xi (blocks : Slice (Std.Array U8 16#usize)) (len : BitVec 64),
+      0 < blocks.length → len.toNat = 16 * blocks.length → len.toNat < 2 ^ 63 →
+      low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks len ⦃ r =>
+        toPoly (blockBE r.val) = ghashPoly H (toPoly (blockBE xi.val))
+          (blocks.val.map fun b => toPoly (blockBE b.val)) ⦄
+
+/-- Only the nonempty case needs an assembly theorem. Its byte count is
+the exact size of the slice, even before rounding down in the kernel. -/
+theorem ssse3_hashes (H : P) (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table)
+    (call : Ssse3Call H t) :
+    GhashOnSlices H (.Ssse3 t) ∧ LengthsOf H (.Ssse3 t) := by
+  have ht : HashesBlocks H t.ghash := by
+    intro xi blocks _ hn
+    unfold low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash
+    split
+    · rename_i h
+      simp only [h, List.map_nil, ghashPoly_nil, WP.spec_ok]
+    · rename_i h
+      have hl : (BitVec.ofNat 64 (16 * blocks.length)).toNat = 16 * blocks.length :=
+        (BitVec.toNat_ofNat ..).trans (Nat.mod_eq_of_lt (by omega))
+      exact call xi blocks _ (List.length_pos_of_ne_nil h) hl (by rw [hl]; exact hn)
+  have hg : GhashOnSlices H (.Ssse3 t) := fun c => add_by_spec H t.ghash ht ⟨.Ssse3 t, c⟩
   exact ⟨hg, .inr ⟨rfl, hg⟩⟩
 
 private theorem clmul_eq {table : low.x86_64.ghash.GhashTable} {t : low.x86_64.ghash.Clmul}
@@ -156,7 +189,8 @@ theorem add_lengths_spec (g : low.x86_64.ghash.Ghash) (H : P) (hH : Small H)
     rw [WP.spec_ok]
     exact ⟨rfl, by change toPoly y = _; rw [hy, toPoly_xor, hb]⟩
   · simp only [hc, bind_ok, lift]
-    apply WP.spec_mono (hgh g.current (core.num.U128.to_be_bytes block).to_slice)
+    apply WP.spec_mono (hgh g.current (core.num.U128.to_be_bytes block).to_slice
+      (by simp [Slice.length]))
     rintro y ⟨hy, hyp⟩
     rw [Std.Array.val_to_slice, padLengths, hb, List.map_singleton, ghashPoly_cons, ghashPoly_nil] at hyp
     exact ⟨hy, hyp⟩
@@ -721,7 +755,7 @@ theorem aes_gcm_encrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hv : low.x86_64.aes_gcm.vale true key gh aad inout ⦃ o => o = none ⦄)
     (hvg : low.x86_64.aes_gcm.vg key gh inout.len ⦃ o => o = none ⦄)
-    (hfrom : inout.length < 2 ^ 61 → TaggedFromSpec true key alg kw gh nonce aad inout) :
+    (hfrom : aad.length < 2 ^ 61 → inout.length < 2 ^ 61 → TaggedFromSpec true key alg kw gh nonce aad inout) :
     mid.aes_gcm.AesGcm.encrypt ⟨key, gh⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2.1 = inout ∧ r.2.2 = tag
@@ -744,7 +778,7 @@ theorem aes_gcm_encrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
     simp only [Std.bind_assoc]
     apply WP.spec_bind hvg
     rintro _ rfl
-    apply WP.spec_bind (tagged_seal_of key alg kw gh nonce aad inout (hfrom (by omega)))
+    apply WP.spec_bind (tagged_seal_of key alg kw gh nonce aad inout (hfrom (by omega) (by omega)))
     rintro ⟨tg, out⟩ ⟨hl', h⟩
     simp only [low.ct.public_slice, Array.to_slice_mut, uncurry_apply_pair,
       Array.from_slice_self, bind_ok, lift]
@@ -770,7 +804,7 @@ theorem aes_gcm_encrypt_by8 (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg
   simp only at hkey hgt hv
   subst hkey
   apply aes_gcm_encrypt_tagged he alg kw (.Hw hk) gh nonce aad inout tag hv (vg_by8 _ _ _ hgt _)
-  exact fun hin y0 hy => tagged_from_spec true hk alg kw hhk t ht gh hgt _ y0 hy aad inout hin
+  exact fun _ hin y0 hy => tagged_from_spec true hk alg kw hhk t ht gh hgt _ y0 hy aad inout hin
 
 /-- For the tagged open branch, check the tag and clear the buffer on failure. -/
 theorem aes_gcm_decrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
@@ -779,7 +813,7 @@ theorem aes_gcm_decrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) (tag : Std.Array U8 16#usize)
     (hv : low.x86_64.aes_gcm.vale false key gh aad inout ⦃ o => o = none ⦄)
     (hvg : low.x86_64.aes_gcm.vg key gh inout.len ⦃ o => o = none ⦄)
-    (hfrom : inout.length < 2 ^ 61 → TaggedFromSpec false key alg kw gh nonce aad inout) :
+    (hfrom : aad.length < 2 ^ 61 → inout.length < 2 ^ 61 → TaggedFromSpec false key alg kw gh nonce aad inout) :
     mid.aes_gcm.AesGcm.decrypt ⟨key, gh⟩ nonce aad inout tag ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then
         r.1 = .Err .WrongLength ∧ r.2 = inout
@@ -805,7 +839,7 @@ theorem aes_gcm_decrypt_tagged (he : ∃ e, low.entry.Entry.new_secret = ok e)
   apply WP.spec_bind hvg
   rintro _ rfl
   simp only [Std.bind_assoc]
-  step with tagged_open_of key alg kw gh nonce aad inout (hfrom (by omega)) as ⟨res, hl, h⟩
+  step with tagged_open_of key alg kw gh nonce aad inout (hfrom (by omega) (by omega)) as ⟨res, hl, h⟩
   obtain ⟨tg, out⟩ := res
   simp only at hl h
   rw [h (bvs tag.val)]
@@ -845,7 +879,7 @@ theorem aes_gcm_decrypt_by8 (he : ∃ e, low.entry.Entry.new_secret = ok e)
   simp only at hkey hgt hv
   subst hkey
   apply aes_gcm_decrypt_tagged he hheld alg kw (.Hw hk) gh nonce aad inout tag hv (vg_by8 _ _ _ hgt _)
-  exact fun hin y0 hy => tagged_from_spec false hk alg kw hhk t ht gh hgt _ y0 hy aad inout hin
+  exact fun _ hin y0 hy => tagged_from_spec false hk alg kw hhk t ht gh hgt _ y0 hy aad inout hin
 
 /-- AVX2 sealing from by-8 and the long-message wrapper contract. -/
 theorem aes_gcm_encrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (alg : Algorithm)
@@ -866,7 +900,7 @@ theorem aes_gcm_encrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e) (al
   · apply WP.spec_mono (vale_avx2_select true hk vaes kernel aad inout)
     cases hk <;> simp
   · exact (WP.spec_ok _).2 rfl
-  · intro hmsg y0 hy
+  · intro _ hmsg y0 hy
     apply tagged_from_of_cipher true hk alg kw hkey t ht _ (.inl (.inr (.inr ⟨vaes, kernel, rfl, hl⟩)))
       _ y0 hy aad inout hmsg
     exact cipher_avx2_dispatch true hk alg kw hkey t ht vaes kernel hl _ y0 hy aad inout (hvaes _ y0 hy)
@@ -904,7 +938,7 @@ theorem aes_gcm_decrypt_avx2 (he : ∃ e, low.entry.Entry.new_secret = ok e)
       | Aes128 k | Aes256 k =>
         exact ho.trans (ite_eq_right (fun ⟨_, ha, hi⟩ => hv ⟨ha, by rw [hkey.1]; decide, hi⟩))
     · exact (WP.spec_ok _).2 rfl
-    · intro hmsg y0 hy
+    · intro _ hmsg y0 hy
       apply tagged_from_of_cipher false hk alg kw hkey t ht _ (.inl (.inr (.inr ⟨vaes, kernel, rfl, hl⟩)))
         _ y0 hy aad inout hmsg
       exact cipher_avx2_dispatch false hk alg kw hkey t ht vaes kernel hl _ y0 hy aad inout (hvaes _ y0 hy)

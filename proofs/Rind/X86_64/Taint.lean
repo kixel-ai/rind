@@ -543,7 +543,7 @@ def vgStep (names : List String) : VG.X86_64.Instr → Taint → Option Taint
 its addresses may differ, or for an instruction `step` does not know. -/
 def step (names : List String) : Rind.X86_64.Instr → Taint → Option Taint
   | .vg i, a => vgStep names i a
-  | .endbr64, a | .movd .., a | .mulD .., a | .vmovsdup .., a => some a
+  | .endbr64, a | .movd .., a | .movhlps .., a | .mulD .., a | .vmovsdup .., a => some a
   | .vpbroadcastdLoad _ m, a | .vpermqLoad _ m _, a => if memPub a m then some a else none
   | .notReg _, a => some a
   | .mulMem m, a =>
@@ -600,6 +600,9 @@ def check (names : List String) : Prog Rind.X86_64.isa → Taint → Option Tain
   | .ite c t e, a =>
     if condPub a c then (check names t a).bind fun at_ => (check names e a).map at_.meet else none
   | .loop body c, a => loopFix (check names body) c 64 a
+  | .call _ body, a =>
+    if a.pub .rsp then (check names body a).bind fun b => if b.pub .rsp then some b else none
+    else none
   | _, _ => none
 
 /-! ## Soundness -/
@@ -1294,7 +1297,7 @@ theorem stepV_sound {names : List String} {a a' : Taint} {i : Rind.X86_64.Instr}
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.same (same_setZv _ _ _) (same_setZv _ _ _)⟩
-  case movd | mulD | vmovsdup =>
+  case movd | movhlps | mulD | vmovsdup =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.X86_64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
     exact ⟨rfl, hA.same ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩⟩
@@ -1448,6 +1451,32 @@ theorem loopFix_sound {f : Taint → Option Taint} {c : Rind.X86_64.Cond} :
     · obtain ⟨inv, h₁, h₂, h₃, h₄⟩ := loopFix_sound h
       exact ⟨inv, Taint.le_trans h₁ (Taint.meet_le_left _ _), h₂, h₃, h₄⟩
 
+/-- Pushing the unknown return address writes only memory. Both runs
+move the stack by the same amount, preserving register agreement. -/
+theorem call_agree {names : List String} {a : Taint} {s₁ s₂ s₁' s₂' : Rind.X86_64.State}
+    (hA : Agree names a s₁ s₂) (h₁ : Rind.X86_64.call s₁ = some s₁')
+    (h₂ : Rind.X86_64.call s₂ = some s₂') : Agree names a s₁' s₂' := by
+  simp only [Rind.X86_64.call, Option.bind_eq_some_iff, Option.map_eq_some_iff] at h₁ h₂
+  obtain ⟨u₁, hm₁, g₁, hs₁, rfl⟩ := h₁
+  obtain ⟨u₂, hm₂, g₂, hs₂, rfl⟩ := h₂
+  have h := moveSp_agree hA.1 (fun hp => by rw [hA.1.gpr hp]) hm₁ hm₂
+  refine ⟨(h.same (same_store64 hs₁) (same_store64 hs₂)).same
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
+  change ∀ k, a.kpub k = true → u₁.k k = u₂.k k
+  rw [moveSp_k hm₁, moveSp_k hm₂]
+  exact hA.2
+
+/-- On successful returns, each run restores its own return address. -/
+theorem ret_agree {names : List String} {a : Taint} {u₁ u₂ s₁ s₂ s₁' s₂' : Rind.X86_64.State}
+    (hA : Agree names a s₁ s₂) (h₁ : Rind.X86_64.ret u₁ s₁ = some s₁')
+    (h₂ : Rind.X86_64.ret u₂ s₂ = some s₂') : Agree names a s₁' s₂' := by
+  unfold Rind.X86_64.ret at h₁ h₂
+  obtain ⟨-, h₁⟩ := ite_none h₁
+  obtain ⟨-, h₂⟩ := ite_none h₂
+  refine ⟨moveSp_agree hA.1 (fun hp => by rw [hA.1.gpr hp]) h₁ h₂, ?_⟩
+  rw [moveSp_k h₁, moveSp_k h₂]
+  exact hA.2
+
 theorem check_sound {names : List String} :
     ∀ {c : Prog Rind.X86_64.isa} {a a' : Taint}, check names c a = some a' →
       ∀ {s₁ s₂ s₁' s₂' : Rind.X86_64.State} {t₁ t₂ : List Leak}, Agree names a s₁ s₂ →
@@ -1510,7 +1539,15 @@ theorem check_sound {names : List String} :
         obtain ⟨ht', hA''⟩ := ih _ _ y₂ (Agree.mono hA' hle) rfl
         exact ⟨by rw [ht, ht'], hA''⟩
     | _ => cases hp
-  | .call .., _, _, h, _, _, _, _, _, _, _, _, _ => by simp [check] at h
+  | .call _ body, a, a', h, s₁, s₂, s₁', s₂', t₁, t₂, hA, e₁, e₂ => by
+    simp only [check] at h
+    obtain ⟨hin, hb⟩ := ite_none h
+    obtain ⟨b, hbody, hbout⟩ := Option.bind_eq_some_iff.mp hb
+    obtain ⟨hout, rfl⟩ := ite_some hbout
+    cases e₁ with | call hc₁ x₁ hr₁ => cases e₂ with | call hc₂ x₂ hr₂ =>
+    obtain ⟨ht, hB⟩ := check_sound hbody (call_agree hA hc₁ hc₂) x₁ x₂
+    refine ⟨?_, ret_agree hB hr₁ hr₂⟩
+    simp only [ht, hA.1.gpr hin, hB.1.gpr hout]
   | .frame .., _, _, h, _, _, _, _, _, _, _, _, _ => by simp [check] at h
   | .icall .., _, _, h, _, _, _, _, _, _, _, _, _ => by simp [check] at h
 
@@ -1525,10 +1562,10 @@ theorem constantTime_of_check {names : List String} {c : Prog Rind.X86_64.isa} {
 def entry (regs : List Reg) : Taint :=
   regs.foldl (fun a r => a.set r true) ⟨0, false, false, 0⟩
 
-/-- Check a program that reads no statics, given its public registers. -/
-theorem constantTime_of_regs {c : Prog Rind.X86_64.isa} {rs : List Reg}
-    (h : (check [] c (entry rs)).isSome = true) :
-    ConstantTime Rind.X86_64.isa (fun _ => True) (Agree [] (entry rs)) c := by
+/-- Check a program given its public registers and static addresses. -/
+theorem constantTime_of_regs {c : Prog Rind.X86_64.isa} {rs : List Reg} {names : List String}
+    (h : (check names c (entry rs)).isSome = true) :
+    ConstantTime Rind.X86_64.isa (fun _ => True) (Agree names (entry rs)) c := by
   obtain ⟨_, h⟩ := Option.isSome_iff_exists.mp h
   exact constantTime_of_check h
 

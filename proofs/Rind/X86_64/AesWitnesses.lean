@@ -17,7 +17,7 @@ private abbrev keyBytes := bvs aesBytes.val
 private abbrev block := Array.repeat 16#usize 0#u8
 private abbrev blocks := (Array.repeat 1#usize block).to_slice
 
-private theorem blockBound : 16 ≤ Usize.max := by scalar_tac
+private theorem blockBound : 16 ≤ Usize.max / 2 := by scalar_tac
 
 private abbrev keyWords := seqNat8ToSeqNat32LE keyBytes
 
@@ -53,7 +53,7 @@ theorem nohwCbcDecrypt : hypotheses_of% low.x86_64.aes_nohw.KeyIs.cbc_decrypt :=
 
 theorem nohwCtr : hypotheses_of% nohw_ctr_apply_spec := by
   obtain ⟨k, hk⟩ := compactKey
-  exact ⟨.AES_128, keyBytes, k, hk, Array.repeat 12#usize 0#u8, 0#u32, aesBytes, trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, Array.repeat 12#usize 0#u8, 0#u32, aesBytes, by decide, trivial⟩
 
 theorem gcmMulWide : hypotheses_of% gcm_mul64_wide_spec := ⟨1#u64, 1#u64, trivial⟩
 
@@ -69,12 +69,13 @@ theorem integerGhash : hypotheses_of% integer.ghash_spec := by
 
 -- Construct the table for AES of the zero block. Only the integer fold's
 -- certificates are needed to supply the hash contract.
-theorem nohwTagged : hypotheses_of% nohw_tagged_from := by
+theorem composedTagged : hypotheses_of% composed_tagged_from := by
   obtain ⟨k, hk⟩ := compactKey
   let h := reverseBytesQuad32 (aesEncrypt .AES_128 keyWords (mkfour 0 0 0 0))
   obtain ⟨t, ht⟩ := integerTableFor h
-  exact ⟨true, .AES_128, keyWords, k, hk, t, integer.ghash_spec _ (small_toPoly h) t ht,
-    mkfour 0 0 0 0, block, by decide, aesBytes, aesBytes, by decide, trivial⟩
+  exact ⟨true, .AES_128, keyWords, .Nohw k, .Nohw t, .sse2 hk,
+    (nohw_hashes _ t (fun xi bs _ _ => integer.ghash_spec _ (small_toPoly h) t ht xi bs)).1,
+    mkfour 0 0 0 0, block, by decide, aesBytes, aesBytes, by decide, by decide, trivial⟩
 
 private theorem modeKey : ∃ k, AesIs .AES_128 keyBytes k := by
   obtain ⟨k, hk⟩ := compactKey
@@ -116,7 +117,7 @@ private theorem modeDecKey : ∃ k, AesDecIs .AES_128 keyBytes k := by
 theorem aesCtr :
     hypotheses_of% aes_ctr_apply_spec := by
   obtain ⟨k, hk⟩ := modeKey
-  exact ⟨.AES_128, keyBytes, k, hk, Array.repeat 12#usize 0#u8, 0#u32, aesBytes, trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, Array.repeat 12#usize 0#u8, 0#u32, aesBytes, by decide, trivial⟩
 
 theorem aesCbcEncrypt : hypotheses_of% aes_cbc_encrypt_spec := by
   obtain ⟨k, hk⟩ := modeKey
@@ -125,7 +126,7 @@ theorem aesCbcEncrypt : hypotheses_of% aes_cbc_encrypt_spec := by
 theorem aesCbcDecrypt :
     hypotheses_of% aes_cbc_decrypt_spec := by
   obtain ⟨k, hk⟩ := modeDecKey
-  exact ⟨.AES_128, keyBytes, k, hk, block, blocks, (show 16 ≤ Usize.max / 2 by scalar_tac), trivial⟩
+  exact ⟨.AES_128, keyBytes, k, hk, block, blocks, blockBound, trivial⟩
 
 theorem aesCtrApi (h : RunsAes) :
     hypotheses_of% aes_ctr_apply_keystream_spec := by
@@ -134,12 +135,12 @@ theorem aesCtrApi (h : RunsAes) :
 
 theorem aesCbcEncryptBlocks (h : RunsAes) : hypotheses_of% aes_cbc_encrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := modeKey
-  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, aesBytes, trivial⟩
+  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, aesBytes, blockBound, trivial⟩
 
 theorem aesCbcDecryptBlocks (h : RunsAes) :
     hypotheses_of% aes_cbc_decrypt_blocks_spec := by
   obtain ⟨k, hk⟩ := modeDecKey
-  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, aesBytes, (show 16 ≤ Usize.max / 2 by scalar_tac), trivial⟩
+  exact ⟨h, .AES_128, keyBytes, ⟨k, 16#usize⟩, hk, block, aesBytes, blockBound, trivial⟩
 
 theorem aesCbcDecryptApi (h : RunsAes) :
     hypotheses_of% aes_cbc_decrypting_key_decrypt_spec :=

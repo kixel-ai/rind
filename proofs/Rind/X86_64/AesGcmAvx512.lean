@@ -1072,7 +1072,7 @@ theorem aes_gcm_encrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
           gcmEncrypt alg (seqNat32ToSeqNat8LE kw) (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   apply aes_gcm_encrypt_tagged he alg kw (.Hw hk) _ nonce aad inout tag (vale_avx512_none true hk t aad inout)
     (vg_avx512_none hk t inout.len hvg)
-  intro hmsg y0 hy
+  intro _ hmsg y0 hy
   apply tagged_from_of_cipher true hk alg kw hkey t.vaes.lowPowers htc _ (.inr ⟨t, rfl, rfl⟩) _ y0 hy aad inout hmsg
   exact cipher_avx512_dispatch true hk alg kw hkey t ht htc _ y0 hy aad inout (hvaes _ y0 hy)
 
@@ -1097,7 +1097,7 @@ theorem aes_gcm_decrypt_avx512_tagged (he : ∃ e, low.entry.Entry.new_secret = 
         else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate inout.length 0#u8 ⦄ := by
   apply aes_gcm_decrypt_tagged he hheld alg kw (.Hw hk) _ nonce aad inout tag (vale_avx512_none false hk t aad inout)
     (vg_avx512_none hk t inout.len hvg)
-  intro hmsg y0 hy
+  intro _ hmsg y0 hy
   apply tagged_from_of_cipher false hk alg kw hkey t.vaes.lowPowers htc _ (.inr ⟨t, rfl, rfl⟩) _ y0 hy aad inout hmsg
   exact cipher_avx512_dispatch false hk alg kw hkey t ht htc _ y0 hy aad inout (hvaes _ y0 hy)
 

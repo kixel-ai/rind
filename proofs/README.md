@@ -114,6 +114,8 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
 | pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
+| the six Rust calls to x86_64 vpaes | `X86_64/VpaesFfi`, `X86_64/VpaesModesFfi` | The System V bindings supply the register arguments, stack space, statics, buffer permissions, key layout and returned bytes. Lean checks the assembly's schedule, block, CTR32 and CBC results and memory effects. The byte checks cover the Linux routines, relocations and statics and compare Apple's copies. |
+| the Rust call to x86_64 SSSE3 GHASH | `X86_64/GhashSsse3Ffi` | `ghash_ffi` binds the nonempty call to the System V arguments, aligned table and statics, input, writable state and returned bytes. `X86_64/GhashSsse3` proves the assembly computes SP 800-38D and preserves the rest of memory. `X86_64/GhashSsse3Table` proves the Rust constructor. The byte checks cover the Linux routine, relocations and statics and compare Apple's copy. |
 | the Rust call to rind's VAES AES-CBC decryption | `X86_64/AesCbcVaesFfi` | the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy |
 | rind's own HOL Light proofs of its assembly | `Armv7/ChaCha20Cipher`, `Armv7/GhashNeon`, `Armv7/GhashV8`, `Armv7/Mont`, `Armv7/Poly1305Asm`, `Armv7/Sha1Entry`, `Armv7/Sha256Entry`, `Armv7/Sha512Entry` | rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits |
 | rind's Lean proofs of its copies of BoringSSL's AVX2 and AVX-512 AES-GCM update kernels (x86_64) | `X86_64/VaesUpdate` | rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits |
@@ -141,7 +143,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Rind`: `Hide`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesGcmModel`, `VpaesModel`, `XWingModel`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
 - `X86_64/Rsa`: `AssemblyExternal`
@@ -4152,6 +4154,24 @@ unwraps with, against FIPS 197's equivalent inverse cipher, which
   decryption schedule, as `Rind/Aarch64/VpaesSetKey.lean` proves.
 - `aes_decrypt` proves that each backend computes `EqInvCipher`.
 
+On x86_64 CPUs with SSSE3 but missing AES-NI, PCLMULQDQ or SSE4.1,
+`Rind/X86_64/VpaesSetup.lean` proves the three key expansions in both
+directions. A common cursor advances through the FIPS 197 words even
+when decryption stores them backward. `VpaesSetKey.lean` proves both
+entry points write the schedule and middle-round count and return zero.
+`VpaesBlock.lean`, `VpaesCtr.lean` and `VpaesCbc.lean` prove both block
+ciphers, wrapping CTR32 with its paired loop, and CBC in both directions.
+`VpaesCt.lean` checks the assembly's branch and address traces with
+public lengths, directions, pointers and round count. The Linux and
+Mach-O byte checks bind the instructions, calls and constant tables.
+
+`GhashSsse3Table.lean` proves that the translated Rust constructor
+transposes the multiples of H into the rows `GhashSsse3.lean` uses to
+prove the shuffle, reduction and block loop. `aes_gcm_new_ssse3` links
+that table to vpaes encryption of zero. The two software tiers share
+the proofs of GCM composition, including arbitrary IVs and truncated
+tags, and of the higher-level AES operations.
+
 On x86_64 CPUs without SSSE3,
 `Rind/X86_64/AesNohwBatch.lean` proves that the three masked
 swaps transpose eight blocks into bit planes and back. `AesNohw.lean` and
@@ -4186,9 +4206,9 @@ The x86_64 theorems that cover both hardware and SSE2 also rely on
 `aesBlock`, `aesHeaderMask`, and `aesBlockDecrypt` are those specs on bytes,
 which `#guard`s check against FIPS 197's and RFC 9001's vectors. The theorems
 assume `RunsAes`, or for a key already made only its entry guard.
-On x86_64 the CPU checks select AES-NI or find neither the hardware
-bundle nor SSSE3. On aarch64 either result selects a proven
-path. Both the hardware and VPAES schedules represent the same key bytes.
+On x86_64 the CPU checks select AES-NI, SSSE3 or SSE2.
+On aarch64 either result selects a proven path. Both the hardware
+and VPAES schedules represent the same key bytes.
 The checks are opaque and independent of the input.
 
 AES-CTR and AES-CBC on aarch64, from
@@ -4209,11 +4229,11 @@ VPAES or rind's NEON CTR by 8 and CBC on the AES instructions, in
   keys;
 - `aes_cbc_encrypt_blocks_spec` and `aes_cbc_decrypt_blocks_spec`: a buffer
   that is not whole blocks is refused, and otherwise becomes SP 800-38A's CBC
-  encryption or decryption of it. Decryption assumes the buffer is at most
-  `isize::MAX` bytes, as Rust bounds every object, so that x86_64's VAES
-  routine's buffers fit in the address space;
-- `aes_cbc_encrypt_vec_spec`: a `Vec` message always succeeds and becomes
-  the CBC encryption of its PKCS#7 padding;
+  encryption or decryption of it. Both assume the buffer is at most
+  `isize::MAX` bytes, Rust's object-size bound, so that the assembly's
+  buffers fit in the address space.
+- `aes_cbc_encrypt_vec_spec` proves that a `Vec` with room for its PKCS#7
+  padding becomes the CBC encryption of the padded message.
 - `aes_cbc_decrypting_key_decrypt_spec`: with the same bound, whole blocks
   decrypt, and the message is returned if the PKCS#7 padding is good;
   otherwise decryption fails with the buffer zeroed, and a buffer of no or
@@ -4264,7 +4284,7 @@ checker through SSE2 AES.
 
 On x86_64, `Rind/X86_64/AesGcmAead.lean` and `Rind/X86_64/AesGcmApi.lean`
 prove AES-128-GCM, AES-192-GCM and AES-256-GCM from the AEAD API's `Key`
-down to the SSE2 and integer path above on CPUs without SSSE3. With AES-NI,
+down to the SSSE3 and SSE2 paths above. With AES-NI,
 PCLMULQDQ, SSSE3 and SSE4.1, the proof covers HACL*'s Vale routines on
 CPUs with AVX and MOVBE but no VAES, and rind's own SSE AES-CTR and GHASH
 on CPUs without AVX and for what Vale's routines do not take. On VAES it
