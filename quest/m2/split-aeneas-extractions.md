@@ -18,7 +18,7 @@ Landed:
   - Per-module build times on a 24-core host: `X86_64.Funs` went from 431 s to about 10 s, and `Aarch64.Funs` from 189 s to about 8 s.
   - A one-line comment in `rind/src/mid/p256.rs` now re-elaborates only the NIST and Curves translations on x86_64 and aarch64. armv7, still one translation, rebuilds whole ([split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md)).
 - SHA-3's sponge, the hashes, HMAC, and the error types stay in the target's translation: ML-KEM, ML-DSA, SLH-DSA, and X-Wing all reach the sponge, and an item two families share must stay in the target's.
-- **Curve25519 and NIST agreement proofs.** Done in [kixel-ai/rind#1892](https://github.com/kixel-ai/rind/pull/1892). The `*Agreement` modules sit above `Curves.Funs` on x86_64 and aarch64. Armv7 copies `X25519Agreement` with its own NEON dispatch, and `P256Agreement` and `P256AgreementKeyLoad` with its generic P-256 backend, and still uses one translation outside Nist. The shared byte and slice lemmas live below both curve families, and ECDSA uses SEC 1 decompression without importing OPRF.
+- **Curve25519 and NIST agreement proofs.** Done in [kixel-ai/rind#1892](https://github.com/kixel-ai/rind/pull/1892). The `*Agreement` modules sit above `Curves.Funs` on x86_64 and aarch64. Portable copies `X25519Agreement` over dalek. Armv7 copies `X25519Agreement` with its own NEON dispatch, and `P256Agreement` and `P256AgreementKeyLoad` with its generic P-256 backend, and still uses one translation outside Nist. The shared byte and slice lemmas live below both curve families, and ECDSA uses SEC 1 decompression without importing OPRF.
 
 Remaining:
 2. **Split AES and ChaCha20 below the Symmetric family.** Use three layers as with Curves. Keep `Symmetric` above `Aes` and `ChaCha20` with `family_lean <Arch> Symmetric Aes ChaCha20`. Keep `crate::aead`, `crate::cipher`, QUIC header protection, and AEAD dispatch in `Symmetric`. Put AES, CBC, CTR, KW, GCM, and GHASH in `Aes`, and ChaCha20, Poly1305, ChaCha20-Poly1305, and XChaCha20 in `ChaCha20`.
@@ -39,11 +39,7 @@ Remaining:
 
    The after trials reused Lake artifacts for the edited family from the baseline trials. They skipped work such as `Nist.Funs` and the NIST tables in the P-256 trial and `Curve25519.Funs` in the X25519 trial. The after wall times, CPU times, and module counts cannot be compared with the baseline.
 
-   The import graph shows which previously observed rebuilds the split avoids:
-
-   - A P-256 edit no longer invalidates `X25519`, `Ed25519`, `Ed25519Msm`, `Ed25519Sum`, `Ed25519Verify`, `Edwards25519Point`, `Field25519`, `Ristretto255`, `RistrettoMul`, `RistrettoRadix`, `XWing`, or `XWingApi` on x86_64 or aarch64. It also leaves x86_64's `Ed25519Avx2Loop`, `Ed25519Avx2Msm`, `Ed25519Avx2Table`, `Ed25519Avx2Words`, `Ed25519AvxIfma`, `Ed25519Ifma`, and `Ed25519MsmDispatch` and aarch64's `XWingDispatch` outside the rebuild.
-   - An X25519 edit no longer invalidates `NistBytes`, `NistHash`, `NistScalars`, `P256`, `P256Agree`, `P256Base`, `P256Ecdsa`, `P256KeyCheck`, `P256Sum`, `P384`, `P384Ecdsa`, `P384KeyCheck`, `P384Keygen`, or `P384Sum` on either 64-bit target.
-   - Both edits still invalidate `Curves.Funs` and its consumers by design. These include `X25519Agreement`, `P256Agreement`, `P384Agreement`, `P521Agreement` and the three NIST `*AgreementKeyLoad` modules, plus `OprfGroup`, `FrostGroup`, and `RistrettoHash`. Armv7 still uses one translation, so its X25519 edit can also rebuild proofs such as `HaclPoly1305Block`.
+   On x86_64 and aarch64, the import graph now keeps `X25519`, `Ed25519`, `XWing`, and `XWingApi` outside the NIST rebuild, and the three NIST curves, their signature proofs, `EcdsaPublicKey`, `KeyLoad`, and `P521KeyLoad` outside the Curve25519 rebuild. Both edits still invalidate `Curves.Funs`, the agreement modules, and HPKE setup. Armv7 still shares its base translation.
 
 What the next family will meet, as the earlier ones did:
 - Move items only one family reaches into that family. Start shared dependencies that call neither sibling in the target's translation (`admin/prove`'s `assembly` array). Put callers of both siblings in a family above them.

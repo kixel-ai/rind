@@ -41,15 +41,15 @@ def p256Key (d : Nat) (key : high.agreement.PrivateKey) : Prop :=
 draws: a `p256Key` whose scalar is the first of `n` draws, from the `i`th,
 whose bytes, read big-endian, are in [1, n), unless a draw fails first;
 refused if none is. -/
-def p256Keygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def p256Keygen (draws : Nat → P256.Draw) (i : Nat) :
     Nat → core.result.Result high.agreement.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val ∧ beNat out.val < n256 then
-        ∃ key', key = .Ok key' ∧ p256Key (beNat out.val) key'
+      if 0 < beNat out.val.val ∧ beNat out.val.val < n256 then
+        ∃ key', key = .Ok key' ∧ p256Key (beNat out.val.val) key'
       else p256Keygen draws (i + 1) n key
 
 namespace P256
@@ -122,7 +122,7 @@ theorem private_key_spec (k : mid.p256.PrivateKey) (pk : high.agreement.PublicKe
 
 /-- A scalar `generate_loop` returns is in [1, n), and is `p256Keygen`'s with
 any public key a `p256Key` holds for it. -/
-theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_ok (draws : Nat → P256.Draw)
     (n i : Nat) (k : mid.p256.PrivateKey) (hr : drawKeygen draws i n (.Ok k)) :
     0 < wordsNat k.scalar.val ∧ wordsNat k.scalar.val < n256 ∧
       ∀ key, p256Key (wordsNat k.scalar.val) key → p256Keygen draws i n (.Ok key) := by
@@ -144,7 +144,7 @@ theorem drawKeygen_ok (draws : Nat → core.result.Result Unit getrandom.error.E
     · simp at hr
 
 /-- A failure `generate_loop` returns is `p256Keygen`'s. -/
-theorem drawKeygen_err (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
+theorem drawKeygen_err (draws : Nat → P256.Draw)
     (n i : Nat) (e : error.Error) (hr : drawKeygen draws i n (.Err e)) :
     p256Keygen draws i n (.Err e) := by
   induction n generalizing i with
@@ -204,16 +204,15 @@ open P256
 system source whose bytes, read big-endian, are in [1, n), and key generation
 is refused if a draw fails before one is, or none is. The draws themselves are
 outside the functional spec. -/
-theorem p256_generate (h : Runs) (hvg : RunsP256) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 32) :
+theorem p256_generate (h : Runs) (hvg : RunsP256) (draws : Nat → P256.Draw)
+    (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i)) :
     high.agreement.PrivateKey.generate high.agreement.ECDH_P256 ⦃ key => p256Keygen draws 0 64 key ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.ECDH_P256 high.agreement.Algorithm.generate
     high.agreement.Keyed.generate
   simp only [p256Agree_random]
   unfold mid.p256.PrivateKey.generate
   step as ⟨_⟩
-  step with generate_loop_spec draws hdraw hlen 64 0 as ⟨r, hr⟩
+  step with generate_loop_spec draws hdraw 64 0 as ⟨r, hr⟩
   rcases r with k | e
   · obtain ⟨hk0, hk, hkey⟩ := drawKeygen_ok draws 64 0 k hr
     simp only [p256Agree_encode_public]

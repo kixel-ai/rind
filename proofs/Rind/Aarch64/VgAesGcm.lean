@@ -29,10 +29,9 @@ A filled cell's `get` returns the context it holds without reading its key
 argument, so the get axiom asks that the cell be `VgCellFor` that key: empty,
 or holding the context `VgKey::new` made for that key. `Rind.Aarch64.AesGcmAead` carries the
 invariant from `AesGcm::new`, where the table's cell is made beside its key,
-through `AesGcm`'s clone to every `seal` and `open`, taking that
-`LazyVgKey::new` makes an empty cell (`RunsAesGcm`) and that its `clone`
-keeps either state as hypotheses, as the Rust they quote is opaque to
-Aeneas. `get` takes `&self`, so the Lean model cannot see it fill the cell;
+through `AesGcm`'s clone to every `seal` and `open`. The model of
+`LazyVgKey::new` makes an empty cell. Preserving the invariant on clone
+remains a hypothesis. `get` takes `&self`, so the Lean model cannot see it fill the cell;
 the invariant still holds after it, as what it stores is the context of the
 key the invariant names. An empty cell is `VgCellFor` every key, and only
 `GcmReady`, which names one key, pairs it with one.
@@ -111,19 +110,8 @@ def vgKeyRepr (vk : low.aarch64.aes_gcm_vg.VgKey) (key : List (BitVec 8)) : Prop
   VG.Spec.Gcm.KeyRounds (vgMem vk) 0 12 key ∧
     VG.Spec.Gcm.Powers8Repr (vgMem vk) 256 (VG.Spec.Gcm.ctxH (vgMem vk) 0)
 
-/-- The cell holds no context, as `LazyVgKey::new` leaves it:
-
-```rust
-    pub(crate) fn new(token: HaveCryptoExt) -> Self {
-        Self {
-            ctx: AtomicPtr::new(ptr::null_mut()),
-            token,
-        }
-    }
-
-```
--/
-opaque VgCellEmpty (c : low.aarch64.aes_gcm_vg.LazyVgKey) : Prop
+/-- The cell holds no context, as `LazyVgKey::new` leaves it. -/
+def VgCellEmpty (c : low.aarch64.aes_gcm_vg.LazyVgKey) : Prop := c.ctx = none
 
 /-- The cell holds a copy of the `VgKey` `VgKey::new` made for an AES-192 key
 whose round keys are FIPS 197's for the key bytes `key`, as `LazyVgKey::init`

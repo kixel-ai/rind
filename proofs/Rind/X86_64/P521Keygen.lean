@@ -31,6 +31,9 @@ namespace rind.x86_64
 def p521PublicKey (d : Nat) (b : List U8) : Prop :=
   b.length = 133 ∧ b.head? = some 4#u8 ∧ p521Pow p521G d = some (p521Coords b)
 
+/-- One status and buffer from a 66-byte key-generation draw. -/
+abbrev P521.Draw := getrandom.Draw (Array.repeat 66#usize 0#u8).to_slice.length
+
 namespace P521
 
 /-! ## Selects and negation -/
@@ -1061,20 +1064,19 @@ theorem from_draw_spec (h : Runs) (r : Std.Array U8 66#usize) :
     simp [core.result.Result.map]
 
 /-- The result of the scalar drawing loop. -/
-def drawKeygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def drawKeygen (draws : Nat → P521.Draw) (i : Nat) :
     Nat → core.result.Result mid.p521.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val / 2 ^ 7 ∧ beNat out.val / 2 ^ 7 < n521 then
-        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val / 2 ^ 7
+      if 0 < beNat out.val.val / 2 ^ 7 ∧ beNat out.val.val / 2 ^ 7 < n521 then
+        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val.val / 2 ^ 7
       else drawKeygen draws (i + 1) n key
 
-theorem generate_loop_spec (h : Runs) (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 66) (n i : Nat) :
+theorem generate_loop_spec (h : Runs) (draws : Nat → P521.Draw)
+    (hdraw : ∀ i, mid.p521.PrivateKey.draw i (Array.repeat 66#usize 0#u8).to_slice = ok (draws i)) (n i : Nat) :
     mid.p521.PrivateKey.generate_loop i n ⦃ key => drawKeygen draws i n key ⦄ := by
   induction n generalizing i with
   | zero => simp [mid.p521.PrivateKey.generate_loop, drawKeygen]
@@ -1085,8 +1087,8 @@ theorem generate_loop_spec (h : Runs) (draws : Nat → core.result.Result Unit g
       rw [hdraw]; simp [WP.spec_ok]
     step with hf as ⟨r, out, hd⟩
     simp only [drawKeygen, ← hd]
-    have hout : out.length = 66 := by simpa [← hd] using hlen i
-    have hfrom : ((Array.repeat 66#usize 0#u8).from_slice out).val = out.val := by
+    have hout : out.val.length = 66 := out.property
+    have hfrom : ((Array.repeat 66#usize 0#u8).from_slice out.val).val = out.val.val := by
       simp [Array.from_slice, hout]
     rcases r with _ | e
     · simp only

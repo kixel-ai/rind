@@ -1,14 +1,22 @@
 module
-public import Rind.X86_64.NistHash
+public import Rind.X86_64.NistField
 public import Rind.X86_64.P384Ecdsa
+public import Rind.X86_64.P384Keygen
+public import Mathlib.Tactic.NormNum.LegendreSymbol
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
-/-! SEC 1 compressed point decoding for P-384. -/
+/-!
+# P-384 point decompression
 
-set_option exponentiation.threshold 400
+`from_x962_compressed_spec` proves that `mid::p384`'s `from_x962_compressed`
+returns the point SEC 1's decompression, `decompress`, names in Mathlib's
+group of the curve's points, or an error when there is none.
+`Rind.X86_64.EcdsaPublicKey` builds compressed ECDSA public keys on it.
+`admin/prove` writes the aarch64 copy by renaming the target.
+-/
 
-namespace rind.x86_64.OprfP384
+namespace rind.x86_64.P384Decompress
 
 open P384
 
@@ -25,9 +33,6 @@ theorem fromM_toM {P : nist.Point} (h : p384OnCurve P) : nist.fromM (toM P) = P 
   have he := nist.exists_fromM b384_ne_two.1 b384_ne_two.2 h
   rw [toM, dif_pos he]
   exact Classical.choose_spec he
-
-theorem toM_fromM (X : C) : toM (nist.fromM X) = X :=
-  fromM_inj _ _ (fromM_toM (nist.onCurve_fromM X))
 
 /-- A solution of the curve's equation in the field is a point on it. -/
 theorem onCurve_of_eq (x y : ZMod p384) (h : y ^ 2 = x ^ 3 - 3 * x + b384) :
@@ -56,7 +61,7 @@ noncomputable def decompress : List U8 → Option C
 
 /-- An affine point holds `X`: its coordinates in Montgomery form, each below
 p, are `X`'s, or (0, 0) for zero. -/
-def ERep (X : C) (e : mid.p384.Point) : Prop :=
+def ERep (X : C) (e : mid.p384.AffineMontPoint) : Prop :=
   (pairNat6 e.xy.val).1 < p384 ∧ (pairNat6 e.xy.val).2 < p384 ∧
     (p384RInv * (pairNat6 e.xy.val).1 % p384, p384RInv * (pairNat6 e.xy.val).2 % p384) =
       (nist.fromM X).getD (0, 0)
@@ -64,11 +69,10 @@ def ERep (X : C) (e : mid.p384.Point) : Prop :=
 theorem limb0 (n : Nat) :
     Std.Array.index_usize (limbArray 6#usize n) 0#usize = ok (⟨BitVec.ofNat 64 n⟩ : U64) := by rfl
 
+/-- The inverse of the Montgomery factor R. -/
 theorem rinv_R : (p384RInv : ZMod p384) * Swu.R = 1 := by
   rw [mul_comm]
   exact_mod_cast rinv_cast
-
-/-! ## Decoding -/
 
 theorem a_mont : mid.p384.CURVE_A_MONT = Swu.repr (-3) := by
   apply eq_limbArray
@@ -243,4 +247,4 @@ theorem from_x962_compressed_spec (h : Runs) (b : Slice U8) :
     exact ⟨by simpa [feNat] using ZMod.val_lt (X * Swu.R),
       by simpa [feNat] using ZMod.val_lt (ys * Swu.R), rfl⟩
 
-end rind.x86_64.OprfP384
+end rind.x86_64.P384Decompress

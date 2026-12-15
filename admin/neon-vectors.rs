@@ -4,7 +4,7 @@
 //! lanes, and random inputs from a fixed seed. Its output is committed as
 //! `proofs/Rind/Aarch64/NeonVectors.lean`, which `admin/prove` checks on any
 //! host, and the `prove` workflow's `neon` job reruns this on an aarch64 CPU
-//! and fails if the output differs.
+//! and fails if the output differs. Regeneration requires AES, SHA2 and SHA3.
 //!
 //! Usage: rustc --edition 2024 -O admin/neon-vectors.rs && ./neon-vectors
 
@@ -107,6 +107,10 @@ fn main() {
     }
     if !std::arch::is_aarch64_feature_detected!("sha2") {
         eprintln!("admin/neon-vectors: this CPU lacks sha2");
+        std::process::exit(1);
+    }
+    if !std::arch::is_aarch64_feature_detected!("sha3") {
+        eprintln!("admin/neon-vectors: this CPU lacks sha3");
         std::process::exit(1);
     }
     let mut rng = Rng(0x7269_6e64);
@@ -433,6 +437,57 @@ fn main() {
                 q(r),
             );
         }
+    }
+    // Argon2 uses unsigned widening products, lane shuffles and XAR.
+    // SAFETY: NEON is mandatory on this target and SHA3 was checked above.
+    unsafe {
+        for &a in &inputs {
+            let x = vreinterpretq_u32_u8(v(a));
+            let lo = vget_low_u32(x);
+            guard(
+                format!("{ARM}.vget_low_u32 {}", q(v(a))),
+                format!("{:#018x}#64", vget_lane_u64::<0>(vreinterpret_u64_u32(lo))),
+            );
+            guard(
+                format!("{ARM}.vrev64q_u32 {}", q(v(a))),
+                q(vreinterpretq_u8_u32(vrev64q_u32(x))),
+            );
+        }
+        for &(a, b) in &pairs {
+            let x = vreinterpretq_u32_u8(v(a));
+            let y = vreinterpretq_u32_u8(v(b));
+            let lo = vget_low_u32(x);
+            let hi = vget_low_u32(y);
+            let arg = |w| format!("{:#018x}#64", vget_lane_u64::<0>(vreinterpret_u64_u32(w)));
+            guard(
+                format!("{ARM}.vmull_u32 {} {}", arg(lo), arg(hi)),
+                q(vreinterpretq_u8_u64(vmull_u32(lo, hi))),
+            );
+            guard(
+                format!("{AARCH64}.vmull_high_u32 {} {}", q(v(a)), q(v(b))),
+                q(vreinterpretq_u8_u64(vmull_high_u32(x, y))),
+            );
+            guard(
+                format!("{AARCH64}.vuzp1q_u32 {} {}", q(v(a)), q(v(b))),
+                q(vreinterpretq_u8_u32(vuzp1q_u32(x, y))),
+            );
+        }
+        macro_rules! shifts {
+            ($($n:literal),*) => {$(
+                for a in [inputs[0], inputs[1], rng.u128()] {
+                    let b = rng.u128();
+                    let x = vreinterpretq_u64_u8(v(a));
+                    let y = vreinterpretq_u64_u8(v(b));
+                    guard(format!("{ARM}.vshrq_n_u64 ⟨{}#32⟩ {}", $n + 1, q(v(a))), q(vreinterpretq_u8_u64(vshrq_n_u64::<{ $n + 1 }>(x))));
+                    guard(format!("{AARCH64}.vxarq_u64 ⟨{}#32⟩ {} {}", $n, q(v(a)), q(v(b))), q(vreinterpretq_u8_u64(vxarq_u64::<$n>(x, y))));
+                }
+            )*};
+        }
+        shifts!(
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+            24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
+            46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63
+        );
     }
     print!("{out}");
 }

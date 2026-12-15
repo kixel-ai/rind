@@ -19,7 +19,3 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ make `digest::Context::finis
 - Update callers across the workspace (`rind/src/lib.rs`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m`, `rind-object-store`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind/tests/`, `docs/migrating/guide.md`), using `finish_reset` / `sign_reset` where contexts are intentionally reused in place.
 - Update Lean proofs (`DigestDispatch`, `HmacDispatch`, `HmacApi`, and related files) and verify with `admin/prove lean`, `admin/ctgrind`, and `just ci`.
 - Mark the PR as breaking (`feat!:`) per `docs/stability.md`.
-
-## Required
-
-- [Remove the six unused niche protocols and dead group internals from rind](/quest/m0/slim-down/remove-niche-protocols.md) - avoids churning niche-protocol callers

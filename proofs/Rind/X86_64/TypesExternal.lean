@@ -21,6 +21,15 @@ set_option linter.dupNamespace false
 
 namespace rind.x86_64
 
+/-- The token proving the CPU has VAES and AVX2 for pyca/verified-garbage's
+AES-CTR. -/
+opaque low.x86_64.cpu.HaveVaesForVgAesCtr : Type
+
+/-- The token proving the CPU has VAES and AVX2 for rind's AES-CBC decryption. -/
+opaque low.x86_64.cpu.HaveVaesForAesCbc : Type
+
+opaque low.x86_64.vpaes_x86_64.VpaesKey : Type
+
 /-- The entry guard every operation holds, which changes no value. -/
 opaque low.entry.Entry : Type
 
@@ -61,10 +70,6 @@ opaque low.x86_64.cpu.HaveSsse3 : Type
 /-- A value its owner builds once and keeps, whose atomics Aeneas cannot
 translate: `Rind.ReuseCache`'s quoted model. -/
 abbrev low.generic.reuse_cache.ReuseCache := rind.reuseCache.ReuseCache
-
-/-- The RFC 6979 generator an ECDSA signature draws its nonces from, whose output the
-functional spec leaves out. -/
-opaque high.hmac_drbg.Rfc6979 (H : Type _) (Clause0_Context : Type _) (Clause0_State : Type _) : Type
 
 /-- A `&'static T` that a wiped value may hold, as `Rind.X86_64.Dispatch` models it:
 the `T`, since only the drop that wipes it leaves it `None`. -/

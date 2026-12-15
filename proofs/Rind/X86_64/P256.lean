@@ -23,6 +23,9 @@ namespace rind.x86_64
 def p256PublicKey (d : Nat) (b : List U8) : Prop :=
   b.length = 65 ∧ b.head? = some 4#u8 ∧ p256Pow p256G d = some (x962Coords b)
 
+/-- One status and buffer from a 32-byte key-generation draw. -/
+abbrev P256.Draw := getrandom.Draw (Array.repeat 32#usize 0#u8).to_slice.length
+
 namespace P256
 
 /-! ## Key generation -/
@@ -198,20 +201,19 @@ theorem public_key_uncompressed_spec (h : Runs) (hvg : RunsP256) (k : mid.p256.P
   simp only [rinv_tomont _ hc.1, rinv_tomont _ hc.2.1]
 
 /-- The result of the scalar drawing loop. -/
-def drawKeygen (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8) (i : Nat) :
+def drawKeygen (draws : Nat → P256.Draw) (i : Nat) :
     Nat → core.result.Result mid.p256.PrivateKey error.Error → Prop
   | 0, key => key = .Err .RngFailed
   | n + 1, key =>
     match draws i with
     | (.Err _, _) => key = .Err .RngFailed
     | (.Ok _, out) =>
-      if 0 < beNat out.val ∧ beNat out.val < n256 then
-        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val
+      if 0 < beNat out.val.val ∧ beNat out.val.val < n256 then
+        ∃ k, key = .Ok k ∧ wordsNat k.scalar.val = beNat out.val.val
       else drawKeygen draws (i + 1) n key
 
-theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.error.Error × Slice U8)
-    (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i))
-    (hlen : ∀ i, (draws i).2.length = 32) (n i : Nat) :
+theorem generate_loop_spec (draws : Nat → P256.Draw)
+    (hdraw : ∀ i, mid.p256.PrivateKey.draw i (Array.repeat 32#usize 0#u8).to_slice = ok (draws i)) (n i : Nat) :
     mid.p256.PrivateKey.generate_loop i n ⦃ key => drawKeygen draws i n key ⦄ := by
   induction n generalizing i with
   | zero => simp [mid.p256.PrivateKey.generate_loop, drawKeygen]
@@ -222,10 +224,10 @@ theorem generate_loop_spec (draws : Nat → core.result.Result Unit getrandom.er
       rw [hdraw]; simp [WP.spec_ok]
     step with hf as ⟨r, out, hd⟩
     simp only [drawKeygen, ← hd]
-    have hout : out.length = 32 := by simpa [← hd] using hlen i
-    have hfrom : ((Array.repeat 32#usize 0#u8).from_slice out).to_slice.val = out.val := by
+    have hout : out.val.length = 32 := out.property
+    have hfrom : ((Array.repeat 32#usize 0#u8).from_slice out.val).to_slice.val = out.val.val := by
       simp [Array.from_slice, hout]
-    have hl : ((Array.repeat 32#usize 0#u8).from_slice out).to_slice.length = 32 := by
+    have hl : ((Array.repeat 32#usize 0#u8).from_slice out.val).to_slice.length = 32 := by
       simp only [Slice.length, hfrom]; simpa [Slice.length] using hout
     rcases r with _ | e
     · simp only
