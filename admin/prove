@@ -2769,6 +2769,7 @@ check_quote Aarch64/Symmetric/TypesExternal aarch64_symmetric_types
 check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
+check_quote Portable/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 sha256x4_items() {
     items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
@@ -3663,7 +3664,11 @@ aeneas_lean() {
     # which only the NIST families hold: below that the translation still
     # builds, with the comb and its callers silently noncomputable.
     case $name in *-nist) recdepth=32768 ;; esac
-    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
+    # On a 128-thread host the OCaml domain pool spent over 30 minutes on this
+    # family alone. One domain translates it in under three minutes.
+    local -a mode=()
+    if [[ $name == portable-slhdsa ]]; then mode=(-sequential); fi
+    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" "${mode[@]}" -backend lean -split-files -abort-on-error -filter-trait-methods \
         -no-progress-bar -max-recdepth "$recdepth" -subdir "$subdir" -namespace "$namespace"
 }
 
@@ -4368,7 +4373,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4982,6 +4987,8 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --start-from crate::high::signature::Buffer::new \
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
     --start-from crate::high::sec1::is_public_key
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable SlhDsa "${slhdsa[@]}" \
+    --include crate::high::asn1::ObjectId --include crate::low::ct::secret_slice
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Edwards "${portable_ed25519[@]}"
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Rsa "${rsa[@]}" \
     --include crate::low::generic::rsa_vg \
@@ -5069,8 +5076,9 @@ family_lean Aarch64 Setup Curves Kdf
 family_lean X86_64 Constructors Setup Kdf
 family_lean Aarch64 Constructors Setup Kdf
 family_lean Portable MlKem
+family_lean Portable SlhDsa
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem} proofs/Rind/Aarch64/{MlDsa,SlhDsa,Curve25519,Nist,Curves,Setup,Constructors}
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Aarch64/{MlDsa,Curve25519,Nist,Curves,Setup,Constructors}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -5206,13 +5214,26 @@ for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDs
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
         s/⟨havx, /⟨/g; s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
-# SLH-DSA's proofs read no target-specific name but the four-way Keccak-f's,
-# which is x86_64's shim and aarch64's mux, so aarch64's are copies. Each
-# target's `SlhDsaGlue` models its own kernels and eight-way SHA-256.
+# SLH-DSA shares the construction above each target's Keccak-f and hash glue.
 for file in SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage \
     SlhDsaShake SlhDsaLanes SlhDsaApi SlhDsaTreehash SlhDsaFors SlhDsaXmss SlhDsaSign; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g; s/sha3_keccak4_f1600_shim/sha3_keccak4_f1600_mux/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+    sed 's/X86_64/Portable/g; s/x86_64/portable/g
+        s/sha3_keccak4_f1600_shim\./keccak./g; s/sha3_keccak_nof4_f1600\./keccak./g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+done
+# Off x86_64 the SHAKE kernels decline. Portable always runs the serial
+# SHA-256 loop, so omit the NEON branch and its proof.
+for file in SlhDsa/TypesExternal SlhDsa/FunsExternal SlhDsaGlue SlhDsaGlueSpec SlhDsaWitnesses; do
+    sed '/-- BEGIN aarch64/,/-- END aarch64/d
+        s/Aarch64/Portable/g; s/aarch64/portable/g
+        s/low\.portable\.sha256x8/low.generic.sha256x8/g; s/low\.portable\.sha256\./low.portable.sha./g
+        s/sha256FinishX8/sha256FinishGeneric/g; s/⟨hh, hP⟩ hl heq)/⟨hh, hP⟩ hl.2)/
+        /import Rind.Portable.Sha256Witnesses/d
+        s/abbrev Checks := Sha256Checks/abbrev Checks := RunsSha3/
+        s/: Sha256Blocks := sha256Blocks h/: Sha256Blocks := ⟨h.1, h.2⟩/' \
+        "proofs/Rind/Aarch64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the

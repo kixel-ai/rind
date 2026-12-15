@@ -3003,6 +3003,7 @@ def run : Fields → SailM Unit
   | .andI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf
   | .andsI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf
   | .eorI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf
+  | .orrI Rd Rn imms immr N opc sf => decode_and_log_imm_aarch64_instrs_integer_logical_immediate Rd Rn imms immr N opc sf
   | .vand Rd Rn Rm size Q => decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q
   | .vbic Rd Rn Rm size Q => decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q
   | .vorn Rd Rn Rm size Q => decode_and_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_logical_and_orr Rd Rn Rm size Q
@@ -3034,6 +3035,8 @@ def run : Fields → SailM Unit
   | .hi Rd Rn eq Rm size U Q => decode_cmhi_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_simd Rd Rn eq Rm size U Q
   | .hs Rd Rn eq Rm size U Q => decode_cmhi_advsimd_aarch64_instrs_vector_arithmetic_binary_uniform_cmp_int_simd Rd Rn eq Rm size U Q
   | .csel Rd Rn o2 cond Rm op sf => decode_csel_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf
+  | .csinc Rd Rn o2 cond Rm op sf => decode_csel_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf
+  | .csinv Rd Rn o2 cond Rm op sf => decode_csel_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf
   | .csneg Rd Rn o2 cond Rm op sf => decode_csel_aarch64_instrs_integer_conditional_select Rd Rn o2 cond Rm op sf
   | .dupS Rd Rn imm5 => decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_sisd Rd Rn imm5
   | .dupE Rd Rn imm5 Q => decode_dup_advsimd_elt_aarch64_instrs_vector_transfer_vector_cpy_dup_simd Rd Rn imm5 Q
@@ -3078,6 +3081,7 @@ def run : Fields → SailM Unit
   | .mlaE Rd Rn H o2 Rm M L size Q => decode_mla_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int Rd Rn H o2 Rm M L size Q
   | .mlsE Rd Rn H o2 Rm M L size Q => decode_mla_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_acc_int Rd Rn H o2 Rm M L size Q
   | .movk Rd imm16 hw opc sf => decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide Rd imm16 hw opc sf
+  | .movn Rd imm16 hw opc sf => decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide Rd imm16 hw opc sf
   | .movz Rd imm16 hw opc sf => decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide Rd imm16 hw opc sf
   | .vmul Rd Rn Rm size U Q => decode_mul_advsimd_vec_aarch64_instrs_vector_arithmetic_binary_uniform_mul_int_product Rd Rn Rm size U Q
   | .mulE Rd Rn H Rm M L size Q => decode_mul_advsimd_elt_aarch64_instrs_vector_arithmetic_binary_element_mul_int Rd Rn H Rm M L size Q

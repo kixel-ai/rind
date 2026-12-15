@@ -1,6 +1,7 @@
 module
 public import ArmPilot.Transfer
 public import ArmPilot.PairWords
+public import ArmPilot.MixedWords
 import Std.Tactic.BVDecide
 
 public section
@@ -112,14 +113,15 @@ theorem pair_zero (t : Reg) (off : Nat) (hl : off % 8 = 0 ∧ off < 512) :
 private theorem frame_word : RindDecodes .stpFrame (.stpPre 29 31 30 126 0 2) :=
   ⟨0xa9bf7bfd, rfl, rfl⟩
 
-private theorem frame_run (a : Machine) (al : a.sp.toNat % 16 = 0) (off : BitVec 7) :
+private theorem frame_run (a : Machine) (al : a.sp.toNat % 16 = 0) (off : BitVec 7)
+    (t u : BitVec 5) (ht : (t.toNat == 31) = false) (hu : (u.toNat == 31) = false) :
     let p := a.sp + (sign_extend off 64 <<< 3)
-    let m := (Mem.write a.mem p 8 (a.x 29)).write (p+8) 8 (a.x 30)
-    execute (.stpPre 29 31 30 off 0 2) a =
+    let m := (Mem.write a.mem p 8 (a.x t.toNat)).write (p+8) 8 (a.x u.toNat)
+    execute (.stpPre t 31 u off 0 2) a =
       some { a with sp := p, mem := m, trace := (a.trace ++ [p]) ++ [p+8] } := by
   simp only [execute, run, decode_stp_gen_aarch64_instrs_memory_pair_general_pre_idx,
-    execute_aarch64_instrs_memory_pair_general_post_idx]
-  simp [-List.append_assoc, StateT.run_bind, sp_ok al, sign_extend, X_read]
+    execute_aarch64_instrs_memory_pair_general_post_idx, X_read, ht, hu]
+  simp [-List.append_assoc, StateT.run_bind, sp_ok al, sign_extend]
   rfl
 
 private theorem frame_offset (sp : BitVec 64) : sp - 16 = sp + (sign_extend (126 : BitVec 7) 64 <<< 3) := by
@@ -137,7 +139,9 @@ theorem pair_frame : RindRefines execute .stpFrame := by
   have al : a.sp.toNat % 16 = 0 := h.sp ▸ aligned
   simp only [Rind.AArch64.addrs, accesses, addr]
   refine ⟨_, ?_, liftResult h (stack (storeTwo h.toRelated p 8 s.x29 (s.vg.gpr .x30)) p)⟩
-  rw [frame_run a al, ← frame_offset, h.sp, h.fp, h.mem, ← h.gpr]
+  have run := frame_run a al 126 29 30 (by decide) (by decide)
+  simp only [show (29 : BitVec 5).toNat = 29 by decide, show (30 : BitVec 5).toNat = 30 by decide] at run
+  rw [run, ← frame_offset, h.sp, h.fp, h.mem, ← h.gpr]
   rfl
 
 private theorem loadVec {s a} (h : Related s a) (p q : Addr) (t u : VReg) (n : Nat) :
@@ -382,7 +386,9 @@ theorem save_frame : RindRefines execute .saveFrame128 := by
   let p := s.vg.sp - 128
   have al : a.sp.toNat % 16 = 0 := h.sp ▸ aligned
   refine ⟨_, ?_, liftResult h (stack (storeTwo h.toRelated p 8 s.x29 (s.vg.gpr .x30)) p)⟩
-  rw [frame_run a al, h.sp, h.fp, h.mem, ← h.gpr]
+  have run := frame_run a al 112 29 30 (by decide) (by decide)
+  simp only [show (29 : BitVec 5).toNat = 29 by decide, show (30 : BitVec 5).toNat = 30 by decide] at run
+  rw [run, h.sp, h.fp, h.mem, ← h.gpr]
   unfold p
   rw [BitVec.sub_eq_add_neg]
   rfl
@@ -412,5 +418,57 @@ theorem restore_frame :
     have lr := fp.toRindRelated.write .x .x30 (s.vg.mem.read (s.vg.sp+8) 8)
     exact ⟨_, rfl, ⟨⟨⟨lr.gpr, rfl, lr.nzcv, lr.dit, lr.low, lr.mem⟩, lr.x29.trans fp.fp⟩,
       ⟨lr.x18.trans fp.x18, rfl, rfl, by simp [accesses, Rind.AArch64.addrs]⟩⟩⟩
+
+-- The SP aliases use the same scaled displacement and checks as FrameBase.sp.
+theorem stack_load (t u : Reg) (off : Fin 64) (hne : t ≠ u) :
+    RindRefines execute (.ldpSp t u off) := by
+  obtain ⟨w, enc, step⟩ := frame_load t u .sp off hne
+  refine ⟨w, ?_, ?_⟩
+  · rw [← enc]
+    simp only [Rind.AArch64.Instr.encode, Rind.AArch64.FrameBase.index,
+      show 0xA94003E0 = (0xA9400000 ||| (31 : Nat) <<< 5) by decide]
+    ac_rfl
+  · intro s a z h _ ok
+    apply step s a z h trivial
+    simpa [Rind.AArch64.exec, Rind.AArch64.FrameBase.aligned, Rind.AArch64.FrameBase.addr] using ok
+
+theorem stack_store (t u : Reg) (off : Fin 64) :
+    RindRefines execute (.stpSp t u off) := by
+  obtain ⟨w, enc, step⟩ := frame_store t u .sp off
+  refine ⟨w, ?_, ?_⟩
+  · rw [← enc]
+    simp only [Rind.AArch64.Instr.encode, Rind.AArch64.FrameBase.index,
+      show 0xA90003E0 = (0xA9000000 ||| (31 : Nat) <<< 5) by decide]
+    ac_rfl
+  · intro s a z h _ ok
+    apply step s a z h trivial
+    simpa [Rind.AArch64.exec, Rind.AArch64.FrameBase.aligned, Rind.AArch64.FrameBase.addr] using ok
+
+theorem save_pair (t u : Reg) : RindRefines execute (.savePair t u) := by
+  apply (writeback_words t u).1.refines rfl
+  intro s a b h ok
+  simp only [Rind.AArch64.exec, State.store, Option.bind_eq_some_iff, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨aligned, _, ⟨_, rfl⟩, _, ⟨_, rfl⟩, rfl⟩ := ok
+  let p := s.vg.sp - 16
+  have al : a.sp.toNat % 16 = 0 := h.sp ▸ aligned
+  refine ⟨_, ?_, liftResult h (stack (storeTwo h.toRelated p 8 (s.vg.gpr t) (s.vg.gpr u)) p)⟩
+  have run := frame_run a al 126 (reg t) (reg u) (by rw [reg_nat, normal]) (by rw [reg_nat, normal])
+  rw [run, ← frame_offset, reg_nat, reg_nat, h.sp, h.mem, h.gpr, h.gpr]
+  rfl
+
+theorem restore_pair (t u : Reg) (hne : t ≠ u) : RindRefines execute (.restorePair t u) := by
+  apply (writeback_words t u).2.refines rfl
+  intro s a b h ok
+  simp only [Rind.AArch64.exec, State.load, Option.bind_eq_some_iff, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨⟨aligned, _⟩, _, ⟨_, rfl⟩, _, ⟨_, rfl⟩, rfl⟩ := ok
+  have al : a.sp.toNat % 16 = 0 := h.sp ▸ aligned
+  have ne : (t.index == u.index) = false := by simp [gpr_inj, hne]
+  refine ⟨_, ?_, liftResult h (stack (loadTwo h.toRelated s.vg.sp t u) (s.vg.sp + 16))⟩
+  simp only [execute, run, decode_ldp_gen_aarch64_instrs_memory_pair_general_post_idx,
+    execute_aarch64_instrs_memory_pair_general_post_idx, reg_nat, X_set, normal, ne, ← h.mem, ← h.sp]
+  simp [-List.append_assoc, StateT.run_bind, sp_ok al, sign_extend]
+  rfl
 
 end ArmPilot
