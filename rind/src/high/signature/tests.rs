@@ -221,8 +221,14 @@ fn rsa_built_algorithms_compare_by_value() {
     let custom = |len| VerificationAlgorithm::pss_sha256(PssSaltLength::Custom(len));
     assert_eq!(custom(20), custom(20));
     assert_ne!(custom(20), custom(21));
-    assert_ne!(custom(20), VerificationAlgorithm::pss_sha384(PssSaltLength::Custom(20)));
-    assert_ne!(custom(20), VerificationAlgorithm::pss_sha256(PssSaltLength::Max));
+    assert_ne!(
+        custom(20),
+        VerificationAlgorithm::pss_sha384(PssSaltLength::Custom(20))
+    );
+    assert_ne!(
+        custom(20),
+        VerificationAlgorithm::pss_sha256(PssSaltLength::Max)
+    );
     assert_ne!(
         VerificationAlgorithm::pss_sha256(PssSaltLength::Max),
         verify::PSS_SHA256_ANY_SALT
@@ -234,7 +240,10 @@ fn rsa_built_algorithms_compare_by_value() {
     let custom = |len| SigningAlgorithm::pss_sha256(PssSaltLength::Custom(len));
     assert_eq!(custom(20), custom(20));
     assert_ne!(custom(20), custom(21));
-    assert_ne!(custom(20), SigningAlgorithm::pss_sha512(PssSaltLength::Custom(20)));
+    assert_ne!(
+        custom(20),
+        SigningAlgorithm::pss_sha512(PssSaltLength::Custom(20))
+    );
     assert_ne!(custom(20), SigningAlgorithm::pss_sha256(PssSaltLength::Max));
     assert_ne!(custom(32), sign::PSS_SHA256);
 }
