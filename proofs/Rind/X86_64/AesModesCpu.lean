@@ -1,11 +1,11 @@
 module
-public import Rind.X86_64.Symmetric.Types
+public import Rind.X86_64.Types
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
 
-namespace rind.x86_64.symmetric
+namespace rind.x86_64
 
 /-!
 The VAES dispatch checks return one of two options based on the CPU
@@ -38,4 +38,4 @@ def low.x86_64.cpu.HaveVaesForVgAesCtr.check : Result (Option low.x86_64.cpu.Hav
 def low.x86_64.cpu.HaveVaesForAesCbc.check : Result (Option low.x86_64.cpu.HaveVaesForAesCbc) :=
   ok aesCbcVaesCpu
 
-end rind.x86_64.symmetric
+end rind.x86_64

@@ -10,4 +10,4 @@ Rind restores the missing AES-GCM and P-384 verify entries and imports a Decembe
 
 ## Related
 
-- [Vendor and kernel-check VG proofs](/quest/m1/vg-proofs/vendor-and-check.md) - coordinate the VG re-pin and Lean 4.36 alignment.
+- [VG proof bridge](/quest/m1/vg-proofs/bridge-from-checked.md) - keep the bridge aligned with the vendored proofs.

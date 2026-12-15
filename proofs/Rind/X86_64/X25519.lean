@@ -89,7 +89,7 @@ theorem diffie_hellman_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.
     rw [s_post, Array.val_to_slice, res1_post, hz] at b1_post
     simp_all
 
--- BEGIN xwing: X-Wing's key wrappers, which armv7's translation does not reach.
+-- BEGIN xwing: X-Wing's key wrappers, omitted from the 32-bit Arm assembly target.
 @[step]
 theorem private_from_array_spec (h : Runs) (b : Std.Array U8 32#usize) :
     mid.x25519.PrivateKey.from_array b ⦃ k => wordsNat k.val = leNat b.val ⦄ := by
@@ -164,12 +164,13 @@ theorem agree_spec (h : Runs) (hi : CurveIfmaLadder o) (k : mid.x25519.PrivateKe
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual]
 
 theorem random_spec (h : Runs) (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.random ⦃ key =>
       match (generalizing := false) r with
       | .Ok _ => ∃ k, key = core.result.Result.Ok k ∧ wordsNat k.val = leNat out.val
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
+  have hout : out.length = 32 := getrandom.fill_length hfill
   unfold high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.random mid.x25519.PrivateKey.new_random
     mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill low.ct.into_secret
   rcases r with _ | e <;> simp only [Array.to_slice_mut, lift] <;> step <;> rw [hfill]
@@ -227,7 +228,7 @@ theorem private_key_spec (k : mid.x25519.PrivateKey) (pk : high.agreement.Public
 read little-endian, and a failed draw is refused. The draw itself is outside
 the functional spec. -/
 theorem x25519_generate (h : Runs) (hi : CurveIfma o) (r : core.result.Result Unit getrandom.error.Error)
-    (out : Slice U8) (hout : out.length = 32)
+    (out : Slice U8)
     (hfill : getrandom.fill (Array.repeat 32#usize 0#u8).to_slice = ok (r, out)) :
     high.agreement.PrivateKey.generate high.agreement.X25519 ⦃ key =>
       match (generalizing := false) r with
@@ -235,7 +236,7 @@ theorem x25519_generate (h : Runs) (hi : CurveIfma o) (r : core.result.Result Un
       | .Err _ => key = core.result.Result.Err error.Error.RngFailed ⦄ := by
   unfold high.agreement.PrivateKey.generate high.agreement.X25519 high.agreement.Algorithm.generate
     high.agreement.Keyed.generate
-  step with random_spec h r out hout hfill as ⟨key, hkey⟩
+  step with random_spec h r out hfill as ⟨key, hkey⟩
   rcases r with _ | _ <;> simp only at hkey
   · obtain ⟨k, rfl, hk⟩ := hkey
     simp only

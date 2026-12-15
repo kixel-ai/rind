@@ -116,7 +116,7 @@ module scope '^(admin/test-scope(\.toml)?$|rind/tests/)' \
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|generic/fiat|x86_64)/)' \
+module ledger '^(proofs/(upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|generic/fiat|x86_64)/)' \
     tools='python3 git flock' check fix
 module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
 module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
@@ -593,7 +593,7 @@ step() {
             # The scan of both ESP32-S3 targets at opt-level 3, s, and z, with
             # the esp toolchain flake.nix pins. The shell exists only on x86_64
             # Linux, so other hosts skip the scan. So does check.yml's nightly
-            # `just ci --all`, a nightly run with no base: the weekly
+            # run with no base: the weekly
             # esp32s3-sha256-layout workflow scans main in the same shell, so
             # the nightly would only repeat it, from a cold Nix store.
             if [[ "$(uname -s)" != Linux || "$(uname -m)" != x86_64 ]]; then
@@ -647,7 +647,7 @@ step() {
             # otherwise only proof-quotes-test and prove.yml reach.
             run python3 admin/prove-bytes list >/dev/null
             # Each script's self-test on a change to what it reads: the first
-            # three build their fixtures from scratch, dalek-test stubs what
+            # four build their fixtures from scratch, dalek-test stubs what
             # admin/prove dalek calls, proof-quotes-test copies
             # an x86_64 wrapper and the Lean module quoting it, and
             # prove-fork-dependents-test reads the s2n-bignum fork.
@@ -655,6 +655,7 @@ step() {
                 run python3 admin/lean-modules-test
                 run python3 admin/lean-translations-test
                 run python3 admin/memory-budget-test
+                run python3 admin/external-kernels-test
                 run python3 admin/dalek-test
             fi
             if [[ -n "$all" ]] || grep -qE '^(admin/|proofs/|rind/src/low/x86_64/)' "$changed"; then

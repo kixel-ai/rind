@@ -9,7 +9,8 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 `composed` runs AES-CTR and GHASH in turn over each 128-byte chunk, then the
 rest: `aes_ctr::apply`, which `Rind.Aarch64.AesModesLow` proves is SP
 800-38A's CTR mode, and `Ghash::add`, which `Rind.Aarch64.GhashPmull` proves
-is GHASH over the padded blocks. `cipher` takes it for an AES-192 key on a
+is GHASH over the padded blocks together with `GhashDispatch`. `cipher`
+takes this path for VPAES with NEON GHASH and for an AES-192 key on a
 PMULL table without `eight_way`, the cores without SHA3, where no stitched
 kernel takes the key. From the counter block `J` it is Vale's GCTR, byte by
 byte as `Rind.GcmSpec`'s `ksByte` states it, and GHASH of the ciphertext's
@@ -49,17 +50,17 @@ theorem counter_quad (J : Quad32) (y : Std.Array U8 16#usize) (hy : loadBytes y.
 
 /-- `aes_ctr::apply` from the counter `c`, `m` blocks past the counter block
 `y` holding `J`, XORs in GCTR's keystream from `J`, `16 m` bytes on. -/
-theorem apply_ks (alg : Algorithm) (kw : List (BitVec 32)) (hk : low.aarch64.aes.HwKey)
-    (hkey : HwKeyIs alg kw hk) (J : Quad32) (y : Std.Array U8 16#usize)
+theorem apply_ks (alg : Algorithm) (kw : List (BitVec 32)) (hk : low.aarch64.aes.AesKey)
+    (hkey : EncKeyIs alg kw hk) (J : Quad32) (y : Std.Array U8 16#usize)
     (hy : loadBytes y.val = reverseBytesQuad32 J) (nonce : Std.Array U8 12#usize) (hn : nonce.val = y.val.take 12)
     (m : Nat) (c : U32)
     (hc : c.bv = (y.val[12]!.bv ++ y.val[13]!.bv ++ y.val[14]!.bv ++ y.val[15]!.bv) + BitVec.ofNat 32 m)
     (inout : Slice U8) :
-    low.aarch64.aes_ctr.apply (.Hw hk) nonce c inout ⦃ r => r.length = inout.length ∧
+    low.aarch64.aes_ctr.apply hk nonce c inout ⦃ r => r.length = inout.length ∧
       ∀ j < inout.length, r.val[j]!.bv = inout.val[j]!.bv ^^^ ksByte alg kw J (16 * m + j) ⦄ := by
-  have hkey' : HwKeyIs alg (seqNat8ToSeqNat32LE (seqNat32ToSeqNat8LE kw)) hk := by
+  have hkey' : EncKeyIs alg (seqNat8ToSeqNat32LE (seqNat32ToSeqNat8LE kw)) hk := by
     rw [seqNat8ToSeqNat32LE_seqNat32ToSeqNat8LE]; exact hkey
-  apply WP.spec_mono (aes_ctr_apply_hw_spec alg _ hk hkey' nonce c inout)
+  apply WP.spec_mono (aes_ctr_apply_dispatch alg _ hk hkey' nonce c inout)
   intro r hr
   have hl : r.val.length = inout.val.length := by
     have := congrArg List.length hr
@@ -97,8 +98,8 @@ theorem getElem!_take_lt {α : Type _} [Inhabited α] (l : List α) {k n : Nat} 
 keystream from `J`, its counter eight blocks past the last's, and hashed
 before decrypting or after encrypting, as `C`, the bytes GHASH reads, holds
 them. -/
-theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : low.aarch64.aes.HwKey)
-    (hkey : HwKeyIs alg kw hk) (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t)
+theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : low.aarch64.aes.AesKey)
+    (hkey : EncKeyIs alg kw hk) (H : P) (hH : Small H) (t : low.aarch64.ghash.GhashTable) (ht : GhashFor H t)
     (J : Quad32) (y : Std.Array U8 16#usize) (hy : loadBytes y.val = reverseBytesQuad32 J)
     (nonce : Std.Array U8 12#usize) (hn : nonce.val = y.val.take 12) (A : P)
     (c0 : Slice (Std.Array U8 128#usize)) (C : List U8) (hCl : C.length = 128 * c0.length)
@@ -111,8 +112,8 @@ theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : l
     (hd : ∀ q < c0.length, ∀ i < 128, (chunks.val[q]!).val[i]!.bv = if q < iter.start.val then
       (c0.val[q]!).val[i]!.bv ^^^ ksByte alg kw J (128 * q + i) else (c0.val[q]!).val[i]!.bv)
     (hx : toPoly x = ghashPoly H A ((padBlocks (C.take (128 * iter.start.val))).map toPoly)) :
-    low.aarch64.aes_gcm.composed_loop ENC iter (.Hw hk) (.Pmull t) x nonce ctr chunks ⦃ r =>
-      r.1 = .Pmull t ∧
+    low.aarch64.aes_gcm.composed_loop ENC iter hk t x nonce ctr chunks ⦃ r =>
+      r.1 = t ∧
       r.2.2.1.bv = (y.val[12]!.bv ++ y.val[13]!.bv ++ y.val[14]!.bv ++ y.val[15]!.bv) +
         BitVec.ofNat 32 (8 * c0.length) ∧
       r.2.2.2.length = c0.length ∧
@@ -121,7 +122,7 @@ theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : l
       toPoly r.2.1 = ghashPoly H A ((padBlocks C).map toPoly) ⦄ := by
   unfold low.aarch64.aes_gcm.composed_loop
   apply loop.spec_decr_nat (fun s => c0.length - s.1.start.val)
-    (fun s => s.1.start.val ≤ c0.length ∧ s.1.end.val = c0.length ∧ s.2.1 = .Pmull t ∧
+    (fun s => s.1.start.val ≤ c0.length ∧ s.1.end.val = c0.length ∧ s.2.1 = t ∧
       s.2.2.2.2.length = c0.length ∧
       s.2.2.2.1.bv = (y.val[12]!.bv ++ y.val[13]!.bv ++ y.val[14]!.bv ++ y.val[15]!.bv) +
         BitVec.ofNat 32 (8 * s.1.start.val) ∧
@@ -130,7 +131,7 @@ theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : l
       toPoly s.2.2.1 = ghashPoly H A ((padBlocks (C.take (128 * s.1.start.val))).map toPoly))
   · rintro ⟨it, gt, ux, ct, ch⟩ ⟨hs, he, hgt, hl, hc, hd, hx⟩
     simp only at hs he hgt hl hc hd hx ⊢
-    subst hgt
+    subst gt
     unfold low.aarch64.aes_gcm.composed_loop.body
     have e0 : ch.length = ch.val.length := rfl
     have e1 : c0.length = c0.val.length := rfl
@@ -145,7 +146,7 @@ theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : l
       · simp only [Bool.false_eq_true, ↓reduceIte] at hC ⊢
         step with Slice.index_usize_spec as ⟨a0, ha0⟩
         step as ⟨x, x_post⟩
-        obtain ⟨y1, hy1, hpy1⟩ := ghash_add_spec H hH t ht ux x
+        obtain ⟨y1, hy1, hpy1⟩ := add_dispatch H hH t ht ux x
         have hxv : x.val = (ch.val[it.start.val]!).val := by
           rw [x_post, Std.Array.val_to_slice, ha0, getElem!_pos ch.val it.start.val (by omega)]
         rw [hy1]
@@ -203,7 +204,7 @@ theorem loop_spec (ENC : Bool) (alg : Algorithm) (kw : List (BitVec 32)) (hk : l
         · simp only [Slice.length] at hl ⊢
           rw [index_mut_back_post, Slice.set_val_eq, List.length_set]
           omega
-        obtain ⟨y1, hy1, hpy1⟩ := ghash_add_spec H hH t ht ux s2
+        obtain ⟨y1, hy1, hpy1⟩ := add_dispatch H hH t ht ux s2
         rw [hy1]
         step*
         have hsl : s.val.length = 128 := by rw [s_post]; simp
@@ -297,15 +298,15 @@ theorem getElem!_gctrBytes (alg : Algorithm) (kw : List (BitVec 32)) (J : Quad32
     (hj : j < l.length) : (gctrBytes alg kw J l)[j]!.bv = l[j]!.bv ^^^ ksByte alg kw J j := by
   rw [gctrBytes, getElem!_range_map _ hj]
 
-/-- `composed` from the counter block `y` holding `J`, on a crypto-extension
-key and a PMULL table: GCTR from `J`, and GHASH from `x` over the
+/-- `composed` from the counter block `y` holding `J`, on either
+key and table: GCTR from `J`, and GHASH from `x` over the
 ciphertext's padded blocks. -/
-theorem composed_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm) (kw : List (BitVec 32))
-    (hkey : HwKeyIs alg kw hk) (H : P) (hH : Small H) (t : low.aarch64.ghash.PmullTable) (ht : TableFor H t)
+theorem composed_spec (ENC : Bool) (hk : low.aarch64.aes.AesKey) (alg : Algorithm) (kw : List (BitVec 32))
+    (hkey : EncKeyIs alg kw hk) (H : P) (hH : Small H) (t : low.aarch64.ghash.GhashTable) (ht : GhashFor H t)
     (x : V) (J : Quad32) (y : Std.Array U8 16#usize) (hy : loadBytes y.val = reverseBytesQuad32 J)
     (inout : Slice U8) :
-    low.aarch64.aes_gcm.composed ENC (.Hw hk) ⟨.Pmull t, x⟩ y inout ⦃ r =>
-      r.1.table = .Pmull t ∧ r.2.length = inout.length ∧ bvs r.2.val = gctrEncrypt J (bvs inout.val) alg kw ∧
+    low.aarch64.aes_gcm.composed ENC hk ⟨t, x⟩ y inout ⦃ r =>
+      r.1.table = t ∧ r.2.length = inout.length ∧ bvs r.2.val = gctrEncrypt J (bvs inout.val) alg kw ∧
       toPoly r.1.current = ghashPoly H (toPoly x) ((padBlocks (if ENC then r.2.val else inout.val)).map toPoly) ⦄ := by
   unfold low.aarch64.aes_gcm.composed
   have hmax := Slice.length_ineq inout
@@ -371,7 +372,7 @@ theorem composed_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
     (Cf.take (128 * chunks.length)) hCt hCq { start := 0#usize, «end» := chunks.len } x ctr1 chunks
     (by simp) (by simp [Slice.len, Slice.length]) rfl hc0 hd0 hx0
     as ⟨gt, ux, ctr2, chunks1, hgt, hctr2, hl1, hd1, hx2⟩
-  subst hgt
+  subst gt
   -- The output, chunks and tail back together, is GCTR's.
   have e2 : tail.length = tail.val.length := rfl
   have htl2 : tail.val = inout.val.drop (128 * chunks.length) := by
@@ -409,7 +410,7 @@ theorem composed_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
   cases ENC
   · simp only [Bool.false_eq_true, ↓reduceIte] at hCfd ⊢
     subst hCfd
-    obtain ⟨y2, hy2, hpy2⟩ := ghash_add_spec H hH t ht ux tail
+    obtain ⟨y2, hy2, hpy2⟩ := add_dispatch H hH t ht ux tail
     rw [hy2]
     simp only [bind_ok]
     step with apply_ks alg kw hk hkey J y hy nonce1 hnn (8 * chunks.length) ctr2 hctr2 tail as ⟨t1, ht1l, ht1⟩
@@ -420,7 +421,7 @@ theorem composed_spec (ENC : Bool) (hk : low.aarch64.aes.HwKey) (alg : Algorithm
     subst hCfd
     simp only [bind_ok]
     step with apply_ks alg kw hk hkey J y hy nonce1 hnn (8 * chunks.length) ctr2 hctr2 tail as ⟨t1, ht1l, ht1⟩
-    obtain ⟨y2, hy2, hpy2⟩ := ghash_add_spec H hH t ht ux t1
+    obtain ⟨y2, hy2, hpy2⟩ := add_dispatch H hH t ht ux t1
     rw [hy2]
     simp only [bind_ok, WP.spec_ok]
     obtain ⟨hrl, hrb, hrg⟩ := hout t1 ht1l ht1

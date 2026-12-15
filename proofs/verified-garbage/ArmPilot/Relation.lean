@@ -20,22 +20,29 @@ structure Related (s : State) (a : Machine) : Prop where
   mem : a.mem = s.mem
 
 /-- Observable effects with a specified next PC. -/
-structure Effects (s : State) (a b : Machine) (addresses : List VG.Addr) (nextPC : BitVec 64) : Prop extends Related s b where
+structure Effects (a b : Machine) (addresses : List VG.Addr) (nextPC : BitVec 64) : Prop where
   x18 : b.x 18 = a.x 18
-  x29 : b.x 29 = a.x 29
   vl : b.vl = a.vl
   pc : b.pc = nextPC
   trace : b.trace = a.trace ++ addresses
 
+/-- Only VG omits the frame pointer. RindIsa can change it. -/
+structure VGEffects (s : State) (a b : Machine) (addresses : List VG.Addr) (nextPC : BitVec 64) : Prop
+    extends Related s b, Effects a b addresses nextPC where
+  x29 : b.x 29 = a.x 29
+
+structure RindRelated (s : Rind.AArch64.State) (a : Machine) : Prop extends Related s.vg a where
+  fp : a.x 29 = s.x29
+
 abbrev Result (s : State) (a b : Machine) (addresses : List VG.Addr) :=
-  Effects s a b addresses a.pc
+  VGEffects s a b addresses a.pc
 
 set_option maxHeartbeats 1000000 in
-private theorem gpr_inj (d r : Reg) : r.index = d.index ↔ r = d := by
+theorem gpr_inj (d r : Reg) : r.index = d.index ↔ r = d := by
   cases d <;> cases r <;> decide
 
 set_option maxHeartbeats 1000000 in
-private theorem vec_inj (d r : VReg) : r.index = d.index ↔ r = d := by
+theorem vec_inj (d r : VReg) : r.index = d.index ↔ r = d := by
   cases d <;> cases r <;> decide
 
 theorem Related.write {s a} (h : Related s a) (sz : Size) (d : Reg) (v : BitVec sz.bits) :

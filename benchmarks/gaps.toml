@@ -20,6 +20,16 @@
 #   quest       the quest that closes it, or
 #   reason      why it stays
 
+# A deliberate rind slowdown is independent of gaps against other libraries.
+# Copy the effective tier and full first slow commit from the gate summary.
+# Operations match rind IDs and may use globs. Each matching row then compares
+# against that commit, so a further slowdown needs its own decision.
+# [[slowdown]]
+# operations = ["aes128-gcm/rind/*"]
+# on = ["x86_64 AVX-512"]
+# first = "<40 lowercase hex digits>"
+# pr = "https://github.com/kixel-ai/rind/pull/<number>"
+
 [[gap]]
 operations = ["chacha20poly1305/*/16KB", "chacha20poly1305-open/*/16KB", "xchacha20poly1305/*/16KB"]
 on = ["no AES-NI", "SSE2"]
@@ -102,4 +112,9 @@ reason = "The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in 
 [[gap]]
 operations = ["x448-ecdh"]
 on = ["desktop E-cores", "mini"]
-quest = "/quest/m5/speed/x448-agreement.md"
+quest = "/quest/m5/speed/x448-public-key.md"
+
+[[gap]]
+operations = ["sha256/64B"]
+on = ["azure-arm"]
+reason = "At 64 B, SHA-256 took 80.2 ns against Graviola's 68.7 ns (1.17×). The other quiet run of the same commit took 77.9 ns against RustCrypto's 70.9 ns (1.099×), with Graviola at 74.9 ns. Rind trailed by 9.9% to 16.8%, with only one run over the 10% threshold. Recheck at the next refresh."

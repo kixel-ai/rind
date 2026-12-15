@@ -45,7 +45,3 @@ If taken, #141's changes land as it carries them:
 ## Waiting
 
 - steelhead99x: rerun #141's A/B at current `main` on the Pi 4 and Pi 5 they hold, since the numbers above are against `c9304441`, and run `admin/ctgrind` and `admin/prove bytes` on the selection, which #141 did not. Options: (A) rerun both cores, interleaved as the rule says, and post the tables in the quest's PR; (B) give the maintainer SSH access to the Pis; (C) skip the rerun and take #141's numbers. Recommendation: A, because `main` has moved since `c9304441` and the rule needs a `main` column; C risks landing a selection that a later VG change already made redundant. Check: the PR body holds the two tables and the ctgrind and `prove bytes` results.
-
-## Related
-
-- [aarch64 without the crypto extension is proven](/quest/m3/verified/aarch64-no-crypto.md) - the other A72-specific proof work

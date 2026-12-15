@@ -17,7 +17,7 @@
 
 	// Note, unlike the other functions, x2 here is measured in blocks,
 	// not bytes.
-	mov	x17, x2
+	mov	x12, x2
 	mov	x2,  x3
 
 	// Load the IV and counter portion.
@@ -25,7 +25,7 @@
 	ld1	{{v7.16b}}, [x4]
 
 	bl	{vpaes_encrypt_preheat}
-	tst	x17, #1
+	tst	x12, #1
 	rev	w6, w6		// The counter is big-endian.
 	b.eq	.Lvpaes_ctr32_prep_loop
 
@@ -35,7 +35,7 @@
 	bl	{vpaes_encrypt_core}
 	eor	v0.16b, v0.16b, v6.16b	// XOR input and result
 	st1	{{v0.16b}}, [x1], #16
-	subs	x17, x17, #1
+	subs	x12, x12, #1
 	// Update the counter.
 	add	w6, w6, #1
 	rev	w7, w6
@@ -57,7 +57,7 @@
 	eor	v0.16b, v0.16b, v6.16b		// XOR input and result
 	eor	v1.16b, v1.16b, v7.16b		// XOR input and result (#2)
 	st1	{{v0.16b,v1.16b}}, [x1], #32
-	subs	x17, x17, #2
+	subs	x12, x12, #2
 	// Update the counter.
 	add	w7, w6, #1
 	add	w6, w6, #2

@@ -14,33 +14,6 @@ open Aeneas Aeneas.Std
 
 namespace rind.aarch64
 
-/-- `MLDSA_POINTWISE_ACC_L4_CORRECT`,
-proofs/hol-light/aarch64/mldsa_pointwise_acc_l4.ml#L181.
-Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom mldsa_pointwise_acc_l4_generated (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 4#usize) :
-    (∀ i : Nat, ((i < 1024) → (|((a.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((8380416 : Nat) : Int)))) →
-    (∀ i : Nat, ((i < 1024) → (|((b.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((75423752 : Nat) : Int)))) →
-    low.aarch64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b ⦃ r =>
-      ∀ i : Nat, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.holAccL4 (fun k => ((fun (i' : ℕ) => ((a.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) (fun k => ((fun (i' : ℕ) => ((b.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((8380416 : Nat) : Int)))) ⦄
-
-/-- `MLDSA_POINTWISE_ACC_L5_CORRECT`,
-proofs/hol-light/aarch64/mldsa_pointwise_acc_l5.ml#L198.
-Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom mldsa_pointwise_acc_l5_generated (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 5#usize) :
-    (∀ i : Nat, ((i < 1280) → (|((a.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((8380416 : Nat) : Int)))) →
-    (∀ i : Nat, ((i < 1280) → (|((b.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((75423752 : Nat) : Int)))) →
-    low.aarch64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b ⦃ r =>
-      ∀ i : Nat, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.holAccL5 (fun k => ((fun (i' : ℕ) => ((a.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) (fun k => ((fun (i' : ℕ) => ((b.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((8380416 : Nat) : Int)))) ⦄
-
-/-- `MLDSA_POINTWISE_ACC_L7_CORRECT`,
-proofs/hol-light/aarch64/mldsa_pointwise_acc_l7.ml#L231.
-Its bytes are those of aarch64-unknown-linux-gnu, checked by `admin/prove hol-light`, and Apple's, checked by `admin/apple-bytes`. -/
-axiom mldsa_pointwise_acc_l7_generated (c : Std.Array I32 256#usize) (a b : Std.Array (Std.Array I32 256#usize) 7#usize) :
-    (∀ i : Nat, ((i < 1792) → (|((a.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((8380416 : Nat) : Int)))) →
-    (∀ i : Nat, ((i < 1792) → (|((b.val[(i) / 256]!).val[(i) % 256]!).bv.toInt| ≤ ((75423752 : Nat) : Int)))) →
-    low.aarch64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b ⦃ r =>
-      ∀ i : Nat, ((i < 256) → ((((r.val[i]!).bv).toInt ≡ (rind.spec.s2n.mldsa.holAccL7 (fun k => ((fun (i' : ℕ) => ((a.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) (fun k => ((fun (i' : ℕ) => ((b.val[(i') / 256]!).val[(i') % 256]!).bv) k).toInt) i) [ZMOD ((8380417 : Nat) : Int)]) ∧ (|((r.val[i]!).bv).toInt| ≤ ((8380416 : Nat) : Int)))) ⦄
-
 /-- `MLDSA_DECOMPOSE_32_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/mldsa_decompose_32.ml#L525.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
