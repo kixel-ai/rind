@@ -21,6 +21,8 @@ Each host builds with the pinned toolchain in the Nix dev shell. A dedicated hos
 
 Each host lists and times the report's rows with [swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its `benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' median time a call.
 
+The workspace sets `lto = "thin"` in `[profile.bench]` to reflect Rust release builds that use ThinLTO. This lets the compiler inline pure Rust code across crate boundaries. Calls to separately compiled C libraries cannot be inlined across the FFI boundary in these builds.
+
 RSA loading measures each library’s parser. Rind prepares Montgomery constants during loading, while BoringSSL can defer that work until the first operation. Its PKCS#1, PKCS#8 and SPKI load times stay in the raw results and are excluded from comparisons.
 
 The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message `03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty context. Each library loads its key before timing and verifies the same RFC signature.

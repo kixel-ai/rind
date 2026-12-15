@@ -337,15 +337,12 @@ mod p256_ecdsa_verify {
         public_key.verify(MESSAGE, SIGNATURE).unwrap();
     }
 
-    fn rustcrypto_key() -> p256::ecdsa::VerifyingKey {
-        p256::ecdsa::VerifyingKey::from_sec1_bytes(VERIFY_KEY).unwrap()
-    }
+    #[bench]
+    fn rustcrypto() {
+        use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
-    #[bench(setup = rustcrypto_key)]
-    fn rustcrypto(verifying_key: &p256::ecdsa::VerifyingKey) {
-        use p256::ecdsa::{Signature, signature::Verifier};
-
-        verifying_key
+        VerifyingKey::from_sec1_bytes(VERIFY_KEY)
+            .unwrap()
             .verify(MESSAGE, &Signature::from_slice(SIGNATURE).unwrap())
             .unwrap();
     }
@@ -430,18 +427,16 @@ mod p256_ecdsa_verify_der {
         public_key.verify(MESSAGE, signature).unwrap();
     }
 
-    fn rustcrypto_input() -> (p256::ecdsa::VerifyingKey, Vec<u8>) {
-        (
-            p256::ecdsa::VerifyingKey::from_sec1_bytes(VERIFY_KEY).unwrap(),
-            common::der_signature(SIGNATURE),
-        )
+    fn rustcrypto_input() -> Vec<u8> {
+        common::der_signature(SIGNATURE)
     }
 
     #[bench(setup = rustcrypto_input)]
-    fn rustcrypto((verifying_key, signature): &(p256::ecdsa::VerifyingKey, Vec<u8>)) {
-        use p256::ecdsa::{Signature, signature::Verifier};
+    fn rustcrypto(signature: &[u8]) {
+        use p256::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
-        verifying_key
+        VerifyingKey::from_sec1_bytes(VERIFY_KEY)
+            .unwrap()
             .verify(MESSAGE, &Signature::from_der(signature).unwrap())
             .unwrap();
     }

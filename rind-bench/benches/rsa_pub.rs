@@ -103,14 +103,11 @@ mod rsa2048_pkcs1_sha256_verify {
         key.verify(MESSAGE, SIGNATURE_2048).unwrap()
     }
 
-    fn rustcrypto_key() -> RustCrypto {
+    #[bench]
+    fn rustcrypto() {
         use rsa::pkcs1::DecodeRsaPublicKey;
-        RustCrypto::new(rsa::PublicKey::from_pkcs1_der(PUBLIC_KEY_2048).unwrap())
-    }
-
-    #[bench(setup = rustcrypto_key)]
-    fn rustcrypto(key: &RustCrypto) {
         use rsa::signature::Verifier;
+        let key = RustCrypto::new(rsa::PublicKey::from_pkcs1_der(PUBLIC_KEY_2048).unwrap());
         let signature = rsa::pkcs1v15::Signature::try_from(SIGNATURE_2048).unwrap();
         key.verify(MESSAGE, &signature).unwrap()
     }

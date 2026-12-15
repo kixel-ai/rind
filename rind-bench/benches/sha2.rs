@@ -2,6 +2,8 @@ mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_evp;
 
+use std::hint::black_box;
+
 use common::{Buf, Dit, HASH_SIZES, Size};
 
 fn input(size: Size) -> Buf {
@@ -17,32 +19,32 @@ fn rind_input(size: Size) -> Dit<Buf> {
 macro_rules! rows {
     ($ring:ident, $rustcrypto:ty, $rind:ident, $vg:ty) => {
         #[bench(args = HASH_SIZES, setup = input)]
-        fn ring(input: &[u8]) -> ring::digest::Digest {
+        fn ring(input: &[u8]) {
             let mut ctx = ring::digest::Context::new(&ring::digest::$ring);
             ctx.update(input);
-            ctx.finish()
+            black_box(ctx.finish());
         }
 
         #[bench(args = HASH_SIZES, setup = input)]
-        fn aws_lc_rs(input: &[u8]) -> aws_lc_rs::digest::Digest {
+        fn aws_lc_rs(input: &[u8]) {
             let mut ctx = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::$ring);
             ctx.update(input);
-            ctx.finish()
+            black_box(ctx.finish());
         }
 
         #[bench(args = HASH_SIZES, setup = input)]
-        fn rustcrypto(input: &[u8]) -> impl Sized + use<> {
+        fn rustcrypto(input: &[u8]) {
             use sha2::Digest;
             let mut ctx = <$rustcrypto>::new();
             ctx.update(input);
-            ctx.finalize()
+            black_box(ctx.finalize());
         }
 
         #[bench(args = HASH_SIZES, setup = rind_input)]
-        fn rind(input: &Dit<Buf>) -> rind::digest::Digest {
+        fn rind(input: &Dit<Buf>) {
             let mut ctx = rind::digest::Context::new(&rind::digest::$rind);
             ctx.update(input);
-            ctx.finish()
+            black_box(ctx.finish());
         }
 
         /// The message, after checking verified-garbage's digest of it
@@ -50,14 +52,18 @@ macro_rules! rows {
         fn vg_input(size: Size) -> Buf {
             let input = size.zeros();
             assert_eq!(
-                verified_garbage(&input).as_ref(),
+                verified_garbage_digest(&input).as_ref(),
                 rind::digest::digest(&rind::digest::$rind, &input).as_ref()
             );
             input
         }
 
         #[bench(args = HASH_SIZES, setup = vg_input)]
-        fn verified_garbage(input: &[u8]) -> impl AsRef<[u8]> + use<> {
+        fn verified_garbage(input: &[u8]) {
+            black_box(verified_garbage_digest(input));
+        }
+
+        fn verified_garbage_digest(input: &[u8]) -> impl AsRef<[u8]> + use<> {
             let mut ctx = <$vg>::new();
             ctx.update(input);
             ctx.finalize()
@@ -79,10 +85,10 @@ mod sha256 {
 
     #[cfg(graviola)]
     #[bench(args = HASH_SIZES, setup = input)]
-    fn graviola(input: &[u8]) -> impl Sized + use<> {
+    fn graviola(input: &[u8]) {
         let mut ctx = graviola::hashing::sha2::Sha256Context::new();
         ctx.update(input);
-        ctx.finish()
+        black_box(ctx.finish());
     }
 
     #[bench(args = HASH_SIZES, setup = input)]
@@ -134,10 +140,10 @@ mod sha512 {
 
     #[cfg(graviola)]
     #[bench(args = HASH_SIZES, setup = input)]
-    fn graviola(input: &[u8]) -> impl Sized + use<> {
+    fn graviola(input: &[u8]) {
         let mut ctx = graviola::hashing::sha2::Sha512Context::new();
         ctx.update(input);
-        ctx.finish()
+        black_box(ctx.finish());
     }
 
     #[bench(args = HASH_SIZES, setup = input)]
@@ -193,22 +199,22 @@ mod sha256_updates {
     }
 
     #[bench(args = CHUNKS, setup = message)]
-    fn aws_lc_rs((input, chunk): &(Buf, usize)) -> aws_lc_rs::digest::Digest {
+    fn aws_lc_rs((input, chunk): &(Buf, usize)) {
         let mut ctx = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA256);
         for part in input.chunks(*chunk) {
             ctx.update(part);
         }
-        ctx.finish()
+        black_box(ctx.finish());
     }
 
     #[bench(args = CHUNKS, setup = rind_message)]
-    fn rind(message: &Dit<(Buf, usize)>) -> rind::digest::Digest {
+    fn rind(message: &Dit<(Buf, usize)>) {
         let (input, chunk) = &**message;
         let mut ctx = rind::digest::Context::new(&rind::digest::SHA256);
         for part in input.chunks(*chunk) {
             ctx.update(part);
         }
-        ctx.finish()
+        black_box(ctx.finish());
     }
 }
 

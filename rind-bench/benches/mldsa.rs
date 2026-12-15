@@ -38,6 +38,7 @@ macro_rules! ml_dsa {
         libcrux: $libcrux:ident, $libcrux_pair:ident, $libcrux_key:ident,
         rustcrypto: $rustcrypto:ident,
         verified_garbage: $vg:ident, $vg_signing:ident, $vg_verifying:ident,
+            $prepared_signing:ident, $prepared_verifying:ident,
         openssl: $openssl:literal, $openssl_type:ident, $pk_len:literal, $sig_len:literal $(,)?
     ) => {
         // Generate a key pair, and its public key.
@@ -207,23 +208,21 @@ macro_rules! ml_dsa {
             }
 
             /// A random key, after checking rind verifies its signature.
-            fn vg_key() -> verified_garbage::$vg::$vg_signing {
+            fn vg_key() -> verified_garbage::$vg::$prepared_signing {
                 use rind::ml_dsa::{PublicKey, $rind};
                 use verified_garbage::$vg::$vg_signing;
                 let mut seed = [0u8; 32];
                 getrandom::fill(&mut seed).unwrap();
-                let key = $vg_signing::from_seed(&seed).unwrap();
-                PublicKey::<$rind>::new(key.verifying_key().as_bytes())
+                let key = $vg_signing::from_seed(&seed).unwrap().prepare();
+                PublicKey::<$rind>::new(key.signing_key().verifying_key().as_bytes())
                     .unwrap()
                     .verify(b"", MESSAGE, &key.sign(MESSAGE, b"").unwrap())
                     .unwrap();
                 key
             }
 
-            // The key as rind holds it, the expanded private key encoding,
-            // not the larger one `prepare` makes for many signatures.
             #[bench(setup = vg_key)]
-            fn verified_garbage(key: &verified_garbage::$vg::$vg_signing) {
+            fn verified_garbage(key: &verified_garbage::$vg::$prepared_signing) {
                 black_box(key.sign(MESSAGE, b"").unwrap());
             }
         }
@@ -324,7 +323,13 @@ macro_rules! ml_dsa {
             fn rind_key() -> Dit<(rind::ml_dsa::PublicKey<rind::ml_dsa::$rind>, Vec<u8>)> {
                 use rind::ml_dsa::{PublicKey, $rind};
                 let (public_key, signature) = signed();
-                Dit::hold((PublicKey::<$rind>::new(&public_key).unwrap(), signature))
+                let key = PublicKey::<$rind>::new(&public_key).unwrap();
+                // ReuseCache expands the matrix on the second verify. sim
+                // warms up only once, so prime the cache here.
+                for _ in 0..2 {
+                    key.verify(b"", MESSAGE, &signature).unwrap();
+                }
+                Dit::hold((key, signature))
             }
 
             #[bench(setup = rind_key)]
@@ -333,19 +338,21 @@ macro_rules! ml_dsa {
                 key.verify(b"", MESSAGE, signature).unwrap();
             }
 
-            fn vg_key() -> (verified_garbage::$vg::$vg_verifying, Vec<u8>) {
+            fn vg_key() -> (verified_garbage::$vg::$prepared_verifying, Vec<u8>) {
                 use verified_garbage::$vg::$vg_verifying;
                 let (public_key, signature) = signed();
-                (
-                    $vg_verifying::from_bytes(public_key.as_slice().try_into().unwrap()),
-                    signature,
-                )
+                let key =
+                    $vg_verifying::from_bytes(public_key.as_slice().try_into().unwrap()).prepare();
+                for _ in 0..2 {
+                    key.verify(MESSAGE, b"", signature.as_slice().try_into().unwrap())
+                        .unwrap();
+                }
+                (key, signature)
             }
 
-            // Not `prepare`d, as signing's row is not.
             #[bench(setup = vg_key)]
             fn verified_garbage(
-                (key, signature): &(verified_garbage::$vg::$vg_verifying, Vec<u8>),
+                (key, signature): &(verified_garbage::$vg::$prepared_verifying, Vec<u8>),
             ) {
                 let signature = signature.as_slice().try_into().unwrap();
                 key.verify(MESSAGE, b"", signature).unwrap();
@@ -438,6 +445,14 @@ macro_rules! ml_dsa {
                 key.verify(MESSAGE, &signature).unwrap();
             }
 
+            #[bench(setup = signed)]
+            fn verified_garbage((public_key, signature): &(Vec<u8>, Vec<u8>)) {
+                use verified_garbage::$vg::$vg_verifying;
+                let key = $vg_verifying::from_bytes(public_key.as_slice().try_into().unwrap());
+                key.verify(MESSAGE, b"", signature.as_slice().try_into().unwrap())
+                    .unwrap();
+            }
+
             fn rind_signed() -> Dit<(Vec<u8>, Vec<u8>)> {
                 Dit::hold(signed())
             }
@@ -460,6 +475,7 @@ ml_dsa!(
     libcrux: ml_dsa_44, MLDSA44KeyPair, MLDSA44VerificationKey,
     rustcrypto: MlDsa44,
     verified_garbage: mldsa44, SigningKey44, VerifyingKey44,
+        PreparedSigningKey44, PreparedVerifyingKey44,
     openssl: c"ML-DSA-44", ML_DSA_44, 1312, 2420,
 );
 
@@ -470,6 +486,7 @@ ml_dsa!(
     libcrux: ml_dsa_65, MLDSA65KeyPair, MLDSA65VerificationKey,
     rustcrypto: MlDsa65,
     verified_garbage: mldsa65, SigningKey65, VerifyingKey65,
+        PreparedSigningKey65, PreparedVerifyingKey65,
     openssl: c"ML-DSA-65", ML_DSA_65, 1952, 3309,
 );
 
@@ -480,6 +497,7 @@ ml_dsa!(
     libcrux: ml_dsa_87, MLDSA87KeyPair, MLDSA87VerificationKey,
     rustcrypto: MlDsa87,
     verified_garbage: mldsa87, SigningKey87, VerifyingKey87,
+        PreparedSigningKey87, PreparedVerifyingKey87,
     openssl: c"ML-DSA-87", ML_DSA_87, 2592, 4627,
 );
 

@@ -3128,6 +3128,10 @@ def methodology(hosts, shown):
             else []
         ),
         "",
+        'The workspace sets `lto = "thin"` in `[profile.bench]` to reflect Rust release builds that use '
+        "ThinLTO. This lets the compiler inline pure Rust code across crate boundaries. Calls to separately "
+        "compiled C libraries cannot be inlined across the FFI boundary in these builds.",
+        "",
         "RSA loading measures each library’s parser. Rind prepares Montgomery constants during loading, "
         "while BoringSSL can defer that work until the first operation. Its PKCS#1, PKCS#8 and SPKI "
         "load times stay in the raw results and are excluded from comparisons.",

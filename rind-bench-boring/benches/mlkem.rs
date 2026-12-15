@@ -1,5 +1,7 @@
 #[cfg(unix)]
 use boring_sys as b;
+#[cfg(unix)]
+use rind_bench_common::per_call;
 
 fn main() {
     #[cfg(unix)]
@@ -7,7 +9,7 @@ fn main() {
 }
 #[cfg(unix)]
 macro_rules! rows {
-    ($keygen:ident,$encaps:ident,$decaps:ident,$set:ident,$sk:ident,$generate:ident,$parse:ident,$enc:ident,$dec:ident,$pl:ident,$cl:ident) => {
+    ($keygen:ident,$encaps:ident,$decaps:ident,$set:ident,$sk:ident,$generate:ident,$parse:ident,$enc:ident,$dec:ident,$pl:ident,$cl:ident $(, before = $before:ident)?) => {
         mod $keygen {
             use super::*;
             pub(super) type Public = [u8; b::$pl as usize];
@@ -73,7 +75,7 @@ macro_rules! rows {
             fn setup() -> (b::$sk, Ct) {
                 check().1
             }
-            #[swole::bench(setup = setup)]
+            #[swole::bench(setup = setup $(, before = $before)?)]
             pub(super) fn boringssl((key, ct): &(b::$sk, Ct)) -> [u8; 32] {
                 let mut out = [0; 32];
                 // SAFETY: the ciphertext and key match and out holds the secret.
@@ -95,7 +97,8 @@ rows!(
     MLKEM768_encap,
     MLKEM768_decap,
     MLKEM768_PUBLIC_KEY_BYTES,
-    MLKEM768_CIPHERTEXT_BYTES
+    MLKEM768_CIPHERTEXT_BYTES,
+    before = per_call
 );
 #[cfg(unix)]
 rows!(

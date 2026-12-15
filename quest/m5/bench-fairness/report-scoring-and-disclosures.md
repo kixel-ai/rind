@@ -25,5 +25,4 @@ Implementation checklist:
 
 ## Related
 
-- [Harness parity and timing-window checks](/quest/m5/bench-fairness/harness-parity-and-window-check.md) - adds remaining library implementations for HMAC `reused_key`
 - [Refresh the benchmark report before rind 0.7.0](/quest/m5/bench-report-refresh.md) - regenerates all host numbers with the updated scoring

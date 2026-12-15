@@ -30,7 +30,6 @@ Implementation details:
 ## Required
 
 - [Make README/report scoring family-weighted and surface DIT, ML-DSA cache, and HMAC reused-key rows](/quest/m5/bench-fairness/report-scoring-and-disclosures.md) - also edits `admin/bench-report`, `admin/bench-report-test`, and rendered report outputs
-- [Fix rind-bench parity bugs and enforce matched swole timing windows](/quest/m5/bench-fairness/harness-parity-and-window-check.md) - also edits `rind-bench/benches/md5.rs` and `admin/bench-report`
 
 ## Closes
 

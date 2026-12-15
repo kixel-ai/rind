@@ -11,6 +11,9 @@
 use std::fmt;
 use std::ops::{Deref, DerefMut};
 
+/// Match Graviola’s per-call clock for ML-KEM-768 decapsulation without regenerating borrowed keys.
+pub fn per_call<T>(_: &T) {}
+
 /// A message length, shown as its rows show it, such as `1350B`.
 #[derive(Clone, Copy, Debug)]
 pub struct Size {

@@ -258,7 +258,7 @@ macro_rules! encaps_rows {
 /// A set's decapsulation against aws-lc-rs, libcrux, and rind, decoding the
 /// encoded ciphertext each time.
 macro_rules! decaps_rows {
-    ($set:ident, $aws:ident, $libcrux:ident, $private:ident, $ciphertext:ident) => {
+    ($set:ident, $aws:ident, $libcrux:ident, $private:ident, $ciphertext:ident $(, before = $before:ident)?) => {
         fn aws_pair() -> (aws_lc_rs::kem::DecapsulationKey, Vec<u8>) {
             use aws_lc_rs::kem;
             let decaps = kem::DecapsulationKey::generate(&kem::$aws).unwrap();
@@ -266,7 +266,7 @@ macro_rules! decaps_rows {
             (decaps, ciphertext.as_ref().to_vec())
         }
 
-        #[bench(setup = aws_pair)]
+        #[bench(setup = aws_pair $(, before = $before)?)]
         fn aws_lc_rs((decaps, ciphertext): &(aws_lc_rs::kem::DecapsulationKey, Vec<u8>)) {
             let ciphertext = aws_lc_rs::kem::Ciphertext::from(ciphertext.as_slice());
             black_box(decaps.decapsulate(ciphertext).unwrap());
@@ -284,7 +284,7 @@ macro_rules! decaps_rows {
             (decaps, ciphertext.as_slice().to_vec())
         }
 
-        #[bench(setup = libcrux_pair)]
+        #[bench(setup = libcrux_pair $(, before = $before)?)]
         fn libcrux_ml_kem((decaps, ciphertext): &(libcrux_ml_kem::$libcrux::$private, Vec<u8>)) {
             use libcrux_ml_kem::$libcrux;
             let ciphertext = $libcrux::$ciphertext::try_from(ciphertext.as_slice()).unwrap();
@@ -301,7 +301,7 @@ macro_rules! decaps_rows {
             Dit::hold((decaps, ciphertext))
         }
 
-        #[bench(setup = rind_pair)]
+        #[bench(setup = rind_pair $(, before = $before)?)]
         fn rind(
             pair: &Dit<(
                 rind::kem::DecapsulationKey<rind::kem::$set>,
@@ -499,6 +499,7 @@ mod mlkem768_encaps {
 
 // client second operation
 mod mlkem768_decaps {
+    use rind_bench_common::per_call;
     use swole::bench;
 
     use super::*;
@@ -508,7 +509,8 @@ mod mlkem768_decaps {
         ML_KEM_768,
         mlkem768,
         MlKem768PrivateKey,
-        MlKem768Ciphertext
+        MlKem768Ciphertext,
+        before = per_call
     );
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -526,7 +528,7 @@ mod mlkem768_decaps {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_pair)]
+    #[bench(setup = openssl_pair, before = per_call)]
     fn openssl((ctx, ciphertext): &mut (ossl::DecapsCtx, [u8; ossl::CIPHERTEXT_LEN])) {
         black_box(ctx.decaps(ciphertext));
     }
@@ -538,7 +540,7 @@ mod mlkem768_decaps {
         (decaps, ciphertext.as_slice().to_vec())
     }
 
-    #[bench(setup = rustcrypto_pair)]
+    #[bench(setup = rustcrypto_pair, before = per_call)]
     fn rustcrypto((decaps, ciphertext): &(ml_kem::ml_kem_768::DecapsulationKey, Vec<u8>)) {
         use ml_kem::Decapsulate;
         black_box(decaps.decapsulate_slice(ciphertext).unwrap());
@@ -551,7 +553,7 @@ mod mlkem768_decaps {
         (decaps, ciphertext)
     }
 
-    #[bench(setup = vg_pair)]
+    #[bench(setup = vg_pair, before = per_call)]
     fn verified_garbage(
         (decaps, ciphertext): &(verified_garbage::mlkem768::DecapsulationKey768, [u8; 1088]),
     ) {
