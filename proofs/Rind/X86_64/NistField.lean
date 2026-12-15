@@ -68,12 +68,10 @@ theorem add (a b : ZMod p384) :
 theorem neg (a : ZMod p384) :
     mid.p384.FieldElement.negate_mod_p (repr a) = ok (repr (-a)) := by
   apply result_limbArray
-  unfold mid.p384.FieldElement.negate_mod_p mid.p384.FieldElement.Insts.CoreDefaultDefault.default
-    core.default.DefaultArray.default
-  step as ⟨r, hr⟩
-  simp only [value] at hr
   have hlt := (a * R).val_lt
-  simpa only [neg_mul, ZMod.neg_val'] using hr (by omega)
+  apply WP.spec_mono (fe_negate_spec _ (by simp only [feNat, value]; omega))
+  intro x hx
+  simpa only [feNat, value, neg_mul, ZMod.neg_val'] using hx
 
 theorem demont (h : Runs) (a : ZMod p384) :
     mid.p384.FieldElement.demont (repr a) = ok (limbArray 6#usize a.val) := by

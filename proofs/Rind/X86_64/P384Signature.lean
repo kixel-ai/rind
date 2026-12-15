@@ -374,10 +374,10 @@ theorem ecdsa_sha384_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length 
     ∃ d dg, Sha384Sig.HashInst.hash msg = ok d ∧
       high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧ 48 ≤ dg.length ∧
       beNat (dg.val.take 48) % n384 = sha384E msg.val := by
-  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha384Hash.hash msg = ok d ∧ outLen d.algorithm = 48 ∧
+  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha384Sig.HashInst.hash msg = ok d ∧ outLen d.algorithm = 48 ∧
       digestBytes d = sha384Bytes (bv msg.val) := by
     have h1 := (sha384_hashSpec hsha).hash_spec msg hm
-    generalize Sha384Hash.hash msg = r at h1 ⊢
+    generalize Sha384Sig.HashInst.hash msg = r at h1 ⊢
     cases r <;> simp_all
   obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       dg.length = outLen d.algorithm ∧ bv dg.val = digestBytes d := by

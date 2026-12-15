@@ -1664,7 +1664,7 @@ theorem raw_verify_spec (_hr : Runs) (hvg : RunsP384) (key : mid.p384.VerifyingK
     rcases t with _ | vg
     case some => exact vg_verify_spec _hr vg key Q hQ hpt r s e
 -- END vg
-  -- armv7: simp only [low.generic.p384_vg.Verify.check, bind_ok, ite_self]
+  -- armv7: simp only [low.generic.p384_vg.Verify.check, bind_ok]
   all_goals
     try simp only
     have hlt : ∀ x, x % n384 < n384 := fun x => Nat.mod_lt _ n384_pos
