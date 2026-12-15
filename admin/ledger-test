@@ -202,6 +202,17 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*Unexpected\.lean"):
             render()
 
+    def test_vg_leakage_axiom(self):
+        render = LEDGER["render"]
+        files = [("proofs/Rind/X86_64/VgAesCtr.lean", "axiom wrapper : True"),
+                 ("proofs/Rind/X86_64/VgAesCtrCt.lean", "axiom leakage : True")]
+        groups = [g for g in LEDGER["GROUPS"] if re.fullmatch(g[0], "X86_64/VgAesCtr.lean")]
+        self.enterContext(patch.dict(render.__globals__, lean_files=lambda: files, GROUPS=groups,
+                                     DALEK={}, QUOTED={}, hand_models=lambda: {}))
+        self.enterContext(patch("subprocess.check_output", return_value=""))
+        with self.assertRaisesRegex(SystemExit, r"axioms in a file no group.*VgAesCtrCt\.lean"):
+            render()
+
     def test_extra_dalek_axiom_in_a_known_contract(self):
         render = LEDGER["render"]
         files = [(f"proofs/curve25519-dalek/ForHumans/Specs/External/{crate}/Contract.lean",

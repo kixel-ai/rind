@@ -1,0 +1,141 @@
+module
+public import Cosim.ProgsX86_64
+public import Cosim.ProgsX86_64P256
+public import VerifiedGarbage.Impl.Aes.X86_64.AesNi
+public import VerifiedGarbage.Impl.AesGcm.X86_64.BlocksToDec
+public import VerifiedGarbage.Impl.AesGcm.X86_64.Fn
+public import VerifiedGarbage.Impl.Bignum.X86_64.AdxTiledSquareDispatch
+public import VerifiedGarbage.Impl.Bignum.X86_64.MontFnAdx
+public import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
+public import VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Fn
+public import VerifiedGarbage.Impl.EcKey.P256.X86_64
+public import VerifiedGarbage.Impl.EcKey.P384.X86_64
+public import VerifiedGarbage.Impl.Ecdsa.Verify.P256.X86_64.Joint
+public import VerifiedGarbage.Impl.Ecdsa.Verify.P256.X86_64.JointIfma
+public import VerifiedGarbage.Impl.Ecdsa.Verify.P384.X86_64
+public import VerifiedGarbage.Impl.Ecdsa.X86_64.VerifyHash
+public import VerifiedGarbage.Impl.Ed25519.X86_64.KeyPair
+public import VerifiedGarbage.Impl.Ed25519.X86_64.ScalarBasePrecomputed
+public import VerifiedGarbage.Impl.Ed25519.X86_64.SignCached
+public import VerifiedGarbage.Impl.Gcm.X86_64.PrepareFn
+public import VerifiedGarbage.Impl.Gcm.X86_64.StitchZ
+public import VerifiedGarbage.Impl.Gcm.X86_64.StitchZHTo
+public import VerifiedGarbage.Impl.Gcm.X86_64.Vpclmul
+public import VerifiedGarbage.Impl.MdStream.X86_64.OneShot
+public import VerifiedGarbage.Impl.Pbkdf2.Md.X86_64.Fn
+public import VerifiedGarbage.Impl.Rsa.X86_64.CrtIfma
+public import VerifiedGarbage.Impl.Rsa.X86_64.Fn
+public import VerifiedGarbage.Impl.Rsa.X86_64.PubIfma
+public import VerifiedGarbage.Impl.Sha512.X86_64.Avx512
+public import VerifiedGarbage.Impl.X25519.X86_64.Base
+@[expose] public section
+
+/-! The x86_64 roots printed by vg-print. Rind.VgAudit checks the programs
+against the registered variants, including the callee choices below. -/
+
+namespace Cosim.ProgsX86_64
+open VG VG.Impl
+
+namespace GcmCalls
+open AesGcm.X86_64 Gcm.X86_64
+
+def suffix := "_vaes_vpclmul_avx512"
+
+def base : Callees :=
+  let ctr : Fn := ⟨"vg_aes_ctr32_vaes", Aes.X86_64.Vaes.ctr32⟩
+  let gh : Fn := ⟨"vg_ghash_vpclmul", Vpclmul.ghash⟩
+  ⟨ctr, ⟨"vg_aes_expand_key_scratch_aesni", Aes.X86_64.AesNi.expandKey⟩, gh,
+   ⟨"vg_aes_gcm_encrypt_blocks" ++ suffix, Blocks.encrypt ctr gh (some StitchZ.enc)⟩,
+   ⟨"vg_aes_gcm_decrypt_blocks" ++ suffix, Blocks.decrypt ctr gh (some StitchZ.dec)⟩⟩
+
+def prepared : Callees :=
+  { base with
+    enc := ⟨"vg_aes_gcm_encrypt_blocks_prepared" ++ suffix,
+      Blocks.encrypt base.ctr base.gh (some StitchZH.encR) true true false false (some StitchZH.encR)⟩
+    dec := ⟨"vg_aes_gcm_decrypt_blocks_prepared" ++ suffix,
+      Blocks.decrypt base.ctr base.gh (some StitchZH.decR) true true false false (some StitchZH.decR)⟩ }
+
+def sealPrepared : Prog X86_64.isa :=
+  let leaf : Fn := ⟨"vg_aes_gcm_seal_blocks_prepared" ++ suffix,
+    BlocksToDec.sealPrepared ⟨"vg_aes_ctr32_to_vaes", Aes.X86_64.Vaes.ctr32To⟩ base.gh StitchZHTo.encR true 16⟩
+  placeSealArgs leaf.name (AesGcm.X86_64.Fn.sealP .evex 48 true false
+    { prepared with enc := leaf.withSameDst } base)
+
+end GcmCalls
+
+open Sha512.X86_64.Stream in
+def hmacInit (hash : String) (d : Nat) (iv : Spec.Sha512.HashValue) : Prog X86_64.isa :=
+  let p := { params with so := Callee.avx2.so }
+  Pbkdf2.Md.X86_64.Fn.hmacInit .avx 128 {
+    P := p
+    D := d
+    W := Pbkdf2.Md.X86_64.Hash.wOf p
+    compN := Callee.avx2.name
+    compC := Callee.avx2.code
+    initN := "vg_" ++ hash ++ "_init_core"
+    initC := init iv
+    updN := "vg_sha512_update_scratch_avx2"
+    finN := "vg_sha512_finalize_scratch_avx2"
+    hmacInitN := "vg_hmac_" ++ hash ++ "_init_scratch_avx512"
+    hmacInitAnyN := "vg_hmac_" ++ hash ++ "_init_any_scratch_avx512"
+    hmacFinN := "vg_hmac_" ++ hash ++ "_finalize_scratch_avx2"
+    iterN := "vg_pbkdf2_hmac_" ++ hash ++ "_iterate_avx2"
+    compBoth := Pbkdf2.Md.X86_64.compPair params.N "vg_sha512_compress2_avx512" Sha512.X86_64.Avx512.compress2 }
+
+open Ed25519.X86_64 Sha512.X86_64.Stream in
+def keyPair : Prog X86_64.isa :=
+  KeyPair.Fn.keyPair .avx "vg_sha512_digest_avx2_core"
+    (MdStream.X86_64.OneShot.digest { params with out := MdStream.X86_64.out64 8 }
+      (init Spec.Sha512.H0_512) Callee.avx2.name Callee.avx2.code)
+    "vg_ed25519_public_key_expanded_ifma" (publicKeyExpanded scalarBase_ifma "_ifma")
+
+open Rsa.X86_64.CrtIfma Bignum.X86_64 in
+def crt (layout : Lay) : Prog X86_64.isa :=
+  codeP layout (MontFn.call "vg_rsa_mont_mul_adx" MontFn.mulAdx) wideCall
+
+open Ecdsa.X86_64.VerifyHash Ecdsa.Verify.X86_64 in
+def x86_64Routines : List (String × Prog X86_64.isa) :=
+  [("vg_aes_ctr_vaes", aesCtrVaes),
+   ("vg_aes_gcm_prepare_vpclmul_avx512", Gcm.X86_64.Fn.prepareZ),
+   ("vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512", GcmCalls.sealPrepared),
+   ("vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
+    AesGcm.X86_64.Fn.openP .evex 48 true GcmCalls.prepared GcmCalls.base),
+   ("vg_chacha20_init", ChaCha20.X86_64.Fn.init),
+   ("vg_chacha20_apply_avx2", ChaCha20.X86_64.Fn.apply .avx .avx2),
+   ("vg_chacha20_apply_avx512vl", ChaCha20.X86_64.Fn.apply .avx .avx512vl),
+   ("vg_chacha20_poly1305_seal_ifma", ChaCha20Poly1305.X86_64.Fn.seal .avx .avx512 .ifma),
+   ("vg_chacha20_poly1305_open_ifma", ChaCha20Poly1305.X86_64.Fn.open .avx .avx512 .ifma),
+   ("vg_ec_p256_public_key_adx", EcKey.X86_64.Fn.publicKeyP256Adx),
+   ("vg_ec_p384_public_key", EcKey.X86_64.Fn.publicKeyP384),
+   ("vg_ec_p384_public_key_adx", EcKey.X86_64.Fn.publicKeyP384Adx),
+   ("vg_ecdh_p256_adx", Ecdh.X86_64.Fn.exchangeP256Adx),
+   ("vg_ecdh_p256_ifma", ecdhP256Ifma),
+   ("vg_ecdsa_p256_verify_adx", Fn.verifyHash 32 false jointVerifyP256Adx),
+   ("vg_ecdsa_p256_verify_ifma", Fn.verifyHashEvex 32 false jointVerifyP256Ifma),
+   ("vg_ecdsa_p384_verify_adx", Fn.verifyHash 48 false jointVerifyP384Adx 104),
+   ("vg_x25519_base_ifma", X25519.X86_64.Base.Fn.x25519BaseIfma),
+   ("vg_x25519_exchange_ifma", exchangeIfma),
+   ("vg_ed25519_key_pair_avx2_ifma", keyPair),
+   ("vg_ed25519_sign_expanded_avx2_ifma", Ed25519.X86_64.SignCached.Fn.signExpanded .avx
+    Ed25519.X86_64.scalarBase_ifma "_ifma" .avx2 "_avx2"),
+   ("vg_ed25519_verify_avx2_ifma", verifyAvx2Ifma),
+   ("vg_hmac_sha384_init_avx512", hmacInit "sha384" 48 Spec.Sha512.H0_384),
+   ("vg_hmac_sha512_init_avx512", hmacInit "sha512" 64 Spec.Sha512.H0_512),
+   ("vg_mlkem768_check_ek", MlKem.X86_64.Fn.checkEk),
+   ("vg_mlkem768_check_ek_avx2", MlKem.X86_64.Fn.checkEkAvx2),
+   ("vg_mlkem768_keygen_avx512", keygenAvx512),
+   ("vg_mlkem768_encaps_h_avx512", encapsHAvx512),
+   ("vg_mlkem768_encaps_avx512", encapsAvx512),
+   ("vg_mlkem768_decaps_avx512", decapsAvx512),
+   ("vg_mlkem768_encaps_avx2", encapsAvx2),
+   ("vg_mlkem768_encaps_h_avx2", encapsHAvx2),
+   ("vg_mlkem768_encaps_avx", encapsAvx),
+   ("vg_mlkem768_encaps_h_avx", encapsHAvx),
+   ("vg_mlkem768_encaps", encapsBase),
+   ("vg_mlkem768_encaps_h", encapsHBase),
+   ("vg_rsa_public_precompute_adx", Rsa.X86_64.Fn.publicPrecomputeAdx),
+   ("vg_rsa_public_precomputed_checked_ifma", Rsa.X86_64.PubIfma.checked Bignum.X86_64.AdxTiledSquare.dispatch),
+   ("vg_rsa_private_crt_precomputed_ifma", crt Rsa.X86_64.CrtIfma.lay2048),
+   ("vg_rsa_private_crt_precomputed_ifma512", crt Rsa.X86_64.CrtIfma.lay2048z)]
+
+end Cosim.ProgsX86_64
