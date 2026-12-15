@@ -840,10 +840,11 @@ equality between its code and the lookup by symbol in the list that
 such as grouping instructions into blocks. `Rind/VgAvxIfma.lean` supplies
 the checked X25519 exchange to the re-encoding proof and binds both AVX-IFMA
 routines to the VEX list. The `Vg*Ct.lean` theorems project the constant-time
-proofs at the stated contracts. Each hypothesis witness pairs a run from
-the registration's non-vacuity proof with itself and proves public agreement.
-Each `#print axioms` admits only `propext`,
-`Classical.choice` and `Quot.sound`.
+proofs at the stated contracts, and `Rind/X86_64/VgMlKem768Scrub.lean` the
+whole `VerifiedScrubbed` proofs of ML-KEM-768. Each constant-time theorem's
+hypothesis witness pairs a run from the registration's non-vacuity proof with
+itself and proves public agreement. Each `#print axioms` admits only
+`propext`, `Classical.choice` and `Quot.sound`.
 
 The default `Rind` target imports these modules, so `admin/prove lean`
 includes them in Lean's kernel replay and the nanoda and con-ron checks.
@@ -1343,6 +1344,9 @@ the others), which `vg-print` and
 wrappers uses them. They stand for the routines' leakage where
 `mid::mlkem::ct_binsec_mlkem768_vg` checks the Rust around them under BINSEC,
 each AVX-512 routine stubbed by its contract, in place of an SDE trace.
+The ten in `Rind/X86_64/VgMlKem768Scrub.lean` state `VG.VerifiedScrubbed` of
+the same programs at the same contracts: on return each byte of `scratch` is
+zero or unchanged, and the registers, flags and stack hold no secret.
 
 `Rind/Aarch64/VgChaCha20Poly1305.lean` restates VG's theorems about the
 aarch64 SVE2 and NEON ChaCha20-Poly1305 routines rind runs, `Fn.sealWhole` and
@@ -5388,7 +5392,9 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   (`Cosim/PrintMain.lean`'s `vg-print` prints them for `admin/vg-bytes`), and
   `Rind/X86_64/VgMlKem768Ct.lean`, the ten that state ML-KEM-768's over
   `Cosim/ProgsX86_64.lean` (as `Rind/X86_64/VgP256Ct.lean` states IFMA
-  P-256 ECDH's over `Cosim/ProgsX86_64P256.lean`); `Rind/VgChaCha20.lean`, the proof that
+  P-256 ECDH's over `Cosim/ProgsX86_64P256.lean`), and
+  `Rind/X86_64/VgMlKem768Scrub.lean`, the ten that state the scrubbing of the
+  same ML-KEM-768 programs; `Rind/VgChaCha20.lean`, the proof that
   pyca/verified-garbage's ChaCha20 spec is `Rind/Spec.lean`'s,
   `Rind/VgSha3.lean`, the proof that its SHAKE128 and SHAKE256, which its
   FIPS 204 spec hashes with, are `Rind/Sha3.lean`'s sponge,
