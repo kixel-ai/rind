@@ -1370,7 +1370,9 @@ model step, dispatch and execution of **that word** succeed. The result
 relates registers, NZCV, DIT, memory, next PC and ordered data addresses.
 Straight-line instructions advance PC by four. The witnesses in
 [Witness.lean](verified-garbage/ArmPilot/Witness.lean) exhibit successful
-states for every legal instance of the three instruction theorems.
+states for every legal instance of `pilot`, `rindPilot` and `framePilot`.
+For the separate two-word `adrOffset` theorem, `adrOffsetSucceeds` places
+ADRP on the target page to satisfy the signed displacement bound.
 
 - `pilot` covers VG and its RindIsa embedding. It includes both scalar
   widths of register and immediate ADD/SUB, flag-setting register forms,
@@ -1436,12 +1438,16 @@ as when instruction address top-byte ignore is disabled. It excludes
 guarded pages, GCS and pointer authentication.
 
 [Symbol.lean](verified-garbage/ArmPilot/Symbol.lean) checks the ADRP
-and ADD placeholders and the register and PC after each relocated word.
+and ADD placeholders in a single-instruction block at any starting offset.
+The object check verifies relocation sites in complete routines. The
+execution proofs check the register and PC after each relocated word.
 The linker must resolve the same symbol plus addend at both sites, fit
 the signed page delta from the ADRP PC in 21 bits and apply the specified
 relocations without relaxation. For `adrOffset` the inventory checks that
-the nonnegative addend fits ELF64's signed field. The proof adds it before
-extracting the page and low bits, so it may cross a page boundary. [Tables.lean](verified-garbage/ArmPilot/Tables.lean)
+the nonnegative addend fits ELF64's signed field. The execution proof
+works for any natural addend, adding it modulo 2⁶⁴ before extracting the
+page and low bits, so it may cross a page boundary.
+[Tables.lean](verified-garbage/ArmPilot/Tables.lean)
 assumes that reading each immutable 64-bit word at that symbol yields
 the emitted value. It derives both 32-bit halves, the 64-bit load and
 the ordered 128-bit load from this assumption. The base is public.
