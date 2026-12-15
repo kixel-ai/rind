@@ -2,6 +2,7 @@ module
 public import Rind.Armv7.Nist.P521.OrderOps
 public import Rind.Armv7.Nist.P521.Multiply
 public import Rind.Armv7.Nist.P521.Naf
+public import Rind.Armv7.P521AgreementKeyLoad
 public import Rind.Armv7.EcdsaPublicKey
 @[expose] public section
 open rind.armv7.nist.P521

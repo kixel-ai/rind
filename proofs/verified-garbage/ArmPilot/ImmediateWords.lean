@@ -10,16 +10,19 @@ set_option maxHeartbeats 1400000
 
 theorem mask_word (d n : Reg) (ones rot : Nat) (h : 0 < ones ∧ ones < 64 ∧ rot < 64) :
     RindDecodes (.andImm d n ones rot)
-      (.andI (reg d) (reg n) (.ofNat 6 (ones - 1)) (.ofNat 6 rot) 1 0 1) := by
+      (.andI (reg d) (reg n) (.ofNat 6 (ones - 1)) (.ofNat 6 rot) 1 0 1) ∧
+    RindDecodes (.eorImm d n ones rot)
+      (.eorI (reg d) (reg n) (.ofNat 6 (ones - 1)) (.ofNat 6 rot) 1 2 1) := by
   have := reg_lt d
   have := reg_lt n
   simp [RindDecodes, Rind.AArch64.Instr.encode, h, Nat.shiftLeft_eq]
-  apply pack
-  · repeat' first | apply Nat.or_lt_two_pow | omega
-  · have lt : ones - 1 < 2^6 := by omega
-    simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen (k := 6) h.2.2, widen lt]
-    simp [dispatch, ite_eq_iff, reg]
-    bv_decide
+  have lt : ones - 1 < 2^6 := by omega
+  constructor <;> apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen (k := 6) h.2.2, widen lt]
+      simp [dispatch, ite_eq_iff, reg]
+      bv_decide
 
 theorem bitfield_words (sz : Size) (d n : Reg) (sh : Nat) (h : sh < sz.bits) :
     let b : BitVec 1 := if sz == .x then 1 else 0

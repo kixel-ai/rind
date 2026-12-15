@@ -41,6 +41,12 @@ while ((${#stack[@]} > 0)); do
         done
         continue
     fi
+    # Portable's SLH-DSA glue uses the serial part of aarch64's model.
+    # Following the x86_64 source would also select its SIMD kernels.
+    if [[ $module == Rind.Portable.SlhDsaGlue* ]]; then
+        echo Portable.SlhDsa Portable Der
+        continue
+    fi
     # Another target's copy of an x86_64 proof is that proof with the target
     # renamed, so it imports what that one does, renamed, such as aarch64's
     # ML-KEM proofs importing its ML-KEM family.
@@ -64,6 +70,7 @@ while ((${#stack[@]} > 0)); do
         Aarch64.MlDsa.*) echo Aarch64.MlDsa Aarch64 Der ;;
         X86_64.SlhDsa.*) echo X86_64.SlhDsa Sha256x8Ops X86_64 Der ;;
         Aarch64.SlhDsa.*) echo Aarch64.SlhDsa Aarch64 Der ;;
+        Portable.SlhDsa.*) echo Portable.SlhDsa Portable Der ;;
         X86_64.Rsa.*) echo X86_64.Rsa Sha256x8Ops X86_64 Der ;;
         X86_64.Symmetric.*) echo X86_64.Symmetric Sha256x8Ops X86_64 Der ;;
         Aarch64.Symmetric.*|Aarch64.CtrBlocks) echo Aarch64.Symmetric Aarch64 Der ;;

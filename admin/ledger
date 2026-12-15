@@ -62,7 +62,7 @@ GROUPS = [
         "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
-        r"(X86_64|Aarch64)/Vg[A-Za-z0-9]*\.lean",
+        r"(X86_64|Aarch64)/Vg(?!.*Ct\.lean)[A-Za-z0-9]*\.lean",
         "pyca/verified-garbage's Lean theorems of its assembly",
         "published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes",
     ),
