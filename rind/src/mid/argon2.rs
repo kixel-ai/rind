@@ -618,6 +618,12 @@ mod tests {
                 "bdf32b05ccc42eb15d58fd19b1f856b113da1e9a5874fdcc544308565aa8141c",
             ),
         ] {
+            // The 2^8 KiB vectors, with one lane and two, already reach both
+            // halves of pass 0 and the later passes; the larger ones take
+            // minutes under ctgrind, so only SLOW_TESTS runs them.
+            if log_memory > 8 && std::env::var_os("SLOW_TESTS").is_none() {
+                continue;
+            }
             let mut out = [0u8; 32];
             argon2id(
                 cost(1 << log_memory, passes, lanes),

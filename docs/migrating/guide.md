@@ -458,8 +458,8 @@ AES-KWP, which each call names.
 
 ## Adapter crates
 
-Each `rind-*` crate stands in for a crate's crypto backend, such as its
-aws-lc-rs, ring, or RustCrypto one, and offers that backend's signatures.
+Each `rind-*` crate stands in for a crate's crypto backend, such as ring or
+aws-lc-rs, and offers that backend's signatures.
 
 Each builds for `wasm32-wasip2` and `wasm32-unknown-unknown`, the browser,
 where aws-lc-rs does not build and ring needs a C compiler targeting wasm.

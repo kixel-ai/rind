@@ -2351,7 +2351,10 @@ fn rsa_private(pkcs8: &[u8]) -> [Vec<u8>; 4] {
     }
     assert_eq!(rest[0], 0x04);
     let (len, tail) = der_len(&rest[1..]);
-    let key = &tail[..len];
+    rsa_pkcs1(&tail[..len])
+}
+
+fn rsa_pkcs1(key: &[u8]) -> [Vec<u8>; 4] {
     // RSAPrivateKey: version, n, e, d, p, q, and the CRT values.
     assert_eq!(key[0], 0x30);
     let (_, mut rest) = der_len(&key[1..]);
@@ -2364,12 +2367,6 @@ fn rsa_private(pkcs8: &[u8]) -> [Vec<u8>; 4] {
     }
     let [_, n, _, d, p, q] = <[Vec<u8>; 6]>::try_from(ints).unwrap();
     [n, d, p, q]
-}
-
-/// A number's hex as RFC 9474's vectors write it, `0x` first, as the server
-/// reads it.
-fn num(s: &str) -> String {
-    h(s.strip_prefix("0x").unwrap_or(s))
 }
 
 fn rsa(run: &mut Run) {
@@ -2445,26 +2442,26 @@ fn rsa(run: &mut Run) {
         }
     }
 
-    // RFC 9474's vectors sign with RSASSA-PSS, SHA-384, and a salt of 48
-    // octets or none, from the key's primes.
-    run.source("rfc9474/test-vectors.json");
-    let file = run.path("rfc9474/test-vectors.json");
-    let vectors: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-    for v in vectors.as_array().unwrap() {
+    // NIST's SigGenPSS vectors include the salt, so the spec can reproduce
+    // salted signatures that rind's randomized signing API cannot.
+    let rel = "../../rind-ring/tests/ring/rsa_pss_sign_tests.txt";
+    for (i, case) in records(run, rel).iter().enumerate() {
+        let [n, d, p, q] = rsa_pkcs1(&case.bytes("Key")).map(|x| hex(&x));
+        let op = hash_name(case.s("Digest")).unwrap();
         run.check(
             Vector,
-            &format!("rfc9474 {}", js(v, "name")),
+            &format!("{rel} case {i}"),
             &[
                 "rsa-pss-sign",
-                "sha384",
-                &num(js(v, "n")),
-                &num(js(v, "d")),
-                &num(js(v, "p")),
-                &num(js(v, "q")),
-                &h(js(v, "input_msg")),
-                &h(js(v, "salt")),
+                op,
+                &n,
+                &d,
+                &p,
+                &q,
+                &case.h("Msg"),
+                &case.h("Salt"),
             ],
-            &h(js(v, "sig")),
+            &case.h("Sig"),
         );
     }
 
