@@ -33,4 +33,3 @@ Decided 2026-12-12 (maintainer, `/quest-import` of [kixel-ai/rind#1863](https://
 ## Related
 
 - [one-nightly](/quest/m0/nightly-green/one-nightly.md) - unifying scheduled workflows later requires adding `nightly.yml@refs/heads/main` to `kixel-ai/dotfiles`' `nixos/modules/ci-public-workflows.nix` if it routes onto `public-async`
-- [x86-coverage-scope](/quest/m0/nightly-green/x86-coverage-scope.md) - scopes x86 coverage reruns independently of runner placement

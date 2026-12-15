@@ -3,9 +3,7 @@ public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P384Signature
 public import Rind.X86_64.P256Decompress
 public import Rind.X86_64.P384Decompress
--- BEGIN P521
 public import Rind.X86_64.P521Signature
--- END P521
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
 
@@ -524,7 +522,6 @@ theorem p384_ecdsa_public_key_new_asn1 (h : Runs) (hvg : RunsP384) (hheld : Held
           ecdsaDerVerdict384 Q (sha384E msg.val) sig.val v ⦄) r ⦄ :=
   P384.public_key_new_of h _ rfl (p384_ecdsa_from_uncompressed_asn1 h hvg hheld hsha) bytes
 
--- BEGIN P521
 namespace P521
 
 /-- SEC 1's decompression on P-521: a tag of 2 or 3, then the 66 big-endian
@@ -930,5 +927,4 @@ theorem p521_ecdsa_public_key_new_asn1 (h : Runs) (hheld : Held)
           ecdsaDerVerdict521 Q (sha512E msg.val) sig.val v ⦄) r ⦄ :=
   P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed_asn1 h hheld hsha) bytes
 
--- END P521
 end rind.x86_64

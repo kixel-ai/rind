@@ -39,7 +39,7 @@
 # proofs rind's fork of s2n-bignum changes, so CI runs each target in its
 # own job, in parallel across this host's CPUs, as `hol_light` below
 # describes. Given proofs, such as `admin/prove hol-light x86_64
-# mldsa_pointwise`, it checks only those and the proofs that load them. `--fast`
+# aes_hw_cbc_encrypt`, it checks only those and the proofs that load them. `--fast`
 # with `hol-light` skips each proof that passed under its current key
 # before, which a push to main's prove run restores from main's last pass.
 # With `lean`, for local iteration, `--fast` skips the external kernels and
@@ -577,16 +577,17 @@ asm_routine() {
 
 # Fails unless rind's `arch` build places the symbol `sym` at a multiple of
 # the `.align` directly before the label `label` in rind's ARM assembly, if
-# any: the section's alignment, which the linker keeps, and `sym`'s offset in
-# it. `admin/hol-axioms-armv7` reads that directive to establish a theorem's
-# code alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
+# any, written `label:` or, for a `global_asm!` symbol operand, `{label}:`:
+# the section's alignment, which the linker keeps, and `sym`'s offset in it.
+# `admin/hol-axioms-armv7` reads that directive to establish a theorem's code
+# alignment, such as vpaes's `.align 7` before `_vpaes_consts`.
 source_aligned() {
     local arch=$1 label=$2 sym=$3 align obj
-    align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" '
+    align=$(find rind/src/low/arm -name '*.s' -print0 | LC_ALL=C sort -z | xargs -0 awk -v l="$label:" -v b="{$label}:" '
         FNR == 1 { prev = "" }
         { sub(/@.*/, ""); gsub(/^[ \t]+|[ \t]+$/, "") }
         $0 == "" { next }
-        $0 == l && prev ~ /^\.align[ \t]+[0-9]+$/ { split(prev, a, /[ \t]+/); print 2 ^ a[2]; exit }
+        ($0 == l || $0 == b) && prev ~ /^\.align[ \t]+[0-9]+$/ { split(prev, a, /[ \t]+/); print 2 ^ a[2]; exit }
         { prev = $0 }')
     [[ -n $align ]] || return 0
     read -r obj _ <<<"$(rind_symbol "$arch" "$sym")"
@@ -1430,7 +1431,7 @@ cosim_stop() {
 # is about rind's machine code: `admin/import-vg-models --check` that
 # `proofs/verified-garbage` holds VG's models at its REV; `admin/vg-binding`
 # that each routine rind vendors is one an axiom's VG theorem covers or is
-# listed as uncovered, and that the leakage axioms use the printed programs;
+# listed as uncovered;
 # `admin/vg-bytes`
 # that VG's machine code, and each routine rind vendors, is the text VG's
 # proofs are about; and the cosimulation, which runs each distinct
@@ -1472,7 +1473,7 @@ vg() {
         echo "admin/prove: lake build did not produce $vgprint" >&2
         return 1
     fi
-    # The text of each `Prog` rind's axioms about VG's leakage are about, which
+    # The text of each root Rind.VgAudit binds to its proof, which
     # `admin/vg-bytes` checks is VG's assembly (so VG's printer is trusted to
     # print that `Prog` as it does, which it does not check).
     "$vgprint" "$arch" >"$dir/progs.txt"
@@ -2087,6 +2088,11 @@ rind_isa() {
             read -r obj sym <<<"$(rind_symbol "$arch" "$a")"
             symbol_aligned "$obj" "$sym" "$b"
             echo "align $a $b"
+            ;;
+        inline)
+            arch=${a#rind::low::} arch=${arch%%::*}
+            rind_static "$arch" "$a" "$dir/static"
+            echo "inline $a $(head -c "$((${#b} / 2))" "$dir/static" | od -An -v -tx1 | tr -d ' \n')"
             ;;
         static)
             rind_static "$arch" "$b" "$dir/static"
@@ -2769,6 +2775,7 @@ check_quote Aarch64/Symmetric/TypesExternal aarch64_symmetric_types
 check_quote Aarch64/MlKem/AssemblyExternal items rind/src/low/aarch64/mlkem.rs 'pub(crate) fn mlkem_rej_uniform_vartime('
 check_quote Aarch64/FunsExternal items rind/src/low/aarch64/sha512.rs '    fn is_aligned('
 check_quote Aarch64/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
+check_quote Portable/SlhDsa/AssemblyExternal items rind/src/low/generic/keccak4x.rs 'pub(crate) fn sha3_keccak8x_available('
 sha256x4_items() {
     items rind/src/low/aarch64/sha256x8.rs 'const WIDTH:' 'fn block('
     items rind/src/low/generic/sha256_k.rs 'pub(crate) static K:'
@@ -2786,6 +2793,10 @@ check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
+check_quote X86_64/Curve448Ifma items rind/src/low/x86_64/curve448_ifma.rs \
+    'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
+    'fn tw4_to_projective_niels(' 'pub(crate) fn ed448_base_mul_compress(' \
+    'pub(crate) fn ed448_base_mul_keypair(' 'pub(crate) fn ed448_verify_vartime('
 # SLH-DSA's `Params` trait and impls, which `Rind/X86_64/SlhDsaApi.lean`'s
 # `Consts` and `IsBytes` describe, since Aeneas cannot translate the impls.
 slhdsa_params_items() {
@@ -2906,7 +2917,13 @@ check_quote X86_64/AeadDispatch items rind/src/aead.rs 'pub struct Algorithm ' '
     'struct Expanded<' 'type Seal<' 'type Open<' 'struct Ops<' 'impl<C: Cipher> Expanded<C> {' \
     'pub struct Nonce(' 'impl Nonce {' 'pub struct Tag(' 'impl AsRef<[u8]> for Tag {' \
     'pub struct RandomizedNonceKey(' 'impl RandomizedNonceKey {' 'pub struct RandomNonce(' \
-    'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {'
+    'impl AsRef<[u8]> for RandomNonce {' 'impl From<[u8; 24]> for RandomNonce {' \
+    'pub struct Sealer<' 'enum SealerState<' "impl<'a> Sealer<"
+gcm_stream_items() {
+    items rind/src/low/generic/zeroise.rs 'pub(crate) struct ZeroableBorrow<' "impl<'a, T> ZeroableBorrow<"
+    items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
+}
+check_quote GcmStreamModel gcm_stream_items
 gcm_items() {
     items rind/src/aead/gcm.rs 'pub enum TagLength {' 'impl TagLength {' "pub struct Iv<'a>(&'a [u8]);" \
         'pub struct Key {' 'impl Key {' 'pub struct Tag {' 'impl AsRef<[u8]> for Tag {'
@@ -3368,7 +3385,6 @@ ecdsa_p384=(
     --start-from crate::mid::p384::PrivateKey::diffie_hellman
     --start-from crate::mid::p384::PrivateKey::public_key_uncompressed
 )
-# The assembly targets also translate P-521.
 nist=(
     "${ecdsa_p256[@]}"
     "${ecdsa_p384[@]}"
@@ -3590,6 +3606,8 @@ symmetric=(
     --start-from 'crate::mid::aes_kw::AesKek::_'
     --start-from '{impl crate::aead::Cipher for crate::mid::aes_gcm::AesGcm}'
     --start-from crate::mid::aes_gcm::AesGcm::new
+    --start-from crate::mid::aes_gcm::AesGcm::ctr
+    --start-from crate::mid::aes_gcm::AesGcm::ghash
     --start-from crate::mid::aes_gcm::AesGcm::encrypt
     --start-from crate::mid::aes_gcm::AesGcm::decrypt
     --start-from crate::mid::aes_gcm::AesGcm::encrypt_any
@@ -3662,7 +3680,11 @@ aeneas_lean() {
     # which only the NIST families hold: below that the translation still
     # builds, with the comb and its callers silently noncomputable.
     case $name in *-nist) recdepth=32768 ;; esac
-    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" -backend lean -split-files -abort-on-error -filter-trait-methods \
+    # On a 128-thread host the OCaml domain pool spent over 30 minutes on this
+    # family alone. One domain translates it in under three minutes.
+    local -a mode=()
+    if [[ $name == portable-slhdsa ]]; then mode=(-sequential); fi
+    aeneas_cached aeneas "$out/$name.llbc" "$out/lean-$name" "${mode[@]}" -backend lean -split-files -abort-on-error -filter-trait-methods \
         -no-progress-bar -max-recdepth "$recdepth" -subdir "$subdir" -namespace "$namespace"
 }
 
@@ -3912,7 +3934,7 @@ translated() {
 # every target. HMAC starts at `HmacKey` and `Hmac`,
 # below its own function-pointer dispatch, as every target's does, and with
 # `Digest::ct_equal`, which `verify` compares tags with.
-# P-256 and P-384's Agree impls live in Armv7.Nist. The other NIST operations
+# The NIST curves' Agree impls live in Armv7.Nist. Their other operations
 # stay opaque here. `Rind/Armv7/{Types,Funs}External.lean` define
 # those boundaries.
 extract_armv7() {
@@ -3955,7 +3977,6 @@ extract_armv7() {
         --opaque crate::aead::Expanded \
         --opaque crate::aead::Ops \
         --start-from '{impl crate::high::agreement::Agree for crate::high::agreement::X25519Curve}' \
-        --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P521}' \
         --start-from '{impl core::convert::AsRef for crate::high::agreement::PublicKey}' \
         --start-from '{impl core::convert::AsRef for crate::high::agreement::SharedSecret}' \
         --start-from crate::high::agreement::PrivateKey \
@@ -3975,6 +3996,7 @@ extract_armv7() {
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha256}' \
         --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha384}' \
+        --start-from '{impl crate::high::hash::SignatureHash for crate::high::hash::Sha512}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::hash::Sha1Context}' \
         --start-from '{impl crate::high::hash::Hash for crate::high::hash::LegacySha1}' \
         --start-from '{impl crate::high::digest::Variant for crate::high::digest::Md5Context}' \
@@ -4009,7 +4031,6 @@ extract_armv7() {
         --opaque crate::high::sec1::encode_pkcs8 \
         --opaque 'crate::high::agreement::_::encode_pkcs8' \
         --opaque 'crate::high::agreement::_::encode_scalar' \
-        --opaque '{impl crate::high::agreement::Agree for crate::high::curve::P521}::load' \
         --opaque 'crate::high::curve::_::oid' \
         --opaque crate::mid::p256 \
         --opaque crate::mid::p384 \
@@ -4020,6 +4041,8 @@ extract_armv7() {
         --include crate::mid::p384::Scalar \
         --include crate::mid::p384::PrivateKey \
         --include crate::mid::p384::SharedSecret \
+        --include crate::mid::p521::Scalar \
+        --include crate::mid::p521::PrivateKey \
         --include crate::mid::p521::SharedSecret \
         --opaque crate::aead::quic::Masker \
         --opaque crate::mid::aes \
@@ -4099,6 +4122,9 @@ extract_kdf() {
     shift 2
     translates "$dir" || return 0
     (cd rind && charon cargo --preset=aeneas \
+        --rustc-arg=--cfg=rind_kdf \
+        '--rustc-arg=-Zcrate-attr=feature(register_tool)' \
+        '--rustc-arg=-Zcrate-attr=register_tool(aeneas)' \
         --start-from crate::high::hkdf::Salt::new \
         --start-from crate::high::hkdf::Salt::extract \
         --start-from crate::high::hkdf::Prk::expand \
@@ -4107,9 +4133,7 @@ extract_kdf() {
         --start-from crate::high::pbkdf2::Secret::new \
         --start-from crate::high::pbkdf2::Secret::derive \
         --start-from crate::high::pbkdf2::Secret::verify \
-        --start-from '{impl core::convert::From for crate::aead::quic::HeaderProtectionKey}' \
-        --start-from '{impl core::convert::From for crate::high::hmac::Key}' \
-        --start-from '{impl core::convert::From for crate::high::hkdf::Prk}' \
+        --start-from crate::high::hkdf::keys \
         --opaque 'crate::high::hkdf::_::expand_into' \
         --opaque crate::high::hmac \
         --opaque crate::high::digest \
@@ -4287,6 +4311,62 @@ extract_argon2() {
     done
 }
 
+# Standalone x86_64 Ed448 translation: translates the shared `low::p448` field
+# (with fiat-crypto's generated routines opaque, as `Armv7.Nist` does, and
+# `low::p448::openssl` transparent), scalar, half-GCD, precomputed tables,
+# Edwards point, and mid-level Ed448 wrappers plus the IFMA limb converters into
+# `proofs/Rind/X86_64/Curve448/{Types,Funs}.lean`.
+extract_curve448() {
+    local dest="$out/x86_64-curve448"
+    translates X86_64.Curve448 || return 0
+    (cd rind && charon cargo --preset=aeneas --opaque crate --include crate::error \
+        --include crate::low::p448 \
+        --opaque crate::low::p448::fiat \
+        --include crate::low::p448::fiat::fiat_p448_tight_field_element \
+        --include crate::low::p448::fiat::fiat_p448_loose_field_element \
+        --include crate::low::ct::is_zero \
+        --include crate::low::ct::opaque \
+        --opaque crate::low::ct::opaque_u32 \
+        --opaque crate::low::ct::opaque_u64 \
+        --include crate::low::generic::ct_equal::ct_equal_word \
+        --include crate::low::generic::curve448 \
+        --include crate::low::generic::curve448_tables \
+        --include crate::low::x86_64::curve448_ifma::MASK45 \
+        --include crate::low::x86_64::curve448_ifma::MASK44 \
+        --include crate::low::x86_64::curve448_ifma::fe8_to_limbs10 \
+        --include crate::low::x86_64::curve448_ifma::limbs10_to_fe8 \
+        --include crate::mid::ed448 \
+        --start-from crate::low::generic::curve448::ed448_base_mul_compress \
+        --start-from crate::low::generic::curve448::ed448_base_mul_keypair \
+        --start-from crate::low::generic::curve448::ed448_decode_public_key \
+        --start-from crate::low::generic::curve448::ed448_verify_vartime \
+        --start-from crate::low::generic::curve448::scalar_reduce_wide_114 \
+        --start-from crate::low::generic::curve448::scalar_madd \
+        --start-from crate::low::generic::curve448::scalar_mul_mod_l \
+        --start-from crate::low::generic::curve448::scalar_neg_mod_l \
+        --start-from crate::low::generic::curve448::scalar_div_by_4 \
+        --start-from crate::low::generic::curve448::scalar_is_canonical \
+        --start-from crate::low::generic::curve448::half_gcd_split_448 \
+        --start-from crate::low::generic::curve448::non_adjacent_form_224 \
+        --start-from crate::low::generic::curve448::recode_signed_comb \
+        --start-from crate::low::x86_64::curve448_ifma::fe8_to_limbs10 \
+        --start-from crate::low::x86_64::curve448_ifma::limbs10_to_fe8 \
+        --start-from crate::mid::ed448::SigningKey::from_seed \
+        --start-from crate::mid::ed448::SigningKey::verifying_key \
+        --start-from crate::mid::ed448::SigningKey::sign \
+        --start-from crate::mid::ed448::VerifyingKey::from_bytes \
+        --start-from crate::mid::ed448::VerifyingKey::as_bytes \
+        --start-from crate::mid::ed448::VerifyingKey::verify \
+        --dest-file "$PWD/../$dest.llbc" \
+        -- -p rind --lib --target x86_64-unknown-linux-gnu)
+    aeneas_lean x86_64-curve448 Rind/X86_64/Curve448 rind.x86_64.curve448
+    mkdir -p proofs/Rind/X86_64/Curve448
+    for file in Types Funs; do
+        install_lean "$out/lean-x86_64-curve448/Rind/X86_64/Curve448/$file.lean" \
+            "proofs/Rind/X86_64/Curve448/$file.lean"
+    done
+}
+
 # Charon's builds take target directories of their own, the portable
 # translation's apart from x86_64's: Cargo can reuse a build script's output
 # across builds whose cfgs differ, such as `just ci`'s portable cross builds,
@@ -4311,7 +4391,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
+families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4738,9 +4818,9 @@ translating extract aarch64 Argon2Neon \
     --opaque crate::low::aarch64::argon2::neon::xor_rotr24
 translating extract x86_64 Argon2Ssse3 \
     --start-from crate::low::x86_64::argon2_ssse3::ssse3_round
-# The AEAD key's conversion from HKDF's output, which the portable backend,
-# having no AEAD model, leaves out.
-aead_key_from=(--start-from '{impl core::convert::From for crate::aead::Key}')
+translating extract_curve448
+# Only the assembly targets model AEAD key derivation.
+aead_key_from=(--start-from crate::high::hkdf::aead_key)
 # HPKE's schedule, contexts and PQ seed derivation beside HKDF. The portable
 # backend lacks an AEAD model. These roots use Kem.id without calling Ops.
 hpke=(
@@ -4834,10 +4914,9 @@ translating extract_family armv7 Armv7 Rsa "${rsa[@]}" \
     --include crate::low::arm::mont \
     --opaque crate::low::arm::mont::mul_nohw \
     --opaque crate::low::arm::mont::mul_neon
-# P-256 and P-384 through the 32-bit field, point and scalar operations.
-# Follow both order dispatch arms down to fiat-crypto's generated routines.
-# Keep their Montgomery and ordinary residue types transparent.
-translating extract_family armv7 Armv7 Nist "${ecdsa_p256[@]}" "${ecdsa_p384[@]}" \
+# All three curves through the 32-bit field, point and scalar operations.
+# Leave only the generated routines opaque, with their limb types transparent.
+translating extract_family armv7 Armv7 Nist "${nist[@]}" \
     --include crate::high::signature \
     --start-from crate::high::signature::Buffer::new \
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
@@ -4853,9 +4932,7 @@ translating extract_family armv7 Armv7 Nist "${ecdsa_p256[@]}" "${ecdsa_p384[@]}
     --opaque 'crate::high::agreement::_::encode_scalar' \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P256}' \
     --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P384}' \
-    --include crate::low::ct \
-    --opaque crate::low::ct::opaque_u32 \
-    --opaque crate::low::ct::opaque_u64 \
+    --start-from '{impl crate::high::agreement::Agree for crate::high::curve::P521}' \
     --include crate::low::generic::limb32::fiat_p256::fiat_p256_montgomery_domain_field_element \
     --include crate::low::generic::limb32::fiat_p256::fiat_p256_non_montgomery_domain_field_element \
     --include crate::low::generic::limb32::fiat_p256_scalar::fiat_p256_scalar_montgomery_domain_field_element \
@@ -4868,6 +4945,9 @@ translating extract_family armv7 Armv7 Nist "${ecdsa_p256[@]}" "${ecdsa_p384[@]}
     --include crate::low::generic::limb32::fiat_p384_scalar::fiat_p384_scalar_non_montgomery_domain_field_element \
     --include crate::low::generic::limb32::p384 \
     --include crate::low::generic::limb32::p384_mul \
+    --include crate::low::generic::limb32::fiat_p521::fiat_p521_tight_field_element \
+    --include crate::low::generic::limb32::fiat_p521::fiat_p521_loose_field_element \
+    --include crate::low::generic::limb32::p521 \
     --include crate::low::generic::limb32::mont::sub_borrow \
     --include crate::low::portable::bignum_eq \
     --include crate::low::generic::order \
@@ -4929,6 +5009,8 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --start-from crate::high::signature::Buffer::new \
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
     --start-from crate::high::sec1::is_public_key
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable SlhDsa "${slhdsa[@]}" \
+    --include crate::high::asn1::ObjectId --include crate::low::ct::secret_slice
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Edwards "${portable_ed25519[@]}"
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Rsa "${rsa[@]}" \
     --include crate::low::generic::rsa_vg \
@@ -5016,8 +5098,9 @@ family_lean Aarch64 Setup Curves Kdf
 family_lean X86_64 Constructors Setup Kdf
 family_lean Aarch64 Constructors Setup Kdf
 family_lean Portable MlKem
+family_lean Portable SlhDsa
 
-mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem} proofs/Rind/Aarch64/{MlDsa,SlhDsa,Curve25519,Nist,Curves,Setup,Constructors}
+mkdir -p proofs/Rind/{Aarch64,Portable}/{Kdf,MlKem,SlhDsa} proofs/Rind/Aarch64/{MlDsa,Curve25519,Nist,Curves,Setup,Constructors}
 # P-256's generator multiplication and its table differ per target, so each
 # target has its own `P256Base` stating it, and `P256KeyCheck` for the key
 # check x86_64 shortcuts; key generation and ECDSA above them are shared.
@@ -5066,13 +5149,13 @@ theorem key_sha512_spec (hc : RunsSha512) (key : Slice U8) (hk : key.length ≤ 
 end rind.${dir,,}
 LEAN
 }
-for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Agree P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 P384 P384Table P384Keygen \
-    P521 P521Table P521Keygen P521KeyLoad DigestAlgorithm \
+for file in DerLink DerDecode Dispatch AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Agree P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 X25519Agreement P384 P384Table P384Keygen \
+    P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 SignatureBuffer Ed25519 HalfSize \
     Blockwise Sha Md5 Hmac HkdfExpand Kdf/TypesExternal Kdf/FunsExternal \
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher HkdfAes AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P384Ecdsa P384Signature P521Ecdsa P521Signature KeyLoad EcdsaPublicKey MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -5093,7 +5176,7 @@ if ! grep -q '^theorem is_zero_spec ' proofs/Rind/Aarch64/CtEqual.lean ||
     exit 1
 fi
 # These witnesses share their fixtures and specialize each target's dispatch.
-for file in AgreementWitnesses ChaChaApiWitnesses Sha256Witnesses EcdsaPublicWitnesses Ed25519Witnesses HpkeWitnesses SlhDsaWitnesses XWingWitnesses; do
+for file in NistKeyWitnesses AgreementKeyWitnesses AgreementWitnesses ChaChaApiWitnesses Sha256Witnesses EcdsaPublicWitnesses Ed25519Witnesses HpkeWitnesses SlhDsaWitnesses XWingWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d; s/X86_64/Aarch64/g; s/x86_64/aarch64/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -5153,13 +5236,26 @@ for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDs
         s/ (havx : MlDsaRoutines\.HasAvx2)//g
         s/⟨havx, /⟨/g; s/ havx\b//g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
-# SLH-DSA's proofs read no target-specific name but the four-way Keccak-f's,
-# which is x86_64's shim and aarch64's mux, so aarch64's are copies. Each
-# target's `SlhDsaGlue` models its own kernels and eight-way SHA-256.
+# SLH-DSA shares the construction above each target's Keccak-f and hash glue.
 for file in SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage \
     SlhDsaShake SlhDsaLanes SlhDsaApi SlhDsaTreehash SlhDsaFors SlhDsaXmss SlhDsaSign; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g; s/sha3_keccak4_f1600_shim/sha3_keccak4_f1600_mux/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
+    sed 's/X86_64/Portable/g; s/x86_64/portable/g
+        s/sha3_keccak4_f1600_shim\./keccak./g; s/sha3_keccak_nof4_f1600\./keccak./g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
+done
+# Off x86_64 the SHAKE kernels decline. Portable always runs the serial
+# SHA-256 loop, so omit the NEON branch and its proof.
+for file in SlhDsa/TypesExternal SlhDsa/FunsExternal SlhDsaGlue SlhDsaGlueSpec SlhDsaWitnesses; do
+    sed '/-- BEGIN aarch64/,/-- END aarch64/d
+        s/Aarch64/Portable/g; s/aarch64/portable/g
+        s/low\.portable\.sha256x8/low.generic.sha256x8/g; s/low\.portable\.sha256\./low.portable.sha./g
+        s/sha256FinishX8/sha256FinishGeneric/g; s/⟨hh, hP⟩ hl heq)/⟨hh, hP⟩ hl.2)/
+        /import Rind.Portable.Sha256Witnesses/d
+        s/abbrev Checks := Sha256Checks/abbrev Checks := RunsSha3/
+        s/: Sha256Blocks := sha256Blocks h/: Sha256Blocks := ⟨h.1, h.2⟩/' \
+        "proofs/Rind/Aarch64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 # Ed25519 verification: aarch64 calls its point routines directly and runs
 # the generic multi-scalar multiplication on every CPU, so its copy names the
@@ -5217,6 +5313,15 @@ for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 Cha
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Portable/$file.lean"
 done
 vg_hmac_none Portable
+# Portable and MCU share the SHA-1 model, with no CPU dispatch checks.
+sed '/-- BEGIN x86_64/,/-- END x86_64/d; /\/- BEGIN aarch64/d; /END aarch64 -\//d
+    /∃ t, low.x86_64.cpu.HaveCryptoExt.check/d
+    /def Sha256Checks/,/theorem sha256Blocks/{
+        s/ = ok () ∧$/ = ok ()/
+        s/⟨h.1, h.2.1, h.2.2⟩/⟨h.1, h.2⟩/
+    }
+    s/low.x86_64.sha1/low.generic.sha1/g; s/X86_64/Portable/g; s/x86_64/portable/g' \
+    proofs/Rind/X86_64/Sha256Witnesses.lean >proofs/Rind/Portable/Sha256Witnesses.lean
 # Portable calls the same generic arithmetic as x86_64 without AVX2,
 # directly. The portable family needs no assembly models.
 for file in KemModel MlKemCoding MlKemCbd MlKemTail MlKemGeneric \
@@ -5230,7 +5335,7 @@ sed -i '/-- BEGIN aead/,/-- END aead/d' proofs/Rind/Portable/Kdf/FunsExternal.le
 # compares' models are the portable backend's with the namespace renamed, over
 # `Rind/Mcu/`'s own block functions' proofs: the Rust paths are the same.
 for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 ChaCha20 Blockwise Sha Md5 Hmac HmacDispatch VgHmac \
-    HmacApi DigestApi Compare CtEqual Entry HashWitnesses ChaChaWitnesses; do
+    HmacApi DigestApi Compare CtEqual Entry Sha256Witnesses HashWitnesses ChaChaWitnesses; do
     sed 's/Rind\.Portable/Rind.Mcu/g; s/rind\.portable/rind.mcu/g' "proofs/Rind/Portable/$file.lean" >"proofs/Rind/Mcu/$file.lean"
 done
 # Ed25519's Rust above dalek is independent of its limb width. Instantiate
@@ -5295,7 +5400,12 @@ for variant in Portable/Edwards Portable/Edwards32 Mcu/Edwards; do
         sed -n '/^\/-- The bitwise-or of a difference/,$p' proofs/Rind/Armv7/CtEqual.lean |
             sed "s/rind\\.armv7/$ns/g" >>"$dest/Bytes.lean"
     fi
-    sed -e "s/Rind.Armv7.Curve25519/$mod.Bytes\\npublic import $mod.Dalek\\npublic import Rind.$dir.Entry/" \
+    # Portable SHA-512 only needs the total byte count. ARMv7 also
+    # passes each of the three slices through a 32-bit register.
+    sed -e 's/msg.length < 2 \^ 32/msg.length + 64 < 2 ^ 64/g; s/2³²/2⁶⁴ - 64/g' \
+        -e 's/max x1.length (max x2.length x3.length) < 2 \^ 32/x1.length + x2.length + x3.length < 2 ^ 64/' \
+        -e '/-- ARMv7 slice bound$/d' \
+        -e "s/Rind.Armv7.Curve25519/$mod.Bytes\\npublic import $mod.Dalek\\npublic import Rind.$dir.Entry/" \
         -e "s/Rind.Armv7.Sha512Context/Rind.$dir.Sha512Context/; s/rind\\.armv7/$ns/g" \
         -e '/^# Ed25519 on armv7/,/^The `ed25519_\*`/c\
 # Portable Ed25519 over dalek and the portable SHA-512 context\
@@ -5312,6 +5422,7 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^ope
 # translation includes only ChaCha20-Poly1305, so reject AES keys, and
 # translates no symmetric family, so the copies read the target's alone.
 sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.Symmetric\./Rind.Mcu./g; /^open rind\.mcu\.symmetric$/d; s/rind\.mcu\.symmetric/rind.mcu/g' \
+    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d' \
     -e '/^The model departs from the Rust in four ways/c\
 The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
 the AES statics and fails on an AES key. The shared dispatch model also\
@@ -5337,6 +5448,11 @@ for dir in Portable Armv7; do
             "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/$dir/$file.lean"
     done
 done
+# ARMv7 takes the shared DER and component loader fixtures. Its Montgomery
+# contracts and 32-bit slice bounds are checked in Armv7/Rsa/Axioms.
+sed '/-- BEGIN x86_64/,/-- END x86_64/d; /-- BEGIN signing keys/,/-- END signing keys/d
+    s/Rind\.X86_64\.PanicFree/Rind.Armv7.Rsa/; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+    proofs/Rind/X86_64/RsaWitnesses.lean >proofs/Rind/Armv7/RsaWitnesses.lean
 # On armv7 the NIST family owns the NAF code, Buffer and the system
 # random source's trait implementation.
 for file in Naf Rng SignatureBuffer; do
@@ -5352,12 +5468,13 @@ done
 # NEON's. SHA-512's context is over `Rind/Armv7/Sha512Entry.lean`'s
 # block-function contract, as the portable backend's is. armv7's compares are
 # its own `CtEqual.lean`, over its generated axioms. The agreement model
-# calls P-256 and P-384 through its Nist translation and the rest through Armv7.
-for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 Blockwise DigestAlgorithm \
+# calls all three NIST curves through its Nist translation.
+for file in DerLink DerDecode QuicDispatch AesQuicDispatch Dispatch P256Dispatch P384Dispatch P521Dispatch ChaCha20 X25519Bytes X25519 X25519Agreement Blockwise DigestAlgorithm \
     Sha512Context Sha512 AeadDispatch AeadVec AesGcmApi GcmKey ChaChaWitnesses; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s/X86_64/Armv7/g; s/x86_64/armv7/g; s/low\.armv7\.cpu/low.arm.cpu/g; s/Rind\.Armv7\.S2nCurve25519/Rind.Armv7.Curve25519/; s/low\.armv7\.curve25519_ifma\.Curve25519Ifma/low.arm.cpu.HaveNeon/g; s/CurveIfmaLadder/NeonCheck/g; s/CurveIfma/NeonCheck/g; s/Rind\.Armv7\.AwsLc/Rind.Armv7.Sha512Entry/
         s/Rind\.Armv7\.Symmetric\./Rind.Armv7./g
         s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
+        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d
         /^open rind\.armv7\.symmetric/d
         /^open /s/ rind\.armv7\.\(curve25519\|curves\)\>//g
         s/rind\.armv7\.symmetric/rind.armv7/g' \
@@ -5381,24 +5498,29 @@ sed 's/X86_64/Armv7/g; s/rind\.x86_64\.integer/rind.armv7/g; s/low\.x86_64/low.p
 # The generic backend never enters verified-garbage. Its field arithmetic
 # takes reduced operands and its variable-base multiplication uses the
 # same Rust affine conversion as x86_64's generator multiplication.
-for file in P256Field P256Affine P256Agree P256 EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature KeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey; do
+for file in P256Field P256Affine P256Agree P256 P256Agreement P384Agreement EcdsaDispatch P256Ecdsa P256Signature P384Ecdsa P384Signature P521Signature KeyLoad P256AgreementKeyLoad P384AgreementKeyLoad P256Mont P256Decompress NistField P384Decompress EcdsaPublicKey; do
     sed '/^-- BEGIN vg$/,/^-- END vg$/d
         /^-- BEGIN assembly$/,/^-- END assembly$/d
-        /^ *-- BEGIN P521$/,/^ *-- END P521$/d
         /^-- BEGIN product bound$/,/^-- END product bound$/d
         /^-- BEGIN square bound$/,/^-- END square bound$/d
         s/^  -- armv7: /  /
         s/ (hvg : RunsP256)//g; s/ (hvg : RunsP384)//g; s/ hvg / /g
         s/X86_64/Armv7/g; s/x86_64/armv7/g
         s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/
-        s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.Multiply\npublic import Rind.Armv7.Nist.Invert/
+        s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.Multiply\npublic import Rind.Armv7.Nist.Invert\npublic import Rind.Armv7.Curve25519/
         s/Rind\.Armv7\.VgP256$/Rind.Armv7.P256Multiply/
         /^public import Rind\.Armv7\.EcdsaDispatch$/a public import Rind.Armv7.P256Scalar
         s/Rind\.Armv7\.P384Keygen$/Rind.Armv7.P384/
         /^public import Rind\.Armv7\.P384$/a public import Rind.Armv7.P384Scalar
+        /^theorem agree_spec .*mid\.p384\.PrivateKey/,/^end rind\.armv7$/ {
+            /^theorem agree_spec /s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
+            /^    (peer : Slice U8) :$/s/ :$/ (hs : wordsNat k.key.scalar.val < n384) :/
+            /step with \(diffie_hellman\|agree\)_spec /s/ as / hs as /
+        }
         /^theorem fe_negate_spec /s/feNat a ≤ p256/feNat a < p256/
         /^    step with fe_negate_spec /s/exact hYl.le/exact hYl/
         /^public import Rind\.Armv7\.P256Mont$/a public import Rind.Armv7.Nist.Mux
+        /^public import Rind\.P521Group$/a public import Rind.Armv7.Nist.P521.Operations
         /^open /s/ rind\.armv7\.curves\>//g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
@@ -5442,6 +5564,47 @@ for file in Jacobian Group Coordinates; do
         s/ho1, ho2, ho3, ho\]/ho1, ho2, ho3, ho4, ho5, ho]/' \
         "proofs/Rind/Armv7/Nist/$file.lean" >"proofs/Rind/Armv7/Nist/P384/$file.lean"
 done
+# Both variable-base multipliers use the same Booth digit and byte padding.
+# The ninth word moves the top window to bit 520. P-521's nonzero_u8
+# uses a 32-bit value barrier and gets its own proof in P521/Lookup.
+sed '/^theorem nonzero_u8_spec /,/^$/d
+    s/Rind\.P384Comb/Rind.P521Comb/
+    s/Rind\.Armv7\.Nist\.Coordinates/Rind.Armv7.Nist.P521.Pack/
+    s/rind\.armv7\.nist$/rind.armv7.nist.P521/
+    s/comb384/comb521/g; s/P-384/P-521/g; s/p256_montjscalarmul/p521_jscalarmul/g; s/p256\./p521./g
+    s/33#usize/73#usize/g; s/hi : i < 32/hi : i < 72/; s/b ≤ 254/b ≤ 519/; s/w.val ≤ 51/w.val ≤ 104/
+    /^theorem padded_spec /,$ {
+        s/\<4\>/9/g; s/\<32\>/72/g; s/hk4/hk9/g
+    }' proofs/Rind/Armv7/Nist/Booth.lean >proofs/Rind/Armv7/Nist/P521/Booth.lean
+# P-521 has the same field representation and nine-word byte encoding.
+# Public sums stay in Solinas limbs on this backend. Drop the word-based
+# point addition and use the low contracts proved against the translation.
+sed '/^\/-- `public_add_affine`:/,$d
+    /^@\[step\]$/{N; /theorem add_affine_ne_spec /{s/^@\[step\]\n//;};}
+    /^theorem add_affine_ne_spec /,/^$/d
+    s/X86_64/Armv7/g; s/x86_64/armv7/g
+    s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.P521.Multiply/
+    /^open Aeneas/a open rind.armv7.nist.P521 (bignum_mul_p521_spec bignum_sqr_p521_spec bignum_neg_p521_spec)
+    s/_p521_mux_spec _hr /_p521_spec /' \
+    proofs/Rind/X86_64/P521Msm.lean >proofs/Rind/Armv7/P521Msm.lean
+printf 'end rind.armv7.P521\n' >>proofs/Rind/Armv7/P521Msm.lean
+# The raw mixed formula needs finite points. The caller selects the
+# affine input when the Jacobian accumulator is infinity.
+for file in NistBytes P521 P521Keygen P521KeyLoad P521Table P521Agreement P521AgreementKeyLoad; do
+    sed 's/X86_64/Armv7/g; s/x86_64/armv7/g
+        s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/
+        /^open /s/ rind\.armv7\.curves\>//g
+        s/Rind\.Armv7\.P521Select$/Rind.Armv7.Nist.Mux/
+        /^theorem lookup_comb_spec /s/(h : Runs)/(_h : Runs)/
+        s/p521_aff_select h /nist.P521.select_row /
+        s/step with bignum_add_p521_spec /step with nist.P521.bignum_add_p521_spec /
+        s/step with bignum_eq_spec as/step with bignum_eq_spec fz.to_slice (Array.repeat 9#usize 0#u64).to_slice (by simp) as/
+        s/  · exact ha P1 P2 h1 h2 hne/  · exact ha P1 P2 h1 h2 (by intro hn; exact (hinf.mpr ((jrep_none_iff pt P1 h1).mp hn)) hi) hne/
+        /step with from_affine_spec pt P hrep as ⟨jp, hjp⟩/,+2 {
+            s/  step as ⟨a, ha⟩/  step with nist.P521.p521_jscalarmul_spec _ k jp.xyz hP hjp as ⟨a, ha⟩/
+            s/exact ha P hP hjp/exact ha/
+        }' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
 # ARMv7's variable-base multiplier needs the shared affine conversion
 # and key decoding before it can discharge the agreement contract.
 sed '/^-- BEGIN product bound$/,/^-- END product bound$/d
@@ -5450,7 +5613,7 @@ sed '/^-- BEGIN product bound$/,/^-- END product bound$/d
     /^-- BEGIN agreement$/,$d
     s/X86_64/Armv7/g; s/x86_64/armv7/g
     s/Rind\.Armv7\.Curves\.Funs$/Rind.Armv7.Curve25519/
-    s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.P384.Coordinates\npublic import Rind.Armv7.Nist.P384.Invert/
+    s/Rind\.Armv7\.S2nNist$/Rind.Armv7.Nist.P384.Coordinates\npublic import Rind.Armv7.Nist.P384.Invert\npublic import Rind.Armv7.Curve25519/
     /^open /s/ rind\.armv7\.curves\>//g' \
     proofs/Rind/X86_64/P384.lean >proofs/Rind/Armv7/P384Field.lean
 printf 'end P384\nend rind.armv7\n' >>proofs/Rind/Armv7/P384Field.lean
@@ -5462,6 +5625,11 @@ sed 's/Rind\.Armv7\.Nist\.OrderOps/Rind.Armv7.Nist.P384.OrderOps/
     /^namespace /a set_option exponentiation.threshold 768
     s/256/384/g; s/four-word/six-word/g; s/4#usize/6#usize/g; s/12#usize/18#usize/g' \
     proofs/Rind/Armv7/P256Scalar.lean >proofs/Rind/Armv7/P384Scalar.lean
+sed 's/Rind\.Armv7\.Nist\.OrderOps/Rind.Armv7.Nist.P521.OrderOps/
+    /^open Aeneas/a open rind.armv7.nist.P521
+    /^namespace /a set_option exponentiation.threshold 768
+    s/256/521/g; s/2 \^ 521/2 ^ 576/g; s/four-word/nine-word/g; s/4#usize/9#usize/g; s/12#usize/27#usize/g' \
+    proofs/Rind/Armv7/P256Scalar.lean >proofs/Rind/Armv7/P521Scalar.lean
 sed '/^-- BEGIN vg$/,/^-- END vg$/d
     /^-- BEGIN assembly$/,/^-- END assembly$/d
     s/^\( *\)-- armv7: /\1/
@@ -5487,15 +5655,83 @@ sed '/^-- BEGIN vg$/,/^-- END vg$/d
     sed '1,/^-- BEGIN agreement$/d
         s/x86_64/armv7/g
         /^    (P : nist.Point).*peer.point.xy.val/s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
-        /^theorem agree_spec /s/ :$/ (hs : wordsNat k.scalar.val < n384) :/
-        /^    (peer : Slice U8) :$/s/ :$/ (hs : wordsNat k.key.scalar.val < n384) :/
-        /step with \(multiply\|diffie_hellman\|agree\)_spec /s/ as / hs as /' \
+        /step with multiply_spec /s/ as / hs as /' \
         proofs/Rind/X86_64/P384.lean
 } >proofs/Rind/Armv7/P384.lean
+# Generate the common NAF, signing and point checks before the two
+# ARMv7 walks. The public accumulator crosses into words only once.
+{
+    sed '/^theorem twin_double_rep /,$d
+        /^\/-- The number a scalar.s limbs hold\./,/^theorem n521_pos /{ /^theorem n521_pos /!d; }
+        s/X86_64/Armv7/g; s/x86_64/armv7/g
+        /^public import Rind\.Armv7\.P521Keygen$/a public import Rind.Armv7.P521Scalar
+        s/CURVE_ORDER_val\x27/CURVE_ORDER_val/g
+        s/^  step as ⟨c1, hc1⟩$/  step with scalar_demont_spec c (by rw [hc]; exact hlt _) as ⟨c1, hc1⟩/' \
+        proofs/Rind/X86_64/P521Ecdsa.lean
+    printf 'end P521\nend rind.armv7\n'
+} >proofs/Rind/Armv7/P521EcdsaBase.lean
+{
+    printf '%s\n' module 'public import Rind.Armv7.P521Walk' '@[expose] public section' \
+        'open Aeneas Aeneas.Std Result rind.spec rind.armv7.nist' \
+        'open rind.armv7.Naf (nafVal nafDigit nafVal_drop)' \
+        'set_option exponentiation.threshold 600' 'namespace rind.armv7' 'namespace P521' \
+        'local notation "C" => p521Curve.Point'
+    sed '1,/^\/-! ## Affine conversion/d
+        s/X86_64/Armv7/g; s/x86_64/armv7/g
+        /^theorem jac_add_spec /,/^$/ {
+            s/(hne : P1 ≠ P2)/(hp : P1 ≠ none) (hq : P2 ≠ none) (hne : P1 ≠ P2)/
+            s/step as ⟨r, hr⟩/step with nist.P521.add_spec_points _ pt.xyz q.xyz h1 h2 hp hq hne as ⟨r, hr⟩/
+            s/exact hr P1 P2 .*/exact hr/
+        }
+        /step with jac_add_spec _hr jmp p2/a\        (smul_ne_none Y hord _ (by omega) (by omega)) (smul_ne_none Y hord _ (by omega) (by omega))
+        /apply WP.spec_mono (jac_add_spec hr a b/a\    (smul_ne_none Y hord _ (sliceScalar_bound _ (by omega)).1 (sliceScalar_bound _ (by omega)).2)\n    (smul_ne_none Y hord _ (by positivity) hdiff.2.1)
+        /^theorem add_slice_digit_spec /,/^$/b adapt_sum
+        /^theorem tooth_loop_spec /,/^theorem sliced_multiply_spec /{ /^theorem sliced_multiply_spec /!b adapt_sum; }
+        /^theorem sliced_multiply_spec /,/^$/ {
+            s/step with infinity_spec as ⟨zero, hz⟩/simp only [low.generic.limb32.p521.PublicSum.infinity, bind_ok]/
+            s/have hz.* : jrep (twin X Y 0 0) zero/have hz\x27 : tracks (partialSum X Y 0 0) none/
+            s/simpa \[twin, nist.fromM\] using hz/simpa [partialSum, tracks] using nist.P521.infinity/
+            s/ht zero 0/ht none 0/
+            s/apply WP.spec_mono (columns_spec/apply WP.spec_bind (columns_spec/
+            s/change jrep (twin/change tracks (partialSum/
+            s/rwa \[hv, generator_zero _ hg\] at hq/rw [hv, generator_zero _ hg] at hq\n  step with nist.P521.Accumulates.into_words hq as ⟨w, hw⟩\n  exact hw/
+        }
+        s/^  step as ⟨u1, hu1⟩$/  step with scalar_demont_spec s3 (by rw [hs3]; exact hlt _) as ⟨u1, hu1⟩/
+        s/^  step as ⟨u2, hu2⟩$/  step with scalar_demont_spec s5 (by rw [hs5]; exact hlt _) as ⟨u2, hu2⟩/
+        b
+        :adapt_sum
+        s/: mid\.p521\.JacobianPoint)/: low.generic.limb32.p521.PublicSum)/g
+        s/mid\.p521\.JacobianPoint\.public_add_/mid.p521.PublicSum.public_add_/g
+        s/jrep (twin/tracks (partialSum/g
+        s/^\( *\)rw \[nist.fromM_add, /\1simp only [partialSum] at hr1\n\1rw [/
+        s/step with is_infinity_spec res _ hres/step with nist.P521.Accumulates.is_infinity hres/' \
+        proofs/Rind/X86_64/P521Ecdsa.lean
+} >proofs/Rind/Armv7/P521Ecdsa.lean
+# Keep the generated modules explicit about which implementation they use.
+sed -i '/^# P-521.s point operations$/,/^-\/$/c\
+# P-521 point operations\
+\
+The ARMv7 field proof normalizes the Jacobian result of multiplication.\
+Public addition stays in field limbs through both verification walks.\
+-/
+    s/ in s2n-bignum.s Jacobian coordinates/ in Jacobian coordinates/' proofs/Rind/Armv7/P521Msm.lean
+sed -i 's/over the assembly contracts/over the 32-bit field and point proofs/' proofs/Rind/Armv7/P521.lean
+sed -i '/^# P-521 scalar parsing and public-key derivation$/,/^-\/$/c\
+# P-521 key generation on ARMv7\
+\
+`P521Table` checks the comb constants. Each lookup scans 16 rows of 18 words,\
+the same shape as a table of P-384 Jacobian points.\
+-/' proofs/Rind/Armv7/P521Keygen.lean
+sed -i '/^# P-521 ECDSA,/,/^-\/$/c\
+# P-521 ECDSA on ARMv7\
+\
+The signing equation uses the generic 32-bit order operations. The two\
+verification algorithms share the public addition proof in `Nist.P521.PublicSum`.\
+-/' proofs/Rind/Armv7/P521EcdsaBase.lean
 # A single ECDSA message must also fit armv7's borrowed SHA-2 slice.
 sed -i 's/msg.length ≤ maxInput/msg.length ≤ min maxInput (2 ^ 32 - 1)/g
     s/\.hash_spec msg hm$/.hash_spec msg (le_min_iff.mp hm).1 (by have := (le_min_iff.mp hm).2; omega)/' \
-    proofs/Rind/Armv7/{P256Signature,P384Signature,EcdsaPublicKey}.lean
+    proofs/Rind/Armv7/{P256Signature,P384Signature,P521Signature,EcdsaPublicKey}.lean
 # Both targets use the 43-row table. ARMv7's low proof requires the
 # scalar bound already available at the shared mid-level interface.
 sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g
@@ -5504,15 +5740,20 @@ sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g
     s/^  step\*$/  step with p256_scalarmulbase_spec _ k _ tabulated hk as ⟨xy1, xy1_post⟩\n  step*/
     s/xy1_post _ p256OnCurve_G tabulated/xy1_post/' \
     proofs/Rind/Aarch64/P256Base.lean >proofs/Rind/Armv7/P256Base.lean
-for file in P256KeyCheck P384KeyCheck; do
+for file in P256KeyCheck P384KeyCheck P521KeyCheck; do
     sed 's/Aarch64/Armv7/g; s/aarch64/armv7/g' \
         "proofs/Rind/Aarch64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # Inline armv7 markers carry the per-slice bounds through SHA and HMAC.
 # armv7 translates the SHA-1 and SHA-2 Hash impls and their contexts, and
 # MD5, whose proof is every target's.
-for file in Sha Md5; do
+for file in Sha Md5 Rfc6979; do
     sed '/-- BEGIN x86_64/,/-- END x86_64/d; s/^\( *\)-- armv7: /\1/; s|/- armv7: \([^/]*\) -/|\1|g; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
+        "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
+done
+# The agreement types live in the main ARMv7 translation.
+for file in NistKeyWitnesses AgreementKeyWitnesses; do
+    sed '/^open rind.x86_64.curves$/d; s/X86_64/Armv7/g; s/x86_64/armv7/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # RSA verification also reaches SHA-384 and SHA-512. Only SHA-3 stays outside this model.
@@ -5527,7 +5768,7 @@ for file in HmacDispatch HmacApi; do
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Armv7/$file.lean"
 done
 # The ARMv7 HashSpec takes a 32-bit bound on each slice.
-sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
+sed -i 's|/- armv7: \([^/]*\) -/|\1|g' proofs/Rind/Armv7/{Sha512Context,Sha512,RsaVerify,RsaPss,RsaDispatch}.lean
 # ARMv7 passes the digest's length in a 32-bit register. HMAC and PSS
 # both discharge that extra premise from the same 64-byte bound.
 for file in HmacApi RsaPss; do
@@ -5548,12 +5789,14 @@ sed -E '/^public import .*P(256|384|521)Dispatch/d
     s/high.curve.P([0-9]+).Insts.RindHighAgreementAgreePrivateKey/high.agreement.p\1Agree/g
     s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/Dispatch.lean >proofs/Rind/Portable/Dispatch.lean
 sed 's/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519Bytes.lean >proofs/Rind/Portable/X25519Bytes.lean
-sed '/^variable {o :/d
+for file in X25519 X25519Agreement; do
+    sed '/^variable {o :/d
     /The CPU-check hypotheses/,/NEON dispatch proof/d
     s/ (hi : NeonCheck o)//g; s/ h hi / h /g
     s/ (o : Option low.arm.cpu.HaveNeon)//
     s/x25519Key o/x25519Key/g; s/cpuX25519Base o/cpuX25519Base/g; s/cpuX25519 o/rfcx25519/g
-    s/Armv7/Portable/g; s/armv7/portable/g' proofs/Rind/Armv7/X25519.lean >proofs/Rind/Portable/X25519.lean
+    s/Armv7/Portable/g; s/armv7/portable/g' "proofs/Rind/Armv7/$file.lean" >"proofs/Rind/Portable/$file.lean"
+done
 # The portable witnesses need neither a NEON check nor a dispatch choice.
 sed 's/ (hc : ∃ o, NeonCheck o)//; /obtain ⟨o, ho⟩ := hc/d
     s/⟨o, h, ho, /⟨h, /; s/⟨none, ⟨.X25519/⟨⟨.X25519/
@@ -5845,7 +6088,7 @@ rind_isa
 # the external kernels, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} && -z $fast ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/external-kernels admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -5914,6 +6157,8 @@ for axiom_arch in Aarch64 X86_64; do
     done < <(find "$axiom_committed" -type f -name '*.lean' -print0)
     diff -ru "$axiom_snapshot" "../$out/assembly-axioms/$axiom_arch"
 done
+echo "admin/prove: checking VG program bindings" >&2
+lake env lean ../admin/test-vg-programs.lean
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
 # Aeneas emits same-named instances in both targets' Types modules.
 lake env lean ../admin/test-hol-axioms.lean

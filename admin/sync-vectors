@@ -9,13 +9,13 @@
 # file a test newly reads goes in its list here.
 set -euo pipefail
 
-AWS_LC=d313cb9ce0014174205d54dce2fbd70b694afb8f
-BORINGSSL=a003590712db258f80de823b660ee788589c98cf
+AWS_LC=aadfbaa4c5d9ca44715cba9848157354c56c21bb
+BORINGSSL=a6b31b98e6b8b0760021cfbfc6a4518965346ee8
 # RFC 9180's repository. hpkewg/hpke's revision of it repeats these vectors
 # unchanged; its edge-case appendix, Markdown only, is copied by hand into
 # rind/src/high/hpke.rs's tests.
 HPKE=b1f7cb0cdeab6906c61b3d6574e8bdfdbe1cd3fb
-WYCHEPROOF=65ca494727a52944c204441c860b039e6786b99b
+WYCHEPROOF=c0cfeee0654850a5f407628a00381e6e685227cd
 # ctz/cavp mirrors NIST's CAVP sample responses.
 CAVP=0220357e399badc6e9b87e237c428463a00d0992
 CCTV=b88c4b206254ac543df240097e0f1fcc6a664821
@@ -99,6 +99,7 @@ wycheproof_files=(
     testvectors_v1/ecdsa_secp521r1_sha512_p1363_test.json
     testvectors_v1/ecdsa_secp521r1_sha512_test.json
     testvectors_v1/ed25519_test.json
+    testvectors_v1/ed448_test.json
     testvectors_v1/hkdf_sha1_test.json
     testvectors_v1/hkdf_sha256_test.json
     testvectors_v1/hkdf_sha384_test.json

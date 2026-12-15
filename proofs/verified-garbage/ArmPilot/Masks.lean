@@ -87,21 +87,27 @@ theorem scalar_shifts (sz : Size) (d n : Reg) (sh : Nat) (h : sh < sz.bits) :
     rfl
 
 theorem mask_refines (d n : Reg) (ones rot : Nat) (hl : 0 < ones ∧ ones < 64 ∧ rot < 64) :
-    RindRefines execute (.andImm d n ones rot) := by
-  apply (mask_word d n ones rot hl).refines rfl
-  intro s a t h ok
-  simp only [Rind.AArch64.exec, ite_eq_left hl, Option.some.injEq] at ok
-  subst t
-  refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
+    RindRefines execute (.andImm d n ones rot) ∧ RindRefines execute (.eorImm d n ones rot) := by
+  obtain ⟨wa, we⟩ := mask_word d n ones rot hl
   have hs : (BitVec.ofNat 6 (ones-1)).toNat = ones-1 := Nat.mod_eq_of_lt (by omega)
   have hr : (BitVec.ofNat 6 rot).toNat = rot := Nat.mod_eq_of_lt hl.2.2
   have ne : (ones - 1 == 63) = false := by simp; omega
-  simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate, reg_nat, DecodeBitMasks,
-    execute_aarch64_instrs_integer_logical_immediate, hs, hr, X_read, X_set, normal, ← h.gpr, show ((1 : BitVec 1) == 1#1) = true by decide, ↓reduceIte,
-    Nat.mod_eq_of_lt (show ones-1 < 64 by omega), show 64 - 1 = 63 by decide, ne]
-  change some (a.writeX d.index (((a.x n.index).setWidth 64 &&&
+  refine ⟨wa.refines rfl ?_, we.refines rfl ?_⟩
+  all_goals
+    intro s a t h ok
+    simp only [Rind.AArch64.exec, ite_eq_left hl, Option.some.injEq] at ok
+    subst t
+    refine ⟨_, ?_, liftResult h (h.write .x d _)⟩
+    simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate, reg_nat, DecodeBitMasks,
+      execute_aarch64_instrs_integer_logical_immediate, hs, hr, X_read, X_set, normal, ← h.gpr, show ((1 : BitVec 1) == 1#1) = true by decide, ↓reduceIte,
+      Nat.mod_eq_of_lt (show ones-1 < 64 by omega), show 64 - 1 = 63 by decide, ne]
+  · change some (a.writeX d.index (((a.x n.index).setWidth 64 &&&
       ROR (BitVec.ofNat 64 (2^(ones-1+1)-1)) (rot%64)).setWidth 64)) = _
-  rw [Nat.mod_eq_of_lt hl.2.2, Nat.sub_add_cancel hl.1, rotate]
-  rfl
+    rw [Nat.mod_eq_of_lt hl.2.2, Nat.sub_add_cancel hl.1, rotate]
+    rfl
+  · change some (a.writeX d.index (((a.x n.index).setWidth 64 ^^^
+      ROR (BitVec.ofNat 64 (2^(ones-1+1)-1)) (rot%64)).setWidth 64)) = _
+    rw [Nat.mod_eq_of_lt hl.2.2, Nat.sub_add_cancel hl.1, rotate]
+    rfl
 
 end ArmPilot

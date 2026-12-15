@@ -76,6 +76,7 @@ theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, pkcs1, trivial⟩
 
+-- BEGIN signing keys
 private abbrev p : Nat := 2 ^ 1024 - 1
 private abbrev q : Nat := 2 ^ 1024 - 3
 private abbrev modulus := p * q
@@ -313,4 +314,5 @@ theorem rsaPrivateNew (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t
 -- portable:     hypotheses_of% rsa_spki_verify_panic_free :=
 -- portable:   ⟨h, held, ⟨h.1, held⟩, spki, trivial⟩
 
+-- END signing keys
 end rind.x86_64.witness

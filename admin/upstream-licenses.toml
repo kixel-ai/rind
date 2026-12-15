@@ -48,16 +48,6 @@ files = [
 ]
 
 [[source]]
-license = "Apache-2.0 OR ISC"
-copyright = [
-  "Copyright (c) The mldsa-native project authors",
-  "Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.",
-]
-files = [
-  "proofs/hol-light/common/mldsa_pointwise_acc.ml",
-]
-
-[[source]]
 # arm/aws_lc/aesv8-armx.s, generated from aesv8-armx.pl.
 license = "Apache-2.0"
 copyright = ["Copyright 2014-2016 The OpenSSL Project Authors. All Rights Reserved."]
@@ -132,15 +122,6 @@ files = [
 ]
 
 [[source]]
-license = "Apache-2.0 OR ISC"
-copyright = ["Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved."]
-files = [
-  "proofs/hol-light/x86_64/mldsa_pointwise.ml",
-  "proofs/hol-light/x86_64/mldsa_pointwise_acc_l[457].ml",
-  "proofs/hol-light/x86_64/mldsa_pointwise_acc_lib.ml",
-]
-
-[[source]]
 license = "Apache-2.0"
 copyright = ["Copyright 2005-2026 The OpenSSL Project Authors. All Rights Reserved."]
 files = [
@@ -154,7 +135,11 @@ files = [
 [[source]]
 license = "MIT OR Apache-2.0 OR BSD-1-Clause"
 copyright = ["Copyright (c) 2015-2020 the fiat-crypto authors (see the AUTHORS file)."]
-files = ["proofs/Rind/Armv7/Nist/Fiat.lean", "proofs/Rind/Armv7/Nist/P384/Fiat.lean"]
+files = [
+  "proofs/Rind/Armv7/Nist/Fiat.lean",
+  "proofs/Rind/Armv7/Nist/P384/Fiat.lean",
+  "proofs/Rind/Armv7/Nist/P521/Fiat.lean",
+]
 
 [[source]]
 license = "Apache-2.0"

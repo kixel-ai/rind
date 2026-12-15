@@ -1,9 +1,7 @@
 module
 public import Rind.Armv7.AesHw
 public import Rind.Armv7.Funs
-public import Rind.S2nGcm
-public import Rind.AesModesBytes
-public import Rind.AesKw
+public import Rind.GcmCounter
 public import Rind.Slice
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
@@ -12,33 +10,6 @@ open Aeneas Aeneas.Std Result rind.vale rind.simd rind.modes
 `admin/prove` writes the AArch64 copy with that target's key and trait. -/
 
 namespace rind.armv7
-
-private theorem nonce_counter_rev (n : List (BitVec 8)) (hn : n.length = 12) (c : Nat) :
-    reverseBytesQuad32 (leBytesToQuad32 (n ++ be32 c)) =
-      rind.s2n.ctrBlock (BitVec.ofNat 96 (ofBe n)) c := by
-  apply BitVec.eq_of_toNat_eq
-  rw [reverseBytesQuad32, leQuad32ToBytes_leBytesToQuad32 _ (by simp [hn, length_be32]),
-    leBytesToQuad32, BitVec.toNat_setWidth]
-  have hbe : (BitVec.fromLEBytes (n ++ be32 c).reverse).toNat = ofBe (n ++ be32 c) := by
-    simpa only [BitVec.fromBEBytes, BitVec.toNat_cast] using toNat_fromBEBytes (n ++ be32 c)
-  have hnonce : ofBe n < 2 ^ 96 := calc
-    ofBe n < 256 ^ n.length := ofBe_lt n
-    _ = 2 ^ 96 := by norm_num [hn]
-  rw [hbe, Nat.mod_eq_of_lt (by simpa [hn, length_be32] using ofBe_lt (n ++ be32 c)),
-    rind.modes.ofBe_append, length_be32, ofBe_be32, rind.s2n.ctrBlock, BitVec.toNat_append_eq_mul_add,
-    BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hnonce, show (256 : Nat) ^ 4 = 2 ^ 32 by decide]
-
-private theorem inc32_nonce_counter (n : List (BitVec 8)) (hn : n.length = 12) (c i : Nat) :
-    reverseBytesQuad32 (inc32 (reverseBytesQuad32 (leBytesToQuad32 (n ++ be32 c))) i) =
-      leBytesToQuad32 (n ++ be32 ((c + i) % 2 ^ 32)) := by
-  have h : inc32 (reverseBytesQuad32 (leBytesToQuad32 (n ++ be32 c))) i =
-      reverseBytesQuad32 (leBytesToQuad32 (n ++ be32 ((c + i) % 2 ^ 32))) := by
-    rw [nonce_counter_rev n hn, nonce_counter_rev n hn, rind.s2n.inc32_ctrBlock, Nat.add_comm i c]
-    simp only [rind.s2n.ctrBlock]
-    congr 1
-    apply BitVec.eq_of_toNat_eq
-    simp
-  rw [h, reverseBytesQuad32_involutive]
 
 /-- A key whose `Ctr32` XORs in AES's keystream under `kw` from any counter
 block, as the translated code constructs it at the start and again at the

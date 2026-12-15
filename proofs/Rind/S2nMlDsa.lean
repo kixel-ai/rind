@@ -97,8 +97,9 @@ def accReduce (x : BitVec 64) : BitVec 32 :=
   let t := x.extractLsb' 0 32 * 58728449
   (x - t.signExtend 64 * 8380417).extractLsb' 32 32
 
-/-- Seven products of coefficients bounded by q − 1 and 9q − 1 fit this interval. -/
-theorem accReduce_correct (x : ℤ) (hx : |x| ≤ 4424576926285824) :
+/-- One product of two coefficients bounded by 9q − 1 covers the seven-product
+accumulation bound as well. -/
+theorem accReduce_correct (x : ℤ) (hx : |x| ≤ 5688742365757504) :
     (accReduce (BitVec.ofInt 64 x)).toInt ≡ x * montInv [ZMOD 8380417] ∧
     |(accReduce (BitVec.ofInt 64 x)).toInt| ≤ 8380416 := by
   let t := BitVec.ofInt 32 (x * 58728449)
@@ -166,26 +167,6 @@ theorem acc_correct (f g : ℕ → ℤ) (n i : ℕ) (hn : n ≤ 7) (hi : i < 256
 
 /-- `mldsa_pointwise`. -/
 def pointwise (f g : ℕ → ℤ) (i : ℕ) : ℤ := (f i * g i * montInv) % 8380417
-
-/-- HOL Light's `mldsa_pointwise_acc_l4`, whose `rem` is the remainder in `[0, q)`,
-as Lean's `%` on integers is.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/common/mlkem_mldsa.ml#L892 -/
-def holAccL4 (f g : ℕ → ℤ) (i : ℕ) : ℤ :=
-  ((f i * g i + f (i + 256) * g (i + 256) + f (i + 512) * g (i + 512) +
-    f (i + 768) * g (i + 768)) * montInv) % 8380417
-
-/-- HOL Light's `mldsa_pointwise_acc_l5`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/common/mlkem_mldsa.ml#L900 -/
-def holAccL5 (f g : ℕ → ℤ) (i : ℕ) : ℤ :=
-  ((f i * g i + f (i + 256) * g (i + 256) + f (i + 512) * g (i + 512) +
-    f (i + 768) * g (i + 768) + f (i + 1024) * g (i + 1024)) * montInv) % 8380417
-
-/-- HOL Light's `mldsa_pointwise_acc_l7`.
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/common/mlkem_mldsa.ml#L909 -/
-def holAccL7 (f g : ℕ → ℤ) (i : ℕ) : ℤ :=
-  ((f i * g i + f (i + 256) * g (i + 256) + f (i + 512) * g (i + 512) +
-    f (i + 768) * g (i + 768) + f (i + 1024) * g (i + 1024) +
-    f (i + 1280) * g (i + 1280) + f (i + 1536) * g (i + 1536)) * montInv) % 8380417
 
 /-! ## In `Zq` -/
 

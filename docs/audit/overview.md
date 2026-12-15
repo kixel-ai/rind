@@ -107,11 +107,11 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 <!-- admin/audit pins: begin -->
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
-| aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
+| aws-lc | `aadfbaa4c5d9` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
-| BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
+| BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
 | BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
-| OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
+| OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
@@ -120,10 +120,10 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
 | s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
-| ACVP-Server | `975de31eb83d` | `admin/sync-acvp` | test vectors |
-| aws-lc | `d313cb9ce001` | `admin/sync-vectors` | test vectors |
-| BoringSSL | `a003590712db` | `admin/sync-vectors` | test vectors |
-| Wycheproof | `65ca494727a5` | `admin/sync-vectors` | test vectors |
+| ACVP-Server | `c719d09ba78c` | `admin/sync-acvp` | test vectors |
+| aws-lc | `aadfbaa4c5d9` | `admin/sync-vectors` | test vectors |
+| BoringSSL | `a6b31b98e6b8` | `admin/sync-vectors` | test vectors |
+| Wycheproof | `c0cfeee06548` | `admin/sync-vectors` | test vectors |
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
@@ -228,8 +228,18 @@ establishes, and what it does not:
   run in constant time, and on x86 it refuses `vsha512*`.
 - **s2n-bignum's `_SAFE` theorems** prove the routines
   [ALGORITHMS.md](../../ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists
-  constant time for every input, variable-time instructions included, but
-  not the Rust that calls them.
+  constant time under their hypotheses, except for the `_VARIABLE_TIME`
+  rejection samplers, whose theorems prove only memory bounds. The theorems
+  do not cover the Rust callers.
+- **Post-quantum assembly** on the hot x86_64 and aarch64 tiers has
+  constant-time proofs for every assembly routine used by ML-KEM, ML-DSA,
+  X-Wing and SHA-3 except those variable-time samplers. Where the `_SAFE`
+  theorems are absent or require disjoint
+  inputs that rind allows to overlap, verified-garbage's or rind's Lean
+  proofs cover the branch and memory-address traces. Inferring constant
+  time from the traces requires data-independent instruction timing.
+  [TESTING.md](../../TESTING.md#primitives) lists the separate BINSEC checks
+  of the Rust wrappers by primitive.
 - **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
   the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
   hardware, and times nothing else: rind runs no dudect, whose noise on
@@ -329,8 +339,8 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
-- **rind's own** unverified code includes parts of portable P-384, armv7
-  and portable P-521, and portable RSA multiplication except for its
+- **rind's own** unverified code includes parts of portable P-384 and
+  P-521, and portable RSA multiplication except for its
   Montgomery products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as

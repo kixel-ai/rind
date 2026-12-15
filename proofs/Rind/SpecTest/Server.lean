@@ -12,6 +12,7 @@ public import Rind.AesKw
 public import Rind.SpecTest.Rsa
 public import Rind.SpecTest.Gcm
 public import Rind.SpecTest.Ed25519
+public import Rind.SpecTest.Ed448
 public import VerifiedGarbage.Spec.MlDsa
 public import Rind.SlhDsa
 public import Rind.Rfc6979
@@ -458,6 +459,22 @@ def answer (args : List Arg) (binary := false) : Except String String := do
     let count := (edSmallOrderY.eraseDups.filter (· < p25519)).foldl (fun c y =>
       c + ([0, 2 ^ 255].filter fun sign => (decodeC (sign + y)).isSome).length) 0
     return bool (ok && count == 8)
+  | [.text "ed448-public", seed] =>
+    return hex (ofU8 (ed448PublicKeyC (toU8 (← bytes seed))))
+  | [.text "ed448-sign", seed, m] =>
+    return hex (ofU8 (ed448SignC (toU8 (← bytes seed)) (toU8 (← bytes m))))
+  | [.text "ed448-verify", key, m, sig] =>
+    let (key, m, sig) := (← bytes key, ← bytes m, ← bytes sig)
+    if key.length ≠ 57 then return "badkey"
+    match ed448DecodeC (leNat (toU8 key)) with
+    | some A => return bool (ed448VerifiesC A (toU8 key) (toU8 m) (toU8 sig))
+    | none => return "badkey"
+  | [.text "ed448-small-key", key] =>
+    let key ← bytes key
+    if key.length ≠ 57 then return "badkey"
+    match ed448DecodeC (leNat (toU8 key)) with
+    | some A => return bool (ed448IsSmallOrderC A)
+    | none => return "badkey"
   | [.text "x25519", k, u] =>
     return hex (ofU8 (leBytesOf 32 (rfcx25519 (leNat (toU8 (← bytes k))) (leNat (toU8 (← bytes u))))))
   | [.text "rsa-pkcs1-verify", h, n, e, m, s] =>

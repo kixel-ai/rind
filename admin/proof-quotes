@@ -44,6 +44,11 @@ FIAT_OPS = {
     "p384": ("Armv7/Nist/P384/Fiat", FIELD_OPS),
     "p384_scalar": ("Armv7/Nist/P384/Fiat", (*SCALAR_OPS, "set_one")),
 }
+SOLINAS_OPS = ("add", "sub", "opp", "carry", "relax", "selectznz")
+FIAT_SOLINAS = {
+    "p448": ("X86_64/Curve448Fiat", "p448_solinas_64", "low.p448.fiat", (*SOLINAS_OPS, "from_bytes", "to_bytes")),
+    "p521": ("Armv7/Nist/P521/Fiat", "p521_32", "low.generic.limb32.fiat_p521", (*SOLINAS_OPS, "carry_mul", "carry_square")),
+}
 AEAD = [
     ("true", "128", "encrypt", "Gcm_blocks_stdcall"),
     ("true", "256", "encrypt", "Gcm_blocks_stdcall"),
@@ -55,7 +60,8 @@ GROUPS = {
     + [(VALE_MODULE, f"gcm{bits}_{op}_opt_spec") for _, bits, op, _ in AEAD],
     "saw": [(SHA_MODULES["x86_64"], "compress_avx_spec")],
     "nsym": [(SHA_MODULES["aarch64"], "compress_aligned_spec")],
-    "fiat-crypto": [(module, f"fiat_{curve}_{op}_spec") for curve, (module, ops) in FIAT_OPS.items() for op in ops],
+    "fiat-crypto": [(module, f"fiat_{curve}_{op}_spec") for curve, (module, ops) in FIAT_OPS.items() for op in ops]
+    + [(module, f"fiat_{curve}_{op}_spec") for curve, (module, _, _, ops) in FIAT_SOLINAS.items() for op in ops],
 }
 LANGUAGES = {".vaf": "vale", ".saw": "saw", ".ml": "ocaml"}
 
@@ -177,13 +183,13 @@ def check_axiom(module, name, call, quotes, citation=None):
     check_quote(f"{module}.{name}", fences(doc[1]), quotes)
 
 
-def fiat_contract(source, name):
+def fiat_contract(source, name, modulus_pat=r"^//! m = [^\n]+\n"):
     """Quote the generated contract with the bounds on every newtype it uses."""
     contract = unique(
         rf"^/// The function {name} [^\n]*\n(?:///[^\n]*\n)+#\[inline\]\npub fn {name}\(([^\n]*)\) {{\n",
         source, name, re.M,
     )
-    quoted = [unique(r"^//! m = [^\n]+\n", source, name, re.M)[0]]
+    quoted = [unique(modulus_pat, source, name, re.M)[0]]
     for ty in sorted(set(re.findall(r"fiat_\w+_field_element", contract[1]))):
         quoted.append(unique(rf"^/\*\* The type {ty} [^\n]+\n/\*\* Bounds: [^\n]+\n", source, ty, re.M)[0])
     return "".join(quoted) + contract[0]
@@ -203,6 +209,16 @@ def check_fiat():
             lemma = "one" if op == "set_one" else op
             citation = f"`{lemma}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/WordByWordMontgomery.v"
             check_axiom(module, name + "_spec", call, [("rust", fiat_contract(source, name))], citation)
+    for curve, (module, filename, prefix, ops) in FIAT_SOLINAS.items():
+        if filename not in importer["PROVEN_SOURCES"]:
+            raise ValueError(f"unverified fiat-crypto source for {filename}")
+        source = (Path(importer["OUT"]) / f"{filename}.rs").read_text()
+        for op in ops:
+            name = f"fiat_{curve}_{op}"
+            args = {"add": "z x y", "sub": "z x y", "carry_mul": "z x y", "selectznz": "z flag x y"}.get(op, "z x")
+            call = f"{prefix}.{name} {args}"
+            citation = f"`{op}_correct` in https://github.com/mit-plv/fiat-crypto/blob/{rev}/src/PushButtonSynthesis/UnsaturatedSolinas.v"
+            check_axiom(module, name + "_spec", call, [("rust", fiat_contract(source, name, r"^//! s-c = [^\n]+\n"))], citation)
 
 
 def quote(path):

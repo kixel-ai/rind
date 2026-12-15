@@ -3,7 +3,7 @@
 #
 # rind's structured copy of the SSE4.1 half of aws-lc's `chacha20_poly1305_seal`, from
 # crypto/cipher_extra/asm/chacha20_poly1305_x86_64.pl at aws-lc
-# d313cb9ce0014174205d54dce2fbd70b694afb8f: aws-lc's instructions, in the
+# aadfbaa4c5d9ca44715cba9848157354c56c21bb: aws-lc's instructions, in the
 # structure of `sealSse` in
 # `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean`, whose bytes
 # `admin/prove lean` checks this assembles to. Each comment names the aws-lc

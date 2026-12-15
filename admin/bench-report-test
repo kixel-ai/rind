@@ -473,6 +473,13 @@ class Render(unittest.TestCase):
         for key in ["aes256-gcm-open/*/16KB", "chacha20poly1305-open/*/16KB"]:
             self.assertIsNotNone(br.tier_row(key), key)
 
+    def test_ed448_host_and_weekly_rows(self):
+        for step in ["keygen", "sign", "verify"]:
+            name = f"ed448-{step}"
+            self.assertEqual(br.tier_row(f"{name}/*"), "Ed448")
+            for lib in ["rind", "rustcrypto", "openssl"]:
+                self.assertEqual(br.operation_of(f"{name}/{lib}"), (f"{name}/{{lib}}", lib))
+
     def test_refuses_a_benchmark_neither_ranked_nor_unranked(self):
         with self.assertRaises(SystemExit):
             br.tier_row("md6/*/32B")
@@ -689,6 +696,22 @@ class Verified(unittest.TestCase):
 
     def test_checked_in_table_loads(self):
         br.load_verified()
+
+    def test_incremental_aes_gcm(self):
+        table = br.load_verified()
+        h = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"aes": 0}}}
+        for bench in ["aes128_gcm_sealer::rind[16B]", "aes256_gcm_sealer::rind[1350B]"]:
+            name = br.bench_id(f"rind-bench/benches/aead_sealer.rs::{bench}")
+            self.assertIsNone(br.operation_of(name))
+            row = name.replace("/rind/", "/")
+            entry = br.proof_for(table, "rind", row, h)
+            self.assertEqual(br.status_of(entry), "full")
+            self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": entry["since"] + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, h | {"os": "macOS"}))
+            for arch, covered in [("x86_64", True), ("armv7", False), ("portable", False)]:
+                host = h | {"cpu": {"arch": arch}}
+                self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
+        self.assertIsNone(br.proof_for(table, "rind", "chacha20poly1305-sealer/16B", h))
 
     def test_added_file_needs_git_history(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", os.path.join(root, "missing")):

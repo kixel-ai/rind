@@ -1,6 +1,6 @@
 module
 public import Rind.PanicFree
-public import Rind.Armv7.X25519
+public import Rind.Armv7.X25519Agreement
 public import Rind.Armv7.Ed25519
 public import Rind.Armv7.AesGcmApi
 public import Rind.Armv7.GcmKey
@@ -33,7 +33,7 @@ theorem x25519_agree_panic_free {o : Option low.arm.cpu.HaveNeon} (h : Runs) (hi
 any key it returns. -/
 theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (key : Slice U8) :
     high.signature.ed25519.PublicKey.new key ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length + 64 < 2 ^ 64 →
+      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length < 2 ^ 32 →
         PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
   apply WP.spec_mono (ed25519_public_key_new h hs key)
   rintro r hr pk rfl msg sig hm

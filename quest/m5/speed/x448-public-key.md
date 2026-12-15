@@ -13,5 +13,4 @@ Bring the full X448 exchange within 10% of OpenSSL on the M5 Pro without slowing
 
 ## Related
 
-- [Ed448](/quest/m4/adoption/curve448/ed448.md) - shares the field
 - [X448 proof](/quest/m2/verified/x448.md) - covers the ladder

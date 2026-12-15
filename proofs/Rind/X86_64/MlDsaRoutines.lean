@@ -1,6 +1,10 @@
 module
 public import Rind.X86_64.MlDsa.Funs
 import Rind.X86_64.Generated.S2nMlDsa
+public import Rind.X86_64.Generated.MlDsaPointwise
+public import Rind.X86_64.Generated.MlDsaAccL4
+public import Rind.X86_64.Generated.MlDsaAccL5
+public import Rind.X86_64.Generated.MlDsaAccL7
 public import Rind.X86_64.Rejection
 public import Rind.Loop
 public import Rind.X86_64.MlDsaTables
@@ -13,20 +17,20 @@ public import Rind.Spec
 /-!
 # AVX2 ML-DSA routines
 
-The generated axioms restate the HOL Light theorems about the AVX2 routines
-x86_64's ML-DSA runs, about the opaque Rust function around it, which the
-translated wrapper in `low::x86_64::mldsa` calls once `HaveAvx2::check` finds
-AVX2 (`HasAvx2`): s2n-bignum's, at the revision rind transliterates
-(ff331f43), and rind's own for the pointwise product and the
-multiply-accumulates, whose two inputs may overlap (`## Multiply-accumulate`).
+The generated axioms describe the opaque Rust calls the translated wrappers
+in `low::x86_64::mldsa` make once `HaveAvx2::check` finds AVX2 (`HasAvx2`).
+The pointwise product and multiply-accumulates come from rind's Lean proofs
+of the emitted blocks, including overlapping inputs. The other contracts
+come from s2n-bignum's HOL Light theorems at ff331f43.
 A `&mut` result cannot overlap an input, the routine's code, or its table, the
 routine's stack lies below the caller's frame, and total correctness
-(`ensures`) gives the `ok`. The routines' aligned loads and stores need each
+gives the `ok`. The routines' aligned loads and stores need each
 array 32-byte aligned, which the wrappers' types promise: each polynomial is an
 `MldsaPoly`, which `#[repr(C, align(32))]` aligns, and each table a `Coeffs`,
 which `#[repr(C, align(32))]` aligns. A theorem whose postcondition assumes the
 tables or the input bounds it names is restated with them as hypotheses.
-`admin/prove bytes` checks the object code and regenerates those contracts.
+`admin/prove bytes` checks and regenerates the HOL contracts and
+`admin/prove lean` checks the pointwise bytes, tables and bindings.
 `MlDsaTables` holds
 s2n-bignum's, which `admin/prove` writes from its HOL Light sources, and the
 kernel checks rind's against them (`q_data_eq`, `pointwise_qdata_eq`), the
@@ -163,60 +167,23 @@ Each wrapper borrows `L` polynomials for each input, which `MldsaPoly`'s
 32-byte alignment lays out back to back without padding, so the assembly reads
 the coefficients of row `k` as its words `256 * k` to `256 * k + 255`. The
 `&mut` output cannot overlap either input or the code. The two inputs may
-overlap each other, as two shared borrows may: s2n-bignum's theorems exclude
-that, so the axioms restate rind's own, which drop that hypothesis and are
-about the blocks as rind's build emits them. Their table is the start of
-`QDATA`, whose bytes `proofs/hol-light/x86_64/mldsa_pointwise_acc_qdata.ml`
-checks. -/
+overlap each other. The generator reads the Lean proofs on the emitted
+blocks, which permit that aliasing and read the first 16 words of `QDATA`. -/
 
 open low.generic.mldsa_poly
+open point (Rows word)
+open rind.spec.s2n.mldsa (accSum montInv)
+open MlDsaTables
 
-/-- `L` polynomials, as the multiply-accumulate wrappers borrow them. -/
-abbrev Rows (L : Usize) := Std.Array MldsaPoly L
+theorem q_data_eq :
+    (low.x86_64.mldsa.qdata.QDATA : Std.Array I32 624#usize).val.map (·.val) = completeQdata := by
+  decide +kernel
 
-/-- The `n`th 32-bit word of the rows, as HOL Light's `x n` and `y n` read it. -/
-def word {L : Usize} (p : Rows L) (n : ℕ) : ℤ := ((p.val[n / 256]!).val[n % 256]!).val
-
-/-- Every word of the rows lies in `[-bound, bound]`. -/
-def Bounded {L : Usize} (p : Rows L) (bound : ℤ) : Prop := ∀ n < 256 * L.val, |word p n| ≤ bound
-
-open rind.spec.s2n.mldsa (holAccL4 holAccL5 holAccL7 montInv)
-
-/-- `MLDSA_POINTWISE_ACC_L4_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/x86_64/mldsa_pointwise_acc_l4.ml` at rind's commit. -/
-theorem pointwiseAccL4_axiom (c : Coeffs) (a b : Rows 4#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.x86_64.mldsa_pointwise_acc_l4.mldsa_pointwise_acc_l4 c a b low.x86_64.mldsa.qdata.QDATA
-      ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL4 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l4_generated c a b low.x86_64.mldsa.qdata.QDATA
-    (by decide +kernel) ha hb
-
-/-- `MLDSA_POINTWISE_ACC_L5_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/x86_64/mldsa_pointwise_acc_l5.ml` at rind's commit. -/
-theorem pointwiseAccL5_axiom (c : Coeffs) (a b : Rows 5#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.x86_64.mldsa_pointwise_acc_l5.mldsa_pointwise_acc_l5 c a b low.x86_64.mldsa.qdata.QDATA
-      ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL5 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l5_generated c a b low.x86_64.mldsa.qdata.QDATA
-    (by decide +kernel) ha hb
-
-/-- `MLDSA_POINTWISE_ACC_L7_CORRECT`, rind's own proof of the wrapper's `asm!`
-block, as rind's build emits it, which ends where the block does, in
-`proofs/hol-light/x86_64/mldsa_pointwise_acc_l7.ml` at rind's commit. -/
-theorem pointwiseAccL7_axiom (c : Coeffs) (a b : Rows 7#usize)
-    (ha : Bounded a 8380416) (hb : Bounded b 75423752) :
-    low.x86_64.mldsa_pointwise_acc_l7.mldsa_pointwise_acc_l7 c a b low.x86_64.mldsa.qdata.QDATA
-      ⦃ out => ∀ i < 256,
-      (out.val[i]!).val ≡ holAccL7 (word a) (word b) i [ZMOD 8380417] ∧
-        |(out.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_acc_l7_generated c a b low.x86_64.mldsa.qdata.QDATA
-    (by decide +kernel) ha hb
+private theorem acc_table :
+    ((low.x86_64.mldsa.qdata.QDATA : Std.Array I32 624#usize).val.take 16).map (·.bv) = point.qwords 4 := by
+  rw [point.registered_tables.2.2.2, show pointwiseAccConsts = completeQdata.take 16 by decide +kernel,
+    ← q_data_eq, ← List.map_take, List.map_map]
+  exact List.map_congr_left fun _ _ => BitVec.ofInt_toInt.symm
 
 /-- `rows` of a slice of `L` polynomials returns them. -/
 theorem rows_spec (L : Usize) (s : Slice MldsaPoly) (h : s.length = L.val) :
@@ -229,7 +196,7 @@ theorem rows_spec (L : Usize) (s : Slice MldsaPoly) (h : s.length = L.val) :
 theorem bounded_of {L : Usize} (p : Rows L) (s : Slice MldsaPoly) (hp : p.val = s.val)
     (hL : s.length = L.val) (bound : ℤ)
     (h : ∀ k < s.length, ∀ j < 256, |((s.val[k]!).val[j]!).val| ≤ bound) :
-    Bounded p bound := by
+    point.Bounded L.val bound (word p) := by
   intro n hn
   unfold word
   rw [hp]
@@ -242,34 +209,23 @@ theorem word_row {L : Usize} (p : Rows L) (k i : ℕ) (hi : i < 256) :
   rw [show (i + 256 * k) / 256 = k by omega, show (i + 256 * k) % 256 = i by omega]
 
 /-- Multiplying by Montgomery's factor cancels `montInv`. -/
-theorem acc_modEq (out S : ℤ) (h : out ≡ S * montInv % 8380417 [ZMOD 8380417]) :
+theorem acc_modEq (out S : ℤ) (h : out ≡ S * montInv [ZMOD 8380417]) :
     out * 2 ^ 32 ≡ S [ZMOD 8380417] := by
-  have h1 : out ≡ S * montInv [ZMOD 8380417] := h.trans (Int.mod_modEq _ _)
-  have h2 : montInv * 2 ^ 32 ≡ 1 [ZMOD 8380417] := by decide
-  calc out * 2 ^ 32 ≡ S * montInv * 2 ^ 32 [ZMOD 8380417] := h1.mul_right _
+  have h2 : montInv * 2 ^ 32 ≡ 1 [ZMOD 8380417] := rind.spec.s2n.mldsa.montInv_mul.1
+  calc out * 2 ^ 32 ≡ S * montInv * 2 ^ 32 [ZMOD 8380417] := h.mul_right _
     _ = S * (montInv * 2 ^ 32) := by ring
     _ ≡ S * 1 [ZMOD 8380417] := h2.mul_left _
     _ = S := by ring
 
-theorem holAccL4_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL4 f g i =
-    (∑ k ∈ Finset.range 4, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL4, Finset.sum_range_succ]
-
-theorem holAccL5_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL5 f g i =
-    (∑ k ∈ Finset.range 5, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL5, Finset.sum_range_succ]
-
-theorem holAccL7_eq (f g : ℕ → ℤ) (i : ℕ) : holAccL7 f g i =
-    (∑ k ∈ Finset.range 7, f (i + 256 * k) * g (i + 256 * k)) * montInv % 8380417 := by
-  simp [holAccL7, Finset.sum_range_succ]
-
 /-- The rows' words at coefficient `i` are the slices' coefficients. -/
 theorem sum_words {L : Usize} (ra rb : Rows L) (a b : Slice MldsaPoly) (hra : ra.val = a.val)
     (hrb : rb.val = b.val) (i : ℕ) (hi : i < 256) (n : ℕ) :
-    ∑ k ∈ Finset.range n, word ra (i + 256 * k) * word rb (i + 256 * k) =
+    accSum (word ra) (word rb) i n =
       ∑ k ∈ Finset.range n, ((a.val[k]!).val[i]!).val * ((b.val[k]!).val[i]!).val := by
-  refine Finset.sum_congr rfl fun k _ => ?_
-  rw [word_row ra k i hi, word_row rb k i hi, hra, hrb]
+  induction n with
+  | zero => simp [accSum]
+  | succ k ih =>
+    rw [accSum, ih, Finset.sum_range_succ, word_row ra k i hi, word_row rb k i hi, hra, hrb]
 
 /-- For the 4, 5, or 7 rows of ML-DSA-44, ML-DSA-65, or ML-DSA-87, the
 dispatch writes each coefficient of the rows' pointwise products, summed,
@@ -288,28 +244,21 @@ theorem pointwiseAcc_spec (havx : HasAvx2) (c : Coeffs) (a b : Slice MldsaPoly)
   simp only [massert, hlen, ite_true, bind_ok, ht, Slice.len_val]
   rcases hL with h | h | h <;> rw [← hab, h] <;>
     step with rows_spec as ⟨ra, hra⟩ <;> step with rows_spec as ⟨rb, hrb⟩
-  · apply WP.spec_mono (pointwiseAccL4_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
+  all_goals
+    have h₁ := bounded_of ra a hra (by simp [h]) _ ha
+    have h₂ := bounded_of rb b hrb (by simp [← hab, h]) _ hb
+    first
+    | apply WP.spec_mono (mldsa_pointwise_acc_l4_generated c ra rb _ acc_table h₁ h₂)
+    | apply WP.spec_mono (mldsa_pointwise_acc_l5_generated c ra rb _ acc_table h₁ h₂)
+    | apply WP.spec_mono (mldsa_pointwise_acc_l7_generated c ra rb _ acc_table h₁ h₂)
     intro out hout i hi
     obtain ⟨hcong, hbound⟩ := hout i hi
     refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL4_eq, sum_words ra rb a b hra hrb i hi] at hcong
-  · apply WP.spec_mono (pointwiseAccL5_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout i hi
-    obtain ⟨hcong, hbound⟩ := hout i hi
-    refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL5_eq, sum_words ra rb a b hra hrb i hi] at hcong
-  · apply WP.spec_mono (pointwiseAccL7_axiom c ra rb (bounded_of ra a hra (by simp [h]) _ ha)
-      (bounded_of rb b hrb (by simp [← hab, h]) _ hb))
-    intro out hout i hi
-    obtain ⟨hcong, hbound⟩ := hout i hi
-    refine ⟨acc_modEq _ _ ?_, hbound⟩
-    rwa [holAccL7_eq, sum_words ra rb a b hra hrb i hi] at hcong
+    rwa [sum_words ra rb a b hra hrb i hi] at hcong
 
 /-! ## The NTTs and the rest -/
 
-open MlDsaTables rind.spec.s2n rind.spec.s2n.mldsa
+open rind.spec.s2n rind.spec.s2n.mldsa
 
 /-- The integers an array of coefficients holds, as s2n-bignum's specs index them. -/
 def ints (a : Coeffs) : ℕ → ℤ := fun i => (a.val[i]!).val
@@ -344,18 +293,20 @@ theorem intt_axiom (a : Coeffs) (qdata : Std.Array I32 624#usize)
       (r.val[i]!).val ≡ mldsa.inverseNtt (ints a) i [ZMOD 8380417] ∧ |(r.val[i]!).val| ≤ 8380416 ⦄ :=
   mldsa_intt_generated a qdata (table_words qdata hq) hb
 
-/-- `MLDSA_POINTWISE_CORRECT`, whose conclusion assumes the table, rind's own
-proof of the wrapper's `asm!` block, as rind's build emits it, which ends where
-the block does, in `proofs/hol-light/x86_64/mldsa_pointwise.ml` at rind's
-commit. s2n-bignum's excludes overlapping inputs, which two shared borrows may
-be; rind's drops that hypothesis. -/
+/-- The single-row case of the Lean result, with the opposite table
+order and the wider bound on the first input. -/
 theorem pointwise_axiom (c a b : Coeffs) (consts : Std.Array I32 16#usize)
     (hq : consts.val.map (·.val) = pointwiseConsts)
     (ha : ∀ i < 256, |(a.val[i]!).val| ≤ 75423752) (hb : ∀ i < 256, |(b.val[i]!).val| ≤ 75423752) :
     low.x86_64.mldsa_pointwise.mldsa_pointwise c a b consts ⦃ r => ∀ i < 256,
       (r.val[i]!).val ≡ pointwise (ints a) (ints b) i [ZMOD 8380417] ∧
         |(r.val[i]!).val| ≤ 8380416 ⦄ :=
-  mldsa_pointwise_generated c a b consts (table_words consts hq) ha hb
+  WP.spec_mono (mldsa_pointwise_generated c a b consts
+    ((table_words consts hq).trans point.registered_tables.2.2.1.symm) ha hb) fun r hr i hi => by
+    obtain ⟨hc, hbound⟩ := hr i hi
+    refine ⟨?_, hbound⟩
+    simp only [accSum, Nat.mul_zero, Nat.add_zero, zero_add] at hc
+    exact hc.trans (Int.mod_modEq _ _).symm
 
 /-- `MLDSA_NTTUNPACK_SUBROUTINE_CORRECT`: each coefficient `i` is the input's
 `nttunpack_unorder i`, from `mldsa_nttunpack_generated`, which
@@ -498,10 +449,6 @@ theorem rejEta4_axiom (r : Coeffs) (buf : Std.Array U8 272#usize) (t : Std.Array
   mldsa_rej_uniform_eta4_vartime_generated r buf t ht
 
 /-! ### rind's tables are s2n-bignum's -/
-
-theorem q_data_eq :
-    (low.x86_64.mldsa.qdata.QDATA : Std.Array I32 624#usize).val.map (·.val) = completeQdata := by
-  decide +kernel
 
 theorem pointwise_qdata_eq :
     (low.x86_64.mldsa.POINTWISE_QDATA : Std.Array I32 16#usize).val.map (·.val) = pointwiseConsts := by

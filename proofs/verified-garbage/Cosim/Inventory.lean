@@ -45,7 +45,11 @@ private def rindForm : Rind.AArch64.Instr → Except String String
     vgForm i
   | i => do
     let name := (constructors% Rind.AArch64.Instr)[i.ctorIdx]!
-    if ArmPilot.rindCovered i then
+    -- Two relocated words, covered separately by adrOffset and its layout proof.
+    let relocated := match i with
+      | .adrOffset .. => true
+      | _ => false
+    if ArmPilot.rindCovered i || relocated then
       unless ArmPilot.RindLegal i do throw s!"outside ArmPilot.RindLegal: {repr i}"
       return name ++ " sail"
     return name
@@ -145,6 +149,20 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(vgForm (.ccmp .x .x1 0 16 .eq)).isOk
 #guard !(vgForm (.umov .x .x1 .v1 2)).isOk
 #guard !(vgForm (.vop (.ext .v0 .v1 .v2 16))).isOk
+#guard (rindForm (.adrOffset .x0 "T" (2^63-1))).isOk
+#guard !(rindForm (.adrOffset .x0 "T" (2^63))).isOk
+#guard !(rindForm (.ldrWPost .x0 .x0)).isOk
+#guard !(rindForm (.ldpW .x0 .x0 .x1 0)).isOk
+#guard !(rindForm (.ldpWPost .x0 .x0 .x1)).isOk
+#guard !(rindForm (.ldpWPost .x0 .x1 .x0)).isOk
+#guard !(rindForm (.ldpWPost .x0 .x1 .x1)).isOk
+#guard (rindForm (.ldpW .x0 .x1 .x0 63)).isOk
+#guard !(rindForm (.ldpFrame .x0 .x0 .fp 1)).isOk
+#guard !(rindForm (.ldpSp .x0 .x0 1)).isOk
+#guard !(rindForm (.restorePair .x0 .x0)).isOk
+#guard !(rindForm (.eorImm .x0 .x1 0 1)).isOk
+#guard !(rindForm (.eorImm .x0 .x1 64 1)).isOk
+#guard !(rindForm (.eorImm .x0 .x1 1 64)).isOk
 #guard !(rindForm (.ldrbPreDec .x1 .x1)).isOk
 #guard !(rindForm (.strbPostInc .x1 .x1)).isOk
 #guard !(rindForm (.umovB .x1 .v2 16)).isOk

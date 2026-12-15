@@ -139,6 +139,14 @@ impl HaveCryptoExt {
 pub(crate) struct HaveSha3(());
 
 impl HaveSha3 {
+    /// Only for VG encapsulation calls stubbed by `admin/ct-binsec`.
+    #[cfg(test)]
+    #[cfg_attr(coverage_nightly, coverage(off))]
+    pub(super) fn for_binsec_mlkem() -> Self {
+        assert!(std::env::var_os("RIND_CT_BINSEC").is_some());
+        Self(())
+    }
+
     pub(crate) fn check() -> Option<Self> {
         has(SHA3).then_some(Self(()))
     }

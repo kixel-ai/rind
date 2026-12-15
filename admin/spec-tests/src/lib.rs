@@ -106,6 +106,10 @@ const SPECS: &[&str] = &[
     "ed25519-verify",
     "ed25519-small-order",
     "ed25519-small-key",
+    "ed448-public",
+    "ed448-sign",
+    "ed448-verify",
+    "ed448-small-key",
     "x25519",
     "rsa-pkcs1-verify",
     "rsa-pss-verify",
@@ -160,6 +164,7 @@ const NO_RANDOM: &[&str] = &[
     "poly1305-s2n",
     "ed25519-small-order",
     "ed25519-small-key",
+    "ed448-small-key",
     "mldsa-sign",
 ];
 
