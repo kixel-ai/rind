@@ -916,6 +916,11 @@ that samples the matrix witnesses termination of all nine `SampleNTT` calls.
 If any sample diverges, VG must report its bound and rind's fallback diverges
 without failing or panicking. The VG tiers earn `✓`, including encapsulation
 on x86_64 without AVX2, where the fallback uses the portable arithmetic.
+[Lean checks the leakage contracts](proofs/Rind/Aarch64/VgMlKem768Ct.lean)
+of all four aarch64 encapsulation routines directly from VG's proofs.
+Both Keccak variants, with and without a cached key hash, may reveal the
+public matrix seed ρ. BINSEC checks the Rust wrapper against those contracts.
+
 AVX-512 key generation and decapsulation timings from before the
 [split-key API](https://github.com/kixel-ai/rind/pull/1726) retain `?`.
 So do aarch64 encapsulation timings without SHA-3 from before the modulus

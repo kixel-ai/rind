@@ -92,6 +92,7 @@ public import Rind.Aarch64.VgChaCha20Poly1305
 public import Rind.Aarch64.ChaCha20Neon
 public import Rind.Aarch64.RsaMont
 public import Rind.Aarch64.VgChaCha20Poly1305Ct
+public import Rind.Aarch64.VgMlKem768Ct
 public import Rind.Aarch64.VgAesGcmCt
 public import Rind.Aarch64.VgAesGcm
 public import Rind.Aarch64.XWingDispatch
@@ -172,8 +173,8 @@ it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
 Its two theorems that VG's SVE2 routines are constant time under their contracts,
 in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
 wrappers.
-So are the three that VG's AES-GCM routines for AES-192 are, in
-`Rind.Aarch64.VgAesGcmCt`.
+The same holds for the three AES-192-GCM theorems in `Rind.Aarch64.VgAesGcmCt`
+and the four encapsulation theorems in `Rind.Aarch64.VgMlKem768Ct`.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states. `XWingApi` discharges them with
@@ -4965,6 +4966,34 @@ theorem rind.aarch64.witness.randomNonceSeal
  vg_chacha20_init_spec] -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
+
+/-- info: rind.aarch64.vg_mlkem768_encaps_x2_sha3_ct.witness witnesses rind.aarch64.vg_mlkem768_encaps_x2_sha3_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_x2_sha3_ct using vg_mlkem768_encaps_x2_sha3_ct.witness
+/-- info: 'rind.aarch64.vg_mlkem768_encaps_x2_sha3_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_x2_sha3_ct
+
+/-- info: rind.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3_ct.witness witnesses rind.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_x2_sha3_keccak_sha3_ct using vg_mlkem768_encaps_x2_sha3_keccak_sha3_ct.witness
+/-- info: 'rind.aarch64.vg_mlkem768_encaps_x2_sha3_keccak_sha3_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_x2_sha3_keccak_sha3_ct
+
+/-- info: rind.aarch64.vg_mlkem768_encaps_h_x2_sha3_ct.witness witnesses rind.aarch64.vg_mlkem768_encaps_h_x2_sha3_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_h_x2_sha3_ct using vg_mlkem768_encaps_h_x2_sha3_ct.witness
+/-- info: 'rind.aarch64.vg_mlkem768_encaps_h_x2_sha3_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_x2_sha3_ct
+
+/-- info: rind.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct.witness witnesses rind.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct using vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct.witness
+/-- info: 'rind.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct
 
 -- `Classical.choice` reaches these two through VG's `AArch64.eval`, which uses Lean
 -- core's `BitVec.instLinearOrderPackage`, whose proof uses `Classical.not_not` from 4.36.
