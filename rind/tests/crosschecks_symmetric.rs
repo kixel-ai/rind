@@ -878,7 +878,7 @@ mod hkdf {
             }
         }
 
-        // Keys built straight from an `Okm` match aws-lc-rs's conversions,
+        // Keys from `Prk::expand` match aws-lc-rs's conversions,
         // including keys longer than the PRK's hash output.
         #[test]
         fn keys(

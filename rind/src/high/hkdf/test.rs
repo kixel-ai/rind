@@ -270,6 +270,7 @@ fn secret_ikm() {
         let aead_tag = aead_key
             .seal_in_place_separate_tag(Nonce::assume_unique_for_key([0; 12]), &[], &mut [])
             .unwrap();
+        let mask = prk.expand(&info, &quic::AES_128).mask(&[7; 16]);
         let hmac_key = prk.expand(&info, &hmac::HMAC_SHA256);
         let hmac_tag = hmac::sign(&hmac_key, b"message");
         (
@@ -277,6 +278,7 @@ fn secret_ikm() {
             loaded,
             aead_tag.as_ref().to_vec(),
             hmac_tag.as_ref().to_vec(),
+            mask,
         )
     };
 
@@ -285,11 +287,12 @@ fn secret_ikm() {
         let wanted = derive(algorithm, &ikm);
 
         crate::low::ct::secret_slice(&mut ikm);
-        let (mut bytes, mut loaded, mut aead_tag, mut hmac_tag) = derive(algorithm, &ikm);
+        let (mut bytes, mut loaded, mut aead_tag, mut hmac_tag, mut mask) = derive(algorithm, &ikm);
         crate::low::ct::public_slice(&mut bytes);
         crate::low::ct::public_slice(&mut loaded);
         crate::low::ct::public_slice(&mut aead_tag);
         crate::low::ct::public_slice(&mut hmac_tag);
-        assert_eq!((bytes, loaded, aead_tag, hmac_tag), wanted);
+        crate::low::ct::public_slice(&mut mask);
+        assert_eq!((bytes, loaded, aead_tag, hmac_tag, mask), wanted);
     }
 }

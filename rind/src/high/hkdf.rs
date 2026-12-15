@@ -52,6 +52,7 @@ impl Salt {
     }
 
     /// Extracts a pseudorandom key from `secret` (HKDF-Extract).
+    #[must_use]
     pub fn extract(&self, secret: &[u8]) -> Prk {
         let _entry = Entry::new_secret();
         let prk = hmac::sign(&self.0, secret);
@@ -81,13 +82,14 @@ impl Prk {
     }
 
     /// Derives a key for the concatenation of `info` (HKDF-Expand).
+    #[must_use]
     pub fn expand<L: KeyType>(&self, info: &[&[u8]], key_type: L) -> L::Output {
         let mut buf = [0u8; MAX_OUTPUT_LEN];
         #[expect(
             clippy::indexing_slicing,
             reason = "sealed key types take at most MAX_OUTPUT_LEN bytes, well below 255 hash outputs"
         )]
-        let bytes = &mut buf[..key_type.key_len(Internal(()))];
+        let bytes = &mut buf[..L::key_len(&key_type, Internal(()))];
         self.expand_into(info, bytes);
         key_type.from_bytes(Internal(()), bytes)
     }
@@ -144,7 +146,7 @@ pub trait KeyType: sealed::Sealed {
 
     // Only expand can supply the token and guarantee the exact byte count.
     #[doc(hidden)]
-    fn key_len(&self, _: Internal) -> usize;
+    fn key_len(algorithm: &Self, _: Internal) -> usize;
     #[doc(hidden)]
     #[expect(
         clippy::wrong_self_convention,
@@ -176,8 +178,8 @@ mod aead_key {
     impl KeyType for &'static aead::Algorithm {
         type Output = aead::Key;
 
-        fn key_len(&self, _: Internal) -> usize {
-            aead::Algorithm::key_len(self)
+        fn key_len(algorithm: &Self, _: Internal) -> usize {
+            aead::Algorithm::key_len(algorithm)
         }
 
         fn from_bytes(self, _: Internal, bytes: &[u8]) -> Self::Output {
@@ -194,8 +196,8 @@ mod keys {
     impl KeyType for &'static aead::quic::Algorithm {
         type Output = aead::quic::HeaderProtectionKey;
 
-        fn key_len(&self, _: Internal) -> usize {
-            aead::quic::Algorithm::key_len(self)
+        fn key_len(algorithm: &Self, _: Internal) -> usize {
+            aead::quic::Algorithm::key_len(algorithm)
         }
 
         fn from_bytes(self, _: Internal, bytes: &[u8]) -> Self::Output {
@@ -209,8 +211,8 @@ mod keys {
     impl KeyType for &'static hmac::Algorithm {
         type Output = hmac::Key;
 
-        fn key_len(&self, _: Internal) -> usize {
-            self.tag_len()
+        fn key_len(algorithm: &Self, _: Internal) -> usize {
+            algorithm.tag_len()
         }
 
         fn from_bytes(self, _: Internal, bytes: &[u8]) -> Self::Output {
@@ -223,8 +225,8 @@ mod keys {
     impl KeyType for &'static Algorithm {
         type Output = Prk;
 
-        fn key_len(&self, _: Internal) -> usize {
-            self.0.tag_len()
+        fn key_len(algorithm: &Self, _: Internal) -> usize {
+            algorithm.0.tag_len()
         }
 
         fn from_bytes(self, _: Internal, bytes: &[u8]) -> Self::Output {
