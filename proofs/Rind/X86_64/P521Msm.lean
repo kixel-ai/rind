@@ -21,6 +21,9 @@ before it adds, so it is P-521's addition for any two points.
 -/
 namespace rind.x86_64.P521
 
+-- Jacobian and affine coordinates are fixed-length slices.
+attribute [local step] try_from_copy_ok
+
 /-! ## Affine coordinates
 
 `Swu.as_affine_spec` normalizes a point's Jacobian coordinates, as
@@ -185,9 +188,6 @@ theorem as_affine_spec (h : Runs) (pt : mid.p521.JacobianPoint) (P : nist.Point)
 end Swu
 
 abbrev feNat (fe : mid.p521.FieldElement) := wordsNat fe.val
-
--- Use the fixed-length copy spec to read affine coordinates.
-attribute [local step] try_from_copy_ok
 
 @[step]
 theorem point_x_spec (pt : mid.p521.AffinePoint) :
