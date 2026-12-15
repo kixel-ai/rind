@@ -18,18 +18,18 @@ private abbrev emptyInfo := (Array.repeat 0#usize emptyBytes).to_slice
 private theorem inputBound : 193 ≤ maxInput := by unfold maxInput; scalar_tac
 
 theorem hkdfAesGcm (h : RunsSha512) (hg : RunsClmulAesGcm) :
-    hypotheses_of% kdf.aead_key_from_spec := by
+    hypotheses_of% kdf.expand_aes_gcm_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, .AES_128,
     Or.inr (Or.inl hg), aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, trivial⟩
 
 theorem hkdfAesHeader (h : RunsSha512) (ha : RunsAes) :
-    hypotheses_of% kdf.aes_header_key_from_spec := by
+    hypotheses_of% kdf.expand_aes_header_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨ha, .HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, .AES_128,
     aead.quic.AES_128, Or.inl ⟨rfl, rfl⟩, trivial⟩
 
-theorem hkdfChaCha (h : RunsSha512) : hypotheses_of% kdf.aead_key_from_chacha20_poly1305_spec := by
+theorem hkdfChaCha (h : RunsSha512) : hypotheses_of% kdf.expand_chacha20_poly1305_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, trivial⟩
 

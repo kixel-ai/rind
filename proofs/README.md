@@ -3075,26 +3075,26 @@ and RFC 8018 as `Rind/HashSpec.lean` transliterates them:
   wipe by replacing each byte with zero. Only aarch64 translates `mid::pbkdf2_vg`; the other targets'
   second pass leaves it opaque, as no CPU of theirs runs it.
 
-HKDF's `From<Okm>` conversions, each filling the key's length of HKDF-Expand
-into a zeroed buffer and keying it, in `Rind/X86_64/Hkdf.lean`,
+HKDF's `prk_expand_spec` proves that `Prk::expand` passes exactly the requested
+HKDF-Expand bytes to the key constructor. Its concrete instances are in `Rind/X86_64/Hkdf.lean`,
 `Rind/X86_64/HkdfAes.lean`, and `Rind/X86_64/HkdfAead.lean` on both targets:
 
-- `hmac_key_from_spec`, `prk_from_spec`: the `hmac::Key` and `Prk` are keyed
+- `expand_hmac_spec`, `expand_prk_spec`: the `hmac::Key` and `Prk` are keyed
   under the algorithm with the `tag_len` bytes of HKDF-Expand;
-- `header_key_from_spec`: ChaCha20 header protection holds the 32 bytes of
+- `expand_chacha_header_spec`: ChaCha20 header protection holds the 32 bytes of
   HKDF-Expand, through `header_new_spec` over `chacha20_new`;
-- `aead_key_from_spec`: an AES-128-GCM, AES-192-GCM, or AES-256-GCM key holds AES-GCM for
+- `expand_aes_gcm_spec`: an AES-128-GCM, AES-192-GCM, or AES-256-GCM key holds AES-GCM for
   the `4 * nk` bytes of HKDF-Expand, under `RunsAesGcm`, through
   `aead_key_new_spec` over `aes_gcm_new`;
-- `aead_key_from_chacha20_poly1305_spec`: a ChaCha20-Poly1305 key holds the
+- `expand_chacha20_poly1305_spec`: a ChaCha20-Poly1305 key holds the
   32 bytes of HKDF-Expand, through `aead_key_new_chacha20_poly1305_spec` over
   `chacha20_poly1305_new`;
-- `aes_header_key_from_spec`: AES-128 or AES-256 header protection holds
+- `expand_aes_header_spec`: AES-128 or AES-256 header protection holds
   FIPS 197's round keys for the `4 * nk` bytes of HKDF-Expand, under
   `RunsAes`, through `aes_header_new_spec` over `aes_header_new`.
 
 `Rind/X86_64/Kdf/FunsExternal.lean`'s `new` wrappers turn a model's refusal into the panic its `expect` makes, so
-each conversion panics exactly where its `expect` does.
+each key constructor panics exactly where its `expect` does.
 
 HPKE's key schedule and contexts (RFC 9180), in `Rind/X86_64/Hpke.lean` on x86_64 and
 aarch64 (`admin/prove` writes the aarch64 file), against `Rind/HpkeSpec.lean`,
@@ -5344,7 +5344,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   SHA-1's, SHA-256's, and HMAC's, and
   `Rind/X86_64/{DigestApi,HmacApi,Hkdf,Pbkdf2}.lean`, the digest, HMAC, HKDF,
   and PBKDF2 APIs'; `Rind/X86_64/Hpke.lean`, HPKE's key schedule and contexts;
-  `Rind/X86_64/HkdfAead.lean`, HKDF's conversion to AES-GCM
+  `Rind/X86_64/HkdfAead.lean`, HKDF's expansion to AES-GCM
   and ChaCha20-Poly1305 keys, and `Rind/X86_64/HkdfAes.lean`, to AES
   header-protection keys; `Rind/Aes.lean`, FIPS 197's AES on bytes and its
   key schedule word by word; `Rind/<Arch>/AesKey.lean`, each target's key

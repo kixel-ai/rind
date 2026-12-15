@@ -165,12 +165,13 @@ impl fmt::Debug for Prk {
 }
 
 // Charon can root a translation at a module, but not at an impl on a
-// reference. The portable proof omits AEAD while retaining header protection.
+// reference. Aeneas calls every reference SharedStaticAlgorithm, so name
+// colliding impls explicitly. The portable proof omits AEAD while retaining header protection.
 mod aead_key {
     use super::*;
 
+    #[cfg_attr(rind_kdf, aeneas::rename("AeadSealed"))]
     impl sealed::Sealed for &'static aead::Algorithm {}
-    // Both HMAC and AEAD otherwise translate as Algorithm -> Key.
     #[cfg_attr(rind_kdf, aeneas::rename("AeadKeyType"))]
     impl KeyType for &'static aead::Algorithm {
         type Output = aead::Key;
@@ -188,6 +189,7 @@ mod aead_key {
 mod keys {
     use super::*;
 
+    #[cfg_attr(rind_kdf, aeneas::rename("QuicSealed"))]
     impl sealed::Sealed for &'static aead::quic::Algorithm {}
     impl KeyType for &'static aead::quic::Algorithm {
         type Output = aead::quic::HeaderProtectionKey;
@@ -202,6 +204,7 @@ mod keys {
         }
     }
 
+    #[cfg_attr(rind_kdf, aeneas::rename("HmacSealed"))]
     impl sealed::Sealed for &'static hmac::Algorithm {}
     impl KeyType for &'static hmac::Algorithm {
         type Output = hmac::Key;
@@ -215,6 +218,7 @@ mod keys {
         }
     }
 
+    #[cfg_attr(rind_kdf, aeneas::rename("HkdfSealed"))]
     impl sealed::Sealed for &'static Algorithm {}
     impl KeyType for &'static Algorithm {
         type Output = Prk;

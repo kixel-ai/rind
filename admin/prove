@@ -4100,6 +4100,9 @@ extract_kdf() {
     shift 2
     translates "$dir" || return 0
     (cd rind && charon cargo --preset=aeneas \
+        --rustc-arg=--cfg=rind_kdf \
+        '--rustc-arg=-Zcrate-attr=feature(register_tool)' \
+        '--rustc-arg=-Zcrate-attr=register_tool(aeneas)' \
         --start-from crate::high::hkdf::Salt::new \
         --start-from crate::high::hkdf::Salt::extract \
         --start-from crate::high::hkdf::Prk::expand \
@@ -4790,12 +4793,7 @@ translating extract x86_64 Argon2Ssse3 \
     --start-from crate::low::x86_64::argon2_ssse3::ssse3_round
 translating extract_curve448
 # Only the assembly targets model AEAD key derivation.
-aead_key_from=(
-    --start-from crate::high::hkdf::aead_key
-    --rustc-arg=--cfg=rind_kdf
-    '--rustc-arg=-Zcrate-attr=feature(register_tool)'
-    '--rustc-arg=-Zcrate-attr=register_tool(aeneas)'
-)
+aead_key_from=(--start-from crate::high::hkdf::aead_key)
 # HPKE's schedule, contexts and PQ seed derivation beside HKDF. The portable
 # backend lacks an AEAD model. These roots use Kem.id without calling Ops.
 hpke=(
