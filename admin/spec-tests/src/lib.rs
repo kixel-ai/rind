@@ -706,7 +706,7 @@ pub use cases::FUZZ_OPERATIONS;
 
 /// Checks the operation selected by the first byte, drawing its inputs from
 /// the remaining bytes and padding short inputs with a reproducible stream.
-pub fn fuzz_case(input: &[u8], ask: &mut dyn FnMut(&[&str]) -> String) {
+pub fn fuzz_case(input: &[u8], vectors: &Path, ask: &mut dyn FnMut(&[&str]) -> String) {
     let Some((&selector, bytes)) = input.split_first() else {
         return;
     };
@@ -715,7 +715,7 @@ pub fn fuzz_case(input: &[u8], ask: &mut dyn FnMut(&[&str]) -> String) {
         rng: Rng(0, bytes),
         random: 1,
         full: false,
-        vectors: PathBuf::new(),
+        vectors: vectors.to_owned(),
         counts: BTreeMap::new(),
         times: BTreeMap::new(),
         failures: Vec::new(),

@@ -2553,17 +2553,18 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
             let (n, e) = rsa_components(key.public_key().as_ref());
             let (n, e) = (hex(&n), hex(&e));
             let m = run.rng.message(300);
-            let mut sig = key.sign(sign, &m).unwrap();
             // The spec signs as rind does: PKCS#1 v1.5 deterministically, and
             // PSS with the salt rind drew, which only an empty one fixes.
             let [_, d, p, q] = &private[i % 2];
-            if scheme == "pkcs1" {
+            let sig = if scheme == "pkcs1" {
+                let sig = key.sign(sign, &m).unwrap();
                 run.check(
                     Rind,
                     "random",
                     &["rsa-pkcs1-sign", op, &n, d, p, q, &hex(&m)],
                     &hex(sig.as_ref()),
                 );
+                sig
             } else {
                 let unsalted = match op {
                     "sha256" => SigningAlgorithm::pss_sha256(PssSaltLength::Custom(0)),
@@ -2580,9 +2581,11 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
                 // rind's salt comes from the system source: the fuzzer checks
                 // the unsalted signature, which its input alone fixes.
                 if run.fuzzing() {
-                    sig = unsalted;
+                    unsalted
+                } else {
+                    key.sign(sign, &m).unwrap()
                 }
-            }
+            };
             // In fuzz mode, the unsalted signature verifies with an empty salt.
             let unsalted_verify;
             let (verify, hlen) = if run.fuzzing() && scheme == "pss" {
@@ -3334,6 +3337,10 @@ fn slhdsa_context(interface: &str, t: &Value) -> String {
 /// with their parameters, which their key generation and verification vectors
 /// check.
 fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
+    use rind::slh_dsa::{KeyPair, PublicKey};
+    if run.fuzzing() {
+        return slhdsa_fuzz::<P>(run, set);
+    }
     let fast = set.ends_with('f');
     let n = match &set[set.len() - 4..set.len() - 1] {
         "128" => 16,
@@ -3435,63 +3442,8 @@ fn slhdsa<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
         }
     }
 
-    slhdsa_random::<P>(run, set, n, ran_keygen, sign, random);
-}
-
-fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
-    run: &mut Run,
-    set: &str,
-    n: usize,
-    ran_keygen: bool,
-    sign: bool,
-    random: usize,
-) {
-    use rind::slh_dsa::{KeyPair, PublicKey};
     for _ in 0..random {
-        let key = if run.fuzzing() {
-            // rind generates from the system source: the fuzzer loads the key
-            // the spec makes from the input's seeds, which rind must accept,
-            // so a crash reproduces from the saved input. Only the PKCS#8
-            // header of the generated key is used.
-            let seeds = [run.rng.bytes(n), run.rng.bytes(n), run.rng.bytes(n)];
-            let words = [
-                "slhdsa-keygen",
-                set,
-                &hex(&seeds[0]),
-                &hex(&seeds[1]),
-                &hex(&seeds[2]),
-            ];
-            let got = run.ask(Rind, &words);
-            thread_local! {
-                static HEADERS: std::cell::RefCell<BTreeMap<String, Vec<u8>>> =
-                    std::cell::RefCell::default();
-            }
-            let header = HEADERS.with_borrow_mut(|headers| {
-                headers
-                    .entry(set.to_owned())
-                    .or_insert_with(|| {
-                        let template = KeyPair::<P>::generate().unwrap().to_pkcs8();
-                        let der = template.as_ref();
-                        der[..der.len() - 4 * n].to_vec()
-                    })
-                    .clone()
-            });
-            let sk = got.split_once(' ').map_or(got.as_str(), |(sk, _)| sk);
-            match KeyPair::<P>::from_pkcs8(&[header.as_slice(), &unhex(sk)].concat()) {
-                Ok(key) => key,
-                Err(e) => {
-                    run.fail(format!(
-                        "random: {}
-  spec: {got}
-  rind refuses its key: {e:?}",
-                        trim(&words)
-                    ));
-                    return;
-                }
-            }
-        } else {
-            KeyPair::<P>::generate().unwrap()
-        };
+        let key = KeyPair::<P>::generate().unwrap();
         let pkcs8 = key.to_pkcs8();
         // RFC 9909's private key, FIPS 205's encoding, ends the PKCS#8 v1.
         let der = pkcs8.as_ref();
@@ -3515,38 +3467,7 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
         // `message` draws below its bound, so 256 reaches the 255-byte maximum.
         let context = run.rng.message(256);
         let message = run.rng.message(256);
-        // rind's signatures are randomized from the system source: the
-        // fuzzer takes the spec's, with randomness from its input, once rind
-        // verifies it.
-        let signature: Vec<u8> = if run.fuzzing() {
-            let addrnd = run.rng.bytes(n);
-            let words = [
-                "slhdsa-sign",
-                set,
-                "external",
-                &hex(sk),
-                &hex(&message),
-                &hex(&context),
-                &hex(&addrnd),
-            ];
-            let got = run.ask(Rind, &words);
-            let signature = unhex(&got);
-            if PublicKey::<P>::new(pk)
-                .unwrap()
-                .verify(&context, &message, &signature)
-                .is_err()
-            {
-                run.fail(format!(
-                    "random: {}
-  spec: {got}
-  rind refuses it",
-                    trim(&words)
-                ));
-            }
-            signature
-        } else {
-            key.sign(&context, &message).unwrap().as_ref().to_vec()
-        };
+        let signature = key.sign(&context, &message).unwrap();
         let words = [
             "slhdsa-verify",
             set,
@@ -3554,10 +3475,10 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
             &hex(pk),
             &hex(&message),
             &hex(&context),
-            &hex(&signature),
+            &hex(signature.as_ref()),
         ];
         run.check(Rind, "random", &words, "1");
-        let mut bad = signature.clone();
+        let mut bad = signature.as_ref().to_vec();
         let at = run.rng.below(bad.len());
         bad[at] ^= 1 << run.rng.below(8);
         let words = [
@@ -3580,7 +3501,7 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
             &hex(&extended),
             &hex(&message),
             &hex(&context),
-            &hex(&signature),
+            &hex(signature.as_ref()),
         ];
         run.check(Rind, "random (extended key)", &words, "0");
 
@@ -3607,12 +3528,65 @@ fn slhdsa_random<P: rind::slh_dsa::ParameterSet>(
     }
 }
 
+/// Signing one message in Lean can take minutes. Replay a published signature
+/// or mutate its inputs so corpus replay only pays for verification.
+fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
+    static VECTORS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    let vectors = VECTORS.get_or_init(|| {
+        let path = run.path("../acvp/SLH-DSA-sigVer-FIPS205.json");
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+    });
+    let group = vectors["testGroups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| {
+            g["parameterSet"] == set
+                && g["signatureInterface"] == "external"
+                && g["preHash"] == "pure"
+        })
+        .unwrap();
+    let tests = group["tests"].as_array().unwrap();
+    let t = &tests[run.rng.below(tests.len())];
+    let mut pk = unhex(js(t, "pk"));
+    let mut ctx = unhex(js(t, "context"));
+    let mut msg = unhex(js(t, "message"));
+    let mut sig = unhex(js(t, "signature"));
+    match run.rng.below(5) {
+        0 => {}
+        1 => ctx = run.rng.message(257),
+        2 => msg = run.rng.message(1024),
+        choice => {
+            let bytes = if choice == 3 { &mut pk } else { &mut sig };
+            let at = run.rng.below(bytes.len());
+            bytes[at] ^= 1 << run.rng.below(8);
+        }
+    }
+    let valid = rind::slh_dsa::PublicKey::<P>::new(&pk)
+        .and_then(|key| key.verify(&ctx, &msg, &sig))
+        .is_ok();
+    run.check(
+        Rind,
+        "ACVP verification",
+        &[
+            "slhdsa-verify",
+            set,
+            "external",
+            &hex(&pk),
+            &hex(&msg),
+            &hex(&ctx),
+            &hex(&sig),
+        ],
+        if valid { "1" } else { "0" },
+    );
+}
+
 /// The operations `fuzz_case` selects among, by its first byte modulo this.
 pub const FUZZ_OPERATIONS: u8 = 36;
 
 /// Keeps the vector driver's comparisons and the fuzzer on the same paths.
 pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
-    use rind::{digest, kem, key_wrap::Mode, ml_dsa, slh_dsa};
+    use rind::{digest, kem, key_wrap::Mode, ml_dsa};
     let operation = selector % FUZZ_OPERATIONS;
     match operation {
         0..=3 => {
@@ -3684,8 +3658,10 @@ pub(crate) fn fuzz_case(run: &mut Run, selector: u8) {
         30 => mldsa_random::<ml_dsa::MlDsa65>(run, "65", true),
         31 => mldsa_random::<ml_dsa::MlDsa87>(run, "87", true),
         32 => {
-            // Fuzz mode generates and signs with the spec already.
-            slhdsa_random::<slh_dsa::SlhDsaSha2_128f>(run, "SLH-DSA-SHA2-128f", 16, false, false, 1)
+            let mut sets = SECTIONS.iter().filter(|(_, group, _)| *group == "slhdsa");
+            let index = run.rng.below(sets.clone().count());
+            let (_, _, check) = sets.nth(index).unwrap();
+            check(run);
         }
         33 => crate::core_models::random(run),
         34 => hpke::random(run),

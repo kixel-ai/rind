@@ -19,6 +19,6 @@ fuzz_target!(init: {
     SERVER.with(|_| ());
 }, |input: &[u8]| {
     SERVER.with_borrow_mut(|server| {
-        spec_tests::fuzz_case(input, &mut |words| server.ask(words));
+        spec_tests::fuzz_case(input, Path::new("thirdparty/vectors"), &mut |words| server.ask(words));
     });
 });

@@ -56,9 +56,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      # One input per operation (spec_tests::FUZZ_OPERATIONS), since the
-      # first byte picks one modulo their count: a seed per byte would run
-      # each operation several times, SLH-DSA's minutes-long signing too.
+      # The first byte selects an operation modulo FUZZ_OPERATIONS.
       - name: Seed the corpus
         run: |
           python3 - <<'PY'
@@ -72,20 +70,21 @@ jobs:
                   f.write(bytes([i]))
           PY
 
-      # Twenty minutes, one worker per core, each with its own spec-server. Fork
-      # mode ignores timeouts and OOMs unless told, which fuzz.yml fails on.
+      # Start each fork at full input length. Short-lived workers may never
+      # grow past four bytes on a fresh corpus of one-byte selectors.
       - name: Fuzz against Lean
         run: |
           cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle "$CORPUS" -- \
             -fork="$(nproc)" -ignore_crashes=0 -ignore_timeouts=0 -ignore_ooms=0 \
-            -rss_limit_mb=4096 -max_len=4096 -max_total_time=1200 -timeout=600
+            -rss_limit_mb=4096 -max_len=4096 -len_control=0 -max_total_time=1200 -timeout=600
 
       # A merge can skip a crashing input and still exit 0. Keep the original
       # corpus on failure. A slow-unit-* artifact records a successful input.
       - name: Minimize the corpus
         run: |
           mkdir .tmp-minimized
-          cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle .tmp-minimized "$CORPUS" -- -merge=1
+          cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle .tmp-minimized "$CORPUS" -- \
+            -merge=1 -rss_limit_mb=4096 -timeout=600
           failure=$(find "$ARTIFACTS" -type f ! -name 'slow-unit-*' -print -quit)
           if [ -n "$failure" ]; then
             ls -l "$ARTIFACTS"

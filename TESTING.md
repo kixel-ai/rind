@@ -468,24 +468,24 @@ a root workspace member outside `fuzz/`, so it shares the vetted
 `Cargo.lock` but stays off the usual fuzz target list and replay matrix;
 `just ci` runs its unit tests, which need no Lean, with the other crates'.
 
-Every input the fuzzer checks comes from its bytes, so a saved crash
-reproduces: where rind draws from the system source, the fuzzer takes a
-deterministic path instead. ML-KEM keys come from
-`DecapsulationKey::from_seed` and encapsulations from `kem::Message`;
-SLH-DSA keys are the spec's from input seeds, which rind must load; RSA-PSS
-signs with an empty salt, which the spec reproduces. For ECDSA, hedged
-ML-DSA, randomized SLH-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
+Saved crashes reproduce from the input and the checkout's vectors.
+ML-KEM keys come from `DecapsulationKey::from_seed` and encapsulations
+from `kem::Message`. RSA-PSS signs with an empty salt. SLH-DSA fuzzes
+verification across all twelve parameter sets by selecting ACVP cases
+and mutating the key, message, context or signature. The line-mode suite
+checks SLH-DSA key generation and signing, which can take minutes per case
+in Lean. For ECDSA, hedged ML-DSA, X-Wing encapsulation, and `RandomizedNonceKey`,
 which take no caller randomness, the spec signs, encapsulates, or seals
 with input bytes and rind must verify, decapsulate, or open the result. The
 line-mode vector driver still checks rind's own randomized outputs.
 
-On a host with cargo-fuzz and nightly Rust, build the server with
+From the repository root on a host with cargo-fuzz and nightly Rust, build the server with
 `nix develop .#prove --command admin/prove spec-server`, then run:
 
 ```shell
 SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
   cargo +nightly fuzz run --fuzz-dir admin/spec-fuzz lean_oracle -- \
-  -max_len=4096 -max_total_time=120 -timeout=600
+  -max_len=4096 -len_control=0 -max_total_time=120 -timeout=600
 ```
 
 ## Scheduled workflows

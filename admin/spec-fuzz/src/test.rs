@@ -61,8 +61,8 @@ fn persistent_server() {
     let mut warm = None;
     for i in 0..100_000 {
         assert_eq!(
-            server.ask(&["sha256", "616263"]),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            server.ask(&["sha256", "616263ff"]),
+            "8e3b08dc1236880bf0c55873db58b12d8bf0398b1b17c9686e015ccfe098d35d"
         );
         if i == 1_000 {
             warm = rss_kib(&server);
@@ -89,7 +89,11 @@ fn every_operation() {
         let input: Vec<u8> = std::iter::once(selector)
             .chain((0..512u32).map(|i| (i * 31 + u32::from(selector)) as u8))
             .collect();
-        spec_tests::fuzz_case(&input, &mut |words| server.ask(words));
+        spec_tests::fuzz_case(
+            &input,
+            Path::new("../../thirdparty/vectors"),
+            &mut |words| server.ask(words),
+        );
     }
     server.finish().unwrap();
 }
