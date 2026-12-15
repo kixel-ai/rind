@@ -3,7 +3,7 @@
 #
 # rind's structured copy of the AVX2 half of aws-lc's `chacha20_poly1305_seal`, from
 # crypto/cipher_extra/asm/chacha20_poly1305_x86_64.pl at aws-lc
-# aadfbaa4c5d9ca44715cba9848157354c56c21bb: aws-lc's instructions, in the
+# 3368c472b359e47089b28c3d66937eb55bcbe75e: aws-lc's instructions, in the
 # structure of `sealAvx2` in
 # `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean`, whose bytes
 # `admin/prove lean` checks this assembles to. Each comment names the aws-lc
