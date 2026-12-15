@@ -15,6 +15,7 @@ members = [
   "rind-jsonwebtoken",
   "fuzz",
   "admin/spec-tests",
+  "admin/spec-fuzz",
   "admin/wasm-fixture"
 ]
 

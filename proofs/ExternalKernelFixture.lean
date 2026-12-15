@@ -34,9 +34,18 @@ run_meta addDecl <| .axiomDecl {
 
 theorem usesFake : false = true := fake._native.bv_decide.ax_1_5
 
+/-- info: rind.witness.noArguments witnesses usesFake; outside facts: [] -/
+#guard_msgs in
+#check_witness usesFake using rind.witness.noArguments
+
 /-- error: usesFake depends on axioms: [fake._native.bv_decide.ax_1_5] -/
 #guard_msgs in
 #bv_axioms usesFake
 
 theorem checkedBV (x : BitVec 4) : (x + 1) * (x + 1) = x * x + 2 * x + 1 := by bv_decide
+theorem checkedBVWitness : hypotheses_of% checkedBV := ⟨0#4, trivial⟩
+
+/-- info: checkedBVWitness witnesses checkedBV; outside facts: [] -/
+#guard_msgs in
+#check_witness checkedBV using checkedBVWitness
 #bv_axioms checkedBV
