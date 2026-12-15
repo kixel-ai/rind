@@ -974,7 +974,10 @@
                 )
                 "Bun pins disagree: site/package.json's packageManager must be bun@${pkgs.bun.version}, the Bun in the pinned nixpkgs, which CI's site job also reads. Update them together.";
               mkDevShell {
-                packages = [ pkgs.bun ];
+                packages = [
+                  pkgs.bun
+                  pkgs.git
+                ];
                 # Bun.WebView takes this browser over any on $PATH. nixpkgs has
                 # no Chromium for Darwin, where Bun finds an installed Chrome.
                 env = pkgs.lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin) {
