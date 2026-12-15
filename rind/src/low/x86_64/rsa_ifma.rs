@@ -461,9 +461,7 @@ mod tests {
         use low::ct::secret_slice;
 
         low::force_vg_contracts();
-        if form512 {
-            super::super::cpu::force_rsa_fp16();
-        }
+        super::super::cpu::force_rsa_form512(form512);
         let token = HaveAvx512ForRsa::check().expect("the IFMA check is forced");
         low::ct_binsec::checked(|| {
             for w in [16, 24, 32] {

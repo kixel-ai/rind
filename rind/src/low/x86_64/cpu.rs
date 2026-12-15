@@ -336,8 +336,10 @@ pub(crate) struct VgContracts {
 /// ChaCha20-Poly1305, RSA, and HMAC routines pass on this thread from now on,
 /// and returns tokens for its ChaCha20 and AES ones, in a test
 /// `admin/ct-binsec` runs: it sets `RIND_CT_BINSEC` and stubs every one, so
-/// none runs on a CPU without their features. aws-lc's RSAZ takes the RSA
-/// token too and is not stubbed, so a forcing test runs no RSA but VG's.
+/// none runs on a CPU without their features. What else a region runs on a
+/// forced token runs natively, so this requires the features of that code.
+/// aws-lc's RSAZ takes the RSA token too and is not stubbed, so a forcing test
+/// runs no RSA but VG's.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_vg_contracts() -> VgContracts {
@@ -345,12 +347,15 @@ pub(crate) fn force_vg_contracts() -> VgContracts {
         std::env::var_os("RIND_CT_BINSEC").is_some(),
         "only admin/ct-binsec, which stubs VG's AVX-512 routines, may force them"
     );
-    // The region runs AES-NI's key schedule natively, which `admin/ct-binsec`
-    // denies only because BINSEC cannot decode it, and stubs instead.
+    // `aes`, all of `AES_HARDWARE`, for the AES-NI key schedule, which
+    // `admin/ct-binsec` denies only because BINSEC cannot decode it, and stubs
+    // instead; `chacha20`, AVX2, for rind's two-block kernel on the tail.
     for (feature, present) in [
         ("aes", is_x86_feature_detected!("aes")),
         ("pclmulqdq", is_x86_feature_detected!("pclmulqdq")),
+        ("ssse3", is_x86_feature_detected!("ssse3")),
         ("sse4.1", is_x86_feature_detected!("sse4.1")),
+        ("avx2", is_x86_feature_detected!("avx2")),
     ] {
         assert!(present, "{feature}");
     }
@@ -387,8 +392,8 @@ impl HaveAvx512ForRsa {
     /// [`HaveAvx512ForRsa::is_desktop_zen5`] at 2048 bits.
     pub(crate) fn fp16(self) -> bool {
         #[cfg(test)]
-        if FORCE_RSA_FP16.get() {
-            return true;
+        if let Some(forced) = FORCE_RSA_FORM512.get() {
+            return forced;
         }
         has(AVX512FP16)
     }
@@ -401,25 +406,32 @@ impl HaveAvx512ForRsa {
     /// 24h) ran it about 21% slower, on both its core types, so it and the
     /// models nobody has timed get `false`, as does a VM that hides the model.
     pub(crate) fn is_desktop_zen5(self) -> bool {
+        #[cfg(test)]
+        if let Some(forced) = FORCE_RSA_FORM512.get() {
+            return forced;
+        }
         has(DESKTOP_ZEN5)
     }
 }
 
 #[cfg(test)]
 std::thread_local! {
-    /// Whether [`HaveAvx512ForRsa::fp16`] holds on this thread whatever the
-    /// CPU has. Set only by [`force_rsa_fp16`].
-    static FORCE_RSA_FP16: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    /// What [`HaveAvx512ForRsa::fp16`] and
+    /// [`HaveAvx512ForRsa::is_desktop_zen5`] return on this thread whatever
+    /// the CPU, or `None` to ask it. Set only by [`force_rsa_form512`].
+    static FORCE_RSA_FORM512: core::cell::Cell<Option<bool>> =
+        const { core::cell::Cell::new(None) };
 }
 
-/// Makes [`HaveAvx512ForRsa::fp16`] hold on this thread from now on, so that
-/// a test takes VG's CRT form for two 512-bit multipliers at every width.
-/// Which routine runs changes, but not what the CPU must have, as each runs on
-/// every CPU [`HaveAvx512ForRsa`] is for.
+/// Makes both checks that pick VG's CRT form for two 512-bit multipliers
+/// return `form512` on this thread from now on, so that a test takes that form,
+/// or the other, at every width on any CPU. Which routine runs changes, but not
+/// what the CPU must have, as each runs on every CPU [`HaveAvx512ForRsa`] is
+/// for.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
-pub(crate) fn force_rsa_fp16() {
-    FORCE_RSA_FP16.set(true);
+pub(crate) fn force_rsa_form512(form512: bool) {
+    FORCE_RSA_FORM512.set(Some(form512));
 }
 
 /// Proof that the CPU has what pyca/verified-garbage's X25519 and Ed25519

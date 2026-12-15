@@ -1281,7 +1281,8 @@ are VG's), which `vg-print` and `admin/vg-bytes --progs` bind to VG's assembly
 text; no theorem about rind's wrappers uses them. Those for AVX-512 IFMA stand
 for the routines' leakage where `low::x86_64::p256_vg::ct_binsec_p256_ifma`
 checks the Rust around them under BINSEC, each stubbed by its contract, in
-place of an SDE trace. Since `Rind.X86_64.Axioms` imports them, and so reaches the
+place of an SDE trace. No region runs the ADX ECDSA verification of either
+curve, or x86_64's P-384 public key without ADX. Since `Rind.X86_64.Axioms` imports them, and so reaches the
 ignored tables, a direct Lake build or an editor session needs
 `admin/import-vg-models --tables` run first, as `admin/prove` does.
 

@@ -1,8 +1,13 @@
-# [M] aarch64 pyca/verified-garbage wrappers gain BINSEC regions
+# [M] Remaining pyca/verified-garbage wrappers gain BINSEC regions
 
 ## Goal
 
-rind's Rust around every `pyca/verified-garbage` (VG) routine it calls on aarch64 is checked by a `ct_binsec_*` region, the routine stubbed by its Lean leakage contract, and each `ct_qemu_*` harness drops the VG cases those regions cover. Lean states every contract on both targets (`proofs/Rind/<Arch>/Vg*Ct.lean`), x86_64's wrappers have their regions, and `ct_binsec_chacha20_poly1305_vg` and `ct_binsec_mlkem768_vg_aarch64` cover the SVE2 ChaCha20-Poly1305 and ML-KEM-768 encapsulation.
+rind's Rust around every `pyca/verified-garbage` (VG) routine it calls is checked by a `ct_binsec_*` region, the routine stubbed by its Lean leakage contract where BINSEC cannot decode it, and each `ct_qemu_*` harness drops the VG cases those regions cover. Lean states every contract on both targets (`proofs/Rind/<Arch>/Vg*Ct.lean`).
+
+Regions already cover:
+
+- on x86_64, every AVX-512 and VAES routine, stubbed, and, run natively on a CPU with AVX2 and ADX, AVX2 ChaCha20 (`ct_binsec_chacha20`), the ADX P-256 public key (`ct_binsec_p256_ifma`) and ECDH (`ct_binsec_ecdh_p256`), the ADX P-384 `d·G` (`ct_binsec_ecdh_p384`), and the RSA precompute (`ct_binsec_rsa2048_sign`);
+- on aarch64, SVE2 ChaCha20-Poly1305 (`ct_binsec_chacha20_poly1305_vg`) and ML-KEM-768 encapsulation (`ct_binsec_mlkem768_vg_aarch64`).
 
 ## Hosts
 
@@ -14,7 +19,11 @@ Decided 2026-12-10 (maintainer, `/quest-plan`) to use the checked leakage proofs
 
 Follows the choices settled with the maintainer on 2026-11-21:
 
-- Add each remaining routine to `admin/ct-binsec`'s `CONTRACTS`, checking that every leakage projection in its contract is public in rind's call, and force the CPU check that picks it, as x86_64's `force_vg_contracts` does:
+- On x86_64, add regions for the wrappers that have none, with no stub if BINSEC decodes the routine:
+  - ADX ECDSA verification, P-256 (`vg_ecdsa_p256_verify_adx`) and P-384 (`vg_ecdsa_p384_verify_adx`), whose inputs are all public;
+  - ML-KEM-768 encapsulation, with `H(ek)` given or not, at the baseline, AVX, and AVX2 widths, which takes a secret message, and both encapsulation key checks, whose input is public;
+  - P-384's `d·G` without ADX (`vg_ec_p384_public_key`), which takes a secret scalar.
+- On aarch64, add each remaining routine to `admin/ct-binsec`'s `CONTRACTS`, checking that every leakage projection in its contract is public in rind's call, and force the CPU check that picks it, as x86_64's `force_vg_contracts` does:
   - AES-GCM's powers setup, seal, and open (`low::aarch64::aes_gcm_vg`, `VgAesGcmCt.lean`), retiring `ct_qemu_aes_gcm_vg`;
   - NEON ChaCha20-Poly1305 seal and open (`VgChaCha20Poly1305Ct.lean`), retiring `ct_qemu_chacha20poly1305`'s VG cases;
   - ChaCha20 on SVE2 (`VgChaCha20Ct.lean`), retiring `ct_qemu_chacha20`'s VG cases;
