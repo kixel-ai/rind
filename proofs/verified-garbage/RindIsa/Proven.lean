@@ -15,6 +15,7 @@ public import RindIsa.X86_64.AesGcmAvx2
 public import RindIsa.X86_64.AesGcmAvx512
 public import RindIsa.X86_64.ChaCha20Poly1305
 public import RindIsa.X86_64.ChaCha20Ssse3
+public import RindIsa.X86_64.Compare
 public import RindIsa.X86_64.MulP521
 public import RindIsa.X86_64.MixAdd
 public import RindIsa.X86_64.MlDsa
@@ -277,9 +278,22 @@ def rewrites : List Rewrite :=
   [{ blockPath := "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521",
      original := MulP521.original, rewritten := MulP521.rewritten }]
 
+/-- Table prefixes passed by address to inline blocks, without a relocation. -/
+structure InlineStatic where
+  staticPath : String
+  words : List (BitVec 32)
+
+def inlineStatics : List InlineStatic :=
+  [{ staticPath := "rind::low::x86_64::mldsa::POINTWISE_QDATA",
+     words := List.replicate 8 58728449 ++ List.replicate 8 8380417 },
+   { staticPath := "rind::low::x86_64::mldsa::qdata::QDATA",
+     words := List.replicate 8 8380417 ++ List.replicate 8 58728449 }]
+
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=
-  [("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
+  [("rind::low::x86_64::cpu::ct_compare_16", Compare.fixed),
+   ("rind::low::x86_64::cpu::ct_compare_bytes", Compare.bytes),
+   ("rind::low::x86_64::mldsa_ntt::mldsa_ntt", MlDsa.ntt),
    ("rind::low::x86_64::mldsa_intt::mldsa_intt", MlDsa.intt),
    ("rind::low::x86_64::mldsa_reduce::mldsa_reduce", MlDsa.reduce),
    ("rind::low::x86_64::mldsa_pointwise::mldsa_pointwise", MlDsa.pointwise),

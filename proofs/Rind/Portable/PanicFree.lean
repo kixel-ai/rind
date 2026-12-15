@@ -1,11 +1,12 @@
 module
 public import Rind.PanicFree
+public import Rind.Portable.SlhDsaApi
 public import Rind.Portable.RsaDispatch
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 
 /-!
-# RSA's hostile-input entry points never panic, on the portable backend
+# RSA's and SLH-DSA's hostile-input entry points never panic, on the portable backend
 
 As `Rind/X86_64/PanicFree.lean` states x86_64's: RSA public-key loading for
 every DER input, and SHA-256 verification with any key it loads, of any
@@ -66,5 +67,25 @@ theorem rsa_pkcs1_verify_panic_free (h : Runs) (hheld : low.entry.Entry.assert_h
   split at hr
   · simp at hr
   · exact rsa_sha256_verify_panic_free h hb pk _ _ hr.1 hr.2.2.1 message signature hm
+
+/-! ## SLH-DSA -/
+
+section
+open rind.portable.slhdsa rind.spec.slhdsa mid.slhdsa SlhDsaAddress SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage
+  SlhDsaGlue SlhDsaApi
+
+/-- Verification never panics for any public key bytes and signature, with
+the prefixed message within the hash's input bound for accepted contexts. -/
+theorem slhdsa_verify_panic_free (hb : Sha256Blocks) (h512 : RunsSha512) (h3 : RunsSha3)
+    (hent : ∃ e, low.entry.Entry.new_public = ok e)
+    {X SK : Type} {mp : Usize} (inst : high.signature.slh_dsa.ParameterSet X (Std.Array U8 mp) SK)
+    (P : Params) (hP : P ∈ all) (hc : Consts inst.midslhdsaParamsInst P) (hg : Glue)
+    (hpk : IsBytes inst.midslhdsaParamsInst.utilByteArrayPublicKeyInst)
+    (pk : Std.Array U8 mp) (ctx message signature : Slice U8)
+    (hmsg : ctx.length ≤ 255 → 2 + ctx.length + message.length ≤ maxInput - 96) :
+    PanicFree (high.signature.slh_dsa.PublicKey.verify inst pk ctx message signature) :=
+  .of_spec (api_verify_spec hb h512 h3 hent inst P hP hc hg hpk pk ctx message signature hmsg)
+
+end
 
 end rind.portable

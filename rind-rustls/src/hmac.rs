@@ -4,7 +4,7 @@ use rind::{hkdf, hmac};
 use rustls::crypto;
 use rustls::crypto::tls13::{HkdfExpander, OkmBlock, OutputLengthError};
 
-/// The HMAC behind TLS 1.2's PRF; TLS 1.3's HKDF signs with `rind::hmac` itself.
+/// The HMAC behind TLS 1.2's PRF.
 #[cfg(feature = "tls12")]
 pub struct Hmac(&'static hmac::Algorithm);
 
@@ -40,15 +40,12 @@ impl Hkdf {
     /// HKDF-Extract.
     fn extract(&self, salt: Option<&[u8]>, secret: &[u8]) -> Box<dyn HkdfExpander> {
         let salt = salt.unwrap_or(self.zeroes());
-        // HKDF-Extract is HMAC keyed with the salt (RFC 5869 section 2.2), as
-        // `hkdf::Salt::extract` computes behind a `Result` that never fails.
-        let prk = hmac::sign(&hmac::Key::new(self.1, salt), secret);
-        self.expander(prk.as_ref())
+        self.expander(hkdf::Salt::new(self.0, salt).extract(secret))
     }
 
-    fn expander(&self, prk: &[u8]) -> Box<dyn HkdfExpander> {
+    fn expander(&self, prk: hkdf::Prk) -> Box<dyn HkdfExpander> {
         Box::new(Expander {
-            prk: hkdf::Prk::new(self.0, prk),
+            prk,
             hash_len: self.1.tag_len(),
         })
     }
@@ -64,7 +61,7 @@ impl crypto::tls13::Hkdf for Hkdf {
     }
 
     fn expander_for_okm(&self, okm: &OkmBlock) -> Box<dyn HkdfExpander> {
-        self.expander(okm.as_ref())
+        self.expander(hkdf::Prk::new(self.0, okm.as_ref()))
     }
 
     fn hmac_sign(&self, key: &OkmBlock, message: &[u8]) -> crypto::hmac::Tag {

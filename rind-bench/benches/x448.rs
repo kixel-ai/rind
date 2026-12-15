@@ -27,13 +27,16 @@ mod x448_ecdh {
 
     #[bench]
     fn rustcrypto() {
-        use ed448_goldilocks::{Scalar, curve::MontgomeryPoint};
+        use ed448_goldilocks::elliptic_curve::{bigint::U448, scalar::FromUintUnchecked};
+        use ed448_goldilocks::{EdwardsScalar, MontgomeryPoint};
         let mut bytes = [0; 56];
         getrandom::fill(&mut bytes).unwrap();
         bytes[0] &= 252;
         bytes[55] |= 128;
-        let scalar = Scalar::from_bytes(bytes);
-        black_box(&MontgomeryPoint::generator() * &scalar);
+        // The Montgomery ladder reads all 448 clamped bits. Reducing modulo
+        // the Edwards subgroup order would undo the clamping.
+        let scalar = EdwardsScalar::from_uint_unchecked(U448::from_le_slice(&bytes));
+        black_box(&MontgomeryPoint::GENERATOR * &scalar);
         let shared = &MontgomeryPoint(PEER) * &scalar;
         assert_ne!(shared.as_bytes(), &[0; 56]);
         black_box(shared);

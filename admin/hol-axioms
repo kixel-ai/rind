@@ -350,7 +350,7 @@ class Wrapper:
     """A Rust function whose body is one `asm!` block: its arguments, the
     block's register operands, and its options."""
 
-    def __init__(self, arch, path, entry=None, *, sysv_symbol=None):
+    def __init__(self, arch, path, entry=None, *, sysv_symbol=None, inline=False):
         crate, *module, name = path.split("::")
         if crate != "rind" or module[:2] != ["low", arch]:
             raise Untranslatable(f"{path} is not in rind::low::{arch}")
@@ -371,7 +371,7 @@ class Wrapper:
                          Path(ROOT, "proofs/hol-light/objects.txt").read_text(), re.M):
                 sysv_symbol = symbol
         naked = sysv_symbol is not None
-        inline = local and not naked and "fold" not in entry
+        inline = inline or (local and not naked and "fold" not in entry)
         self.stores = {}
         self.fields = {}
         self.early = None

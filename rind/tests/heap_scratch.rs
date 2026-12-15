@@ -287,6 +287,22 @@ fn ed25519() {
 }
 
 #[test]
+fn ed448() {
+    use rind::ed448::KeyPair as Ed448KeyPair;
+    assert_zeroed("Ed448 key generation", || Ed448KeyPair::generate().unwrap());
+    let pkcs8 = [(); 2].map(|()| {
+        let key = Ed448KeyPair::generate().unwrap();
+        key.to_pkcs8().as_ref().to_vec()
+    });
+    assert_independent("Ed448 load", pkcs8.clone(), |der| {
+        Ed448KeyPair::from_pkcs8(der).unwrap()
+    });
+    let keys = pkcs8.map(|der| Ed448KeyPair::from_pkcs8(&der).unwrap());
+    assert_independent("Ed448 export", keys.each_ref(), |key| key.to_pkcs8());
+    assert_independent("Ed448 signing", keys.each_ref(), |key| key.sign(b"message"));
+}
+
+#[test]
 fn ml_dsa() {
     use rind::ml_dsa::{MlDsa44, MlDsa65, MlDsa87};
     ml_dsa_set::<MlDsa44>();
@@ -654,16 +670,16 @@ fn symmetric() {
         });
     }
 
-    use rind::hkdf::{HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Prk, Salt, legacy::HKDF_SHA1};
+    use rind::hkdf::{HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, Salt, legacy::HKDF_SHA1};
     use rind::hmac;
     for algorithm in [&HKDF_SHA1, &HKDF_SHA256, &HKDF_SHA384, &HKDF_SHA512] {
         assert_independent("HKDF", keys, |ikm| {
-            let prk = Salt::new(algorithm, b"salt").extract(ikm).unwrap();
+            let prk = Salt::new(algorithm, b"salt").extract(ikm);
             let info: &[&[u8]] = &[b"info"];
             let mut out = [0u8; 200];
             prk.fill(info, &mut out).unwrap();
-            let next = Prk::from(prk.expand(info, algorithm).unwrap());
-            let key = aead::Key::from(prk.expand(info, &AES_256_GCM).unwrap());
+            let next = prk.expand(info, algorithm);
+            let key = prk.expand(info, &AES_256_GCM);
             (out, next, key)
         });
     }

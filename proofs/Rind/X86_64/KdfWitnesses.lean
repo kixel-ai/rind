@@ -14,6 +14,10 @@ theorem prk (h : RunsSha512) : hypotheses_of% kdf.prk_fill_spec := by
   obtain ⟨k, hk⟩ := key h
   exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, emptyBytes, trivial⟩
 
+theorem expandHmac (h : RunsSha512) : hypotheses_of% kdf.expand_hmac_spec := by
+  obtain ⟨k, hk⟩ := key h
+  exact ⟨.HMAC_SHA512, ⟨h.1, h⟩, [], k, hk, emptyInfo, inputBound, trivial⟩
+
 theorem expand (h : RunsSha512) : hypotheses_of% kdf.hkdf_fill :=
   ⟨.HMAC_SHA512, ⟨h.1, h⟩, emptyBytes, emptyBytes, emptyInfo, emptyBytes,
     by decide, Nat.le_trans (by decide : 128 ≤ 193) inputBound, inputBound, by decide, trivial⟩

@@ -18,15 +18,31 @@ Landed:
   - Per-module build times on a 24-core host: `X86_64.Funs` went from 431 s to about 10 s, and `Aarch64.Funs` from 189 s to about 8 s.
   - A one-line comment in `rind/src/mid/p256.rs` now re-elaborates only the NIST and Curves translations on x86_64 and aarch64. armv7, still one translation, rebuilds whole ([split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md)).
 - SHA-3's sponge, the hashes, HMAC, and the error types stay in the target's translation: ML-KEM, ML-DSA, SLH-DSA, and X-Wing all reach the sponge, and an item two families share must stay in the target's.
+- **Curve25519 and NIST agreement proofs.** Done in [kixel-ai/rind#1892](https://github.com/kixel-ai/rind/pull/1892). The `*Agreement` modules sit above `Curves.Funs` on x86_64 and aarch64. Portable copies `X25519Agreement` over dalek. Armv7 copies `X25519Agreement` with its own NEON dispatch, and the P-256 and P-384 agreement and key-loading layers with its generic backends, and still uses one translation outside Nist. The shared byte and slice lemmas live below both curve families, and ECDSA uses SEC 1 decompression without importing OPRF.
 
-Remaining, so an edit to one algorithm's Rust rebuilds only its own proofs:
-1. **Curve25519 proofs that import NIST, through the agreement API.** Each curve's base proof imports `Curves.Funs` for its `high::agreement` wrapper: on x86_64, `X25519.lean` (and `Dispatch.lean`, which it imports), `P256Agree.lean`, `P256.lean`, `P384.lean`, `P384Keygen.lean`, `P521.lean`, and `P521Keygen.lean`; on aarch64, their copies. So a NIST edit still rebuilds `X25519`, `Ed25519`, the X-Wing proofs, and the reverse. Move each curve's agreement theorems into a layer above `Curves.Funs`, such as `<Curve>Agreement.lean`, and update `admin/prove`'s aarch64 copy list. Also cut the edges from NIST proofs into Curve25519 ones:
-   - `P256Signature` and `P521Msm` import `Ed25519`. Move the helpers they take below both families, as #1825 moved `leNat_inj` into `Rind.Ed25519`.
-2. **AES and ChaCha20 share the Symmetric family.** A ChaCha20 edit rebuilds the AES proofs and the reverse. Split Symmetric into AES with AES-GCM, and ChaCha20 with ChaCha20-Poly1305, keeping what both reach (the AEAD dispatch, `Blockwise`, GHASH's callers) in the target or in a family both sit above, as Curves does.
-3. **Measure impact:** for a one-line semantic edit in each family's Rust, report `admin/prove lean`'s wall time and CPU seconds, and how many Lean modules re-elaborate, before and after.
+Remaining:
+2. **Split AES and ChaCha20 below the Symmetric family.** Use three layers as with Curves. Keep `Symmetric` above `Aes` and `ChaCha20` with `family_lean <Arch> Symmetric Aes ChaCha20`. Keep `crate::aead`, `crate::cipher`, QUIC header protection, and AEAD dispatch in `Symmetric`. Put AES, CBC, CTR, KW, GCM, and GHASH in `Aes`, and ChaCha20, Poly1305, ChaCha20-Poly1305, and XChaCha20 in `ChaCha20`.
+   - Move the helpers behind `ChaCha20Avx2 → AesGcmBy8` and `ChaCha20Poly1305Api → AesKey` below both families. Keep `QuicDispatch` above both since it models both masks.
+   - Split `Symmetric/{Types,Funs}External.lean`, `Generated/S2nSymmetric.lean`, and the corresponding entries in `admin/hol-axioms-x86_64.toml` by family.
+   - Extend the portable, MCU, and armv7 copy rewrites for the new namespaces that their translations lack. Update `admin/lean-translations` and its test, including Kdf's Symmetric imports.
+   - Coordinate with [split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md). If that lands first, use the family imports armv7 has gained. Otherwise extend the armv7 rewrites here and have the armv7 split remove them as it adds the families.
+3. **Measure impact.** For one line changed in each family's Rust, report `admin/prove lean`'s wall time, CPU seconds, and how many Lean modules re-elaborate. Repeat the NIST and Curve25519 edits with comparable cache state, and repeat the AES and ChaCha20 edits after item 2.
+
+   The runs used a warmed Lake build, `nice -n 19`, and `CARGO_BUILD_JOBS=6` in the Nix proof shell. CPU time is user plus system time. The module count is the number of distinct `Rind` modules in Lake's `Built` or `Building` lines. The temporary edits changed the translated Lean and each stopped at an affected proof, so the counts cover the observed elaborations, including failed attempts.
+
+   | Baseline Rust edit | Wall | CPU seconds | Modules |
+   | --- | ---: | ---: | ---: |
+   | P-256 output tag XORed with a masked zero | 7:48.02 | 3843.10 | 71 |
+   | X25519 public-key byte 0 XORed with 1 | 5:02.33 | 2494.89 | 113 |
+   | AES QUIC mask byte 0 XORed with 0 | 6:04.94 | 2677.53 | 129 |
+   | ChaCha20 QUIC mask byte 0 XORed with 0 | 9:22.67 | 3965.65 | 227 |
+
+   The after trials reused Lake artifacts for the edited family from the baseline trials. They skipped work such as `Nist.Funs` and the NIST tables in the P-256 trial and `Curve25519.Funs` in the X25519 trial. The after wall times, CPU times, and module counts cannot be compared with the baseline.
+
+   On x86_64 and aarch64, the import graph now keeps `X25519`, `Ed25519`, `XWing`, and `XWingApi` outside the NIST rebuild, and the three NIST curves, their signature proofs, `EcdsaPublicKey`, `KeyLoad`, and `P521KeyLoad` outside the Curve25519 rebuild. Both edits still invalidate `Curves.Funs`, the agreement modules, and HPKE setup. Armv7 still shares its base translation.
 
 What the next family will meet, as the earlier ones did:
-- Items only the family reaches leave the target's translation and come with the family. Items two families share must stay in the target's: start them there (`admin/prove`'s `assembly` array).
+- Move items only one family reaches into that family. Start shared dependencies that call neither sibling in the target's translation (`admin/prove`'s `assembly` array). Put callers of both siblings in a family above them.
 - Two siblings' `@[discriminant]` instances take the same global name, so an enum two families build starts from the target.
 - A constant the target translates as a value, the family, which leaves it opaque, reads as a computation: its `FunsExternal` gives it with a `@[step]` spec, or the family includes the inherent impl's `_::NAME`.
 - A family translated above siblings passes them to `family_lean`, which drops their duplicates and opens their namespaces. The proofs `open rind.<arch>.<family>`; names in the namespace chain win over opened ones, so the root `curve25519` namespace is `_root_.curve25519` inside `rind.x86_64`.

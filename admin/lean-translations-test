@@ -103,6 +103,8 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
+    assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
+    assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
 
     write(rind / "X86_64/RsaMont.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
     write(rind / "Armv7/RsaMont.lean", "module\npublic import Rind.Armv7.Bignum\n")
@@ -140,7 +142,7 @@ public import Rind.X86_64.RsaSign
     # The generated agreement dispatch imports the P-256 family too.
     write(rind / "X86_64/P256Dispatch.lean", "module\npublic import Rind.X86_64.Nist.Funs\n")
     assert select("Rind.Armv7.P256Dispatch") == ["Armv7", "Armv7.Nist", "Der"]
-    for module in ("Naf", "Rng", "SignatureBuffer"):
+    for module in ("Naf", "Rng", "SignatureBuffer", "P521Scalar", "P521Signature"):
         assert select(f"Rind.Armv7.{module}") == ["Armv7", "Armv7.Nist", "Der"]
     assert select("Rind.Armv7.Funs") == ["Armv7", "Der"]
     assert select("Rind.Aarch64.X25519Check") == ["Aarch64", "Aarch64.Curve25519", "Der"]

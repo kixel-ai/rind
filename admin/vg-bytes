@@ -466,6 +466,8 @@ def rejects(message):
 
 def self_test():
     """Check instruction comparison, relocation binding, and model grouping without a build."""
+    with rejects("missing roots: ['vg_b']"):
+        check_roots(["vg_a", "vg_b"], {"vg_a": []})
     sections = {".rodata.k": "rind::low::other::K"}
     for sym, want in (("rind::low::x86_64::vg::k::K+0x8", ("K", 8)),
                       ("rind::low::other::K", ("rind::low::other::K", 0)),
@@ -657,6 +659,7 @@ def check_vex(a, text, rind_statics, vg_statics, bound, checked):
     functions' lines and instructions, padding dropped."""
     vex = read_printed(a.vex_progs)
     ours = {}
+    check_roots(["vg_x25519_exchange_ifma", "vg_ed25519_verify_avx2_ifma"], vex)
     for name, lines in vex.items():
         if name not in text:
             fail(f"vg-print x86_64-vex's {name} is not a routine of VG's text")
@@ -707,16 +710,19 @@ def check_vex(a, text, rind_statics, vg_statics, bound, checked):
     return result
 
 
+def check_roots(roots, printed):
+    if missing := set(roots) - printed.keys():
+        fail(f"vg-print missing roots: {sorted(missing)}")
+
+
 def check_progs(a, text):
-    """The functions `vg-print` printed, by name: the text of each `Prog` rind's
-    leakage axioms are about, and of each function it calls. Fails unless each
-    is VG's assembly text of that function, line for line, so that VG's text,
-    which the machine code is checked against, is the printer's text of that
-    `Prog`. A `Prog` and its text are one only if VG's printer is injective on
-    them, which it is not in general (it prints `frame` and `block` alike, and
-    loses how a block is grouped), so that link is VG's printer's: it is in the
-    trusted base, not checked here."""
+    """Check the printed text of each root and its callees against VG's assembly.
+    Lean checks program identity before printing, including frame boundaries
+    that the trusted printer erases.
+    """
     funcs = read_printed(a.progs)
+    roots = runpy.run_path(str(Path(__file__).with_name("import-vg")))["ROOTS"]
+    check_roots(roots[a.arch], funcs)
     for name, lines in funcs.items():
         if name not in text:
             fail(f"vg-print's {name} is not a routine of VG's text")
@@ -727,7 +733,7 @@ def check_progs(a, text):
                 if g != w:
                     fail(f"vg-print's {name} differs from VG's text at line {i + 1}: {g!r} against {w!r}")
             fail(f"vg-print's {name} has {len(got)} lines, VG's text {len(want)}")
-    print(f"admin/vg-bytes: {a.arch}: {len(funcs)} functions of the `Prog`s rind's axioms are about "
+    print(f"admin/vg-bytes: {a.arch}: {len(funcs)} functions of the checked `Prog`s "
           f"print as VG's text")
     return funcs
 
@@ -743,7 +749,7 @@ def main():
                    help="the objects of rind's release build, whose vendored routines to check")
     p.add_argument("--smoke", action="store_true", help="check a flipped byte in a copy of a rind object")
     p.add_argument("--progs", type=Path,
-                   help="`vg-print`'s output: the text of each `Prog` rind's leakage axioms are about")
+                   help="`vg-print`'s output: the text of each checked root and its callees")
     p.add_argument("--vex-progs", type=Path,
                    help="`vg-print x86_64-vex`'s output: the text of the code rind runs with AVX-IFMA")
     a = p.parse_args()
@@ -852,7 +858,7 @@ def main():
             add_groups(lines, insns)
     for name in printed:
         if a.rind and name not in checked:
-            fail(f"{name} is the text of a `Prog` rind states an axiom about, but rind's build has no such routine")
+            fail(f"{name} is printed by vg-print, but rind's build has no such routine")
 
     for (t, vg_raw, llvm_raw), k in sorted(ENCODINGS.items()):
         print(f"admin/vg-bytes: {t!r} is {vg_raw} in VG's code, {llvm_raw} assembled, the same "

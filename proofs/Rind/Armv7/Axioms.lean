@@ -29,7 +29,7 @@ public import Rind.Armv7.ChaCha20Poly1305Api
 public import Rind.Armv7.ChaCha20Poly1305
 public import Rind.Armv7.XChaCha20Poly1305
 public import Rind.Armv7.HaclPoly1305Buffer
-public import Rind.Armv7.X25519
+public import Rind.Armv7.X25519Agreement
 public import Rind.Armv7.Ed25519
 public import Rind.Armv7.AeadWitnesses
 public import Rind.Armv7.AesWitnesses

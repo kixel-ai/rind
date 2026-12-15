@@ -145,6 +145,22 @@ theorem pop_refines (r : Reg) : Leaves (.pop r) 16 := by
   rw [release_mem, h.sp]
   exact congrArg (fun m => lose m s.sp 16 s.unknowns) h.mem
 
+theorem subtract_sp (a : Machine) (n : Nat) (hn : n < 4096) : execute (.subImm 31 31 (.ofNat 12 n) 0 0 1 1) a =
+    some { a with sp := a.sp - BitVec.ofNat 64 n } := by
+  change some { a with sp := (AddWithCarry (a.sp.setWidth 64)
+    (~~~(extend (BitVec.ofNat 12 n) 64)) 1).1.setWidth 64 } = _
+  rw [BitVec.setWidth_eq, BitVec.setWidth_eq, minus,
+    show extend (BitVec.ofNat 12 n) 64 = BitVec.ofNat 64 n from
+      BitVec.setWidth_ofNat_of_le_of_lt (by decide) hn]
+
+theorem add_sp (a : Machine) (n : Nat) (hn : n < 4096) : execute (.add 31 31 (.ofNat 12 n) 0 0 0 1) a =
+    some { a with sp := a.sp + BitVec.ofNat 64 n } := by
+  change some { a with sp := (AddWithCarry (a.sp.setWidth 64)
+    (extend (BitVec.ofNat 12 n) 64) 0).1.setWidth 64 } = _
+  rw [plus, BitVec.setWidth_eq, BitVec.setWidth_eq,
+    show extend (BitVec.ofNat 12 n) 64 = BitVec.ofNat 64 n from
+      BitVec.setWidth_ofNat_of_le_of_lt (by decide) hn]
+
 theorem alloc_refines (n : Nat) (hn : n < 4096) : Enters (.alloc n) n := by
   obtain ⟨w, enc, dec⟩ := alloc_word n hn
   refine ⟨w, enc, ?_⟩
@@ -155,13 +171,7 @@ theorem alloc_refines (n : Nat) (hn : n < 4096) : Enters (.alloc n) n := by
   have sp : (s.sp - BitVec.ofNat 64 n).toNat % 16 = 0 := by
     simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
     omega
-  have run : execute (.subImm 31 31 (.ofNat 12 n) 0 0 1 1) a =
-      some { a with sp := a.sp - BitVec.ofNat 64 n } := by
-    change some { a with sp := (AddWithCarry (a.sp.setWidth 64)
-      (~~~(extend (BitVec.ofNat 12 n) 64)) 1).1.setWidth 64 } = _
-    rw [BitVec.setWidth_eq, BitVec.setWidth_eq, minus,
-      show extend (BitVec.ofNat 12 n) 64 = BitVec.ofNat 64 n from
-        BitVec.setWidth_ofNat_of_le_of_lt (by decide) hn]
+  have run := subtract_sp a n hn
   rw [h.sp] at run
   exact ⟨_, stepped dec rfl run,
     ⟨⟨h.gpr, rfl, h.nzcv, h.dit, h.low, h.mem⟩, ⟨rfl, rfl, rfl, by simp [addrs]⟩, rfl⟩, sp, rfl, rfl, rfl⟩
@@ -176,13 +186,7 @@ theorem free_refines (n : Nat) (hn : n < 4096) : Leaves (.free n) n := by
   have sp : (s.sp + BitVec.ofNat 64 n).toNat % 16 = 0 := by
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
     omega
-  have run : execute (.add 31 31 (.ofNat 12 n) 0 0 0 1) a =
-      some { a with sp := a.sp + BitVec.ofNat 64 n } := by
-    change some { a with sp := (AddWithCarry (a.sp.setWidth 64)
-      (extend (BitVec.ofNat 12 n) 64) 0).1.setWidth 64 } = _
-    rw [plus, BitVec.setWidth_eq, BitVec.setWidth_eq,
-      show extend (BitVec.ofNat 12 n) 64 = BitVec.ofNat 64 n from
-        BitVec.setWidth_ofNat_of_le_of_lt (by decide) hn]
+  have run := add_sp a n hn
   rw [h.sp] at run
   refine ⟨_, stepped dec rfl run, rfl,
     ⟨⟨h.gpr, rfl, h.nzcv, h.dit, h.low, ?_⟩, ⟨rfl, rfl, rfl, by simp [addrs, interfere]⟩, rfl⟩, sp, rfl, rfl, rfl⟩
