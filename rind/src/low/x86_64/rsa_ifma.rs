@@ -413,7 +413,6 @@ fn be_bytes(words: &[u64], out: &mut [u8]) {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::super::adx_mux::tests::Rng;
-    use super::super::ct_sde;
     use super::*;
 
     /// Under `admin/ctgrind`, VG's CRT values are computed from the primes
@@ -449,142 +448,74 @@ mod tests {
         }
     }
 
-    /// `words` as `bytes` big-endian bytes.
-    fn be(words: &[u64], bytes: usize) -> Vec<u8> {
-        let mut out = vec![0; bytes];
-        be_bytes(words, &mut out);
-        out
-    }
+    // Valgrind and BINSEC cannot run VG's IFMA routines. Their leakage is
+    // VG's proven contracts, which `Rind.X86_64.VgRsaCt` imports; these check
+    // the Rust around them, which force its CPU check, while
+    // `admin/ct-binsec` stubs each routine by its contract (`CONTRACTS`), at
+    // every width.
 
-    // `admin/ct-sde` runs the `_ifma_` and `_nofp16_` tests on Ice Lake,
-    // which lacks AVX512_FP16, and the others on Sapphire Rapids, which has
-    // it.
+    /// The CRT of a key of secret `w`-word `p` and `q`, with the values
+    /// `IfmaCrt` keeps for them, and secret `dp`, `dq`, `qinv`, and `x`. Only
+    /// `n` and its Montgomery values are public.
+    fn binsec_crt(form512: bool) {
+        use low::ct::secret_slice;
 
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_crt_ifma_2048() {
-        trace_crt(16, false, false);
-    }
-
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_crt_ifma_3072() {
-        trace_crt(24, false, false);
-    }
-
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_crt_ifma_4096() {
-        trace_crt(32, false, false);
-    }
-
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_crt_ifma512_2048() {
-        trace_crt(16, true, true);
-    }
-
-    /// The form for two 512-bit multipliers without AVX-512 FP16, as desktop
-    /// Zen 5 takes it at 2048 bits: Ice Lake is neither, so this forces
-    /// desktop Zen 5's dispatch.
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_crt_ifma512_nofp16_2048() {
-        super::super::cpu::force_rsa_desktop_zen5();
-        trace_crt(16, false, true);
+        low::force_vg_contracts();
+        super::super::cpu::force_rsa_form512(form512);
+        let token = HaveAvx512ForRsa::check().expect("the IFMA check is forced");
+        low::ct_binsec::checked(|| {
+            for w in [16, 24, 32] {
+                // The stubs need no key, as their contracts' leakage does not:
+                // only an odd `n` whose top word is nonzero.
+                let mut ifma = IfmaCrt {
+                    w,
+                    pre: [!0; 6 * MAX_PRIME_WORDS],
+                    p: [!0; MAX_PRIME_WORDS],
+                    q: [!0; MAX_PRIME_WORDS],
+                };
+                secret_slice(&mut ifma.pre[4 * w..]);
+                secret_slice(&mut ifma.p);
+                secret_slice(&mut ifma.q);
+                assert_eq!(ifma.takes_512(token), form512);
+                let mut x = [1; 16 * MAX_PRIME_WORDS];
+                let mut crt = [[1; 8 * MAX_PRIME_WORDS]; 3];
+                secret_slice(&mut x);
+                crt.iter_mut().for_each(|v| secret_slice(v));
+                let [dp, dq, qinv] = crt.each_ref().map(|v| &v[..8 * w]);
+                let mut out = [0; 16 * MAX_PRIME_WORDS];
+                core::hint::black_box(ifma.crt(&mut out[..16 * w], &x[..16 * w], dp, dq, qinv));
+                core::hint::black_box(&out);
+            }
+        });
     }
 
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_crt_ifma512_3072() {
-        trace_crt(24, true, true);
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_rsa_crt_ifma() {
+        binsec_crt(false);
     }
 
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_crt_ifma512_4096() {
-        trace_crt(32, true, true);
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_rsa_crt_ifma512() {
+        binsec_crt(true);
     }
 
-    /// The CRT of a key of odd `w`-word `p` and `q` with their top bits set,
-    /// and `dp`, `dq`, `qinv`, and `x` below `p`, `q`, `p`, and `n`, all
-    /// from the seed. The exponentiations need no primes to take their
-    /// path. The SDE model has AVX-512 FP16 if `fp16`, and the CRT takes the
-    /// form for two 512-bit multipliers if `form512`.
-    fn trace_crt(w: usize, fp16: bool, form512: bool) {
-        let mut rng = Rng(ct_sde::seed());
-        let bits = 64 * w as u32;
-        let mut prime = || {
-            let mut p: [u64; MAX_PRIME_WORDS] = rng.words(bits);
-            p[0] |= 1;
-            p[w - 1] |= 1 << 63;
-            p
-        };
-        let (p, q) = (prime(), prime());
-        let pi = low::PosInt::<MAX_PRIME_WORDS>::from_words(&p[..w]).unwrap();
-        let qi = low::PosInt::<MAX_PRIME_WORDS>::from_words(&q[..w]).unwrap();
-        let n: low::PosInt<{ 2 * MAX_PRIME_WORDS }> = low::PosInt::mul(&pi, &qi);
-        let ifma = IfmaCrt::new(n.as_words(), n.pub_montifier().as_words(), &p[..w], &q[..w]);
-        assert!(ifma.runs(), "AVX-512 IFMA");
-        let token = HaveAvx512ForRsa::check().unwrap();
-        assert_eq!(token.fp16(), fp16, "the SDE model takes the other routine");
-        assert_eq!(
-            ifma.takes_512(token),
-            form512,
-            "the test takes the other routine"
-        );
-        let mut below_top = |bits| {
-            let mut v: [u64; 2 * MAX_PRIME_WORDS] = rng.words(bits);
-            // Two top bits clear, so `x < 2^(2 bits - 2) <= n`, as VG's CRT
-            // refuses a larger one, and each CRT value is below its prime.
-            v[bits as usize / 64 - 1] >>= 2;
-            v
-        };
-        let (dp, dq, qinv, x) = (
-            below_top(bits),
-            below_top(bits),
-            below_top(bits),
-            below_top(2 * bits),
-        );
-        let (dp, dq, qinv) = (be(&dp, 8 * w), be(&dq, 8 * w), be(&qinv, 8 * w));
-        let x = be(&x, 16 * w);
-        let mut out = vec![0; 16 * w];
-        assert!(ct_sde::traced(|| ifma.crt(&mut out, &x, &dp, &dq, &qinv)));
-    }
-
+    /// The public operation on a secret `x`.
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_public_ifma_2048() {
-        trace_public(32);
-    }
-
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_public_ifma_3072() {
-        trace_public(48);
-    }
-
-    #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_public_ifma_4096() {
-        trace_public(64);
-    }
-
-    /// The public operation with `e = 65537` on an `x` from the seed, below a
-    /// `k`-word `n` the same for every seed: it is constant time only in `x`.
-    fn trace_public(k: usize) {
-        let mut n: [u64; MAX_WORDS] = Rng(1).words(64 * k as u32);
-        n[0] |= 1;
-        n[k - 1] |= 1 << 63;
-        let ni = low::PosInt::<MAX_WORDS>::from_words(&n[..k]).unwrap();
-        let mut pre = n[..k].to_vec();
-        pre.extend_from_slice(ni.pub_montifier().as_words());
-        let mut x: [u64; MAX_WORDS] = Rng(ct_sde::seed()).words(64 * k as u32);
-        x[k - 1] >>= 1;
-        let x = be(&x, 8 * k);
-        let mut out = vec![0; 8 * k];
-        let ifma = RsaIfma::check(8 * k, 65537).expect("AVX-512 IFMA");
-        let e = [1, 0, 1];
-        assert!(ct_sde::traced(|| ifma.public(&mut out, &pre, &e, &x)));
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_rsa_public_ifma() {
+        low::force_vg_contracts();
+        low::ct_binsec::checked(|| {
+            for k in [256, 384, 512] {
+                let ifma = RsaIfma::check(k, 65537).expect("the IFMA check is forced");
+                let pre = [!0; 2 * 512 / 8];
+                let x = low::ct::into_secret([1; 512]);
+                let mut out = [0; 512];
+                let (out, x) = (&mut out[..k], &x[..k]);
+                core::hint::black_box(ifma.public(out, &pre[..k / 4], &[1, 0, 1], x));
+                core::hint::black_box(out);
+            }
+        });
     }
 }

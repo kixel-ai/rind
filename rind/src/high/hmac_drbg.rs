@@ -333,25 +333,23 @@ mod tests {
         assert_eq!(crate::low::ct::into_public(nonces::<Sha384>(&key)), wanted);
     }
 
+    // The generators keyed by VG's AVX-512 routine, which valgrind and BINSEC
+    // cannot run, as `high::hmac`'s `ct_binsec_hmac_key_vg` describes.
     #[cfg(rind_backend = "x86_64")]
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_hmac_drbg_key_fp16() {
-        use crate::low::ct_sde;
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_hmac_drbg_key_vg() {
+        use crate::low::ct::into_secret;
 
-        assert!(Sha384::hmac_states(b"key").is_some(), "AVX-512 FP16");
-        assert!(Sha512::hmac_states(b"key").is_some(), "AVX-512 FP16");
-        let seed = ct_sde::seed().to_le_bytes();
-        let entropy = [seed; 4];
-        let reseed = [seed.map(|byte| !byte); 4];
-        let (entropy, reseed) = (entropy.as_flattened(), reseed.as_flattened());
-        ct_sde::traced(|| {
-            (
-                draw::<Sha384>(entropy, reseed),
-                draw::<Sha512>(entropy, reseed),
-                nonces::<Sha384>(entropy),
-                nonces::<Sha512>(entropy),
-            )
+        crate::low::force_vg_contracts();
+        crate::low::ct_binsec::checked(|| {
+            let (entropy, reseed) = (into_secret([0x5a; 32]), into_secret([0x3c; 32]));
+            core::hint::black_box((
+                draw::<Sha384>(&entropy, &reseed),
+                draw::<Sha512>(&entropy, &reseed),
+                nonces::<Sha384>(&entropy),
+                nonces::<Sha512>(&entropy),
+            ));
         });
     }
 

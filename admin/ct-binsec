@@ -26,7 +26,7 @@
 #
 # Run it as `sh/subshell.sh binsec -- admin/ct-binsec`.
 
-import argparse, functools, json, os, re, struct, subprocess, sys, tempfile, time
+import argparse, functools, json, os, re, struct, subprocess, sys, tempfile, textwrap, time
 
 # What gdb runs in the test: stop at the region, make the thread's stack
 # readable, dump the process, record each value the region declassifies,
@@ -121,7 +121,9 @@ print("EXIT {}".format(int(gdb.parse_and_eval("$_exitcode"))))
 # and `admin/ct-qemu`: on x86_64, AES-NI, VAES, every EVEX encoding, and
 # AVX-IFMA's VEX one; on aarch64, the crypto extension's AES, PMULL, and
 # SHA instructions, SHA3's, SVE2's `xar`, and the `msr` that sets DIT.
-# Denying AES leaves vpaes, whose `tbl` the script stubs. rind does not run
+# Denying AES leaves vpaes, whose `tbl` the script stubs, but a region that
+# calls verified-garbage's AES routines expands its key with AES-NI, whose
+# instructions `STUBS` gives fresh secret results. rind does not run
 # the SHA512 instructions, which BINSEC also cannot decode.
 # See UPSTREAM.md, "BINSEC cannot decode much of what rind runs".
 UNDECODED = {
@@ -137,7 +139,9 @@ UNDECODED = {
 # the length of what the pointer points to; the (argument, length) of each
 # output it writes, the length an int or `LEN` for the length its pointer's
 # argument names; and the (argument, offset, length) of each input its
-# contract lets its trace depend on, besides the pointers and lengths. A
+# contract lets its trace depend on, besides the pointers and lengths, the
+# length as for an output, or BINSEC's expression for it over the arguments
+# `vg0`, `vg1`, and so on, for one that is not its pointer's count. A
 # test forces the CPU check that picks them, so that BINSEC checks the Rust
 # around them, which replaces each with a stub that loads through every
 # pointer (a sized one only when its length is nonzero, since an empty
@@ -150,6 +154,11 @@ UNDECODED = {
 # public pointers, lengths, and leaked bytes, and branches on and indexes by
 # none of the secrets it gives or takes.
 PTR, LEN = "ptr", "len"
+CRT = (
+    [k for i in range(10) for k in (2 * i + 1, LEN)],
+    [(0, LEN)],
+    [(2, 0, LEN), (18, 0, "((vg3 + 7) lsr 3) * 16")],
+)
 CONTRACTS = {
     "x86_64": {
         # (seed, ek, dk, scratch), (dk, ct, key, scratch), (ek, m, key, ct,
@@ -163,6 +172,63 @@ CONTRACTS = {
         # (out, d, peer, scratch), leaking the peer's public key, all 65
         # bytes: `Rind.X86_64.VgP256Ct`.
         "vg_ecdh_p256_ifma": ([PTR] * 4, [(0, 32)], [(2, 0, 65)]),
+        # (public, digest, digest_len, sig, scratch), leaking every input.
+        "vg_ecdsa_p256_verify_ifma": ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 65), (1, 0, LEN), (3, 0, 64)]),
+        # (out, scalar, point, scratch) and (out, scalar, scratch);
+        # (public, expanded, seed, scratch), (sig, expanded, public, msg,
+        # msg_len, scratch), and (public, msg, msg_len, sig, scratch),
+        # leaking every input: `Rind.X86_64.VgCurve25519Ct`.
+        "vg_x25519_exchange_ifma": ([PTR] * 4, [(0, 32)], []),
+        "vg_x25519_base_ifma": ([PTR] * 3, [(0, 32)], []),
+        "vg_ed25519_key_pair_avx2_ifma": ([PTR] * 4, [(0, 32), (1, 64)], []),
+        "vg_ed25519_sign_expanded_avx2_ifma": ([PTR, PTR, PTR, 4, LEN, PTR], [(0, 64)], []),
+        "vg_ed25519_verify_avx2_ifma": ([PTR, 2, LEN, PTR, PTR], [], [(0, 0, 32), (1, 0, LEN), (3, 0, 64)]),
+        # (state, data, len), leaking the count of keystream bytes left, the
+        # state's word at 128. `vg_chacha20_init`, which BINSEC runs, writes
+        # it from the block counter: `Rind.X86_64.VgChaCha20Ct`.
+        "vg_chacha20_apply_avx512vl": ([PTR, 2, LEN], [(0, 768), (1, LEN)], [(0, 128, 8)]),
+        # (key, nonce, aad, aad_len, data, len, tag), leaking the lengths,
+        # and open whether it returns 1, which the stub fixes:
+        # `Rind.X86_64.VgChaCha20Poly1305Ct`.
+        "vg_chacha20_poly1305_seal_ifma": ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN), (6, 16)], []),
+        "vg_chacha20_poly1305_open_ifma": ([PTR, PTR, 3, LEN, 5, LEN, PTR], [(4, LEN)], []),
+        # (schedule, rounds, ctr, data, blocks, scratch), leaking the rounds,
+        # the blocks, and the counter's low 32 bits, its last four bytes:
+        # `Rind.X86_64.VgAesCtrCt`.
+        "vg_aes_ctr_vaes": ([PTR, LEN, PTR, 4, LEN, PTR], [(2, 16), (3, "vg4 * 16")], [(2, 12, 4)]),
+        # (ctx), and (ctx, rounds, nonce, nonce_len, aad, aad_len, data, len,
+        # tag), open with tag_len after it, leaking the rounds, the lengths,
+        # the context's count of powers, its word at 1024, and open whether it
+        # returns 1. `prepare` sets the count to 48 whatever the key, so its
+        # stub leaves it public: `Rind.X86_64.VgAesGcmCt`.
+        "vg_aes_gcm_prepare_vpclmul_avx512": ([PTR], [(0, 1024)], []),
+        "vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512": (
+            [PTR, LEN, 3, LEN, 5, LEN, 7, LEN, PTR],
+            [(6, LEN), (8, 16)],
+            [(0, 1024, 8)],
+        ),
+        "vg_aes_gcm_open_prepared_vaes_vpclmul_avx512": (
+            [PTR, LEN, 3, LEN, 5, LEN, 7, LEN, 9, LEN],
+            [(6, LEN)],
+            [(0, 1024, 8)],
+        ),
+        # (inner, outer, key, key_len): `Rind.X86_64.VgHmacCt`.
+        "vg_hmac_sha384_init_avx512": ([PTR, PTR, 3, LEN], [(0, 192), (1, 192)], []),
+        "vg_hmac_sha512_init_avx512": ([PTR, PTR, 3, LEN], [(0, 192), (1, 192)], []),
+        # (out, n_len, pre, pre_len, e, e_len, input, input_len, scratch,
+        # scratch_len), `pre` and `scratch` in words, leaking `pre`, the
+        # modulus and its `R^2 mod n`, and `e`: `Rind.X86_64.VgRsaCt`.
+        "vg_rsa_public_precomputed_checked_ifma": (
+            [1, LEN, 3, LEN, 5, LEN, 7, LEN, 9, LEN],
+            [(0, LEN)],
+            [(2, 0, "vg3 * 8"), (4, 0, LEN)],
+        ),
+        # (out, n, input, p, q, dp, dq, qinv, scratch, pre), each with its
+        # length after it, leaking `n` and the first values in `pre`, the
+        # modulus and its `R^2 mod n`, two words for each eight bytes of `n`,
+        # rounded up, but not those for `p` and `q` after them.
+        "vg_rsa_private_crt_precomputed_ifma": CRT,
+        "vg_rsa_private_crt_precomputed_ifma512": CRT,
     },
     "aarch64": {
         # As on AVX-512, both Keccak variants leak only ρ from ek,
@@ -381,6 +447,18 @@ def umaxp(ops, _):
     return f"q{dst} := " + " :: ".join(reversed(out))
 
 
+def aesni(ops, _):
+    """A fresh secret for the result, which a round or key schedule step
+    computes from a key: more than it can depend on, so nothing missed."""
+    *_, src, dst = ops
+    # Load through any other address, which must be public. One relative to
+    # the instruction's own is.
+    load = memory(src, 16)
+    if not (load or re.fullmatch(r"%xmm\d+|-?0x[0-9a-f]+\(%rip\)", src)) or not re.fullmatch(r"%xmm\d+", dst):
+        return None
+    return ("libc_i := ({}){{63..0}}\n".format(load) if load else "") + "{} := secret".format(dst.lstrip("%"))
+
+
 def stmxcsr(ops, _):
     """MXCSR's default, which BINSEC does not model: Intel's mitigation then
     loads its own value, as on a CPU that needs it."""
@@ -399,7 +477,8 @@ STUBS = {
     | {"stmxcsr": stmxcsr, "ldmxcsr": ldmxcsr}
     | {"movmskps": movmskps, "vmovmskps": movmskps, "vpermpd": vpermpd, "vmovshdup": vmovshdup}
     | {"vbroadcastf128": vbroadcastf128, "vextractps": vextractps}
-    | {"vextractf128": vextractf128},
+    | {"vextractf128": vextractf128}
+    | {"aesenc": aesni, "aesenclast": aesni, "aeskeygenassist": aesni},
     "aarch64": {"mrs": mrs, "tbl": tbl, "cnt": cnt, "umaxp": umaxp},
 }
 
@@ -518,6 +597,9 @@ NT_PRSTATUS = 1
 
 # Each target's word size, for the script's loop counters.
 WORD = {"x86_64": 64, "aarch64": 64, "arm": 32}
+
+# How many arguments each target's C ABI passes in registers.
+ARG_REGISTERS = {"x86_64": 6, "aarch64": 8}
 
 # A path that panics ends where the panic begins, as one may where a value
 # declassified afresh lets it.
@@ -675,7 +757,13 @@ def contract_stubs(target, addrs):
             continue
         kinds, outputs, leaked = CONTRACTS[arch(target)][name]
         args = ["vg{}".format(i) for i in range(len(kinds))]
-        out += "\nreplace {:#x} ({}) by\n".format(addr, ", ".join(args))
+        # BINSEC names the arguments in registers. x86_64's others follow the
+        # return address on the stack.
+        in_registers = args[: ARG_REGISTERS[arch(target)]]
+        out += "\nreplace {:#x} ({}) by\n".format(addr, ", ".join(in_registers))
+        for i, a in enumerate(args[len(in_registers) :]):
+            assert arch(target) == "x86_64"
+            out += "  {}<{}> := @[rsp + {}, 8]\n".format(a, word, 8 * (i + 1))
         for a, kind in zip(args, kinds):
             if kind == PTR:
                 out += "  libc_i := uext{} @[{}]\n".format(word, a)
@@ -687,21 +775,28 @@ def contract_stubs(target, addrs):
             else:
                 out += "  if vg{} <> 0 then\n    libc_i := uext{} @[{}]\n  end\n".format(kind, word, a)
         for i, offset, size in leaked:
-            out += "  for i<{}> in {} to {} do\n".format(word, offset, offset + size - 1)
             # Each bit, so that a byte whose secret part leaves it nonzero
             # still fails.
-            for b in range(8):
-                out += "    if @[vg{} + i]{{{}}} then\n      libc_i := 0\n    end\n".format(i, b)
-            out += "  end\n"
+            bits = "".join(
+                "if @[vg{} + {} + i]{{{}}} then\n  libc_i := 0\nend\n".format(i, offset, b) for b in range(8)
+            )
+            out += each_byte(kinds, i, size, word, bits)
         for i, size in outputs:
-            if size == LEN:
-                n = "vg{}".format(kinds[i])
-                out += "  if {} <> 0 then\n".format(n)
-                out += "    for i<{}> in 0 to {} - 1 do\n      @[vg{} + i] := secret\n    end\n  end\n".format(word, n, i)
-            else:
-                out += "  for i<{}> in 0 to {} do\n    @[vg{} + i] := secret\n  end\n".format(word, size - 1, i)
+            out += each_byte(kinds, i, size, word, "@[vg{} + i] := secret\n".format(i))
         out += "  return 1\nend\n"
     return out
+
+
+def each_byte(kinds, arg, size, word, body):
+    """`body` for each `i` below `size`, as `CONTRACTS` gives the length of
+    what argument `arg` points to."""
+    if size == LEN:
+        size = "vg{}".format(kinds[arg])
+    last = size - 1 if isinstance(size, int) else "{} - 1".format(size)
+    out = "for i<{}> in 0 to {} do\n{}end\n".format(word, last, textwrap.indent(body, "  "))
+    if not isinstance(size, int):
+        out = "if {} <> 0 then\n{}end\n".format(size, textwrap.indent(out, "  "))
+    return textwrap.indent(out, "  ")
 
 
 def contract_offsets(exe, target):

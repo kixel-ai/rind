@@ -507,8 +507,6 @@ fn store_256(v: __m256i) -> [u8; 32] {
 mod tests {
     use super::*;
     use crate::low::ct;
-    use crate::low::x86_64::adx_mux::tests::Rng;
-    use crate::low::x86_64::ct_sde;
 
     // The CPU's fastest path hides the others from every other test, so
     // each path the CPU can run is checked against HACL*'s rounds directly,
@@ -625,21 +623,30 @@ mod tests {
         assert_eq!(past, [0; 65]);
     }
 
-    // verified-garbage's AVX-512 VL routine, which valgrind cannot run, with
-    // a secret key, nonce, and message, for `admin/ct-sde`: its wide loop
-    // and a tail of single blocks and a partial one. The block counter is
-    // public, and VG's contract lets the time depend on it.
+    // Valgrind and BINSEC cannot run VG's AVX-512 VL routine. Its leakage is
+    // VG's proven contract, which `Rind.X86_64.VgChaCha20Ct` imports; this
+    // checks the Rust around it, which `admin/ct-binsec` stubs by that
+    // contract (`CONTRACTS`), under a secret key, nonce, and message. BINSEC
+    // runs VG's setup and rind's two-block tail. The block counter is public,
+    // and the contract lets the time depend on it.
     #[test]
-    #[ignore = "admin/ct-sde runs it under Intel SDE"]
-    fn ct_sde_chacha20() {
-        let mut rng = Rng(ct_sde::seed());
-        let t = HaveAvx512Vl::check().expect("AVX-512 VL");
-        let key: [u32; 8] = core::array::from_fn(|_| rng.next() as u32);
-        let mut nonce: [u32; 4] = core::array::from_fn(|_| rng.next() as u32);
-        nonce[0] = 1;
-        let mut msg: Vec<u8> = (0..1024 + 512 + 3 * 64 + 9)
-            .map(|_| rng.next() as u8)
-            .collect();
-        ct_sde::traced(|| cipher_vg(Vg::Avx512Vl(t), &key, &nonce, &mut msg));
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_chacha20_avx512vl() {
+        use crate::low::ct_binsec::checked;
+
+        let t = crate::low::force_vg_contracts().chacha20;
+        checked(|| {
+            let mut nonce = ct::into_secret([2; 16]);
+            nonce[..4].copy_from_slice(&3u32.to_le_bytes());
+            let mut cipher = ChaCha20::new(&ct::into_secret([1; 32]), &nonce);
+            cipher.vg = Some(Vg::Avx512Vl(t));
+            // VG's routine on the whole message, on its tail too, and with
+            // the tail left to the kernel.
+            for len in [VG_MIN_LEN, 512 + 9, 512 + 75] {
+                let mut msg = ct::into_secret([4; 512 + 75]);
+                cipher.cipher(&mut msg[..len]);
+                core::hint::black_box(&msg);
+            }
+        });
     }
 }

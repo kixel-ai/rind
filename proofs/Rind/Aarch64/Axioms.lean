@@ -95,6 +95,12 @@ public import Rind.Aarch64.RsaMont
 public import Rind.Aarch64.VgChaCha20Poly1305Ct
 public import Rind.Aarch64.VgMlKem768Ct
 public import Rind.Aarch64.VgAesGcmCt
+public import Rind.Aarch64.VgChaCha20Ct
+public import Rind.Aarch64.VgP256Ct
+public import Rind.Aarch64.VgP384Ct
+public import Rind.Aarch64.VgPbkdf2Ct
+public import Rind.Aarch64.VgRsaCt
+public import Rind.Aarch64.VgSha512Ct
 public import Rind.Aarch64.VgAesGcm
 public import Rind.Aarch64.XWingDispatch
 public import Rind.Aarch64.Sha256x4
@@ -171,11 +177,9 @@ in the Linux build and `admin/apple-bytes` in Apple's: the kernel checks the pro
 `seal_correct` and `open_correct`, but not the restatement, since Aeneas
 cannot reach the routines through their opaque wrappers. The AEAD API above
 it rests on none, taking the one pass as the hypotheses `Seals` and `Opens`.
-Its two theorems that VG's SVE2 routines are constant time under their contracts,
-in `Rind.Aarch64.VgChaCha20Poly1305Ct`, are used by no theorem about rind's
-wrappers.
-The same holds for the three AES-192-GCM theorems in `Rind.Aarch64.VgAesGcmCt`
-and the four encapsulation theorems in `Rind.Aarch64.VgMlKem768Ct`.
+The assembly leakage theorems in the `Vg*Ct` modules cover every VG routine
+rind runs and follow directly from VG's checked proofs. No theorem about
+rind's wrappers uses them.
 X-Wing's construction rests on X25519's and SHA-3's axioms and the hand
 model in `Rind.Aarch64.XWingModel`; it takes ML-KEM-768's operations as
 contracts, hypotheses no axiom states. `XWingApi` discharges them with
@@ -5050,6 +5054,125 @@ theorem rind.aarch64.witness.randomNonceSeal
 /-- info: 'rind.aarch64.vg_aes_gcm_store_powers_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_aes_gcm_store_powers_aes_ct
+
+/-- info: rind.aarch64.vg_chacha20_init_ct.witness witnesses rind.aarch64.vg_chacha20_init_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_init_ct using vg_chacha20_init_ct.witness
+/-- info: 'rind.aarch64.vg_chacha20_init_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_init_ct
+
+/-- info: rind.aarch64.vg_chacha20_apply_neon_ct.witness witnesses rind.aarch64.vg_chacha20_apply_neon_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_apply_neon_ct using vg_chacha20_apply_neon_ct.witness
+/-- info: 'rind.aarch64.vg_chacha20_apply_neon_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_apply_neon_ct
+
+/-- info: rind.aarch64.vg_chacha20_apply_sve2_ct.witness witnesses rind.aarch64.vg_chacha20_apply_sve2_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_apply_sve2_ct using vg_chacha20_apply_sve2_ct.witness
+/-- info: 'rind.aarch64.vg_chacha20_apply_sve2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_apply_sve2_ct
+
+/-- info: rind.aarch64.vg_chacha20_poly1305_seal_neon_ct.witness witnesses rind.aarch64.vg_chacha20_poly1305_seal_neon_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_poly1305_seal_neon_ct using vg_chacha20_poly1305_seal_neon_ct.witness
+/-- info: 'rind.aarch64.vg_chacha20_poly1305_seal_neon_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_poly1305_seal_neon_ct
+
+/-- info: rind.aarch64.vg_chacha20_poly1305_open_neon_ct.witness witnesses rind.aarch64.vg_chacha20_poly1305_open_neon_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_poly1305_open_neon_ct using vg_chacha20_poly1305_open_neon_ct.witness
+/-- info: 'rind.aarch64.vg_chacha20_poly1305_open_neon_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_poly1305_open_neon_ct
+
+/-- info: rind.aarch64.vg_mlkem768_check_ek_ct.witness witnesses rind.aarch64.vg_mlkem768_check_ek_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_check_ek_ct using vg_mlkem768_check_ek_ct.witness
+/-- info: 'rind.aarch64.vg_mlkem768_check_ek_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_check_ek_ct
+
+/-- info: rind.aarch64.vg_ec_p256_public_key_ct.witness witnesses rind.aarch64.vg_ec_p256_public_key_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ec_p256_public_key_ct using vg_ec_p256_public_key_ct.witness
+/-- info: 'rind.aarch64.vg_ec_p256_public_key_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ec_p256_public_key_ct
+
+/-- info: rind.aarch64.vg_ecdh_p256_ct.witness witnesses rind.aarch64.vg_ecdh_p256_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ecdh_p256_ct using vg_ecdh_p256_ct.witness
+/-- info: 'rind.aarch64.vg_ecdh_p256_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ecdh_p256_ct
+
+/-- info: rind.aarch64.vg_ecdsa_p256_verify_ct.witness witnesses rind.aarch64.vg_ecdsa_p256_verify_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ecdsa_p256_verify_ct using vg_ecdsa_p256_verify_ct.witness
+/-- info: 'rind.aarch64.vg_ecdsa_p256_verify_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ecdsa_p256_verify_ct
+
+/-- info: rind.aarch64.vg_ec_p384_public_key_ct.witness witnesses rind.aarch64.vg_ec_p384_public_key_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ec_p384_public_key_ct using vg_ec_p384_public_key_ct.witness
+/-- info: 'rind.aarch64.vg_ec_p384_public_key_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ec_p384_public_key_ct
+
+/-- info: rind.aarch64.vg_ecdsa_p384_verify_ct.witness witnesses rind.aarch64.vg_ecdsa_p384_verify_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ecdsa_p384_verify_ct using vg_ecdsa_p384_verify_ct.witness
+/-- info: 'rind.aarch64.vg_ecdsa_p384_verify_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ecdsa_p384_verify_ct
+
+/-- info: rind.aarch64.vg_pbkdf2_hmac_sha1_sha2_ct.witness witnesses rind.aarch64.vg_pbkdf2_hmac_sha1_sha2_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_pbkdf2_hmac_sha1_sha2_ct using vg_pbkdf2_hmac_sha1_sha2_ct.witness
+/-- info: 'rind.aarch64.vg_pbkdf2_hmac_sha1_sha2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_pbkdf2_hmac_sha1_sha2_ct
+
+/-- info: rind.aarch64.vg_pbkdf2_hmac_sha256_sha2_ct.witness witnesses rind.aarch64.vg_pbkdf2_hmac_sha256_sha2_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_pbkdf2_hmac_sha256_sha2_ct using vg_pbkdf2_hmac_sha256_sha2_ct.witness
+/-- info: 'rind.aarch64.vg_pbkdf2_hmac_sha256_sha2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_pbkdf2_hmac_sha256_sha2_ct
+
+/-- info: rind.aarch64.vg_pbkdf2_hmac_sha384_sha512_ct.witness witnesses rind.aarch64.vg_pbkdf2_hmac_sha384_sha512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_pbkdf2_hmac_sha384_sha512_ct using vg_pbkdf2_hmac_sha384_sha512_ct.witness
+/-- info: 'rind.aarch64.vg_pbkdf2_hmac_sha384_sha512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_pbkdf2_hmac_sha384_sha512_ct
+
+/-- info: rind.aarch64.vg_pbkdf2_hmac_sha512_sha512_ct.witness witnesses rind.aarch64.vg_pbkdf2_hmac_sha512_sha512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_pbkdf2_hmac_sha512_sha512_ct using vg_pbkdf2_hmac_sha512_sha512_ct.witness
+/-- info: 'rind.aarch64.vg_pbkdf2_hmac_sha512_sha512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_pbkdf2_hmac_sha512_sha512_ct
+
+/-- info: rind.aarch64.vg_rsa_public_precompute_ct.witness witnesses rind.aarch64.vg_rsa_public_precompute_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_rsa_public_precompute_ct using vg_rsa_public_precompute_ct.witness
+/-- info: 'rind.aarch64.vg_rsa_public_precompute_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_rsa_public_precompute_ct
+
+/-- info: rind.aarch64.vg_sha512_compress_sha512_ct.witness witnesses rind.aarch64.vg_sha512_compress_sha512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_sha512_compress_sha512_ct using vg_sha512_compress_sha512_ct.witness
+/-- info: 'rind.aarch64.vg_sha512_compress_sha512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_sha512_compress_sha512_ct
 
 /-- info: rind.aarch64.witness.p521AffineOfJacobian witnesses rind.aarch64.P521.Field.as_affine_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

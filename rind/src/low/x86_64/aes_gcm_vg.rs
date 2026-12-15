@@ -299,4 +299,41 @@ mod tests {
         cell.wipe();
         assert!(cell.ctx.get_mut().is_null());
     }
+
+    // Valgrind and BINSEC cannot run VG's routines. Their leakage is VG's
+    // proven contracts, which `Rind.X86_64.VgAesGcmCt` imports; this checks
+    // the Rust around them, which `admin/ct-binsec` stubs by those contracts
+    // (`CONTRACTS`), for each key size, under a secret key, nonce, AAD,
+    // message, and tag: making the context, sealing, and opening, with a
+    // clone's copy of the context too, and wiping both. The AES-NI
+    // instructions of the key's setup are stubbed by fresh secrets.
+    #[test]
+    #[ignore = "admin/ct-binsec runs it under BINSEC"]
+    fn ct_binsec_aes_gcm_prepared() {
+        use crate::low::ct::into_secret;
+        use crate::low::ct_binsec::{checked, length};
+        use crate::low::x86_64::aes::{AesKey128, AesKey192, AesKey256};
+
+        let t = low::force_vg_contracts();
+        checked(|| {
+            // One for every key, since the paths of each would multiply.
+            let len = length(75);
+            for key in [
+                HwKey::Aes128(AesKey128::new(&into_secret([1; 16]), t.aes)),
+                HwKey::Aes192(AesKey192::new(&into_secret([1; 24]), t.aes)),
+                HwKey::Aes256(AesKey256::new(&into_secret([1; 32]), t.aes)),
+            ] {
+                let cell = LazyVgKey::with(t.aes_gcm);
+                let _ = cell.get(&key);
+                let (nonce, aad) = (into_secret([2; 12]), into_secret([4; 21]));
+                let mut msg = into_secret([3; 75]);
+                let msg = &mut msg[..len];
+                for cell in [cell.clone(), cell] {
+                    let vg = cell.get(&key);
+                    let tag = vg.seal(&nonce, &aad, msg);
+                    core::hint::black_box(vg.open(&nonce, &aad, msg, &tag));
+                }
+            }
+        });
+    }
 }

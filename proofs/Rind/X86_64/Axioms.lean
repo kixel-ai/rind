@@ -131,6 +131,13 @@ public import Rind.X86_64.MlKemPortable
 public import Rind.X86_64.MlKemPortableBytes
 public import Rind.X86_64.VgMlKem768Ct
 public import Rind.X86_64.VgP256Ct
+public import Rind.X86_64.VgAesGcmCt
+public import Rind.X86_64.VgChaCha20Ct
+public import Rind.X86_64.VgChaCha20Poly1305Ct
+public import Rind.X86_64.VgCurve25519Ct
+public import Rind.X86_64.VgHmacCt
+public import Rind.X86_64.VgP384Ct
+public import Rind.X86_64.VgRsaCt
 public import Rind.X86_64.MlKemCbd
 public import Rind.X86_64.MlKemRoutines
 public import Rind.X86_64.MlKemApi
@@ -202,8 +209,9 @@ ML-DSA's AVX2 NTTs, reduction, decomposition, hint use, norm check,
 `z` unpacking, and rejection sampling, s2n-bignum's contracts, and for its
 pointwise product and multiply-accumulates rind's Lean proofs, in
 `Rind.X86_64.MlDsaRoutines`.
-The assembly leakage theorems in `VgMlKem768Ct`, `VgP256Ct` and `VgAesCtrCt`
-follow directly from VG's checked registrations.
+The assembly leakage theorems in the `Vg*Ct` modules cover every VG routine
+rind runs and follow directly from VG's checked proofs. No theorem about
+rind's wrappers uses them.
 Eight-way SHA-256 compression uses the `bv_decide` compiled-checker axioms
 pinned below.
 Ed25519 verification takes the hypothesis
@@ -7094,6 +7102,202 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 /-- info: 'rind.x86_64.vg_mlkem768_encaps_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms vg_mlkem768_encaps_ct
+
+/-- info: rind.x86_64.vg_aes_gcm_prepare_vpclmul_avx512_ct.witness witnesses rind.x86_64.vg_aes_gcm_prepare_vpclmul_avx512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_aes_gcm_prepare_vpclmul_avx512_ct using vg_aes_gcm_prepare_vpclmul_avx512_ct.witness
+/-- info: 'rind.x86_64.vg_aes_gcm_prepare_vpclmul_avx512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_prepare_vpclmul_avx512_ct
+
+/-- info: rind.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct.witness witnesses rind.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct using vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct.witness
+/-- info: 'rind.x86_64.vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ct
+
+/-- info: rind.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct.witness witnesses rind.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct using vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct.witness
+/-- info: 'rind.x86_64.vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_aes_gcm_open_prepared_vaes_vpclmul_avx512_ct
+
+/-- info: rind.x86_64.vg_chacha20_init_ct.witness witnesses rind.x86_64.vg_chacha20_init_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_init_ct using vg_chacha20_init_ct.witness
+/-- info: 'rind.x86_64.vg_chacha20_init_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_init_ct
+
+/-- info: rind.x86_64.vg_chacha20_apply_avx2_ct.witness witnesses rind.x86_64.vg_chacha20_apply_avx2_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_apply_avx2_ct using vg_chacha20_apply_avx2_ct.witness
+/-- info: 'rind.x86_64.vg_chacha20_apply_avx2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_apply_avx2_ct
+
+/-- info: rind.x86_64.vg_chacha20_apply_avx512vl_ct.witness witnesses rind.x86_64.vg_chacha20_apply_avx512vl_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_apply_avx512vl_ct using vg_chacha20_apply_avx512vl_ct.witness
+/-- info: 'rind.x86_64.vg_chacha20_apply_avx512vl_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_apply_avx512vl_ct
+
+/-- info: rind.x86_64.vg_chacha20_poly1305_seal_ifma_ct.witness witnesses rind.x86_64.vg_chacha20_poly1305_seal_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_poly1305_seal_ifma_ct using vg_chacha20_poly1305_seal_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_chacha20_poly1305_seal_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_poly1305_seal_ifma_ct
+
+/-- info: rind.x86_64.vg_chacha20_poly1305_open_ifma_ct.witness witnesses rind.x86_64.vg_chacha20_poly1305_open_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_chacha20_poly1305_open_ifma_ct using vg_chacha20_poly1305_open_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_chacha20_poly1305_open_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_chacha20_poly1305_open_ifma_ct
+
+/-- info: rind.x86_64.vg_x25519_exchange_ifma_ct.witness witnesses rind.x86_64.vg_x25519_exchange_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_x25519_exchange_ifma_ct using vg_x25519_exchange_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_x25519_exchange_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_x25519_exchange_ifma_ct
+
+/-- info: rind.x86_64.vg_x25519_base_ifma_ct.witness witnesses rind.x86_64.vg_x25519_base_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_x25519_base_ifma_ct using vg_x25519_base_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_x25519_base_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_x25519_base_ifma_ct
+
+/-- info: rind.x86_64.vg_ed25519_key_pair_avx2_ifma_ct.witness witnesses rind.x86_64.vg_ed25519_key_pair_avx2_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ed25519_key_pair_avx2_ifma_ct using vg_ed25519_key_pair_avx2_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_ed25519_key_pair_avx2_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ed25519_key_pair_avx2_ifma_ct
+
+/-- info: rind.x86_64.vg_ed25519_sign_expanded_avx2_ifma_ct.witness witnesses rind.x86_64.vg_ed25519_sign_expanded_avx2_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ed25519_sign_expanded_avx2_ifma_ct using vg_ed25519_sign_expanded_avx2_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_ed25519_sign_expanded_avx2_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ed25519_sign_expanded_avx2_ifma_ct
+
+/-- info: rind.x86_64.vg_ed25519_verify_avx2_ifma_ct.witness witnesses rind.x86_64.vg_ed25519_verify_avx2_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ed25519_verify_avx2_ifma_ct using vg_ed25519_verify_avx2_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_ed25519_verify_avx2_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ed25519_verify_avx2_ifma_ct
+
+/-- info: rind.x86_64.vg_hmac_sha384_init_avx512_ct.witness witnesses rind.x86_64.vg_hmac_sha384_init_avx512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_hmac_sha384_init_avx512_ct using vg_hmac_sha384_init_avx512_ct.witness
+/-- info: 'rind.x86_64.vg_hmac_sha384_init_avx512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_hmac_sha384_init_avx512_ct
+
+/-- info: rind.x86_64.vg_hmac_sha512_init_avx512_ct.witness witnesses rind.x86_64.vg_hmac_sha512_init_avx512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_hmac_sha512_init_avx512_ct using vg_hmac_sha512_init_avx512_ct.witness
+/-- info: 'rind.x86_64.vg_hmac_sha512_init_avx512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_hmac_sha512_init_avx512_ct
+
+/-- info: rind.x86_64.vg_mlkem768_check_ek_ct.witness witnesses rind.x86_64.vg_mlkem768_check_ek_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_check_ek_ct using vg_mlkem768_check_ek_ct.witness
+/-- info: 'rind.x86_64.vg_mlkem768_check_ek_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_check_ek_ct
+
+/-- info: rind.x86_64.vg_mlkem768_check_ek_avx2_ct.witness witnesses rind.x86_64.vg_mlkem768_check_ek_avx2_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_mlkem768_check_ek_avx2_ct using vg_mlkem768_check_ek_avx2_ct.witness
+/-- info: 'rind.x86_64.vg_mlkem768_check_ek_avx2_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_mlkem768_check_ek_avx2_ct
+
+/-- info: rind.x86_64.vg_ecdh_p256_adx_ct.witness witnesses rind.x86_64.vg_ecdh_p256_adx_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ecdh_p256_adx_ct using vg_ecdh_p256_adx_ct.witness
+/-- info: 'rind.x86_64.vg_ecdh_p256_adx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ecdh_p256_adx_ct
+
+/-- info: rind.x86_64.vg_ec_p256_public_key_adx_ct.witness witnesses rind.x86_64.vg_ec_p256_public_key_adx_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ec_p256_public_key_adx_ct using vg_ec_p256_public_key_adx_ct.witness
+/-- info: 'rind.x86_64.vg_ec_p256_public_key_adx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ec_p256_public_key_adx_ct
+
+/-- info: rind.x86_64.vg_ecdsa_p256_verify_adx_ct.witness witnesses rind.x86_64.vg_ecdsa_p256_verify_adx_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ecdsa_p256_verify_adx_ct using vg_ecdsa_p256_verify_adx_ct.witness
+/-- info: 'rind.x86_64.vg_ecdsa_p256_verify_adx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ecdsa_p256_verify_adx_ct
+
+/-- info: rind.x86_64.vg_ecdsa_p256_verify_ifma_ct.witness witnesses rind.x86_64.vg_ecdsa_p256_verify_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ecdsa_p256_verify_ifma_ct using vg_ecdsa_p256_verify_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_ecdsa_p256_verify_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ecdsa_p256_verify_ifma_ct
+
+/-- info: rind.x86_64.vg_ec_p384_public_key_ct.witness witnesses rind.x86_64.vg_ec_p384_public_key_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ec_p384_public_key_ct using vg_ec_p384_public_key_ct.witness
+/-- info: 'rind.x86_64.vg_ec_p384_public_key_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ec_p384_public_key_ct
+
+/-- info: rind.x86_64.vg_ec_p384_public_key_adx_ct.witness witnesses rind.x86_64.vg_ec_p384_public_key_adx_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ec_p384_public_key_adx_ct using vg_ec_p384_public_key_adx_ct.witness
+/-- info: 'rind.x86_64.vg_ec_p384_public_key_adx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ec_p384_public_key_adx_ct
+
+/-- info: rind.x86_64.vg_ecdsa_p384_verify_adx_ct.witness witnesses rind.x86_64.vg_ecdsa_p384_verify_adx_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_ecdsa_p384_verify_adx_ct using vg_ecdsa_p384_verify_adx_ct.witness
+/-- info: 'rind.x86_64.vg_ecdsa_p384_verify_adx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_ecdsa_p384_verify_adx_ct
+
+/-- info: rind.x86_64.vg_rsa_public_precompute_adx_ct.witness witnesses rind.x86_64.vg_rsa_public_precompute_adx_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_rsa_public_precompute_adx_ct using vg_rsa_public_precompute_adx_ct.witness
+/-- info: 'rind.x86_64.vg_rsa_public_precompute_adx_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_rsa_public_precompute_adx_ct
+
+/-- info: rind.x86_64.vg_rsa_public_precomputed_checked_ifma_ct.witness witnesses rind.x86_64.vg_rsa_public_precomputed_checked_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_rsa_public_precomputed_checked_ifma_ct using vg_rsa_public_precomputed_checked_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_rsa_public_precomputed_checked_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_rsa_public_precomputed_checked_ifma_ct
+
+/-- info: rind.x86_64.vg_rsa_private_crt_precomputed_ifma_ct.witness witnesses rind.x86_64.vg_rsa_private_crt_precomputed_ifma_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_rsa_private_crt_precomputed_ifma_ct using vg_rsa_private_crt_precomputed_ifma_ct.witness
+/-- info: 'rind.x86_64.vg_rsa_private_crt_precomputed_ifma_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_rsa_private_crt_precomputed_ifma_ct
+
+/-- info: rind.x86_64.vg_rsa_private_crt_precomputed_ifma512_ct.witness witnesses rind.x86_64.vg_rsa_private_crt_precomputed_ifma512_ct; outside facts: [] -/
+#guard_msgs in
+#check_witness vg_rsa_private_crt_precomputed_ifma512_ct using vg_rsa_private_crt_precomputed_ifma512_ct.witness
+/-- info: 'rind.x86_64.vg_rsa_private_crt_precomputed_ifma512_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms vg_rsa_private_crt_precomputed_ifma512_ct
 /-- info: rind.x86_64.witness.mlkemSample witnesses rind.x86_64.MlKemCbd.sample_poly_cbd_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧

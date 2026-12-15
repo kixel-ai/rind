@@ -266,13 +266,14 @@ fn counter_wraps() {
     }
 }
 
-// The AVX-512 key setup, by-16 loop, rind's copies of BoringSSL's 512-bit
-// kernels, and VG's AES-GCM with its key preparation, both ways, then
-// through a clone of the key and its prepared context, with a secret key,
+// The AVX-512 key setup, by-16 loop, and rind's copies of BoringSSL's 512-bit
+// kernels, both ways, then through a clone of the key, with a secret key,
 // nonce, AAD, and message, for `admin/ct-sde`. After short records
 // with short and long AAD, each long message takes its
 // path's 16-block loop and a masked tail of 12 blocks and 8 bytes, and the
-// AAD the 512-bit GHASH and then a partial block.
+// AAD the 512-bit GHASH and then a partial block. VG's AES-GCM, from
+// `VG_FROM`, leaks only what its contract says, and `admin/ct-binsec` checks
+// the Rust around it (`ct_binsec_aes_gcm_prepared`).
 #[test]
 #[ignore = "admin/ct-sde runs it under Intel SDE"]
 fn ct_sde_aes128_gcm() {
@@ -297,8 +298,6 @@ fn trace_avx512(key_len: usize) {
     let GhashTable::Avx512(avx512) = &mut table else {
         panic!("AVX-512 VAES");
     };
-    // VG's, from its length, as on Zen 5, whichever CPU SDE emulates.
-    avx512.vg = Some(LazyVgKey::with(avx512.token.vg_anywhere()));
     // Trace by-16 and the long VAES path before switching to Zen 5's
     // earlier VAES crossover, independently of the emulated CPU.
     avx512.zen5 = false;
@@ -316,10 +315,8 @@ fn trace_avx512(key_len: usize) {
     };
     avx512.zen5 = true;
     traced_seal_open(&mut rng, &key, &table, 512 + 73, 300);
-    traced_seal_open(&mut rng, &key, &table, VG_FROM + 200, 300);
-    // A clone seals and opens with its copy of VG's context.
     let (key, table) = ct_sde::traced(|| (key.clone(), table.clone()));
-    traced_seal_open(&mut rng, &key, &table, VG_FROM + 200, 300);
+    traced_seal_open(&mut rng, &key, &table, 512 + 73, 300);
 }
 
 // The VAES-AVX2 key setup and rind's copies of BoringSSL's 256-bit kernels, both ways, for
