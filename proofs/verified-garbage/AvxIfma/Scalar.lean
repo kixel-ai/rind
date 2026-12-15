@@ -1,5 +1,7 @@
-import AvxIfma.Mem
-import AvxIfma.Check
+module
+public import AvxIfma.Mem
+public import AvxIfma.Check
+@[expose] public section
 
 /-!
 # General-purpose instructions on the two machines

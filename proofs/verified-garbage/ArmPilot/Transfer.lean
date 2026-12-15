@@ -220,4 +220,55 @@ theorem byte_register (t n m : Reg) : RindRefines execute (.ldrbReg t n m) := by
   simp [ext, X_read, normal, extend]
   rfl
 
+theorem load_word_post (t n : Reg) (hne : t ≠ n) : RindRefines execute (.ldrWPost t n) := by
+  apply (word_transfers t t n 0).1.refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, ite_eq_right hne, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  have ne : (n.index == t.index) = false := by simp [gpr_inj, Ne.symm hne]
+  let p := s.vg.gpr n
+  refine ⟨_, ?_, liftResult h (update (recorded (h.write .w t (s.vg.mem.read p 4)) p) n (p+4))⟩
+  simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, ne, X_read, X_set,
+    normal, p, ← h.gpr, ← h.mem]
+  rfl
+
+private theorem frame_disp (sz : Size) (off : Fin 4096) :
+    extend (BitVec.ofNat 12 off.val) 64 <<< (if sz == .x then 3 else 2 : Nat) =
+      BitVec.ofNat 64 (sz.bytes * off.val) := by
+  rw [show extend (BitVec.ofNat 12 off.val) 64 = BitVec.ofNat 64 off.val from
+    BitVec.setWidth_ofNat_of_le_of_lt (by decide) off.isLt]
+  apply BitVec.eq_of_toNat_eq
+  cases sz <;> simp [Size.bytes, BitVec.toNat_ofNat, Nat.shiftLeft_eq] <;> omega
+
+theorem frame_single (sz : Size) (t : Reg) (b : Rind.AArch64.FrameBase) (off : Fin 4096) :
+    RindRefines execute (.ldrFrame sz t b off) ∧ RindRefines execute (.strFrame sz t b off) := by
+  obtain ⟨load, store⟩ := frame_singles sz t b off
+  refine ⟨load.refines rfl ?_, store.refines rfl ?_⟩
+  all_goals
+    intro s a u h ok
+    simp only [Rind.AArch64.exec, State.load, State.store, Option.map_eq_some_iff,
+      Option.ite_none_right_eq_some, Option.some.injEq] at ok
+    obtain ⟨al, _, ⟨_, rfl⟩, rfl⟩ := ok
+    let p := b.addr s + BitVec.ofNat 64 (sz.bytes * off.val)
+  · refine ⟨_, ?_, liftResult h (recorded (h.write sz t ((s.vg.mem.read p sz.bytes).setWidth sz.bits)) p)⟩
+    simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned,
+      execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_set, normal,
+      p, ← frame_disp sz off, ← h.mem]
+    cases b
+    · have align : a.sp.toNat % 16 = 0 := by rw [h.sp]; simpa [Rind.AArch64.FrameBase.aligned] using al
+      cases sz <;> simp [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.sp,
+        StateT.run_bind, sp_ok align] <;> rfl
+    · cases sz <;> simp only [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.fp] <;> rfl
+  · refine ⟨_, ?_, liftResult h (save h.toRelated p sz.bytes ((s.vg.read sz t).setWidth (8 * sz.bytes)))⟩
+    simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_unsigned,
+      execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, X_read, normal,
+      p, ← frame_disp sz off, ← h.mem, State.read, ← h.gpr]
+    cases b
+    · have align : a.sp.toNat % 16 = 0 := by rw [h.sp]; simpa [Rind.AArch64.FrameBase.aligned] using al
+      cases sz <;> simp [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.sp,
+        StateT.run_bind, sp_ok align] <;> rfl
+    · cases sz <;> simp only [Rind.AArch64.FrameBase.addr, Rind.AArch64.FrameBase.index, ← h.fp] <;> rfl
+
 end ArmPilot

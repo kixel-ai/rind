@@ -43,8 +43,7 @@ root = "Cosim.Main"
 name = "rind-asm"
 root = "RindIsa.Main"
 
-# Prints the text of the `Prog`s rind's leakage axioms are about, which
-# `admin/vg-bytes` checks against VG's assembly.
+# Print every program bound by Rind.VgAudit for admin/vg-bytes.
 [[lean_exe]]
 name = "vg-print"
 root = "Cosim.PrintMain"
