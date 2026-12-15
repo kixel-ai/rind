@@ -57,6 +57,7 @@ on:
       - admin/import-hacl
       - 'admin/*-axioms.lean'
       - admin/assembly-wrapper-bindings
+      - admin/wrapper-abi/**
       - admin/memory-budget
       - admin/prove-fork-dependents
       - admin/prove-bytes
