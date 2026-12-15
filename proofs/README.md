@@ -112,7 +112,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 | s2n-bignum's, mlkem-native's and rind's HOL Light theorems of x86_64 assembly, generated from their statements | `X86_64/Generated/S2nBignum`, `X86_64/Generated/S2nCurve25519`, `X86_64/Generated/S2nMlDsa`, `X86_64/Generated/S2nMlKem`, `X86_64/Generated/S2nNist`, `X86_64/Generated/S2nRsa`, `X86_64/Generated/S2nSha3`, `X86_64/Generated/S2nSymmetric` | published proofs and rind's own, including its fork's `mlkem_reduce` and `mlkem_tobytes`, checked by `admin/prove hol-light` along with the committed statements of rind's proofs. `admin/prove bytes` checks the objects except for the P-521 multiply below and regenerates each axiom with `admin/hol-axioms`, trusting its typed vocabulary, the Rust operand and memory bindings, dropped conjuncts and register checks |
 | s2n-bignum's BIGNUM_MUL_P521_SUBROUTINE_CORRECT and _SAFE, and correspondence of HOL Light runs with RindIsa | `X86_64/MulP521` | Trust the HOL execution projection and `Corresponds` for identical initial memory containing the original code including RET. The inline run has the same address events excluding RET, matching registers with RSP adjusted for RET, and matching final memory outside the released frame. Lean uses disjointness from the return slot to preserve the return address at HOL entry. Disjointness from the data and stack frame lets Lean restore the caller's bytes at the code image while preserving the run and its trace. `admin/prove vg` cosimulates each distinct instruction of both programs. `admin/prove lean` matches the original plus RET to the HOL bytes and the replacement to the release block, then replays the equivalence and contract transfer |
 | rind's AArch32 HOL Light theorems of its assembly, generated from their statements | `Armv7/Generated/HolLight` | rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference |
-| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgAesGcmCt`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgChaCha20Poly1305Ct`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesCtrCt`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgMlKem768Ct`, `X86_64/VgP256`, `X86_64/VgP256Ct`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
+| pyca/verified-garbage's Lean theorems of its assembly | `Aarch64/VgAesGcm`, `Aarch64/VgChaCha20`, `Aarch64/VgChaCha20Poly1305`, `Aarch64/VgMlKem`, `Aarch64/VgP256`, `Aarch64/VgP384`, `Aarch64/VgPbkdf2`, `Aarch64/VgSha512`, `X86_64/VgAesCtr`, `X86_64/VgAesGcm`, `X86_64/VgChaCha20`, `X86_64/VgChaCha20Poly1305`, `X86_64/VgCurve25519`, `X86_64/VgHmac`, `X86_64/VgMlKem`, `X86_64/VgP256`, `X86_64/VgP384`, `X86_64/VgRsa` | published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes |
 | rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings | `X86_64/AvxIfmaCurve25519` | rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms |
 | the six Rust calls to x86_64 vpaes | `X86_64/VpaesFfi`, `X86_64/VpaesModesFfi` | The System V bindings supply the register arguments, stack space, statics, buffer permissions, key layout and returned bytes. Lean checks the assembly's schedule, block, CTR32 and CBC results and memory effects. The byte checks cover the Linux routines, relocations and statics and compare Apple's copies. |
 | the Rust call to x86_64 SSSE3 GHASH | `X86_64/GhashSsse3Ffi` | `ghash_ffi` binds the nonempty call to the System V arguments, aligned table and statics, input, writable state and returned bytes. `X86_64/GhashSsse3` proves the assembly computes SP 800-38D and preserves the rest of memory. `X86_64/GhashSsse3Table` proves the Rust constructor. The byte checks cover the Linux routine, relocations and statics and compare Apple's copy. |
@@ -837,7 +837,15 @@ For each architecture and symbol in that importer's roots, it also generates a p
 `Rind/VgAudit/`. Lean looks up the emitted name in the architecture's
 registration list and takes that artifact's `VerifiedScrubbed` proof, with
 its instances supplied. The internal RSA variants and SHA-512 compression
-have their own proofs. Each `#print axioms` admits only `propext`,
+have their own proofs. Each `rind.vg.Source` includes a kernel-checked
+equality between its code and the lookup by symbol in the list that
+`vg-print` consumes. This checks even distinctions the printer loses,
+such as grouping instructions into blocks. `Rind/VgAvxIfma.lean` supplies
+the checked X25519 exchange to the re-encoding proof and binds both AVX-IFMA
+routines to the VEX list. The `Vg*Ct.lean` theorems project the constant-time
+proofs at the stated contracts. Each hypothesis witness pairs a run from
+the registration's non-vacuity proof with itself and proves public agreement.
+Each `#print axioms` admits only `propext`,
 `Classical.choice` and `Quot.sound`.
 
 The default `Rind` target imports these modules, so `admin/prove lean`
@@ -857,14 +865,10 @@ core. For this CPU's target, `sh/subshell.sh vg -- admin/prove vg` checks
   out, and an encoding that differs but disassembles the same is reported;
   each static a vendored routine reaches, through its relocations and those of
   the statics it reaches, has VG's size, bytes, and relocations;
-- that each compiled leakage axiom uses the `Prog` constant registered in
-  `vg-print` for its routine, and that the text of each `Prog` (aarch64's
-  ChaCha20-Poly1305 in `Cosim/Progs.lean`, x86_64's ML-KEM-768 and AES-CTR in
-  `Cosim/ProgsX86_64.lean` and its P-256 ECDH with AVX-512 IFMA in
-  `Cosim/ProgsX86_64P256.lean`), and of each function it calls, which `vg-print`
-  prints, is VG's assembly for it: `admin/vg-bytes --progs` compares them, so
-  VG's vendored printer is trusted to print a `Prog` as the text of the code
-  it builds, which is not checked;
+- that `vg-print` prints every assembly root, and that each program and its
+  callees print as VG's assembly. `admin/vg-bytes --progs` compares the text
+  from `Cosim/ProgsAArch64.lean` and `Cosim/ProgsX86_64Roots.lean` with that
+  assembly. The vendored printer remains trusted to translate code faithfully;
 - that each distinct instruction of VG's code ends, from random states, in
   the state VG's model gives. `Cosim/` parses each instruction's text back to
   every instruction of the model that prints as exactly that text, runs the
@@ -1285,7 +1289,7 @@ for the P-384 public key and ECDSA verification routines, over
 `VerifiedGarbage.Spec.EcKey.P384` and `Spec.Ecdsa.Verify.P384`, and
 `Rind/VgP384.lean` proves VG's P-384 matches rind's. The P-256 and P-384
 theorems below rest on them.
-The axiom in `Rind/X86_64/VgP256Ct.lean` states `VG.ConstantTime` of
+The theorem in `Rind/X86_64/VgP256Ct.lean` proves `VG.ConstantTime` of
 x86_64's ECDH with AVX-512 IFMA, over `Cosim/ProgsX86_64P256.lean`'s `Prog` of it (the
 routine and the scrub VG appends, from the vendored `Impl/` closure, whose
 two tables of points `admin/import-vg-models --tables` writes and checks are
@@ -1327,12 +1331,12 @@ for the ML-KEM-768 routines rind runs as one axiom per wrapper in
 not VG's wipe of its scratch or what the routine may leak. The contracts
 they restate, VG's `Spec/MlKem/Contract.lean` and `Spec/MlKem/EncapsH.lean`,
 are vendored by `admin/import-vg-models` with the modules of VG's `Impl/` the
-x86_64 leakage axioms below need, so a re-pin that changes them fails
+x86_64 leakage proofs below need, so a re-pin that changes them fails
 `admin/import-vg-models --check`. `MlKemKem.encaps_mitigated_fips` and
 `parse_mitigated_fips`, `MlKemDecapKey.keygen_mitigated_fips`,
 `decaps_undecoded_fips`, and `decaps_parsed_fips`, and the `MlKemApi`
 theorems over them, rest on them, with rind's glue in `mid/mlkem.rs` and its
-fallback to rind's arithmetic proven around them. The ten axioms in
+fallback to rind's arithmetic proven around them. The ten theorems in
 `Rind/X86_64/VgMlKem768Ct.lean` state `VG.ConstantTime` of x86_64's key
 generation and decapsulation with AVX-512 and of encapsulation, with `H(ek)`
 given or not, at each of its four widths, over `Cosim.ProgsX86_64`, VG's own
@@ -1355,7 +1359,7 @@ states only what the wrapper returns, not VG's wipe of its stack scratch or
 what the routine may leak. The contracts they restate, VG's
 `Spec/ChaCha20Poly1305/Contract.lean`, are vendored by `admin/import-vg-models`
 with the modules of VG's `Impl/` they need, so a re-pin that changes them
-fails `admin/import-vg-models --check`. The two leakage axioms in
+fails `admin/import-vg-models --check`. The two leakage theorems in
 `Rind/Aarch64/VgChaCha20Poly1305Ct.lean` state `VG.ConstantTime` of the SVE2
 seal and open over `Cosim.Progs`, VG's own `Prog` terms, and `vg-print` with
 `admin/vg-bytes --progs` binds those terms to VG's assembly text.
@@ -4426,7 +4430,7 @@ holds at setup with only the entry and CPU checks in `RunsAesGcm`.
 `aes_gcm_clone_spec` still assumes that cloning preserves the invariant
 (`VgCellClones`). The model cannot observe `get` filling the cell through
 a shared reference.
-`Rind/Aarch64/VgAesGcmCt.lean` restates VG's constant-time theorems of the
+`Rind/Aarch64/VgAesGcmCt.lean` proves VG's constant-time contracts for the
 three routines, which no theorem about rind's wrappers uses yet;
 `admin/ctgrind`'s suppression for VG's open hides every secret-dependent branch report inside it, and
 `ct_qemu_aes_gcm_vg` compares its traces under different secrets for each
@@ -5341,7 +5345,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   `Rind/VgChaCha20Poly1305.lean`, the proof that pyca/verified-garbage's
   ChaCha20-Poly1305 spec is `Rind/Spec.lean`'s, and
   `Rind/Aarch64/VgChaCha20Poly1305.lean`, the aarch64 one pass over its SVE2
-  and NEON routines, and `Rind/Aarch64/VgChaCha20Poly1305Ct.lean`, the two axioms that
+  and NEON routines, and `Rind/Aarch64/VgChaCha20Poly1305Ct.lean`, the two theorems that
   state the leakage of the SVE2 ones over `verified-garbage/Cosim/Progs.lean`
   (`Cosim/PrintMain.lean`'s `vg-print` prints them for `admin/vg-bytes`), and
   `Rind/X86_64/VgMlKem768Ct.lean`, the ten that state ML-KEM-768's over

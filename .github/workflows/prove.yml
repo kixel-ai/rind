@@ -74,6 +74,9 @@ on:
       - admin/import-vg
       - admin/import-vg-models
       - admin/vg-binding
+      - admin/vg-citations.toml
+      - admin/test-vg-binding
+      - admin/test-vg-programs.lean
       - admin/vg-bytes
       - admin/vg-cosim-runner.rs
       - thirdparty/vectors/**

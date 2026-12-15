@@ -1,4 +1,6 @@
-import AvxIfma.Step
+module
+public import AvxIfma.Step
+@[expose] public section
 
 /-!
 # Blocks

@@ -1430,7 +1430,7 @@ cosim_stop() {
 # is about rind's machine code: `admin/import-vg-models --check` that
 # `proofs/verified-garbage` holds VG's models at its REV; `admin/vg-binding`
 # that each routine rind vendors is one an axiom's VG theorem covers or is
-# listed as uncovered, and that the leakage axioms use the printed programs;
+# listed as uncovered;
 # `admin/vg-bytes`
 # that VG's machine code, and each routine rind vendors, is the text VG's
 # proofs are about; and the cosimulation, which runs each distinct
@@ -1472,7 +1472,7 @@ vg() {
         echo "admin/prove: lake build did not produce $vgprint" >&2
         return 1
     fi
-    # The text of each `Prog` rind's axioms about VG's leakage are about, which
+    # The text of each root Rind.VgAudit binds to its proof, which
     # `admin/vg-bytes` checks is VG's assembly (so VG's printer is trusted to
     # print that `Prog` as it does, which it does not check).
     "$vgprint" "$arch" >"$dir/progs.txt"
@@ -5730,7 +5730,7 @@ rind_isa
 # the external kernels, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} && -z $fast ]]; then
     result_shell=prove result_key lean admin/prove admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/external-kernels admin/simd-vectors.rs admin/avx512-vectors.rs \
-        admin/check-quote.sh admin/assembly-wrapper-bindings admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
+        admin/check-quote.sh admin/assembly-wrapper-bindings admin/test-vg-programs.lean admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
         admin/import-dalek admin/dalek-closure admin/import-fiat admin/proof-quotes proofs "$out/SimdVectors.lean" "$out/rind-isa/got" "$out/dalek.lock"
 fi
 [[ -z $key_only ]] || exit 0
@@ -5801,6 +5801,7 @@ for axiom_arch in Aarch64 X86_64; do
 done
 echo "admin/prove: checking that a stronger statement does not follow from a generated axiom" >&2
 # Aeneas emits same-named instances in both targets' Types modules.
+lake env lean ../admin/test-vg-programs.lean
 lake env lean ../admin/test-hol-axioms.lean
 lake env lean ../admin/test-hol-axioms-aarch64.lean
 if [[ ${#skipped[@]} -eq 0 ]]; then
