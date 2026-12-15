@@ -1,8 +1,8 @@
-# [M] Remaining pyca/verified-garbage routines gain Lean leakage contracts and BINSEC wrapper regions
+# [M] aarch64 pyca/verified-garbage wrappers gain BINSEC regions
 
 ## Goal
 
-Every remaining `pyca/verified-garbage` (VG) entry-point routine that rind calls on x86_64 and aarch64 (enumerated from `admin/import-vg`'s `ROOTS` and Rust call sites, beyond `VgMlKem768Ct`, `VgP256Ct`, `VgChaCha20Poly1305Ct`, and the aarch64 ML-KEM-768 encapsulation variants in `Aarch64/VgMlKem768Ct`, whose wrappers `ct_binsec_mlkem768_vg`, `ct_binsec_p256_ifma_ecdh`, `ct_binsec_chacha20_poly1305_vg`, and `ct_binsec_mlkem768_vg_aarch64` check, and including retiring the still-active SDE/QEMU harnesses for already-landed `Aarch64/VgAesGcmCt.lean` (`ct_qemu_aes_gcm_vg`) and `X86_64/VgAesCtrCt.lean` (`ct_sde_aes_ctr_vaes_avx2`)) has its VG `ConstantTime` leakage contract proved directly from checked vendored VG theorems (zero new axioms) and its Rust wrapper checked by a `ct_binsec_*` region, retiring only the VG cases from each dedicated SDE/QEMU trace harness once its wrapper region lands.
+rind's Rust around every `pyca/verified-garbage` (VG) routine it calls on aarch64 is checked by a `ct_binsec_*` region, the routine stubbed by its Lean leakage contract, and each `ct_qemu_*` harness drops the VG cases those regions cover. Lean states every contract on both targets (`proofs/Rind/<Arch>/Vg*Ct.lean`), x86_64's wrappers have their regions, and `ct_binsec_chacha20_poly1305_vg` and `ct_binsec_mlkem768_vg_aarch64` cover the SVE2 ChaCha20-Poly1305 and ML-KEM-768 encapsulation.
 
 ## Hosts
 
@@ -12,14 +12,16 @@ Every remaining `pyca/verified-garbage` (VG) entry-point routine that rind calls
 
 Decided 2026-12-10 (maintainer, `/quest-plan`) to use the checked leakage proofs directly and keep BINSEC wrapper checks and harness retirement outside the correctness announcement. [The assembly bridge](https://github.com/kixel-ai/rind/pull/2011) supplies those proofs independently of the functional wrapper generator.
 
-Follows the choices settled with the maintainer on 2026-11-21 for those first three routines:
+Follows the choices settled with the maintainer on 2026-11-21:
 
-- Build the authoritative inventory from `admin/import-vg`'s `ROOTS` and actual Rust call sites (not raw `vg/mod.rs` listings, which pull in transitive internal assembly helpers like `vg_chacha20_xor_avx2` that have no standalone VG contract or Rust wrapper; internal callees are covered through their entry-point contracts). Include retiring the still-active harnesses for `Aarch64/VgAesGcmCt.lean` (`rind/src/low/aarch64/aes_gcm.rs:658`) and `X86_64/VgAesCtrCt.lean` (`rind/src/low/x86_64/aes_ctr.rs:224`). For each entry-point routine set:
-  - check its `rind.vg.Source` and the binding of its `Prog` to rind's bytes via `admin/vg-bytes --progs`;
-  - verify every declared leakage projection in VG's contract is genuinely public in rind's call;
-  - prove `ConstantTime` of that `Prog` directly as a Lean theorem from VG's checked vendored artifact (using the source’s `.ct` proof, zero new axioms) and pin it in `Axioms.lean`;
-  - add a `ct_binsec_*` wrapper region in `admin/ct-binsec`'s `CONTRACTS` stubbing the VG routine by its contract (forcing the CPU dispatch check as `ct_binsec_mlkem768_vg` does).
-- Apply the per-case retirement rule: retire only the covered VG cases from each `ct_sde_*` or `ct_qemu_*` harness in the PR that lands its wrapper's BINSEC region, never before, and preserve any non-VG coverage in shared harnesses (for example, `trace_avx512` in `rind/src/low/x86_64/aes_gcm/test.rs` also covers shorter non-VG kernels and key setup, which must remain traced). Update `TESTING.md`'s constant-time column to cite the theorem and region.
+- Add each remaining routine to `admin/ct-binsec`'s `CONTRACTS`, checking that every leakage projection in its contract is public in rind's call, and force the CPU check that picks it, as x86_64's `force_vg_contracts` does:
+  - AES-GCM's powers setup, seal, and open (`low::aarch64::aes_gcm_vg`, `VgAesGcmCt.lean`), retiring `ct_qemu_aes_gcm_vg`;
+  - NEON ChaCha20-Poly1305 seal and open (`VgChaCha20Poly1305Ct.lean`), retiring `ct_qemu_chacha20poly1305`'s VG cases;
+  - ChaCha20 on SVE2 (`VgChaCha20Ct.lean`), retiring `ct_qemu_chacha20`'s VG cases;
+  - PBKDF2's four routines (`VgPbkdf2Ct.lean`), retiring `ct_qemu_pbkdf2`'s VG cases;
+  - the SHA-512 compression (`VgSha512Ct.lean`), which `ct_qemu_hmac` reaches through HMAC-SHA384 and HMAC-SHA512.
+- BINSEC may decode the NEON ChaCha20 and the P-256, P-384, and RSA precompute routines (`VgP256Ct.lean`, `VgP384Ct.lean`, `VgRsaCt.lean`), which need no stub if so: check that a region runs each that takes a secret.
+- Apply the per-case retirement rule: retire only the covered VG cases from each `ct_qemu_*` harness in the PR that lands its wrapper's BINSEC region, never before, and preserve any non-VG coverage in shared harnesses. Update `TESTING.md`'s constant-time column to cite the theorem and region.
 - Retire a `ct_binsec_…` region only when it covers VG code alone.
-- When `admin/import-vg`'s pin moves, recheck that each landed contract's declared leakage is still public in rind's call (ML-KEM-768's `leakRho` is `ρ`, in the encapsulation key; P-256 ECDH's `leak` is the peer's public key bytes; ChaCha20-Poly1305 open's `openLeak` is whether it returns 1, which rind returns); `CONTRACTS` and its gdb stubs rely on it.
+- When `admin/import-vg`'s pin moves, recheck that each landed contract's declared leakage is still public in rind's call (ML-KEM-768's `leakRho` is `ρ`, in the encapsulation key; P-256 ECDH's `leak` is the peer's public key bytes; AES-GCM's count of powers is fixed by its setup; ChaCha20-Poly1305 open's `openLeak` is whether it returns 1, which rind returns); `CONTRACTS` and its gdb stubs rely on it.
 - `ct_binsec_*` regions on aarch64 require an aarch64 Linux host (`ubuntu-24.04-arm` or equivalent) to run natively under gdb.

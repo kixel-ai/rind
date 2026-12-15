@@ -585,8 +585,10 @@ time, and a 5-bit fixed window whose table entries are gathered by masking
 all 32. It runs the keys of 1536- and 2048-bit-class primes whose modulus
 has one word fewer than theirs together (2945 to 3008 bits, and 3969 to
 4032), which neither form of VG's CRT takes.
-Valgrind runs no AVX-512, so `admin/ct-sde` checks each of these under Intel
-SDE instead.
+Valgrind runs no AVX-512, so `admin/ct-sde` checks the dual RSAZ under Intel
+SDE instead. VG's leakage contracts for its routines are
+[proven in Lean](proofs/Rind/X86_64/VgRsaCt.lean), and `admin/ct-binsec`
+checks the Rust around them.
 
 A public key's `R² mod n`, for its Montgomery products, runs
 [verified-garbage]'s `vg_rsa_public_precompute_adx` on x86_64 CPUs with

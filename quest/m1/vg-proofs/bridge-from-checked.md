@@ -16,5 +16,5 @@ Decided 2026-12-04 (maintainer, `/quest-plan`) to bridge directly from checked v
 
 ## Related
 
-- [Remaining pyca/verified-garbage routines gain Lean leakage contracts](/quest/m2/tcb/leakage-contracts-remaining.md) - additional direct leakage theorems
+- [aarch64 pyca/verified-garbage wrappers gain BINSEC regions](/quest/m2/tcb/leakage-contracts-remaining.md) - the Rust around the routines whose leakage theorems are direct
 - [Imported theorems' axioms are generated, not hand-restated](/quest/m2/verified/axiom-generation/README.md) - sibling epic for non-VG sources

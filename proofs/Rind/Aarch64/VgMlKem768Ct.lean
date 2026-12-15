@@ -71,4 +71,14 @@ theorem vg_mlkem768_encaps_h_x2_sha3_keccak_sha3_ct.witness :
   rind.vg.paired rind.vg.aarch64.vg_mlkem768_encaps_h_x2_sha3_keccak_sha3.artifact
     (fun _ => ⟨⟨⟨⟨⟨rfl, rfl⟩, fun _ _ => rfl⟩, fun _ _ => rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
+theorem vg_mlkem768_check_ek_ct :
+    ConstantTime AArch64.isa (checkEkContract AArch64.abi).pre
+      (checkEkContract AArch64.abi).pub
+      Impl.MlKem.AArch64.Fn.checkEk :=
+  rind.vg.aarch64.vg_mlkem768_check_ek.ct
+
+theorem vg_mlkem768_check_ek_ct.witness : hypotheses_of% vg_mlkem768_check_ek_ct :=
+  rind.vg.paired rind.vg.aarch64.vg_mlkem768_check_ek.artifact
+    (fun _ => ⟨⟨rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
+
 end rind.aarch64

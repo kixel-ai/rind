@@ -208,18 +208,18 @@ mod tests {
         assert_eq!(vg.public_key(&n), None);
     }
 
-    // VG's AVX-512 IFMA ECDH runs no instruction valgrind or BINSEC can. Its
-    // leakage is VG's proven contract, which `Rind.X86_64.VgP256Ct` imports;
+    // Valgrind and BINSEC cannot run VG's AVX-512 IFMA ECDH and verification.
+    // Their leakage is VG's proven contracts, which `Rind.X86_64.VgP256Ct` imports;
     // this checks the Rust around it, from rind's agreement API, as it runs
     // where the CPU has IFMA: the test forces its CPU check, and
-    // `admin/ct-binsec` stubs the routine by its contract (`CONTRACTS`), so
-    // that its shared secret is fresh secrets and a secret byte of the peer's
+    // `admin/ct-binsec` stubs each routine by its contract (`CONTRACTS`), so
+    // that the shared secret is fresh secrets and a secret byte of the peer's
     // key it is given fails. The region loads a private key, whose public key
-    // VG's ADX routine derives, and agrees with G. Verification takes no
-    // secret.
+    // VG's ADX routine derives, and agrees with G, then verifies: every input
+    // of verification is public, so a secret one fails.
     #[test]
     #[ignore = "admin/ct-binsec runs it under BINSEC"]
-    fn ct_binsec_p256_ifma_ecdh() {
+    fn ct_binsec_p256_ifma() {
         use crate::agreement::{ECDH_P256, PrivateKey};
 
         crate::low::force_vg_contracts();
@@ -231,7 +231,8 @@ mod tests {
         crate::low::ct_binsec::checked(|| {
             let scalar = ct::into_secret([1u8; 32]);
             let key = PrivateKey::from_scalar(&ECDH_P256, &scalar).unwrap();
-            core::hint::black_box(key.agree(&G).is_ok())
+            core::hint::black_box(key.agree(&G).is_ok());
+            core::hint::black_box(vg.verify(&G, &[2; 32], &[3; 64]))
         });
     }
 }

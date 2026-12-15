@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Cosim.ProgsX86_64
+public import Cosim.ProgsX86_64Roots
 public import VerifiedGarbage.Spec.MlKem.Contract
 public import VerifiedGarbage.Spec.MlKem.EncapsH
 public import VerifiedGarbage.TCB.X86_64.Target
@@ -112,5 +112,25 @@ theorem vg_mlkem768_encaps_ct :
 theorem vg_mlkem768_encaps_ct.witness : hypotheses_of% vg_mlkem768_encaps_ct :=
   rind.vg.paired rind.vg.x86_64.vg_mlkem768_encaps.artifact
     (fun _ => ⟨⟨⟨rfl, rfl⟩, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
+
+theorem vg_mlkem768_check_ek_ct :
+    ConstantTime X86_64.isa (checkEkContract X86_64.abi).pre
+      (checkEkContract X86_64.abi).pub
+      Impl.MlKem.X86_64.Fn.checkEk :=
+  rind.vg.x86_64.vg_mlkem768_check_ek.ct
+
+theorem vg_mlkem768_check_ek_ct.witness : hypotheses_of% vg_mlkem768_check_ek_ct :=
+  rind.vg.paired rind.vg.x86_64.vg_mlkem768_check_ek.artifact
+    (fun _ => ⟨⟨rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
+
+theorem vg_mlkem768_check_ek_avx2_ct :
+    ConstantTime X86_64.isa (checkEkContract X86_64.abi).pre
+      (checkEkContract X86_64.abi).pub
+      Impl.MlKem.X86_64.Fn.checkEkAvx2 :=
+  rind.vg.x86_64.vg_mlkem768_check_ek_avx2.ct
+
+theorem vg_mlkem768_check_ek_avx2_ct.witness : hypotheses_of% vg_mlkem768_check_ek_avx2_ct :=
+  rind.vg.paired rind.vg.x86_64.vg_mlkem768_check_ek_avx2.artifact
+    (fun _ => ⟨⟨rfl, rfl⟩, fun _ _ => rfl, fun _ _ _ _ => rfl⟩)
 
 end rind.x86_64
