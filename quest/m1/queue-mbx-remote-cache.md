@@ -4,7 +4,7 @@
 
 Run `Build aarch64 Linux` in `.github/workflows/queue-build.yml` through the `public-linux-arm64` runner's local mbx store and managed targets. Verify reuse across merge groups and bounded disk use.
 
-Keep the runner groups, `CHECK_MODULES=rs`, `CHECK_QUEUE=1`, hosted nightly and dispatched workflows unchanged. The [x86_64 cold-target investigation](https://github.com/kixel-ai/rind/pull/1889) owns diagnosing lost targets between jobs.
+Keep the runner groups, the existing `CHECK_MODULES` selection, `CHECK_QUEUE=1`, hosted nightly and dispatched workflows unchanged. The [x86_64 cold-target investigation](https://github.com/kixel-ai/rind/pull/1889) owns diagnosing lost targets between jobs.
 
 ## Plan
 
