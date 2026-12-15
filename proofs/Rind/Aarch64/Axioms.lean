@@ -4985,20 +4985,20 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms vg_aes_gcm_store_powers_aes_ct
 
-/-- info: rind.aarch64.witness.p521AffineOfJacobian witnesses rind.aarch64.P521.Swu.as_affine_spec; outside facts: [(∃ e,
+/-- info: rind.aarch64.witness.p521AffineOfJacobian witnesses rind.aarch64.P521.Field.as_affine_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
 #guard_msgs in
-#check_witness P521.Swu.as_affine_spec using witness.p521AffineOfJacobian
+#check_witness P521.Field.as_affine_spec using witness.p521AffineOfJacobian
 
-/-- info: 'rind.aarch64.P521.Swu.as_affine_spec' depends on axioms: [propext,
+/-- info: 'rind.aarch64.P521.Field.as_affine_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  bignum_inv_p521_spec_generated,
  bignum_mul_p521_spec_generated,
  bignum_sqr_p521_spec_generated] -/
 #guard_msgs in
-#print axioms P521.Swu.as_affine_spec
+#print axioms P521.Field.as_affine_spec
 
 /-- info: rind.aarch64.witness.p521Agree witnesses rind.aarch64.p521_agree; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
