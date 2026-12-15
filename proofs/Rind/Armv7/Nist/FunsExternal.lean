@@ -30,6 +30,11 @@ opaque high.curve.P256.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p256.StaticPrivateKey error.Error) × T0)
 
+/-- P-384's ECDSA key generation takes a `dyn RandomSource` in Rust. -/
+opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
+
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 
@@ -60,9 +65,33 @@ opaque fiat_p256_scalar.fiat_p256_scalar_add : Limbs → Limbs → Limbs → Res
 opaque fiat_p256_scalar.fiat_p256_scalar_to_montgomery : Limbs → Limbs → Result Limbs
 opaque fiat_p256_scalar.fiat_p256_scalar_from_montgomery : Limbs → Limbs → Result Limbs
 
+/-- Twelve little-endian 32-bit limbs in the generated P-384 APIs. -/
+abbrev Limbs384 := Std.Array U32 12#usize
+
+/- The derived trait instances are emitted for these Copy types. No P-384
+operation calls either clone method. -/
+opaque fiat_p384.fiat_p384_montgomery_domain_field_element.Insts.CoreCloneClone.clone :
+  Limbs384 → Result Limbs384
+opaque fiat_p384_scalar.fiat_p384_scalar_montgomery_domain_field_element.Insts.CoreCloneClone.clone :
+  Limbs384 → Result Limbs384
+
+opaque fiat_p384.fiat_p384_add : Limbs384 → Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_sub : Limbs384 → Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_opp : Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_to_montgomery : Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_from_montgomery : Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_nonzero : U32 → Limbs384 → Result U32
+opaque fiat_p384.fiat_p384_selectznz : Limbs384 → U8 → Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384.fiat_p384_set_one : Limbs384 → Result Limbs384
+opaque fiat_p384_scalar.fiat_p384_scalar_add : Limbs384 → Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384_scalar.fiat_p384_scalar_to_montgomery : Limbs384 → Limbs384 → Result Limbs384
+opaque fiat_p384_scalar.fiat_p384_scalar_from_montgomery : Limbs384 → Limbs384 → Result Limbs384
+
+opaque fiat_p384_scalar.fiat_p384_scalar_set_one : Limbs384 → Result Limbs384
+
 end low.generic.limb32
 
-/-! Other arms of the order dispatch. None is reachable for n_256. -/
+/-! Other arms of the order dispatch. Neither n_256 nor n_384 reaches these. -/
 
 namespace low.generic
 
@@ -70,16 +99,10 @@ opaque bignum.bignum_modadd : Slice U64 → Slice U64 → Slice U64 → Slice U6
 
 namespace limb32
 
-opaque p384.N : Result (Std.Array U64 6#usize)
 opaque p521.N : Result (Std.Array U64 9#usize)
-opaque p384.bignum_montmul : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
 opaque p521.bignum_montmul : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p384.bignum_demont : Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
 opaque p521.bignum_demont : Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p384.bignum_modadd : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
 opaque p521.bignum_modadd : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p384.bignum_modinv :
-  Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64 × Slice U64)
 opaque p521.bignum_modinv :
   Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64 × Slice U64)
 opaque safegcd.bignum_modinv :
