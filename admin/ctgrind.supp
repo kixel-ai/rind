@@ -62,6 +62,15 @@
    Memcheck:Cond
    fun:validate_last_block<*
 }
+# On armv7 release Valgrind names this inlined frame UnknownInlinedFun.
+# Match only base64ct 1.8.3's final comparison under the unpadded decoder:
+# the loop XORs and ORs every byte, then cmp/beq tests the aggregate.
+{
+   base64ct-last-block-validity-armv7
+   Memcheck:Cond
+   src:*encoding.rs:326
+   fun:decode<base64ct::alphabet::standard::Base64Unpadded,*
+}
 {
    base64ct-last-block-ascii
    Memcheck:Cond
