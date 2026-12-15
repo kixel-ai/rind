@@ -5,8 +5,8 @@ known-answer sets of the Automated Cryptographic Validation Protocol that
 replaced CAVP. Each file is a set's `internalProjection.json`, which holds
 its prompts and their answers together.
 
-`admin/sync-acvp` fetches them from the revision it pins, v1.1.0.43
-(2026-08-12), and changes them as follows: it keeps only the test groups and
+`admin/sync-acvp` fetches them from the revision it pins, v1.1.0.44
+(2026-12-01), and changes them as follows: it keeps only the test groups and
 tests whose parameters rind offers, as its filters list, and drops SP
 800-106's randomized-hashing groups and tests whose bit `len` is not a whole
 number of bytes. AES-CTR's tests carry `payloadLen` instead, so its
