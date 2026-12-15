@@ -6,15 +6,15 @@ public import Rind.X86_64.ChaCha20Poly1305
 open Aeneas Aeneas.Std Result rind.vale rind.spec
 
 /-!
-# HKDF's conversions to AES-GCM and ChaCha20-Poly1305 keys
+# HKDF's expansion to AES-GCM and ChaCha20-Poly1305 keys
 
-`From<Okm<&'static aead::Algorithm>> for aead::Key` fills the algorithm's key
+`Prk::expand` for an AEAD algorithm fills the algorithm's key
 length of HKDF-Expand into a buffer, then keys the algorithm with it through
 `Key::new`. This file composes that with `aes_gcm_new`, so the key
 holds AES-GCM for the HKDF bytes, and with `chacha20_poly1305_new`, so it
 holds ChaCha20-Poly1305 for them. It lives apart from `Hkdf` because the
 portable backend, which takes `Hkdf`, has no AEAD model. `admin/prove` writes
-aarch64's copy; `HkdfAes` holds the conversion to an AES header-protection
+aarch64's copy; `HkdfAes` holds the expansion to an AES header-protection
 key.
 -/
 
@@ -36,33 +36,24 @@ theorem aead_key_new_spec (alg : Algorithm) (h : RunsAesGcm) (algorithm : aead.A
   obtain ⟨k, rfl, hk'⟩ := hr
   exact (WP.spec_ok _).mpr ⟨k, rfl, hk'⟩
 
-/-- `aead::Key`'s conversion from `Okm` holds AES-GCM for the `4 * nk` bytes
+/-- `aead::Key` from `Prk::expand` holds AES-GCM for the `4 * nk` bytes
 of HKDF-Expand, for AES-128-GCM, AES-192-GCM, and AES-256-GCM. -/
-theorem aead_key_from_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem expand_aes_gcm_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
     (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput)
     (alg : Algorithm) (h : RunsAesGcm) (algorithm : aead.Algorithm)
     (halg : (algorithm = aead.AES_128_GCM ∧ alg = .AES_128) ∨ (algorithm = aead.AES_192_GCM ∧ alg = .AES_192) ∨
       (algorithm = aead.AES_256_GCM ∧ alg = .AES_256)) :
-    aead.Key.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
-      { prk := k, info := info, len := algorithm } ⦃ key =>
+    high.hkdf.Prk.expand AeadKeyType k info algorithm ⦃ key =>
       KeyReady alg (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) (4 * nk alg)) key ⦄ := by
   have hkl : (rind.x86_64.symmetric.aead.Algorithm.key_len algorithm).val = 4 * nk alg := by
     rcases halg with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> rfl
   have hnk : nk alg ≤ 8 := by cases alg <;> decide
-  have hpos := tagLen_pos a
-  unfold aead.Key.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
-  unfold aead.Algorithm.key_len
-  simp only [bind_ok]
-  apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 64#usize 0#u8)
-    { «end» := rind.x86_64.symmetric.aead.Algorithm.key_len algorithm } (by scalar_tac))
-  rintro ⟨bytes, back⟩ ⟨hb1, hb2, -⟩
-  have hblen : bytes.length = 4 * nk alg := by rw [hb2]; exact hkl
-  apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo bytes (by rw [hblen]; omega))
-  rintro bytes1 ⟨hl1, hl2⟩
-  have hbv : bv bytes1.val = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) (4 * nk alg) := by
-    rw [hl2, hblen]
-  apply WP.spec_bind (aead_key_new_spec alg h algorithm halg bytes1 (by rw [hl1, hblen]))
+  apply prk_expand_spec a hr prk k hk info hinfo AeadKeyType algorithm
+    (rind.x86_64.symmetric.aead.Algorithm.key_len algorithm) (4 * nk alg) rfl hkl (by omega)
+  intro bytes1 hl1 hbv
+  simp only [AeadKeyType.from_bytes]
+  apply WP.spec_bind (aead_key_new_spec alg h algorithm halg bytes1 (by rw [hl1]))
   rintro r ⟨k', rfl, hk'⟩
   unfold core.result.Result.expect
   rw [hbv] at hk'
@@ -80,29 +71,20 @@ theorem aead_key_new_chacha20_poly1305_spec (key : Slice U8) (hk : key.length = 
   obtain ⟨k, rfl, hk'⟩ := hr
   exact (WP.spec_ok _).mpr ⟨k, rfl, hk'⟩
 
-/-- `aead::Key`'s conversion from `Okm` holds ChaCha20-Poly1305 for the 32
+/-- `aead::Key` from `Prk::expand` holds ChaCha20-Poly1305 for the 32
 bytes of HKDF-Expand. -/
-theorem aead_key_from_chacha20_poly1305_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
+theorem expand_chacha20_poly1305_spec (a : high.hmac.Algorithm) (hr : RunsHmac a)
     (prk : List Byte) (k : high.hmac.Key) (hk : KeyOf a prk k) (info : Slice (Slice U8))
     (hinfo : hmacBlock a + tagLen a + (infoBytes info).length + 1 ≤ maxInput) :
-    aead.Key.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
-      { prk := k, info := info, len := aead.CHACHA20_POLY1305 } ⦃ key =>
+    high.hkdf.Prk.expand AeadKeyType k info aead.CHACHA20_POLY1305 ⦃ key =>
       ChaChaKeyHolds (hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32) key ⦄ := by
   have hkl : (rind.x86_64.symmetric.aead.Algorithm.key_len aead.CHACHA20_POLY1305).val = 32 := rfl
-  have hpos := tagLen_pos a
-  unfold aead.Key.Insts.CoreConvertFromOkm0SharedStaticAlgorithm.from
-  unfold aead.Algorithm.key_len
-  simp only [bind_ok]
-  apply WP.spec_bind (Array.index_mut_SliceIndexRangeToUsizeSlice (Array.repeat 64#usize 0#u8)
-    { «end» := rind.x86_64.symmetric.aead.Algorithm.key_len aead.CHACHA20_POLY1305 } (by scalar_tac))
-  rintro ⟨bytes, back⟩ ⟨hb1, hb2, -⟩
-  have hblen : bytes.length = 32 := by rw [hb2]; exact hkl
-  apply WP.spec_bind (expand_into_spec a hr prk k hk info hinfo bytes (by rw [hblen]; omega))
-  rintro bytes1 ⟨hl1, hl2⟩
-  have hbv : bvs bytes1.val = hkdfExpand (hmacOf a) (tagLen a) prk (bv (infoBytes info)) 32 := by
-    show bv bytes1.val = _
-    rw [hl2, hblen]
-  apply WP.spec_bind (aead_key_new_chacha20_poly1305_spec bytes1 (by rw [hl1, hblen]))
+  apply prk_expand_spec a hr prk k hk info hinfo AeadKeyType aead.CHACHA20_POLY1305
+    (rind.x86_64.symmetric.aead.Algorithm.key_len aead.CHACHA20_POLY1305) 32 rfl hkl (by decide)
+  intro bytes1 hl1 hbv
+  simp only [AeadKeyType.from_bytes]
+  change bvs bytes1.val = _ at hbv
+  apply WP.spec_bind (aead_key_new_chacha20_poly1305_spec bytes1 (by rw [hl1]))
   rintro r ⟨k', rfl, hk'⟩
   unfold core.result.Result.expect
   rw [hbv] at hk'

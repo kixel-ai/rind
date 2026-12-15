@@ -165,6 +165,8 @@ required-features = ["ml-dsa", "slh-dsa"]
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = [
   "cfg(coverage_nightly)",
+  # Distinguishes the AEAD and HMAC KeyType impls in Aeneas.
+  "cfg(rind_kdf)",
   # Lets an optimised build honour `RIND_CPU_DISABLE_*`, for benches and ctgrind.
   "cfg(rind_cpu_disable)",
   # Plants the variable-time operations `admin/ct-vartime` must find.

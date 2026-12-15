@@ -195,9 +195,10 @@ and XChaCha20-Poly1305's one pass on AVX-512 IFMA in
 `Rind.X86_64.VgChaCha20Poly1305`; for
 ML-KEM's AVX2 polynomial routines, s2n-bignum's and mlkem-native's contracts
 in `Rind.X86_64.MlKemRoutines`; for
-ML-DSA's AVX2 NTTs, pointwise product, reduction, decomposition, hint use, norm
-check, `z` unpacking, and rejection sampling, s2n-bignum's contracts, and for
-its multiply-accumulates rind's HOL Light proofs, in `Rind.X86_64.MlDsaRoutines`.
+ML-DSA's AVX2 NTTs, reduction, decomposition, hint use, norm check,
+`z` unpacking, and rejection sampling, s2n-bignum's contracts, and for its
+pointwise product and multiply-accumulates rind's Lean proofs, in
+`Rind.X86_64.MlDsaRoutines`.
 The assembly leakage theorems in `VgMlKem768Ct`, `VgP256Ct` and `VgAesCtrCt`
 follow directly from VG's checked registrations.
 Eight-way SHA-256 compression uses the `bv_decide` compiled-checker axioms
@@ -1481,6 +1482,29 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #print axioms kdf.hkdf_fill
 
+/-- info: rind.x86_64.witness.expandHmac witnesses rind.x86_64.kdf.expand_hmac_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness kdf.expand_hmac_spec using witness.expandHmac
+
+/-- info: 'rind.x86_64.kdf.expand_hmac_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_avx_spec,
+ sha256_block_data_order_avx2_generated,
+ sha256_block_data_order_avx_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ sha256_block_data_order_ssse3_spec_generated,
+ sha256_compress_blocks_shaext_generated,
+ sha256_finish_shaext_generated,
+ sha512_block_data_order_avx2_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ vg_hmac_sha384_init_avx512_spec,
+ vg_hmac_sha512_init_avx512_spec] -/
+#guard_msgs in
+#print axioms kdf.expand_hmac_spec
+
 /-- info: rind.x86_64.witness.newPrk witnesses rind.x86_64.kdf.prk_new_fill; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
@@ -1504,7 +1528,7 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #print axioms kdf.prk_new_fill
 
-/-- info: rind.x86_64.witness.hkdfAesGcm witnesses rind.x86_64.kdf.aead_key_from_spec; outside facts: [(∃ e,
+/-- info: rind.x86_64.witness.hkdfAesGcm witnesses rind.x86_64.kdf.expand_aes_gcm_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -1515,21 +1539,21 @@ calls to checked assembly and expose only their buffers and return values. -/
            symmetric.low.x86_64.cpu.HaveAvxMovbeForAesGcm.check = Aeneas.Std.Result.ok none ∧
              low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
 #guard_msgs in
-#check_witness kdf.aead_key_from_spec using witness.hkdfAesGcm
-#bv_axioms kdf.aead_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
+#check_witness kdf.expand_aes_gcm_spec using witness.hkdfAesGcm
+#bv_axioms kdf.expand_aes_gcm_spec compress_avx_spec sha256_block_data_order_avx2_generated
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated
   sha512_block_data_order_nohw_spec_generated
   vpaes.set_encrypt_ffi vpaes.encrypt_ffi ssse3.ghash_ffi
 
-/-- info: rind.x86_64.witness.hkdfChaCha witnesses rind.x86_64.kdf.aead_key_from_chacha20_poly1305_spec; outside facts: [(∃ e,
+/-- info: rind.x86_64.witness.hkdfChaCha witnesses rind.x86_64.kdf.expand_chacha20_poly1305_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p] -/
 #guard_msgs in
-#check_witness kdf.aead_key_from_chacha20_poly1305_spec using witness.hkdfChaCha
+#check_witness kdf.expand_chacha20_poly1305_spec using witness.hkdfChaCha
 
-/-- info: 'rind.x86_64.kdf.aead_key_from_chacha20_poly1305_spec' depends on axioms: [propext,
+/-- info: 'rind.x86_64.kdf.expand_chacha20_poly1305_spec' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
  compress_avx_spec,
@@ -1542,7 +1566,7 @@ calls to checked assembly and expose only their buffers and return values. -/
  sha512_block_data_order_avx2_generated,
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
-#print axioms kdf.aead_key_from_chacha20_poly1305_spec
+#print axioms kdf.expand_chacha20_poly1305_spec
 
 /-- info: rind.x86_64.witness.derive witnesses rind.x86_64.kdf.derive_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3966,7 +3990,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_header_mask using witness.aesHeaderMask
 #bv_axioms aes_header_mask vpaes.encrypt_ffi
 
-/-- info: rind.x86_64.witness.hkdfAesHeader witnesses rind.x86_64.kdf.aes_header_key_from_spec; outside facts: [(∃ e,
+/-- info: rind.x86_64.witness.hkdfAesHeader witnesses rind.x86_64.kdf.expand_aes_header_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha512.path = Aeneas.Std.Result.ok p,
  (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -3977,8 +4001,8 @@ theorem rind.x86_64.witness.randomNonceSeal
        symmetric.low.x86_64.cpu.HaveAesHardware.check = Aeneas.Std.Result.ok none ∧
          ∃ ss, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok (some ss))] -/
 #guard_msgs in
-#check_witness kdf.aes_header_key_from_spec using witness.hkdfAesHeader
-#bv_axioms kdf.aes_header_key_from_spec compress_avx_spec sha256_block_data_order_avx2_generated
+#check_witness kdf.expand_aes_header_spec using witness.hkdfAesHeader
+#bv_axioms kdf.expand_aes_header_spec compress_avx_spec sha256_block_data_order_avx2_generated
   sha256_block_data_order_avx_spec_generated sha256_block_data_order_nohw_spec_generated
   sha256_block_data_order_ssse3_spec_generated sha256_compress_blocks_shaext_generated
   sha256_finish_shaext_generated sha512_block_data_order_avx2_generated

@@ -138,6 +138,10 @@ def routines():
     for path, arch in re.findall(r'\("(rind::low::(\w+)::[\w:]+)",', proven):
         found.setdefault((arch, path), (arch, "block", path, path.rsplit("::", 1)[1]))
     statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
+    inline = re.findall(r'\bstaticPath := "(rind::low::(\w+)::[\w:]+)"', proven)
+    if len(inline) != proven.count("staticPath :="):
+        sys.exit("admin/apple-bytes: cannot parse an inline static in Proven.lean")
+    statics += [(arch, path) for path, arch in inline]
     for arch, path in statics:
         if arch in ARCHES:
             found.setdefault((arch, path), (arch, "static", path, path.rsplit("::", 1)[1]))

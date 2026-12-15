@@ -844,7 +844,7 @@ mod hkdf {
             let prk = &salt[..salt.len().min(64)];
             let pairs = [
                 (
-                    hkdf::Salt::new(ours, &salt).extract(&ikm).unwrap(),
+                    hkdf::Salt::new(ours, &salt).extract(&ikm),
                     theirs::Salt::new(their_alg, &salt).extract(&ikm),
                     independent(&salt, Some(&ikm), &info, len),
                 ),
@@ -878,7 +878,7 @@ mod hkdf {
             }
         }
 
-        // Keys built straight from an `Okm` match aws-lc-rs's conversions,
+        // Keys from `Prk::expand` match aws-lc-rs's conversions,
         // including keys longer than the PRK's hash output.
         #[test]
         fn keys(
@@ -889,7 +889,7 @@ mod hkdf {
         ) {
             let (ours_prk_alg, theirs_prk_alg, _, _) = algorithms()[algorithm];
             let info: Vec<&[u8]> = info.iter().map(Vec::as_slice).collect();
-            let ours = hkdf::Salt::new(ours_prk_alg, b"salt").extract(&ikm).unwrap();
+            let ours = hkdf::Salt::new(ours_prk_alg, b"salt").extract(&ikm);
             let theirs = theirs::Salt::new(theirs_prk_alg, b"salt").extract(&ikm);
 
             for (ours_alg, theirs_alg) in [
@@ -897,7 +897,7 @@ mod hkdf {
                 (&aead::AES_256_GCM, &their_aead::AES_256_GCM),
                 (&aead::CHACHA20_POLY1305, &their_aead::CHACHA20_POLY1305),
             ] {
-                let ours_key = aead::Key::from(ours.expand(&info, ours_alg).unwrap());
+                let ours_key = ours.expand(&info, ours_alg);
                 let mut ours_sealed = msg.clone();
                 ours_key
                     .seal_in_place_append_tag(
@@ -927,14 +927,14 @@ mod hkdf {
                 (&hmac::HMAC_SHA384, their_hmac::HMAC_SHA384),
                 (&hmac::HMAC_SHA512, their_hmac::HMAC_SHA512),
             ] {
-                let ours_key = hmac::Key::from(ours.expand(&info, ours_alg).unwrap());
+                let ours_key = ours.expand(&info, ours_alg);
                 let theirs_key = their_hmac::Key::from(theirs.expand(&info, theirs_alg).unwrap());
                 let ours_tag = hmac::sign(&ours_key, &msg);
                 let theirs_tag = their_hmac::sign(&theirs_key, &msg);
                 prop_assert_eq!(ours_tag.as_ref(), theirs_tag.as_ref());
             }
 
-            let ours = hkdf::Prk::from(ours.expand(&info, ours_prk_alg).unwrap());
+            let ours = ours.expand(&info, ours_prk_alg);
             let theirs = theirs::Prk::from(theirs.expand(&info, theirs_prk_alg).unwrap());
             let mut ours_out = [0u8; 100];
             ours.fill(&info, &mut ours_out).unwrap();
