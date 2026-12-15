@@ -126,10 +126,7 @@ fn fe4_mul(a: &Fe4, b: &Fe4) -> Fe4 {
 
             let s12l = _mm256_add_epi64(p1hl, p2hl);
             let s12h = _mm256_add_epi64(p1hh, p2hh);
-            let lo_k5 = _mm256_add_epi64(
-                _mm256_add_epi64(dl, _mm256_add_epi64(s12l, s12l)),
-                c_hi,
-            );
+            let lo_k5 = _mm256_add_epi64(_mm256_add_epi64(dl, _mm256_add_epi64(s12l, s12l)), c_hi);
             let hi_k5 = _mm256_add_epi64(dh, _mm256_add_epi64(s12h, s12h));
             r[$k + 5] = _mm256_and_si256(lo_k5, m45);
             c_hi = _mm256_add_epi64(_mm256_srli_epi64(lo_k5, 45), _mm256_slli_epi64(hi_k5, 7));
@@ -249,10 +246,7 @@ fn fe4_sq(a: &Fe4) -> Fe4 {
 
             let s12l = _mm256_add_epi64(p1hl, p2hl);
             let s12h = _mm256_add_epi64(p1hh, p2hh);
-            let lo_k5 = _mm256_add_epi64(
-                _mm256_add_epi64(dl, _mm256_add_epi64(s12l, s12l)),
-                c_hi,
-            );
+            let lo_k5 = _mm256_add_epi64(_mm256_add_epi64(dl, _mm256_add_epi64(s12l, s12l)), c_hi);
             let hi_k5 = _mm256_add_epi64(dh, _mm256_add_epi64(s12h, s12h));
             r[$k + 5] = _mm256_and_si256(lo_k5, m45);
             c_hi = _mm256_add_epi64(_mm256_srli_epi64(lo_k5, 45), _mm256_slli_epi64(hi_k5, 7));
@@ -284,11 +278,11 @@ fn fe4_sq(a: &Fe4) -> Fe4 {
 fn tw4_double(p: &Fe4) -> Fe4 {
     let z = _mm256_setzero_si256();
     let mut in_sq = [z; 10];
-    for i in 0..10 {
-        let px = _mm256_permute4x64_epi64(p.0[i], 0b00_00_00_00);
-        let py = _mm256_permute4x64_epi64(p.0[i], 0b01_01_01_01);
+    for (dst, &pi) in in_sq.iter_mut().zip(&p.0) {
+        let px = _mm256_permute4x64_epi64(pi, 0b00_00_00_00);
+        let py = _mm256_permute4x64_epi64(pi, 0b01_01_01_01);
         let xpy = _mm256_add_epi64(px, py);
-        in_sq[i] = _mm256_mask_blend_epi64(0b1000, p.0[i], xpy);
+        *dst = _mm256_mask_blend_epi64(0b1000, pi, xpy);
     }
     // sq = [A=X^2, B=Y^2, C=Z^2, S=(X+Y)^2]
     let sq = fe4_sq(&Fe4(in_sq));
@@ -378,9 +372,9 @@ fn tw4_to_projective_niels(p: &Fe4) -> Fe4 {
     // Multiply T (lane 3) by 78164, then negate to get (-78164)*T = 2*d'*T.
     let mut td_mul = [z; 10];
     let k78164 = _mm256_set1_epi64x(78164);
-    for i in 0..10 {
-        let pt = _mm256_permute4x64_epi64(p.0[i], 0b11_11_11_11);
-        td_mul[i] = _mm256_mullo_epi64(pt, k78164);
+    for (dst, &pi) in td_mul.iter_mut().zip(&p.0) {
+        let pt = _mm256_permute4x64_epi64(pi, 0b11_11_11_11);
+        *dst = _mm256_mullo_epi64(pt, k78164);
     }
     let mut c0 = z;
     let mut c1 = z;
