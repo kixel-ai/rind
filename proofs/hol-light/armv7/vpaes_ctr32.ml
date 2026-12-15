@@ -1143,9 +1143,9 @@ let VPAES_CTR32_FIPS197_SUBROUTINE_CORRECT = prove
    core reads the key and code tables. The back edge tests the public count. *)
 let vpaes_ctr32_block_events = new_definition
  `vpaes_ctr32_block_events nb (buf:int32) pc core i =
-    CONS (EventJump (word (pc+0xbd8),word (pc + if i+1 < nb then 0xbb4 else 0xbdc)))
+    CONS (EventJump (word (pc+0xbd8),word (pc + if i+1 < nb then 0xbb4 else 0xbdc),(i+1 < nb)))
      (CONS (EventStore (word_add buf (word (16*i)),16))
-       (APPEND core [EventJump (word (pc+0xbbc),word (pc+0x1d0)); EventLoad (word_add buf (word (16*i)),16)]))`;;
+       (APPEND core [EventJump (word (pc+0xbbc),word (pc+0x1d0),T); EventLoad (word_add buf (word (16*i)),16)]))`;;
 
 let VPAES_CTR_LOOP_SAFE = prove
  (`!nb n pc buf key.

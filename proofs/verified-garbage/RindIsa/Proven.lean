@@ -2,6 +2,7 @@ module
 public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.ChaCha20Poly1305
 public import RindIsa.AArch64.Compare
+public import RindIsa.Drop
 public import RindIsa.AArch64.GhashNeon
 public import RindIsa.AArch64.MixAdd
 public import RindIsa.AArch64.MlDsa
@@ -9,6 +10,7 @@ public import RindIsa.AArch64.MlKemCompress
 public import RindIsa.AArch64.Sha256Hw
 public import RindIsa.AArch64.Sha256Scalar
 public import RindIsa.AArch64.Vpaes
+public import RindIsa.AArch64.Zero
 public import RindIsa.X86_64.Affine
 public import RindIsa.X86_64.AesCbcVaes
 public import RindIsa.X86_64.AesGcmAvx2
@@ -35,6 +37,7 @@ public import RindIsa.X86_64.Sqr8xMont
 public import RindIsa.X86_64.S2nKeccak
 public import RindIsa.X86_64.S2nKeccak4
 public import RindIsa.X86_64.S2nMlKem
+public import RindIsa.X86_64.Zero
 @[expose] public section
 
 /-! The functions rind proves in its models of AArch64 and x86_64, which
@@ -51,7 +54,8 @@ structure Proven where
   statics : List (String × String × List (BitVec 32))
 
 def proven : List Proven :=
-  [{ path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d4_aarch64_asm",
+  [{ path := "rind::low::aarch64::cpu::zero_bytes", prog := Zero.prog, statics := [] },
+   { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d4_aarch64_asm",
      prog := MlKemCompress.d4, statics := [] },
    { path := "rind::low::aarch64::mlkem::mlkem_poly_compress_d5_aarch64_asm",
      prog := MlKemCompress.d5, statics := [] },
@@ -142,7 +146,9 @@ def vpaesStatics : List (String × String × List (BitVec 64)) :=
   [(Vpaes.constsName, "rind::low::x86_64::vpaes_x86_64::VPAES_CONSTS", Vpaes.consts)]
 
 def proven : List Proven :=
-  [{ path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
+  [{ path := "rind::low::x86_64::cpu::zero_bytes_avx2", prog := Zero.prog true, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::cpu::zero_bytes_sse2", prog := Zero.prog false, ret := plainRet, statics := [] },
+   { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affine",
      prog := Affine.prog false, ret := repRet, locals := Affine.locals,
      statics := [(Affine.polyName, "rind::low::x86_64::ecp_nistz256::POLY", Affine.poly)] },
    { path := "rind::low::x86_64::ecp_nistz256::ecp_nistz256_point_add_affinex",
@@ -277,6 +283,17 @@ structure Rewrite where
 def rewrites : List Rewrite :=
   [{ blockPath := "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521",
      original := MulP521.original, rewritten := MulP521.rewritten }]
+
+/-- Table prefixes passed by address to inline blocks, without a relocation. -/
+structure InlineStatic where
+  staticPath : String
+  words : List (BitVec 32)
+
+def inlineStatics : List InlineStatic :=
+  [{ staticPath := "rind::low::x86_64::mldsa::POINTWISE_QDATA",
+     words := List.replicate 8 58728449 ++ List.replicate 8 8380417 },
+   { staticPath := "rind::low::x86_64::mldsa::qdata::QDATA",
+     words := List.replicate 8 8380417 ++ List.replicate 8 58728449 }]
 
 /-- Relocation-free inline assembly blocks, without the enclosing Rust function. -/
 def provenBlocks : List (String × VG.Prog isa) :=

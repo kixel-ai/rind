@@ -2461,6 +2461,6 @@ call {vg_p384_mul_mod_p_adx}
         vg_p384_jac_add_cached_adx = sym super::vg_p384_jac_add_cached_adx::vg_p384_jac_add_cached_adx,
         vg_p384_jac_add_affine_adx = sym super::vg_p384_jac_add_affine_adx::vg_p384_jac_add_affine_adx,
         vg_p384_mul_mod_p_adx = sym super::vg_p384_mul_mod_p_adx::vg_p384_mul_mod_p_adx,
-        VG_P384_GTAB = sym super::vg_p384_gtab_table::VG_P384_GTAB,
+        VG_P384_GTAB = sym crate::low::generic::vg::vg_p384_gtab_table::VG_P384_GTAB,
     )
 }

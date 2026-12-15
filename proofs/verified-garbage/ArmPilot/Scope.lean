@@ -77,11 +77,22 @@ def rindCovered : Rind.AArch64.Instr → Bool
   | .ldpD .. | .ldpDPost .. | .stpD .. | .stpDPre ..
   | .ldpQ .. | .ldpQPost .. | .stpQPost ..
   | .ld1 .. | .st1 .. | .ld1D .. | .st1B8Post .. | .ld2Post .. | .ld4r ..
-  | .andImm .. | .moviB .. | .moviZero8 .. | .smulLong .. | .sqrdmulhS .. => true
+  | .andImm .. | .moviB .. | .moviZero8 .. | .smulLong .. | .sqrdmulhS ..
+  | .bicW .. | .eorLsrW .. | .addLsl .. | .cmpImmW .. | .eorImm .. | .tstBit ..
+  | .ldrWPost .. | .ldpW .. | .ldpWPost .. | .stpW ..
+  | .ldrFrame .. | .strFrame .. | .ldpFrame .. | .stpFrameAt ..
+  | .saveFrame128 | .restoreFrame128 | .restoreFrame16 | .subSp16 | .addSp16
+  | .subSp .. | .addSp .. | .ldpSp .. | .stpSp .. | .savePair .. | .restorePair ..
+  | .addsLsl .. | .movMask .. | .movn .. | .csetCs .. | .adcZero .. | .csetmCc .. | .cselZeroLeft ..
+  | .adcsZr .. | .sbcsZr .. | .sbcZr .. | .sbcsFlags .. | .cmpZr .. => true
   | _ => false
 
 def RindLegal : Rind.AArch64.Instr → Prop
-  | .ldrbPreDec t n | .strbPostInc t n => t ≠ n
+  -- Elf64_Rela stores a signed 64-bit addend. RindIsa uses nonnegative offsets.
+  | .adrOffset _ _ off => off < 2^63
+  | .ldrbPreDec t n | .strbPostInc t n | .ldrWPost t n => t ≠ n
+  | .ldpW t u .. | .ldpFrame t u .. | .ldpSp t u .. | .restorePair t u => t ≠ u
+  | .ldpWPost t u n => t ≠ u ∧ t ≠ n ∧ u ≠ n
   | .ldpPost t u n off => t ≠ u ∧ t ≠ n ∧ u ≠ n ∧ off % 8 = 0 ∧ off < 512
   | .stpZr _ off | .stpD _ _ off => off % 8 = 0 ∧ off < 512
   | .ldpD t u off => t ≠ u ∧ off % 8 = 0 ∧ off < 512
@@ -92,7 +103,7 @@ def RindLegal : Rind.AArch64.Instr → Prop
   | .stpQPost _ _ _ off => off % 16 = 0 ∧ off < 1024
   | .ld1 k .. | .st1 k .. => 1 ≤ k ∧ k ≤ 4
   | .umovB _ _ i => i < 16
-  | .andImm _ _ ones rot => 0 < ones ∧ ones < 64 ∧ rot < 64
+  | .andImm _ _ ones rot | .eorImm _ _ ones rot => 0 < ones ∧ ones < 64 ∧ rot < 64
   | .cmpImm _ imm | .addsImm _ _ imm | .subsImm _ _ imm => imm < 4096
   | _ => True
 

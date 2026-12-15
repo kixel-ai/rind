@@ -44,9 +44,7 @@ macro_rules! vg_sym_pageoff {
     };
 }
 
-/// A table of constants, aligned to a cache line.
-#[repr(C, align(64))]
-pub struct Table<const N: usize>(pub [u8; N]);
+pub(crate) use crate::low::generic::vg::Table;
 
 #[rustfmt::skip]
 pub(crate) mod vg_aes_ctr32_aes;
@@ -179,10 +177,6 @@ pub(crate) mod vg_p256_check_point;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_comb;
 #[rustfmt::skip]
-pub(crate) mod vg_p256_comb_table;
-#[rustfmt::skip]
-pub(crate) mod vg_p256_gtab_table;
-#[rustfmt::skip]
 pub(crate) mod vg_p256_verify_cached_digit;
 #[rustfmt::skip]
 pub(crate) mod vg_p256_verify_mixed_add;
@@ -190,10 +184,6 @@ pub(crate) mod vg_p256_verify_mixed_add;
 pub(crate) mod vg_p384_check_point;
 #[rustfmt::skip]
 pub(crate) mod vg_p384_comb;
-#[rustfmt::skip]
-pub(crate) mod vg_p384_comb_table;
-#[rustfmt::skip]
-pub(crate) mod vg_p384_gtab_table;
 #[rustfmt::skip]
 pub(crate) mod vg_p384_inv_mod_n;
 #[rustfmt::skip]
@@ -260,8 +250,6 @@ pub(crate) mod vg_sha512_compress_sha512;
 pub(crate) mod vg_sha512_finalize_scratch_sha512;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_init;
-#[rustfmt::skip]
-pub(crate) mod vg_sha512_k_table;
 #[rustfmt::skip]
 pub(crate) mod vg_sha512_update_scratch_sha512;
 #[rustfmt::skip]

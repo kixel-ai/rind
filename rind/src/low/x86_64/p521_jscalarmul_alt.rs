@@ -2838,7 +2838,7 @@ pub(crate) fn p521_jscalarmul_alt(res: &mut [u64; 27], scalar: &[u64; 9], point:
     };
 }
 
-#[cfg(test)]
+#[cfg(all(test, rind_abi_check, rind_std))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 #[test]
 fn abi() {

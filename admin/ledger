@@ -59,17 +59,7 @@ GROUPS = [
     (
         r"Armv7/Generated/HolLight\.lean",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
-        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
-    ),
-    (
-        r"(X86_64|Aarch64)/Vg(?!.*Ct\.lean)[A-Za-z0-9]*\.lean",
-        "pyca/verified-garbage's Lean theorems of its assembly",
-        "published proofs; `admin/vg-binding` checks each axiom cites the theorem of its routine, and `admin/vg-bytes` that rind runs that routine's bytes",
-    ),
-    (
-        r"X86_64/AvxIfmaCurve25519\.lean",
-        "rind's Lean proof that its AVX-IFMA re-encoding of pyca/verified-garbage's X25519 exchange meets VG's contract, from VG's Lean theorem of its own, and VG's theorem of its Ed25519 verification, whose code the re-encoding is with VEX encodings",
-        "rind's proof in `proofs/verified-garbage/AvxIfma/` and published proofs; `admin/prove vg` builds the proof, `admin/vg-bytes` checks rind runs the bytes of the code it is about, and the cosimulation runs the VEX forms",
+        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
         r"X86_64/Vpaes(Modes)?Ffi\.lean",
@@ -87,7 +77,7 @@ GROUPS = [
         "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy",
     ),
     (
-        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
+        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm)\.lean",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),
@@ -97,9 +87,9 @@ GROUPS = [
         "rind's proofs in `Rind/X86_64/AesGcmAvx2Update.lean` and `Rind/X86_64/AesGcmAvx512Update.lean`, checked against the bytes rind's build emits",
     ),
     (
-        r"(Aarch64/Generated/(CompareBytes|CompareFixed|MixAddP(256|384)|MlDsaAccL[457]|Sha256Hw|Sha256Scalar)|X86_64/Generated/(Affine|Affinex|ChaCha20Ssse3|CompareBytes|CompareFixed|MixAddP(256|384)(Alt)?|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
-        "rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, both SHA-256 routines, x86_64 constant-time comparisons, SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring",
-        "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the wrappers' Rust, and checks the assembly against the bytes rind's build emits",
+        r"((X86_64|Aarch64)/Generated/Vg[A-Za-z0-9]*|Aarch64/Generated/(CompareBytes|CompareFixed|MixAddP(256|384)|MlDsaAccL[457]|Sha256Hw|Sha256Scalar)|X86_64/Generated/(Affine|Affinex|ChaCha20Ssse3|CompareBytes|CompareFixed|MixAddP(256|384)(Alt)?|MlDsaAccL[457]|MlDsaPointwise|Mul4x|Mulx4x|Nohw|Sqr8x|Sqrx8x|Sha256Avx|Sha256Nohw|Sha256Ssse3|Sha512Nohw))\.lean",
+        "Vendored verified-garbage contracts and rind's Lean proofs of AArch64 constant-time comparisons, P-256 and P-384 mixed addition, ML-DSA pointwise accumulation, both SHA-256 routines, x86_64 constant-time comparisons, ML-DSA pointwise multiplication and accumulation, SSSE3 ChaCha20, aws-lc P-256 mixed addition, s2n P-256 and P-384 mixed addition (output z independent of affine y), scalar SHA-256 and SHA-512, SSSE3 and AVX SHA-256, and RSA scalar and 4x multiplication and 8x squaring",
+        "`admin/prove lean` derives the wrapper statements from the checked proofs, checks the Rust bindings and regenerates the FFI axioms. For VG, trust the ABI, memory layout, ownership, scratch and stack premises. `admin/prove vg` checks program bytes and cosimulates the ISA",
     ),
     (
         r"X86_64/ChaCha20Poly1305\.lean",
@@ -118,7 +108,7 @@ GROUPS = [
     ),
 ]
 QUOTED = {
-    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 64-bit Solinas arithmetic",
+    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 32- and 64-bit Solinas arithmetic",
     "vale": "Vale's procedures for HACL\\*'s AES-GCM",
     "saw": "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)",
     "nsym": "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)",

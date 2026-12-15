@@ -82,7 +82,6 @@ theorem demont (h : Runs) (a : ZMod p384) :
 
 end P384.Field
 
--- BEGIN P521
 namespace P521.Field
 
 abbrev repr (a : ZMod p521) : mid.p521.FieldElement := limbArray 9#usize a.val
@@ -127,6 +126,5 @@ theorem neg (a : ZMod p521) :
   simpa only [ZMod.neg_val'] using hr a.val_lt.le
 
 end P521.Field
--- END P521
 
 end rind.x86_64

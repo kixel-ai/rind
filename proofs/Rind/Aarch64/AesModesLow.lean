@@ -27,7 +27,7 @@ Vale's `eval_cipher` and FIPS 197's `EqInvCipher`. Without it,
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
 /-! ## The cipher's rounds as the instructions group them -/
 

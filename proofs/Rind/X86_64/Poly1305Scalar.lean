@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Symmetric.Funs
+public import Rind.X86_64.ChaCha20.Funs
 public import Rind.Poly1305Limbs
 public import Rind.VgCurve25519
 public import Rind.Iter
@@ -22,7 +22,7 @@ short block.
 -/
 
 namespace rind.x86_64.poly_scalar
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 open rind.spec.poly1305 (and_not3 and3 or_shift or_toNat leNum clamp padBlocks)
 open low.generic.poly1305 (Poly1305)
 open low.generic.blockwise (Blockwise)
@@ -275,10 +275,10 @@ def pending (b : Buffer) : List U8 := b.buffer.val.take b.used.val
 
 /-- Only the first copy can extend an existing partial block. -/
 theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
-    symmetric.low.generic.blockwise.Blockwise.add_leading b s ⦃ rest b' =>
+    chacha20.low.generic.blockwise.Blockwise.add_leading b s ⦃ rest b' =>
       b'.used.val ≤ 16 ∧ (b'.used.val = 0 ∨ b'.used.val = 16 ∨ rest.length = 0) ∧
       pending b' ++ rest.val = pending b ++ s.val ⦄ := by
-  unfold symmetric.low.generic.blockwise.Blockwise.add_leading
+  unfold chacha20.low.generic.blockwise.Blockwise.add_leading
   split
   · rename_i hz
     simp [hz]
@@ -300,8 +300,8 @@ theorem leading_spec (b : Buffer) (s : Slice U8) (hu : b.used.val < 16) :
 /-- The tail of fewer than 16 bytes goes into the buffer. -/
 theorem trailing_spec (b : Buffer) (tail : Slice U8) (hu : b.used.val < 16)
     (hs : tail.length < 16) (hz : b.used.val = 0 ∨ tail.length = 0) :
-    symmetric.low.generic.blockwise.Blockwise.add_trailing b tail ⦃ b' => b'.used.val < 16 ∧ pending b' = pending b ++ tail.val ⦄ := by
-  unfold symmetric.low.generic.blockwise.Blockwise.add_trailing
+    chacha20.low.generic.blockwise.Blockwise.add_trailing b tail ⦃ b' => b'.used.val < 16 ∧ pending b' = pending b ++ tail.val ⦄ := by
+  unfold chacha20.low.generic.blockwise.Blockwise.add_trailing
   step*
   refine ⟨by scalar_tac,?_⟩
   simp only [pending,s_post2,s1_post,i2_post,Slice.len_val]
@@ -353,18 +353,18 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   unfold Poly1305.add_bytes
   apply WP.spec_bind (leading_spec _ _ hu)
   rintro ⟨rest, b⟩ ⟨hb, hz, hinput⟩
-  simp only [uncurry_apply_pair, symmetric.low.generic.blockwise.Blockwise.take]
+  simp only [uncurry_apply_pair, chacha20.low.generic.blockwise.Blockwise.take]
   have hmsg : pre ++ bvs (pending p.bw) ++ bvs s.val = pre ++ bvs (pending b) ++ bvs rest.val := by
     simp only [bvs, List.append_assoc, ← List.map_append, hinput]
   let flush : Result Poly1305 := do
-    let (o, b1) ← symmetric.low.generic.blockwise.Blockwise.take b
+    let (o, b1) ← chacha20.low.generic.blockwise.Blockwise.take b
     match o with
     | none => ok {p with bw := b1}
     | some block => Poly1305.process_whole_block {p with bw := b1} block
   have hf : flush ⦃ q => ∃ head : List (BitVec 8), head.length % 16 = 0 ∧ Acc (wv p.r) q.h head ∧
       q.r = p.r ∧ q.s = p.s ∧ q.bw.used.val < 16 ∧ (q.bw.used.val = 0 ∨ rest.length = 0) ∧
       pre ++ bvs (pending p.bw) ++ bvs s.val = head ++ bvs (pending q.bw) ++ bvs rest.val ⦄ := by
-    unfold flush symmetric.low.generic.blockwise.Blockwise.take
+    unfold flush chacha20.low.generic.blockwise.Blockwise.take
     split
     · rename_i hfull
       simp only [bind_ok, uncurry_apply_pair]
@@ -387,11 +387,11 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
     let (full_blocks, remainder) ← core.slice.Slice.as_chunks 16#usize rest
     let iter ← SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter full_blocks
     let self2 ← Poly1305.add_bytes_loop iter q
-    let b2 ← symmetric.low.generic.blockwise.Blockwise.add_trailing self2.bw remainder
+    let b2 ← chacha20.low.generic.blockwise.Blockwise.add_trailing self2.bw remainder
     ok {self2 with bw := b2}
   suffices (Aeneas.Std.bind flush finishUpdate) ⦃ out =>
       Streaming key (pre ++ bvs (pending p.bw) ++ bvs s.val) out ⦄ by
-    unfold flush symmetric.low.generic.blockwise.Blockwise.take finishUpdate at this
+    unfold flush chacha20.low.generic.blockwise.Blockwise.take finishUpdate at this
     split <;> rename_i hcase <;>
       simp only [hcase, ↓reduceIte, bind_ok, uncurry_apply_pair] at this ⊢ <;> exact this
   apply WP.spec_bind hf

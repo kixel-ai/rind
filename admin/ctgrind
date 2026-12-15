@@ -56,8 +56,10 @@ self="$(cd "$(dirname "$0")" && pwd)/ctgrind"
 valgrind="valgrind --error-exitcode=99 --expensive-definedness-checks=yes --unw-stack-scan-thresh=3 --suppressions=$(dirname "$self")/ctgrind.supp"
 
 # nextest runs each test in its own process, through this script, so the
-# tests spread over every core while valgrind runs each process's threads on
-# one. `--track-origins=yes` roughly doubles memcheck's cost, so only a test
+# native runs use all cores by default. Under qemu-user, ctgrind-emulated
+# defaults to four workers. Override either with `--test-threads N` or
+# `NEXTEST_TEST_THREADS=N`.
+# `--track-origins=yes` roughly doubles memcheck's cost, so only a test
 # memcheck failed reruns with it, to name where each secret came from.
 if [ "$1" = --run ]; then
     shift
@@ -129,16 +131,17 @@ done
 # `--no-fail-fast` reports every test memcheck fails, not just the first.
 set -- --no-fail-fast "$@"
 
+# Both profiles in .config/nextest.toml select only library tests, the
+# public unit tests in rind-tests, and the adapters' ctgrind modules.
 # rind's unit tests mark its secrets through the `__ctgrind` hooks.
 # `tests/it/wycheproof.rs` stays out; TESTING.md says why, above "Tiers".
 if [ "$suite" = all ] || [ "$suite" = unit ]; then
-    cargo nextest run -p rind --lib --features __ctgrind "$@"
+    cargo nextest run -p rind -p rind-tests --lib --test it --features __ctgrind "$@"
 fi
 
 # Each adapter's `ctgrind` module of `tests/it` marks the secrets it hands
 # rind, while rind's hooks mark the keys rind generates or parses; the filter
 # leaves out the binary's other modules.
 if [ "$suite" = all ] || [ "$suite" = adapters ]; then
-    cargo nextest run --workspace --exclude rind --lib --test it --features rind/__ctgrind \
-        -E 'kind(lib) | (binary(=it) & test(/^ctgrind::/))' "$@"
+    cargo nextest run --workspace --exclude rind --exclude rind-tests --lib --test it --features rind/__ctgrind "$@"
 fi

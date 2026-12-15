@@ -608,8 +608,7 @@ why = "Ed25519's group order, checked equal to HOL Light's definition"
 [[axiom]]
 name = "bignum_eq_spec_generated"
 wrapper = "rind::low::aarch64::bignum_eq::bignum_eq"
-file = "aarch64/bignum_eq.ml"
-rind = true
+file = "arm/proofs/bignum_eq.ml"
 theorem = "BIGNUM_EQ_CORRECT"
 
 [[axiom]]

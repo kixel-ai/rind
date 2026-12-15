@@ -788,6 +788,7 @@ mod tests {
     // The blocks declare every register they write; this checks they write
     // no other the ABI preserves, on input that takes both blocks' loops and
     // the finish's length block.
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         let Some(token) = HaveSha256::check() else {

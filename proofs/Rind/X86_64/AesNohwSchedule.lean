@@ -1,6 +1,6 @@
 module
 public import Rind.X86_64.AesNohwBlock
-public import Rind.X86_64.Symmetric.Funs
+public import Rind.X86_64.Aes.Funs
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 set_option linter.dupNamespace false
@@ -13,7 +13,7 @@ batch the same key. The outer loop stops at the last active round.
 -/
 
 namespace rind.x86_64.low.x86_64.aes_nohw
-open rind.x86_64.symmetric rind.x86_64.symmetric.low.x86_64.aes_nohw
+open rind.x86_64.aes rind.x86_64.aes.low.x86_64.aes_nohw
 
 private abbrev CompactKeys := Std.Array (Std.Array core.core_arch.x86.__m128i 1#usize) 15#usize
 

@@ -126,7 +126,7 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_sha3_kernels() {
-        use crate::low::aarch64::ct_qemu;
+        use crate::low::ct_qemu;
 
         HaveSha3::check().expect("SHA3");
         let mut a = states(ct_qemu::seed());

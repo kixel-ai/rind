@@ -459,6 +459,6 @@ b 217f
 .p2align 6",
         vg_p384_sqr_mod_p = sym super::vg_p384_sqr_mod_p::vg_p384_sqr_mod_p,
         vg_p384_mul_mod_p = sym super::vg_p384_mul_mod_p::vg_p384_mul_mod_p,
-        VG_P384_GTAB = sym super::vg_p384_gtab_table::VG_P384_GTAB,
+        VG_P384_GTAB = sym crate::low::generic::vg::vg_p384_gtab_table::VG_P384_GTAB,
     )
 }

@@ -1,4 +1,5 @@
 module
+public import Rind.X86_64.Aes.FunsExternal
 public import Rind.X86_64.AesGcmModel
 public import VerifiedGarbage.Spec.Aes
 @[expose] public section
@@ -11,8 +12,8 @@ open Aeneas Aeneas.Std Result rind.vale
 On Zen 5, `GhashTableAvx512::new` gives each key a `LazyVgKey`, a cell that
 the key's first long message fills with the context `VgKey::new` makes and
 later messages reuse. A filled cell's `get` returns the context it holds
-without reading its key argument, so `get` is opaque (`FunsExternal`) and
-`Rind.X86_64.VgAesGcm`'s prepare axiom states what it returns only on a cell
+without reading its key argument, so `get` models both branches (`FunsExternal`) and
+`Rind.X86_64.VgAesGcm`'s cache proof shows what it returns only on a cell
 `VgCellFor` its key: empty, or holding the context `VgKey::new` made for that
 key (`VgCtxOf`, quoting the Rust). `Rind.X86_64.AesGcmVaes` carries the
 invariant from `AesGcm::new`, where the table's cell is made beside its key,
@@ -23,7 +24,7 @@ after it, as what it stores is the context of the key the invariant names.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- The cell holds no context, as `LazyVgKey::with` leaves it:
 
@@ -42,7 +43,8 @@ pub(crate) struct LazyVgKey {
 
 ```
 -/
-opaque VgCellEmpty (c : low.x86_64.aes_gcm_vg.LazyVgKey) : Prop
+def VgCellEmpty (c : low.x86_64.aes_gcm_vg.LazyVgKey) : Prop :=
+  c.cached = none
 
 /-- The cell holds the `VgKey` that `VgKey::new` made for a key with `key`'s
 round keys, as `init` stores it and `get` then returns it:
@@ -81,7 +83,8 @@ round keys, as `init` stores it and `get` then returns it:
 
 ```
 -/
-opaque VgCellHolds (c : low.x86_64.aes_gcm_vg.LazyVgKey) (key : low.x86_64.aes.HwKey) : Prop
+def VgCellHolds (c : low.x86_64.aes_gcm_vg.LazyVgKey) (key : low.x86_64.aes.HwKey) : Prop :=
+  ∃ vk, c.cached = some vk ∧ low.x86_64.aes_gcm_vg.VgKey.make key = ok vk
 
 /-- The cell's invariant for the key it belongs to: empty, or holding that
 key's context, so `get` with that key returns that key's context. -/
@@ -100,7 +103,7 @@ its round count, and its context's first 256 bytes, the round keys from
 byte 0, each least significant byte first as the transmute stores it, zeros,
 and the zero block's encryption at bytes 240 to 255, which
 `u128::from_le_bytes` and the two words store in the order the block holds.
-The prepare axiom states the call keeps these bytes and writes the powers
+The cache proof shows the call keeps these bytes and writes the powers
 after them:
 
 ```rust
@@ -154,7 +157,7 @@ def VgCtxOf (key : low.x86_64.aes.HwKey) (vk : low.x86_64.aes_gcm_vg.VgKey) : Pr
       (vgInitialContext (key.round_keys.1 :: key.round_keys.2.1 ++ [key.round_keys.2.2]) h) 0 256
 
 /-! `VgKey::seal` and `VgKey::open`, whose calls `Rind.X86_64.VgAesGcm`'s seal
-and open axioms restate:
+and open bridges use:
 
 ```rust
     pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {

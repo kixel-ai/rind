@@ -18,7 +18,7 @@ open Aeneas Aeneas.Std Result rind.spec
 namespace rind.aarch64
 
 /-- `BIGNUM_ADD_P521_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p521.ml#L157 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_add_p521.ml#L157 -/
 @[step]
 theorem bignum_add_p521_spec (z x y : Std.Array U64 9#usize) :
     low.aarch64.bignum_add_p521.bignum_add_p521 z x y ⦃ r =>
@@ -27,7 +27,7 @@ theorem bignum_add_p521_spec (z x y : Std.Array U64 9#usize) :
   WP.spec_mono (bignum_add_p521_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_NEG_P521_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p521.ml#L114 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_neg_p521.ml#L114 -/
 @[step]
 theorem bignum_neg_p521_spec (z x : Std.Array U64 9#usize) :
     low.aarch64.bignum_neg_p521.bignum_neg_p521 z x ⦃ r =>
@@ -35,7 +35,7 @@ theorem bignum_neg_p521_spec (z x : Std.Array U64 9#usize) :
   bignum_neg_p521_spec_generated z x
 
 /-- `BIGNUM_INV_P521_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p521.ml#L3530 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_inv_p521.ml#L3530 -/
 @[step]
 theorem bignum_inv_p521_spec (z x : Std.Array U64 9#usize) :
     low.aarch64.bignum_inv_p521.bignum_inv_p521 z x ⦃ r =>
@@ -44,7 +44,7 @@ theorem bignum_inv_p521_spec (z x : Std.Array U64 9#usize) :
     h.trans (primeInverseMod_eq_inv p521_prime hx)
 
 /-- `BIGNUM_MUL_P521_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mul_p521_alt.ml#L659 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_mul_p521_alt.ml#L659 -/
 @[step]
 theorem bignum_mul_p521_spec (z x y : Std.Array U64 9#usize) :
     low.aarch64.bignum_mul_p521.bignum_mul_p521 z x y ⦃ r =>
@@ -53,7 +53,7 @@ theorem bignum_mul_p521_spec (z x y : Std.Array U64 9#usize) :
   WP.spec_mono (bignum_mul_p521_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_SQR_P521_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_sqr_p521_alt.ml#L485 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_sqr_p521_alt.ml#L485 -/
 @[step]
 theorem bignum_sqr_p521_spec (z x : Std.Array U64 9#usize) :
     low.aarch64.bignum_sqr_p521.bignum_sqr_p521 z x ⦃ r =>
@@ -61,7 +61,7 @@ theorem bignum_sqr_p521_spec (z x : Std.Array U64 9#usize) :
   bignum_sqr_p521_spec_generated z x
 
 /-- `BIGNUM_MOD_N521_9_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mod_n521_9.ml#L250 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_mod_n521_9.ml#L250 -/
 @[step]
 theorem bignum_mod_n521_spec (z x : Std.Array U64 9#usize) :
     low.aarch64.bignum_mod_n521.bignum_mod_n521 z x ⦃ r =>
@@ -69,7 +69,7 @@ theorem bignum_mod_n521_spec (z x : Std.Array U64 9#usize) :
   bignum_mod_n521_spec_generated z x
 
 /-- `P521_JADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jadd_alt.ml#L6643 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p521_jadd_alt.ml#L6643 -/
 @[step]
 theorem p521_jadd_spec (z x y : Std.Array U64 27#usize) :
     low.aarch64.p521_jadd.p521_jadd z x y ⦃ r =>
@@ -79,7 +79,7 @@ theorem p521_jadd_spec (z x y : Std.Array U64 27#usize) :
     h P Q ⟨hp, hq, he⟩
 
 /-- `P521_JDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jdouble_alt.ml#L4616 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p521_jdouble_alt.ml#L4616 -/
 @[step]
 theorem p521_jdouble_spec (z x : Std.Array U64 27#usize) :
     low.aarch64.p521_jdouble.p521_jdouble z x ⦃ r =>
@@ -87,7 +87,7 @@ theorem p521_jdouble_spec (z x : Std.Array U64 27#usize) :
   p521_jdouble_spec_generated z x
 
 /-- `P521_JSCALARMUL_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jscalarmul_alt.ml#L5704 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p521_jscalarmul_alt.ml#L5704 -/
 @[step]
 theorem p521_jscalarmul_spec (res : Std.Array U64 27#usize) (scalar : Std.Array U64 9#usize)
     (point : Std.Array U64 27#usize) :
@@ -103,7 +103,7 @@ multiplication and squaring under the plain names, and the plain sources of
 the other routines, which have no `_alt`. -/
 
 /-- `BIGNUM_TOMONT_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_tomont_p256.ml#L415 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_tomont_p256.ml#L415 -/
 @[step]
 theorem bignum_tomont_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_tomont_p256.bignum_tomont_p256 z x ⦃ r =>
@@ -111,7 +111,7 @@ theorem bignum_tomont_p256_spec (z x : Std.Array U64 4#usize) :
   bignum_tomont_p256_spec_generated z x
 
 /-- `BIGNUM_DEMONT_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_demont_p256.ml#L117 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_demont_p256.ml#L117 -/
 @[step]
 theorem bignum_demont_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_demont_p256.bignum_demont_p256 z x ⦃ r =>
@@ -119,7 +119,7 @@ theorem bignum_demont_p256_spec (z x : Std.Array U64 4#usize) :
   bignum_demont_p256_spec_generated z x
 
 /-- `BIGNUM_ADD_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p256.ml#L107 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_add_p256.ml#L107 -/
 @[step]
 theorem bignum_add_p256_spec (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_add_p256.bignum_add_p256 z x y ⦃ r =>
@@ -128,7 +128,7 @@ theorem bignum_add_p256_spec (z x y : Std.Array U64 4#usize) :
   WP.spec_mono (bignum_add_p256_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_MONTMUL_P256_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montmul_p256_alt.ml#L239 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_montmul_p256_alt.ml#L239 -/
 @[step]
 theorem bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
     low.aarch64.bignum_montmul_p256.bignum_montmul_p256 z x y ⦃ r =>
@@ -137,7 +137,7 @@ theorem bignum_montmul_p256_spec (z x y : Std.Array U64 4#usize) :
   simpa only [Nat.mul_assoc] using bignum_montmul_p256_spec_generated z x y
 
 /-- `BIGNUM_MONTSQR_P256_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montsqr_p256_alt.ml#L213 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_montsqr_p256_alt.ml#L213 -/
 @[step]
 theorem bignum_montsqr_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_montsqr_p256.bignum_montsqr_p256 z x ⦃ r =>
@@ -146,7 +146,7 @@ theorem bignum_montsqr_p256_spec (z x : Std.Array U64 4#usize) :
   bignum_montsqr_p256_spec_generated z x
 
 /-- `BIGNUM_MOD_N256_4_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mod_n256_4.ml#L110 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_mod_n256_4.ml#L110 -/
 @[step]
 theorem bignum_mod_n256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_mod_n256.bignum_mod_n256 z x ⦃ r =>
@@ -155,7 +155,7 @@ theorem bignum_mod_n256_spec (z x : Std.Array U64 4#usize) :
 
 /-- `BIGNUM_INV_P256_SUBROUTINE_CORRECT`, with `inverse_mod p_256 n` stated
 as what it is: the number below p that n times is 1 mod p,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p256.ml#L3120 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_inv_p256.ml#L3120 -/
 @[step]
 theorem bignum_inv_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_inv_p256.bignum_inv_p256 z x ⦃ r =>
@@ -167,7 +167,7 @@ theorem bignum_inv_p256_spec (z x : Std.Array U64 4#usize) :
     exact primeInverseMod_spec p256_prime
 
 /-- `BIGNUM_NEG_P256_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p256.ml#L92 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_neg_p256.ml#L92 -/
 @[step]
 theorem bignum_neg_p256_spec (z x : Std.Array U64 4#usize) :
     low.aarch64.bignum_neg_p256.bignum_neg_p256 z x ⦃ r =>
@@ -175,7 +175,7 @@ theorem bignum_neg_p256_spec (z x : Std.Array U64 4#usize) :
   bignum_neg_p256_spec_generated z x
 
 /-- `P256_MONTJADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjadd_alt.ml#L2677 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_montjadd_alt.ml#L2677 -/
 @[step]
 theorem p256_montjadd_spec (p3 p1 p2 : Std.Array U64 12#usize) :
     low.aarch64.p256_montjadd.p256_montjadd p3 p1 p2 ⦃ r =>
@@ -185,7 +185,7 @@ theorem p256_montjadd_spec (p3 p1 p2 : Std.Array U64 12#usize) :
     h P Q ⟨hp, hq, he⟩
 
 /-- `P256_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjdouble_alt.ml#L2349 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_montjdouble_alt.ml#L2349 -/
 @[step]
 theorem p256_montjdouble_spec (p3 p1 : Std.Array U64 12#usize) :
     low.aarch64.p256_montjdouble.p256_montjdouble p3 p1 ⦃ r =>
@@ -200,7 +200,7 @@ private theorem same_words {x y : List U64} (h : x.map (·.bv) = y.map (·.bv)) 
   rw [e]
 
 /-- `P256_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_montjmixadd_alt.ml#L2108,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_montjmixadd_alt.ml#L2108,
 for unequal points. The inline block's z does not depend on affine y, so
 changing y proves z is zero even for equal or opposite inputs. -/
 @[step]
@@ -228,7 +228,7 @@ theorem p256_montjmixadd_spec (p3 p1 : Std.Array U64 12#usize) (p2 : Std.Array U
 /-! ### P-384 -/
 
 /-- `BIGNUM_TOMONT_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_tomont_p384.ml#L501 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_tomont_p384.ml#L501 -/
 @[step]
 theorem bignum_tomont_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_tomont_p384.bignum_tomont_p384 z x ⦃ r =>
@@ -236,7 +236,7 @@ theorem bignum_tomont_p384_spec (z x : Std.Array U64 6#usize) :
   bignum_tomont_p384_spec_generated z x
 
 /-- `BIGNUM_DEMONT_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_demont_p384.ml#L424 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_demont_p384.ml#L424 -/
 @[step]
 theorem bignum_demont_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_demont_p384.bignum_demont_p384 z x ⦃ r =>
@@ -244,7 +244,7 @@ theorem bignum_demont_p384_spec (z x : Std.Array U64 6#usize) :
   bignum_demont_p384_spec_generated z x
 
 /-- `BIGNUM_ADD_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_add_p384.ml#L171 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_add_p384.ml#L171 -/
 @[step]
 theorem bignum_add_p384_spec (z x y : Std.Array U64 6#usize) :
     low.aarch64.bignum_add_p384.bignum_add_p384 z x y ⦃ r =>
@@ -253,7 +253,7 @@ theorem bignum_add_p384_spec (z x y : Std.Array U64 6#usize) :
   WP.spec_mono (bignum_add_p384_spec_generated z x y) fun _ h hx hy => h ⟨hx, hy⟩
 
 /-- `BIGNUM_MONTMUL_P384_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montmul_p384_alt.ml#L447 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_montmul_p384_alt.ml#L447 -/
 @[step]
 theorem bignum_montmul_p384_spec (z x y : Std.Array U64 6#usize) :
     low.aarch64.bignum_montmul_p384.bignum_montmul_p384 z x y ⦃ r =>
@@ -262,7 +262,7 @@ theorem bignum_montmul_p384_spec (z x y : Std.Array U64 6#usize) :
   simpa only [Nat.mul_assoc] using bignum_montmul_p384_spec_generated z x y
 
 /-- `BIGNUM_MONTSQR_P384_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_montsqr_p384_alt.ml#L386 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_montsqr_p384_alt.ml#L386 -/
 @[step]
 theorem bignum_montsqr_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_montsqr_p384.bignum_montsqr_p384 z x ⦃ r =>
@@ -272,7 +272,7 @@ theorem bignum_montsqr_p384_spec (z x : Std.Array U64 6#usize) :
 
 /-- `BIGNUM_INV_P384_SUBROUTINE_CORRECT`, with `inverse_mod p_384 n` stated
 as what it is: the number below p that n times is 1 mod p,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_inv_p384.ml#L3433 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_inv_p384.ml#L3433 -/
 @[step]
 theorem bignum_inv_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_inv_p384.bignum_inv_p384 z x ⦃ r =>
@@ -284,7 +284,7 @@ theorem bignum_inv_p384_spec (z x : Std.Array U64 6#usize) :
     exact primeInverseMod_spec p384_prime
 
 /-- `P384_MONTJSCALARMUL_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjscalarmul_alt.ml#L8917 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p384_montjscalarmul_alt.ml#L8917 -/
 @[step]
 theorem p384_montjscalarmul_spec (res : Std.Array U64 18#usize) (scalar : Std.Array U64 6#usize)
     (point : Std.Array U64 18#usize) :
@@ -294,7 +294,7 @@ theorem p384_montjscalarmul_spec (res : Std.Array U64 18#usize) (scalar : Std.Ar
   WP.spec_mono (p384_montjscalarmul_spec_generated res scalar point) fun _ h P hP hr => h P ⟨hP, hr⟩
 
 /-- `P384_MONTJADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjadd_alt.ml#L5225 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p384_montjadd_alt.ml#L5225 -/
 @[step]
 theorem p384_montjadd_spec (p3 p1 p2 : Std.Array U64 18#usize) :
     low.aarch64.p384_montjadd.p384_montjadd p3 p1 p2 ⦃ r =>
@@ -304,7 +304,7 @@ theorem p384_montjadd_spec (p3 p1 p2 : Std.Array U64 18#usize) :
     h P Q ⟨hp, hq, he⟩
 
 /-- `P384_MONTJDOUBLE_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjdouble_alt.ml#L3633 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p384_montjdouble_alt.ml#L3633 -/
 @[step]
 theorem p384_montjdouble_spec (p3 p1 : Std.Array U64 18#usize) :
     low.aarch64.p384_montjdouble.p384_montjdouble p3 p1 ⦃ r =>
@@ -312,7 +312,7 @@ theorem p384_montjdouble_spec (p3 p1 : Std.Array U64 18#usize) :
   p384_montjdouble_spec_generated p3 p1
 
 /-- `P384_MONTJMIXADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p384_montjmixadd_alt.ml#L3895,
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p384_montjmixadd_alt.ml#L3895,
 for unequal points. The inline block's z does not depend on affine y, so
 changing y proves z is zero even for equal or opposite inputs. -/
 @[step]
@@ -338,7 +338,7 @@ theorem p384_montjmixadd_spec (p3 p1 : Std.Array U64 18#usize) (p2 : Std.Array U
   exact nist.infinity_z p384RInv_spec.2 hr.2.2.1 hu'
 
 /-- `BIGNUM_NEG_P384_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_neg_p384.ml#L99 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_neg_p384.ml#L99 -/
 @[step]
 theorem bignum_neg_p384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_neg_p384.bignum_neg_p384 z x ⦃ r =>
@@ -346,14 +346,14 @@ theorem bignum_neg_p384_spec (z x : Std.Array U64 6#usize) :
   bignum_neg_p384_spec_generated z x
 
 /-- `BIGNUM_MOD_N384_6_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/bignum_mod_n384_6.ml#L120 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/bignum_mod_n384_6.ml#L120 -/
 @[step]
 theorem bignum_mod_n384_spec (z x : Std.Array U64 6#usize) :
     low.aarch64.bignum_mod_n384.bignum_mod_n384 z x ⦃ r => wordsNat r.val = wordsNat x.val % n384 ⦄ :=
   bignum_mod_n384_spec_generated z x
 
 /-- `P256_SCALARMUL_ALT_SUBROUTINE_CORRECT`, whose stack frame is 1248 bytes,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmul_alt.ml#L7459 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_scalarmul_alt.ml#L7459 -/
 @[step]
 theorem p256_scalarmul_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
     (point : Std.Array U64 8#usize) :
@@ -364,7 +364,7 @@ theorem p256_scalarmul_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U6
 
 /-- `P256_SCALARMULBASE_ALT_SUBROUTINE_CORRECT`, with the block size 6 the
 wrapper passes and a table it reads but cannot overlap,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p256_scalarmulbase_alt.ml#L4059 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p256_scalarmulbase_alt.ml#L4059 -/
 @[step]
 theorem p256_scalarmulbase_spec (res : Std.Array U64 8#usize) (scalar : Std.Array U64 4#usize)
     (table : Std.Array (Std.Array U64 256#usize) 43#usize) :
@@ -374,7 +374,7 @@ theorem p256_scalarmulbase_spec (res : Std.Array U64 8#usize) (scalar : Std.Arra
   WP.spec_mono (p256_scalarmulbase_spec_generated res scalar table) fun _ h P hp hx => h P ⟨hp, hx⟩
 
 /-- `P521_JMIXADD_ALT_SUBROUTINE_CORRECT`,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/p521_jmixadd_alt.ml#L4838 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/arm/proofs/p521_jmixadd_alt.ml#L4838 -/
 @[step]
 theorem p521_jmixadd_spec (z : Std.Array U64 27#usize) (x : Std.Array U64 27#usize) (y : Std.Array U64 18#usize) :
     low.aarch64.p521_jmixadd.p521_jmixadd z x y ⦃ r =>

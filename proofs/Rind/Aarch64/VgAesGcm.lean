@@ -1,4 +1,5 @@
 module
+public import Rind.Aarch64.Generated.VgAesGcm
 public import Rind.Aarch64.AesKey
 public import Rind.VgGcm
 public import VerifiedGarbage.Spec.Gcm.Powers8
@@ -16,7 +17,7 @@ one-pass short path's blocks. `low::aarch64::aes_gcm_vg` holds the key
 context they read, and the powers `vg_aes_gcm_store_powers_aes` writes, in
 one cell the key's first such message fills.
 
-The three axioms restate VG's contracts, `Spec/Gcm/Powers8.lean`, over VG's
+The three generated bindings use VG's contracts, `Spec/Gcm/Powers8.lean`, over VG's
 own spec. `Rind.VgGcm` proves that spec is `Rind.Vale`'s AES-GCM for an
 AES-192 key, a 96-bit IV, and a 16-byte tag, so the theorems here state the
 routines in the vocabulary `Rind.Vale` states AES-GCM in. `VgKey::new`, inline
@@ -26,7 +27,7 @@ the key is proven here from rind's round keys, which `HwKeyIs` says are
 FIPS 197's, rather than assumed.
 
 A filled cell's `get` returns the context it holds without reading its key
-argument, so the get axiom asks that the cell be `VgCellFor` that key: empty,
+argument, so the get theorem asks that the cell be `VgCellFor` that key: empty,
 or holding the context `VgKey::new` made for that key. `Rind.Aarch64.AesGcmAead` carries the
 invariant from `AesGcm::new`, where the table's cell is made beside its key,
 through `AesGcm`'s clone to every `seal` and `open`. The model of
@@ -36,7 +37,7 @@ the invariant still holds after it, as what it stores is the context of the
 key the invariant names. An empty cell is `VgCellFor` every key, and only
 `GcmReady`, which names one key, pairs it with one.
 
-Each axiom states only what its wrapper returns, not VG's wipe of its stack
+Each theorem states only what its wrapper returns, not VG's wipe of its stack
 scratch, its memory safety, or that it runs in constant time
 (`Rind.Aarch64.VgAesGcmCt` proves the last from the checked registrations). VG's contracts set no bound on
 the lengths: the AEAD API refuses a message past GCM's limits before it
@@ -44,9 +45,9 @@ reaches these.
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
-/-- The bytes of a `VgKey` as memory from its base, as `#[repr(C)]` lays it
+/- The bytes of a `VgKey` as memory from its base, as `#[repr(C)]` lays it
 out: `ctx`, VG's 256-byte key context, at byte 0, and `powers`, the 128 bytes
 `vg_aes_gcm_store_powers_aes` writes, at byte 256:
 
@@ -61,7 +62,6 @@ pub(crate) struct VgKey {
 
 ```
 -/
-opaque vgMem (vk : low.aarch64.aes_gcm_vg.VgKey) : VG.Mem
 
 /-- The key context `VgKey::new` writes for `key`: its 13 round keys' bytes
 from byte 0, `words_of` storing each vector's lanes in order, zeros, and the
@@ -116,57 +116,61 @@ def VgCellEmpty (c : low.aarch64.aes_gcm_vg.LazyVgKey) : Prop := c.ctx = none
 /-- The cell holds a copy of the `VgKey` `VgKey::new` made for an AES-192 key
 whose round keys are FIPS 197's for the key bytes `key`, as `LazyVgKey::init`
 stores and `LazyVgKey`'s clone copies. -/
-opaque VgCellHolds (c : low.aarch64.aes_gcm_vg.LazyVgKey) (key : List (BitVec 8)) : Prop
+def VgCellHolds (c : low.aarch64.aes_gcm_vg.LazyVgKey) (key : List (BitVec 8)) : Prop :=
+  ∃ vk, c.ctx = some vk ∧ ∀ k kw, HwKeyIs .AES_192 kw (.Aes192 k) →
+    key = seqNat32ToSeqNat8LE kw → low.aarch64.aes_gcm_vg.VgKey.make k = ok vk
 
 /-- The cell's invariant for the key bytes `key` it belongs to: empty, or
 holding that key's context, so `get` with that key returns that key's context. -/
 def VgCellFor (c : low.aarch64.aes_gcm_vg.LazyVgKey) (key : List (BitVec 8)) : Prop :=
   VgCellEmpty c ∨ VgCellHolds c key
 
-/-- `LazyVgKey::get`, on a cell `VgCellFor` the key whose round keys it is
-handed, returns a `VgKey` whose context `VgKey::new` made for those round keys
-(`VgCtxOf`: the one the cell holds, made for a key with the same round keys,
-or one `init` makes), and whose powers `vg_aes_gcm_store_powers_aes`'s
-`storePowersContract` then wrote, VG's `Powers8Repr` of the context's hash
-subkey:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/AArch64.lean#L149
-(the `_aes` registration of `storePowersApi`, whose `Spec.Gcm.storePowersContract`
-is https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Powers8.lean#L76). The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/AesGcm/AArch64/GhashImpls.lean#L1930. -/
-axiom vg_aes_gcm_store_powers_aes_spec (c : low.aarch64.aes_gcm_vg.LazyVgKey)
+theorem vg_aes_gcm_store_powers_aes_spec (c : low.aarch64.aes_gcm_vg.LazyVgKey)
     (k : low.aarch64.aes.AesKey192) (kw : List (BitVec 32))
     (hk : HwKeyIs .AES_192 kw (.Aes192 k)) (hc : VgCellFor c (seqNat32ToSeqNat8LE kw)) :
     low.aarch64.aes_gcm_vg.LazyVgKey.get c k ⦃ vk =>
       VgCtxOf k (VG.Spec.Aes.bytesAt (vgMem vk) 0 256) ∧
-        VG.Spec.Gcm.Powers8Repr (vgMem vk) 256 (VG.Spec.Gcm.ctxH (vgMem vk) 0) ⦄
+        VG.Spec.Gcm.Powers8Repr (vgMem vk) 256 (VG.Spec.Gcm.ctxH (vgMem vk) 0) ⦄ := by
+  have get : low.aarch64.aes_gcm_vg.LazyVgKey.get c k = low.aarch64.aes_gcm_vg.VgKey.make k := by
+    unfold low.aarch64.aes_gcm_vg.LazyVgKey.get
+    rcases hc with hempty | ⟨vk, hit, made⟩
+    · unfold VgCellEmpty at hempty
+      rw [hempty]
+    · rw [hit, made k kw hk rfl]
+  rw [get]
+  unfold low.aarch64.aes_gcm_vg.VgKey.make
+  apply WP.spec_mono (vg_aes_gcm_store_powers_aes_ffi _ (by
+    simp only [List.length_append, length_leSeqQuad32ToBytes, Std.Array.property, List.length_replicate,
+      List.length_map]
+    rfl))
+  rintro vk ⟨hctx, post⟩
+  refine ⟨⟨_, ?_, hctx⟩, post⟩
+  rw [low.aarch64.aes.AesKey192.encrypt_block, aes_block_eq (N := 13#usize) .AES_192 rfl]
 
-/-- `vg_aes_gcm_seal_with_powers_aes`'s `sealWithPowersContract`, whose
-ciphertext the wrapper leaves in `inout` and whose tag it returns:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Powers8.lean#L112
-(`sealApi`'s `sealPost`, which `sealWithPowersPost` restates, registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/AArch64.lean#L106
-with the `aes` variant, whose emitted code is proven by
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/AesGcm/AArch64/GhashImpls.lean#L1862 ). The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/AesGcm/AArch64.lean#L12. -/
-axiom vg_aes_gcm_seal_with_powers_aes_spec (vk : low.aarch64.aes_gcm_vg.VgKey)
+theorem vg_aes_gcm_seal_with_powers_aes_spec (vk : low.aarch64.aes_gcm_vg.VgKey)
     (key : List (BitVec 8)) (hr : vgKeyRepr vk key) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) :
     low.aarch64.aes_gcm_vg.VgKey.seal vk nonce aad inout ⦃ r =>
       r.2.length = inout.length ∧
         VG.Spec.Gcm.aesGcmEncrypt key 16 (bvs nonce.val) (bvs inout.val) (bvs aad.val) =
-          (bvs r.2.val, bvs r.1.val) ⦄
+          (bvs r.2.val, bvs r.1.val) ⦄ := by
+  obtain ⟨hk, hp⟩ := hr
+  apply WP.spec_mono (vg_aes_gcm_seal_with_powers_aes_ffi vk nonce aad inout (by
+    intro rounds iv a an d n t he
+    refine ⟨?_, hp⟩
+    change rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14
+    rw [he]
+    decide))
+  rintro r ⟨hl, iv, a, d, t, m, m', rounds, an, n, he, _, _, hs, hh, hi, ha, hd, ho, ht, post⟩
+  have hround := he.trans hk.2.1
+  have hkey : VG.Spec.Gcm.KeyRounds m 0 rounds.toNat key := by
+    rw [hround] at hs
+    exact ⟨hk.1, hround, hs.trans hk.2.2.1, hh.trans hk.2.2.2⟩
+  have h := post key hkey
+  rw [show (12 : BitVec 64).toNat = 12 from rfl, hi, ha, hd, ho, ht] at h
+  exact ⟨hl, h⟩
 
-/-- `vg_aes_gcm_open_with_powers_aes`'s `openWithPowersContract`, whose 1 the
-wrapper returns as `true`, leaving the plaintext in `inout`, and whose 0 as
-`false`, leaving the ciphertext (`openPost`, which `openWithPowersPost`
-restates; `openWithPowersLeak` lets it reveal which):
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Spec/Gcm/Powers8.lean#L150
-(registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/AesGcm/AArch64.lean#L110
-with the `aes` variant, whose emitted code is proven by
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/AesGcm/AArch64/GhashImpls.lean#L1872 ). The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/AesGcm/AArch64.lean#L12. -/
-axiom vg_aes_gcm_open_with_powers_aes_spec (vk : low.aarch64.aes_gcm_vg.VgKey)
+theorem vg_aes_gcm_open_with_powers_aes_spec (vk : low.aarch64.aes_gcm_vg.VgKey)
     (key : List (BitVec 8)) (hr : vgKeyRepr vk key) (nonce : Std.Array U8 12#usize)
     (aad inout : Slice U8) (tag : Std.Array U8 16#usize) :
     low.aarch64.aes_gcm_vg.VgKey.open vk nonce aad inout tag ⦃ r =>
@@ -174,7 +178,30 @@ axiom vg_aes_gcm_open_with_powers_aes_spec (vk : low.aarch64.aes_gcm_vg.VgKey)
         match VG.Spec.Gcm.openResult (VG.Spec.Gcm.aes key) (VG.Spec.Gcm.aes key 0) 16 (bvs nonce.val)
             (bvs inout.val) (bvs aad.val) (bvs tag.val) with
         | some pt => r.1 = true ∧ bvs r.2.val = pt
-        | none => r.1 = false ∧ r.2 = inout ⦄
+        | none => r.1 = false ∧ r.2 = inout ⦄ := by
+  obtain ⟨hk, hp⟩ := hr
+  apply WP.spec_mono (vg_aes_gcm_open_with_powers_aes_ffi vk nonce aad inout tag (by
+    intro rounds iv a an d n t he
+    refine ⟨?_, hp⟩
+    change rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14
+    rw [he]
+    decide))
+  rintro r ⟨hl, iv, a, d, t, m, m', rounds, an, n, v, he, _, _, hs, hh, hi, ha, hd, ho, ht, hv, post⟩
+  have hround := he.trans hk.2.1
+  have hkey : VG.Spec.Gcm.KeyRounds m 0 rounds.toNat key := by
+    rw [hround] at hs
+    exact ⟨hk.1, hround, hs.trans hk.2.2.1, hh.trans hk.2.2.2⟩
+  have h := post key hkey
+  rw [show (12 : BitVec 64).toNat = 12 from rfl, hi, ha, hd, ho, show (16 : BitVec 64).toNat = 16 from rfl, ht] at h
+  refine ⟨hl, ?_⟩
+  unfold bvs
+  split at h <;> rename_i heq <;> rw [heq, hv, h.1]
+  · exact ⟨rfl, h.2⟩
+  · refine ⟨rfl, Slice.ext _ _ ?_⟩
+    have inj : Function.Injective (fun x : U8 => x.bv) := by
+      intro x y e
+      cases x; cases y; simpa using e
+    exact List.map_injective_iff.2 inj h.2
 
 /-! ## The key context from the round keys -/
 
@@ -279,5 +306,97 @@ theorem vg_open_spec (vk : low.aarch64.aes_gcm_vg.VgKey) (kw : List (BitVec 32))
   · split at hv
     · cases hv
     · rename_i ho; simpa [ho] using he
+
+/- Cache lookup and the two callers that use the powers.
+
+```rust
+    pub(crate) fn get(&self, key: &AesKey192) -> &VgKey {
+        let ctx = self.ctx.load(Ordering::Acquire);
+        if !ctx.is_null() {
+            // SAFETY: a non-null pointer is a leaked `Box` this cell owns,
+            // freed only by `wipe`, which takes `&mut self`.
+            return unsafe { &*ctx };
+        }
+        self.init(key)
+    }
+
+    fn init(&self, key: &AesKey192) -> &VgKey {
+        let new = Box::into_raw(Box::new(VgKey::new(key, self.token)));
+        // Two threads may race to make it: the first one stored wins, and
+        // the other wipes and frees its own.
+        match self
+            .ctx
+            .compare_exchange(ptr::null_mut(), new, Ordering::AcqRel, Ordering::Acquire)
+        {
+            // SAFETY: `new` is now this cell's, as above.
+            Ok(_) => unsafe { &*new },
+            Err(won) => {
+                // SAFETY: `new` came from `Box::into_raw` and was never
+                // shared; `won` is this cell's, as above.
+                unsafe {
+                    free(new);
+                    &*won
+                }
+            }
+        }
+    }
+
+const ROUNDS: usize = 12;
+
+    pub(crate) fn seal(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8]) -> [u8; 16] {
+        let mut tag = [0u8; 16];
+        let (data, len) = (inout.as_mut_ptr(), inout.len());
+        // SAFETY: `self.ctx` is a key context for `ROUNDS` rounds and
+        // `self.powers` its powers (`new`). Each pointer is to a distinct
+        // Rust object of the length the routine reads or writes, none of
+        // which overlaps the stack below the stack pointer or wraps the
+        // address space, as no object does. `self.token` proves the CPU has
+        // AES.
+        unsafe {
+            asm_call!(unsafe extern "C" vg_aes_gcm_seal_with_powers_aes(
+                &self.ctx,
+                ROUNDS,
+                nonce.as_ptr(),
+                nonce.len(),
+                aad.as_ptr(),
+                aad.len(),
+                data,
+                len,
+                &mut tag,
+                &self.powers,
+            ))
+        };
+        tag
+    }
+
+    pub(crate) fn open(
+        &self,
+        nonce: &[u8; 12],
+        aad: &[u8],
+        inout: &mut [u8],
+        tag: &[u8; 16],
+    ) -> bool {
+        let (data, len) = (inout.as_mut_ptr(), inout.len());
+        // SAFETY: as in `seal`, with `tag` 16 readable bytes.
+        let valid = unsafe {
+            asm_call!(unsafe extern "C" vg_aes_gcm_open_with_powers_aes(
+                &self.ctx,
+                ROUNDS,
+                nonce.as_ptr(),
+                nonce.len(),
+                aad.as_ptr(),
+                aad.len(),
+                data,
+                len,
+                tag.as_ptr(),
+                tag.len(),
+                &self.powers,
+            ))
+        };
+        valid == 1
+    }
+
+```
+-/
 
 end rind.aarch64

@@ -37,14 +37,14 @@ with TemporaryDirectory(dir=scratch) as directory:
     write(rind / "Slice.lean", "module\n")
     write(rind / "X86_64/Simd.lean", "module\npublic import Rind.Slice\n")
     write(rind / "X86_64/AeadDispatch.lean", "module\npublic import Rind.X86_64.Symmetric.Funs\n")
-    write(rind / "X86_64/AesGcm.lean", "module\npublic import Rind.X86_64.Simd\npublic import Rind.X86_64.AeadDispatch\n")
+    write(rind / "X86_64/AesGcmApi.lean", "module\npublic import Rind.X86_64.Simd\npublic import Rind.X86_64.AeadDispatch\n")
     write(rind / "Der/Spec.lean", "module\nimport all Rind.Der.Funs\n")
     write(rind / "Aarch64/Spec.lean", "module\nimport Rind.Aarch64.X25519\n")
-    write(rind / "ScopedCheck.lean", "module\npublic meta import Rind.X86_64.AesGcm\n")
+    write(rind / "ScopedCheck.lean", "module\npublic meta import Rind.X86_64.AesGcmApi\n")
 
     # On a cold checkout, a root outside the translated namespaces still
     # selects the families of the generated modules its imports reach.
-    assert select("Rind.ScopedCheck") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Symmetric"]
+    assert select("Rind.ScopedCheck") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Symmetric"]
     assert select("Rind.Der.Spec") == ["Der"]
     # Untracked hand-written modules are walked, not taken for generated ones.
     assert select("Rind.X86_64.Simd") == []
@@ -52,7 +52,7 @@ with TemporaryDirectory(dir=scratch) as directory:
     # is still generated.
     write(rind / "X86_64/Funs.lean", "module\n")
     write(rind / "Aarch64/X25519.lean", "module\n")
-    assert select("Rind.X86_64.AesGcm") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Symmetric"]
+    assert select("Rind.X86_64.AesGcmApi") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Symmetric"]
     assert select("Rind.Aarch64.Spec", "Rind.Der.Spec") == ["Aarch64", "Der"]
 
     # The API uses the shared translation's ct_equal and the target's
@@ -103,6 +103,8 @@ with TemporaryDirectory(dir=scratch) as directory:
     assert select("Rind.X86_64.SlhDsaAddress") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.X86_64.SlhDsaGlue") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.SlhDsa"]
     assert select("Rind.Aarch64.SlhDsaGlue") == ["Aarch64", "Aarch64.SlhDsa", "Der"]
+    assert select("Rind.Portable.SlhDsaGlue") == ["Der", "Portable", "Portable.SlhDsa"]
+    assert select("Rind.Portable.SlhDsaAddress") == ["Der", "Portable", "Portable.SlhDsa"]
 
     write(rind / "X86_64/RsaMont.lean", "module\npublic import Rind.X86_64.Rsa.Funs\n")
     write(rind / "Armv7/RsaMont.lean", "module\npublic import Rind.Armv7.Bignum\n")
@@ -117,6 +119,10 @@ public import Rind.X86_64.RsaSign
     assert select("Rind.Armv7.RsaDispatch") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.Rsa.Funs") == ["Armv7", "Armv7.Rsa", "Der"]
     assert select("Rind.Armv7.RsaMont") == ["Armv7", "Armv7.Rsa", "Der"]
+    write(rind / "X86_64/RsaWitnesses.lean", "module\npublic import Rind.X86_64.PanicFree\n")
+    write(rind / "Armv7/PanicFree.lean", "module\npublic import Rind.Armv7.P384\n")
+    write(rind / "Armv7/Rsa.lean", "module\npublic import Rind.Armv7.RsaDispatch\n")
+    assert select("Rind.Armv7.RsaWitnesses") == ["Armv7", "Armv7.Rsa", "Der"]
     write(rind / "Portable/Mont.lean", "module\npublic import Rind.Portable.Rsa.Funs\n")
     assert select("Rind.X86_64.RsaMont") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Rsa"]
     assert select("Rind.Portable.Mont") == ["Der", "Portable", "Portable.Rsa"]
@@ -140,24 +146,32 @@ public import Rind.X86_64.RsaSign
     # The generated agreement dispatch imports the P-256 family too.
     write(rind / "X86_64/P256Dispatch.lean", "module\npublic import Rind.X86_64.Nist.Funs\n")
     assert select("Rind.Armv7.P256Dispatch") == ["Armv7", "Armv7.Nist", "Der"]
-    for module in ("Naf", "Rng", "SignatureBuffer"):
+    for module in ("Naf", "Rng", "SignatureBuffer", "P521Scalar", "P521Signature"):
         assert select(f"Rind.Armv7.{module}") == ["Armv7", "Armv7.Nist", "Der"]
     assert select("Rind.Armv7.Funs") == ["Armv7", "Der"]
     assert select("Rind.Aarch64.X25519Check") == ["Aarch64", "Aarch64.Curve25519", "Der"]
-    write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Symmetric.Funs\n")
+    write(rind / "Aarch64/AesKey.lean", "module\npublic import Rind.Aarch64.Aes.Funs\n")
     write(rind / "X86_64/Hkdf.lean", "module\npublic import Rind.X86_64.Kdf.Funs\n")
     write(rind / "Aarch64/Pbkdf2Vg.lean", "module\npublic import Rind.Aarch64.Kdf.Funs\n")
-    assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Symmetric", "Der"]
-    assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Symmetric", "Der"]
-    assert select("Rind.X86_64.Hkdf") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Symmetric"]
-    assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Symmetric", "Der"]
+    assert select("Rind.Aarch64.CtrBlocks") == ["Aarch64", "Aarch64.Aes", "Der"]
+    assert select("Rind.Aarch64.AesKey") == ["Aarch64", "Aarch64.Aes", "Der"]
+    assert select("Rind.X86_64.Hkdf") == ["Der", "Sha256x8Ops", "X86_64", "X86_64.Aes", "X86_64.AesOps", "X86_64.ChaCha20", "X86_64.Symmetric"]
+    assert select("Rind.Aarch64.Pbkdf2Vg") == ["Aarch64", "Aarch64.Aes", "Aarch64.ChaCha20", "Aarch64.Symmetric", "Der"]
 
     # Setup opens the agreement and KDF families and imports the KEM proofs.
     for target in ("X86_64", "Aarch64"):
+        base = [target, "Der"] + (["Sha256x8Ops"] if target == "X86_64" else [])
+        ops = ["X86_64.AesOps"] if target == "X86_64" else []
+        for family in ["Aes", "ChaCha20"] + (["AesOps"] if ops else []):
+            deps = ops if family == "Aes" else []
+            module = f"Rind.{target}.{family}.Funs"
+            assert select(module) == sorted([*base, *deps, f"{target}.{family}"])
+            write(rind / target / family / "Funs.lean", "module\n")
+            assert select(module) == sorted([*base, *deps, f"{target}.{family}"])
         setup = f"Rind.{target}.Setup.Funs"
-        expected = sorted([target, "Der"] + (["Sha256x8Ops"] if target == "X86_64" else []) +
+        expected = sorted(base + ops +
                           [f"{target}.{family}" for family in
-                           ("Curve25519", "Curves", "MlKem", "Nist", "Setup", "Symmetric")])
+                           ("Aes", "ChaCha20", "Curve25519", "Curves", "MlKem", "Nist", "Setup", "Symmetric")])
         assert select(setup) == expected
         write(rind / target / "Setup/Funs.lean", "module\n")
         assert select(setup) == expected

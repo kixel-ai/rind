@@ -1,5 +1,7 @@
 module
-public import Rind.X86_64.ValeAesGcm
+public import Rind.X86_64.Generated.VgChaCha20Poly1305
+public import Rind.X86_64.ChaCha20.Funs
+public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Poly1305
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -11,9 +13,9 @@ On a CPU that passes `HaveIfmaForVgChaCha20Poly1305`'s check,
 `low::x86_64::chacha20poly1305`'s `seal` and `open` run
 pyca/verified-garbage's (VG's) `vg_chacha20_poly1305_seal_ifma` and
 `vg_chacha20_poly1305_open_ifma`, each behind one wrapper, whose contracts
-the two axioms restate over VG's spec, `Spec/ChaCha20Poly1305.lean`.
+the two proofs use over VG's spec, `Spec/ChaCha20Poly1305.lean`.
 `Rind.VgChaCha20Poly1305` proves that spec is `Rind.Spec`'s RFC 8439, so the
-theorems here state the one pass in `Rind.Spec`'s terms. Each axiom states
+theorems here state the one pass in `Rind.Spec`'s terms. Each theorem states
 only what its wrapper returns, not VG's wipe of its stack scratch and
 registers, its memory safety, or that it runs in constant time.
 
@@ -31,37 +33,33 @@ lacks a feature, under Intel SDE.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
-/-- `vg_chacha20_poly1305_seal_ifma`'s `sealContract`, whose ciphertext the
-wrapper leaves in `inout` and whose tag it returns: VG's
-`ScrubFn.seal_scrubbed`, of `Shared.seal_verified` with its stack and
-registers cleared, at the `ifma` variant `Artifacts/ChaCha20Poly1305/X86_64.lean`
-registers as `vg_chacha20_poly1305_seal_ifma`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L275. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/X86_64.lean#L24 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L17. -/
-axiom vg_chacha20_poly1305_seal_ifma_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
+theorem vg_chacha20_poly1305_seal_ifma_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
     low.x86_64.chacha20poly1305.seal_ifma t key nonce aad inout ⦃ r =>
       VG.Spec.ChaCha20Poly1305.encrypt (bvs key.val) (bvs nonce.val) (bvs aad.val) (bvs inout.val) =
-        (bvs r.2.val, bvs r.1.val) ⦄
+        (bvs r.2.val, bvs r.1.val) ⦄ := by
+  apply WP.spec_mono (vg_chacha20_poly1305_seal_ifma_ffi t key nonce aad inout)
+  rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, post⟩
+  unfold VG.Spec.ChaCha20Poly1305.sealPost at post
+  rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
+  exact post
 
-/-- `vg_chacha20_poly1305_open_ifma`'s `openZeroContract`, whose 1 the
-wrapper returns as `true`, leaving the plaintext in `inout`, and whose 0 as
-`false`, leaving zeros: VG's `ScrubFn.open_scrubbed`, of
-`Shared.open_verified` with its stack and registers cleared, at the `ifma`
-variant `Artifacts/ChaCha20Poly1305/X86_64.lean` registers as
-`vg_chacha20_poly1305_open_ifma`: https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/ChaCha20Poly1305/X86_64/ScrubFn.lean#L358. The pinned declarations also include
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/ChaCha20Poly1305/X86_64.lean#L29 and
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Variants/ChaCha20Xor/X86_64.lean#L17. -/
-axiom vg_chacha20_poly1305_open_ifma_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
+theorem vg_chacha20_poly1305_open_ifma_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8)
     (tag : Std.Array U8 16#usize) :
     low.x86_64.chacha20poly1305.open_ifma t key nonce aad inout tag ⦃ r =>
       match VG.Spec.ChaCha20Poly1305.decrypt (bvs key.val) (bvs nonce.val) (bvs aad.val)
           (bvs inout.val) (bvs tag.val) with
       | some pt => r.1 = true ∧ bvs r.2.val = pt
-      | none => r.1 = false ∧ bvs r.2.val = List.replicate inout.length 0 ⦄
+      | none => r.1 = false ∧ bvs r.2.val = List.replicate inout.length 0 ⦄ := by
+  apply WP.spec_mono (vg_chacha20_poly1305_open_ifma_ffi t key nonce aad inout tag)
+  rintro r ⟨k, iv, a, d, t', m, m', an, n, ha, hn, hk, hiv, had, hd, hout, ht, v, hv, post⟩
+  unfold VG.Spec.ChaCha20Poly1305.openZeroPost at post
+  rw [ha, hn, hk, hiv, had, hd, hout, ht] at post
+  unfold bvs
+  split at post <;> rename_i h <;> rw [h] <;> exact ⟨by rw [hv, post.1]; rfl, post.2⟩
 
 /-- VG's one-pass seal leaves RFC 8439's ciphertext in place and returns its
 tag over the AAD and it. -/

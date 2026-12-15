@@ -1,7 +1,7 @@
 module
 public import Aeneas
-public import Rind.X86_64.Symmetric.Types
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Aes.Types
+public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.Simd
 public import Rind.X86_64.VaesKeyModel
 public import Rind.GhashSpec
@@ -1104,7 +1104,7 @@ The model departs from the Rust in these ways, and adds no axiom:
   `aes_gcm.encrypt` over `round_keys`.
 -/
 
-namespace rind.x86_64.symmetric
+namespace rind.x86_64.aes
 
 open rind.vale rind.simd
 
@@ -1420,6 +1420,18 @@ def low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash
     (t : low.x86_64.ghash_ssse3_x86_64.Ssse3Table) : BlockHash := fun xi blocks =>
   if blocks.val = [] then ok xi
   else low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks (BitVec.ofNat 64 (16 * blocks.length))
+
+/-- `Ghash::xi` stores the reversed accumulator in GCM byte order. -/
+def low.x86_64.ghash.Ghash.xi (self : low.x86_64.ghash.Ghash) :
+    Result (Std.Array U8 16#usize) := do
+  let x ← low.x86_64.ghash.byte_reverse self.current
+  ok (storeBytes x)
+
+/-- `Ghash::set_xi` resumes from a block in GCM byte order. -/
+def low.x86_64.ghash.Ghash.set_xi (self : low.x86_64.ghash.Ghash) (xi : Std.Array U8 16#usize) :
+    Result low.x86_64.ghash.Ghash := do
+  let current ← low.x86_64.ghash.byte_reverse (loadBytes xi.val)
+  ok { self with current }
 
 /-- `Ghash::add_by`, including `xi` and `set_xi`'s byte reversals. -/
 def low.x86_64.ghash.Ghash.add_by (self : low.x86_64.ghash.Ghash) (bytes : List U8)
@@ -1865,4 +1877,4 @@ def low.x86_64.aes_gcm_vaes.VaesKernel.cipher
   let (final, out) ← finished
   if h : out.length ≤ Usize.max then ok (final, Slice.from out h) else fail .panic
 
-end rind.x86_64.symmetric
+end rind.x86_64.aes

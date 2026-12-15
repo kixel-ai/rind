@@ -38,12 +38,6 @@ opaque low.arm.ghashv8_armx.GhashTable : Type
 /-- NEON's GHASH table. -/
 opaque low.arm.ghash_armv4.NeonTable : Type
 
-/-! The P-521 keys, left opaque in the shared agreement enum. -/
-
-opaque mid.p521.PrivateKey : Type
-
-opaque mid.p521.PublicKey : Type
-
 /-- The serial backend with precomputed tables, the configuration checked
 against the crates.io release by `admin/prove dalek`. -/
 abbrev curve25519_dalek.edwards.EdwardsPoint := Curve25519Dalek.edwards.EdwardsPoint.«32bit-tables»

@@ -622,7 +622,7 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_chacha20() {
-        use crate::low::aarch64::ct_qemu;
+        use crate::low::ct_qemu;
 
         let sve2 = HaveSve2::check().expect("SVE2");
         let seed = ct_qemu::seed().to_le_bytes();

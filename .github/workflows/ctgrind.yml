@@ -28,7 +28,7 @@ permissions:
 # side by side instead of cancelling.
 concurrency:
   group: >-
-    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}',
+    ctgrind-${{ github.ref }}-${{ contains(inputs.jobs, ':') && inputs.jobs || format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}{11}{12}',
     contains(format(' {0} ', inputs.jobs), ' build ') && 'build ' || '',
     contains(format(' {0} ', inputs.jobs), ' x86_64-portable ') && 'x86_64-portable ' || '',
     contains(format(' {0} ', inputs.jobs), ' portable ') && 'portable ' || '',
@@ -39,6 +39,7 @@ concurrency:
     contains(format(' {0} ', inputs.jobs), ' armv6 ') && 'armv6 ' || '',
     contains(format(' {0} ', inputs.jobs), ' armv7-qemu ') && 'armv7-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' aarch64-qemu ') && 'aarch64-qemu ' || '',
+    contains(format(' {0} ', inputs.jobs), ' loongarch64-qemu ') && 'loongarch64-qemu ' || '',
     contains(format(' {0} ', inputs.jobs), ' binsec ') && 'binsec ' || '',
     contains(format(' {0} ', inputs.jobs), ' profile ') && 'profile ' || '') || inputs.jobs }}
   cancel-in-progress: true
@@ -444,6 +445,24 @@ jobs:
 
       - name: ct-qemu
         run: nix develop .#ct-qemu-aarch64 --command admin/ct-qemu --target aarch64-unknown-linux-gnu
+
+  # Valgrind has no LoongArch port (UPSTREAM.md, "Valgrind has no LoongArch
+  # port"), so `admin/ct-qemu` traces the portable backend's `ct_qemu` tests
+  # under qemu-loongarch64 instead, as `portable-targets` checks the other
+  # portable targets with valgrind.
+  loongarch64-qemu:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'loongarch64-qemu')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      - name: ct-qemu
+        run: nix develop .#ct-qemu-loongarch64 --command admin/ct-qemu --target loongarch64-unknown-linux-gnu
 
   # BINSEC proves each `ct_binsec` test's region constant time for every
   # secret at once, symbolically, on the code the runner's CPU takes short of

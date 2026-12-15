@@ -23,7 +23,7 @@
     # instructions under the Valgrind its own nixpkgs pins, and times the
     # native rows and the benchmark report's hosts. Bumping the rev can move
     # every count, and a new Valgrind starts new series: keep its nixpkgs, not
-    # ours. rind-bench/Cargo.toml pins its `swole` harness: move both together.
+    # ours. Cargo.toml pins its `swole` harness: move both together.
     swole.url = "github:kixel-ai/swole/123c9e7f25515c13e8a911a6f2648db0c7ef8a64";
   };
 
@@ -267,8 +267,8 @@
               }
             );
 
-          # The tracer `admin/ct-qemu` loads into qemu-arm or qemu-aarch64,
-          # built against the plugin API of the qemu-user its shells run.
+          # The tracer `admin/ct-qemu` loads into qemu-arm, qemu-aarch64, or
+          # qemu-loongarch64, built against the plugin API of the qemu-user its shells run.
           ct-qemu-plugin = pkgs.stdenv.mkDerivation {
             name = "ct-qemu-plugin";
             src = ./admin/ct-qemu-plugin.c;
@@ -293,15 +293,21 @@
           # See UPSTREAM.md, "Ubuntu's AppArmor denies Intel SDE's sandbox".
           # A bump reruns `admin/x86-cpu sde-scan`, regroups its MODELS, and
           # retries the reproductions of UPSTREAM.md's other Intel SDE entries.
-          sde = pkgs.buildFHSEnv {
-            name = "sde";
-            runScript = "${
-              pkgs.fetchzip {
-                url = "https://downloadmirror.intel.com/924984/sde-external-10.13.1-2026-07-28-lin.tar.xz";
-                hash = "sha256-m4mHRhvHIwiJqr2p8MlPlbwYEB15svgsSQnOVPn38Xs=";
-              }
-            }/sde64";
-          };
+          sde = sdeWith "";
+          # Ubuntu's AppArmor profile transition into bubblewrap can clear
+          # ADDR_NO_RANDOMIZE. Set it inside the sandbox, just before SDE.
+          ct-sde = sdeWith "${pkgs.util-linux}/bin/setarch -R ";
+          sdeWith =
+            prefix:
+            pkgs.buildFHSEnv {
+              name = "sde";
+              runScript = "${prefix}${
+                pkgs.fetchzip {
+                  url = "https://downloadmirror.intel.com/924984/sde-external-10.13.1-2026-07-28-lin.tar.xz";
+                  hash = "sha256-m4mHRhvHIwiJqr2p8MlPlbwYEB15svgsSQnOVPn38Xs=";
+                }
+              }/sde64";
+            };
 
           # BINSEC, whose checkct plugin `admin/ct-binsec` runs, built from
           # its release with the decoders it takes from unisim-archisec and
@@ -565,18 +571,17 @@
           };
 
           # HOL Light at the commit s2n-bignum's CI checks the fork's base
-          # with, `HOLLIGHT_COMMIT` in its
-          # `.github/actions/setup-hol-light/action.yml`: the
+          # with, `HOLLIGHT_COMMIT` in its `tools/hol-light-version.env`: the
           # fork's GHASH and POLYVAL specs need the algebra libraries it
           # revamped, `Library/finite_fields.ml` among them, which nixpkgs'
           # older commit lacks.
           hol-light-pkg = pkgs.hol_light.overrideAttrs (old: {
-            version = "0-unstable-2026-11-24";
+            version = "0-unstable-2026-12-07";
             src = pkgs.fetchFromGitHub {
               owner = "jrh13";
               repo = "hol-light";
-              rev = "096417cac706ff0818f739bbc19f2ed499e43283";
-              hash = "sha256-IWcFxgQPeoPd5nr+u+KNYA0RMlKm3aVjy9HmOYh6IT0=";
+              rev = "a4e3638841f84c246c7fd58f092f1f2734a0514d";
+              hash = "sha256-P7ThTzCd1OEepVKP8vcr1trfuhUOCqyABLVXAuwo8Rk=";
             };
             # nixpkgs' patch, which links findlib into the toplevel, as an
             # edit: the Makefile's lines moved since its commit.
@@ -800,9 +805,11 @@
                   just
                   git
                   jq
+                  zstd
                   python3
                   # aws-lc-rs (dev-dependency, the differential-test oracle),
-                  # libfuzzer-sys, and the OpenSSL benchmarks build C.
+                  # libfuzzer-sys and both SSL benchmarks build C/C++.
+                  rustPlatform.bindgenHook
                   cmake
                   pkg-config
                   openssl
@@ -973,7 +980,10 @@
                 )
                 "Bun pins disagree: site/package.json's packageManager must be bun@${pkgs.bun.version}, the Bun in the pinned nixpkgs, which CI's site job also reads. Update them together.";
               mkDevShell {
-                packages = [ pkgs.bun ];
+                packages = [
+                  pkgs.bun
+                  pkgs.git
+                ];
                 # Bun.WebView takes this browser over any on $PATH. nixpkgs has
                 # no Chromium for Darwin, where Bun finds an installed Chrome.
                 env = pkgs.lib.optionalAttrs (!pkgs.stdenv.hostPlatform.isDarwin) {
@@ -1050,6 +1060,7 @@
             # for the Lean that `proofs/lean-toolchain` names, which builds
             # VG's models; and the emulator that runs the instructions this
             # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64.
+            # On x86_64 GNU time reports peak RSS for the VG job.
             vg = mkDevShell {
               packages = [
                 (rust-stable.minimal.override {
@@ -1066,15 +1077,17 @@
                 pkgs.python3
                 pkgs.flock
               ]
-              ++ pkgs.lib.optionals (system == "x86_64-linux") [ sde ]
+              ++ pkgs.lib.optionals (system == "x86_64-linux") [
+                sde
+                pkgs.time
+              ]
               ++ pkgs.lib.optionals (system == "aarch64-linux") [ pkgs.qemu-user ];
 
               shellHook = pkgs.lib.optionalString (system == "x86_64-linux") sde-certs;
             };
 
             # `admin/ctgrind` and the ctgrind workflow run in it. A separate
-            # shell because crabgrind's bindgen needs libclang, which no other
-            # job does.
+            # shell keeps Valgrind's headers on the ctgrind path.
             ctgrind = mkDevShell {
               packages = [
                 rust-stable.minimal
@@ -1212,6 +1225,32 @@
               ];
               env.RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
             };
+
+            # `admin/ct-qemu --target loongarch64-unknown-linux-gnu` traces
+            # the portable backend's tests in it, under qemu-loongarch64:
+            # valgrind has no LoongArch port (UPSTREAM.md, "Valgrind has no
+            # LoongArch port").
+            ct-qemu-loongarch64 =
+              let
+                base = qemu-shell-attrs {
+                  target = "loongarch64-unknown-linux-gnu";
+                  cross = pkgs.pkgsCross.loongarch64-linux;
+                };
+              in
+              mkDevShell (
+                base
+                // {
+                  packages = base.packages ++ [
+                    pkgs.qemu-user
+                    pkgs.python3
+                    # admin/ct-qemu runs qemu under setarch.
+                    pkgs.util-linux
+                  ];
+                  env = base.env // {
+                    RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
+                  };
+                }
+              );
           }
           # `x86-cpu.yml` and `admin/x86-cpu sde-scan` run the tests and
           # `rind-cpuid` under `sde` in it, and `admin/ct-sde` traces them.
@@ -1241,9 +1280,8 @@
                 openssl
                 python3
                 sde
-                # `admin/ct-sde` runs SDE without ASLR by its `setarch`.
-                util-linux
               ];
+              env.RIND_CT_SDE = "${ct-sde}/bin/sde";
 
               shellHook = sde-certs;
             };

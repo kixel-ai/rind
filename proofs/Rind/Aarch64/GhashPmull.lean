@@ -1,5 +1,5 @@
 module
-public import Rind.Aarch64.Symmetric.Funs
+public import Rind.Aarch64.Aes.Funs
 public import Rind.GhashSpec
 public import Rind.RowSelect
 @[expose] public section
@@ -22,7 +22,7 @@ local notation "V" => core.core_arch.arm_shared.neon.uint64x2_t
 set_option maxRecDepth 20000
 
 namespace rind.aarch64.pmull
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
 /-! ## The PMULL steps -/
 

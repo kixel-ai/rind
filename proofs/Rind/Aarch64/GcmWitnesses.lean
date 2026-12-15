@@ -1,12 +1,13 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.Aarch64.AesGcmAead
+public import Rind.Aarch64.AesGcmApi
 public import Rind.Aarch64.GcmKey
+public import Rind.Aarch64.GcmSealer
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 namespace rind.aarch64.witness
-open rind.aarch64.symmetric
+open rind.aarch64.aes rind.aarch64.symmetric
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 private abbrev key := bvs (bytes 16#usize).val
@@ -88,6 +89,9 @@ private theorem keyReady (h : GcmChecks) : ∃ k, KeyReady .AES_128 key k := by
 
 theorem aesGcmNew (h : GcmChecks) : hypotheses_of% aes_gcm_new :=
   ⟨h.runs, .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, trivial⟩
+
+theorem aesGcmSealer (h : GcmChecks) : hypotheses_of% aes_gcm_sealer :=
+  ⟨h.runs, .AES_128, aead.AES_128_GCM, Or.inl ⟨rfl, rfl⟩, bytes 16#usize, nonce, data, [data], trivial⟩
 
 theorem aesGcmSeal (h : GcmChecks) : hypotheses_of% aes_gcm_seal := by
   obtain ⟨k, hk⟩ := keyReady h

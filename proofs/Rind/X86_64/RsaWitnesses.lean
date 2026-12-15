@@ -2,6 +2,8 @@ module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.PanicFree
 -- BEGIN x86_64
+public import Rind.X86_64.RsaOaep
+public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPrivate
 -- END x86_64
@@ -74,6 +76,7 @@ theorem rsaComponents (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 theorem rsaLoad (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
     hypotheses_of% rsa_signature_from_pkcs1_load_spec := ⟨h, held, pkcs1, trivial⟩
 
+-- BEGIN signing keys
 private abbrev p : Nat := 2 ^ 1024 - 1
 private abbrev q : Nat := 2 ^ 1024 - 3
 private abbrev modulus := p * q
@@ -104,6 +107,40 @@ private theorem emptyBound : emptyBytes.length ≤ maxInput := by
   scalar_tac
 
 -- BEGIN x86_64
+private abbrev oaepBuffer := (Array.repeat 256#usize 0#u8).to_slice
+
+private theorem sha256Output :
+    high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.zeroed_output
+      ⦃ d => outLen d.algorithm = 32 ⦄ := by
+  simp [high.hash.Sha256.Insts.RindHighHashHashSha256ContextSha256State.ALGORITHM,
+    high.digest.SHA256, high.digest.Digest.zeroed, outLen]
+
+theorem oaepEncode (h : Sha256Checks) (hf : getrandom.Returns 32#usize) :
+    hypotheses_of% encode_oaep_spec := by
+  refine ⟨_, _, _, _, _, _, _, _, _, _, sha256_hashSpec (sha256Blocks h), sha256_ctx_new_spec,
+    sha256Output, by decide, maxInput_ge, _, mid.rng.SystemRandom.Insts.RindMidRngRandomSource, (),
+    oaepBuffer, by decide +kernel, emptyBytes, emptyBytes, emptyBound, ?_, trivial⟩
+  intro src hsrc _
+  have heq : src = (Array.repeat 32#usize 0#u8).to_slice := by
+    apply Slice.ext
+    rw [hsrc]
+    decide +kernel
+  subst src
+  obtain ⟨r, seed, hr⟩ := getrandom.fill_returns hf
+  have hl : seed.length = 32 := getrandom.fill_length hr
+  rcases r with _ | e
+  · exact ⟨.Ok (), (), seed, by simp [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill, hr,
+      core.result.Result.map_err], hl, by simp⟩
+  · exact ⟨.Err .RngFailed, (), seed, by simp [mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill,
+      hr, core.result.Result.map_err,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once],
+      hl, by simp⟩
+
+theorem oaepDecode (h : Sha256Checks) : hypotheses_of% decode_oaep_spec :=
+  ⟨_, _, _, _, _, _, _, _, _, _, sha256_hashSpec (sha256Blocks h), sha256_ctx_new_spec,
+    sha256Output, by decide, maxInput_ge, h.2.1, oaepBuffer, emptyBytes, oaepBuffer,
+    by decide +kernel, emptyBound, by decide +kernel, trivial⟩
+
 theorem mont (hl : LinuxBuild) (h : ∃ o, low.x86_64.cpu.HaveBmi2Adx.check = ok o) :
     hypotheses_of% mont_products := by
   obtain ⟨o, ho⟩ := h
@@ -277,4 +314,5 @@ theorem rsaPrivateNew (hd : ∃ t, low.x86_64.cpu.HaveBmi2Adx.check = ok (some t
 -- portable:     hypotheses_of% rsa_spki_verify_panic_free :=
 -- portable:   ⟨h, held, ⟨h.1, held⟩, spki, trivial⟩
 
+-- END signing keys
 end rind.x86_64.witness

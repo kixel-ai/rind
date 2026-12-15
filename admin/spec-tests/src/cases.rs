@@ -140,6 +140,7 @@ pub const SECTIONS: &[Section] = &[
         mlkem::<rind::kem::MlKem1024>(run, "1024", 7, 8)
     }),
     ("rsa", "rest", rsa),
+    ("rsa-oaep", "rest", rsa_oaep),
     ("sha2-sha256", "rest", |run| sha2(run, "sha256")),
     ("sha2-sha512", "rest", |run| sha2(run, "sha512")),
     ("sha2-sha512_256", "rest", |run| sha2(run, "sha512_256")),
@@ -224,13 +225,40 @@ impl Record {
     }
 }
 
+/// Reads a vector file at `path`, decompressing `<path>.zst` when present.
+pub(super) fn read_vector_bytes(path: &std::path::Path) -> Vec<u8> {
+    use std::io::Read;
+
+    let mut zst = path.as_os_str().to_os_string();
+    zst.push(".zst");
+    let zst = std::path::PathBuf::from(zst);
+    if zst.exists() {
+        let file = std::fs::File::open(&zst)
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        let mut decoder = ruzstd::decoding::StreamingDecoder::new(std::io::BufReader::new(file))
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        let mut out = Vec::new();
+        decoder
+            .read_to_end(&mut out)
+            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", zst.display()));
+        out
+    } else {
+        std::fs::read(path).unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()))
+    }
+}
+
+/// Reads a UTF-8 vector file at `path`, decompressing `<path>.zst` when present.
+pub(super) fn read_vector_string(path: &std::path::Path) -> String {
+    String::from_utf8(read_vector_bytes(path))
+        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()))
+}
+
 /// The records of a FileTest (`Key = value` or `KEY: value`) or CAVP
 /// response file, sampled.
 fn records(run: &mut Run, rel: &str) -> Vec<Record> {
     run.source(rel);
     let path = run.path(rel);
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let mut out = Vec::new();
     let mut section = BTreeMap::new();
     let mut headers: Vec<String> = Vec::new();
@@ -296,8 +324,7 @@ fn records(run: &mut Run, rel: &str) -> Vec<Record> {
 fn wycheproof(run: &mut Run, name: &str) -> Vec<(Value, Value)> {
     run.source(&format!("wycheproof/{name}"));
     let path = run.path(&format!("wycheproof/testvectors_v1/{name}.json"));
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -673,7 +700,7 @@ fn hkdf_random(run: &mut Run, op: &str) {
         let mut okm = vec![0; 1 + run.rng.below(300)];
         rind::hkdf::Salt::new(alg, &salt)
             .extract(&ikm)
-            .and_then(|prk| prk.fill(&[&info], &mut okm))
+            .fill(&[&info], &mut okm)
             .unwrap();
         let len = okm.len().to_string();
         run.check(
@@ -2055,8 +2082,7 @@ fn rfc6979(run: &mut Run) {
     for (rel, want) in [("rfc6979/rfc6979.txt", 24), ("cctv/RFC6979/README.md", 1)] {
         run.source(rel);
         let path = run.path(rel);
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+        let text = read_vector_string(&path);
         let cases: Vec<_> = rfc6979_cases(&text)
             .into_iter()
             .filter(|(_, _, h, _, _)| h != "sha224")
@@ -2104,8 +2130,7 @@ fn x25519_acvp(run: &mut Run, base: &str) {
     ] {
         run.source(&format!("acvp/{file}"));
         let path = run.path(&format!("../acvp/{file}.json"));
-        let text = std::fs::read_to_string(&path)
-            .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+        let text = read_vector_string(&path);
         let json: Value = serde_json::from_str(&text).unwrap();
         for group in json["testGroups"].as_array().unwrap() {
             assert_eq!(js(group, "curve"), "Curve25519");
@@ -2279,8 +2304,7 @@ fn ed25519(run: &mut Run) {
     // which `edSmallOrderY` lists.
     let rel = "cctv/ed25519/ed25519vectors.json";
     run.source(rel);
-    let json: Value =
-        serde_json::from_str(&std::fs::read_to_string(run.path(rel)).unwrap()).unwrap();
+    let json: Value = serde_json::from_str(&read_vector_string(&run.path(rel))).unwrap();
     let cases = run.sample(json.as_array().unwrap().clone());
     for t in cases {
         let (key, sig) = (unhex(js(&t, "key")), unhex(js(&t, "sig")));
@@ -2727,6 +2751,157 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
     }
 }
 
+/// RSA-OAEP: Wycheproof's decryption vectors whose MGF1 hashes with the
+/// label's hash, as the spec's does, and a seeded encryption, then
+/// rind's ciphertexts decrypted by the spec, the spec's, from a seed of its
+/// own, decrypted by rind, and tampered ones refused by both.
+fn rsa_oaep(run: &mut Run) {
+    let mut files: Vec<String> = [
+        "sha1_mgf1sha1",
+        "sha256_mgf1sha256",
+        "sha384_mgf1sha384",
+        "sha512_mgf1sha512",
+    ]
+    .iter()
+    .map(|h| format!("rsa_oaep_2048_{h}_test"))
+    .collect();
+    for bits in [3072, 4096] {
+        for sha in [256, 512] {
+            files.push(format!("rsa_oaep_{bits}_sha{sha}_mgf1sha{sha}_test"));
+        }
+    }
+    files.push("rsa_oaep_misc_test".to_owned());
+    for file in files {
+        for (g, t) in wycheproof(run, &file) {
+            let Some(op) = hash_name(js(&g, "sha")) else {
+                continue;
+            };
+            if g["mgf"] != "MGF1" || hash_name(js(&g, "mgfSha")) != Some(op) {
+                continue;
+            }
+            let [n, d, p, q] = rsa_private(&unhex(&jh(&g, "privateKeyPkcs8"))).map(|x| hex(&x));
+            let words: [&str; 8] = [
+                "rsa-oaep-decrypt",
+                op,
+                &n,
+                &d,
+                &p,
+                &q,
+                &jh(&t, "ct"),
+                &jh(&t, "label"),
+            ];
+            let msg = jh(&t, "msg");
+            let label = label(&file, &t);
+            // Recover this labeled case's seed once from the published ciphertext
+            // by RSADP and RFC 8017 §7.1.2 steps 3b–3d.
+            if file == "rsa_oaep_2048_sha256_mgf1sha256_test" && t["tcId"] == 8 {
+                run.check(
+                    Vector,
+                    &label,
+                    &[
+                        "rsa-oaep-encrypt",
+                        op,
+                        &n,
+                        &jh(&g["privateKey"], "publicExponent"),
+                        &msg,
+                        &jh(&t, "label"),
+                        "4bfcf300b8341a2173d3046372a943e2c4046945f48502d6a6730eab40c8fc82",
+                    ],
+                    &jh(&t, "ct"),
+                );
+            }
+            match js(&t, "result") {
+                "valid" => run.check(Vector, &label, &words, &msg),
+                "invalid" => run.check(Vector, &label, &words, "none"),
+                // A ciphertext that is a small integer: the message or a
+                // refusal.
+                "acceptable" => {
+                    let got = run.ask(Vector, &words);
+                    if got != msg && got != "none" {
+                        run.fail(format!(
+                            "{label}: {}\n  spec: {got}\n  want: {msg} or none",
+                            trim(&words)
+                        ));
+                    }
+                }
+                r => panic!("spec-tests: {file}: no OAEP result {r:?}"),
+            }
+        }
+    }
+
+    use rind::rsa::{DecryptingKey, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512, OaepAlgorithm};
+    let algorithms: [(&str, &OaepAlgorithm, usize); 3] = [
+        ("sha256", &OAEP_SHA256, 32),
+        ("sha384", &OAEP_SHA384, 48),
+        ("sha512", &OAEP_SHA512, 64),
+    ];
+    if run.random == 0 {
+        return;
+    }
+    // Key generation is slow: two keys serve every case.
+    let keys = [
+        rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa2048).unwrap(),
+        rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa3072).unwrap(),
+    ];
+    let pkcs8 = keys.each_ref().map(|key| key.to_pkcs8());
+    for i in 0..run.random {
+        let (op, algorithm, hlen) = algorithms[i % 3];
+        let der = pkcs8[i % 2].as_ref();
+        let key = DecryptingKey::from_pkcs8(algorithm, der).unwrap();
+        let public = key.public_key();
+        let (n, e) = rsa_components(public.as_ref());
+        let (n, e) = (hex(&n), hex(&e));
+        let [_, d, p, q] = rsa_private(der).map(|x| hex(&x));
+        let len = run.rng.below(public.max_message_len() + 1);
+        let m = run.rng.bytes(len);
+        let label = run.rng.message(40);
+        let (hm, hl) = (hex(&m), hex(&label));
+
+        // rind's ciphertext, which the spec decrypts to the message.
+        let c = public.encrypt(&m, &label).unwrap();
+        run.check(
+            Rind,
+            "random",
+            &[
+                "rsa-oaep-decrypt",
+                op,
+                &n,
+                &d,
+                &p,
+                &q,
+                &hex(c.as_ref()),
+                &hl,
+            ],
+            &hm,
+        );
+
+        // The spec's, from its own seed, which rind decrypts to the message.
+        let seed = hex(&run.rng.bytes(hlen));
+        let got = run.ask(Rind, &["rsa-oaep-encrypt", op, &n, &e, &hm, &hl, &seed]);
+        let decrypted = key.decrypt(&unhex(&got), &label).map(|pt| hex(pt.as_ref()));
+        if decrypted.as_deref() != Ok(hm.as_str()) {
+            run.fail(format!(
+                "random: rind decrypts the spec's {op} ciphertext {got} of {hm} to {decrypted:?}"
+            ));
+        }
+
+        // A tampered ciphertext, which both refuse, unless it decrypts.
+        let mut bad = c.as_ref().to_vec();
+        let at = run.rng.below(bad.len());
+        bad[at] ^= 1 << run.rng.below(8);
+        let want = match key.decrypt(&bad, &label) {
+            Ok(pt) => hex(pt.as_ref()),
+            Err(_) => "none".to_owned(),
+        };
+        run.check(
+            Rind,
+            "random",
+            &["rsa-oaep-decrypt", op, &n, &d, &p, &q, &hex(&bad), &hl],
+            &want,
+        );
+    }
+}
+
 // ## ML-KEM
 
 /// ML-KEM, one parameter set. SymCrypt's spec, even through
@@ -2937,7 +3112,7 @@ fn mlkem_random<A: rind::kem::MlKem>(run: &mut Run, set: &str) {
 fn xwing(run: &mut Run) {
     let rel = "xwing/spec/test-vectors.json";
     run.source(rel);
-    let text = std::fs::read_to_string(run.path(rel)).unwrap();
+    let text = read_vector_string(&run.path(rel));
     let vectors: Vec<Value> = serde_json::from_str(&text).unwrap();
     for (i, t) in vectors.iter().enumerate() {
         let label = format!("{rel} #{i}");
@@ -2945,7 +3120,7 @@ fn xwing(run: &mut Run) {
     }
     let rel = "hpke-pq/test-vectors.json";
     run.source(rel);
-    let text = std::fs::read_to_string(run.path(rel)).unwrap();
+    let text = read_vector_string(&run.path(rel));
     for (i, t) in serde_json::Deserializer::from_str(&text)
         .into_iter::<Value>()
         .enumerate()
@@ -3077,8 +3252,7 @@ fn mldsa_acvp(run: &mut Run, kind: &str, set: &str) -> Vec<(Value, Value)> {
     let rel = format!("../acvp/ML-DSA-{kind}-FIPS204.json");
     run.source(&format!("acvp/ML-DSA-{kind}-FIPS204"));
     let path = run.path(&rel);
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -3369,8 +3543,7 @@ fn slhdsa_acvp(run: &mut Run, op: &str, set: &str, interface: Option<&str>) -> V
     let name = format!("SLH-DSA-{op}-FIPS205");
     run.source(&format!("acvp/{name}"));
     let path = run.path(&format!("../acvp/{name}.json"));
-    let text = std::fs::read_to_string(&path)
-        .unwrap_or_else(|e| panic!("spec-tests: {}: {e}", path.display()));
+    let text = read_vector_string(&path);
     let json: Value = serde_json::from_str(&text).unwrap();
     let mut out = Vec::new();
     for group in json["testGroups"].as_array().unwrap() {
@@ -3629,7 +3802,7 @@ fn slhdsa_fuzz<P: rind::slh_dsa::ParameterSet>(run: &mut Run, set: &str) {
     static VECTORS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
     let vectors = VECTORS.get_or_init(|| {
         let path = run.path("../acvp/SLH-DSA-sigVer-FIPS205.json");
-        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+        serde_json::from_slice(&read_vector_bytes(&path)).unwrap()
     });
     let group = vectors["testGroups"]
         .as_array()

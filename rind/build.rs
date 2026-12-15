@@ -80,7 +80,7 @@
 
 use std::env;
 
-fn main() {
+pub fn main() {
     println!("cargo::rerun-if-changed=build.rs");
     println!(
         r#"cargo::rustc-check-cfg=cfg(rind_backend, values("x86_64", "aarch64", "arm", "portable"))"#

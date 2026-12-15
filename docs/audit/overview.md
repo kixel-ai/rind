@@ -107,23 +107,23 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 <!-- admin/audit pins: begin -->
 | Upstream | Pin | Pinned in | What rind takes at it |
 |---|---|---|---|
-| aws-lc | `d313cb9ce001` | `admin/import-aws-lc` | copied and ported code |
+| aws-lc | `3368c472b359` | `admin/import-aws-lc` | copied and ported code |
 | aws-lc-verification | `797302470c17` | `admin/import-proof-quotes` | SAW and NSym SHA-512 proof excerpts |
-| BoringSSL | `a003590712db` | `admin/import-boringssl` | copied code |
+| BoringSSL | `a6b31b98e6b8` | `admin/import-boringssl` | copied code |
 | BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
-| OpenSSL | `2f4e3a5fec05` | `admin/import-openssl` | copied code |
+| OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
 | pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
 | fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' field arithmetic on armv7 and the portable backend |
-| mlkem-native | `4d69d6b0358e` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
-| s2n-bignum | `ff331f43baab` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
+| mlkem-native | `e03f864b922a` | `admin/import-mlkem-native` | aarch64 ML-KEM ciphertext compression, and the HOL Light proofs of it and of x86_64's |
+| s2n-bignum | `aa59eba476b9` | `thirdparty/s2n-bignum/RIND.md` | assembly and the HOL Light proofs of it |
 | aws-lc | `c21d40da4bbe` | `admin/prove-bytes` | the routines aws-lc-verification's SHA-384/512 proofs are about |
-| ACVP-Server | `975de31eb83d` | `admin/sync-acvp` | test vectors |
-| aws-lc | `d313cb9ce001` | `admin/sync-vectors` | test vectors |
-| BoringSSL | `a003590712db` | `admin/sync-vectors` | test vectors |
-| Wycheproof | `65ca494727a5` | `admin/sync-vectors` | test vectors |
+| ACVP-Server | `c719d09ba78c` | `admin/sync-acvp` | test vectors |
+| aws-lc | `aadfbaa4c5d9` | `admin/sync-vectors` | test vectors |
+| BoringSSL | `a6b31b98e6b8` | `admin/sync-vectors` | test vectors |
+| Wycheproof | `c0cfeee06548` | `admin/sync-vectors` | test vectors |
 | CAVP | `0220357e399b` | `admin/sync-vectors` | test vectors |
 | CCTV | `b88c4b206254` | `admin/sync-vectors` | test vectors |
 | RFC 9180 | `b1f7cb0cdeab` | `admin/sync-vectors` | HPKE test vectors |
@@ -228,8 +228,18 @@ establishes, and what it does not:
   run in constant time, and on x86 it refuses `vsha512*`.
 - **s2n-bignum's `_SAFE` theorems** prove the routines
   [ALGORITHMS.md](../../ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists
-  constant time for every input, variable-time instructions included, but
-  not the Rust that calls them.
+  constant time under their hypotheses, except for the `_VARIABLE_TIME`
+  rejection samplers, whose theorems prove only memory bounds. The theorems
+  do not cover the Rust callers.
+- **Post-quantum assembly** on the hot x86_64 and aarch64 tiers has
+  constant-time proofs for every assembly routine used by ML-KEM, ML-DSA,
+  X-Wing and SHA-3 except those variable-time samplers. Where the `_SAFE`
+  theorems are absent or require disjoint
+  inputs that rind allows to overlap, verified-garbage's or rind's Lean
+  proofs cover the branch and memory-address traces. Inferring constant
+  time from the traces requires data-independent instruction timing.
+  [TESTING.md](../../TESTING.md#primitives) lists the separate BINSEC checks
+  of the Rust wrappers by primitive.
 - **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
   the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
   hardware, and times nothing else: rind runs no dudect, whose noise on
@@ -244,17 +254,21 @@ establishes, and what it does not:
   restatements of the imported proofs as axioms, which
   [the trust base](../../proofs/README.md#trust-base) lists; libcrux's Rust is
   compiled from HACL\*'s verified C by an unverified step.
-- **Zeroing**: `rind/tests/zeroing.rs` drops each value holding a secret and
-  fails on any byte left nonzero, and `rind/tests/heap_scratch.rs` fails on a
+- **Zeroing**: `rind-tests/tests/zeroing.rs` drops each value holding a secret and
+  fails on any byte left nonzero, and `rind-tests/tests/heap_scratch.rs` fails on a
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
-  itself and the heap blocks it frees.
+  itself and the heap blocks it frees. [Release ELF proofs](../../proofs/README.md#release-drop-glue)
+  cover one optimized Linux x86_64 and aarch64 instantiation (aborting
+  panics, no LTO) of
+  `drop_in_place` for `agreement::PrivateKey`, `agreement::SharedSecret`,
+  `hmac::Key` and `ed25519::KeyPair`, including field drops and padding.
 - **Bounds**: `low::guard_pages` runs each kernel that takes a caller's
   slice against `PROT_NONE` pages, at lengths up to 1100 bytes and, for the
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
   valgrind cannot run, since AddressSanitizer, nightly in `sanitizers`, does not
   instrument assembly.
-- **Calling convention**: `low::abi` calls every assembly routine through a
+- **Calling convention**: In `abi-check`, `low::abi` calls every assembly routine through a
   trampoline that fails when a register its ABI preserves, the stack
   pointer, or x86_64's direction flag comes back changed, and
   `admin/prove-bytes clobbers` checks each s2n-bignum block declares what
@@ -329,8 +343,8 @@ Hand-written arithmetic no proof covers, by where it came from:
 - **Graviola's** code under AES, GHASH, SHA-256, HMAC, P-256, P-384,
   ML-KEM, and RSA, wherever ALGORITHMS.md names it. Vectors, differential
   tests independent of it, and fuzzing reach each.
-- **rind's own** unverified code includes parts of portable P-384, armv7
-  and portable P-521, and portable RSA multiplication except for its
+- **rind's own** unverified code includes parts of portable P-384 and
+  P-521, and portable RSA multiplication except for its
   Montgomery products on 64-bit limbs. Vectors, independent differential tests, and fuzzing reach each,
   and each Montgomery routine's unit tests compare it with proven or
   portable arithmetic on edge-case limbs, as
@@ -390,7 +404,7 @@ counts out, since nearly every change to `low` moves them:
 | `rind/src/low/arm` | `global_asm!` and the calls into it | the same |
 | `rind/src/low/generic` | SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and `WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier | each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe |
 | `rind/src/low/portable` | volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 for ESP-IDF | the same |
-| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
+| other `rind/src/low` files | test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and `Mcdt`'s MXCSR loads and `cpuid` | test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover |
 | `rind/src/mid/chacha20poly1305/test.rs` | a test's read-back of a dropped key's bytes | test code, with its `SAFETY:` comment |
 | `rind-aws-lc-rs/src` | `Send` and `Sync` for the KEM keys, bounded as aws-lc-rs bounds them | `SAFETY:` comments, and a compile-time check that what the keys hold is `Send` and `Sync` |
 <!-- admin/audit unsafe: end -->

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # The HOL semantic tests invoke this script to execute an encoded x86-64
 # instruction sequence against a serialized machine state.

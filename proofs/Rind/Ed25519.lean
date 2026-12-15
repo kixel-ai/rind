@@ -93,7 +93,7 @@ def edModDecodePair (xy : Nat × Nat) : EdPoint :=
 
 /-- s2n-bignum's `ed25519_encode`, RFC 8032 5.1.2's encoding of a point as a
 number: its y-coordinate, with the low bit of its x-coordinate as bit 255,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L1350 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_decode.ml#L1350 -/
 def edEncode (P : EdPoint) : Nat := 2 ^ 255 * (edModEncode P.1 % 2) + edModEncode P.2
 
 /-- s2n-bignum's `ed25519_validencode n`: some point of the group encodes as
@@ -105,7 +105,7 @@ noncomputable instance (n : Nat) : Decidable (edValidEncode n) := Classical.dec 
 
 /-- s2n-bignum's `ed25519_decode n`, a point of the group that encodes as `n`,
 picked by Hilbert's choice as HOL Light's `@` picks it,
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_decode.ml#L1361 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_decode.ml#L1361 -/
 noncomputable def edDecode (n : Nat) : EdPoint :=
   Classical.epsilon fun P => edOnCurve P ∧ edEncode P = n
 
@@ -180,7 +180,7 @@ s2n-bignum's `edwards25519_projective P (X, Y, Z)` is: `P`'s coordinates and
 below the prime p is the product with `ZMod`'s inverse,
 https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/exprojective.ml#L40
 and
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epdouble.ml#L1340 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epdouble.ml#L1340 -/
 def edProjectiveXyz (P : EdPoint) (q : Nat × Nat × Nat) : Prop :=
   0 ≤ P.1 ∧ P.1 < p25519 ∧ 0 ≤ P.2 ∧ P.2 < p25519 ∧
     q.1 < p25519 ∧ q.2.1 < p25519 ∧ q.2.2 < p25519 ∧ q.2.2 ≠ 0 ∧
@@ -193,7 +193,7 @@ which s2n-bignum's `edwards25519_exprojective P (X, Y, Z, W)` is:
 of `P`'s coordinates in the integers mod p,
 https://github.com/jrh13/hol-light/blob/217dd32e798d98926d3ab81ed3dfcdf435831e1f/EC/exprojective.ml#L16
 and
-https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/x86/proofs/edwards25519_epadd.ml#L1664 -/
+https://github.com/awslabs/s2n-bignum/blob/aa59eba476b9f08fd1f09b6db5ede656f2f48eb0/x86/proofs/edwards25519_epadd.ml#L1664 -/
 def edExprojectiveXyzw (P : EdPoint) (q : Nat × Nat × Nat × Nat) : Prop :=
   edProjectiveXyz P (q.1, q.2.1, q.2.2.1) ∧ q.2.2.2 < p25519 ∧
     (((q.2.2.2 : ZMod p25519) * (q.2.2.1 : ZMod p25519)⁻¹).val : Int) = (((P.1 * P.2 : Int) : ZMod p25519).val : Int)

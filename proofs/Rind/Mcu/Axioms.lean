@@ -13,6 +13,7 @@ public import Rind.Mcu.Md5
 public import Rind.Mcu.Sha512
 public import Rind.Mcu.HmacApi
 public import Rind.Mcu.ChaCha20Poly1305Api
+public import Rind.Mcu.PanicFree
 public import Rind.Mcu.Edwards.Ed25519Witnesses
 @[expose] public section
 set_option rind.requireWitness true
@@ -271,6 +272,27 @@ give the same answer.
 #guard_msgs in
 #check_witness chacha20poly1305.randomized_nonce_key_open using witness.randomOpen
 #bv_axioms chacha20poly1305.randomized_nonce_key_open
+
+/-- info: rind.mcu.witness.chachaOpen witnesses rind.mcu.chacha20_poly1305_open_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_panic_free using witness.chachaOpen
+#bv_axioms chacha20_poly1305_open_panic_free
+
+/-- info: rind.mcu.witness.chachaOpenTag witnesses rind.mcu.chacha20_poly1305_open_separate_tag_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_open_separate_tag_panic_free using witness.chachaOpenTag
+#bv_axioms chacha20_poly1305_open_separate_tag_panic_free
+
+/-- info: rind.mcu.witness.randomOpen witnesses rind.mcu.randomized_nonce_key_open_panic_free; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness randomized_nonce_key_open_panic_free using witness.randomOpen
+#bv_axioms randomized_nonce_key_open_panic_free
 
 /-- info: rind.mcu.witness.md5Digest witnesses rind.mcu.md5_digest_api_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧

@@ -17,7 +17,7 @@ a shared slice of whole blocks. The empty case and padding are in
 
 namespace rind.x86_64.ssse3
 open Aeneas Aeneas.Std Result rind.vale rind.simd
-open rind.x86_64.symmetric low.x86_64.ghash_ssse3_x86_64
+open rind.x86_64.aes low.x86_64.ghash_ssse3_x86_64
 
 /-- Bind the opaque call in `AesGcmModel` to the program proved by
 `ghash_spec`. The object-size bound leaves room for the table, statics

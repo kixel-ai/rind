@@ -121,7 +121,7 @@ def routines():
         elif line and not line.startswith("#"):
             sys.exit(f"admin/apple-bytes: proofs/hol-light/objects.txt:{n}: cannot parse {line!r}")
     statics += [(line.split()[0], line.split()[4]) for line in listing.splitlines() if line.split()[1] == "listed" and line.split()[4] != "-"]
-    # The naked functions `admin/prove`'s `rind_isa` checks, which rind proves
+    # The whole functions `admin/prove`'s `rind_isa` checks, which rind proves
     # in its own extension of VG's models.
     with open(os.path.join(ROOT, "proofs", "verified-garbage", "RindIsa", "Proven.lean")) as f:
         proven = f.read()
@@ -129,7 +129,10 @@ def routines():
     if not paths:
         sys.exit("admin/apple-bytes: proofs/verified-garbage/RindIsa/Proven.lean names no function")
     for path, arch in paths:
-        found.setdefault((arch, path), (arch, "naked", path, path.rsplit("::", 1)[1]))
+        # The wipes are ordinary Rust functions. Darwin can add a frame
+        # outside their asm! blocks. Linux still checks through RET.
+        kind = "block" if "::cpu::zero_bytes" in path else "naked"
+        found.setdefault((arch, path), (arch, kind, path, path.rsplit("::", 1)[1]))
     # Inline rewrites must already be in prove-bytes' s2n block inventory.
     for path, arch in re.findall(r'\bblockPath := "(rind::low::(\w+)::[\w:]+)"', proven):
         if (arch, path) not in found or found[arch, path][1] != "block":
@@ -138,6 +141,10 @@ def routines():
     for path, arch in re.findall(r'\("(rind::low::(\w+)::[\w:]+)",', proven):
         found.setdefault((arch, path), (arch, "block", path, path.rsplit("::", 1)[1]))
     statics += [(path.split("::")[2], path) for path in re.findall(r'\(\w+\.\w+, "(rind::low::\w+::[\w:]+)"', proven)]
+    inline = re.findall(r'\bstaticPath := "(rind::low::(\w+)::[\w:]+)"', proven)
+    if len(inline) != proven.count("staticPath :="):
+        sys.exit("admin/apple-bytes: cannot parse an inline static in Proven.lean")
+    statics += [(arch, path) for path, arch in inline]
     for arch, path in statics:
         if arch in ARCHES:
             found.setdefault((arch, path), (arch, "static", path, path.rsplit("::", 1)[1]))

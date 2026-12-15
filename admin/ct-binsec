@@ -165,6 +165,12 @@ CONTRACTS = {
         "vg_ecdh_p256_ifma": ([PTR] * 4, [(0, 32)], [(2, 0, 65)]),
     },
     "aarch64": {
+        # As on AVX-512, both Keccak variants leak only ρ from ek,
+        # with or without H(ek): `Rind.Aarch64.VgMlKem768Ct`.
+        "vg_mlkem768_encaps_x2_sha3": ([PTR] * 5, [(2, 32), (3, 1088)], [(0, 1152, 32)]),
+        "vg_mlkem768_encaps_x2_sha3_keccak_sha3": ([PTR] * 5, [(2, 32), (3, 1088)], [(0, 1152, 32)]),
+        "vg_mlkem768_encaps_h_x2_sha3": ([PTR] * 6, [(3, 32), (4, 1088)], [(0, 1152, 32)]),
+        "vg_mlkem768_encaps_h_x2_sha3_keccak_sha3": ([PTR] * 6, [(3, 32), (4, 1088)], [(0, 1152, 32)]),
         # (key, nonce, aad, aad_len, data, len, tag), leaking the lengths,
         # and open whether it returns 1, which the stub fixes:
         # `Rind.Aarch64.VgChaCha20Poly1305Ct`.

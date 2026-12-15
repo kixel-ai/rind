@@ -1,9 +1,9 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-/// Calls an `extern` assembly routine, through `abi`'s trampoline in tests,
+/// Calls an `extern` assembly routine, through `abi`'s trampoline in ABI checks,
 /// which checks it preserves what its ABI says it must.
-#[cfg(test)]
+#[cfg(all(rind_abi_check, rind_std))]
 #[cfg(any(
     rind_backend = "x86_64",
     rind_backend = "aarch64",
@@ -16,7 +16,7 @@ macro_rules! asm_call {
 }
 
 #[cfg(all(
-    not(test),
+    not(all(rind_abi_check, rind_std)),
     any(
         rind_backend = "x86_64",
         rind_backend = "aarch64",
@@ -63,6 +63,14 @@ pub(crate) mod ct;
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_binsec;
+#[cfg(test)]
+#[cfg(any(
+    rind_backend = "arm",
+    rind_backend = "aarch64",
+    rind_backend = "portable"
+))]
+#[cfg_attr(coverage_nightly, coverage(off))]
+pub(crate) mod ct_qemu;
 
 #[cfg(rind_vartime_planted)]
 mod vartime_planted;
@@ -250,6 +258,9 @@ mod generic {
         test
     ))]
     pub(super) mod sha512_rolled;
+    // pyca/verified-garbage's constant tables shared by x86_64 and aarch64.
+    #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
+    pub(crate) mod vg;
     pub(super) mod zeroise;
 }
 
@@ -367,12 +378,11 @@ pub(crate) use posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 mod tests;
 
 #[cfg(test)]
-#[cfg(any(
-    rind_backend = "x86_64",
-    rind_backend = "aarch64",
-    rind_backend = "arm"
-))]
+#[cfg(not(rind_backend = "portable"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
+mod abi_inventory;
+
+#[cfg(all(rind_abi_check, rind_std, not(rind_backend = "portable")))]
 pub(crate) mod abi;
 
 // A bounds test, not a constant-time one: valgrind does not fault guard
@@ -611,8 +621,6 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::aes_ctr;
         pub(crate) use aarch64::cpu::HaveCryptoExt;
         #[cfg(test)]
-        pub(crate) use aarch64::ct_qemu;
-        #[cfg(test)]
         pub(crate) use aarch64::cpu::force_vg_contracts;
         pub(crate) use aarch64::aes_gcm;
         pub(crate) use aarch64::bignum_add::bignum_add;
@@ -737,8 +745,6 @@ cfg_if::cfg_if! {
         pub(crate) use arm::aes_ctr;
         pub(crate) use arm::aesv8_armx::AesHwKey;
         pub(crate) use arm::cpu::{HaveCryptoExt, HaveNeon};
-        #[cfg(test)]
-        pub(crate) use arm::ct_qemu;
         pub(crate) use arm::ghash_armv4::NeonTable;
         pub(crate) use arm::ghashv8_armx::GhashTable;
         pub(crate) use arm::vpaes_armv7::NeonKey;

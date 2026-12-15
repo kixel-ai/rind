@@ -1,6 +1,8 @@
 mod common;
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 mod ossl_ec;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 use std::hint::black_box;
 
 use common::{Dit, dit};
@@ -56,10 +58,7 @@ const SCALAR: [u8; 48] = [1; 48];
 
 #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
 fn openssl_curve() -> ossl_ec::Curve {
-    ossl_ec::Curve::new(
-        openssl::nid::Nid::SECP384R1,
-        openssl::hash::MessageDigest::sha384(),
-    )
+    ossl_ec::Curve::new(openssl::nid::Nid::SECP384R1, c"secp384r1", c"SHA384")
 }
 
 fn ring_rng() -> ring::rand::SystemRandom {
@@ -110,9 +109,16 @@ mod p384_ecdh {
     use super::*;
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_curve)]
+    fn openssl_ecdh_curve() -> ossl_ec::Curve {
+        let mut curve = openssl_curve();
+        curve.verify_ecdh_against_rind::<97, 48>(&rind::agreement::ECDH_P384);
+        curve
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_ecdh_curve)]
     fn openssl(curve: &mut ossl_ec::Curve) {
-        curve.ecdh(PUBLIC_KEY)
+        curve.ecdh::<97, 48>(PUBLIC_KEY)
     }
 
     #[bench(setup = ring_rng)]
@@ -282,15 +288,12 @@ mod p384_ecdsa_verify {
         public_key.verify(MESSAGE, SIGNATURE).unwrap();
     }
 
-    fn rustcrypto_key() -> p384::ecdsa::VerifyingKey {
-        p384::ecdsa::VerifyingKey::from_sec1_bytes(VERIFY_KEY).unwrap()
-    }
+    #[bench]
+    fn rustcrypto() {
+        use p384::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
-    #[bench(setup = rustcrypto_key)]
-    fn rustcrypto(verifying_key: &p384::ecdsa::VerifyingKey) {
-        use p384::ecdsa::{Signature, signature::Verifier};
-
-        verifying_key
+        VerifyingKey::from_sec1_bytes(VERIFY_KEY)
+            .unwrap()
             .verify(MESSAGE, &Signature::from_slice(SIGNATURE).unwrap())
             .unwrap();
     }
@@ -357,18 +360,16 @@ mod p384_ecdsa_verify_der {
         public_key.verify(MESSAGE, signature).unwrap();
     }
 
-    fn rustcrypto_input() -> (p384::ecdsa::VerifyingKey, Vec<u8>) {
-        (
-            p384::ecdsa::VerifyingKey::from_sec1_bytes(VERIFY_KEY).unwrap(),
-            common::der_signature(SIGNATURE),
-        )
+    fn rustcrypto_input() -> Vec<u8> {
+        common::der_signature(SIGNATURE)
     }
 
     #[bench(setup = rustcrypto_input)]
-    fn rustcrypto((verifying_key, signature): &(p384::ecdsa::VerifyingKey, Vec<u8>)) {
-        use p384::ecdsa::{Signature, signature::Verifier};
+    fn rustcrypto(signature: &[u8]) {
+        use p384::ecdsa::{Signature, VerifyingKey, signature::Verifier};
 
-        verifying_key
+        VerifyingKey::from_sec1_bytes(VERIFY_KEY)
+            .unwrap()
             .verify(MESSAGE, &Signature::from_der(signature).unwrap())
             .unwrap();
     }
@@ -390,7 +391,10 @@ mod p384_ecdsa_verify_der {
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
     fn openssl_input() -> (ossl_ec::Curve, Vec<u8>) {
-        (openssl_curve(), ossl_ec::Curve::der(SIGNATURE))
+        let mut curve = openssl_curve();
+        let signature = ossl_ec::Curve::der(SIGNATURE);
+        curve.verify_checked(VERIFY_KEY, MESSAGE, &signature);
+        (curve, signature)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
@@ -606,18 +610,17 @@ mod p384_ecdsa_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> (ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>) {
-        let curve = openssl_curve();
-        let signing_key = curve.generate();
-        (curve, signing_key)
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let mut curve = openssl_curve();
+        curve.signer::<97, 104>(&rind::ecdsa::verify::P384_SHA384_ASN1, MESSAGE)
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(
-        (curve, signing_key): &(ossl_ec::Curve, openssl::pkey::PKey<openssl::pkey::Private>),
-    ) {
-        black_box(curve.sign(signing_key, MESSAGE));
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) {
+        let mut sig = [0u8; 104];
+        let len = signer.sign_into(MESSAGE, &mut sig);
+        black_box(&sig[..len]);
     }
 }
 

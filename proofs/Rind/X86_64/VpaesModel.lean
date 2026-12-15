@@ -1,6 +1,6 @@
 module
-public import Rind.X86_64.Funs
-public import Rind.X86_64.Symmetric.Types
+public import Rind.X86_64.AesOps.Funs
+public import Rind.X86_64.Aes.Types
 @[expose] public section
 open Aeneas Aeneas.Std Result
 set_option linter.dupNamespace false
@@ -148,7 +148,7 @@ fn key_bits(key: &[u8]) -> u32 {
 ```
 -/
 
-namespace rind.x86_64.symmetric
+namespace rind.x86_64.aes
 namespace low.x86_64.vpaes_x86_64
 open rind.x86_64.low.x86_64.vpaes_x86_64
 
@@ -199,4 +199,4 @@ def VpaesDecKey.cbc_decrypt (k : VpaesDecKey) (iv : Std.Array U8 16#usize) (bloc
   cbc blocks (.dec k) iv 0
 
 end low.x86_64.vpaes_x86_64
-end rind.x86_64.symmetric
+end rind.x86_64.aes
