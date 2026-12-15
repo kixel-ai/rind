@@ -69,12 +69,11 @@ theorem flatMap_bvs_blocks (l : List (Std.Array U8 16#usize)) :
     l.flatMap (fun b => bvs b.val) = bvs (l.flatMap (·.val)) := by
   simp [bvs, List.map_flatMap]
 
-/-- The low-level CBC encryption as this file's callers use it. On x86_64 the
-routine needs the blocks' byte count to fit a `usize` and on aarch64 it does
-not, so the first form applies on one target and the second on the other. -/
+/-- The x86_64 assembly bindings need Rust's object-size bound. The AArch64
+mode theorem already covers every slice in the translation. -/
 theorem cbc_encrypt_low (alg : Algorithm) (key : List (BitVec 8)) (k : low.x86_64.aes.AesKey)
     (hk : AesIs alg key k) (iv : Std.Array U8 16#usize) (blocks : Slice (Std.Array U8 16#usize))
-    (hn : 16 * blocks.length ≤ Usize.max) :
+    (hn : 16 * blocks.length ≤ Usize.max / 2) :
     low.x86_64.aes_cbc.encrypt k iv blocks ⦃ r => r.length = blocks.length ∧
       bvs (r.val.flatMap (·.val)) = cbcEncrypt alg key (bvs iv.val) (bvs (blocks.val.flatMap (·.val))) ⦄ := by
   have h : low.x86_64.aes_cbc.encrypt k iv blocks ⦃ r =>
@@ -211,11 +210,11 @@ theorem as_chunks16 (N : Usize) (hN : N.val = 16) (s : Slice U8) :
   have : s.length = s.val.length := rfl
   omega
 
-/-- CBC encryption of whole blocks: refused unless the buffer is whole
-blocks, and otherwise SP 800-38A's CBC encryption of it. -/
+/-- CBC encryption of a Rust buffer of at most `isize::MAX` bytes. The call
+refuses a partial block and otherwise computes SP 800-38A's CBC encryption. -/
 theorem aes_cbc_encrypt_blocks_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcEncryptingKey) (hk : AesIs alg key k.key) (iv : mid.aes_cbc.CbcIv)
-    (in_out : Slice U8) :
+    (in_out : Slice U8) (hobj : in_out.length ≤ Usize.max / 2) :
     k.encrypt_blocks iv in_out ⦃ r =>
       if in_out.length % 16 = 0 then
         r.1 = .Ok () ∧ bvs r.2.val = cbcEncrypt alg key (bvs iv.val) (bvs in_out.val)
@@ -236,7 +235,8 @@ theorem aes_cbc_encrypt_blocks_spec (h : RunsAes) (alg : Algorithm) (key : List 
     have hd : decide (rest.val.length = 0) = true := decide_eq_true (by omega)
     simp only [hd, h16, ↓reduceIte]
     refine WP.spec_bind (WP.spec_bind (cbc_encrypt_low alg key k.key hk iv blocks
-      (by show 16 * blocks.val.length ≤ Usize.max; omega)) (fun b hb => (WP.spec_ok _).2 hb)) ?_
+      (by have : in_out.val.length ≤ Usize.max / 2 := hobj; show 16 * blocks.val.length ≤ Usize.max / 2; omega))
+      (fun b hb => (WP.spec_ok _).2 hb)) ?_
     rintro blocks1 ⟨hl1, henc⟩
     have hl1' : blocks1.val.length = blocks.val.length := hl1
     refine (WP.spec_ok _).2 ⟨rfl, ?_⟩
@@ -683,12 +683,11 @@ theorem cbc_vec_extend_spec (v : alloc.vec.Vec U8) (s : Slice U8) (h : v.val.len
   rw [dite_eq_left (by simpa [Slice.length, alloc.vec.Vec.length] using h)]
   simp [WP.spec_ok]
 
-/-- CBC encryption of a `Vec<u8>`: it always succeeds, since padding grows a
-vector to whole blocks, and the vector becomes SP 800-38A's CBC encryption
-of its PKCS#7 padding. -/
+/-- When the padded vector fits Rust's object-size bound, encryption returns
+SP 800-38A's CBC encryption of the PKCS#7 padded message. -/
 theorem aes_cbc_encrypt_vec_spec (h : RunsAes) (alg : Algorithm) (key : List (BitVec 8))
     (k : mid.aes_cbc.AesCbcEncryptingKey) (hk : AesIs alg key k.key) (iv : mid.aes_cbc.CbcIv)
-    (in_out : alloc.vec.Vec U8) (hroom : in_out.val.length + 16 ≤ Usize.max) :
+    (in_out : alloc.vec.Vec U8) (hroom : in_out.val.length + (16 - in_out.val.length % 16) ≤ Usize.max / 2) :
     k.encrypt (alloc.vec.Vec.Insts.CoreConvertAsMutSlice U8 alloc.alloc.Global)
       (alloc.vec.Vec.Insts.CoreIterTraitsCollectExtendSharedAT alloc.alloc.Global core.marker.CopyU8) iv in_out
       ⦃ r => r.1 = .Ok () ∧ bvs r.2.val = cbcEncrypt alg key (bvs iv.val) (pkcs7Pad (bvs in_out.val)) ⦄ := by
@@ -721,7 +720,7 @@ theorem aes_cbc_encrypt_vec_spec (h : RunsAes) (alg : Algorithm) (key : List (Bi
   have hwl : w.slice.val.length = in_out.val.length + (16 - in_out.val.length % 16) := by
     rw [hwv, List.length_append, List.length_replicate, hpad']
   have hw16 : w.slice.val.length % 16 = 0 := by rw [hwl]; omega
-  apply WP.spec_bind (aes_cbc_encrypt_blocks_spec h alg key k hk iv w.slice)
+  apply WP.spec_bind (aes_cbc_encrypt_blocks_spec h alg key k hk iv w.slice (by rw [Slice.length, hwl]; exact hroom))
   rintro ⟨r, s3⟩ hr
   have hw16' : w.slice.length % 16 = 0 := hw16
   simp only [hw16', ↓reduceIte] at hr
@@ -1087,7 +1086,10 @@ theorem apply_keystream_loop_spec (alg : Algorithm) (key : List (BitVec 8)) (m :
     refine WP.spec_bind (try_from4_spec _ (by rfl) cs (by rw [hcs, List.length_drop, hsl16, hbl])) ?_
     rintro r1 ⟨a, rfl, hav⟩
     simp only [core.result.Result.unwrap, bind_ok]
-    apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment)
+    first
+    | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment
+        (by show segment.val.length < 2 ^ 63; omega))
+    | apply WP.spec_bind (aes_ctr_apply_spec alg key ak hak nonce _ segment)
     intro segment1 hseg1v
     simp only [core.convert.IntoFrom.into, core.convert.FromU128U64, bind_ok, lift]
     refine (WP.spec_ok _).2 ?_
