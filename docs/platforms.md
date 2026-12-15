@@ -132,8 +132,9 @@ them. Builds for `x86_64` macOS are untested.
   scalar crypto extensions), on big-endian 32-bit `powerpc` Linux, on
   `arm-linux-androideabi`, which Rust builds for ARMv5TE, and on `x86_64`,
   where `--cfg rind_portable` forces it. ctgrind checks the release builds for
-  `i686`, `s390x`, `riscv64gc`, 32-bit `powerpc`, and hard-float ARMv6
-  ([TESTING.md](../TESTING.md#tiers)).
+  `i686`, `s390x`, `riscv64gc`, 32-bit `powerpc`, and hard-float ARMv6, and
+  `admin/ct-qemu` traces the release build for `loongarch64`, which valgrind
+  has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
   The nightly check also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and

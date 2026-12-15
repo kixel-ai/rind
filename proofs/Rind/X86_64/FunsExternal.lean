@@ -1,5 +1,6 @@
 module
 public import Aeneas
+public import VerifiedGarbage.TCB.Mem
 public import Rind.Hide
 public import Rind.CoreLittleEndian
 public import Rind.X86_64.DerLink
@@ -58,10 +59,23 @@ opaque low.x86_64.aes_ctr.hw_ctr32
   : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
     Result (Slice (Std.Array Std.U8 16#usize))
 
-/-- One call to pyca/verified-garbage's VAES CTR routine on whole blocks. -/
-opaque low.x86_64.aes_ctr.vg_ctr128
-  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
+def vgCtrRounds : low.x86_64.aes.HwKey → Nat
+  | .Aes128 _ => 10
+  | .Aes192 _ => 12
+  | .Aes256 _ => 14
+
+def vgSchedule : low.x86_64.aes.HwKey → List (BitVec 128)
+  | .Aes128 k => k.round_keys.val
+  | .Aes192 k => k.round_keys.val
+  | .Aes256 k => k.round_keys.val
+
+opaque low.x86_64.aes_ctr.vgRun
+  : List (BitVec 128) → Nat → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
     Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
+
+/-- The quoted schedule selection in VgAesCtr. The counter is a local copy. -/
+def low.x86_64.aes_ctr.vg_ctr128 (k : low.x86_64.aes.HwKey) :=
+  low.x86_64.aes_ctr.vgRun (vgSchedule k) (vgCtrRounds k)
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -155,11 +169,35 @@ opaque low.x86_64.sha512.compress_avx
 opaque low.x86_64.sha512.compress_nohw
   : Array Std.U64 8#usize → Slice Std.U8 → Result (Array Std.U64 8#usize)
 
-opaque low.x86_64.hmac_vg.sha384
-  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+/-- The two function pointers in the quoted HMAC dispatcher share the CPU check. -/
+opaque low.x86_64.hmac_vg.available : Bool
 
-opaque low.x86_64.hmac_vg.sha512
-  : Slice Std.U8 → Result (Option (Array Std.U64 8#usize × Array Std.U64 8#usize))
+abbrev HmacPads := Array Std.U64 8#usize × Array Std.U64 8#usize
+
+/-- Both output buffers in the memory after the assembly call. -/
+structure HmacStates where
+  inner : VG.Addr
+  outer : VG.Addr
+  mem : VG.Mem
+
+opaque low.x86_64.hmac_vg.init384 : Slice Std.U8 → Result HmacStates
+opaque low.x86_64.hmac_vg.init512 : Slice Std.U8 → Result HmacStates
+
+/-- hash_value reads the first eight little-endian words of the 192-byte state. -/
+def low.x86_64.hmac_vg.hashValue (m : VG.Mem) (p : VG.Addr) : Array Std.U64 8#usize :=
+  Std.Array.from (List.ofFn fun j : Fin 8 => (⟨m.readW (p + BitVec.ofNat 64 (8 * j.val)) 64⟩ : Std.U64))
+    (by simp)
+
+def low.x86_64.hmac_vg.run (init : Slice Std.U8 → Result HmacStates) (key : Slice Std.U8) :
+    Result (Option HmacPads) :=
+  if low.x86_64.hmac_vg.available then do
+    let states ← init key
+    ok (some (low.x86_64.hmac_vg.hashValue states.mem states.inner,
+      low.x86_64.hmac_vg.hashValue states.mem states.outer))
+  else ok none
+
+def low.x86_64.hmac_vg.sha384 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init384
+def low.x86_64.hmac_vg.sha512 := low.x86_64.hmac_vg.run low.x86_64.hmac_vg.init512
 
 /-! The constant-time compares behind `low::generic::ct_equal`, whose inline
 assembly `Rind.X86_64.CompareAsm` proves in Lean. -/

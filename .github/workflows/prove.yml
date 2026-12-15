@@ -74,7 +74,8 @@ on:
       - admin/import-vg
       - admin/import-vg-models
       - admin/vg-binding
-      - admin/vg-citations.toml
+      - admin/vg-contracts.lean
+      - admin/vg-bridges
       - admin/test-vg-binding
       - admin/test-vg-programs.lean
       - admin/vg-bytes

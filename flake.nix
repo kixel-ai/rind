@@ -267,8 +267,8 @@
               }
             );
 
-          # The tracer `admin/ct-qemu` loads into qemu-arm or qemu-aarch64,
-          # built against the plugin API of the qemu-user its shells run.
+          # The tracer `admin/ct-qemu` loads into qemu-arm, qemu-aarch64, or
+          # qemu-loongarch64, built against the plugin API of the qemu-user its shells run.
           ct-qemu-plugin = pkgs.stdenv.mkDerivation {
             name = "ct-qemu-plugin";
             src = ./admin/ct-qemu-plugin.c;
@@ -1216,6 +1216,32 @@
               ];
               env.RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
             };
+
+            # `admin/ct-qemu --target loongarch64-unknown-linux-gnu` traces
+            # the portable backend's tests in it, under qemu-loongarch64:
+            # valgrind has no LoongArch port (UPSTREAM.md, "Valgrind has no
+            # LoongArch port").
+            ct-qemu-loongarch64 =
+              let
+                base = qemu-shell-attrs {
+                  target = "loongarch64-unknown-linux-gnu";
+                  cross = pkgs.pkgsCross.loongarch64-linux;
+                };
+              in
+              mkDevShell (
+                base
+                // {
+                  packages = base.packages ++ [
+                    pkgs.qemu-user
+                    pkgs.python3
+                    # admin/ct-qemu runs qemu under setarch.
+                    pkgs.util-linux
+                  ];
+                  env = base.env // {
+                    RIND_CT_QEMU_PLUGIN = "${ct-qemu-plugin}/lib/ct-qemu-plugin.so";
+                  };
+                }
+              );
           }
           # `x86-cpu.yml` and `admin/x86-cpu sde-scan` run the tests and
           # `rind-cpuid` under `sde` in it, and `admin/ct-sde` traces them.

@@ -500,6 +500,19 @@ def answer (args : List Arg) (binary := false) : Except String String := do
     return match rsa.pssSignC (beNum (← bytes n)) p q dP dQ qInv H len (← bytes m) (← bytes salt) with
       | some S => hex S
       | none => "none"
+  | [.text "rsa-oaep-decrypt", h, n, d, p, q, c, label] =>
+    let (H, _, len) ← hashOf h.asText
+    let (p, q) := (beNum (← bytes p), beNum (← bytes q))
+    let (dP, dQ, qInv) := crtOf (beNum (← bytes d)) p q
+    return match rsa.oaepDecryptC (beNum (← bytes n)) p q dP dQ qInv H len (← bytes label) (← bytes c) with
+      | some M => hex M
+      | none => "none"
+  | [.text "rsa-oaep-encrypt", h, n, e, m, label, seed] =>
+    let (H, _, len) ← hashOf h.asText
+    return match rsa.oaepEncryptC (beNum (← bytes n)) (beNum (← bytes e)) H len (← bytes label) (← bytes m)
+        (← bytes seed) with
+      | some C => hex C
+      | none => "none"
   | [.text "mlkem-keygen", set, d, z] =>
     let p ← paramOf set.asText
     let (ek, dk) := Spec.MLKEM.KeyGen_internalC p (← vec 32 (← bytes d)) (← vec 32 (← bytes z))

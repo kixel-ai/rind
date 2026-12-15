@@ -477,8 +477,13 @@ pub mod slh_dsa {
 /// ctx.update(b"hello, ");
 /// ctx.update(b"world");
 /// assert_eq!(
-///     ctx.finish().as_ref(),
+///     ctx.finish_reset().as_ref(),
 ///     digest::digest(&digest::SHA256, b"hello, world").as_ref(),
+/// );
+/// ctx.update(b"next");
+/// assert_eq!(
+///     ctx.finish().as_ref(),
+///     digest::digest(&digest::SHA256, b"next").as_ref(),
 /// );
 /// ```
 pub mod digest {
@@ -507,9 +512,11 @@ pub mod digest {
 /// let mut ctx = hmac::Context::with_key(&key);
 /// ctx.update(b"hello, ");
 /// ctx.update(b"world");
-/// let tag = ctx.sign();
+/// let tag = ctx.sign_reset();
 ///
 /// hmac::verify(&key, b"hello, world", tag.as_ref()).unwrap();
+/// ctx.update(b"next");
+/// hmac::verify(&key, b"next", ctx.sign().as_ref()).unwrap();
 /// ```
 pub mod hmac {
     pub use super::high::hmac::{

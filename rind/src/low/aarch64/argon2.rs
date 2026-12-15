@@ -526,7 +526,7 @@ mod tests {
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_argon2() {
-        use crate::low::aarch64::ct_qemu;
+        use crate::low::ct_qemu;
 
         let seed = ct_qemu::seed();
         let mut x = Argon2Block::ZERO;

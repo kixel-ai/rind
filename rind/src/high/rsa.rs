@@ -1994,4 +1994,81 @@ mod tests {
             .is_err()
         );
     }
+
+    // The portable backend's RSA on loongarch64, which valgrind has no port
+    // for, for `admin/ct-qemu`: loading a key's components, which checks
+    // them, then signing with PKCS #1 v1.5 and PSS and decrypting OAEP. A
+    // key's public modulus takes `pub_` paths, whose time may depend on it,
+    // so both runs load one RSA-2048 key, whose primes the extreme run
+    // swaps: q above p rather than below, with each CRT exponent and the
+    // coefficient changed with them. Its private integers are padded to one
+    // width each, as their encodings' lengths are public but may differ.
+    // `test::qemu::ct_qemu_bignum` runs the Montgomery products on extreme
+    // operands.
+    #[cfg(rind_backend = "portable")]
+    #[test]
+    #[ignore = "admin/ct-qemu runs it under qemu"]
+    fn ct_qemu_rsa() {
+        use crate::low::ct_qemu;
+
+        // Without the sign byte an encoding may lead with.
+        fn pad<const N: usize>(x: &[u8]) -> [u8; N] {
+            let x = &x[x.iter().take_while(|&&b| b == 0).count()..];
+            let mut out = [0; N];
+            out[N - x.len()..].copy_from_slice(x);
+            out
+        }
+
+        let der: &[u8] = match ct_qemu::extreme() {
+            true => include_bytes!("rsa/rsa2048-q-above-p.der"),
+            false => include_bytes!("rsa/rsa2048.der"),
+        };
+        let c = private_components(der).unwrap();
+        let (d, dp, dq, qi) = (
+            pad::<256>(c.d),
+            pad::<128>(c.dp),
+            pad::<128>(c.dq),
+            pad::<128>(c.qi),
+        );
+        let (p, q) = (pad::<128>(c.p), pad::<128>(c.q));
+        // Copies of the public ones too, so each run reads them from the
+        // same addresses.
+        let (n, e) = (pad::<256>(c.n), pad::<3>(c.e));
+        let components = Components {
+            n: &n,
+            e: &e,
+            d: &d,
+            p: &p,
+            q: &q,
+            dp: &dp,
+            dq: &dq,
+            qi: &qi,
+        };
+        let key = ct_qemu::traced(|| SigningKey::from_components(&components).unwrap());
+        assert_eq!(key.prime_bits(), [1024, 1024]);
+
+        // Random salts and OAEP seeds would differ between the runs, and
+        // their encodings' leading zeros take public paths, so the PSS salt
+        // is empty and the OAEP seed fixed.
+        let mut em = [0; 256];
+        pkcs1::encode_oaep::<hash::Sha256>(
+            &mut em,
+            &mut SliceRandomSource(&[7; 32]),
+            &[1; 40],
+            b"label",
+        )
+        .unwrap();
+        let c = key.public_key().0.public_op(secret_int(&em)).unwrap();
+        let mut ciphertext = [0; 256];
+        i2osp(&ct::into_public(c), &mut ciphertext).unwrap();
+        let mut out = [0; 256];
+        ct_qemu::traced(|| {
+            key.sign_pkcs1_sha256(&mut out, b"message").unwrap();
+            key.sign_pss_sha256(PssSalt::Len(0), &mut out, b"message")
+                .unwrap();
+            key.decrypt_oaep::<hash::Sha256>(&mut out, &ciphertext, b"label")
+                .unwrap()
+                .len()
+        });
+    }
 }

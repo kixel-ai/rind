@@ -2131,16 +2131,19 @@ mod tests {
         }
     }
 
-    // Valgrind hides SHA3, so `admin/ctgrind` never reaches the Keccak
-    // kernels aarch64 runs with it; `admin/ct-qemu` traces them here instead,
-    // under qemu-aarch64's `max` CPU. Encapsulating a secret message takes
-    // the one-, two-, and four-way kernels, and decapsulation runs them on
-    // the secret key, for a ciphertext it accepts and one it rejects. The key
-    // is fixed between runs, so the public matrix is too. A second key then
-    // shares that public key but takes its implicit-rejection secret `z` from
-    // the seed, and decapsulates fixed ciphertexts, so only `z` varies. Every
-    // parameter set runs, for ML-KEM-512's two-block noise.
-    #[cfg(rind_backend = "aarch64")]
+    // What valgrind cannot run, for `admin/ct-qemu`: the Keccak kernels
+    // aarch64 runs with SHA3, which valgrind hides, under qemu-aarch64's
+    // `max` CPU, and the portable backend on loongarch64, which valgrind has
+    // no port for. Encapsulating a secret message takes the one-, two-, and
+    // four-way kernels, and decapsulation runs them on the secret key, for a
+    // ciphertext it accepts and one it rejects. Each key keeps one public
+    // key, so the public matrix is fixed between runs: the first is fixed
+    // whole, the second takes its implicit-rejection secret `z` from the
+    // seed, and the third, loaded from its encoding, also takes another
+    // key's secret vector but in the extreme run, so the ciphertext it
+    // decapsulates is accepted in one run and implicitly rejected in the
+    // other. Every parameter set runs, for ML-KEM-512's two-block noise.
+    #[cfg(any(rind_backend = "aarch64", rind_backend = "portable"))]
     #[test]
     #[ignore = "admin/ct-qemu runs it under qemu"]
     fn ct_qemu_mlkem() {
@@ -2164,8 +2167,21 @@ mod tests {
             let mut c = c.0;
             c.as_mut()[0] ^= 1;
             ct_qemu::traced(|| dk.decaps(&Ciphertext(c.clone())));
+
+            let mut bytes = dk.as_bytes();
+            // Built in both runs, so each lays out the heap alike.
+            let other =
+                DecapKey::<P>::keygen_internal(&core::array::from_fn(|i| seed[i % seed.len()]));
+            if !ct_qemu::extreme() {
+                let dk_pke = P::K * 384;
+                bytes.as_mut()[..dk_pke].copy_from_slice(&other.as_bytes().as_ref()[..dk_pke]);
+            }
+            let (_, c) = dk.ek_pke.encaps_internal(Message([0xa5; 32]));
+            let dk = ct_qemu::traced(|| DecapKey::<P>::parse(&bytes).unwrap());
+            ct_qemu::traced(|| dk.decaps(&c));
         }
 
+        #[cfg(rind_backend = "aarch64")]
         assert!(std::arch::is_aarch64_feature_detected!("sha3"), "SHA3");
         let seed = ct_qemu::seed().to_le_bytes();
         check::<MlKem512>(&seed);
@@ -2175,13 +2191,16 @@ mod tests {
         // pyca/verified-garbage's ML-KEM-768 encapsulation, which runs with
         // SHA3, to a key pair's public key, with its hash, and to a parsed
         // one, without.
-        assert!(vg_encaps::<MlKem768>().is_some());
-        let dk = DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64]);
-        let m = || Message(core::array::from_fn(|i| seed[i % seed.len()]));
-        let ek = dk.encapsulation_key();
-        ct_qemu::traced(|| ek.encaps_internal(m()));
-        let ek = EncapKey::<MlKem768>::from_bytes(ek.as_bytes()).unwrap();
-        ct_qemu::traced(|| ek.encaps_internal(m()));
+        #[cfg(rind_backend = "aarch64")]
+        {
+            assert!(vg_encaps::<MlKem768>().is_some());
+            let dk = DecapKey::<MlKem768>::keygen_internal(&[0x5a; 64]);
+            let m = || Message(core::array::from_fn(|i| seed[i % seed.len()]));
+            let ek = dk.encapsulation_key();
+            ct_qemu::traced(|| ek.encaps_internal(m()));
+            let ek = EncapKey::<MlKem768>::from_bytes(ek.as_bytes()).unwrap();
+            ct_qemu::traced(|| ek.encaps_internal(m()));
+        }
     }
 
     // Valgrind and BINSEC run no AVX-512, so neither reaches

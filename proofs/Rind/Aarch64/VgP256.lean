@@ -1,74 +1,102 @@
 module
-public import Rind.Aarch64.Funs
+public import Rind.Aarch64.Generated.VgP256
 public import Rind.VgP256
 @[expose] public section
 open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
 
-/-!
-# pyca/verified-garbage's P-256 contracts on aarch64
+/- The Rust dispatch, argument layout and return conversion at the FFI boundary.
 
-Each axiom restates the contract VG's theorems prove of the routines one of
-rind's wrappers in `low::aarch64::p256_vg` calls, at the revision
-`admin/import-vg` pins (7768cb5e): `VG.Spec.EcKey.Instance.publicKeyContract`,
-`VG.Spec.Ecdh.Instance.exchangeContract`, and
-`VG.Spec.Ecdsa.Instance.verifyHashContract`, at P-256, which
-`admin/import-vg-models` vendors. Each theorem is VG's registration of the
-routine, which discharges the curve's facts its proof takes, such as
-`Law Spec.P256.curve`, from VG's own proofs of them. The wrappers call VG's
-routines through raw pointers to a scratch buffer, which Aeneas cannot
-translate, so each axiom is about the opaque wrapper, and covers every
-routine it may call, which all state the one contract. Their preconditions on
-memory hold for every call from safe Rust: a routine writes only its output
-and scratch, which the wrapper owns, so they overlap neither each other, its
-inputs, nor the stack the routine reserves; its inputs may overlap. The routines need only the base AArch64 instructions. A routine returns 1 or 0,
-and the wrapper returns `some` or `true` where it returned 1. What a routine
-leaves in its scratch buffer, which the contract leaves unspecified and rind
-does not wipe, what it clears from registers, and what it may leak, are left
-out.
+```rust
+    pub(crate) fn public_key(self, d: &[u8; 32]) -> Option<[u8; 65]> {
+        let mut out = [0u8; 65];
+        let mut scratch = Scratch::new();
+        // SAFETY: every pointer is to a distinct Rust object valid for its
+        // size, so none overlaps another, the stack, or the end of the
+        // address space.
+        let ok = unsafe {
+            vg::vg_ec_p256_public_key::vg_ec_p256_public_key(&mut out, d, scratch.as_mut_ptr())
+        };
+        (ct::into_public(ok) == 1).then_some(out)
+    }
 
-Trusted: the restatement; that rind's `vg_*` routines are VG's at the pin,
-whose instructions and relocation targets `admin/prove vg` checks along with
-VG's models of the instructions they run; that the constant tables
-`admin/import-vg` generates beside them are VG's at the pin, which
-`admin/prove vg` checks for each table a routine reaches, byte for byte and
-relocation for relocation; and VG's proofs and models.
+    pub(crate) fn ecdh(self, d: &[u8; 32], peer: &[u8; 65]) -> Option<[u8; 32]> {
+        let mut out = [0u8; 32];
+        let mut scratch = Scratch::new();
+        // SAFETY: as for `public_key`.
+        let ok = unsafe { vg::vg_ecdh_p256::vg_ecdh_p256(&mut out, d, peer, scratch.as_mut_ptr()) };
+        (ct::into_public(ok) == 1).then_some(out)
+    }
+
+    pub(crate) fn verify(self, public: &[u8; 65], e: &[u8; 32], sig: &[u8; 64]) -> bool {
+        let mut scratch = Scratch::new();
+        // SAFETY: as for `public_key`, and `e` is valid for reads of its 32
+        // bytes.
+        let ok = unsafe {
+            vg::vg_ecdsa_p256_verify::vg_ecdsa_p256_verify(
+                public,
+                e.as_ptr(),
+                e.len(),
+                sig,
+                scratch.as_mut_ptr(),
+            )
+        };
+        ok == 1
+    }
+
+```
 -/
 
 namespace rind.aarch64
 
 open rind.spec.vgP256
 
-/-- `vg_ec_p256_public_key`'s `publicKeyContract`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/AArch64/BoothVerified.lean#L68 (`booth_pk_scrubbed`),
-registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcP256/AArch64.lean#L29. -/
 @[step]
-axiom vg_p256_public_key_spec (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize) :
+theorem vg_p256_public_key_spec (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize) :
     low.aarch64.p256_vg.P256.public_key self d ⦃ r =>
       match VG.Spec.EcKey.publicKey C (ofBytes (vgBytes d)) with
       | some (.affine x y) => ∃ out, r = some out ∧ vgBytes out = VG.Spec.EcKey.encodePoint (.affine x y)
-      | _ => r = none ⦄
+      | _ => r = none ⦄ := by
+  apply WP.spec_mono (vg_p256_public_key_ffi self d)
+  rintro r ⟨out, o, k, tmp, m, m', v, hd, ho, hr, post⟩
+  unfold vg_p256_public_key_post at post
+  rw [hd, ho] at post
+  cases h : VG.Spec.EcKey.publicKey C (ofBytes (vgBytes d)) with
+  | none => erw [h] at post; rw [hr, post.1]; rfl
+  | some q =>
+    cases q with
+    | infinity => erw [h] at post; rw [hr, post.1]; rfl
+    | affine x y => erw [h] at post; exact ⟨out, by rw [hr, post.1]; rfl, post.2⟩
 
-/-- `vg_ecdh_p256`'s `exchangeContract`:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/P256/EcdhJac/Verified.lean#L322 (`exchange_scrubbed`),
-registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdhP256/AArch64.lean#L19. -/
 @[step]
-axiom vg_p256_ecdh_spec (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize)
+theorem vg_p256_ecdh_spec (self : low.aarch64.p256_vg.P256) (d : Std.Array U8 32#usize)
     (peer : Std.Array U8 65#usize) :
     low.aarch64.p256_vg.P256.ecdh self d peer ⦃ r =>
       match VG.Spec.Ecdh.exchange C (ofBytes (vgBytes d)) (vgBytes peer) with
       | some z => ∃ out, r = some out ∧ vgBytes out = z
-      | none => r = none ⦄
+      | none => r = none ⦄ := by
+  apply WP.spec_mono (vg_p256_ecdh_ffi self d peer)
+  rintro r ⟨out, o, k, q, tmp, m, m', v, hd, hq, ho, hr, post⟩
+  unfold vg_p256_ecdh_post at post
+  rw [hd, hq, ho] at post
+  change (match VG.Spec.Ecdh.exchange C (ofBytes (vgBytes d)) (vgBytes peer) with
+    | some z => v = 1 ∧ vgBytes out = z
+    | none => v = 0 ∧ vgBytes out = List.replicate C.len 0) at post
+  cases h : VG.Spec.Ecdh.exchange C (ofBytes (vgBytes d)) (vgBytes peer) with
+  | none => rw [h] at post; rw [hr, post.1]; rfl
+  | some z => rw [h] at post; exact ⟨out, by rw [hr, post.1]; rfl, post.2⟩
 
-/-- `vg_ecdsa_p256_verify`'s `verifyHashContract`, for a 32-byte hash:
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Proof/Ecdsa/Verify/AArch64/AllocatedVerified.lean#L2519 (`allocatedVerifyHash_scrubbed`),
-registered at
-https://github.com/pyca/verified-garbage/blob/7768cb5e97290ca61f29e75e8f22f4b267023554/lean/VerifiedGarbage/Artifacts/EcdsaP256/AArch64.lean#L149. -/
 @[step]
-axiom vg_p256_verify_spec (self : low.aarch64.p256_vg.P256) (pub : Std.Array U8 65#usize)
+theorem vg_p256_verify_spec (self : low.aarch64.p256_vg.P256) (pub : Std.Array U8 65#usize)
     (e : Std.Array U8 32#usize) (sig : Std.Array U8 64#usize) :
     low.aarch64.p256_vg.P256.verify self pub e sig ⦃ b =>
-      b = VG.Spec.Ecdsa.verify C (vgBytes pub) (VG.Spec.Ecdsa.hashToInt C (vgBytes e)) (vgBytes sig) ⦄
+      b = VG.Spec.Ecdsa.verify C (vgBytes pub) (VG.Spec.Ecdsa.hashToInt C (vgBytes e)) (vgBytes sig) ⦄ := by
+  apply WP.spec_mono (vg_p256_verify_ffi self pub e sig)
+  rintro r ⟨pk, d, s, tmp, m, m', v, hp, hd, hs, hr, post⟩
+  unfold vg_p256_verify_post at post
+  erw [hp, hs, hd] at post
+  rw [hr, post]
+  exact (show ∀ b : Bool, decide ((if b then (1 : BitVec 32) else 0) = 1) = b from
+    fun b => by cases b <;> rfl) (VG.Spec.Ecdsa.verify C (vgBytes pub)
+      (VG.Spec.Ecdsa.hashToInt C (vgBytes e)) (vgBytes sig))
 
 end rind.aarch64

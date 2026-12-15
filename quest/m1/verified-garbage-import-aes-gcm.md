@@ -10,4 +10,4 @@ Rind restores the missing AES-GCM and P-384 verify entries and imports a Decembe
 
 ## Related
 
-- [VG proof bridge](/quest/m1/vg-proofs/bridge-from-checked.md) - keep the bridge aligned with the vendored proofs.
+- [VG proof bridge](/admin/vg-bridges) - keep the bridge aligned with the vendored proofs.

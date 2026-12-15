@@ -173,7 +173,7 @@ case $tier in
         fallback=(cargo test --locked "${cargo_args[@]}" -p rind -p rind-rustls -p rind-dimpl -p rind-str0m
             --lib --test it --test crosschecks_symmetric --
             detects_the_expected_cpu aes gcm ghash aead::sealer debug::aead debug::cipher
-            digest::tests::finish_resets hashes_every_length
+            digest::tests::finish_matches_one_shot hashes_every_length
             prefers_chacha20_without_aes_hardware rtc::dtls)
         "${cortex_a15[@]}" RIND_TEST_ARM_NEON=1 RIND_TEST_ARM_CRYPTO_EXT=0 timeout 2h "${fallback[@]}"
         # Only the scalar tier also changes ChaCha20, both Poly1305

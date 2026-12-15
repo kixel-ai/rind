@@ -38,7 +38,6 @@ import runpy
 import subprocess
 import sys
 import tempfile
-import tomllib
 from hashlib import sha256
 from pathlib import Path
 
@@ -290,14 +289,37 @@ def internal_roots():
     }
 
 
+# VG splits registrations by algorithm, including the hash for HMAC and
+# PBKDF2. The generated Lean lookup checks the full symbol in that module.
+REGISTRATIONS = {
+    "aes_ctr": "AesCtr",
+    "aes_gcm": "AesGcm",
+    "chacha20_init": "ChaCha20",
+    "chacha20_apply": "ChaCha20",
+    "chacha20_poly1305": "ChaCha20Poly1305",
+    "ec_p256": "EcP256",
+    "ec_p384": "EcP384",
+    "ecdh_p256": "EcdhP256",
+    "ecdsa_p256": "EcdsaP256",
+    "ecdsa_p384": "EcdsaP384",
+    "ed25519": "Ed25519",
+    "hmac_sha384": "HmacSha384",
+    "hmac_sha512": "HmacSha512",
+    "mlkem768": "MlKem",
+    "pbkdf2_hmac_sha1": "Pbkdf2Sha1",
+    "pbkdf2_hmac_sha256": "Pbkdf2Sha256",
+    "pbkdf2_hmac_sha384": "Pbkdf2Sha384",
+    "pbkdf2_hmac_sha512": "Pbkdf2Sha512",
+    "rsa_public_precompute": "Rsa",
+    "x25519": "X25519",
+}
+
+
 def proof_roots():
     """Group by registration module so a scoped build needs only its own proofs."""
-    with (ADMIN / "vg-citations.toml").open("rb") as f:
-        citations = tomllib.load(f)
     internals = internal_roots()
     groups = {}
     for arch, symbols in ASSEMBLY["ROOTS"].items():
-        registrations = citations.get(arch, {})
         for symbol in symbols:
             name = f"rind.vg.{arch}.{symbol}"
             target, progs = {
@@ -315,15 +337,11 @@ def proof_roots():
                 else:
                     term = f"rind.vg.ofVerified {variant}.verified rfl"
             else:
-                files = {s.partition(":")[0] for s in registrations.get(symbol, []) if s.startswith("Artifacts/")}
-                # No rind wrapper axiom yet (vg-binding's UNCOVERED).
-                if (arch, symbol) == ("aarch64", "vg_rsa_public_precompute"):
-                    files.add("Artifacts/Rsa/AArch64.lean")
-                if len(files) != 1:
-                    sys.exit(f"admin/import-vg-models: expected one registration for {arch} {symbol}, got {files}")
-                module = files.pop().removesuffix(".lean").replace("/", ".")
-                if module.split(".")[-1].lower() != arch:
-                    sys.exit(f"admin/import-vg-models: {module} is not for {arch} {symbol}")
+                families = [family for prefix, family in REGISTRATIONS.items()
+                            if symbol == f"vg_{prefix}" or symbol.startswith(f"vg_{prefix}_")]
+                if len(families) != 1:
+                    sys.exit(f"admin/import-vg-models: expected one registration for {arch} {symbol}, got {families}")
+                module = f"Artifacts.{families[0]}.{target}"
                 body = f"""
 @[expose] public def {name}.artifact :=
   rind.vg.artifact VG.{module}.artifacts "{symbol}" (by decide +kernel)
