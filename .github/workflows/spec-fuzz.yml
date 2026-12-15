@@ -39,10 +39,14 @@ jobs:
         with:
           toolchain: nightly
 
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
+        with:
+          tool: cargo-nextest@0.9.149
+
       # 100,000 requests to one server with its memory bounded, the binary
       # framing's error paths, and every fuzzed operation once.
       - name: Test the oracle
-        run: cargo test --release --locked -p spec-fuzz --lib -- --include-ignored
+        run: cargo nextest run --release --locked -p spec-fuzz --lib --run-ignored all
 
       - name: Install cargo fuzz
         run: cargo install cargo-fuzz --locked
@@ -76,17 +80,16 @@ jobs:
             -fork="$(nproc)" -ignore_crashes=0 -ignore_timeouts=0 -ignore_ooms=0 \
             -rss_limit_mb=4096 -max_len=4096 -max_total_time=1200 -timeout=600
 
-      # Drops inputs that add no coverage, so the corpus stays small. The
-      # merge leaves out an input that crashes, such as a saved one that now
-      # disagrees, and still exits 0, having written it to the artifacts; the
-      # job fails on any there before it replaces the corpus.
+      # A merge can skip a crashing input and still exit 0. Keep the original
+      # corpus on failure. A slow-unit-* artifact records a successful input.
       - name: Minimize the corpus
         run: |
           mkdir .tmp-minimized
           cargo fuzz run --fuzz-dir admin/spec-fuzz lean_oracle .tmp-minimized "$CORPUS" -- -merge=1
-          if [ -n "$(ls -A "$ARTIFACTS" 2>/dev/null)" ]; then
+          failure=$(find "$ARTIFACTS" -type f ! -name 'slow-unit-*' -print -quit)
+          if [ -n "$failure" ]; then
             ls -l "$ARTIFACTS"
-            echo "error: an input crashed, timed out, or ran out of memory; see the reproducer artifact" >&2
+            echo "error: libFuzzer saved $failure. See the reproducer artifact." >&2
             exit 1
           fi
           rm -r "$CORPUS"

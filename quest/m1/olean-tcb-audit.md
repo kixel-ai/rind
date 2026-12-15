@@ -31,6 +31,3 @@ Decided 2026-12-08 (maintainer, `/quest-plan`): ✅ enforce strict rules on `pro
 - **Negative fixtures:**
   - Verify in `admin/prove lean` that an unpinned `@[implemented_by]` and a `Lean.trustCompiler` use fail the `.olean` audit, while `proofs/KernelReplayFixture.lean` and `proofs/ExternalKernelFixture.lean` continue testing the kernels against `debug.skipKernelTC`.
   - Verify in `admin/ledger` that an unpinned `implemented_by` (in `@[...]` and `attribute [...]` forms), `Lean.trustCompiler`, and `debug.skipKernelTC` in production directories are each rejected loudly.
-
-## Related
-

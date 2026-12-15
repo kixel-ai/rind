@@ -46,7 +46,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 /// The most cases a vector file runs without `full`.
-pub const SAMPLE: usize = 400;
+const SAMPLE: usize = 400;
 
 /// Every cryptography request, alongside the core model registry.
 const SPECS: &[&str] = &[
@@ -126,7 +126,7 @@ const SPECS: &[&str] = &[
 
 /// The groups the sections run in, which `prove.yml` runs apart. Keep the
 /// `group` axis of `prove.yml`'s `spec-tests` job to these.
-pub const GROUPS: &[&str] = &["slhdsa", "rest"];
+const GROUPS: &[&str] = &["slhdsa", "rest"];
 
 fn specs() -> impl Iterator<Item = &'static str> {
     SPECS.iter().copied().chain(core_models::names())
@@ -247,7 +247,7 @@ impl Server {
 
 /// Where a case comes from.
 #[derive(Clone, Copy)]
-pub enum From {
+enum From {
     /// A fixed case, with its published answer, rind's where it carries
     /// none, or the Rust oracle's for the core models.
     Vector,
@@ -257,7 +257,7 @@ pub enum From {
 }
 
 /// A section's state: its server, its random source, and what ran.
-pub struct Run<'a> {
+struct Run<'a> {
     server: Transport<'a>,
     pub rng: Rng<'a>,
     pub random: usize,
@@ -350,7 +350,7 @@ impl Run<'_> {
 }
 
 /// A request for a message, cut short.
-pub fn trim(words: &[&str]) -> String {
+fn trim(words: &[&str]) -> String {
     let mut s = words.join(" ");
     if s.len() > 400 {
         let mut at = 400;
@@ -364,7 +364,7 @@ pub fn trim(words: &[&str]) -> String {
 }
 
 /// SplitMix64, for random inputs a seed reproduces.
-pub struct Rng<'a>(u64, &'a [u8]);
+struct Rng<'a>(u64, &'a [u8]);
 
 impl Rng<'_> {
     pub fn u64(&mut self) -> u64 {
@@ -411,7 +411,7 @@ impl Rng<'_> {
 }
 
 /// `bytes` as the server reads them: hex, `-` for none.
-pub fn hex(bytes: &[u8]) -> String {
+fn hex(bytes: &[u8]) -> String {
     if bytes.is_empty() {
         return "-".to_owned();
     }
@@ -736,30 +736,4 @@ pub fn init_fuzz() {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn panic_replies_require_a_registered_core_model() {
-        let model = "core.num.Usize.div_ceil";
-        assert!(super::valid_reply(model, "panic"));
-        assert!(!super::valid_reply(model, "panic 0"));
-        assert!(!super::valid_reply("core.unregistered", "panic"));
-        assert!(!super::valid_reply("hmac", "panic"));
-    }
-
-    /// `prove.yml` runs each group, and no other: a group left out of its
-    /// matrix would never run.
-    #[test]
-    fn workflow_runs_every_group() {
-        let path = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../.github/workflows/prove.yml"
-        );
-        let workflow = std::fs::read_to_string(path).unwrap();
-        let line = workflow
-            .lines()
-            .find_map(|l| l.trim().strip_prefix("group: ["))
-            .expect("prove.yml's spec-tests job has no `group: [...]` matrix axis");
-        let groups: Vec<_> = line.trim_end_matches(']').split(", ").collect();
-        assert_eq!(groups, super::GROUPS);
-    }
-}
+mod test;
