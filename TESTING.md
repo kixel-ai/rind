@@ -247,6 +247,13 @@ Miri and debug builds' overflow checks find Rust's undefined behavior.
 
 ## Primitives
 
+On the hot x86_64 and aarch64 tiers, every assembly routine used by ML-KEM,
+ML-DSA, X-Wing and SHA-3 has a machine-checked constant-time proof.
+X-Wing shares the routines in the ML-KEM-768, X25519 and SHA-3 rows.
+The rows below pair the assembly proofs with BINSEC checks of the Rust
+wrappers. Where BINSEC substitutes a contract for a routine, the assembly
+proof covers the routine itself.
+
 A cell's "none" says why, or links the quest that fills it.
 Verification and encryption under a public key handle no secret, so their
 constant-time and zeroing cells are empty by design. A row that marks a

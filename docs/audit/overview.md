@@ -230,6 +230,14 @@ establishes, and what it does not:
   [ALGORITHMS.md](../../ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists
   constant time for every input, variable-time instructions included, but
   not the Rust that calls them.
+- **Post-quantum assembly** on the hot x86_64 and aarch64 tiers has
+  constant-time proofs for every routine used by ML-KEM, ML-DSA, X-Wing
+  and SHA-3. Where the `_SAFE` theorems are absent or require disjoint
+  inputs that rind allows to overlap, verified-garbage's or rind's Lean
+  proofs cover the branch and memory-address traces. These traces assume
+  data-independent instruction timing for the constant-time guarantee.
+  [TESTING.md](../../TESTING.md#primitives) lists the separate BINSEC checks
+  of the Rust wrappers by primitive.
 - **The Marvin timing test** (`admin/timing`, weekly on GitHub's runners) runs
   the Marvin toolkit against RSA-OAEP decryption. It is statistical, on shared
   hardware, and times nothing else: rind runs no dudect, whose noise on
