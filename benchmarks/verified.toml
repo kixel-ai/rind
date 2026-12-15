@@ -83,7 +83,7 @@
 # on every CPU tier they dispatch, runs whole routines its Lean proofs show
 # compute the operation, but its Rust API around them is unproven, a ◐.
 #
-# rind: X25519, P-256 ECDH and ECDSA, P-384 ECDH and ECDSA,
+# rind: X25519, P-256, P-384 and P-521 ECDH and ECDSA,
 # SHA-1, SHA-256, HMAC over them, Ed25519, RSA verification and RSA public key
 # loading on armv7, SHA-256, HMAC-SHA256, and HKDF-SHA256
 # on aarch64 and on every x86_64 tier, SHA3-256
@@ -561,6 +561,22 @@ arch = "aarch64"
 since = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"
 proof = "rind's Lean proof, through Aeneas and hand models of the function-pointer dispatch, of the nonces' draws through a dyn RandomSource, of the keys' caches, quote-checked against their source, and of the NEON comb table select, whose intrinsics' models rind tests against the CPU, which Aeneas cannot translate, of its signature API's P-521 ECDSA with SHA-512 and fixed-length signatures, key generation and loading from a 66-byte scalar and its public key, signing, and verification, and verification of DER signatures, whose decoding rind's Lean proof shows accepts exactly DER's encoding of two integers, down to s2n-bignum's routines, its own comb for k·G, its tables, and both one-shot and cached four-slice twin multiplication included, composed with s2n-bignum's HOL Light proofs of p521_jadd_alt, p521_jdouble_alt, p521_jmixadd_alt, bignum_mul_p521_alt, bignum_sqr_p521_alt, bignum_add_p521, bignum_inv_p521, bignum_neg_p521, bignum_mod_n521_9, bignum_mux, bignum_modadd, bignum_montmul, bignum_demont, and bignum_modinv, of s2n-bignum's own object code, which rind transliterates, and rind's HOL Light proof of bignum_eq, of the object code rind's build emits, with the generator's order n proven by Pratt certificates, every finite point's order n proven, and proving a signature right when signing returns, as its nonce loop has no bound"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/P521Signature.lean"
+
+[[verified]]
+library = "rind"
+operations = ["p521-ecdh"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/Nist/P521/Axioms.lean" }
+proof = "rind's Lean proof of the P-521 agreement API, including key generation, scalar, PKCS#8 and SEC 1 loading, public key encoding and agreement. It checks the 19-limb field, point formulas, Booth multiplication and generator comb through the ARMv7 translation, using fiat-crypto's Coq synthesis lemmas for the imported field operations and trusting the Rust printer, importer edits and models of dispatch and random draws"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P521/Axioms.lean"
+
+[[verified]]
+library = "rind"
+operations = ["p521-ecdsa-sign", "p521-ecdsa-verify", "p521-ecdsa-verify-der"]
+arch = "armv7"
+since = { added = "proofs/Rind/Armv7/Nist/P521/Axioms.lean" }
+proof = "rind's Lean proof of P-521 ECDSA with SHA-512 through the signature API, including key generation, PKCS#8 and SEC 1 loading, signing when the nonce loop returns and verification of fixed-length and DER signatures with uncompressed, compressed and hybrid keys. It checks the 18-limb scalar arithmetic, first verification and cached four-slice walk over the ARMv7 field and SHA-512 proofs, using fiat-crypto's Coq synthesis lemmas and trusting the Rust printer, importer edits and models of dispatch, caches and nonce draws"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/Armv7/Nist/P521/Axioms.lean"
 
 [[verified]]
 library = "rind"
