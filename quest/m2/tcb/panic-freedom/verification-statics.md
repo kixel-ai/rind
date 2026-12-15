@@ -15,6 +15,6 @@ Split from `parsers-and-entries` (maintainer, 2026-12-13, [kixel-ai/rind#1851](h
 - **Route** — Extend the quote-checked models in `RsaDispatch.lean` and `EcdsaDispatch.lean` to these statics and derive `PanicFree` from each verifier's total-correctness theorem. For both legacy SHA-1 statics, use `RsaVerify.lean`'s `verify_pkcs1_sha1_spec`, which already applies `Sha.lean`'s `sha1_hashSpec`. The new model lines retire with the dispatch models under [aeneas-fn-pointers](/quest/m2/verified/aeneas-fn-pointers.md).
 - **Pin and replay:** pin every theorem in `Rind/<Arch>/Axioms.lean`, check it under `admin/prove lean`, and list it in `proofs/README.md`'s Panic freedom section.
 
-## Required
+## Related
 
 - [Public hostile-input parsers and verification/decapsulation entry points are proven panic-free in Lean](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) - states the `PanicFree` shape and hypotheses these theorems take
