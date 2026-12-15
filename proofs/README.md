@@ -5100,6 +5100,24 @@ item. `KeyPair::sign` reaches each algorithm through a function pointer and
 writes the signature with `Buffer::write`, which
 `Rind/X86_64/RsaDispatch.lean` models for these two algorithms.
 
+OAEP's encoding and decoding on x86_64, in `Rind/X86_64/RsaOaep.lean`,
+against `Rind/Rsa.lean`'s `emeOaepEncode` and `emeOaepDecode`, RFC 8017's
+EME-OAEP (section 7.1.1 step 2 and section 7.1.2 step 3), over any hash
+meeting `HashSpec`, for buffers of at most 1024 bytes:
+
+- `encode_oaep_spec`: `pkcs1::encode_oaep` writes the encoding of the
+  message under the label for the seed returned by the length-preserving
+  draw on the original seed region. It returns `WrongLength` before the draw
+  exactly where the spec refuses, and `RngFailed` when the draw fails.
+- `decode_oaep_spec`: `pkcs1::decode_oaep` writes the decoded message to the
+  front of its output without resizing it and returns the message, or refuses with `DecryptFailed`
+  exactly where the spec refuses. It scans the padding to its end, choosing
+  by masks, which the functional spec does not state; it assumes the entry
+  guard is held, as `Digest::ct_equal`'s proof does.
+
+The OAEP API, `oaep::EncryptingKey::encrypt` and `DecryptingKey::decrypt`,
+is not translated yet: [its quest](/quest/m1/rsa-sign.md) lists it.
+
 `admin/prove` fails if a hand model's quote no longer matches the source, if
 the source names `Ops`, builds a `Masker`, or writes its `mask` outside the
 dispatch models' quotes, if it builds a digest `Algorithm` outside
@@ -5513,15 +5531,16 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   VG's routines; `Rind/VgOutcome.lean` and `Rind/<Arch>/VgMlKem.lean`, the axioms
   restating what VG's ML-KEM-768 routines return; `Rind/VgMlKemSpec.lean`, the
   proof that VG's FIPS 203 spec is SymCrypt's at ML-KEM-768.
-- `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing and
-  verification, transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
+- `Rind/Rsa.lean` and `Rind/RsaLemmas.lean`: RFC 8017's signing,
+  verification, and EME-OAEP, transliterated, and its lemmas; `Rind/X86_64/{RsaBytes,RsaPublic,RsaKey,RsaVerify,RsaPss}.lean`:
   the RSA verification proof shared with armv7 and the portable backend.
   Each uses its own Montgomery products from
   `Rind/{X86_64,Armv7,Portable}/RsaMont.lean`.
   `Rind/X86_64/RsaDispatch.lean` gives the hand model of the signature API's RSA
   public keys and key pairs and its theorems. `Rind/X86_64/{RsaGather,RsaExp,RsaPrivate}.lean`:
   the private operation's proof, and `Rind/X86_64/{RsaPrivKey,RsaLoad,RsaSign}.lean`:
-  private key loading's and signing's.
+  private key loading's and signing's, and `Rind/X86_64/RsaOaep.lean`:
+  OAEP's encoding's and decoding's.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
   `Rind/Aarch64/Generated/RsaMont.lean`.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;

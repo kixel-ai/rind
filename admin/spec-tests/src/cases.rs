@@ -140,6 +140,7 @@ pub const SECTIONS: &[Section] = &[
         mlkem::<rind::kem::MlKem1024>(run, "1024", 7, 8)
     }),
     ("rsa", "rest", rsa),
+    ("rsa-oaep", "rest", rsa_oaep),
     ("sha2-sha256", "rest", |run| sha2(run, "sha256")),
     ("sha2-sha512", "rest", |run| sha2(run, "sha512")),
     ("sha2-sha512_256", "rest", |run| sha2(run, "sha512_256")),
@@ -2724,6 +2725,157 @@ fn rsa_random(run: &mut Run, keys: &[rind::rsa::KeyPair; 2]) {
                 }
             }
         }
+    }
+}
+
+/// RSA-OAEP: Wycheproof's decryption vectors whose MGF1 hashes with the
+/// label's hash, as the spec's does, and a seeded encryption, then
+/// rind's ciphertexts decrypted by the spec, the spec's, from a seed of its
+/// own, decrypted by rind, and tampered ones refused by both.
+fn rsa_oaep(run: &mut Run) {
+    let mut files: Vec<String> = [
+        "sha1_mgf1sha1",
+        "sha256_mgf1sha256",
+        "sha384_mgf1sha384",
+        "sha512_mgf1sha512",
+    ]
+    .iter()
+    .map(|h| format!("rsa_oaep_2048_{h}_test"))
+    .collect();
+    for bits in [3072, 4096] {
+        for sha in [256, 512] {
+            files.push(format!("rsa_oaep_{bits}_sha{sha}_mgf1sha{sha}_test"));
+        }
+    }
+    files.push("rsa_oaep_misc_test".to_owned());
+    for file in files {
+        for (g, t) in wycheproof(run, &file) {
+            let Some(op) = hash_name(js(&g, "sha")) else {
+                continue;
+            };
+            if g["mgf"] != "MGF1" || hash_name(js(&g, "mgfSha")) != Some(op) {
+                continue;
+            }
+            let [n, d, p, q] = rsa_private(&unhex(&jh(&g, "privateKeyPkcs8"))).map(|x| hex(&x));
+            let words: [&str; 8] = [
+                "rsa-oaep-decrypt",
+                op,
+                &n,
+                &d,
+                &p,
+                &q,
+                &jh(&t, "ct"),
+                &jh(&t, "label"),
+            ];
+            let msg = jh(&t, "msg");
+            let label = label(&file, &t);
+            // Recover this labeled case's seed once from the published ciphertext
+            // by RSADP and RFC 8017 §7.1.2 steps 3b–3d.
+            if file == "rsa_oaep_2048_sha256_mgf1sha256_test" && t["tcId"] == 8 {
+                run.check(
+                    Vector,
+                    &label,
+                    &[
+                        "rsa-oaep-encrypt",
+                        op,
+                        &n,
+                        &jh(&g["privateKey"], "publicExponent"),
+                        &msg,
+                        &jh(&t, "label"),
+                        "4bfcf300b8341a2173d3046372a943e2c4046945f48502d6a6730eab40c8fc82",
+                    ],
+                    &jh(&t, "ct"),
+                );
+            }
+            match js(&t, "result") {
+                "valid" => run.check(Vector, &label, &words, &msg),
+                "invalid" => run.check(Vector, &label, &words, "none"),
+                // A ciphertext that is a small integer: the message or a
+                // refusal.
+                "acceptable" => {
+                    let got = run.ask(Vector, &words);
+                    if got != msg && got != "none" {
+                        run.fail(format!(
+                            "{label}: {}\n  spec: {got}\n  want: {msg} or none",
+                            trim(&words)
+                        ));
+                    }
+                }
+                r => panic!("spec-tests: {file}: no OAEP result {r:?}"),
+            }
+        }
+    }
+
+    use rind::rsa::{DecryptingKey, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512, OaepAlgorithm};
+    let algorithms: [(&str, &OaepAlgorithm, usize); 3] = [
+        ("sha256", &OAEP_SHA256, 32),
+        ("sha384", &OAEP_SHA384, 48),
+        ("sha512", &OAEP_SHA512, 64),
+    ];
+    if run.random == 0 {
+        return;
+    }
+    // Key generation is slow: two keys serve every case.
+    let keys = [
+        rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa2048).unwrap(),
+        rind::rsa::KeyPair::generate(rind::rsa::KeySize::Rsa3072).unwrap(),
+    ];
+    let pkcs8 = keys.each_ref().map(|key| key.to_pkcs8());
+    for i in 0..run.random {
+        let (op, algorithm, hlen) = algorithms[i % 3];
+        let der = pkcs8[i % 2].as_ref();
+        let key = DecryptingKey::from_pkcs8(algorithm, der).unwrap();
+        let public = key.public_key();
+        let (n, e) = rsa_components(public.as_ref());
+        let (n, e) = (hex(&n), hex(&e));
+        let [_, d, p, q] = rsa_private(der).map(|x| hex(&x));
+        let len = run.rng.below(public.max_message_len() + 1);
+        let m = run.rng.bytes(len);
+        let label = run.rng.message(40);
+        let (hm, hl) = (hex(&m), hex(&label));
+
+        // rind's ciphertext, which the spec decrypts to the message.
+        let c = public.encrypt(&m, &label).unwrap();
+        run.check(
+            Rind,
+            "random",
+            &[
+                "rsa-oaep-decrypt",
+                op,
+                &n,
+                &d,
+                &p,
+                &q,
+                &hex(c.as_ref()),
+                &hl,
+            ],
+            &hm,
+        );
+
+        // The spec's, from its own seed, which rind decrypts to the message.
+        let seed = hex(&run.rng.bytes(hlen));
+        let got = run.ask(Rind, &["rsa-oaep-encrypt", op, &n, &e, &hm, &hl, &seed]);
+        let decrypted = key.decrypt(&unhex(&got), &label).map(|pt| hex(pt.as_ref()));
+        if decrypted.as_deref() != Ok(hm.as_str()) {
+            run.fail(format!(
+                "random: rind decrypts the spec's {op} ciphertext {got} of {hm} to {decrypted:?}"
+            ));
+        }
+
+        // A tampered ciphertext, which both refuse, unless it decrypts.
+        let mut bad = c.as_ref().to_vec();
+        let at = run.rng.below(bad.len());
+        bad[at] ^= 1 << run.rng.below(8);
+        let want = match key.decrypt(&bad, &label) {
+            Ok(pt) => hex(pt.as_ref()),
+            Err(_) => "none".to_owned(),
+        };
+        run.check(
+            Rind,
+            "random",
+            &["rsa-oaep-decrypt", op, &n, &d, &p, &q, &hex(&bad), &hl],
+            &want,
+        );
     }
 }
 
