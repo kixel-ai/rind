@@ -1,6 +1,8 @@
 module
+public import Rind.Asm
 public import RindIsa.AArch64
-public import Mathlib.Tactic
+public import Mathlib.Tactic.IntervalCases
+public import Mathlib.Tactic.Ring
 public import Std.Tactic.BVDecide
 @[expose] public section
 
@@ -59,18 +61,7 @@ theorem execAcc_cons {i : Ins} {is : List Ins} {s : S} {acc : List Leak} :
 theorem execAcc_nil {s : S} {acc : List Leak} : execAcc (some s) acc [] = some (s, acc) := by
   simp [execAcc, execBlock]
 
-theorem execBlock_append (a b : List Ins) (s : S) :
-    execBlock I (a ++ b) s = (execBlock I a s).bind fun p =>
-      (execBlock I b p.1).map fun q => (q.1, p.2 ++ q.2) := by
-  induction a generalizing s with
-  | nil => simp [execBlock]
-  | cons i a ih =>
-    simp only [List.cons_append, execBlock]
-    cases Rind.AArch64.exec i s with
-    | none => rfl
-    | some s₁ =>
-      simp only [ih]
-      cases execBlock I a s₁ <;> simp [Function.comp_def]
+export rind.asm (execBlock_append exec_det read_congr write_other add_sub_left)
 
 /-- Two blocks run one after the other. -/
 theorem execBlock_append_of {a b : List Ins} {s s₁ s₂ : S} {t₁ t₂ : List Leak}
@@ -320,26 +311,6 @@ theorem loop_ok {body : Prog I} {c : Rind.AArch64.Cond} (Inv : Nat → S → Pro
     rwa [show j + d * (m + 1 + 1) = j + d + d * (m + 1) by ring]
 
 /-! ## Memory -/
-
-theorem read_congr (m m' : Mem) (a : Addr) (n : Nat)
-    (h : ∀ k < n, m' (a + BitVec.ofNat 64 k) = m (a + BitVec.ofNat 64 k)) : m'.read a n = m.read a n := by
-  induction n generalizing a with
-  | zero => rfl
-  | succ n ih =>
-    simp only [Mem.read]
-    have h0 := h 0 (by omega)
-    simp only [BitVec.add_zero] at h0
-    rw [h0, ih (a + 1) fun k hk => by
-      have e : a + 1 + BitVec.ofNat 64 k = a + BitVec.ofNat 64 (k + 1) := by
-        apply BitVec.eq_of_toNat_eq; simp; omega
-      rw [e]; exact h (k + 1) (by omega)]
-
-@[simp] theorem add_sub_left (a c : BitVec 64) : a + c - a = c := by
-  rw [BitVec.add_comm, BitVec.add_sub_cancel]
-
-theorem write_other (m : Mem) (a : Addr) (n : Nat) (v : BitVec (8 * n)) (x : Addr)
-    (h : n ≤ (x - a).toNat) : m.write a n v x = m x := by
-  simp only [Mem.write]; rw [ite_eq_right_iff.mpr (by omega)]
 
 /-- `m` bytes from `k` into a readable range are readable. -/
 theorem InRegions.sub {rs : List Region} {a : Addr} {n : Nat} (h : InRegions rs a n) (k m : Nat)

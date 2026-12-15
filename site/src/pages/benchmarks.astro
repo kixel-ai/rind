@@ -7,6 +7,8 @@ import Base from "../layouts/Base.astro";
 import {
 	all,
 	benchmarks,
+	buildHow,
+	buildTable,
 	commitUrl,
 	cpus,
 	gapOperations,
@@ -99,34 +101,23 @@ const list = new Intl.ListFormat("en");
 								) : (
 									<>
 										<p>
-											A cold <code>cargo build --release</code> of a minimal binary per library and of a rustls client per
-											provider, measured {cpu.host.build.date} with {cpu.host.build.rustc}, {cpu.host.build.cc}, and{" "}
-											{cpu.host.build.jobs} jobs: the median of three builds and their range, their CPU time, the stripped
-											binary, the tools it needs beyond rustc, and the crates it compiles.
+											A <code>cargo build --release</code> of a minimal binary per library and of a rustls client per
+											provider, measured {cpu.host.build.date} at{" "}
+											<a href={commitUrl(cpu.host.build.commit)}><code>{cpu.host.build.commit.slice(0, 8)}</code></a> for{" "}
+											<code>{cpu.host.build.target}</code>, {buildHow(cpu.host.build)}: the stripped binary, the tools it
+											needs beyond rustc, and the crates it compiles
+											{cpu.host.build.mode === "dedicated" && ", beside the median of three cold builds and their range, and their CPU time"}.
 										</p>
 										<div class="scroll">
 											<table class="plain">
 												<thead>
-													<tr>
-														<th>Build</th>
-														<th>Wall s (range)</th>
-														<th>CPU s</th>
-														<th>Stripped MB</th>
-														<th>Tools needed</th>
-														<th>Crates</th>
-													</tr>
+													<tr>{buildTable(cpu.host.build).head.map((h) => <th>{h}</th>)}</tr>
 												</thead>
 												<tbody>
-													{cpu.host.build.builds.map((b) => (
-														<tr data-lib={b.library}>
-															<th scope="row">{b.name}</th>
-															<td>
-																{b.seconds.toFixed(1)} ({b.low.toFixed(1)} to {b.high.toFixed(1)})
-															</td>
-															<td>{b.cpu_seconds}</td>
-															<td>{b.stripped_mb.toFixed(2)}</td>
-															<td>{b.tools.join(", ") || "none"}</td>
-															<td>{b.crates}</td>
+													{buildTable(cpu.host.build).rows.map((r) => (
+														<tr data-lib={r.library}>
+															<th scope="row">{r.cells[0]}</th>
+															{r.cells.slice(1).map((c) => <td>{c}</td>)}
 														</tr>
 													))}
 												</tbody>
@@ -219,7 +210,7 @@ const list = new Intl.ListFormat("en");
 			<h2>How these are measured</h2>
 			<p>
 				Each host builds with the pinned toolchain in the Nix dev shell. A dedicated host times the benchmarks only when idle; a host that CI runners and agent sessions share times them on two whole cores kept free of that work for the run. The weekly <code>bench</code> workflow times the CPU tiers on GitHub's runners.
-				<a href={reportUrl}>BENCHMARKS.md</a> is the full report, with the method, and this page is drawn from the same
+				<a href={reportUrl}>docs/benchmarks.md</a> is the full report, with the method, and this page is drawn from the same
 				data in the same commit.
 			</p>
 		</section>

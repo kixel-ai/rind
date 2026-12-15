@@ -210,6 +210,11 @@ fn step(state: &mut u8, x: u8) -> u8 {
     out
 }
 
+fn chain(i: &Case) -> String {
+    let mut it = i.a.iter().chain(&i.b);
+    drain(|| it.next(), number, i.a.len() + i.b.len() + 2)
+}
+
 fn find_map(i: &Case) -> String {
     let mut state = i.y as u8;
     let mut it = i.a.iter();
@@ -248,6 +253,13 @@ const MODELS: &[Model] = &[
         )
     }),
     ("core.result.Result.ok", |i| opt(i.result().ok(), number)),
+    ("core.result.Result.is_err", |i| flag(i.result().is_err())),
+    ("alloc.vec.Vec.try_reserve_exact", |i| {
+        let mut v = i.a.clone();
+        // Either a small allocation or guaranteed capacity overflow.
+        let n = if i.x & 1 == 1 { usize::MAX } else { i.b.len() };
+        pair(flag(v.try_reserve_exact(n).is_ok()), hex(&v))
+    }),
     ("core.result.Result.map", |i| {
         match i.result().map(|x| x + i.y as u8) {
             Ok(x) => pair("1".into(), number(x)),
@@ -264,6 +276,10 @@ const MODELS: &[Model] = &[
     ("core.slice.Slice.split_last", |i| {
         opt(i.a.split_last(), split)
     }),
+    ("core.option.Option.as_deref", |i| {
+        let value = (i.x & 1 == 1).then(|| i.a.clone());
+        opt(value.as_deref(), hex)
+    }),
     ("core.option.Option.as_deref_mut", |i| {
         let mut value = (i.x & 1 == 1).then(|| i.a.clone());
         let before = opt(value.as_deref_mut(), |view| {
@@ -272,6 +288,13 @@ const MODELS: &[Model] = &[
             before
         });
         pair(before, opt(value.as_deref(), hex))
+    }),
+    ("Shared0Slice.Insts.CoreDefaultDefault.default", |_| {
+        hex(<&[u8]>::default())
+    }),
+    ("core.option.Option.unwrap_or_default_shared", |i| {
+        let value = (i.x & 1 == 1).then_some(i.a.as_slice());
+        hex(value.unwrap_or_default())
     }),
     ("Mut0Slice.Insts.CoreDefaultDefault.default", |_| {
         hex(<&mut [u8]>::default())
@@ -322,7 +345,16 @@ const MODELS: &[Model] = &[
     ("core.num.I32.wrapping_neg", |i| {
         number((i.x as i32).wrapping_neg() as u32)
     }),
+    ("core.num.U8.wrapping_neg", |i| {
+        number((i.x as u8).wrapping_neg())
+    }),
+    ("core.num.U32.wrapping_neg", |i| {
+        number((i.x as u32).wrapping_neg())
+    }),
     ("core.num.U64.wrapping_neg", |i| number(i.x.wrapping_neg())),
+    ("core.num.Usize.wrapping_neg", |i| {
+        number((i.x as usize).wrapping_neg())
+    }),
     ("core.num.I8.unsigned_abs", |i| {
         number((i.x as i8).unsigned_abs())
     }),
@@ -395,6 +427,9 @@ const MODELS: &[Model] = &[
             pair(number(before), number(ManuallyDrop::into_inner(value)))
         },
     ),
+    ("BoxSlice.Insts.CoreConvertFromShared0Slice.from", |i| {
+        hex(&Box::<[u8]>::from(i.a.as_slice()))
+    }),
     ("core.slice.Slice.last", |i| opt(i.a.last(), number)),
     ("Shared0U64.Insts.CoreOpsBitShrUsizeU64.shr", |i| {
         number(<&u64>::shr(&i.x, i.y as usize))
@@ -452,6 +487,9 @@ const MODELS: &[Model] = &[
     ("I32.Insts.CoreConvertFromU8.from", |i| {
         number(i32::from(i.y as u8))
     }),
+    ("I64.Insts.CoreConvertFromU32.from", |i| {
+        number(i64::from(i.y as u32))
+    }),
     (
         "U8.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from",
         |i| opt(u8::try_from(i.y as usize).ok(), number),
@@ -508,6 +546,11 @@ const MODELS: &[Model] = &[
             let mut it = i.array::<4>().into_iter();
             drain(|| it.next(), number, 6)
         },
+    ),
+    ("core.iter.traits.iterator.Iterator.chain.default", chain),
+    (
+        "core.iter.adapters.chain.Chain.Insts.CoreIterTraitsIteratorIterator.next",
+        chain,
     ),
     (
         "SharedAVec.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter",

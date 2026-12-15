@@ -20,9 +20,8 @@ Landed:
 - SHA-3's sponge, the hashes, HMAC, and the error types stay in the target's translation: ML-KEM, ML-DSA, SLH-DSA, and X-Wing all reach the sponge, and an item two families share must stay in the target's.
 
 Remaining, so an edit to one algorithm's Rust rebuilds only its own proofs:
-1. **Curve25519 proofs that import NIST, through the agreement API.** Each curve's base proof imports `Curves.Funs` for its `high::agreement` wrapper: on x86_64, `X25519.lean` (and `Dispatch.lean`, which it imports), `P256Agree.lean`, `P256.lean`, `P384.lean`, `P384Keygen.lean`, `P521.lean`, and `P521Keygen.lean`; on aarch64, their copies. So a NIST edit still rebuilds `X25519`, `Ed25519`, the Ristretto and X-Wing proofs, and the reverse. Move each curve's agreement theorems into a layer above `Curves.Funs`, such as `<Curve>Agreement.lean`, and update `admin/prove`'s aarch64 copy list. Also cut the edges from NIST proofs into Curve25519 ones:
-   - `P256Signature`, `NistPoints`, and `P256KeyKeep` import `Ed25519`. Move the helpers they take below both families, as #1825 moved `leNat_inj` into `Rind.Ed25519`.
-   - `EcdsaPublicKey` imports `OprfP256` and `OprfP384` for SEC 1 decompression.
+1. **Curve25519 proofs that import NIST, through the agreement API.** Each curve's base proof imports `Curves.Funs` for its `high::agreement` wrapper: on x86_64, `X25519.lean` (and `Dispatch.lean`, which it imports), `P256Agree.lean`, `P256.lean`, `P384.lean`, `P384Keygen.lean`, `P521.lean`, and `P521Keygen.lean`; on aarch64, their copies. So a NIST edit still rebuilds `X25519`, `Ed25519`, the X-Wing proofs, and the reverse. Move each curve's agreement theorems into a layer above `Curves.Funs`, such as `<Curve>Agreement.lean`, and update `admin/prove`'s aarch64 copy list. Also cut the edges from NIST proofs into Curve25519 ones:
+   - `P256Signature` and `P521Msm` import `Ed25519`. Move the helpers they take below both families, as #1825 moved `leNat_inj` into `Rind.Ed25519`.
 2. **AES and ChaCha20 share the Symmetric family.** A ChaCha20 edit rebuilds the AES proofs and the reverse. Split Symmetric into AES with AES-GCM, and ChaCha20 with ChaCha20-Poly1305, keeping what both reach (the AEAD dispatch, `Blockwise`, GHASH's callers) in the target or in a family both sit above, as Curves does.
 3. **Measure impact:** for a one-line semantic edit in each family's Rust, report `admin/prove lean`'s wall time and CPU seconds, and how many Lean modules re-elaborate, before and after.
 
@@ -37,4 +36,4 @@ What the next family will meet, as the earlier ones did:
 
 - [split-armv7-translation](/quest/m0/proof-speed/split-armv7-translation.md) - the same split for armv7
 - [Aeneas translation cache and SSH-shared Lake outputs](https://github.com/kixel-ai/rind/pull/1138) - shared cross-host cache work
-- [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean.md) - porting ~54k lines of x86_64/aarch64 HOL Light proofs to Lean will also benefit from split extractions
+- [rind's HOL Light proofs are ported to Lean](/quest/m3/verified/hol-light-to-lean/README.md) - porting ~54k lines of x86_64/aarch64 HOL Light proofs to Lean will also benefit from split extractions

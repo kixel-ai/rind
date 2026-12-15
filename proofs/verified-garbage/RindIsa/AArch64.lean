@@ -15,7 +15,9 @@ of `q` registers, LDR of a `d` register, CMP of two registers, UMOV of a
 byte, the scalar and vector forms below for AES-192-GCM, and B.cond.
 mlkem-native also uses LD2, the 8-byte ST1, MOVI
 of a byte and SQRDMULH of 32-bit lanes. ML-DSA uses post-indexed LDR and STR
-of `q` registers and signed widening vector products.
+of `q` registers and signed widening vector products. Scalar SHA-256
+uses shifted register operations, word loads and stores, and a 128-byte
+frame with four additional spill slots.
 The state adds `x29` to VG's. The
 instructions are VG's, run by VG's semantics on VG's part of the state, and
 those below, each transcribing the pseudocode of the Arm Architecture
@@ -54,7 +56,38 @@ def SMulLong.eval (op : SMulLong) (high : Bool) (d n m : BitVec 128) : BitVec 12
     | .smlsl => vdword d i - p
   ofVDwords (lane 0) (lane 1)
 
+/-- Base of a scalar access to the stack frame. -/
+inductive FrameBase | sp | fp
+  deriving DecidableEq, Repr
+
+def FrameBase.addr : FrameBase → State → Addr
+  | .sp, s => s.vg.sp
+  | .fp, s => s.x29
+
+def FrameBase.index : FrameBase → Nat
+  | .sp => 31
+  | .fp => 29
+
 inductive Instr
+  /-- ADRP and ADD of the same symbol plus a byte offset, relocated as a pair. -/
+  | adrOffset (d : Reg) (name : String) (off : Nat)
+  /-- BIC (32-bit, no shift), EOR (32-bit, LSR), ADD (64-bit, LSL). -/
+  | bicW (d n m : Reg)
+  | eorLsrW (d n m : Reg) (sh : Fin 32)
+  | addLsl (d n m : Reg) (sh : Fin 64)
+  /-- LDR W, post-increment by four. -/
+  | ldrWPost (t n : Reg)
+  /-- LDP W at a nonnegative word offset, or post-increment by eight. -/
+  | ldpW (t u n : Reg) (off : Fin 64)
+  | ldpWPost (t u n : Reg)
+  | stpW (t u n : Reg) (off : Fin 64)
+  /-- Frame accesses use scaled offsets, like their instruction fields. -/
+  | ldrFrame (sz : Size) (t : Reg) (base : FrameBase) (off : Fin 4096)
+  | strFrame (sz : Size) (t : Reg) (base : FrameBase) (off : Fin 4096)
+  | ldpFrame (t u : Reg) (base : FrameBase) (off : Fin 64)
+  | stpFrameAt (t u : Reg) (base : FrameBase) (off : Fin 64)
+  /-- Save/restore x29 and x30 with a 128-byte frame, or adjust SP by 16. -/
+  | saveFrame128 | restoreFrame128 | subSp16 | addSp16
   | smulLong (op : SMulLong) (high : Bool) (d n m : VReg)
   /-- LDR and STR (immediate, SIMD&FP), post-index by a nonnegative imm9. -/
   | ldrQPost (t : VReg) (n : Reg) (imm : BitVec 8)
@@ -92,6 +125,10 @@ inductive Instr
   | ld4r (t : VReg) (n : Reg) (post : Bool)
   /-- `cmp xn, #imm` (alias of SUBS (immediate), 64-bit, `Rd = 31`, no shift) -/
   | cmpImm (n : Reg) (imm : Nat)
+  /-- CMP (immediate) with 32-bit operands. -/
+  | cmpImmW (n : Reg) (imm : Fin 4096)
+  /-- TST (immediate), a single bit in an X register. -/
+  | tstBit (n : Reg) (bit : Fin 64)
   /-- `subs xd, xn, #imm` (SUBS (immediate), 64-bit, no shift) -/
   | subsImm (d n : Reg) (imm : Nat)
   /-- `adds xd, xn, #imm` (ADDS (immediate), 64-bit, no shift), which the
@@ -100,6 +137,10 @@ inductive Instr
   /-- `and xd, xn, #mask` (AND (immediate), 64-bit, `N = 1`): the mask of
   `ones` one bits, from bit 0, rotated right by `rot` -/
   | andImm (d n : Reg) (ones rot : Nat)
+  /-- EOR immediate with the same mask encoding as AND. -/
+  | eorImm (d n : Reg) (ones rot : Nat)
+  /-- Restore the frame pointer and return address, advancing SP by 16. -/
+  | restoreFrame16
   /-- `adc xd, xn, xzr` (ADC, 64-bit, `Rm = 31`) -/
   | adcZr (d n : Reg)
   /-- `neg xd, xm` (alias of SUB (shifted register), 64-bit, `Rn = 31`, no shift) -/
@@ -145,6 +186,36 @@ inductive Instr
   | addLsr (d n m : Reg) (sh : Fin 64)
   /-- `csel xd, xn, xzr, cc` (CSEL, 64-bit). -/
   | cselZr (d n : Reg) (cc : CondCode)
+  /-- DDI 0487 C6.2, ADD/SUB immediate on SP inside an inline block.
+  The block's precondition supplies the writable region, as for stpFrame. -/
+  | subSp (bytes : Fin 4096)
+  | addSp (bytes : Fin 4096)
+  /-- LDP/STP, signed offset from SP, in doublewords. -/
+  | ldpSp (t u : Reg) (off : Fin 64)
+  | stpSp (t u : Reg) (off : Fin 64)
+  /-- STP pre-index -16 and LDP post-index 16 on SP. -/
+  | savePair (t u : Reg)
+  | restorePair (t u : Reg)
+  /-- ADDS with the second source shifted left. -/
+  | addsLsl (d n m : Reg) (shift : Fin 64)
+  /-- ORR Xd, XZR, #mask, N = 1, imms = len - 1, immr = rot. -/
+  | movMask (d : Reg) (imms : Fin 63) (rot : Fin 64)
+  /-- MOVN, unshifted. -/
+  | movn (d : Reg) (imm : BitVec 16)
+  /-- The carry bit as a word, via CSINC Xd, XZR, XZR, CC or ADC Xd, XZR, XZR. -/
+  | csetCs (d : Reg)
+  | adcZero (d : Reg)
+  /-- CSINV Xd, XZR, XZR, CS gives the borrow mask. -/
+  | csetmCc (d : Reg)
+  /-- CSEL Xd, XZR, Xm, cc. -/
+  | cselZeroLeft (d m : Reg) (cc : CondCode)
+  /-- Add/subtract with carry, Rm = XZR. -/
+  | adcsZr (d n : Reg)
+  | sbcsZr (d n : Reg)
+  | sbcZr (d n : Reg)
+  /-- SBCS XZR, Xn, XZR and CMP Xn, XZR only set flags. -/
+  | sbcsFlags (n : Reg)
+  | cmpZr (n : Reg)
   /-- `cmp xn, xm` (alias of SUBS (shifted register), 64-bit, `Rd = 31`, no shift) -/
   | cmpReg (n m : Reg)
   deriving DecidableEq, Repr
@@ -241,6 +312,19 @@ def advance (g : VG.AArch64.State) (n : Reg) (base : Addr) (cnt : Nat) (post : B
     VG.AArch64.State :=
   if post then g.write .x n (base + BitVec.ofNat 64 (16 * cnt)) else g
 
+/-- DDI 0487 C6.2, LDP (32-bit). Overlapping destinations and
+writeback overlapping a destination are CONSTRAINED UNPREDICTABLE. -/
+def loadPairW (s : State) (t u n : Reg) (a : Addr) (post : Bool) : Option State := do
+  guard (t ≠ u ∧ (¬post ∨ (t ≠ n ∧ u ≠ n)))
+  let x ← s.vg.load a 4
+  let y ← s.vg.load (a + 4) 4
+  let g := (s.vg.write .w t x).write .w u y
+  return { s with vg := if post then g.write .x n (a + 8) else g }
+
+/-- CheckSPAlignment is required only for SP-relative addressing. -/
+def FrameBase.aligned (b : FrameBase) (s : State) : Bool :=
+  b == .fp || s.vg.sp.toNat % 16 == 0
+
 /-- Semantics:
 * VG's instructions: VG's `exec`, on VG's part of the state.
 * "LD1 (multiple structures)", "ST1 (multiple structures)", 1 to 4
@@ -260,7 +344,10 @@ def advance (g : VG.AArch64.State) (n : Reg) (base : Addr) (cnt : Nat) (post : B
 * "SUBS (immediate)", "ADDS (immediate)", 64-bit, `sh = 0`, `imm12 = imm`:
   `(result, nzcv) = AddWithCarry(X[n], NOT(imm), '1')` or `AddWithCarry(X[n],
   imm, '0')`, `PSTATE.<N,Z,C,V> = nzcv`, `X[d] = result` unless `d = 31`
-  (`cmpImm`), VG's `flagsAdd` and `addWithCarry`.
+  (`cmpImm`), VG's `flagsAdd` and `addWithCarry`. `cmpImmW` takes the low
+  32 bits and computes all four flags at that width.
+* "ANDS (immediate)", 64-bit, Rd = 31, N = 1, imms = 0: set N and Z
+  from the single-bit result and clear C and V.
 * "AND (immediate)", 64-bit, `N = 1`: `X[d] = X[n] AND imm`, `imm` from
   `DecodeBitMasks` (`bitMask`).
 * "ADC", `Rm = 31`: `X[d] = X[n] + 0 + PSTATE.C`; "SUB (shifted register)",
@@ -305,6 +392,66 @@ An access through `sp` faults unless it is 16-byte aligned, as Linux's
 SCTLR_EL1.SA0 makes it (DDI 0487 D1.3.10, "SP alignment checking"), and
 AAPCS64 keeps it (§6.4.5.1, "SP mod 16 = 0"). -/
 def exec : Instr → State → Option State
+  | .adrOffset d name off, s =>
+    some { s with vg := s.vg.write .x d (s.vg.syms name + BitVec.ofNat 64 off) }
+  -- DDI 0487 C6.2, shifted register operations. W writes zero-extend.
+  | .bicW d n m, s => some { s with vg := s.vg.write .w d (s.vg.read .w n &&& ~~~s.vg.read .w m) }
+  | .eorLsrW d n m k, s =>
+    some { s with vg := s.vg.write .w d (s.vg.read .w n ^^^ (s.vg.read .w m >>> k.val)) }
+  | .addLsl d n m k, s =>
+    some { s with vg := s.vg.write .x d (s.vg.gpr n + (s.vg.gpr m <<< k.val)) }
+  -- DDI 0487 C6.2, LDR/STR (immediate), LDP/STP. Read the bases before
+  -- writeback. A pair accesses two consecutive elements, lower address first.
+  | .ldrWPost t n, s =>
+    if t = n then none else
+    (s.vg.load (s.vg.gpr n) 4).map fun x =>
+      { s with vg := (s.vg.write .w t x).write .x n (s.vg.gpr n + 4) }
+  | .ldpW t u n off, s => loadPairW s t u n (s.vg.gpr n + BitVec.ofNat 64 (4 * off.val)) false
+  | .ldpWPost t u n, s => loadPairW s t u n (s.vg.gpr n) true
+  | .stpW t u n off, s =>
+    let a := s.vg.gpr n + BitVec.ofNat 64 (4 * off.val)
+    (s.vg.store a 4 (s.vg.read .w t)).bind fun g =>
+      (g.store (a + 4) 4 (s.vg.read .w u)).map fun g => { s with vg := g }
+  | .ldrFrame sz t b off, s =>
+    if b.aligned s then
+      (s.vg.load (b.addr s + BitVec.ofNat 64 (sz.bytes * off.val)) sz.bytes).map fun x =>
+        { s with vg := s.vg.write sz t (x.setWidth sz.bits) }
+    else none
+  | .strFrame sz t b off, s =>
+    if b.aligned s then
+      (s.vg.store (b.addr s + BitVec.ofNat 64 (sz.bytes * off.val)) sz.bytes
+        ((s.vg.read sz t).setWidth (8 * sz.bytes))).map fun g => { s with vg := g }
+    else none
+  | .ldpFrame t u b off, s =>
+    if b.aligned s ∧ t ≠ u then
+      let a := b.addr s + BitVec.ofNat 64 (8 * off.val)
+      (s.vg.load a 8).bind fun x => (s.vg.load (a + 8) 8).map fun y =>
+        { s with vg := (s.vg.write .x t x).write .x u y }
+    else none
+  | .stpFrameAt t u b off, s =>
+    if b.aligned s then
+      let a := b.addr s + BitVec.ofNat 64 (8 * off.val)
+      (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr u)).map fun g => { s with vg := g }
+    else none
+  | .saveFrame128, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      let a := s.vg.sp - 128
+      (s.vg.store a 8 s.x29).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr .x30)).map fun g => { s with vg := { g with sp := a } }
+    else none
+  | .restoreFrame128, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      (s.vg.load s.vg.sp 8).bind fun fp => (s.vg.load (s.vg.sp + 8) 8).map fun lr =>
+        { x29 := fp, vg := { s.vg.write .x .x30 lr with sp := s.vg.sp + 128 } }
+    else none
+  | .restoreFrame16, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      (s.vg.load s.vg.sp 8).bind fun fp => (s.vg.load (s.vg.sp + 8) 8).map fun lr =>
+        { x29 := fp, vg := { s.vg.write .x .x30 lr with sp := s.vg.sp + 16 } }
+    else none
+  | .subSp16, s => some { s with vg := { s.vg with sp := s.vg.sp - 16 } }
+  | .addSp16, s => some { s with vg := { s.vg with sp := s.vg.sp + 16 } }
   | .vg i, s => (VG.AArch64.exec i s.vg).map fun g => { s with vg := g }
   | .ld1D t n post, s =>
     let base := s.vg.gpr n
@@ -367,6 +514,11 @@ def exec : Instr → State → Option State
   | .cmpImm n imm, s =>
     if imm < 4096 then some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~(BitVec.ofNat 64 imm)) true }
     else none
+  | .cmpImmW n imm, s =>
+    some { s with vg := s.vg.flagsAdd (s.vg.read .w n) (~~~(BitVec.ofNat 32 imm.val)) true }
+  | .tstBit n bit, s =>
+    let v := s.vg.gpr n &&& ((1 : BitVec 64) <<< bit.val)
+    some { s with vg := { s.vg with nf := v.msb, zf := decide (v = 0), c := false, vf := false } }
   | .subsImm d n imm, s =>
     if imm < 4096 then some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) (~~~(BitVec.ofNat 64 imm)) true }
     else none
@@ -376,6 +528,10 @@ def exec : Instr → State → Option State
   | .andImm d n ones rot, s =>
     if 0 < ones ∧ ones < 64 ∧ rot < 64 then
       some { s with vg := s.vg.write .x d (s.vg.gpr n &&& bitMask ones rot) }
+    else none
+  | .eorImm d n ones rot, s =>
+    if 0 < ones ∧ ones < 64 ∧ rot < 64 then
+      some { s with vg := s.vg.write .x d (s.vg.gpr n ^^^ bitMask ones rot) }
     else none
   | .adcZr d n, s => some { s with vg := s.vg.write .x d (s.vg.gpr n + BitVec.ofNat 64 s.vg.c.toNat) }
   | .neg d m, s => some { s with vg := s.vg.write .x d (0 - s.vg.gpr m) }
@@ -449,11 +605,68 @@ def exec : Instr → State → Option State
     some { s with vg := s.vg.write .x d (s.vg.gpr n + (s.vg.gpr m >>> sh.val)) }
   | .cselZr d n cc, s =>
     some { s with vg := s.vg.write .x d (if cc.holds s.vg then s.vg.gpr n else 0) }
+  | .subSp k, s => some { s with vg := { s.vg with sp := s.vg.sp - BitVec.ofNat 64 k.val } }
+  | .addSp k, s => some { s with vg := { s.vg with sp := s.vg.sp + BitVec.ofNat 64 k.val } }
+  | .ldpSp t u off, s =>
+    if s.vg.sp.toNat % 16 = 0 ∧ t ≠ u then
+      let a := s.vg.sp + BitVec.ofNat 64 (8 * off.val)
+      (s.vg.load a 8).bind fun x => (s.vg.load (a + 8) 8).map fun y =>
+        { s with vg := (s.vg.write .x t x).write .x u y }
+    else none
+  | .stpSp t u off, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      let a := s.vg.sp + BitVec.ofNat 64 (8 * off.val)
+      (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr u)).map fun g => { s with vg := g }
+    else none
+  | .savePair t u, s =>
+    if s.vg.sp.toNat % 16 = 0 then
+      let a := s.vg.sp - 16
+      (s.vg.store a 8 (s.vg.gpr t)).bind fun g =>
+        (g.store (a + 8) 8 (s.vg.gpr u)).map fun g => { s with vg := { g with sp := a } }
+    else none
+  | .restorePair t u, s =>
+    if s.vg.sp.toNat % 16 = 0 ∧ t ≠ u then
+      (s.vg.load s.vg.sp 8).bind fun x => (s.vg.load (s.vg.sp + 8) 8).map fun y =>
+        { s with vg := { (s.vg.write .x t x).write .x u y with sp := s.vg.sp + 16 } }
+    else none
+  | .addsLsl d n m sh, s =>
+    some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) (s.vg.gpr m <<< sh.val) false }
+  | .movMask d len rot, s => some { s with vg := s.vg.write .x d (bitMask (len.val + 1) rot.val) }
+  | .movn d imm, s => some { s with vg := s.vg.write .x d (~~~(imm.setWidth 64)) }
+  | .csetCs d, s | .adcZero d, s => some { s with vg := s.vg.write .x d (BitVec.ofNat 64 s.vg.c.toNat) }
+  | .csetmCc d, s => some { s with vg := s.vg.write .x d (if s.vg.c then 0 else ~~~0#64) }
+  | .cselZeroLeft d m cc, s =>
+    some { s with vg := s.vg.write .x d (if cc.holds s.vg then 0 else s.vg.gpr m) }
+  | .adcsZr d n, s => some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) 0 s.vg.c }
+  | .sbcsZr d n, s => some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) (~~~0#64) s.vg.c }
+  | .sbcZr d n, s =>
+    some { s with vg := s.vg.write .x d (s.vg.gpr n + ~~~0#64 + BitVec.ofNat 64 s.vg.c.toNat) }
+  | .sbcsFlags n, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~0#64) s.vg.c }
+  -- Xn - 0 never borrows or overflows. Keep the zero operand out of
+  -- flagsAdd: reducing the complemented constant in proofs expands 2^64-1.
+  | .cmpZr n, s =>
+    let x := s.vg.gpr n
+    some { s with vg := { s.vg with nf := x.msb, zf := decide (x = 0), c := true, vf := false } }
   | .cmpReg n m, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~(s.vg.gpr m)) true }
 
 /-- The addresses an instruction accesses: VG's for its own, and for the
 others each register's or doubleword's. -/
 def addrs : Instr → State → List Addr
+  | .adrOffset .., _ => []
+  | .bicW .., _ | .eorLsrW .., _ | .addLsl .., _ | .subSp16, _ | .addSp16, _ => []
+  | .ldrWPost _ n, s => [s.vg.gpr n]
+  | .ldpW _ _ n off, s | .stpW _ _ n off, s =>
+    let a := s.vg.gpr n + BitVec.ofNat 64 (4 * off.val)
+    [a, a + 4]
+  | .ldpWPost _ _ n, s => [s.vg.gpr n, s.vg.gpr n + 4]
+  | .ldrFrame sz _ b off, s | .strFrame sz _ b off, s =>
+    [b.addr s + BitVec.ofNat 64 (sz.bytes * off.val)]
+  | .ldpFrame _ _ b off, s | .stpFrameAt _ _ b off, s =>
+    let a := b.addr s + BitVec.ofNat 64 (8 * off.val)
+    [a, a + 8]
+  | .saveFrame128, s => [s.vg.sp - 128, s.vg.sp - 128 + 8]
+  | .restoreFrame128, s | .restoreFrame16, s => [s.vg.sp, s.vg.sp + 8]
   | .vg i, s => VG.AArch64.addrs i s.vg
   | .ld1D _ n _, s | .st1B8Post _ n, s => [s.vg.gpr n]
   | .ld2Post _ _ n, s => [s.vg.gpr n, s.vg.gpr n + 16]
@@ -462,6 +675,14 @@ def addrs : Instr → State → List Addr
   | .eor8 .., _ | .ext8 .., _ | .smulLong .., _ => []
   | .ld1 cnt _ _ n _, s | .st1 cnt _ _ n _, s =>
     (List.range cnt).map fun j => s.vg.gpr n + BitVec.ofNat 64 (16 * j)
+  | .ldpSp _ _ off, s | .stpSp _ _ off, s =>
+    let a := s.vg.sp + BitVec.ofNat 64 (8 * off.val)
+    [a, a + 8]
+  | .restorePair .., s => [s.vg.sp, s.vg.sp + 8]
+  | .savePair .., s => [s.vg.sp - 16, s.vg.sp - 16 + 8]
+  | .subSp .., _ | .addSp .., _ | .addsLsl .., _ | .movMask .., _ | .movn .., _
+  | .csetCs .., _ | .adcZero .., _ | .csetmCc .., _ | .cselZeroLeft .., _
+  | .adcsZr .., _ | .sbcsZr .., _ | .sbcZr .., _ | .sbcsFlags .., _ | .cmpZr .., _ => []
   | .stpFrame, s => [s.vg.sp - 16, s.vg.sp - 8]
   | .ldrFp, s => [s.vg.sp]
   | .movFp, _ => []
@@ -479,7 +700,8 @@ def addrs : Instr → State → List Addr
   | .ldpQPost _ _ n _, s | .stpQPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + BitVec.ofNat 64 16]
   | .ldrD _ n, s => [s.vg.gpr n]
   | .moviZero8 .., _ | .mvnZr .., _ | .lsrv .., _ | .addLsr .., _ | .cselZr .., _
-  | .cmpImm .., _ | .subsImm .., _ | .addsImm .., _ | .andImm .., _ | .adcZr .., _ | .neg .., _
+  | .cmpImmW .., _ | .tstBit .., _
+  | .cmpImm .., _ | .subsImm .., _ | .addsImm .., _ | .andImm .., _ | .eorImm .., _ | .adcZr .., _ | .neg .., _
   | .movReg .., _ | .umovB .., _ | .cmpReg .., _ => []
 
 /-- The CPU features beyond the baseline: VG's for its own, none for the
@@ -488,10 +710,10 @@ def Instr.requires : Instr → List String
   | .vg i => i.requires
   | _ => []
 
-/-- The model. No program here calls or makes a frame of VG's kind, so
-calls, returns, pushes and pops fault: a function's return is its `ret`,
-which `layout` appends, to the return address `x30` its theorem shows it
-keeps. -/
+/-- VG models BL and RET, including linker veneers that can overwrite
+x16, x17 and NZCV. The extra x29 travels with the callee state. A top-level
+return is the RET appended by `function`, with x30 preserved by its proof.
+Only explicit frame instructions are supported. -/
 abbrev isa : ISA where
   State := State
   Instr := Instr
@@ -501,11 +723,13 @@ abbrev isa : ISA where
   eval
     | .vg c, s => VG.AArch64.eval c s.vg
     | .flags c, s => some (c.holds s.vg)
-  call _ := none
+  call s := (VG.AArch64.call s.vg).map fun g => {s with vg := g}
   callAddrs _ := []
-  ret _ _ := none
+  ret s u := (VG.AArch64.ret s.vg u.vg).map fun g => {u with vg := g}
   retAddrs _ := []
   writesSp
+    | .saveFrame128 | .restoreFrame128 | .restoreFrame16 | .subSp16 | .addSp16 => true
+    | .subSp .. | .addSp .. | .savePair .. | .restorePair .. => true
     | .stpFrame | .ldrFp | .stpDPre .. | .ldpDPost .. => true
     | _ => false
   push _ _ := none
@@ -533,6 +757,28 @@ encoding of its own (`Instr.encode`); LD1 and ST1 (multiple structures),
 and `0 Q 0011001 L 0 11111 opcode size Rn Rt` post-index by the immediate,
 `L` 1 for LD1; and the frame's three fixed words. -/
 def Instr.encode : Instr → Option (List Nat)
+  | .adrOffset .. => none -- layout supplies the two ELF relocations
+  -- DDI 0487 C6.2: shift field 01 for LSR, 00 for LSL.
+  | .bicW d n m => some [0x0A200000 ||| Enc.rdnm d.index n.index m.index]
+  | .eorLsrW d n m sh => some [0x4A400000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
+  | .addLsl d n m sh => some [0x8B000000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
+  -- The offsets in the signed imm7 fields here are nonnegative, except
+  -- the fixed pre-index of -128 (-16 doublewords) for the frame record.
+  | .ldrWPost t n => some [0xB8404400 ||| n.index <<< 5 ||| t.index]
+  | .ldpW t u n off => some [0x29400000 ||| off.val <<< 15 ||| u.index <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .ldpWPost t u n => some [0x28C10000 ||| u.index <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .stpW t u n off => some [0x29000000 ||| off.val <<< 15 ||| u.index <<< 10 ||| n.index <<< 5 ||| t.index]
+  | .ldrFrame sz t b off =>
+    some [(if sz == .x then 0xF9400000 else 0xB9400000) ||| off.val <<< 10 ||| b.index <<< 5 ||| t.index]
+  | .strFrame sz t b off =>
+    some [(if sz == .x then 0xF9000000 else 0xB9000000) ||| off.val <<< 10 ||| b.index <<< 5 ||| t.index]
+  | .ldpFrame t u b off => some [0xA9400000 ||| off.val <<< 15 ||| u.index <<< 10 ||| b.index <<< 5 ||| t.index]
+  | .stpFrameAt t u b off => some [0xA9000000 ||| off.val <<< 15 ||| u.index <<< 10 ||| b.index <<< 5 ||| t.index]
+  | .saveFrame128 => some [0xA9B87BFD]
+  | .restoreFrame128 => some [0xA8C87BFD]
+  | .restoreFrame16 => some [0xA8C17BFD]
+  | .subSp16 => some [0xD10043FF]
+  | .addSp16 => some [0x910043FF]
   | .vg i => i.encode
   | .ld1D t n post =>
     some [(if post then 0x0CDF7C00 else 0x0C407C00) ||| n.index <<< 5 ||| t.index]
@@ -570,12 +816,20 @@ def Instr.encode : Instr → Option (List Nat)
   | .ld4r t n post => some [(if post then 0x4DFFE800 else 0x4D60E800) ||| n.index <<< 5 ||| t.index]
   -- SUBS (immediate), ADDS (immediate): `sf op 1 100010 0 imm12 Rn Rd`.
   | .cmpImm n imm => (Enc.addSubImm 0x71000000 .x Enc.r31 n.index imm).map ([·])
+  | .cmpImmW n imm => (Enc.addSubImm 0x71000000 .w Enc.r31 n.index imm.val).map ([·])
+  -- ANDS XZR, Xn, #mask. ROR of a single one by -bit mod 64.
+  | .tstBit n bit => some [0xF240001F ||| ((64 - bit.val) % 64) <<< 16 ||| n.index <<< 5]
   | .subsImm d n imm => (Enc.addSubImm 0x71000000 .x d.index n.index imm).map ([·])
   | .addsImm d n imm => (Enc.addSubImm 0x31000000 .x d.index n.index imm).map ([·])
   -- AND (immediate), 64-bit: `1 00 100100 N immr imms Rn Rd`, `N = 1`.
   | .andImm d n ones rot =>
     if 0 < ones ∧ ones < 64 ∧ rot < 64 then
       some [0x92400000 ||| rot <<< 16 ||| (ones - 1) <<< 10 ||| n.index <<< 5 ||| d.index]
+    else none
+  -- EOR (immediate), opc = 10.
+  | .eorImm d n ones rot =>
+    if 0 < ones ∧ ones < 64 ∧ rot < 64 then
+      some [0xD2400000 ||| rot <<< 16 ||| (ones - 1) <<< 10 ||| n.index <<< 5 ||| d.index]
     else none
   -- ADC: `1 0 0 11010000 Rm 000000 Rn Rd`, `Rm = 31`.
   | .adcZr d n => some [0x9A000000 ||| Enc.rdnm d.index n.index Enc.r31]
@@ -620,7 +874,24 @@ def Instr.encode : Instr → Option (List Nat)
   | .lsrv d n m => some [0x9AC02400 ||| Enc.rdnm d.index n.index m.index]
   | .addLsr d n m sh => some [0x8B400000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
   | .cselZr d n cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index n.index Enc.r31]
-  -- SUBS (shifted register), 64-bit: `1 1 1 01011 00 0 Rm 000000 Rn Rd`, `Rd = 31`.
+  | .subSp k => some [0xD10003FF ||| k.val <<< 10]
+  | .addSp k => some [0x910003FF ||| k.val <<< 10]
+  | .ldpSp t u off => some [0xA94003E0 ||| off.val <<< 15 ||| u.index <<< 10 ||| t.index]
+  | .stpSp t u off => some [0xA90003E0 ||| off.val <<< 15 ||| u.index <<< 10 ||| t.index]
+  | .savePair t u => some [0xA9BF03E0 ||| u.index <<< 10 ||| t.index]
+  | .restorePair t u => some [0xA8C103E0 ||| u.index <<< 10 ||| t.index]
+  | .addsLsl d n m sh => some [0xAB000000 ||| sh.val <<< 10 ||| Enc.rdnm d.index n.index m.index]
+  | .movMask d len rot => some [0xB24003E0 ||| rot.val <<< 16 ||| len.val <<< 10 ||| d.index]
+  | .movn d imm => some [0x92800000 ||| imm.toNat <<< 5 ||| d.index]
+  | .csetCs d => some [0x9A9F37E0 ||| d.index]
+  | .adcZero d => some [0x9A1F03E0 ||| d.index]
+  | .csetmCc d => some [0xDA9F23E0 ||| d.index]
+  | .cselZeroLeft d m cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index Enc.r31 m.index]
+  | .adcsZr d n => some [0xBA1F0000 ||| n.index <<< 5 ||| d.index]
+  | .sbcsZr d n => some [0xFA1F0000 ||| n.index <<< 5 ||| d.index]
+  | .sbcZr d n => some [0xDA1F0000 ||| n.index <<< 5 ||| d.index]
+  | .sbcsFlags n => some [0xFA1F001F ||| n.index <<< 5]
+  | .cmpZr n => some [0xEB1F001F ||| n.index <<< 5]
   | .cmpReg n m => some [0xEB000000 ||| Enc.rdnm Enc.r31 n.index m.index]
 where
   /-- An STP or LDP (SIMD&FP) through `sp` with `imm7`. -/
@@ -635,11 +906,12 @@ where
     else none
 
 /-- A relocation the linker resolves in a program's machine code: the byte
-offset of its instruction, its ELF type, and the symbol it names. -/
+offset of its instruction, ELF type, symbol and byte addend. -/
 structure Reloc where
   off : Nat
   type : String
   sym : String
+  addend : Nat
   deriving DecidableEq, Repr
 
 /-- The word of a branch on `c` by `off` words from it: CBZ or CBNZ (`sf
@@ -654,18 +926,86 @@ def branchWord (c : Cond) (off : Int) : Option Nat :=
       | .flags cc => 0x54000000 ||| imm19 <<< 5 ||| Enc.cond cc)
   else none
 
-/-- The word of `b` forward by `off` words (B: `000101 imm26`); `none` if it
+/-- The word of `b` by `off` words (B: `000101 imm26`); `none` if it
 does not fit. -/
-def jumpWord (off : Nat) : Option Nat :=
-  if off < 2 ^ 25 then some (0x14000000 ||| off) else none
+def jumpWord (off : Int) : Option Nat :=
+  if -2 ^ 25 ≤ off ∧ off < 2 ^ 25 then some (0x14000000 ||| (off % 2 ^ 26).toNat) else none
 
 /-- NOP (`HINT #0`), which `align` pads with. -/
 def nopWord : Nat := 0xD503201F
 
+/-- Both halves address the same symbol plus addend, even when the
+offset carries into a different page. -/
+def address (ws : List Nat) (rs : List Reloc) (o : Nat) (d : Reg)
+    (name : String) (off : Nat) : List Nat × List Reloc :=
+  let pos := 4 * (o + ws.length)
+  (ws ++ [0x90000000 ||| d.index, 0x91000000 ||| d.index <<< 5 ||| d.index],
+    rs ++ [⟨pos, "R_AARCH64_ADR_PREL_PG_HI21", name, off⟩,
+      ⟨pos + 4, "R_AARCH64_ADD_ABS_LO12_NC", name, off⟩])
+
+/-- The number of NOPs from word `o` to the next 16-byte boundary. -/
+def pad16 (o : Nat) := (4 - o % 4) % 4
+
+/-- NOPs skipped by the even path into the shared CTR or CBC pair loop. -/
+def pairPadding (pairs : Prog isa) (start : Nat) : Nat :=
+  match pairs with
+  -- A shared round entry begins with B, even when the entry itself is ALIGN.
+  | .seq (.block [.vg (.align 4)]) (.ite _ (.loop (.seq (.block _) (.block _)) _) (.block [])) => 0
+  | .seq (.block [.vg (.align 4)]) _ => pad16 start
+  | _ => 0
+
+/-- NOPs skipped by a branch to an aligned block. -/
+def blockPadding (t : Prog isa) (start : Nat) : Nat :=
+  match t with
+  | .block (.vg (.align 4) :: _) => pad16 start
+  | _ => 0
+
+/-- Encode an instruction at the end of a block, retaining the block's
+start offset for alignment and relocation sites. -/
+def layoutInstr (o : Nat) (acc : List Nat × List Reloc) (i : Instr) :
+    Option (List Nat × List Reloc) :=
+  let (ws, rs) := acc
+  match i with
+  | .vg (.adrSym d name) => some (address ws rs o d name 0)
+  | .adrOffset d name off => some (address ws rs o d name off)
+  | .vg (.align k) =>
+    if 4 ≤ k ∧ k ≤ 6 then
+      let w := 2 ^ (k - 2)
+      some (ws ++ List.replicate ((w - (o + ws.length) % w) % w) nopWord, rs)
+    else none
+  | i => i.encode.map fun w => (ws ++ w, rs)
+
+/-- Lay out straight-line code without rebuilding a program node. -/
+def layoutBlock (is : List Instr) (o : Nat) :=
+  is.foldlM (layoutInstr o) ([], [])
+
+/-- The initial jump and every back edge share the round entry. -/
+def layoutRounds (entry body tail : List Instr) (c test : Cond) (o : Nat) :
+    Option (List Nat × List Reloc) := do
+  guard (entry == tail && c == test)
+  let pad := pad16 (o + 1)
+  let (wb, rb) ← layoutBlock body (o + 1 + pad)
+  let (we, re) ← layoutBlock tail (o + 1 + pad + wb.length)
+  let j ← jumpWord (1 + pad + wb.length)
+  let b ← branchWord c (-((wb.length + we.length) : Int))
+  return (j :: List.replicate pad nopWord ++ wb ++ we ++ [b], rb ++ re)
+
+/-- The odd-block prologue and even path must agree on the shared loop,
+including every relocation at its final address. -/
+def layoutPairs (pairs : Prog isa) (odd loop rest : Nat → Option (List Nat × List Reloc))
+    (o : Nat) : Option (List Nat × List Reloc) := do
+  let (wo, ro) ← odd (o + 1)
+  let start := o + wo.length + 2
+  let (wp, rp) ← loop start
+  guard ((← rest start) == (wp, rp))
+  let even ← branchWord (.flags .eq) (wo.length + 2 + pairPadding pairs start : Nat)
+  let done ← branchWord (.flags .ls) (wp.length + 1 : Nat)
+  return (even :: wo ++ done :: wp, ro ++ rp)
+
 /-- The machine code of a program from word `o` on, as rind's build emits
 it, in a function that starts on a 64-byte boundary:
 
-* each instruction's words; `adrSym`'s `adrp` and `add` with zero
+* each instruction's words; `adrSym` and `adrOffset` as `adrp` and `add` with zero
   immediates and their relocations for the linker to fill (ELF for the Arm
   64-bit Architecture, `R_AARCH64_ADR_PREL_PG_HI21` and
   `R_AARCH64_ADD_ABS_LO12_NC`); and `align k`'s NOPs to the next `2 ^ k`-byte
@@ -675,47 +1015,118 @@ it, in a function that starts on a 64-byte boundary:
   branch on `c` past `e`, and `e`, which the `b` would only jump to the next
   word from;
 * `loop body c` as its body followed by the branch on `c` back to its first
-  word.
+  word. For a zero test guarding a loop with the identical test at its
+  tail, share the header: `cmp; b.eq exit; body; b header`. After the
+  first test the model records NE where the machine branches on EQ.
+  Inverting those outcomes and inserting the fixed jumps reveals no more.
+* `entry; if c then do (body; entry) while c` with block operands as
+  B to the shared entry, padding to a 16-byte boundary, body, entry and
+  the branch on c back to body. Both copies of entry and both tests must
+  agree. The unconditional B and the skipped padding have no leaks;
+* direct BL to the symbol whose function body `rind-asm` checks.
 
 `none` for any other control flow, which no program here has, for a branch
 that does not reach, and for an instruction that does not encode. -/
 def layout : Prog isa → Nat → Option (List Nat × List Reloc)
-  | .block is, o =>
-    is.foldlM (init := ([], [])) fun (ws, rs) i =>
-      match i with
-      | .vg (.adrSym d name) =>
-        let at_ := o + ws.length
-        some (ws ++ [0x90000000 ||| d.index, 0x91000000 ||| d.index <<< 5 ||| d.index],
-          rs ++ [⟨4 * at_, "R_AARCH64_ADR_PREL_PG_HI21", name⟩,
-            ⟨4 * (at_ + 1), "R_AARCH64_ADD_ABS_LO12_NC", name⟩])
-      | .vg (.align k) =>
-        if 4 ≤ k ∧ k ≤ 6 then
-          let w := 2 ^ (k - 2)
-          some (ws ++ List.replicate ((w - (o + ws.length) % w) % w) nopWord, rs)
-        else none
-      | i => i.encode.map fun w => (ws ++ w, rs)
-  | .seq a b, o => do
-    let (wa, ra) ← layout a o
-    let (wb, rb) ← layout b (o + wa.length)
-    return (wa ++ wb, ra ++ rb)
-  | .ite c (.block []) e, o => do
-    let (we, re) ← layout e (o + 1)
-    let b ← branchWord c (we.length + 1 : Nat)
-    return (b :: we, re)
-  | .ite c t e, o => do
-    let (we, re) ← layout e (o + 1)
-    let (wt, rt) ← layout t (o + we.length + 2)
-    let b ← branchWord c (we.length + 2 : Nat)
-    let j ← jumpWord (wt.length + 1)
-    return (b :: we ++ j :: wt, re ++ rt)
+  | .block is, o => layoutBlock is o
+  | .call name _, o => some ([0x94000000], [⟨4 * o, "R_AARCH64_CALL26", name, 0⟩])
+  | .seq a b, o =>
+    match a, b with
+    | .block entry, .ite c (.loop (.seq (.block body) (.block tail)) test) (.block []) =>
+      layoutRounds entry body tail c test o
+    | .block [.cmpImm r 0], .ite (.flags .eq) (.block [])
+        (.loop (.seq body (.block [.cmpImm r' 0])) (.flags .ne)) => do
+      guard (r == r')
+      let test ← Instr.encode (.cmpImm r 0)
+      let (wb, rb) ← layout body (o + 2)
+      let exit ← branchWord (.flags .eq) (wb.length + 2 : Nat)
+      let back ← jumpWord (-((wb.length + 2 : Nat) : Int))
+      return (test ++ [exit] ++ wb ++ [back], rb)
+    | a, b => do
+      let (wa, ra) ← layout a o
+      let (wb, rb) ← layout b (o + wa.length)
+      return (wa ++ wb, ra ++ rb)
+  | .ite c t e, o =>
+    match t with
+    | .block [] => do
+      let (we, re) ← layout e (o + 1)
+      let b ← branchWord c (we.length + 1 : Nat)
+      return (b :: we, re)
+    | t =>
+      match c, e with
+      | .flags .eq, .seq odd (.ite (.flags .ls) (.block []) rest) =>
+        layoutPairs t (layout odd) (layout t) (layout rest) o
+      | c, e => do
+        let (we, re) ← layout e (o + 1)
+        let (wt, rt) ← layout t (o + we.length + 2)
+        let pad := blockPadding t (o + we.length + 2)
+        let b ← branchWord c (we.length + 2 + pad : Nat)
+        let j ← jumpWord (wt.length + 1)
+        return (b :: we ++ j :: wt, re ++ rt)
   | .loop body c, o => do
     let (wb, rb) ← layout body o
     let b ← branchWord c (-(wb.length : Int))
     return (wb ++ [b], rb)
   | _, _ => none
 
+termination_by structural p => p
+
+/-- A loop with a conditional exit between its head and tail. The
+duplicated head must encode identically at the shared address. Both
+tests in the model use CBNZ, the inverse of the CBZ to the shared exit. -/
+def scheduleArm (arm : Prog isa) (o : Nat) :
+    Option (Nat × List Reloc × (Nat → Option (List Nat))) := do
+  let .seq init (.seq head (.ite (.vg (.nonzero .x r))
+      (.loop (.seq tail again) (.vg (.nonzero .x r'))) (.block []))) := arm | none
+  guard (r == r')
+  let (wi, ri) ← layout init o
+  let start := o + wi.length
+  let (wh, rh) ← layout head start
+  guard ((← layout again start) == (wh, rh))
+  let test := start + wh.length
+  let (wt, rt) ← layout tail (test + 1)
+  let back ← jumpWord (-((wh.length + wt.length + 1 : Nat) : Int))
+  let stop := test + wt.length + 2
+  let pad := pad16 stop
+  return (stop + pad, ri ++ rh ++ rt, fun exit => do
+    let out ← branchWord (.vg (.zero .x r)) ((exit : Int) - test)
+    return wi ++ wh ++ out :: wt ++ back :: List.replicate pad nopWord)
+
+/-- Function-level layouts where multiple branches share a return or
+final block. Each subprogram uses its real word offset for relocations. -/
+def functionBody : Prog isa → Option (List Nat × List Reloc)
+  -- Three aligned key schedules all exit to the same final transform.
+  | .seq init (.seq (.ite (.flags .hi) large (.ite (.flags .eq) medium small)) last) => do
+    let (wi, ri) ← layout init 0
+    let (m, rs, smallWords) ← scheduleArm small (wi.length + 2)
+    let (l, rm, mediumWords) ← scheduleArm medium m
+    let (exit, rl, largeWords) ← scheduleArm large l
+    let hi ← branchWord (.flags .hi) ((l : Int) - wi.length)
+    let eq ← branchWord (.flags .eq) ((m : Int) - wi.length - 1)
+    let (wf, rf) ← layout last exit
+    return (wi ++ [hi, eq] ++ (← smallWords exit) ++ (← mediumWords exit) ++
+      (← largeWords exit) ++ wf, ri ++ rs ++ rm ++ rl ++ rf)
+  -- CBC: the empty case returns at the end of the encryption arm.
+  -- Encryption unconditionally jumps over padding to its loop.
+  | .ite (.vg (.zero .x r)) (.block []) (.seq (.block [.cmpImmW d 0])
+      (.ite (.flags .eq) dec (.seq init enc))) => do
+    let cmp ← Instr.encode (.cmpImmW d 0)
+    let (wi, ri) ← layout init 3
+    let pad := pad16 (4 + wi.length)
+    let j ← jumpWord (pad + 1)
+    let start := 4 + wi.length + pad
+    let (we, re) ← layout enc start
+    let abort := start + we.length
+    let skip := pad16 (abort + 1)
+    let empty ← branchWord (.vg (.zero .x r)) abort
+    let decrypt ← branchWord (.flags .eq) ((abort : Int) + 1 + skip - 2)
+    let (wd, rd) ← layout dec (abort + 1 + skip)
+    return (empty :: cmp ++ [decrypt] ++ wi ++ j :: List.replicate pad nopWord ++ we ++
+      retWord :: List.replicate skip nopWord ++ wd, ri ++ re ++ rd)
+  | c => layout c 0
+
 /-- The machine code of a function whose body is `c`: the body, then `ret`. -/
 def function (c : Prog isa) : Option (List Nat × List Reloc) :=
-  (layout c 0).map fun (ws, rs) => (ws ++ [retWord], rs)
+  (functionBody c).map fun (ws, rs) => (ws ++ [retWord], rs)
 
 end Rind.AArch64

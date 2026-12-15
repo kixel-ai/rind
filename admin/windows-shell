@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Runs the command after it with what the flake's `prove` dev shell provides
-# on Linux and macOS, on a native Windows x86_64 host, in Git for Windows'
+# on Linux and macOS, but the nanoda and con-ron forks, on a native Windows x86_64 host, in Git for Windows'
 # bash, where nix does not run: `admin/windows-shell admin/prove lean`, as
 # `nix develop .#prove --command admin/prove lean` there. `admin/prove` runs
 # itself through it on Windows. CONTRIBUTING.md's Windows setup lists what it
 # needs of the host: Git for Windows, rustup, elan, and Python 3.11 or later.
 #
-# Charon and Aeneas come from kixel-ai/aeneas's release `rind-<tag>`, for each
-# `tag` flake.nix's `aeneas-release` and `aeneas-dalek-release` name: upstream's
+# Charon and Aeneas come from kixel-ai/aeneas's release `rind-<tag>`, for the
+# tag flake.nix's `aeneas-release` names: upstream's
 # release of that tag, built for Windows with rind's patches that make it
 # write the same translation as on Linux, which UPSTREAM.md's "Charon and
-# Aeneas" lists. It checks each against the hash flake.nix's
-# `aeneas-windows-hash` and `aeneas-dalek-windows-hash` pin, installs it in
+# Aeneas" lists. It checks the hash flake.nix's
+# `aeneas-windows-hash` pins, installs it in
 # `~/.cache/rind/aeneas/<tag>-<hash>/` with a `charon` that sets what flake.nix's
 # wrapper does, and installs with rustup the nightly its `rust-toolchain`
 # names and the stable Rust flake.nix's `rust-stable` does. The standard
@@ -100,7 +100,7 @@ toolchain() {
     done
 }
 
-# Installs the nightly `$1` with what flake.nix's `mk-rust-charon` gives it,
+# Installs the nightly `$1` with what flake.nix's `rust-charon` gives it,
 # and prints its `bin`.
 nightly() {
     toolchain "$1" rustc-dev,rust-src,llvm-tools,miri \
@@ -183,8 +183,6 @@ stable=$(sed -n 's/^ *rust-stable = pkgs\.rust-bin\.stable\."\([0-9.]*\)";$/\1/p
 toolchain "$stable" llvm-tools x86_64-unknown-linux-gnu,aarch64-unknown-linux-gnu,armv7-unknown-linux-gnueabihf
 main=$(flake_string aeneas-release)
 main_hash=$(flake_string aeneas-windows-hash)
-dalek=$(flake_string aeneas-dalek-release)
-dalek_hash=$(flake_string aeneas-dalek-windows-hash)
 main_dir=$(release "$main" "$main_hash")
 main_channel=$(channel "$main_dir")
 main_bin=$(nightly "$main_channel")
@@ -195,11 +193,7 @@ for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu armv7-unknown-l
     fi
 done
 wrap "$main_dir" "$main_bin" RUSTUP_TOOLCHAIN="$main_channel" CHARON_MIRI_SYSROOTS="$(cygpath -w "$sysroots")"
-dalek_dir=$(release "$dalek" "$dalek_hash")
-dalek_channel=$(channel "$dalek_dir")
-# BAIF's specs need no sysroot of rind's.
-wrap "$dalek_dir" "$(nightly "$dalek_channel")" RUSTUP_TOOLCHAIN="$dalek_channel"
 flock -u "$lock"
 # Rust run outside Charon is flake.nix's `rust-stable`, as in its dev shells.
-export PATH=$main_dir/bin:$PATH DALEK_AENEAS=$dalek_dir/bin RUSTUP_TOOLCHAIN=$stable RIND_WINDOWS_SHELL=1
+export PATH=$main_dir/bin:$PATH RUSTUP_TOOLCHAIN=$stable RIND_WINDOWS_SHELL=1
 exec "$@"

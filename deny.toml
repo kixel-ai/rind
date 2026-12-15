@@ -14,9 +14,8 @@ ignore = [
     # hax's verification toolchain compiles; no build of rind does.
     "RUSTSEC-2026-0173",
 
-    # crypto-bigint 0.5 timing: openmls_rust_crypto, which rind-openmls's
-    # tests compare against, reaches it through p256 and p384 0.13. No
-    # published crate depends on it.
+    # crypto-bigint 0.5 timing: rind-fuzz uses elliptic-curve 0.13 through
+    # p256, p384, and p521. No published crate ships it.
     "RUSTSEC-2026-0387",
 
     # curve25519-dalek's AVX-512 backend miscomputes some scalar
@@ -31,11 +30,6 @@ ignore = [
     # crate is no vulnerability, so the waiver stands until object_store drops them.
     "RUSTSEC-2026-0542",
     "RUSTSEC-2026-0543",
-
-    # paste is unmaintained (proc-macro, build-time only). rs-matter-sc's
-    # pinned-init reaches it; rind's SPAKE2+ test against rs-matter's engine is
-    # the only user, as a dev-dependency.
-    "RUSTSEC-2024-0436",
 ]
 
 [licenses]

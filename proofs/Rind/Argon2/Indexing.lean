@@ -111,11 +111,11 @@ private theorem decide_index_eq_zero (index : Usize) :
     (decide (index = 0#usize)).toNat = if index.val = 0 then 1 else 0 := by
   simp [index_eq_zero_iff, Bool.toNat]
 
-/-- The extracted reference column is the RFC's zz-th entry of W on the
-64-bit targets. Success of the translation checks each arithmetic operation. -/
+/-- The extracted reference column is the RFC's zz-th entry of W. Before
+wrapping, the start and relative index are both below the lane length. -/
 theorem reference_index_spec (geometry : mid.argon2.Geometry) (pass : U32)
     (slice index : Usize) (j1 : U32) (sameLane : Bool)
-    (h64 : System.Platform.numBits = 64)
+    (hfit : 2 * geometry.lane_len.val ≤ Usize.size)
     (hsegment : 2 ≤ geometry.segment_len.val)
     (hlen : geometry.lane_len.val = 4 * geometry.segment_len.val)
     (hmem : geometry.lane_len.val < wordBase)
@@ -130,7 +130,7 @@ theorem reference_index_spec (geometry : mid.argon2.Geometry) (pass : U32)
   dsimp only
   let segment := geometry.segment_len.val
   let count := referenceCount segment pass.val slice.val index.val sameLane
-  have husize : Usize.size = reciprocalBase := by simp [Usize.size, Usize.numBits, h64, reciprocalBase]
+  have husize := usize_size_ge
   have hword : j1.val < wordBase := j1.hBounds
   obtain ⟨hpositive, hcount⟩ := referenceCount_bounds hsegment hslice hfirst hindex hforced
   obtain ⟨hy, hord⟩ := referenceOrdinal_lt hpositive hword
@@ -139,7 +139,6 @@ theorem reference_index_spec (geometry : mid.argon2.Geometry) (pass : U32)
   have hslice_mul : slice.val * segment ≤ 3 * segment :=
     Nat.mul_le_mul_right segment (by omega)
   have hcolumn : slice.val * segment + index.val < 4 * segment := by omega
-  have hword_to_double : 2 * wordBase < reciprocalBase := by decide
   have hmax : 4 * segment < wordBase := by simpa [segment, ← hlen] using hmem
   have hstart : referenceStart segment pass.val slice.val < 4 * segment := by
     unfold referenceStart
@@ -254,8 +253,12 @@ theorem reference_index_spec (geometry : mid.argon2.Geometry) (pass : U32)
       step as ⟨narrowed, hnarrowed⟩
       have hnarrowed' : narrowed.val = referenceOrdinal count j1.val := by
         rw [hnarrowed, UScalar.cast_val_eq, hrelv]
-        simpa [h64, reciprocalBase] using
-          Nat.mod_eq_of_lt (hord.trans (hcount.trans (hmax.trans (by decide : wordBase < reciprocalBase))))
+        apply Nat.mod_eq_of_lt
+        simpa [Usize.size, Usize.numBits] using hord.trans (hcount.trans (hmax.trans_le husize))
+      have hroom : start.val + narrowed.val < Usize.size := by
+        rw [hstart', hnarrowed']
+        have : 2 * (4 * segment) ≤ Usize.size := by rw [← hlen]; exact hfit
+        omega
       step as ⟨column, hcolumn'⟩
       have hsum : column.val < 2 * (4 * segment) := by
         rw [hcolumn', hstart', hnarrowed']

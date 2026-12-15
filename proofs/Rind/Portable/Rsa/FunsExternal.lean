@@ -54,12 +54,10 @@ def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
   | .MismatchedSec1Curve => .MismatchedSec1Curve
   | .MismatchedSec1PublicKey => .MismatchedSec1PublicKey
   | .MismatchedSpkiAlgorithm => .MismatchedSpkiAlgorithm
-  | .DuplicateIdentifier => .DuplicateIdentifier
-  | .UnknownIdentifier => .UnknownIdentifier
-  | .MismatchedCommitments => .MismatchedCommitments
   | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
   | .UnsupportedCurve => .UnsupportedCurve
   | .X25519CannotSign => .X25519CannotSign
+  | .X448CannotSign => .X448CannotSign
 
 /-- An `Error` of `Rind.Der`'s, as this translation's. -/
 def errOfDer : rind.der.error.Error → error.Error

@@ -22,9 +22,9 @@
 //! which `admin/prove` tests against the CPU, and
 //! `proofs/Rind/X86_64/ChaCha20Cipher.lean` proves the bytes `cipher` writes
 //! at every length the block counter covers on those, HACL*'s rounds, and the
-//! aws-lc SSSE3 routine, whose object code
-//! `proofs/hol-light/x86_64/chacha20_ctr32_ssse3_4x.ml` proves against RFC
-//! 8439 in HOL Light, of the `x86_64-unknown-linux-gnu` build, in place on a nonempty buffer.
+//! aws-lc SSSE3 routine. `proofs/Rind/X86_64/ChaCha20Ssse3Proof.lean`
+//! proves the Linux x86_64 GNU object's in-place RFC 8439 encryption
+//! and secret-independent branch and address trace.
 
 use core::arch::x86_64::*;
 use core::mem::MaybeUninit;
@@ -208,8 +208,8 @@ unsafe fn cipher_ssse3_4x(
     counter_nonce: &[u32; 4],
     buffer: &mut [u8],
 ) {
-    let (ptr, len) = (buffer.as_mut_ptr(), buffer.len());
-    // SAFETY: `buffer` is `len` readable and writable bytes, at least one as
+    let io = buffer.as_mut_ptr();
+    // SAFETY: `buffer` is `buffer.len()` readable and writable bytes, at least one as
     // the caller ensures, which the routine allows to alias exactly, and
     // `key` and `counter_nonce` are 8 and 4 words. The token proves the
     // `ssse3` cpu feature. Its 32-bit counter adds the block index mod 2^32,
@@ -219,7 +219,7 @@ unsafe fn cipher_ssse3_4x(
     // output, not the ones computed: the routine's fourth lane may wrap past
     // the last block, whose keystream nothing reads.
     unsafe {
-        asm_call!(unsafe extern "sysv64" chacha20_ctr32_ssse3_4x(ptr, ptr, len, key, counter_nonce))
+        asm_call!(unsafe extern "sysv64" chacha20_ctr32_ssse3_4x(io, io, buffer.len(), key, counter_nonce))
     }
 }
 
@@ -267,9 +267,8 @@ struct Words([u32; 32]);
 #[repr(C, align(64))]
 struct Bytes([u8; 49]);
 
-// On Linux both tables share one section, so the routine's object, as
-// `admin/prove` extracts it for its HOL Light proof, reads one read-only
-// section, the one s2n-bignum's ELF reader takes.
+// Linux places both tables in one section. The object check resolves
+// each relocation relative to its own table's offset in that section.
 // SAFETY: the attribute only names the output section, which the linker
 // places with the other `.rodata.*` sections. The bytes are these tables.
 #[cfg_attr(

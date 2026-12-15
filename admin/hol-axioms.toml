@@ -16,6 +16,12 @@
 # - `theorem`: the theorem the axiom restates.
 # - `core`: for a block inlined without its `ret`, the routine's core theorem,
 #   whose frame names the registers its body writes.
+# - `frame` is used only with `fold` and names the original theorem whose
+#   frame the corollary must match. `fold` lists definitions to fold after
+#   expanding lets and before projecting the returned equalities.
+# - `table` and `statics`: a checked read-only section and the Rust statics
+#   that fix its size and alignment. `shared` names a shared instruction list.
+# - `peephole`: the Lean contract for a block marked as rewritten by RindIsa.
 #
 # Each `[[vocab]]` maps one HOL Light constant, at one type, or one closed
 # term, to Lean:
@@ -33,6 +39,12 @@
 # - `curry`: the constant takes a pair, which must be written out, and its Lean
 #   takes the pair's components as separate arguments.
 # - `import`: the Lean module that defines the Lean, if not `Rind.Spec`.
+# - `packed`: the input digit width for a prefix computed from a byte
+#   buffer. `signed` distinguishes signed results from nonnegative ones.
+# - `bytes`: the exact size of a checked lookup table.
+# - `schedules`: each Rust schedule type and its Lean word and count projections.
+# - `static`: a checked static supplying the table instead of a parameter.
+# - `store`: the byte order of the words a vector store serializes.
 # - `why`: why the Lean means what the HOL Light means.
 
 [[axiom]]
@@ -123,38 +135,6 @@ theorem = "BIGNUM_MOD_N25519_SUBROUTINE_CORRECT"
 core = "BIGNUM_MOD_N25519_CORRECT"
 
 [[axiom]]
-name = "bignum_add_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_add_p25519::bignum_add_p25519"
-file = "x86/proofs/bignum_add_p25519.ml"
-theorem = "BIGNUM_ADD_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_ADD_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sub_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sub_p25519::bignum_sub_p25519"
-file = "x86/proofs/bignum_sub_p25519.ml"
-theorem = "BIGNUM_SUB_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_SUB_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sqr_p25519_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sqr_p25519::bignum_sqr_p25519"
-file = "x86/proofs/bignum_sqr_p25519.ml"
-theorem = "BIGNUM_SQR_P25519_SUBROUTINE_CORRECT"
-core = "BIGNUM_SQR_P25519_CORRECT"
-
-[[axiom]]
-name = "bignum_sqr_p25519_alt_spec_generated"
-module = "S2nCurve25519"
-wrapper = "rind::low::x86_64::bignum_sqr_p25519_alt::bignum_sqr_p25519_alt"
-file = "x86/proofs/bignum_sqr_p25519_alt.ml"
-theorem = "BIGNUM_SQR_P25519_ALT_SUBROUTINE_CORRECT"
-core = "BIGNUM_SQR_P25519_ALT_CORRECT"
-
-[[axiom]]
 name = "bignum_add_p521_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_add_p521::bignum_add_p521"
@@ -183,6 +163,7 @@ name = "bignum_mul_p521_spec_generated"
 module = "S2nNist"
 wrapper = "rind::low::x86_64::bignum_mul_p521::bignum_mul_p521"
 file = "x86/proofs/bignum_mul_p521.ml"
+peephole = { import = "Rind.X86_64.MulP521", contract = "MulP521.Contract Rind.X86_64.MulP521.rewritten" }
 theorem = "BIGNUM_MUL_P521_SUBROUTINE_CORRECT"
 core = "BIGNUM_MUL_P521_CORRECT"
 
@@ -1017,7 +998,6 @@ lean = "(rind.spec.p521Add {0} {1})"
 import = "Rind.Nist"
 why = "HOL Light's `P521_GROUP` proves `group_mul p521_group` is `weierstrass_add` over the integers mod the curve's prime with its `a`, which `nist.add` in `Rind/Spec.lean` transliterates, reading `a` as `p - 3` and never reading `b`"
 
-
 [[vocab]]
 shape = "(IN ?0 (group_carrier p256_group))"
 type = "bool"
@@ -1669,13 +1649,6 @@ import = "Rind.Ed25519"
 why = "`edB` in `Rind/Ed25519.lean` is the numerals of `E_25519`'s definition in s2n-bignum's `EC/edwards25519.ml`"
 
 [[vocab]]
-shape = "(jacobi (, ?0 p_25519))"
-type = "int"
-lean = "(jacobiSym (({0} : Nat) : Int) rind.spec.p25519)"
-import = "Mathlib.NumberTheory.LegendreSymbol.JacobiSymbol"
-why = "HOL Light's `JACOBI_PRIME` gives `jacobi (a, p)` for a prime p as 0 when p divides a, 1 when a is a square mod p, and -1 otherwise, which is Mathlib's `legendreSym p a` and so its `jacobiSym a p` (`jacobiSym_eq_legendreSym`) for the prime p_25519 (`PRIME_P25519`)"
-
-[[vocab]]
 hol = "EVEN"
 type = "num->bool"
 lean = "(Even {0})"
@@ -1694,3 +1667,177 @@ type = "(int#int)option"
 lean = "(rind.spec.p521Pow {0} {1})"
 import = "Rind.Nist"
 why = "`group_pow` multiplies `group_id` by the point n times, as `nist.pow` does with `nist.add`, the group law `P521_GROUP` gives, from `none`, which `P521_GROUP` shows is `group_id p521_group`"
+
+[[vocab]]
+hol = "EL"
+type = "num->((16)word)list->(16)word"
+lean = "({1}[{0}]!)"
+why = "`EL i l` is `l`'s element `i`, as `l[i]!` is where `i < LENGTH l`; beyond it `EL` is `HD` of an iterate of `TL []`, both of which HOL Light leaves unspecified, so a theorem holds whatever their values, including `TL [] = []` and `HD []` the zero word, where `EL` past the end is `l[i]!`'s default"
+
+[[vocab]]
+hol = "="
+type = "((64)word)list->((64)word)list->bool"
+lean = "({0} = {1})"
+why = "equality of lists of lanes"
+
+[[vocab]]
+hol = "keccak"
+type = "num->((64)word)list->((64)word)list"
+lean = "(rind.spec.keccak {0} {1})"
+import = "Rind.Keccak"
+why = "the same iteration of the Keccak round over 25 lanes, in row-major order"
+
+[[vocab]]
+hol = "round_constants"
+type = "((64)word)list"
+lean = "rind.spec.keccakRoundConstants"
+import = "Rind.Keccak"
+why = "the list of lane constants from the HOL Light Keccak specification"
+
+[[vocab]]
+shape = "(num_of_wordlist (MAP compress_d4 ?0))"
+type = "num"
+lean = "(rind.spec.s2n.numOfWords 4 ({0}.map (fun x => rind.spec.s2n.compressD 4 x.toNat)))"
+import = "Rind.MlKemPacking"
+why = "mlkem-native's `compress_d4` takes the low 4 bits of (val x * 16 + 1664) DIV 3329, and num_of_wordlist packs them least significant first"
+
+[[vocab]]
+shape = "(num_of_wordlist (MAP compress_d5 ?0))"
+type = "num"
+lean = "(rind.spec.s2n.numOfWords 5 ({0}.map (fun x => rind.spec.s2n.compressD 5 x.toNat)))"
+import = "Rind.MlKemPacking"
+why = "mlkem-native's `compress_d5` takes the low 5 bits of (val x * 32 + 1664) DIV 3329, and num_of_wordlist packs them least significant first"
+
+[[vocab]]
+shape = "(num_of_wordlist (MAP compress_d10 ?0))"
+type = "num"
+lean = "(rind.spec.s2n.numOfWords 10 ({0}.map (fun x => rind.spec.s2n.compressD 10 x.toNat)))"
+import = "Rind.MlKemPacking"
+why = "mlkem-native's `compress_d10` takes the low 10 bits of (val x * 1024 + 1664) DIV 3329, and num_of_wordlist packs them least significant first"
+
+[[vocab]]
+shape = "(num_of_wordlist (MAP compress_d11 ?0))"
+type = "num"
+lean = "(rind.spec.s2n.numOfWords 11 ({0}.map (fun x => rind.spec.s2n.compressD 11 x.toNat)))"
+import = "Rind.MlKemPacking"
+why = "mlkem-native's `compress_d11` takes the low 11 bits of (val x * 2048 + 1664) DIV 3329, and num_of_wordlist packs them least significant first"
+
+[[vocab]]
+hol = "mldsa_pointwise_consts"
+type = "(int)list"
+lean = "rind.x86_64.MlDsaTables.pointwiseConsts"
+import = "Rind.X86_64.MlDsaTables"
+why = "`admin/prove` writes this table from the HOL Light definition"
+
+[[vocab]]
+hol = "mldsa_pointwise_acc_consts"
+type = "(int)list"
+lean = "rind.x86_64.MlDsaTables.pointwiseAccConsts"
+import = "Rind.X86_64.MlDsaTables"
+why = "`admin/prove` writes this table from the HOL Light definition"
+
+[[vocab]]
+hol = "mldsa_forward_ntt"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.mldsa.forwardNtt {0} {1})"
+import = "Rind.S2nMlDsa"
+why = "`forwardNtt` transliterates `mldsa_forward_ntt` in s2n-bignum’s `common/mlkem_mldsa.ml`"
+
+[[vocab]]
+hol = "mldsa_inverse_ntt"
+type = "(num->int)->num->int"
+lean = "(rind.spec.s2n.mldsa.inverseNtt {0} {1})"
+import = "Rind.S2nMlDsa"
+why = "`inverseNtt` transliterates `mldsa_inverse_ntt` in s2n-bignum’s `common/mlkem_mldsa.ml`"
+
+[[vocab]]
+hol = "mldsa_pointwise"
+type = "(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.mldsa.pointwise {0} {1} {2})"
+import = "Rind.S2nMlDsa"
+why = "`pointwise` transliterates `mldsa_pointwise` in s2n-bignum’s `common/mlkem_mldsa.ml`"
+
+[[vocab]]
+hol = "mldsa_pointwise_acc_l4"
+type = "(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.mldsa.holAccL4 {0} {1} {2})"
+import = "Rind.S2nMlDsa"
+why = "`holAccL4` transliterates `mldsa_pointwise_acc_l4` in s2n-bignum’s `common/mlkem_mldsa.ml`"
+
+[[vocab]]
+hol = "mldsa_pointwise_acc_l5"
+type = "(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.mldsa.holAccL5 {0} {1} {2})"
+import = "Rind.S2nMlDsa"
+why = "`holAccL5` transliterates `mldsa_pointwise_acc_l5` in s2n-bignum’s `common/mlkem_mldsa.ml`"
+
+[[vocab]]
+hol = "mldsa_pointwise_acc_l7"
+type = "(num->int)->(num->int)->num->int"
+lean = "(rind.spec.s2n.mldsa.holAccL7 {0} {1} {2})"
+import = "Rind.S2nMlDsa"
+why = "`holAccL7` transliterates `mldsa_pointwise_acc_l7` in s2n-bignum’s `common/mlkem_mldsa.ml`"
+
+[[vocab]]
+hol = "FST"
+type = "num#int->num"
+lean = "{0}.1"
+why = "the first component of a pair"
+
+[[vocab]]
+hol = "SND"
+type = "num#int->int"
+lean = "{0}.2"
+why = "the second component of a pair"
+
+[[vocab]]
+hol = "mldsa_decompose_32"
+type = "num->num#int"
+lean = "(rind.spec.mldsa.holDecompose 523776 {0})"
+why = "`holDecompose` transliterates the decomposition with modulus 523776"
+import = "Rind.MlDsaRounding"
+
+[[vocab]]
+hol = "mldsa_use_hint_32"
+type = "num->num->num"
+lean = "(rind.spec.mldsa.holUseHint32 {0} {1})"
+why = "`holUseHint32` applies the same conditional update of the high part"
+import = "Rind.MlDsaRounding"
+
+[[vocab]]
+hol = "mldsa_decompose_88"
+type = "num->num#int"
+lean = "(rind.spec.mldsa.holDecompose 190464 {0})"
+why = "`holDecompose` transliterates the decomposition with modulus 190464"
+import = "Rind.MlDsaRounding"
+
+[[vocab]]
+hol = "mldsa_use_hint_88"
+type = "num->num->num"
+lean = "(rind.spec.mldsa.holUseHint88 {0} {1})"
+why = "`holUseHint88` applies the same conditional update of the high part"
+import = "Rind.MlDsaRounding"
+
+[[vocab]]
+shape = "(MAP iword ?0)"
+type = "((32)word)list"
+lean = "({0}.map (BitVec.ofInt 32))"
+why = "`iword` and `BitVec.ofInt 32` both take the residue modulo 2 ^ 32"
+
+[[vocab]]
+hol = "="
+type = "((32)word)list->((32)word)list->bool"
+lean = "({0} = {1})"
+why = "equality of lists of 32-bit words"
+
+[[vocab]]
+hol = "="
+type = "(32)word->(32)word->bool"
+lean = "({0} = {1})"
+why = "equality of 32-bit words"
+
+[[vocab]]
+hol = "word"
+type = "num->(32)word"
+lean = "(BitVec.ofNat 32 {0})"
+why = "the low 32 bits of a natural number"

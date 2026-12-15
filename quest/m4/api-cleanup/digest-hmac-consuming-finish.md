@@ -16,12 +16,6 @@ Decided 2026-12-12 (maintainer, `/quest-plan`): ✅ make `digest::Context::finis
 - In `rind/src/high/hmac.rs`:
   - Change `Context::sign(self) -> Tag` to consume `self` (skipping the `self.inner = self.key.inner.resume()` reset work on drop).
   - Add `Context::sign_reset(&mut self) -> Tag` that returns the tag and restarts under the same key.
-- Update callers across the workspace (`rind/src/lib.rs`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m`, `rind-object-store`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind/tests/`, `MIGRATING.md`), using `finish_reset` / `sign_reset` where contexts are intentionally reused in place.
+- Update callers across the workspace (`rind/src/lib.rs`, `rind-rustls`, `rind-ring`, `rind-aws-lc-rs`, `rind-dimpl`, `rind-str0m`, `rind-object-store`, `rind-jsonwebtoken`, `rind-bench`, `fuzz`, `rind/tests/`, `docs/migrating/guide.md`), using `finish_reset` / `sign_reset` where contexts are intentionally reused in place.
 - Update Lean proofs (`DigestDispatch`, `HmacDispatch`, `HmacApi`, and related files) and verify with `admin/prove lean`, `admin/ctgrind`, and `just ci`.
-- Mark the PR as breaking (`feat!:`) per `STABILITY.md`.
-
-## Required
-
-- [Remove rind-openmls and the five RustCrypto trait bridges](/quest/m0/slim-down/remove-unused-adapters.md) - avoids churning `rind-digest` and `rind-openmls` before their removal
-- [Remove the six unused niche protocols and dead group internals from rind](/quest/m0/slim-down/remove-niche-protocols.md) - avoids churning niche-protocol callers
-- [Remove rind-python (pyrind and pyrind-cryptography)](/quest/m0/slim-down/remove-python.md) - avoids churning `rind-python` before its removal
+- Mark the PR as breaking (`feat!:`) per `docs/stability.md`.

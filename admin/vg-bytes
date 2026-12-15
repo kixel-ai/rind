@@ -30,7 +30,10 @@ VEX `vpmadd52luq` and `vpmadd52huq` marked `{vex}`.
 It writes `<out>/groups.tsv`, the instructions of VG's code for `vg-cosim`,
 one line per distinct instruction of the model: its kind (`insn`, `branch`,
 `call`), its text (the lines of an instruction the printer prints as more
-than one, joined by `; `), and its machine code in hex.
+than one, joined by `; `), and its machine code in hex. On AArch64 it also
+writes `imported.tsv` for the instruction inventory: only the functions
+admin/import-vg takes, including every occurrence of layout instructions and each
+branch word before cosimulation redirects branches to its test address.
 
 Usage: admin/vg-bytes <vg-checkout> <x86_64|aarch64> <out-dir> [--progs <file>] [--vex-progs <file>]
        [--rind <rind-object>...] [--smoke]
@@ -41,6 +44,7 @@ import argparse
 import collections
 from contextlib import contextmanager
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -598,6 +602,17 @@ def groups(arch, lines, insns):
     return out
 
 
+def imported_aarch64(vg, text):
+    """All routines the importer takes, even ones optimized out of this build."""
+    importer = runpy.run_path(str(Path(__file__).with_name("import-vg")))
+    items = importer["items_of"](vg / "crates/verified-garbage-asm-aarch64")
+    names = importer["closure"](items, importer["ROOTS"]["aarch64"])
+    routines = {name for name in names if not name.isupper()}  # Tables are uppercase.
+    if missing := routines - text.keys():
+        fail(f"imported routines missing from VG's text: {sorted(missing)}")
+    return routines
+
+
 def read_printed(path):
     """The functions `vg-print` printed to `path`, by name: each its lines."""
     funcs = {}
@@ -751,11 +766,17 @@ def main():
 
     seen = {}
     counts = collections.Counter()
+    imported = imported_aarch64(a.vg, text) if a.arch == "aarch64" else set()
+    # Only the CPU cases are deduplicated here. Check every occurrence's
+    # operand restrictions in Lean before collapsing to constructor rows.
+    inventory = []
 
     # Adds a routine's cosimulation groups, each distinct one once.
-    def add_groups(lines, insns):
+    def add_groups(lines, insns, *, include=False):
         for kind, ls, code in groups(a.arch, lines, insns):
             counts[kind] += 1
+            if include:
+                inventory.append((kind, "; ".join(ls), code))
             if kind == "branch":
                 key = (kind, ls[0].split()[0] + (" " + ls[0].split()[1] if a.arch == "aarch64" else ""))
             elif kind == "call":
@@ -767,7 +788,8 @@ def main():
     for name, lines in text.items():
         if name not in compiled:
             fail(f"{name} is in VG's text but not its compiled code")
-        add_groups(*compare(a.arch, name, lines, compiled[name], assembled[name], "VG's compiled code"))
+        add_groups(*compare(a.arch, name, lines, compiled[name], assembled[name], "VG's compiled code"),
+                   include=name in imported)
         if a.arch == "aarch64":
             # A `.p2align k` in a routine is the model's `align k`, which it
             # runs as a NOP, and the assembler pads with NOPs (`HINT #0`,
@@ -777,6 +799,8 @@ def main():
                 if t.startswith(".p2align "):
                     counts["align"] += 1
                     seen.setdefault(("insn", t), ("insn", [t], NOP))
+                    if name in imported:
+                        inventory.append(("insn", t, NOP))
     printed = check_progs(a, text) if a.progs else {}
     # The Rust dispatchers' own statics, `CHOSEN` in each, are no routine's.
     vg_statics, _ = data_symbols(vg_obj, lambda path: "::dispatch::" not in path)
@@ -805,6 +829,8 @@ def main():
 
     vendored_by_obj = [read_vendored(obj) for obj in a.rind]
     checked = {name for v in vendored_by_obj for name in v}
+    if a.arch == "aarch64" and (extra := checked - imported):
+        fail(f"rind's build has routines outside admin/import-vg's closure: {sorted(extra)}")
 
     def check_vendored(vendored):
         for name, insns in vendored.items():
@@ -831,6 +857,10 @@ def main():
     for (t, vg_raw, llvm_raw), k in sorted(ENCODINGS.items()):
         print(f"admin/vg-bytes: {t!r} is {vg_raw} in VG's code, {llvm_raw} assembled, the same "
               f"instruction disassembled ({k} times)")
+    if a.arch == "aarch64":
+        with open(a.out / "imported.tsv", "w") as f:
+            for row in sorted(inventory):
+                print(*row, sep="\t", file=f)
     with open(a.out / "groups.tsv", "w") as f:
         for kind, ls, code in seen.values():
             if kind in ("insn", "branch", "call"):

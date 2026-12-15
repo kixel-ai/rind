@@ -2,9 +2,10 @@ module
 public import Aeneas
 public import Rind.Hide
 public import Rind.CoreLittleEndian
-public import Rind.Xmd.Model
-public import Rind.SumPasses
-public import Rind.X86_64.Types
+public import Rind.X86_64.DerLink
+public import Rind.X86_64.MlKem.TypesExternal
+public import Rind.X86_64.AesModesCpu
+public import Rind.X86_64.AesNohwModel
 public import Rind.X86_64.PointSelectModel
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -12,7 +13,8 @@ set_option linter.dupNamespace false
 
 /-!
 The rind functions the x86_64 translation leaves opaque, beside those
-`Rind.X86_64.AesGcmModel` and `Rind.X86_64.PointSelectModel` model, and the
+`Rind.X86_64.AesNohwModel`, `Rind.X86_64.AesModesCpu` and
+`Rind.X86_64.PointSelectModel` model, and the
 eight-way Keccak-f's `set_row`, which this file models by hand, quoting its Rust. No proof
 assumes anything about them beyond what
 `Rind.X86_64.S2nBignum`, `Rind.X86_64.AwsLc`, `Rind.X86_64.ValeAesGcm`,
@@ -24,40 +26,42 @@ takes as a hypothesis.
 
 namespace rind.x86_64
 
-/-- Adapt the translation's XMD trait to the shared, quote-checked loop. The
-three digest implementations write into a 64-byte buffer and return its prefix. -/
-def xmdTraitOps {C : Type} (inst : mid.hash_to_curve.Xmd C) (B L : Usize) : rind.xmd.Ops C where
-  blockSize := B.val
-  digestSize := L.val
-  new := inst.new
-  update := fun c b =>
-    let bytes := b.map (@UScalar.mk UScalarTy.U8)
-    if h : bytes.length ≤ Usize.max then inst.update c (Slice.from bytes h) else fail .panic
-  finish := fun c => do
-    let buf ← inst.finish_into c (Array.repeat 64#usize 0#u8)
-    ok ((buf.val.take L.val).map (·.bv))
+/-- Whether rind's modeled build targets `x86_64-unknown-linux-gnu`, whose
+assembly objects `admin/prove` checks. This is a build fact. -/
+opaque build.isLinuxGnu : Result Bool
 
-def mid.hash_to_curve.expand_message_xmd {C : Type} (inst : mid.hash_to_curve.Xmd C)
-    (msg : Slice (Slice U8)) (dst out : Slice U8) :
-    Result ((core.result.Result Unit error.Error) × Slice U8) := do
-  let b ← inst.BLOCK
-  let l ← inst.OUTPUT
-  let result ← rind.xmd.expandMessageXmd (xmdTraitOps inst b l)
-    (msg.val.map (fun part => part.val.map (·.bv))) (dst.val.map (·.bv)) (out.val.map (·.bv))
-  match result with
-  | .wrongLength _ => ok (.Err .WrongLength, out)
-  | .written bytes =>
-    let dst := bytes.map (@UScalar.mk UScalarTy.U8)
-    if h : dst.length ≤ Usize.max then ok (.Ok (), Slice.from dst h) else fail .panic
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p521.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p384.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
 
-/-- `sum_passes`, through `Rind.SumPasses`'s quoted model of its loop, over the
-caller's iterator and the translated `SumPass` instance. -/
-def mid.sum_passes {S T2 P Sc T Sm : Type _} (SumPassInst : mid.SumPass S P Sc T Sm)
-    (iterInst : core.iter.traits.iterator.Iterator T2 (P × Sc)) (terms : T2) : Result Sm :=
-  rind.publicSum.Ops.sumPasses
-    { next := iterInst.next, term := SumPassInst.term, carry := SumPassInst.carry,
-      few := SumPassInst.few, pass := SumPassInst.pass } terms
+/-- What the system source, `getrandom::fill`, writes to the buffer it is
+given on the `i`th draw of one key generation, and whether it failed. Opaque:
+the functional spec leaves the draws out. -/
+opaque mid.p256.PrivateKey.draw :
+    Nat → (s : Slice Std.U8) → Result (getrandom.Draw s.length)
+
+opaque low.x86_64.vpaes_x86_64.VpaesKey.ctr32
+  : low.x86_64.vpaes_x86_64.VpaesKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
+    Result (Slice (Std.Array Std.U8 16#usize))
+
+/-- aws-lc's AES-NI CTR32 routine on whole blocks; `Rind.X86_64.AesModesLow`
+restates its HOL Light theorem. -/
+opaque low.x86_64.aes_ctr.hw_ctr32
+  : low.x86_64.aes.HwKey → Std.Array Std.U8 16#usize → Slice (Std.Array Std.U8 16#usize) →
+    Result (Slice (Std.Array Std.U8 16#usize))
+
+/-- One call to pyca/verified-garbage's VAES CTR routine on whole blocks. -/
+opaque low.x86_64.aes_ctr.vg_ctr128
+  : low.x86_64.aes.HwKey → low.x86_64.cpu.HaveVaesForVgAesCtr → Std.Array Std.U8 16#usize →
+    Slice (Std.Array Std.U8 16#usize) → Result (Slice (Std.Array Std.U8 16#usize))
 
 /-! s2n-bignum's routines, transliterated to inline assembly. -/
 
@@ -226,24 +230,6 @@ opaque low.x86_64.bignum_madd_n25519_alt.bignum_madd_n25519_alt
   Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize →
     Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
 
-opaque low.x86_64.bignum_add_p25519.bignum_add_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_sub_p25519.bignum_sub_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_sqr_p25519.bignum_sqr_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_sqr_p25519_alt.bignum_sqr_p25519_alt
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_invsqrt_p25519.bignum_invsqrt_p25519
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
-
-opaque low.x86_64.bignum_invsqrt_p25519_alt.bignum_invsqrt_p25519_alt
-  : Array Std.U64 4#usize → Array Std.U64 4#usize → Result (Std.U64 × Array Std.U64 4#usize)
-
 opaque low.x86_64.bignum_mod_n25519.bignum_mod_n25519
   : Array Std.U64 4#usize → Slice Std.U64 → Result (Array Std.U64 4#usize)
 
@@ -298,11 +284,6 @@ opaque low.x86_64.edwards25519_pdouble_alt.edwards25519_pdouble_alt
   :
   Array Std.U64 12#usize → Array Std.U64 12#usize → Result (Array Std.U64
     12#usize)
-
-/-- The AVX2 variable-base multiplication used by the separately tracked AVX2 proof. -/
-opaque low.x86_64.edwards25519_msm_avx2.edwards25519_mul :
-  Array Std.U64 16#usize → Array Std.I8 64#usize → Array Std.U64 16#usize →
-    low.x86_64.cpu.HaveAvx2 → Result (Array Std.U64 16#usize)
 
 /-! The wipe, which writes zeros over a slice through raw pointers, which Aeneas
 cannot translate, so this models it: it returns, leaving the zeros `wiped`
@@ -364,6 +345,13 @@ opaque low.x86_64.sha512.path : Result low.x86_64.sha512.Path
 
 opaque low.x86_64.cpu.HaveBmi2Adx.check
   : Result (Option low.x86_64.cpu.HaveBmi2Adx)
+
+/-- The check for what the eight-way ML-KEM sampler needs. -/
+opaque low.x86_64.cpu.HaveAvx512ForMlKem.check : Result (Option low.x86_64.cpu.HaveAvx512ForMlKem)
+
+opaque low.x86_64.mlkem768_vg.Encaps.check : Result (Option low.x86_64.mlkem768_vg.Encaps)
+
+opaque low.x86_64.mlkem768_vg.KeyPair.check : Result (Option low.x86_64.mlkem768_vg.KeyPair)
 
 opaque low.x86_64.cpu.HaveAvx2.check : Result (Option low.x86_64.cpu.HaveAvx2)
 
@@ -427,17 +415,17 @@ opaque low.x86_64.sha256.finish_padded
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.sha256.Padded → low.x86_64.cpu.HaveSha256 →
     Result (Array Std.U8 32#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_avx
+opaque low.x86_64.sha256.compress_avx
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx → Result (Array Std.U32 8#usize)
 
 opaque low.x86_64.sha256.sha256_compress_blocks_avx2
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveAvx2 → Result (Array Std.U32 8#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_ssse3
+opaque low.x86_64.sha256.compress_ssse3
   : Array Std.U32 8#usize → Slice Std.U8 → low.x86_64.cpu.HaveSsse3 →
     Result (Array Std.U32 8#usize)
 
-opaque low.x86_64.sha256.sha256_compress_blocks_nohw
+opaque low.x86_64.sha256.compress_nohw
   : Array Std.U32 8#usize → Slice Std.U8 → Result (Array Std.U32 8#usize)
 
 /-! P-384's s2n-bignum routines and `bignum_mux`. -/
@@ -662,14 +650,36 @@ opaque low.x86_64.bignum_modinv.bignum_modinv_unchecked
   Slice Std.U64 → Slice Std.U64 → Slice Std.U64 → Slice Std.U64 →
     Result ((Slice Std.U64) × (Slice Std.U64))
 
-/-! P-256's generator multiplication's mixed addition, aws-lc's. -/
+/-! P-256's generator multiplication uses aws-lc's in-place mixed addition.
+`admin/assembly-wrapper-bindings` checks the dispatch and both System V calls.
 
-opaque low.x86_64.ecp_nistz256.p256_point_add_affine
+```rust
+pub(crate) fn p256_point_add_affine(p1: &mut [u64; 12], p2: &[u64; 8]) {
+    match HaveBmi2Adx::check() {
+        Some(token) => affinex_call(p1, p2, token),
+        None => affine_call(p1, p2),
+    }
+}
+
+```
+-/
+
+opaque low.x86_64.ecp_nistz256.affine_call
   : Array Std.U64 12#usize → Array Std.U64 8#usize → Result (Array Std.U64 12#usize)
 
-/-! `ReuseCache`, the verifying keys' caches of P, ..., 15P and 17P, ...,
-31P, the signing key's of its encoded public key, and ML-DSA's verifying
-key's of its expansion: `Rind.ReuseCache`'s quoted model. -/
+opaque low.x86_64.ecp_nistz256.affinex_call
+  : Array Std.U64 12#usize → Array Std.U64 8#usize → low.x86_64.cpu.HaveBmi2Adx → Result (Array Std.U64 12#usize)
+
+def low.x86_64.ecp_nistz256.p256_point_add_affine
+    (p1 : Array Std.U64 12#usize) (p2 : Array Std.U64 8#usize) : Result (Array Std.U64 12#usize) := do
+  let o ← low.x86_64.cpu.HaveBmi2Adx.check
+  match o with
+  | some token => low.x86_64.ecp_nistz256.affinex_call p1 p2 token
+  | none => low.x86_64.ecp_nistz256.affine_call p1 p2
+
+/-! `Rind.ReuseCache` models the four slices of an ECDSA verification
+key, the encoded public key of a signing key and the expansion of an
+ML-DSA verification key. The model quotes the Rust source. -/
 
 abbrev low.generic.reuse_cache.ReuseCache.new {T : Type}
     (coredefaultDefaultInst : core.default.Default T) :=
@@ -762,78 +772,6 @@ opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.x25519
 opaque low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma.ed25519_verify
   : low.x86_64.curve25519_avx_ifma.Curve25519AvxIfma → Array Std.U8 32#usize → Slice Std.U8 → Array Std.U8 64#usize → Result Bool
 
-/-! DER key containers' decoding, which every target runs as the same Rust
-and so translates once, in `Rind.Der`, where `Rind.Der.Keys` proves it, as
-`der_to_fixed` is. Its types are that translation's of the same Rust:
-an `ObjectId` and a `Decoded` hold the same fields, and its errors are the
-same enums, mapped variant to variant.
--/
-
-/-- A `high::asn1::Error` of `Rind.Der`'s, as this translation's. -/
-def asn1ErrOfDer : rind.der.high.asn1.Error → high.asn1.Error
-  | .UnexpectedTag => .UnexpectedTag
-  | .UnexpectedEof => .UnexpectedEof
-  | .UnexpectedTrailingData => .UnexpectedTrailingData
-  | .NonCanonicalEncoding => .NonCanonicalEncoding
-  | .UnhandledEnumValue => .UnhandledEnumValue
-  | .IntegerOutOfRange => .IntegerOutOfRange
-  | .IllegalNull => .IllegalNull
-  | .UnsupportedLargeObjectId => .UnsupportedLargeObjectId
-  | .UnsupportedLargeObjectLength => .UnsupportedLargeObjectLength
-  | .UnhandledBitString => .UnhandledBitString
-
-/-- A `KeyFormatError` of `Rind.Der`'s, as this translation's. -/
-def keyErrOfDer : rind.der.error.KeyFormatError → error.KeyFormatError
-  | .Asn1 e => .Asn1 (asn1ErrOfDer e)
-  | .WrongLength => .WrongLength
-  | .LeadingZero => .LeadingZero
-  | .Compressed => .Compressed
-  | .PointEncoding => .PointEncoding
-  | .NotOnCurve => .NotOnCurve
-  | .SmallOrder => .SmallOrder
-  | .ScalarOutOfRange => .ScalarOutOfRange
-  | .RsaModulus => .RsaModulus
-  | .RsaExponent => .RsaExponent
-  | .RsaPrimes => .RsaPrimes
-  | .MultiPrimeRsa => .MultiPrimeRsa
-  | .MlKemModulus => .MlKemModulus
-  | .MlDsaSecretKey => .MlDsaSecretKey
-  | .MismatchedMlDsaSeed => .MismatchedMlDsaSeed
-  | .UnsupportedPkcs8Version => .UnsupportedPkcs8Version
-  | .MismatchedPkcs8Algorithm => .MismatchedPkcs8Algorithm
-  | .MismatchedPkcs8Parameters => .MismatchedPkcs8Parameters
-  | .MismatchedPkcs8PublicKey => .MismatchedPkcs8PublicKey
-  | .MismatchedPublicKey => .MismatchedPublicKey
-  | .MismatchedRsaComponents => .MismatchedRsaComponents
-  | .MismatchedSec1Curve => .MismatchedSec1Curve
-  | .MismatchedSec1PublicKey => .MismatchedSec1PublicKey
-  | .MismatchedSpkiAlgorithm => .MismatchedSpkiAlgorithm
-  | .DuplicateIdentifier => .DuplicateIdentifier
-  | .UnknownIdentifier => .UnknownIdentifier
-  | .MismatchedCommitments => .MismatchedCommitments
-  | .UnknownPkcs8Algorithm => .UnknownPkcs8Algorithm
-  | .UnsupportedCurve => .UnsupportedCurve
-  | .X25519CannotSign => .X25519CannotSign
-
-/-- An `Error` of `Rind.Der`'s, as this translation's. -/
-def errOfDer : rind.der.error.Error → error.Error
-  | .WrongLength => .WrongLength
-  | .KeyRejected e => .KeyRejected (keyErrOfDer e)
-  | .BadSignature => .BadSignature
-  | .DecryptFailed => .DecryptFailed
-  | .RngFailed => .RngFailed
-  | .NotEqual => .NotEqual
-  | .Fault => .Fault
-  | .MessageLimitReached => .MessageLimitReached
-  | .Unsupported => .Unsupported
-  | .OutOfMemory => .OutOfMemory
-
-/-- An `ObjectId` of `Rind.Der`'s, as this translation's. -/
-def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf, o.used⟩
-
-/-- An `ObjectId`, as `Rind.Der`'s. -/
-def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
-
 /-- Map the same RFC 9881 CHOICE between the two translations, preserving
 the slices borrowed from the document. -/
 def mlDsaOfDer : rind.der.high.asn1.pkix.MlDsaPrivateKey → high.asn1.pkix.MlDsaPrivateKey
@@ -856,13 +794,6 @@ def high.signature.ml_dsa.decode_pkcs8 (der : Slice Std.U8) (oid : high.asn1.Obj
   match r with
   | .Ok (k, pub) => ok (.Ok (mlDsaOfDer k, pub))
   | .Err e => ok (.Err (errOfDer e))
-
-/-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
-translation's. -/
-def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
-    core.result.Result high.sec1.Decoded error.Error
-  | .Ok d => .Ok ⟨d.private_key, d.public_key⟩
-  | .Err e => .Err (errOfDer e)
 
 opaque low.x86_64.p521_jmixadd.p521_jmixadd :
   Array Std.U64 27#usize → Array Std.U64 27#usize → Array Std.U64 18#usize → Result (Array Std.U64 27#usize)
