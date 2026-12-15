@@ -1,5 +1,6 @@
 module
-public import Rind.X86_64.AesGcmApi
+public import Rind.X86_64.AesGcmAead
+public import Rind.GcmSlices
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
@@ -19,7 +20,7 @@ IV's padded blocks and its bit length unless the IV is 96 bits, the rest is
 local notation "P" => Polynomial (ZMod 2)
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## The refusals -/
 

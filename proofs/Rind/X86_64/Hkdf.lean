@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Kdf.Funs
 public import Rind.X86_64.HmacApi
-public import Rind.X86_64.ChaCha20
+public import Rind.X86_64.ChaChaQuic
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
 
@@ -17,7 +17,7 @@ over HMAC with any of `high::hmac`'s hashes, down to `Rind.X86_64.HmacApi`.
 
 namespace rind.x86_64.kdf
 open SharedStaticAlgorithm.Insts
-open rind.x86_64.symmetric (mid.chacha20.ChaCha20)
+open rind.x86_64.chacha20 (mid.chacha20.ChaCha20)
 
 /-! ## Output of whole blocks
 

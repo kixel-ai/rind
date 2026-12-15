@@ -304,7 +304,7 @@ theorem ghash_spec : hypotheses_of% rind.x86_64.ssse3.ghash_spec :=
   ⟨_, _, _, _, _, hashCall, zeroRows, trivial⟩
 
 section
-open Aeneas Aeneas.Std Result rind.x86_64.symmetric
+open Aeneas Aeneas.Std Result rind.x86_64.aes
 open low.x86_64.ghash_ssse3_x86_64
 
 private abbrev bytes := Array.repeat 16#usize 0#u8

@@ -4,13 +4,13 @@ module
 
 public import Rind.X86_64.Funs
 public import Rind.Spec
+public import Rind.X86_64.Aes.FunsExternal
 public import Rind.X86_64.AesModesSpec
-public import Rind.X86_64.Symmetric.FunsExternal
 @[expose] public section
 open Aeneas Aeneas.Std
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-- `AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT_WORDS`,
 proofs/hol-light/x86_64/aes_hw_ctr32_encrypt_blocks.ml#L1749.

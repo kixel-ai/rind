@@ -1,7 +1,8 @@
 module
 public import Rind.X86_64.VgChaCha20
 public import Rind.X86_64.ChaCha20Generic
-public import Rind.X86_64.AesGcmBy8
+public import Rind.GcmSpec
+public import Rind.ValeBytes
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.simd rind.vale rind.x86_64
 
@@ -16,7 +17,7 @@ kernel's contract, over `Rind.X86_64.Simd`'s models of the AVX2 intrinsics.
 -/
 
 namespace rind.x86_64.avx2
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 open rind.x86_64.generic
 open vg (list4 list8 setSlice!_split length_setSlice! encrypt_two encrypt_nil chunk_step)

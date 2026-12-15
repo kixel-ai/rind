@@ -19,7 +19,7 @@ set_option maxRecDepth 20000
 set_option exponentiation.threshold 1024
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## The counters -/
 
@@ -969,7 +969,7 @@ theorem cipher_avx512_tier (ENC : Bool) (hk : low.x86_64.aes.HwKey) (alg : Algor
 end rind.x86_64
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## `tagged_from` on the tier -/
 

@@ -27,5 +27,4 @@ Non-goals: weakening release-gate soundness, changing runner placement, or dupli
 
 ## Related
 
-- [split-aeneas-extractions](/quest/m2/split-aeneas-extractions.md) - splits monolithic `Funs.lean` extractions per algorithm family
 - [release-checks speed](/quest/m1/release-checks-speed.md) - self-hosted release-gate runner policy and warm task cache

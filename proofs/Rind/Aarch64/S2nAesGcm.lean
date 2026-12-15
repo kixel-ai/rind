@@ -1,6 +1,6 @@
 module
 public import Rind.Aarch64.Generated.S2nAesGcm
-public import Rind.Aarch64.Symmetric.Funs
+public import Rind.Aarch64.Aes.Funs
 public import Rind.S2nGcm
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -10,7 +10,7 @@ open Aeneas Aeneas.Std Result rind.spec
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
 /-! ### AES-GCM's stitched kernels
 

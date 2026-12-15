@@ -7,7 +7,7 @@ public import Rind.X86_64.GcmSealer
 
 open Aeneas Aeneas.Std Result rind.vale
 namespace rind.x86_64.witness
-open rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.symmetric
 
 private abbrev bytes (n : Usize) := (Array.repeat n 0#u8).to_slice
 private abbrev key := bvs (bytes 16#usize).val

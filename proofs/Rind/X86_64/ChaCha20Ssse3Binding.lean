@@ -3,7 +3,7 @@ public import Rind.AssemblyAxiom
 public import Rind.VgChaCha20Glue
 public import Rind.X86_64.ChaCha20Ssse3Proof
 public import Rind.X86_64.LinuxBuild
-public import Rind.X86_64.Symmetric.FunsExternal
+public import Rind.X86_64.ChaCha20.FunsExternal
 @[expose] public section
 
 open Aeneas Aeneas.Std Rind.AssemblyAxiom VG VG.X86_64
@@ -11,7 +11,7 @@ open rind.spec rind.x86_64.asm Rind.X86_64.ChaCha20Ssse3
 open VG.Spec.Poly1305 (bytesAt)
 
 namespace rind.x86_64.chacha20ssse3
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 /-- The two aliases of the mutable slice have distinct System V registers. -/
 def wrapperCall (token : low.x86_64.cpu.HaveSsse3) (key : Std.Array U32 8#usize)

@@ -11,7 +11,7 @@ open Aeneas Aeneas.Std
 
 namespace rind.aarch64
 
-open rind.aarch64.symmetric rind.s2n rind.simd in
+open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES128_GCM_ENC_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/aes128_gcm_enc.ml#L3098.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -28,7 +28,7 @@ axiom aes128_gcm_enc_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (ta
       loadBytes r.2.1.val = wordReversefields 8 (nistGhash (aes128Cipher 0#128 rk) tag0 (listOfSeq (nistCipherBlock aes128Cipher c nonce rk inblock) blocks.length)) ∧
       loadBytes r.2.2.val = wordReversefields 8 (ctrBlock nonce (blocks.length + c)) ⦄
 
-open rind.aarch64.symmetric rind.s2n rind.simd in
+open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES128_GCM_DEC_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/aes128_gcm_dec.ml#L3393.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -45,7 +45,7 @@ axiom aes128_gcm_dec_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (ta
       loadBytes r.2.1.val = wordReversefields 8 (nistGhash (aes128Cipher 0#128 rk) tag0 (listOfSeq (nistInputBlock inblock) blocks.length)) ∧
       loadBytes r.2.2.val = wordReversefields 8 (ctrBlock nonce (blocks.length + c)) ⦄
 
-open rind.aarch64.symmetric rind.s2n rind.simd in
+open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES128_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/aes128_gcm_enc_alt.ml#L1512.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -63,7 +63,7 @@ axiom aes128_gcm_enc_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize))
       loadBytes r.2.1.val = wordReversefields 8 (nistGhash (aes128Cipher 0#128 rk) tag0 (listOfSeq (nistCipherBlock aes128Cipher c nonce rk inblock) blocks.length)) ∧
       loadBytes r.2.2.val = wordReversefields 8 (ctrBlock nonce (blocks.length + c)) ⦄
 
-open rind.aarch64.symmetric rind.s2n rind.simd in
+open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES128_GCM_DEC_ALT_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/aes128_gcm_dec_alt.ml#L6844.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -81,7 +81,7 @@ axiom aes128_gcm_dec_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize))
       loadBytes r.2.1.val = wordReversefields 8 (nistGhash (aes128Cipher 0#128 rk) tag0 (listOfSeq (nistInputBlock inblock) blocks.length)) ∧
       loadBytes r.2.2.val = wordReversefields 8 (ctrBlock nonce (blocks.length + c)) ⦄
 
-open rind.aarch64.symmetric rind.s2n rind.simd in
+open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES256_GCM_ENC_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/aes256_gcm_enc.ml#L4070.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -98,7 +98,7 @@ axiom aes256_gcm_enc_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (ta
       loadBytes r.2.1.val = wordReversefields 8 (nistGhash (aes256Cipher 0#128 rk) tag0 (listOfSeq (nistCipherBlock aes256Cipher c nonce rk inblock) blocks.length)) ∧
       loadBytes r.2.2.val = wordReversefields 8 (ctrBlock nonce (blocks.length + c)) ⦄
 
-open rind.aarch64.symmetric rind.s2n rind.simd in
+open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES256_GCM_DEC_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/aes256_gcm_dec.ml#L3933.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -115,7 +115,7 @@ axiom aes256_gcm_dec_spec_generated (blocks : Slice (Std.Array U8 16#usize)) (ta
       loadBytes r.2.1.val = wordReversefields 8 (nistGhash (aes256Cipher 0#128 rk) tag0 (listOfSeq (nistInputBlock inblock) blocks.length)) ∧
       loadBytes r.2.2.val = wordReversefields 8 (ctrBlock nonce (blocks.length + c)) ⦄
 
-open rind.aarch64.symmetric rind.s2n rind.simd in
+open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES256_GCM_ENC_ALT_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/aes256_gcm_enc_alt.ml#L1705.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/
@@ -133,7 +133,7 @@ axiom aes256_gcm_enc_alt_spec_generated (blocks : Slice (Std.Array U8 16#usize))
       loadBytes r.2.1.val = wordReversefields 8 (nistGhash (aes256Cipher 0#128 rk) tag0 (listOfSeq (nistCipherBlock aes256Cipher c nonce rk inblock) blocks.length)) ∧
       loadBytes r.2.2.val = wordReversefields 8 (ctrBlock nonce (blocks.length + c)) ⦄
 
-open rind.aarch64.symmetric rind.s2n rind.simd in
+open rind.aarch64.aes rind.s2n rind.simd in
 /-- `AES256_GCM_DEC_ALT_NOIBT_SUBROUTINE_CORRECT`,
 https://github.com/awslabs/s2n-bignum/blob/ff331f43baabebaf6512620b2834db6b4739826a/arm/proofs/aes256_gcm_dec_alt.ml#L9119.
 Its bytes are those of aarch64-unknown-linux-gnu, which `admin/prove bytes` checks, and Apple's, which `admin/apple-bytes` checks holds the same bytes. -/

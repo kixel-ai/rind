@@ -4,7 +4,7 @@ public import Rind.Aarch64.GhashPmull
 open Aeneas Aeneas.Std Result rind.vale rind.simd Polynomial
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.aes
 
 local notation "P" => Polynomial (ZMod 2)
 

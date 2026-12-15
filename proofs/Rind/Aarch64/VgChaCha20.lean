@@ -40,7 +40,7 @@ VG's own Lean kernel check, at the commit `admin/import-vg` pins.
 -/
 
 namespace rind.aarch64
-open rind.aarch64.symmetric
+open rind.aarch64.chacha20
 
 open low.aarch64.chacha20 (VgState)
 

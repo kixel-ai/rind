@@ -5,7 +5,7 @@ public import Rind.GcmMethods
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.symmetric
 
 theorem sealer_runs (h : RunsAesGcm) : RunsAes := by
   rcases h with h | h | h | h

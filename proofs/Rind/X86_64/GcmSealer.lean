@@ -13,7 +13,7 @@ so the caller can continue. Only these ghost lists span more than one slice.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes rind.x86_64.symmetric
 
 /-- A successful bind supplies its continuation with the value actually returned. -/
 private theorem bound {α β} {m : Result α} {f : α → Result β} {p : β → Prop}

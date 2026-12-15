@@ -1,7 +1,7 @@
 module
 public import Aeneas
-public import Rind.X86_64.Symmetric.Types
-public import Rind.X86_64.Funs
+public import Rind.X86_64.Aes.Types
+public import Rind.X86_64.AesOps.Funs
 public import Rind.X86_64.Simd
 public import Rind.X86_64.VaesKeyModel
 public import Rind.GhashSpec
@@ -1104,7 +1104,7 @@ The model departs from the Rust in these ways, and adds no axiom:
   `aes_gcm.encrypt` over `round_keys`.
 -/
 
-namespace rind.x86_64.symmetric
+namespace rind.x86_64.aes
 
 open rind.vale rind.simd
 
@@ -1877,4 +1877,4 @@ def low.x86_64.aes_gcm_vaes.VaesKernel.cipher
   let (final, out) ← finished
   if h : out.length ≤ Usize.max then ok (final, Slice.from out h) else fail .panic
 
-end rind.x86_64.symmetric
+end rind.x86_64.aes

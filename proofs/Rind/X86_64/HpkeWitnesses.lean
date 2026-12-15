@@ -9,7 +9,7 @@ public import Rind.X86_64.XWingWitnesses
 
 open Aeneas Aeneas.Std Result rind.spec
 namespace rind.x86_64.witness
-open rind.x86_64.kdf rind.x86_64.symmetric
+open rind.x86_64.kdf rind.x86_64.aes rind.x86_64.chacha20 rind.x86_64.symmetric
 
 private abbrev kem (id : U16) (label : Str) (privateLen : Usize) : high.hpke.Kem :=
   ⟨id, label, high.hpke.tables.2 id, privateLen⟩

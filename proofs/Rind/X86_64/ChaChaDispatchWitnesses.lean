@@ -7,7 +7,7 @@ public import Rind.X86_64.ChaCha20Poly1305Separate
 
 open Aeneas Aeneas.Std Result
 namespace rind.x86_64.witness
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 private abbrev empty := (Array.repeat 0#usize 0#u8).to_slice
 abbrev Entry := ∃ e, low.entry.Entry.new_secret = ok e

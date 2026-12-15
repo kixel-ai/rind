@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.X86_64.ChaCha20
+public import Rind.X86_64.ChaChaQuic
 @[expose] public section
 
 open Aeneas Aeneas.Std

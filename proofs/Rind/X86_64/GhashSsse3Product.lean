@@ -297,7 +297,7 @@ theorem product_spec (x h : Quad32) (table : Nat → Quad32) (ht : TableRows h t
     select_rows h table ht _ (nibble_lt x 0), VG.Proof.Gcm.mul_eq]
   exact (product_columns x h 16 le_rfl).symm
 
-open Aeneas.Std rind.simd rind.x86_64.symmetric
+open Aeneas.Std rind.simd rind.x86_64.aes
 
 private theorem byte_pair (v : Pair) (i : Nat) (hi : i < 16) :
     (bytes v)[i]!.bv = byte (block v) i := by

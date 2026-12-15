@@ -1,5 +1,5 @@
 module
-public import Rind.X86_64.Types
+public import Rind.X86_64.AesOps.Types
 @[expose] public section
 
 open Aeneas Aeneas.Std Result

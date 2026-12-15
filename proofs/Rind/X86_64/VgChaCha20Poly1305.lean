@@ -1,6 +1,7 @@
 module
 public import Rind.X86_64.Generated.VgChaCha20Poly1305
-public import Rind.X86_64.ValeAesGcm
+public import Rind.X86_64.ChaCha20.Funs
+public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Poly1305
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -32,7 +33,7 @@ lacks a feature, under Intel SDE.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 theorem vg_chacha20_poly1305_seal_ifma_spec (t : low.x86_64.cpu.HaveIfmaForVgChaCha20Poly1305)
     (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :

@@ -1,7 +1,7 @@
 module
 public import Rind.X86_64.Generated.VgChaCha20
 public import Rind.X86_64.ChaCha20
-public import Rind.X86_64.ChaCha20Poly1305
+public import Rind.X86_64.CipherBytes
 public import Rind.VgChaCha20Glue
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec
@@ -41,7 +41,7 @@ copies are VG's text covers; and on VG's own Lean kernel check, at the commit
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.chacha20
 
 open low.x86_64.chacha20 (VgState)
 

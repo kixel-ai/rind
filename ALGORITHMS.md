@@ -1324,8 +1324,9 @@ blocks in turn, as aws-lc composes them. [The Lean proofs](proofs/Rind/Aarch64/V
 relate [hand models of the wrappers](proofs/Rind/Aarch64/NeonModel.lean)
 to the Linux assembly stores. `admin/prove` checks the quoted Rust source.
 The proofs trust that the wrappers pass the modeled arguments.
-[The AEAD proof](proofs/Rind/Aarch64/AesGcmAead.lean) covers key setup,
-seal and open, including partial blocks and failed tags.
+[The shared AEAD proof](proofs/Rind/X86_64/AesGcmApi.lean) builds on
+[the Arm implementation proof](proofs/Rind/Aarch64/AesGcmAead.lean) to cover
+key setup, seal and open, including partial blocks and failed tags.
 
 32-bit `arm` decides once per process from `AT_HWCAP` and `AT_HWCAP2`: with
 the crypto extension, AES and AES-GCM keys use aws-lc's `aesv8-armx` and

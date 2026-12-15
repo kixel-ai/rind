@@ -6,7 +6,7 @@ public import Rind.Aarch64.ChaCha20Neon
 
 open Aeneas Aeneas.Std Result
 namespace rind.aarch64.witness
-open rind.aarch64.symmetric
+open rind.aarch64.chacha20
 
 private abbrev key := Array.repeat 32#usize 0#u8
 private abbrev nonce := Array.repeat 12#usize 0#u8

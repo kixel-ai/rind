@@ -18,7 +18,7 @@ the same names on that target.
 -/
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## CBC on whole blocks -/
 

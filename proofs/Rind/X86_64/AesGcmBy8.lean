@@ -19,7 +19,7 @@ local notation "P" => Polynomial (ZMod 2)
 set_option maxRecDepth 20000
 
 namespace rind.x86_64
-open rind.x86_64.symmetric
+open rind.x86_64.aes
 
 /-! ## Bits of the vector operations -/
 
