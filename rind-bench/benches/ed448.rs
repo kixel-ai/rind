@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use std::hint::black_box;
 
@@ -44,9 +46,22 @@ mod ed448_keygen {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench]
-    fn openssl() {
-        let key = openssl::pkey::PKey::generate_ed448().unwrap();
+    fn openssl_keygen() -> ossl_evp::Keygen {
+        let mut keygen = ossl_evp::Keygen::new(c"ED448");
+        let key = keygen.generate();
+        let pkcs8 = key.private_key_to_pkcs8().unwrap();
+        let rind_key = rind::ed448::KeyPair::from_pkcs8(&pkcs8).unwrap();
+        assert_eq!(
+            ossl_evp::raw_public_key::<57, _>(&key),
+            *rind_key.public_key().as_ref()
+        );
+        keygen
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(setup = openssl_keygen)]
+    fn openssl(keygen: &mut ossl_evp::Keygen) {
+        let key = keygen.generate();
         black_box(key.private_key_to_pkcs8().unwrap());
     }
 }
@@ -77,16 +92,20 @@ mod ed448_verify {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> openssl::pkey::PKey<openssl::pkey::Public> {
-        openssl::pkey::PKey::public_key_from_raw_bytes(PUBLIC_KEY, openssl::pkey::Id::ED448)
-            .unwrap()
+    fn openssl_verifier() -> ossl_evp::DigestVerifier<openssl::pkey::Public> {
+        let key =
+            openssl::pkey::PKey::public_key_from_raw_bytes(PUBLIC_KEY, openssl::pkey::Id::ED448)
+                .unwrap();
+        let mut verifier = ossl_evp::DigestVerifier::new(key, None);
+        verifier.verify(MESSAGE, SIGNATURE);
+        verifier.verify(MESSAGE, SIGNATURE);
+        verifier
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(public_key: &openssl::pkey::PKey<openssl::pkey::Public>) {
-        let mut verifier = openssl::sign::Verifier::new_without_digest(public_key).unwrap();
-        assert!(verifier.verify_oneshot(SIGNATURE, MESSAGE).unwrap());
+    #[bench(setup = openssl_verifier)]
+    fn openssl(verifier: &mut ossl_evp::DigestVerifier<openssl::pkey::Public>) {
+        verifier.verify(MESSAGE, SIGNATURE);
     }
 }
 
@@ -110,15 +129,24 @@ mod ed448_sign {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    fn openssl_key() -> openssl::pkey::PKey<openssl::pkey::Private> {
-        openssl::pkey::PKey::generate_ed448().unwrap()
+    fn openssl_signer() -> ossl_evp::DigestSigner<openssl::pkey::Private> {
+        let key = ossl_evp::Keygen::new(c"ED448").generate();
+        let mut signer = ossl_evp::DigestSigner::new(key, None);
+        let pub_key = ossl_evp::raw_public_key::<57, _>(signer.key());
+        let sig1 = signer.sign_array::<114>(MESSAGE);
+        let sig2 = signer.sign_array::<114>(MESSAGE);
+        assert_eq!(sig1, sig2);
+        rind::ed448::PublicKey::new(&pub_key)
+            .unwrap()
+            .verify(MESSAGE, &sig1)
+            .unwrap();
+        signer
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(setup = openssl_key)]
-    fn openssl(signing_key: &openssl::pkey::PKey<openssl::pkey::Private>) {
-        let mut signer = openssl::sign::Signer::new_without_digest(signing_key).unwrap();
-        black_box(signer.sign_oneshot_to_vec(MESSAGE).unwrap());
+    #[bench(setup = openssl_signer)]
+    fn openssl(signer: &mut ossl_evp::DigestSigner<openssl::pkey::Private>) {
+        black_box(signer.sign_array::<114>(MESSAGE));
     }
 }
 

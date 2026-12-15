@@ -18,4 +18,4 @@ Count `Compiling` lines and measure writes with `admin/queue-writes.py` against 
 
 ## Related
 
-- [Enable local mbx caching for the aarch64 merge queue build](/quest/m1/queue-mbx-remote-cache.md) - separate ARM64 rollout
+- [Verify local mbx reuse and bounded disk use on the aarch64 merge queue build](/quest/m1/queue-mbx-remote-cache.md) - separate ARM64 rollout verification

@@ -84,7 +84,7 @@ pub(crate) fn bignum_jac_point_select_p384(z: &mut [u64; 18], table: &[u64], ind
     clippy::arithmetic_side_effects,
     reason = "N is 12 or 18, i < table.len() / N and j < N, so i * N + j < table.len()"
 )]
-fn row_select<const N: usize>(z: &mut [u64; N], table: &[u64], index: u8) {
+pub(super) fn row_select<const N: usize>(z: &mut [u64; N], table: &[u64], index: u8) {
     *z = [0; N];
     for i in 0..table.len() / N {
         let mask = !mask_nonzero((i + 1) as u64 ^ u64::from(index));

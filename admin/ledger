@@ -59,7 +59,7 @@ GROUPS = [
     (
         r"Armv7/Generated/HolLight\.lean",
         "rind's AArch32 HOL Light theorems of its assembly, generated from their statements",
-        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
+        "rind's proofs in `proofs/hol-light/armv7/`, whose committed statements `admin/prove hol-light` checks against the proven theorems and the bytes rind's Linux build emits; `admin/prove bytes` regenerates each axiom from its theorem's statement with `admin/hol-axioms-armv7`, whose vocabulary, its rules for reading the Rust wrapper's call, binding the memory it reads, and dropping the premises it meets, and its frame check are trusted, and fails on any difference",
     ),
     (
         r"(X86_64|Aarch64)/Vg(?!.*Ct\.lean)[A-Za-z0-9]*\.lean",
@@ -87,7 +87,7 @@ GROUPS = [
         "the call binding to the System V contract in `RindIsa/X86_64/AesCbcVaes.lean`. `admin/prove lean` checks the modeled bytes on Linux and `admin/apple-bytes` compares Apple's copy",
     ),
     (
-        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm|Sha1Entry|Sha256Entry|Sha512Entry)\.lean",
+        r"Armv7/(ChaCha20Cipher|GhashNeon|GhashV8|Mont|Poly1305Asm)\.lean",
         "rind's own HOL Light proofs of its assembly",
         "rind's proofs in `proofs/hol-light/`, checked against the bytes rind's build emits",
     ),
@@ -118,7 +118,7 @@ GROUPS = [
     ),
 ]
 QUOTED = {
-    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 64-bit Solinas arithmetic",
+    "fiat-crypto": "fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 32- and 64-bit Solinas arithmetic",
     "vale": "Vale's procedures for HACL\\*'s AES-GCM",
     "saw": "aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX)",
     "nsym": "aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar)",

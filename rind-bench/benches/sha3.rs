@@ -1,4 +1,6 @@
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use common::{Buf, Dit, HASH_SIZES, Size};
 
@@ -12,7 +14,7 @@ fn rind_input(size: Size) -> Dit<Buf> {
 
 /// Each SHA-3 hash's rows.
 macro_rules! rows {
-    ($alg:ident, $rustcrypto:ty, $libcrux:path, $openssl:ident, $vg:ty) => {
+    ($alg:ident, $rustcrypto:ty, $libcrux:path, $openssl:literal, $len:literal, $vg:ty) => {
         #[bench(args = HASH_SIZES, setup = input)]
         fn aws_lc_rs(input: &[u8]) -> aws_lc_rs::digest::Digest {
             let mut ctx = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::$alg);
@@ -40,21 +42,22 @@ macro_rules! rows {
             ctx.finish()
         }
 
-        /// The message, after checking OpenSSL's digest of it matches rind's.
+        /// The fetched digest and message, after checking OpenSSL's digest of
+        /// it matches rind's on two consecutive calls.
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-        fn openssl_input(size: Size) -> Buf {
+        fn openssl_input(size: Size) -> (ossl_evp::Digest, Buf) {
+            let mut digest = ossl_evp::Digest::new($openssl);
             let input = size.zeros();
-            assert_eq!(
-                openssl(&input).as_ref(),
-                rind::digest::digest(&rind::digest::$alg, &input).as_ref()
-            );
-            input
+            let expected = rind::digest::digest(&rind::digest::$alg, &input);
+            assert_eq!(digest.hash::<$len>(&input), expected.as_ref());
+            assert_eq!(digest.hash::<$len>(&input), expected.as_ref());
+            (digest, input)
         }
 
         #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
         #[bench(args = HASH_SIZES, setup = openssl_input)]
-        fn openssl(input: &[u8]) -> openssl::hash::DigestBytes {
-            openssl::hash::hash(openssl::hash::MessageDigest::$openssl(), input).unwrap()
+        fn openssl((digest, input): &mut (ossl_evp::Digest, Buf)) -> [u8; $len] {
+            digest.hash(input)
         }
 
         /// The message, after checking verified-garbage's digest of it
@@ -86,7 +89,8 @@ mod sha3_256 {
         SHA3_256,
         sha3::Sha3_256,
         libcrux_sha3::sha256,
-        sha3_256,
+        c"SHA3-256",
+        32,
         verified_garbage::hashes::sha3::Sha3_256
     );
 }
@@ -100,7 +104,8 @@ mod sha3_384 {
         SHA3_384,
         sha3::Sha3_384,
         libcrux_sha3::sha384,
-        sha3_384,
+        c"SHA3-384",
+        48,
         verified_garbage::hashes::sha3::Sha3_384
     );
 }
@@ -114,7 +119,8 @@ mod sha3_512 {
         SHA3_512,
         sha3::Sha3_512,
         libcrux_sha3::sha512,
-        sha3_512,
+        c"SHA3-512",
+        64,
         verified_garbage::hashes::sha3::Sha3_512
     );
 }

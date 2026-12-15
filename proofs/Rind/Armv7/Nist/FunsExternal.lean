@@ -35,6 +35,11 @@ opaque high.curve.P384.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScala
   {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
   T0 → Result ((core.result.Result mid.p384.StaticPrivateKey error.Error) × T0)
 
+/-- P-521's ECDSA key generation takes a `dyn RandomSource` in Rust. -/
+opaque high.curve.P521.Insts.RindHighCurveCurveStaticPrivateKeyVerifyingKeyScalar.generate_random_key
+  {T0 : Type _} (midrngRandomSourceInst : mid.rng.RandomSource T0) :
+  T0 → Result ((core.result.Result mid.p521.StaticPrivateKey error.Error) × T0)
+
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt :
   high.asn1.Error → core.fmt.Formatter → Result (core.result.Result Unit core.fmt.Error × core.fmt.Formatter)
 
@@ -89,9 +94,29 @@ opaque fiat_p384_scalar.fiat_p384_scalar_from_montgomery : Limbs384 → Limbs384
 
 opaque fiat_p384_scalar.fiat_p384_scalar_set_one : Limbs384 → Result Limbs384
 
+/-- Nineteen unsaturated limbs, shared by the loose and tight P-521 types. -/
+abbrev Fe521 := Std.Array U32 19#usize
+
+namespace fiat_p521
+
+-- The generated Copy instances mention Clone. Arithmetic never calls it.
+opaque fiat_p521_tight_field_element.Insts.CoreCloneClone.clone : Fe521 → Result Fe521
+opaque fiat_p521_loose_field_element.Insts.CoreCloneClone.clone : Fe521 → Result Fe521
+
+opaque fiat_p521_carry_mul : Fe521 → Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_carry_square : Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_carry : Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_add : Fe521 → Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_sub : Fe521 → Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_opp : Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_relax : Fe521 → Fe521 → Result Fe521
+opaque fiat_p521_selectznz : Fe521 → U8 → Fe521 → Fe521 → Result Fe521
+
+end fiat_p521
+
 end low.generic.limb32
 
-/-! Other arms of the order dispatch. Neither n_256 nor n_384 reaches these. -/
+/-! The generic fallback for moduli other than the NIST group orders. -/
 
 namespace low.generic
 
@@ -99,12 +124,6 @@ opaque bignum.bignum_modadd : Slice U64 → Slice U64 → Slice U64 → Slice U6
 
 namespace limb32
 
-opaque p521.N : Result (Std.Array U64 9#usize)
-opaque p521.bignum_montmul : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p521.bignum_demont : Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p521.bignum_modadd : Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64)
-opaque p521.bignum_modinv :
-  Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64 × Slice U64)
 opaque safegcd.bignum_modinv :
   Slice U64 → Slice U64 → Slice U64 → Slice U64 → Result (Slice U64 × Slice U64)
 

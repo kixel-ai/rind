@@ -8,6 +8,8 @@
 
 Decided 2026-12-07 (maintainer, `/quest-plan`): ✅ share one automated symbolic ELF-to-`RindIsa` lifter across drop-glue zeroization proofs and post-LLVM binary constant-time / translation validation, calibrating on small core sets first so proofs survive `rustc`/LLVM upgrades without hand-maintained per-instruction scripts (rejected: proving all `zeroing.rs` key types in a single XL quest before calibration; freezing wipe helpers in naked `asm!` alone; a Charon source-level taint pass, previously rejected on 2026-11-18 in `/quest/m2/verified/README.md`; dropping).
 
+The [calibration decision](https://github.com/kixel-ai/rind/pull/1848#issuecomment-7675210104) split out verified fixed-register wipes. The first lifter now extracts only drop ranges and call order. Extend the ELF reader and add the instruction lifting needed by the remaining quests.
+
 - Always target `core::ptr::drop_in_place::<T>` (the concrete drop glue executing both user `Drop::drop` and all compiler-generated field destructors), not `<T as Drop>::drop` alone, because types such as `ed25519::KeyPair`, `aead::Key`, and `kem::DecapsulationKey` split whole-value wiping across field drops.
 - Keep the ELF-to-`RindIsa` lifter and symbolic/`bv_decide` checker automated so routine `rustc` bumps re-check without manual proof rewrites, failing loudly only on unwiped bytes, LLVM-inserted secret branches, semantic divergence, or newly emitted unmodeled instructions.
 - If `rind-fips` is ever revived from the `archive/fips` tag, its service-epilogue stack-frame wiping can reuse the same lifter and zeroization postcondition checker.

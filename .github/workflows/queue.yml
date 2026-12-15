@@ -1,31 +1,38 @@
 name: Queue
 
-# GitHub's merge queue tests each picked PR on top of main, one at a time, on
-# the self-hosted runners, and merges exactly the tree it tested. When the
-# queue drops a PR, kixel-ai/quest's queue watcher on the x86_64 host runs
-# the land fixer and re-enqueues it at the back of the queue.
+# GitHub's merge queue and Kixel Quest's queue (`quest-queue/main/candidate`)
+# test each picked PR on top of main on the self-hosted runners, and land
+# exactly the tree tested. When a queue drops a PR, kixel-ai/quest's queue
+# watcher on the x86_64 host runs the land fixer and re-enqueues it at the back
+# of the queue.
 #
 # `main`'s ruleset requires the build's context, `Queue build / Build`, and
 # its aarch64 job's, `Queue build / Build aarch64 Linux`. queue-pr.yml reports
 # both as skipped on each pull request, which admits it to the queue; this
-# workflow runs only for a merge group, so its suite on a group's commit is
-# the one the group is judged by, unless a fork PR pushed at that commit
-# reports the skipped ones too, a risk queue-pr.yml accepts.
+# workflow runs only for main's merge groups and Kixel Quest's protected
+# `quest-queue/main/candidate` branch (leaving `quest-queue/stable/candidate`
+# untouched), so its suite on a candidate's commit is the one the candidate is
+# judged by, unless a fork PR pushed at that commit reports the skipped ones
+# too, a risk queue-pr.yml accepts.
 on:
   merge_group:
     types: [checks_requested]
+  push:
+    branches: [quest-queue/main/candidate]
 
 permissions:
   contents: read
 
 # No concurrency group: each merge group has its own ref, so its run never has
-# another to replace.
+# another to replace. Every candidate shares one ref, where a rerun of an old
+# run would cancel the current candidate's build, so Kixel Quest cancels stale
+# runs by commit instead.
 
 jobs:
   # The build runs in queue-build.yml so the runner groups can admit that
-  # workflow by name; see that file. It calls main's copy, not the merge group's,
-  # since the groups admit that workflow only at refs/heads/main: a PR's edit to
-  # queue-build.yml runs only after it lands.
+  # workflow by name; see that file. It calls main's copy, not the merge group's
+  # or candidate's, since the groups admit that workflow only at
+  # refs/heads/main: a PR's edit to queue-build.yml runs only after it lands.
   #
   # Its jobs report `Queue build / Build` and `Queue build / Build aarch64
   # Linux`, which main's ruleset requires, with no job after them waiting on a

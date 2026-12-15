@@ -1421,6 +1421,18 @@ def low.x86_64.ghash_ssse3_x86_64.Ssse3Table.ghash
   if blocks.val = [] then ok xi
   else low.x86_64.ghash_ssse3_x86_64.gcm_ghash_ssse3 xi t blocks (BitVec.ofNat 64 (16 * blocks.length))
 
+/-- `Ghash::xi` stores the reversed accumulator in GCM byte order. -/
+def low.x86_64.ghash.Ghash.xi (self : low.x86_64.ghash.Ghash) :
+    Result (Std.Array U8 16#usize) := do
+  let x ← low.x86_64.ghash.byte_reverse self.current
+  ok (storeBytes x)
+
+/-- `Ghash::set_xi` resumes from a block in GCM byte order. -/
+def low.x86_64.ghash.Ghash.set_xi (self : low.x86_64.ghash.Ghash) (xi : Std.Array U8 16#usize) :
+    Result low.x86_64.ghash.Ghash := do
+  let current ← low.x86_64.ghash.byte_reverse (loadBytes xi.val)
+  ok { self with current }
+
 /-- `Ghash::add_by`, including `xi` and `set_xi`'s byte reversals. -/
 def low.x86_64.ghash.Ghash.add_by (self : low.x86_64.ghash.Ghash) (bytes : List U8)
     (ghash : BlockHash) : Result low.x86_64.ghash.Ghash := do

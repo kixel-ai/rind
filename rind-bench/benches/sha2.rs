@@ -1,4 +1,6 @@
 mod common;
+#[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+mod ossl_evp;
 
 use common::{Buf, Dit, HASH_SIZES, Size};
 
@@ -89,9 +91,19 @@ mod sha256 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(args = HASH_SIZES, setup = input)]
-    fn openssl(input: &[u8]) -> [u8; 32] {
-        openssl::sha::sha256(input)
+    fn openssl_input(size: Size) -> (ossl_evp::Digest, Buf) {
+        let mut digest = ossl_evp::Digest::new(c"SHA256");
+        let input = size.zeros();
+        let expected = rind::digest::digest(&rind::digest::SHA256, &input);
+        assert_eq!(digest.hash::<32>(&input), expected.as_ref());
+        assert_eq!(digest.hash::<32>(&input), expected.as_ref());
+        (digest, input)
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(args = HASH_SIZES, setup = openssl_input)]
+    fn openssl((digest, input): &mut (ossl_evp::Digest, Buf)) -> [u8; 32] {
+        digest.hash(input)
     }
 }
 
@@ -121,9 +133,19 @@ mod sha512 {
     }
 
     #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
-    #[bench(args = HASH_SIZES, setup = input)]
-    fn openssl(input: &[u8]) -> [u8; 64] {
-        openssl::sha::sha512(input)
+    fn openssl_input(size: Size) -> (ossl_evp::Digest, Buf) {
+        let mut digest = ossl_evp::Digest::new(c"SHA512");
+        let input = size.zeros();
+        let expected = rind::digest::digest(&rind::digest::SHA512, &input);
+        assert_eq!(digest.hash::<64>(&input), expected.as_ref());
+        assert_eq!(digest.hash::<64>(&input), expected.as_ref());
+        (digest, input)
+    }
+
+    #[cfg(all(feature = "__bench_openssl", target_family = "unix"))]
+    #[bench(args = HASH_SIZES, setup = openssl_input)]
+    fn openssl((digest, input): &mut (ossl_evp::Digest, Buf)) -> [u8; 64] {
+        digest.hash(input)
     }
 }
 
