@@ -6052,8 +6052,8 @@ satisfy it on one P-256 dispatch target.
 transliterate. `admin/prove spec-tests` builds the specs into an executable,
 `Rind/SpecTest/Server.lean`'s `spec-server`, and the driver runs each on its
 algorithm's published vectors in `thirdparty/vectors/` (CAVP's, Wycheproof's,
-CCTV's, aws-lc's, and the RFCs' own), and ML-DSA's and SLH-DSA's ACVP vectors in
-`thirdparty/acvp/`, and on random inputs from a fixed seed
+CCTV's, aws-lc's, and the RFCs' own), the ACVP vectors in `thirdparty/acvp/`,
+and rind-ring's NIST RSA-PSS signing vectors. It also runs on random inputs from a fixed seed
 compared with rind's output, and fails on any disagreement. The seed
 reproduces every random input but those rind draws itself, having no seeded
 API for them (RSA and ML-KEM keys, ML-KEM and X-Wing encapsulations, ML-DSA signatures,

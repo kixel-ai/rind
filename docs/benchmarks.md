@@ -1704,6 +1704,12 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ✓ | libcrux | `ed25519-sign`, `ed25519-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ed25519/Hacl.Ed25519.fst) · [Coverage](https://rind.kixel.me/verified#proof-147) |
 | ✓ | libcrux | `p256-ecdh`, `p256-ecdsa-sign`, `p256-ecdsa-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/ecdsap256/Hacl.P256.fst) · [Coverage](https://rind.kixel.me/verified#proof-148) |
 | ✓ | libcrux | `rsa2048-pss-sha256-sign`, `rsa2048-pss-sha256-verify` | any architecture | [Source](https://github.com/hacl-star/hacl-star/blob/f557259007db9933442dde10aa995c1b00bd3446/code/rsapss/Hacl.RSAPSS.fst) · [Coverage](https://rind.kixel.me/verified#proof-149) |
+| ✓ | rind | `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient` | x86_64 requiring x25519-ecdh, hkdf-sha256/extract-expand, hkdf-sha256/expand, and aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeConstructors.lean) · [Coverage](https://rind.kixel.me/verified#proof-150) |
+| ✓ | rind | `hpke-x25519-aes128-gcm-seal/1350B` | x86_64 requiring aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#proof-151) |
+| ✓ | rind | `hpke-x25519-aes128-gcm-open/1350B` | x86_64 requiring aes128-gcm-open/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#proof-152) |
+| ✓ | rind | `hpke-x25519-setup-sender`, `hpke-x25519-setup-recipient` | aarch64 requiring x25519-ecdh, hkdf-sha256/extract-expand, hkdf-sha256/expand, and aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/HpkeConstructors.lean) · [Coverage](https://rind.kixel.me/verified#proof-153) |
+| ✓ | rind | `hpke-x25519-aes128-gcm-seal/1350B` | aarch64 requiring aes128-gcm/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#proof-154) |
+| ✓ | rind | `hpke-x25519-aes128-gcm-open/1350B` | aarch64 requiring aes128-gcm-open/1350B | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/Hpke.lean) · [Coverage](https://rind.kixel.me/verified#proof-155) |
 
 ## Updating this report
 

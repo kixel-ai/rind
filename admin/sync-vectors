@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copy the vector files rind's tests and admin/spec-tests read from aws-lc,
 # BoringSSL, Wycheproof, CAVP, and CCTV, and RFC 6979's deterministic ECDSA,
-# RFC 9180's HPKE, RFC 9474's blind RSA, and the X-Wing and HPKE post-quantum
+# RFC 9180's HPKE, and the X-Wing and HPKE post-quantum
 # drafts' vectors, into thirdparty/vectors, from the revisions pinned here.
 # The tests read a small part of each repository, so rind keeps copies of
 # those files rather than submodules. Bump a revision and rerun to update
@@ -15,9 +15,6 @@ BORINGSSL=a003590712db258f80de823b660ee788589c98cf
 # unchanged; its edge-case appendix, Markdown only, is copied by hand into
 # rind/src/high/hpke.rs's tests.
 HPKE=b1f7cb0cdeab6906c61b3d6574e8bdfdbe1cd3fb
-# blind-rsa-signatures 0.19.0, whose JSON holds all four of RFC 9474's
-# vectors; the CFRG draft's repository holds stale ones.
-BLIND_RSA=910a4d905ba27267e7b6be96022fac830ea532a2
 WYCHEPROOF=65ca494727a52944c204441c860b039e6786b99b
 # ctz/cavp mirrors NIST's CAVP sample responses.
 CAVP=0220357e399badc6e9b87e237c428463a00d0992
@@ -309,11 +306,6 @@ stage rfc6979
 curl --fail --silent --show-error --location --output rfc6979.new/rfc6979.txt \
     https://www.rfc-editor.org/rfc/rfc6979.txt
 swap rfc6979
-
-stage rfc9474
-curl --fail --silent --show-error --location --output rfc9474.new/test-vectors.json \
-    "https://raw.githubusercontent.com/jedisct1/rust-blind-rsa-signatures/$BLIND_RSA/tests/test_vectors_rfc9474.json"
-swap rfc9474
 
 # X-Wing's three vectors, as the draft's repository holds them.
 fetch dconnolly/draft-connolly-cfrg-xwing-kem "$XWING" xwing spec/test-vectors.json
