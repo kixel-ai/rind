@@ -102,7 +102,6 @@ public import Rind.X86_64.RsaDispatch
 public import Rind.X86_64.RsaPrivate
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaLoad
-public import Rind.X86_64.RsaOaep
 public import Rind.X86_64.Sha3
 public import Rind.X86_64.AesKw
 public import Rind.X86_64.AesModesApi
@@ -5827,9 +5826,45 @@ theorem rind.x86_64.witness.ed25519GenerateIfma (h : Runs) (hc : ∃ t, CurveIfm
 #guard_msgs in
 #print axioms rsa_pss_sha256_sign_spec
 
+/-- info: rind.x86_64.witness.oaepEncode witnesses rind.x86_64.encode_oaep_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ p, low.x86_64.sha256_mux.path = Aeneas.Std.Result.ok p,
+ ∃ p,
+   getrandom.fillBorrowed (Aeneas.Std.Array.repeat 32#usize 0#u8).to_slice =
+     Aeneas.Std.Result.ok
+       p]; additional axioms: [rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs in
+#check_witness encode_oaep_spec using witness.oaepEncode with [
+  sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
+
 /-- info: 'rind.x86_64.encode_oaep_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms encode_oaep_spec
+
+/-- info: rind.x86_64.witness.oaepDecode witnesses rind.x86_64.decode_oaep_spec; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ p,
+       low.x86_64.sha256_mux.path =
+         Aeneas.Std.Result.ok
+           p]; additional axioms: [rind.x86_64.sha256_block_data_order_avx2_generated,
+ rind.x86_64.sha256_block_data_order_avx_spec_generated,
+ rind.x86_64.sha256_block_data_order_nohw_spec_generated,
+ rind.x86_64.sha256_block_data_order_ssse3_spec_generated,
+ rind.x86_64.sha256_compress_blocks_shaext_generated,
+ rind.x86_64.sha256_finish_shaext_generated] -/
+#guard_msgs in
+#check_witness decode_oaep_spec using witness.oaepDecode with [
+  sha256_block_data_order_avx2_generated, sha256_block_data_order_avx_spec_generated,
+  sha256_block_data_order_nohw_spec_generated, sha256_block_data_order_ssse3_spec_generated,
+  sha256_compress_blocks_shaext_generated, sha256_finish_shaext_generated]
 
 /-- info: 'rind.x86_64.decode_oaep_spec' depends on axioms: [propext,
  Classical.choice,
