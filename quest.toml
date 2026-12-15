@@ -48,6 +48,31 @@ paths = [
 junit = "target/quest/rs-junit.xml"
 run = "sh/dispatch.sh task rs"
 
+# Cross-package #[path] imports are invisible to Cargo metadata.
+[tests.rs.unit_inputs]
+rind-aws-lc-rs = ["rind-tests/tests/freed/"]
+rind-dimpl = ["rind-tests/tests/freed/"]
+rind-object-store = ["rind-tests/tests/freed/"]
+rind-rcgen = ["rind-tests/tests/freed/"]
+rind-rustls = ["rind-tests/tests/freed/"]
+rind-fuzz = ["rind-tests/tests/oracle/"]
+
+# Instrument assembly calls in the library linked by the integration tests
+# as well as in the unit-test build. The rest of the suites are cache inputs.
+[tests.abi-check]
+tier = "pr"
+cpu_features = true
+paths = [
+  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
+  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
+  "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
+  "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs", "rind-tests/build.rs",
+  "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
+  "flake.nix", "flake.lock",
+]
+inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
+run = "sh/dispatch.sh task abi-check"
+
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
 # the map, its script, or a test, and (sh/ci.sh) one adding or deleting a file
 # under rind/src/{low,mid,high}/, but not an edit there, which changes no
@@ -55,7 +80,7 @@ run = "sh/dispatch.sh task rs"
 # the pass is not kept.
 [tests.scope]
 tier = "pr"
-paths = ["admin/test-scope", "admin/test-scope.toml", "rind/tests/"]
+paths = ["admin/test-scope", "admin/test-scope.toml", "rind-tests/"]
 cache = false
 run = "sh/dispatch.sh task scope"
 
@@ -71,7 +96,7 @@ run = "sh/dispatch.sh task wasm-fixture"
 # TESTING.md's table names every export, test, and vector file.
 [tests.testing]
 tier = "pr"
-paths = ["TESTING.md", "admin/testing", "rind/", "fuzz/"]
+paths = ["TESTING.md", "admin/testing", "rind/", "rind-tests/", "fuzz/"]
 run = "sh/dispatch.sh task testing"
 
 # alert.yml watches every workflow that runs outside a pull request, every
@@ -260,6 +285,15 @@ inputs = ["flake.nix", "flake.lock", "sh/doctest.sh"]
 cache = true
 run = "sh/dispatch.sh task rs-extended"
 
+# Cross-package #[path] imports are invisible to Cargo metadata.
+[tests.rs-extended.unit_inputs]
+rind-aws-lc-rs = ["rind-tests/tests/freed/"]
+rind-dimpl = ["rind-tests/tests/freed/"]
+rind-object-store = ["rind-tests/tests/freed/"]
+rind-rcgen = ["rind-tests/tests/freed/"]
+rind-rustls = ["rind-tests/tests/freed/"]
+rind-fuzz = ["rind-tests/tests/oracle/"]
+
 # A published crate's public API against the merge base's (docs/stability.md),
 # which `just ci` runs before a PR.
 [tests.semver]
@@ -310,7 +344,7 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind/tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
+paths = ["rind/src/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
 run = "sh/dispatch.sh task cross"
 
 # The published adapters' wasm32 builds, and the tests the nightly runs there.

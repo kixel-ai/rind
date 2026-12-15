@@ -82,7 +82,7 @@ cargo llvm-cov clean --workspace
 # invocation separately, including each emulated run.
 tests=(--workspace --exclude rind-bench --exclude rind-bench-boring --exclude rind-bench-common --exclude rind-cpuid --exclude rind-fuzz --exclude rind-timing)
 # The adapters sh/portable.sh and sh/armv7.sh test on those backends.
-portable=(-p rind -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
+portable=(-p rind -p rind-tests -p rind-rustls -p rind-jsonwebtoken -p rind-object-store -p rind-rcgen -p rind-ring -p rind-dimpl)
 armv7=("${portable[@]}" -p rind-aws-lc-rs -p rind-str0m)
 
 case $tier in
@@ -93,14 +93,12 @@ case $tier in
         # the VAES kernels, which some hosted runners lack.
         case $(uname -m) in
             x86_64)
-                # Cover each fallback where it first becomes reachable. Run
-                # both unit and integration tests for the ABI-checked and
-                # direct assembly calls, as on armv7 below.
-                core=(timeout 2h cargo test --locked -p rind --lib --test it --test crosschecks_symmetric --)
-                sha=(digest::tests::finish_resets hashes_every_length)
+                # Cover each fallback where it first becomes reachable.
+                core=(timeout 2h cargo test --locked -p rind -p rind-tests --lib --test it --test crosschecks_symmetric --)
+                sha=(digest::finish_matches_one_shot hashes_every_length)
                 aes=(aes gcm ghash aead::sealer debug::aead debug::cipher)
                 chacha=(chacha20 poly1305 aead::sealer)
-                curves=(agreement::tests::agrees ecdsa_generated_public_key ecdsa_verifies_only
+                curves=(agreement::agrees ecdsa_generated_public_key ecdsa_verifies_only
                     acvp_x25519 rfc8032 test_ed25519_verify)
                 rsa=(rsa_signs_as_long_as_the_modulus pairwise_rsa3072 pairwise_rsa4096)
                 wide=(hmac mid::mlkem:: mid::sha3:: sha3_keccak rfc9106_vector
@@ -116,7 +114,7 @@ case $tier in
                 # Signing from different call sites exercises both layouts
                 # of RSAZ's scratch when its modulus would cross a page.
                 env RIND_CPU_DISABLE_adx=1 \
-                    timeout 2h cargo test --locked -p rind --lib --test it --test crosschecks_rsa -- \
+                    timeout 2h cargo test --locked -p rind -p rind-tests --lib --test it --test crosschecks_rsa -- \
                     "${curves[@]}" x86_64::mont x86_64::rsaz:: posint::tests::aws_lc_mod_exp \
                     high::rsa:: high::oaep:: rsa::key_generation_2048
                 # SSSE3 SHA and ChaCha, SSE4.1 AEAD, scalar SHA-512,
@@ -130,7 +128,7 @@ case $tier in
                 # Only the TLS and DTLS providers change suite order. Test
                 # str0m's peer handshakes with dimpl's new preference too.
                 env RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 \
-                    timeout 2h cargo test --locked -p rind -p rind-rustls -p rind-dimpl -p rind-str0m \
+                    timeout 2h cargo test --locked -p rind -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m \
                     --lib --test it --test crosschecks_symmetric -- "${aes[@]}" "${chacha[@]}" \
                     prefers_chacha20_without_aes_hardware rtc::dtls
                 # SSE2 AES, integer GHASH and SHA, scalar ChaCha and Argon2.
@@ -150,7 +148,7 @@ case $tier in
                     "${core[@]}" "${aes[@]}" acvp_x25519 avx_ifma_matches_rind test_ed25519_verify ecdsa_generated_public_key
                 # Ice Lake has IFMA without FP16, so RSA-2048 checks for
                 # desktop Zen 5 even when the host and Diamond Rapids skip it.
-                env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -icx --" timeout 2h cargo test --locked -p rind --lib rsa_signs_as_long_as_the_modulus
+                env CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sde -icx --" timeout 2h cargo test --locked -p rind-tests --test it rsa_signs_as_long_as_the_modulus
                 ;;
             arm|arm64|aarch64)
                 env RIND_CPU_DISABLE_sha3=1 RIND_CPU_DISABLE_sve2=1 RIND_CPU_DISABLE_sb=1 timeout 2h cargo test --locked "${tests[@]}"
@@ -168,12 +166,10 @@ case $tier in
         # Both fallbacks lose the crypto extension (AES, GHASH, SHA-1
         # and SHA-256). Exercise rustls and dimpl's cipher preference
         # and str0m's DTLS handshakes with that preference, too.
-        # SHA needs both a unit test (ABI checks) and an integration
-        # test (direct assembly calls) to cover both asm_call! expansions.
-        fallback=(cargo test --locked "${cargo_args[@]}" -p rind -p rind-rustls -p rind-dimpl -p rind-str0m
+        fallback=(cargo test --locked "${cargo_args[@]}" -p rind -p rind-tests -p rind-rustls -p rind-dimpl -p rind-str0m
             --lib --test it --test crosschecks_symmetric --
             detects_the_expected_cpu aes gcm ghash aead::sealer debug::aead debug::cipher
-            digest::tests::finish_matches_one_shot hashes_every_length
+            digest::finish_matches_one_shot hashes_every_length
             prefers_chacha20_without_aes_hardware rtc::dtls)
         "${cortex_a15[@]}" RIND_TEST_ARM_NEON=1 RIND_TEST_ARM_CRYPTO_EXT=0 timeout 2h "${fallback[@]}"
         # Only the scalar tier also changes ChaCha20, both Poly1305

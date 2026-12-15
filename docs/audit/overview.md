@@ -254,8 +254,8 @@ establishes, and what it does not:
   restatements of the imported proofs as axioms, which
   [the trust base](../../proofs/README.md#trust-base) lists; libcrux's Rust is
   compiled from HACL\*'s verified C by an unverified step.
-- **Zeroing**: `rind/tests/zeroing.rs` drops each value holding a secret and
-  fails on any byte left nonzero, and `rind/tests/heap_scratch.rs` fails on a
+- **Zeroing**: `rind-tests/tests/zeroing.rs` drops each value holding a secret and
+  fails on any byte left nonzero, and `rind-tests/tests/heap_scratch.rs` fails on a
   freed heap block that differs between two keys, or, for a randomized
   protocol step, that holds one of its secrets. Both see only the value
   itself and the heap blocks it frees. [Release ELF proofs](../../proofs/README.md#release-drop-glue)
@@ -268,7 +268,7 @@ establishes, and what it does not:
   AEADs, 2000 to 2600, on Unix. It is the only bounds check on the assembly
   valgrind cannot run, since AddressSanitizer, nightly in `sanitizers`, does not
   instrument assembly.
-- **Calling convention**: `low::abi` calls every assembly routine through a
+- **Calling convention**: In `abi-check`, `low::abi` calls every assembly routine through a
   trampoline that fails when a register its ABI preserves, the stack
   pointer, or x86_64's direction flag comes back changed, and
   `admin/prove-bytes clobbers` checks each s2n-bignum block declares what

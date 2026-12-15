@@ -498,9 +498,11 @@ mod sha3 {
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {
     use super::*;
+    #[cfg(all(rind_abi_check, rind_std))]
     use crate::low::abi::call;
     use crate::low::generic::argon2::assert_matches_portable;
 
+    #[cfg(all(rind_abi_check, rind_std))]
     #[test]
     fn abi() {
         let block = Argon2Block::ZERO;

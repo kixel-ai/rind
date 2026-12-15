@@ -134,24 +134,24 @@ fn rsa_keys() -> impl Iterator<Item = [Vec<u8>; 2]> {
     use rind::rsa::KeyPair as RsaKeyPair;
     [
         (
-            &include_bytes!("../src/high/rsa/rsa2048.pkcs8.der")[..],
-            &include_bytes!("../src/high/rsa/rsa2048-other.der")[..],
+            &include_bytes!("../../rind/src/high/rsa/rsa2048.pkcs8.der")[..],
+            &include_bytes!("../../rind/src/high/rsa/rsa2048-other.der")[..],
         ),
         (
-            include_bytes!("../src/high/rsa/rsa3072.pkcs8.der"),
-            include_bytes!("../src/high/rsa/rsa3072-other.der"),
+            include_bytes!("../../rind/src/high/rsa/rsa3072.pkcs8.der"),
+            include_bytes!("../../rind/src/high/rsa/rsa3072-other.der"),
         ),
         (
-            include_bytes!("../src/high/rsa/rsa4096.pkcs8.der"),
-            include_bytes!("../src/high/rsa/rsa4096-other.der"),
+            include_bytes!("../../rind/src/high/rsa/rsa4096.pkcs8.der"),
+            include_bytes!("../../rind/src/high/rsa/rsa4096-other.der"),
         ),
         (
-            include_bytes!("../src/high/rsa/rsa6144.pkcs8.der"),
-            include_bytes!("../src/high/rsa/rsa6144-other.der"),
+            include_bytes!("../../rind/src/high/rsa/rsa6144.pkcs8.der"),
+            include_bytes!("../../rind/src/high/rsa/rsa6144-other.der"),
         ),
         (
-            include_bytes!("../src/high/rsa/rsa8192.pkcs8.der"),
-            include_bytes!("../src/high/rsa/rsa8192-other.der"),
+            include_bytes!("../../rind/src/high/rsa/rsa8192.pkcs8.der"),
+            include_bytes!("../../rind/src/high/rsa/rsa8192-other.der"),
         ),
     ]
     .into_iter()

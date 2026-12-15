@@ -45,7 +45,12 @@ extern crate alloc;
 #[cfg(all(
     not(test),
     rind_std,
-    any(debug_assertions, rind_cpu_disable, rind_backend = "aarch64")
+    any(
+        debug_assertions,
+        rind_cpu_disable,
+        rind_abi_check,
+        rind_backend = "aarch64"
+    )
 ))]
 extern crate std;
 

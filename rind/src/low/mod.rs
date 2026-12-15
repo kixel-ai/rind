@@ -1,9 +1,9 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-/// Calls an `extern` assembly routine, through `abi`'s trampoline in tests,
+/// Calls an `extern` assembly routine, through `abi`'s trampoline in ABI checks,
 /// which checks it preserves what its ABI says it must.
-#[cfg(test)]
+#[cfg(all(rind_abi_check, rind_std))]
 #[cfg(any(
     rind_backend = "x86_64",
     rind_backend = "aarch64",
@@ -16,7 +16,7 @@ macro_rules! asm_call {
 }
 
 #[cfg(all(
-    not(test),
+    not(all(rind_abi_check, rind_std)),
     any(
         rind_backend = "x86_64",
         rind_backend = "aarch64",
@@ -378,12 +378,11 @@ pub(crate) use posint::{ModExp, PosInt, SecretPosInt, trim_leading_zeroes};
 mod tests;
 
 #[cfg(test)]
-#[cfg(any(
-    rind_backend = "x86_64",
-    rind_backend = "aarch64",
-    rind_backend = "arm"
-))]
+#[cfg(not(rind_backend = "portable"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
+mod abi_inventory;
+
+#[cfg(all(rind_abi_check, rind_std, not(rind_backend = "portable")))]
 pub(crate) mod abi;
 
 // A bounds test, not a constant-time one: valgrind does not fault guard

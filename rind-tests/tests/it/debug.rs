@@ -210,7 +210,7 @@ fn kem() {
 fn rsa() {
     use rind::rsa::{DecryptingKey, OAEP_SHA256};
     assert_eq!(format!("{OAEP_SHA256:?}"), "OaepAlgorithm(Sha256)");
-    let der = include_bytes!("../../src/high/rsa/rsa2048.der");
+    let der = include_bytes!("../../../rind/src/high/rsa/rsa2048.der");
     let key = DecryptingKey::from_pkcs1(&OAEP_SHA256, der).unwrap();
     assert_eq!(
         format!("{key:?}"),
@@ -290,8 +290,10 @@ fn signature() {
         format!("{:?}", rsa::sign::PSS_SHA256),
         format!("SigningAlgorithm({pss})")
     );
-    let pair =
-        rsa::KeyPair::from_pkcs8(include_bytes!("../../src/high/rsa/rsa2048.pkcs8.der")).unwrap();
+    let pair = rsa::KeyPair::from_pkcs8(include_bytes!(
+        "../../../rind/src/high/rsa/rsa2048.pkcs8.der"
+    ))
+    .unwrap();
     let public = pair.public_key();
     let bytes = format!("{:?}", public.as_ref());
     assert_eq!(

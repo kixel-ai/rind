@@ -15,3 +15,9 @@ mod cpu;
 mod debug;
 #[cfg(all(feature = "ml-dsa", feature = "slh-dsa"))]
 mod wycheproof;
+
+#[path = "../../../rind/src/test/file_test.rs"]
+mod file_test;
+mod unit;
+#[path = "../../../rind/src/test/vectors.rs"]
+mod vectors;

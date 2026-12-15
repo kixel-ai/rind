@@ -1,6 +1,5 @@
-//! C2SP's CCTV vectors that need only rind's public API. The ML-KEM vectors
-//! inject randomness, so they run in `src/high/kem.rs`, and RFC 6979's
-//! rejection vector in `src/high/ecdsa.rs`.
+//! C2SP's CCTV Ed25519 vectors. ML-KEM's run in `unit/high/kem.rs` and
+//! `rind/src/high/kem.rs`, RFC 6979's in `rind/src/high/ecdsa.rs`.
 
 // aws-lc's C, which Miri cannot run, checks each vector on native targets.
 // wasm cannot build aws-lc, so there `ed25519-verdicts.txt`, aws-lc's

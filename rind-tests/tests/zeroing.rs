@@ -99,6 +99,10 @@ fn check_heap_wiped(f: impl FnOnce()) {
     // The first print on a thread allocates the buffer the test harness
     // captures it in, which outlives `f`.
     println!("checking the heap");
+    // On Darwin the ABI harness's mutex allocates on first lock. SHA-512
+    // enters the trampoline before we count blocks owned by the key.
+    #[cfg(target_vendor = "apple")]
+    let _ = rind::digest::digest(&rind::digest::SHA512, b"");
     let live = LIVE.get();
     HEAP.set(true);
     f();
@@ -109,7 +113,7 @@ fn check_heap_wiped(f: impl FnOnce()) {
 #[test]
 fn rsa() {
     use rind::rsa::KeyPair;
-    let rsa = KeyPair::from_pkcs1(include_bytes!("../src/high/rsa/rsa8192.der")).unwrap();
+    let rsa = KeyPair::from_pkcs1(include_bytes!("../../rind/src/high/rsa/rsa8192.der")).unwrap();
     // Encode the public key, which some targets do only on first use.
     rsa.public_key().as_ref();
     check_heap_wiped(|| check_zeroed_on_drop(Box::pin(rsa.to_pkcs8())));
@@ -119,9 +123,11 @@ fn rsa() {
 #[test]
 fn rsa_oaep() {
     use rind::rsa::*;
-    let key =
-        DecryptingKey::from_pkcs1(&OAEP_SHA256, include_bytes!("../src/high/rsa/rsa8192.der"))
-            .unwrap();
+    let key = DecryptingKey::from_pkcs1(
+        &OAEP_SHA256,
+        include_bytes!("../../rind/src/high/rsa/rsa8192.der"),
+    )
+    .unwrap();
     check_zeroed_on_drop(Box::pin(key));
 }
 
@@ -131,15 +137,15 @@ fn ecdsa() {
     for (algorithm, pkcs8) in [
         (
             &sign::P256_SHA256_ASN1,
-            &include_bytes!("../src/high/ecdsa/secp256r1.pkcs8.der")[..],
+            &include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der")[..],
         ),
         (
             &sign::P384_SHA384_ASN1,
-            &include_bytes!("../src/high/ecdsa/secp384r1.pkcs8.der")[..],
+            &include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der")[..],
         ),
         (
             &sign::P521_SHA512_ASN1,
-            &include_bytes!("../src/high/ecdsa/secp521r1.pkcs8.der")[..],
+            &include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der")[..],
         ),
     ] {
         let key = KeyPair::from_pkcs8(algorithm, pkcs8).unwrap();
@@ -153,8 +159,10 @@ fn ecdsa() {
 #[test]
 fn ed25519() {
     use rind::ed25519::KeyPair;
-    let ed25519 =
-        KeyPair::from_pkcs8(include_bytes!("../src/high/asn1/testdata/ed25519-p8v2.bin")).unwrap();
+    let ed25519 = KeyPair::from_pkcs8(include_bytes!(
+        "../../rind/src/high/asn1/testdata/ed25519-p8v2.bin"
+    ))
+    .unwrap();
     check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8())));
     check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed25519.to_pkcs8v1())));
     check_zeroed_on_drop(Box::pin(ed25519.to_seed()));
@@ -231,16 +239,16 @@ fn key_pair() {
     // only the tag that names the algorithm, and each boxed one wipes its
     // heap block, leaving the pointer to it.
     let keys = [
-        include_bytes!("../src/high/ecdsa/secp256r1.pkcs8.der").to_vec(),
-        include_bytes!("../src/high/ecdsa/secp384r1.pkcs8.der").to_vec(),
-        include_bytes!("../src/high/ecdsa/secp521r1.pkcs8.der").to_vec(),
-        include_bytes!("../src/high/asn1/testdata/ed25519-p8v2.bin").to_vec(),
+        include_bytes!("../../rind/src/high/ecdsa/secp256r1.pkcs8.der").to_vec(),
+        include_bytes!("../../rind/src/high/ecdsa/secp384r1.pkcs8.der").to_vec(),
+        include_bytes!("../../rind/src/high/ecdsa/secp521r1.pkcs8.der").to_vec(),
+        include_bytes!("../../rind/src/high/asn1/testdata/ed25519-p8v2.bin").to_vec(),
         rind::ed448::KeyPair::generate()
             .unwrap()
             .to_pkcs8()
             .as_ref()
             .to_vec(),
-        include_bytes!("../src/high/rsa/rsa8192.pkcs8.der").to_vec(),
+        include_bytes!("../../rind/src/high/rsa/rsa8192.pkcs8.der").to_vec(),
         ml_dsa::KeyPair::<MlDsa44>::generate()
             .unwrap()
             .to_pkcs8()

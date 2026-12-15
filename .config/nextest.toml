@@ -27,7 +27,10 @@ slow-timeout = { period = "120s", terminate-after = 10 }
 # valgrind, through admin/ctgrind. The slowest measured besides RSA-8192,
 # before rind dropped the VOPRF: its largest batch in the portable backend's
 # 64-bit debug build, 1362 s.
+# Nextest intersects a profile's default filter with the caller's -E
+# expressions, whereas two -E arguments would widen the suite by union.
 [profile.ctgrind]
+default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^ctgrind::/)'
 slow-timeout = { period = "300s", terminate-after = 10 }
 
 # valgrind under qemu-user: the `ctgrind-<shell>` dev shells and ctgrind.yml's
@@ -37,6 +40,7 @@ slow-timeout = { period = "300s", terminate-after = 10 }
 # so limit concurrency on shared hosts. Override with --test-threads or
 # NEXTEST_TEST_THREADS.
 [profile.ctgrind-emulated]
+default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^ctgrind::/)'
 test-threads = 4
 slow-timeout = { period = "300s", terminate-after = 24 }
 

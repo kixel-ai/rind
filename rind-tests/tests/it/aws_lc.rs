@@ -1,7 +1,7 @@
 //! aws-lc's and BoringSSL's vector files for rind's algorithms, from
 //! `thirdparty/vectors`, which `admin/sync-vectors` copies. Files that need
 //! crate access run in `src/`: ECDSA, whose files give digests and nonces,
-//! Poly1305, Miller-Rabin, and ML-KEM.
+//! Poly1305 and Miller-Rabin. ML-KEM runs in `unit/high/kem.rs`.
 
 use rind::Error;
 use rind::aead::{
@@ -16,12 +16,9 @@ use rind::hmac;
 use rind::key_wrap::{AesKek, Mode};
 use rind::{ecdsa, ed25519, rsa};
 
-#[path = "../../src/test/file_test.rs"]
-mod file_test;
+use crate::file_test::{Test, tests};
 
-use file_test::{Test, tests};
-
-fn aes_algorithm(key: &[u8]) -> &'static rind::cipher::Algorithm {
+pub(super) fn aes_algorithm(key: &[u8]) -> &'static rind::cipher::Algorithm {
     match key.len() {
         16 => &AES_128,
         24 => &AES_192,

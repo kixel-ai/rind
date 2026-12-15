@@ -5,7 +5,7 @@
 mod common;
 use common::der;
 
-#[path = "../src/test/reference.rs"]
+#[path = "oracle/reference.rs"]
 mod reference;
 
 /// The independent oracles of the curves and Ed25519, which the fuzz targets
@@ -651,7 +651,7 @@ mod ed25519 {
 }
 
 /// Ed448 differential tests against the independent textbook `num-bigint` + `sha3`
-/// reference in `src/test/reference.rs`, plus RFC 8410 PKCS#8 / SPKI checks.
+/// reference in `tests/oracle/reference.rs`, plus RFC 8410 PKCS#8 / SPKI checks.
 mod ed448 {
     use proptest::collection::vec;
     use proptest::prelude::*;
@@ -780,7 +780,7 @@ mod pkcs8_attributes {
             ecdsa!(P384_SHA384_ASN1, ECDSA_P384_SHA384_ASN1_SIGNING),
             ecdsa!(P521_SHA512_ASN1, ECDSA_P521_SHA512_ASN1_SIGNING),
             Key {
-                pkcs8: include_bytes!("../src/high/rsa/rsa2056.pkcs8.der").to_vec(),
+                pkcs8: include_bytes!("../../rind/src/high/rsa/rsa2056.pkcs8.der").to_vec(),
                 v2: false,
                 ours: |der| {
                     let key = rsa::KeyPair::from_pkcs8(der);

@@ -148,10 +148,16 @@ mod rsa {
     static THEIRS: LazyLock<[KeyPair; 5]> = LazyLock::new(|| {
         [
             KeyPair::generate(KeySize::Rsa2048).unwrap(),
-            KeyPair::from_pkcs8(include_bytes!("../src/high/rsa/rsa2049.pkcs8.der")).unwrap(),
-            KeyPair::from_pkcs8(include_bytes!("../src/high/rsa/rsa2050.pkcs8.der")).unwrap(),
-            KeyPair::from_pkcs8(include_bytes!("../src/high/rsa/rsa2056.pkcs8.der")).unwrap(),
-            KeyPair::from_pkcs8(include_bytes!("../src/high/rsa/rsa2048-e33.pkcs8.der")).unwrap(),
+            KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2049.pkcs8.der"))
+                .unwrap(),
+            KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2050.pkcs8.der"))
+                .unwrap(),
+            KeyPair::from_pkcs8(include_bytes!("../../rind/src/high/rsa/rsa2056.pkcs8.der"))
+                .unwrap(),
+            KeyPair::from_pkcs8(include_bytes!(
+                "../../rind/src/high/rsa/rsa2048-e33.pkcs8.der"
+            ))
+            .unwrap(),
         ]
     });
 
@@ -497,7 +503,7 @@ mod rsa {
     /// primes take every word, to the same PKCS#8.
     #[test]
     fn from_components_padded() {
-        let pkcs8 = include_bytes!("../src/high/rsa/rsa8192.pkcs8.der");
+        let pkcs8 = include_bytes!("../../rind/src/high/rsa/rsa8192.pkcs8.der");
         for pad in [2, 9] {
             let mut fields = components(pkcs8);
             for value in &mut fields[2..] {
@@ -726,14 +732,14 @@ mod rsa {
     /// rind-aws-lc-rs refuses it as aws-lc-rs does.
     #[test]
     fn loads_2047_bit_private_key() {
-        let private = include_bytes!("../src/high/rsa/rsa2047.pkcs8.der");
+        let private = include_bytes!("../../rind/src/high/rsa/rsa2047.pkcs8.der");
         assert!(KeyPair::from_pkcs8(private).is_err());
         let ours = RsaKeyPair::from_pkcs8(private).unwrap();
         // OpenSSL drew its primes at 1024 and 1023 bits, so ring refuses it.
         assert_eq!(ours.prime_bits(), [1024, 1023]);
         assert!(ours.sign(&sign::PKCS1_SHA256, b"message").is_ok());
         // One bit less, with two 1023-bit primes, both refuse.
-        let too_small = include_bytes!("../src/high/rsa/rsa2046.der");
+        let too_small = include_bytes!("../../rind/src/high/rsa/rsa2046.der");
         assert!(aws_lc_rs::rsa::KeyPair::from_der(too_small).is_err());
         assert!(matches!(
             RsaKeyPair::from_pkcs1(too_small),
@@ -741,7 +747,7 @@ mod rsa {
         ));
         // The public key parses, as a legacy algorithm verifies with it,
         // and the others refuse it.
-        let public = include_bytes!("../src/high/rsa/rsa2047.pub.der");
+        let public = include_bytes!("../../rind/src/high/rsa/rsa2047.pub.der");
         let public = rind::rsa::PublicKey::from_pkcs1(public).unwrap();
         // So a caller can refuse it at load, as aws-lc-rs's length reads it.
         assert_eq!(public.modulus_len(), 256);
@@ -755,14 +761,14 @@ mod rsa {
     /// its signature over "message", which OpenSSL verifies.
     #[test]
     fn refuses_exponent_over_33_bits() {
-        let private = include_bytes!("../src/high/rsa/rsa2048-e34.pkcs8.der");
+        let private = include_bytes!("../../rind/src/high/rsa/rsa2048-e34.pkcs8.der");
         assert!(KeyPair::from_pkcs8(private).is_err());
         assert!(matches!(
             RsaKeyPair::from_pkcs8(private),
             Err(Error::KeyRejected(_))
         ));
-        let public = include_bytes!("../src/high/rsa/rsa2048-e34.pub.der");
-        let signature = include_bytes!("../src/high/rsa/rsa2048-e34.sig");
+        let public = include_bytes!("../../rind/src/high/rsa/rsa2048-e34.pub.der");
+        let signature = include_bytes!("../../rind/src/high/rsa/rsa2048-e34.sig");
         assert!(
             UnparsedPublicKey::new(&signature::RSA_PKCS1_2048_8192_SHA256, public)
                 .verify(b"message", signature)
