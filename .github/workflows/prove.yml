@@ -153,12 +153,18 @@ jobs:
         if: github.event_name == 'push'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
+          path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
           key: hol-axioms-restore-${{ github.run_id }}
           restore-keys: hol-axioms-
 
+      # Checkout cleans the workspace even when the runner keeps its home.
+      # Only the push restore above may supply statements to this check.
       - name: Bytes
-        run: nix develop .#hol-light --command admin/prove bytes
+        run: |
+          nix develop .#hol-light --command env \
+            XDG_CACHE_HOME="$GITHUB_WORKSPACE/.tmp/bytes-cache" \
+            XDG_CONFIG_HOME="$GITHUB_WORKSPACE/.tmp/bytes-config" \
+            admin/prove bytes
 
       # Keeps only this run's completed archives, and
       # names a key only on main, for a run that printed the statements: one
@@ -174,14 +180,14 @@ jobs:
         run: |
           keep=()
           while read -r key; do
-            entry=~/.cache/rind/translations/$key.tar.gz
+            entry=.tmp/bytes-cache/rind/translations/$key.tar.gz
             if [[ ! -f $entry ]]; then
               echo "::error::admin/prove wrote no $entry"
               exit 1
             fi
             keep+=(! -path "$entry")
           done <.tmp/prove/keys/hol-axioms
-          find ~/.cache/rind/translations -name 'hol-axioms-*.tar.gz' "${keep[@]}" -delete
+          find .tmp/bytes-cache/rind/translations -name 'hol-axioms-*.tar.gz' "${keep[@]}" -delete
           if [[ $MAIN == true && -f .tmp/prove/hol-axioms/printed ]]; then
             key=hol-axioms-$(sha256sum <.tmp/prove/keys/hol-axioms | cut -c1-64)
             echo "key=$key-$GITHUB_RUN_ID" >>"$GITHUB_OUTPUT"
@@ -191,7 +197,7 @@ jobs:
         if: ${{ !cancelled() && steps.statements.outputs.key != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/rind/translations/hol-axioms-*.tar.gz
+          path: .tmp/bytes-cache/rind/translations/hol-axioms-*.tar.gz
           key: ${{ steps.statements.outputs.key }}
 
   # On a push to main, computes the key of each cached HOL Light check,
