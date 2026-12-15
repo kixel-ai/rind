@@ -60,12 +60,11 @@ theorem sha256_context_update (hb : Sha256Blocks) (p : List U8) (c : high.digest
     step with (sha256_hashSpec hb).update p _ data hc hl hsl as ⟨c', hc'⟩
     exact ⟨rfl, hc'⟩
 
-/-- `Context::finish` returns the digest and resets the context. -/
+/-- `Context::finish` returns the digest. -/
 theorem sha256_context_finish (hb : Sha256Blocks) (p : List U8) (c : high.digest.Context)
     (hc : Sha256ContextOf p c) (hl : p.length ≤ maxInput) :
-    high.digest.Context.finish c ⦃ r =>
-      outLen r.1.algorithm = 32 ∧ digestBytes r.1 = sha256.hash (bv p) ∧
-        r.2 = { algorithm := .SHA256, state := .Fresh } ⦄ := by
+    high.digest.Context.finish c ⦃ d =>
+      outLen d.algorithm = 32 ∧ digestBytes d = sha256.hash (bv p) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   cases s <;> simp only at hc
@@ -73,14 +72,11 @@ theorem sha256_context_finish (hb : Sha256Blocks) (p : List U8) (c : high.digest
     apply high.digest.Context.finish_fresh
     apply WP.spec_mono (sha256_digest hb _ (by simp [Slice.length]) (by simp [Slice.length]))
     rintro d ⟨hLen, hBytes⟩
-    exact ⟨hLen, by simpa using hBytes, rfl⟩
+    exact ⟨hLen, by simpa using hBytes⟩
   · obtain ⟨e, he⟩ := hb.entry
     unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
     rw [he, bind_ok]
-    apply WP.spec_bind ((sha256_hashSpec hb).finish p _ hc hl)
-    rintro d ⟨hLen, hBytes⟩
-    rw [WP.spec_ok]
-    exact ⟨hLen, hBytes, rfl⟩
+    exact (sha256_hashSpec hb).finish p _ hc hl
 
 private theorem sha256_context_updates (hb : Sha256Blocks) (chunks : List (Slice U8))
     (c : high.digest.Context) (p : List U8) (hc : Sha256ContextOf p c)
@@ -100,29 +96,25 @@ private theorem sha256_context_updates (hb : Sha256Blocks) (chunks : List (Slice
       (fun b' hb' => hsl b' (by simp [hb']))
 
 /-- The public SHA-256 context hashes any partition of a FIPS 180-4 message
-into slices that each fit armv7's address space, and leaves a fresh context
-for the next message. -/
+into slices that each fit armv7's address space. -/
 theorem sha256_context (hb : Sha256Blocks) (chunks : List (Slice U8))
     (hl : (chunks.flatMap (·.val)).length ≤ maxInput) (hsl : ∀ b ∈ chunks, b.length < 2 ^ 32) :
     (do
       let a ← high.digest.SHA256
       let c ← high.digest.Context.new a
       let c ← chunks.foldlM high.digest.Context.update c
-      let (d, c) ← high.digest.Context.finish c
-      let bytes ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
-      ok (bytes, c)) ⦃ r =>
-        r.1.length = 32 ∧ bv r.1.val = sha256.hash (bv (chunks.flatMap (·.val))) ∧
-          r.2 = { algorithm := .SHA256, state := .Fresh } ⦄ := by
+      let d ← high.digest.Context.finish c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ bytes =>
+        bytes.length = 32 ∧ bv bytes.val = sha256.hash (bv (chunks.flatMap (·.val))) ⦄ := by
   simp only [high.digest.SHA256, bind_ok]
   step with sha256_context_new as ⟨c, hc⟩
   have hFresh : Sha256ContextOf [] c := by rw [hc]; exact ⟨rfl, rfl⟩
   step with sha256_context_updates hb chunks c [] hFresh (by simpa using hl) hsl as ⟨c', hc'⟩
   apply WP.spec_bind (sha256_context_finish hb _ c' hc' (by simpa using hl))
-  rintro ⟨d, fresh⟩ ⟨hLen, hBytes, hReset⟩
-  apply WP.spec_bind (digest_as_ref_spec d)
+  rintro d ⟨hLen, hBytes⟩
+  apply WP.spec_mono (digest_as_ref_spec d)
   rintro bytes ⟨hLen', hBytes'⟩
-  rw [WP.spec_ok]
-  exact ⟨hLen'.trans hLen, by simpa using hBytes'.trans hBytes, hReset⟩
+  exact ⟨hLen'.trans hLen, by simpa using hBytes'.trans hBytes⟩
 
 /-- A public SHA-1 context that has absorbed `p`. -/
 def Sha1ContextOf (p : List U8) (c : high.digest.Context) : Prop :=
@@ -178,12 +170,11 @@ theorem sha1_context_update (hb : Sha1Blocks) (p : List U8) (c : high.digest.Con
     step with (sha1_hashSpec hb).update p _ data hc hl hsl as ⟨c', hc'⟩
     exact ⟨rfl, hc'⟩
 
-/-- `Context::finish` returns the digest and resets the context. -/
+/-- `Context::finish` returns the digest. -/
 theorem sha1_context_finish (hb : Sha1Blocks) (p : List U8) (c : high.digest.Context)
     (hc : Sha1ContextOf p c) (hl : p.length ≤ maxInput) :
-    high.digest.Context.finish c ⦃ r =>
-      outLen r.1.algorithm = 20 ∧ digestBytes r.1 = sha1.hash (bv p) ∧
-        r.2 = { algorithm := .SHA1, state := .Fresh } ⦄ := by
+    high.digest.Context.finish c ⦃ d =>
+      outLen d.algorithm = 20 ∧ digestBytes d = sha1.hash (bv p) ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   cases s <;> simp only at hc
@@ -191,14 +182,11 @@ theorem sha1_context_finish (hb : Sha1Blocks) (p : List U8) (c : high.digest.Con
     apply high.digest.Context.finish_fresh
     apply WP.spec_mono (sha1_digest hb _ (by simp [Slice.length]) (by simp [Slice.length]))
     rintro d ⟨hLen, hBytes⟩
-    exact ⟨hLen, by simpa using hBytes, rfl⟩
+    exact ⟨hLen, by simpa using hBytes⟩
   · obtain ⟨e, he⟩ := hb.entry
     unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
     rw [he, bind_ok]
-    apply WP.spec_bind ((sha1_hashSpec hb).finish p _ hc hl)
-    rintro d ⟨hLen, hBytes⟩
-    rw [WP.spec_ok]
-    exact ⟨hLen, hBytes, rfl⟩
+    exact (sha1_hashSpec hb).finish p _ hc hl
 
 private theorem sha1_context_updates (hb : Sha1Blocks) (chunks : List (Slice U8))
     (c : high.digest.Context) (p : List U8) (hc : Sha1ContextOf p c)
@@ -218,28 +206,24 @@ private theorem sha1_context_updates (hb : Sha1Blocks) (chunks : List (Slice U8)
       (fun b' hb' => hsl b' (by simp [hb']))
 
 /-- The public SHA-1 context hashes any partition of a FIPS 180-4 message
-into slices that each fit armv7's address space, and leaves a fresh context
-for the next message. -/
+into slices that each fit armv7's address space. -/
 theorem sha1_context (hb : Sha1Blocks) (chunks : List (Slice U8))
     (hl : (chunks.flatMap (·.val)).length ≤ maxInput) (hsl : ∀ b ∈ chunks, b.length < 2 ^ 32) :
     (do
       let a ← high.digest.SHA1
       let c ← high.digest.Context.new a
       let c ← chunks.foldlM high.digest.Context.update c
-      let (d, c) ← high.digest.Context.finish c
-      let bytes ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
-      ok (bytes, c)) ⦃ r =>
-        r.1.length = 20 ∧ bv r.1.val = sha1.hash (bv (chunks.flatMap (·.val))) ∧
-          r.2 = { algorithm := .SHA1, state := .Fresh } ⦄ := by
+      let d ← high.digest.Context.finish c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ bytes =>
+        bytes.length = 20 ∧ bv bytes.val = sha1.hash (bv (chunks.flatMap (·.val))) ⦄ := by
   simp only [high.digest.SHA1, bind_ok]
   step with sha1_context_new as ⟨c, hc⟩
   have hFresh : Sha1ContextOf [] c := by rw [hc]; exact ⟨rfl, rfl⟩
   step with sha1_context_updates hb chunks c [] hFresh (by simpa using hl) hsl as ⟨c', hc'⟩
   apply WP.spec_bind (sha1_context_finish hb _ c' hc' (by simpa using hl))
-  rintro ⟨d, fresh⟩ ⟨hLen, hBytes, hReset⟩
-  apply WP.spec_bind (digest_as_ref_spec d)
+  rintro d ⟨hLen, hBytes⟩
+  apply WP.spec_mono (digest_as_ref_spec d)
   rintro bytes ⟨hLen', hBytes'⟩
-  rw [WP.spec_ok]
-  exact ⟨hLen'.trans hLen, by simpa using hBytes'.trans hBytes, hReset⟩
+  exact ⟨hLen'.trans hLen, by simpa using hBytes'.trans hBytes⟩
 
 end rind.armv7

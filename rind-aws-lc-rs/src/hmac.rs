@@ -150,7 +150,7 @@ impl Context {
     }
 
     /// Returns the tag of the message.
-    pub fn sign(mut self) -> Tag {
+    pub fn sign(self) -> Tag {
         Tag::new(self.inner.sign().as_ref())
     }
 }

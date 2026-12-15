@@ -335,9 +335,17 @@ impl Context {
         self.0.update(data);
     }
 
+    /// Consumes the context and returns the tag of the message.
+    #[inline]
+    #[must_use]
+    pub fn sign(self) -> Tag {
+        let _entry = Entry::new_secret();
+        Tag(self.0.finish())
+    }
+
     /// Returns the tag of the message, and starts a new one under the same key.
     #[must_use]
-    pub fn sign(&mut self) -> Tag {
+    pub fn sign_reset(&mut self) -> Tag {
         let _entry = Entry::new_secret();
         Tag(self.0.sign())
     }
@@ -702,16 +710,20 @@ mod tests {
     }
 
     #[test]
-    fn sign_resets() {
+    fn sign_matches_one_shot() {
+        let finish: fn(Context) -> Tag = Context::sign;
         for algorithm in ALGORITHMS {
             let key = Key::new(algorithm, b"key");
             let mut ctx = Context::with_key(&key);
-            assert_eq!(ctx.sign().as_ref(), sign(&key, &[]).as_ref());
+            assert_eq!(finish(ctx.clone()).as_ref(), sign(&key, &[]).as_ref());
+            assert_eq!(ctx.sign_reset().as_ref(), sign(&key, &[]).as_ref());
             for message in [&[0x61u8; 3][..], &[0x62; 300], &[], &[0x63; 128]] {
                 ctx.update(message);
+                let expected = sign(&key, message);
+                assert_eq!(ctx.clone().sign().as_ref(), expected.as_ref());
                 assert_eq!(
-                    ctx.sign().as_ref(),
-                    sign(&key, message).as_ref(),
+                    ctx.sign_reset().as_ref(),
+                    expected.as_ref(),
                     "{algorithm:?}, {} bytes",
                     message.len()
                 );
@@ -756,7 +768,7 @@ mod tests {
                 let mut fork = ctx.clone();
                 fork.update(&message[100..]);
                 assert_eq!(
-                    crate::low::ct::into_public(fork.sign()).as_ref(),
+                    crate::low::ct::into_public(fork.sign_reset()).as_ref(),
                     wanted.as_ref()
                 );
                 assert_eq!(

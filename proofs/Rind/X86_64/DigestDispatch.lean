@@ -37,8 +37,17 @@ impl Context {
         self.0.state.update(self.0.algorithm, data);
     }
 
-    /// Returns the digest of the message, and starts a new one with the same algorithm.
-    pub fn finish(&mut self) -> Digest {
+    /// Consumes the context and returns the digest of the message.
+    #[inline]
+    #[must_use]
+    pub fn finish(self) -> Digest {
+        let _entry = Entry::new_secret();
+        self.0.state.finish(self.0.algorithm)
+    }
+
+    /// Returns the digest and starts a new message with the same algorithm.
+    #[must_use]
+    pub fn finish_reset(&mut self) -> Digest {
         let _entry = Entry::new_secret();
         let digest = self.0.state.finish(self.0.algorithm);
         self.0.state = State::Fresh;
@@ -315,10 +324,28 @@ def high.digest.Context.update (self : high.digest.Context) (data : Slice Std.U8
 
 /-- `Context::finish`. -/
 def high.digest.Context.finish (self : high.digest.Context) :
+    Result high.digest.Digest := do
+  let _ ← low.entry.Entry.new_secret
+  high.digest.State.finish self.state self.algorithm
+
+/-- `Context::finish_reset`. -/
+def high.digest.Context.finish_reset (self : high.digest.Context) :
     Result (high.digest.Digest × high.digest.Context) := do
   let _ ← low.entry.Entry.new_secret
   let digest ← high.digest.State.finish self.state self.algorithm
   ok (digest, { self with state := .Fresh })
+
+/-- Every consuming finish specification also holds in place, with a fresh context. -/
+theorem high.digest.Context.finish_reset_spec (c : high.digest.Context)
+    {P : high.digest.Digest → Prop} (h : high.digest.Context.finish c ⦃ P ⦄) :
+    high.digest.Context.finish_reset c ⦃ r =>
+      P r.1 ∧ r.2 = { c with state := .Fresh } ⦄ := by
+  have heq : high.digest.Context.finish_reset c =
+      Std.bind (high.digest.Context.finish c)
+        (fun d => ok (d, { c with state := .Fresh })) := by
+    simp [high.digest.Context.finish_reset, high.digest.Context.finish]
+  rw [heq]
+  exact WP.spec_bind h fun d hd => by simpa using hd
 
 /-- The empty message `State::finish` hashes for a fresh context. -/
 @[simp] theorem high.digest.empty_slice_val :
@@ -326,21 +353,11 @@ def high.digest.Context.finish (self : high.digest.Context) :
 
 @[simp] theorem high.digest.empty_array_val : (Std.Array.empty Std.U8).val = [] := rfl
 
-/-- A context finished before any update returns `digest` of the empty
-message, and stays fresh. -/
+/-- A context finished before any update returns `digest` of the empty message. -/
 theorem high.digest.Context.finish_fresh (a : high.digest.Algorithm)
-    {P : high.digest.Digest × high.digest.Context → Prop}
-    (h : high.digest.digest a (Array.to_slice (Std.Array.empty Std.U8)) ⦃ d =>
-      P (d, { algorithm := a, state := .Fresh }) ⦄) :
+    {P : high.digest.Digest → Prop}
+    (h : high.digest.digest a (Array.to_slice (Std.Array.empty Std.U8)) ⦃ P ⦄) :
     high.digest.Context.finish { algorithm := a, state := .Fresh } ⦃ P ⦄ := by
-  unfold high.digest.digest at h
-  have heq : high.digest.Context.finish { algorithm := a, state := .Fresh } =
-      Std.bind (do
-        let _ ← low.entry.Entry.new_secret
-        a.hash (Array.to_slice (Std.Array.empty Std.U8)))
-        (fun d => ok (d, { algorithm := a, state := .Fresh })) := by
-    simp [high.digest.Context.finish, high.digest.State.finish]
-  rw [heq]
-  exact WP.spec_bind h fun d hd => by simpa using hd
+  simpa [high.digest.digest, high.digest.Context.finish, high.digest.State.finish] using h
 
 end rind.x86_64

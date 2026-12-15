@@ -269,47 +269,33 @@ theorem context_update (h : RunsSha512) (c : high.digest.Context) (algorithm : h
     step with context_update_spec h _ _ _ data hc hl /- armv7: h32 -/ as ⟨c', hc'⟩
     simpa [ContextHashed, StateHashed] using hc'
 
-/-- `Context::finish` returns the digest of what the context has hashed, and
-leaves the context as `Context::new` makes it. -/
+/-- `Context::finish` returns the digest of what the context has hashed. -/
 theorem context_finish (h : RunsSha512) (c : high.digest.Context) (algorithm : high.digest.Algorithm)
     (f : List U8 → List U8) (hf : sha512Family algorithm = some f) (m : List U8)
     (hc : ContextHashed c algorithm m) :
     (do
-      let (d, c) ← high.digest.Context.finish c
-      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
-      ok (b, c)) ⦃ r => r.1.val = f m ∧ ContextHashed r.2 algorithm [] ⦄ := by
+      let d ← high.digest.Context.finish c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b => b.val = f m ⦄ := by
   obtain ⟨a, s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   rcases s with _ | hs | hs | hs | hs | hs | hs | hs | hs | hs <;> cases a <;>
     simp only [StateHashed, sha512Family, Option.some.injEq] at hc hf <;> subst hf
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA384
-      (P := fun r => r.2 = { algorithm := .SHA384, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => b.val = sha384 [] ⦄)
-      (WP.spec_mono (sha384_digest' h _ /- armv7: (by decide) -/) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [ContextHashed, StateHashed, hb]
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => b.val = sha384 [] ⦄)
+      (WP.spec_mono (sha384_digest' h _ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA512
-      (P := fun r => r.2 = { algorithm := .SHA512, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b => b.val = sha512 [] ⦄)
-      (WP.spec_mono (sha512_digest' h _ /- armv7: (by decide) -/) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [ContextHashed, StateHashed, hb]
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b => b.val = sha512 [] ⦄)
+      (WP.spec_mono (sha512_digest' h _ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   · subst hc
     apply WP.spec_bind (high.digest.Context.finish_fresh .SHA512_256
-      (P := fun r => r.2 = { algorithm := .SHA512_256, state := .Fresh } ∧
-        high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref r.1 ⦃ b =>
+      (P := fun d => high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d ⦃ b =>
           b.val = sha512_256 [] ⦄)
-      (WP.spec_mono (sha512_256_digest' h _ /- armv7: (by decide) -/) fun d hd => ⟨rfl, by simpa using hd⟩))
-    rintro ⟨d, c⟩ ⟨rfl, hd⟩
-    apply WP.spec_bind hd
-    intro b hb
-    simp [ContextHashed, StateHashed, hb]
+      (WP.spec_mono (sha512_256_digest' h _ /- armv7: (by decide) -/) fun d hd => by simpa using hd))
+    exact fun _ hd => hd
   all_goals unfold high.digest.Context.finish high.digest.State.finish high.digest.Hashing.finish
   · simp only [high.hash.Sha384Context.Insts.RindHighHashHashContext.finish, mid.sha2.Sha384Context.finish,
       high.hash.Sha384.Insts.RindHighHashHashSha384ContextSha384State.ALGORITHM, high.digest.SHA384]
@@ -320,8 +306,8 @@ theorem context_finish (h : RunsSha512) (c : high.digest.Context) (algorithm : h
     have hl : sl.length = 48 := by simp [hsl]
     step with digest_new_as_ref' .SHA384 sl 48#usize rfl (by simp [hl]) (by simp [hl])
       as ⟨d, hd⟩
-    step with hd as ⟨b, hb⟩
-    refine ⟨?_, by simp [ContextHashed, StateHashed]⟩
+    apply WP.spec_mono hd
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, ht, hr, sha384]
   · simp only [high.hash.Sha512Context.Insts.RindHighHashHashContext.finish,
       high.hash.Sha512.Insts.RindHighHashHashSha512ContextSha512State.ALGORITHM, high.digest.SHA512]
@@ -331,8 +317,8 @@ theorem context_finish (h : RunsSha512) (c : high.digest.Context) (algorithm : h
     have hl : sl.length = 64 := by simp [hsl]
     step with digest_new_as_ref' .SHA512 sl 64#usize rfl (by simp [hl]) (by simp [hl])
       as ⟨d, hd⟩
-    step with hd as ⟨b, hb⟩
-    refine ⟨?_, by simp [ContextHashed, StateHashed]⟩
+    apply WP.spec_mono hd
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, hr, sha512]
   · simp only [high.digest.Sha512_256Context.Insts.RindHighHashHashContext.finish,
       mid.sha2.Sha512_256Context.finish, high.digest.SHA512_256]
@@ -343,8 +329,8 @@ theorem context_finish (h : RunsSha512) (c : high.digest.Context) (algorithm : h
     have hl : sl.length = 32 := by simp [hsl]
     step with digest_new_as_ref' .SHA512_256 sl 32#usize rfl (by simp [hl]) (by simp [hl])
       as ⟨d, hd⟩
-    step with hd as ⟨b, hb⟩
-    refine ⟨?_, by simp [ContextHashed, StateHashed]⟩
+    apply WP.spec_mono hd
+    intro b hb
     rw [hb, hsl, Array.val_to_slice, ht, hr, sha512_256]
 
 /-- Updating a context with each chunk in turn adds their concatenation. -/
@@ -369,8 +355,8 @@ theorem context_updates (h : RunsSha512) (algorithm : high.digest.Algorithm)
 
 /-- The SHA-512 family through a context: `Context::new`, an `update` with each
 of `chunks` in turn, and `finish` return the hash of their concatenation, for
-any message shorter than 2^64 bytes, and leave the context fresh. On armv7
-each individual chunk must be shorter than 2^32 bytes. -/
+any message shorter than 2^64 bytes. On armv7 each individual chunk must be
+shorter than 2^32 bytes. -/
 theorem sha512_family_context (h : RunsSha512) (algorithm : high.digest.Algorithm)
     (f : List U8 → List U8) (hf : sha512Family algorithm = some f) (chunks : List (Slice U8))
     (hl : (chunks.flatMap (·.val)).length < 2 ^ 64)
@@ -378,10 +364,9 @@ theorem sha512_family_context (h : RunsSha512) (algorithm : high.digest.Algorith
     (do
       let c ← high.digest.Context.new algorithm
       let c ← chunks.foldlM high.digest.Context.update c
-      let (d, c) ← high.digest.Context.finish c
-      let b ← high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d
-      ok (b, c)) ⦃ r =>
-      r.1.val = f (chunks.flatMap (·.val)) ∧ ContextHashed r.2 algorithm [] ⦄ := by
+      let d ← high.digest.Context.finish c
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d) ⦃ b =>
+      b.val = f (chunks.flatMap (·.val)) ⦄ := by
   step with context_new algorithm f hf as ⟨c, hc⟩
   step with context_updates h algorithm chunks c [] hc (by simpa using hl) /- armv7: h32 -/ as ⟨c', hc'⟩
   simpa using context_finish h c' algorithm f hf _ hc'

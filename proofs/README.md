@@ -466,16 +466,19 @@ those inputs, in any worktree, restores in under a second.
   `Rind/Armv7/DigestApi.lean` composes that proof through the public digest
   dispatch. `sha256_context` covers the `SHA256` static, `Context::new`, any
   partition of a message into `update` calls, and the bytes `finish` returns
-  through `Digest::as_ref`. It also shows `finish` resets the context for
-  reuse. `admin/prove` derives its dispatch model from the x86_64 model whose
-  Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks the new theorems use
-  only the generated SHA-256 assembly axioms beyond Lean's axioms.
+  through `Digest::as_ref`. The shared `Context.finish_reset_spec` carries
+  each digest result over to `finish_reset` and proves the context is fresh.
+  `admin/prove` derives its dispatch model from the
+  x86_64 model whose Rust quotes it checks. `Rind/Armv7/Axioms.lean` checks
+  the new theorems use only the generated SHA-256 assembly axioms
+  beyond Lean's axioms.
   HMAC over SHA-1 and SHA-256 composes both `Hash` impls' proofs: the
   generated `Rind/Armv7/Hmac.lean`, `HmacDispatch.lean`, and `HmacApi.lean`
   are x86_64's with the target renamed and with only the SHA-1 and SHA-256
   statics, keys, and computations in the HMAC API model. The digest model
   also covers the SHA-512 family. The HMAC proofs cover `Key::new` with keys of any
-  length, `sign`, `verify`, `Context`'s updates and signing, and cloning the
+  length, `sign`, `verify`, updates, `Context::sign`, keyed restart with
+  `Context::sign_reset`, and cloning the
   streaming state under a `Context` on every armv7 CPU, and
   `Rind/Armv7/Axioms.lean` checks they rest only on the SHA-1 and SHA-256
   generated axioms above and, for `verify`, the constant-time compares'.

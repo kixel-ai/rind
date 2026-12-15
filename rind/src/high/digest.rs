@@ -162,8 +162,8 @@ struct Computation {
 // A load cannot take its bytes from a store still in flight that it only
 // partly overlaps, or that crosses a cache line, and waits for the stores to
 // reach the cache: on Zen 5 that cost a SHA-256 context 16 ns at 16 bytes.
-// So the hot paths write each context with the stores its finish loads
-// back, and never move one after:
+// Keep the stores and loads aligned and avoid moves during updates.
+// A consuming finish can still copy the context even when inlined.
 //
 // - 16-byte aligned, with the contexts' 16-byte lanes on 16-byte offsets,
 //   so no lane crosses a cache line, and a `Box` of it takes `malloc`'s
@@ -404,8 +404,17 @@ impl Context {
         self.0.state.update(self.0.algorithm, data);
     }
 
-    /// Returns the digest of the message, and starts a new one with the same algorithm.
-    pub fn finish(&mut self) -> Digest {
+    /// Consumes the context and returns the digest of the message.
+    #[inline]
+    #[must_use]
+    pub fn finish(self) -> Digest {
+        let _entry = Entry::new_secret();
+        self.0.state.finish(self.0.algorithm)
+    }
+
+    /// Returns the digest and starts a new message with the same algorithm.
+    #[must_use]
+    pub fn finish_reset(&mut self) -> Digest {
         let _entry = Entry::new_secret();
         let digest = self.0.state.finish(self.0.algorithm);
         self.0.state = State::Fresh;
@@ -624,9 +633,8 @@ mod tests {
             let mut ctx = Context::new(algorithm);
             ctx.update(&message[..100]);
             ctx.update(&message[100..]);
-            let got = ct::into_public(ctx.finish());
+            let got = ct::into_public(ctx.finish_reset());
             assert_eq!(got.as_ref(), wanted.as_ref());
-            let mut ctx = Context::new(algorithm);
             for chunk in message.chunks(31) {
                 ctx.update(chunk);
             }
@@ -793,11 +801,9 @@ mod tests {
         }
     }
 
-    // `finish` leaves a fresh context: each message after it hashes alone,
-    // whether a partial block, several blocks, or nothing was left buffered,
-    // and a context finished before any update gives the empty message's.
     #[test]
-    fn finish_resets() {
+    fn finish_matches_one_shot() {
+        let finish: fn(Context) -> Digest = Context::finish;
         for algorithm in [
             &MD5,
             &SHA1,
@@ -810,12 +816,16 @@ mod tests {
             &SHA3_512,
         ] {
             let mut ctx = Context::new(algorithm);
-            assert_eq!(ctx.finish().as_ref(), digest(algorithm, &[]).as_ref());
+            let empty = digest(algorithm, &[]);
+            assert_eq!(finish(ctx.clone()).as_ref(), empty.as_ref());
+            assert_eq!(ctx.finish_reset().as_ref(), empty.as_ref());
             for message in [&[0x61u8; 3][..], &[0x62; 300], &[], &[0x63; 128]] {
                 ctx.update(message);
+                let expected = digest(algorithm, message);
+                assert_eq!(ctx.clone().finish().as_ref(), expected.as_ref());
                 assert_eq!(
-                    ctx.finish().as_ref(),
-                    digest(algorithm, message).as_ref(),
+                    ctx.finish_reset().as_ref(),
+                    expected.as_ref(),
                     "{algorithm:?}, {} bytes",
                     message.len()
                 );

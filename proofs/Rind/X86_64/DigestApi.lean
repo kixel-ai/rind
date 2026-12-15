@@ -158,12 +158,11 @@ theorem digest_ctx_update_spec (a : high.digest.Algorithm) (hr : RunsDigest a) (
       high.hash.Sha256Context.Insts.RindHighDigestVariant rfl p _ hc data hl as ⟨h', hh⟩
     exact ⟨rfl, rfl, hh⟩
 
-/-- `Context::finish`, which leaves the context fresh. -/
+/-- `Context::finish`, consuming the context. -/
 theorem digest_ctx_finish_spec (a : high.digest.Algorithm) (hr : RunsDigest a) (p : List U8)
     (c : high.digest.Context) (hc : CtxOf a p c) (hl : p.length ≤ maxInput) :
-    high.digest.Context.finish c ⦃ r =>
-      outLen r.1.algorithm = outLen a ∧ digestBytes r.1 = digestHash a (bv p) ∧
-        CtxOf a [] r.2 ⦄ := by
+    high.digest.Context.finish c ⦃ d =>
+      outLen d.algorithm = outLen a ∧ digestBytes d = digestHash a (bv p) ⦄ := by
   obtain ⟨a', s⟩ := c
   obtain ⟨rfl, hc⟩ := hc
   rcases s with _ | h | h | h | h | h | h | h | h | h <;> simp only [StateOf] at hc
@@ -171,17 +170,15 @@ theorem digest_ctx_finish_spec (a : high.digest.Algorithm) (hr : RunsDigest a) (
     apply high.digest.Context.finish_fresh
     apply WP.spec_mono (digest_spec a' hr _ (by simp [Slice.length]))
     rintro d ⟨h1, h2⟩
-    exact ⟨h1, by simpa using h2, rfl, rfl⟩
+    exact ⟨h1, by simpa using h2⟩
   all_goals obtain ⟨rfl, hc⟩ := hc
   all_goals
     obtain ⟨-, ⟨e, he⟩, hb⟩ := hr
     unfold high.digest.Context.finish high.digest.State.finish
     rw [he, bind_ok]
-  · step with hashing_finish_spec (sha1_hashSpec hb)
-      high.hash.Sha1Context.Insts.RindHighDigestVariant rfl p _ hc hl as ⟨d, h1, h2⟩
-    exact ⟨h1, h2, rfl, rfl⟩
-  · step with hashing_finish_spec (sha256_hashSpec hb)
-      high.hash.Sha256Context.Insts.RindHighDigestVariant rfl p _ hc hl as ⟨d, h1, h2⟩
-    exact ⟨h1, h2, rfl, rfl⟩
+  · exact hashing_finish_spec (sha1_hashSpec hb)
+      high.hash.Sha1Context.Insts.RindHighDigestVariant rfl p _ hc hl
+  · exact hashing_finish_spec (sha256_hashSpec hb)
+      high.hash.Sha256Context.Insts.RindHighDigestVariant rfl p _ hc hl
 
 end rind.x86_64
