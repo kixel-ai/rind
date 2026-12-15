@@ -1277,7 +1277,7 @@ fn post_quantum_clones_verify() {
     public_key.verify(&[], b"message", copy.as_ref()).unwrap();
 }
 
-/// Ed25519 and RSA signatures show as their bytes.
+/// Ed25519, Ed448 and RSA signatures show as their bytes.
 #[test]
 fn signatures_debug_as_bytes() {
     let key = ed25519::KeyPair::from_seed(&[7; 32]).unwrap();

@@ -139,7 +139,7 @@ impl<const N: usize> Default for Buffer<N> {
 }
 
 /// The longest PKCS#8 private key on a curve: a P-521 key with its public
-/// key, longer than X448's, X25519's, and Ed25519's.
+/// key, longer than X448's, X25519's, Ed448's, and Ed25519's.
 pub(super) const MAX_CURVE_PKCS8_LEN: usize = sec1::MAX_LEN + 32;
 
 /// The longest `SubjectPublicKeyInfo` of a curve's key: an uncompressed

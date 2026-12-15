@@ -21,6 +21,8 @@ Each host builds with the pinned toolchain in the Nix dev shell. A dedicated hos
 
 Each host lists and times the report's rows with [swole](https://github.com/kixel-ai/swole), which `flake.nix` pins, as `swole_args` in its `benchmarks/data/<host>.json` records: `swole bench` runs each row in a process of its own, in samples of as many calls as fill a millisecond, for a second and ten samples at least, and takes the samples' median time a call.
 
+The Ed448 rows compare rind with RustCrypto’s `ed448-goldilocks` and, on Unix, OpenSSL. Key generation includes PKCS#8 encoding. Signing and verification use the one-byte message `03` from [RFC 8032 §7.4](https://www.rfc-editor.org/rfc/rfc8032#section-7.4) with an empty context. Each library loads its key before timing and verifies the same RFC signature.
+
 On aarch64, rind holds a `rind::cpu::Dit::hold()` guard across calls (`Dit` in `rind-bench/benches/common/mod.rs`) except in rows marked *without a DIT guard*. Where the OS exposes DIT, the guard pays the cost of turning it on and off once per batch instead of once per call. Elsewhere, including on x86_64, the guard does nothing. No other library sets DIT.
 
 To time rows without Nix, install the pinned toolchain and swole, and time a bench target, here AES-GCM's rows, or name rows in a file given by `--benchmarks`. aws-lc-rs and ring need a C compiler, and on Unix the OpenSSL column needs OpenSSL 3's headers and pkg-config, and OpenSSL 3.5 for its post-quantum rows.
@@ -101,7 +103,7 @@ Measured 2026-12-13 at [`c3a8e494`](https://github.com/kixel-ai/rind/commit/c3a8
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `nixos`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 <details>
 <summary>Times on nixos</summary>
@@ -139,6 +141,9 @@ Not timed on `nixos`: full handshake, X25519, every logical CPU, resumed handsha
 | ML-KEM-512 decapsulate | 4.66 µs ✓ | 7.85 µs | - | - | - | - | 12.82 µs |
 | Ed25519 sign | 6.05 µs ✓ | 6.42 µs ◐ | 24.68 µs | 18.34 µs | 6.18 µs ◐ | 14.12 µs | 43.25 µs ✓ |
 | Ed25519 verify | 21.11 µs ✓ | 28.75 µs ◐ | 82.97 µs | 36.77 µs | 26.51 µs ◐ | 27.12 µs | 56.84 µs ✓ |
+| Ed448 key generation | - | - | - | - | - | - | - |
+| Ed448 sign | - | - | - | - | - | - | - |
+| Ed448 verify | - | - | - | - | - | - | - |
 | P-256 ECDSA sign | 8.99 µs ✓ | 12.77 µs | 17.76 µs | 13.65 µs | 11.20 µs | 69.53 µs | 261.94 µs ✓ |
 | P-256 ECDSA verify | 33.35 µs ✓ | 40.78 µs | - | 41.77 µs | 42.86 µs | 230.68 µs | 510.58 µs ✓ |
 | P-256 ECDSA verify, DER signature | 33.36 µs ✓ | 40.46 µs | 60.55 µs | 41.53 µs | - | 230.70 µs | - |
@@ -244,7 +249,7 @@ Measured 2026-12-13 at [`c3a8e494`](https://github.com/kixel-ai/rind/commit/c3a8
 
 Timed twice, each pass on two whole cores reserved for it: CPUs 6,7, performance cores (P-cores), for the first table below, and CPUs 22,23, efficiency cores (E-cores), for the second table. A thread runs on either type, and a gap can reverse between them, so Known gaps names the core type of each.
 
-Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `desktop`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 <details>
 <summary>Times on desktop</summary>
@@ -282,6 +287,9 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-KEM-512 decapsulate | 3.24 µs ✓ | 6.00 µs | - | - | - | - | 10.30 µs |
 | Ed25519 sign | 4.31 µs ✓ | 4.56 µs ◐ | 13.80 µs | 13.32 µs | 4.42 µs ◐ | 9.47 µs | 29.04 µs ✓ |
 | Ed25519 verify | 13.78 µs ✓ | 21.82 µs ◐ | 45.26 µs | 26.51 µs | 19.58 µs ◐ | 22.00 µs | 43.56 µs ✓ |
+| Ed448 key generation | - | - | - | - | - | - | - |
+| Ed448 sign | - | - | - | - | - | - | - |
+| Ed448 verify | - | - | - | - | - | - | - |
 | P-256 ECDSA sign | 6.38 µs ✓ | 12.53 µs | 14.41 µs | 12.35 µs | 8.88 µs | 31.73 µs | 111.32 µs ✓ |
 | P-256 ECDSA verify | 24.65 µs ✓ | 30.28 µs | - | 33.88 µs | 33.16 µs | 104.72 µs | 270.85 µs ✓ |
 | P-256 ECDSA verify, DER signature | 24.64 µs ✓ | 30.18 µs | 46.33 µs | 33.69 µs | - | 105.60 µs | - |
@@ -417,6 +425,9 @@ Not timed on `desktop`: full handshake, X25519, every logical CPU, resumed hands
 | ML-KEM-512 decapsulate | 5.51 µs ✓ | 7.97 µs | - | - | - | - | 11.63 µs |
 | Ed25519 sign | 7.80 µs ✓ | 12.49 µs ◐ | 18.17 µs | 22.08 µs | 8.00 µs ◐ | 20.13 µs | 55.01 µs ✓ |
 | Ed25519 verify | 26.72 µs ✓ | 41.39 µs ◐ | 57.89 µs | 60.47 µs | 36.48 µs ◐ | 36.97 µs | 78.09 µs ✓ |
+| Ed448 key generation | - | - | - | - | - | - | - |
+| Ed448 sign | - | - | - | - | - | - | - |
+| Ed448 verify | - | - | - | - | - | - | - |
 | P-256 ECDSA sign | 10.04 µs ✓ | 18.73 µs | 20.74 µs | 17.45 µs | 13.16 µs | 41.86 µs | 146.28 µs ✓ |
 | P-256 ECDSA verify | 39.87 µs ✓ | 55.12 µs | - | 53.27 µs | 59.07 µs | 134.67 µs | 358.15 µs ✓ |
 | P-256 ECDSA verify, DER signature | 39.84 µs ✓ | 54.84 µs | 71.57 µs | 53.29 µs | - | 134.34 µs | - |
@@ -524,7 +535,7 @@ The maintainer's AMD Zen 5 workstation. Compare its AVX-512 AES-GCM, IFMA RSA, a
 
 Timed on CPUs 14,15,30,31, two whole cores reserved for the run.
 
-Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `fedora`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 <details>
 <summary>Times on fedora</summary>
@@ -562,6 +573,9 @@ Not timed on `fedora`: full handshake, X25519, every logical CPU, resumed handsh
 | ML-KEM-512 decapsulate | 3.22 µs ✓ | 7.28 µs | - | - | - | - | 8.98 µs |
 | Ed25519 sign | 2.52 µs ✓ | 4.28 µs ◐ | 14.75 µs | 12.75 µs | 3.98 µs ◐ | 9.85 µs | 32.04 µs ✓ |
 | Ed25519 verify | 11.74 µs ✓ | 18.54 µs ◐ | 46.96 µs | 24.42 µs | 16.87 µs ◐ | 21.02 µs | 39.20 µs ✓ |
+| Ed448 key generation | - | - | - | - | - | - | - |
+| Ed448 sign | - | - | - | - | - | - | - |
+| Ed448 verify | - | - | - | - | - | - | - |
 | P-256 ECDSA sign | 6.05 µs ✓ | 8.98 µs | 11.62 µs | 9.25 µs | 8.04 µs | 37.68 µs | 133.93 µs ✓ |
 | P-256 ECDSA verify | 19.33 µs ✓ | 27.11 µs | - | 28.30 µs | 31.71 µs | 111.51 µs | 325.92 µs ✓ |
 | P-256 ECDSA verify, DER signature | 19.36 µs ✓ | 27.08 µs | 40.06 µs | 28.25 µs | - | 111.86 µs | - |
@@ -669,7 +683,7 @@ The maintainer's Mac mini, the report's Apple silicon host. Except in rows marke
 
 Timed on CPUs 10,11,12,13,14, the fastest cores, while every other process of its user ran in macOS's background band, which keeps them off those cores: 1816 processes over the run.
 
-Not timed on `mini`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `mini`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 Setting DIT around each call, as rind does for a caller holding no `rind::cpu::Dit::hold()` guard, takes rind 44 ns to 74 ns more a call than holding it, in the 3 rows timed both ways short enough to show it: 32 B AEAD calls and a 64 B rustls record.
 
@@ -709,6 +723,9 @@ Setting DIT around each call, as rind does for a caller holding no `rind::cpu::D
 | ML-KEM-512 decapsulate | 2.87 µs ✓ | 4.69 µs | - | - | - | - | 5.04 µs |
 | Ed25519 sign | 3.61 µs ✓ | 3.81 µs ◐ | 13.27 µs | 6.51 µs | 3.87 µs ◐ | 7.70 µs | 20.00 µs ✓ |
 | Ed25519 verify | 11.98 µs ✓ | 16.60 µs ◐ | 33.67 µs | 18.65 µs | 14.94 µs ◐ | 15.87 µs | 27.20 µs ✓ |
+| Ed448 key generation | - | - | - | - | - | - | - |
+| Ed448 sign | - | - | - | - | - | - | - |
+| Ed448 verify | - | - | - | - | - | - | - |
 | P-256 ECDSA sign | 6.14 µs ✓ | 10.83 µs | 11.18 µs | 10.34 µs | 7.99 µs | 33.14 µs | 103.10 µs ✓ |
 | P-256 ECDSA verify | 19.53 µs ✓ | 25.09 µs | - | 26.88 µs | 24.85 µs | 99.52 µs | 258.70 µs ✓ |
 | P-256 ECDSA verify, DER signature | 19.52 µs ✓ | 24.92 µs | 37.51 µs | 26.91 µs | - | 99.78 µs | - |
@@ -826,7 +843,7 @@ The Intel AVX-512 server host (Granite Rapids), alongside AMD Zen 5 on `fedora`.
 
 Timed on CPUs 60,61,62,63, two whole cores reserved for the run.
 
-Not timed on `azure-x64`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `azure-x64`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 <details>
 <summary>Times on azure-x64</summary>
@@ -864,6 +881,9 @@ Not timed on `azure-x64`: full handshake, X25519, every logical CPU, resumed han
 | ML-KEM-512 decapsulate | 5.58 µs ✓ | 10.29 µs | - | - | - | - | 16.35 µs |
 | Ed25519 sign | 5.32 µs ✓ | 7.77 µs ◐ | 28.28 µs | 20.61 µs | 7.44 µs ◐ | 14.70 µs | 43.86 µs ✓ |
 | Ed25519 verify | 21.73 µs ✓ | 33.41 µs ◐ | 94.22 µs | 38.04 µs | 30.26 µs ◐ | 32.78 µs | 59.21 µs ✓ |
+| Ed448 key generation | - | - | - | - | - | - | - |
+| Ed448 sign | - | - | - | - | - | - | - |
+| Ed448 verify | - | - | - | - | - | - | - |
 | P-256 ECDSA sign | 11.07 µs ✓ | 16.62 µs | 22.22 µs | 18.04 µs | 15.55 µs | 55.33 µs | 189.24 µs ✓ |
 | P-256 ECDSA verify | 29.38 µs ✓ | 55.53 µs | - | 57.74 µs | 54.04 µs | 164.70 µs | 460.76 µs ✓ |
 | P-256 ECDSA verify, DER signature | 29.21 µs ✓ | 54.86 µs | 80.07 µs | 57.34 µs | - | 165.60 µs | - |
@@ -971,7 +991,7 @@ The Linux aarch64 server host (Microsoft Cobalt 200). Unlike the Mac mini, this 
 
 Timed on CPUs 62,63, two whole cores reserved for the run.
 
-Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
+Not timed on `azure-arm`: Ed448 key generation, Ed448 sign, Ed448 verify, full handshake, X25519, every logical CPU, resumed handshake, X25519, every logical CPU.
 
 <details>
 <summary>Times on azure-arm</summary>
@@ -1009,6 +1029,9 @@ Not timed on `azure-arm`: full handshake, X25519, every logical CPU, resumed han
 | ML-KEM-512 decapsulate | 5.93 µs ✓ | 8.84 µs | - | - | - | - | 19.53 µs |
 | Ed25519 sign | 6.71 µs ✓ | 6.95 µs ◐ | 20.04 µs | 15.63 µs | 6.96 µs ◐ | 13.76 µs | 47.38 µs ✓ |
 | Ed25519 verify | 23.15 µs ✓ | 32.62 µs ◐ | 63.73 µs | 37.89 µs | 29.91 µs ◐ | 34.00 µs | 58.24 µs ✓ |
+| Ed448 key generation | - | - | - | - | - | - | - |
+| Ed448 sign | - | - | - | - | - | - | - |
+| Ed448 verify | - | - | - | - | - | - | - |
 | P-256 ECDSA sign | 9.42 µs ✓ | 15.09 µs | 18.50 µs | 16.09 µs | 14.64 µs | 70.47 µs | 187.47 µs ✓ |
 | P-256 ECDSA verify | 36.82 µs ✓ | 40.98 µs | - | 44.44 µs | 45.52 µs | 248.26 µs | 459.64 µs ✓ |
 | P-256 ECDSA verify, DER signature | 36.84 µs ✓ | 40.70 µs | 61.63 µs | 44.47 µs | - | 248.04 µs | - |

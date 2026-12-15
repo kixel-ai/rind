@@ -167,8 +167,8 @@ fn ed25519() {
 fn ed448() {
     use rind::ed448::KeyPair;
     let ed448 = KeyPair::generate().unwrap();
-    check_zeroed_on_drop(Box::pin(ed448.to_pkcs8()));
-    check_zeroed_on_drop(Box::pin(ed448.to_pkcs8v1()));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed448.to_pkcs8())));
+    check_heap_wiped(|| check_zeroed_on_drop(Box::pin(ed448.to_pkcs8v1())));
     check_zeroed_on_drop(Box::pin(ed448.to_seed()));
     let seed = ed448.to_seed();
     check_zeroed_on_drop(Box::pin(KeyPair::from_seed(seed.as_ref()).unwrap()));

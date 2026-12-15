@@ -943,16 +943,8 @@ pub(crate) fn recode_signed_comb(s_div_4: &[u8; 56]) -> ([u8; 90], [u8; 90]) {
 
     // Column `col` in 0..10 (processed MSB-first: col = 9 down to 0),
     // comb `c` in 0..9. Tooth `j` in 0..5 sits at bit position `col + 10 * c + 90 * j`.
-    // Wait: check `basepoint_tables.rs` layout!
-    // In ed448-goldilocks: tooth spacing = 90 (k * d = 9 * 10 = 90), comb spacing = 10 (d = 10)!
-    // Specifically, comb `c` has teeth at bit positions `10 * c + 90 * j` for j in 0..5,
-    // and at column `col` (0..10), the bit positions are `col + 10 * c + 90 * j`!
-    // Let's match ed448-goldilocks's exact signed-comb indexing:
-    //   sign = d_top (tooth 4, bit pos = col + 10*c + 360)
-    //   for j in 0..4: if d_j == d_top then bit j of idx is 1, else 0.
-    //   negate = 1 if d_top == -1, else 0.
-    // Check: when sign = +1, contribution = +(2^360 + sum_{j=0..3} (±1)*2^{90j})!
-    // Wait: let's verify against ed448-goldilocks `basepoint.rs`!
+    // As in ed448-goldilocks, the top tooth sets the sign of the whole
+    // table entry. Bit j of the index says whether tooth j has that sign.
     for col in 0..10usize {
         for c in 0..9usize {
             let base = col + 10 * c;
@@ -965,7 +957,6 @@ pub(crate) fn recode_signed_comb(s_div_4: &[u8; 56]) -> ([u8; 90], [u8; 90]) {
             for j in 0..4usize {
                 let p = base + 90 * j;
                 let bj = get_bit(p + 1);
-                // Match ed448-goldilocks: bit j of idx is 1 iff tooth j has SAME sign as top tooth.
                 let same = 1 ^ (bj ^ b_top);
                 idx |= same << j;
             }

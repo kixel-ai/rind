@@ -4,7 +4,7 @@
 
 use core::fmt;
 
-use super::{Buffer, Pkcs8, Spki};
+use super::{MAX_CURVE_PKCS8_LEN, MAX_CURVE_SPKI_LEN, Pkcs8, Spki};
 use crate::error::{Error, KeyFormatError};
 use crate::high::asn1;
 use crate::high::ed448::{Ed448SigningKey, Ed448VerifyingKey};
@@ -32,7 +32,7 @@ impl PublicKey {
 
     /// Encodes the public key as a `SubjectPublicKeyInfo` naming `id-Ed448`.
     pub fn to_spki(&self) -> Spki {
-        Spki(Buffer::encode(|output| self.0.to_spki_der(output)))
+        Spki::encode::<MAX_CURVE_SPKI_LEN>(|output| self.0.to_spki_der(output))
     }
 
     /// Verifies `signature` over `message` (pure Ed448, empty context),
@@ -145,15 +145,13 @@ impl KeyPair {
 
     /// Encodes the key pair as PKCS#8 v2 (RFC 5958).
     pub fn to_pkcs8(&self) -> Pkcs8 {
-        Pkcs8(Buffer::encode(|output| self.key.to_pkcs8_der(true, output)))
+        Pkcs8::encode::<MAX_CURVE_PKCS8_LEN>(|output| self.key.to_pkcs8_der(true, output))
     }
 
     /// Encodes the private key as PKCS#8 v1 (RFC 8410), its seed without its
     /// public key.
     pub fn to_pkcs8v1(&self) -> Pkcs8 {
-        Pkcs8(Buffer::encode(|output| {
-            self.key.to_pkcs8_der(false, output)
-        }))
+        Pkcs8::encode::<MAX_CURVE_PKCS8_LEN>(|output| self.key.to_pkcs8_der(false, output))
     }
 
     /// Returns the private key's 57-byte seed, as a JWK's `d` holds it.
