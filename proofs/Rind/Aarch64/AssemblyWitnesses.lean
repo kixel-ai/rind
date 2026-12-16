@@ -1,5 +1,6 @@
 module
 public import Rind.ExecWitness
+public import Rind.Aarch64.BignumEqCt
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.MlKemCompressCt
 public section
@@ -30,6 +31,18 @@ theorem d10_constant_time : hypotheses_of% MlKemCompress.d10_constant_time :=
 
 theorem d11_constant_time : hypotheses_of% MlKemCompress.d11_constant_time :=
   pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)
+
+-- One limb against two at the same address: the n > m loop, then the common loop.
+private def eqStart : Rind.AArch64.State where
+  x29 := 0
+  vg := { gpr := fun r => if r = .x0 then 1 else if r = .x2 then 2 else 16, sp := 131072,
+          mem := fun _ => 0, rd := [], wr := [⟨0, 65536⟩] }
+
+private theorem eqAgree {names a} : taint.Agree names a eqStart eqStart := by
+  simp [taint.Agree, taint.AgreeV]
+
+theorem bignum_eq_constant_time : hypotheses_of% bignumEq.constant_time :=
+  pairedRun (M := Rind.AArch64.isa) eqStart 40 trivial eqAgree (by decide +kernel)
 
 theorem pointwise_acc_l4_ct : hypotheses_of% MlDsaCt.pointwise_acc_l4_ct :=
   pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)

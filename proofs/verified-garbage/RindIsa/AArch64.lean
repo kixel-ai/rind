@@ -17,7 +17,8 @@ mlkem-native also uses LD2, the 8-byte ST1, MOVI
 of a byte and SQRDMULH of 32-bit lanes. ML-DSA uses post-indexed LDR and STR
 of `q` registers and signed widening vector products. Scalar SHA-256
 uses shifted register operations, word loads and stores, and a 128-byte
-frame with four additional spill slots.
+frame with four additional spill slots. s2n-bignum's `bignum_eq` uses LDR
+by a register offset scaled by 8 and CSET on EQ.
 The state adds `x29` to VG's. The
 instructions are VG's, run by VG's semantics on VG's part of the state, and
 those below, each transcribing the pseudocode of the Arm Architecture
@@ -263,6 +264,10 @@ inductive Instr
   | adcZero (d : Reg)
   /-- CSINV Xd, XZR, XZR, CS gives the borrow mask. -/
   | csetmCc (d : Reg)
+  /-- The zero flag as a word, via CSINC Xd, XZR, XZR, NE. -/
+  | csetEq (d : Reg)
+  /-- LDR Xt, [Xn, Xm, LSL #3]: a doubleword indexed by a limb count. -/
+  | ldrRegShl (t n m : Reg)
   /-- CSEL Xd, XZR, Xm, cc. -/
   | cselZeroLeft (d m : Reg) (cc : CondCode)
   /-- Add/subtract with carry, Rm = XZR. -/
@@ -776,6 +781,10 @@ def exec : Instr → State → Option State
   | .movn d imm, s => some { s with vg := s.vg.write .x d (~~~(imm.setWidth 64)) }
   | .csetCs d, s | .adcZero d, s => some { s with vg := s.vg.write .x d (BitVec.ofNat 64 s.vg.c.toNat) }
   | .csetmCc d, s => some { s with vg := s.vg.write .x d (if s.vg.c then 0 else ~~~0#64) }
+  | .csetEq d, s => some { s with vg := s.vg.write .x d (BitVec.ofNat 64 s.vg.zf.toNat) }
+  -- DDI 0487 C6.2, LDR (register), 64-bit, option LSL (UXTX), S = 1.
+  | .ldrRegShl t n m, s =>
+    (s.vg.load (s.vg.gpr n + (s.vg.gpr m <<< 3)) 8).map fun x => { s with vg := s.vg.write .x t x }
   | .cselZeroLeft d m cc, s =>
     some { s with vg := s.vg.write .x d (if cc.holds s.vg then 0 else s.vg.gpr m) }
   | .adcsZr d n, s => some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) 0 s.vg.c }
@@ -808,6 +817,7 @@ def addrs : Instr → State → List Addr
   | .ldrPost _ n _, s | .strPost _ n _, s => [s.vg.gpr n]
   | .ldrPre _ n k, s => [s.vg.gpr n + BitVec.ofNat 64 k.val]
   | .ldrReg _ n m, s => [n.addr s + s.vg.gpr m]
+  | .ldrRegShl _ n m, s => [s.vg.gpr n + (s.vg.gpr m <<< 3)]
   | .ldur _ n k, s | .stur _ n k, s => [s.vg.gpr n - BitVec.ofNat 64 k.val]
   | .stpBack _ _ n k, s => let a := s.vg.gpr n - BitVec.ofNat 64 (8 * k.val); [a, a + 8]
   | .stpPost _ _ n _, s => [s.vg.gpr n, s.vg.gpr n + 8]
@@ -840,7 +850,7 @@ def addrs : Instr → State → List Addr
   | .restorePair .., s => [s.vg.sp, s.vg.sp + 8]
   | .savePair .., s => [s.vg.sp - 16, s.vg.sp - 16 + 8]
   | .subSp .., _ | .addSp .., _ | .addsLsl .., _ | .movMask .., _ | .movn .., _
-  | .csetCs .., _ | .adcZero .., _ | .csetmCc .., _ | .cselZeroLeft .., _
+  | .csetCs .., _ | .adcZero .., _ | .csetmCc .., _ | .csetEq .., _ | .cselZeroLeft .., _
   | .adcsZr .., _ | .sbcsZr .., _ | .sbcZr .., _ | .sbcsFlags .., _ | .cmpZr .., _ => []
   | .stpFrame, s => [s.vg.sp - 16, s.vg.sp - 8]
   | .ldrFp, s => [s.vg.sp]
@@ -1079,6 +1089,8 @@ def Instr.encode : Instr → Option (List Nat)
   | .csetCs d => some [0x9A9F37E0 ||| d.index]
   | .adcZero d => some [0x9A1F03E0 ||| d.index]
   | .csetmCc d => some [0xDA9F23E0 ||| d.index]
+  | .csetEq d => some [0x9A9F17E0 ||| d.index]
+  | .ldrRegShl t n m => some [0xF8607800 ||| Enc.rdnm t.index n.index m.index]
   | .cselZeroLeft d m cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index Enc.r31 m.index]
   | .adcsZr d n => some [0xBA1F0000 ||| n.index <<< 5 ||| d.index]
   | .sbcsZr d n => some [0xFA1F0000 ||| n.index <<< 5 ||| d.index]
@@ -1212,6 +1224,10 @@ it, in a function that starts on a 64-byte boundary:
   tail, share the header: `cmp; b.eq exit; body; b header`. After the
   first test the model records NE where the machine branches on EQ.
   Inverting those outcomes and inserting the fixed jumps reveals no more.
+* `ite c (ite EQ skip (loop body NE)) e`, whose `t` is a NE-tested loop
+  entered at its test, as the branch on `c` straight to the loop's B.NE,
+  `e`, a `b` past the loop, `body` and that B.NE. The machine's first NE
+  test is the model's EQ test inverted, which reveals no more.
 * `entry; if c then do (body; entry) while c` with block operands as
   B to the shared entry, padding to a 16-byte boundary, body, entry and
   the branch on c back to body. Both copies of entry and both tests must
@@ -1245,6 +1261,13 @@ def layout : Prog isa → Nat → Option (List Nat × List Reloc)
       let (we, re) ← layout e (o + 1)
       let b ← branchWord c (we.length + 1 : Nat)
       return (b :: we, re)
+    | .ite (.flags .eq) (.block []) (.loop body (.flags .ne)) => do
+      let (we, re) ← layout e (o + 1)
+      let (wb, rb) ← layout body (o + we.length + 2)
+      let b ← branchWord c (we.length + 2 + wb.length : Nat)
+      let j ← jumpWord (wb.length + 2)
+      let back ← branchWord (.flags .ne) (-(wb.length : Int))
+      return (b :: we ++ j :: wb ++ [back], re ++ rb)
     | t =>
       match c, e with
       | .flags .eq, .seq odd (.ite (.flags .ls) (.block []) rest) =>

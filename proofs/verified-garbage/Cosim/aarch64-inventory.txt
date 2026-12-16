@@ -21,6 +21,7 @@ rind Rind.AArch64.Instr.cmpZr sail
 rind Rind.AArch64.Instr.cselZeroLeft sail
 rind Rind.AArch64.Instr.cselZr sail
 rind Rind.AArch64.Instr.csetCs sail
+rind Rind.AArch64.Instr.csetEq
 rind Rind.AArch64.Instr.csetmCc sail
 rind Rind.AArch64.Instr.eor8 sail
 rind Rind.AArch64.Instr.eorImm sail
@@ -48,6 +49,7 @@ rind Rind.AArch64.Instr.ldrPost
 rind Rind.AArch64.Instr.ldrPre
 rind Rind.AArch64.Instr.ldrQPost sail
 rind Rind.AArch64.Instr.ldrReg
+rind Rind.AArch64.Instr.ldrRegShl
 rind Rind.AArch64.Instr.ldrSSp
 rind Rind.AArch64.Instr.ldrWPost sail
 rind Rind.AArch64.Instr.ldrbPreDec sail
