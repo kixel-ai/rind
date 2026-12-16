@@ -246,7 +246,7 @@ unsafe impl<T: Zeroable, const N: usize> Zeroable for Option<[T; N]> {
         // SAFETY: a constant, so an invalid tag fails the build rather than
         // running.
         let zero = unsafe { core::mem::zeroed::<Self>() };
-        let _ = zero.is_some();
+        let _tag = zero.is_some();
         core::mem::forget(zero);
     };
 }
