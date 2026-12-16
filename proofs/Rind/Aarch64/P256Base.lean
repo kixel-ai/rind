@@ -53,7 +53,7 @@ theorem base_multiply_spec (_hr : Runs) (k : mid.p256.Scalar) (_hk : wordsNat k.
 /-- The generator table's first row holds G to 32G, which `tabulated` states
 of every row's multiples. -/
 theorem first_row : ∀ j, 1 ≤ j → j ≤ 32 →
-    p256Represents2 (p256Pow p256G j) (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val.drop (8 * (j - 1)))) :=
+    p256Represents2 (p256Pow p256G j) (pairNat ((low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val.drop (8 * (j - 1)))) :=
   fun j hj1 hj => by simpa using tabulated 0 (by norm_num) j hj1 hj
 
 /-- Public verification reads every row at this target's window width. -/
@@ -63,7 +63,7 @@ abbrev rowWords : Nat := 256
 
 theorem generator_row (i : Nat) (hi : i < rowCount) (d : Nat) (hd : 1 ≤ d) (hb : d ≤ 2^rowBits / 2) :
     p256Represents2 (p256Pow p256G (2 ^ (rowBits * i) * d))
-      (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val.drop (8 * (d - 1)))) :=
+      (pairNat ((low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val.drop (8 * (d - 1)))) :=
   tabulated i hi d hd hb
 
 end P256

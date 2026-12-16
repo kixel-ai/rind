@@ -343,7 +343,7 @@ theorem entry_point (X : p256Curve.Point) (hX : nist.fromM X = p256G) (w d s : N
 and otherwise the digit's signed multiple of 2^(7w)·G. -/
 theorem select_entry (hc : RunsSelect) (X : p256Curve.Point) (hX : nist.fromM X = p256G) (w : Nat) (hw : w < 37)
     (pt : mid.p256.AffineMontPoint) (row : Std.Array U64 512#usize)
-    (hrow : row = mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[w]!) (dg sg : U8) (hdg : dg.val ≤ 64) :
+    (hrow : row = low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[w]!) (dg sg : U8) (hdg : dg.val ≤ 64) :
     mid.p256.AffineMontPoint.select_w7 pt row dg sg ⦃ r =>
       (dg.val = 0 → pairNat r.xy.val = (0, 0)) ∧
         (dg.val ≠ 0 → p256Represents2 (gpt X (signed dg.val sg.val * 128 ^ w)) (pairNat r.xy.val)) ⦄ := by
@@ -403,7 +403,7 @@ theorem loop_spec (hr : Runs) (X : p256Curve.Point) (hX : nist.fromM X = p256G) 
       simp only at hdg hsg
       have hdig : digit k w = signed dg.val sg.val := by rw [digit, hdg, hsg]
       have hd64 : dg.val ≤ 64 := by rw [hdg]; exact boothD_le _ (window_lt _ _)
-      have hrow' : row = mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[w]! := by
+      have hrow' : row = low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[w]! := by
         rw [hrow, getElem!_pos _ _ (by rw [Std.Array.property]; scalar_tac)]
       step with select_entry (runsSelect_of_runs hr) X hX w (by omega) pt row hrow' dg sg hd64 as ⟨pt1, hz, hP2⟩
       step as ⟨r1, hr1⟩
@@ -462,7 +462,7 @@ theorem jac_base_multiply_spec (hr : Runs) (k : mid.p256.Scalar) (hk : wordsNat 
   simp only at hdg hsg
   have hdig : digit (wordsNat k.val) 0 = signed dg.val sg.val := by rw [digit, hdg, hsg]
   have hd64 : dg.val ≤ 64 := by rw [hdg]; exact boothD_le _ (window_lt _ _)
-  have hrow' : row = mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]! := by
+  have hrow' : row = low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]! := by
     rw [hrow, getElem!_pos _ _ (by rw [Std.Array.property]; scalar_tac)]
   step with select_entry (runsSelect_of_runs hr) X hX 0 (by norm_num) _ row hrow' dg sg hd64 as ⟨pt1, hz, hP2⟩
   step with from_affine_val pt1 as ⟨res, hres⟩
@@ -551,7 +551,7 @@ theorem base_multiply_spec (_hr : Runs) (k : mid.p256.Scalar) (hk : wordsNat k.v
 
 /-- The generator table's first row holds G to 32G. -/
 theorem first_row : ∀ j, 1 ≤ j → j ≤ 32 →
-    p256Represents2 (p256Pow p256G j) (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val.drop (8 * (j - 1)))) :=
+    p256Represents2 (p256Pow p256G j) (pairNat ((low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val.drop (8 * (j - 1)))) :=
   P256Base.first_row
 
 /-- Public verification reads every row at this target's window width. -/
@@ -561,7 +561,7 @@ abbrev rowWords : Nat := 512
 
 theorem generator_row (i : Nat) (hi : i < rowCount) (d : Nat) (hd : 1 ≤ d) (hb : d ≤ 2^rowBits / 2) :
     p256Represents2 (p256Pow p256G (2 ^ (rowBits * i) * d))
-      (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val.drop (8 * (d - 1)))) :=
+      (pairNat ((low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[i]!).val.drop (8 * (d - 1)))) :=
   P256Base.tabulated i hi d hd hb
 
 end P256

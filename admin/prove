@@ -3536,6 +3536,7 @@ ecdsa_p256=(
     --include crate::high::curve
     --include crate::high::sec1
     --include crate::mid::p256
+    --include crate::low::p256
     --include crate::mid::util
     --include crate::low::generic::naf
     --include crate::mid::rng

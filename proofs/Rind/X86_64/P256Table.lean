@@ -86,14 +86,14 @@ theorem tabulated_of_ok {t : Std.Array (Std.Array U64 512#usize) 37#usize} (h : 
 
 /-- rind's x86_64 generator table holds the multiples of G that
 `base_multiply`'s Booth driver selects. -/
-theorem tabulated : Tabulated7 mid.p256.precomp.CURVE_GENERATOR_PRECOMP :=
+theorem tabulated : Tabulated7 low.p256.precomp.CURVE_GENERATOR_PRECOMP :=
   tabulated_of_ok (by decide +kernel)
 
 /-- Row 0's first 32 entries are G to 32G, as `p256Tabulates` reads a row:
 what a twin multiplication's generator half selects from. -/
 theorem first_row : ∀ j, 1 ≤ j → j ≤ 32 →
     p256Represents2 (p256Pow p256G j)
-      (pairNat ((mid.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val.drop (8 * (j - 1)))) := by
+      (pairNat ((low.p256.precomp.CURVE_GENERATOR_PRECOMP.val[0]!).val.drop (8 * (j - 1)))) := by
   intro j hj1 hj
   have := tabulated 0 (by omega) j hj1 (by omega)
   simpa using this
