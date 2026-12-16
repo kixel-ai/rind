@@ -64,7 +64,7 @@ pub trait Params:
     type Matrix: FixedArray<Poly>;
     /// An encoded encapsulation key: `384 * K + 32` bytes.
     #[doc(hidden)]
-    type EncapKeyBytes: FixedArray<u8>;
+    type EncapKeyBytes: FixedArray<u8> + low::Zeroable;
     /// A ciphertext: `32 * (DU * K + DV)` bytes.
     #[doc(hidden)]
     type CiphertextBytes: FixedArray<u8>;
@@ -234,7 +234,7 @@ pub trait Vector: FixedArray<Poly> {
     type MulCache: FixedArray<low::MlkemMulCache>;
     /// `K` encoded polynomials.
     #[doc(hidden)]
-    type Encoded: FixedArray<[u8; 384]>;
+    type Encoded: FixedArray<[u8; 384]> + low::Zeroable;
 }
 
 impl Vector for [Poly; 2] {
@@ -859,7 +859,7 @@ impl<P: Params> Drop for DecapKey<P> {
     }
 }
 
-crate::zeroable!(impl[P: Params] DecapKey<P>);
+crate::zeroable!(impl[P: Params] DecapKey<P> { ek_pke, dk_pke, z });
 
 /// An ML-KEM encapsulation key.
 #[doc(hidden)]
@@ -879,6 +879,8 @@ pub struct EncapKey<P: Params> {
     /// ML-KEM-1024's is 10 KiB, so moving a key copies little.
     decoded: Option<Box<Decoded<P>>>,
 }
+
+crate::zeroable!(impl[P: Params] EncapKey<P> { bytes, h_ek, hashed, decoded });
 
 /// An encapsulation key decoded for rind's arithmetic.
 struct Decoded<P: Params> {

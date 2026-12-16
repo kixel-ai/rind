@@ -69,10 +69,11 @@ impl NeonTable {
     }
 }
 
+// Not `Zeroable`: only a `HaveNeon` token builds one.
 impl Drop for NeonTable {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: all-zero bytes are a valid table, which nothing drops, and
+        // this is its drop.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(NeonTable);

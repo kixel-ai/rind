@@ -26,7 +26,7 @@ pub use fiat::fiat_p448_loose_field_element as Loose;
 pub use fiat::fiat_p448_tight_field_element as Field;
 use fiat::*;
 
-crate::zeroable!(Field);
+crate::zeroable!(Field { 0 });
 
 #[cfg(rind_limb = "64")]
 const LIMBS: usize = 8;

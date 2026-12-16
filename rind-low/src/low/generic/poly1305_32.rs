@@ -587,7 +587,7 @@ impl Drop for Poly1305 {
     }
 }
 
-crate::zeroable!(Poly1305);
+crate::zeroable!(Poly1305 { h, r, s, bw });
 
 // The word load's `unsafe` lives apart, as this file's `debug_assert!`s keep
 // it from sharing a file with any (`low::tests::no_debug_assert_beside_unsafe`).

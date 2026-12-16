@@ -33,6 +33,12 @@ unsafe impl<T: Send + Sync> Sync for ReuseCache<T> {}
 // A panicking `build` leaves `state` at `BUILDING`, so `value` is never read.
 impl<T: RefUnwindSafe + UnwindSafe> RefUnwindSafe for ReuseCache<T> {}
 
+// SAFETY: all-bits-zero is a state of `UNUSED` beside a zero `T`, which no
+// use reads before building it: a fresh cache.
+unsafe impl<T: super::zeroise::Zeroable> super::zeroise::Zeroable for ReuseCache<T> {
+    const ZERO_VALID: () = T::ZERO_VALID;
+}
+
 impl<T: Default> ReuseCache<T> {
     pub fn new() -> Self {
         Self {

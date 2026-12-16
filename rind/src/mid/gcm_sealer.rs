@@ -36,7 +36,7 @@ pub(crate) struct GcmSealer<'a> {
 
 // All zeroes is a valid value: `ZeroableBorrow` is `None`, and every other
 // field is bytes or an integer.
-crate::zeroable!(impl['a] GcmSealer<'a>);
+crate::zeroable!(impl['a] GcmSealer<'a> { key, nonce, counter, xi, block, aad_len, len });
 
 impl<'a> GcmSealer<'a> {
     /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.

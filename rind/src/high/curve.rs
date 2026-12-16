@@ -30,7 +30,8 @@ pub(crate) trait Curve {
 }
 
 /// A generic elliptic curve private key scalar, whose curve's scalars are `S`.
-pub(crate) trait PrivateKey<S> {
+// `Zeroable` as a supertrait, as for `HashContext`.
+pub(crate) trait PrivateKey<S>: crate::low::Zeroable {
     /// Decode a private key from `bytes`.
     ///
     /// `bytes` may be larger or smaller than the size of `n`: excess bytes
@@ -74,7 +75,7 @@ pub(crate) trait PrivateKey<S> {
 }
 
 /// A generic elliptic curve public key point, whose curve's scalars are `S`.
-pub(crate) trait PublicKey<S> {
+pub(crate) trait PublicKey<S>: crate::low::Zeroable {
     /// Decode a point from its uncompressed encoding.
     ///
     /// `bytes` must be precisely `LEN_BYTES` in length.

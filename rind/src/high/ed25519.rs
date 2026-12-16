@@ -13,6 +13,8 @@ use crate::mid::{ed25519, util};
 #[derive(Clone, Debug)]
 pub(crate) struct Ed25519VerifyingKey(ed25519::VerifyingKey);
 
+crate::zeroable!(Ed25519VerifyingKey { 0 });
+
 impl Ed25519VerifyingKey {
     /// Encode in `SubjectPublicKeyInfo` DER format.
     ///

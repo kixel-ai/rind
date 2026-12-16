@@ -132,6 +132,8 @@ impl PssSalt {
 #[derive(Clone, Debug)]
 pub(crate) struct VerifyingKey(rsa_pub::RsaPublicKey);
 
+crate::zeroable!(VerifyingKey { 0 });
+
 impl VerifyingKey {
     /// Loads an RSA public key from its big-endian modulus and exponent.
     ///

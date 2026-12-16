@@ -66,7 +66,8 @@ enum Keyed {
     Vg(ZeroableRef<hmac::Algorithm>, pbkdf2_vg::Key),
 }
 
-crate::zeroable!(Secret);
+crate::zeroable!(Secret { 0 });
+crate::zeroable!(Keyed => Rind(Rind));
 
 // Wipes the keys, the discriminant, and the space a smaller variant leaves
 // unused.
@@ -136,6 +137,8 @@ impl Secret {
 
 // rind's loop over its HMAC, keyed once.
 struct Rind(hmac::Key);
+
+crate::zeroable!(Rind { 0 });
 
 impl Rind {
     // `Secret::derive`.

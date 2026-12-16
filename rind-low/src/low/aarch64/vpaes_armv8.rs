@@ -96,7 +96,8 @@ impl Drop for VpaesKey {
     }
 }
 
-crate::zeroable!(VpaesKey);
+// Zero rounds run none: the assembly's round loop exits on zero.
+crate::zeroable!(VpaesKey { rd_key, rounds });
 
 /// An expanded AES-128, AES-192, or AES-256 decryption key, in vpaes's own format:
 /// aws-lc's `AES_KEY`.
@@ -146,7 +147,7 @@ impl Drop for VpaesDecKey {
     }
 }
 
-crate::zeroable!(VpaesDecKey);
+crate::zeroable!(VpaesDecKey { rd_key, rounds });
 
 /// Runs `vpaes_cbc_encrypt` over `blocks` in place, encrypting under a
 /// [`VpaesKey`] if `enc` is 1 or decrypting under a [`VpaesDecKey`] if 0.

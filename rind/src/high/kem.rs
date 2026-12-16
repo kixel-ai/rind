@@ -36,7 +36,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     type DecapKey: Plain;
     /// An encapsulation key.
     #[doc(hidden)]
-    type EncapKey: Plain + Clone;
+    type EncapKey: Plain + Clone + low::Zeroable;
     /// A ciphertext.
     #[doc(hidden)]
     type Ciphertext: Plain + Clone + fmt::Debug + AsRef<[u8]>;
@@ -45,7 +45,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     type SharedSecret: Plain + AsRef<[u8; 32]>;
     /// A decapsulation key's seed.
     #[doc(hidden)]
-    type Seed: FixedArray<u8>;
+    type Seed: FixedArray<u8> + low::Zeroable;
 
     // The operations, each taking an `Internal`, which only rind can make, so
     // that no other crate calls them. Each algorithm's compile in rind, not in
@@ -240,7 +240,7 @@ struct SeedSlot<A: Algorithm> {
     held: u64,
 }
 
-crate::zeroable!(impl[A: Algorithm] SeedSlot<A>);
+crate::zeroable!(impl[A: Algorithm] SeedSlot<A> { bytes, held });
 
 impl<A: Algorithm> DecapsulationKey<A> {
     fn from_parts(mut key: A::DecapKey, seed: Option<A::Seed>) -> Self {
@@ -380,8 +380,7 @@ impl<A: MlKem> Drop for DecapsulationKeyBytes<A> {
     }
 }
 
-// Bytes, a hash and its flag, and a decoded form that is `None` once freed.
-crate::zeroable!(impl[A: Algorithm] EncapsulationKey<A>);
+crate::zeroable!(impl[A: Algorithm] EncapsulationKey<A> { key });
 
 impl<A: Algorithm> fmt::Debug for DecapsulationKey<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

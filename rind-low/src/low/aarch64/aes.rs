@@ -14,15 +14,16 @@ use super::cpu::HaveCryptoExt;
 use super::vpaes_armv8::{VpaesDecKey, VpaesKey};
 use crate::low;
 
-// Keep all-zero valid when drop wipes the whole enum.
+// All-zero is `Vpaes`, which runs on every aarch64 CPU, so a wipe never makes
+// a key that needs the crypto extension.
 #[repr(u8)]
 #[derive(Clone)]
 pub enum AesKey {
+    /// NEON's, when the CPU lacks the crypto extension.
+    Vpaes(VpaesKey),
     /// The AES instructions', which the key picks when the CPU has the crypto
     /// extension.
     Hw(HwKey),
-    /// NEON's, otherwise.
-    Vpaes(VpaesKey),
 }
 
 impl AesKey {
@@ -86,13 +87,14 @@ impl Drop for AesKey {
     }
 }
 
-crate::zeroable!(AesKey => Hw(HwKey));
+crate::zeroable!(AesKey => Vpaes(VpaesKey));
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
+// All-zero is `Vpaes`, as for `AesKey`.
 #[repr(u8)]
 pub enum AesDecKey {
-    Hw(HwDecKey),
     Vpaes(VpaesDecKey),
+    Hw(HwDecKey),
 }
 
 impl AesDecKey {
@@ -142,7 +144,7 @@ impl Drop for AesDecKey {
     }
 }
 
-crate::zeroable!(AesDecKey => Hw(HwDecKey));
+crate::zeroable!(AesDecKey => Vpaes(VpaesDecKey));
 
 /// Round keys for `aesd` in the equivalent inverse cipher, FIPS 197 section
 /// 5.3.5, which only a `HaveCryptoExt` token builds: the encryption round

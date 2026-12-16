@@ -868,7 +868,7 @@ impl<const N: usize> PosInt<N> {
 }
 
 // All-zero bytes are a valid zero.
-crate::zeroable!(impl[const N: usize] PosInt<N>);
+crate::zeroable!(impl[const N: usize] PosInt<N> { words, used });
 
 /// The widest operands of `is_coprime` and `mod_inverse`, an 8192-bit
 /// modulus, whose scratch is sized for it on the stack.

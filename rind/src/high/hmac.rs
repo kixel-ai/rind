@@ -19,6 +19,8 @@ pub(crate) struct HmacKey<H: Hash> {
     outer: H::State,
 }
 
+crate::zeroable!(impl[H: Hash] HmacKey<H> { inner, outer });
+
 // Not derived: that would also require `H: Clone`, which code generic over `H: Hash` cannot assume.
 impl<H: Hash> Clone for HmacKey<H> {
     fn clone(&self) -> Self {
@@ -151,6 +153,8 @@ pub(crate) struct Hmac<H: Hash> {
     key: HmacKey<H>,
 }
 
+crate::zeroable!(impl[H: Hash] Hmac<H> { inner, key });
+
 // Not derived, as for `HmacKey`.
 impl<H: Hash> Clone for Hmac<H> {
     fn clone(&self) -> Self {
@@ -252,6 +256,8 @@ pub static HMAC_SHA512: Algorithm = Algorithm {
 
 /// An HMAC key, keyed once and reused for every message; wiped on drop.
 pub struct Key(Keyed);
+
+crate::zeroable!(Key { 0 });
 
 impl Clone for Key {
     fn clone(&self) -> Self {
@@ -517,7 +523,8 @@ impl Streaming {
     }
 }
 
-crate::zeroable!(Streaming);
+crate::zeroable!(Streaming { 0 });
+crate::zeroable!(Tagged => Sha1(Tagging<LegacySha1>));
 
 /// A hash HMAC offers, and its places in [`Keyed`] and [`Tagged`].
 trait HmacHash: Hash + Sized + 'static {
@@ -560,6 +567,8 @@ struct Keying<H: HmacHash> {
     key: HmacKey<H>,
     ops: ZeroableRef<KeyOps<H>>,
 }
+
+crate::zeroable!(impl[H: HmacHash] Keying<H> { key, ops });
 
 struct KeyOps<H: HmacHash> {
     algorithm: &'static Algorithm,
@@ -615,6 +624,8 @@ struct Tagging<H: HmacHash> {
     ops: ZeroableRef<TagOps<H>>,
     hmac: Hmac<H>,
 }
+
+crate::zeroable!(impl[H: HmacHash] Tagging<H> { ops, hmac });
 
 struct TagOps<H: HmacHash> {
     update: fn(&mut Hmac<H>, &[u8]),

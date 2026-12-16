@@ -123,7 +123,9 @@ impl Drop for LazyVgKey {
 unsafe fn free(ctx: *mut VgKey) {
     // SAFETY: as the caller promises.
     let mut ctx = unsafe { Box::from_raw(ctx) };
-    low::zeroise_value(&mut *ctx);
+    // SAFETY: all-zero bytes are a valid context, which nothing drops, and
+    // the box frees it next.
+    unsafe { low::zeroise_dying(&mut *ctx) };
 }
 
 /// VG's key context for one AES-192 key, `vg_aes_gcm_init`'s
@@ -139,9 +141,7 @@ pub struct VgKey {
     token: HaveCryptoExt,
 }
 
-// All-zero is the context of no key, which nothing reads, and the token is
-// zero-sized.
-crate::zeroable!(VgKey);
+// Not `Zeroable`: only a `HaveCryptoExt` token builds one.
 
 /// AES-192's rounds, which VG's routines take as their `rounds`.
 const ROUNDS: usize = 12;

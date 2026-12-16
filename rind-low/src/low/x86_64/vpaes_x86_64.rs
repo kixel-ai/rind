@@ -91,13 +91,15 @@ impl VpaesKey {
     }
 }
 
+// Not `Zeroable`: only a `HaveSsse3` token builds one, and zero rounds would
+// run the assembly's round loop past the key.
 impl Drop for VpaesKey {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: all-zero bytes are a valid key, which nothing drops, and
+        // this is its drop.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(VpaesKey);
 
 /// An expanded AES-128, AES-192, or AES-256 decryption key, in vpaes's own format:
 /// aws-lc's `AES_KEY`.
@@ -143,13 +145,13 @@ impl VpaesDecKey {
     }
 }
 
+// Not `Zeroable`, as for `VpaesKey`.
 impl Drop for VpaesDecKey {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: as for `VpaesKey`.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(VpaesDecKey);
 
 /// Runs `vpaes_cbc_encrypt` over `blocks` in place, encrypting under a
 /// [`VpaesKey`] if `enc` is 1 or decrypting under a [`VpaesDecKey`] if 0.

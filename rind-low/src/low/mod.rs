@@ -378,8 +378,10 @@ pub use generic::reuse_cache::ReuseCache;
 #[cfg(rind_lazy_der)]
 pub use generic::wait_once::WaitOnce;
 pub use generic::zeroise::{
-    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zeroise, zeroise_value,
+    Zeroable, ZeroableBorrow, ZeroableBox, ZeroableRef, zero_valid_field, zeroise, zeroise_value,
 };
+#[cfg(not(rind_backend = "portable"))]
+pub(crate) use generic::zeroise::zeroise_dying;
 pub use mcdt::Mcdt;
 #[cfg(rind_backend = "portable")]
 pub use portable::poly1305;

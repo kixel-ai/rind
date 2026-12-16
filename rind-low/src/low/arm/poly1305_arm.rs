@@ -276,8 +276,7 @@ pub struct Poly1305Neon {
     key: [u8; 16],
 }
 
-// All zeroes is a valid state: integers only.
-crate::zeroable!(Poly1305Neon);
+// Not `Zeroable`: only a `HaveNeon` token builds one.
 
 impl Poly1305Neon {
     #[expect(

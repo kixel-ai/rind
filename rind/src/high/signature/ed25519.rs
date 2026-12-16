@@ -16,7 +16,7 @@ use crate::low;
 pub struct PublicKey(Ed25519VerifyingKey);
 
 // Bytes and a point's limbs.
-crate::zeroable!(PublicKey);
+crate::zeroable!(PublicKey { 0 });
 
 impl PublicKey {
     /// Parses a public key from its 32 bytes, refusing one off the curve or

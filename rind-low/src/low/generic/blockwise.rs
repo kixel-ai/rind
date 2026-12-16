@@ -12,7 +12,7 @@ pub struct Blockwise<const N: usize> {
 }
 
 // All zeroes is empty: nothing used.
-crate::zeroable!(impl[const N: usize] Blockwise<N>);
+crate::zeroable!(impl[const N: usize] Blockwise<N> { used, buffer });
 
 impl<const N: usize> Blockwise<N> {
     pub const fn new() -> Self {

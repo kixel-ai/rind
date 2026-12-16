@@ -14,12 +14,17 @@ use super::cpu::{HaveCryptoExt, HaveSha3};
 use super::ghash_neon_armv8::NeonTable;
 use crate::low;
 
+// All-zero is `Neon`, which runs on every aarch64 CPU, so a wipe never makes
+// a table that needs the crypto extension.
 #[derive(Clone)]
+#[repr(u8)]
 pub enum GhashTable {
-    Pmull(PmullTable),
     /// NEON's, which the table picks when the CPU lacks the crypto extension.
     Neon(NeonTable),
+    Pmull(PmullTable),
 }
+
+crate::zeroable!(GhashTable => Neon(NeonTable));
 
 impl GhashTable {
     pub fn new(h: u128) -> Self {

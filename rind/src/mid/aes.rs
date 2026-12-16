@@ -157,7 +157,8 @@ impl Drop for AesCtr {
     }
 }
 
-crate::zeroable!(AesCtr);
+crate::zeroable!(AesCtr { key, counter_mask });
+crate::zeroable!(Aes { 0 });
 
 /// Fails with [`Error::WrongLength`] if `len` bytes need more blocks than
 /// remain from block `counter` before the 32-bit counter wraps.

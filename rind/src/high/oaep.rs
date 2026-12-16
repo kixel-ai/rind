@@ -161,7 +161,7 @@ pub struct EncryptingKey {
 }
 
 // Words, bytes, lengths, and a `ZeroableRef`, all valid at zero.
-crate::zeroable!(EncryptingKey);
+crate::zeroable!(EncryptingKey { key, algorithm, encoding, _align });
 
 impl EncryptingKey {
     /// Parses a PKCS#1 `RSAPublicKey` for `algorithm`.

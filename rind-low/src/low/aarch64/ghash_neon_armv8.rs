@@ -52,7 +52,8 @@ impl Drop for NeonTable {
     }
 }
 
-crate::zeroable!(NeonTable);
+// The routines need only NEON, which every aarch64 CPU has.
+crate::zeroable!(NeonTable { 0 });
 
 /// The masks the multiply splits its partial products with.
 #[repr(C, align(16))]

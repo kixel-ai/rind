@@ -23,48 +23,81 @@ pub fn zeroise_value<T: Zeroable>(v: &mut T) {
     unsafe { zero_bytes((v as *mut T).cast(), size_of::<T>()) };
 }
 
-/// A type whose all-bits-zero value is valid, so `zeroise` may write it.
-///
-/// rind implements it for its own key types, so it is public, and `unsafe`
-/// so that no safe code outside this crate can claim it falsely. Implement it
-/// with [`zeroable!`](crate::zeroable), which checks the claim when the type
-/// is first wiped, never by hand.
+/// Writes zeroes over the whole of `v` as it dies, for a type whose
+/// all-bits-zero is valid but not [`Zeroable`]: one that only a CPU feature
+/// check builds, or whose zero the assembly cannot take.
 ///
 /// # Safety
 ///
-/// All-bits-zero must be a valid value of the type.
+/// All-bits-zero must be a valid `T` that its fields' drops accept, and
+/// nothing may use `v` after but those drops and freeing it.
+#[cfg(not(rind_backend = "portable"))]
+#[inline]
+pub(crate) unsafe fn zeroise_dying<T>(v: &mut T) {
+    // SAFETY: `v` is `size_of::<T>()` writable bytes, and the caller makes
+    // all-zero bytes a valid `T` that nothing uses but its drop.
+    unsafe { zero_bytes((v as *mut T).cast(), size_of::<T>()) };
+}
+
+/// A type whose all-bits-zero value is valid and safe to use, so `zeroise`
+/// may write it over a live value.
+///
+/// Safe to use means safe on any CPU: a wipe can turn one enum variant into
+/// another, so no zero value may stand for a CPU feature check, and an enum
+/// that dispatches on the CPU keeps its feature-free variant at tag zero.
+///
+/// rind implements it for its own key types, so it is public, and `unsafe`
+/// so that no safe code outside this crate can claim it falsely. Implement it
+/// with [`zeroable!`](crate::zeroable), which checks the claim structurally.
+/// This module implements it by hand only for the leaves: integers, arrays
+/// and vectors of them, and the `Option` wrappers below.
+///
+/// # Safety
+///
+/// All-bits-zero must be a valid value of the type, which every safe use
+/// accepts on every CPU the backend runs on.
 pub unsafe trait Zeroable {
-    /// Evaluated by every wipe of the type, so a failed check fails the build.
+    /// Evaluated by every wipe of the type, and by the check of each type
+    /// holding it, so a failed check fails the build.
     const ZERO_VALID: () = ();
+}
+
+/// Requires `F: Zeroable` and evaluates its check, for the field `field`
+/// reads: [`zeroable!`](crate::zeroable)'s check of a struct.
+pub const fn zero_valid_field<S, F: Zeroable>(_field: fn(&S) -> &F) {
+    let () = F::ZERO_VALID;
 }
 
 /// Implements [`Zeroable`] for a type, checked by the compiler.
 ///
-/// The check zero-initialises the type in a constant, which fails the build
-/// where the compiler knows all-bits-zero is invalid: a reference, `Box`,
-/// `NonNull`, `NonZero*`, or function pointer in any field, or an enum with
-/// no variant at tag zero. It does not look inside an enum's variants, so a
-/// `repr(u8)` enum names its tag-zero variant and that variant's field types,
-/// which are checked the same way, and a struct names each `Zeroable` enum it
-/// holds after a colon, whose own checks then run too:
+/// A struct names every field, which a pattern without `..` checks and which
+/// must each be `Zeroable`, so an enum or union fails to build; a struct
+/// whose fields vary by `cfg` takes one call per `cfg`. An enum names its
+/// tag-zero variant and that variant's field types, which its constructor's
+/// signature checks and which must each be `Zeroable`, and a constant checks
+/// that all-bits-zero is that variant; a fieldless enum names only the
+/// variant. Each check runs with those of every type it holds, when the type
+/// is first wiped:
 ///
 /// ```ignore
+/// zeroable!(TagLength => Full);
 /// zeroable!(Private => X25519(Keyed<X25519Curve>));
-/// zeroable!(PrivateKey: Private);
-/// zeroable!(impl[P: Params] KeyPair<P>);
+/// zeroable!(PrivateKey { 0 });
+/// zeroable!(impl[P: Params] KeyPair<P> { seed, public });
 /// ```
 #[macro_export]
 macro_rules! zeroable {
-    ($(impl[$($generics:tt)*])? $ty:ty => $variant:ident($($field:ty),+ $(,)?)) => {
-        // SAFETY: `ZERO_VALID` zero-initialises the type at compile time,
-        // which fails the build unless tag zero is `$variant`, and then each
-        // of its fields the same way.
-        unsafe impl<$($($generics)*)?> $crate::low::Zeroable for $ty {
+    // `impl` may begin a type, so the generic forms are their own arms
+    // rather than an optional prefix, which the matcher finds ambiguous.
+    (impl[$($generics:tt)*] $ty:ty => $variant:ident($($field:ty),+ $(,)?)) => {
+        // SAFETY: `$variant` takes exactly these fields, each `Zeroable`, and
+        // `ZERO_VALID` fails the build unless all-bits-zero is `$variant`.
+        unsafe impl<$($generics)*> $crate::low::Zeroable for $ty {
             const ZERO_VALID: () = {
-                // SAFETY: a constant, so a zero value the compiler knows is
-                // invalid fails the build rather than running.
-                $(::core::mem::forget(unsafe { ::core::mem::zeroed::<$field>() });)+
-                // SAFETY: as above.
+                let _: fn($($field),+) -> Self = Self::$variant;
+                $(let () = <$field as $crate::low::Zeroable>::ZERO_VALID;)+
+                // SAFETY: a constant, so an invalid tag fails the build
+                // rather than running; the fields are zero-valid as above.
                 let zero = unsafe { ::core::mem::zeroed::<Self>() };
                 let tagged = matches!(zero, Self::$variant(..));
                 ::core::mem::forget(zero);
@@ -72,18 +105,116 @@ macro_rules! zeroable {
             };
         }
     };
-    ($(impl[$($generics:tt)*])? $ty:ty $(: $($inner:ty),+)?) => {
-        // SAFETY: `ZERO_VALID` zero-initialises the type at compile time,
-        // which fails the build where any field cannot be zero, and runs
-        // the check of each enum the type holds.
-        unsafe impl<$($($generics)*)?> $crate::low::Zeroable for $ty {
+    (impl[$($generics:tt)*] $ty:ty => $variant:ident) => {
+        // SAFETY: only a fieldless enum's variant casts to an integer, and
+        // `ZERO_VALID` fails the build unless all-bits-zero is `$variant`.
+        unsafe impl<$($generics)*> $crate::low::Zeroable for $ty {
             const ZERO_VALID: () = {
-                $($(let () = <$inner as $crate::low::Zeroable>::ZERO_VALID;)+)?
-                // SAFETY: as above.
-                ::core::mem::forget(unsafe { ::core::mem::zeroed::<Self>() });
+                let _ = Self::$variant as isize;
+                // SAFETY: a constant, so an invalid tag fails the build
+                // rather than running.
+                let zero = unsafe { ::core::mem::zeroed::<Self>() };
+                let tagged = matches!(zero, Self::$variant);
+                ::core::mem::forget(zero);
+                assert!(tagged, "tag zero is not the variant named");
             };
         }
     };
+    (impl[$($generics:tt)*] $ty:ty { $($field:tt),* $(,)? }) => {
+        // SAFETY: the pattern names every field of a struct, and each is
+        // `Zeroable`.
+        unsafe impl<$($generics)*> $crate::low::Zeroable for $ty {
+            const ZERO_VALID: () = {
+                let _: fn(&Self) = |v| {
+                    let Self { $($field: _),* } = v;
+                };
+                $($crate::low::zero_valid_field::<Self, _>(|v| &v.$field);)*
+            };
+        }
+    };
+    ($ty:ty => $variant:ident($($field:ty),+ $(,)?)) => {
+        $crate::zeroable!(impl[] $ty => $variant($($field),+));
+    };
+    ($ty:ty => $variant:ident) => {
+        $crate::zeroable!(impl[] $ty => $variant);
+    };
+    ($ty:ty { $($field:tt),* $(,)? }) => {
+        $crate::zeroable!(impl[] $ty { $($field),* });
+    };
+}
+
+/// Implements [`Zeroable`] for leaf types, whose every bit pattern is a
+/// valid value that needs no CPU feature to use.
+macro_rules! zeroable_leaf {
+    ($($(#[$attr:meta])* $ty:ty),+ $(,)?) => {
+        $(
+            $(#[$attr])*
+            // SAFETY: every bit pattern, zero included, is a valid value,
+            // and holding one claims no CPU feature.
+            unsafe impl Zeroable for $ty {}
+        )+
+    };
+}
+
+zeroable_leaf!(
+    u8,
+    u16,
+    u32,
+    u64,
+    u128,
+    usize,
+    i8,
+    i16,
+    i32,
+    i64,
+    #[cfg(rind_backend = "x86_64")]
+    core::arch::x86_64::__m128i,
+    #[cfg(rind_backend = "x86_64")]
+    core::arch::x86_64::__m256i,
+    #[cfg(rind_backend = "x86_64")]
+    core::arch::x86_64::__m512i,
+    #[cfg(rind_backend = "aarch64")]
+    core::arch::aarch64::uint8x16_t,
+    #[cfg(rind_backend = "aarch64")]
+    core::arch::aarch64::uint64x2_t,
+    // dalek's scalar and point, which rind's portable Ed25519 holds: plain
+    // integer arrays in every dalek backend. Here, as rind may not implement
+    // a trait of this crate for a type of dalek's.
+    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    curve25519_dalek::scalar::Scalar,
+    #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+    curve25519_dalek::edwards::EdwardsPoint,
+);
+
+// SAFETY: all-bits-zero is `false`.
+unsafe impl Zeroable for bool {}
+
+// SAFETY: all-bits-zero is `None`, as the null pointer optimization
+// guarantees; a wipe of a `Some` leaks its box rather than freeing it.
+unsafe impl<T: ?Sized> Zeroable for Option<Box<T>> {}
+
+// SAFETY: an array of zero-valid elements has no niche at zero, so
+// all-bits-zero is a tag, which `ZERO_VALID` reads, beside a zero array:
+// `None`, or `Some` of a zero-valid array.
+unsafe impl<T: Zeroable, const N: usize> Zeroable for Option<[T; N]> {
+    const ZERO_VALID: () = {
+        let () = T::ZERO_VALID;
+        // SAFETY: a constant, so an invalid tag fails the build rather than
+        // running.
+        let zero = unsafe { core::mem::zeroed::<Self>() };
+        let _ = zero.is_some();
+        core::mem::forget(zero);
+    };
+}
+
+// SAFETY: an array of zero-valid elements is zero-valid.
+unsafe impl<T: Zeroable, const N: usize> Zeroable for [T; N] {
+    const ZERO_VALID: () = T::ZERO_VALID;
+}
+
+// SAFETY: `ManuallyDrop<T>` has `T`'s layout and validity.
+unsafe impl<T: Zeroable> Zeroable for core::mem::ManuallyDrop<T> {
+    const ZERO_VALID: () = T::ZERO_VALID;
 }
 
 /// A `&'static T` that a wiped value may hold: all-bits-zero is `None`.
@@ -109,7 +240,9 @@ impl<T> Clone for ZeroableRef<T> {
 
 impl<T> Copy for ZeroableRef<T> {}
 
-crate::zeroable!(impl[T: 'static] ZeroableRef<T>);
+// SAFETY: `Option<&T>` is `None` at all-bits-zero, as the null pointer
+// optimization guarantees, and `get` panics on `None`.
+unsafe impl<T: 'static> Zeroable for ZeroableRef<T> {}
 
 /// A `&'a T` that a wiped value may hold, as [`ZeroableRef`] for a borrow:
 /// all-bits-zero is `None`.
@@ -127,9 +260,8 @@ impl<'a, T> ZeroableBorrow<'a, T> {
     }
 }
 
-// `Option<&T>` is `None` at all-bits-zero, as the null pointer optimization
-// guarantees.
-crate::zeroable!(impl['a, T] ZeroableBorrow<'a, T>);
+// SAFETY: as for `ZeroableRef`.
+unsafe impl<T> Zeroable for ZeroableBorrow<'_, T> {}
 
 /// A `Box<T>` that a wiped value may hold: all-bits-zero is `None`.
 ///
@@ -153,36 +285,10 @@ impl<T> ZeroableBox<T> {
     }
 }
 
-// `Option<Box<T>>` is `None` at all-bits-zero, as the null pointer
-// optimization guarantees.
-crate::zeroable!(impl[T] ZeroableBox<T>);
-
-crate::zeroable!(u8);
-crate::zeroable!(i16);
-crate::zeroable!(u32);
-crate::zeroable!(u64);
-crate::zeroable!(u128);
-crate::zeroable!(usize);
-
-#[cfg(rind_backend = "x86_64")]
-crate::zeroable!(core::arch::x86_64::__m128i);
-#[cfg(rind_backend = "x86_64")]
-crate::zeroable!(core::arch::x86_64::__m256i);
-#[cfg(rind_backend = "x86_64")]
-crate::zeroable!(core::arch::x86_64::__m512i);
-
-// dalek's scalar and point, which rind's portable Ed25519 holds: plain
-// integer arrays in every dalek backend. Here, as rind may not implement a
-// trait of this crate for a type of dalek's.
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-crate::zeroable!(curve25519_dalek::scalar::Scalar);
-#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
-crate::zeroable!(curve25519_dalek::edwards::EdwardsPoint);
-
-#[cfg(rind_backend = "aarch64")]
-crate::zeroable!(core::arch::aarch64::uint8x16_t);
-#[cfg(rind_backend = "aarch64")]
-crate::zeroable!(core::arch::aarch64::uint64x2_t);
+// SAFETY: `Option<Box<T>>` is `None` at all-bits-zero, as the null pointer
+// optimization guarantees, and `get` panics on `None`; a wipe of a live one
+// leaks its box rather than freeing it.
+unsafe impl<T> Zeroable for ZeroableBox<T> {}
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

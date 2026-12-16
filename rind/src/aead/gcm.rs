@@ -99,7 +99,8 @@ impl Drop for Key {
     }
 }
 
-crate::zeroable!(Key);
+crate::zeroable!(Key { key, tag_len });
+crate::zeroable!(TagLength => Full);
 
 impl fmt::Debug for Key {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

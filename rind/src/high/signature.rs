@@ -130,7 +130,7 @@ impl<const N: usize> AsRef<[u8]> for Buffer<N> {
 }
 
 // Bytes and a length, both valid at zero.
-crate::zeroable!(impl[const N: usize] Buffer<N>);
+crate::zeroable!(impl[const N: usize] Buffer<N> { bytes, len });
 
 impl<const N: usize> Default for Buffer<N> {
     fn default() -> Self {
@@ -184,7 +184,7 @@ impl Drop for Pkcs8 {
 }
 
 // `None` once wiped.
-crate::zeroable!(Pkcs8);
+crate::zeroable!(Pkcs8 { 0 });
 
 /// A public key encoded as a `SubjectPublicKeyInfo` in DER.
 #[derive(Clone)]

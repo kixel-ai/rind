@@ -3018,7 +3018,7 @@ check_quote Aarch64/ChaCha20NeonModel items rind-low/src/low/aarch64/chacha20.rs
     'const fn u32_slice_to_uint32x4_t('
 aarch64_neon_items() {
     items rind-low/src/low/aarch64/vpaes_armv8.rs '#[repr(C, align(16))]' 'impl VpaesKey {'
-    items <(sed -n '/^crate::zeroable!(VpaesKey);$/,$p' rind-low/src/low/aarch64/vpaes_armv8.rs) \
+    items <(sed -n '/^crate::zeroable!(VpaesKey {/,$p' rind-low/src/low/aarch64/vpaes_armv8.rs) \
         '#[repr(C, align(16))]'
     items rind-low/src/low/aarch64/vpaes_armv8.rs 'impl VpaesDecKey {' 'unsafe fn cbc(' 'fn key_bits('
     items rind-low/src/low/aarch64/ghash_neon_armv8.rs '#[repr(C, align(16))]' 'impl NeonTable {'

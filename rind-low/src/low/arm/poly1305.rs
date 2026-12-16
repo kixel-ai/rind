@@ -40,19 +40,19 @@ impl Poly1305 {
 /// Poly1305 over any length, for a message sealed in pieces: as
 /// [`Poly1305`], but without NEON rind's 26-bit Poly1305, since HACL*'s
 /// refuses more than 2^32 - 1 bytes in all.
-// All zeroes is the `Neon` variant, discriminant 0, of an all-zero
-// `Poly1305Neon`, which `Zeroable` requires to be valid.
+// All zeroes is the `Portable` variant, which runs on every CPU, so a wipe
+// never makes a state that needs NEON.
 #[repr(u8)]
 #[expect(
     clippy::large_enum_variant,
     reason = "a sealer holds one, inline, so boxing would only add an allocation"
 )]
 pub enum Unbounded {
-    Neon(Poly1305Neon),
     Portable(poly1305_32::Poly1305),
+    Neon(Poly1305Neon),
 }
 
-crate::zeroable!(Unbounded => Neon(Poly1305Neon));
+crate::zeroable!(Unbounded => Portable(poly1305_32::Poly1305));
 
 impl Unbounded {
     pub fn new(key: &[u8; 32]) -> Self {

@@ -120,7 +120,9 @@ impl Drop for LazyVgKey {
 unsafe fn free(ctx: *mut VgKey) {
     // SAFETY: as the caller promises.
     let mut ctx = unsafe { Box::from_raw(ctx) };
-    low::zeroise_value(&mut *ctx);
+    // SAFETY: all-zero bytes are a valid context, which nothing drops, and
+    // the box frees it next.
+    unsafe { low::zeroise_dying(&mut *ctx) };
 }
 
 /// VG's prepared key context for one AES key: its key schedule, H, and 48
@@ -134,10 +136,8 @@ pub struct VgKey {
     _token: HaveAvx512ForVgAesGcm,
 }
 
-// All-zero is the context of no key, which nothing reads, and the token is
-// zero-sized.
-crate::zeroable!(VgKey);
-
+// Not `Zeroable`: only a token builds one, and VG's routines require 10, 12
+// or 14 rounds.
 impl VgKey {
     /// The context for `key`.
     fn new(key: &HwKey, token: HaveAvx512ForVgAesGcm) -> Self {

@@ -77,13 +77,14 @@ impl Ssse3Table {
     }
 }
 
+// Not `Zeroable`: only a `HaveSsse3` token builds one.
 impl Drop for Ssse3Table {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: all-zero bytes are a valid table, which nothing drops, and
+        // this is its drop.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(Ssse3Table);
 
 /// aws-lc's `gcm_reduce_1bit`: `v` times x in GHASH's bit-reflected field.
 fn times_x([hi, lo]: [u64; 2]) -> [u64; 2] {

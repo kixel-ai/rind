@@ -66,10 +66,11 @@ impl GhashTable {
     }
 }
 
+// Not `Zeroable`: only a `HaveCryptoExt` token builds one.
 impl Drop for GhashTable {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: all-zero bytes are a valid table, which nothing drops, and
+        // this is its drop.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(GhashTable);

@@ -15,7 +15,7 @@ use crate::low;
 #[derive(Clone)]
 pub struct PublicKey(Ed448VerifyingKey);
 
-crate::zeroable!(PublicKey);
+crate::zeroable!(PublicKey { 0 });
 
 impl PublicKey {
     /// Parses a public key from its 57 bytes, refusing one off the curve,

@@ -60,6 +60,9 @@ pub(crate) struct VerifyingKey {
     slices: low::ReuseCache<[AffineMontPoint; 16]>,
 }
 
+crate::zeroable!(VerifyingKey { point, slices });
+crate::zeroable!(AffineMontPoint { xy });
+
 impl VerifyingKey {
     /// Create a [`VerifyingKey`] as [`PublicKey::from_x962_uncompressed`] does.
     pub(crate) fn from_x962_uncompressed(bytes: &[u8]) -> Result<Self, Error> {
@@ -133,6 +136,8 @@ impl VerifyingKey {
 pub(crate) struct PrivateKey {
     scalar: Scalar,
 }
+
+crate::zeroable!(PrivateKey { scalar });
 
 impl PrivateKey {
     /// Generate a new random private key using the system RNG.
@@ -237,6 +242,8 @@ impl fmt::Debug for PrivateKey {
 ///
 /// This backs ECDSA, so it can be serialized and deserialized.
 pub(crate) struct StaticPrivateKey(PrivateKey);
+
+crate::zeroable!(StaticPrivateKey { 0 });
 
 impl StaticPrivateKey {
     /// Generate a new random private key using the system RNG.
@@ -1148,8 +1155,7 @@ impl FieldElement {
 #[derive(Default)]
 pub(crate) struct Scalar([u64; 6]);
 
-// Plain words, so all zeroes is a value it can hold.
-crate::zeroable!(Scalar);
+crate::zeroable!(Scalar { 0 });
 
 impl Scalar {
     pub(crate) const BYTES: usize = 48;

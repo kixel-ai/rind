@@ -133,6 +133,8 @@ pub static CHACHA20_POLY1305: Algorithm = Algorithm {
 /// copy on its own drop.
 pub struct Key(Inner);
 
+crate::zeroable!(Key { 0 });
+
 impl Clone for Key {
     fn clone(&self) -> Self {
         // The copy loads the expanded key, so it runs with the CPU's
@@ -314,7 +316,8 @@ impl Drop for Sealer<'_> {
     }
 }
 
-crate::zeroable!(impl['a] Sealer<'a>);
+crate::zeroable!(impl['a] Sealer<'a> { 0 });
+crate::zeroable!(impl['a] SealerState<'a> => AesGcm(GcmSealer<'a>));
 
 impl fmt::Debug for Sealer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -562,6 +565,7 @@ impl Drop for Inner {
 }
 
 crate::zeroable!(Inner => AesGcm(Expanded<AesGcm>));
+crate::zeroable!(impl[C: Cipher + crate::low::Zeroable] Expanded<C> { key, ops });
 
 /// A 96-bit nonce, which the caller promises seals only once under a key.
 ///

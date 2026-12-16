@@ -56,8 +56,13 @@ macro_rules! reduce {
     }};
 }
 
+// All-zero is `Nohw`, which runs on every x86_64 CPU, so a wipe never makes
+// a table that needs a CPU feature.
 #[derive(Clone)]
+#[repr(u8)]
 pub enum GhashTable {
+    /// Integer code's, which the table picks when the CPU also lacks SSSE3.
+    Nohw(NohwTable),
     Clmul(ClmulTable),
     /// VAES without AVX-512: Vale's AES-GCM or the PCLMULQDQ path for short
     /// messages, and BoringSSL's 256-bit kernel for long ones, whose table
@@ -70,8 +75,6 @@ pub enum GhashTable {
     /// SSSE3's, which the table picks when the CPU lacks AES-NI or
     /// PCLMULQDQ.
     Ssse3(Ssse3Table),
-    /// Integer code's, which the table picks when the CPU also lacks SSSE3.
-    Nohw(NohwTable),
 }
 
 impl GhashTable {
@@ -130,7 +133,7 @@ impl Drop for GhashTable {
     }
 }
 
-crate::zeroable!(GhashTable);
+crate::zeroable!(GhashTable => Nohw(NohwTable));
 
 /// Powers of a GHASH key for PCLMULQDQ, on a CPU without VAES. Only a
 /// `HaveAesHardware` token builds one.

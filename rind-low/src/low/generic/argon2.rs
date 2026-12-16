@@ -24,7 +24,7 @@ impl Argon2Block {
     pub const ZERO: Self = Self([0; 128]);
 }
 
-crate::zeroable!(Argon2Block);
+crate::zeroable!(Argon2Block { 0 });
 
 /// The block G writes: a fresh one, as the first pass fills, or one it xors
 /// into, as later passes do.

@@ -13,16 +13,17 @@ use super::ghash::u128_to_m128i;
 use super::vpaes_x86_64::{VpaesDecKey, VpaesKey};
 use crate::low;
 
-// Keep all-zero valid when drop wipes the whole enum.
+// All-zero is `Nohw`, which runs on every x86_64 CPU, so a wipe never makes
+// a key that needs a CPU feature.
 #[repr(u8)]
 #[derive(Clone)]
 pub enum AesKey {
+    /// SSE2's, which the key picks when the CPU also lacks SSSE3.
+    Nohw(NohwKey),
     /// AES-NI's, which the key picks when the CPU has AES-NI and PCLMULQDQ.
     Hw(HwKey),
     /// SSSE3's, without AES-NI.
     Vpaes(VpaesKey),
-    /// SSE2's, which the key picks when the CPU also lacks SSSE3.
-    Nohw(NohwKey),
 }
 
 impl AesKey {
@@ -78,14 +79,15 @@ impl Drop for AesKey {
     }
 }
 
-crate::zeroable!(AesKey => Hw(HwKey));
+crate::zeroable!(AesKey => Nohw(NohwKey));
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
+// All-zero is `Nohw`, as for `AesKey`.
 #[repr(u8)]
 pub enum AesDecKey {
+    Nohw(NohwKey),
     Hw(HwDecKey),
     Vpaes(VpaesDecKey),
-    Nohw(NohwKey),
 }
 
 impl AesDecKey {
@@ -131,7 +133,7 @@ impl Drop for AesDecKey {
     }
 }
 
-crate::zeroable!(AesDecKey => Hw(HwDecKey));
+crate::zeroable!(AesDecKey => Nohw(NohwKey));
 
 /// AES-NI round keys for the equivalent inverse cipher, FIPS 197 section
 /// 5.3.5, which only a `HaveAesHardware` token builds: the encryption round

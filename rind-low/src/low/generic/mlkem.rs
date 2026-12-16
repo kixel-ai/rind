@@ -15,7 +15,7 @@ impl MlkemPoly {
     pub const ZERO: Self = Self([0; 256]);
 }
 
-crate::zeroable!(MlkemPoly);
+crate::zeroable!(MlkemPoly { 0 });
 
 /// A polynomial's mulcache, aligned as [`MlkemPoly`] is.
 #[doc(hidden)]

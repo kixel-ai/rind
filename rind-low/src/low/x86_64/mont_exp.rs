@@ -56,7 +56,7 @@ use crate::low;
 #[repr(C, align(64))]
 struct Row([u64; 32]);
 
-crate::zeroable!(Row);
+crate::zeroable!(Row { 0 });
 
 /// `z = x^e` in Montgomery form modulo `m`, for `x` and `one`, which is
 /// `R mod m`, in Montgomery form below `m`, where `n0` is `-m^-1 mod 2^64`.

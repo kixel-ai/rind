@@ -7,7 +7,10 @@ use crate::low::{self, Entry, NohwTable, PortableAesKey, ct_equal};
 use crate::low::{AesHwKey, GhashTable, HaveCryptoExt, HaveNeon, NeonKey, NeonTable};
 
 /// An AES-GCM key.
+// All-zero is `Portable`, which runs on every CPU, so a wipe never makes a
+// key that needs NEON or the crypto extension.
 #[derive(Clone)]
+#[repr(u8)]
 pub(crate) enum AesGcm {
     Portable(Portable),
     /// armv7's NEON's, which the key picks when the CPU has it but not the
@@ -18,6 +21,8 @@ pub(crate) enum AesGcm {
     #[cfg(rind_backend = "arm")]
     Hw(Arm<AesHwKey, GhashTable>),
 }
+
+crate::zeroable!(AesGcm => Portable(Portable));
 
 impl AesGcm {
     /// Expands a 16-, 24-, or 32-byte key, which the caller has checked,
@@ -247,6 +252,8 @@ impl Portable {
         Self { key, table }
     }
 }
+
+crate::zeroable!(Portable { key, table });
 
 /// Bytes of counter mode between GHASH passes, so GHASH reads them back from
 /// cache: aws-lc's `GHASH_CHUNK`.

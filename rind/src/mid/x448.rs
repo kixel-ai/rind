@@ -9,6 +9,8 @@ pub(crate) struct PrivateKey([u8; 56]);
 pub(crate) struct PublicKey([u8; 56]);
 pub(crate) struct SharedSecret(pub(crate) [u8; 56]);
 
+crate::zeroable!(PrivateKey { 0 });
+
 impl PrivateKey {
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         let _entry = Entry::new_secret();

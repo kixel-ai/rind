@@ -348,8 +348,7 @@ impl<P: Params> AsRef<[u8]> for PublicKey<P> {
     }
 }
 
-// Bytes, and a kept expansion that all-zero bytes leave unbuilt.
-crate::zeroable!(impl[P: Params] PublicKey<P>);
+crate::zeroable!(impl[P: Params] PublicKey<P> { bytes, key });
 
 impl<P: Params> KeyPair<P> {
     /// Generates a key pair from the system random source, and its public
@@ -494,7 +493,7 @@ impl<P: Params> Drop for KeyPair<P> {
     }
 }
 
-crate::zeroable!(impl[P: Params] KeyPair<P>);
+crate::zeroable!(impl[P: Params] KeyPair<P> { seed, secret_key, expanded });
 
 /// `tr`, the hash of public key `pk` that `mu` binds in.
 pub(crate) fn tr(pk: &[u8]) -> [u8; TR_LEN] {
@@ -581,6 +580,8 @@ pub struct VerifyingKey {
     expanded: low::ReuseCache<Option<Box<[Poly]>>>,
 }
 
+crate::zeroable!(VerifyingKey { tr, expanded });
+
 impl VerifyingKey {
     /// The key whose encoding hashes to `tr`, not yet expanded.
     pub(crate) fn new(tr: [u8; TR_LEN]) -> Self {
@@ -622,6 +623,8 @@ impl VerifyingKey {
 /// holding them can wipe its whole value.
 #[doc(hidden)]
 pub struct Polys(Option<Box<[Poly]>>);
+
+crate::zeroable!(Polys { 0 });
 
 impl Polys {
     fn new(polys: usize) -> Self {

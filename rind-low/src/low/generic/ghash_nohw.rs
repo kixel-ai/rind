@@ -71,7 +71,7 @@ impl Drop for NohwTable {
     }
 }
 
-crate::zeroable!(NohwTable);
+crate::zeroable!(NohwTable { hi, lo });
 
 #[cfg(target_pointer_width = "32")]
 use gcm_mul64_split as gcm_mul64_nohw;

@@ -431,6 +431,8 @@ struct Batch {
     w: [Word; 8],
 }
 
+crate::zeroable!(Batch { w });
+
 const EMPTY: Batch = Batch { w: [ZERO; 8] };
 
 // Block representations.
@@ -1139,7 +1141,7 @@ impl Drop for NohwKey {
     }
 }
 
-crate::zeroable!(NohwKey);
+crate::zeroable!(NohwKey { rd_key, rounds });
 
 /// Bitsliced round keys, which encrypt and decrypt `BATCH_SIZE` blocks a
 /// pass. It does not wipe itself: the key types that hold one do.
@@ -1149,7 +1151,7 @@ pub struct Schedule {
     rounds: usize,
 }
 
-crate::zeroable!(Schedule);
+crate::zeroable!(Schedule { keys, rounds });
 
 impl Schedule {
     /// The key's length in bytes, from its 10, 12, or 14 rounds.

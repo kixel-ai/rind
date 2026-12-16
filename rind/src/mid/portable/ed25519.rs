@@ -108,6 +108,8 @@ pub(crate) struct VerifyingKey {
     point: EdwardsPoint,
 }
 
+crate::zeroable!(VerifyingKey { bytes, point });
+
 impl VerifyingKey {
     /// Decodes `bytes`, refusing an encoding that is off the curve or not
     /// canonical.

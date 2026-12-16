@@ -270,13 +270,15 @@ impl NeonKey {
     }
 }
 
+// Not `Zeroable`: only a `HaveNeon` token builds one, and zero rounds would
+// run bsaes's key conversion over the stack.
 impl Drop for NeonKey {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: all-zero bytes are a valid key, which nothing drops, and
+        // this is its drop.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(NeonKey);
 
 /// An AES-128, AES-192, or AES-256 decryption key for NEON, which only a
 /// `HaveNeon` token builds.
@@ -343,13 +345,13 @@ impl NeonDecKey {
     }
 }
 
+// Not `Zeroable`, as for `NeonKey`.
 impl Drop for NeonDecKey {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: as for `NeonKey`.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(NeonDecKey);
 
 /// How many of `blocks` blocks bsaes takes, as aws-lc's
 /// `vpaes_ctr32_encrypt_blocks_with_bsaes` decides: none below one eight-block

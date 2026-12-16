@@ -8,7 +8,8 @@ use super::cpu::{HaveCryptoExt, HaveNeon};
 use super::vpaes_armv7::{NeonDecKey, NeonKey};
 use crate::low::{self, portable::aes as portable};
 
-// Keep all-zero valid when drop wipes the whole enum.
+// All-zero is `Portable`, which runs on every CPU, so a wipe never makes a
+// key that needs NEON or the crypto extension.
 #[repr(u8)]
 pub enum AesKey {
     Portable(portable::AesKey),

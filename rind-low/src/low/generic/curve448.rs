@@ -620,7 +620,7 @@ impl fmt::Debug for TwistedPoint {
     }
 }
 
-crate::zeroable!(TwistedPoint);
+crate::zeroable!(TwistedPoint { x, y, z, t });
 
 impl TwistedPoint {
     #[inline]

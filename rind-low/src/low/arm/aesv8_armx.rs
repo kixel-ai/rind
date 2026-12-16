@@ -154,13 +154,15 @@ impl AesHwKey {
     }
 }
 
+// Not `Zeroable`: only a `HaveCryptoExt` token builds one, and zero rounds
+// would run the CTR and CBC routines before the key.
 impl Drop for AesHwKey {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: all-zero bytes are a valid key, which nothing drops, and
+        // this is its drop.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(AesHwKey);
 
 /// An expanded AES-128, AES-192, or AES-256 decryption key: aws-lc's `AES_KEY`.
 #[repr(C, align(16))]
@@ -227,13 +229,13 @@ unsafe fn cbc(blocks: &mut [[u8; 16]], key: *const u8, iv: &[u8; 16], enc: i32) 
     }
 }
 
+// Not `Zeroable`, as for `AesHwKey`.
 impl Drop for AesHwDecKey {
     fn drop(&mut self) {
-        low::zeroise_value(self);
+        // SAFETY: as for `AesHwKey`.
+        unsafe { low::zeroise_dying(self) };
     }
 }
-
-crate::zeroable!(AesHwDecKey);
 
 /// `key`'s length in bits, which aws-lc's key schedules take.
 fn key_bits(key: &[u8]) -> i32 {

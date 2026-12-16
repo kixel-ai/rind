@@ -161,7 +161,7 @@ impl Drop for Secret {
 }
 
 // `None` once wiped.
-crate::zeroable!(Secret);
+crate::zeroable!(Secret { 0 });
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

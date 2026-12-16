@@ -49,8 +49,9 @@ pub struct IfmaCrt {
     q: [u64; MAX_PRIME_WORDS],
 }
 
-// Every field is words or a length, valid at zero.
-crate::zeroable!(IfmaCrt);
+// Every field is words or a length, valid at zero, and `runs` checks the CPU
+// and refuses `w == 0`.
+crate::zeroable!(IfmaCrt { w, pre, p, q });
 
 impl Drop for IfmaCrt {
     fn drop(&mut self) {
