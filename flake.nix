@@ -755,6 +755,66 @@
               };
             };
 
+          # cake_lpr, the LRAT and LPR proof checker that CakeML's verified
+          # compiler built from a checker proved sound in HOL4, which
+          # `admin/check-bv-lrat` runs on each `bv_decide` certificate. The
+          # repository ships the compiler's x86_64 assembly with CakeML's C
+          # FFI shim, so this assembles and links those rather than rebuilding
+          # HOL4 and CakeML; the C compiler, assembler, linker and
+          # `basis_ffi.c` join what the check trusts. CakeML's generated code
+          # is not position-independent, hence `-no-pie`.
+          #
+          # PLACEHOLDER, to fill on a host with Nix before this lands: pin
+          # `rev` to the head of tanyongkiam/cake_lpr's default branch, set
+          # `hash` from the mismatch `nix build .#cake-lpr` reports, check the
+          # file names in `buildPhase` and the license against that tree, and
+          # confirm cake_lpr prints `s VERIFIED UNSAT` on a pass, which
+          # `admin/check-bv-lrat` requires.
+          cake-lpr-for =
+            stdenv:
+            stdenv.mkDerivation {
+              pname = "cake_lpr";
+              version = "unstable";
+              src = pkgs.fetchFromGitHub {
+                owner = "tanyongkiam";
+                repo = "cake_lpr";
+                rev = throw "flake.nix: cake_lpr's revision is not pinned yet; see the PLACEHOLDER comment above cake-lpr-for";
+                hash = pkgs.lib.fakeHash;
+              };
+              hardeningDisable = [ "pie" ];
+              buildPhase = ''
+                runHook preBuild
+                $CC -O2 -no-pie -o cake_lpr cake_lpr.S basis_ffi.c -lm
+                runHook postBuild
+              '';
+              installPhase = ''
+                runHook preInstall
+                install -Dm755 cake_lpr "$out/bin/cake_lpr"
+                runHook postInstall
+              '';
+              meta = {
+                description = "CakeML-verified LRAT and LPR proof checker";
+                license = pkgs.lib.licenses.bsd3;
+                platforms = [ "x86_64-linux" ];
+              };
+            };
+
+          # Linux only, which the shells and packages below guard. The
+          # assembly is x86_64's alone, so on aarch64 Linux a static x86_64
+          # build runs under qemu-user, which the aarch64 `vg` job's pilot
+          # check then trusts too; x86_64's `admin/prove lean` checks the same
+          # pilot certificates natively.
+          cake-lpr =
+            if system == "aarch64-linux" then
+              let
+                x86_64 = cake-lpr-for pkgs.pkgsCross.gnu64.pkgsStatic.stdenv;
+              in
+              pkgs.writeShellScriptBin "cake_lpr" ''
+                exec ${pkgs.qemu-user}/bin/qemu-x86_64 ${x86_64}/bin/cake_lpr "$@"
+              ''
+            else
+              cake-lpr-for pkgs.stdenv;
+
         in
         {
           devShells = {
@@ -951,7 +1011,7 @@
             # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
             # On macOS it translates and builds the Lean proofs but runs no
-            # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
+            # HOL Light, `vg`, cosimulation, or cake_lpr; `admin/prove` provides GNU
             # tools there, since it uses their `sed -i`, `realpath -e`, and
             # `sha256sum`.
             prove = mkDevShell {
@@ -962,6 +1022,7 @@
                 pkgs.git
                 pkgs.curl
               ]
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ cake-lpr ]
               ++ pkgs.lib.optionals isDarwin [
                 pkgs.bash
                 pkgs.coreutils
@@ -1007,10 +1068,12 @@
             # assembles VG's text with an assembler other than rustc's; elan,
             # for the Lean that `proofs/lean-toolchain` names, which builds
             # VG's models; and the emulator that runs the instructions this
-            # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64.
+            # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64; and
+            # cake_lpr, for the pilot's `bv_decide` certificates.
             # On x86_64 GNU time reports peak RSS for the VG job.
             vg = mkDevShell {
               packages = [
+                cake-lpr
                 (rust-stable.minimal.override {
                   extensions = [ "llvm-tools" ];
                   targets = [
@@ -1265,12 +1328,18 @@
           }
           // msrv-shells;
 
-          # Built on demand for the weekly check and published in the Linux cache.
-          packages.nanoda = nanoda;
+          packages = {
+            # Built on demand for the weekly check and published in the Linux cache.
+            nanoda = nanoda;
 
-          # The swole the bench shell counts with, which times anywhere: the
-          # weekly bench's native rows and `admin/bench-report` build it.
-          packages.swole = swole.packages.${system}.default;
+            # The swole the bench shell counts with, which times anywhere: the
+            # weekly bench's native rows and `admin/bench-report` build it.
+            swole = swole.packages.${system}.default;
+          }
+          # In the prove shell, so the Linux cache publishes it with that shell.
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            inherit cake-lpr;
+          };
 
           formatter = pkgs.nixfmt-tree;
         }

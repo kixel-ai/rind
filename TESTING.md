@@ -1242,7 +1242,8 @@ Copy guards run only for selected architectures. The special target
 assembly and drop glue, on both Linux targets. See [release Rust](proofs/README.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
 Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
-the compiled axiom audit, and the rest of the proof suite.
+the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
+(`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.
 
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
