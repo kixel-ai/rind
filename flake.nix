@@ -1265,8 +1265,13 @@
             # sh/kani.sh's bounded panic-freedom harnesses, which quest.toml's
             # nightly `kani` task runs. Kani ships x86_64 Linux binaries here,
             # and the dispatcher skips the task on other hosts.
+            # `cargo kani` needs the bundle's nightly Cargo on PATH before
+            # the `cargo-kani` wrapper adds it.
             kani = mkDevShell {
-              packages = [ kani ];
+              packages = [
+                rust-kani
+                kani
+              ];
             };
 
             sde = mkDevShell {
