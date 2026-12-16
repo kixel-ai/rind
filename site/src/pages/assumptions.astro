@@ -1,6 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
-import { assumptions, coverage, coverageTitle, foundations, intro, sources } from "../lib/assumptions";
+import { assumptions, coverage, coverageTitle, credits, foundations, intro, sources, trusted, trustedAlso } from "../lib/assumptions";
 import { cell } from "../lib/markdown";
 ---
 
@@ -8,7 +8,11 @@ import { cell } from "../lib/markdown";
 	<main>
 		<header>
 			<h1>{assumptions.title}</h1>
-			<p>{intro}</p>
+			<p set:html={cell(intro)} />
+			<ul class="trusted">
+				{trusted.map((t) => <li><a href={t.href}>{t.name}</a></li>)}
+			</ul>
+			<p class="also">{trustedAlso}</p>
 		</header>
 		{foundations.map(({ name, text }) => (
 			<section>
@@ -16,6 +20,7 @@ import { cell } from "../lib/markdown";
 				<p set:html={cell(text)} />
 			</section>
 		))}
+		<p class="credits" set:html={cell(credits)} />
 		<aside>
 			<h2>{coverageTitle}</h2>
 			{coverage.map((line) => <p set:html={cell(line)} />)}
@@ -31,6 +36,25 @@ import { cell } from "../lib/markdown";
 		padding-block: clamp(2rem, 5vw, 4.5rem);
 	}
 	header { margin-bottom: 2.75rem; }
+	header :global(strong) { color: var(--fg); }
+	.trusted {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		list-style: none;
+		margin: 1.4rem 0;
+		padding: 0;
+	}
+	.trusted a {
+		display: block;
+		padding: 0.45rem 0.9rem;
+		border: 1px solid var(--border);
+		border-radius: 999px;
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.trusted a:hover { background: var(--surface); }
+	header p.also { font-size: 1.05rem; }
 	h1 {
 		margin: 0 0 1rem;
 		font-size: clamp(2.5rem, 5vw, 4.5rem);
@@ -60,8 +84,12 @@ import { cell } from "../lib/markdown";
 		font-size: 1.35rem;
 		letter-spacing: -0.035em;
 	}
+	.credits {
+		border-top: 1px solid var(--border);
+		padding-top: 1.55rem;
+	}
 	aside {
-		margin-top: 1rem;
+		margin-top: 2rem;
 		padding: clamp(1.2rem, 3vw, 2rem);
 		border-radius: 1rem;
 		background: var(--surface);

@@ -126,7 +126,7 @@ module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit(-test)?|so
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
-module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
+module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|proofs/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
 module quest '^(quest/|flake\.lock$)' tools='quest' check
 module gh '^(\.github/|sh/(alert|attest-existing-crate|cargo-publish|crate-provenance|crate-subject|pins|provenance|release|release-check|select-jobs|test-release-attestation)\.sh$)' \

@@ -3223,7 +3223,7 @@ model. The tag check rests on
 axioms `Rind/Armv7/Generated/HolLight.lean` generates from their HOL Light
 proofs; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
-and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ✓ in
+and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ?, unaudited, in
 `benchmarks/verified.toml`, whose rubric asks for functional correctness. The
 crypto extension's and NEON's AES and GHASH routines also have HOL Light
 proofs of secret-independent traces, but the Rust ports of aws-lc's
@@ -3503,7 +3503,7 @@ The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 `Sha256Blocks` for SHA-256, and `RunsSha512` for SHA-384 and SHA-512, so `Rind/<Arch>/Axioms.lean`
 checks their axioms.
 `benchmarks/verified.toml` gives HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and
-HKDF-SHA512 the ✓ on exactly the CPUs and operating systems where it gives
+HKDF-SHA512 the same mark on exactly the CPUs and operating systems where it gives
 SHA-512 its own, which are where `RunsSha512` holds, as defined with SHA-512's
 theorems below. Their theorems are the generic ones over every HMAC algorithm,
 where SHA-384 and SHA-512 select `RunsSha512`, so `Rind/<Arch>/Axioms.lean`'s
@@ -5023,7 +5023,7 @@ the theorems `vg_chacha20_poly1305_seal_ifma_spec` and
 `vg_chacha20_poly1305_open_ifma_spec` in `Rind/X86_64/VgChaCha20Poly1305.lean`,
 which project VG's checked contracts and from which `seal_ifma_spec` and
 `open_ifma_spec` prove the one pass computes RFC 8439's AEAD at every
-length, so the theorems earn the ✓ there. VG's open leaves zeros where the
+length, so the theorems earn VG's ?, unaudited, there. VG's open leaves zeros where the
 tag is wrong and aws-lc's the plaintext; the `mid` glue zeroes it either way.
 CPUs that fail the check and lack SSE4.1 run the separate ChaCha20 and
 Poly1305 passes. `Rind/X86_64/ChaCha20Poly1305Separate.lean` proves that glue:
@@ -5037,7 +5037,7 @@ split of the input, and `finish`, with the whole blocks the glue always
 feeds, reduces and adds `s`, its carries and borrows from the top bits as
 `Rind/Poly1305Limbs.lean` proves without `bv_decide`.
 `seals_separate` and `opens_separate` are `Seals` and `Opens`, and the AEAD
-API, XChaCha included, follows, so those CPUs earn the ✓, the ones with SSSE3
+API, XChaCha included, follows, so those CPUs earn their mark, the ones with SSSE3
 on `x86_64-unknown-linux-gnu` only, whose SSSE3 ChaCha20 object the Lean
 proof covers. `AeadDispatch` models
 `RandomizedNonceKey`, which reaches the system's random source, and
@@ -5605,7 +5605,7 @@ on this translation with their namespace renamed.
   over its sixteen unrolled rounds and three passes of its schedule body.
   Its rotates and block load are Xtensa `asm!`, which Aeneas does not read:
   the translation, like the host tests, takes the Rust each block stands in
-  for, so the ✓ trusts those few instructions to compute what that Rust
+  for, so the proof trusts those few instructions to compute what that Rust
   does. `admin/esp32s3-sha256-layout` checks the body's placement and the
   instruction pattern of each block, not that a block computes what its
   Rust does, which stays an assumption.
@@ -5624,7 +5624,7 @@ Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
 16-bit multiplies are outside this translation. The portable benchmark
-tier covers other Poly1305 implementations, so it cannot carry this ✓.
+tier covers other Poly1305 implementations, so it cannot carry this proof.
 
 ## Layout
 
