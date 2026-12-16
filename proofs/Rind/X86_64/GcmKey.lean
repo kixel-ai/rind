@@ -322,7 +322,7 @@ def aead.gcm.Key.seal_other_iv (self : aead.gcm.Key) (iv : aead.gcm.Iv) (aad : S
     let (s, back) ← core.array.Array.index_mut (core.ops.index.IndexMutSlice
       (core.slice.index.SliceIndexRangeToUsizeSlice U8)) (Std.Array.repeat 16#usize 0#u8) { «end» := len }
     let (r, in_out, s) ← match aead.single aad with
-      | some aad => mid.aes_gcm.AesGcm.encrypt_any g iv.bytes aad in_out s
+      | some piece => mid.aes_gcm.AesGcm.encrypt_any g iv.bytes piece in_out s
       | none => aead.gcm.encrypt_pieces g iv.bytes aad in_out s
     match r with
     | .Ok () => ok (.Ok ⟨back s, len⟩, in_out)
