@@ -167,11 +167,7 @@ partial_fixpoint
 time, and zero digests past them.
 
 ```rust
-pub fn sha256_finish_x8(
-    state: &[u32; 8],
-    messages: &[&[u8]],
-    length: [u8; 8],
-) -> [[u8; 32]; 8] {
+pub fn sha256_finish_x8(state: &[u32; 8], messages: &[&[u8]], length: [u8; 8]) -> [[u8; 32]; 8] {
     let mut digests = [[0u8; 32]; 8];
     for (digest, message) in digests.iter_mut().zip(messages) {
         *digest = crate::low::sha256_finish(state, message, length);
@@ -305,11 +301,7 @@ def finishAvx2 (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
 extensions, for two messages or more, and otherwise one at a time.
 
 ```rust
-pub fn sha256_finish_x8(
-    state: &[u32; 8],
-    messages: &[&[u8]],
-    length: [u8; 8],
-) -> [[u8; 32]; 8] {
+pub fn sha256_finish_x8(state: &[u32; 8], messages: &[&[u8]], length: [u8; 8]) -> [[u8; 32]; 8] {
     match (HaveSha256::check(), HaveAvx2::check()) {
         (None, Some(token)) if messages.len() > 1 => finish_avx2(state, messages, length, token),
         _ => crate::low::generic::sha256x8::sha256_finish_x8(state, messages, length),

@@ -106,11 +106,7 @@ partial_fixpoint
 time, and zero digests past them.
 
 ```rust
-pub fn sha256_finish_x8(
-    state: &[u32; 8],
-    messages: &[&[u8]],
-    length: [u8; 8],
-) -> [[u8; 32]; 8] {
+pub fn sha256_finish_x8(state: &[u32; 8], messages: &[&[u8]], length: [u8; 8]) -> [[u8; 32]; 8] {
     let mut digests = [[0u8; 32]; 8];
     for (digest, message) in digests.iter_mut().zip(messages) {
         *digest = crate::low::sha256_finish(state, message, length);
@@ -326,11 +322,7 @@ def finish (state : Std.Array U32 8#usize) (messages : Slice (Slice U8))
 with the SHA-256 instructions, and otherwise one message at a time.
 
 ```rust
-pub fn sha256_finish_x8(
-    state: &[u32; 8],
-    messages: &[&[u8]],
-    length: [u8; 8],
-) -> [[u8; 32]; 8] {
+pub fn sha256_finish_x8(state: &[u32; 8], messages: &[&[u8]], length: [u8; 8]) -> [[u8; 32]; 8] {
     match HaveCryptoExt::check() {
         Some(token) => finish(state, messages, length, token),
         None => crate::low::generic::sha256x8::sha256_finish_x8(state, messages, length),
