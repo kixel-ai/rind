@@ -31,7 +31,12 @@ forks on the condition and the comparison, and a path is pruned only on a
 value both sides know. ADDS, SUBS, CCMP and CCMN with known operands give N, Z,
 C (carry for adds, not-borrow for subs) and V (signed overflow) exactly, and
 B.cond and CSEL take all 16 condition codes from them. With a symbolic operand
-only the zero flag is computed, so conditions other than EQ and NE stop.
+only the zero flag is computed, so EQ and NE fork on it. An ADDS or SUBS of one
+constant and one entry field also forks on the other conditions, each path
+keeping its choice (and the negated condition's), or deciding from the field's
+value where the path fixed it; any other flags stop on a condition besides EQ
+and NE. ADD and SUB of registers with LSL, LSR or ASR shifts are exact on known
+values, and a known offset moves a pointer.
 """
 from copy import deepcopy
 from functools import cache
@@ -143,8 +148,10 @@ def read(obj, symbol, data=False):
         for line in dump.split(header)[1].split("\n\n")[0].splitlines()[1:]:
             off, kind, target = line.split()
             if arch == "x86_64":
-                require(target.endswith("-0x4"), f"PC-relative addend in {symbol}")
-                target = target[:-4]
+                # A PC-relative field ends the instruction when the addend is -4.
+                # With other bytes after it (an immediate), the addend keeps its
+                # text, and only a use that accounts for those bytes accepts it.
+                target = target.removesuffix("-0x4")
             else:
                 require(not re.search(r"[-+]0x[0-9a-f]+$", target), f"relocation addend in {symbol}")
             relocs.append((int(off, 16), kind, target))
@@ -220,6 +227,8 @@ class State:
         self.freed = []
         self.effects = []
         self.facts = {}
+        # Each order condition a path decided on a symbolic compare, by (flags, condition).
+        self.orders = {}
         # Each entry bit a path has fixed, by (base, byte offset, bit).
         self.bits = {}
         self.feat = {}
@@ -361,7 +370,8 @@ class State:
         they rule out is never explored. A CCMP or CCMN forks on its own
         condition and then decides on the comparison or the immediate. Other
         flags with symbolic operands are decided by their zero flag alone, so
-        only EQ and NE; a condition that reads another unknown flag stops."""
+        EQ and NE; other conditions fork only on ADDS or SUBS of a constant
+        and a field (see order), and any other unknown flag stops."""
         if cond >> 1 == 7:
             return [(True, self)]
         parts = nzcv_parts(flags)
@@ -376,8 +386,38 @@ class State:
                 else:
                     out.append((cond_holds(imm_nzcv(nzcv), cond), q))
             return out
-        require(cond in (0, 1), f"condition {CONDS[cond]} on flags this model cannot decide")
+        if cond > 1:
+            return self.order(flags, cond)
         return [(zf == (cond == 0), q) for zf, q in self.decide(flags)]
+
+    def order(self, flags, cond):
+        """Each outcome of an order condition on ADDS or SUBS of one constant and one field.
+
+        With the field's value fixed on the path, the flags are exact. Else
+        both outcomes are explored, which includes every real one, and the path
+        remembers its choice so the condition and its negation agree later. A
+        path no value reaches adds an effect sequence no run has, which can
+        only fail the certificate, never pass one."""
+        ok = flags and flags[0] == "alu"
+        if ok:
+            _, op, a, b, width = flags
+            sym, known = (a, b) if b and b[0] == "const" else (b, a)
+            ok = known and known[0] == "const" and sym and sym[0] == "field" and sym[4] == 0
+        require(ok, f"condition {CONDS[cond]} on flags this model cannot decide")
+        eq = self.facts.get((sym[1], sym[2], min(width, sym[3])), (None, None))[0]
+        if eq is not None:
+            a, b = (eq, b[1]) if sym is a else (a[1], eq)
+            return [(cond_holds(alu_nzcv(op, a, b, width), cond), self)]
+        key = (flags, cond)
+        if key in self.orders:
+            return [(self.orders[key], self)]
+        out = []
+        for held in (True, False):
+            p = deepcopy(self)
+            p.orders[key] = held
+            p.orders[(flags, cond ^ 1)] = not held
+            out.append((held, p))
+        return out
 
     def bit(self, key):
         """The entry bit at (base, byte offset, bit) if the path fixed it, else None."""
@@ -462,6 +502,7 @@ def resolve(obj, target):
     symbol is undefined or global there, so it is the one unit of the release
     rlib that defines it globally, and a relocation is read from that unit."""
     here = symbols(obj)
+    require(not re.search(r"[-+]0x[0-9a-f]+$", target), f"call target {target} with an addend from {Path(obj).name}")
     if target.startswith(".text."):
         at = sorted(n for n, ds in here.items() if any(s == target and o == 0 for s, o, _, _ in ds))
         want = target[len(".text."):]
@@ -496,6 +537,7 @@ X86 = ["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"] + [f"r{i}" for i 
 X86_VOLATILE = ["rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"]
 X86_SAVED = ["rbx", "rbp", "r12", "r13", "r14", "r15"]
 ARM_SAVED = [f"x{i}" for i in range(19, 30)]
+GOT_KINDS = ("R_X86_64_GOTPCREL", "R_X86_64_GOTPCRELX", "R_X86_64_REX_GOTPCRELX")
 
 
 def extern(p, name):
@@ -702,7 +744,10 @@ def x86_step(p, obj, code, relocs, pc):
         o, r, i = x86_rm(code, i, rex)
         # Without REX, byte registers 4 to 7 are AH, CH, DH and BH.
         require(op != 0x88 or rex or r < 4, "store of a high byte register")
-        if o[0] == "rip":
+        if o[0] == "rip" and op == 0x8b and w == 8 and rel.get(o[1], ("",))[0] in GOT_KINDS:
+            # The GOT slot of a symbol holds that symbol's address.
+            setreg(r, ("sym", rel[o[1]][1]))
+        elif o[0] == "rip":
             require(op == 0x8b and w == 4 and rel.get(o[1]) == ("R_X86_64_PC32", cpu["FEATURES"]),
                     "RIP-relative load other than FEATURES")
             setreg(r, ("feat", False))
@@ -748,6 +793,14 @@ def x86_step(p, obj, code, relocs, pc):
         i += size
         width = 1 if op == 0x80 else w
         require(op != 0x80 or o[0] != "reg" or rex or o[1] < 4, "compare of a high byte register")
+        if o[0] == "rip":
+            # CMP of FEATURES with zero is TEST EAX, EAX of its value. The
+            # relocation's addend counts the immediate that follows the field.
+            require(op in (0x81, 0x83) and r == 7 and w == 4 and imm == 0
+                    and rel.get(o[1]) == ("R_X86_64_PC32", f"{cpu['FEATURES']}-{4 + size:#x}"),
+                    "RIP-relative compare other than FEATURES with zero")
+            p.flags = ("feat", "set")
+            return nxt()
         if r == 7:
             v = operand(o) if o[0] == "reg" else p.load(operand(o), width)
             p.flags = ("cmp", v, imm % 2**64, width)
@@ -814,13 +867,25 @@ def x86_step(p, obj, code, relocs, pc):
         return nxt(i + 4 + struct.unpack_from("<i", code, i)[0])
     if op == 0xff:
         o, r, i = x86_rm(code, i, rex)
-        require(o[0] == "rip" and r in (2, 4) and rel.get(o[1], ("",))[0] == "R_X86_64_GOTPCREL",
-                f"indirect transfer {code[pc:i].hex()}")
-        r = call(p, obj, rel[o[1]][1], i, r == 4)
+        if o[0] == "reg":
+            # CALL or JMP through a register that holds a symbol's address.
+            v = src(o[1])
+            require(r in (2, 4) and v and v[0] == "sym", f"indirect transfer {code[pc:i].hex()}")
+            target = v[1]
+        else:
+            require(o[0] == "rip" and r in (2, 4) and rel.get(o[1], ("",))[0] in GOT_KINDS,
+                    f"indirect transfer {code[pc:i].hex()}")
+            target = rel[o[1]][1]
+        r = call(p, obj, target, i, r == 4)
         return [(p,) + (r or (None, None, None))]
     if op == 0xc3:
         return [(p,) + (ret(p) or (None, None, None))]
     require(False, f"instruction {code[pc:pc + 8].hex()}")
+
+
+def signed64(n):
+    n %= 2**64
+    return n - 2**64 if n >> 63 else n
 
 
 def arm_reg(p, n, sp=False):
@@ -1036,6 +1101,36 @@ def arm_step(p, obj, code, relocs, pc):
         p.flags = ("alu", "sub" if sub else "add", a, b, width)
         arm_set(p, rd, ("const", (a[1] - b[1] if sub else a[1] + b[1]) % 2**64)
                 if a[0] == "const" and b[0] == "const" else None, width=width)
+        return nxt()
+    if w & 0x1f200000 == 0x0b000000 and not (w >> 29) & 1 and (w >> 22) & 3 != 3:
+        # ADD and SUB of registers with LSL, LSR or ASR of Rm by imm6 (shift
+        # type 3 is reserved), and no flags. Rn and Rd are the zero register at
+        # 31, never SP. A known operand shifts exactly. An unknown one is
+        # shifted only by zero, and any pointer is only moved by a known value.
+        sf, sub, kind, amount = w >> 31, (w >> 30) & 1, (w >> 22) & 3, (w >> 10) & 63
+        bits = 64 if sf else 32
+        require(amount < bits, "reserved shift amount")
+        mask = 2**bits - 1
+        a, b = arm_reg(p, rn), arm_reg(p, (w >> 16) & 31)
+        if b and b[0] == "const":
+            low = b[1] & mask
+            signed = low - 2 * (low & (mask >> 1 ^ mask))
+            b = ("const", (low << amount, low >> amount, signed >> amount)[kind] & mask)
+        elif amount:
+            b = None
+
+        def address(v):
+            return v and (v[0] == "ptr" or v[0] == "field" and v[3] == 8 and v[4] == 0)
+
+        if a and b and a[0] == "const" and b[0] == "const":
+            v = ("const", (a[1] - b[1] if sub else a[1] + b[1]) % 2**bits)
+        elif sf and a and b and b[0] == "const" and address(a):
+            v = offset(a, signed64(-b[1] if sub else b[1]))
+        elif sf and a and b and a[0] == "const" and address(b) and not sub:
+            v = offset(b, signed64(a[1]))
+        else:
+            v = None
+        arm_set(p, rd, v, width=8 if sf else 4)
         return nxt()
     if w & 0x7f800000 == 0x53000000:
         # UBFM: LSL, LSR, UBFX, UBFIZ, UXTB and UXTH by immediates. With

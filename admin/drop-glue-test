@@ -41,6 +41,10 @@ def add_reg(sf, sub, s, rm, rn, rd):
     return sf << 31 | sub << 30 | s << 29 | 0b01011 << 24 | rm << 16 | rn << 5 | rd
 
 
+def add_shifted(sf, sub, shift, rm, amount, rn, rd):
+    return add_reg(sf, sub, 0, rm, rn, rd) | shift << 22 | amount << 10
+
+
 def logical_imm(sf, opc, n, immr, imms, rn, rd):
     return sf << 31 | opc << 29 | 0b100100 << 23 | n << 22 | immr << 16 | imms << 10 | rn << 5 | rd
 
@@ -164,8 +168,13 @@ for words, setup, z in (
 ends = run([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 2), csel(1, 0, 0, 11, HS, 10, 0)],
            lambda p: (p.regs.update(x2=const(0), x3=const(9), x10=const(10), x11=const(11))))
 assert [p.regs["x0"] for p in ends] == [const(10)], "the immediate's C bit"
-assert refused([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 2), csel(1, 0, 0, 11, HS, 10, 0)],
-               regs(x2=field(0), x3=const(9))).startswith("condition hs")
+# A symbolic X2 forks the CCMP's own condition, and both outcomes still give C set here.
+ends = run([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 2), csel(1, 0, 0, 11, HS, 10, 0)],
+           lambda p: p.regs.update(x2=field(0), x3=const(9), x10=const(10), x11=const(11)))
+assert [p.regs["x0"] for p in ends] == [const(10), const(10)]
+# A CCMP whose own condition reads flags from a test still stops.
+assert refused([logical_imm(1, 3, 1, 0, 7, 9, 31), ccmp_imm(1, 1, 7, HS, 3, 2), csel(1, 0, 0, 11, HS, 10, 0)],
+               regs(x9=field(0), x3=const(9))).startswith("condition hs")
 
 # A CCMP on unknown flags stops at the branch that needs them, not before.
 assert refused([ccmp_imm(1, 1, 0, EQ, 8, 4), b_cond(1, EQ)], regs(x8=const(0))) == "branch on unknown flags"
@@ -269,13 +278,28 @@ for sf in (1, 0):
         for cond in range(16):
             ends = run([add_imm(sf, 0, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)], regs(x1=const(x1)))
             assert len(ends) == 1 and (ends[0].regs["x0"] != const(1)) == glue.cond_holds((n, z, c, v), cond)
-# A branch on a symbolic flag forks, on EQ and NE; any other condition stops.
-for cond in (EQ, NE):
+# A branch on a symbolic compare of a constant and a field forks on every
+# condition, and a path keeps its choice, so a condition and its negation agree.
+for cond in range(14):
     ends = run([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)], regs(x1=field(0)))
     assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, True], glue.CONDS[cond]
-for cond in range(2, 14):
-    assert refused([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)],
-                   regs(x1=field(0))).startswith(f"condition {glue.CONDS[cond]}"), glue.CONDS[cond]
+# CMP x1, #0 ; B.LE end ; B.GT end ; MOVZ x0, #1 ; MOVZ x2, #2: LE not taken means GT
+# holds, so there are two paths and neither falls through to the first MOVZ.
+ends = run([add_imm(1, 1, 1, 0, 1, 31), b_cond(3, LE), b_cond(2, GT), movz(0, 1), movz(2, 2)], regs(x1=field(0)))
+assert len(ends) == 2 and all(p.regs["x0"] != const(1) and p.regs["x2"] == const(2) for p in ends)
+# A field the path fixed decides exactly, as CMP w1, #5 does for the byte at 0 equal to 7 or 3.
+for eq, taken in ((7, False), (3, True)):
+    for sf, width in ((1, 8), (0, 4)):
+        ends = run([add_imm(sf, 1, 1, 5, 1, 31), b_cond(2, LE), movz(0, 1)], lambda p, eq=eq, width=width: (
+            p.regs.update(x1=field(0, width)), p.facts.update({((), 0, width): (eq, frozenset())})))
+        assert len(ends) == 1 and (ends[0].regs["x0"] != const(1)) == taken, (eq, sf)
+# The constant on the left, as CMP of a register Rn = constant with a field Rm: 3 - field.
+ends = run([add_reg(1, 1, 1, 1, 2, 31), b_cond(2, LS), movz(0, 1)], regs(x1=field(0), x2=const(3)))
+assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, True]
+# Other flags with symbolic operands still stop on an order condition.
+assert refused([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, LE), movz(0, 1)], regs(x1=("ptr", (), 0))).startswith("condition le")
+assert refused([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, LE), movz(0, 1)], regs(x1=field(0, 8, 3))).startswith("condition le")
+
 # AL and NV branch with no flags at all, and any other condition needs flags.
 for cond in (AL, 15):
     ends = run([b_cond(2, cond), movz(0, 1)])
@@ -301,10 +325,83 @@ ends = run(cc, regs(x9=field(0), x8=const(0)))
 assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, True], "taken where X9 is zero only"
 ends = run(cc, regs(x9=field(0), x8=const(2**63)))
 assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, False], "taken on both paths"
-assert refused(cc, regs(x9=field(0), x8=field(8))).startswith("condition mi")
+ends = run(cc, regs(x9=field(0), x8=field(8)))
+assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, False, True], "MI forks on the field's compare"
 ends = run(cc, regs(x9=const(0), x8=field(8)))
 assert len(ends) == 1 and ends[0].regs["x0"] != const(1), "the immediate alone decides"
 assert glue.nzcv_parts(run(cc[:2], regs(x9=field(0), x8=const(0)))[0].flags) == (None,) * 4
+
+# ADD and SUB of shifted registers, without flags.
+PTR = ("ptr", (16,), 8)
+assert add_shifted(1, 0, 0, 8, 0, 19, 0) == 0x8b080260 and add_shifted(1, 0, 0, 8, 0, 0, 0) == 0x8b080000
+assert glue.classify(0x8b080260) == "add or subtract (shifted register)"
+for word, rn, rm in ((0x8b080260, "x19", "x8"), (0x8b080000, "x0", "x8")):
+    ends = run([word], regs(**{rn: PTR, rm: const(0x20)}))
+    assert ends[0].regs["x0"] == ("ptr", (16,), 0x28), hex(word)
+    ends = run([word], regs(**{rn: PTR, rm: field(8)}))
+    assert ends[0].regs["x0"] is None, "an unknown offset leaves no address"
+    ends = run([word], regs(**{rn: ("field", (), 16, 8, 0), rm: const(8)}))
+    assert ends[0].regs["x0"] == ("ptr", (16,), 8), "a loaded pointer moved by a known offset"
+    ends = run([word], regs(**{rn: const(5), rm: const(7)}))
+    assert ends[0].regs["x0"] == const(12)
+assert run([add_shifted(1, 0, 0, 8, 0, 9, 0)], regs(x9=const(5), x8=PTR))[0].regs["x0"] == ("ptr", (16,), 13)
+assert run([add_shifted(1, 1, 0, 8, 0, 9, 0)], regs(x9=PTR, x8=const(8)))[0].regs["x0"] == ("ptr", (16,), 0)
+assert run([add_shifted(1, 1, 0, 8, 0, 9, 0)], regs(x9=const(8), x8=PTR))[0].regs["x0"] is None, "constant minus pointer"
+for sf, sub, shift, amount, a, b, want in (
+    (1, 0, 0, 4, 1, 3, 1 + (3 << 4)),
+    (1, 0, 1, 4, 1, 0x30, 1 + 3),
+    (1, 0, 2, 4, 1, 2**64 - 0x30, 1 - 3),
+    (1, 0, 2, 4, 1, 0x30, 1 + 3),
+    (1, 1, 0, 3, 100, 2, 100 - 16),
+    (0, 0, 0, 1, 2**32 - 2, 2**31 + 1, 2**32 - 2 + 2),
+    (0, 0, 2, 4, 0, 0x80000000, 2**32 - 2**27),
+    (0, 0, 1, 4, 0, 0x80000000, 2**27),
+    (0, 1, 0, 0, 0, 1, 2**32 - 1),
+):
+    ends = run([add_shifted(sf, sub, shift, 8, amount, 9, 0)], regs(x9=const(a), x8=const(b)))
+    assert ends[0].regs["x0"] == const(want % 2**(32 * (1 + sf))), (sf, sub, shift, amount, a, b)
+    assert ends[0].flags is None, "no flags"
+# A shifted unknown, a W pointer, and the zero register as an operand or as Rd.
+assert run([add_shifted(1, 0, 0, 8, 3, 9, 0)], regs(x9=const(1), x8=field(0)))[0].regs["x0"] is None
+assert run([add_shifted(0, 0, 0, 8, 0, 9, 0)], regs(x9=PTR, x8=const(1)))[0].regs["x0"] is None
+assert run([add_shifted(1, 0, 0, 8, 2, 31, 0)], regs(x8=const(3)))[0].regs["x0"] == const(12)
+assert run([add_shifted(1, 0, 0, 8, 0, 9, 31)], regs(x9=PTR, x8=const(1), x0=const(9)))[0].regs["x0"] == const(9)
+assert refused([add_shifted(0, 0, 0, 8, 32, 9, 0)], regs(x9=const(1), x8=const(1))) == "reserved shift amount"
+assert refused([add_shifted(1, 0, 3, 8, 0, 9, 0)]) == f"instruction {add_shifted(1, 0, 3, 8, 0, 9, 0):08x}"
+
+# x86_64: a GOT load into a register, then CALL or JMP through it, follows the symbol
+# as a direct call does; FEATURES compared with zero is TEST EAX, EAX of its value.
+glue.arch, glue.cpu = "x86_64", {"FEATURES": "FEAT"}
+try:
+    def x86(code, rel, **regs_):
+        p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+        p.stack[0], p.sp = ("ret", 0), 0
+        p.regs.update(regs_)
+        return glue.x86_step(p, "o", code, rel, 0)
+    for kind in glue.GOT_KINDS:
+        [(q, *_)] = x86(bytes.fromhex("488b0500000000"), [(3, kind, "__rust_dealloc")])
+        assert q.regs["rax"] == ("sym", "__rust_dealloc")
+    mov = bytes.fromhex("488b0500000000")
+    for call_, tail in ((b"\xff\xd0", False), (b"\xff\xe0", True)):
+        p = x86(mov, [(3, "R_X86_64_GOTPCREL", "__rust_dealloc")], rdi=("ptr", (16,), 0), rsi=const(8))[0][0]
+        [(q, o, sym, at)] = glue.x86_step(p, "o", mov + call_, [], 7)
+        assert q.freed == [(16,)] and (o is None if tail else (o, at) == ("o", 9)), call_
+    try:
+        x86(b"\xff\xd0", [], rax=None)
+        raise AssertionError("indirect call through an unknown register")
+    except glue.Refusal as e:
+        assert e.context.startswith("indirect transfer")
+    # cmp dword ptr [rip + FEATURES], 0: the addend is -4 less the immediate's size.
+    [(q, *_)] = x86(bytes.fromhex("833d0000000000"), [(2, "R_X86_64_PC32", "FEAT-0x5")])
+    assert q.flags == ("feat", "set")
+    for rel in ([(2, "R_X86_64_PC32", "FEAT-0x4")], [(2, "R_X86_64_PC32", "OTHER-0x5")]):
+        try:
+            x86(bytes.fromhex("833d0000000000"), rel)
+            raise AssertionError("compare of another symbol")
+        except glue.Refusal as e:
+            assert e.context == "RIP-relative compare other than FEATURES with zero"
+finally:
+    glue.arch = "aarch64"
 
 # A word nothing decodes stops with its own text, and the report names its class.
 assert refused([0xfa401904 ^ 0x00000010]) == f"instruction {0xfa401904 ^ 0x10:08x}"
