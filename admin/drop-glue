@@ -961,7 +961,8 @@ def x86_decode(p, obj, code, rel, pc):
             require(X86[n] != "rsp", "write of RSP other than push, pop, add or sub")
             if width == 4 and v and v[0] == "const":
                 v = ("const", v[1] & 0xffffffff)
-            elif width != 8 and not (width == 4 and v and (v[0] == "feat" or v[0] == "field" and v[3] <= 4)):
+            elif width != 8 and not (width == 4 and v and (v[0] == "feat" or v[0] == "field" and v[3] * 8 + v[4] <= 32)):
+                # A 32-bit write keeps a field only if its shifted bits all fit in 32.
                 v = None
             R[X86[n]] = v
 
@@ -1077,6 +1078,8 @@ def x86_decode(p, obj, code, rel, pc):
             imm = int.from_bytes(code[i:i + size], "little", signed=True) % 2**64
             i += size
             require(r == 0, "mov immediate")
+            # Without REX, byte registers 4 to 7 are AH, CH, DH and BH.
+            require(op != 0xc6 or o[0] != "reg" or rex or o[1] < 4, "immediate write to a high byte register")
             if o[0] == "reg":
                 setreg(o[1], ("const", imm), 1 if op == 0xc6 else w)
             else:
@@ -1173,7 +1176,8 @@ def x86_decode(p, obj, code, rel, pc):
             o, r, i = x86_rm(code, i, rex)
             v = src(o[1]) if o[0] == "reg" else None
             require(r == 4 and v and w == 8, "shift")
-            s = code[i]
+            # The hardware masks a 64-bit shift count to six bits.
+            s = code[i] & 63
             if v[0] == "const":
                 setreg(o[1], ("const", (v[1] << s) % 2**64))
             else:
@@ -1277,7 +1281,7 @@ def arm_reg(p, n, sp=False):
 def arm_set(p, n, v, sp=False, width=8):
     if width == 4 and v and v[0] == "const":
         v = ("const", v[1] & 0xffffffff)
-    elif width == 4 and not (v and v[0] == "field" and v[3] <= 4):
+    elif width == 4 and not (v and v[0] == "field" and v[3] * 8 + v[4] <= 32):
         v = None
     if n != 31:
         p.regs[f"x{n}"] = v

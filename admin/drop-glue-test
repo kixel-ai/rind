@@ -229,6 +229,15 @@ for words, value, want in (
 assert run([ubfm(1, 60, 59, 9, 8)], regs(x9=field(0)))[0].regs["x8"] == field(0, 8, 4)
 assert run([ubfm(0, 0, 7, 9, 8)], regs(x9=field(0)))[0].regs["x8"] == field(0, 1)
 assert run([ubfm(1, 3, 63, 9, 8)], regs(x9=field(0)))[0].regs["x8"] is None, "LSR of a field"
+# A W write keeps a field only if its shifted bits fit in 32, as in the x86 setreg.
+for width, shift, kept in ((4, 0, True), (2, 8, True), (1, 24, True), (4, 3, False), (2, 17, False)):
+    p = glue.State({f"x{n}": ("init", f"x{n}") for n in range(31)}, "f")
+    glue.arm_set(p, 8, field(0, width, shift), width=4)
+    assert p.regs["x8"] == (field(0, width, shift) if kept else None), (width, shift)
+# A W copy of an LSL-shifted field is dropped, and a count at or past the width is reserved.
+assert run([ubfm(1, 61, 60, 9, 8), ubfm(0, 0, 31, 8, 10)], regs(x9=field(0, 4)))[0].regs["x10"] is None
+assert refused([add_shifted(0, 0, 0, 2, 32, 1, 8)]) == "reserved shift amount"
+assert run([add_shifted(1, 0, 0, 2, 63, 1, 8)], regs(x1=const(1), x2=const(1)))[0].regs["x8"] == const(1 + 2**63)
 assert refused([ubfm(1, 3, 63, 9, 8) & ~(1 << 22)]) == "reserved bitfield move"
 
 # ADDS and SUBS, with an immediate or a register, and a plain 32-bit ADD.
@@ -696,6 +705,40 @@ try:
           rdi=("ptr", (), 0))
     [(q, *_)] = x86(bytes.fromhex("488d4708"), [], rdi=("ptr", (), 0))
     assert q.regs["rax"] == ("ptr", (), 8)
+    # mov r8, imm8 (0xc6) without REX names AH, CH, DH or BH for registers 4 to 7, which
+    # the model does not track, so it is refused. A low byte register, or any with REX, is fine.
+    high = "immediate write to a high byte register"
+    for code in ("c6c501", "c6c401", "c6c601", "c6c701"):
+        stops(bytes.fromhex(code), [], high, rcx=const(0))
+    for code, reg in (("c6c101", "rcx"), ("40c6c501", "rbp"), ("40c6c601", "rsi"), ("c6c301", "rbx")):
+        [(q, *_)] = x86(bytes.fromhex(code), [], rcx=const(0), rbx=const(0), rbp=const(0), rsi=const(0))
+        assert q.regs[reg] is None, code
+    [(q, *_)] = x86(bytes.fromhex("c6400101"), [], rax=("ptr", (), 0))
+    assert q.regs["rax"] == ("ptr", (), 0), "a byte store to memory leaves its base"
+
+    # A 32-bit write keeps a field only if its shifted bits fit in 32: shl rax, 3 of a
+    # 32-bit length, then mov ecx, eax, drops the top bits on hardware.
+    shl3, mov_ecx = bytes.fromhex("48c1e003"), bytes.fromhex("89c1")
+    for width, shift, kept in ((4, 0, True), (2, 8, True), (1, 24, True), (4, 3, False), (2, 17, False),
+                               (8, 0, False)):
+        [(q, *_)] = x86(mov_ecx, [], rax=("field", (), 0, width, shift))
+        assert (q.regs["rcx"] == ("field", (), 0, width, shift)) == (kept and width <= 4), (width, shift)
+    [(q, *_)] = x86(shl3, [], rax=("field", (), 0, 4, 0))
+    assert q.regs["rax"] == ("field", (), 0, 4, 3)
+    [(q, *_)] = glue.x86_step(q, "o", mov_ecx, [], 0)
+    assert q.regs["rcx"] is None
+
+    # The hardware masks a 64-bit shift count to six bits: shl rax, 64 is a shift by 0.
+    for count, want in ((0x40, 5), (0x41, 10), (0x43, 40), (0xff, 5 << 63), (0x3f, 5 << 63), (1, 10)):
+        [(q, *_)] = x86(bytes.fromhex("48c1e0") + bytes([count]), [], rax=const(5))
+        assert q.regs["rax"] == const(want % 2**64), hex(count)
+    [(q, *_)] = x86(bytes.fromhex("48c1e040"), [], rax=("field", (), 0, 8, 0))
+    assert q.regs["rax"] == ("field", (), 0, 8, 0), "shl by 64 moves a field by 0"
+    [(q, *_)] = x86(bytes.fromhex("48c1e043"), [], rax=("field", (), 0, 8, 0))
+    assert q.regs["rax"] == ("field", (), 0, 8, 3)
+    # A 32-bit shift masks to five bits, and is refused here as before.
+    stops(bytes.fromhex("c1e020"), [], "shift", rax=const(5))
+
     # A register holding anything but a symbol is no call target, and a symbol is no pointer.
     stops(b"\xff\xd0", [], "indirect transfer ffd0", rax=("ptr", (), 0))
     glue.symbols = lambda obj: SYMS[glue.arch]
