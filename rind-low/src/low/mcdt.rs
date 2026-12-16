@@ -25,6 +25,7 @@
 use core::arch::x86::{__cpuid, __cpuid_count};
 #[cfg(target_arch = "x86_64")]
 use core::arch::x86_64::{__cpuid, __cpuid_count};
+use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU8, Ordering};
 
 /// What Intel's mitigation loads: every exception masked and flagged.
@@ -32,9 +33,10 @@ const MITIGATED: u32 = 0x1fbf;
 
 /// Holds MXCSR at Intel's mitigating value until dropped.
 ///
-/// One already held, by an outer guard or the caller, is left to it.
+/// One already held, by an outer guard or the caller, is left to it. MXCSR
+/// is a thread's, so the guard is neither `Send` nor `Sync`.
 #[must_use]
-pub struct Mcdt(Option<u32>);
+pub struct Mcdt(Option<u32>, PhantomData<*const ()>);
 
 impl Mcdt {
     /// Loads the mitigating value, where the CPU needs it.
@@ -42,7 +44,7 @@ impl Mcdt {
     // `admin/ct-vartime` looks for, even from a `target_feature` function.
     #[inline(always)]
     pub fn enter() -> Self {
-        Self(enter())
+        Self(enter(), PhantomData)
     }
 
     /// As [`Mcdt::enter`], for code that may change MXCSR itself, such as
@@ -54,7 +56,7 @@ impl Mcdt {
     pub fn enter_restoring() -> Self {
         // `enter` returns nothing where the CPU needs no mitigation or MXCSR
         // already holds it, and either way MXCSR is still what to restore.
-        Self(Some(enter().unwrap_or_else(mxcsr)))
+        Self(Some(enter().unwrap_or_else(mxcsr)), PhantomData)
     }
 }
 
@@ -198,7 +200,7 @@ mod tests {
         let before = mxcsr();
         assert_ne!(before, MITIGATED);
         // Held whether or not this CPU needs it.
-        let guard = Mcdt(load());
+        let guard = Mcdt(load(), PhantomData);
         assert_eq!(guard.0, Some(before));
         assert_eq!(mxcsr(), MITIGATED);
         // An inner guard leaves the outer one's value alone.

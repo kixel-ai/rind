@@ -163,6 +163,7 @@ pub struct Argon2Memory {
         Self {
             secret: true,
             cpu_state,
+            _thread: PhantomData,
             #[cfg(all(
                 rind_backend = "portable",
                 any(target_arch = "x86", target_arch = "x86_64")
@@ -188,7 +189,7 @@ pub fn enter_cpu_state() -> u32 {
 }
 
     pub fn enter() -> Self {
-        Self(enter())
+        Self(enter(), PhantomData)
     }
 
 fn enter() -> Option<u32> {

@@ -68,6 +68,28 @@ pub const fn zero_valid_field<S, F: Zeroable>(_field: fn(&S) -> &F) {
     let () = F::ZERO_VALID;
 }
 
+/// All-bits-zero `T`, for [`zeroable!`](crate::zeroable)'s check of an enum.
+///
+/// The macro reaches `core` only through `$crate`, as a `::core` path in its
+/// expansion resolves in the caller's extern prelude, where a dependency
+/// renamed `core` could stand in and skip the check.
+///
+/// # Safety
+///
+/// As for `core::mem::zeroed`; the macro calls it only in a constant, so an
+/// invalid tag fails the build rather than running.
+pub const unsafe fn zeroed_for_check<T>() -> T {
+    // SAFETY: the caller's, as above.
+    unsafe { core::mem::zeroed() }
+}
+
+/// Forgets `zero` and fails the build unless `tagged`, that is unless
+/// all-bits-zero is the variant [`zeroable!`](crate::zeroable) names.
+pub const fn check_zero_tag<T>(zero: T, tagged: bool) {
+    core::mem::forget(zero);
+    assert!(tagged, "tag zero is not the variant named");
+}
+
 /// Implements [`Zeroable`] for a type, checked by the compiler.
 ///
 /// A struct names every field, which a pattern without `..` checks and which
@@ -101,14 +123,18 @@ macro_rules! zeroable {
             const ZERO_VALID: () = {
                 let _: fn($($field),+) -> Self = Self::$variant;
                 $(let () = <$field as $crate::low::Zeroable>::ZERO_VALID;)+
+                // Only `$crate` paths and no macros from here, as a caller's
+                // crate could shadow those to skip the check.
                 // SAFETY: a constant, so an invalid tag fails the build
                 // rather than running; the fields are zero-valid as above.
-                let zero = unsafe { ::core::mem::zeroed::<Self>() };
-                // `::core` paths, as a caller's own `matches!` or `assert!`
-                // would otherwise shadow these and skip the check.
-                let tagged = ::core::matches!(zero, Self::$variant(..));
-                ::core::mem::forget(zero);
-                ::core::assert!(tagged, "tag zero is not the variant named");
+                let zero = unsafe { $crate::low::zeroed_for_check::<Self>() };
+                #[allow(clippy::match_like_matches_macro, reason = "`matches!` is shadowable")]
+                let tagged = match zero {
+                    Self::$variant(..) => true,
+                    #[allow(unreachable_patterns, reason = "the enum may have one variant")]
+                    _ => false,
+                };
+                $crate::low::check_zero_tag(zero, tagged);
             };
         }
     };
@@ -121,10 +147,14 @@ macro_rules! zeroable {
                 let _ = Self::$variant as isize;
                 // SAFETY: a constant, so an invalid tag fails the build
                 // rather than running.
-                let zero = unsafe { ::core::mem::zeroed::<Self>() };
-                let tagged = ::core::matches!(zero, Self::$variant);
-                ::core::mem::forget(zero);
-                ::core::assert!(tagged, "tag zero is not the variant named");
+                let zero = unsafe { $crate::low::zeroed_for_check::<Self>() };
+                #[allow(clippy::match_like_matches_macro, reason = "as in the first arm")]
+                let tagged = match zero {
+                    Self::$variant => true,
+                    #[allow(unreachable_patterns, reason = "as in the first arm")]
+                    _ => false,
+                };
+                $crate::low::check_zero_tag(zero, tagged);
             };
         }
     };

@@ -1,6 +1,8 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+use core::marker::PhantomData;
+
 use super::{enter_cpu_state, leave_cpu_state};
 
 // This crate's unit tests call internals with no public function above them,
@@ -25,9 +27,19 @@ std::thread_local! {
 ///
 /// Trivial conversions, accessors (ie, functions which do no actual computation)
 /// need not.
+///
+/// It can't leave the thread that made it:
+///
+/// ```compile_fail,E0277
+/// let entry = rind_low::low::Entry::new_secret();
+/// std::thread::spawn(move || drop(entry));
+/// ```
 pub struct Entry {
     secret: bool,
     cpu_state: u32,
+    // Neither `Send` nor `Sync`: the counts and CPU state it restores on drop
+    // are its thread's, as for `rind::cpu::Dit`.
+    _thread: PhantomData<*const ()>,
     // On x86 the portable backend's arithmetic may compile to any of the
     // multiplies Intel's MXCSR mitigation covers, anywhere, so every call,
     // public or secret, holds it. The x86_64 backend holds it only around
@@ -55,6 +67,7 @@ impl Entry {
         Self {
             secret: false,
             cpu_state: 0,
+            _thread: PhantomData,
             #[cfg(all(
                 rind_backend = "portable",
                 any(target_arch = "x86", target_arch = "x86_64")
@@ -92,6 +105,7 @@ impl Entry {
         Self {
             secret: true,
             cpu_state,
+            _thread: PhantomData,
             #[cfg(all(
                 rind_backend = "portable",
                 any(target_arch = "x86", target_arch = "x86_64")
