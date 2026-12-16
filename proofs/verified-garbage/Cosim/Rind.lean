@@ -73,6 +73,9 @@ def extCase (i : Rind.AArch64.Instr) : Gen (Option (Img × Img)) := do
         | .sp => img.sp
         | .reg n => img.gpr[n.index]!
       img := img.setReg m (BitVec.ofNat 64 a - base).toNat
+    | .strReg _ n m =>
+      let a := windowBase + (← below (windowLen - 7))
+      img := img.setReg m (BitVec.ofNat 64 a - img.gpr[n.index]!).toNat
     | .stpPost _ _ n _ => img := img.setReg n (windowBase + (← below (windowLen - 15)))
     | .stpBack _ _ n k => img := img.setReg n (windowBase + (← below (windowLen - 15)) + 8 * k.val)
     | .stpZeros (.reg n) k => img := img.setReg n (windowBase + (← below (windowLen - 15)) - 8 * k.val)

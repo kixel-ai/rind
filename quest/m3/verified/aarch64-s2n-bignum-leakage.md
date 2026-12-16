@@ -13,7 +13,8 @@ Prove branch and memory-address trace equality for the AArch64 generic routines 
 - `bignum_eq`: `Rind/Aarch64/BignumEqCt.lean`, adding scaled register-offset LDR, CSET on EQ and a layout for its branch into the m-loop's test (`ArmPilot.entry_layout`).
 - `bignum_cmp_lt`: `Rind/Aarch64/BignumCmpLtCt.lean`, adding CSET on CC and SBCS to the zero register. Its branches use existing layouts.
 - `bignum_mux`: `Rind/Aarch64/BignumMuxCt.lean`, with the selector secret, adding STR by a register offset scaled by 8.
-- Remaining: `bignum_modadd`, `bignum_modsub`, `bignum_montmul`, `bignum_demont` and `bignum_modinv`, each needing its control flow's layout and its instructions in the model first.
+- `bignum_modadd` and `bignum_modsub`: `Rind/Aarch64/BignumModAddCt.lean` and `BignumModSubCt.lean`, adding STR by a register offset, ADDS and SUBS of the zero register, MVN of a register, and `check`'s rule for LDR by a register offset.
+- Remaining: `bignum_montmul`, `bignum_demont` and `bignum_modinv`, each needing its control flow's layout and its instructions in the model first.
 
 ## Related
 

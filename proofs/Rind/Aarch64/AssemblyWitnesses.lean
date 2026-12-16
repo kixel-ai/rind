@@ -2,6 +2,8 @@ module
 public import Rind.ExecWitness
 public import Rind.Aarch64.BignumCmpLtCt
 public import Rind.Aarch64.BignumEqCt
+public import Rind.Aarch64.BignumModAddCt
+public import Rind.Aarch64.BignumModSubCt
 public import Rind.Aarch64.BignumMuxCt
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.MlKemCompressCt
@@ -61,6 +63,21 @@ private theorem muxAgree {names a} : taint.Agree names a muxStart muxStart := by
 
 theorem bignum_mux_constant_time : hypotheses_of% bignumMux.constant_time :=
   pairedRun (M := Rind.AArch64.isa) muxStart 40 trivial muxAgree (by decide +kernel)
+
+-- Two limbs, z, x, y and m at the same address.
+private def modStart : Rind.AArch64.State where
+  x29 := 0
+  vg := { gpr := fun r => if r = .x0 then 2 else 16, sp := 131072,
+          mem := fun _ => 0, rd := [], wr := [⟨0, 65536⟩] }
+
+private theorem modAgree {names a} : taint.Agree names a modStart modStart := by
+  simp [taint.Agree, taint.AgreeV]
+
+theorem bignum_modadd_constant_time : hypotheses_of% bignumModAdd.constant_time :=
+  pairedRun (M := Rind.AArch64.isa) modStart 40 trivial modAgree (by decide +kernel)
+
+theorem bignum_modsub_constant_time : hypotheses_of% bignumModSub.constant_time :=
+  pairedRun (M := Rind.AArch64.isa) modStart 40 trivial modAgree (by decide +kernel)
 
 theorem pointwise_acc_l4_ct : hypotheses_of% MlDsaCt.pointwise_acc_l4_ct :=
   pairedRun (M := Rind.AArch64.isa) start 40 trivial agree (by decide +kernel)

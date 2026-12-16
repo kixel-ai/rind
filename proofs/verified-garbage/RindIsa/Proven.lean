@@ -2,6 +2,8 @@ module
 public import RindIsa.AArch64.AesGcm8x192
 public import RindIsa.AArch64.BignumCmpLt
 public import RindIsa.AArch64.BignumEq
+public import RindIsa.AArch64.BignumModAdd
+public import RindIsa.AArch64.BignumModSub
 public import RindIsa.AArch64.BignumMux
 public import RindIsa.AArch64.BnMulMont
 public import RindIsa.AArch64.ChaCha20Poly1305
@@ -128,6 +130,8 @@ def provenBlocks : List (String × VG.Prog isa) :=
    ("rind::low::aarch64::bignum_eq::bignum_eq", BignumEq.prog),
    ("rind::low::aarch64::bignum_cmp_lt::bignum_cmp_lt", BignumCmpLt.prog),
    ("rind::low::aarch64::bignum_mux::bignum_mux_unchecked", BignumMux.prog),
+   ("rind::low::aarch64::bignum_modadd::bignum_modadd_unchecked", BignumModAdd.prog),
+   ("rind::low::aarch64::bignum_modsub::bignum_modsub_unchecked", BignumModSub.prog),
    ("rind::low::aarch64::p256_montjmixadd::p256_montjmixadd", MixAdd.program .p256),
    ("rind::low::aarch64::p384_montjmixadd::p384_montjmixadd", MixAdd.program .p384),
    ("rind::low::aarch64::mldsa_pointwise_acc_l4::mldsa_pointwise_acc_l4", MlDsa.pointwiseAcc 4),

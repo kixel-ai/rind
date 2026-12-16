@@ -322,7 +322,11 @@ def step (names : List String) : Rind.AArch64.Instr → Taint → Option Taint
   | .ldrbReg t n m, a | .ldrRegShl t n m, a => if a.pub n && a.pub m then some (a.set t false) else none
   | .ldrbPreDec t n, a => if a.pub n then some (a.set t false) else none
   | .strbPostInc _ n, a => if a.pub n then some a else none
-  | .strRegShl _ n m, a => if a.pub n && a.pub m then some a else none
+  | .strRegShl _ n m, a | .strReg _ n m, a => if a.pub n && a.pub m then some a else none
+  | .ldrReg t (.reg n) m, a => if a.pub n && a.pub m then some (a.set t false) else none
+  | .addsZr d n, a => some { a.set d (a.pub n) with flags := a.pub n }
+  | .addsZeros d, a | .subsZeros d, a => some { a.set d true with flags := true }
+  | .mvnReg d m, a => some (a.set d (a.pub m))
   | .umovB d _ _, a => some (a.set d false)
   | .stpZr .., a | .stpDPre .., a | .stpD .., a | .ldpD .., a | .ldpDPost .., a => some a
   | .ldpQ _ _ n _, a | .ldpQPost _ _ n _, a | .stpQPost _ _ n _, a | .ldrD _ n, a =>
@@ -714,13 +718,38 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.AArch64.Instr}
     obtain ⟨u₁, hu₁, rfl⟩ := h₁; obtain ⟨u₂, hu₂, rfl⟩ := h₂
     refine ⟨by simp only [Rind.AArch64.addrs, hA.gpr hn], ?_⟩
     exact (hA.same (same_store hu₁) (same_store hu₂)).write_pub hn (by rw [hA.gpr hn])
-  case strRegShl t n m =>
+  case strRegShl t n m | strReg t n m =>
     simp only [step] at h
     obtain ⟨hp, rfl⟩ := ite_some h
     simp only [Rind.AArch64.exec, Option.map_eq_some_iff] at h₁ h₂
     obtain ⟨u₁, hu₁, rfl⟩ := h₁; obtain ⟨u₂, hu₂, rfl⟩ := h₂
     refine ⟨by simp only [Rind.AArch64.addrs, hA.gpr (and_pub hp).1, hA.gpr (and_pub hp).2], ?_⟩
     exact hA.same (same_store hu₁) (same_store hu₂)
+  case ldrReg t b m =>
+    cases b with
+    | sp => simp [step] at h
+    | reg n =>
+      simp only [step] at h
+      obtain ⟨hp, rfl⟩ := ite_some h
+      simp only [Rind.AArch64.exec] at h₁ h₂
+      obtain ⟨-, h₁⟩ := ite_none h₁; obtain ⟨-, h₂⟩ := ite_none h₂
+      simp only [Option.map_eq_some_iff] at h₁ h₂
+      obtain ⟨x₁, -, rfl⟩ := h₁; obtain ⟨x₂, -, rfl⟩ := h₂
+      refine ⟨by simp only [Rind.AArch64.addrs, Rind.AArch64.Base.addr, hA.gpr (and_pub hp).1,
+        hA.gpr (and_pub hp).2], ?_⟩
+      exact hA.write t fun hf => by simp at hf
+  case addsZr d n =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.addWithCarry d fun hp => ⟨hA.gpr hp, rfl, rfl⟩⟩
+  case addsZeros d | subsZeros d =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.addWithCarry d fun _ => ⟨rfl, rfl, rfl⟩⟩
+  case mvnReg d m =>
+    simp only [step, Option.some.injEq] at h; subst h
+    simp only [Rind.AArch64.exec, Option.some.injEq] at h₁ h₂; subst h₁ h₂
+    exact ⟨rfl, hA.write d fun hp => by rw [hA.gpr hp]⟩
   case umovB d n i =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec] at h₁ h₂
