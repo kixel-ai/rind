@@ -2706,6 +2706,16 @@ models leave X448 opaque.
   contracts. Equal encoding lengths make the compared prefix the whole
   encoding, and only a zero result means equality.
 
+`Rind/Curve448Ladder.lean` proves `rfcx448 a 5` is `(y/x)²` of
+`[clamp(a) mod L]B` on untwisted Ed448, RFC 7748's 4-isogeny, zero for the
+scalar `4L`. It tracks the ladder's `(X : Z)` as a nonzero multiple of
+`(y² : x²)`, so doubling and differential addition are polynomial identities
+with no exceptional case. On x86_64, `Rind/X86_64/X448Comb.lean` composes
+`scalar_reduce_u448`, `scalar_div_by_4`, `basepoint_mul_twisted_spec` and the
+translated inversion, squaring and encoding into that public key. The
+dispatched X448 path still runs the ladder; aarch64 has no Curve448 point
+translation yet.
+
 On armv7, `Rind/Armv7/Nist/` proves the P-256 operations on eight
 32-bit limbs. `Pack` and `Coordinates` connect them to the 64-bit words of
 the shared point representation. `Wide` and `Square` prove the exact
