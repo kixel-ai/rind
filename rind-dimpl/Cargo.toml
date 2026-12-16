@@ -1,6 +1,6 @@
 [package]
 name = "rind-dimpl"
-version = "0.9.6"
+version = "0.9.7"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"

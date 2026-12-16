@@ -5,7 +5,7 @@ public import Rind.X86_64.AeadDispatch
 
 open Aeneas Aeneas.Std Result rind.vale rind.simd
 
-/-! # Separate-tag AES-GCM through the AVX2 and AVX-512 kernels -/
+/-! # Separate-tag AES-GCM, its AAD in one piece, through the AVX2 and AVX-512 kernels -/
 
 namespace rind.x86_64
 open rind.x86_64.aes rind.x86_64.symmetric
@@ -14,7 +14,7 @@ open low.x86_64.aes_gcm_vaes
 /-- Separate-tag seal rejects invalid lengths and otherwise implements AES-GCM. -/
 abbrev AesGcmSealSpec (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
     (nonce : aead.Nonce) (aad inout : Slice U8) : Prop :=
-    aead.Key.seal_in_place_separate_tag (.AesGcm g) nonce aad inout ⦃ r =>
+    aead.Key.seal_in_place_separate_tag (.AesGcm g) nonce (aead.one aad) inout ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then r.1 = .Err .WrongLength ∧ r.2 = inout
       else
         ∃ tag, r.1 = .Ok tag ∧ r.2.length = inout.length ∧
@@ -33,7 +33,7 @@ theorem aes_gcm_seal_of_encrypt (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw 
     AesGcmSealSpec g alg raw nonce aad inout := by
   unfold AesGcmSealSpec
   unfold aead.Key.seal_in_place_separate_tag aead.Expanded.seal
-  simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.seal]
+  simp only [aead.single_one, mid.aes_gcm.AesGcm.Insts.RindAeadCipher.seal]
   apply WP.spec_bind (hencrypt _)
   rintro ⟨r, out, tag⟩ hr
   dsimp only at hr
@@ -46,7 +46,7 @@ theorem aes_gcm_seal_of_encrypt (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw 
 /-- Separate-tag open implements AES-GCM and clears the buffer on authentication failure. -/
 abbrev AesGcmOpenSpec (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw : List (BitVec 8))
     (nonce : aead.Nonce) (aad : Slice U8) (tag : aead.Tag) (inout : Slice U8) : Prop :=
-    aead.Key.open_in_place_separate_tag (.AesGcm g) nonce aad tag inout ⦃ r =>
+    aead.Key.open_in_place_separate_tag (.AesGcm g) nonce.bytes (aead.one aad) tag inout ⦃ r =>
       if 2 ^ 61 ≤ aad.length ∨ 2 ^ 36 - 32 < inout.length then r.1 = .Err .WrongLength ∧ r.2 = inout
       else
         let o := gcmDecrypt alg raw (bvs nonce.bytes.val) (bvs inout.val) (bvs aad.val) (bvs tag.bytes.val)
@@ -66,7 +66,7 @@ theorem aes_gcm_open_of_decrypt (g : mid.aes_gcm.AesGcm) (alg : Algorithm) (raw 
     AesGcmOpenSpec g alg raw nonce aad tag inout := by
   unfold AesGcmOpenSpec
   unfold aead.Key.open_in_place_separate_tag aead.Expanded.open
-  simp only [mid.aes_gcm.AesGcm.Insts.RindAeadCipher.open]
+  simp only [aead.single_one, mid.aes_gcm.AesGcm.Insts.RindAeadCipher.open]
   apply WP.spec_bind hdecrypt
   rintro ⟨r, out⟩ hr
   dsimp only at hr

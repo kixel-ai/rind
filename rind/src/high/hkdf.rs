@@ -188,6 +188,28 @@ mod aead_key {
     }
 }
 
+// Apart from `aead_key` and `keys`, which `admin/prove` translates whole.
+mod randomized_nonce_key {
+    use super::*;
+
+    impl sealed::Sealed for &'static aead::RandomizedNonceAlgorithm {}
+    impl KeyType for &'static aead::RandomizedNonceAlgorithm {
+        type Output = aead::RandomizedNonceKey;
+
+        fn key_len(_: &Self, _: Internal) -> usize {
+            32
+        }
+
+        fn from_bytes(self, _: Internal, bytes: &[u8]) -> Self::Output {
+            aead::RandomizedNonceKey::new(
+                bytes
+                    .try_into()
+                    .expect("HKDF output is the algorithm's key length"),
+            )
+        }
+    }
+}
+
 mod keys {
     use super::*;
 

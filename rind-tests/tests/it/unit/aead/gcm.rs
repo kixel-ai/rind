@@ -32,14 +32,14 @@ fn acvp() {
                     "encrypt" => {
                         let mut text = pt;
                         let sealed = key
-                            .seal_in_place_separate_tag(iv(&iv_bytes), &aad, &mut text)
+                            .seal_in_place_separate_tag(iv(&iv_bytes), &[&aad], &mut text)
                             .unwrap();
                         assert_eq!((text, sealed.as_ref()), (ct, &tag[..]));
                     }
                     "decrypt" => {
                         let mut text = ct;
                         let opened = key
-                            .open_in_place_separate_tag(iv(&iv_bytes), &aad, &tag, &mut text)
+                            .open_in_place_separate_tag(&iv_bytes, &[&aad], &tag, &mut text)
                             .map(|pt| pt.to_vec());
                         match test.flag("testPassed") {
                             true => assert_eq!(opened.unwrap(), pt),
@@ -106,7 +106,7 @@ fn cavp() {
                     let want = value.bytes();
                     let key = key(&self.key, tag_length(want.len()));
                     let tag = key
-                        .seal_in_place_separate_tag(iv(&self.iv), &self.aad, &mut self.pt)
+                        .seal_in_place_separate_tag(iv(&self.iv), &[&self.aad], &mut self.pt)
                         .unwrap();
                     assert_eq!(self.pt, self.ct);
                     assert_eq!(tag.as_ref(), want);
@@ -114,8 +114,8 @@ fn cavp() {
                 "FAIL" | "PT" => {
                     let key = key(&self.key, tag_length(self.tag.len()));
                     let result = key.open_in_place_separate_tag(
-                        iv(&self.iv),
-                        &self.aad,
+                        &self.iv,
+                        &[&self.aad],
                         &self.tag,
                         &mut self.ct,
                     );
@@ -159,28 +159,65 @@ fn tags_are_prefixes() {
     let mut want = b"message".to_vec();
     rind::aead::Key::new(&AES_128_GCM, &raw)
         .unwrap()
-        .seal_in_place_append_tag(Nonce::assume_unique_for_key([3; 12]), b"aad", &mut want)
+        .seal_in_place_append_tag(Nonce::assume_unique_for_key([3; 12]), &[b"aad"], &mut want)
         .unwrap();
 
     for (_, tag_len) in TAG_LENGTHS {
         let key = key(&raw, tag_len);
         let mut sealed = b"message".to_vec();
-        key.seal_in_place_append_tag(iv(&[3; 12]), b"aad", &mut sealed)
+        key.seal_in_place_append_tag(iv(&[3; 12]), &[b"aad"], &mut sealed)
             .unwrap();
         assert_eq!(sealed, want[..7 + key.tag_len()], "{tag_len:?}");
 
         let mut separate = b"message".to_vec();
         let tag = key
-            .seal_in_place_separate_tag(iv(&[3; 12]), b"aad", &mut separate)
+            .seal_in_place_separate_tag(iv(&[3; 12]), &[b"aad"], &mut separate)
             .unwrap();
         assert_eq!([&separate[..], tag.as_ref()].concat(), sealed);
 
         let mut opened = sealed.clone();
         assert_eq!(
-            key.open_in_place(iv(&[3; 12]), b"aad", &mut opened)
+            key.open_in_place(&[3; 12], &[b"aad"], &mut opened)
                 .unwrap(),
             b"message"
         );
+    }
+}
+
+// The AAD's pieces are authenticated joined, however they are cut, under an
+// IV and tag that take `aead::Key`'s path and ones that do not.
+#[test]
+fn aad_in_pieces() {
+    let aad = b"forty bytes, which cross two AES blocks.";
+    for (iv_bytes, tag_len) in [
+        (&[3; 12][..], TagLength::Full),
+        (&[3; 12][..], TagLength::Truncated96),
+        (&[3; 20][..], TagLength::Full),
+    ] {
+        let key = key(&[9; 16], tag_len);
+        for aad in [&aad[..], b""] {
+            let mut want = b"message".to_vec();
+            key.seal_in_place_append_tag(iv(iv_bytes), &[aad], &mut want)
+                .unwrap();
+            for cut in 0..=aad.len() {
+                let (head, tail) = aad.split_at(cut);
+                let pieces = [head, b"", tail];
+                let mut sealed = b"message".to_vec();
+                key.seal_in_place_append_tag(iv(iv_bytes), &pieces, &mut sealed)
+                    .unwrap();
+                assert_eq!(sealed, want, "{tag_len:?} {cut}");
+                assert_eq!(
+                    key.open_in_place(iv_bytes, &pieces, &mut sealed).unwrap(),
+                    b"message"
+                );
+            }
+            if aad.is_empty() {
+                let mut sealed = b"message".to_vec();
+                key.seal_in_place_append_tag(iv(iv_bytes), &[], &mut sealed)
+                    .unwrap();
+                assert_eq!(sealed, want, "{tag_len:?}");
+            }
+        }
     }
 }
 
@@ -210,24 +247,37 @@ fn refuses_malformed_input() {
         for other in [len - 1, len + 1] {
             let mut copy = msg;
             assert_eq!(
-                key.open_in_place_separate_tag(iv(&[2; 7]), &[], &[0; 17][..other], &mut copy)
+                key.open_in_place_separate_tag(&[2; 7], &[], &[0; 17][..other], &mut copy)
                     .err(),
                 Some(Error::WrongLength)
             );
             assert_eq!(copy, msg);
         }
 
+        // An empty IV, which opening takes unwrapped.
+        let mut copy = msg;
+        assert_eq!(
+            key.open_in_place_separate_tag(&[], &[], tag.as_ref(), &mut copy)
+                .err(),
+            Some(Error::WrongLength)
+        );
+        assert_eq!(
+            key.open_in_place(&[], &[], &mut copy).err(),
+            Some(Error::WrongLength)
+        );
+        assert_eq!(copy, msg);
+
         // Input shorter than a tag, and a tag wrong in its last byte.
         let mut short = vec![0xaa; len - 1];
         assert_eq!(
-            key.open_in_place(iv(&[2; 7]), &[], &mut short).err(),
+            key.open_in_place(&[2; 7], &[], &mut short).err(),
             Some(Error::DecryptFailed)
         );
         assert_eq!(short, vec![0xaa; len - 1]);
         let mut wrong = tag.as_ref().to_vec();
         wrong[len - 1] ^= 1;
         assert_eq!(
-            key.open_in_place_separate_tag(iv(&[2; 7]), &[], &wrong, &mut msg)
+            key.open_in_place_separate_tag(&[2; 7], &[], &wrong, &mut msg)
                 .err(),
             Some(Error::DecryptFailed)
         );

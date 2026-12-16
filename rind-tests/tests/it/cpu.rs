@@ -52,7 +52,6 @@ fn upper_vector_state_left_clean() {
         output
     }
 
-    let nonce = || Nonce::assume_unique_for_key([0; 12]);
     for (algorithm, key_len) in [
         (&AES_128_GCM, 16),
         (&AES_256_GCM, 32),
@@ -64,12 +63,15 @@ fn upper_vector_state_left_clean() {
         for len in [32, 1200, 16384] {
             let mut data = vec![2; len];
             let tag = check(&format!("{algorithm:?} seal {len}"), || {
-                key.seal_in_place_separate_tag(nonce(), b"aad", &mut data)
+                let nonce = Nonce::assume_unique_for_key([0; 12]);
+                key.seal_in_place_separate_tag(nonce, &[b"aad"], &mut data)
                     .unwrap()
             });
             data.extend_from_slice(tag.as_ref());
             check(&format!("{algorithm:?} open {len}"), || {
-                key.open_in_place(nonce(), b"aad", &mut data).unwrap().len()
+                key.open_in_place(&[0; 12], &[b"aad"], &mut data)
+                    .unwrap()
+                    .len()
             });
         }
         check(&format!("{algorithm:?} key drop"), || drop(key));

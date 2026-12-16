@@ -856,8 +856,8 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       core.convert.FromSame.from, bind_tc_ok, WP.spec_ok]
   rename_i h
   obtain ⟨n, next, rfl, hn, hv⟩ := hs
-  have sealOp : rind.x86_64.symmetric.aead.Key.seal_in_place_separate_tag s.sealing.key n aad buf.slice
-      ⦃ r => if limit aad.length then r.1 = .Err .WrongLength ∧ r.2 = buf.slice
+  have sealOp : rind.x86_64.symmetric.aead.Key.seal_in_place_separate_tag s.sealing.key n
+      (rind.x86_64.symmetric.aead.one aad) buf.slice ⦃ r => if limit aad.length then r.1 = .Err .WrongLength ∧ r.2 = buf.slice
         else ∃ tag, r.1 = .Ok tag ∧ r.2.length = buf.length ∧
           (bv r.2.val, bv tag.bytes.val) = enc (bv n.bytes.val) (bv aad.val) (bv buf.val) ⦄ := by
     cases hc with
@@ -873,8 +873,8 @@ theorem sender_seal_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       split at hr
       · rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.slice.length; omega)]; exact hr
       · rw [ite_eq_left (by change 2^38 - 64 < buf.slice.length; omega)]; exact hr
-  simp only [ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch, bind_ok, vec_as_mut, alloc.vec.Vec.deref_mut, Std.uncurry_apply_pair,
-    aead.Key.seal_in_place_separate_tag, Std.bind_assoc]
+  simp only [ite_eq_left h, core.result.Result.Insts.CoreOpsTry.branch, lift, bind_ok, vec_as_mut,
+    alloc.vec.Vec.deref_mut, Std.uncurry_apply_pair, aead.Key.seal_in_place_separate_tag, Std.bind_assoc]
   apply WP.spec_bind sealOp
   rintro ⟨r, ct⟩ hr
   split at hr
@@ -921,7 +921,8 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
     simp only [ite_eq_right h, WP.spec_ok, and_self]
   rename_i h
   obtain ⟨n, next, rfl, hn, hv⟩ := hs
-  have openOp : rind.x86_64.symmetric.aead.Key.open_in_place s.sealing.key n aad buf ⦃ r =>
+  have openOp : rind.x86_64.symmetric.aead.Key.open_in_place s.sealing.key n.bytes
+      (rind.x86_64.symmetric.aead.one aad) buf ⦃ r =>
       if buf.length < 16 then r.1 = .Err .DecryptFailed else
       if limit aad.length then r.1 = .Err .WrongLength ∧ r.2.val = buf.val.take (buf.length - 16) else
       let out := dec (bv n.bytes.val) (bv aad.val) (bv (buf.val.take (buf.length - 16)))
@@ -947,7 +948,7 @@ theorem recipient_open_spec (he : ∃ e, low.entry.Entry.new_secret = ok e)
       split at hr
       · rw [ite_eq_right (by change ¬ 2^38 - 64 < buf.length - 16; omega)]; exact hr
       · rw [ite_eq_left (by change 2^38 - 64 < buf.length - 16; omega)]; exact hr
-  simp only [ite_eq_left h, aead.Key.open_in_place, Std.bind_assoc, ← hv]
+  simp only [ite_eq_left h, aead.Nonce.as_bytes, lift, bind_ok, aead.Key.open_in_place, Std.bind_assoc, ← hv]
   apply WP.spec_bind openOp
   rintro ⟨r, pt⟩ hr
   dsimp only at hr

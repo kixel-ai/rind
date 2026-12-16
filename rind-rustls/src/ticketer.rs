@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicUsize, Ordering};
 
-use rind::aead::{RandomNonce, RandomizedNonceKey};
+use rind::aead::RandomizedNonceKey;
 use rind::rand;
 use rustls::crypto::GetRandomFailed;
 use rustls::server::ProducesTickets;
@@ -81,7 +81,7 @@ impl ProducesTickets for XChaCha20Ticketer {
         let mut sealed = message.to_vec();
         let nonce = self
             .key
-            .seal_in_place_append_tag(&self.key_name, &mut sealed)
+            .seal_in_place_append_tag(&[&self.key_name], &mut sealed)
             .ok()?;
 
         let res = [&self.key_name[..], nonce.as_ref(), &sealed[..]].concat();
@@ -114,11 +114,10 @@ impl ProducesTickets for XChaCha20Ticketer {
         }
 
         let (nonce, sealed) = rest.split_first_chunk::<NONCE_LEN>()?;
-        let nonce = RandomNonce::from(*nonce);
         let mut plain = sealed.to_vec();
 
         self.key
-            .open_in_place(nonce, alleged_key_name, &mut plain)
+            .open_in_place(nonce, &[alleged_key_name], &mut plain)
             .ok()?;
         plain.truncate(plain_len);
         Some(plain)

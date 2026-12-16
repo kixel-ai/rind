@@ -2,6 +2,8 @@
 
 use super::*;
 use crate::low::ct;
+#[cfg(target_pointer_width = "64")]
+use crate::mid::aes::check_gcm_lengths;
 
 // Each key size, a secret message sealed in pieces of each size, against the
 // one-shot seal: pieces under, at, and past a block, and past a chunk of
@@ -23,7 +25,7 @@ fn pieces_match_one_shot() {
             for piece in [1, 7, 16, 33, 3100] {
                 let mut got = msg[..len].to_vec();
                 ct::secret_slice(&mut got);
-                let mut sealer = GcmSealer::new(&key, &nonce, aad).unwrap();
+                let mut sealer = GcmSealer::new(&key, &nonce, &[aad]).unwrap();
                 for chunk in got.chunks_mut(piece) {
                     sealer.update(chunk).unwrap();
                     sealer.update(&mut []).unwrap();
@@ -54,7 +56,7 @@ fn refuses_past_limit() {
     }
 
     let key = AesGcm::new(&[1; 16]);
-    let mut sealer = GcmSealer::new(&key, &[0; 12], b"").unwrap();
+    let mut sealer = GcmSealer::new(&key, &[0; 12], &[]).unwrap();
     // As far as the message so far takes the counter: ceil(len / 16)
     // blocks from 2.
     sealer.len = MAX_LEN - 17;

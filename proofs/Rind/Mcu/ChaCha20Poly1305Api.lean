@@ -53,13 +53,13 @@ theorem chacha20_poly1305_new (key : Slice U8) :
 theorem chacha20_poly1305_seal (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (key : List (BitVec 8)) (k : aead.Key)
     (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad in_out : Slice U8) (hfit : in_out.length < 2^32) :
-    k.seal_in_place_separate_tag nonce aad in_out ⦃ r =>
+    k.seal_in_place_separate_tag nonce (aead.one aad) in_out ⦃ r =>
       ∃ tag, r.1 = .Ok tag ∧ r.2.length = in_out.length ∧
         (bvs r.2.val, bvs tag.bytes.val) =
           chacha20poly1305.seal key (bvs nonce.bytes.val) (bvs aad.val) (bvs in_out.val) ⦄ := by
   obtain ⟨c, rfl, rfl⟩ := hk
   unfold aead.Key.seal_in_place_separate_tag aead.Expanded.seal
-  simp only [mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.seal]
+  simp only [aead.single_one, mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.seal]
   apply WP.spec_bind (encrypt_spec he c nonce.bytes aad in_out _ hfit)
   rintro ⟨_, out, tag⟩ ⟨rfl, hlen, hout⟩
   exact (WP.spec_ok _).2 ⟨⟨tag⟩, rfl, hlen, hout⟩
@@ -78,7 +78,7 @@ theorem chacha20_poly1305_seal_append_tag (he : ∃ e, low.entry.Entry.new_secre
       (bvs ct.val, bvs tag.val) = chacha20poly1305.seal key (bvs nonce.bytes.val) (bvs aad.val) (bvs view.val) →
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
         tag.to_slice ⦃ out => Q (.Ok (), out) ⦄) :
-    k.seal_in_place_append_tag AsMutInst ExtendInst nonce aad in_out ⦃ Q ⦄ := by
+    k.seal_in_place_append_tag AsMutInst ExtendInst nonce (aead.one aad) in_out ⦃ Q ⦄ := by
   unfold aead.Key.seal_in_place_append_tag
   simp only [hview, bind_ok]
   apply WP.spec_bind (chacha20_poly1305_seal he key k hk nonce aad view hfit)
@@ -92,14 +92,14 @@ theorem chacha20_poly1305_open_separate_tag (he : ∃ e, low.entry.Entry.new_sec
     (hheld : low.entry.Entry.assert_held = ok ())
     (key : List (BitVec 8)) (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce) (aad : Slice U8)
     (tag : aead.Tag) (in_out : Slice U8) (hfit : in_out.length < 2^32) :
-    k.open_in_place_separate_tag nonce aad tag in_out ⦃ r =>
+    k.open_in_place_separate_tag nonce.bytes (aead.one aad) tag in_out ⦃ r =>
       let out := chacha20poly1305.open key (bvs nonce.bytes.val) (bvs aad.val) (bvs in_out.val)
         (bvs tag.bytes.val)
       if out.2 then r.1 = .Ok r.2 ∧ bvs r.2.val = out.1
       else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate in_out.length 0#u8 ⦄ := by
   obtain ⟨c, rfl, rfl⟩ := hk
   unfold aead.Key.open_in_place_separate_tag aead.Expanded.open
-  simp only [mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.open]
+  simp only [aead.single_one, mid.chacha20poly1305.ChaCha20Poly1305.Insts.RindAeadCipher.open]
   apply WP.spec_bind (decrypt_spec he hheld c nonce.bytes aad in_out tag.bytes hfit)
   rintro ⟨r, out⟩ hr
   dsimp only at hr
@@ -118,7 +118,7 @@ theorem chacha20_poly1305_open (he : ∃ e, low.entry.Entry.new_secret = ok e)
     (hheld : low.entry.Entry.assert_held = ok ())
     (key : List (BitVec 8)) (k : aead.Key) (hk : ChaChaKeyHolds key k) (nonce : aead.Nonce)
     (aad in_out : Slice U8) (hfit : in_out.length < 2^32) :
-    k.open_in_place nonce aad in_out ⦃ r =>
+    k.open_in_place nonce.bytes (aead.one aad) in_out ⦃ r =>
       if in_out.length < 16 then r.1 = .Err .DecryptFailed else
         let out := chacha20poly1305.open key (bvs nonce.bytes.val) (bvs aad.val)
           (bvs (in_out.val.take (in_out.length - 16))) (bvs (in_out.val.drop (in_out.length - 16)))
@@ -150,29 +150,21 @@ theorem randomized_nonce_key_new (key : Std.Array U8 32#usize) :
   simp [low.ct.secret_slice, Array.to_slice_mut,
     uncurry_apply_pair, Array.from_slice_self, lift, WP.spec_ok]
 
-/-- Sealing through any buffer `InOut`, when the system's random source fills
-the nonce with `nonce`: the call fails if the source does, leaving the buffer,
-and otherwise returns `nonce` with what the buffer's `extend` makes of the
-buffer holding its `as_mut` view's ciphertext, handed the tag, both
-draft-irtf-cfrg-xchacha-03's. -/
-theorem randomized_nonce_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e)
-    (k : aead.RandomizedNonceKey) (aad : Slice U8)
-    {InOut : Type} (AsMutInst : core.convert.AsMut InOut (Slice U8))
-    (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
-    (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back))
-    (hfit : view.length < 2^32)
+/-- Sealing with a separate tag, when the system's random source fills the
+nonce with `nonce`: what `Q` must hold of for the call's every outcome. -/
+private theorem randomized_nonce_key_seal_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (k : aead.RandomizedNonceKey) (aad in_out : Slice U8) (hfit : in_out.length < 2^32)
     (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8) (hn : nonce.length = 24)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce))
-    (Q : (core.result.Result aead.RandomNonce error.Error) × InOut → Prop)
+    (Q : (core.result.Result (aead.RandomNonce × aead.Tag) error.Error) × Slice U8 → Prop)
     (hrng : rr ≠ .Ok () → Q (.Err .RngFailed, in_out))
-    (hext : ∀ (n : aead.RandomNonce) (ct : Slice U8) (tag : Std.Array U8 16#usize), rr = .Ok () →
-      n.bytes.val = nonce.val → ct.length = view.length →
-      (bvs ct.val, bvs tag.val) =
-        chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs view.val) →
-      ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
-        tag.to_slice ⦃ out => Q (.Ok n, out) ⦄) :
-    k.seal_in_place_append_tag AsMutInst ExtendInst aad in_out ⦃ Q ⦄ := by
-  unfold aead.RandomizedNonceKey.seal_in_place_append_tag mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+    (hok : ∀ (n : aead.RandomNonce) (ct : Slice U8) (tag : aead.Tag), rr = .Ok () →
+      n.bytes.val = nonce.val → ct.length = in_out.length →
+      (bvs ct.val, bvs tag.bytes.val) =
+        chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val) →
+      Q (.Ok (n, tag), ct)) :
+    k.seal_in_place_separate_tag (aead.one aad) in_out ⦃ Q ⦄ := by
+  unfold aead.RandomizedNonceKey.seal_in_place_separate_tag mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   generalize Std.Array.repeat 24#usize 0#u8 = A at hfill ⊢
   generalize Std.Array.repeat 16#usize 0#u8 = T
   have hfrom : (A.from_slice nonce).val = nonce.val := by
@@ -183,16 +175,53 @@ theorem randomized_nonce_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_se
   subst hs' hb
   rcases rr with ⟨⟨⟩⟩ | e
   · rw [hfill]
-    simp only [core.result.Result.map_err, hview, bind_ok]
+    simp only [core.result.Result.map_err, aead.single_one, bind_ok]
     step*
-    apply WP.spec_bind (xencrypt_spec he k.key _ aad view T hfit)
+    apply WP.spec_bind (xencrypt_spec he k.key _ aad in_out T hfit)
     rintro ⟨r, ct, tag⟩ ⟨rfl, hlen, henc⟩
     rw [hfrom] at henc
-    exact WP.spec_bind (hext ⟨A.from_slice nonce⟩ ct tag rfl hfrom hlen henc) fun out h => (WP.spec_ok _).2 h
+    exact (WP.spec_ok _).2 (hok ⟨A.from_slice nonce⟩ ct ⟨tag⟩ rfl hfrom hlen henc)
   · rw [hfill]
     simp only [core.result.Result.map_err,
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
     step*
+
+/-- Sealing through any buffer `InOut`, when the system's random source fills
+the nonce with `nonce`: the call fails if the source does, leaving the
+buffer's `as_mut` view, and otherwise returns `nonce` with what the buffer's
+`extend` makes of the buffer holding the view's ciphertext, handed the tag,
+both draft-irtf-cfrg-xchacha-03's. -/
+theorem randomized_nonce_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (k : aead.RandomizedNonceKey) (aad : Slice U8)
+    {InOut : Type} (AsMutInst : core.convert.AsMut InOut (Slice U8))
+    (ExtendInst : core.iter.traits.collect.Extend InOut U8) (in_out : InOut) (view : Slice U8)
+    (back : Slice U8 → InOut) (hview : AsMutInst.as_mut in_out = ok (view, back))
+    (hfit : view.length < 2^32)
+    (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8) (hn : nonce.length = 24)
+    (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce))
+    (Q : (core.result.Result aead.RandomNonce error.Error) × InOut → Prop)
+    (hrng : rr ≠ .Ok () → Q (.Err .RngFailed, back view))
+    (hext : ∀ (n : aead.RandomNonce) (ct : Slice U8) (tag : Std.Array U8 16#usize), rr = .Ok () →
+      n.bytes.val = nonce.val → ct.length = view.length →
+      (bvs ct.val, bvs tag.val) =
+        chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs view.val) →
+      ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
+        tag.to_slice ⦃ out => Q (.Ok n, out) ⦄) :
+    k.seal_in_place_append_tag AsMutInst ExtendInst (aead.one aad) in_out ⦃ Q ⦄ := by
+  unfold aead.RandomizedNonceKey.seal_in_place_append_tag
+  simp only [hview, bind_ok]
+  apply WP.spec_bind (randomized_nonce_key_seal_separate_tag he k aad view hfit rr nonce hn hfill
+    (fun r => (rr ≠ .Ok () ∧ r = (.Err .RngFailed, view)) ∨
+      ∃ (n : aead.RandomNonce) (ct : Slice U8) (tag : aead.Tag), rr = .Ok () ∧
+        n.bytes.val = nonce.val ∧ ct.length = view.length ∧
+        (bvs ct.val, bvs tag.bytes.val) =
+          chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs view.val) ∧
+        r = (.Ok (n, tag), ct))
+    (fun hr => .inl ⟨hr, rfl⟩)
+    (fun n ct tag hr hnv hlen henc => .inr ⟨n, ct, tag, hr, hnv, hlen, henc, rfl⟩))
+  rintro _ (⟨hr, rfl⟩ | ⟨n, ct, tag, hr, hnv, hlen, henc, rfl⟩)
+  · exact (WP.spec_ok _).2 (hrng hr)
+  · exact WP.spec_bind (hext n ct tag.bytes hr hnv hlen henc) fun out h => (WP.spec_ok _).2 h
 
 /-- `Vec<u8>`'s `extend` appends the tag to the ciphertext. -/
 theorem vec_extend_tag (ct : Slice U8) (tag : Std.Array U8 16#usize) (n : Nat)
@@ -233,7 +262,7 @@ theorem randomized_nonce_key_seal_append_tag_vec (he : ∃ e, low.entry.Entry.ne
     (hroom : in_out.length + 16 ≤ 2 ^ 30)
     (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8) (hn : nonce.length = 24)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce)) :
-    k.seal_in_place_append_tag VecAsMut VecExtend aad in_out ⦃ r =>
+    k.seal_in_place_append_tag VecAsMut VecExtend (aead.one aad) in_out ⦃ r =>
       (rr = .Ok () →
         ∃ n : aead.RandomNonce, r.1 = .Ok n ∧ n.bytes.val = nonce.val ∧ r.2.length = in_out.length + 16 ∧
           (bvs (r.2.val.take in_out.length), bvs (r.2.val.drop in_out.length)) =
@@ -255,6 +284,31 @@ theorem randomized_nonce_key_seal_append_tag_vec (he : ∃ e, low.entry.Entry.ne
     rintro out ⟨hol, hot, hod⟩
     refine ⟨fun _ => ⟨n, rfl, hnv, hol, by rw [hot, hod]; exact henc⟩, fun hne => absurd hrr hne⟩
 
+/-- Opening against a separate tag under the nonce sealing returned: as
+`chacha20_poly1305_open_separate_tag`, with draft-irtf-cfrg-xchacha-03's
+tag. -/
+private theorem randomized_nonce_key_open_separate_tag (he : ∃ e, low.entry.Entry.new_secret = ok e)
+    (hheld : low.entry.Entry.assert_held = ok ()) (k : aead.RandomizedNonceKey)
+    (nonce : aead.RandomNonce) (aad : Slice U8) (tag : aead.Tag) (in_out : Slice U8)
+    (hfit : in_out.length < 2^32) :
+    k.open_in_place_separate_tag nonce.bytes (aead.one aad) tag in_out ⦃ r =>
+      let out := chacha20poly1305.xopen (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val) (bvs in_out.val)
+        (bvs tag.bytes.val)
+      if out.2 then r.1 = .Ok r.2 ∧ bvs r.2.val = out.1
+      else r.1 = .Err .DecryptFailed ∧ r.2.val = List.replicate in_out.length 0#u8 ⦄ := by
+  unfold aead.RandomizedNonceKey.open_in_place_separate_tag
+  simp only [aead.single_one]
+  apply WP.spec_bind (xdecrypt_spec he hheld k.key nonce.bytes aad in_out tag.bytes hfit)
+  rintro ⟨r, out⟩ hr
+  dsimp only at hr
+  split at hr
+  · obtain ⟨rfl, hout⟩ := hr
+    refine (WP.spec_ok _).2 ?_
+    simp_all
+  · obtain ⟨rfl, hout⟩ := hr
+    refine (WP.spec_ok _).2 ?_
+    simp_all
+
 /-- Opening the ciphertext followed by its tag under the nonce sealing
 returned: shorter than a tag is refused, and otherwise the call succeeds
 exactly when draft-irtf-cfrg-xchacha-03's tag over the bytes before the tag is
@@ -263,7 +317,7 @@ theorem randomized_nonce_key_open (he : ∃ e, low.entry.Entry.new_secret = ok e
     (hheld : low.entry.Entry.assert_held = ok ())
     (k : aead.RandomizedNonceKey)
     (nonce : aead.RandomNonce) (aad in_out : Slice U8) (hfit : in_out.length < 2^32) :
-    k.open_in_place nonce aad in_out ⦃ r =>
+    k.open_in_place nonce.bytes (aead.one aad) in_out ⦃ r =>
       if in_out.length < 16 then r.1 = .Err .DecryptFailed else
         let out := chacha20poly1305.xopen (bvs k.key.key.val) (bvs nonce.bytes.val) (bvs aad.val)
           (bvs (in_out.val.take (in_out.length - 16))) (bvs (in_out.val.drop (in_out.length - 16)))
@@ -278,17 +332,11 @@ theorem randomized_nonce_key_open (he : ∃ e, low.entry.Entry.new_secret = ok e
     rw [dite_eq_left hd]
     have hl : ∀ h, (Slice.from (List.take (in_out.length - 16) in_out.val) h).length = in_out.length - 16 := by
       intro h; rw [Slice.length, Slice.from_val, List.length_take]; simp only [Slice.length] at *; omega
-    apply WP.spec_bind (xdecrypt_spec he hheld k.key nonce.bytes aad _ _ (by rw [hl]; omega))
-    rintro ⟨r, body⟩ hr
+    apply WP.spec_mono (randomized_nonce_key_open_separate_tag he hheld k nonce aad _ _ (by rw [hl]; omega))
+    intro r hr
+    rw [ite_eq_right hs]
     simp only [Slice.from_val, Std.Array.from_val] at hr
-    split at hr
-    · obtain ⟨rfl, hout⟩ := hr
-      refine (WP.spec_ok _).2 ?_
-      rw [ite_eq_right hs, ite_eq_left (by assumption)]
-      simp_all
-    · obtain ⟨rfl, hout⟩ := hr
-      refine (WP.spec_ok _).2 ?_
-      rw [ite_eq_right hs, ite_eq_right (by assumption)]
-      simp_all
+    rw [hl] at hr
+    exact hr
 
 end rind.mcu.chacha20poly1305

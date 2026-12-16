@@ -16,7 +16,7 @@ fn aead_key(algorithm: &'static aead::Algorithm, key: &AeadKey) -> aead::Key {
         .expect("rustls derives the key at the algorithm's key length")
 }
 
-/// The record nonce for `seq`, which never repeats under one key.
+/// The nonce that seals record `seq`, which never repeats under one key.
 fn nonce(iv: &Iv, seq: u64) -> aead::Nonce {
     aead::Nonce::assume_unique_for_key(Nonce::new(iv, seq).0)
 }
@@ -102,7 +102,7 @@ impl MessageEncrypter for Tls13Cipher {
 
         let tag = self
             .0
-            .seal_in_place_separate_tag(nonce(&self.1, seq), &aad, payload.as_mut())
+            .seal_in_place_separate_tag(nonce(&self.1, seq), &[&aad], payload.as_mut())
             .map_err(|_| rustls::Error::EncryptError)?;
         payload.extend_from_slice(tag.as_ref());
 
@@ -132,7 +132,7 @@ impl MessageDecrypter for Tls13Cipher {
         let aad = make_tls13_aad(payload.len());
         let plain_len = self
             .0
-            .open_in_place(nonce(&self.1, seq), &aad, payload)
+            .open_in_place(&Nonce::new(&self.1, seq).0, &[&aad], payload)
             .map_err(|_| rustls::Error::DecryptError)?
             .len();
 
@@ -159,7 +159,7 @@ impl MessageEncrypter for ChaChaTls12Cipher {
 
         let tag = self
             .0
-            .seal_in_place_separate_tag(nonce(&self.1, seq), &aad, payload.as_mut())
+            .seal_in_place_separate_tag(nonce(&self.1, seq), &[&aad], payload.as_mut())
             .map_err(|_| rustls::Error::EncryptError)?;
         payload.extend_from_slice(tag.as_ref());
 
@@ -189,7 +189,7 @@ impl MessageDecrypter for ChaChaTls12Cipher {
             .ok_or(rustls::Error::DecryptError)?;
         let aad = make_tls12_aad(seq, m.typ, m.version, cipher_len);
         self.0
-            .open_in_place(nonce(&self.1, seq), &aad, &mut m.payload)
+            .open_in_place(&Nonce::new(&self.1, seq).0, &[&aad], &mut m.payload)
             .map_err(|_| rustls::Error::DecryptError)?;
 
         if cipher_len > MAX_FRAGMENT_LEN {
@@ -297,20 +297,17 @@ impl MessageDecrypter for GcmTls12MessageDecrypter {
             return Err(rustls::Error::DecryptError);
         };
 
-        let nonce = {
-            let mut nonce = [0u8; 12];
-            nonce[..4].copy_from_slice(&self.1);
-            nonce[4..].copy_from_slice(explicit);
-            // The peer picks the explicit part; opening needs no uniqueness.
-            aead::Nonce::assume_unique_for_key(nonce)
-        };
+        // The peer picks the explicit part.
+        let mut nonce = [0u8; 12];
+        nonce[..4].copy_from_slice(&self.1);
+        nonce[4..].copy_from_slice(explicit);
 
         let aad = make_tls12_aad(seq, msg.typ, msg.version, plain_len);
 
         let payload = &mut msg.payload;
         let (_explicit_iv, sealed) = payload.split_at_mut(AESGCM_EXPLICIT_NONCE_LEN);
         self.0
-            .open_in_place(nonce, &aad, sealed)
+            .open_in_place(&nonce, &[&aad], sealed)
             .map_err(|_| rustls::Error::DecryptError)?;
 
         if plain_len > MAX_FRAGMENT_LEN {
@@ -348,7 +345,7 @@ impl MessageEncrypter for GcmTls12MessageEncrypter {
             .0
             .seal_in_place_separate_tag(
                 aead::Nonce::assume_unique_for_key(nonce.0),
-                &aad,
+                &[&aad],
                 payload
                     .as_mut()
                     .get_mut(AESGCM_EXPLICIT_NONCE_LEN..)

@@ -144,6 +144,9 @@ verified-garbage's routines re-encoded for it ✓.
   for AES-128-GCM (1.62× aws-lc-rs's) and 2.16× for ChaCha20-Poly1305 (1.33×
   aws-lc-rs's), and each call adds 30 to 40 ns, so 16-byte pieces took 35×
   and 9.1× (`rind-bench`'s `aead_sealer` against the one-shot `16KB` rows).
+  A one-shot call whose AAD comes in two or more pieces runs the same separate
+  passes, since the kernels take it as one slice; no piece or one keeps the
+  kernels.
 - ML-DSA: without AVX2, the FIPS 204 construction and the arithmetic run a
   Rust port of [mldsa-native]'s C, outside its CBMC proofs and, over the
   ported arithmetic, outside rind's, rather than [libcrux]'s ML-DSA, which

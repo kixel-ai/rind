@@ -277,7 +277,8 @@ secret names a zeroing test, or says why it has none.
 - **Independent oracle** RustCrypto's `aes-gcm`; any IV and tag length: SP 800-38D's
   construction over RustCrypto's `aes`, `ghash`, and `ctr`
 - **Constant time** ctgrind: sealing in pieces `mid::gcm_sealer::test::pieces_match_one_shot`,
-  `low::x86_64::aes_gcm::test::paths_match_128`, `low::x86_64::aes_gcm::test::paths_match_192`,
+  AAD in pieces `mid::gcm_pieces::test::pieces_match_joined`,
+  `mid::gcm_pieces::test::secret_counter_wraps`, `low::x86_64::aes_gcm::test::paths_match_128`, `low::x86_64::aes_gcm::test::paths_match_192`,
   `low::x86_64::aes_gcm::test::paths_match_256`, `low::x86_64::aes_gcm::test::counter_wraps`,
   `low::aarch64::aes_gcm::kernels_match_composed`, armv7 and portable keys
   `mid::portable::aes_gcm::new`; SDE: `low::x86_64::aes_gcm::test::ct_sde_aes128_gcm`,
@@ -310,7 +311,8 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_symmetric::aead::sealer`, `crosschecks_symmetric::aead::sealer_block_boundaries`
 - **Independent oracle** RustCrypto's `chacha20poly1305`
 - **Constant time** ctgrind: the key `mid::chacha20poly1305::new`, sealing in pieces
-  `mid::chacha20poly1305::test::pieces_match_one_shot`,
+  `mid::chacha20poly1305::test::pieces_match_one_shot`, AAD in pieces
+  `mid::chacha20poly1305::test::aad_pieces_match_joined`,
   `low::x86_64::chacha20poly1305::paths_match`,
   `low::aarch64::chacha20poly1305::matches_separate_passes`,
   `low::arm::chacha_armv4::neon_matches_nohw`, `low::arm::poly1305::neon_matches_portable`,
@@ -329,13 +331,15 @@ secret names a zeroing test, or says why it has none.
 
 ### XChaCha20-Poly1305
 
-- **Exports** `aead::{RandomizedNonceKey, RandomNonce}`
+- **Exports** `aead::{RandomizedNonceAlgorithm, RandomizedNonceKey, RandomNonce,
+  XCHACHA20_POLY1305}`
 - **Vectors** `xchacha20_poly1305_test`, draft-irtf-cfrg-xchacha:
   `mid::xchacha20poly1305::test_vector`, `aws_lc::aead`
 - **Fuzz target** `fuzz::xchacha`
 - **Differential test** `crosschecks_symmetric::aead::xchacha20_poly1305`
 - **Independent oracle** RustCrypto's `chacha20poly1305`
-- **Constant time** ctgrind: the key `mid::xchacha20poly1305::new`, the rolled 32-bit body
+- **Constant time** ctgrind: the key `mid::xchacha20poly1305::new`, a clone, separate tags, and AAD
+  in pieces `unit::aead::randomized_nonce_key_separate_tag`, the rolled 32-bit body
   `low::generic::chacha20::rolled_hchacha_matches_rounds`; BINSEC:
   `test::binsec::ct_binsec_xchacha20_poly1305`; qemu on loongarch64:
   `test::qemu::ct_qemu_chacha20_poly1305`

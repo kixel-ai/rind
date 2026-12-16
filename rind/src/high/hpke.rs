@@ -928,7 +928,7 @@ impl Sender {
         let tag = self
             .sealing
             .key
-            .seal_in_place_separate_tag(nonce, aad, in_out.as_mut())?;
+            .seal_in_place_separate_tag(nonce, &[aad], in_out.as_mut())?;
         // Commit before calling user code: a panic in extend must not reuse a nonce.
         self.sealing.seq = next;
         in_out.extend(tag.as_ref());
@@ -1007,7 +1007,8 @@ impl Recipient {
         let _entry = low::Entry::new_secret();
         match self.sealing.step() {
             Ok((nonce, next)) => {
-                let result = self.sealing.key.open_in_place(nonce, aad, in_out);
+                let nonce = nonce.as_bytes();
+                let result = self.sealing.key.open_in_place(nonce, &[aad], in_out);
                 if result.is_ok() {
                     self.sealing.seq = next;
                 }

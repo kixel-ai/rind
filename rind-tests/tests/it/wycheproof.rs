@@ -3,8 +3,8 @@ use std::io::BufReader;
 
 use rind::Error;
 use rind::aead::{
-    AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomNonce,
-    RandomizedNonceKey, Sealer, Tag, gcm,
+    AES_128_GCM, AES_192_GCM, AES_256_GCM, CHACHA20_POLY1305, Key, Nonce, RandomizedNonceKey,
+    Sealer, Tag, gcm,
 };
 use rind::cipher::{
     AES_128, AES_192, AES_256, AesCbcDecryptingKey, AesCbcEncryptingKey, CbcIv, ChaCha20,
@@ -520,11 +520,10 @@ fn aes_gcm(file: &str, gmac: bool) {
 
             if let Ok(iv) = <[u8; 12]>::try_from(test.iv.as_slice()) {
                 let ctx = Key::new(algorithm, &test.key).unwrap();
-                let nonce = || Nonce::assume_unique_for_key(iv);
 
                 let mut got = ct.to_vec();
                 let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
-                    ctx.open_in_place_separate_tag(nonce(), aad, tag, &mut got)
+                    ctx.open_in_place_separate_tag(&iv, &[aad], tag, &mut got)
                         .map(|_| ())
                 });
                 check_open(valid, malformed, result);
@@ -533,8 +532,9 @@ fn aes_gcm(file: &str, gmac: bool) {
                 }
 
                 let mut got = msg.to_vec();
+                let nonce = Nonce::assume_unique_for_key(iv);
                 let tag = ctx
-                    .seal_in_place_separate_tag(nonce(), aad, &mut got)
+                    .seal_in_place_separate_tag(nonce, &[aad], &mut got)
                     .unwrap();
                 if valid {
                     assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..]));
@@ -544,10 +544,9 @@ fn aes_gcm(file: &str, gmac: bool) {
             }
 
             let ctx = gcm::Key::new(aes, &test.key, gcm::TagLength::Full).unwrap();
-            let iv = || gcm::Iv::assume_unique_for_key(&test.iv);
             let mut got = ct.to_vec();
-            let result = iv()
-                .and_then(|iv| ctx.open_in_place_separate_tag(iv, aad, &test.tag, &mut got))
+            let result = ctx
+                .open_in_place_separate_tag(&test.iv, &[aad], &test.tag, &mut got)
                 .map(|_| ());
             check_open(valid, malformed, result);
             if valid {
@@ -555,7 +554,9 @@ fn aes_gcm(file: &str, gmac: bool) {
             }
 
             let mut got = msg.to_vec();
-            match iv().and_then(|iv| ctx.seal_in_place_separate_tag(iv, aad, &mut got)) {
+            match gcm::Iv::assume_unique_for_key(&test.iv)
+                .and_then(|iv| ctx.seal_in_place_separate_tag(iv, &[aad], &mut got))
+            {
                 Ok(tag) if valid => assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..])),
                 Ok(_) => assert!(!test.iv.is_empty()),
                 Err(Error::WrongLength) => assert!(test.iv.is_empty()),
@@ -1178,12 +1179,11 @@ fn test_chacha20poly1305() {
 
             let ctx = Key::new(&CHACHA20_POLY1305, &test.key).unwrap();
             let iv: [u8; 12] = test.iv.try_into().unwrap();
-            let nonce = || Nonce::assume_unique_for_key(iv);
 
             // try decrypt
             let mut msg = test.ct.clone();
             let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
-                ctx.open_in_place_separate_tag(nonce(), &test.aad, tag, &mut msg)
+                ctx.open_in_place_separate_tag(&iv, &[&test.aad], tag, &mut msg)
                     .map(|_| ())
             });
 
@@ -1198,8 +1198,9 @@ fn test_chacha20poly1305() {
 
             // and encrypt
             let mut ct = test.msg.clone();
+            let nonce = Nonce::assume_unique_for_key(iv);
             let tag = ctx
-                .seal_in_place_separate_tag(nonce(), &test.aad, &mut ct)
+                .seal_in_place_separate_tag(nonce, &[&test.aad], &mut ct)
                 .unwrap();
 
             if test.result == ExpectedResult::Valid {
@@ -1225,7 +1226,8 @@ fn seal_in_pieces(key: &Key, nonce: [u8; 12], aad: &[u8], msg: &[u8], seed: u64)
         z ^ (z >> 31)
     };
     let mut out = msg.to_vec();
-    let mut sealer = Sealer::new(key, Nonce::assume_unique_for_key(nonce), aad).unwrap();
+    let nonce = Nonce::assume_unique_for_key(nonce);
+    let mut sealer = Sealer::new(key, nonce, &[aad]).unwrap();
     let mut rest = &mut out[..];
     while !rest.is_empty() {
         let len = (next() % 71) as usize;
@@ -1289,7 +1291,7 @@ fn test_xchacha20poly1305() {
             // try decrypt
             let mut sealed = [&test.ct[..], &test.tag[..]].concat();
             let result = ctx
-                .open_in_place(RandomNonce::from(iv), &test.aad, &mut sealed)
+                .open_in_place(&iv, &[&test.aad], &mut sealed)
                 .map(|msg| msg.to_vec());
 
             match (test.result, &result) {
@@ -1304,10 +1306,11 @@ fn test_xchacha20poly1305() {
             // tests check a sealed vector.
             let mut sealed = test.msg.clone();
             let nonce = ctx
-                .seal_in_place_append_tag(&test.aad, &mut sealed)
+                .seal_in_place_append_tag(&[&test.aad], &mut sealed)
                 .unwrap();
             assert_eq!(
-                ctx.open_in_place(nonce, &test.aad, &mut sealed).unwrap(),
+                ctx.open_in_place(nonce.as_bytes(), &[&test.aad], &mut sealed)
+                    .unwrap(),
                 &test.msg[..]
             );
         }

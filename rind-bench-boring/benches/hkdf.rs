@@ -80,7 +80,7 @@ macro_rules! rows {
                             .unwrap()
                             .seal_in_place_separate_tag(
                                 rind::aead::Nonce::assume_unique_for_key([0; 12]),
-                                b"",
+                                &[],
                                 &mut expected,
                             )
                             .unwrap();

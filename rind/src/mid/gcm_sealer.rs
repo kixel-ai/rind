@@ -4,8 +4,8 @@
 //! passes: the one-shot kernels finish the tag in the same call, and the
 //! proven ones cannot stop part way without voiding their proofs.
 
-use super::aes::check_gcm_lengths;
 use super::aes_gcm::AesGcm;
+use super::gcm_pieces::hash_aad;
 use crate::Error;
 use crate::low::{self, Entry, Zeroable, ZeroableBorrow};
 
@@ -39,31 +39,19 @@ pub(crate) struct GcmSealer<'a> {
 impl Zeroable for GcmSealer<'_> {}
 
 impl<'a> GcmSealer<'a> {
-    /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.
+    /// Starts sealing a message under `key` and `nonce`, after hashing
+    /// `aad`'s pieces joined.
     ///
-    /// Fails with [`Error::WrongLength`] if `aad` is 2^61 bytes or longer.
-    #[expect(
-        clippy::indexing_slicing,
-        reason = "as_chunks leaves a tail under 16 bytes"
-    )]
-    pub(crate) fn new(key: &'a AesGcm, nonce: &[u8; 12], aad: &[u8]) -> Result<Self, Error> {
-        check_gcm_lengths(aad.len(), 0)?;
-        let _entry = Entry::new_secret();
-        let mut xi = [0u8; 16];
-        let (blocks, tail) = aad.as_chunks::<16>();
-        key.ghash(&mut xi, blocks);
-        if !tail.is_empty() {
-            let mut last = [0u8; 16];
-            last[..tail.len()].copy_from_slice(tail);
-            key.ghash(&mut xi, &[last]);
-        }
+    /// Fails with [`Error::WrongLength`] if the AAD is 2^61 bytes or longer.
+    pub(crate) fn new(key: &'a AesGcm, nonce: &[u8; 12], aad: &[&[u8]]) -> Result<Self, Error> {
+        let (xi, aad_len) = hash_aad(key, aad)?;
         Ok(Self {
             key: ZeroableBorrow::new(key),
             nonce: *nonce,
             counter: 2,
             xi,
             block: [0; 16],
-            aad_len: aad.len() as u64,
+            aad_len,
             len: 0,
         })
     }

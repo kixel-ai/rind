@@ -89,23 +89,23 @@ reuses it. `verify` refuses a stored value shorter than the HMAC output with
 | `LessSafeKey::new(UnboundKey::new(&alg, key)?)` | `Key::new(&alg, key)?` |
 | ring's `LessSafeKey::clone` | `Key::clone`, which copies the expanded key and wipes the copy on its own drop. aws-lc-rs's `LessSafeKey` has no `clone`, but RustCrypto's AEADs and ring's key do, and code built on them, such as `hpke`, clones keys: without it, the caller would keep the key's bytes to expand it again |
 | `SealingKey`, `OpeningKey`, `BoundKey`, `NonceSequence`, `nonce_sequence::{Counter32, Counter64}` and their builders | `Key`, given a `Nonce` per call from a sequence number the protocol keeps: `Nonce::from_sequence(&iv, seq)` XORs it into the IV's last eight bytes, as TLS 1.3, QUIC, and HPKE do, and gives `Counter64`'s nonce from an IV of its identifier then eight zero bytes |
-| `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, aad, in_out)`, with `aad: &[u8]` |
-| `seal_in_place_separate_tag`, `open_in_place` | the same, with `aad: &[u8]` |
-| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(nonce, aad, Tag::try_from(tag)?, ciphertext)` |
+| `seal_in_place_append_tag(nonce, Aad::from(aad), in_out)` | `seal_in_place_append_tag(nonce, &[aad], in_out)`, with `aad: &[&[u8]]`: pieces, authenticated joined, so a header in several buffers needs no copy |
+| `seal_in_place_separate_tag` | the same, with `aad: &[&[u8]]` |
+| `open_in_place(nonce, aad, in_out)` | `open_in_place(&nonce, &[aad], in_out)`, with `nonce: &[u8; 12]` |
+| `open_in_place_separate_tag(nonce, aad, tag, in_out)`, which ring takes as `(nonce, aad, tag, in_out, range)` | `open_in_place_separate_tag(&nonce, &[aad], Tag::try_from(tag)?, ciphertext)`, with `nonce: &[u8; 12]` |
 | `open_within(nonce, aad, in_out, range)` | `open_in_place` on the ciphertext's subslice, which leaves the plaintext there rather than moving it to the front |
-| `Aad::from(aad)`, `Aad::empty()` | `aad`, `&[]` |
-| `Nonce::assume_unique_for_key` | the same |
+| `Aad::from(aad)`, `Aad::empty()` | `&[aad]`, `&[]` |
+| `Nonce::assume_unique_for_key` | the same, only to seal: opening takes the bytes, which `Nonce::as_bytes` gives of one from `from_sequence` |
 | `Nonce::try_assume_unique_for_key`, `Nonce::from` | `assume_unique_for_key`, given a `[u8; 12]` |
 | `Tag`, ring's `Tag::try_from` | `Tag`, from `TryFrom<&[u8]>`, failing with `Error::WrongLength` |
 | `Algorithm::{key_len, tag_len, nonce_len}` | the same |
 | `NONCE_LEN`, `MAX_TAG_LEN`, `algorithm()` on each key | none; the `Algorithm` methods give each length |
 | `AES_128_GCM`, `AES_192_GCM`, `AES_256_GCM`, `CHACHA20_POLY1305` | the same |
 | `AES_128_GCM_SIV`, `AES_256_GCM_SIV` | none; open an issue if needed |
-| none | `Sealer::new(&key, nonce, aad)?`, then `update(piece)?` on each piece of the plaintext in order and `finish()` for the tag, for a message too large to buffer: the output is the one-shot seal's, however the message is split. Nothing opens in pieces, since that would release plaintext before the tag is checked |
-| none | `gcm::Key::new(&cipher::AES_128, key, TagLength::Full)?`, for AES-GCM under an IV of any length, or with a tag cut to one of `TagLength`'s, as WebCrypto takes; its methods are `Key`'s, with an `Iv` for the nonce: `Iv::assume_unique_for_key(iv)?`, which refuses an empty IV |
+| none | `Sealer::new(&key, nonce, &[aad])?`, then `update(piece)?` on each piece of the plaintext in order and `finish()` for the tag, for a message too large to buffer: the output is the one-shot seal's, however the message is split. Nothing opens in pieces, since that would release plaintext before the tag is checked |
+| none | `gcm::Key::new(&cipher::AES_128, key, TagLength::Full)?`, for AES-GCM under an IV of any length, or with a tag cut to one of `TagLength`'s, as WebCrypto takes; its methods are `Key`'s, with an `Iv` for the nonce to seal, `Iv::assume_unique_for_key(iv)?`, and the IV's bytes to open; both refuse an empty IV |
 | `RandomizedNonceKey::new(&AES_256_GCM, key)`, with 96-bit random nonces | `RandomizedNonceKey::new(&key)`, XChaCha20-Poly1305 with 192-bit random nonces, which never collide in practice |
-| `RandomizedNonceKey::{seal_in_place_append_tag, open_in_place}` | the same, with the nonce a `RandomNonce` |
-| `RandomizedNonceKey::seal_in_place_separate_tag` | none |
+| `RandomizedNonceKey::{seal_in_place_append_tag, seal_in_place_separate_tag, open_in_place}` | the same, with `aad: &[&[u8]]`; sealing returns the nonce as a `RandomNonce`, and opening takes its `as_bytes()`, a `&[u8; 24]`. Also `open_in_place_separate_tag`, `Clone`, and `prk.expand(info, &XCHACHA20_POLY1305)` to derive one by HKDF |
 | `TlsRecordSealingKey`, `TlsRecordOpeningKey`, `TlsProtocolId` | `Key`, since rind checks no nonce rules |
 | `open_separate_gather`, `seal_in_place_scatter`, `seal_out_of_place_scatter`, `prepare_nonce`, `SealingKeyPreparedNonce`, `OpeningKeyPreparedNonce`, `seal_in_place` (deprecated) | none |
 | `chacha20_poly1305_openssh::{SealingKey, OpeningKey, KEY_LEN, TAG_LEN}` | none: only SSH transports use it, and rind has no SSH consumer |

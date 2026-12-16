@@ -74,7 +74,7 @@ impl PacketKey {
             .key
             .seal_in_place_separate_tag(
                 aead::Nonce::assume_unique_for_key(nonce.0),
-                header,
+                &[header],
                 payload,
             )
             .map_err(|_| Error::EncryptError)?;
@@ -88,7 +88,7 @@ impl PacketKey {
         payload: &'a mut [u8],
     ) -> Result<&'a [u8], Error> {
         self.key
-            .open_in_place(aead::Nonce::assume_unique_for_key(nonce.0), header, payload)
+            .open_in_place(&nonce.0, &[header], payload)
             .map(|plain| &*plain)
             .map_err(|_| Error::DecryptError)
     }

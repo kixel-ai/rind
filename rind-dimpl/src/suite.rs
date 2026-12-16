@@ -74,7 +74,11 @@ impl fmt::Debug for Aead {
 impl Cipher for Aead {
     fn encrypt(&mut self, plaintext: &mut Buf, aad: Aad, nonce: Nonce) -> Result<(), CryptoError> {
         self.0
-            .seal_in_place_append_tag(aead::Nonce::assume_unique_for_key(nonce.0), &aad, plaintext)
+            .seal_in_place_append_tag(
+                aead::Nonce::assume_unique_for_key(nonce.0),
+                &[&aad],
+                plaintext,
+            )
             .or(Err(CryptoError::OperationFailed(CryptoOperation::Encrypt)))
     }
 
@@ -93,11 +97,7 @@ impl Cipher for Aead {
         };
 
         self.0
-            .open_in_place(
-                aead::Nonce::assume_unique_for_key(nonce.0),
-                &aad,
-                ciphertext.as_mut(),
-            )
+            .open_in_place(&nonce.0, &[&aad], ciphertext.as_mut())
             .map_err(|_| CryptoError::OperationFailed(CryptoOperation::Decrypt))?;
 
         ciphertext.truncate(plaintext_len);

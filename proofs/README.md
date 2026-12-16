@@ -4598,6 +4598,14 @@ to armv7 without the `Vec<u8>` specialization.
   call succeeds exactly when Vale's `gcm_decrypt_LE` accepts the tag, leaving
   its plaintext in place, and otherwise fails, leaving zeros.
 
+On every target, the theorems about `aead::Key`, `aead::Sealer`,
+`aead::gcm::Key` and `aead::RandomizedNonceKey` take the AAD in one slice.
+`aead::single` hands that slice, or an empty one for AAD in no slice, to the
+proven one-slice paths. AAD in two or more slices runs `mid::gcm_pieces`,
+`encrypt_pieces` and `decrypt_pieces`, which have no proof yet:
+`AeadDispatch` and `GcmKey` declare them opaque, and only the tests and
+ctgrind cover them.
+
 The armv7 copy keeps the generic `aes_gcm_seal_append_tag` theorem, which
 requires the caller to prove that the buffer's `extend` succeeds. The
 `Vec<u8>` specialization is omitted because the model bounds the resulting

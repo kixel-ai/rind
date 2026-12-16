@@ -3285,7 +3285,7 @@ dependencies = [
 
 [[package]]
 name = "rind-aws-lc-rs"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -3392,7 +3392,7 @@ version = "0.1.0"
 
 [[package]]
 name = "rind-dimpl"
-version = "0.9.6"
+version = "0.9.7"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -3505,7 +3505,7 @@ dependencies = [
 
 [[package]]
 name = "rind-ring"
-version = "0.17.6"
+version = "0.17.7"
 dependencies = [
  "aws-lc-rs",
  "crabgrind 0.4.0",
@@ -3523,7 +3523,7 @@ dependencies = [
 
 [[package]]
 name = "rind-rustls"
-version = "0.23.6"
+version = "0.23.7"
 dependencies = [
  "crabgrind 0.4.0",
  "env_logger",
@@ -3545,7 +3545,7 @@ dependencies = [
 
 [[package]]
 name = "rind-str0m"
-version = "0.26.1"
+version = "0.26.2"
 dependencies = [
  "crabgrind 0.4.0",
  "dimpl",

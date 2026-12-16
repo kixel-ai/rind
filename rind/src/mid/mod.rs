@@ -28,6 +28,7 @@ pub(super) mod ed448;
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 #[path = "portable/edwards25519.rs"]
 pub(super) mod edwards25519;
+pub(super) mod gcm_pieces;
 pub(super) mod gcm_sealer;
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 pub(super) mod half_size;

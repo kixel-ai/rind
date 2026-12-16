@@ -80,8 +80,8 @@ fn aead() {
         );
         let key = Key::new(algorithm, &[0xff; 32][..algorithm.key_len()]).unwrap();
         assert_eq!(show(&key), format!("Key {{ algorithm: {name}, .. }}"));
-        let mut sealer =
-            Sealer::new(&key, Nonce::assume_unique_for_key([0xff; 12]), &[0xff]).unwrap();
+        let nonce = Nonce::assume_unique_for_key([0xff; 12]);
+        let mut sealer = Sealer::new(&key, nonce, &[&[0xff]]).unwrap();
         sealer.update(&mut [0xff; 3]).unwrap();
         assert_eq!(show(&sealer), format!("Sealer {{ algorithm: {name}, .. }}"));
     }

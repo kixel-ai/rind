@@ -16,7 +16,7 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
   - `Constructors/FunsExternal.lean` dispatches HPKE generation, derivation, loading and parsing through each KEM’s `Ops` table on both targets.
   - `DigestDispatch.lean` and `DigestAlgorithm.lean`: `digest::Algorithm`'s `hash` and `start` (`rind/src/high/digest.rs:20`);
   - `HmacDispatch.lean`: `hmac::Algorithm`'s `key` and the key and tag `Ops` (`rind/src/high/hmac.rs:114`, `:430`);
-  - `AeadDispatch.lean`: `aead::Algorithm`'s `expand` and `Expanded`'s `Ops` (`rind/src/aead.rs:62`, `:245`);
+  - `AeadDispatch.lean`: `aead::Algorithm`'s `expand` and `Expanded`'s `Ops` (`rind/src/aead.rs:65`, `:401`);
   - `RsaDispatch.lean`: `rsa::VerificationAlgorithm`'s `verify`, `SigningAlgorithm`'s code, `KeyPair`'s loaders and `sign`, and the `sign::PKCS1_SHA256` and `sign::PSS_SHA256` statics (`rind/src/high/signature/rsa.rs:156`, `:226`, `:474`, `:534`, `:570`);
   - `RsaOaepApi.lean` models `OaepAlgorithm`'s `encrypt` and `decrypt` pointers and the four OAEP statics (`rind/src/high/oaep.rs:23`).
   - `proofs/Rind/X86_64/EcdsaDispatch.lean`, which `admin/prove` also writes for aarch64: `ecdsa::VerificationAlgorithm`'s `parse`, `SigningAlgorithm`'s code, and the ECDSA statics (`rind/src/high/signature/ecdsa.rs:301`, `:497`, `:733`).

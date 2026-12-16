@@ -33,11 +33,12 @@ fuzz_target!(|input: Input| {
         ),
     };
     let key = &input.key[..ours.key_len()];
-    let nonce = || Nonce::assume_unique_for_key(input.nonce);
+    let nonce = Nonce::assume_unique_for_key(input.nonce);
     let plain = input.pieces.concat();
 
     let ours = Key::new(ours, key).unwrap();
-    let mut sealer = Sealer::new(&ours, nonce(), &input.aad).unwrap();
+    let (a, b) = input.aad.split_at(input.aad.len() / 3);
+    let mut sealer = Sealer::new(&ours, nonce, &[a, b]).unwrap();
     let mut sealed = Vec::new();
     for mut piece in input.pieces {
         sealer.update(&mut piece).unwrap();
@@ -57,7 +58,7 @@ fuzz_target!(|input: Input| {
     assert_eq!(sealed, independent(key, &input.nonce, &input.aad, &plain));
 
     let opened = ours
-        .open_in_place(nonce(), &input.aad, &mut sealed)
+        .open_in_place(&input.nonce, &[&input.aad], &mut sealed)
         .unwrap();
     assert_eq!(opened, plain);
 });

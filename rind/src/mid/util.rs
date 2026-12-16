@@ -10,6 +10,8 @@
     )
 )]
 
+use crate::Error;
+
 macro_rules! little_endian {
     ([u64; $N:literal], $fn_array_to:ident, $fn_slice_to:ident, $fn_to_bytes:ident) => {
         #[expect(clippy::indexing_slicing, reason = "ir < N, the length of r")]
@@ -146,6 +148,15 @@ big_endian!(
     big_endian_slice_any_size_to_u64x9,
     u64x9_to_big_endian
 );
+
+/// The length of `pieces` joined, failing with [`Error::WrongLength`] if it
+/// overflows a `u64`.
+pub(super) fn joined_len(pieces: &[&[u8]]) -> Result<u64, Error> {
+    pieces
+        .iter()
+        .try_fold(0u64, |len, piece| len.checked_add(piece.len() as u64))
+        .ok_or(Error::WrongLength)
+}
 
 /// A byte array of an ML-DSA or SLH-DSA parameter set's length. Not `Array`,
 /// which Aeneas's Lean would resolve to the trait inside `mid::util`: see

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use rind::{
-    aead::{self, AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305, Nonce, quic},
+    aead::{self, AES_128_GCM, AES_256_GCM, CHACHA20_POLY1305, Nonce, XCHACHA20_POLY1305, quic},
     hkdf::{legacy::*, *},
     hmac,
 };
@@ -104,6 +104,21 @@ fn keys_match_filled_bytes() {
         );
     }
 
+    // It picks its own nonce, so one key opens what the other sealed.
+    let mut bytes = [0u8; 32];
+    prk.fill(&info, &mut bytes).unwrap();
+    let mut sealed = b"message".to_vec();
+    let nonce = prk
+        .expand(&info, &XCHACHA20_POLY1305)
+        .seal_in_place_append_tag(&[], &mut sealed)
+        .unwrap();
+    assert_eq!(
+        aead::RandomizedNonceKey::new(&bytes)
+            .open_in_place(nonce.as_bytes(), &[], &mut sealed)
+            .unwrap(),
+        b"message"
+    );
+
     for algorithm in [&quic::AES_128, &quic::AES_256, &quic::CHACHA20] {
         let mut bytes = vec![0u8; algorithm.key_len()];
         prk.fill(&info, &mut bytes).unwrap();
@@ -150,6 +165,12 @@ fn secret_ikm() {
         let aead_key = prk.expand(&info, &AES_256_GCM);
         let aead_tag = aead_key
             .seal_in_place_separate_tag(Nonce::assume_unique_for_key([0; 12]), &[], &mut [])
+            .unwrap();
+        // Its nonce is random, so only that it opens what it sealed is checked.
+        let randomized = prk.expand(&info, &XCHACHA20_POLY1305);
+        let (nonce, tag) = randomized.seal_in_place_separate_tag(&[], &mut []).unwrap();
+        randomized
+            .open_in_place_separate_tag(nonce.as_bytes(), &[], tag, &mut [])
             .unwrap();
         let mask = prk.expand(&info, &quic::AES_128).mask(&[7; 16]);
         let hmac_key = prk.expand(&info, &hmac::HMAC_SHA256);
