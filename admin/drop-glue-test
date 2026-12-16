@@ -453,9 +453,11 @@ stops([adrp(8), ldr_x(8, 9)], [(0, GOTPG, "SYM"), (4, LDST12, "SYM")], "LDR relo
 stops([adrp(8), ldr_x(8, 9, 1)], [(0, GOTPG, "SYM"), (4, GOT12, "SYM")], "LDR relocation")
 # A relocation on any other load or store is still unread.
 stops([0xb9400000 | 8 << 5 | 9], [(0, LDST12, "SYM")], "unmodelled relocation", x8=("ptr", (), 0))
-# A symbol or page is no pointer to read through.
-stops([ldr_x(8, 9)], [], "address", x8=("sym", "SYM"))
+# A page is no pointer to read through, and a symbol that is no table in the rlib has no slots.
+glue.by_symbol, glue.demangled = {}, {}
+glue.symbols = lambda obj: {}
 stops([ldr_x(8, 9)], [], "address", x8=("page", "SYM", "pc"))
+stops([ldr_x(8, 9)], [], "table SYM from o: defined in 0 units", x8=("sym", "SYM"))
 # BLR follows a register holding a symbol, as BL does, and resumes at the next word.
 p, o, fn, at = seq([adrp(8), ldr_x(8, 8), blr(8)], [(0, GOTPG, "__rust_dealloc"), (4, GOT12, "__rust_dealloc")],
                    x0=("ptr", (16,), 0), x1=const(8))
@@ -467,6 +469,141 @@ assert p.freed == [(16,)] and (o, at) == ("o", 12)
 for value in (None, field(8), ("ptr", (), 0), ("page", "SYM", "pc"), ("ret", 0), const(0)):
     stops([blr(8)], [], "indirect call through", x8=value)
 stops([blr(31)], [], "indirect call through")
+# A fake object, as llvm-objdump -hrt prints it, for each architecture: the static
+# table TAB of three function pointer slots, of which the first names
+# __rust_dealloc, the second carries an addend and the third has no relocation,
+# and a jump table in .rodata.f, whose three entries relocate against .text.f.
+def objdump(sections, relocs):
+    text = "Sections:\nIdx Name Size VMA Type\n"
+    for n, (name, size) in enumerate(sections):
+        text += f"  {n + 1} {name} {size:08x} 0000000000000000 DATA\n"
+    for name, rs in relocs.items():
+        text += f"\nRELOCATION RECORDS FOR [{name}]:\nOFFSET           TYPE                     VALUE\n"
+        text += "".join(f"{o:016x} {k} {t}\n" for o, k, t in rs)
+    return text + "\n"
+
+
+def jump_relocs(kind, targets, label=".text.f", kinds=None):
+    return [(4 * k, kinds[k] if kinds else kind, f"{label}+{t + 4 * k:#x}") for k, t in enumerate(targets)]
+
+
+SYMS = {a: {"TAB": [(".data.rel.ro.TAB", 0, 24, "l")], "f": [(".text.f", 0, 64, "g")],
+            "TEXT": [(".text.TEXT", 0, 8, "l")]} for a in ("aarch64", "x86_64")}
+DUMPS = {
+    "aarch64": objdump([(".data.rel.ro.TAB", 24)], {".data.rel.ro.TAB": [
+        (0, "R_AARCH64_ABS64", "__rust_dealloc"), (8, "R_AARCH64_ABS64", "OTHER+0x4")]}),
+    "x86_64": objdump([(".data.rel.ro.TAB", 24), (".rodata.f", 12), (".rodata.g", 12)], {
+        ".data.rel.ro.TAB": [(0, "R_X86_64_64", "__rust_dealloc"), (8, "R_X86_64_64", "OTHER+0x4")],
+        ".rodata.f": jump_relocs("R_X86_64_PC32", [24, 25, 26]),
+        ".rodata.g": jump_relocs("R_X86_64_PC32", [24, 25, 26], kinds=["R_X86_64_PC32", "R_X86_64_32", "R_X86_64_PC32"])}),
+}
+glue.tables = lambda obj: DUMPS[glue.arch]
+glue.symbols = lambda obj: SYMS[glue.arch]
+glue.data_relocs.cache_clear()
+glue.by_symbol, glue.demangled = {}, {}
+
+
+def slot_stops(name, off, context):
+    try:
+        glue.table_slot("o", name, off)
+    except glue.Refusal as e:
+        assert e.context.startswith(context), (e.context, context)
+    else:
+        raise AssertionError(f"slot {name}+{off} was accepted")
+
+
+# A table slot is its own absolute relocation with no addend, and nothing else.
+assert glue.table_slot("o", "TAB", 0) == "__rust_dealloc"
+slot_stops("TAB", 8, "table slot TAB+8 target OTHER+0x4 with an addend")
+slot_stops("TAB", 16, "relocations around slot 16 of table TAB")
+slot_stops("TAB", 4, "relocations around slot 4 of table TAB")
+slot_stops("TAB", 24, "table TAB slot at 24 outside its 24 bytes")
+slot_stops("TAB", -8, "table TAB slot at -8 outside")
+slot_stops("TEXT", 0, "table TEXT in section .text.TEXT")
+slot_stops("NOPE", 0, "table NOPE from o: defined in 0 units")
+DUMPS["aarch64"] = objdump([(".data.rel.ro.TAB", 24)], {".data.rel.ro.TAB": [
+    (0, "R_AARCH64_ABS32", "__rust_dealloc"), (4, "R_AARCH64_ABS32", "X"), (16, "R_AARCH64_ABS64", "X")]})
+glue.data_relocs.cache_clear()
+slot_stops("TAB", 0, "relocations around slot 0 of table TAB")
+DUMPS["aarch64"] = objdump([(".data.rel.ro.TAB", 24)], {".data.rel.ro.TAB": [
+    (0, "R_AARCH64_ABS32", "__rust_dealloc"), (16, "R_AARCH64_ABS64", "X")]})
+glue.data_relocs.cache_clear()
+slot_stops("TAB", 0, "table slot TAB+0 relocation R_AARCH64_ABS32")
+assert glue.table_slot("o", "TAB", 16) == "X"
+# A table in another unit may name only a global there, and a local one is that unit's own.
+SYMS["aarch64"]["TAB"] = [(".data.rel.ro.TAB", 0, 24, "g")]
+glue.by_symbol = {"TAB": [("o2", "TAB")]}
+glue.symbols = lambda obj: {"TAB": [(".data.rel.ro.TAB", 0, 24, "g")], "X": [(".text.X", 0, 4, "l")]} \
+    if obj == "o2" else {}
+glue.tables = lambda obj: DUMPS["aarch64"]
+slot_stops("TAB", 16, "table slot TAB+16 in another unit names X, not a global")
+glue.symbols = lambda obj: {"TAB": [(".data.rel.ro.TAB", 0, 24, "g")], "X": [(".text.X", 0, 4, "g")]} \
+    if obj == "o2" else {}
+assert glue.table_slot("o", "TAB", 16) == "X"
+glue.by_symbol = {"TAB": [("o2", "TAB"), ("o3", "TAB")]}
+glue.symbols = lambda obj: {"TAB": [(".data.rel.ro.TAB", 0, 24, "g")]} if obj in ("o2", "o3") else {}
+slot_stops("TAB", 16, "table TAB from o: defined in 2 units")
+glue.by_symbol = {}
+SYMS["aarch64"]["TAB"] = [(".data.rel.ro.TAB", 0, 24, "l")]
+DUMPS["aarch64"] = objdump([(".data.rel.ro.TAB", 24)], {".data.rel.ro.TAB": [
+    (0, "R_AARCH64_ABS64", "__rust_dealloc"), (8, "R_AARCH64_ABS64", "OTHER+0x4")]})
+glue.tables = lambda obj: DUMPS[glue.arch]
+glue.symbols = lambda obj: SYMS[glue.arch]
+glue.data_relocs.cache_clear()
+
+# ADRP, ADD, LDR of a slot, BLR: the slot's symbol is called, and any offset into the table reads that slot.
+dealloc_args = dict(x0=("ptr", (16,), 0), x1=const(8))
+p, o, fn, at = seq([adrp(8), add_imm(1, 0, 0, 0, 8, 8), ldr_x(8, 8), blr(8)],
+                   [(0, PG, "TAB"), (4, ADD12, "TAB")], **dealloc_args)
+assert p.freed == [(16,)] and (o, at) == ("o", 16) and p.regs["x30"] is None, "slot zero, then dealloc"
+# ADRP then LDR with the table's own LDST64 relocation reads slot zero.
+p, o, fn, at = seq([adrp(8), ldr_x(8, 8), blr(8)], [(0, PG, "TAB"), (4, LDST12, "TAB")], **dealloc_args)
+assert p.freed == [(16,)] and (o, at) == ("o", 12)
+p, *_ = seq([adrp(8), ldr_x(8, 8)], [(0, PG, "TAB"), (4, LDST12, "TAB")])
+assert p.regs["x8"] == ("sym", "__rust_dealloc")
+# That LDR's half must agree with its page and field, or stops.
+stops([adrp(8), ldr_x(8, 8)], [(0, GOTPG, "TAB"), (4, LDST12, "TAB")], "LDR relocation")
+stops([adrp(8), ldr_x(8, 8)], [(0, PG, "OTHER"), (4, LDST12, "TAB")], "LDR relocation")
+stops([adrp(8), ldr_x(8, 8, 1)], [(0, PG, "TAB"), (4, LDST12, "TAB")], "LDR relocation")
+stops([adrp(8), ldr_x(8, 8)], [(0, PG, "TAB"), (4, "R_AARCH64_LDST32_ABS_LO12_NC", "TAB")], "LDR relocation")
+# A slot is a function pointer, loaded whole.
+stops([ldr_x(8, 9, 1)], [], "table slot TAB+8 target OTHER+0x4 with an addend", x8=("sym", "TAB"))
+stops([ldr_x(8, 9, 2)], [], "relocations around slot 16 of table TAB", x8=("sym", "TAB"))
+stops([ldr_x(8, 9, 3)], [], "table TAB slot at 24 outside its 24 bytes", x8=("sym", "TAB"))
+stops([0xb9400000 | 8 << 5 | 9], [], "load of 4 bytes from table TAB", x8=("sym", "TAB"))
+# A register moved to a slot reads it: ADD to the table's address, then a plain LDR.
+p, o, fn, at = seq([add_imm(1, 0, 0, 0, 8, 9), ldr_x(9, 8), blr(8)], [], x8=("sym", "TAB"), **dealloc_args)
+assert p.freed == [(16,)] and at == 12, "ADD of zero keeps the table's own slot zero"
+stops([add_imm(1, 0, 0, 8, 8, 9), ldr_x(9, 8), blr(8)], [], "table slot TAB+8 target", x8=("sym", "TAB"),
+      **dealloc_args)
+stops([add_imm(1, 1, 0, 8, 8, 9)], [], "address ('sym', 'TAB') moved by -8", x8=("sym", "TAB"))
+# The table is not written, and an offset address is no function.
+stops([0xf9000000 | 8 << 5 | 9], [], "address ('sym', 'TAB')", x8=("sym", "TAB"), x9=const(0))
+stops([blr(8)], [], "indirect call through ('symoff', 'TAB', 8)", x8=("symoff", "TAB", 8))
+# A pointer read from the entry's memory is no slot of a table the object names, and says so.
+try:
+    seq([blr(8)], [], x8=("field", (16,), 0, 8, 0))
+except glue.Refusal as e:
+    assert e.context.startswith("indirect call through ('field', (16,), 0, 8, 0): a pointer read from the entry's memory")
+else:
+    raise AssertionError("a pointer from the entry's memory was called")
+# The loaded pointer is a field of the block the entry's pointer names, which the ops table's load gives.
+stops([ldr_x(8, 8), blr(8)], [], "indirect call through ('field', (16,), 0, 8, 0)",
+      x8=("field", (), 16, 8, 0))
+
+# A panic function of the standard library is outside the rlib, and its call is a stop that names it.
+glue.by_symbol = {"EXPECT_FAILED": [("o", "core::option::expect_failed (_ZN4core6option13expect_failed17hE)")]}
+stops([0x94000000], [(0, "R_AARCH64_CALL26", "EXPECT_FAILED")], "panic path through core::option::expect_failed")
+glue.by_symbol = {"UNWRAP": [("o", "core::option::unwrap_failed")], "P": [("o", "core::panicking::panic")],
+                  "R": [("o", "core::result::unwrap_failed")], "OTHER": [("o", "core::fmt::Arguments::new_const")]}
+for target, context in (("UNWRAP", "panic path through core::option::unwrap_failed"),
+                        ("P", "panic path through core::panicking::panic"),
+                        ("R", "panic path through core::result::unwrap_failed"),
+                        ("OTHER", "call target OTHER from o: defined in no unit of the aarch64 rlib")):
+    stops([0x94000000], [(0, "R_AARCH64_CALL26", target)], context)
+# A tail jump to one is a stop too, never a return.
+stops([0x14000000], [(0, "R_AARCH64_JUMP26", "UNWRAP")], "panic path through core::option::unwrap_failed")
+
 # A symbol that is no function of the rlib stops where the call is followed.
 glue.by_symbol = {}
 glue.symbols = lambda obj: {}
@@ -561,7 +698,209 @@ try:
     assert q.regs["rax"] == ("ptr", (), 8)
     # A register holding anything but a symbol is no call target, and a symbol is no pointer.
     stops(b"\xff\xd0", [], "indirect transfer ffd0", rax=("ptr", (), 0))
-    stops(bytes.fromhex("488b00"), [], f"address {('sym', 'SYM')}", rax=("sym", "SYM"))
+    glue.symbols = lambda obj: SYMS[glue.arch]
+    glue.data_relocs.cache_clear()
+    stops(bytes.fromhex("488b00"), [], "table SYM from o: defined in 0 units", rax=("sym", "SYM"))
+    stops(bytes.fromhex("488938"), [], f"address {('sym', 'SYM')}", rax=("sym", "SYM"), rdi=const(0))
+
+    # A slot of a static table is the function it is relocated to, loaded or called through directly.
+    [(q, *_)] = x86(bytes.fromhex("488b00"), [], rax=("sym", "TAB"))
+    assert q.regs["rax"] == ("sym", "__rust_dealloc")
+    for code, tail in ((b"\xff\x10", False), (b"\xff\x20", True)):
+        [(q, o, _, at)] = x86(code, [], rax=("sym", "TAB"), rdi=("ptr", (16,), 0), rsi=const(8))
+        assert q.freed == [(16,)] and (o is None if tail else (o, at) == ("o", 2)), code
+    stops(bytes.fromhex("488b4008"), [], "table slot TAB+8 target OTHER+0x4 with an addend", rax=("sym", "TAB"))
+    stops(bytes.fromhex("ff5008"), [], "table slot TAB+8 target OTHER+0x4 with an addend", rax=("sym", "TAB"))
+    stops(bytes.fromhex("ff5010"), [], "relocations around slot 16 of table TAB: []", rax=("sym", "TAB"))
+    stops(bytes.fromhex("ff5018"), [], "table TAB slot at 24 outside its 24 bytes", rax=("sym", "TAB"))
+    stops(bytes.fromhex("8b00"), [], "load of 4 bytes from table TAB", rax=("sym", "TAB"))
+    stops(bytes.fromhex("ff18"), [], "indirect transfer ff18", rax=("sym", "TAB"))
+    # A call through a pointer read from the entry's memory is no table's, and says so.
+    for code in (b"\xff\x10", bytes.fromhex("ffd0")):
+        try:
+            x86(code, [], rax=("ptr", (), 0) if code == b"\xff\x10" else ("field", (16,), 0, 8, 0))
+        except glue.Refusal as e:
+            assert e.context.startswith(f"indirect transfer {code.hex()}: a pointer read from the entry's memory"), e.context
+        else:
+            raise AssertionError("a pointer from the entry's memory was called")
+    # A panic function is outside the rlib: a call or jump to it stops, named for what it is.
+    glue.by_symbol = {"EXPECT_FAILED": [("o", "core::option::expect_failed")]}
+    for code in (b"\xe8\0\0\0\0", b"\xe9\0\0\0\0"):
+        stops(code, [(1, "R_X86_64_PLT32", "EXPECT_FAILED-0x4")], "panic path through core::option::expect_failed")
+    glue.by_symbol = {}
+
+    # CMP AL, imm8 and CMP EAX, imm32 compare the accumulator.
+    [(q, *_)] = x86(bytes.fromhex("3c05"), [], rax=field(0, 1))
+    assert q.flags == ("cmp", field(0, 1), 5, 1)
+    [(q, *_)] = x86(bytes.fromhex("3d00010000"), [], rax=field(0, 4))
+    assert q.flags == ("cmp", field(0, 4), 256, 4)
+    # The unsigned conditions fork a field on its compare, and each path keeps the range left.
+    KEY = ((), 0, 1)
+    EXPECT = {"a": ((4, 255), (0, 3)), "ae": ((3, 255), (0, 2)), "b": ((0, 2), (3, 255)), "be": ((0, 3), (4, 255))}
+    for opcodes, kind in (((0x77, 0x0f87), "a"), ((0x73, 0x0f83), "ae"), ((0x72, 0x0f82), "b"), ((0x76, 0x0f86), "be")):
+        taken_range, fall_range = EXPECT[kind]
+        for jcc, near in zip(opcodes, (False, True)):
+            body = (bytes([0x0f, jcc & 0xff]) + b"\x10\0\0\0") if near else bytes([jcc, 0x10])
+            code = bytes.fromhex("83f803") + body + b"\xc3" * 32
+            p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+            p.regs["rax"] = field(0, 1)
+            [(p, *_)] = glue.x86_step(p, "o", code, [], 0)
+            out = glue.x86_step(p, "o", code, [], 3)
+            by_pc = {at: q for q, _, _, at in out}
+            end = 3 + len(body)
+            assert set(by_pc) == {end, end + 0x10}, (kind, near, set(by_pc))
+            assert by_pc[end + 0x10].ranges == {KEY: taken_range} and by_pc[end].ranges == {KEY: fall_range}, (kind, near)
+            assert p.ranges == {}, "the fork copies the state"
+    # A constant decides, a range already fixed narrows, and an empty side is no path.
+    for x, kind, taken in ((5, "a", True), (3, "a", False), (3, "ae", True), (2, "ae", False), (2, "b", True),
+                           (3, "b", False), (3, "be", True), (4, "be", False)):
+        p = glue.State({}, "f")
+        assert [t for t, _ in p.unsigned(("cmp", const(x), 3, 4), kind)] == [taken], (x, kind)
+    p = glue.State({}, "f")
+    p.ranges[KEY] = (0, 2)
+    assert [(t, q.ranges[KEY]) for t, q in p.unsigned(("cmp", field(0, 1), 3, 4), "a")] == [(False, (0, 2))]
+    p.ranges[KEY] = (4, 9)
+    assert [(t, q.ranges[KEY]) for t, q in p.unsigned(("cmp", field(0, 1), 3, 4), "be")] == [(False, (4, 9))]
+    assert [(t, q.ranges[KEY]) for t, q in p.unsigned(("cmp", field(0, 1), 6, 4), "b")] == [
+        (True, (4, 5)), (False, (6, 9))]
+    p = glue.State({}, "f")
+    assert [(t, q.ranges[KEY]) for t, q in p.unsigned(("cmp", field(0, 1), 0, 1), "ae")] == [(True, (0, 255))]
+    assert [(t, q.ranges[KEY]) for t, q in p.unsigned(("cmp", field(0, 1), 0, 1), "b")] == [(False, (0, 255))]
+    # A constant above the field's width is above every value of it.
+    assert [t for t, _ in p.unsigned(("cmp", field(0, 1), 300, 4), "b")] == [True]
+    # Equality respects the range: JE and JNE on a value outside it, or on its only one, decide.
+    p.ranges[KEY] = (3, 255)
+    assert [e for e, _ in p.decide(("cmp", field(0, 1), 0, 1))] == [False]
+    p.ranges[KEY] = (2, 2)
+    assert [e for e, _ in p.decide(("cmp", field(0, 1), 2, 1))] == [True]
+    assert [e for e, _ in p.decide(("cmp", field(0, 1), 3, 1))] == [False]
+    # Anything that is no unsigned compare of a field stops, and so does a compare of fewer bytes.
+    for flags, context in ((None, "unsigned condition a on flags other than a compare"),
+                           (("feat", "set"), "unsigned condition a on flags other than a compare"),
+                           (("cmp", field(0, 4), 3, 1), f"unsigned comparison of {field(0, 4)}"),
+                           (("cmp", field(0, 1, 2), 3, 4), f"unsigned comparison of {field(0, 1, 2)}"),
+                           (("cmp", ("ptr", (), 0), 3, 8), f"unsigned comparison of {('ptr', (), 0)}")):
+        try:
+            glue.State({}, "f").unsigned(flags, "a")
+            raise AssertionError(f"{flags} was decided")
+        except glue.Refusal as e:
+            assert e.context == context, (e.context, context)
+    stops(bytes.fromhex("7700"), [], "unsigned condition a on flags other than a compare")
+    # A relocation inside a conditional jump is unread, even where its compare decides.
+    for code, rel_, kind in ((bytes.fromhex("7700"), [(1, "R_X86_64_PC32", "SYM")], "R_X86_64_PC32"),
+                             (bytes.fromhex("0f8700000000"), [(2, "R_X86_64_PLT32", "SYM")], "R_X86_64_PLT32")):
+        p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+        p.flags = ("cmp", const(5), 3, 4)
+        try:
+            glue.x86_step(p, "o", code, rel_, 0)
+            raise AssertionError("a relocation in a jcc was ignored")
+        except glue.Refusal as e:
+            assert e.context == f"unmodelled relocation {kind}", e.context
+
+    # Jump tables: movzx, cmp, ja, lea, movsxd, add, jmp, with targets from relocations.
+    DUMPS["x86_64"] = objdump(
+        [(".data.rel.ro.TAB", 24), (".rodata.f", 12), (".rodata.g", 12), (".rodata.h", 12), (".rodata.i", 12),
+         (".rodata.j", 12), (".rodata.k", 20), (".rodata.c", 12)], {
+        ".data.rel.ro.TAB": [(0, "R_X86_64_64", "__rust_dealloc"), (8, "R_X86_64_64", "OTHER+0x4")],
+        ".rodata.f": jump_relocs("R_X86_64_PC32", [24, 25, 26]),
+        ".rodata.g": jump_relocs("R_X86_64_PC32", [24, 25, 26], kinds=["R_X86_64_PC32", "R_X86_64_32", "R_X86_64_PC32"]),
+        ".rodata.h": jump_relocs("R_X86_64_PC32", [24, 25, 26], label=".text.other"),
+        ".rodata.i": [r for r in jump_relocs("R_X86_64_PC32", [24, 25, 26]) if r[0] != 4],
+        ".rodata.j": jump_relocs("R_X86_64_PC32", [24, 99, 26]),
+        ".rodata.k": [(o + 8, k, t) for o, k, t in jump_relocs("R_X86_64_PC32", [24, 25, 26])],
+        ".rodata.c": jump_relocs("R_X86_64_PC32", [16, 17, 18])})
+    SYMS["x86_64"]["JT"] = [(".rodata.k", 8, 12, "l")]
+    glue.data_relocs.cache_clear()
+    LEA = bytes.fromhex("488d0d00000000")
+    MOVSXD, ADD, JMP = bytes.fromhex("48630481"), bytes.fromhex("4801c8"), bytes.fromhex("ffe0")
+    MOVZX, JA = bytes.fromhex("0fb607"), bytes.fromhex("7713")
+
+    def jump_code(table, pre=MOVZX + bytes.fromhex("83f802") + JA, movsxd=MOVSXD, add=ADD):
+        code = pre + LEA + movsxd + add + JMP + b"\xc3" * 4
+        return code, [(len(pre) + 3, "R_X86_64_PC32", f"{table}-0x4")]
+
+    def walk(code, rel, **regs_):
+        """Every pc a run executes, forking at each branch and jump, and the states that returned."""
+        p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+        p.stack[0], p.sp = ("ret", 0), 0
+        p.regs.update(rdi=("ptr", (), 0))
+        p.regs.update(regs_)
+        work, seen, ends = [(p, 0)], [], []
+        while work:
+            q, pc = work.pop()
+            seen.append(pc)
+            for q2, o, _, at in glue.x86_step(q, "o", code, rel, pc):
+                if o is None:
+                    ends.append(q2)
+                else:
+                    work.append((q2, at))
+        return sorted(seen), ends
+
+    def walk_stops(code, rel, context, **regs_):
+        try:
+            walk(code, rel, **regs_)
+        except glue.Refusal as e:
+            assert e.context.startswith(context), (e.context, context)
+        else:
+            raise AssertionError(f"{code.hex()} was accepted")
+
+    # The three entries are the targets, and the compare's other side skips the table.
+    seen, ends = walk(*jump_code(".rodata.f"))
+    assert seen == [0, 3, 6, 8, 15, 19, 22, 24, 25, 26, 27] and len(ends) == 4, seen
+    # Each target is followed with the index fixed to its entry.
+    p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+    p.ranges[KEY] = (0, 2)
+    out = glue.x86_jump_table(p, "o", b"\0" * 28, ("jump", ".rodata.f", field(0, 1)))
+    assert [(at, q.facts[KEY][0], q.ranges[KEY]) for q, _, _, at in out] == [
+        (24, 0, (0, 0)), (25, 1, (1, 1)), (26, 2, (2, 2))]
+    # A table that is a named symbol at an offset into its section keeps its entries' own offsets.
+    code, rel = jump_code("JT")
+    assert walk(code, rel)[0] == [0, 3, 6, 8, 15, 19, 22, 24, 25, 26, 27]
+    # A constant index selects one entry, and one past the table stops.
+    code, rel = jump_code(".rodata.c", pre=b"")
+    assert walk(code, rel, rax=const(1))[0] == [0, 7, 11, 14, 17]
+    walk_stops(code, rel, "jump table .rodata.c entry 3 outside its 12 bytes", rax=const(3))
+    # An index no compare narrowed could be any byte, not only the table's.
+    nop4 = bytes.fromhex("0f1f4000")
+    walk_stops(*jump_code(".rodata.f", pre=MOVZX + nop4), "jump table index ('field', (), 0, 1, 0) not bounded by a compare")
+    # A compare that allows more than the table has runs off its end.
+    walk_stops(*jump_code(".rodata.f", pre=MOVZX + bytes.fromhex("83f803") + JA), "jump table .rodata.f entry 3 outside its 12")
+    # More than JUMP_TARGETS values, or an index that is not a field, stops.
+    p = glue.State({r: ("init", r) for r in glue.X86}, "f")
+    p.ranges[((), 0, 2)] = (0, 300)
+    try:
+        glue.x86_jump_table(p, "o", b"\0" * 28, ("jump", ".rodata.f", field(0, 2)))
+        raise AssertionError("a 301-entry index was followed")
+    except glue.Refusal as e:
+        assert e.context == f"jump table index over {glue.JUMP_TARGETS} values"
+    for idx in (None, ("ptr", (), 0), ("field", (), 0, 1, 2)):
+        try:
+            glue.x86_jump_table(p, "o", b"\0" * 28, ("jump", ".rodata.f", idx))
+            raise AssertionError(f"index {idx} was followed")
+        except glue.Refusal as e:
+            assert e.context == f"jump table index {idx}", e.context
+    # An entry with a relocation of another kind, against another section, or none, or aimed outside, stops.
+    walk_stops(*jump_code(".rodata.g"), "jump table .rodata.g entry 1 relocation R_X86_64_32 .text.f+0x1d")
+    walk_stops(*jump_code(".rodata.h"), "jump table .rodata.h entry 0 relocation R_X86_64_PC32 .text.other+0x18")
+    walk_stops(*jump_code(".rodata.i"), "relocations around entry 1 of jump table .rodata.i: []")
+    walk_stops(*jump_code(".rodata.j"), "jump table .rodata.j entry 1 target 0x63 outside f")
+    # A table that is another unit's is not this function's.
+    glue.by_symbol = {"JT2": [("o2", "JT2")]}
+    glue.symbols = lambda obj: {"JT2": [(".rodata.f", 0, 12, "g")]} if obj == "o2" else SYMS[glue.arch]
+    walk_stops(*jump_code("JT2"), "jump table JT2 in another unit")
+    glue.by_symbol = {}
+    glue.symbols = lambda obj: SYMS[glue.arch]
+    # Only the table's own address, a 4-byte entry and the add of the two make the target.
+    walk_stops(*jump_code(".rodata.f", movsxd=bytes.fromhex("486304c1")), "movsxd other than a 4-byte table entry 486304c1")
+    walk_stops(*jump_code(".rodata.f", movsxd=bytes.fromhex("630481") + b"\x90"), "movsxd other than a 4-byte table entry 630481")
+    walk_stops(*jump_code(".rodata.f", movsxd=bytes.fromhex("48634481") + b"\x00"), "movsxd other than a 4-byte table entry")
+    # A base that is no symbol, here RSP, is no table.
+    walk_stops(*jump_code(".rodata.f", movsxd=bytes.fromhex("4863048c")), "jump table at ('init', 'rsp')")
+    walk_stops(*jump_code(".rodata.f", add=bytes.fromhex("4801d0")), "add other than a jump table's start to its entry")
+    walk_stops(*jump_code(".rodata.f", add=bytes.fromhex("0f1f00")), "indirect transfer ffe0")
+    stops(MOVSXD, [], "jump table at ('ptr', (), 0)", rax=field(0, 1), rcx=("ptr", (), 0))
+    walk_stops(jump_code(".rodata.f")[0], [], "lea of a RIP-relative address other than a symbol")
+    glue.data_relocs.cache_clear()
 
     # The AVX2 wipe runs only where the path found AVX and AVX2 in FEATURES.
     AVX, AVX2 = 1 << 8, 1 << 9

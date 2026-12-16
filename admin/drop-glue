@@ -24,10 +24,26 @@ AVX2 wipe stops unless the path found AVX and AVX2 set in FEATURES.
 An address is a symbol's only where a relocation names it: AArch64 ADRP with its
 page relocation, then ADD (lo12) or a GOT LDR (got_lo12) with the matching one,
 or x86 LEA of a PC32 symbol with addend -4. BLR and CALL follow a register that
-holds such a symbol like a direct call; one holding anything else, such as a
-function pointer loaded from a table an entry value points to, stops the path.
+holds such a symbol like a direct call. So does one loaded from a static table
+that such an address names, plus a constant offset: the load reads the
+relocation at that slot of the table's data (an absolute 64-bit one, with no
+addend, and nothing overlapping it), and follows its symbol; a slot with no
+relocation of its own stops the path. A function pointer read from the entry's
+own memory, such as the `free` of the `KeyOps` an HPKE key's `ops` field points
+to, stops the path: no relocation names that table, and which table it is is a
+type invariant the object does not carry.
+An x86 jump table (`movsxd rax, [table + index * 4]; add rax, table; jmp rax`)
+is followed once per index its bounds allow, each entry being a PC32
+relocation against the function's own section, whose addend less the entry's
+offset is the target. The bounds are the unsigned compares (JA, JAE, JB, JBE,
+and JE and JNE) the path made on the index field: an index no compare narrowed
+stops the path, as does an entry with no relocation or one naming another
+section.
 Only the instructions below have an interpretation. Anything else stops the
-path that reaches it, including an indirect jump or call, a panic, a read of
+path that reaches it, including an indirect jump or call of any other form, a
+panic (`core::option::expect_failed` and the like: such a path never returns, but
+it has not wiped the value, as it aborts or unwinds through landing pads this
+model does not lift, so it is a stop, named as a panic), a read of
 freed memory or of bytes it cannot resolve, a loop on an unknown bound, or
 more than STEPS instructions on one path. The run goes on over every other
 path and entry, then fails without printing a certificate, listing each
@@ -165,6 +181,89 @@ def read(obj, symbol, data=False):
     return code, tuple(relocs)
 
 
+def split_addend(target):
+    """A relocation's symbol and its signed addend, from llvm-objdump's `symbol+0x10` text."""
+    m = re.fullmatch(r"(.*?)(?:([-+])0x([0-9a-f]+))?", target)
+    return m[1], 0 if not m[2] else int(m[3], 16) * (-1 if m[2] == "-" else 1)
+
+
+@cache
+def data_relocs(obj):
+    """Every relocation of every section of obj, by section name: ((offset, kind, target), ...)."""
+    out = {}
+    dump = tables(obj)
+    for section in re.findall(r"^RELOCATION RECORDS FOR \[(.+)\]:$", dump, re.M):
+        header = f"RELOCATION RECORDS FOR [{section}]:\n"
+        require(dump.count(header) == 1, f"relocation sections for {section}")
+        lines = dump.split(header)[1].split("\n\n")[0].splitlines()[1:]
+        out[section] = tuple((int(o, 16), k, t) for o, k, t in (line.split() for line in lines))
+    return out
+
+
+# The sections a static table of function pointers or jump offsets lives in.
+TABLE_SECTIONS = (".rodata", ".data.rel.ro")
+
+
+def data_symbol(obj, name):
+    """The (object, section, offset, size) of the static table name, which obj's code addresses.
+
+    A section symbol is its whole section. Any other name is the one definition
+    in obj if it is a local there, else the one unit that defines it globally."""
+    if name.startswith("."):
+        owner, section, base = obj, name, 0
+        sizes = re.findall(rf"^\s*\d+ {re.escape(section)}\s+([0-9a-f]+) ", tables(owner), re.M)
+        require(len(sizes) == 1, f"size of section {section} in {obj}")
+        size = int(sizes[0], 16)
+    else:
+        if any(b == "l" for _, _, _, b in symbols(obj).get(name, [])):
+            owner = obj
+        else:
+            units = sorted({o for o, _ in by_symbol.get(name, [])})
+            found = [o for o in units if any(b == "g" for _, _, _, b in symbols(o).get(name, []))]
+            require(len(found) == 1, f"table {name} from {Path(obj).name}: defined in {len(found)} units")
+            owner = found[0]
+        defs = symbols(owner).get(name, [])
+        require(len(defs) == 1, f"{len(defs)} definitions of table {name} in {owner}")
+        section, base, size, _ = defs[0]
+    require(section.startswith(TABLE_SECTIONS), f"table {name} in section {section}")
+    return owner, section, base, size
+
+
+def table_slot(obj, name, off):
+    """The function a pointer slot of the static table name, off bytes in, is relocated to.
+
+    The slot must hold an absolute 64-bit relocation of its own and nothing
+    else, with no addend, so the linker's value is exactly that symbol. A slot
+    with no relocation holds a constant the object does not name. A table in
+    another unit may name only a global, as that unit's local would not resolve
+    from the caller's."""
+    owner, section, base, size = data_symbol(obj, name)
+    require(0 <= off and off + 8 <= size, f"table {name} slot at {off} outside its {size} bytes")
+    at = base + off
+    near = [(o, k, t) for o, k, t in data_relocs(owner).get(section, ()) if at - 8 < o < at + 8]
+    require(len(near) == 1 and near[0][0] == at, f"relocations around slot {off} of table {name}: {near}")
+    kind, target = near[0][1:]
+    require(kind == SLOT_KIND[arch], f"table slot {name}+{off} relocation {kind}")
+    require(split_addend(target)[1] == 0 and not re.search(r"[-+]0x[0-9a-f]+$", target),
+            f"table slot {name}+{off} target {target} with an addend")
+    if owner != obj:
+        require(not target.startswith(".") and any(b == "g" for _, _, _, b in symbols(owner).get(target, [])),
+                f"table slot {name}+{off} in another unit names {target}, not a global")
+    return target
+
+
+SLOT_KIND = {"x86_64": "R_X86_64_64", "aarch64": "R_AARCH64_ABS64"}
+
+
+def loadv(p, obj, a, width):
+    """Load width bytes at a, which may be a static table slot: the function it is relocated to, as a symbol."""
+    parts = sym_parts(a)
+    if parts:
+        require(width == 8, f"load of {width} bytes from table {parts[0]}")
+        return ("sym", table_slot(obj, *parts))
+    return p.load(a, width)
+
+
 class Relocs:
     """The relocations of one function, noting each one an instruction's interpretation reads.
 
@@ -233,9 +332,21 @@ def addr(v):
     return v[1] + (v[2],), 0
 
 
+def sym_parts(v):
+    """The symbol and byte offset of a static address, ("sym", name) or ("symoff", name, offset), else None."""
+    if v and v[0] == "sym":
+        return v[1], 0
+    return (v[1], v[2]) if v and v[0] == "symoff" else None
+
+
 def offset(v, n):
     if v and v[0] == "const":
         return ("const", (v[1] + n) % 2**64)
+    if sym_parts(v):
+        # A static address moves by a known amount within its table, never below it.
+        name, off = sym_parts(v)
+        require(off + n >= 0, f"address {v} moved by {n}")
+        return ("sym", name) if off + n == 0 else ("symoff", name, off + n)
     base, off = addr(v)
     return ("ptr", base, off + n)
 
@@ -290,6 +401,9 @@ class State:
         self.orders = {}
         # Each entry bit a path has fixed, by (base, byte offset, bit).
         self.bits = {}
+        # Each unsigned range a path has fixed on an entry field, by (base,
+        # byte offset, width): the inclusive (low, high) its compares allow.
+        self.ranges = {}
         self.feat = {}
         self.steps = 0
 
@@ -414,12 +528,57 @@ class State:
         # A bit the path fixed rules out every constant that disagrees.
         agrees = all((c >> (8 * (o - key[1]) + j)) & 1 == one for (b, o, j), one in self.bits.items()
                      if b == key[0] and key[1] <= o < key[1] + key[2])
+        low, high = self.span(key)
         for equal in (True, False):
             if (eq is not None and (eq == c) != equal) or (equal and (c in ne or not agrees)):
+                continue
+            # A range the path fixed rules out the constants outside it, and a
+            # one-value range is that value.
+            if (equal and not low <= c <= high) or (not equal and low == high == c):
                 continue
             p = deepcopy(self)
             p.facts[key] = (c, ne) if equal else (eq, ne | {c})
             out.append((equal, p))
+        return out
+
+    def span(self, key):
+        """The inclusive unsigned (low, high) the path allows the entry field key, by (base, offset, width)."""
+        low, high = self.ranges.get(key, (0, 2**(8 * key[2]) - 1))
+        eq = self.facts.get(key, (None,))[0]
+        return (low, high) if eq is None else (eq, eq)
+
+    def unsigned(self, flags, kind):
+        """Each outcome of the x86 unsigned condition kind (a, ae, b or be) after a compare, with its path.
+
+        A compare of a constant decides. A compare of an entry field with a
+        constant forks, and each path keeps the range of values the field can
+        still hold, which a jump table's bounds are read from. Anything else
+        stops, as does a compare of fewer bytes than the field has, which says
+        nothing of its whole value."""
+        require(flags and flags[0] == "cmp", f"unsigned condition {kind} on flags other than a compare")
+        _, v, c, width = flags
+        c &= 2**(8 * width) - 1
+        if v and v[0] == "const":
+            x = v[1] & (2**(8 * width) - 1)
+            return [({"a": x > c, "ae": x >= c, "b": x < c, "be": x <= c}[kind], self)]
+        require(v and v[0] == "field" and v[4] == 0 and v[3] <= width, f"unsigned comparison of {v}")
+        key = (v[1], v[2], v[3])
+        low, high = self.span(key)
+        top = 2**(8 * v[3]) - 1
+        # The values on which the condition holds, as an inclusive range, possibly empty.
+        region = {"a": (c + 1, top), "ae": (c, top), "b": (0, c - 1), "be": (0, c)}[kind]
+        out = []
+        for taken in (True, False):
+            if taken:
+                lo, hi = max(low, region[0]), min(high, region[1])
+            elif region[0] == 0:
+                lo, hi = max(low, region[1] + 1), high
+            else:
+                lo, hi = low, min(high, region[0] - 1)
+            if lo <= hi:
+                p = deepcopy(self)
+                p.ranges[key] = (lo, hi)
+                out.append((taken, p))
         return out
 
     def holds(self, flags, cond):
@@ -572,6 +731,13 @@ def resolve(obj, target):
         sym, found = target, [obj]
     else:
         sym = target
+        # A panic function lives in the standard library, outside the rlib, so it
+        # has no definition to follow. It never returns, but a path that reaches
+        # it has not wiped the value: it aborts, or unwinds through landing pads
+        # this model does not lift. Certifying that path would certify an
+        # unwiped key, so it stays a stop, and is named for what it is.
+        for _, path in by_symbol.get(sym, []):
+            require(not PANICS.match(path), f"panic path through {path}")
         units = sorted({o for o, _ in by_symbol.get(sym, [])})
         found = [o for o in units if any(b == "g" for _, _, _, b in symbols(o).get(sym, []))]
         require(found, f"call target {sym} from {Path(obj).name}: defined in no unit of the {arch} rlib")
@@ -581,6 +747,14 @@ def resolve(obj, target):
     name = demangled.get((found[0], sym), sym)
     require(not PANICS.match(name), f"panic path through {name}")
     return found[0], sym
+
+
+def unresolved(v):
+    """Why an indirect transfer's register holds no function this model can name."""
+    if v and v[0] == "field":
+        return (": a pointer read from the entry's memory, which no relocation names, so the static table "
+                "it points into is unknown")
+    return ""
 
 
 def special(sym):
@@ -597,6 +771,11 @@ X86_VOLATILE = ["rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"]
 X86_SAVED = ["rbx", "rbp", "r12", "r13", "r14", "r15"]
 ARM_SAVED = [f"x{i}" for i in range(19, 30)]
 GOT_KINDS = ("R_X86_64_GOTPCREL", "R_X86_64_GOTPCRELX", "R_X86_64_REX_GOTPCRELX")
+# The unsigned conditions JA, JAE, JB and JBE, by their short and near opcodes.
+UNSIGNED_SHORT = {0x77: "a", 0x73: "ae", 0x72: "b", 0x76: "be"}
+UNSIGNED_NEAR = {0x87: "a", 0x83: "ae", 0x82: "b", 0x86: "be"}
+# The most entries of one jump table a path follows.
+JUMP_TARGETS = 256
 
 
 def extern(p, name):
@@ -691,6 +870,53 @@ def x86_rm(code, i, rex):
     return ("mem", base, disp), reg, i
 
 
+def x86_jump_table(p, obj, code, v):
+    """Follow JMP through a jump table's target, once per entry the index can still select.
+
+    The code is `movsxd rax, [table + index * 4]; add rax, table; jmp rax`,
+    with the table's address from a PC32 relocation. Each 4-byte entry is the
+    distance from the table's start to a label in this function, which the
+    object stores as a PC32 relocation against the function's own section with
+    the label's offset plus the entry's, so the label is that addend less the
+    entry's offset. The index must be a constant or an entry field that a
+    compare on the path bounded: one no compare narrowed could be any value
+    its width allows, which the table's size does not say. Each target is
+    followed with the index fixed to the value that selects it. An entry with
+    no relocation of its own, or one that names anything but this function,
+    stops the path."""
+    _, name, idx = v
+    owner, section, base, size = data_symbol(obj, name)
+    require(owner == obj, f"jump table {name} in another unit")
+    if idx and idx[0] == "const":
+        key, (low, high) = None, (idx[1], idx[1])
+    else:
+        require(idx and idx[0] == "field" and idx[4] == 0, f"jump table index {idx}")
+        key = (idx[1], idx[2], idx[3])
+        low, high = p.span(key)
+        require((low, high) != (0, 2**(8 * idx[3]) - 1),
+                f"jump table index {idx} not bounded by a compare the path made")
+    require(high - low + 1 <= JUMP_TARGETS, f"jump table index over {JUMP_TARGETS} values")
+    here = section_of(obj, p.fn)
+    out = []
+    for k in range(low, high + 1):
+        at = base + 4 * k
+        require(4 * k + 4 <= size, f"jump table {name} entry {k} outside its {size} bytes")
+        near = [(o, kind, t) for o, kind, t in data_relocs(owner).get(section, ()) if at - 4 < o < at + 4]
+        require(len(near) == 1 and near[0][0] == at, f"relocations around entry {k} of jump table {name}: {near}")
+        kind, target = near[0][1:]
+        label, addend = split_addend(target)
+        require(kind == "R_X86_64_PC32" and label == here,
+                f"jump table {name} entry {k} relocation {kind} {target}")
+        to = addend - 4 * k
+        require(0 <= to < len(code), f"jump table {name} entry {k} target {to:#x} outside {p.fn}")
+        q = deepcopy(p)
+        if key:
+            q.facts[key] = (k, q.facts.get(key, (None, frozenset()))[1])
+            q.ranges[key] = (k, k)
+        out.append((q, obj, q.fn, to))
+    return out
+
+
 def x86_step(p, obj, code, relocs, pc):
     """Run one instruction. Each successor is (state, object, symbol, pc)."""
     rel = Relocs(relocs)
@@ -777,6 +1003,12 @@ def x86_decode(p, obj, code, rel, pc):
             if o2 == 0x1f:
                 _, _, i = x86_rm(code, i, rex)
                 return nxt()
+            if o2 in UNSIGNED_NEAR:
+                require(not opsize and not rep, "prefixed jcc")
+                target = i + 4 + struct.unpack_from("<i", code, i)[0]
+                i += 4
+                return [(q, obj, q.fn, target if taken else i)
+                        for taken, q in p.unsigned(p.flags, UNSIGNED_NEAR[o2])]
             if o2 in (0x84, 0x85):
                 require(not opsize and not rep, "prefixed jcc")
                 target = i + 4 + struct.unpack_from("<i", code, i)[0]
@@ -825,7 +1057,7 @@ def x86_decode(p, obj, code, rel, pc):
                         "RIP-relative load other than FEATURES")
                 setreg(r, ("feat", False))
             elif op == 0x8b:
-                setreg(r, src(o[1]) if o[0] == "reg" else p.load(operand(o), w))
+                setreg(r, src(o[1]) if o[0] == "reg" else loadv(p, obj, operand(o), w))
             elif o[0] == "reg":
                 require(op == 0x89, "byte move between registers")
                 setreg(o[1], src(r))
@@ -939,6 +1171,42 @@ def x86_decode(p, obj, code, rel, pc):
             target = i + 1 + struct.unpack_from("<b", code, i)[0]
             i += 1
             return branch(target, op == 0x74)
+        if op in UNSIGNED_SHORT:
+            target = i + 1 + struct.unpack_from("<b", code, i)[0]
+            i += 1
+            return [(q, obj, q.fn, target if taken else i) for taken, q in p.unsigned(p.flags, UNSIGNED_SHORT[op])]
+        if op in (0x3c, 0x3d):
+            # CMP AL, imm8 or CMP EAX or RAX, imm: the accumulator against a constant.
+            size = 1 if op == 0x3c else 2 if w == 2 else 4
+            imm = int.from_bytes(code[i:i + size], "little", signed=True) % 2**64
+            i += size
+            p.flags = ("cmp", R["rax"], imm, 1 if op == 0x3c else w)
+            return nxt()
+        if op == 0x63:
+            # MOVSXD r64, [base + index * 4]: the entry of a jump table, read as the
+            # sign-extended offset from the table's start that x86_jump_table resolves.
+            m = code[i]
+            sib = code[i + 1]
+            index = ((sib >> 3) & 7) | ((rex & 2) << 2)
+            require(rex & 8 and m >> 6 == 0 and m & 7 == 4 and sib >> 6 == 2 and sib & 7 != 5 and index != 4,
+                    f"movsxd other than a 4-byte table entry {code[pc:i + 2].hex()}")
+            reg = ((m >> 3) & 7) | ((rex & 4) << 1)
+            table = R[X86[(sib & 7) | ((rex & 1) << 3)]]
+            idx = R[X86[index]]
+            require(table and table[0] == "sym", f"jump table at {table}")
+            setreg(reg, ("entry", table[1], idx), 8)
+            i += 2
+            p.flags = None
+            return nxt()
+        if op == 0x01:
+            # ADD r/m64, r64 of a jump table's start to its entry: the jump's target.
+            o, r, i = x86_rm(code, i, rex)
+            dst, entry = (R[X86[o[1]]] if o[0] == "reg" else None), None
+            require(w == 8 and o[0] == "reg" and dst and dst[0] == "entry" and src(r) == ("sym", dst[1]),
+                    "add other than a jump table's start to its entry")
+            setreg(o[1], ("jump", dst[1], dst[2]), 8)
+            p.flags = None
+            return nxt()
         if op == 0xeb:
             i += 1
             return nxt(i + struct.unpack_from("<b", code, i - 1)[0])
@@ -957,10 +1225,19 @@ def x86_decode(p, obj, code, rel, pc):
             if o[0] == "reg":
                 # CALL or JMP through a register that holds a symbol's address.
                 v = src(o[1])
-                require(r in (2, 4) and v and v[0] == "sym", f"indirect transfer {code[pc:i].hex()}")
+                if r == 4 and v and v[0] == "jump":
+                    return x86_jump_table(p, obj, code, v)
+                require(r in (2, 4) and v and v[0] == "sym",
+                        f"indirect transfer {code[pc:i].hex()}" + unresolved(v))
+                target = v[1]
+            elif o[0] == "mem":
+                # CALL or JMP through a slot of a static table, a register's address plus a constant.
+                require(r in (2, 4), f"indirect transfer {code[pc:i].hex()}")
+                v = loadv(p, obj, operand(o), 8)
+                require(v and v[0] == "sym", f"indirect transfer {code[pc:i].hex()}" + unresolved(v))
                 target = v[1]
             else:
-                target = o[0] == "rip" and symbol_at(rel.get(o[1]), GOT_KINDS)
+                target = symbol_at(rel.get(o[1]), GOT_KINDS)
                 require(target and r in (2, 4), f"indirect transfer {code[pc:i].hex()}")
             r = call(p, obj, target, i, r == 4)
             return [(p,) + (r or (None, None, None))]
@@ -1088,7 +1365,7 @@ def arm_decode(p, obj, code, rel, pc):
     if w & 0xfffffc1f == 0xd63f0000:
         # BLR through a register that holds a symbol's address, followed as BL is.
         v = arm_reg(p, rn)
-        require(v and v[0] == "sym", f"indirect call through {v}")
+        require(v and v[0] == "sym", f"indirect call through {v}" + unresolved(v))
         r = call(p, obj, v[1], i, False)
         return [(p,) + (r or (None, None, None))]
     if w & 0x9f000000 == 0x90000000:
@@ -1112,11 +1389,16 @@ def arm_decode(p, obj, code, rel, pc):
         arm_set(p, rd, ("sym", target))
         return nxt()
     if w & 0xffc00000 == 0xf9400000 and page and pc in rel:
-        # LDR x, [x, #0] of the symbol's GOT slot, which holds the symbol's address.
+        # LDR x, [x, #0] of the symbol's GOT slot, which holds the symbol's address,
+        # or of slot zero of the table the page names, which holds a function's.
         kind, target = rel[pc]
-        require(kind == "R_AARCH64_LD64_GOT_LO12_NC" and (w >> 10) & 0xfff == 0
-                and page == ("page", target, "got"), f"LDR relocation {kind}")
-        arm_set(p, rd, ("sym", target))
+        require(kind in ("R_AARCH64_LD64_GOT_LO12_NC", "R_AARCH64_LDST64_ABS_LO12_NC") and (w >> 10) & 0xfff == 0
+                and page == ("page", target, "got" if kind.startswith("R_AARCH64_LD64_GOT") else "pc"),
+                f"LDR relocation {kind}")
+        if kind == "R_AARCH64_LD64_GOT_LO12_NC":
+            arm_set(p, rd, ("sym", target))
+        else:
+            arm_set(p, rd, ("sym", table_slot(obj, target, 0)))
         return nxt()
     if w & 0x7c000000 == 0x14000000:
         link = w >> 31
@@ -1314,7 +1596,7 @@ def arm_decode(p, obj, code, rel, pc):
         a = offset(base, 0 if mode == 1 else off)
         if load:
             require(not vec, "vector load")
-            arm_set(p, rd, p.load(a, width), width=8 if width == 8 else 4)
+            arm_set(p, rd, loadv(p, obj, a, width), width=8 if width == 8 else 4)
         else:
             p.store(a, width, p.vec.get(rd) if vec else arm_reg(p, rd))
         if mode:
