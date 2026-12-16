@@ -221,10 +221,10 @@ class Render(unittest.TestCase):
         ]
         svg = br.overview_svg(hosts(), verified, "light")
         titles = squares(svg)
-        self.assertIn("X25519, rind on nixos: 30.00 µs, 1.00× the fastest; ? proven on unaudited assumptions", titles)
+        self.assertIn("X25519, rind on nixos: 30.00 µs, 1.00× the fastest; ? proven on unaudited foundations", titles)
         self.assertIn("X25519, ring on nixos: 33.00 µs, 1.10× the fastest; ◐ partly proven", titles)
         # The legend's marks carry their meaning as an accessible label; the squares' tooltips name theirs.
-        for meaning in ["fully proven", "proven on unaudited assumptions", "partly proven"]:
+        for meaning in ["fully proven", "proven on unaudited foundations", "partly proven"]:
             self.assertEqual(svg.count(f'aria-label="{meaning}"'), 1)
         md = br.report(hosts(), None, verified, [])[br.REPORT]
         self.assertIn("| X25519 | **30.00 µs** ? | - | 33.00 µs ◐ | 300.00 µs |", md)
@@ -664,7 +664,7 @@ class Render(unittest.TestCase):
         self.assertEqual(data["verified"][0]["status"], "full")
         self.assertNotIn("note", data["verified"][0])
         self.assertEqual(list(data["marks"]), ["full", "assumed", "partial"])
-        self.assertEqual(data["marks"]["assumed"], {"glyph": "?", "meaning": "proven on unaudited assumptions"})
+        self.assertEqual(data["marks"]["assumed"], {"glyph": "?", "meaning": "proven on unaudited foundations"})
         marked = [VERIFIED[0] | {"status": "partial", "note": "n"}]
         self.assertEqual(br.site_data(h, None, marked, [])["verified"][0]["note"], "n")
 
@@ -717,14 +717,18 @@ class Verified(unittest.TestCase):
         base.update(fields)
         return "[[verified]]\n" + "".join(f"{k} = {v}\n" for k, v in base.items() if v is not None)
 
-    def test_refuses_a_full_rind_proof_that_reaches_verified_garbage(self):
+    def test_refuses_a_full_rind_proof_that_reaches_unaudited_foundations(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", root):
             files = {
                 "proofs/Rind/Clean.lean": "import Mathlib.Tactic\n",
                 "proofs/Rind/Hub.lean": "public import VerifiedGarbage.Model\n",
                 "proofs/Rind/Api.lean": "module\nimport all Rind.Hub\n",
                 "proofs/Rind/Uses.lean": "meta import Rind.Generated\n",
+                "proofs/Rind/UsesDalek.lean": "import ForHumans.Specs.Curve\n",
+                "proofs/Rind/UsesSimd.lean": "import Rind.X86_64.Simd\n",
+                "proofs/Rind/X86_64/Simd.lean": "",
                 "proofs/verified-garbage/VerifiedGarbage/Model.lean": "",
+                "proofs/curve25519-dalek/ForHumans/Specs/Curve.lean": "",
             }
             for name, text in files.items():
                 os.makedirs(os.path.join(root, os.path.dirname(name)), exist_ok=True)
@@ -737,16 +741,19 @@ class Verified(unittest.TestCase):
             br._tracked_lean.cache_clear()
             br._lean_imports.cache_clear()
             try:
-                self.assertIsNone(br.reaches_vg(url("Clean")))
-                self.assertEqual(br.reaches_vg(url("Api")), os.path.join("proofs", "verified-garbage", "VerifiedGarbage", "Model.lean"))
-                self.assertIn("generates", br.reaches_vg(url("Uses")))
-                self.assertIsNone(br.reaches_vg(url("Api").replace("/main/", "/0123abc/")))
+                self.assertIsNone(br.reaches_unaudited(url("Clean")))
+                self.assertIn("proofs/verified-garbage/VerifiedGarbage/Model.lean", br.reaches_unaudited(url("Api")))
+                self.assertIn("proofs/curve25519-dalek/ForHumans/Specs/Curve.lean", br.reaches_unaudited(url("UsesDalek")))
+                self.assertIn("proofs/Rind/X86_64/Simd.lean", br.reaches_unaudited(url("UsesSimd")))
+                self.assertIn("generates", br.reaches_unaudited(url("Uses")))
+                self.assertIsNone(br.reaches_unaudited(url("Api").replace("/main/", "/0123abc/")))
                 with self.assertRaises(SystemExit):
-                    br.reaches_vg(url("Generated"))
-                for suffix in ["", "#L1", "?plain=1"]:
-                    with self.subTest(suffix=suffix), self.assertRaises(SystemExit):
-                        self.load(self.entry(link=f'"{url("Api")}{suffix}"'))
-                self.load(self.entry(link=f'"{url("Api")}"', status='"assumed"', note='"n"'))
+                    br.reaches_unaudited(url("Generated"))
+                for name in ["Api", "UsesDalek", "UsesSimd"]:
+                    for suffix in ["", "#L1", "?plain=1"]:
+                        with self.subTest(name=name, suffix=suffix), self.assertRaises(SystemExit):
+                            self.load(self.entry(link=f'"{url(name)}{suffix}"'))
+                    self.load(self.entry(link=f'"{url(name)}"', status='"assumed"', note='"n"'))
                 self.load(self.entry(link=f'"{url("Clean")}"'))
             finally:
                 br._tracked_lean.cache_clear()

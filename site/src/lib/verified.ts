@@ -105,6 +105,22 @@ export function show(cell: Cell, host: Host): Shown {
 
 const shown = sections.flatMap((s) => s.rows.flatMap((r) => r.cells.map((c, i) => show(c, hosts[i]))));
 
+// Overall proof progress across every timed operation × CPU cell.
+export const progress = (() => {
+	let full = 0;
+	let assumed = 0;
+	let partial = 0;
+	let total = 0;
+	for (const cell of shown) {
+		if (cell.kind === "untimed" || cell.kind === "refused") continue;
+		total++;
+		if (cell.kind === "full") full++;
+		else if (cell.kind === "assumed") assumed++;
+		else if (cell.kind === "partial") partial++;
+	}
+	return { full, assumed, partial, total, hosts: hosts.length };
+})();
+
 // How many operations each kind of cell covers on a host.
 export function counts(host: number): Record<Shown["kind"], number> {
 	const out: Record<Shown["kind"], number> = { full: 0, assumed: 0, partial: 0, "other-os": 0, unproven: 0, untimed: 0, refused: 0 };
@@ -133,7 +149,7 @@ export const hostHeading = (h: Host) => `${h.name}: ${h.cpu}, ${osName[h.os]}`;
 // The page's prose, which its HTML and its Markdown twin both say.
 export const title = "Coverage";
 export const intro = [
-	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. Read [what the proofs assume](/assumptions).`,
+	`Rind’s proofs for each [benchmarked operation](${benchmarksMd}) on each benchmark CPU. Follow a numbered mark to the theorem and its scope. Read [Rind’s foundations](/foundations).`,
 	rule,
 	`Some proofs cover only one operating system. For example, the [assembly bytes on macOS](${repoUrl}/blob/main/admin/apple-bytes) can differ from the ones proven on Linux. See the [proof inventory](${verifiedToml}).`,
 ];
@@ -141,7 +157,7 @@ export const intro = [
 // Each mark the grid can show, with the kind of cell it marks, or "os" for a proof limited to one OS.
 const allLegend: [Shown["kind"] | "os", string, string][] = [
 	["full", "✓ 7", "a proof covers all the operation's code on this host: the seventh under Proofs, below"],
-	["assumed", "? 7", "the seventh proof covers it here, but rests on LLM-generated models, specifications or axioms no audited source checks, or on another assumption it states"],
+	["assumed", "? 7", "the seventh proof covers it here, but rests on unaudited foundations (LLM-generated models, specifications, axioms, externally unaudited proofs, or an undischarged hypothesis)"],
 	["partial", "◐ 7", "the seventh proof covers a whole part of its code here, and nothing proves the rest"],
 	["os", "? 7, Linux only", "the seventh proof covers it here, with its mark, under the OS it names and no other"],
 	["other-os", "Linux only (✓ 7)", "the seventh proof covers this CPU under the OS it names, which this host doesn't run"],

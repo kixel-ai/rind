@@ -9,11 +9,12 @@ Non-goals: keeping `proof` permanently opt-in, silently falling back to non-foun
 ## Plan
 
 - Enabling `proof` anywhere in a dependency graph unifies `rind/proof` ON across the build, deliberately failing compilation if another crate in the same binary (such as `rind-str0m` or `rind-ring`) calls an unproven algorithm — that compile failure is the intended safeguard, and the fix for needed algorithms is a foundation-`✓` fallback (Aeneas-proven portable Rust or an audited slow upstream such as HACL\*/`libcrux`).
-- Every split is temporary by design: once a fast implementation earns a foundation-only `✓` proof, the slower implementation is deleted and the fast path becomes the single path for both `proof` and `!proof` builds.
+- Every split is temporary by design: every `#[cfg(not(feature = "proof"))]` fast path must link an active foundation or proof quest (e.g., under `/quest/m1/foundations/`), and once it earns a foundation-only `✓` proof, the slower implementation is deleted and the fast path becomes the single path for both `proof` and `!proof` builds.
 - [feature-and-gates](/quest/m1/proof-feature/feature-and-gates.md) adds the `proof` policy to `AGENTS.md`, including the rule that an algorithm is exposed under `feature = "proof"` on a target only when every reachable runtime CPU tier on that target runs a foundation-`✓` implementation (e.g., audited upstream assembly where supported plus an Aeneas-proven portable Rust fallback on baseline CPUs).
 
 ## Related
 
+- [Minimize and quarantine Rind's proof foundations](/quest/m1/foundations/README.md) - grounds VG/RindIsa on `AeneasVerif/kraken`, `sail-arm`, and `microsoft/SymCrypt` so fast paths promote into `proof` (`✓`) without slow fallbacks
 - [Flip proof into default features for rind and adapters](/quest/m3/proof-default-cutover.md) - promotes `proof` to a default feature once TLS 1.3 + PQ foundation fallbacks land
 - [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - coordinates which VG routines stay behind `not(feature = "proof")`
 - [Extract rind/src/low into a workspace crate rind-low](/quest/m0/dev-speed/extract-rind-low.md) - forward `proof` to `rind-low/proof` if `rind-low` lands first

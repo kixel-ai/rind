@@ -8,28 +8,33 @@
 # 2026-12-06, https://github.com/kixel-ai/rind/issues/1571):
 #   full     ✓  the rule below, with no hypothesis left open
 #   assumed  ?  unaudited: a proof the rule below would accept, but resting
-#               on an assumption it states and no proof discharges, such as a
-#               precondition of an imported theorem that no proof shows every
-#               call meets, or on a source the audited-source rule below
-#               refuses
+#               on an unaudited foundation or an assumption no proof
+#               discharges, such as a precondition of an imported theorem that
+#               no proof shows every call meets, or on a source the
+#               audited-foundation rule below refuses
 #   partial  ◐  a proof of a whole part of the code and not the rest, such as
 #               a verified routine under unverified glue, or verified glue
 #               over an unverified routine
-# A ✓ also needs every source it trusts to be audited and human-written
-# (maintainer, 2026-12-16). Every axiom must restate a proof from an audited
-# project, such as s2n-bignum, mlkem-native, HACL* and Vale, fiat-crypto, or
-# aws-lc-verification. An entry whose proof reaches vendored
-# verified-garbage code, through its instruction models, specifications,
-# proofs or `vg_*` axioms, or rests on an axiom restating Rind's own
-# LLM-written HOL Light or Lean proofs, is assumed (?) at best, with a note
-# saying so. `admin/bench-report` refuses a full rind entry whose linked Lean
-# proof imports a module under proofs/verified-garbage/.
+# A ✓ also needs every foundation it trusts to be audited and human-written
+# (maintainer, 2026-12-16): Lean and nanoda, Charon and Aeneas, HOL Light over
+# unmodified upstream audited models (such as s2n-bignum and mlkem-native),
+# Kraken, Arm ASL via Sail, SymCrypt, HACL* and Vale, fiat-crypto, and
+# aws-lc-verification.
+# verified-garbage is not a foundation on its own unless its instruction models
+# are refined against an audited ISA and its specs are proven equivalent to
+# Rind/audited specs. Unaudited foundations—ungrounded VG or RindIsa models and
+# specs, Rind-authored HOL Light ISA extensions (such as AArch32) or specs,
+# non-trivial LLM-written Rust hand-models (such as AesGcmModel, Simd, or Neon),
+# and externally unaudited projects such as BAIF's curve25519-dalek proofs—make
+# an entry assumed (?) at best, with a note saying so. `admin/bench-report`
+# refuses a full rind entry whose linked Lean proof reaches an unaudited
+# foundation listed in `admin/lean_foundations.py`.
 #
 # Pieces smaller than that, such as field arithmetic under unverified point
 # formulas, and proofs of memory safety, panic freedom, or secret
-# independence alone earn no mark. Trusting a hand model of Rust that Aeneas
-# cannot translate, a CPU check's result, or a compiler is not an assumption
-# here: every entry trusts those, as proofs/README.md's trust base lists.
+# independence alone earn no mark. Trusting a trivial quote-checked Aeneas
+# dispatch shim, a vector-tested standard spec, a CPU check's result, or a
+# compiler is documented on /foundations and in proofs/README.md's trust base.
 # Where entries of different status cover the same operation on a host, the
 # report shows the strongest. A composite lists exact operation names in
 # needs. Its mark is the weakest of its own and those operations' marks for

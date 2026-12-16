@@ -152,7 +152,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | Argon2id | 1.00× | - | 2.06× | - | - | 1.65× | - |
 | Without a DIT guard | 1.00× ◐ | 1.10× ◐ | 1.70× | 1.13× | 1.20× ◐ | 1.92× | 3.21× ◐ |
 
-✓ fully proven · ? proven on unaudited assumptions · ◐ partly proven · `-` no measurement
+✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
 
 ### Build tools, algorithms and proof coverage
 
@@ -175,7 +175,7 @@ The rustls rows run both peers in one process. Only dedicated hosts time simulta
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/overview-dark.svg">
-  <img alt="Time over the fastest library's, by operation, library, and host, with each proof's mark: ✓ fully proven, ? proven on unaudited assumptions, ◐ partly proven" src="../benchmarks/overview.svg">
+  <img alt="Time over the fastest library's, by operation, library, and host, with each proof's mark: ✓ fully proven, ? proven on unaudited foundations, ◐ partly proven" src="../benchmarks/overview.svg">
 </picture>
 
 ### `nixos`: AMD Ryzen 9 5900XT 16-Core Processor
@@ -1692,7 +1692,7 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 
 ## Verified code
 
-A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that library runs it on that host, gives the specified result for every input: the cipher and its mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the message hash a signature takes are left out, but not parsing a DER key container or decoding a DER signature. A ? means such a proof is unaudited: it rests on an assumption it states and no proof discharges, such as a precondition of an imported theorem that no proof shows every call meets, or on LLM-generated instruction models, specifications, proofs or axioms that no audited source checks. A ◐ means a published proof covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage page explains each ? and ◐. [Browse Rind’s coverage](https://rind.kixel.me/verified) or [read Rind’s assumptions](https://rind.kixel.me/assumptions).
+A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that library runs it on that host, gives the specified result for every input: the cipher and its mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the message hash a signature takes are left out, but not parsing a DER key container or decoding a DER signature. A ? means such a proof is unaudited: it rests on unaudited foundations—such as ungrounded LLM-generated instruction models, specifications, axioms, non-trivial hand-written Rust models, externally unaudited proof dependencies, or a precondition no proof discharges. A ◐ means a published proof covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage page explains each ? and ◐. [Browse Rind’s coverage](https://rind.kixel.me/verified) or [read Rind’s foundations](https://rind.kixel.me/foundations).
 
 | Mark | Library | Operations | Platform | Proof |
 |---|---|---|---|---|

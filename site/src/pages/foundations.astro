@@ -1,20 +1,20 @@
 ---
 import Base from "../layouts/Base.astro";
-import { assumptions, coverage, coverageTitle, credits, foundations, intro, sources, trusted, trustedAlso } from "../lib/assumptions";
+import { coverage, coverageTitle, credits, foundations, foundationsList, intro, sources, trusted, trustedAlso } from "../lib/foundations";
 import { cell } from "../lib/markdown";
 ---
 
-<Base page={assumptions} title={`rind · ${assumptions.title}`}>
+<Base page={foundations} title={`rind · ${foundations.title}`}>
 	<main>
 		<header>
-			<h1>{assumptions.title}</h1>
+			<h1>{foundations.title}</h1>
 			<p set:html={cell(intro)} />
 			<ul class="trusted">
 				{trusted.map((t) => <li><a href={t.href}>{t.name}</a></li>)}
 			</ul>
-			<p class="also">{trustedAlso}</p>
+			<p class="also" set:html={cell(trustedAlso)} />
 		</header>
-		{foundations.map(({ name, text }) => (
+		{foundationsList.map(({ name, text }) => (
 			<section>
 				<h2>{name}</h2>
 				<p set:html={cell(text)} />
