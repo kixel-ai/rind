@@ -1,9 +1,12 @@
 module
+import Rind.X86_64.CtEqual
+public import Rind.Bytes
 public import Rind.Curve448
 public import Rind.Curve448Group
-public import Rind.X86_64.Curve448.Funs
+public import Rind.X86_64.P448.Funs
 public import Rind.X86_64.Curve448Fiat
 @[expose] public section
+open rind.x86_64.p448
 open Aeneas Aeneas.Std Result rind.spec rind.curve448_group rind.x86_64.curve448
 set_option maxRecDepth 4096
 set_option maxHeartbeats 800000
@@ -13,12 +16,12 @@ set_option linter.dupNamespace false
 # Curve448 shared `low::p448` field arithmetic
 
 Formally verifies `low::p448` and `low::p448::openssl` translated by Charon + Aeneas
-in `Rind.X86_64.Curve448.Funs`, over fiat-crypto's quote-checked 8×56 Solinas
+in `Rind.X86_64.P448.Funs`, over fiat-crypto's quote-checked 8×56 Solinas
 primitives in `Rind.X86_64.Curve448Fiat`:
 
 - `openssl::mul` (Mike Hamburg's 2-way Karatsuba 8×56 multiplication, loose `≤ 3·2^56` → tight `≤ 2^56`)
 - `openssl::square` (Mike Hamburg's symmetric Karatsuba 8×56 squaring, loose `≤ 3·2^56` → tight `≤ 2^56`)
-- `Field::{ZERO, ONE, small, from_u56_limbs, decode, encode, select, add, sub, loose, mul}`
+- `Field::{ZERO, ONE, small, from_u56_limbs, decode, encode, select, add, sub, add_a24, loose, mul}`
 - `Loose::{mul, square, carry}`
 - `Field::{squares, inverse_sqrt, invert, canonical, neg, ct_eq, is_zero, is_odd, sqrt_ratio}`
 - `ct_equal::ct_equal_word` and `ct::is_zero`
@@ -171,22 +174,6 @@ private theorem u64_cast_u16_val (x : U16) :
   have h : (UScalar.cast .U64 x).val = x.val % 2 ^ 64 := BitVec.toNat_setWidth _ x.bv
   rw [h, Nat.mod_eq_of_lt hx]
 
-private theorem u64_cast_usize_val (x : Usize) (hx : x.val < 2 ^ 64) :
-    (UScalar.cast .U64 x).val = x.val := by
-  have h : (UScalar.cast .U64 x).val = x.val % 2 ^ 64 := BitVec.toNat_setWidth _ x.bv
-  rw [h, Nat.mod_eq_of_lt hx]
-
-private theorem usize_cast_u8_val (x : U8) :
-    (UScalar.cast .Usize x).val = x.val := by
-  have hx : x.val < 2 ^ System.Platform.numBits := by
-    have h1 : x.val < 256 := by scalar_tac
-    have h2 : 32 ≤ System.Platform.numBits := by
-      cases System.Platform.numBits_eq <;> omega
-    have h3 : 2 ^ 8 ≤ 2 ^ System.Platform.numBits := Nat.pow_le_pow_right (by decide) (by omega)
-    omega
-  have h : (UScalar.cast .Usize x).val = x.val % 2 ^ System.Platform.numBits := BitVec.toNat_setWidth _ x.bv
-  rw [h, Nat.mod_eq_of_lt hx]
-
 /-! ## `ZMod (2^128)` bridge for `U128` wrapping arithmetic -/
 
 private theorem zmod128_add (x y : U128) :
@@ -222,20 +209,6 @@ private theorem u128_val_eq_of_zmod {x : U128} {n : Nat}
   rwa [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hn] at hmod
 
 /-! ## Range iterator helpers and byte/array helpers -/
-
-private theorem leNat_inj (a b : List U8) (hl : a.length = b.length) (h : leNat a = leNat b) : a = b := by
-  induction a generalizing b with
-  | nil => cases b with | nil => rfl | cons _ _ => simp at hl
-  | cons x xs ih =>
-    cases b with
-    | nil => simp at hl
-    | cons y ys =>
-      simp only [leNat, List.map_cons, Nat.ofDigits_cons] at h
-      have hx : x.val < 256 := by scalar_tac
-      have hy : y.val < 256 := by scalar_tac
-      have hxy : x = y := UScalar.eq_of_val_eq (by omega)
-      have htail : leNat xs = leNat ys := by unfold leNat; omega
-      rw [hxy, ih ys (by simpa using hl) htail]
 
 private theorem array_u8_eq_spec {N : Usize} (a b : Std.Array U8 N) :
     core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8 a b ⦃ r => r ↔ a.val = b.val ⦄ := by
@@ -1801,6 +1774,166 @@ theorem Field.loose_spec (a : Field) (ha : FeTight a) :
   unfold fiat_p448_tight_field_element.loose
   exact fiat_p448_relax_spec _ a ha
 
+/-! Each iteration splits 39081 times one loose limb at bit 56. The final
+carry has weight R⁸, so the last two additions give it weights 1 and R⁴. -/
+
+private def a24Carry (e : Loose) : Nat → Nat
+  | 0 => 0
+  | i + 1 => e.val[i]!.val * 39081 / 2 ^ 56
+
+private theorem a24Carry_bound (e : Loose) (he : FeLoose e) (i : Nat) (hi : i ≤ 8) :
+    a24Carry e i ≤ 117243 := by
+  cases i with
+  | zero => simp [a24Carry]
+  | succ i =>
+    have := he i (by omega)
+    rw [a24Carry]
+    omega
+
+private def a24Limb (a : Field) (e : Loose) (i : Nat) : Nat :=
+  a.val[i]!.val + e.val[i]!.val * 39081 % 2 ^ 56 + a24Carry e i
+
+private theorem a24Limb_bound (a : Field) (e : Loose) (ha : FeTight a) (he : FeLoose e)
+    (i : Nat) (hi : i < 8) : a24Limb a e i ≤ 2 * 2 ^ 56 + 117243 := by
+  have := ha i hi
+  have hc := a24Carry_bound e he i (by omega)
+  unfold a24Limb
+  omega
+
+private theorem a24Limb_val (a : Field) (e : Loose) (i : Nat) :
+    (a24Limb a e i : ZMod p448) =
+      a.val[i]!.val + (a24_448 : ZMod p448) * e.val[i]!.val +
+        a24Carry e i - R56 * a24Carry e (i + 1) := by
+  have h := div_mod_56_zmod (e.val[i]!.val * 39081)
+  rw [Nat.cast_mul, Nat.cast_ofNat] at h
+  rw [a24Limb, Nat.cast_add, Nat.cast_add, show a24Carry e (i+1) = e.val[i]!.val * 39081 / 2 ^ 56 by rfl, a24_448, Nat.cast_ofNat]
+  linear_combination h
+
+private theorem a24Value (a : Field) (e r : Loose)
+    (hr : ∀ i < 8, r.val[i]!.val = a24Limb a e i + if i = 0 ∨ i = 4 then a24Carry e 8 else 0) :
+    feVal r = feVal a + (a24_448 : ZMod p448) * feVal e := by
+  rw [feVal_expand, feVal_expand, feVal_expand]
+  simp only [hr 0 (by decide), hr 1 (by decide), hr 2 (by decide), hr 3 (by decide),
+    hr 4 (by decide), hr 5 (by decide), hr 6 (by decide), hr 7 (by decide),
+    Nat.cast_add, a24Limb_val, show a24Carry e 0 = 0 by rfl]
+  norm_num only [or_self, true_or, or_true, ↓reduceIte, Nat.cast_zero]
+  linear_combination -(a24Carry e 8 : ZMod p448) * R56_eight
+
+private theorem a24Loop (a : Field) (e : Loose) (ha : FeTight a) (he : FeLoose e) :
+    fiat_p448_tight_field_element.add_a24_loop
+      { start := 0#usize, «end» := 8#usize } e a 0#u64 ⦃ r =>
+      (∀ i < 8, r.1.val[i]!.val = a24Limb a e i) ∧ r.2.val = a24Carry e 8 ⦄ := by
+  unfold fiat_p448_tight_field_element.add_a24_loop
+  apply loop.spec_decr_nat
+    (inv := fun (st : core.ops.range.Range Usize × Loose × Loose × U64) =>
+      st.1.«end» = 8#usize ∧ st.1.start.val ≤ 8 ∧ st.2.1 = e ∧
+      (∀ i < 8, st.2.2.1.val[i]!.val =
+        if i < st.1.start.val then a24Limb a e i else a.val[i]!.val) ∧
+      st.2.2.2.val = a24Carry e st.1.start.val)
+    (measure := fun st => 8 - st.1.start.val)
+  rotate_left 1
+  · exact ⟨rfl, by simp, rfl, by simp, rfl⟩
+  · rintro ⟨it, e', s, c⟩ ⟨hend, hle, heq, hs, hc⟩
+    dsimp only at hend hle heq hs hc ⊢
+    subst e'
+    unfold fiat_p448_tight_field_element.add_a24_loop.body
+    step with range_usize_next it.start it.«end» as ⟨o, it', hnext⟩
+    rw [hend] at hnext
+    by_cases hi : it.start.val < 8
+    · simp only [UScalar.ofNatCore_val_eq, hi, ↓reduceIte] at hnext
+      obtain ⟨ho, hn, hend'⟩ := hnext
+      rw [ho]
+      dsimp only
+      have he' := he it.start.val hi
+      have ha' := ha it.start.val hi
+      have hc' := a24Carry_bound e he it.start.val hle
+      step as ⟨x, hx⟩
+      have hx' : x.val = e.val[it.start.val]!.val := by
+        rw [hx, ← getElem!_pos _ _ (by rw [e.property]; exact hi)]
+      simp only [lift, core.convert.num.FromU128U64.from,
+        fiat_p448_tight_field_element.add_a24.BITS, low.p448.LIMBS]
+      step as ⟨y, hy⟩
+      step as ⟨bits, hb⟩
+      have hb' : bits.val = 56 := by scalar_tac
+      step as ⟨radix, hr⟩
+      step as ⟨mask, hm⟩
+      have hm' : mask.val = 2 ^ 56 - 1 := by scalar_tac
+      have hy' : y.val = a.val[it.start.val]!.val := by
+        rw [hy, ← getElem!_pos _ _ (by rw [s.property]; exact hi)]
+        simpa using hs it.start.val hi
+      step as ⟨s', hs'⟩
+      step as ⟨q, hq⟩
+      let p := core.num.U128.wrapping_mul (UScalar.cast .U128 x) 39081#u128
+      have hp : p.val = e.val[it.start.val]!.val * 39081 := by
+        have hp' : p.val = ((UScalar.cast .U128 x).val * 39081) % 2 ^ 128 :=
+          BitVec.toNat_mul _ _
+        rw [hp', u128_cast_u64_val, hx', Nat.mod_eq_of_lt (by omega)]
+      have hm'' : (p &&& mask).val = e.val[it.start.val]!.val * 39081 % 2 ^ 56 := by
+        rw [UScalar.val_and, hm', hp, Nat.and_two_pow_sub_one_eq_mod]
+      have hq' : q.val = e.val[it.start.val]!.val * 39081 / 2 ^ 56 := by
+        change q.val = p.val >>> bits.val at hq
+        rw [hq, hb', hp, Nat.shiftRight_eq_div_pow]
+      refine ⟨hend', by omega, ?_, ?_, by omega⟩
+      · intro j hj
+        rw [hs']
+        by_cases heq : j = it.start.val
+        · subst j
+          rw [array_set_getElem!_eq _ _ _ rfl hi, ite_eq_left (by omega)]
+          change (core.num.U64.wrapping_add (core.num.U64.wrapping_add y
+            (UScalar.cast .U64 (p &&& mask))) c).val = _
+          rw [u64_wadd_val, u64_wadd_val, hy', u64_cast_u128_val, hm'', hc, a24Limb]
+          omega
+        · rw [array_set_getElem!_ne _ _ _ (Ne.symm heq), hs j hj]
+          split_ifs <;> first | rfl | omega
+      · rw [u64_cast_u128_val, hq', hn, a24Carry, Nat.mod_eq_of_lt (by omega)]
+    · simp only [UScalar.ofNatCore_val_eq, hi, ↓reduceIte] at hnext
+      rw [hnext.1]
+      simp only [WP.spec_ok]
+      have h8 : it.start.val = 8 := by omega
+      rw [h8] at hs hc
+      exact ⟨fun i h => by simpa [h] using hs i h, hc⟩
+
+@[step]
+theorem Field.add_a24_spec (a : Field) (e : Loose) (ha : FeTight a) (he : FeLoose e) :
+    fiat_p448_tight_field_element.add_a24 a e ⦃ r =>
+      FeLoose r ∧ feVal r = feVal a + (a24_448 : ZMod p448) * feVal e ⦄ := by
+  unfold fiat_p448_tight_field_element.add_a24
+  step with Field.loose_spec a ha as ⟨s, hs, _⟩
+  subst s
+  simp only [low.p448.LIMBS, lift]
+  step with a24Loop a e ha he as ⟨t, c, ht, hc⟩
+  step as ⟨x, hx⟩
+  step as ⟨t1, ht1⟩
+  step as ⟨i, hi⟩
+  have hi' : i.val = 4 := by scalar_tac
+  step as ⟨y, hy⟩
+  step as ⟨r, hr⟩
+  have hx' : x.val = a24Limb a e 0 := by rw [hx]; simpa using ht 0 (by decide)
+  have hy' : y.val = a24Limb a e 4 := by
+    rw [hy, ← getElem!_pos _ _ (by rw [t1.property]; simp [hi']), hi', ht1,
+      array_set_getElem!_ne _ _ _ (by decide), ht 4 (by decide)]
+  have hc' := a24Carry_bound e he 8 le_rfl
+  have hout : ∀ j < 8, r.val[j]!.val =
+      a24Limb a e j + if j = 0 ∨ j = 4 then a24Carry e 8 else 0 := by
+    intro j hj
+    have hb := a24Limb_bound a e ha he j hj
+    rw [hr]
+    by_cases h4 : j = 4
+    · subst j
+      rw [array_set_getElem!_eq _ _ _ hi'.symm (by simp [hi']), u64_wadd_val,
+        hy', hc, ite_eq_left (Or.inr rfl), Nat.mod_eq_of_lt (by omega)]
+    rw [array_set_getElem!_ne _ _ _ (by omega), ht1]
+    by_cases h0 : j = 0
+    · subst j
+      rw [array_set_getElem!_eq t 0#usize _ (j := 0) rfl (by decide), u64_wadd_val,
+        hx', hc, ite_eq_left (Or.inl rfl), Nat.mod_eq_of_lt (by omega)]
+    rw [array_set_getElem!_ne _ _ _ (by simp [Ne.symm h0]), ht j hj, ite_eq_right (by tauto), add_zero]
+  refine ⟨?_, a24Value a e r hout⟩
+  intro j hj
+  rw [hout j hj]
+  have := a24Limb_bound a e ha he j hj
+  split <;> omega
+
 @[step]
 theorem Loose.carry_spec (a : Loose) (ha : FeLoose a) :
     fiat_p448_loose_field_element.carry a ⦃ r =>
@@ -1845,48 +1978,14 @@ theorem Field.neg_spec (a : Field) (ha : FeTight a) :
 
 @[step]
 theorem ct_is_zero_spec (x : U64) :
-    low.ct.is_zero x ⦃ r => r.val = if x.val = 0 then 1 else 0 ⦄ := by
-  unfold low.ct.is_zero low.ct.opaque U64.Insts.RindLowCtOpaque U64.Insts.RindLowCtOpaque.opaque
-  simp only [core.num.U64.wrapping_neg, lift]
-  step as ⟨i3, hi3⟩
-  have hneg : (⟨-x.bv⟩ : U64).val = (2 ^ 64 - x.val) % 2 ^ 64 := by
-    change (-x.bv).toNat = (2 ^ 64 - x.bv.toNat) % 2 ^ 64
-    exact BitVec.toNat_neg x.bv
-  by_cases hx : x.val = 0
-  · have hneg0 : (⟨-x.bv⟩ : U64).val = 0 := by rw [hneg, hx]; decide
-    have hor0 : (x ||| (⟨-x.bv⟩ : U64)).val = 0 := by
-      simp [UScalar.val_or, hx, hneg0]
-    have hi3_0 : i3.val = 0 := by rw [hi3, hor0]; rfl
-    simp [hx, hi3_0]
-  · have hxlt : x.val < 2 ^ 64 := by scalar_tac
-    have hneg_eq : (⟨-x.bv⟩ : U64).val = 2 ^ 64 - x.val := by rw [hneg]; omega
-    have hdiv : ∀ n < 2 ^ 64, n.testBit 63 = true ↔ 2 ^ 63 ≤ n := fun n hn => by
-      have hq : n / 2 ^ 63 = 0 ∨ n / 2 ^ 63 = 1 := by omega
-      rcases hq with h | h
-      · have ht : n.testBit 63 = false := by rw [Nat.testBit, Nat.shiftRight_eq_div_pow, h]; decide
-        rw [ht]; constructor <;> intro hc <;> first | contradiction | omega
-      · have ht : n.testBit 63 = true := by rw [Nat.testBit, Nat.shiftRight_eq_div_pow, h]; decide
-        rw [ht]; constructor <;> intro _ <;> first | rfl | omega
-    have hor_lt : (x.val ||| (2 ^ 64 - x.val)) < 2 ^ 64 := by
-      have hbd : (x ||| (⟨-x.bv⟩ : U64)).val < 2 ^ 64 := (x ||| (⟨-x.bv⟩ : U64)).bv.isLt
-      have hor_v : (x ||| (⟨-x.bv⟩ : U64)).val = x.val ||| (2 ^ 64 - x.val) := by
-        rw [UScalar.val_or, hneg_eq]
-      omega
-    have hbit : (x.val ||| (2 ^ 64 - x.val)).testBit 63 = true := by
-      rw [Nat.testBit_or]
-      by_cases hhigh : 2 ^ 63 ≤ x.val
-      · rw [(hdiv x.val hxlt).mpr hhigh]; rfl
-      · rw [(hdiv (2 ^ 64 - x.val) (by omega)).mpr (by omega)]; simp
-    have hge : 2 ^ 63 ≤ (x.val ||| (2 ^ 64 - x.val)) := (hdiv _ hor_lt).mp hbit
-    have hi3_v : i3.val = 1 := by
-      rw [hi3, shr_u64_val, UScalar.val_or, hneg_eq]; omega
-    simp [hx, hi3_v]
+    rind.x86_64.p448.low.ct.is_zero x ⦃ r => r.val = if x.val = 0 then 1 else 0 ⦄ :=
+  rind.x86_64.is_zero_spec x
 
 @[step]
 theorem ct_equal_word_spec (a b : Slice U8) (hlen : a.length = b.length) :
-    low.generic.ct_equal.ct_equal_word a b ⦃ r =>
+    rind.x86_64.p448.low.generic.ct_equal.ct_equal_word a b ⦃ r =>
       r.val = if a.val = b.val then 1 else 0 ⦄ := by
-  unfold low.generic.ct_equal.ct_equal_word low.entry.Entry.assert_held
+  unfold rind.x86_64.p448.low.generic.ct_equal.ct_equal_word rind.x86_64.p448.low.entry.Entry.assert_held
   have hlen_eq : (Slice.len a != Slice.len b) = false := by
     simp [Slice.len, hlen]
   simp only [hlen_eq, Bool.false_eq_true, ↓reduceIte]
@@ -1894,40 +1993,16 @@ theorem ct_equal_word_spec (a b : Slice U8) (hlen : a.length = b.length) :
   by_cases h16 : a.length = 16
   · have hb16 : b.length = 16 := by omega
     simp only [h16, hb16, UScalar.ofNatCore_val_eq, ↓reduceDIte]
-    unfold low.x86_64.cpu.ct_compare_16
-    simp only [lift]
-    step with ct_is_zero_spec as ⟨r, hr⟩
-    rw [hr]
-    have hfa : (@Array.from U8 16#usize a.val (by simpa [UScalar.ofNatCore_val_eq] using h16)).val = a.val := by simp
-    have hfb : (@Array.from U8 16#usize b.val (by simpa [UScalar.ofNatCore_val_eq] using hb16)).val = b.val := by simp
-    rw [hfa, hfb]
-    by_cases heq : a.val = b.val
-    · simp only [heq, ↓reduceIte]
-      have h0 : (UScalar.cast .U64 0#usize).val = 0 := by
-        rw [u64_cast_usize_val _ (by simp [UScalar.ofNatCore_val_eq])]; simp [UScalar.ofNatCore_val_eq]
-      simp only [h0, ↓reduceIte]
-    · simp only [heq, ↓reduceIte]
-      have h1 : (UScalar.cast .U64 1#usize).val = 1 := by
-        rw [u64_cast_usize_val _ (by simp [UScalar.ofNatCore_val_eq])]; simp [UScalar.ofNatCore_val_eq]
-      simp only [h1, Nat.one_ne_zero, ↓reduceIte]
+    step with rind.x86_64.ct_compare_16_spec as ⟨d, hd⟩
+    apply rind.x86_64.ct_equal_diff
+    simpa using hd
   · have hb16 : b.length ≠ 16 := by omega
     simp only [h16, hb16, UScalar.ofNatCore_val_eq, ↓reduceDIte]
-    unfold low.x86_64.cpu.ct_compare_bytes core.convert.IntoFrom.into core.convert.FromUsizeU8
-      core.convert.num.FromUsizeU8.from
-    simp only [lift]
-    step with ct_is_zero_spec as ⟨r, hr⟩
-    rw [hr]
-    by_cases heq : a.val = b.val
-    · simp only [heq, ↓reduceIte]
-      have h0 : (UScalar.cast .U64 (⟨BitVec.setWidth UScalarTy.Usize.numBits (0#u8).bv⟩ : Usize)).val = 0 := by
-        change (UScalar.cast .U64 (UScalar.cast .Usize 0#u8)).val = 0
-        rw [u64_cast_usize_val _ (by rw [usize_cast_u8_val]; decide), usize_cast_u8_val]; rfl
-      simp only [h0, ↓reduceIte]
-    · simp only [heq, ↓reduceIte]
-      have h1 : (UScalar.cast .U64 (⟨BitVec.setWidth UScalarTy.Usize.numBits (1#u8).bv⟩ : Usize)).val = 1 := by
-        change (UScalar.cast .U64 (UScalar.cast .Usize 1#u8)).val = 1
-        rw [u64_cast_usize_val _ (by rw [usize_cast_u8_val]; decide), usize_cast_u8_val]; rfl
-      simp only [h1, Nat.one_ne_zero, ↓reduceIte]
+    step with rind.x86_64.ct_compare_bytes_spec a b as ⟨d, hd⟩
+    apply rind.x86_64.ct_equal_diff
+    rw [core.convert.num.FromUsizeU8.from_val_eq, hd, ← hlen, Nat.min_self,
+      List.take_of_length_le (by simp [Slice.length]),
+      List.take_of_length_le (by simp [Slice.length, hlen])]
 
 @[step]
 theorem Field.ct_eq_spec (a b : Field) (ha : FeTight a) (hb : FeTight b) :

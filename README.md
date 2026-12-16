@@ -22,7 +22,7 @@
 
 What happens if you flip one bit in an AES-GCM tag?
 
-Lean checks the [AES-GCM theorem][theorem] for every input to `open_in_place` under its stated assumptions.
+Lean checks the [AES-GCM theorem][theorem] for every input to `open_in_place` whose AAD is one piece or none, under its stated assumptions.
 
 | Input | What Rind does |
 | --- | --- |

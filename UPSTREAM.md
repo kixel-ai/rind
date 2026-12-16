@@ -492,6 +492,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [rust-lang/rust#136113](https://github.com/rust-lang/rust/issues/136113), on rustc's and cc-rs's differing default deployment targets.
 - **Goes when:** cc-rs, or aws-lc-sys, builds for the deployment target rustc uses.
 
+### bindgen 0.73.2 can pair syn 3 with prettyplease 0.2
+
+- **Breaks:** bindgen 0.73.2 (a build dependency of crabgrind 0.4, behind `rind`'s `__ctgrind` feature) accepts `syn >=2,<4` and `prettyplease >=0.2.7,<0.4` independently. Cargo can resolve bindgen 0.73.2 against `syn 3.*` while `prettyplease` stays on `0.2.*` (built on `syn 2`), failing `bindgen` with `E0277` when it passes a `syn 3` `File` to `prettyplease 0.2`.
+- **Reproduce:** resolve `bindgen 0.73.2` against `syn 3.0.10` in `Cargo.lock` and run `sh/subshell.sh ctgrind -- cargo check -p rind --features __ctgrind --lib --locked`.
+- **Workaround:** `admin/audit` rejects `bindgen 0.73.2` paired with `syn 3.*` in `Cargo.lock` during the `pr`-tier `audit` check, and `rs-extended` builds `rind` with `--features __ctgrind`.
+- **Reported:** [rust-lang/rust-bindgen#3448](https://github.com/rust-lang/rust-bindgen/issues/3448).
+- **Goes when:** bindgen ties `prettyplease`'s major version to `syn`'s ([rust-lang/rust-bindgen#3448](https://github.com/rust-lang/rust-bindgen/issues/3448)) and `Cargo.lock` upgrades to that release; then delete `bindgen_syn_errors` from `admin/audit` and `admin/audit-test`.
+
 ### curve25519-dalek cannot compile without SSE
 
 - **Breaks:** curve25519-dalek compiles its AVX2 backend on every x86_64 target, choosing it or the serial one at run time, and LLVM fails to compile it where SSE is off, as on `x86_64-unknown-none` and `x86_64-unknown-uefi`.

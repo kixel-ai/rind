@@ -140,6 +140,7 @@ inputs = [
   ".gitignore",
   "**/.gitignore",
   "admin/audit",
+  "admin/audit-test",
   "admin/sources.toml",
   "admin/upstream-licenses.toml",
   "admin/import-*",

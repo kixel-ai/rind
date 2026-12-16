@@ -65,7 +65,7 @@ verified-garbage's routines re-encoded for it ✓.
 | PBKDF2 | rind |  |  |  |  |
 | Argon2id | Argon2's reference + rind |  |  |  | rind |
 | X25519 | verified-garbage ✓ |  |  |  |  |
-| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  |  |  |  |
+| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind ✓ |  |  |  |  |
 | Ed25519 | verified-garbage ✓ |  |  |  |  |
 | Ed448 | rind ⚡ + OpenSSL ✓ + fiat-crypto ✓ + rind ✓ | OpenSSL ✓ + fiat-crypto ✓ + rind ✓ |  |  |  |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
@@ -136,14 +136,31 @@ verified-garbage's routines re-encoded for it ✓.
 - Sealing in pieces (`aead::Sealer`), on every backend: the one-shot kernels
   above finish the tag in the call, and the proven ones cannot stop part way
   without voiding their proofs, so the sealer runs each backend's AES-CTR and
-  GHASH, or ChaCha20 and a Poly1305 in separate passes: Graviola's scalar one
-  on 64-bit targets, aws-lc's NEON one on armv7 with NEON, and rind's 26-bit
-  one on other 32-bit targets, in place of HACL*'s, which refuses more than
-  2^32 - 1 bytes in all. Sealing a 16 KiB record on a Xeon
-  6973P-C (Granite Rapids) in one piece took 1.69× the one-shot seal's time
-  for AES-128-GCM (1.62× aws-lc-rs's) and 2.16× for ChaCha20-Poly1305 (1.33×
-  aws-lc-rs's), and each call adds 30 to 40 ns, so 16-byte pieces took 35×
-  and 9.1× (`rind-bench`'s `aead_sealer` against the one-shot `16KB` rows).
+  GHASH, or ChaCha20 and a Poly1305 in separate passes: rind's hybrid 4-way
+  26-bit AVX2 (on `x86_64` with AVX2) or NEON (on `aarch64`) Poly1305 for
+  updates of 1024 bytes or more wrapping Graviola's proven scalar one for
+  shorter updates, tails, and `finish` (and other 64-bit targets), aws-lc's
+  NEON one on armv7 with NEON, and rind's 26-bit one on other 32-bit targets,
+  in place of HACL*'s, which refuses more than 2^32 - 1 bytes in all. We did
+  not port RustCrypto's `poly1305` AVX2/NEON backends verbatim because their
+  eager SIMD setup and 12-round AVX2 finalize regressed standalone Poly1305 on
+  short buffers (`0–512` B by 1.2–5.9× on Xeon 6973P-C AVX2, `16–127` B by
+  1.1–1.9× on Apple M5 Pro NEON, and through `1350` B on Neoverse V3 NEON),
+  while one-shot stitched assembly still beats separate AVX2/NEON passes on
+  standard 13-byte AAD by 1.20–2.36× (x86_64 AVX2-only) and 1.19–1.70×
+  (aarch64). Raising the hybrid crossover to 1024 bytes keeps `16–768`-byte
+  updates on the proven scalar path with zero regression while winning from
+  1024 bytes upward across all three cores. On a 16 KiB record in one piece
+  (`rind-bench`'s `aead_sealer` against the one-shot `16KB` rows): AES-128-GCM
+  took 1.69× one-shot (1.62× aws-lc-rs's) on a Xeon 6973P-C, whereas
+  ChaCha20-Poly1305 dropped from 2.16× one-shot (1.33× aws-lc-rs's) to 1.33×
+  one-shot and 0.81× aws-lc-rs's (0.42× RustCrypto's, −29.3% at 16 KiB and
+  −10.5% at 1350 B pieces), to 1.20× one-shot and 0.85× aws-lc-rs's on an
+  Apple M5 Pro (−14.5% / −9.6%), and to 1.37× one-shot and 0.93× aws-lc-rs's
+  on a Neoverse V3 (−5.0% / −2.9%); 4–16 KiB AAD through `Sealer` drops by
+  11–21% (Xeon), 23–34% (M5 Pro), and 6–11% (Neoverse V3), beating aws-lc-rs's
+  one-shot seal on all three hosts. Each `update` call adds 30 to 40 ns, so
+  16-byte pieces took 35× and 9.1×.
   A one-shot call whose AAD comes in two or more pieces runs the same separate
   passes, since the kernels take it as one slice; no piece or one keeps the
   kernels.
@@ -183,7 +200,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | PBKDF2 | verified-garbage ✓ + rind | rind |  |  |
 | Argon2id | libsodium + rind |  | rind |  |
 | X25519 | s2n-bignum ✓ |  | BoringSSL ✓ + curve25519-dalek ✓ | curve25519-dalek ✓ |
-| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
+| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind ✓ |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | Ed25519 | s2n-bignum ✓ + Graviola ✓ + rind ✓ |  | curve25519-dalek ✓ + rind ✓ | curve25519-dalek ✓ + rind ✓ |
 | Ed448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
@@ -1367,7 +1384,9 @@ for loose limbs took 178 ns for both operations. Both widths form the
 ladder's AA + 39081 E by splitting each single-limb product at the
 radix and folding the last carry into the low and middle limbs. This
 leaves a loose sum for the next multiply.
-Fiat-crypto's Coq proof covers only its own operations.
+Fiat-crypto's Coq proof covers only its own operations. On x86_64 and
+aarch64, Lean proves the Rust products, ladder and all-zero rejection
+against RFC 7748 over those field contracts.
 Differential tests check the port's
 residues and bounds and the whole ladder against big-integer arithmetic.
 DHKEM(X448, HKDF-SHA512) uses this agreement with RFC 9180's KEM ID 0x0021.

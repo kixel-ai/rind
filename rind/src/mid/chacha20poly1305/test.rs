@@ -21,7 +21,7 @@ fn pieces_match_one_shot() {
         let mut want_tag = [0; 16];
         key.encrypt(&nonce, aad, &mut want, &mut want_tag).unwrap();
 
-        for piece in [1, 7, 16, 33, 64, 100, 1000] {
+        for piece in [1, 7, 16, 33, 64, 100, 1050] {
             let mut got = msg[..len].to_vec();
             ct::secret_slice(&mut got);
             let mut sealer = ChaCha20Poly1305Sealer::new(&key, &nonce, &[aad]).unwrap();

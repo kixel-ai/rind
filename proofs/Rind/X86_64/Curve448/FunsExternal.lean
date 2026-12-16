@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Core
+public import Rind.X86_64.P448.Funs
 public import Rind.Sha3
 public import Rind.X86_64.Curve448.Types
 @[expose] public section
@@ -15,10 +15,6 @@ External functions for the standalone x86_64 Ed448 translation.
   by `Rind.SpecTest.Core`).
 - `low.ct.{into_secret, into_public}`, `Opaque.opaque`, and `Entry.assert_held`
   are identity / unit guards.
-- `low.x86_64.cpu.{ct_compare_16, ct_compare_bytes}` return `0` iff their inputs
-  are equal (proven in HOL Light in `Rind.X86_64.CtEqual`).
-- `low.p448.fiat.fiat_p448_*` are fiat-crypto's Coq-verified 8×56 Solinas field
-  primitives (contracted and quote-checked in `Rind.X86_64.Curve448Fiat`).
 - `mid.sha3.Sponge` and `mid.sha3.SqueezingSponge` implement FIPS 202's
   `rind.spec.sponge` (proven in `Rind.X86_64.Sha3`).
 - The AVX-512 IFMA dispatch wrappers `low.x86_64.curve448_ifma.*` are declared
@@ -30,6 +26,9 @@ External functions for the standalone x86_64 Ed448 translation.
 -/
 
 namespace rind.x86_64.curve448
+
+/-- Table selection uses the same translated zero test as field equality. -/
+abbrev low.ct.is_zero := rind.x86_64.p448.low.ct.is_zero
 
 def low.ct.into_secret {T : Type _} (x : T) : Result T := ok x
 
@@ -44,54 +43,6 @@ def low.entry.Entry.assert_held : Result Unit := ok ()
 def low.entry.Entry.new_public : Result low.entry.Entry := ok {}
 
 def low.entry.Entry.new_secret : Result low.entry.Entry := ok {}
-
-def low.x86_64.cpu.ct_compare_16 (a b : Std.Array Std.U8 16#usize) : Result Std.Usize :=
-  ok (if a.val = b.val then 0#usize else 1#usize)
-
-def low.x86_64.cpu.ct_compare_bytes (a b : Slice Std.U8) : Result Std.U8 :=
-  ok (if a.val = b.val then 0#u8 else 1#u8)
-
-opaque low.p448.fiat.fiat_p448_add :
-  low.p448.fiat.fiat_p448_loose_field_element →
-  low.p448.fiat.fiat_p448_tight_field_element →
-  low.p448.fiat.fiat_p448_tight_field_element →
-  Result low.p448.fiat.fiat_p448_loose_field_element
-
-opaque low.p448.fiat.fiat_p448_sub :
-  low.p448.fiat.fiat_p448_loose_field_element →
-  low.p448.fiat.fiat_p448_tight_field_element →
-  low.p448.fiat.fiat_p448_tight_field_element →
-  Result low.p448.fiat.fiat_p448_loose_field_element
-
-opaque low.p448.fiat.fiat_p448_opp :
-  low.p448.fiat.fiat_p448_loose_field_element →
-  low.p448.fiat.fiat_p448_tight_field_element →
-  Result low.p448.fiat.fiat_p448_loose_field_element
-
-opaque low.p448.fiat.fiat_p448_carry :
-  low.p448.fiat.fiat_p448_tight_field_element →
-  low.p448.fiat.fiat_p448_loose_field_element →
-  Result low.p448.fiat.fiat_p448_tight_field_element
-
-opaque low.p448.fiat.fiat_p448_relax :
-  low.p448.fiat.fiat_p448_loose_field_element →
-  low.p448.fiat.fiat_p448_tight_field_element →
-  Result low.p448.fiat.fiat_p448_loose_field_element
-
-opaque low.p448.fiat.fiat_p448_selectznz :
-  Std.Array Std.U64 8#usize → Std.U8 →
-  Std.Array Std.U64 8#usize → Std.Array Std.U64 8#usize →
-  Result (Std.Array Std.U64 8#usize)
-
-opaque low.p448.fiat.fiat_p448_from_bytes :
-  low.p448.fiat.fiat_p448_tight_field_element →
-  Std.Array Std.U8 56#usize →
-  Result low.p448.fiat.fiat_p448_tight_field_element
-
-opaque low.p448.fiat.fiat_p448_to_bytes :
-  Std.Array Std.U8 56#usize →
-  low.p448.fiat.fiat_p448_tight_field_element →
-  Result (Std.Array Std.U8 56#usize)
 
 def mid.sha3.Sponge.new (R : Std.Usize) (PAD : Std.U8) : Result (mid.sha3.Sponge R PAD) :=
   ok ⟨[]⟩

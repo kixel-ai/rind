@@ -10,7 +10,3 @@ Bring the full X448 exchange within 10% of OpenSSL on the M5 Pro without slowing
 
 - Profile public-key derivation separately. Compare specializing the constant product with a fixed-base implementation, considering table size and reuse with Ed448.
 - Check the full exchange on Apple silicon and both Arrow Lake core types. Keep RFC 7748 clamping, independent differential tests, ctgrind and the proof scope in sync.
-
-## Related
-
-- [X448 proof](/quest/m2/verified/x448.md) - covers the ladder

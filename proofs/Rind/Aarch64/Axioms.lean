@@ -232,6 +232,174 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms rind.aarch64.sha256x4.block_spec
 
+-- The shared field proves negation for x86_64 Ed448. Its AArch64 copy
+-- uses these two contracts, although no AArch64 API calls negation.
+/-- info: 'rind.aarch64.curve448.fiat_p448_carry_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_carry_spec] -/
+#guard_msgs in
+#print axioms curve448.fiat_p448_carry_spec
+
+/-- info: 'rind.aarch64.curve448.fiat_p448_opp_spec' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_opp_spec] -/
+#guard_msgs in
+#print axioms curve448.fiat_p448_opp_spec
+
+/-- info: rind.aarch64.witness.x448Generate witnesses rind.aarch64.x448_generate; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ p, getrandom.fillBorrowed (Aeneas.Std.Array.repeat 56#usize 0#u8).to_slice = Aeneas.Std.Result.ok p] -/
+#guard_msgs in
+#check_witness x448_generate using witness.x448Generate
+
+/-- info: 'rind.aarch64.x448_generate' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_generate
+
+/-- info: rind.aarch64.witness.x448FromScalar witnesses rind.aarch64.x448_from_scalar; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness x448_from_scalar using witness.x448FromScalar
+
+/-- info: 'rind.aarch64.x448_from_scalar' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_from_scalar
+
+/-- info: rind.aarch64.witness.x448Public witnesses rind.aarch64.x448_public_key; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e,
+     low.entry.Entry.new_public =
+       Aeneas.Std.Result.ok
+         e]; additional axioms: [rind.aarch64.curve448.fiat_p448_add_spec,
+ rind.aarch64.curve448.fiat_p448_relax_spec,
+ rind.aarch64.curve448.fiat_p448_selectznz_spec,
+ rind.aarch64.curve448.fiat_p448_sub_spec,
+ rind.aarch64.curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
+
+/-- info: 'rind.aarch64.x448_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x448_public_key
+
+/-- info: rind.aarch64.witness.x448Agree witnesses rind.aarch64.x448_agree; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness x448_agree using witness.x448Agree
+
+/-- info: 'rind.aarch64.x448_agree' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms x448_agree
+
+/-- info: rind.aarch64.witness.x448Secret witnesses rind.aarch64.x448_shared_secret; outside facts: [] -/
+#guard_msgs in
+#check_witness x448_shared_secret using witness.x448Secret
+
+/-- info: 'rind.aarch64.x448_shared_secret' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms x448_shared_secret
+
+/-- info: rind.aarch64.witness.hpke.x448_parse witnesses rind.aarch64.setup.x448_parse; outside facts: [] -/
+#guard_msgs in
+#check_witness setup.x448_parse using witness.hpke.x448_parse
+
+/-- info: 'rind.aarch64.setup.x448_parse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms setup.x448_parse
+
+/-- info: rind.aarch64.witness.hpke.dh_derive_x448 witnesses rind.aarch64.setup.dh_derive_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness setup.dh_derive_x448 using witness.hpke.dh_derive_x448
+
+/-- info: 'rind.aarch64.setup.dh_derive_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ vg_sha512_compress_sha512_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms setup.dh_derive_x448
+
+/-- info: rind.aarch64.witness.hpke.load_x448 witnesses rind.aarch64.constructors.load_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e] -/
+#guard_msgs in
+#check_witness constructors.load_x448 using witness.hpke.load_x448
+
+/-- info: 'rind.aarch64.constructors.load_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms constructors.load_x448
+
+/-- info: rind.aarch64.witness.hpke.derive_x448 witnesses rind.aarch64.constructors.derive_x448; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ c, low.aarch64.cpu.HaveSha3.check = Aeneas.Std.Result.ok c] -/
+#guard_msgs in
+#check_witness constructors.derive_x448 using witness.hpke.derive_x448
+
+/-- info: 'rind.aarch64.constructors.derive_x448' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ compress_aligned_spec,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ vg_sha512_compress_sha512_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs in
+#print axioms constructors.derive_x448
+
 /-- info: rind.aarch64.witness.x25519Generate witnesses rind.aarch64.x25519_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -1972,6 +2140,8 @@ A change here is a change to the trust base.
  bignum_tomont_p256_spec_generated,
  bignum_tomont_p384_spec_generated,
  compress_aligned_spec,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
  curve25519_x25519_spec_generated,
  curve25519_x25519base_spec_generated,
  p256_scalarmul_spec_generated,
@@ -1988,7 +2158,13 @@ A change here is a change to the trust base.
  vg_p256_ecdh_ffi,
  vg_p256_public_key_ffi,
  vg_p384_public_key_ffi,
- vg_sha512_compress_sha512_ffi] -/
+ vg_sha512_compress_sha512_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
 #print axioms constructors.encap_dh
 
@@ -2025,6 +2201,8 @@ A change here is a change to the trust base.
  bignum_tomont_p256_spec_generated,
  bignum_tomont_p384_spec_generated,
  compress_aligned_spec,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
  curve25519_x25519_spec_generated,
  p256_scalarmul_spec_generated,
  p384_montjscalarmul_spec_generated,
@@ -2032,7 +2210,13 @@ A change here is a change to the trust base.
  sha256_block_data_order_hw_spec_generated,
  sha256_block_data_order_nohw_spec_generated,
  vg_p256_ecdh_ffi,
- vg_sha512_compress_sha512_ffi] -/
+ vg_sha512_compress_sha512_ffi,
+ curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_relax_spec,
+ curve448.fiat_p448_selectznz_spec,
+ curve448.fiat_p448_sub_spec,
+ curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
 #print axioms constructors.decap_dh
 

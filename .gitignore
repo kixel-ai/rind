@@ -39,6 +39,12 @@ proofs/Rind/*/Symmetric/Types.lean
 proofs/Rind/*/Symmetric/Funs.lean
 proofs/Rind/*/Curve25519/Types.lean
 proofs/Rind/*/Curve25519/Funs.lean
+proofs/Rind/*/P448/Types.lean
+proofs/Rind/*/P448/Funs.lean
+proofs/Rind/Aarch64/P448/FunsExternal.lean
+proofs/Rind/Aarch64/Curve448Fiat.lean
+proofs/Rind/Aarch64/Curve448Field.lean
+proofs/Rind/Aarch64/X448.lean
 proofs/Rind/*/Curve448/Types.lean
 proofs/Rind/*/Curve448/Funs.lean
 proofs/Rind/Aarch64/Curve25519/TypesExternal.lean

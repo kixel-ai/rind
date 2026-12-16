@@ -494,7 +494,7 @@ def aead.Algorithm.key_len (self : aead.Algorithm) : Usize :=
   | .Aes192Gcm => 24#usize
   | .Aes256Gcm | .ChaCha20Poly1305 => 32#usize
 
-/-- `Expanded::<C>::expand`, whose `ops` are `C::seal` and `C::open`. -/
+/-- `Expanded::<C>::expand`, whose `ops` are `C`'s `seal`, `open`, `seal_pieces` and `open_pieces`. -/
 def aead.Expanded.expand {C : Type} (CipherInst : aead.Cipher C) (key : Slice U8) : Result aead.Inner := do
   let k ← CipherInst.new key
   CipherInst.inner k
