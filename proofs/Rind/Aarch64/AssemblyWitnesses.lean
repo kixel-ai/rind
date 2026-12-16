@@ -1,5 +1,6 @@
 module
 public import Rind.ExecWitness
+public import Rind.Aarch64.BignumCmpLtCt
 public import Rind.Aarch64.BignumEqCt
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.MlKemCompressCt
@@ -42,6 +43,10 @@ private theorem eqAgree {names a} : taint.Agree names a eqStart eqStart := by
   simp [taint.Agree, taint.AgreeV]
 
 theorem bignum_eq_constant_time : hypotheses_of% bignumEq.constant_time :=
+  pairedRun (M := Rind.AArch64.isa) eqStart 40 trivial eqAgree (by decide +kernel)
+
+-- The same lengths: y longer, so the common limb, then y's top limb.
+theorem bignum_cmp_lt_constant_time : hypotheses_of% bignumCmpLt.constant_time :=
   pairedRun (M := Rind.AArch64.isa) eqStart 40 trivial eqAgree (by decide +kernel)
 
 theorem pointwise_acc_l4_ct : hypotheses_of% MlDsaCt.pointwise_acc_l4_ct :=

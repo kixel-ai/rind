@@ -18,7 +18,8 @@ of a byte and SQRDMULH of 32-bit lanes. ML-DSA uses post-indexed LDR and STR
 of `q` registers and signed widening vector products. Scalar SHA-256
 uses shifted register operations, word loads and stores, and a 128-byte
 frame with four additional spill slots. s2n-bignum's `bignum_eq` uses LDR
-by a register offset scaled by 8 and CSET on EQ.
+by a register offset scaled by 8 and CSET on EQ, and `bignum_lt` CSET on CC
+and SBCS to the zero register.
 The state adds `x29` to VG's. The
 instructions are VG's, run by VG's semantics on VG's part of the state, and
 those below, each transcribing the pseudocode of the Arm Architecture
@@ -268,6 +269,11 @@ inductive Instr
   | csetEq (d : Reg)
   /-- LDR Xt, [Xn, Xm, LSL #3]: a doubleword indexed by a limb count. -/
   | ldrRegShl (t n m : Reg)
+  /-- The borrow bit as a word, via CSINC Xd, XZR, XZR, CS. -/
+  | csetCc (d : Reg)
+  /-- SBCS XZR, Xn, Xm and SBCS XZR, XZR, Xm only set flags. -/
+  | sbcsCmp (n m : Reg)
+  | sbcsCmpZeroLeft (m : Reg)
   /-- CSEL Xd, XZR, Xm, cc. -/
   | cselZeroLeft (d m : Reg) (cc : CondCode)
   /-- Add/subtract with carry, Rm = XZR. -/
@@ -785,6 +791,10 @@ def exec : Instr → State → Option State
   -- DDI 0487 C6.2, LDR (register), 64-bit, option LSL (UXTX), S = 1.
   | .ldrRegShl t n m, s =>
     (s.vg.load (s.vg.gpr n + (s.vg.gpr m <<< 3)) 8).map fun x => { s with vg := s.vg.write .x t x }
+  | .csetCc d, s => some { s with vg := s.vg.write .x d (BitVec.ofNat 64 (!s.vg.c).toNat) }
+  -- DDI 0487 C6.2, SBCS, Rd = 31: AddWithCarry(X[n], NOT(X[m]), PSTATE.C) sets NZCV only.
+  | .sbcsCmp n m, s => some { s with vg := s.vg.flagsAdd (s.vg.gpr n) (~~~(s.vg.gpr m)) s.vg.c }
+  | .sbcsCmpZeroLeft m, s => some { s with vg := s.vg.flagsAdd (0#64) (~~~(s.vg.gpr m)) s.vg.c }
   | .cselZeroLeft d m cc, s =>
     some { s with vg := s.vg.write .x d (if cc.holds s.vg then 0 else s.vg.gpr m) }
   | .adcsZr d n, s => some { s with vg := s.vg.addWithCarry .x d (s.vg.gpr n) 0 s.vg.c }
@@ -851,7 +861,8 @@ def addrs : Instr → State → List Addr
   | .savePair .., s => [s.vg.sp - 16, s.vg.sp - 16 + 8]
   | .subSp .., _ | .addSp .., _ | .addsLsl .., _ | .movMask .., _ | .movn .., _
   | .csetCs .., _ | .adcZero .., _ | .csetmCc .., _ | .csetEq .., _ | .cselZeroLeft .., _
-  | .adcsZr .., _ | .sbcsZr .., _ | .sbcZr .., _ | .sbcsFlags .., _ | .cmpZr .., _ => []
+  | .adcsZr .., _ | .sbcsZr .., _ | .sbcZr .., _ | .sbcsFlags .., _ | .cmpZr .., _
+  | .csetCc .., _ | .sbcsCmp .., _ | .sbcsCmpZeroLeft .., _ => []
   | .stpFrame, s => [s.vg.sp - 16, s.vg.sp - 8]
   | .ldrFp, s => [s.vg.sp]
   | .movFp, _ => []
@@ -1091,6 +1102,9 @@ def Instr.encode : Instr → Option (List Nat)
   | .csetmCc d => some [0xDA9F23E0 ||| d.index]
   | .csetEq d => some [0x9A9F17E0 ||| d.index]
   | .ldrRegShl t n m => some [0xF8607800 ||| Enc.rdnm t.index n.index m.index]
+  | .csetCc d => some [0x9A9F27E0 ||| d.index]
+  | .sbcsCmp n m => some [0xFA000000 ||| Enc.rdnm Enc.r31 n.index m.index]
+  | .sbcsCmpZeroLeft m => some [0xFA000000 ||| Enc.rdnm Enc.r31 Enc.r31 m.index]
   | .cselZeroLeft d m cc => some [0x9A800000 ||| Enc.cond cc <<< 12 ||| Enc.rdnm d.index Enc.r31 m.index]
   | .adcsZr d n => some [0xBA1F0000 ||| n.index <<< 5 ||| d.index]
   | .sbcsZr d n => some [0xFA1F0000 ||| n.index <<< 5 ||| d.index]
