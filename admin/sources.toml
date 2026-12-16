@@ -585,10 +585,10 @@ a ?, and proves rind's Rust around them on the requests they run, from 192 to 25
 815, from 896 to 927, and from 960. It uses those of its x86_64 X25519 and Ed25519, which earn
 a ?, and proves rind's X25519 and Ed25519 API around them on CPUs with AVX-512 IFMA: the key
 types, which pass signing the digest and public key key-pair derivation wrote, and key loading.
-It imports those of its x86_64 RSA routines and proves rind's RSA verification and key loading
-around them, as well as SHA-256 signing for RSA-2048 keys with 1024-bit primes on x86_64 with
-BMI2 and ADX, PSS's where a proven SHA-256 routine runs, from PKCS#1 or PKCS#8 DER whose
-decoding its Lean proof covers, uses ML-KEM-768's and proves rind's encapsulation key check,
+It imports those of its x86_64 RSA routines and proves verification, key loading, SHA-2 signing
+and OAEP around them. The [proofs guide](proofs/README.md#what-is-proven) details the RSA-2048
+and RSA-4096 signing paths on CPUs with BMI2 and ADX, the extra Linux requirement for RSA-4096
+and the key generation model. It uses ML-KEM-768's and proves rind's encapsulation key check,
 encapsulation, key generation, and decapsulation around them, fallback included, which earns
 `?` on the tiers where VG's routines run (encapsulation on x86_64 with and without AVX2 and on
 aarch64 with the SHA-3 instructions, and key generation and decapsulation on x86_64 with

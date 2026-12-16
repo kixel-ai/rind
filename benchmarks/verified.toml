@@ -1889,3 +1889,15 @@ status = "assumed"
 note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
 proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. The quoted dispatch and block loops call Aeneas's translations of CTR and GHASH over hardware AES and PMULL or vpaes and NEON GHASH. admin/prove copies the shared API proof to AArch64. VpaesBinding relates the software path to the Linux machine code."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["rsa4096-pkcs1-sha256-sign"]
+arch = "x86_64"
+os = "linux"
+cpu = ["bmi2", "adx"]
+since = "1d639fb01bbf24b258b454cdd01880e04025115e"
+status = "assumed"
+note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
+proof = "rind's Lean proof of RFC 8017 RSASSA-PKCS1-v1_5 SHA-256 signing for RSA-4096 with 2048-bit primes, including the benchmark's PKCS#8 loader, CRT, fixed-window exponentiation, table gather and fault check. Aeneas translates the Rust below the hand-modelled API dispatch. The proof combines s2n-bignum's HOL Light proofs for its transliterated routines with rind's proofs of the 64-word Montgomery products. For rind's vendored AVX-512 IFMA path, it checks precomputation and assumes the CRT routine meets its specification."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"

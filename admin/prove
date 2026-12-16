@@ -3169,12 +3169,24 @@ rsa_items() {
         'type RsaVerify =' 'impl RsaScheme {' 'enum RsaVerification {' 'impl RsaVerification {' \
         'pub struct VerificationAlgorithm {' 'const fn verification(' 'const fn algorithm(' \
         'pub struct SigningAlgorithm {' 'const fn signing(' \
-        'const PKCS1_SHA256_SCHEME:' 'const PSS_SHA256_SCHEME:' 'pub(crate) const MIN_BITS:' \
+        'const PKCS1_SHA256_SCHEME:' 'const PKCS1_SHA384_SCHEME:' 'const PKCS1_SHA512_SCHEME:' \
+        'const PSS_SHA256_SCHEME:' 'const PSS_SHA384_SCHEME:' 'const PSS_SHA512_SCHEME:' \
+        'pub(crate) const MIN_BITS:' \
         'pub struct KeyPairComponents<B> {' \
         'pub struct PublicKey {' 'struct RsaPublicKeyDer(' 'type Pkcs1Der = low::WaitOnce' 'impl PublicKey {' \
         'pub struct Signature(' 'impl AsRef<[u8]> for Signature {' 'pub struct KeyPair {' 'impl KeyPair {' \
-        '    pub static PKCS1_SHA256: SigningAlgorithm' '    pub static PSS_SHA256: SigningAlgorithm' \
-        '    pub static PKCS1_SHA256: VerificationAlgorithm' '    pub static PSS_SHA256: VerificationAlgorithm'
+        '    pub static PKCS1_SHA256: SigningAlgorithm' \
+        '    pub static PKCS1_SHA384: SigningAlgorithm' \
+        '    pub static PKCS1_SHA512: SigningAlgorithm' \
+        '    pub static PSS_SHA256: SigningAlgorithm' \
+        '    pub static PSS_SHA384: SigningAlgorithm' \
+        '    pub static PSS_SHA512: SigningAlgorithm' \
+        '    pub static PKCS1_SHA256: VerificationAlgorithm' \
+        '    pub static PKCS1_SHA384: VerificationAlgorithm' \
+        '    pub static PKCS1_SHA512: VerificationAlgorithm' \
+        '    pub static PSS_SHA256: VerificationAlgorithm' \
+        '    pub static PSS_SHA384: VerificationAlgorithm' \
+        '    pub static PSS_SHA512: VerificationAlgorithm'
 }
 check_quote X86_64/RsaDispatch rsa_items
 oaep_items() {
@@ -3187,6 +3199,21 @@ oaep_items() {
     items rind/src/high/oaep.rs '    pub fn encrypt('
 }
 check_quote X86_64/RsaOaepApi oaep_items
+oaep_load_items() {
+    items rind/src/high/oaep.rs 'use super::signature::rsa::' '    pub fn generate(' \
+        '    pub fn from_pkcs8(' '    pub fn from_pkcs1(' '    fn new('
+    sed -n '/^impl EncryptingKey {/,/^}/p' rind/src/high/oaep.rs | items /dev/stdin '    pub fn from_pkcs1('
+    items rind/src/high/oaep.rs '    pub fn from_spki(' '    pub fn from_components(' '    fn checked('
+}
+check_quote X86_64/RsaOaepLoad oaep_load_items
+rsa_generate_items() {
+    items rind/src/high/rsa.rs '    pub(crate) fn generate(size: RsaKeySize)'
+    items rind/src/mid/rsa_priv.rs '    pub(crate) fn generate('
+    items rind/src/mid/rsa_key_size.rs 'pub enum RsaKeySize {' '    pub(crate) fn prime_bits('
+    items rind/src/mid/rsa_priv/generate.rs 'pub(super) fn generate_key(' 'fn random_prime(' 'fn random_prime_one('
+    items rind/src/low/posint.rs '    pub(crate) fn mod_inverse('
+}
+check_quote X86_64/RsaGenerate rsa_generate_items
 # The models' `Ops` hold nothing, since the quoted constructor builds the only
 # one; `Masker<C>` holds only the key, since the quoted `Masker::new` builds
 # each with `C::mask`; and a digest `Algorithm` is which static it is. That
@@ -3294,7 +3321,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # `Key` and `Context`, which hold function pointers, are not.
 # On x86_64, RSA verification is translated from `high::rsa::VerifyingKey`,
 # the private key's loading and operation from `RsaPrivateKey::new` and
-# `RsaPrivateKey::private_op`, and SHA-256 signing and key loading from
+# `RsaPrivateKey::private_op`, and SHA-2 signing and key loading from
 # `high::rsa::SigningKey`, OAEP from `VerifyingKey::encrypt_oaep` and
 # `SigningKey::decrypt_oaep` over `pkcs1::encode_oaep` and `decode_oaep`.
 # `SigningKey`'s `private_components` and
@@ -3308,7 +3335,7 @@ only_quoted rind/src/aead.rs "$out/AeadDispatch.rs" '= Algorithm \{'
 # models the AVX2 gather. pyca/verified-garbage's AVX-512 IFMA public
 # operation and CRT, and its `R² mod n`, are opaque behind
 # `RsaIfma::public`, `IfmaCrt::crt`, and `Precompute::precompute`, which
-# `VgRsa.lean` proves. Its DER encoding is opaque too, its DER
+# `VgRsa.lean` proves. It translates public DER encoding on x86_64. Its DER
 # decoding is `Rind.Der`'s, and `RsaDispatch.lean` models
 # `signature::rsa::PublicKey` and `KeyPair` above it. `RsaOaepApi.lean` models
 # OAEP's function pointers and buffer writes over the translated operations.
@@ -3737,7 +3764,6 @@ rsa=(
     --start-from crate::high::rsa::VerifyingKey::from_components
     --start-from crate::high::rsa::VerifyingKey::from_pkcs1_der
     --start-from crate::high::rsa::VerifyingKey::from_spki_der
-    --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der
     --start-from crate::high::rsa::VerifyingKey::modulus_len_bits
     --start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha1
     --start-from crate::high::rsa::VerifyingKey::verify_pkcs1_sha256
@@ -3748,7 +3774,6 @@ rsa=(
     --start-from crate::high::rsa::VerifyingKey::verify_pss_sha512
     --opaque crate::high::rsa::pkcs1_components
     --opaque crate::high::rsa::spki_components
-    --opaque 'crate::high::rsa::_::to_pkcs1_der'
     --include crate::low::posint
     --include crate::low::ct::public_slice
 )
@@ -4404,10 +4429,8 @@ extract_kdf() {
 # the same Rust on every target, generic over no curve, and returns only
 # slices of its input, a `bool`, and errors, which mean the same in every
 # namespace, so one proof under `proofs/Rind/Der/` covers them all. Aeneas's
-# usize is of either width. The encoder, whose methods hold nested mutable
-# borrows, the encoded lengths, `Integer::new`, which only encoding calls, and
-# the `Debug` impls are opaque; no decoding calls them, and
-# `proofs/Rind/Der/{Types,Funs}External.lean` declare them. `low::ct` is opaque
+# usize is of either width. The encoding methods and `Debug` impls stay opaque here.
+# The x86_64 RSA translation includes the public key encoder. `low::ct` is opaque
 # too, since Aeneas writes the `==` passed to `into_public` as a `Prop`, and
 # `FunsExternal.lean` takes it at `bool`.
 extract_der() {
@@ -4437,8 +4460,6 @@ extract_der() {
         --start-from crate::high::asn1::oid::secp521r1 \
         --opaque crate::low \
         --opaque crate::high::asn1::Integer::new \
-        --opaque crate::high::asn1::Encoder \
-        --opaque 'crate::high::asn1::Encoder::_' \
         --opaque 'crate::high::asn1::_::encode' \
         --opaque 'crate::high::asn1::_::encode_with_tag' \
         --opaque 'crate::high::asn1::pkix::_::encode_with_tag' \
@@ -4875,6 +4896,14 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --include crate::low::x86_64::mont::karatsuba_mul \
     --include crate::low::x86_64::mont::karatsuba_sqr \
     --include crate::low::x86_64::mont::redc_8n \
+    --include crate::high::asn1 \
+    --opaque 'crate::high::asn1::_::fmt' \
+    --opaque 'crate::high::asn1::pkix::_::fmt' \
+    --start-from crate::high::rsa::VerifyingKey::to_pkcs1_der \
+    --start-from crate::mid::rsa_priv::generate::candidate \
+    --start-from crate::mid::rsa_priv::generate::ordered \
+    --start-from crate::mid::rsa_priv::generate::finish \
+    --opaque 'crate::low::posint::_::mod_inverse' \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::new \
     --start-from crate::mid::rsa_priv::RsaPrivateKey::private_op \
     --start-from crate::high::rsa::SigningKey::from_components \
@@ -4883,7 +4912,11 @@ translating extract_family x86_64 X86_64 Rsa "${rsa[@]}" "${x86_64_checking[@]}"
     --start-from crate::high::rsa::SigningKey::public_key \
     --start-from crate::high::rsa::SigningKey::modulus_len_bytes \
     --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha384 \
+    --start-from crate::high::rsa::SigningKey::sign_pkcs1_sha512 \
     --start-from crate::high::rsa::SigningKey::sign_pss_sha256 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha384 \
+    --start-from crate::high::rsa::SigningKey::sign_pss_sha512 \
     --include crate::low::ct \
     --opaque crate::low::ct::opaque_u32 \
     --opaque crate::low::ct::opaque_u64 \

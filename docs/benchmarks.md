@@ -1858,6 +1858,7 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-145) |
 | ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-146) |
 | ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-147) |
+| ? | rind | `rsa4096-pkcs1-sha256-sign` | x86_64 with bmi2, adx on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-148) |
 
 ## Updating this report
 

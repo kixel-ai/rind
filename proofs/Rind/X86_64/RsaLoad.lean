@@ -449,7 +449,7 @@ theorem rsa_key_pair_new_spec (h : Runs) (key : high.rsa.SigningKey) (k : rind.d
   simp only [high.signature.rsa.PublicKey.from_key, bind_ok, WP.spec_ok]
   subst hpk
   obtain ⟨hinv, hn, he, hp, hq, hd, hdp, hdq, hi, hpw, hok⟩ := hk
-  exact ⟨_, rfl, ⟨hinv, rfl, public_loaded hinv hn he, hd, hp, hq, hdp, hdq, hi, hpw, hok.2.crt⟩, hok⟩
+  exact ⟨_, rfl, ⟨hinv, rfl, public_loaded hinv hn he, hd, hp, hq, hdp, hdq, hi, hpw, hok.2.crt, hok.2.nMin⟩, hok⟩
 
 /-- A DER key pair loads exactly when its decoding succeeds and its
 integers meet `CanLoad`. It holds those integers and its own public key. -/

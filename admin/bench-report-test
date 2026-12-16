@@ -993,6 +993,22 @@ class Verified(unittest.TestCase):
                     self.assertFalse(marked(row, cpu | {"bmi2": 0}))
             self.assertTrue(marked(pss, avx2, os="macOS"))
 
+    def test_rsa4096_sign_uses_linux_products_with_either_crt(self):
+        table = br.load_verified()
+        row = br.row_name("rsa4096-pkcs1-sha256-sign/{lib}")
+        since = "1d639fb01bbf24b258b454cdd01880e04025115e"
+        for ifma in [0, 1]:
+            cpu = {"bmi2": 1, "adx": 1, "avx512ifma": ifma}
+            host = {"cpu": {"arch": "x86_64"}, "os": "Linux", "rind_cpu": {"cpuid": cpu}, "main": since}
+            proof = br.proof_for(table, "rind", row, host)
+            self.assertIsNotNone(proof)
+            self.assertEqual(br.status_of(proof), "assumed")
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"main": since + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"os": "macOS"}))
+            for feature in ["bmi2", "adx"]:
+                missing = host | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
+                self.assertIsNone(br.proof_for(table, "rind", row, missing))
+
     def test_p521_earns_its_tick_only_when_measured_since_its_proof(self):
         # The proven comb and twin multiplication first ran in kixel-ai/rind#1551.
         proven = "8babc5bc7e7fd0c1f318a616d63d7fb9226870b7"

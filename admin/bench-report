@@ -1763,6 +1763,8 @@ def load_verified(path=VERIFIED):
     with open(path, "rb") as f:
         entries = tomllib.load(f).get("verified", [])
     rows = [row_name(op) for op in OPERATIONS]
+    # The larger RSA signing sizes in rind-bench/benches/rsa_priv.rs run weekly.
+    rows.append("rsa4096-pkcs1-sha256-sign")
     # The weekly-only SHA-256 update rows use CHUNKS in rind-bench/benches/sha2.rs,
     # the SHA-1 and MD5 rows HASH_SIZES in rind-bench/benches/sha1.rs and
     # md5.rs, and the HMAC-SHA1 rows HASH_SIZES in rind-bench/benches/hmac.rs.

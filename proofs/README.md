@@ -163,7 +163,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `GcmStreamModel`, `Hide`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -235,7 +235,8 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 The hand models [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md)
 retires stay until Aeneas translates the Rust they quote: the dispatch models,
 `Dispatch`, `QuicDispatch`, `DigestDispatch`, `DigestAlgorithm`,
-`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `EcdsaDispatch`,
+`HmacDispatch`, `AeadDispatch`, `RsaDispatch`, `RsaOaepApi`, `RsaOaepLoad`,
+`RsaGenerate`, `EcdsaDispatch`,
 `P256Dispatch`, and `P384Dispatch`, on function pointers and calls through `&dyn`
 ([AeneasVerif/aeneas#1500](https://github.com/AeneasVerif/aeneas/issues/1500));
 `DigestAlgorithm`'s `Digest` also on `'static` borrows
@@ -252,6 +253,9 @@ into a side branch
 ([#1053](https://github.com/AeneasVerif/aeneas/issues/1053)).
 `X86_64`'s `AesNohwCbcModel` and the composed loop in `AesGcmModel` also
 depend on [mutable chunk iteration](/UPSTREAM.md#aeneas-cannot-translate-several-kinds-of-rust).
+`RsaGenerate` keeps the last iteration of the two dynamic random sources
+and the primality and distance filters. Aeneas translates the candidate
+construction, sorting, exponent derivation and final key checks.
 `GcmStreamModel` and the `Sealer` dispatch in `AeadDispatch` retain the
 key borrow across mutable calls, with mutable chunk and zipped iteration
 in `GcmSealer`.
@@ -857,7 +861,7 @@ those inputs, in any worktree, restores in under a second.
   and verification proofs shared with the portable backend. These cover
   PKCS#1 v1.5 with SHA-1, SHA-256, SHA-384 and SHA-512 and PSS with the
   three SHA-2 hashes. As in the ARMv7 hash proofs, the input message
-  slice must be shorter than `2^32` bytes. The signature API proof covers its SHA-256 statics,
+  slice must be shorter than `2^32` bytes. The signature API proof covers all six SHA-2 statics,
   PKCS#1 and SPKI public key loading and loading from components.
   `Rind/Armv7/Rsa/Axioms.lean` pins their dependencies. The products also
   apply to private primes. The proof stops short of RSA signing on armv7.
@@ -2890,8 +2894,9 @@ it refuses. A total-correctness statement, it also shows the decoding never
 panics; the translation has no loop or recursion, so its work is a fixed
 number of slice operations, none longer than the input. `der_verifies_iff` turns that into the verdict
 above for any check, such as ECDSA's, that holds only of r and s that fit L
-bytes. The ASN.1 encoder, which signing's `fixed_to_asn1` runs, and its
-`Debug` impls are opaque in that translation, and `Rind/Der/FunsExternal.lean`
+bytes. The decoding translation leaves the ASN.1 encoding methods and
+`Debug` opaque. The x86_64 RSA translation includes the encoder for the
+public key cached by OAEP. `Rind/Der/FunsExternal.lean`
 takes `low::ct::into_public` at `bool`, the identity, since Aeneas writes the
 `==` passed to it as a `Prop`.
 
@@ -5158,7 +5163,7 @@ block's keystream, over the tail.
 `chacha20_apply_keystream` assumes `RunsCipher`: the entry guard admits the
 call, constructing the VG state succeeds, and the SVE2 check returns.
 
-RSASSA-PKCS1-v1_5 and RSASSA-PSS verification with SHA-256 on x86_64, from
+RSASSA-PKCS1-v1_5 and RSASSA-PSS verification with SHA-256, SHA-384 and SHA-512 on x86_64, from
 the signature API's `rsa::PublicKey` to the Montgomery products, in
 `Rind/X86_64/RsaDispatch.lean`, against RFC 8017 as `Rind/Rsa.lean`
 transliterates it:
@@ -5175,11 +5180,12 @@ transliterates it:
 - `rsa_signature_from_components_spec`: the same for a key
   `PublicKey::from_components` returns, with N and E its components read
   big-endian;
-- `rsa_pkcs1_sha256_verify_spec`, `rsa_pss_sha256_verify_spec`: such a key's
-  `verify` with `verify::PKCS1_SHA256` or `verify::PSS_SHA256` refuses the
-  key if N is under 2048 bits, and otherwise accepts exactly the signatures
-  RSASSA-PKCS1-V1_5-VERIFY accepts under (N, E) with SHA-256's
-  `DigestInfo`, or RSASSA-PSS-VERIFY with MGF1-SHA-256 and a 32-byte salt;
+- `rsa_pkcs1_sha256_verify_spec`, `rsa_pss_sha256_verify_spec` and the
+  corresponding SHA-384 and SHA-512 theorems cover the six SHA-2 statics.
+  `verify` refuses a modulus under 2048 bits. Above that floor it accepts
+  exactly the signatures RSASSA-PKCS1-V1_5-VERIFY accepts under (N, E) with
+  the selected hash's `DigestInfo`, or RSASSA-PSS-VERIFY with the same hash
+  for MGF1 and a 32-, 48- or 64-byte salt matching the digest length.
 - `rsa2048_mont_products`: on a CPU with BMI2 and ADX, a 2048-bit modulus's
   Montgomery products, s2n-bignum's Karatsuba routines and Montgomery
   reduction, return their results.
@@ -5202,11 +5208,10 @@ runs pyca/verified-garbage's AVX-512 IFMA routine for the exponent 65537 and
 form on bytes that verification calls (`public_op_bytes_spec`),
 `Rind/X86_64/RsaBytes.lean` the conversions between
 bytes and words, and `Rind/X86_64/{RsaVerify,RsaPss}.lean`
-EMSA-PKCS1-v1_5's encoding check and EMSA-PSS-VERIFY. A key encodes its
-PKCS#1 DER on first use, not at load, so no loader runs the ASN.1 encoder,
-which the translation leaves opaque. The loaders assume
+EMSA-PKCS1-v1_5's encoding check and EMSA-PSS-VERIFY. A signature key encodes its
+PKCS#1 DER on first use. OAEP keys encode at load, as described below. The loaders assume
 that the entry guard holds and `Runs`, and each `verify`
-theorem `Runs`, `Sha256Blocks`, messages of at most `maxInput` bytes, and
+theorem `Runs`, `Sha256Blocks` or `RunsSha512`, messages of at most `maxInput` bytes, and
 `MontProducts k`, that `low::x86_64::mont`'s products
 return their results at the modulus's width of k words, and
 `IfmaCheckReturns`, that the CPU check for AVX-512 IFMA returns.
@@ -5228,7 +5233,7 @@ after the return that the Linux object lacks.
 `bn_mulx4x_mont` and `bn_sqrx8x_mont` take.
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and a key keeps its encoding in a `WaitOnce`, which
-`Rind/X86_64/RsaDispatch.lean` models for these two algorithms and for key
+`Rind/X86_64/RsaDispatch.lean` models for all six SHA-2 algorithms and for key
 loading, a load leaving the cell empty. On aarch64 Linux and macOS,
 `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
 products for `MontArgs`'s inputs from the axiom restating
@@ -5248,10 +5253,11 @@ project's Lean proof; otherwise it is rind's, with primes of 16 or 32 words,
 where aws-lc's dual RSAZ does not run (`NoRsazPair`), given `MontProducts` at
 the primes' width. `private_op_rsa2048_spec` discharges the products, by
 s2n-bignum's Karatsuba routines at 16 and 32 words, and the dual RSAZ for
-RSA-2048; RSA-4096's fault check's products at its 64-word modulus follow
-from `mont_products` given that `HaveBmi2Adx.check` returns, and
-`LinuxBuild` if it finds BMI2 and ADX. Composing those products
-with `private_op_spec` remains open. `Rind/X86_64/RsaExp.lean` proves
+RSA-2048. `private_op_rsa4096_spec` does the same for RSA-4096 on Linux
+with BMI2 and ADX. The fault check uses `mont_products` at 64 words.
+For 32-word primes and a 64-word modulus, the constructor proves that a
+key without VG precomputation has no IFMA token. This rules out the dual
+RSAZ path for those keys. `Rind/X86_64/RsaExp.lean` proves
 `mont_exp`'s fixed-window exponentiation on that path, and
 `Rind/X86_64/RsaGather.lean` its table gather on both paths `HaveAvx2::check`
 picks, over `Rind/X86_64/GatherModel.lean`'s hand model of the AVX2 one.
@@ -5296,39 +5302,46 @@ BMI2 and ADX. This and `Runs` give `MontProducts` at every width through
 drop `LinuxBuild` for DER whose decoded primes have 1024 bits, on a CPU
 with BMI2 and ADX, whose products at their 16 words are s2n-bignum's Karatsuba routines.
 
-RSASSA-PKCS1-v1_5 and RSASSA-PSS signing with SHA-256 on x86_64, from the
-signature API's `rsa::KeyPair` to the private operation, in
-`Rind/X86_64/RsaDispatch.lean` over `Rind/X86_64/RsaSign.lean`, against RFC
-8017 as `Rind/Rsa.lean` transliterates it:
+On x86_64, `Rind/X86_64/RsaDispatch.lean` and `Rind/X86_64/RsaSign.lean`
+prove the signature API against RFC 8017 for all six SHA-2 signing statics.
+`RsaHash` selects SHA-256, SHA-384 or SHA-512, its `DigestInfo`, digest
+length, and translated signing methods. For a pair meeting `RsaKeyPairOf`:
 
-- `rsa_pkcs1_sha256_sign_spec`, `rsa_pss_sha256_sign_spec`: a key pair
-  meeting `RsaKeyPairOf`, as the loaders above return, `sign`s with
-  `sign::PKCS1_SHA256` to RSASSA-PKCS1-V1_5-SIGN with SHA-256's
-  `DigestInfo`, and with `sign::PSS_SHA256` to RSASSA-PSS-SIGN with
-  MGF1-SHA-256 and a 32-byte salt the system random source drew, both with
-  RSASP1 by the CRT, whose result raised to `e` modulo `n` the private
-  operation's fault check found to be the encoded message's representative,
-  or refuses with `Fault` where that check fails, which two primes rule out,
-  or, for PSS, with `RngFailed` where the draw fails;
-- `rsa2048_pkcs1_sha256_sign_spec`, `rsa2048_pss_sha256_sign_spec`: the same
-  for RSA-2048 with primes of 1024 bits on a CPU with BMI2 and ADX, its
-  products s2n-bignum's Karatsuba routines at 16 and 32 words.
+- `rsa_pkcs1_sign_spec` returns RSASSA-PKCS1-V1_5-SIGN.
+- `rsa_pss_sign_spec` returns RSASSA-PSS-SIGN with the same hash for MGF1
+  and the digest-length salt drawn by the system source, or `RngFailed` if
+  that draw fails. The stored bit length equals the reconstructed modulus's
+  bit length. The private loader's 2047-bit minimum leaves room even for
+  SHA-512 and its 64-byte salt.
+- Both use RSASP1 by the CRT and return `Fault` if the result raised to
+  the public exponent fails the check against the encoded representative.
+  The `rsa2048_` and `rsa4096_` variants discharge the products and
+  `NoRsazPair` with half-width primes on BMI2 and ADX, with `LinuxBuild`
+  for RSA-4096. The general theorems take the same product and dispatch
+  premises as `private_op_spec`.
 
-`PubKeyInv` equates the reconstructed modulus's bit length with the stored
-bit length that determines the PSS encoding width. Signing uses the PKCS#1
-v1.5 encoding proof shared with verification and proves EMSA-PSS-ENCODE
-(`encode_pss_sig_spec`), over any hash meeting `HashSpec` and any random
-source whose draws return, with the salt it drew, which the functional spec
-leaves out. The signing theorems assume `Runs`, `Sha256Blocks`, messages of
-at most `maxInput` bytes, and `IfmaCheckReturns`, and, as `private_op_spec`
-does, `MontProducts` at the modulus's width and, where rind's CRT runs, at
-the primes' with `NoRsazPair`. PSS also assumes the system source returns on
-its zeroed 32-byte salt buffer. The proof tracks that slice through the
-padding and separator writes. A key pair `KeyPair::generate` returns is not covered yet:
-key generation's proof is [its quest's](/quest/m1/rsa-sign.md) last
-item. `KeyPair::sign` reaches each algorithm through a function pointer and
-writes the signature with `Buffer::write`, which
-`Rind/X86_64/RsaDispatch.lean` models for these two algorithms.
+The shared lemmas take `RsaHash.Spec`, which supplies a `HashSpec` and
+connects it to the translated methods without hash-specific axioms.
+Each per-hash theorem assumes `Runs`, `IfmaCheckReturns`, messages of at
+most `maxInput` bytes and the selected hash's dispatch conditions.
+For example, `rsa4096_pkcs1_sha256_sign_spec` takes `Sha256Blocks` and
+depends only on SHA-256 compression axioms for its hash. The SHA-384 and
+SHA-512 variants take `RunsSha512`. PSS also assumes that the system
+draw returns on the zeroed salt buffer. The proof tracks the salt through
+the padding and separator writes and the signature through `Buffer::write`.
+
+`Rind/X86_64/RsaGenerate.lean` proves what a successful `KeyPair::generate`
+or `DecryptingKey::generate` returns for every supported size. The key
+meets `RsaKeyPairOf`, including RFC 8017's CRT relations, at the requested
+bit length with e = 65537 and each prime fitting half that width.
+The proof that d < lcm(p − 1, q − 1) connects the translated word loops to
+the arithmetic lemmas in `RsaExponents.lean`. It covers binary GCD, both
+exact divisions and inversion modulo 65537. The last-iteration model
+supplies two arbitrary draws of the requested width. Aeneas translates
+bit forcing, parsing, the masked swap, derivation of d, dp and dq, and
+the product and constructor. Only the coefficient words from `mod_inverse`
+are arbitrary. The constructor validates their CRT relation. The claims
+exclude randomness, probabilistic primality, retry behavior and termination.
 
 OAEP's encoding and decoding on x86_64, in `Rind/X86_64/RsaOaep.lean`,
 against `Rind/Rsa.lean`'s `emeOaepEncode` and `emeOaepDecode`, RFC 8017's
@@ -5348,7 +5361,13 @@ meeting `HashSpec`, for buffers of at most 1024 bytes:
 `Rind/X86_64/RsaOaepApi.lean` models the OAEP API's algorithm pointers
 and calls through `Buffer::write` on live keys. Aeneas translates the
 operations from `high::rsa` down and the returned buffers' `AsRef`.
-The proof starts after key loading and DER encoding, and excludes drop.
+`RsaOaepLoad.lean` proves the PKCS#1, SPKI and component public loaders
+and the PKCS#1 and PKCS#8 private loaders. A key must meet the corresponding
+signature loader's conditions and the 2048-bit OAEP minimum. The returned
+key binds the supplied algorithm and, for decryption, its own public key.
+`RsaDer.lean` proves `to_pkcs1_der_spec` over the translated encoder.
+The canonical PKCS#1 public DER fits the 1088-byte buffer even at the
+maximum width. Drop is outside the model.
 
 - `rsa_oaep_encrypt_spec` proves that `oaep::EncryptingKey::encrypt` on a
   key meeting `KeyLoaded` returns `rsaesOaepEncrypt` for the seed the system
@@ -5457,9 +5476,10 @@ The following proofs also cover the outer key encodings and dispatch.
 Outstanding corollaries include X448 agreement, armv7 NIST key loading
 and agreement and armv7 RSA key loading and SHA-256 verification. X448
 PKCS#8 and Ed448 public key parsing and verification still need their
-outer entry points. RSA-OAEP loading and decryption, the unmodeled RSA
-and ECDSA verification statics, and aarch64 RSA and the signing-key
-dispatcher depend on the related quests.
+outer entry points. The x86_64 RSA-OAEP loaders, encryption and
+decryption and the SHA-384 and SHA-512 RSA verification statics need
+`PanicFree` corollaries. The remaining verification statics, aarch64 RSA
+and its signing-key dispatcher depend on the related quests.
 
 ## The portable backend
 
@@ -5545,8 +5565,7 @@ some code with other targets.
   limbs. For P-521, `low/generic/limb64.rs` uses the same point and
   scalar code in `p521.rs` with a different fiat-crypto field. P-256
   and P-384 also use different scalar arithmetic on 64-bit limbs.
-- RSA: [signing](/quest/m1/rsa-sign.md), over the products
-  verification's proof runs on here, and
+- RSA: signing over the products used by verification, and
   [verification on 32-bit limbs](/quest/m3/verified/rsa-portable-limb32.md);
 - SHA-1: `low::generic::sha1`, the block function `Sha1Blocks` stands for
   here, in [SHA-1's quest](/quest/m3/verified/sha1.md).
@@ -5822,8 +5841,10 @@ tier covers other Poly1305 implementations, so it cannot carry this proof.
   `Rind/X86_64/RsaDispatch.lean` gives the hand model of the signature API's RSA
   public keys and key pairs and its theorems. `Rind/X86_64/{RsaGather,RsaExp,RsaPrivate}.lean`:
   the private operation's proof, and `Rind/X86_64/{RsaPrivKey,RsaLoad,RsaSign}.lean`:
-  private key loading's and signing's. `Rind/X86_64/{RsaOaep,RsaOaepApi}.lean`
-  prove OAEP encoding and decoding and the API operations over them.
+  private key loading's and signing's. `Rind/X86_64/RsaGenerate.lean` and
+  `RsaPipeline.lean` prove generation's result, using `RsaCandidates.lean` and
+  `RsaDerive.lean`. `Rind/X86_64/{RsaDer,RsaOaepLoad,RsaOaep,RsaOaepApi}.lean`
+  prove OAEP key loading, encoding and decoding and the API operations over them.
 - `Rind/Aarch64/RsaMont.lean`: the Montgomery product proofs derived from
   `Rind/Aarch64/Generated/RsaMont.lean`.
 - `Rind/SymCrypt/{Defs,Sha3}.lean`: SymCrypt's Lean FIPS 202 spec, vendored;

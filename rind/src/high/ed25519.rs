@@ -30,9 +30,7 @@ impl Ed25519VerifyingKey {
             subjectPublicKey: asn1::BitString::new(&pub_key_buffer[..]),
         };
 
-        let len = spki
-            .encode(&mut asn1::Encoder::new(output))
-            .map_err(|_| Error::WrongLength)?;
+        let len = spki.encode(output, 0).map_err(|_| Error::WrongLength)?;
         #[expect(
             clippy::indexing_slicing,
             reason = "encode returns the bytes it wrote into output, so len <= output.len()"
@@ -188,7 +186,7 @@ impl Ed25519SigningKey {
 
         let mut private_key_buf = [0u8; 34];
         let private_key_len = asn1::OctetString::new(self.0.as_seed_bytes())
-            .encode(&mut asn1::Encoder::new(&mut private_key_buf))
+            .encode(&mut private_key_buf, 0)
             .map_err(|_| Error::WrongLength)?;
         assert_eq!(private_key_len, private_key_buf.len());
 

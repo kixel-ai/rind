@@ -432,7 +432,7 @@ macro_rules! montgomery_curve {
             let _entry = low::Entry::new_secret();
             let mut private_key = [0u8; $len + 2];
             let len = asn1::OctetString::new(&key.secret_bytes())
-                .encode(&mut asn1::Encoder::new(&mut private_key))
+                .encode(&mut private_key, 0)
                 .map_err(|_| Error::WrongLength)?;
             let encoded = pkcs8::Key::construct(
                 #[expect(

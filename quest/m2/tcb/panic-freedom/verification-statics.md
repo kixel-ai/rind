@@ -2,7 +2,7 @@
 
 ## Goal
 
-Every RSA and ECDSA verification static that `rind` keeps and that `proofs/Rind/X86_64/RsaDispatch.lean` and `EcdsaDispatch.lean` do not model has a `PanicFree` theorem for its verifier, in the statement shape [parsers-and-entries](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) states, pinned in `Rind/<Arch>/Axioms.lean` on every target that proves RSA or ECDSA verification. Non-goal: RSA's `PKCS1_SHA384`, `PKCS1_SHA512`, `PSS_SHA384`, and `PSS_SHA512`, which [rsa-sign](/quest/m1/rsa-sign.md) models and `parsers-and-entries` covers.
+Every RSA and ECDSA verification static that `rind` keeps and that `proofs/Rind/X86_64/RsaDispatch.lean` and `EcdsaDispatch.lean` do not model has a `PanicFree` theorem for its verifier, in the statement shape [parsers-and-entries](/quest/m2/tcb/panic-freedom/parsers-and-entries.md) states, pinned in `Rind/<Arch>/Axioms.lean` on every target that proves RSA or ECDSA verification. Non-goal: RSA's `PKCS1_SHA384`, `PKCS1_SHA512`, `PSS_SHA384`, and `PSS_SHA512`, which [RsaDispatch](/proofs/Rind/X86_64/RsaDispatch.lean) models and `parsers-and-entries` covers.
 
 ## Plan
 

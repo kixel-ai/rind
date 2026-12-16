@@ -243,7 +243,7 @@ impl<P: ParameterSet> KeyPair<P> {
         };
         let mut private_key_buf = [0u8; MAX_PRIVATE_KEY_LEN];
         let len = private_key
-            .encode(&mut asn1::Encoder::new(&mut private_key_buf))
+            .encode(&mut private_key_buf, 0)
             .expect("sized for the largest key");
         #[expect(
             clippy::indexing_slicing,
