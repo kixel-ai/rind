@@ -479,6 +479,17 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms x25519_from_scalar
 
+/-- info: rind.armv7.witness.x25519FromScalar witnesses rind.armv7.x25519_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs (whitespace := lax) in
+#check_witness x25519_pkcs8_panic_free using witness.x25519FromScalar
+
+/-- info: 'rind.armv7.x25519_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs (whitespace := lax) in
+#print axioms x25519_pkcs8_panic_free
+
 /-- info: rind.armv7.witness.x25519Public witnesses rind.armv7.x25519_public_key; outside facts: [] -/
 #guard_msgs in
 #check_witness x25519_public_key using witness.x25519Public
@@ -605,6 +616,40 @@ A change here is a change to the trust base.
  sha512_block_data_order_nohw_spec_generated] -/
 #guard_msgs in
 #print axioms ed25519_public_key_new
+
+/-- info: rind.armv7.witness.ed25519Parse witnesses rind.armv7.ed25519_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_pkcs8_panic_free using witness.ed25519Parse
+
+/-- info: 'rind.armv7.ed25519_pkcs8_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle,
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_pkcs8_panic_free
+
+/-- info: rind.armv7.witness.ed25519Parse witnesses rind.armv7.ed25519_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_spki_panic_free using witness.ed25519Parse
+
+/-- info: 'rind.armv7.ed25519_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ RustAx.subtle,
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_spki_panic_free
 
 /-!
 The bitsliced AES's theorems rest on Lean's own axioms and on the ones

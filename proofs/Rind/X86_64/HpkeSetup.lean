@@ -1197,4 +1197,25 @@ theorem dh_derive_x448 (d : high.hpke.DhKem) (hr : RunsHmac d.kdf) (h : Runs)
     derive_montgomery (kem := kem) d hr (by omega) hm x448Key
       (by rw [ha, hn]; exact x448_from_scalar h) ikm hlen
 
+/-- `agreement::PublicKey::from_spki`, from the algorithm dispatch quoted
+in `Setup/FunsExternal`. NIST accepts both RFC 5480 algorithm identifiers. -/
+def high.agreement.PublicKey.from_spki (a : high.agreement.Algorithm) (der : Slice U8) :=
+  let ec := (Array.make 2#usize [rind.der.ecPublicKeyOid, rind.der.ecDHOid]).to_slice
+  let parse := high.agreement.PublicKey.new a
+  match a with
+  | .X25519 => spkiThen (Array.make 1#usize [rind.der.x25519Oid]).to_slice none parse der
+  | .X448 => spkiThen (Array.make 1#usize [rind.der.x448Oid]).to_slice none parse der
+  | .ECDH_P256 => spkiThen ec (some (.ObjectId rind.der.prime256v1Oid)) parse der
+  | .ECDH_P384 => spkiThen ec (some (.ObjectId rind.der.secp384r1Oid)) parse der
+  | .ECDH_P521 => spkiThen ec (some (.ObjectId rind.der.secp521r1Oid)) parse der
+
+theorem agreement_spki_panic_free (h : Runs) (held : Held) (a : high.agreement.Algorithm) (der : Slice U8) :
+    PanicFree (high.agreement.PublicKey.from_spki a der) := by
+  cases a <;> unfold high.agreement.PublicKey.from_spki <;> apply spkiThen_safe <;> intro b
+  · exact .of_spec (x25519_parse h b)
+  · exact .of_spec (x448_parse b)
+  · exact .of_spec (p256_parse h held b)
+  · exact .of_spec (p384_parse h b)
+  · exact .of_spec (p521_parse h b)
+
 end rind.x86_64.setup

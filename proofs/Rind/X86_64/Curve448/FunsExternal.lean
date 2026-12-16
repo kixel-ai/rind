@@ -1,5 +1,6 @@
 module
 public import Aeneas
+public import Rind.X86_64.DerLink
 public import Rind.X86_64.P448.Funs
 public import Rind.Sha3
 public import Rind.X86_64.Curve448.Types
@@ -26,6 +27,8 @@ External functions for the standalone x86_64 Ed448 translation.
 -/
 
 namespace rind.x86_64.curve448
+
+opaque low.generic.zeroise.zeroise_value {T : Type _} (inst : low.generic.zeroise.Zeroable T) : T → Result T
 
 /-- Table selection uses the same translated zero test as field equality. -/
 abbrev low.ct.is_zero := rind.x86_64.p448.low.ct.is_zero

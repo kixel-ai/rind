@@ -11,17 +11,13 @@ set_option linter.dupNamespace false
 The functions the x86_64 cross-curve translation, `Rind.X86_64.Curves.Funs`,
 leaves opaque beyond those its sibling families' translations, the target's,
 and their `FunsExternal`s define, in the namespace above its own, where they
-keep the target's names: the agreement keys' encodings, whose DER no proof
-covers. `admin/prove` writes the aarch64 copy by renaming the target.
+keep the target's names. The remaining opaque operations include the key
+encoders and X448 PKCS#8 loading. `admin/prove` writes the aarch64 copy.
 -/
 
 namespace rind.x86_64
 
 open rind.x86_64.curves rind.x86_64.curve25519 rind.x86_64.nist
-
-opaque high.agreement.x25519_from_pkcs8
-  : high.agreement.Algorithm → Slice Std.U8 →
-    Result (core.result.Result (mid.x25519.PrivateKey × high.agreement.PublicKey) error.Error)
 
 opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →

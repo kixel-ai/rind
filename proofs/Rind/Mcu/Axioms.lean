@@ -385,4 +385,37 @@ open rind.mcu.edwards
 #guard_msgs in
 #print axioms ed25519_public_key_new
 
+/-- info: rind.mcu.edwards.witness.ed25519Parse witnesses rind.mcu.edwards.ed25519_pkcs8_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_pkcs8_panic_free using edwards.witness.ed25519Parse
+
+/-- info: 'rind.mcu.edwards.ed25519_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_pkcs8_panic_free
+
+/-- info: rind.mcu.edwards.witness.ed25519Parse witnesses rind.mcu.edwards.ed25519_spki_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_spki_panic_free using edwards.witness.ed25519Parse
+
+/-- info: 'rind.mcu.edwards.ed25519_spki_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_spki_panic_free
+
+/-- info: rind.mcu.edwards.witness.ed25519Parse witnesses rind.mcu.edwards.ed25519_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs (whitespace := lax) in
+#check_witness ed25519_verify_panic_free using edwards.witness.ed25519Parse
+
+/-- info: 'rind.mcu.edwards.ed25519_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound, RustAx.subtle] -/
+#guard_msgs (whitespace := lax) in
+#print axioms ed25519_verify_panic_free
+
 end

@@ -179,6 +179,19 @@ fn decapsulate<A: kem::Algorithm>(
         (algorithm.parse_public)(algorithm, bytes)
     }
 
+    pub fn from_spki(algorithm: &'static Algorithm, der: &[u8]) -> Result<Self, Error> {
+        let ec = [&asn1::oid::id_ecPublicKey, &asn1::oid::id_ecDH];
+        let curve = |oid: asn1::ObjectId| Some(asn1::Any::ObjectId(oid));
+        let key = match algorithm.id {
+            AlgorithmId::X25519 => spki::decode(der, &[&asn1::oid::id_X25519], None),
+            AlgorithmId::X448 => spki::decode(der, &[&asn1::oid::id_X448], None),
+            AlgorithmId::EcdhP256 => spki::decode(der, &ec, curve(curve::P256::oid())),
+            AlgorithmId::EcdhP384 => spki::decode(der, &ec, curve(curve::P384::oid())),
+            AlgorithmId::EcdhP521 => spki::decode(der, &ec, curve(curve::P521::oid())),
+        }?;
+        Self::new(algorithm, key)
+    }
+
         fn $public_key(algorithm: &'static Algorithm, bytes: &[u8]) -> Result<PublicKey, Error> {
             let mut decompressed = [0; $curve::PublicKey::BYTES];
             let point =

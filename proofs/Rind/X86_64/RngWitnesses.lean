@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.X86_64.Ed25519
+public import Rind.X86_64.Ed25519Keys
 public import Rind.X86_64.P256Agreement
 public import Rind.X86_64.P384Agreement
 public import Rind.X86_64.P521Agreement
@@ -50,6 +50,10 @@ theorem p384FromScalar (h : Runs) (hc : RunsP384) : hypotheses_of% p384_from_sca
 
 theorem p521FromScalar (h : Runs) : hypotheses_of% p521_from_scalar :=
   ⟨h, bytes 0#usize, trivial⟩
+
+theorem ed25519Pkcs8 (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) :
+    hypotheses_of% ed25519_pkcs8_panic_free :=
+  ⟨h, hs, hi, bytes 32#usize, trivial⟩
 
 theorem ed25519Load (h : Runs) (hs : RunsSha512) (hi : NoCurveIfma) :
     hypotheses_of% ed25519_from_seed_and_public_key :=
