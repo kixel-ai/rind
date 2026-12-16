@@ -312,8 +312,9 @@ Intel guarantees the timing of the instructions it lists as data-independent
   vector integer multiplies, such as `vpmuludq` and `vpmullw`, may take a cycle
   longer for some values ([Intel MCDT]), and SGX enclaves are no exception.
   rind loads `0x1FBF` around its x86_64 ML-KEM, ML-DSA, RSA exponentiation
-  with AVX2 or AVX-512, verified-garbage's AVX2 P-384 public key derivation
-  and ECDSA verification, and the curve25519-dalek AVX2 routines for Ed25519
+  with AVX2 or AVX-512, AVX2 Poly1305 (`aead::Sealer`), verified-garbage's
+  AVX2 P-384 public key derivation and ECDSA verification, and the
+  curve25519-dalek AVX2 routines for Ed25519
   verification and edwards25519's constant-time multiplication,
   and around every call on 32-bit `x86`, whose compiled arithmetic may use
   them anywhere, then

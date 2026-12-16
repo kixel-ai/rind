@@ -303,8 +303,8 @@ secret names a zeroing test, or says why it has none.
 - **Exports** `aead::{Algorithm, Key, Nonce, Sealer, Tag, CHACHA20_POLY1305}`
 - **Vectors** `chacha20_poly1305_test` (also sealed in random pieces by the sealer),
   `aws_lc::aead`, standalone Poly1305: `low::generic::poly1305::aws_lc`,
-  `low::generic::poly1305_32::aws_lc`, `low::generic::poly1305_32::rfc8439`,
-  `low::generic::poly1305_32::finish_carries_far`
+  `low::generic::poly1305_simd::aws_lc`, `low::generic::poly1305_32::aws_lc`,
+  `low::generic::poly1305_32::rfc8439`, `low::generic::poly1305_32::finish_carries_far`
 - **Fuzz target** `fuzz::aead`; `fuzz::sealer`, in pieces the fuzzer picks
 - **Differential test** `crosschecks_symmetric::aead::chacha20_poly1305`,
   `crosschecks_symmetric::aead::sealer`, `crosschecks_symmetric::aead::sealer_block_boundaries`
@@ -314,6 +314,7 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::chacha20poly1305::paths_match`,
   `low::aarch64::chacha20poly1305::matches_separate_passes`,
   `low::arm::chacha_armv4::neon_matches_nohw`, `low::arm::poly1305::neon_matches_portable`,
+  `low::generic::poly1305_simd::matches_scalar_ct`,
   `low::generic::poly1305_32::matches_hacl_and_generic`,
   `low::generic::mul16::matches_the_wide_product`; Lean: the leakage of VG's SVE2 seal and open
   on aarch64, theorems in proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean derived from

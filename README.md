@@ -20,26 +20,18 @@
 
 ## What does Lean prove?
 
-What happens if you flip one bit in an AES-GCM tag?
+We model assembly instruction by instruction in [Lean][lean] and check the models against hardware.
+For routines from [s2n-bignum][s2n], we import theorems proved in HOL Light.
+[Charon][charon] and [Aeneas][aeneas] translate the Rust wrappers into Lean.
 
-Lean checks the [AES-GCM theorem][theorem] for every input to `open_in_place` under its stated assumptions.
+We use Lean to prove these properties for individual routines.
+Here are x86-64 examples from AES-GCM and ML-KEM-768.
 
-| Input | What Rind does |
-| --- | --- |
-| Invalid length | Returns an error without panicking |
-| Valid length, wrong tag | Returns an error and zeros the message buffer |
-| Valid length, correct tag | Returns the exact plaintext specified by AES-GCM |
-
-[Charon and Aeneas][proofs] translate Rind’s Rust into [Lean][lean].
-Lean checks that the code matches the specification for **every input**
-covered by the proof. We also check that the assembly we ship matches
-the proven instructions byte for byte.
-
-Here’s what the assembly proofs cover for specific x86-64 routines.
-
-- **[Constant time][ct-proof]** · Changing the AES-GCM key leaves branches and memory addresses unchanged.
-- **[Memory safety][bounds-proof]** · AES-GCM reads and writes only within the allowed memory regions.
-- **[Zeroing][wipe-proof]** · ML-KEM-768 clears its scratch space and temporary registers before returning.
+- **[Correctness][theorem]** For every valid input, the result matches the specification.
+- **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
+- **[Constant time][ct-proof]** Branches and memory addresses never depend on secret data.
+- **[Memory safety][bounds-proof]** All reads and writes stay within the allowed memory regions.
+- **[Zeroing][wipe-proof]** On return, the routine’s scratch space and temporary registers hold no secret-derived data.
 
 [Browse proofs by operation and CPU][coverage] · [Check the assumptions][trust] · [Run the proofs][proofs]
 
@@ -220,13 +212,16 @@ Rind’s own code is available under Apache-2.0 OR ISC OR MIT-0. Third-party
 code retains its original licenses, listed in [LICENSE].
 
 [lean]: https://lean-lang.org/
+[s2n]: https://github.com/awslabs/s2n-bignum
+[charon]: https://github.com/AeneasVerif/charon
+[aeneas]: https://github.com/AeneasVerif/aeneas
 [theorem]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmApi.lean
 [ct-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Asm.lean
 [bounds-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/AesGcmAvx2Update.lean
 [wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
-[trust]: https://github.com/kixel-ai/rind/blob/main/proofs/README.md#trust-base
+[trust]: https://rind.kixel.me/assumptions
 [switch]: https://rind.kixel.me/from
 [Graviola]: https://github.com/ctz/graviola
 [docs]: https://docs.rs/rind/
