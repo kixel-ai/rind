@@ -105,7 +105,12 @@ mod generic {
     // aarch64 runs this one.
     #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub mod edwards25519_msm;
-    #[cfg(any(test, feature = "__test"))]
+    // The by-the-book GHASH model: this crate's tests check each backend's
+    // against it, and rind's check the arm and portable AES-GCM it holds.
+    #[cfg(any(
+        test,
+        all(feature = "__test", any(rind_backend = "arm", rind_backend = "portable"))
+    ))]
     pub mod ghash;
     // The register barrier MD5's steps and the 26-bit Poly1305 pass values
     // through.

@@ -142,6 +142,7 @@ pub(crate) struct Sha384Context {
 crate::zeroable!(Sha256State { h, nblocks });
 crate::zeroable!(Sha256Context { state, blockwise });
 crate::zeroable!(Sha384Context { inner });
+crate::zeroable!(Sha512_256Context { inner });
 crate::zeroable!(Sha512State { h, nblocks });
 crate::zeroable!(Sha512Context { state, blockwise });
 
