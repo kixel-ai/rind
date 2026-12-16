@@ -105,9 +105,10 @@ private theorem four_ne_zero_448 : (4 : ZMod p448) ≠ 0 := by
 
 /-- Differential addition: for `Q = (x₂, y₂)`, `R = (x₃, y₃)`, `S = Q + R` and
 `D = R - Q`, `X₂X₃ - Z₂Z₃` and `X₃Z₂ - X₂Z₃` are `c₂c₃` times the products of
-the numerators of `y_S y_D` and `x_S x_D`, and the denominators of `S` and `D`
-agree, so the sum is `4 c₂² c₃² N_D² (1 - t)²` times `(y_S² : x_S²)` once
-`z_3` carries `u(D)`. No curve equation is needed. -/
+the numerators of `y_S y_D` and `x_S x_D`. `S` and `D` have the same two
+denominators, swapped between `x` and `y`, so the sum is
+`4 c₂² c₃² N_D² (1 - t)²` times `(y_S² : x_S²)` once `z_3` carries `u(D)`,
+where `N_D` is the numerator of `y_D`. No curve equation is needed. -/
 theorem uRep_add {X2 Z2 X3 Z3 : ZMod p448} {Q R : UntwPoint d448F}
     (hQ : URep X2 Z2 Q) (hR : URep X3 Z3 R) (hDx : (R - Q).1.1 ≠ 0) (hDy : (R - Q).1.2 ≠ 0) :
     URep (addX X2 Z2 X3 Z3) (addZ (uOf (R - Q)) X2 Z2 X3 Z3) (Q + R) := by

@@ -2712,7 +2712,8 @@ scalar `4L`. It tracks the ladder's `(X : Z)` as a nonzero multiple of
 `(y² : x²)`, so doubling and differential addition are polynomial identities
 with no exceptional case. On x86_64, `Rind/X86_64/X448Comb.lean` composes
 `scalar_reduce_u448`, `scalar_div_by_4`, `basepoint_mul_twisted_spec` and the
-translated inversion, squaring and encoding into that public key. The
+translated inversion, multiplication, squaring and encoding into that public
+key. `Rind/X86_64/Curve448Axioms.lean` pins the axioms of both results. The
 dispatched X448 path still runs the ladder; aarch64 has no Curve448 point
 translation yet.
 
