@@ -267,6 +267,14 @@ fn refuses_malformed_input() {
         );
         assert_eq!(copy, msg);
 
+        // An empty IV is refused as such even over input shorter than a tag.
+        for short in 0..len {
+            assert_eq!(
+                key.open_in_place(&[], &[], &mut vec![0xaa; short]).err(),
+                Some(Error::WrongLength)
+            );
+        }
+
         // Input shorter than a tag, and a tag wrong in its last byte.
         let mut short = vec![0xaa; len - 1];
         assert_eq!(

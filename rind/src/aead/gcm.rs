@@ -200,16 +200,18 @@ impl Key {
     /// Decrypts and verifies `in_out`, the ciphertext followed by its tag of
     /// [`Self::tag_len`] bytes, and returns the plaintext at its front.
     ///
-    /// Fails with [`Error::DecryptFailed`] if `in_out` is shorter than a tag
-    /// or does not verify, clearing the ciphertext in the latter case, and
-    /// with [`Error::WrongLength`], leaving `in_out` unchanged, past the
-    /// sealing limits or if `iv` is one [`Iv::assume_unique_for_key`] refuses.
+    /// Fails with [`Error::WrongLength`], leaving `in_out` unchanged, if `iv`
+    /// is one [`Iv::assume_unique_for_key`] refuses, whatever `in_out` holds,
+    /// or past the sealing limits, and with [`Error::DecryptFailed`] if
+    /// `in_out` is shorter than a tag or does not verify, clearing the
+    /// ciphertext in the latter case.
     pub fn open_in_place<'a>(
         &self,
         iv: &[u8],
         aad: &[&[u8]],
         in_out: &'a mut [u8],
     ) -> Result<&'a mut [u8], Error> {
+        check_gcm_iv(iv)?;
         let at = in_out
             .len()
             .checked_sub(self.tag_len())
@@ -236,13 +238,14 @@ impl Key {
         if tag.len() != self.tag_len() {
             return Err(Error::WrongLength);
         }
+        check_gcm_iv(iv)?;
         self.open(iv, aad, tag, in_out)?;
         Ok(in_out)
     }
 
-    /// Opens `in_out` against `tag`, of this key's length.
+    /// Opens `in_out` against `tag`, of this key's length, under an `iv` that
+    /// [`check_gcm_iv`] accepts.
     fn open(&self, iv: &[u8], aad: &[&[u8]], tag: &[u8], in_out: &mut [u8]) -> Result<(), Error> {
-        check_gcm_iv(iv)?;
         match (iv.try_into(), tag.try_into()) {
             (Ok(nonce), Ok(tag)) => {
                 self.key
