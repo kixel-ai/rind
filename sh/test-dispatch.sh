@@ -129,14 +129,16 @@ test $q --only wasm-fixture --only rs"
 PICKED='{"include":[{"task":"format","tier":"pr"}]}' CHECK_QUEUE=1 CHECK_MODULES='rs wasm-fixture' bash sh/ci.sh "$parent" >/dev/null 2>&1
 expect "test $q --query"
 
-# Adding a file under rind/src/{low,mid,high}/ owes admin/test-scope's check,
-# in the queue too.
-mkdir -p rind/src/mid
-touch rind/src/mid/new.rs
-CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
-expect "test $q --query
+# Adding a file under rind-low/src/low/ or rind/src/{mid,high}/ owes
+# admin/test-scope's check, in the queue too.
+for layer in rind-low/src/low rind/src/mid rind/src/high; do
+    mkdir -p "$layer"
+    touch "$layer/new.rs"
+    CHECK_QUEUE=1 bash sh/ci.sh "$parent" >/dev/null 2>&1
+    expect "test $q --query
 test $q --only rs --only scope"
-rm -r rind
+    rm -r "${layer%%/*}"
+done
 
 # Local --all takes every task and reuses no pass.
 bash sh/ci.sh --all >/dev/null 2>&1

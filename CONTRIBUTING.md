@@ -59,12 +59,14 @@ local loop over what the branch changed: it
 checks formatting (`just fix` applies it), builds the tests of the changed
 crates and their dependents in one pass with clippy as the compiler wrapper,
 runs them, and runs the repository lints that take a second.
-Private tests live in `rind`. Public-API tests and differential oracles live
+Private tests live beside the code they test, in `rind-low` for the low layer
+and in `rind` for the rest. Public-API tests and differential oracles live
 in the unpublished `rind-tests`, with public unit tests under `it::unit`.
-`just check` selects the affected primitive families across both packages
-for a change to `rind/src/{low,mid,high}/`, by the map in `admin/test-scope.toml`.
-An unmapped file runs both suites in full. Private changes skip downstream
-adapters. The dedicated `abi-check` task runs both suites through assembly
+`just check` selects the affected primitive families across the three packages
+for a change to `rind-low/src/low/` or `rind/src/{mid,high}/`, by the map in
+`admin/test-scope.toml`.
+An unmapped file runs all three suites in full. Private changes skip downstream
+adapters. The dedicated `abi-check` task runs all three suites through assembly
 trampolines on supported hosts (`sh/abi-check.sh`). A test added to
 `rind-tests/tests/`, or a primitive's new file, needs its entry there, which `just
 check` checks. `just check` runs three modules at a time (`sh/dispatch.sh`

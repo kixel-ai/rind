@@ -416,7 +416,7 @@ step() {
                 # its targets.
                 run cargo nextest run -p rind -p rind-tests --no-default-features --tests --locked --cargo-profile test-fast -E 'test(high::signature::)'
                 for features in ml-dsa slh-dsa; do
-                    run cargo clippy -p rind --no-default-features --features "$features" --lib --locked --profile test-fast -- --deny warnings
+                    run cargo clippy -p rind -p rind-low --no-default-features --features "$features" --lib --locked --profile test-fast -- --deny warnings
                 done
                 # rind's `__ctgrind` hooks, and crabgrind's bindgen build
                 # dependency, which only ctgrind.yml otherwise builds. bindgen
@@ -521,18 +521,18 @@ step() {
                 run sh/subshell.sh armv7 -- cargo clippy -p rind -p rind-low -p rind-tests --all-targets --locked \
                     --target armv7-unknown-linux-gnueabihf -- --deny warnings
             else
-                run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
-                run cargo clippy -p rind --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
+                run cargo clippy -p rind -p rind-low --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
+                run cargo clippy -p rind -p rind-low --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
             fi
             CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="$portable" \
-                run cargo clippy -p rind --lib --locked --target x86_64-unknown-linux-gnu -- --deny warnings
+                run cargo clippy -p rind -p rind-low --lib --locked --target x86_64-unknown-linux-gnu -- --deny warnings
             # And on a 32-bit target, whose Poly1305 and GHASH differ.
             CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_RUSTFLAGS="$portable" \
-                run cargo clippy -p rind --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
+                run cargo clippy -p rind -p rind-low --lib --locked --target armv7-unknown-linux-gnueabihf -- --deny warnings
             # wasm32 compiles on the portable backend; the browser target
             # needs getrandom's JavaScript source, WASI has its own.
-            run cargo clippy -p rind --lib --locked --target wasm32-wasip2 -- --deny warnings
-            run cargo clippy -p rind --lib --locked --target wasm32-unknown-unknown \
+            run cargo clippy -p rind -p rind-low --lib --locked --target wasm32-wasip2 -- --deny warnings
+            run cargo clippy -p rind -p rind-low --lib --locked --target wasm32-unknown-unknown \
                 --features getrandom/wasm_js -- --deny warnings
             # The library clippy never builds rind's test binaries for
             # wasm, whose `it` (its `cctv`) and `heap_scratch` carry
@@ -553,7 +553,7 @@ step() {
                 rustflags='--cfg getrandom_backend="custom"'
                 [[ $target != x86_64* ]] || rustflags+=' --cfg curve25519_dalek_backend="serial"'
                 RUSTFLAGS="$rustflags" \
-                    run cargo clippy -p rind --lib --locked --target "$target" -- --deny warnings
+                    run cargo clippy -p rind -p rind-low --lib --locked --target "$target" -- --deny warnings
                 RUSTFLAGS="$rustflags --deny warnings" \
                     run cargo build -p rind --lib --locked --target "$target"
             done
