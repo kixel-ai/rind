@@ -23,12 +23,11 @@ open VG VG.AArch64 VG.Impl.Mont.AArch64 VG.Impl.Mont VG.Impl.Weierstrass.AArch64
 open VG.Impl.Weierstrass VG.Proof.Mont.AArch64 VG.Proof.Mont
 open Spec.Weierstrass
 
-/-- Only four-word moduli take P-256's forwarded doubling. -/
+/-- Only four-word moduli take P-256's doubling with calls. -/
 theorem verifyDouble_eq {m : Mod} (hn : m.n ≠ 4) (S : RcbSlots) (p o : Pt) :
     VG.Impl.P256.VerifyDouble.double m S p o = fprogB m (dblJMul S p o) := by
   unfold VG.Impl.P256.VerifyDouble.double
-  refine ite_eq_right_iff.mpr fun h => absurd ?_ hn
-  obtain ⟨rfl, -⟩ := h
+  rw [ite_eq_right fun h => hn (by rw [h]; rfl)]
   rfl
 
 /-- A numbered field program renamed to the formulas' slots (`ofN`), for products that may be calls. -/

@@ -142,6 +142,17 @@ theorem movZero_ok (s : State) (r : Reg) :
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
   simp only [RegUpd.gpr_setReg_of_ne _ _ hr]
 
+/-- `xor r32, r32`. -/
+theorem xorZero_ok (s : State) (r : Reg) :
+    WP isa (.block [.alu32 .xor r (.reg r)]) s fun s' => s'.gpr r = 0 ∧ Keeps [r] s s' := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, reduceExec, execAlu32, readSrc32, Option.bind_some,
+    State.setReg32, Option.some.injEq, exists_eq_left']
+  refine ⟨?_, fun r' hr => ?_, rfl, rfl, rfl⟩
+  · simp only [RegUpd.gpr_setReg_self, BitVec.xor_self]; rfl
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    simp only [RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
+
 /-- A word of a block's first half: `col := lo(rdx · b_k) + T_k + CF`, then
 `+ prev + OF`, the product's high half into `hi`. -/
 theorem wordA_ok (s : State) {k : Nat} {hi col prev : Reg} {vb vt : BitVec 64} {c o : Bool}

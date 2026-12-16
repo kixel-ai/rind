@@ -84,7 +84,6 @@ import VerifiedGarbage.Proof.Weierstrass.AArch64.FastNafDigits
 import VerifiedGarbage.Proof.Weierstrass.AArch64.FastNafExec
 import VerifiedGarbage.Proof.Weierstrass.AArch64.FastNafInit
 import VerifiedGarbage.Proof.Weierstrass.AArch64.FastNafPrep
-import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.CT
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.CombProduction
 import VerifiedGarbage.Proof.Weierstrass.AArch64.InvEarlyCheck
 import VerifiedGarbage.Proof.Weierstrass.AArch64.InvEarlyFinish

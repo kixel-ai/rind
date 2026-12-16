@@ -149,7 +149,7 @@ theorem foldMask_ok (s : State) (h1 : (s.gpr .r12).toNat ≤ 1) (h15 : (s.gpr .r
         (s.gpr .r14).toNat + 2 ^ 64 * (s.gpr .r15).toNat + (s.gpr .r12).toNat * cL ∧
       Keeps [.rax, .rcx, .rdx, .r14, .r15] s t := by
   apply WP.of_runBlock
-  simp only [foldMask, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
+  simp only [foldMask, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, RegUpd.execAlu32_xor_self, execAlu,
     State.setReg32, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.cf_arithFlags, RegUpd.cf_setReg,
     ite_true, ite_false, reduceCtorEq, Option.map_some, Option.bind_some, Option.some.injEq,
     exists_eq_left']
@@ -540,12 +540,13 @@ theorem scalarInit_ok (s : State) :
       t.gpr .rbx = 64 ∧ scalarValue t = 0 ∧ Keeps [.r8, .r9, .r10, .r11, .rbx] s t := by
   apply WP.of_runBlock
   simp only [zero4, List.cons_append, List.nil_append,
-    runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, State.setReg32,
+    runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, RegUpd.execAlu32_xor_self, RegUpd.gpr_arithFlags,
+    State.setReg32,
     Option.map_some, Option.some.injEq, exists_eq_left', scalarValue, RegUpd.gpr_setReg,
     ite_true, ite_false, reduceCtorEq]
   refine ⟨rfl, rfl, fun r hr => ?_, rfl, rfl, rfl⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-  simp only [RegUpd.gpr_setReg, hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2, ite_false]
+  simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.1, hr.2.1, hr.2.2.1, hr.2.2.2.1, hr.2.2.2.2, ite_false]
 
 /-- The output's address to byte 48 of the scratch (in `rdx`), and the scratch into `rdi`. -/
 theorem stashOut_ok {s : State} {base : Addr} (hb : s.gpr .rdx = base)

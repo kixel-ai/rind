@@ -1,4 +1,4 @@
-// Quote the README for the theorem, algorithms, adapters and disclosures. The
+// Quote the README for the proofs, algorithms, adapters and disclosures. The
 // benchmarks and proof map use the same report as the README generator.
 import type { Tokens } from "marked";
 import { lex, section } from "./markdown";
@@ -36,15 +36,13 @@ export const algorithms = section(readme, algorithmsTitle).find((t): t is Tokens
 if (!algorithms) throw new Error("expected the list of algorithms in the README");
 
 export const proofTitle = "What does Lean prove?";
-const proof = section(readme, proofTitle).filter((t) => t.type !== "space");
-const [meaning, example, outcomes, assembly, scope, guarantees] = proof;
-if (meaning?.type !== "paragraph" || example?.type !== "paragraph" || outcomes?.type !== "table" ||
-	assembly?.type !== "paragraph" || scope?.type !== "paragraph" || guarantees?.type !== "list") {
-	throw new Error("expected the AES-GCM example and assembly guarantees in the README");
+const [translation, scope, properties] = section(readme, proofTitle).filter((t) => t.type !== "space");
+if (translation?.type !== "paragraph" || scope?.type !== "paragraph" || properties?.type !== "list") {
+	throw new Error("expected the proof overview and list of properties in the README");
 }
-export const explanation = [meaning, assembly, scope, guarantees];
-export const theorem = outcomes as Tokens.Table;
-export const proofText = [meaning, example, outcomes, assembly, scope, guarantees];
+export const explanation = [translation, scope];
+export const guarantees = [properties];
+export const proofText = [...explanation, ...guarantees];
 
 export const candorTitle = "Before you depend on it";
 const note = section(readme, candorTitle).find((t) => t.type === "paragraph");

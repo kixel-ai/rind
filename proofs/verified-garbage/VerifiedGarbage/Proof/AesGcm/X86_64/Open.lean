@@ -990,7 +990,7 @@ theorem openSkel_ok {w : Nat} {entry : List Instr} {mid : Prog isa} {s : State}
     (hmid : ∀ s₂, OneEntry s Ctx W SP A D n s₂ → E s₂.mem → Spec.Gcm.tagLenOk t = true →
       WP isa mid s₂ fun s₅ => Env Ctx (W + BitVec.ofNat 64 16) W SP s₅ ∧ SavedAt s₅.mem W s ∧
         s₅.mem.readW SP 64 = s.mem.readW SP 64 ∧ Res s₅) :
-    WP isa (.seq (.block entry) (.seq tagLenOk (.seq (.ite .e (.block [.mov32 .rax (imm 0)]) mid) (.block restore)))) s
+    WP isa (.seq (.block entry) (.seq tagLenOk (.seq (.ite .e (.block [.alu32 .xor .rax (.reg .rax)]) mid) (.block restore)))) s
       fun s' => gprPreserved s s' ∧ Res s' := by
   have L := C.lay
   refine WP.seq (WP.mono hentry fun s₁ ⟨E₁, hbx₁, hE₁⟩ => ?_)
@@ -1007,7 +1007,7 @@ theorem openSkel_ok {w : Nat} {entry : List Instr} {mid : Prog isa} {s : State}
     obtain hbad'' : Spec.Gcm.tagLenOk t = false := by simpa using hbad'
     refine WP.run (Q := fun s₅ => s₅.gpr .rax = 0 ∧ (∀ r, r ≠ .rax → s₅.gpr r = s₂.gpr r) ∧ s₅.mem = s₂.mem ∧
         s₅.rd = s₂.rd ∧ s₅.wr = s₂.wr)
-      ⟨_, by xrun [], by simp [gpr_setReg], fun r hr => by simp [gpr_setReg, hr], by rfl, by rfl, by rfl⟩
+      ⟨_, by xrun [], by simp [gpr_setReg, gpr_arithFlags], fun r hr => by simp [gpr_setReg, gpr_arithFlags, hr], by rfl, by rfl, by rfl⟩
       fun s₅ ⟨hax, hg₅, hm₅, hrd₅, hwr₅⟩ => ?_
     refine ⟨E₂.env.keep (fun r hr => hg₅ r (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
@@ -1038,7 +1038,7 @@ theorem openM_of {M : Gcm.X86_64.Stitch.CtxMode} {mid : Prog isa} {s : State}
       s₂.mem.readW (W + BitVec.ofNat 64 224) 64 = BitVec.ofNat 64 t → Spec.Gcm.tagLenOk t = true →
       WP isa mid s₂ (OpenOkPost s Ctx W SP Np A D T nl al n t)) :
     WP isa (.seq (.block (oneEntry 40 ++ ([.mov .rbx (.mem (at_ .rsp 32)), .store (at_ .r15 tlO) .rbx] : List Instr)))
-      (.seq tagLenOk (.seq (.ite .e (.block [.mov32 .rax (imm 0)]) mid) (.block restore)))) s
+      (.seq tagLenOk (.seq (.ite .e (.block [.alu32 .xor .rax (.reg .rax)]) mid) (.block restore)))) s
       fun s' => gprPreserved s s' ∧ Proof.AesGcm.openX86_64.post s s' := by
   obtain X := CtxExt.ofOpen hp.1 hp.2
   obtain ⟨C, hTr, d_td, d_tw, t_t⟩ := OneCtx.ofOpen hp.1 M.ge

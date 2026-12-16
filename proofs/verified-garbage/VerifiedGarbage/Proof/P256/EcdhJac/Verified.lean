@@ -13,7 +13,6 @@ import VerifiedGarbage.Proof.P256.EcdhJac.Exchange
 import VerifiedGarbage.Proof.Ecdsa.AArch64.Verified
 public import VerifiedGarbage.Proof.P256.EcdhDouble.Certificate
 import Mathlib.Data.Int.ModEq
-public import VerifiedGarbage.Proof.P256.EcdhInverse
 public import VerifiedGarbage.Proof.Weierstrass.InvToM
 public import VerifiedGarbage.Proof.P256.EcdhJac.DbluCertificate
 public import VerifiedGarbage.Proof.P256.EcdhJac.OutCertificate
@@ -103,7 +102,7 @@ theorem finishInverse_ok (hc : CfgOk p256) {ip : Prog isa} {W : List (Nat × Nat
   · rw [ku.gpr .x20 (x20_not_powClob hc.n10),hw.x20]
   · exact (hu.word hflag (by decide)).trans hw.flag
   · exact (keep (by decide) (by decide)).trans hw.d
-  · intro hk hn
+  · refine ⟨tmv C 4 base u K.R.y, fun hk hn => ?_⟩
     change Rep C (toM _ _ (sv p256 base u RX)) (toM _ _ (sv p256 base u RY))
       (toM _ _ (sv p256 base u RZ)) _
     rw [keep (i:=RX) (by decide) (by decide),keep (i:=RY) (by decide) (by decide),
@@ -266,7 +265,7 @@ open VG VG.AArch64 VG.Impl.Ecdsa.AArch64
 open VG.Proof.Ecdsa.AArch64 VG.Proof.Ecdh.AArch64 VG.Proof.Mont
 
 private theorem ungroup {s t : State} {tr}
-    (h : Exec isa (Impl.P256.EcdhJac.Frontend.exchange p256 mq Impl.P256.EcdhInverse.inverse) s tr t) :
+    (h : Exec isa (Impl.P256.EcdhJac.Frontend.exchange p256 mq p256.pPow) s tr t) :
     Exec isa Impl.P256.EcdhJac.exchange s tr t := by
   cases h with
   | seq a h => cases h with
@@ -279,7 +278,7 @@ private theorem ungroup {s t : State} {tr}
                 (Exec.seq a (Exec.seq b (Exec.seq c (Exec.seq d (Exec.seq p (Exec.seq w h))))))
 
 theorem correct_of_mul (hL : Weierstrass.Law Spec.P256.curve)
-    (hI : Weierstrass.AArch64.InvSounds) (hm : MulWithInverseOk p256 mq Impl.P256.EcdhInverse.inverse)
+    (hI : Weierstrass.AArch64.InvSounds) (hm : MulWithInverseOk p256 mq p256.pPow)
     (s : State) (hs : ecdhAArch64.pre s) :
     ∃ tr t,Exec isa Impl.P256.EcdhJac.exchange s tr t ∧
       abiPreserved s t ∧ ecdhAArch64.post s t := by
@@ -296,23 +295,19 @@ theorem correct_of_mul (hL : Weierstrass.Law Spec.P256.curve)
     decide
 
 theorem verified_of_mul (hL : Weierstrass.Law Spec.P256.curve)
-    (hI : Weierstrass.AArch64.InvSounds) (hm : MulWithInverseOk p256 mq Impl.P256.EcdhInverse.inverse) :
+    (hI : Weierstrass.AArch64.InvSounds) (hm : MulWithInverseOk p256 mq p256.pPow) :
     Verified AArch64.target Impl.P256.EcdhJac.exchange
       (Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst AArch64.abi) :=
   Verified.of_correct (correct_of_mul hL hI hm) (constantTime hL hI hm) implies
 
 /-- Width-five Jacobian ECDH satisfies the unchanged public contract. -/
 theorem verified (hL : Weierstrass.Law Spec.P256.curve)
-    (hI : Weierstrass.AArch64.InvSounds) (hO : Weierstrass.PrimeOrder Spec.P256.curve)
-    (hT : Weierstrass.InvToM Spec.P256.curve.p) :
+    (hI : Weierstrass.AArch64.InvSounds) (hO : Weierstrass.PrimeOrder Spec.P256.curve) :
     Verified AArch64.target Impl.P256.EcdhJac.exchange
       (Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst AArch64.abi) :=
   verified_of_mul hL hI (mulWithInverse_of_window (p256_ok hI)
-    (W:=EcdhInverse.inverseWrites) (by unfold FixedOk; decide +kernel) (by decide +kernel) (by decide +kernel)
-    (fun hs hm hx => EcdhInverse.inverse_ok VG.Proof.P256.p_prime hT
-      (invLayP (p256_ok hI)) (by decide) (Weierstrass.unitMod_pow_two (p256_ok hI).p_odd _) hs
-      (modOkA_inv (p256_ok hI) hm (.inl rfl) rfl rfl) hx
-      (p256_ok hI).inv_p)
+    (W:=chainWc p256) (by unfold FixedOk; decide +kernel) (by decide +kernel) (by decide +kernel)
+    (fun hs hm hx => pPow_ok (p256_ok hI).toBaseCfgOk hs hm hx)
     (window_ok hL (p256_ok hI).am3 hO))
 
 
@@ -320,12 +315,11 @@ theorem verified (hL : Weierstrass.Law Spec.P256.curve)
 (`Impl.Ecdh.AArch64.Fn.exchangeP256`), meets its contract in constant time and
 returns without secret residue. -/
 theorem exchange_scrubbed (hL : Weierstrass.Law Spec.P256.curve)
-    (hI : Weierstrass.AArch64.InvSounds) (hO : Weierstrass.PrimeOrder Spec.P256.curve)
-    (hT : Weierstrass.InvToM Spec.P256.curve.p) :
+    (hI : Weierstrass.AArch64.InvSounds) (hO : Weierstrass.PrimeOrder Spec.P256.curve) :
     VerifiedScrubbed AArch64.target VG.Impl.Ecdh.AArch64.Fn.exchangeP256
       (Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst AArch64.abi) 32 :=
   VG.AArch64.Scrub.verifiedScrubbedAll (api := Spec.Ecdh.P256.exchangeApi)
-    { code := Impl.P256.EcdhJac.exchange, verified := verified hL hI hO hT } _
+    { code := Impl.P256.EcdhJac.exchange, verified := verified hL hI hO } _
     (VG.Proof.EcKey.AArch64.Scrub.exchangeOk _) (by dsimp only; lit_decide)
 
 end VG.Proof.P256.EcdhJac

@@ -307,7 +307,12 @@ theorem dec_step {s₀ : State} (hd : DecData s₀) {k : Nat} (hk : k < 32) {s :
 theorem dec_init (s : State) : WP isa (.block (maskVec .v16 [0,1,2,255,3,4,5,255,6,7,8,255,9,10,11,255] ++
     ([.movz .x .x9 4095 0, .vop (.dup .s4 .v17 .x9), .movz .x .x9 3329 0,
       .vop (.dup .s4 .v18 .x9), .movz .x .x11 32 0] : List Instr))) s (DecInv s 0) := by
-  dsimp [maskVec, VG.Impl.MlKem.AArch64.movImm]
+  rw [
+    (show maskVec .v16 [0,1,2,255,3,4,5,255,6,7,8,255,9,10,11,255] =
+      [.movz .x .x9 0x100 0, .movk .x .x9 0xff02 1, .movk .x .x9 0x403 2, .movk .x .x9 0xff05 3, .vop
+      (.dup .d2 .v16 .x9), .movz .x .x9 0x706 0, .movk .x .x9 0xff08 1, .movk .x .x9 0xa09 2, .movk .x .x9
+      0xff0b 3, .vop (.ins .d2 .v16 1 .x9)] from by decide +kernel)]
+  simp only [List.cons_append, List.nil_append]
   rrun [RegUpd.sp_write, RegUpd.sp_setV]
   refine ⟨fun r hr => ?_, rfl, rfl, rfl, ?_, ?_, rfl, ?_, rfl, rfl, ?_, ?_⟩
   · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
@@ -658,7 +663,7 @@ end
 As `KemOps.lean`, for the blocks of `Impl.MlKem.AArch64.Kem16` on polynomials
 stored with 16 bits in the first half of a buffer of `scratch`: the fused dot
 product (`fusedW_ok`), the transforms (`nttW_ok`, `invW_ok`), the sum (`addW_read_ok`),
-the widening (`widenW_ok`), the narrowing (`narrowW_ok`) and `ByteDecode₁₂` (`dec12W_ok`). Each keeps `KB` and
+the widening (`widenW_ok`), the narrowing (`narrowW_ok`) and `ByteDecode₁₂` (`dec12W_at`). Each keeps `KB` and
 `x24` and changes only its whole 1024-byte buffers. -/
 
 @[expose] public section
@@ -808,20 +813,21 @@ theorem narrowW_ok {s₀ : State} (hp : Pre P L s₀) {f g : Nat} (hf : PO P f) 
   refine ⟨kb₂.frame k₃ f₃' (by decide) fun r hr => by rw [List.mem_singleton.mp hr]; exact hg.safe hp,
     by rw [← m₂]; exact f₃', p₃, by rw [k₃.get .x24 (by decide), h₂.get .x24, h₁.get .x24]⟩
 
-theorem dec12W_ok {s₀ : State} (hp : Pre P L s₀) {k o off : Nat} (hk4 : k < 4)
+theorem dec12W_at {s₀ : State} (hp : Pre P L s₀) {k o off : Nat} (hk4 : k < 4)
     (f : o + 384 ≤ L.len (L.slot k)) (ho : PO P off) (hs : L.slot k ≠ L.sc ∨ o + 384 ≤ off ∨ off + 1024 ≤ o)
-    {s : State} (hk : KB P L s₀ s) :
-    WP isa (Kem16.dec12WAt (slotReg k) o off) s fun s' =>
+    {s : State} (hk : KB P L s₀ s) {r : Reg} {c : Nat} (hrr : Reg.x0 ≠ r) (hc16 : c < 65536)
+    (hx : s.gpr r + BitVec.ofNat 64 c = kA s₀ (L.slot k) + BitVec.ofNat 64 o) :
+    WP isa (Kem16.dec12WAt r c off) s fun s' =>
       KB P L s₀ s' ∧ Frame [R (kA s₀) L.sc off 1024] s.mem s'.mem ∧
       PolyIsW 16 s'.mem (sA L s₀ off) (decode12 (bytesAt s.mem (kA s₀ (L.slot k) + BitVec.ofNat 64 o) 384)) ∧
       s'.gpr .x24 = s.gpr .x24 := by
   have fo := ho.le
   obtain hb := hp.lt hk4
-  refine WP.seq (wp_ptrTo (slot_ne hk4 .x0 (by decide)) (slot_off hp hk4 f) fun s₁ h₁ e₁ =>
+  refine WP.seq (wp_ptrTo hrr hc16 fun s₁ h₁ e₁ =>
     wp_ptrTo' (by decide) (by obtain ⟨-, h⟩ := ho; kom) fun s₂ h₂ e₂ => ?_)
   obtain kb₂ := hk.block (h₁.trans h₂).keep (by rw [h₂.mem, h₁.mem]) (by decide)
   obtain m₂ : s₂.mem = s.mem := by rw [h₂.mem, h₁.mem]
-  obtain x0 : s₂.gpr .x0 = kA s₀ (L.slot k) + BitVec.ofNat 64 o := by rw [h₂.get .x0, e₁, hk.ptr k hk4]
+  obtain x0 : s₂.gpr .x0 = kA s₀ (L.slot k) + BitVec.ofNat 64 o := by rw [h₂.get .x0, e₁, hx]
   obtain x1 : s₂.gpr .x1 = sA L s₀ off := by rw [e₂, h₁.get .x28, e28 hk]
   obtain cw := cov_s hp kb₂ fo
   obtain cr := cov_r hp kb₂ hb f
@@ -978,10 +984,8 @@ end
 
 /-! # The 16-bit ciphertext rows
 
-`u_rowsW`: the rows of `u` of the 16-bit encryption, from `Â` and `ŷ` stored with
-16 bits (`EInvW true`) and the errors `e₁` (`ErrorsW`): each row is the fused
-dot product, the inverse transform and the sum in 16 bits, widened into `PP`
-for the compression. -/
+What the rows of `u` of the 16-bit encryption (`Kem16P/Encrypt.lean`) need of `Â` and `ŷ`
+stored with 16 bits (`EInvW true`) and the errors `e₁` (`ErrorsW`). -/
 
 @[expose] public section
 namespace VG.Proof.MlKem.AArch64.Kem
@@ -1051,94 +1055,11 @@ theorem u_readyW {s₀ s : State} (hp : Pre P L s₀)
   · intro fg hh; obtain ⟨j,hj,rfl⟩ := term fg hh
     exact .inr (by lom)
 
-theorem fused_u_rowW {s₀ s : State} (hp : Pre P L s₀) (hr : Noise.Room P) (hc : Calls P)
-    {kE eo kC co : Nat} (A : EncArgs P L kE eo kC co)
-    {mE mB : Mem} {v : BitVec 64} {rv mv : List Byte} {i : Nat} (hi : i<P.k)
-    (h : EInvW true P L s₀ kC co mE mB v rv mv P.k i s)
-    {F G : (Nat × Nat) → Poly}
-    (hd : DotW.LoopDataW s .x28 .x28 (s.gpr .x28+BitVec.ofNat 64 (TP P)) (s.syms "VG_MLKEM_GAMMA")
-      (uTerms P i) (Dot.polyValues F) (Dot.polyValues G) Dot.gammaValues)
-    (hsum : Dot.polySum (uTerms P i) F G = KPke.dotK (fun j => aMW true P L s₀ mB j i) (encY rv) P.k)
-    (ht : Optimized.TransformTables s)
-    (he : PolyIsW 16 s.mem (sA L s₀ (noiseOff P i)) (cbd rv (P.k+i))) :
-    WP isa (Kem16.uRow P (slotReg kC) co i) s
-      (EInvW true P L s₀ kC co mE mB v rv mv P.k (i+1)) := by
-  have hw := hp.wf
-  have hn : i≤P.k := Nat.le_of_lt hi
-  have ef : noiseOff P i+1024≤L.len L.sc := by rw [hp.scl]; exact Noise.noise_fits hr hi
-  have ep := Noise.noise_past_kem hr i
-  have far : ∀r∈[R (kA s₀) L.sc (TP P) 1024,R (kA s₀) L.sc NS 1024],
-      (polyRegion (sA L s₀ (noiseOff P i))).Disjoint r := by
-    intro r hh
-    rcases mem2' hh with rfl | rfl <;>
-      exact hp.args.rdisj hp.scb hp.scb ef (hp.fs (by lom)) (.inl rfl) (.inr (.inr (by lom)))
-  simp only [Kem16.uRow, seqs]
-  refine WP.seq (WP.mono_syms (WP.mono (fusedW_ok hp (po_TP hw) h.kb (uTerms P i) hd)
-    fun t ⟨kt,ft,pt,xt⟩ => (⟨h.frame hp kt xt ft (far_one hp A (Nat.le_refl _) hn (by lom) (by lom)),ft,pt⟩ :
-      EInvW true P L s₀ kC co mE mB v rv mv P.k i t ∧ _ ∧ _)) fun s₁ ⟨e₁,f₁,t₁⟩ sy₁ => ?_)
-  have p₁ : PolyIsW 16 s₁.mem _ _ := polyIsW_frame_poly (w16 := true) f₁
-    (fun r hh => far r (by rw [List.mem_singleton.mp hh]; exact List.mem_cons_self ..)) he
-  rw [hsum] at t₁
-  have ht₁ := ht.frame sy₁ (e₁.kb.rd.trans h.kb.rd.symm) (e₁.kb.wr.trans h.kb.wr.symm) (e₁.kb.sp.trans h.kb.sp.symm)
-    f₁ (cov_w hp h.kb ⟨hp.scw,hp.scb⟩ (o:=TP P) (l:=1024) (hp.fs (by lom)))
-  refine WP.seq (WP.mono (invW_ok hp (po_TP hw) e₁.kb t₁.1 ht₁) fun s₂ ⟨kb₂,f₂,t₂,x₂⟩ => ?_)
-  have e₂ := e₁.frame hp kb₂ x₂ f₂ (far_mul hp A (Nat.le_refl _) hn (by lom) (by lom))
-  have p₂ : PolyIsW 16 s₂.mem _ _ := polyIsW_frame_poly (w16 := true) f₂ far p₁
-  rw [t₁.2] at t₂
-  refine WP.seq (WP.mono (addW_read_ok hp (po_TP hw) (Noise.noise_fits hr hi)
-    (.inl (by lom)) e₂.kb t₂.1 p₂.1) fun s₃ ⟨kb₃,f₃,t₃,x₃⟩ => ?_)
-  have e₃ := e₂.frame hp kb₃ x₃ f₃ (far_one hp A (Nat.le_refl _) hn (by lom) (by lom))
-  rw [t₂.2,p₂.2] at t₃
-  refine WP.seq (WP.mono (widenW_ok hp (po_TP hw) (po_PP hw) (.inl (by lom)) e₃.kb t₃)
-    fun s₄ ⟨kb₄,f₄,t₄,x₄⟩ => ?_)
-  have e₄ := e₃.frame hp kb₄ x₄ f₄ (far_one hp A (Nat.le_refl _) hn (by lom) (by lom))
-  have fC := A.fC
-  have hu := du_le hi
-  refine WP.mono (ceL_ok hp hc (off := PP P) (d := P.du) (k := kC) (o := co+32*P.du*i)
-    (po_PP hw) (.inl rfl) A.hkC A.wC (by lom) (by
-      rcases A.sC with hC | hC
-      · exact .inl hC
-      · exact .inr ⟨by subst hC; lom,.inr (by subst hC; lom)⟩)
-    e₄.kb t₄.1) fun s₅ ⟨kb₅,f₅,b₅,x₅⟩ => ?_
-  have e₅ := e₄.frame hp kb₅ x₅ f₅ fun r hh => by
-    rw [List.mem_singleton.mp hh]; exact far_ct hp A (Nat.le_refl _) (by lom)
-  refine ⟨e₅.kb,e₅.x24,e₅.r,e₅.m,e₅.a,e₅.y,fun j hj => ?_,e₅.fr⟩
-  rcases (by omega_using [hj] : j<i ∨ j=i) with hj | rfl
-  · exact e₅.u j hj
-  · rw [b₅,t₄.2]; rfl
-
 theorem ErrorsW.frame_enc {s₀ s t : State} (hp : Pre P L s₀) (hr : Noise.Room P)
     {kE eo kC co : Nat} (A : EncArgs P L kE eo kC co) {rv : List Byte}
     (h : ErrorsW P L s₀ rv s) (hf : Frame (encW P L s₀ kC co) s.mem t.mem) : ErrorsW P L s₀ rv t := by
   intro j hj
   exact polyIsW_frame_poly (w16 := true) hf (encW_noise_far hp hr A hj) (h j hj)
-
-theorem u_rowsW {s₀ s : State} (hp : Pre P L s₀) (hr : Noise.Room P) (hc : Calls P)
-    {kE eo kC co : Nat} (A : EncArgs P L kE eo kC co)
-    {mB : Mem} {v : BitVec 64} {rv mv : List Byte}
-    (htr : Optimized.TransformTables s)
-    (h : EInvW true P L s₀ kC co s.mem mB v rv mv P.k 0 s) (he : ErrorsW P L s₀ rv s)
-    (ht : Dot.GammaArtifact s.mem (s.syms "VG_MLKEM_GAMMA"))
-    (hcT : Covers [⟨s.syms "VG_MLKEM_GAMMA",512⟩] (s.rd++s.wr))
-    (ha : ∀r∈encW P L s₀ kC co, (⟨s.syms "VG_MLKEM_GAMMA",512⟩ : Region).Disjoint r) :
-    WPs ((List.range P.k).map (Kem16.uRow P (slotReg kC) co)) s
-      (fun t => EInvW true P L s₀ kC co s.mem mB v rv mv P.k P.k t ∧ t.syms=s.syms) := by
-  apply WPs.range (I := fun i t => EInvW true P L s₀ kC co s.mem mB v rv mv P.k i t ∧ t.syms=s.syms)
-  · intro i hi t ⟨ei,hs⟩
-    have et := he.frame_enc hp hr A ei.fr
-    have gt : Dot.GammaArtifact t.mem (t.syms "VG_MLKEM_GAMMA") := by
-      rw [hs]; exact gamma_frame ht ei.fr ha
-    have ct : Covers [⟨t.syms "VG_MLKEM_GAMMA",512⟩] (t.rd++t.wr) := by
-      simpa only [hs,ei.kb.rd,ei.kb.wr,←h.kb.rd,←h.kb.wr] using hcT
-    have da : (polyRegion (sA L s₀ (TP P))).Disjoint ⟨t.syms "VG_MLKEM_GAMMA",512⟩ := by
-      rw [hs]
-      have hw := hp.wf
-      have hsub : Region.Sub (R (kA s₀) L.sc (TP P) 1024) (R (kA s₀) L.sc PB (SV P-PB)) :=
-        R.sub2 (by lom) (by lom)
-      exact ((ha _ (by simp [encW])).sub_right hsub).symm
-    exact WP.mono_syms (fused_u_rowW hp hr hc A hi ei (u_readyW hp hi ei gt ct da).data
-      (u_sumW hi ei) (transform_enc_frame hp A h.kb ei.kb htr hs ei.fr) (et i hi)) fun u hu hsu => ⟨hu,hsu.trans hs⟩
-  · exact ⟨h,rfl⟩
 
 end VG.Proof.MlKem.AArch64.Kem
 
@@ -1148,10 +1069,9 @@ end
 
 /-! # The 16-bit ciphertext component `v`
 
-`v_restW`: `Kem16.vRest` decodes `t̂` from `ek` with 16 bits into the consumed
-first row of the matrix (`v_decodeW`), takes its fused dot product with `ŷ`,
-the inverse transform and the sum with `e₂` in 16 bits, widens the sum into
-`PP` and adds the decompressed message there with 32 bits. -/
+`v_decodeW`: `t̂` decoded from `ek` with 16 bits into the consumed first row of the
+matrix, and what its fused dot product with `ŷ` needs (`decoded_readyW`); the rest of
+`v` is in `Kem16P/Encrypt.lean`. -/
 
 @[expose] public section
 namespace VG.Proof.MlKem.AArch64.Kem
@@ -1211,14 +1131,15 @@ theorem decode_stepW {s₀ s : State} (hp : Pre P L s₀) {kE eo : Nat}
     (hkE : kE<4) (hread : L.slot kE<L.nrd) (hfit : eo+384*P.k≤L.len (L.slot kE))
     {mD : Mem} {T Y : Nat → Poly} {v : BitVec 64} {j : Nat} (hj : j<P.k)
     (ht : ∀ i<P.k, decode12 (bytesAt s₀.mem (kA s₀ (L.slot kE)+BitVec.ofNat 64 (eo+384*i)) 384)=T i)
-    (h : DecodeInvW P L s₀ mD T Y v j s) :
-    WP isa (Kem16.dec12WAt (slotReg kE) (eo+384*j) (aOff P 0 j)) s (DecodeInvW P L s₀ mD T Y v (j+1)) := by
+    (h : DecodeInvW P L s₀ mD T Y v j s) {r : Reg} {c : Nat} (hrr : Reg.x0 ≠ r) (hc16 : c < 65536)
+    (hx : s.gpr r + BitVec.ofNat 64 c = kA s₀ (L.slot kE) + BitVec.ofNat 64 (eo+384*j)) :
+    WP isa (Kem16.dec12WAt r c (aOff P 0 j)) s (DecodeInvW P L s₀ mD T Y v (j+1)) := by
   have hw := hp.wf
   have h0 : 0<P.k := hw.facts.1
   have hs : L.slot kE ≠ L.sc := by have := hp.scw; omega_arith
   have hmul := mul_succ_le (a := 384) hj
-  refine WP.mono (dec12W_ok hp (k := kE) (o := eo+384*j) hkE (by omega_arith)
-    (po_a hw h0 hj) (.inl hs) h.kb) fun t ⟨kt,ft,pt,xt⟩ => ?_
+  refine WP.mono (dec12W_at hp (k := kE) (o := eo+384*j) hkE (by omega_arith)
+    (po_a hw h0 hj) (.inl hs) h.kb hrr hc16 hx) fun t ⟨kt,ft,pt,xt⟩ => ?_
   rw [h.kb.ro_bytes hread (by omega_arith),ht j hj] at pt
   refine ⟨kt,xt.trans h.x24,?_,?_,?_⟩
   · intro i hi
@@ -1242,14 +1163,17 @@ theorem decode_stepW {s₀ s : State} (hp : Pre P L s₀) {kE eo : Nat}
 
 theorem v_decodeW {s₀ s : State} (hp : Pre P L s₀) {kE eo kC co : Nat}
     (A : EncArgs P L kE eo kC co) {mE mB : Mem} {v : BitVec 64} {rv mv : List Byte} {T : Nat → Poly}
+    (B : EncPtr L s₀ kE eo kC co v)
     (ht : ∀j<P.k, decode12 (bytesAt s₀.mem (kA s₀ (L.slot kE)+BitVec.ofNat 64 (eo+384*j)) 384)=T j)
     (h : VInvW P L s₀ kC co mE mB v rv mv P.k P.k s) :
-    WPs ((List.range P.k).map fun j => Kem16.dec12WAt (slotReg kE) (eo+384*j) (aOff P 0 j)) s fun t =>
+    WPs ((List.range P.k).map fun j => Kem16.dec12WAt .x19 (0+384*j) (aOff P 0 j)) s fun t =>
       VInvW P L s₀ kC co mE mB v rv mv P.k P.k t ∧
       DecodeInvW P L s₀ s.mem T (encY rv) v P.k t := by
   have hd : DecodeInvW P L s₀ s.mem T (encY rv) v 0 s :=
     ⟨h.kb,h.x24,fun _ hj => by omega_arith,h.y,Frame.refl _ _⟩
-  exact WPs.mono (WPs.range (fun _ hj _ h => decode_stepW hp A.hkE A.rE A.fE hj ht h) hd) fun t dt =>
+  exact WPs.mono (WPs.range (fun j hj _ h => decode_stepW hp A.hkE A.rE A.fE hj ht h (r := .x19) (by decide)
+      (by have := hp.args.len _ (hp.lt A.hkE); have := A.fE; have := mul_succ_le (a := 384) hj; omega_arith)
+      (by rw [h.kb.cs .x19 (by decide) (by decide), B.x19, ptr_add, Nat.zero_add])) hd) fun t dt =>
     ⟨h.frame hp dt.kb (dt.x24.trans h.x24.symm) dt.frame (fun r hh => by
       rw [List.mem_singleton.mp hh]; exact firstRow_vfar hp A),dt⟩
 
@@ -1282,109 +1206,5 @@ theorem decoded_readyW {s₀ s : State} (hp : Pre P L s₀)
     exact .inr (by lom)
   · intro fg hh; obtain ⟨j,hj,rfl⟩ := term fg hh
     exact .inr (by lom)
-
-theorem v_tailW {prf : Nat→Nat→Prog isa} {n : String} (valid : PrfValidW P L prf n) {s₀ s : State} (hp : Pre P L s₀)
-    (hc : Calls P) {kE eo kC co : Nat} (A : EncArgs P L kE eo kC co)
-    {mE mB : Mem} {v : BitVec 64} {rv mv : List Byte} {T : Nat → Poly}
-    (e₀ : VInvW P L s₀ kC co mE mB v rv mv P.k P.k s)
-    (ht : Optimized.TransformTables s)
-    (t₀ : PolyIsW 16 s.mem (sA L s₀ (TP P)) (KPke.dotK T (encY rv) P.k))
-    (hd : Proof.Sha3.AArch64.D8 n s) :
-    WPs [Ntt16.Readonly.nttInvAtWithW (TP P) NS,prf (2*P.k) (EP P),Kem16.addWAt (TP P) (EP P),
-      Kem16.widenAt (TP P) (PP P),ddAt .x28 MB 1 (EP P),addAt (PP P) (EP P),
-      P.ceLAt (PP P) P.dv (slotReg kC) (co+32*P.du*P.k)] s
-      (fun t => VInvW P L s₀ kC co mE mB v rv mv P.k P.k t ∧
-        bytesAt t.mem (kA s₀ (L.slot kC)+BitVec.ofNat 64 (co+32*P.du*P.k)) (32*P.dv)=
-          compressEncode P.dv (vPoly P T rv mv)) := by
-  have hw := hp.wf
-  refine WPs.cons (WP.mono_syms (invW_ok hp (po_TP hw) e₀.kb t₀.1 ht) fun s₁ ⟨kb₁, f₁, t₁, x₁⟩ y₁ => ?_)
-  have e₁ := e₀.frame_far hp kb₁ x₁ f₁ (far_mul hp A (Nat.le_refl _) (Nat.le_refl _) (by lom) (by lom))
-  rw [t₀.2] at t₁
-  refine WPs.cons (WP.mono (valid hp (N := 2 * P.k) (by lom) (po_EP hw) e₁.kb e₁.r
-      (hd.of (fun r hr => (kb₁.vcs r hr).trans (e₀.kb.vcs r hr).symm) y₁))
-    fun s₂ ⟨kb₂, f₂, p₂, x₂⟩ => ?_)
-  have e₂ := e₁.frame_far hp kb₂ x₂ f₂ (far_pcW hp A (Nat.le_refl _) (Nat.le_refl _) (by lom) (by lom))
-  have fTP : ∀ r ∈ pcW L s₀ (EP P), (polyRegion (sA L s₀ (TP P))).Disjoint r := fun r hr => by
-    rcases mem6 hr with rfl | rfl | rfl | rfl | rfl | rfl
-    · exact sdisj hp (po_TP hw).le (by lom) (by lom)
-    · exact sdisj hp (po_TP hw).le (by lom) (by lom)
-    · exact below_R hp hp.scb (hp.fs (po_TP hw).le)
-    · exact sdisj hp (po_TP hw).le (by lom) (by lom)
-    · exact sdisj hp (po_TP hw).le (by lom) (by lom)
-    · exact papart hp (po_TP hw) (po_EP hw) (by lom)
-  have t₂ : PolyIsW 16 s₂.mem _ _ := polyIsW_frame_poly (w16 := true) f₂ fTP t₁
-  refine WPs.cons (WP.mono (addW_read_ok hp (po_TP hw) (by lom) (.inr (by lom)) e₂.kb t₂.1 p₂.1)
-    fun s₃ ⟨kb₃, f₃, t₃, x₃⟩ => ?_)
-  have e₃ := e₂.frame_far hp kb₃ x₃ f₃ (far_one hp A (Nat.le_refl _) (Nat.le_refl _) (by lom) (by lom))
-  rw [t₂.2, p₂.2] at t₃
-  refine WPs.cons (WP.mono (widenW_ok hp (po_TP hw) (po_PP hw) (.inl (by lom)) e₃.kb t₃)
-    fun s₄ ⟨kb₄, f₄, t₄, x₄⟩ => ?_)
-  have e₄ := e₃.frame_far hp kb₄ x₄ f₄ (far_one hp A (Nat.le_refl _) (Nat.le_refl _) (by lom) (by lom))
-  refine WPs.cons (WP.mono (dd_ok hp (k := 3) (o := MB) (d := 1) (off := EP P) (by decide)
-    (hp.fs (by lom)) (by decide) (po_EP hw) (.inr (.inl (by lom))) e₄.kb)
-    fun s₅ ⟨kb₅, f₅, p₅, x₅⟩ => ?_)
-  have e₅ := e₄.frame_far hp kb₅ x₅ f₅ (far_one hp A (Nat.le_refl _) (Nat.le_refl _) (by lom) (by lom))
-  have t₅ := polyIs_frame f₅ (fun r hr => by
-    rw [List.mem_singleton.mp hr]; exact papart hp (po_PP hw) (po_EP hw) (by lom)) t₄
-  have hm : bytesAt s₄.mem (kA s₀ (L.slot 3) + BitVec.ofNat 64 MB) (32 * 1) = mv := e₄.m
-  rw [hm] at p₅
-  refine WPs.cons (WP.mono (add_ok hp (po_PP hw) (po_EP hw) (.inr (by lom)) e₅.kb t₅.1 p₅.1)
-    fun s₆ ⟨kb₆, f₆, t₆, x₆⟩ => ?_)
-  have e₆ := e₅.frame_far hp kb₆ x₆ f₆ (far_one hp A (Nat.le_refl _) (Nat.le_refl _) (by lom) (by lom))
-  rw [t₅.2, p₅.2] at t₆
-  have fC := A.fC
-  have hmk := Nat.mul_assoc 32 P.du P.k
-  refine WPs.single (WP.mono (ceL_ok hp hc (off := PP P) (d := P.dv) (k := kC) (o := co + 32 * P.du * P.k)
-    (po_PP hw) (.inr rfl) A.hkC A.wC (by lom) (by
-      rcases A.sC with hC | hC
-      · exact .inl hC
-      · exact .inr ⟨by subst hC; lom, .inr (by subst hC; lom)⟩)
-    e₆.kb t₆.1) fun s₇ ⟨kb₇, f₇, b₇, x₇⟩ => ?_)
-  refine ⟨e₆.frame_far hp kb₇ x₇ f₇ fun r hr => by
-    rw [List.mem_singleton.mp hr]; exact far_ct hp A (Nat.le_refl _) (by lom), ?_⟩
-  rw [b₇, t₆.2]
-
-theorem v_restW {prf : Nat→Nat→Prog isa} {n : String} (valid : PrfValidW P L prf n) {s₀ s : State} (hp : Pre P L s₀)
-    (hc : Calls P) {kE eo kC co : Nat} (A : EncArgs P L kE eo kC co)
-    {mE mB : Mem} {v : BitVec 64} {rv mv : List Byte} {T : Nat → Poly}
-    (hT : ∀j<P.k, decode12 (bytesAt s₀.mem (kA s₀ (L.slot kE)+BitVec.ofNat 64 (eo+384*j)) 384)=T j)
-    (htr : Optimized.TransformTables s)
-    (h : VInvW P L s₀ kC co mE mB v rv mv P.k P.k s)
-    (ht : Dot.GammaArtifact s.mem (s.syms "VG_MLKEM_GAMMA"))
-    (hcT : Covers [⟨s.syms "VG_MLKEM_GAMMA",512⟩] (s.rd++s.wr))
-    (ha : ∀r∈encW P L s₀ kC co, (⟨s.syms "VG_MLKEM_GAMMA",512⟩ : Region).Disjoint r)
-    (hd : Proof.Sha3.AArch64.D8 n s) :
-    WP isa (Kem16.vRest prf P (slotReg kE) eo .x28 MB (slotReg kC) co) s
-      (fun t => VInvW P L s₀ kC co mE mB v rv mv P.k P.k t ∧
-        bytesAt t.mem (kA s₀ (L.slot kC)+BitVec.ofNat 64 (co+32*P.du*P.k)) (32*P.dv)=
-          compressEncode P.dv (vPoly P T rv mv)) := by
-  have hw := hp.wf
-  apply WPs.seqs (by simp)
-  apply WPs.append
-  refine WPs.mono_syms (v_decodeW hp A hT h) fun t ⟨vt,dt⟩ hs => ?_
-  have ga : ∀r∈[R (kA s₀) L.sc AH (1024*P.k)],
-      (⟨s.syms "VG_MLKEM_GAMMA",512⟩ : Region).Disjoint r := by
-    intro r hh
-    rw [List.mem_singleton.mp hh]
-    obtain ⟨r',hm,hh'⟩ := (firstRow_vfar hp A).2.2.2.2
-    exact (ha r' hm).sub_right hh'
-  have gt : Dot.GammaArtifact t.mem (t.syms "VG_MLKEM_GAMMA") := by
-    rw [hs]; exact gamma_frame ht dt.frame ga
-  have ct : Covers [⟨t.syms "VG_MLKEM_GAMMA",512⟩] (t.rd++t.wr) := by
-    simpa only [hs,dt.kb.rd,dt.kb.wr,←h.kb.rd,←h.kb.wr] using hcT
-  have da : (polyRegion (sA L s₀ (TP P))).Disjoint ⟨t.syms "VG_MLKEM_GAMMA",512⟩ := by
-    rw [hs]
-    exact ((ha (R (kA s₀) L.sc PB (SV P-PB)) (by simp [encW])).sub_right
-      (R.sub2 (by lom) (by lom))).symm
-  have trt := htr.frame hs (dt.kb.rd.trans h.kb.rd.symm) (dt.kb.wr.trans h.kb.wr.symm)
-    (dt.kb.sp.trans h.kb.sp.symm) dt.frame (cov_w hp h.kb ⟨hp.scw,hp.scb⟩ (hp.fs (by lom)))
-  refine WPs.cons (WP.mono_syms (fusedW_ok hp (po_TP hw) dt.kb (decodedTerms P)
-    (decoded_readyW hp dt gt ct da).data) fun u ⟨ku,fu,pu,xu⟩ hsu => ?_)
-  rw [decoded_sum] at pu
-  have vu := vt.frame_far hp ku xu fu (far_one hp A (Nat.le_refl _) (Nat.le_refl _) (by lom) (by lom))
-  have tru := trt.frame hsu (ku.rd.trans dt.kb.rd.symm) (ku.wr.trans dt.kb.wr.symm)
-    (ku.sp.trans dt.kb.sp.symm) fu (cov_w hp dt.kb ⟨hp.scw,hp.scb⟩ (hp.fs (by lom)))
-  exact v_tailW valid hp hc A vu tru pu
-    (hd.of (fun r hr => (ku.vcs r hr).trans (h.kb.vcs r hr).symm) (hsu.trans hs))
 
 end VG.Proof.MlKem.AArch64.Kem

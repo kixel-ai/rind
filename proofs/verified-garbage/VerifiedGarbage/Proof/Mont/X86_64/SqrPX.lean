@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Mont.X86_64.MulPX
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.X25519.X86_64.Adx.Steps
@@ -78,7 +79,7 @@ theorem sRow_ok {s : State} {base bA : Addr} {size zA c₀ : Nat} (hs : ScrC s b
   refine WP.mono (storeXC_ok hs (xAcc i) ht) fun s₁ ⟨m₁, g₁, cf₁, of₁, rd₁, wr₁⟩ => ?_
   obtain hpa₁ := hpa.of_store g₁ rd₁ wr₁
   rw [← List.singleton_append, WP.block_append_iff]
-  refine WP.mono (movZero_ok s₁ (xAcc i)) fun s₂ ⟨z₂, cf₂, of₂, k₂⟩ => ?_
+  refine WP.mono (xorzero_ok s₁ (xAcc i)) fun s₂ ⟨z₂, k₂⟩ => ?_
   obtain hpa₂ := hpa₁.of_keeps k₂ (by rows_sub)
   rw [← List.singleton_append, WP.block_append_iff]
   refine WP.mono (movRdx_ok s₂ (readSrc_rcR hpa₂ (d := a + 8 * i) (by omega_using [hi, ha]))) fun s₃ ⟨d₃, _, _, k₃⟩ => ?_
@@ -668,7 +669,7 @@ theorem sqrPX_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {
   refine WP.mono (storeXC_ok hs₂ (xAcc 8) (d := M.tmp + 64) (by omega_using [htmp])) fun s₃ ⟨m₃, g₃, cf₃, of₃, rd₃, wr₃⟩ => ?_
   obtain hs₃ : ScrC s₃ base size (cOf a) := ⟨by rw [g₃]; exact hs₂.rdi, by rw [wr₃]; exact hs₂.wr, hs₂.nowrap⟩
   rw [← List.singleton_append, WP.block_append_iff]
-  refine WP.mono (movZero_ok s₃ (xAcc 17)) fun s₄ ⟨z₄, _, _, k₄⟩ => ?_
+  refine WP.mono (xorzero_ok s₃ (xAcc 17)) fun s₄ ⟨z₄, k₄⟩ => ?_
   obtain hs₄ := hs₃.of_keeps k₄ (by simpa using (xAcc_ne 17).2.2.2.1.symm)
   refine WP.mono (xorRax_ok s₄) fun s₅ ⟨c₅, o₅, k₅⟩ => ?_
   obtain hs₅ := hs₄.of_keeps k₅ (by decide)

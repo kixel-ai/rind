@@ -43,8 +43,8 @@ theorem selectRem_ok {s : State} {B : Addr} {Z w eA eT eo : Nat} (hs : Scr s B Z
       Outside B eo (8 * w) s.mem t.mem ∧ Keep [.rax, .rdx, .r14] s t := by
   have hn := hs.nowrap
   unfold selectRem
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      SelInv s B Z eA eT eo lt 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      SelInv s B Z eA eT eo lt 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _, by
       cases lt <;> rfl⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_arith) hw' (SelInv s B Z eA eT eo lt) h0 ?_)
@@ -191,8 +191,8 @@ theorem dblIn_ok {s : State} {B : Addr} {Z w eo em eA eT : Nat} {c₀ : Bool} (h
   obtain hsi₁ : s₁.gpr .rsi = off B eT := (k₁.gpr (by decide)).trans hsi
   obtain h12₁ : s₁.gpr .r12 = BitVec.ofNat 64 w := (k₁.gpr (by decide)).trans h12
   obtain hbp₁ : s₁.gpr .rbp = mask c₀ := (k₁.gpr (by decide)).trans hbp
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
-      DblSubInv s₁ B Z eA eT eo em c₀ 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
+      DblSubInv s₁ B Z eA eT eo em c₀ 0 t := fun t h14 hm k =>
     ⟨hs.congr (k.2.2.trans k₁.2.2), k.mono (by decide), h14, by rw [hm]; exact Frm.refl _ _ _,
       c₀, false, (k.gpr (by decide)).trans hbp₁, (k.gpr (by decide)).trans hdx₁,
       by simp [wv], by simp [wv]⟩

@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.MdStream.AArch64
+public import VerifiedGarbage.Impl.Sha3.AArch64.CallForm
 
 /-!
 # PBKDF2-HMAC's iteration over a Merkle–Damgård hash function: AArch64 implementation
@@ -79,6 +80,35 @@ def ofMd (P : MdStream.AArch64.Params) : Params := ⟨P.N, P.B, P.L, P.so, P.len
 def cp32 (src dst : Reg) (o₁ o₂ k : Nat) : List Instr :=
   [.ldr .w .x9 src (o₁ + 4 * k), .str .w .x9 dst (o₂ + 4 * k)]
 
+/-- `n` 32-bit words from `[src + so]` to `[dst + d]`. -/
+def copy32 (src : Reg) (so : Nat) (dst : Reg) (d n : Nat) : List Instr :=
+  (List.range n).flatMap (cp32 src dst so d)
+
+/-- 16-byte word `k` from `[src + o₁]` to `[dst + o₂]`, through `x9` and
+`x10`: a pair (`ldp`, `stp`) where the offset allows one, two 64-bit words
+otherwise. -/
+def cp128 (src dst : Reg) (o₁ o₂ k : Nat) : List Instr :=
+  (if o₁ + 16 * k ≤ 496 then ([.ldp .x9 .x10 src (o₁ + 16 * k)] : List Instr)
+    else [.ldr .x .x9 src (o₁ + 16 * k), .ldr .x .x10 src (o₁ + 16 * k + 8)]) ++
+  (if o₂ + 16 * k ≤ 496 then ([.stp .x9 .x10 dst (o₂ + 16 * k)] : List Instr)
+    else [.str .x .x9 dst (o₂ + 16 * k), .str .x .x10 dst (o₂ + 16 * k + 8)])
+
+/-- `n` bytes (a multiple of 4) from `[src + so]` to `[dst + d]`: when both
+offsets are multiples of 8 and `wide`, 16 at a time (`cp128`), then 8 and
+4; otherwise 32-bit words. A compression function's 16-byte load of a word
+`stp` wrote then reads a single store. -/
+def copyW (wide : Bool) (src : Reg) (so : Nat) (dst : Reg) (d n : Nat) : List Instr :=
+  if wide ∧ so % 8 = 0 ∧ d % 8 = 0 then
+    (List.range (n / 16)).flatMap (cp128 src dst so d) ++
+      ((if n % 16 ≥ 8 then [.ldr .x .x9 src (so + 16 * (n / 16)), .str .x .x9 dst (d + 16 * (n / 16))] else []) ++
+      (if n % 8 = 4 then cp32 src dst (so + (n - 4)) (d + (n - 4)) 0 else []) : List Instr)
+  else copy32 src so dst d (n / 4)
+
+/-- `copyW`, 16 bytes at a time, through bases of its own (`x12`, `x13`): for
+offsets too large for `ldp` and `stp`. -/
+def copyB (src : Reg) (so : Nat) (dst : Reg) (d n : Nat) : List Instr :=
+  [.addImm .x .x12 src so, .addImm .x .x13 dst d] ++ copyW true .x12 0 .x13 0 n
+
 variable (P : Params) (D : Nat)
 
 /-- Where our return address is saved in `scratch`. -/
@@ -90,8 +120,10 @@ def hvO : Nat := P.so + 56
 /-- Where the block is. -/
 def blkO : Nat := P.so + 56 + P.N
 
-/-- The hash value at `key + o` into `[x19]`. -/
-def loadKey (o : Nat) : List Instr := (List.range (P.N / 4)).flatMap (cp32 .x22 .x19 o 0)
+/-- The hash value at `key + o` into `[x19]`: 16 bytes at a time, but for MD5's
+and SHA-1's, whose compression functions' 32-bit loads of it are slower from
+wider stores. -/
+def loadKey (o : Nat) : List Instr := copyW (decide (32 ≤ P.N)) .x22 o .x19 0 P.N
 
 /-- `0x80` then zeros in the block, from byte `a` up to byte `b` (`a < b`,
 both multiples of 4). -/
@@ -116,17 +148,35 @@ def xorW (k : Nat) : List Instr :=
   [.ldr .w .x9 .x21 (4 * k), .ldr .w .x10 .x23 (4 * k), .logic .eor .x .x9 .x9 .x10,
     .str .w .x9 .x23 (4 * k)]
 
+/-- `compressAt`, calling the compression function by its address at `sp + off`
+if `via` (`callS`). -/
+def compressAs (via : Bool) (off : Nat) (name : String) (code : Prog isa) : Prog isa :=
+  match via with
+  | false => compressAt name code
+  | true => .seq (.block [mov .x0 .x19, .movz .x .x2 1 0, mov .x3 .x20]) (Sha3.AArch64.callS off name code)
+
+/-- `T ← T ⊕ U` for 64-bit word `k`. -/
+def xorX (k : Nat) : List Instr :=
+  [.ldr .x .x9 .x21 (8 * k), .ldr .x .x10 .x23 (8 * k), .logic .eor .x .x9 .x9 .x10,
+    .str .x .x9 .x23 (8 * k)]
+
+/-- `T ← T ⊕ U`, 64 bits at a time, then 32 if `D` is not a multiple of 8; 32
+bits at a time for a short digest (MD5's and SHA-1's), as `loadKey`. -/
+def xorD : List Instr :=
+  if 24 ≤ D then (List.range (D / 8)).flatMap xorX ++ if D % 8 = 4 then xorW (2 * (D / 8)) else []
+  else (List.range (D / 4)).flatMap xorW
+
 /-- One compression of the block into the hash value. -/
-def compressBlock (name : String) (code : Prog isa) : Prog isa :=
-  .seq (.block [mov .x1 .x21]) (compressAt name code)
+def compressBlock (name : String) (code : Prog isa) (via : Bool := false) (off : Nat := 0) : Prog isa :=
+  .seq (.block [mov .x1 .x21]) (compressAs via off name code)
 
 /-- One step. -/
-def body (name : String) (code : Prog isa) : Prog isa :=
+def body (name : String) (code : Prog isa) (via : Bool := false) (off : Nat := 0) : Prog isa :=
   .seq (.block (loadKey P 0))
-  (.seq (compressBlock name code)
+  (.seq (compressBlock name code via off)
   (.seq (.block (digest P D ++ loadKey P (P.N + P.B)))
-  (.seq (compressBlock name code)
-    (.block (digest P D ++ (List.range (D / 4)).flatMap xorW ++ ([.subImm .x .x24 .x24 1] : List Instr))))))
+  (.seq (compressBlock name code via off)
+    (.block (digest P D ++ xorD D ++ ([.subImm .x .x24 .x24 1] : List Instr))))))
 
 /-- Saving our caller's registers and our return address, setting up our
 registers, and writing `U` and the padding into the block (`padLen`). -/
@@ -134,18 +184,20 @@ def prologue : List Instr :=
   save P.md .x4 ++
     ([.str .x .x30 .x4 (raO P), .addImm .x .x19 .x4 (hvO P), mov .x20 .x4,
       .addImm .x .x21 .x4 (blkO P), mov .x23 .x3, mov .x24 .x2] : List Instr) ++
-    (List.range (D / 4)).flatMap (cp32 .x1 .x21 0 0) ++ padLen P D ++ [mov .x22 .x0]
+    copyW true .x1 0 .x21 0 D ++ padLen P D ++ [mov .x22 .x0]
 
 /-- Restoring our return address and our caller's registers. -/
 def epilogue : List Instr := .ldr .x .x30 .x20 (raO P) :: restore P.md
 
 /-- `iterate`, once `n` is zero-extended. -/
-def main (name : String) (code : Prog isa) : Prog isa :=
+def main (name : String) (code : Prog isa) (via : Bool := false) (off : Nat := 0) : Prog isa :=
   .seq (.block (prologue P D))
-  (.seq (.ite (.zero .x .x24) (.block []) (.loop (body P D name code) (.nonzero .x .x24)))
+  (.seq (.ite (.zero .x .x24) (.block []) (.loop (body P D name code via off) (.nonzero .x .x24)))
     (.block (epilogue P)))
 
-def iterate (name : String) (code : Prog isa) : Prog isa :=
-  .seq (.block [.addImm .w .x2 .x2 0]) (main P D name code)
+/-- `iterate`, which calls the compression function by its address at
+`sp + off` if `via`. -/
+def iterate (name : String) (code : Prog isa) (via : Bool := false) (off : Nat := 0) : Prog isa :=
+  .seq (.block [.addImm .w .x2 .x2 0]) (main P D name code via off)
 
 end VG.Impl.Pbkdf2.AArch64

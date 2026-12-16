@@ -37,15 +37,6 @@ theorem joint_adx_layout : JointLayout publicJointAdxF 8192 :=
   ⟨⟨joint_lay.le,joint_lay.apart,joint_lay.mo,joint_lay.tmp⟩,Or.inr (Or.inl rfl),
     joint_layout.stableBounds,joint_layout.stableSep,joint_layout.gw⟩
 
-theorem joint_adx_lookup_layout : JointLookupLayout publicJointAdxF 8192 :=
-  ⟨joint_adx_layout,rfl,rfl,by decide,by decide,by decide,by decide,by decide,by decide,
-    by decide,by decide,by decide,by decide⟩
-
-theorem joint_adx_add_layout : JointAddLayout publicJointAdxF 8192 :=
-  ⟨joint_adx_lookup_layout,joint_add_layout.addApart,joint_add_layout.cache2Apart,
-    joint_add_layout.cache3Apart,joint_add_layout.accumNodup,joint_add_layout.copyApart,
-    ⟨fun _ _ => ⟨by decide +kernel,by decide +kernel,by decide⟩, fun _ _ => rfl⟩⟩
-
 private theorem naf_lay : Lay publicJointF.K.M 8192 (·∈nafSlots publicJointF.K) := by
   have hs : ∀ x∈nafSlots publicJointF.K,x∈jointSlots publicJointF := fun _ hx =>
     List.mem_append_left _ (List.mem_append_left _ hx)

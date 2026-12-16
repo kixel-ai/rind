@@ -1,6 +1,7 @@
 module
 
 public import Mathlib.Algebra.Order.Ring.Abs
+public import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Proof.Divstep.BatchBasic
 public import VerifiedGarbage.Proof.Divstep.PackedDef
 import VerifiedGarbage.Proof.Mont.X86_64.Wide
@@ -54,7 +55,7 @@ macro_rules
   | `(tactic| irun [$ls,*]) => `(tactic| plain_simp_names (
                        apply WP.of_runBlock
                        set_option linter.unusedSimpArgs false in
-                       simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
+                       simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu, execAlu32_xor_self,
                          execShift, execMul, State.setReg32, Option.bind_some,
                          Option.map_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags,
                          RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags, RegUpd.cf_arithFlags,

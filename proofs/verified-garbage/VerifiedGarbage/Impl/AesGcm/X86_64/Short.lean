@@ -76,7 +76,7 @@ than 16 bytes of additional data, the other instances' body is faster:
 `al + 17 n` is at least 17 when there is either. Each branch falls through
 while the short path may still apply, and jumps to the end once it cannot. -/
 def condWith (gather : Bool) : Prog isa :=
-  .seq (.block [.mov32 .rax (imm 0), .alu .cmp .rbp (imm 12)])
+  .seq (.block [.alu32 .xor .rax (.reg .rax), .alu .cmp .rbp (imm 12)])
   (.seq (.ite .ne (.block [])
       (.seq (.block [.mov .rcx (.mem (at_ .r15 alenO)), .alu .or .rcx (.mem (at_ .r15 lenO)),
           .alu .cmp .rcx (imm 512)])
@@ -112,7 +112,7 @@ def zeroG : List Instr :=
 `zmm4`, from `r10 = 0`), then the `rcx mod 64` left in one masked move, with the mask
 `2 ^ (rcx mod 64) - 1` in `rax` (`shl` takes the count modulo 64). -/
 def copyBytes : Prog isa :=
-  .seq (.block [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6, .alu .cmp .r8 (imm 0)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6, .alu .cmp .r8 (imm 0)])
   (.seq (.ite .e (.block [])
       (.loop (.block [.vmovdqu32Load .xmm4 srcB, .vmovdqu32Store dstB .xmm4, .alu .add .r10 (imm 64),
         .alu .cmp .r10 (.reg .r8)]) .ne))
@@ -197,7 +197,7 @@ text, `rcx` its length; then `copyBytes`'s `r10 = 0` and
 `r8 = 64 ⌊n / 64⌋`, compared with 64. -/
 def copyArgs : List Instr :=
   (gText ++ ([.mov .rsi (.mem (at_ .r15 dataO)), .mov .rcx (.mem (at_ .r15 lenO))] : List Instr)) ++
-    [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6, .alu .cmp .r8 (imm 64)]
+    [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6, .alu .cmp .r8 (imm 64)]
 
 /-- The ciphertext into `G`: by `copyG` from 192 bytes on unless the text
 starts at a group (`t` a multiple of 4), otherwise as `copyBytes` copies.
@@ -372,7 +372,7 @@ also stored at `rdi`: 16 at a time (through `xmm4`), then, of the fewer than
 16 left, 8 and 4 at a time (through `rax`) as the bits of `rcx` say, and the
 last one at a time; fewer than 4 left go straight to the last loop. -/
 def xorText (g : Bool) (source : Reg := .rsi) : Prog isa :=
-  .seq (.block [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 4, .shift .shl .r8 4, .alu .cmp .r8 (imm 0)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 4, .shift .shl .r8 4, .alu .cmp .r8 (imm 0)])
   (.seq (.ite .e (.block [])
       (.loop (.block (([.vmovdquLoad .l128 .xmm4 (xorSrc source), .vbinLoad .vpxor .l128 .xmm4 .xmm4 kB,
           .vmovdquStore .l128 srcB .xmm4] : List Instr) ++
@@ -587,7 +587,7 @@ default). -/
 def «open» (pw : Prog isa := powers) (lng : Prog isa := openLong c) (gh : Prog isa := ghash) : Prog isa :=
   .seq (.block (oneEntry 40 ++ ([.mov .rbx (.mem (at_ .rsp 32)), .store (at_ .r15 tlO) .rbx] : List Instr)))
   (.seq tagLenOk
-  (.seq (.ite .e (.block [.mov32 .rax (imm 0)])
+  (.seq (.ite .e (.block [.alu32 .xor .rax (.reg .rax)])
       (.seq cond (.ite .e lng (openShort pw gh))))
     (.block restore)))
 

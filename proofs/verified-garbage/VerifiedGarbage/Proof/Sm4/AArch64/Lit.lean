@@ -1,12 +1,14 @@
 module
 
 public import VerifiedGarbage.Impl.Sm4.AArch64.Cbc
+public import VerifiedGarbage.Impl.Sm4.AArch64.EcbFew
 public import VerifiedGarbage.Impl.Sm4.AArch64.Serial.Key
 import VerifiedGarbage.Proof.Sm4.AArch64.LayersLit
 public import VerifiedGarbage.Proof.Sm4.SboxTable
 import VerifiedGarbage.Proof.Framework.Lit
 import VerifiedGarbage.Proof.Framework.Taint
 meta import VerifiedGarbage.Impl.Sm4.AArch64.Cbc
+meta import VerifiedGarbage.Impl.Sm4.AArch64.EcbFew
 meta import VerifiedGarbage.Impl.Sm4.AArch64.Serial.Key
 meta import VerifiedGarbage.Proof.Sm4.AArch64.LayersLit
 meta import VerifiedGarbage.Proof.Sm4.SboxTable
@@ -70,9 +72,8 @@ private theorem sboxLoad.lit_eq :
   exact sboxPacked.lit_eq
 
 materialize_code serialExpandKeyCode := Impl.Sm4.AArch64.Serial.expandKey
-materialize_code ecbEncrypt := Impl.Sm4.AArch64.ecb .encrypt
-materialize_code ecbDecrypt := Impl.Sm4.AArch64.ecb .decrypt
-materialize_code ecbAnyCode := Impl.Sm4.AArch64.ecbAny
+materialize_code ecbEncryptCode := Impl.Sm4.AArch64.ecbFew .encrypt
+materialize_code ecbDecryptCode := Impl.Sm4.AArch64.ecbFew .decrypt
 materialize_code prepareKeysCode := Impl.Sm4.AArch64.prepareKeys
 materialize_code cryptPreparedCode := Impl.Sm4.AArch64.cryptPrepared
 materialize_code ctrCode := Impl.Sm4.AArch64.ctr

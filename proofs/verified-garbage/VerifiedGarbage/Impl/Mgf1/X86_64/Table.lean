@@ -48,7 +48,7 @@ def xorHead : List Instr :=
 
 /-- `xorOut`, with the digest length read from `sD`. -/
 def xorOut : Prog isa :=
-  seqs [.block (xorHead L sD), .ite .b (.block [.mov .r10 (.reg .rax)]) (.block []), .block [.mov32 .r8 (.imm 0)],
+  seqs [.block (xorHead L sD), .ite .b (.block [.mov .r10 (.reg .rax)]) (.block []), .block [.alu32 .xor .r8 (.reg .r8)],
     byteLoop [.movzx8 .rax (ix .rcx .r8), .movzx8 .rdx (ix .rdi .r8), .alu .xor .rdx (.reg .rax),
       .store8 (ix .rdi .r8) .rdx] (.reg .r10)]
 
@@ -69,7 +69,7 @@ def tabArg : List Instr := [.mov .rax (.mem (sp sArg)), .store (sp sTab) .rax]
 /-- The table's digest length to `sD`, and the counter and `done` set to 0. -/
 def tabHead : List Instr :=
   [.mov .rax (.mem (sp sTab)), .mov .rax (.mem (at_ .rax 48)), .store (sp sD) .rax,
-    .mov32 .rax (.imm 0), .store (sp L.sCtr) .rax, .store (sp L.sDone) .rax]
+    .alu32 .xor .rax (.reg .rax), .store (sp L.sCtr) .rax, .store (sp L.sDone) .rax]
 
 /-- `dst ⊕= MGF1(src, dstLen)`, for `dstLen > 0`, with the hash function of
 the table at `[rsp + sArg]`. -/

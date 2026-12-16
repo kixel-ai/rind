@@ -8,6 +8,7 @@ public import VerifiedGarbage.Proof.Framework.X86_64.Call
 public import VerifiedGarbage.Spec.Rsa.Contract
 public import VerifiedGarbage.Proof.Bignum.X86_64.Words
 import VerifiedGarbage.Proof.Framework.Offset
+import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Bignum.X86_64.Loop
 import VerifiedGarbage.Proof.Bignum.Layout
 
@@ -320,6 +321,37 @@ theorem ofNat_beq_zero {x : Nat} (hx : x < 2 ^ 64) : (BitVec.ofNat 64 x == 0) = 
 theorem off_sub (p : Addr) {a b : Nat} (h : b ≤ a) : off p a - BitVec.ofNat 64 b = off p (a - b) := by
   simp only [off]
   rw [BitVec.sub_eq_iff_eq_add, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.sub_add_cancel h]
+
+/-- `k - hLen - hLen - c`, as the code computes it from `hLen`'s slot. -/
+theorem ofNat_sub2c {k D c : Nat} (h : 2 * D + c ≤ k) :
+    BitVec.ofNat 64 k - BitVec.ofNat 64 D - BitVec.ofNat 64 D - BitVec.ofNat 64 c = BitVec.ofNat 64 (k - (2 * D + c)) := by
+  rw [VG.Offset.ofNat_sub_ofNat (by omega_using [h]), VG.Offset.ofNat_sub_ofNat (by omega_using [h]),
+    VG.Offset.ofNat_sub_ofNat (by omega_using [h])]
+  congr 1; omega_using [h]
+
+theorem ofNat_sub2c1 {k D : Nat} (h : 2 * D + 1 ≤ k) :
+    BitVec.ofNat 64 k - BitVec.ofNat 64 D - BitVec.ofNat 64 D - 1 = BitVec.ofNat 64 (k - (2 * D + 1)) :=
+  ofNat_sub2c h
+
+theorem ofNat_sub2c2 {k D : Nat} (h : 2 * D + 2 ≤ k) :
+    BitVec.ofNat 64 k - BitVec.ofNat 64 D - BitVec.ofNat 64 D - 2 = BitVec.ofNat 64 (k - (2 * D + 2)) :=
+  ofNat_sub2c h
+
+/-- `k - hLen - 1`, likewise. -/
+theorem ofNat_sub1c {k D : Nat} (h : D + 1 ≤ k) :
+    BitVec.ofNat 64 k - BitVec.ofNat 64 D - 1 = BitVec.ofNat 64 (k - (D + 1)) := by
+  rw [show (1 : BitVec 64) = BitVec.ofNat 64 1 from rfl, VG.Offset.ofNat_sub_ofNat (by omega_using [h]),
+    VG.Offset.ofNat_sub_ofNat (by omega_using [h])]
+  rfl
+
+/-- `2 hLen + 2`, likewise. -/
+theorem ofNat_dbl2 (D : Nat) : BitVec.ofNat 64 D + BitVec.ofNat 64 D + 2 = BitVec.ofNat 64 (2 * D + 2) := by
+  rw [show (2 : BitVec 64) = BitVec.ofNat 64 2 from rfl, ← BitVec.ofNat_add, ← BitVec.ofNat_add]
+  congr 1; omega_using []
+
+theorem off_dbl (p : Addr) (a D : Nat) : off p a + BitVec.ofNat 64 D + BitVec.ofNat 64 D = off p (a + 2 * D) := by
+  simp only [off, BitVec.add_assoc, ← BitVec.ofNat_add]
+  congr 2; omega_using []
 
 theorem off_sub1 (p : Addr) {a : Nat} (h : 1 ≤ a) : off p a - 1 = off p (a - 1) := off_sub p h
 

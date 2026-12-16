@@ -64,17 +64,21 @@ def sqs (mul : Nat → Nat → Nat → Prog isa) : Prog isa :=
     (.loop (.seq (mul aR2 aR2 aR2) (.block [ldh .x13 sCnt, .subImm .x .x13 .x13 1, sth .x13 sCnt]))
       (.nonzero .x .x13))
 
-/-- `R² mod m` into array `aR2`: `2^(b - 1)` for the bit length `b` of `m`,
-doubled `64 - (b - 1) mod 64 + w` times (`2^w R mod m`), then squared six
-times (`sqs`). -/
-def r2StepsOld (mul : Nat → Nat → Nat → Prog isa) : List (Prog isa) := [
+/-- `2^w R mod m` into array `aR2`: `2^(b - 1)` for the bit length `b` of `m`,
+doubled `64 - (b - 1) mod 64 + w` times. -/
+def r2Start : Prog isa := seqs [
   .block [ldh .x12 sW, ldh .x8 (sArr aN), .subImm .x .x4 .x12 1, .lsl .x .x4 .x4 3, .add .x .x4 .x8 .x4,
     ld .x3 .x4],
   topBit,
   .block [sth .x13 sCnt, .subImm .x .x13 .x12 1],
   setWord aR2,
   .block [ldh .x13 sCnt, ldh .x12 sW, .add .x .x13 .x13 .x12],
-  doubles aN aAcc aTmp aR2 sCnt,
+  doubles aN aAcc aTmp aR2 sCnt]
+
+/-- `R² mod m` into array `aR2`: `r2Start`, called (the link register kept in
+the high half of `v30` meanwhile), squared six times (`sqs`). -/
+def r2StepsOld (mul : Nat → Nat → Nat → Prog isa) : List (Prog isa) := [
+  linked .v30 (.call "vg_mont_r2_start" r2Start) 1,
   sqs mul]
 
 /-- `R² mod m` into array `aR2`: by `w` word steps of long division
@@ -88,7 +92,7 @@ on `n`; by word steps of long division whatever `m`'s top word
 (`R2Div.fastN` when its top bit is clear), but for `m` of two words whose
 top bit is clear (`r2StepsOld`). -/
 def r2StepsPub (mul : Nat → Nat → Nat → Prog isa) : List (Prog isa) :=
-  [R2Div.choicePub (R2Div.choiceW (seqs (r2StepsOld mul)) R2Div.fastN)]
+  [R2Div.choicePub (R2Div.choiceW (seqs (r2StepsOld mul)) R2Div.fastNCall)]
 
 /-! ## `vg_rsa_public_precompute`
 

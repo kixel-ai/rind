@@ -75,8 +75,8 @@ theorem cmpLoop_ok {s : State} {B : Addr} {Z w eX eN : Nat} (hs : Scr s B Z)
     WP isa (wordLoop 0 cmpBody) s fun t =>
       t.gpr .rbp = mask (decide (wv s.mem B eX w < wv s.mem B eN w)) ∧ t.mem = s.mem ∧
       Keep [.rax, .rbp, .r14] s t := by
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      CmpInv s B Z eX eN 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      CmpInv s B Z eX eN 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), hm, h14,
       ⟨false, 0, (k.gpr (by decide)).trans hbp, Nat.one_pos, rfl⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_using [hw]) hw' (CmpInv s B Z eX eN) h0

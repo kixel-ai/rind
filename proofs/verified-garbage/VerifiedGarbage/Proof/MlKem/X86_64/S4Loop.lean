@@ -79,7 +79,7 @@ structure LVW (w16 : Bool) (σ s₀ : State) (K b t : Nat) (s : State) : Prop wh
   vc : w16 = true → (Lt σ K (b + t)).length < 241 → VC s
 
 theorem setup_eq (K : Nat) (w16 : Bool) (n : Nat) : setup K w16 n = [.mov .rsi (.reg .rbx),
-    .alu .add .rsi (.imm (BitVec.ofNat 32 (oBuf + 504 * K))), .mov32 .rdi (.imm 0), .mov .rbp (.reg .r13),
+    .alu .add .rsi (.imm (BitVec.ofNat 32 (oBuf + 504 * K))), .alu32 .xor .rdi (.reg .rdi), .mov .rbp (.reg .r13),
     .alu .add .rbp (.imm (BitVec.ofNat 32 (pBytes w16 * K))), .mov32 .r10 (.imm (BitVec.ofNat 32 n))] := rfl
 
 theorem contSetup_eq (K : Nat) (w16 : Bool) (n : Nat) : contSetup K w16 n = [.mov .rsi (.reg .rbx),
@@ -296,11 +296,11 @@ theorem vec2a_ok (hw : w16 = true) {s₀ : State} {K b t : Nat} (hK : K < 4) {s�
     WP isa (.block vputA) s₁ fun s₂ => VPW w16 σ s₀ K b t s₂ ∧ s₂.gpr .r10 = s₁.gpr .r10 := by
   subst hw
   obtain ⟨s, h, hl, hf⟩ := hi
-  obtain ⟨hax, h0, c₁, -, -, wr₁, sy₁, g₁⟩ := id hf
+  obtain ⟨hax, h0, -, -, -, wr₁, sy₁, g₁⟩ := id hf
   obtain hdi : (s₁.gpr .rdi).toNat = (Lt σ K (b + t)).length := by
     rw [g₁ _ (by decide), h.rdi, ofNat64_toNat (by omega_arith)]
   obtain hbp : s₁.gpr .rbp = poly4W true (aP σ) K := by rw [g₁ _ (by decide), h.rbp]
-  exact WP.mono (vputA_ok c₁ h0 hax (by rw [g₁ _ (by decide), sy₁]; exact h.lb.tab) (by rw [hdi]; omega_arith)
+  exact WP.mono (vputA_ok h0 hax (by rw [g₁ _ (by decide), sy₁]; exact h.lb.tab) (by rw [hdi]; omega_arith)
     (by rw [hbp, hdi]; exact out_reg hp rfl hK h wr₁ (by omega_arith)))
     fun s₂ hv => ⟨⟨s, s₁, h, hl, hf, hv⟩, hv.gpr _ (by decide) (by decide) (by decide)⟩
 
@@ -310,7 +310,7 @@ theorem vec2b_ok (hw : w16 = true) {s₀ : State} {K b t : Nat} (hK : K < 4) (ht
     WP isa (.block vputB) s₂ fun s' =>
       LAtW w16 σ s₀ K b (t + 8) s' ∧ VC s' ∧ s'.gpr .r10 = s₂.gpr .r10 := by
   subst hw
-  obtain ⟨s, s₁, h, hl, ⟨-, -, -, m₁, rd₁, wr₁, sy₁, g₁⟩, hv⟩ := hi
+  obtain ⟨s, s₁, h, hl, ⟨-, -, c₁, m₁, rd₁, wr₁, sy₁, g₁⟩, hv⟩ := hi
   obtain hc0 : ∀ k < 8, candN (fun i => (byteY (s.mem.readW (s.gpr .rsi) 256) i).toNat) (8 * 0 + k) =
       cand4 (xofByte (B σ K)) (3 * (b + t)) k := fun k hk => by
     rw [vcand_eq ht hbt h (by omega_arith), show (8 * 0 + k) / 8 = 0 by omega_arith, show (8 * 0 + k) % 8 = k by omega_arith,
@@ -320,16 +320,17 @@ theorem vec2b_ok (hw : w16 = true) {s₀ : State} {K b t : Nat} (hK : K < 4) (ht
     rw [vcand_eq ht hbt h (by omega_arith), show (8 * 1 + k) / 8 = 1 by omega_arith, show (8 * 1 + k) % 8 = k by omega_arith, Nat.mul_one]
   obtain hA0 := acc4_length (xofByte (B σ K)) (3 * (b + t))
   obtain hA1 := acc4_length (xofByte (B σ K)) (3 * (b + t) + 12)
-  obtain e0 : cntL (s.mem.readW (s.gpr .rsi) 256) 0 = (acc4 (xofByte (B σ K)) (3 * (b + t))).length := by
-    rw [cntL, acc_mask hc0, List.length_map]
-  obtain e1 : cntL (s.mem.readW (s.gpr .rsi) 256) 1 = (acc4 (xofByte (B σ K)) (3 * (b + t) + 12)).length := by
-    rw [cntL, acc_mask hc1, List.length_map]
+  obtain e0 : (VG.Impl.MlKem.X86_64.Sample4.setBits (maskL (s.mem.readW (s.gpr .rsi) 256) 0)).length = (acc4 (xofByte (B σ K)) (3 * (b + t))).length := by
+    rw [acc_mask hc0, List.length_map]
+  obtain e1 : (VG.Impl.MlKem.X86_64.Sample4.setBits (maskL (s.mem.readW (s.gpr .rsi) 256) 1)).length = (acc4 (xofByte (B σ K)) (3 * (b + t) + 12)).length := by
+    rw [acc_mask hc1, List.length_map]
   obtain hdi : (s₁.gpr .rdi).toNat = (Lt σ K (b + t)).length := by
     rw [g₁ _ (by decide), h.rdi, ofNat64_toNat (by omega_arith)]
   obtain hbp : s₁.gpr .rbp = poly4W true (aP σ) K := by rw [g₁ _ (by decide), h.rbp]
-  refine WP.mono (vputB_ok hv (by rw [g₁ _ (by decide), sy₁]; exact h.lb.tab) (by rw [hdi]; omega_arith)
+  refine WP.mono (vputB_gen (n := 24) (by decide) (by decide) (by decide) (bsum_lt _ 8) hv
+    (by rw [g₁ _ (by decide), sy₁]; exact h.lb.tab) (by rw [hdi]; omega_arith)
     (by rw [hbp, hdi, e0]; exact out_reg hp rfl hK h wr₁ (by omega_arith)))
-    fun s₂ ⟨hm₂, hdi₂, hsi₂, c₂, rd₂, wr₂, sy₂, g₂⟩ => ?_
+    fun s₂ ⟨hm₂, hdi₂, hsi₂, l₂, rd₂, wr₂, sy₂, g₂⟩ => ?_
   rw [hbp, hdi, e0, m₁] at hm₂
   rw [hdi, e0, e1] at hdi₂
   obtain hL8 : Lt σ K (b + (t + 8)) = Lt σ K (b + t) ++ acc4 (xofByte (B σ K)) (3 * (b + t)) ++
@@ -350,12 +351,12 @@ theorem vec2b_ok (hw : w16 = true) {s₀ : State} {K b t : Nat} (hK : K < 4) (ht
   obtain gk : ∀ r, r ≠ .rax → r ≠ .rdx → r ≠ .rdi → r ≠ .rsi → s₂.gpr r = s.gpr r := fun r h1 h2 h3 h4 => by
     rw [g₂ r h1 h2 h3 h4, g₁ r h1]
   refine ⟨⟨h.lb.poly hp hK hf (rd₂.trans rd₁) (wr₂.trans wr₁) (fun r hr => gk r ?_ ?_ ?_ ?_) (sy₂.trans sy₁), ?_, ?_,
-    by rw [gk _ (by decide) (by decide) (by decide) (by decide), h.rbp], by rw [hL8, hm₂]; exact st1⟩, c₂,
+    by rw [gk _ (by decide) (by decide) (by decide) (by decide), h.rbp], by rw [hL8, hm₂]; exact st1⟩, c₁.of l₂,
     by rw [gk _ (by decide) (by decide) (by decide) (by decide), hv.gpr _ (by decide) (by decide) (by decide),
       g₁ _ (by decide)]⟩
   all_goals try (simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
                  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)
-  · rw [hsi₂, g₁ _ (by decide), h.rsi, show (24 : BitVec 64) = BitVec.ofNat 64 24 from rfl, Offset.add_add]
+  · rw [hsi₂, g₁ _ (by decide), h.rsi, show (24 : BitVec 32).signExtend 64 = BitVec.ofNat 64 24 from rfl, Offset.add_add]
     exact congrArg (fun x => at' σ (oBuf + 504 * K) + BitVec.ofNat 64 x) (by omega_arith)
   · rw [hL8]
     apply BitVec.eq_of_toNat_eq
@@ -472,21 +473,21 @@ theorem loop_ok {s₀ : State} {K b N : Nat} (hK : K < 4) (hN : 0 < N) (hN' : 8 
 
 omit hp in
 /-- The 48 bytes of the iterations `b + t` to `b + t + 15`. -/
-theorem zbytes {s₀ : State} {K b t : Nat} (ht : t + 16 ≤ 168) (hbt : b + t + 16 ≤ 280) {s : State}
-    (h : LAtW w16 σ s₀ K b t s) {i : Nat} (hi : i < 48) :
+theorem zbytes {s₀ : State} {K b t : Nat} (ht : t + 16 ≤ 168) (hbt : b + t + 16 ≤ 280) {s : State} (h : LBW w16 σ s₀ K b s)
+    (hr : s.gpr .rsi = at' σ (oBuf + 504 * K) + BitVec.ofNat 64 (3 * t)) {i : Nat} (hi : i < 48) :
     (byteZ (s.mem.readW (s.gpr .rsi) 512) i).toNat = (xofByte (B σ K) (3 * (b + t) + i)).toNat := by
-  rw [byteZ, byte_readW _ _ (by bdd_omega), out_byte h (by bdd_omega) (by bdd_omega)]
+  rw [byteZ, byte_readW _ _ (by bdd_omega), h.out_byte hr (by bdd_omega) (by bdd_omega)]
 
 omit hp in
 /-- Candidate `k` of the 48 bytes, candidate `k % 8` of the four chunks of its lane. -/
 theorem zcand_eq {s₀ : State} {K b t : Nat} (ht : t + 16 ≤ 168) (hbt : b + t + 16 ≤ 280) {s : State}
-    (h : LAtW w16 σ s₀ K b t s) {k : Nat} (hk : k < 32) :
+    (h : LBW w16 σ s₀ K b s) (hr : s.gpr .rsi = at' σ (oBuf + 504 * K) + BitVec.ofNat 64 (3 * t)) {k : Nat} (hk : k < 32) :
     candN (fun i => (byteZ (s.mem.readW (s.gpr .rsi) 512) i).toNat) k =
       cand4 (xofByte (B σ K)) (3 * (b + t) + 12 * (k / 8)) (k % 8) := by
   unfold candN cand4 cb
   dsimp only
-  rw [zbytes ht hbt h (i := 3 * (k / 2) + k % 2) (by bdd_omega),
-    zbytes ht hbt h (i := 3 * (k / 2) + k % 2 + 1) (by bdd_omega), show k % 8 % 2 = k % 2 by omega_arith]
+  rw [zbytes ht hbt h hr (i := 3 * (k / 2) + k % 2) (by bdd_omega),
+    zbytes ht hbt h hr (i := 3 * (k / 2) + k % 2 + 1) (by bdd_omega), show k % 8 % 2 = k % 2 by omega_arith]
   obtain e : 3 * (b + t) + 12 * (k / 8) + 3 * (k % 8 / 2) = 3 * (b + t) + 3 * (k / 2) := by omega_arith
   split
   · rw [show 3 * (b + t) + (3 * (k / 2) + k % 2) = 3 * (b + t) + 3 * (k / 2) by bdd_omega,
@@ -629,7 +630,7 @@ theorem zmaskL_eq {s₀ : State} {K b t : Nat} (ht : t + 16 ≤ 168) (hbt : b + 
     zmaskL (s.mem.readW (s.gpr .rsi) 512) l =
       bsum (fun i => decide (cand4 (xofByte (B σ K)) (3 * (b + t) + 12 * l) i < 3329)) 8 :=
   bsum_congr fun i hi => by
-    rw [zcand_eq ht hbt h (by omega_arith), show (8 * l + i) / 8 = l by omega_arith, show (8 * l + i) % 8 = i by omega_arith]
+    rw [zcand_eq ht hbt h.lb h.rsi (by omega_arith), show (8 * l + i) / 8 = l by omega_arith, show (8 * l + i) % 8 = i by omega_arith]
 
 /-- The candidates of sixteen iterations and their mask. -/
 theorem zvec1_ok {s₀ : State} {K b t : Nat} (hK : K < 4) (ht : t + 16 ≤ 168) {s : State} (h : LAtW w16 σ s₀ K b t s)
@@ -666,7 +667,7 @@ theorem zlaneW_ok (hw : w16 = true) {s₀ : State} {K b t : Nat} (hK : K < 4) (h
   obtain ⟨s, h, hlen, z⟩ := hz
   obtain hc' : ∀ l < 4, ∀ k < 8, candN (fun i => (byteZ (s.mem.readW (s.gpr .rsi) 512) i).toNat) (8 * l + k) =
       cand4 (xofByte (B σ K)) (3 * (b + t) + 12 * l) k := fun l hl k hk => by
-    rw [zcand_eq ht hbt h (by omega_arith), show (8 * l + k) / 8 = l by omega_arith,
+    rw [zcand_eq ht hbt h.lb h.rsi (by omega_arith), show (8 * l + k) / 8 = l by omega_arith,
       show (8 * l + k) % 8 = k by omega_arith]
   exact WP.mono (zlane_ok hp rfl hK h hlen hc' hl z) fun s'' z' =>
     ⟨⟨s, h, hlen, z'⟩, by rw [z'.gpr _ (by decide) (by decide) (by decide), z.gpr _ (by decide) (by decide) (by decide)]⟩

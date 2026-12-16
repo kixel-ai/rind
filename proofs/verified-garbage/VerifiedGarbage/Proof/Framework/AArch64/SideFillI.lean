@@ -75,23 +75,33 @@ namespace AArch64.Scrub
 
 open VG.Impl.Scrub.AArch64
 
-/-- `sideAll`, admitting indirect calls whose body is a hole. Only the
-kernel evaluates it. -/
-noncomputable def sideAllI (p : Instr → Bool) : Prog isa → Bool
+/-- `sideAll`, admitting indirect calls whose body is a hole, and those of a
+function of `fs`. Only the kernel evaluates it. -/
+noncomputable def sideAllI (fs : List String) (p : Instr → Bool) : Prog isa → Bool
   | .block is => Code.allInstrs p (.block is : Prog isa)
-  | .seq a b => sideAllI p a && sideAllI p b
-  | .ite _ t e => sideAllI p t && sideAllI p e
-  | .loop b _ => sideAllI p b
-  | .call _ b => sideAllI p b
-  | .frame i b j => p i && sideAllI p b && p j
-  | .icall i _ x y => p i && (match x with | .block [] => true | _ => false) && sideAllI p y
+  | .seq a b => sideAllI fs p a && sideAllI fs p b
+  | .ite _ t e => sideAllI fs p t && sideAllI fs p e
+  | .loop b _ => sideAllI fs p b
+  | .call _ b => sideAllI fs p b
+  | .frame i b j => p i && sideAllI fs p b && p j
+  | .icall i m x y => p i && (match x with | .block [] => true | _ => fs.contains m && sideAll p x) && sideAllI fs p y
+
+theorem icallKept {fs : List String} {p : Instr → Bool} {n m' : String} {i : Instr} {x y : Prog isa}
+    (hi : p i = true) (hx : (fs.contains m' && sideAll p x) = true) (ay : y.allInstrs p = true)
+    (ny : ∀ m ∈ inames y, m = n ∨ m ∈ fs) :
+    (Code.icall i m' x y : Prog isa).allInstrs p = true ∧
+      ∀ m ∈ inames (Code.icall i m' x y : Prog isa), m = n ∨ m ∈ fs := by
+  simp only [Bool.and_eq_true, List.contains_iff_mem] at hx
+  refine ⟨by simp only [Code.allInstrs, hi, ay, allInstrs_of_sideAll hx.2, Bool.and_self], fun m hm => ?_⟩
+  simp only [inames, inames_of_noIcall (noIcall_of_sideAll hx.2), List.mem_append, List.mem_singleton] at hm
+  exact hm.elim (fun e => .inr (e ▸ hx.1)) (ny m)
 
 /-- What the cleanup needs of the closed code `e` with its holes filled by
 `b`: every instruction meets `p`, and the functions it calls indirectly are
-`n`. -/
-theorem fillCallsI_ok {p : Instr → Bool} {n : String} {b e : Prog isa} (hb : sideAll p b = true)
-    (he : sideAllI p e = true) :
-    (Code.fillCallsI n b e).allInstrs p = true ∧ ∀ m ∈ inames (Code.fillCallsI n b e), m = n := by
+`n` and `fs`. -/
+theorem fillCallsI_ok {fs : List String} {p : Instr → Bool} {n : String} {b e : Prog isa} (hb : sideAll p b = true)
+    (he : sideAllI fs p e = true) :
+    (Code.fillCallsI n b e).allInstrs p = true ∧ ∀ m ∈ inames (Code.fillCallsI n b e), m = n ∨ m ∈ fs := by
   have hb' := allInstrs_of_sideAll hb
   have hbn : inames b = [] := inames_of_noIcall (noIcall_of_sideAll hb)
   induction e with
@@ -142,19 +152,19 @@ theorem fillCallsI_ok {p : Instr → Bool} {n : String} {b e : Prog isa} (hb : s
       | nil =>
         refine ⟨by simp only [Code.fillCallsI, Code.allInstrs, hi, hb', ay, Bool.and_self], fun m hm => ?_⟩
         simp only [Code.fillCallsI, inames, hbn, List.mem_append, List.mem_singleton] at hm
-        exact hm.elim id (ny m)
-      | cons _ _ => simp at hx
-    | _ => simp at hx
+        exact hm.elim .inl (ny m)
+      | cons i' is => exact icallKept hi hx ay ny
+    | _ => exact icallKept hi hx ay ny
 
 /-- `verifiedScrubbedOfFill` for code whose holes are direct or indirect
 calls of the implementation `n`, whose address the contract makes public
 (`hsy`). -/
-theorem verifiedScrubbedOfFillI {c e b : Prog isa} {n : String} {k : Contract isa} {W rb : Nat}
+theorem verifiedScrubbedOfFillI {c e b : Prog isa} {n : String} {fs : List String} {k : Contract isa} {W rb : Nat}
     (hv : Verified target c k) (hok : ScrubAllOk k W rb) (hc : c = Code.fillCallsI n b e)
     (hb : sideAll (fun i => !i.writesDit) b = true) (hbd : b.aarch64Depth = 0)
-    (he : sideAllI (fun i => !i.writesDit) e = true) (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0)
+    (he : sideAllI fs (fun i => !i.writesDit) e = true) (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0)
     (hd : 16 * e.aarch64Depth ≤ W) (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64)
-    (hsy : ∀ s₁ s₂, k.pub s₁ s₂ → s₁.syms n = s₂.syms n) :
+    (hsy : ∀ s₁ s₂, k.pub s₁ s₂ → ∀ m ∈ n :: fs, s₁.syms m = s₂.syms m) :
     VerifiedScrubbed target (scrubOf W rb c) k rb := by
   obtain ⟨ha, hn⟩ := fillCallsI_ok (n := n) hb he
   have hdc : 16 * c.aarch64Depth ≤ W := by
@@ -164,7 +174,25 @@ theorem verifiedScrubbedOfFillI {c e b : Prog isa} {n : String} {k : Contract is
   subst hc
   exact ⟨Verified.scrubAll (Clear.of_wf _) hv hW hrb hok,
     noResidue_scrubAll (Clear.of_wf _) (Clear.of_keeps _) hv hW hok.sp hdc (Code.all_of_allInstrs ha)
-      (fun s₁ s₂ hp m hm => by rw [hn m hm]; exact hsy s₁ s₂ hp) hrb, fun ty _ h => by cases ty <;> cases h⟩
+      (fun s₁ s₂ hp m hm => hsy s₁ s₂ hp m (List.mem_cons.mpr (hn m hm))) hrb, fun ty _ h => by cases ty <;> cases h⟩
+
+/-- `verifiedScrubbedOfFillI` with the registers cleared by a call (`scrubOfC`). -/
+theorem verifiedScrubbedOfFillIC {c e b : Prog isa} {n : String} {fs : List String} {k : Contract isa} {W rb : Nat}
+    (hv : Verified target c k) (hok : ScrubAllOk k W rb) (hc : c = Code.fillCallsI n b e)
+    (hb : sideAll (fun i => !i.writesDit) b = true) (hbd : b.aarch64Depth = 0)
+    (he : sideAllI fs (fun i => !i.writesDit) e = true) (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0)
+    (hd : 16 * e.aarch64Depth ≤ W) (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64)
+    (hsy : ∀ s₁ s₂, k.pub s₁ s₂ → ∀ m ∈ n :: fs, s₁.syms m = s₂.syms m) :
+    VerifiedScrubbed target (scrubOfC W rb c) k rb := by
+  obtain ⟨ha, hn⟩ := fillCallsI_ok (n := n) hb he
+  have hdc : 16 * c.aarch64Depth ≤ W := by
+    have := Code.aarch64Depth_fillCallsI_le n b e
+    rw [hc]
+    omega_using [hbd, hd, this]
+  subst hc
+  exact ⟨Verified.scrubAllC (Clear.of_wf _) hv hW hrb hok,
+    noResidue_scrubAllC (Clear.of_wf _) (Clear.of_keeps _) hv hW hok.sp hdc (Code.all_of_allInstrs ha)
+      (fun s₁ s₂ hp m hm => hsy s₁ s₂ hp m (List.mem_cons.mpr (hn m hm))) hrb, fun ty _ h => by cases ty <;> cases h⟩
 
 end AArch64.Scrub
 

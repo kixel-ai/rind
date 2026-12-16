@@ -61,12 +61,12 @@ def entry : List Instr :=
   [.mov .r11 (.mem (at_ .rsp 32)), .mov .rax (.mem (at_ .rsp 8)), .mov .r10 (.mem (at_ .rsp 16)),
     .store (at_ .r11 wCtx) .rdi, .store (at_ .r11 wRounds) .rsi, .store (at_ .r11 wState) .rdx,
     .store (at_ .r11 wAad) .rcx, .store (at_ .r11 wTlen) .r8, .store (at_ .r11 wSrc) .r9,
-    .store (at_ .r11 wLen) .rax, .store (at_ .r11 wDst) .r10, .mov32 .rax (imm 0), .store (at_ .r11 wDone) .rax]
+    .store (at_ .r11 wLen) .rax, .store (at_ .r11 wDst) .r10, .alu32 .xor .rax (.reg .rax), .store (at_ .r11 wDone) .rax]
 
 /-- The bytes that end the block the text so far ends inside, `(-text_len)
 mod 16`, or all `len` if fewer, into `rax`, and whether there are none. -/
 def headLen : List Instr :=
-  [.mov32 .rax (imm 0), .alu .sub .rax (.reg .r8), .alu .and .rax (imm 15), .mov .rcx (.mem (at_ .r11 wLen)),
+  [.alu32 .xor .rax (.reg .rax), .alu .sub .rax (.reg .r8), .alu .and .rax (imm 15), .mov .rcx (.mem (at_ .r11 wLen)),
     .alu .cmp .rcx (.reg .rax), .cmov .b .rax (.reg .rcx), .alu .test .rax (.reg .rax)]
 
 /-- `CF` if the text so far and the `rax` bytes of the head would exceed 2⁶⁴

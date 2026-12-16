@@ -23,6 +23,9 @@ namespace rind.x86_64
 
 open VG VG.Spec.MlKem
 
+-- Project the checked programs through the sampler and Keccak variants.
+set_option maxRecDepth 4096
+
 theorem vg_mlkem768_keygen_avx512_ct :
     ConstantTime X86_64.isa (keyGenContract X86_64.abi 56).pre (keyGenContract X86_64.abi 56).pub
       Cosim.ProgsX86_64.keygenAvx512 :=

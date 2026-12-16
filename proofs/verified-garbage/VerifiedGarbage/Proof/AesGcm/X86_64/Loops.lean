@@ -111,18 +111,17 @@ theorem src_kept {m : Mem} {S D : Addr} {n i : Nat} (hd : (⟨S, n⟩ : Region).
 theorem copyLoopX_ok (s : State) {S D : Addr} {n : Nat} (h : LoopPre s S D n) :
     WP isa copyLoop s fun s' => s'.mem = writeBytes s.mem D (bytesAt s.mem S n) ∧
       (∀ r, r ≠ .rax → r ≠ .r10 → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.xmm = s.xmm := by
-  obtain ⟨s₁, run₁, r10₁, g₁⟩ : ∃ s₁, runBlock isa [.mov32 .r10 (imm 0)] s = some s₁ ∧
-      s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁ = s.setReg .r10 (BitVec.setWidth 64 (BitVec.ofNat 32 0)) :=
-    ⟨_, by simp only [imm, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-      State.setReg32], by simp [gpr_setReg], rfl⟩
+  obtain ⟨s₁, run₁, r10₁, g₁⟩ : ∃ s₁, runBlock isa [.alu32 .xor .r10 (.reg .r10)] s = some s₁ ∧
+      s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁ = (arithFlags s (0#32) false false).setReg .r10 (BitVec.setWidth 64 (BitVec.ofNat 32 0)) :=
+    ⟨_, by simp only [imm, runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self, State.setReg32], by simp [gpr_setReg, gpr_arithFlags], rfl⟩
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   subst g₁
   refine WP.loop (M := isa) (body := .block copyBody) (c := .ne)
     (fun (k : Nat) (t : State) => ∃ i, k = n - i ∧ i < n ∧ t.gpr .r10 = BitVec.ofNat 64 i ∧
       t.mem = writeBytes s.mem D (bytesAt s.mem S i) ∧
       (∀ r, r ≠ .rax → r ≠ .r10 → t.gpr r = s.gpr r) ∧ t.rd = s.rd ∧ t.wr = s.wr ∧ t.xmm = s.xmm) ?_ (n - 0) _
-    ⟨0, rfl, h.pos, r10₁, by simp [bytesAt, writeBytes_nil, mem_setReg],
-      fun r h₁ h₂ => by simp [gpr_setReg, h₂], rfl, rfl, rfl⟩
+    ⟨0, rfl, h.pos, r10₁, by simp [bytesAt, writeBytes_nil, mem_setReg, mem_arithFlags],
+      fun r h₁ h₂ => by simp [gpr_setReg, gpr_arithFlags, h₂], rfl, rfl, rfl⟩
   rintro k t ⟨i, rfl, hi, r10, mem, g, rd, wr, xm⟩
   obtain ⟨t', run', mem', r10', zf', g', rd', wr', xm'⟩ := copyStepX_ok t
     (by rw [g _ (by decide) (by decide), h.rsi]) (by rw [g _ (by decide) (by decide), h.rdi]) r10
@@ -210,10 +209,9 @@ theorem xorLoopG_ok (to : Bool) (s : State) {S D Q : Addr} {n : Nat} (h : LoopPr
     (hQ : Q = D ∨ (⟨Q, n⟩ : Region).Disjoint ⟨D, n⟩) :
     WP isa (xorLoopG to) s fun s' => s'.mem = writeBytes s.mem D (xorBytes s.mem Q S n) ∧
       (∀ r, r ≠ .rax → r ≠ .r10 → r ≠ .r11 → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
-  obtain ⟨s₁, run₁, r10₁, g₁⟩ : ∃ s₁, runBlock isa [.mov32 .r10 (imm 0)] s = some s₁ ∧
-      s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁ = s.setReg .r10 (BitVec.setWidth 64 (BitVec.ofNat 32 0)) :=
-    ⟨_, by simp only [imm, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-      State.setReg32], by simp [gpr_setReg], rfl⟩
+  obtain ⟨s₁, run₁, r10₁, g₁⟩ : ∃ s₁, runBlock isa [.alu32 .xor .r10 (.reg .r10)] s = some s₁ ∧
+      s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁ = (arithFlags s (0#32) false false).setReg .r10 (BitVec.setWidth 64 (BitVec.ofNat 32 0)) :=
+    ⟨_, by simp only [imm, runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self, State.setReg32], by simp [gpr_setReg, gpr_arithFlags], rfl⟩
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   subst g₁
   have hqr : xorInReg to ≠ .rax ∧ xorInReg to ≠ .r10 ∧ xorInReg to ≠ .r11 := by
@@ -222,8 +220,8 @@ theorem xorLoopG_ok (to : Bool) (s : State) {S D Q : Addr} {n : Nat} (h : LoopPr
     (fun (k : Nat) (t : State) => ∃ i, k = n - i ∧ i < n ∧ t.gpr .r10 = BitVec.ofNat 64 i ∧
       t.mem = writeBytes s.mem D (xorBytes s.mem Q S i) ∧
       (∀ r, r ≠ .rax → r ≠ .r10 → r ≠ .r11 → t.gpr r = s.gpr r) ∧ t.rd = s.rd ∧ t.wr = s.wr) ?_ (n - 0) _
-    ⟨0, rfl, h.pos, r10₁, by simp [xorBytes, bytesAt, writeBytes_nil, mem_setReg],
-      fun r h₁ h₂ _ => by simp [gpr_setReg, h₂], rfl, rfl⟩
+    ⟨0, rfl, h.pos, r10₁, by simp [xorBytes, bytesAt, writeBytes_nil, mem_setReg, mem_arithFlags],
+      fun r h₁ h₂ _ => by simp [gpr_setReg, gpr_arithFlags, h₂], rfl, rfl⟩
   rintro k t ⟨i, rfl, hi, r10, mem, g, rd, wr⟩
   obtain ⟨t', run', mem', r10', zf', g', rd', wr'⟩ := xorStepG_ok to t
     (by rw [g _ (by decide) (by decide) (by decide), h.rsi])

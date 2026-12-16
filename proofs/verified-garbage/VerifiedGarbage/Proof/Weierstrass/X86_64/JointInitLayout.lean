@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointGenerator
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.NafTableState
 public import VerifiedGarbage.Proof.Weierstrass.JacMul
@@ -56,7 +57,7 @@ theorem nafCacheMul_fields_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m]
   rw [Naf.cacheMul]
   split
   · rw [ForwardField.program_inline]
-    exact WP.mono (ForwardField.program_ok (by assumption : M.adx ∧ M.n=4).2 hL hm _ hI hS hR
+    exact WP.mono (ForwardField.program_ok (by assumption : M.adx ∧ M.n=4).2 (by assumption : M.adx ∧ M.n=4).1 hL hm _ hI hS hR
       (fun _ h => by cases h))
       (fun _ h => ⟨h.1,h.2.1⟩)
   · exact (fprogB_ok hL hm _ hI hS hR)
@@ -234,6 +235,15 @@ structure CacheLoopLay (M : Mod) (size : Nat) (Sl : Nat → Prop) (ptbl tbl e : 
   he : Sl e ∧ Sl (e+8*M.n) ∧ Sl (e+16*M.n)
   ecache : e+24*M.n≤tbl ∨ tbl+128*M.n≤e
   hv : ∀ x∈V,(x+8*M.n≤e ∨ e+24*M.n≤x) ∧ (x+8*M.n≤tbl ∨ tbl+128*M.n≤x)
+
+/-- `CacheLoopLay` and `CacheLoopKeep` do not depend on whether the products are written out (`Mod.inl`). -/
+theorem CacheLoopLay.inl {M : Mod} {size : Nat} {Sl : Nat → Prop} {ptbl tbl e : Nat} {V : List Nat}
+    (b : Bool) (h : CacheLoopLay M size Sl ptbl tbl e V) : CacheLoopLay { M with inl := b } size Sl ptbl tbl e V :=
+  ⟨h.hn, h.hp, h.ht, h.sep, h.hz, h.cache, h.he, h.ecache, h.hv⟩
+
+theorem CacheLoopKeep.of_inl {M : Mod} {base : Addr} {tbl e : Nat} {s t : State} {b : Bool}
+    (h : CacheLoopKeep { M with inl := b } base tbl e s t) : CacheLoopKeep M base tbl e s t :=
+  ⟨h.regs, h.unch⟩
 
 theorem CacheLoopLay.slots {M : Mod} {size : Nat} {Sl : Nat → Prop} {ptbl tbl e : Nat}
     {V : List Nat} (h : CacheLoopLay M size Sl ptbl tbl e V) :
@@ -435,13 +445,14 @@ theorem nafCacheStep_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m]
     · have hx' := List.mem_append.mpr hx
       rw [same x hx',iu.val x hx',envo x hx']
 
-theorem mov32_rbx_zero_ok (s : State) :
-    WP isa (.block [.mov32 .rbx (.imm 0)]) s fun t =>
+theorem xor_rbx_zero_ok (s : State) :
+    WP isa (.block [.alu32 .xor .rbx (.reg .rbx)]) s fun t =>
       t.gpr .rbx=BitVec.ofNat 64 0 ∧ Keeps [.rbx] s t := by
   apply WP.of_runBlock
-  simp only [runBlock_cons,runStep_some,runBlock_nil,exec,readSrc32,State.setReg32,
-    Option.map_some,RegUpd.gpr_setReg,ite_true,Option.some.injEq,exists_eq_left']
-  exact ⟨rfl,fun r hr => by simp only [List.mem_singleton] at hr; simp only [RegUpd.gpr_setReg,hr,ite_false],rfl,rfl,rfl⟩
+  simp only [runBlock_cons,runStep_some,runBlock_nil,exec,execAlu32_xor_self,
+    RegUpd.gpr_setReg,ite_true,Option.some.injEq,exists_eq_left']
+  exact ⟨rfl,fun r hr => by
+    simp only [List.mem_singleton] at hr; simp only [RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,hr,ite_false],rfl,rfl,rfl⟩
 
 /-- The cache loop: `Z²` and `Z³` of the eight entries. -/
 theorem nafCacheTable_fields_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m]
@@ -453,7 +464,7 @@ theorem nafCacheTable_fields_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m
       Inv M base size m Sl (cacheTableSlots M.n tbl 8++V) (cacheTableEnv M.n ptbl tbl E 8) t := by
   simp only [Naf.cacheTable,Code.inline]
   apply WP.seq
-  refine WP.mono (mov32_rbx_zero_ok s) fun u ⟨cu,ku⟩ => ?_
+  refine WP.mono (xor_rbx_zero_ok s) fun u ⟨cu,ku⟩ => ?_
   obtain k0 : CacheLoopKeep M base tbl e s u :=
     ⟨⟨fun r hr => ku.1 r (fun h => hr (List.mem_cons.mpr (Or.inl (List.mem_singleton.mp h)))),ku.2.2.1,ku.2.2.2⟩,
       by rw [ku.2.1]; exact Unch.refl _ _ _⟩
@@ -528,7 +539,7 @@ theorem nafCacheStaged_fields_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero 
       Inv M base size m Sl (cacheTableSlots M.n tbl 8++V) (cacheTableEnv M.n ptbl tbl E 8) t := by
   simp only [Naf.cacheStaged,Code.inline]
   apply WP.seq
-  refine WP.mono (mov32_rbx_zero_ok s) fun u ⟨cu,ku⟩ => ?_
+  refine WP.mono (xor_rbx_zero_ok s) fun u ⟨cu,ku⟩ => ?_
   obtain k0 : CacheLoopKeep M base tbl e s u :=
     ⟨⟨fun r hr => ku.1 r (fun h => hr (List.mem_cons.mpr (Or.inl (List.mem_singleton.mp h)))),ku.2.2.1,ku.2.2.2⟩,
       by rw [ku.2.1]; exact Unch.refl _ _ _⟩
@@ -595,7 +606,7 @@ theorem nafCachePair_fields_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m]
   rw [Naf.cachePair]
   split
   · rw [ForwardField.program_inline]
-    exact WP.mono (ForwardField.program_ok (by assumption : M.adx ∧ M.n=4).2 hL hm _ hI hS hR
+    exact WP.mono (ForwardField.program_ok (by assumption : M.adx ∧ M.n=4).2 (by assumption : M.adx ∧ M.n=4).1 hL hm _ hI hS hR
       (fun _ h => by cases h))
       (fun _ h => ⟨h.1,h.2.1⟩)
   · exact (fprogB_ok hL hm _ hI hS hR)

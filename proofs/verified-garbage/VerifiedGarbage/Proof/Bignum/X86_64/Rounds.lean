@@ -46,8 +46,8 @@ theorem zeroAccLoop_ok {s : State} {B : Addr} {Z w eA : Nat} (hs : Scr s B Z)
   unfold zeroAccLoop
   refine WP.seq (WP.mono (WP.keep [.rax] (Q := fun t => t.gpr .rax = 0 ∧ t.mem = s.mem)
     (by xrun) rfl) fun s₁ ⟨⟨hax, hm₁⟩, k₁⟩ => ?_)
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
-      ZeroInv s B Z eA 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
+      ZeroInv s B Z eA 0 t := fun t h14 hm k =>
     ⟨hs.congr (k.2.2.trans k₁.2.2), (k₁.trans k).mono (by decide),
       (k.gpr (by decide)).trans hax, h14, by rw [hm, hm₁]; exact Outside.refl _ _ _ _, rfl⟩
   have hstep : ∀ j, 0 ≤ j → j < w → ∀ t, ZeroInv s B Z eA j t →

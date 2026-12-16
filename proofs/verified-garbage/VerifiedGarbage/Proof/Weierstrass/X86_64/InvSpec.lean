@@ -56,7 +56,7 @@ def invW (P : InvCfg) : List (Nat × Nat) :=
   [(P.acc, 8 * P.M.n), (P.tbl, invTbl P.M.n), (P.M.tmp, 8 * P.M.n)]
 
 /-- The inversion is the modulus's: batches enough for its divsteps to end
-(`590` for up to 4 words, `885` for up to 6, `1328` for up to 9), counts the loop can take, and
+(`Divstep.divsteps_modulus`), counts the loop can take, and
 the constants `C = 2^(5 B) R³ mod m` and `Cn = m - C`. -/
 structure InvOk (P : InvCfg) (m : Nat) : Prop where
   B1 : 1 ≤ P.B
@@ -64,7 +64,8 @@ structure InvOk (P : InvCfg) (m : Nat) : Prop where
   C : P.C = 2 ^ (5 * P.B) * (2 ^ (64 * P.M.n)) ^ 3 % m
   Cpos : 0 < P.C
   Cn : P.Cn = m - P.C
-  bound : (P.M.n ≤ 4 ∧ 590 ≤ 59 * P.B) ∨ (P.M.n ≤ 6 ∧ 885 ≤ 59 * P.B) ∨ (P.M.n ≤ 9 ∧ 1328 ≤ 59 * P.B)
+  bound : (P.M.n ≤ 4 ∧ 590 ≤ 59 * P.B) ∨ (P.M.n ≤ 5 ∧ 738 ≤ 59 * P.B) ∨ (P.M.n ≤ 6 ∧ 885 ≤ 59 * P.B) ∨
+    (P.M.n ≤ 8 ∧ 1180 ≤ 59 * P.B) ∨ (m.log2 < 521 ∧ 1201 ≤ 59 * P.B)
 
 /-- A shared inversion's constants, which its caller stores (`InvCfg.seed`):
 the seed `2^(5 B) R² mod m` at `sd` and `-m⁻¹ mod 2^64` at `md`, in the
@@ -106,9 +107,21 @@ theorem ofMod_Cn (M : Mod) (acc base tbl m : Nat) :
 
 /-- `InvOk` for `InvCfg.ofMod`: its constant nonzero, and its batches for the modulus's words. -/
 theorem InvOk.ofMod {M : Mod} {acc base tbl m : Nat} (hC : 0 < (InvCfg.ofMod M acc base tbl m).C)
-    (hn : M.n ≤ 9) : InvOk (InvCfg.ofMod M acc base tbl m) m := by
-  refine ⟨?_, ?_, ofMod_C _ _ _ _ _, hC, ofMod_Cn _ _ _ _ _, ?_⟩ <;>
-    simp only [InvCfg.ofMod] <;> split <;> (try split) <;> omega_arith
+    (hm : M.n ≤ 8 ∨ m.log2 < 521) : InvOk (InvCfg.ofMod M acc base tbl m) m := by
+  obtain hB : (M.n ≤ 4 ∧ (InvCfg.ofMod M acc base tbl m).B = 10) ∨ (M.n ≤ 5 ∧ (InvCfg.ofMod M acc base tbl m).B = 13) ∨
+      (M.n ≤ 6 ∧ (InvCfg.ofMod M acc base tbl m).B = 15) ∨ (M.n ≤ 8 ∧ (InvCfg.ofMod M acc base tbl m).B = 20) ∨
+      (8 < M.n ∧ (InvCfg.ofMod M acc base tbl m).B = 21) := by
+    simp only [InvCfg.ofMod]; (repeat' split) <;> omega_arith
+  refine ⟨?_, ?_, ofMod_C _ _ _ _ _, hC, ofMod_Cn _ _ _ _ _, ?_⟩
+  · omega_using [hB]
+  · omega_using [hB]
+  · show (M.n ≤ 4 ∧ _) ∨ (M.n ≤ 5 ∧ _) ∨ (M.n ≤ 6 ∧ _) ∨ (M.n ≤ 8 ∧ _) ∨ (_ ∧ _)
+    rcases hB with ⟨h, e⟩ | ⟨h, e⟩ | ⟨h, e⟩ | ⟨h, e⟩ | ⟨h, e⟩ <;> rw [e]
+    · exact .inl ⟨h, by decide⟩
+    · exact .inr (.inl ⟨h, by decide⟩)
+    · exact .inr (.inr (.inl ⟨h, by decide⟩))
+    · exact .inr (.inr (.inr (.inl ⟨h, by decide⟩)))
+    · exact .inr (.inr (.inr (.inr ⟨hm.resolve_left (Nat.not_le.2 h), by decide⟩)))
 
 /-- The layout does not depend on the seed. -/
 theorem InvLay.withSeed {P : InvCfg} {size : Nat} (h : InvLay P size) (x : Option (Nat × Nat)) :

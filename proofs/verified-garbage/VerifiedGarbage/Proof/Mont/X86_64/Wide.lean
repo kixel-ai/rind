@@ -175,15 +175,15 @@ theorem shiftDown_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base siz
   have hs₂ := hs₁.of_keepRegs k₂ (by decide)
   have O₂ : Outside base (M.tmp + 8 * (M.n - 1)) 8 s₁.mem s₂.mem := by
     rw [m₂]; exact writeW_outside _ _ _ (by omega_arith)
-  refine WP.mono (show WP isa (.block [.mov .r9 (.reg .r10), .mov32 .r10 (.imm 0)]) s₂
+  refine WP.mono (show WP isa (.block [.mov .r9 (.reg .r10), .alu32 .xor .r10 (.reg .r10)]) s₂
       (fun s₃ => s₃.gpr .r9 = s₂.gpr .r10 ∧ s₃.gpr .r10 = 0 ∧ Keeps [.r9, .r10] s₂ s₃) by
     apply WP.of_runBlock
-    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, Option.map_some,
-      State.setReg32, RegUpd.gpr_setReg, ite_true, reduceCtorEq, ite_false, Option.some.injEq,
-      exists_eq_left']
-    refine ⟨by trivial, by trivial, fun q hq => ?_, rfl, rfl, rfl⟩
+    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32, readSrc, readSrc32,
+      Option.map_some, Option.bind_some, State.setReg32, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags,
+      ite_true, reduceCtorEq, ite_false, Option.some.injEq, exists_eq_left', BitVec.xor_self]
+    refine ⟨by trivial, by rfl, fun q hq => ?_, rfl, rfl, rfl⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
-    simp only [RegUpd.gpr_setReg, hq.1, hq.2, ite_false]) fun s₃ ⟨r9₃, r10₃, k₃⟩ => ?_
+    simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hq.1, hq.2, ite_false]) fun s₃ ⟨r9₃, r10₃, k₃⟩ => ?_
   have hr9 : s₁.gpr .r9 = s.gpr .r9 := k₁.gpr .r9 (by decide)
   have hr10 : s₂.gpr .r10 = s.gpr .r10 := by rw [g₂, k₁.gpr .r10 (by decide)]
   refine ⟨?_, by rw [r9₃, hr10], r10₃, (k₁.mono (by sub_regs')).trans

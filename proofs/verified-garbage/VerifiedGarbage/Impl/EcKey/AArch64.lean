@@ -50,7 +50,7 @@ def args : List Instr := [.addImm .x .x4 .x2 0, .addImm .x .x3 .x1 0, .addImm .x
 
 /-- The signature's code up to `Z^(p-2)`. -/
 def upToPowWith (comb : Prog isa) : Prog isa :=
-  .seq (.block c.setup) <|
+  .seq (c.setupP none) <|
   .seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) <|
   .seq comb <|
   .seq c.pPow (.block [])
@@ -61,7 +61,7 @@ def finishWith (x y : Nat) : List Instr :=
   [ld .x3 (c.sl FLAG), .movz .x .x1 4 0, .logic .and .x .x1 .x1 .x3, .strb .x1 .x20 0,
     .addImm .x .x6 .x20 1] ++
   storeBytes c.C.len c.n .x6 0 (c.sl x) ++ storeBytes c.C.len c.n .x6 c.C.len (c.sl y) ++
-  Impl.Ecdsa.AArch64.Cfg.saved.map (fun (r, d) => ld r d) ++
+  Impl.Ecdsa.AArch64.Cfg.restores ++
   ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr)
 
 def finish : List Instr := finishWith c X Y
@@ -69,8 +69,8 @@ def finish : List Instr := finishWith c X Y
 /-- `x = X Z⁻¹` and `y = Y Z⁻¹`, with `Z⁻¹ R` in `ACC`, out of Montgomery
 form, the checks of `d` and `Z`, and the result. -/
 def middle : Prog isa :=
-  .seq (c.mulPP (c.sl XM) (c.sl RX) (c.sl ACC)) <| .seq (c.mulPP (c.sl X) (c.sl XM) (c.sl ONE)) <|
-  .seq (c.mulPP (c.sl YM) (c.sl RY) (c.sl ACC)) <| .seq (c.mulPP (c.sl Y) (c.sl YM) (c.sl ONE)) <|
+  .seq (c.mulPPC (c.sl XM) (c.sl RX) (c.sl ACC)) <| .seq (c.mulPPC (c.sl X) (c.sl XM) (c.sl ONE)) <|
+  .seq (c.mulPPC (c.sl YM) (c.sl RY) (c.sl ACC)) <| .seq (c.mulPPC (c.sl Y) (c.sl YM) (c.sl ONE)) <|
     .block (c.checkRange (c.sl D) ++ c.checkNonzero (c.sl RZ) ++ finish c)
 
 /-- `vg_ec_<curve>_public_key`. -/

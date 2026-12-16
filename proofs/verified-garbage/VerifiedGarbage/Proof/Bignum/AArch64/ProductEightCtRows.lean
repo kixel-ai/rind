@@ -31,27 +31,27 @@ theorem pins_head (a b : Nat) : Pins (HeadCtx a b) [.x8, .x12, .x16, .x17, .x15]
   · exact hs.nptr.trans ht.nptr.symm
   · exact hs.count.trans ht.count.symm
 
-theorem row_ct {a b : Nat} (ha : a < 8) (hb : b < 8)
+theorem row_ct (sh : Bool) {a b : Nat} (ha : a < 8) (hb : b < 8)
     {hh : VG.Taint.Hint VG.AArch64.Taint.T}
     (hH : (taint.check (Taint.ofRegs [.x0])
       (.block (VG.Impl.Bignum.AArch64.ProductEight.rowSetup a b)) hh).isSome = true) :
-    RelCT isa (Two (RowPre a b)) (rowBody a b) (fun _ _ => True) := by
+    RelCT isa (Two (RowPre a b)) (rowBody a b sh) (fun _ _ => True) := by
   unfold rowBody
   exact RelCT.seq (two_piece [.x0] (pins_loop a b) hH (head_ctx ha hb))
-    (two_taint _ (pins_head a b) (by taint_decide))
+    (by cases sh <;> exact two_taint _ (pins_head a b) (by taint_decide))
 
-theorem rows_ct {a b : Nat} (ha : a < 8) (hb : b < 8)
+theorem rows_ct (sh : Bool) {a b : Nat} (ha : a < 8) (hb : b < 8)
     (ha1 : a ≠ VG.Impl.Bignum.Public.aAcc) (ha2 : a ≠ VG.Impl.Bignum.Public.aTmp)
     (hb1 : b ≠ VG.Impl.Bignum.Public.aAcc) (hb2 : b ≠ VG.Impl.Bignum.Public.aTmp)
     {hh : VG.Taint.Hint VG.AArch64.Taint.T}
     (hH : (taint.check (Taint.ofRegs [.x0])
       (.block (VG.Impl.Bignum.AArch64.ProductEight.rowSetup a b)) hh).isSome = true) :
     RelCT isa (Two fun L s => 0 < blocks L ∧ LoopCtx a b L 0 s)
-      (VG.Impl.Bignum.AArch64.ProductEight.rows a b)
+      (VG.Impl.Bignum.AArch64.ProductEight.rows a b sh)
       (Two fun L s => LoopCtx a b L (blocks L) s) := by
-  apply two_loop blocks (row_ct ha hb hH)
+  apply two_loop blocks (row_ct sh ha hb hH)
   intro L j s hj h
-  refine WP.mono (row_ctx_next ha hb ha1 ha2 hb1 hb2 hj h) fun t ⟨ht, he⟩ =>
+  refine WP.mono (row_ctx_next sh ha hb ha1 ha2 hb1 hb2 hj h) fun t ⟨ht, he⟩ =>
     ⟨he, fun _ => ht, ?_⟩
   intro hlast
   exact hlast ▸ ht

@@ -26,7 +26,7 @@ def freezeA (a : Nat) : List Instr :=
   [.mov .r8 (.mem (sc a)), .mov .r9 (.mem (sc (a + 8))), .mov .r10 (.mem (sc (a + 16))),
     .mov .r11 (.mem (sc (a + 24))),
     .mov .rax (.reg .r11), .shift .shr .rax 63, .movImm64 .rdx low63, .alu .and .r11 (.reg .rdx),
-    .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rax), .alu .and .rcx (.imm 19),
+    .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rax), .alu .and .rcx (.imm 19),
     .alu .add .r8 (.reg .rcx), .alu .adc .r9 (.imm 0), .alu .adc .r10 (.imm 0),
     .alu .adc .r11 (.imm 0)]
 
@@ -58,7 +58,7 @@ theorem freezeA_ok {s : State} {base : Addr} (hs : Scr s base) {a : Nat} (ha : S
       val4 (s'.gpr .r8) (s'.gpr .r9) (s'.gpr .r10) (s'.gpr .r11) < 2 ^ 255 + 19 ∧
       s'.gpr .rdx = low63 ∧ Keeps [.r8, .r9, .r10, .r11, .rax, .rcx, .rdx] s s' := by
   apply WP.of_runBlock
-  simp only [freezeA, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
+  simp only [freezeA, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, RegUpd.execAlu32_xor_self, execAlu,
     execShift, State.load64, State.setReg32, ea_sc, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags,
     RegUpd.gpr_setFlags, RegUpd.cf_arithFlags, RegUpd.cf_setReg, RegUpd.rd_setReg, RegUpd.wr_setReg,
     RegUpd.mem_setReg, hs.rdi, ld_sc hs (d := a) (by omega), ld_sc hs (d := a + 8) (by omega),
@@ -89,7 +89,7 @@ def freezeB : List Instr :=
     .mov .r14 (.reg .r10), .alu .adc .r14 (.imm 0), .mov .r15 (.reg .r11),
     .alu .adc .r15 (.imm 0),
     .mov .rax (.reg .r15), .shift .shr .rax 63, .alu .and .r15 (.reg .rdx),
-    .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rax)]
+    .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rax)]
 
 theorem add19_top (a0 a1 a2 a3 : BitVec 64) (hx : val4 a0 a1 a2 a3 < 2 ^ 255 + 19) :
     let b := BitVec.signExtend 64 (19 : BitVec 32)
@@ -135,7 +135,7 @@ theorem freezeB_ok (s : State)
           val4 (s.gpr .r8) (s.gpr .r9) (s.gpr .r10) (s.gpr .r11) - P) ∧
       Keeps [.r12, .r13, .r14, .r15, .rax, .rcx] s s' := by
   apply WP.of_runBlock
-  simp only [freezeB, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
+  simp only [freezeB, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, RegUpd.execAlu32_xor_self, execAlu,
     execShift, State.setReg32, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags,
     RegUpd.cf_arithFlags, RegUpd.cf_setReg, hd, show 1 ≤ 63 ∧ 63 ≤ 63 from ⟨by omega_arith, by omega_arith⟩,
     ite_true, ite_false, reduceCtorEq, and_self, Option.map_some, Option.bind_some,

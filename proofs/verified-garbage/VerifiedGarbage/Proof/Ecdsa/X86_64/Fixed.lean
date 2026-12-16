@@ -12,9 +12,9 @@ section
 /-!
 # ECDSA on x86-64: where the ladder's and the powers' slots are
 
-The slots of `c.ladderCfg`, `c.powP` and `c.powN` are numbered slots `c.sl i`
+The slots of `c.ladderCfg` and of the powers are numbered slots `c.sl i`
 for distinct `i`, so they are apart as `ladder_ok` and `pow_ok` need
-(`ladLay`, `powLayP`, `powLayN`): each fact is one about the numbers `i`,
+(`ladLay`, `powLay_of`): each fact is one about the numbers `i`,
 which `decide` checks.
 -/
 
@@ -100,7 +100,7 @@ theorem sl_apart_hi (c : Cfg) {i : Nat} (hi : i < 45) {a L : Nat} (hlo : bitsAt 
       · exact .inl ht)
     omega_using [hlo, this]
 
-/-- The temporary area is apart from the first four tables but the second (the bits of `p - 2`)
+/-- The temporary area is apart from the first four tables but the second
 for nine words. -/
 theorem tmp_apart_bits (c : Cfg) {j : Nat} (hj : j ≠ 1 ∨ c.n ≠ 9) (hj4 : j < 4) (t : Nat) (ht : t ≤ 64 * c.n + 8) :
     c.sl TMP + 8 * c.n ≤ bitsAt c.n j ∨ bitsAt c.n j + t ≤ c.sl TMP := by
@@ -164,15 +164,15 @@ theorem ladLay (hc : BaseCfgOk c) : LadLay c.ladderCfg size := by
       have := tmp_apart_bits c (j := 0) (.inl (by decide)) (by decide) (64 * c.n) (by omega_using []); omega_using [this]
 
 theorem powLay_of (hc : BaseCfgOk c) {jm : Nat} (hjm : jm ∉ [ACC, PT, TMP])
-    (minv : BitVec 64) {red : Red} {adx sparse fnN : Bool}
+    (minv : BitVec 64) {red : Red} {adx sparse fnN : Bool} {fn : Option String}
     {base one j : Nat} (hj : j < 3) (hb : base ∉ [ACC, PT, TMP]) (hb45 : base < 45) (ho : one ≠ ACC)
     (ho45 : one < 45) {nb : Nat} (hnb : 1 ≤ nb ∧ nb ≤ 64 * c.n) (hjT : j ≠ 1 ∨ c.n ≠ 9) :
-    PowLay ⟨⟨c.n, c.sl jm, c.sl TMP, minv, red, false, adx, sparse, false, fnN, none⟩, c.sl ACC, c.sl PT, c.sl base, c.sl one, bitsAt c.n j,
+    PowLay ⟨⟨c.n, c.sl jm, c.sl TMP, minv, red, false, adx, sparse, false, fnN, none, fn⟩, c.sl ACC, c.sl PT, c.sl base, c.sl one, bitsAt c.n j,
       nb⟩ size := by
   have hn := hc.n0
   have h7 := hc.n10
   have hw : ∀ i, i ∉ [ACC, PT, TMP] →
-      ∀ w ∈ powW ⟨⟨c.n, c.sl jm, c.sl TMP, minv, red, false, adx, sparse, false, fnN, none⟩, c.sl ACC, c.sl PT, c.sl base, c.sl one,
+      ∀ w ∈ powW ⟨⟨c.n, c.sl jm, c.sl TMP, minv, red, false, adx, sparse, false, fnN, none, fn⟩, c.sl ACC, c.sl PT, c.sl base, c.sl one,
         bitsAt c.n j, nb⟩, c.sl i + 8 * c.n ≤ w.1 ∨ w.1 + w.2 ≤ c.sl i := by
     intro i hi w hw
     simp only [powW, List.mem_cons, List.not_mem_nil, or_false] at hw
@@ -193,35 +193,6 @@ theorem powLay_of (hc : BaseCfgOk c) {jm : Nat} (hjm : jm ∉ [ACC, PT, TMP])
   · exact Or.inr (sl_below_bits c (by decide) j 0)
   · show bitsAt c.n j + nb ≤ c.sl TMP ∨ c.sl TMP + 8 * c.n ≤ bitsAt c.n j
     have := tmp_apart_bits c hjT (by omega_using [hj]) (64 * c.n) (by omega_using []); omega_using [hnb, this]
-
-/-- The power modulo `p`, which reads the bits of `p - 2` where the
-temporary area of nine words is. -/
-theorem powLayP (hc : BaseCfgOk c) (h9 : c.n ≠ 9) : PowLay c.powP size :=
-  powLay_of hc (jm := MP) (by decide) _ (j := 1) (by decide) (base := RZ) (by decide) (by decide)
-    (one := ONEP) (by decide) (by decide) ⟨by have := hc.n0; omega_using [this], Nat.le_refl _⟩ (.inr h9)
-
-/-- `e < 2^(bitLen e k)`, `bitLen e k ≤ k`, and `1 ≤ bitLen e k` for `1 ≤ e < 2^k`. -/
-theorem bitLen_ok (e : Nat) : ∀ k, e < 2 ^ k → e < 2 ^ bitLen e k ∧ bitLen e k ≤ k ∧ (1 ≤ e → 1 ≤ bitLen e k)
-  | 0, h => ⟨h, Nat.le_refl _, fun h1 => by simp at h; omega⟩
-  | k + 1, h => by
-    rw [bitLen]
-    split
-    · rename_i hk
-      obtain ⟨a, b, c⟩ := bitLen_ok e k hk
-      exact ⟨a, by omega_using [b], c⟩
-    · exact ⟨h, Nat.le_refl _, fun _ => by omega_using []⟩
-
-/-- The power mod `n`'s bits: `n - 2 < 2^nbits`, `1 ≤ nbits ≤ 64 n`. -/
-theorem nbitsN_ok (hc : BaseCfgOk c) :
-    1 ≤ bitLen (c.C.n - 2) (64 * c.n) ∧ bitLen (c.C.n - 2) (64 * c.n) ≤ 64 * c.n ∧
-      c.C.n - 2 < 2 ^ bitLen (c.C.n - 2) (64 * c.n) := by
-  have hlt : c.C.n - 2 < 2 ^ (64 * c.n) := by have := hc.n_lt; omega_using [this]
-  obtain ⟨a, b, d⟩ := bitLen_ok (c.C.n - 2) (64 * c.n) hlt
-  exact ⟨d (by have := hc.n_ge; omega_using [this]), b, a⟩
-
-theorem powLayN (hc : BaseCfgOk c) : PowLay c.powN size :=
-  powLay_of hc (jm := MN) (by decide) _ (j := 2) (by decide) (base := KM) (by decide) (by decide)
-    (one := ONEN) (by decide) (by decide) ⟨(nbitsN_ok hc).1, (nbitsN_ok hc).2.1⟩ (.inl (by decide))
 
 end VG.Proof.Ecdsa.X86_64
 
@@ -391,7 +362,7 @@ theorem setupConsts_ok {c : Cfg} (hc : BaseCfgOk c) {base : Addr} : ∀ (l : Lis
     · exact e' ix h
 
 theorem consts_fst (c : Cfg) :
-    c.consts.map Prod.fst = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16] := rfl
+    c.consts.map Prod.fst = [0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15, 16] := rfl
 
 theorem consts_nodup (c : Cfg) : (c.consts.map Prod.fst).Nodup := by
   rw [consts_fst]; decide
@@ -416,11 +387,9 @@ theorem consts_bounds {c : Cfg} (hc : BaseCfgOk c) :
     obtain hm : ∀ x, c.mont x < 2 ^ (64 * c.n) := fun x =>
       Nat.lt_trans (Nat.mod_lt (x * c.R) hp0) hc.p_lt
     obtain hn : ∀ x, x % c.C.n < 2 ^ (64 * c.n) := fun x => Nat.lt_trans (Nat.mod_lt x hn0) hc.n_lt
-    obtain hp2 : c.C.p - 2 < 2 ^ (64 * c.n) := by have := hc.p_lt; omega_arith
-    obtain hn2 : c.C.n - 2 < 2 ^ (64 * c.n) := by have := hc.n_lt; omega_arith
     simp only [Cfg.consts, List.mem_cons, List.not_mem_nil, or_false] at h
     rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl
+      rfl
     · exact hc.p_lt
     · exact hc.n_lt
     · exact Nat.lt_trans Nat.one_pos hR
@@ -432,8 +401,6 @@ theorem consts_bounds {c : Cfg} (hc : BaseCfgOk c) :
     · exact hm _
     · exact hn _
     · exact hn _
-    · exact hp2
-    · exact hn2
     · exact Nat.lt_trans Nat.one_pos hR
     · exact hm 1
     · exact Nat.lt_trans Nat.one_pos hR

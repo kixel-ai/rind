@@ -1183,7 +1183,7 @@ theorem pair_step {s₀ s : State} (hp : Pre P s₀) (hk : Stk128K P s₀) (hr :
   obtain hin := hash_inputK hp hk he kb H.tstk mt
   rw [Hybrid.pairM_iff]
   refine WP.mono_syms (Hybrid.pairMCode_ok (sha3 := sha3) P (Impl.MlKem.AArch64.Kem16.kgSrc P) (a := 2*p) (j := h) (m := m)
-    (srcOkK hw) (by decide) (by decide) (by decide) hoa hob pin hin (fun k hk _ => hb k hk) H.hash rfl
+    (srcOkK hw) (by decide) (by decide) hoa hob pin hin (fun k hk _ => hb k hk) H.hash rfl
     (by rw [H.b.acc]; split; exacts [Or.inr rfl, Or.inl rfl])) fun t ht sy => ?_
   obtain post := ht.outcome (p := kA s₀ 3+BitVec.ofNat 64 SS) hk1 hk2
   simp only [Paired.seedBytes, H.b.rho] at post

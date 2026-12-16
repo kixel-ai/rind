@@ -6,6 +6,7 @@ public import VerifiedGarbage.Impl.Aes.AArch64.Neon.Ctr32
 import VerifiedGarbage.Proof.Aes.AArch64.OneBlock
 import VerifiedGarbage.Proof.Aes.AArch64.Neon.Lit
 import VerifiedGarbage.Proof.Gcm.Spec
+import VerifiedGarbage.Proof.Framework.AArch64.CallLink
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.CallLay
 import VerifiedGarbage.Proof.Framework.Taint
@@ -375,10 +376,10 @@ theorem ctrGroup_ok {to : Bool} {s₀ : State} (hp : PreS to s₀) {g : Nat} {s 
   obtain hpe : EncPre s₁ (nr s₀) (sch s₀) :=
     ⟨by rw [hb₁, f₁.wr, hi.wr]; exact .of_mem hp.scr, hR, (f₁.gpr _ (by decide)).trans hi.x1,
       by rw [f₁.mem, hb₁]; exact hi.keys, by simp [sch, Spec.Aes.bytesAt]⟩
-  refine WP.seq (WP.mono (encrypt8_ok hpe (inRel_st (QA s₁))) fun s₂ h₂ => ?_)
+  refine WP.seq (WP.mono (encrypt8_cryptOk hpe (inRel_st (QA s₁))) fun s₂ h₂ => ?_)
   obtain ⟨hc₂, hin₂⟩ := h₂
-  obtain keep₂ : ∀ r, r ≠ .x6 → r ≠ .x7 → r ≠ kp → r ≠ cnt → r ≠ .x12 → s₂.gpr r = s.gpr r :=
-    fun r h6 h7 hk hc h12 => (hc₂.keep r h6 h7 hk hc).trans (f₁.gpr r (by simpa using h12))
+  obtain keep₂ : ∀ r, r ∉ [Reg.x6, .x7, kp, cnt, .x11, .x16, .x17] → r ≠ .x12 → s₂.gpr r = s.gpr r :=
+    fun r hr h12 => (hc₂.keep r hr).trans (f₁.gpr r (by simpa using h12))
   obtain fr₂ : Frame [⟨s₀.gpr .x5, 64⟩] s.mem s₂.mem := by
     have := hc₂.frame
     rwa [hb₁, f₁.mem] at this
@@ -403,11 +404,11 @@ theorem ctrGroup_ok {to : Bool} {s₀ : State} (hp : PreS to s₀) {g : Nat} {s 
       ← hp.cbF hi.frame, Aese.ctrVec_st]
   -- The XOR into the data.
   obtain x3₂ : s₂.gpr .x3 = dp s₀ + BitVec.ofNat 64 (16 * (8 * g)) :=
-    (keep₂ .x3 (by decide) (by decide) (by decide) (by decide) (by decide)).trans hi.x3
+    (keep₂ .x3 (by decide) (by decide)).trans hi.x3
   obtain xo₂ : s₂.gpr (outR to) = op s₀ to + BitVec.ofNat 64 (16 * (8 * g)) :=
-    (keep₂ _ hne.1 hne.2.1 hne.2.2.1 hne.2.2.2.1 hne.2.2.2.2.1).trans hi.xo
+    (keep₂ _ (by cases to <;> decide) (by cases to <;> decide)).trans hi.xo
   obtain x4₂ : s₂.gpr .x4 = BitVec.ofNat 64 (nb s₀ - 8 * g) :=
-    (keep₂ .x4 (by decide) (by decide) (by decide) (by decide) (by decide)).trans hi.x4
+    (keep₂ .x4 (by decide) (by decide)).trans hi.x4
   refine WP.seq (xorFrom_wp to 7 0 rfl hp.pre.layout x3₂ xo₂ x4₂ (by omega_using [hg]) n16
     (by rw [hc₂.rd, hc₂.wr, f₁.rd, f₁.wr, hi.rd, hi.wr]; exact hp.pre.dat)
     (by rw [hc₂.wr, f₁.wr, hi.wr]; exact hp.pre.out) data₂ (hp.srcF frame₂ data₂) hks
@@ -415,7 +416,7 @@ theorem ctrGroup_ok {to : Bool} {s₀ : State} (hp : PreS to s₀) {g : Nat} {s 
   -- On to the next group.
   obtain x10₃ : s₃.read .w .x10 = c0 s₀ + BitVec.ofNat 32 (8 * g) := by
     show (s₃.gpr .x10).setWidth 32 = _
-    rw [g₃ _ (by decide), keep₂ .x10 (by decide) (by decide) (by decide) (by decide) (by decide)]
+    rw [g₃ _ (by decide), keep₂ .x10 (by decide) (by decide)]
     exact hi.x10
   refine ctrAdvance_wp to (c := nb s₀ - 8 * g) ((g₃ .x4 (by decide)).trans x4₂)
     (by omega_using [hg]) (by omega_using [n16]) fun s₄ hmore hlast g₄ m₄ rd₄ wr₄ => ?_
@@ -425,7 +426,7 @@ theorem ctrGroup_ok {to : Bool} {s₀ : State} (hp : PreS to s₀) {g : Nat} {s 
   obtain hwr₄ : s₄.wr = s₀.wr := by rw [wr₄, wr₃, hc₂.wr, f₁.wr, hi.wr]
   obtain x2₄ : s₄.gpr .x2 = cp s₀ := by
     rw [g₄ _ (by decide) (by decide) (by decide) (by decide) (by decide), g₃ _ (by decide),
-      keep₂ .x2 (by decide) (by decide) (by decide) (by decide) (by decide)]
+      keep₂ .x2 (by decide) (by decide)]
     exact hi.x2
   by_cases h8 : 8 < nb s₀ - 8 * g
   · obtain ⟨x3₄, xo₄, x4₄, x10₄⟩ := hmore h8
@@ -434,7 +435,7 @@ theorem ctrGroup_ok {to : Bool} {s₀ : State} (hp : PreS to s₀) {g : Nat} {s 
       { hg := by omega_using [h8]
         x1 := by
           rw [g₄ _ (by decide) (by decide) (by decide) (by decide) (by decide), g₃ _ (by decide),
-            keep₂ .x1 (by decide) (by decide) (by decide) (by decide) (by decide)]
+            keep₂ .x1 (by decide) (by decide)]
           exact hi.x1
         x2 := x2₄
         x3 := by
@@ -446,7 +447,7 @@ theorem ctrGroup_ok {to : Bool} {s₀ : State} (hp : PreS to s₀) {g : Nat} {s 
         x4 := by rw [x4₄, show nb s₀ - 8 * g - 8 = nb s₀ - 8 * (g + 1) by omega_using []]
         x5 := by
           rw [g₄ _ (by decide) (by decide) (by decide) (by decide) (by decide), g₃ _ (by decide),
-            keep₂ sb (by decide) (by decide) (by decide) (by decide) (by decide)]
+            keep₂ sb (by decide) (by decide)]
           exact hi.x5
         x10 := by
           rw [x10₄, x10₃, BitVec.add_assoc, ← BitVec.ofNat_add,
@@ -638,7 +639,7 @@ theorem ctr32ToN_wp {s₀ : State} (hp : Proof.Aes.ctr32ToAArch64.pre s₀) :
 theorem ctr32N_correct (s : State) (hs : Proof.Aes.ctr32AArch64.pre s) :
     ∃ t s', Exec isa ctr32N s t s' ∧ abiPreserved s s' ∧ Proof.Aes.ctr32AArch64.post s s' := by
   obtain ⟨t, s', he, h₂, h₃⟩ :=
-    WP.gprs (rs := preserved) (ctr32N_wp hs) (by lit_decide) (by lit_decide)
+    CallLink.WP.preservedLink (ctr32N_wp hs) (by lit_decide) (by lit_decide)
   exact ⟨t, s', he, ⟨h₃, Exec.sp he, Exec.preservedV he (by lit_decide)⟩, h₂⟩
 
 theorem ctr32N_ct : ConstantTime isa Proof.Aes.ctr32AArch64.pre Proof.Aes.ctr32AArch64.pub ctr32N := by
@@ -652,7 +653,7 @@ theorem ctr32N_ct : ConstantTime isa Proof.Aes.ctr32AArch64.pre Proof.Aes.ctr32A
 theorem ctr32ToN_correct (s : State) (hs : Proof.Aes.ctr32ToAArch64.pre s) :
     ∃ t s', Exec isa ctr32ToN s t s' ∧ abiPreserved s s' ∧ Proof.Aes.ctr32ToAArch64.post s s' := by
   obtain ⟨t, s', he, h₂, h₃⟩ :=
-    WP.gprs (rs := preserved) (ctr32ToN_wp hs) (by lit_decide) (by lit_decide)
+    CallLink.WP.preservedLink (ctr32ToN_wp hs) (by lit_decide) (by lit_decide)
   exact ⟨t, s', he, ⟨h₃, Exec.sp he, Exec.preservedV he (by lit_decide)⟩, h₂⟩
 
 theorem ctr32ToN_ct :

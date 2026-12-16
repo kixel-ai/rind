@@ -723,6 +723,14 @@ theorem wp_movX {d r : Reg} (k : ∀ s', Upd s s' d (s.gpr r) → s'.xmm = s.xmm
     WP isa (.block (.mov d (.reg r) :: is)) s Q :=
   WP.cons rfl (k _ (Upd.setReg _ _ _) rfl)
 
+theorem wp_zero32X {d : Reg} (k : ∀ s', Upd s s' d (BitVec.setWidth 64 (0 : BitVec 32)) → s'.xmm = s.xmm →
+    WP isa (.block is) s' Q) : WP isa (.block (.alu32 .xor d (.reg d) :: is)) s Q := by
+  have h := Upd.flags s d ((s.gpr d).setWidth 32 ^^^ (s.gpr d).setWidth 32) false false
+    (((s.gpr d).setWidth 32 ^^^ (s.gpr d).setWidth 32).setWidth 64)
+  have e : ((s.gpr d).setWidth 32 ^^^ (s.gpr d).setWidth 32).setWidth 64 = BitVec.setWidth 64 (0 : BitVec 32) := by
+    rw [BitVec.xor_self]; rfl
+  exact WP.cons rfl (k _ ⟨h.gpr.trans e, h.other, h.mem, h.rd, h.wr⟩ rfl)
+
 theorem wp_mov32iX {d : Reg} {v : BitVec 32}
     (k : ∀ s', Upd s s' d (v.setWidth 64) → s'.xmm = s.xmm → WP isa (.block is) s' Q) :
     WP isa (.block (.mov32 d (.imm v) :: is)) s Q :=
@@ -1015,7 +1023,7 @@ theorem keys_ok {s : State} (hk : KR H s₀ (inn s₀) s) :
   refine fill_ok (o := H.P.N) (p := bufOf H (inn s₀)) (H.P.B / 16) _ s₁ _ (by rw [g₁ _ (by decide), hk.rbx])
     (by rw [x₁]; exact vbytes_ipad) (fun k hk' => by rw [wr₁, hk.wr]; exact inI _ 16 (by omega_using [hk', eB]))
     (by omega_using [hB]) fun s₂ g₂ rd₂ wr₂ x₂ m₂ => ?_
-  refine wp_mov32iX fun s₃ u₃ x₃ => wp_movX fun s₄ u₄ x₄ => wp_shrX (by decide) fun s₆ u₅ x₆ =>
+  refine wp_zero32X fun s₃ u₃ x₃ => wp_movX fun s₄ u₄ x₄ => wp_shrX (by decide) fun s₆ u₅ x₆ =>
     wp_testX fun s₅ g₆ m₆ rd₆ wr₆ xt₆ z₅ => WP.block_nil ?_
   obtain G₅ : ∀ r, r ≠ .rax → r ≠ .r14 → r ≠ .rcx → s₅.gpr r = s.gpr r := fun r h1 h2 h3 => by
     rw [g₆, u₅.other r h3, u₄.other r h3, u₃.other r h2, g₂, g₁ r h1]

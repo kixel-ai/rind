@@ -36,10 +36,10 @@ def toArgs : List Instr :=
 def body (x : ChaCha20.X86_64.Callee) (b : Poly1305.X86_64.Blocks) : Prog isa :=
   .seq (.block toArgs) (Shared.callOpen x b)
 
-/-- `work` in a frame of its own, wiped after the code: `dst`, `dst_len` and
+/-- `work` in a frame of its own, which the cleanup wipes: `dst`, `dst_len` and
 `tag` copied, the address of `work`, and its 1696 bytes, with 8 bytes unused
 at the top that keep `work` 16-byte aligned (as `open`'s, `Shared.framed`). -/
-def scratched (c : Prog isa) : Prog isa := StackScratch.X86_64.withStackArgScratchWipedX 1744 3 42 c
+def scratched (c : Prog isa) : Prog isa := StackScratch.X86_64.withStackArgScratch 1744 3 c
 
 /-- `vg_chacha20_poly1305_open_to` of an instance, choosing as `open` does
 (`Shared.openCode`). -/

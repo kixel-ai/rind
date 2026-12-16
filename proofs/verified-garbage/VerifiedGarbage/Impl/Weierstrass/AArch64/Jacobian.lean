@@ -32,7 +32,9 @@ def jacFinish (K : WinCfg) : Prog isa :=
   .seq (.seq (fprogB K.M (fromJ K.S K.R (WinCfg.zeroPt K) K.E))
     (.block (copyPt 4 K.R K.E))) (.block (WinCfg.ySel {K with E := K.R}))
 
-def jacMixedAdd (K : WinCfg) (p q o : Pt) : Prog isa :=
+/-- `o = p + q` for `q` affine; `o = 2p` by `p` copied to `o`, and `dbl`, which doubles `o` in
+place. -/
+def jacMixedAdd (K : WinCfg) (dbl : Prog isa) (p q o : Pt) : Prog isa :=
   let head := jacMixedHead K.S p q
   let tail := jacMixedTail K.S p q o
   .seq (.block (zeroMask K.M.n p.z)) <|
@@ -42,7 +44,7 @@ def jacMixedAdd (K : WinCfg) (p q o : Pt) : Prog isa :=
   .seq (.block (zeroMask K.M.n K.S.t3)) <|
   .ite (.nonzero .x .x2)
     (.seq (.block (zeroMask K.M.n K.S.t5)) <|
-      .ite (.nonzero .x .x2) (VG.Impl.P256.VerifyDouble.double K.M K.S p o) (.block (infinity K o)))
+      .ite (.nonzero .x .x2) (.seq (.block (copyPt K.M.n o p)) dbl) (.block (infinity K o)))
     (fprogB K.M tail)
 
 /-- The comb uses the same scratch layout as the public Jacobian window. -/

@@ -58,6 +58,7 @@ init proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecor
 init proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.moduleExt
 
 # Proof helpers.
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ScrubSelAll.lean VG.X86_64.Scrub.splitGoals
 partial proofs/Rind/AssemblyAxiom.lean Rind.AssemblyAxiom.conjuncts
 partial proofs/Rind/AssemblyAxiom.lean Rind.AssemblyAxiom.elems
 partial proofs/Rind/HypothesisWitness.lean rind.witness.contractBinders

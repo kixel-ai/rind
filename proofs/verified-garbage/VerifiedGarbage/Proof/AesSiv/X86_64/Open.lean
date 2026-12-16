@@ -59,7 +59,7 @@ theorem compare_ok (h : Env g s₀ C D P W R L) {s : State} (h15 : s.gpr .r15 = 
   have w₀ := h.inW hwr (d := dbOff) (n := 8) (by decide)
   refine ⟨_, by
     simp (config := {decide := true}) only [↓reduceIte, Nat.reduceSub, Impl.AesSiv.X86_64.compare, imm, runBlock_cons, runStep_some,
-      runBlock_nil, at_, exec, readSrc, readSrc32, execAlu, execShift, State.load64, State.store64, State.ea,
+      runBlock_nil, at_, exec, readSrc, execAlu32_xor_self, execAlu, execShift, State.load64, State.store64, State.ea,
       State.setReg32, offset_nat, Option.bind_some, Option.map_some, gpr_setReg, gpr_arithFlags, mem_setReg,
       mem_arithFlags, rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, gpr_setFlags, mem_setFlags, rd_setFlags,
       wr_setFlags, h15, r₀, r₁, r₂, r₃, w₀]
@@ -168,18 +168,18 @@ theorem maskData_wp (s : State) {P : Addr} {L : Nat} {c : Bool} (hL : L < 2 ^ 64
       (hm : t.mem = writeBytes s.mem P (if c then Spec.Aes.bytesAt s.mem P j else Spec.Siv.zeros j)) :
       Frame [⟨P, j⟩] s.mem t.mem := by
     rw [hm]; exact writeBytes_frame _ _ _ (by rw [length_mask]; exact Region.contains_self _ _)
-  obtain ⟨s₁, run₁, r10₁, rcx₁, zf₁, g₁, m₁, rd₁, wr₁⟩ : ∃ s₁, runBlock isa [.mov32 .r10 (.imm 0),
+  obtain ⟨s₁, run₁, r10₁, rcx₁, zf₁, g₁, m₁, rd₁, wr₁⟩ : ∃ s₁, runBlock isa [.alu32 .xor .r10 (.reg .r10),
       .mov .rcx (.reg .r14), .shift .shr .rcx 3, .alu .test .rcx (.reg .rcx)] s = some s₁ ∧
       s₁.gpr .r10 = BitVec.ofNat 64 0 ∧
       s₁.gpr .rcx = BitVec.ofNat 64 (L / 8) ∧ s₁.zf = some (decide (L / 8 = 0)) ∧
       (∀ r, r ≠ .rcx → r ≠ .r10 → s₁.gpr r = s.gpr r) ∧ s₁.mem = s.mem ∧ s₁.rd = s.rd ∧ s₁.wr = s.wr := by
     refine ⟨_, by
-      simp only [runBlock_cons, runStep_some, exec, readSrc, readSrc32, execShift, State.setReg32, Option.map_some]
+      simp only [runBlock_cons, runStep_some, exec, readSrc, execAlu32_xor_self, execShift, State.setReg32, Option.map_some]
       rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp only [reduceCtorEq, ↓reduceIte, gpr_arithFlags, gpr_setReg, gpr_setFlags]
       rfl
     · simp only [reduceCtorEq, ↓reduceIte, gpr_arithFlags, gpr_setReg, h14, shr3 hL]
-    · simp only [reduceCtorEq, ↓reduceIte, zf_arithFlags, gpr_setReg, h14,
+    · simp only [reduceCtorEq, ↓reduceIte, zf_arithFlags, gpr_setReg, gpr_arithFlags, h14,
         shr3 hL, BitVec.and_self]
       rw [Proof.CmacAes.Stream.X86_64.beq_zero_iff, toNat_ofNat (by omega_arith)]
     · intro r h₁ h₂

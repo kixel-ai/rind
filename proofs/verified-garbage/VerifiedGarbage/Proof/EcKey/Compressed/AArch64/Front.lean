@@ -98,12 +98,19 @@ structure Front (c : Cfg) (s₀ : State) (g : Reg → BitVec 64) (s : State) : P
   rd : s.rd = s₀.rd
   wr : s.wr = s₀.wr
 
+theorem compressSetup_ok {c : Cfg} (hc : BaseCfgOk c) {s : State} (hp : SetupPre c s) :
+    WP isa (Impl.EcKey.Compressed.AArch64.compressSetup c) s (SetupPost c none s (s.gpr .x4)) := by
+  unfold Impl.EcKey.Compressed.AArch64.compressSetup
+  split
+  · exact setupHere_ok hc (.inl rfl) hp
+  · exact setup_ok hc (.inl rfl) hp
+
 /-- The wrapper's setup and check, followed by any continuation. -/
 theorem front_ok {c : Cfg} (hc : BaseCfgOk c) {s₀ : State} (hp : Pre c s₀)
     {rest : Prog isa} {Q : State → Prop}
     (h : ∀ g s, Front c s₀ g s → WP isa rest s Q) :
     WP isa (.seq (.block Impl.EcKey.Compressed.AArch64.args)
-      (.seq (.block (c.setupWith none))
+      (.seq (Impl.EcKey.Compressed.AArch64.compressSetup c)
       (.seq (.block (Impl.Ecdh.AArch64.Cfg.peer c))
       (.seq (Impl.Ecdh.AArch64.Cfg.validate c) rest)))) s₀ Q := by
   have h0 := hc.n0
@@ -124,7 +131,7 @@ theorem front_ok {c : Cfg} (hc : BaseCfgOk c) {s₀ : State} (hp : Pre c s₀)
       by rw [rcx, rw₁]; exact hin, by rw [rsi, rw₁]; exact hin,
       by rw [rdx, rw₁]; exact hin, by rw [rsi, r8]; exact hd,
       by rw [rdx, r8]; exact hd, by rw [rcx, r8]; exact hd, by rw [r8]; exact hp.fit⟩
-  refine WP.seq (WP.mono (setup_ok hc (hs := none) (.inl rfl) hsp) fun s₂ S => ?_)
+  refine WP.seq (WP.mono (compressSetup_ok hc hsp) fun s₂ S => ?_)
   rw [r8] at S
   have F₂ := setup_fixed S
   have hn := S.scr.nowrap

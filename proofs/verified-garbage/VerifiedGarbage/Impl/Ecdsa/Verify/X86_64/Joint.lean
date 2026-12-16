@@ -14,9 +14,12 @@ open VG VG.X86_64 VG.Impl.Ecdsa.X86_64 VG.Impl.Weierstrass.X86_64
 
 namespace Cfg
 
+/-- `R = [u]G + [v]Q` by the joint loop (`Joint.window`, with `double`,
+`fin` and `dc`). -/
 def jointPoints (c : Impl.Ecdsa.X86_64.Cfg) (j : Joint.Cfg) (double : Prog isa)
-    (fin : Prog isa := PointOps.tailBody j.K j.dbl) : Prog isa :=
-  .seq (Joint.prep j (c.sl U) (c.sl V)) (Joint.window j double fin)
+    (fin : Prog isa := PointOps.tailBody j.K j.dbl)
+    (dc : Prog isa := fprogB j.K.M (j.dbl j.K.S j.K.R j.K.D)) : Prog isa :=
+  .seq (Joint.prep j (c.sl U) (c.sl V)) (Joint.window j double fin dc)
 
 def jointTail (c : Impl.Ecdsa.X86_64.Cfg) : Prog isa :=
   .seq (ForwardField.programB c.MP' [.mul (c.sl RZ) (c.sl RZ) (c.sl RZ)]) (tail c)
@@ -34,17 +37,26 @@ def shareV (c : Impl.Ecdsa.X86_64.Cfg) (part : String) (b : Prog isa) : Prog isa
   if c.verifyShared then .call (shareName c part) b else b
 
 /-- Verification by the public joint method, with `pts` for the code of `R = [u]G + [v]Q`;
-the parts that do not depend on `pts` and call nothing by `shareV`. -/
-def jointVerifyWith (c : Impl.Ecdsa.X86_64.Cfg) (pts : Prog isa) : Prog isa :=
-  .seq (.block (args c)) <| .seq (shareV c "setup" (Impl.Ecdh.X86_64.Cfg.prefix' c (some D))) <|
+the parts that do not depend on `pts` by `shareV` (`flat`: `Ecdh.X86_64.Cfg.check`'s). -/
+def jointVerifyWith (c : Impl.Ecdsa.X86_64.Cfg) (pts : Prog isa) (flat : Bool := false) : Prog isa :=
+  .seq (.block (args c)) <| .seq (Impl.Ecdh.X86_64.Cfg.prefixC c (some D) true) <|
   .seq (.block (loadS c)) <|
-  .seq (shareV c "peer" (.block (Impl.Ecdh.X86_64.Cfg.peer c))) <| .seq (Impl.Ecdh.X86_64.Cfg.check c) <|
+  .seq (Impl.Ecdh.X86_64.Cfg.peerC c) <| .seq (Impl.Ecdh.X86_64.Cfg.check c flat) <|
   .seq (shareV c "scalars" (scalars c)) <| .seq c.nPow <| .seq (shareV c "uv" (uv c)) <|
   .seq pts (shareV c "tail" (jointTail c))
 
+/-- `jointVerifyWith` with its parts inline, whether or not they are shared: the
+code its proofs run. -/
+def jointVerifyU (c : Impl.Ecdsa.X86_64.Cfg) (pts : Prog isa) (flat : Bool := false) : Prog isa :=
+  .seq (.block (args c)) <| .seq (Impl.Ecdh.X86_64.Cfg.prefixC c (some D) true) <|
+  .seq (.block (loadS c)) <|
+  .seq (Impl.Ecdh.X86_64.Cfg.peerC c) <| .seq (Impl.Ecdh.X86_64.Cfg.check c flat) <|
+  .seq (scalars c) <| .seq c.nPow <| .seq (uv c) <| .seq pts (jointTail c)
+
 def jointVerify (c : Impl.Ecdsa.X86_64.Cfg) (j : Joint.Cfg) (double : Prog isa)
-    (fin : Prog isa := PointOps.tailBody j.K j.dbl) : Prog isa :=
-  jointVerifyWith c (jointPoints c j double fin)
+    (fin : Prog isa := PointOps.tailBody j.K j.dbl)
+    (dc : Prog isa := fprogB j.K.M (j.dbl j.K.S j.K.R j.K.D)) (flat : Bool := false) : Prog isa :=
+  jointVerifyWith c (jointPoints c j double fin dc) flat
 
 end Cfg
 end VG.Impl.Ecdsa.Verify.X86_64

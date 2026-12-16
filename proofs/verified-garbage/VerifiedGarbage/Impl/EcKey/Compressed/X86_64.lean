@@ -39,12 +39,13 @@ def compressFinish (c : Cfg) : List Instr :=
   Cfg.saved.map (fun (r, d) => .mov r (.mem (sc d)))
 
 /-- Validate the original uncompressed point before writing its compressed
-encoding. The existing point checker supplies all field arithmetic. -/
-def compress (c : Cfg) : Prog isa :=
+encoding. The existing point checker supplies all field arithmetic
+(`flat`: `Ecdh.X86_64.Cfg.check`'s). -/
+def compress (c : Cfg) (flat : Bool := false) : Prog isa :=
   .seq (.block args) <|
-  .seq (.block (c.setupWith none)) <|
-  .seq (.block (Ecdh.X86_64.Cfg.peer c)) <|
-  .seq (Ecdh.X86_64.Cfg.check c) (.block (compressFinish c))
+  .seq (c.setupC none) <|
+  .seq (Ecdh.X86_64.Cfg.peerC c) <|
+  .seq (Ecdh.X86_64.Cfg.check c flat) (.block (compressFinish c))
 
 end VG.Impl.EcKey.Compressed.X86_64
 
@@ -55,5 +56,9 @@ open VG.Impl.Scrub.X86_64 (scrubAll)
 
 /-- `vg_ec_<curve>_compress_public_key` as emitted, with the configuration `c`: its code, then its cleanup. -/
 def compress (c : VG.Impl.Ecdsa.X86_64.Cfg) : Prog isa := scrubAll .sse 32 8 (_root_.VG.Impl.EcKey.Compressed.X86_64.compress c)
+
+/-- `compress`, for a configuration whose functions call others (`Cfg.fns`). -/
+def compressF (c : VG.Impl.Ecdsa.X86_64.Cfg) : Prog isa :=
+  scrubAll .sse 32 16 (_root_.VG.Impl.EcKey.Compressed.X86_64.compress c)
 
 end VG.Impl.EcKey.Compressed.X86_64.Fn

@@ -5,6 +5,7 @@ public import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx512Tail.Tail
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.RegionsSub
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
+import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 
 /-!
 # ChaCha20 on x86-64 with AVX-512: the last 513 to 1023 bytes
@@ -23,7 +24,7 @@ bytes, and the code after it the next ones, from `rsi + 512`.
 namespace VG.Proof.ChaCha20.X86_64.Avx512Last
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word stateAt keystream serialize)
 open VG.Proof.ChaCha20
 open VG.Proof.ChaCha20.X86_64.Avx512 (T Sym Sym.init xidx xidx_lt zw xidx_zreg stateAt_get ZH Incs
@@ -413,7 +414,7 @@ theorem adv_ok {s₀ : State} {q : Nat} {s : State} (h : At s₀ q s) :
 /-! ## The whole pass -/
 
 theorem last16_eq : last16 = .seq (.block (([.mov .r9 (.reg .rcx)] : List Instr) ++ setupB .r9))
-    (.seq (rounds 10) (.seq (.block (finishP ++ adv512)) (.seq (conds 8) (.seq (.block adv)
+    (.seq (tenTimes (.block doubleRound)) (.seq (.block (finishP ++ adv512)) (.seq (conds 8) (.seq (.block adv)
       (.seq Impl.ChaCha20.X86_64.Avx512Tail.fromBuf (.block [.vop .vzeroupper, .mov .rsi (.reg .r9)])))))) := rfl
 
 theorem r9_ne {r : Reg} (hr : r ∈ calleeSaved) : r ≠ .r9 := (Avx2Tail.r9_not_calleeSaved hr).1
@@ -432,25 +433,27 @@ theorem last16_ok {s₀ : State} (hp : TPre s₀) {p : Nat} (hgt : 512 < eL s₀
   obtain hi₁ : Incs s₁.mem (s₁.gpr .r9) := by rw [m₁, r9₁']; exact hi
   refine WP.mono (setup_ok (h₁.ctx0 hp r9₁' rfl rfl) hi₁) fun s₂ ⟨hz₂, m₂, g₂, rd₂, wr₂⟩ => ?_
   -- The rounds.
-  refine WP.seq (WP.mono (Avx512.rounds_ok hz₂ 10) fun s₃ ⟨hz₃, sm₃⟩ => ?_)
-  obtain g₃ : s₃.gpr = s₁.gpr := sm₃.gpr.trans g₂
+  refine WP.seq (WP.mono (Avx512.rounds_ok hz₂) fun s₃ ⟨hz₃, x, sm₃⟩ => ?_)
+  have h₁' := h₁.rax x
+  have r9₁'' : (s₁.setReg .rax x).gpr .r9 = _ := (RegUpd.gpr_setReg_of_ne _ _ (by decide)).trans r9₁'
+  obtain g₃ : s₃.gpr = (s₁.setReg .rax x).gpr := sm₃.gpr.trans (gprRax' g₂ x)
   obtain m₃ : s₃.mem = s₁.mem := sm₃.mem.trans m₂
   obtain rd₃ : s₃.rd = s₁.rd := sm₃.rd.trans rd₂
   obtain wr₃ : s₃.wr = s₁.wr := sm₃.wr.trans wr₂
-  obtain r9₃ : s₃.gpr .r9 = ebp s₀ := by rw [g₃]; exact r9₁'
+  obtain r9₃ : s₃.gpr .r9 = ebp s₀ := by rw [g₃]; exact r9₁''
   -- The output: eight blocks into the destination, eight into registers.
   obtain hi₃ : Incs s₃.mem (s₃.gpr .r9) := by rw [m₃, r9₃, m₁]; exact hi
-  refine WP.seq (WP.block_append (WP.mono (finish_ok (h₁.ctxT hp r9₁' (D := 128) (by omega_arith) (by decide)
+  refine WP.seq (WP.block_append (WP.mono (finish_ok (h₁'.ctxT hp r9₁'' (D := 128) (by omega_arith) (by decide)
     g₃ rd₃ wr₃) hi₃ hz₃) fun s₄ ⟨d₄, z₄, f₄, g₄, rd₄, wr₄⟩ => ?_))
-  refine WP.mono (adv512_ok (s₀ := s₀) (p := p) (by omega_arith) (by rw [g₄, g₃]; exact h₁.rsi)
-    (by rw [g₄, g₃]; exact h₁.rdx)) fun s₅ ⟨rsi₅, rdx₅, g₅, z₅, m₅, rd₅, wr₅⟩ => ?_
-  obtain gk₅ : ∀ r, r ≠ .rsi → r ≠ .rdx → s₅.gpr r = s₁.gpr r := fun r a b => by rw [g₅ r a b, g₄, g₃]
-  rw [h₁.wregs r9₁' g₃, m₃] at f₄
+  refine WP.mono (adv512_ok (s₀ := s₀) (p := p) (by omega_arith) (by rw [g₄, g₃]; exact h₁'.rsi)
+    (by rw [g₄, g₃]; exact h₁'.rdx)) fun s₅ ⟨rsi₅, rdx₅, g₅, z₅, m₅, rd₅, wr₅⟩ => ?_
+  obtain gk₅ : ∀ r, r ≠ .rsi → r ≠ .rdx → s₅.gpr r = (s₁.setReg .rax x).gpr r := fun r a b => by rw [g₅ r a b, g₄, g₃]
+  rw [h₁'.wregs r9₁'' g₃, m₃] at f₄
   obtain ⟨B, hBd⟩ : ∃ B : Nat → CState,
       B = fun l => plus (fun j => Nat.repeat Spec.ChaCha20.innerBlock 10 (ctr (S0 s₁) j)) (S0 s₃) (8 + l) :=
     ⟨_, rfl⟩
-  obtain A₅ : At s₀ (p + 512) s₅ := ⟨by rw [gk₅ _ (by decide) (by decide)]; exact h₁.rdi,
-    by rw [gk₅ _ (by decide) (by decide)]; exact r9₁', rsi₅, rdx₅, by omega_arith, by omega_arith,
+  obtain A₅ : At s₀ (p + 512) s₅ := ⟨by rw [gk₅ _ (by decide) (by decide)]; exact h₁'.rdi,
+    by rw [gk₅ _ (by decide) (by decide)]; exact r9₁'', rsi₅, rdx₅, by omega_arith, by omega_arith,
     rd₅.trans (rd₄.trans (rd₃.trans h₁.rd)), wr₅.trans (wr₄.trans (wr₃.trans h₁.wr))⟩
   obtain C₅ : CI s₀ (p + 512) B s₅ 8 s₅ := ⟨A₅, rfl, fun l hl q hq => by rw [z₅, hBd]; exact z₄ l hl q hq,
     fun k hk => by rw [ite_eq_right (by omega_arith)], fun hq => absurd hq (by omega_arith), Frame.refl _ _⟩
@@ -465,7 +468,7 @@ theorem last16_ok {s₀ : State} (hp : TPre s₀) {p : Nat} (hgt : 512 < eL s₀
     rw [m₅]
     by_cases hin : p ≤ k ∧ k < p + 512
     · have x := d₄ (k - p) (by omega_arith)
-      rw [h₁.cntAt g₃ m₃, h₁.cntAt rfl rfl, h₁.dst g₃, g₃, h₁.rsi, m₃, add_ofNat, add_ofNat,
+      rw [h₁'.cntAt g₃ m₃, h₁.cntAt rfl rfl, h₁'.dst g₃, g₃, h₁'.rsi, m₃, add_ofNat, add_ofNat,
         Nat.add_sub_cancel' hin.1, h₁.src hp hin.1 hk] at x
       rw [x, ite_eq_left hin.2, Avx512Tail.ks_at h.dvd hin.1 hk]
     · rw [f₄ _ (by
@@ -486,24 +489,24 @@ theorem last16_ok {s₀ : State} (hp : TPre s₀) {p : Nat} (hgt : 512 < eL s₀
     · exact ⟨Avx2.bufR (ebp s₀), by simp, bufR_sub _ (by omega_arith)⟩
     · exact ⟨eqR s₀, by simp, winQ_sub (by omega_arith)⟩
   -- The next eight blocks, as far as they fit.
-  refine WP.seq (WP.mono (conds_ok hp (by rw [gk₅ _ (by decide) (by decide)]; exact h₁.r11) 8 (by decide) C₅)
+  refine WP.seq (WP.mono (conds_ok hp (by rw [gk₅ _ (by decide) (by decide)]; exact h₁'.r11) 8 (by decide) C₅)
     fun s₆ C₆ => ?_)
   refine WP.seq (WP.mono (adv_ok C₆.at_) fun s₇ ⟨rsi₇, rdx₇, g₇, m₇, rd₇, wr₇⟩ => ?_)
   -- The rest, from `buf`.
   obtain r9₇ : s₇.gpr .r9 = ebp s₀ := by rw [g₇ _ (by decide) (by decide) (by decide)]; exact C₆.at_.r9
   obtain r11₇ : s₇.gpr .r11 = edq s₀ - edp s₀ := by
-    rw [g₇ _ (by decide) (by decide) (by decide), C₆.gpr, gk₅ _ (by decide) (by decide)]; exact h₁.r11
+    rw [g₇ _ (by decide) (by decide) (by decide), C₆.gpr, gk₅ _ (by decide) (by decide)]; exact h₁'.r11
   obtain keep₇ : ∀ r ∈ calleeSaved, s₇.gpr r = s₀.gpr r := fun r hr => by
     obtain ⟨a', b', c'⟩ := calleeSaved_ne hr
     rw [g₇ r a' b' c', C₆.gpr, gk₅ r b' c']
-    exact h₁.keep r hr
+    exact h₁'.keep r hr
   have hmb := C₆.buf
   generalize hm : (eL s₀ - (p + 512)) / 64 = m at rsi₇ rdx₇ hmb
   obtain hB : ∀ k, p + 512 ≤ k → k < eL s₀ →
       (serialize (B ((k - (p + 512)) / 64))).getD ((k - (p + 512)) % 64) 0 = (KS s₀).getD k 0 := by
     intro k hk₁ hk₂
     rw [Avx512Tail.ks_at h.dvd (by omega_arith) hk₂, hBd]
-    simp only [h₁.cntAt g₃ m₃, h₁.cntAt rfl rfl]
+    simp only [h₁'.cntAt g₃ m₃, h₁.cntAt rfl rfl]
     rw [show 8 + (k - (p + 512)) / 64 = (k - p) / 64 by omega_arith,
       show (k - (p + 512)) % 64 = (k - p) % 64 by omega_arith]
   -- The destination after the blocks that fit.

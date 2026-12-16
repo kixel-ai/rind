@@ -1,6 +1,6 @@
 module
 
-import VerifiedGarbage.Proof.Ecdh.X86_64.Check
+public import VerifiedGarbage.Proof.Ecdh.X86_64.Check
 public import VerifiedGarbage.Proof.Ecdh.X86_64.MulOk
 public import VerifiedGarbage.Proof.Ecdh.Exchange
 public import VerifiedGarbage.Proof.Ecdh.X86_64.Validate
@@ -94,7 +94,7 @@ theorem ecFinish_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s bas
   · have hra : Reg.rax ∉ Cfg.saved.map Prod.fst := by decide
     rw [r₄ _ hra, e₃, hrcx₂, mask_bit]
 
-theorem middle_eq (c : Cfg) {s : State} {Q : State → Prop} : WP isa (Impl.Ecdh.X86_64.Cfg.middle c).inline s Q ↔
+theorem middle_eq (hc : BaseCfgOk c) {s : State} {Q : State → Prop} : WP isa (Impl.Ecdh.X86_64.Cfg.middle c).inline s Q ↔
     WP isa (.seq ((opProg c.MP' (.mul (c.sl XM) (c.sl RX) (c.sl ACC))).inline)
     (.seq ((opProg c.MP' (.mul (c.sl X) (c.sl XM) (c.sl ONE))).inline)
     (.block (c.checkRange (c.sl D) ++ c.checkNonzero (c.sl RZ) ++ Impl.Ecdh.X86_64.Cfg.finish c)))) s Q := by
@@ -106,7 +106,7 @@ theorem middle_eq (c : Cfg) {s : State} {Q : State → Prop} : WP isa (Impl.Ecdh
     have e : ∀ o a b, opProg c.MP' (.mul o a b) = c.mulPF o a b := fun o a b => by
       simp only [Cfg.mulPF, h9, ite_false]
     rw [e, e]
-    exact affineX_wp h
+    exact affineX_wp hc h
   · exact Iff.rfl
 
 /-- Whether the result is a shared secret: the peer's key (`V`), `d` in
@@ -133,7 +133,7 @@ theorem middle_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base 
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
   have hp3 := hc.p_ge
   obtain hf : c.sl FLAG + 8 ≤ size := by have := sl_le c h7 (i := FLAG) (by decide); omega_arith
-  rw [middle_eq]
+  rw [middle_eq hc]
   obtain hM := modP_of hc F.mp
   have hone : sv c base s ONE = 1 := F.one
   -- `XM = X · ACC`.
@@ -224,6 +224,22 @@ structure EPre (c : Cfg) (s : State) : Prop where
   out_fit : (s.gpr .rdi).toNat + c.C.len ≤ 2 ^ 64
   sc_fit : (s.gpr .rcx).toNat + size ≤ 2 ^ 64
 
+/-- `EPre`, where the code may also write the working space at lengths `Z`
+(a multiplication that uses more of it than `size`). -/
+structure EPreX (c : Cfg) (Z : List Nat) (s : State) : Prop where
+  rd : s.rd = [⟨s.gpr .rsi, c.C.len⟩, ⟨s.gpr .rdx, 1 + 2 * c.C.len⟩]
+  wr : s.wr = [⟨s.gpr .rdi, c.C.len⟩, ⟨s.gpr .rcx, size⟩] ++ Z.map fun z => ⟨s.gpr .rcx, z⟩
+  out_sc : Region.Disjoint ⟨s.gpr .rdi, c.C.len⟩ ⟨s.gpr .rcx, size⟩
+  d_sc : Region.Disjoint ⟨s.gpr .rsi, c.C.len⟩ ⟨s.gpr .rcx, size⟩
+  peer_sc : Region.Disjoint ⟨s.gpr .rdx, 1 + 2 * c.C.len⟩ ⟨s.gpr .rcx, size⟩
+  out_fit : (s.gpr .rdi).toNat + c.C.len ≤ 2 ^ 64
+  sc_fit : (s.gpr .rcx).toNat + size ≤ 2 ^ 64
+  z_fit : ∀ z ∈ Z, (s.gpr .rcx).toNat + z ≤ 2 ^ 64
+
+theorem EPre.toX {s : State} (h : EPre c s) : EPreX c [] s :=
+  ⟨h.rd, by rw [h.wr, List.map_nil, List.append_nil], h.out_sc, h.d_sc, h.peer_sc, h.out_fit, h.sc_fit,
+    fun _ hz => absurd hz List.not_mem_nil⟩
+
 /-- The private key. -/
 abbrev dk (c : Cfg) (s₀ : State) : Nat := ofBytes (Spec.Ecdsa.bytesAt s₀.mem (s₀.gpr .rsi) c.C.len)
 
@@ -298,31 +314,22 @@ theorem exchange_eq_of_range {C : Curve} (hC : Law C) {d : Nat} {bs : List Byte}
   · unfold Spec.Ecdh.exchange
     simp only [hd, false_and, ite_false]
 
-theorem exchangeWith_eq' (c : Cfg) (mq : Prog isa) : Impl.Ecdh.X86_64.Cfg.exchangeWith c mq =
-    .seq (.block Impl.Ecdh.X86_64.Cfg.args) (.seq (.seq (.block (c.setupWith none))
-      (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n))
-      (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) (.block [])))))
-    (.seq (.block (Impl.Ecdh.X86_64.Cfg.peer c)) (.seq (Impl.Ecdh.X86_64.Cfg.check c)
-    (.seq mq (.seq c.pPow (Impl.Ecdh.X86_64.Cfg.middle c)))))) := rfl
-
 /-- The exchange inlined: only `mq` and the inversion call functions. -/
-theorem exchangeWith_inline (c : Cfg) (mq : Prog isa) : (Impl.Ecdh.X86_64.Cfg.exchangeWith c mq).inline =
+theorem exchangeWith_inline (c : Cfg) (mq : Prog isa) (flat : Bool) : (Impl.Ecdh.X86_64.Cfg.exchangeWith c mq flat).inline =
     .seq (.block Impl.Ecdh.X86_64.Cfg.args) (.seq (.seq (.block (c.setupWith none))
-      (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n))
-      (.seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) (.block [])))))
-    (.seq (.block (Impl.Ecdh.X86_64.Cfg.peer c)) (.seq (Impl.Ecdh.X86_64.Cfg.check c).inline
+      (.seq (c.kBitsIf false) (.block [])))
+    (.seq (.block (Impl.Ecdh.X86_64.Cfg.peer c)) (.seq (Impl.Ecdh.X86_64.Cfg.check c flat).inline
     (.seq mq.inline (.seq c.pPow.inline (Impl.Ecdh.X86_64.Cfg.middle c).inline))))) := by
-  rw [exchangeWith_eq']
-  show Code.seq _ (Code.seq _ (Code.seq _ (Code.seq (Impl.Ecdh.X86_64.Cfg.check c).inline
+  show Code.seq _ (Code.seq _ (Code.seq _ (Code.seq (Impl.Ecdh.X86_64.Cfg.check c flat).inline
     (Code.seq _ (Code.seq c.pPow.inline (Impl.Ecdh.X86_64.Cfg.middle c).inline))))) = _
   rfl
 
 /-- `vg_ecdh_<curve>`, with a scalar multiplication `mq` computing `[d]P`
-(`MulOk`) and writing only `W` (`MulW`), computes the specification's shared
+(`MulOkX`) and writing only `W` (`MulW`), computes the specification's shared
 secret and restores the callee-saved registers. -/
-theorem exchangeWith_ok (hc : BaseCfgOk c) (hC : Law c.C) {mq : Prog isa} {W : List (Nat × Nat)}
-    (hmq : MulOk c mq W) (hW : MulW c W) {s₀ : State} (hp : EPre c s₀) :
-    WP isa (Impl.Ecdh.X86_64.Cfg.exchangeWith c mq).inline s₀ fun s' =>
+theorem exchangeWithX_ok (hc : BaseCfgOk c) (hC : Law c.C) {mq : Prog isa} {W : List (Nat × Nat)} {Z : List Nat}
+    (hmq : MulOkX c mq W Z) (hW : MulW c W) {s₀ : State} (hp : EPreX c Z s₀) (flat : Bool := false) (hci : CheckInl c flat := by first | rfl | decide | (cases ‹Bool› <;> decide)) :
+    WP isa (Impl.Ecdh.X86_64.Cfg.exchangeWith c mq flat).inline s₀ fun s' =>
       (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ EPost c s₀ s' := by
   have h0 := hc.n0
   have h7 := hc.n10
@@ -372,7 +379,7 @@ theorem exchangeWith_ok (hc : BaseCfgOk c) (hC : Law c.C) {mq : Prog isa} {W : L
   -- What the code checks of the peer's key so far.
   obtain hf₃ : word s₃.mem (s₀.gpr .rcx) (c.sl FLAG) = mask (s₀.mem (s₀.gpr .rdx) = 4) := by
     rw [f₃, S₂.flag, BitVec.allOnes_and, hq0]
-  refine WP.seq (WP.mono (check_ok hc hs₃ F₃.mp F₃.ap r2₃ bp₃ hf₃) fun s₄ C₄ => ?_)
+  refine WP.seq (WP.mono (check_ok hc hs₃ F₃.mp F₃.ap r2₃ bp₃ hf₃ hci) fun s₄ C₄ => ?_)
   obtain ⟨px_lt, py_lt, px, py⟩ := C₄.point hc F₃
   have hs₄ := C₄.scr
   have g₄ := C₄.gpr
@@ -385,18 +392,20 @@ theorem exchangeWith_ok (hc : BaseCfgOk c) (hC : Law c.C) {mq : Prog isa} {W : L
   obtain e₄ : ∀ {i}, i < 45 → i ∉ [QXM, QYM, TMP, W0, W1, W2, W3, PY] → i ≠ FLAG →
       sv c (s₀.gpr .rcx) s₄ i = sv c (s₀.gpr .rcx) s₃ i := fun hi hl hf =>
     sv_unch U₄ h7 hn hi (apart_append (apart_slW hl) (apart_flag h0 hf))
-  obtain t₄ : ∀ {j}, j < 3 → (j ≠ 1 ∨ c.n ≠ 9) → ∀ t < 64 * c.n,
-      s₄.mem (off (s₀.gpr .rcx) (bitsAt c.n j + t)) = s₂.mem (off (s₀.gpr .rcx) (bitsAt c.n j + t)) :=
-    fun hj hj9 t ht => by
-      rw [tbl_unch U₄ h7 hn hj ht (apart_append (tbl_apart_slW (by decide) _ t ht (.inr hj9))
+  obtain t₄ : ∀ t < 64 * c.n,
+      s₄.mem (off (s₀.gpr .rcx) (bitsAt c.n 0 + t)) = s₂.mem (off (s₀.gpr .rcx) (bitsAt c.n 0 + t)) :=
+    fun t ht => by
+      rw [tbl_unch U₄ h7 hn (by decide) ht (apart_append (tbl_apart_slW (by decide) _ t ht)
           (tbl_apart_flag h0 _ t)),
-        tbl_unch U₃ h7 hn hj ht (apart_append (tbl_apart_slW (by decide) _ t ht (.inr hj9))
+        tbl_unch U₃ h7 hn (by decide) ht (apart_append (tbl_apart_slW (by decide) _ t ht)
           (tbl_apart_flag h0 _ t))]
   obtain hpk : sv c (s₀.gpr .rcx) s₂ K < 2 ^ (64 * c.n) := wordsVal_lt _ _ _ _
   obtain hk₄ : sv c (s₀.gpr .rcx) s₄ K = sv c (s₀.gpr .rcx) s₂ K := by
     rw [e₄ (by decide) (by decide) (by decide), e₃ (by decide) (by decide) (by decide)]
   -- `[d]P`, then `Z^(p-2)`.
-  refine hmq hs₄ F₄
+  refine hmq hs₄ (fun z hz => ⟨hs₄.rdi, by
+      rw [wr₄, k₃.wr, S₂.wr, k₁.2.2.2, hp.wr]; exact List.mem_append_right _ (List.mem_map.mpr ⟨z, hz, rfl⟩),
+      hp.z_fit z hz⟩) F₄
     (by rw [e₄ (by decide) (by decide) (by decide)]; exact bp₃)
     (peerPt_onCurve hc _ _ _) px_lt py_lt
     (peerPt_rep hC _ _ _ px py |> fun h => by
@@ -409,8 +418,7 @@ theorem exchangeWith_ok (hc : BaseCfgOk c) (hC : Law c.C) {mq : Prog isa} {W : L
     (by rw [e₄ (by decide) (by decide) (by decide), e₃ (by decide) (by decide) (by decide)]; exact S₂.rz)
     hk₄
     (by rw [S₂.k]; exact ofBytes_bytesAt_lt _ _ _)
-    (fun t ht => by rw [t₄ (j := 0) (by decide) (.inl (by decide)) t ht, S₂.t₀ rfl t ht, S₂.k])
-    (fun h9 t ht => by rw [t₄ (j := 1) (by decide) (.inr (by omega_arith)) t ht, S₂.t₁ h9 t ht]) fun s₅ L => ?_
+    (fun t ht => by rw [t₄ t ht, S₂.t₀ rfl t ht, S₂.k]) fun s₅ L => ?_
   have hs₅ := L.scr
   obtain F₅ := F₄.unch h7 hn hW.fixed L.unch
   obtain d₅ : sv c (s₀.gpr .rcx) s₅ D = sv c (s₀.gpr .rcx) s₄ D := sv_unch L.unch h7 hn (by decide) hW.d
@@ -476,13 +484,21 @@ theorem exchangeWith_ok (hc : BaseCfgOk c) (hC : Law c.C) {mq : Prog isa} {W : L
     rw [ite_eq_right hcond]
     exact ⟨by rw [rax, hok]; rfl, by rw [bytes, hok]; rfl⟩
 
+/-- `exchangeWithX_ok`, for a multiplication that writes only within `size`. -/
+theorem exchangeWith_ok (hc : BaseCfgOk c) (hC : Law c.C) {mq : Prog isa} {W : List (Nat × Nat)}
+    (hmq : MulOk c mq W) (hW : MulW c W) {s₀ : State} (hp : EPre c s₀) (flat : Bool := false) (hci : CheckInl c flat := by first | rfl | decide | (cases ‹Bool› <;> decide)) :
+    WP isa (Impl.Ecdh.X86_64.Cfg.exchangeWith c mq flat).inline s₀ fun s' =>
+      (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ EPost c s₀ s' :=
+  exchangeWithX_ok hc hC (hmq.x []) hW hp.toX flat hci
+
 /-- `vg_ecdh_<curve>`, by the window method or the ladder (`mulQ_ok`), given
 that a curve calling `vg_<curve>_mul` has four words and that function no calls. -/
 theorem exchange_ok (hc : BaseCfgOk c) (hC : Law c.C) {s₀ : State} (hp : EPre c s₀)
     (hm : c.mul.isSome = true → (c.n = 4 ∨ c.n = 6 ∨ c.n = 8 ∨ c.n = 5) ∧
-      (c.mulAdd = false → c.mulFn.noCalls = true) ∧ (c.mulAdd = true → Mont.callOf c.MP' = none) := by exact fun h => absurd h (by decide)) :
+      (c.mulAdd = false → c.mulFn.noCalls = true) ∧ (c.mulAdd = true → Mont.callOf c.MP' = none) := by exact fun h => absurd h (by decide))
+    (hci : CheckInl c false := by first | rfl | decide | (cases ‹Bool› <;> decide)) :
     WP isa (Impl.Ecdh.X86_64.Cfg.exchange c).inline s₀ fun s' =>
       (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧ EPost c s₀ s' :=
-  exchangeWith_ok hc hC (mulQ_ok hc hC hm) (mulQ_w hc) hp
+  exchangeWith_ok hc hC (mulQ_ok hc hC hm) (mulQ_w hc) hp false hci
 
 end VG.Proof.Ecdh.X86_64

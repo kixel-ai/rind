@@ -127,6 +127,14 @@ theorem wp_store {m : MemOp} {r : Reg} {a : Addr} (ha : s.ea m = a) (hout : InRe
   refine WP.cons (s' := { s with mem := s.mem.writeW a (s.gpr r) }) ?_ (k _ rfl rfl rfl rfl)
   simp [reduceExec, State.store64, ha, hout]
 
+theorem wp_zero32 {d : Reg} (k : ∀ s', Upd s s' d (BitVec.setWidth 64 (0 : BitVec 32)) →
+    WP isa (.block is) s' Q) : WP isa (.block (.alu32 .xor d (.reg d) :: is)) s Q := by
+  have h := Upd.flags s d ((s.gpr d).setWidth 32 ^^^ (s.gpr d).setWidth 32) false false
+    (((s.gpr d).setWidth 32 ^^^ (s.gpr d).setWidth 32).setWidth 64)
+  have e : ((s.gpr d).setWidth 32 ^^^ (s.gpr d).setWidth 32).setWidth 64 = BitVec.setWidth 64 (0 : BitVec 32) := by
+    rw [BitVec.xor_self]; rfl
+  exact WP.cons rfl (k _ ⟨h.gpr.trans e, h.other, h.mem, h.rd, h.wr⟩)
+
 theorem wp_mov32i {d : Reg} {v : BitVec 32}
     (k : ∀ s', Upd s s' d (v.setWidth 64) → WP isa (.block is) s' Q) :
     WP isa (.block (.mov32 d (.imm v) :: is)) s Q :=
@@ -699,6 +707,38 @@ theorem permute_nosp : NoSp permute := by
 
 theorem permute_depth : permute.depth = 0 := by decide +kernel
 
+/-- An implementation of the permutation, with what its callers' proofs need
+of it: its contract (`Proof.Sha3.permuteX86_64`), that it leaves `rsp` and
+MXCSR alone, never writes `rdi` and uses no stack, and that the sponge's functions calling it
+run in constant time (each implementation's checked on its own code, which
+the callers' checks compose: `RelCT.call`). -/
+structure Permutation where
+  callee : Impl.Sha3.X86_64.Stream.Callee
+  ok : ∀ s, Proof.Sha3.permuteX86_64.pre s →
+    ∃ t s', Exec isa callee.code s t s' ∧ abiPreserved s s' ∧ Proof.Sha3.permuteX86_64.post s s'
+  nosp : NoSp callee.code
+  depth : callee.code.depth = 0
+  /-- It uses no stack (no frames, no calls). -/
+  noStack : callee.code.x86_64Depth = 0
+  noMx : callee.code.allInstrs (fun i => !loadsMxcsr i) = true
+  spSafe : callee.code.all (fun i => !isa.writesSp i) = true
+  /-- It never writes `rdi`, which its callers keep `state` in. -/
+  keepsRdi : callee.code.allInstrs (fun i => !Taint.clobbers i .rdi) = true
+  absorbCt : ConstantTime isa Proof.Sha3.absorbX86_64.pre Proof.Sha3.absorbX86_64.pub
+    (Impl.Sha3.X86_64.Stream.absorbWith callee)
+  padCt : ConstantTime isa Proof.Sha3.padX86_64.pre Proof.Sha3.padX86_64.pub
+    (Impl.Sha3.X86_64.Stream.padWith callee)
+  squeezeCt : ConstantTime isa Proof.Sha3.squeezeX86_64.pre Proof.Sha3.squeezeX86_64.pub
+    (Impl.Sha3.X86_64.Stream.squeezeWith callee)
+
+/-- The sponge's functions with their calls of the permutation erased
+(`Code.fillHoles`). -/
+def hole : Impl.Sha3.X86_64.Stream.Callee where
+  name := ""
+  code := .block []
+  suffix := ""
+  vec := .sse
+
 /-- A region disjoint from the return address of a call reads the same on
 entry to the callee. -/
 theorem callEntry_byte (s : State) {R : Region} (hd : (below (s.gpr .rsp) 8).Disjoint R)
@@ -708,9 +748,9 @@ theorem callEntry_byte (s : State) {R : Region} (hd : (below (s.gpr .rsp) 8).Dis
     (Frame.writeW (Frame.refl _ _) (List.mem_singleton_self _) _ (below_call _ (by omega_arith) (by omega_arith)))
     (by simpa using hd.symm) hR hi
 
-/-- Calling `vg_keccak_f1600` on the state at `rdi`, with scratch space at
+/-- Calling the permutation `P` on the state at `rdi`, with scratch space at
 `rsi`. -/
-theorem call_ok {s : State} {st scr : Addr} (hdi : s.gpr .rdi = st) (hsi : s.gpr .rsi = scr)
+theorem call_ok (P : Permutation) {s : State} {st scr : Addr} (hdi : s.gpr .rdi = st) (hsi : s.gpr .rsi = scr)
     (d₁ : Region.Disjoint ⟨st, 200⟩ ⟨scr, 512⟩) (d₂ : (below (s.gpr .rsp) 8).Disjoint ⟨st, 200⟩)
     (d₃ : (below (s.gpr .rsp) 8).Disjoint ⟨scr, 512⟩)
     (hw : Covers [⟨st, 200⟩, ⟨scr, 512⟩] s.wr) {Q : State → Prop}
@@ -718,10 +758,10 @@ theorem call_ok {s : State} {st scr : Addr} (hdi : s.gpr .rdi = st) (hsi : s.gpr
       Frame [⟨st, 200⟩, ⟨scr, 512⟩, below (s.gpr .rsp) 8] s.mem s'.mem →
       stateAt s'.mem st = keccakF (stateAt s.mem st) →
       s'.gpr .rdi = st → s'.gpr .rsi = scr → Q s') :
-    WP isa (.call "vg_keccak_f1600" permute) s Q := by
+    WP isa (.call P.callee.name P.callee.code) s Q := by
   have hne : ∀ r : Reg, r ≠ .rsp → s.callEntry.gpr r = s.gpr r := fun r h => State.callEntry_gpr _ h
-  refine WP.call (k := Proof.Sha3.permuteX86_64) permute_correct permute_nosp
-    (by rw [permute_depth]; decide) (rd := []) (wr := [⟨st, 200⟩, ⟨scr, 512⟩]) ?_ ?_ hw ?_
+  refine WP.call (k := Proof.Sha3.permuteX86_64) P.ok P.nosp
+    (by rw [P.depth]; decide) (rd := []) (wr := [⟨st, 200⟩, ⟨scr, 512⟩]) ?_ ?_ hw ?_
   · simp only [Proof.Sha3.permuteX86_64, State.withRegions_gpr, State.withRegions_rd,
       State.withRegions_wr, State.callEntry_rsp, hne _ (by decide : Reg.rdi ≠ .rsp),
       hne _ (by decide : Reg.rsi ≠ .rsp), hdi, hsi]
@@ -735,19 +775,19 @@ theorem call_ok {s : State} {st scr : Addr} (hdi : s.gpr .rdi = st) (hsi : s.gpr
     simp only [State.withRegions_gpr, hne _ (by decide : Reg.rsi ≠ .rsp), hsi] at hsi₂
     have hst : stateAt s.callEntry.mem st = stateAt s.mem st :=
       Proof.Sha3.stateAt_congr fun i hi => callEntry_byte s (R := ⟨st, 200⟩) d₂ (by simp) hi
-    refine hQ s' hrd hwr hcs (by rw [permute_depth] at hf; simpa using hf) (by rw [hpost, hst])
+    refine hQ s' hrd hwr hcs (by rw [P.depth] at hf; simpa using hf) (by rw [hpost, hst])
       (by rw [← hg₂ _ (by decide), hdi₂]) (by rw [← hg₂ _ (by decide), hsi₂])
 
-/-- `permuteAt`: calling `vg_keccak_f1600` on the state at `rbx`, with
+/-- `permuteAt`: calling the permutation `P` on the state at `rbx`, with
 scratch space at `r15`. -/
-theorem permuteAt_ok {s : State} {st scr : Addr} (hbx : s.gpr .rbx = st) (h15 : s.gpr .r15 = scr)
+theorem permuteAt_ok (P : Permutation) {s : State} {st scr : Addr} (hbx : s.gpr .rbx = st) (h15 : s.gpr .r15 = scr)
     (d₁ : Region.Disjoint ⟨st, 200⟩ ⟨scr, 512⟩) (d₂ : (below (s.gpr .rsp) 8).Disjoint ⟨st, 200⟩)
     (d₃ : (below (s.gpr .rsp) 8).Disjoint ⟨scr, 512⟩)
     (hw : Covers [⟨st, 200⟩, ⟨scr, 512⟩] s.wr) {Q : State → Prop}
     (hQ : ∀ s', s'.rd = s.rd → s'.wr = s.wr → (∀ r ∈ calleeSaved, s'.gpr r = s.gpr r) →
       Frame [⟨st, 200⟩, ⟨scr, 512⟩, below (s.gpr .rsp) 8] s.mem s'.mem →
       stateAt s'.mem st = keccakF (stateAt s.mem st) → Q s') :
-    WP isa Impl.Sha3.X86_64.Stream.permuteAt s Q := by
+    WP isa (Impl.Sha3.X86_64.Stream.permuteAt P.callee) s Q := by
   unfold Impl.Sha3.X86_64.Stream.permuteAt
   refine WP.seq (wp_mov fun s₁ u₁ => wp_mov fun s₂ u₂ => wp_nil ?_)
   have sp₂ : s₂.gpr .rsp = s.gpr .rsp := by rw [u₂.other _ (by decide), u₁.other _ (by decide)]
@@ -755,7 +795,7 @@ theorem permuteAt_ok {s : State} {st scr : Addr} (hbx : s.gpr .rbx = st) (h15 : 
     simp only [calleeSaved, List.mem_cons, List.not_mem_nil, or_false] at hr
     rw [u₂.other _ (by rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide),
       u₁.other _ (by rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide)]
-  refine WP.seq (call_ok (st := st) (scr := scr)
+  refine WP.seq (call_ok P (st := st) (scr := scr)
     (by rw [u₂.other _ (by decide), u₁.gpr, hbx]) (by rw [u₂.gpr, u₁.other _ (by decide), h15])
     d₁ (by rw [sp₂]; exact d₂) (by rw [sp₂]; exact d₃) (by rw [u₂.wr, u₁.wr]; exact hw)
     fun s₃ rd₃ wr₃ cs₃ f₃ e₃ di₃ si₃ => wp_mov fun s₄ u₄ => wp_mov fun s₅ u₅ => wp_nil ?_)

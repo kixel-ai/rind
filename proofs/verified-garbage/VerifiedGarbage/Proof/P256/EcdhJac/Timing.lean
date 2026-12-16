@@ -81,7 +81,7 @@ theorem before_relCT (hL : Weierstrass.Law Spec.P256.curve) (hI : Weierstrass.AA
   · exact os.trans (h0.trans ot.symm)
 
 /-- Recover the public output pointer after its round trip through private scratch. -/
-theorem multiply_relCT (hm : MulWithInverseOk p256 mq Impl.P256.EcdhInverse.inverse) : RelCT isa Ready multiply Public := by
+theorem multiply_relCT (hm : MulWithInverseOk p256 mq p256.pPow) : RelCT isa Ready multiply Public := by
   intro s t ts tt s' t' ⟨⟨bs,gs,ps,hss,fs,hps,lxs,lys,reps⟩,
     ⟨bt,gt,pt,hst,ft,hpt,lxt,lyt,rept⟩,hp⟩ es et
   have ws := hm hss fs hps lxs lys reps (rest:=.block [])
@@ -120,7 +120,7 @@ private theorem regroup {s t : State} {tr}
                     (Exec.seq (Exec.seq (Exec.seq p w) i) f))
 
 theorem constantTime (hL : Weierstrass.Law Spec.P256.curve)
-    (hI : Weierstrass.AArch64.InvSounds) (hm : MulWithInverseOk p256 mq Impl.P256.EcdhInverse.inverse) :
+    (hI : Weierstrass.AArch64.InvSounds) (hm : MulWithInverseOk p256 mq p256.pPow) :
     ConstantTime isa ecdhAArch64.pre ecdhAArch64.pub Impl.P256.EcdhJac.exchange := by
   have hf : RelCT isa Public finish (fun _ _ => True) := by
     intro s t ts tt s' t' hp es et

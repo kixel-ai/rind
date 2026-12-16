@@ -6,7 +6,6 @@ import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Sm4.AArch64.Lit
-import VerifiedGarbage.Proof.Sm4.AArch64.CryptSum
 public import VerifiedGarbage.Proof.Framework.AArch64.VectorTaint
 import VerifiedGarbage.Proof.Framework.RegionsSub
 import VerifiedGarbage.Proof.Sm4.AArch64.LayersLit
@@ -16,7 +15,6 @@ meta import VerifiedGarbage.Proof.Framework.AArch64.Exec
 meta import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.Framework.AddrArith
 meta import VerifiedGarbage.Proof.Sm4.AArch64.Lit
-meta import VerifiedGarbage.Proof.Sm4.AArch64.CryptSum
 meta import VerifiedGarbage.Proof.Framework.AArch64.VectorTaint
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
 meta import VerifiedGarbage.Proof.Sm4.AArch64.LayersLit
@@ -208,13 +206,16 @@ theorem prepareBody_wp {s₀ : State} (hrd : s₀.rd = [⟨s₀.gpr .x0, 128⟩]
   have x1₁ : s₁.gpr .x1 = s₀.gpr .x1 := g₁ _ (by decide) (by decide)
   have hsch : Spec.Sm4.scheduleAt s₁.mem (s₀.gpr .x0) = Spec.Sm4.scheduleAt s₀.mem (s₀.gpr .x0) :=
     hk₁.sched_eq' (Nat.le_refl _) f₁
-  refine WP.seq (WP.mono (Q := KeysPost s₁ b (s₀.gpr .x0) (dirOf (s₀.gpr .x1))) ?_ fun s₂ k₂ => ?_)
+  refine WP.seq (WP.mono (Q := fun s : State => s.gpr kp = b + BitVec.ofNat 64 (8 * tableSlot + 64 * entOf (dirOf (s₀.gpr .x1)) 0) ∧
+      s.gpr .x1 = stepW (dirOf (s₀.gpr .x1)) ∧ (∀ r, r ≠ kp → r ≠ .x1 → s.gpr r = s₁.gpr r) ∧ s.mem = s₁.mem ∧
+      s.rd = s₁.rd ∧ s.wr = s₁.wr) ?_ fun s₁' ⟨kp₁, st₁, o₁, mm₁, rr₁, ww₁⟩ => ?_)
   · refine WP.ite (s₀.gpr .x1 == 0) ((eval_zero s₁ .x1).trans (by rw [x1₁])) (fun h => ?_) (fun h => ?_)
     · have : dirOf (s₀.gpr .x1) = .encrypt := by simp only [dirOf, beq_iff_eq.mp h, ite_true]
-      rw [this]; exact keys_wp .encrypt hk₁ x0₁ m₁
+      rw [this]; exact WP.of_runBlock (keyStart_ok .encrypt b₁)
     · have h' : s₀.gpr .x1 ≠ 0 := fun e => by rw [e] at h; exact absurd h (by decide)
       have : dirOf (s₀.gpr .x1) = .decrypt := by simp only [dirOf, h', ite_false]
-      rw [this]; exact keys_wp .decrypt hk₁ x0₁ m₁
+      rw [this]; exact WP.of_runBlock (keyStart_ok .decrypt b₁)
+  refine WP.seq (WP.mono (keyLoop_wp (dirOf (s₀.gpr .x1)) hk₁ x0₁ m₁ kp₁ st₁ o₁ mm₁ rr₁ ww₁) fun s₂ k₂ => ?_)
   have base₂ : s₂.gpr sb = b := k₂.pre.base
   have sv₂ : Saved s₀ b s₂.mem := fun i hi => by
     rw [← sv₁ i hi]
@@ -267,7 +268,7 @@ scratch buffer, holding the round keys `k` in the order of `d`. -/
 theorem cryptBody_wp {s₀ : State} (hwr : (⟨s₀.gpr .x0, 8 * slots⟩ : Region) ∈ s₀.wr)
     (fitB : (s₀.gpr .x0).toNat + 8 * slots ≤ 2 ^ 64) {k : Spec.Sm4.Schedule} {d : Dir}
     (hr : ReadyAt d s₀.mem (s₀.gpr .x0) k) :
-    WP isa cryptPrepared s₀ fun s' => (∀ i < 10, s'.gpr (sreg i) = s₀.gpr (sreg i)) ∧
+    WP isa cryptPrepared s₀ fun s' => ((∀ i < 10, s'.gpr (sreg i) = s₀.gpr (sreg i)) ∧ s'.gpr .x30 = s₀.gpr .x30) ∧
       ReadyAt d s'.mem (s₀.gpr .x0) k ∧
       Frame [⟨s₀.gpr .x0, 8 * tableSlot⟩, ⟨s₀.gpr .x0 + BitVec.ofNat 64 (8 * savedSlot), 96⟩] s₀.mem s'.mem ∧
       s'.rd = s₀.rd ∧ s'.wr = s₀.wr ∧
@@ -298,17 +299,45 @@ theorem cryptBody_wp {s₀ : State} (hwr : (⟨s₀.gpr .x0, 8 * slots⟩ : Regi
     exact hr.1 kv hkv
   refine WP.seq (WP.of_runBlock ⟨s₃, by
     rw [runBlock_app, runBlock_app, e₁, Option.bind_some, e₂, Option.bind_some, e₃], ?_⟩)
-  refine WP.seq (WP.mono (crypt16_wp hkey hm₃ (by rw [r₃, b₃, g₂, b₁])) fun s₄ ⟨c₄, o₄⟩ => ?_)
+  -- The return address to `x1`.
+  obtain ⟨u₃, e₃', v₃, p₃, mm₃, rr₃, ww₃⟩ := movR_ok s₃ .x1 .x30
+  refine WP.seq (WP.of_runBlock ⟨u₃, e₃', ?_⟩)
+  have l₃ : u₃.gpr .x1 = s₀.gpr .x30 := by rw [v₃, o₃ _ (by decide), g₂, o₁ _ (by decide)]
+  have x3₃ : u₃.gpr .x3 = u₃.gpr sb + BitVec.ofNat 64 (8 * tableEnd) := by
+    rw [p₃ _ (by decide), p₃ _ (by decide), r₃, b₃, g₂, b₁]
+  replace hkey : KeyCtx u₃ (dirKeys d k) :=
+    { scr := by rw [p₃ _ (by decide), ww₃]; exact hkey.scr
+      fit := by rw [p₃ _ (by decide)]; exact hkey.fit
+      keys := fun e he => by rw [p₃ _ (by decide), mm₃]; exact hkey.keys e he }
+  replace hm₃ : MasksOk u₃ := fun kv hkv => by
+    show u₃.mem.readW (wordAddr (u₃.gpr sb) kv.1) 64 = kv.2
+    rw [mm₃, p₃ _ (by decide)]; exact hm₃ kv hkv
+  replace b₃ : u₃.gpr sb = b := (p₃ _ (by decide)).trans b₃
+  replace slot₃ : ∀ w < savedSlot, u₃.mem.readW (wordAddr b w) 64 = s₀.mem.readW (wordAddr b w) 64 := by
+    rw [mm₃]; exact slot₃
+  replace m₃ := mm₃.trans m₃
+  replace rd₃ := rr₃.trans rd₃
+  replace wr₃ := ww₃.trans wr₃
+  refine WP.seq (WP.mono (crypt16_wp hkey hm₃ x3₃) fun s₄ ⟨c₄, o₄⟩ => ?_)
   have base₄ : s₄.gpr sb = b := by rw [c₄.base, b₃]
-  have f₄ : Frame [⟨b, 8 * tableSlot⟩] s₃.mem s₄.mem := by have := c₄.frame; rw [b₃] at this; exact this
+  have f₄ : Frame [⟨b, 8 * tableSlot⟩] u₃.mem s₄.mem := by have := c₄.frame; rw [b₃] at this; exact this
   have sv₄ : Saved s₁ b s₄.mem := fun i hi => by
     rw [← sv₂ i hi, ← m₃]
     refine f₄.readW (Region.contains_self _ _) (fun r hr => ?_) (by decide)
     simp only [List.mem_singleton] at hr; subst hr
     exact VG.Offset.disjoint_base b (d := 8 * (savedSlot + i)) (by rw [tableSlot_eq, savedSlot_eq]; omega_arith)
       (by rw [savedSlot_eq]; omega_arith)
-  obtain ⟨s₅, e₅, rg₅, -, m₅, rd₅, wr₅⟩ := restore_ok (by rw [c₄.wr, wr₃, wr₂, wr₁]; exact hwr) base₄ sv₄
-  refine WP.of_runBlock ⟨s₅, e₅, fun i hi => by rw [rg₅ i hi, o₁ _ (sreg_ne i hi)], ?_, ?_,
+  -- The return address back.
+  obtain ⟨u₄, e₄', v₄, p₄, mm₄, rr₄, ww₄⟩ := movR_ok s₄ .x30 .x1
+  refine WP.seq (WP.of_runBlock ⟨u₄, e₄', ?_⟩)
+  obtain ⟨s₅, e₅, rg₅, o₅, m₅, rd₅, wr₅⟩ := restore_ok (s := u₄) (by rw [ww₄, c₄.wr, wr₃, wr₂, wr₁]; exact hwr)
+    ((p₄ _ (by decide)).trans base₄) (by rw [mm₄]; exact sv₄)
+  have l₅ : s₅.gpr .x30 = s₀.gpr .x30 := by
+    rw [o₅ _ (by decide), v₄, c₄.keep _ (by decide) (by decide), l₃]
+  replace m₅ := m₅.trans mm₄
+  replace rd₅ := rd₅.trans rr₄
+  replace wr₅ := wr₅.trans ww₄
+  refine WP.of_runBlock ⟨s₅, e₅, ⟨fun i hi => by rw [rg₅ i hi, o₁ _ (sreg_ne i hi)], l₅⟩, ?_, ?_,
     by rw [rd₅, c₄.rd, rd₃, rd₂, rd₁], by rw [wr₅, c₄.wr, wr₃, wr₂, wr₁], fun j hj => ?_⟩
   · refine ⟨fun kv hkv => by rw [m₅]; exact c₄.masks.at base₄ kv hkv, fun e he => (hr.2 e he).congr fun j hj => ?_⟩
     rw [entryW_eq, entryW_eq, m₅, ← slot₃ (tableSlot + 8 * e + j) (by rw [tableSlot_eq, savedSlot_eq]; omega_arith)]
@@ -317,7 +346,7 @@ theorem cryptBody_wp {s₀ : State} (hwr : (⟨s₀.gpr .x0, 8 * slots⟩ : Regi
     exact VG.Offset.disjoint_base b (by first | omega_arith | (rw [tableSlot_eq]; omega_arith))
       (by first | omega_arith | (rw [tableSlot_eq]; omega_arith))
   · rw [m₅]
-    have l₂ : Frame [⟨b, 8 * tableSlot⟩, ⟨b + BitVec.ofNat 64 (8 * savedSlot), 96⟩] s₀.mem s₃.mem := by
+    have l₂ : Frame [⟨b, 8 * tableSlot⟩, ⟨b + BitVec.ofNat 64 (8 * savedSlot), 96⟩] s₀.mem u₃.mem := by
       rw [m₃, ← m₁]
       exact f₂.sub fun r hr => ⟨⟨b + BitVec.ofNat 64 (8 * savedSlot), 96⟩, by simp, by
         simp only [List.mem_singleton] at hr; subst hr
@@ -501,10 +530,10 @@ theorem crypt_correct (s : State) (hs : cryptAArch64.pre s) :
   have hwN : (⟨(narrow s (s.gpr .x0)).gpr .x0, 8 * slots⟩ : Region) ∈ (narrow s (s.gpr .x0)).wr := by simp
   have fitN : ((narrow s (s.gpr .x0)).gpr .x0).toNat + 8 * slots ≤ 2 ^ 64 := by
     show (s.gpr .x0).toNat + 8 * slots ≤ 2 ^ 64; omega_using [fitW, hsz]
-  obtain ⟨t, s', he, ⟨h₁, hR, hF, -, -, -⟩, h₃⟩ := WP.gprs (rs := [.x30])
-    (cryptBody_wp hwN fitN (readyAt_of_words (words_of_holds hH))) (by lit_decide) (by lit_decide)
+  obtain ⟨t, s', he, ⟨h₁, h₃⟩, hR, hF, -, -, -⟩ :=
+    cryptBody_wp hwN fitN (readyAt_of_words (words_of_holds hH))
   have he' := exec_widen hwr hl he
-  refine ⟨t, s'.withRegions s.rd s.wr, he', helperAbi_of he' (Exec.preservedV he' (by lit_decide)) h₁ (h₃ _ (by simp)),
+  refine ⟨t, s'.withRegions s.rd s.wr, he', helperAbi_of he' (Exec.preservedV he' (by lit_decide)) h₁ h₃,
     fun k d hk => ?_, fun i hi hout => ?_⟩
   · obtain ⟨t₂, s₂, he₂, -, -, -, -, -, hB₂⟩ := cryptBody_wp hwN fitN (readyAt_of_words (words_of_holds hk))
     obtain ⟨-, rfl⟩ := Exec.det he he₂

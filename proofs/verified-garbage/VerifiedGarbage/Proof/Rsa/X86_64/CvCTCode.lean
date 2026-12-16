@@ -82,7 +82,7 @@ theorem zeroOut_ct {sPtr sLen : Nat} (hP : sPtr < 32) (hL : sLen < 32) (ptr : Cv
       (∀ i < len p, p.Z ≤ ofs p.B (ptr p + BitVec.ofNat 64 i)) ∧ 1 ≤ len p ∧ len p < 2 ^ 31)
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi]) (.block [.mov .rsi (.mem (hdr sPtr)), .mov .rcx (.mem (hdr sLen)),
-      .mov32 .rax (.imm 0)]) hc).isSome = true) :
+      .alu32 .xor .rax (.reg .rax)]) hc).isSome = true) :
     RelCT isa (Two GF) (zeroOut sPtr sLen) (Two GF) :=
   pin_ct [.rdi] [.rsi, .rcx] (fun p => zoVal (ptr p) (len p)) pins_GF ht
     (fun p s h => by
@@ -113,7 +113,7 @@ theorem zeroOut_ct {sPtr sLen : Nat} (hP : sPtr < 32) (hL : sLen < 32) (ptr : Cv
       exact ⟨I, rfl, hs.congr k.2.2, (k.gpr (by decide)).trans hdi, ha.congr fun i hi => fw i (by
         unfold argSlot at hi; omega_using [hi]), k.2.2.trans hW, L, O⟩
 
-theorem failExit_ct : RelCT isa (Two GF) (.block (([.mov32 .rax (.imm 0)] : List Instr) ++ Impl.Bignum.X86_64.Public.exit))
+theorem failExit_ct : RelCT isa (Two GF) (.block (([.alu32 .xor .rax (.reg .rax)] : List Instr) ++ Impl.Bignum.X86_64.Public.exit))
     fun _ _ => True :=
   two_taint [.rdi] pins_GF (by taint_decide)
 

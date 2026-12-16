@@ -3,6 +3,7 @@ module
 public import VerifiedGarbage.Proof.Framework.X86_64.Avx512
 public import VerifiedGarbage.Impl.ChaCha20.X86_64.Avx512
 public import VerifiedGarbage.Proof.ChaCha20.Spec
+public import VerifiedGarbage.Proof.ChaCha20.X86_64.TenTimes
 public import VerifiedGarbage.Proof.Framework.Semantics
 import VerifiedGarbage.Proof.Framework.Block
 public import VerifiedGarbage.Proof.Framework.Mem
@@ -28,6 +29,7 @@ specification's.
 namespace VG.Proof.ChaCha20.X86_64.Avx512
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
+open VG.Impl.ChaCha20.X86_64 (tenTimes)
 open VG.Spec.ChaCha20 (Word quarterRound qround innerBlock)
 open VG.Proof.ChaCha20
 
@@ -121,16 +123,11 @@ theorem block_ok : ∀ (is : List ZI) {vs : Nat → CState} {s : State}, ZH vs s
 
 /-- `half`, as instructions of the rounds. -/
 def halfZ (qs : List (XReg × XReg × XReg × XReg)) (r₁ r₂ : BitVec 8) : List ZI :=
-  qs.map (fun (a, b, _, _) => .add a a b) ++
-  qs.map (fun (a, _, _, d) => .xor d d a) ++
-  qs.map (fun (_, _, _, d) => .rol d d r₁) ++
-  qs.map (fun (_, _, c, d) => .add c c d) ++
-  qs.map (fun (_, b, c, _) => .xor b b c) ++
-  qs.map (fun (_, b, _, _) => .rol b b r₂)
+  qs.flatMap fun (a, b, c, d) => [.add a a b, .xor d d a, .rol d d r₁, .add c c d, .xor b b c, .rol b b r₂]
 
 theorem half_eq (qs : List (XReg × XReg × XReg × XReg)) (r₁ r₂ : BitVec 8) :
     half qs r₁ r₂ = (halfZ qs r₁ r₂).map ZI.instr := by
-  simp only [half, halfZ, List.map_append, List.map_map]; rfl
+  simp only [half, halfZ, List.map_flatMap]; rfl
 
 def quartersZ (ws : List (Nat × Nat × Nat × Nat)) : List ZI :=
   let qs := ws.map fun (a, b, c, d) => (zreg a, zreg b, zreg c, zreg d)
@@ -260,11 +257,22 @@ theorem doubleRound_ok {vs : Nat → CState} {s : State} (h : ZH vs s) :
   rw [doubleRound_eq]
   exact WP.mono (block_ok _ h) fun _ ⟨h', hs⟩ => ⟨e ▸ h', hs⟩
 
+/-- `Same`, but for `rax`, kept by writes of `rax` and the flags. -/
+theorem Same.raxFlags {s₀ s : State} {x : BitVec 64} (h : Same (s₀.setReg .rax x) s) (y : BitVec 64)
+    (cf of zf sf : Option Bool) : Same (s₀.setReg .rax y) (raxFlags s y cf of zf sf) :=
+  ⟨gprRax h.gpr y, h.mem, h.rd, h.wr⟩
+
+/-- The state is the same but for what it already has in `rax`. -/
+theorem same_rax (s : State) : Same (s.setReg .rax (s.gpr .rax)) s := ⟨gprRax_self s, rfl, rfl, rfl⟩
+
 theorem rounds_ok {vs : Nat → CState} {s₀ : State} (h : ZH vs s₀) :
-    ∀ n, WP isa (rounds n) s₀ fun s => ZH (fun j => Nat.repeat innerBlock n (vs j)) s ∧ Same s₀ s
-  | 0 => WP.block_nil ⟨h, rfl, rfl, rfl, rfl⟩
-  | n + 1 => WP.seq (WP.mono (rounds_ok h n) fun _ ⟨h₁, hs⟩ =>
-      WP.mono (doubleRound_ok h₁) fun _ ⟨h₂, hs'⟩ => ⟨h₂, hs.trans hs'⟩)
+    WP isa (tenTimes (.block doubleRound)) s₀ fun s =>
+      ZH (fun j => Nat.repeat innerBlock 10 (vs j)) s ∧ ∃ x, Same (s₀.setReg .rax x) s :=
+  tenTimes_ok (fun n s => ZH (fun j => Nat.repeat innerBlock n (vs j)) s ∧ ∃ x, Same (s₀.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨h₁, _, hs⟩ => ⟨h₁, y, hs.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨h₁, x, hs⟩ => WP.mono (doubleRound_ok h₁) fun _ ⟨h₂, hs'⟩ =>
+      ⟨⟨h₂, x, hs.trans hs'⟩, by rw [hs'.gpr]⟩)
+    ⟨h, _, same_rax s₀⟩
 
 end VG.Proof.ChaCha20.X86_64.Avx512
 

@@ -119,6 +119,58 @@ theorem slot_off {s₀ : State} (hp : Pre P L s₀) {k o l : Nat} (hk : k < 4) (
   have := hp.args.len _ (hp.lt hk); omega_using [f, this]
 
 /-- `ByteEncode_d(Compress_d(f))` of the polynomial at `off` into bytes
+`[o, o + 32d)` of the buffer of `slot k`, which start `c` bytes past `r`, by a function meeting the
+contract of compression and encoding at the widths `W`. -/
+theorem ceWith_at {s₀ : State} (hp : Pre P L s₀) {name : String} {code : Prog isa} {W : Nat → Prop}
+    (hW : ∀ {d}, W d → d < 12)
+    (hc : ∀ {s : State} {f o : Addr} {d : Nat}, s.gpr .x0 = f → ((s.gpr .x1).setWidth 32).toNat = d →
+      s.gpr .x2 = o → (s.gpr .x3).toNat = 32 * d → W d →
+      Region.Disjoint ⟨f, 1024⟩ ⟨o, 32 * d⟩ → Reduced s.mem f → Covers [⟨f, 1024⟩, ⟨o, 32 * d⟩] (s.rd ++ s.wr) →
+      Covers [⟨o, 32 * d⟩] s.wr → ∀ {Q : State → Prop},
+      (∀ s', Kept [⟨o, 32 * d⟩] s s' → bytesAt s'.mem o (32 * d) = compressEncode d (polyAt s.mem f) → Q s') →
+      WP isa (.call name code) s Q)
+    {off d k o : Nat} (ho : PO P off) (hd : W d)
+    (hk4 : k < 4) (hw : L.nrd ≤ L.slot k) (f : o + 32 * d ≤ L.len (L.slot k))
+    (hs : L.slot k ≠ L.sc ∨ (o + 32 * d ≤ SV P ∧ (o + 32 * d ≤ off ∨ off + 1024 ≤ o))) {s : State}
+    (hk : KB P L s₀ s) (hr : Reduced s.mem (sA L s₀ off)) {r : Reg} {c : Nat} (hrr : ∀ q ∈ [Reg.x0, .x1, .x2, .x3], q ≠ r)
+    (hc16 : c < 65536) (hx : s.gpr r + BitVec.ofNat 64 c = kA s₀ (L.slot k) + BitVec.ofNat 64 o) :
+    WP isa (ceWith name code off d r c) s fun s' =>
+      KB P L s₀ s' ∧ Frame [R (kA s₀) (L.slot k) o (32 * d)] s.mem s'.mem ∧
+      bytesAt s'.mem (kA s₀ (L.slot k) + BitVec.ofNat 64 o) (32 * d) =
+        compressEncode d (polyAt s.mem (sA L s₀ off)) ∧ s'.gpr .x24 = s.gpr .x24 := by
+  have fo := ho.le
+  have hb := hp.lt hk4
+  have ⟨wd, wd'⟩ := width_imm d (hW hd)
+  rw [ceWith, List.append_assoc, List.cons_append]
+  refine WP.seq (wp_ptrTo (by decide) (by kom) fun s₁ h₁ e₁ => wp_movz fun s₂ h₂ e₂ =>
+    wp_ptrTo (hrr .x2 (by decide)) hc16 fun s₃ h₃ e₃ => wp_movz fun s₄ h₄ e₄ =>
+    wp_nil ?_)
+  have kb₄ := hk.block (((h₁.trans h₂).trans h₃).trans h₄).keep (by rw [h₄.mem, h₃.mem, h₂.mem, h₁.mem])
+    (by decide)
+  have m₄ : s₄.mem = s.mem := by rw [h₄.mem, h₃.mem, h₂.mem, h₁.mem]
+  have g : ∀ {q : Reg}, q ∈ [Reg.x0, .x1, .x2, .x3] → r ∉ [q] := fun hr h =>
+    hrr _ hr (List.mem_singleton.mp h).symm
+  refine hc (f := sA L s₀ off) (o := kA s₀ (L.slot k) + BitVec.ofNat 64 o) (d := d)
+    (by rw [h₄.get .x0, h₃.get .x0, h₂.get .x0, e₁, e28 hk])
+    (by rw [h₄.get .x1, h₃.get .x1, e₂]; exact wd)
+    (by rw [h₄.get .x2, e₃, h₂.get _ (g (by decide)), h₁.get _ (g (by decide)), hx])
+    (by rw [e₄]; exact imm16 wd') hd
+    (hp.args.rdisj hp.scb hb (hp.fs fo) f (.inr (.inl hp.scw)) (by
+      rcases hs with hs | ⟨-, hs⟩
+      · exact .inl (Ne.symm hs)
+      · exact .inr hs.symm))
+    (by rw [m₄]; exact hr)
+    (covers_cons (cov_sr hp kb₄ fo) (cov_r hp kb₄ hb f)) (cov_w hp kb₄ ⟨hw, hb⟩ f) fun s₅ k₅ p₅ => ?_
+  refine ⟨kb₄.call k₅ fun r hr => by
+      rw [List.mem_singleton.mp hr]
+      exact safe_R hp ⟨hw, hb⟩ f (by
+        rcases hs with hs | ⟨hs, -⟩
+        · exact .inl hs
+        · exact .inr (.inr hs)),
+    by rw [← m₄]; exact k₅.frame, by rw [p₅, m₄],
+    by rw [k₅.cs _ (by decide) (by decide), h₄.get .x24, h₃.get .x24, h₂.get .x24, h₁.get .x24]⟩
+
+/-- `ByteEncode_d(Compress_d(f))` of the polynomial at `off` into bytes
 `[o, o + 32d)` of the buffer in `slotReg k`, by a function meeting the
 contract of compression and encoding at the widths `W`. -/
 theorem ceWith_ok {s₀ : State} (hp : Pre P L s₀) {name : String} {code : Prog isa} {W : Nat → Prop}
@@ -136,38 +188,8 @@ theorem ceWith_ok {s₀ : State} (hp : Pre P L s₀) {name : String} {code : Pro
     WP isa (ceWith name code off d (slotReg k) o) s fun s' =>
       KB P L s₀ s' ∧ Frame [R (kA s₀) (L.slot k) o (32 * d)] s.mem s'.mem ∧
       bytesAt s'.mem (kA s₀ (L.slot k) + BitVec.ofNat 64 o) (32 * d) =
-        compressEncode d (polyAt s.mem (sA L s₀ off)) ∧ s'.gpr .x24 = s.gpr .x24 := by
-  have fo := ho.le
-  have hb := hp.lt hk4
-  have ⟨wd, wd'⟩ := width_imm d (hW hd)
-  rw [ceWith, List.append_assoc, List.cons_append]
-  refine WP.seq (wp_ptrTo (by decide) (by kom) fun s₁ h₁ e₁ => wp_movz fun s₂ h₂ e₂ =>
-    wp_ptrTo (slot_ne hk4 .x2 (by decide)) (slot_off hp hk4 f) fun s₃ h₃ e₃ => wp_movz fun s₄ h₄ e₄ =>
-    wp_nil ?_)
-  have kb₄ := hk.block (((h₁.trans h₂).trans h₃).trans h₄).keep (by rw [h₄.mem, h₃.mem, h₂.mem, h₁.mem])
-    (by decide)
-  have m₄ : s₄.mem = s.mem := by rw [h₄.mem, h₃.mem, h₂.mem, h₁.mem]
-  have g : ∀ {r : Reg}, r ∈ [Reg.x0, .x1, .x2, .x3] → slotReg k ∉ [r] := fun hr h =>
-    slot_ne hk4 _ hr (List.mem_singleton.mp h).symm
-  refine hc (f := sA L s₀ off) (o := kA s₀ (L.slot k) + BitVec.ofNat 64 o) (d := d)
-    (by rw [h₄.get .x0, h₃.get .x0, h₂.get .x0, e₁, e28 hk])
-    (by rw [h₄.get .x1, h₃.get .x1, e₂]; exact wd)
-    (by rw [h₄.get .x2, e₃, h₂.get _ (g (by decide)), h₁.get _ (g (by decide)), hk.ptr k hk4])
-    (by rw [e₄]; exact imm16 wd') hd
-    (hp.args.rdisj hp.scb hb (hp.fs fo) f (.inr (.inl hp.scw)) (by
-      rcases hs with hs | ⟨-, hs⟩
-      · exact .inl (Ne.symm hs)
-      · exact .inr hs.symm))
-    (by rw [m₄]; exact hr)
-    (covers_cons (cov_sr hp kb₄ fo) (cov_r hp kb₄ hb f)) (cov_w hp kb₄ ⟨hw, hb⟩ f) fun s₅ k₅ p₅ => ?_
-  refine ⟨kb₄.call k₅ fun r hr => by
-      rw [List.mem_singleton.mp hr]
-      exact safe_R hp ⟨hw, hb⟩ f (by
-        rcases hs with hs | ⟨hs, -⟩
-        · exact .inl hs
-        · exact .inr (.inr hs)),
-    by rw [← m₄]; exact k₅.frame, by rw [p₅, m₄],
-    by rw [k₅.cs _ (by decide) (by decide), h₄.get .x24, h₃.get .x24, h₂.get .x24, h₁.get .x24]⟩
+        compressEncode d (polyAt s.mem (sA L s₀ off)) ∧ s'.gpr .x24 = s.gpr .x24 :=
+  ceWith_at hp hW hc ho hd hk4 hw f hs hk hr (slot_ne hk4) (slot_off hp hk4 f) (by rw [hk.ptr k hk4])
 
 theorem mem_widths {d : Nat} (hd : d ∈ compressWidths) : d < 12 := by
   simp only [compressWidths, List.mem_cons, List.not_mem_nil, or_false] at hd; omega_using [hd]
@@ -184,17 +206,18 @@ theorem ce_ok {s₀ : State} (hp : Pre P L s₀) {off d k o : Nat} (ho : PO P of
   ceWith_ok hp mem_widths (fun h0 h1 h2 h3 hw hd hr hc hw' => compressEncode_call h0 h1 h2 h3 hw hd hr hc hw')
     ho hd hk4 hw f hs hk hr
 
-/-- `ByteEncode_d(Compress_d(f))` at the widths `d_u` and `d_v`. -/
-theorem ceL_ok {s₀ : State} (hp : Pre P L s₀) (hc : Calls P) {off d k o : Nat} (ho : PO P off)
+/-- `ByteEncode_d(Compress_d(f))` at the widths `d_u` and `d_v`, into bytes `c` bytes past `r`. -/
+theorem ceL_at {s₀ : State} (hp : Pre P L s₀) (hc : Calls P) {off d k o : Nat} (ho : PO P off)
     (hd : d = P.du ∨ d = P.dv)
     (hk4 : k < 4) (hw : L.nrd ≤ L.slot k) (f : o + 32 * d ≤ L.len (L.slot k))
     (hs : L.slot k ≠ L.sc ∨ (o + 32 * d ≤ SV P ∧ (o + 32 * d ≤ off ∨ off + 1024 ≤ o))) {s : State}
-    (hk : KB P L s₀ s) (hr : Reduced s.mem (sA L s₀ off)) :
-    WP isa (P.ceLAt off d (slotReg k) o) s fun s' =>
+    (hk : KB P L s₀ s) (hr : Reduced s.mem (sA L s₀ off)) {r : Reg} {c : Nat} (hrr : ∀ q ∈ [Reg.x0, .x1, .x2, .x3], q ≠ r)
+    (hc16 : c < 65536) (hx : s.gpr r + BitVec.ofNat 64 c = kA s₀ (L.slot k) + BitVec.ofNat 64 o) :
+    WP isa (P.ceLAt off d r c) s fun s' =>
       KB P L s₀ s' ∧ Frame [R (kA s₀) (L.slot k) o (32 * d)] s.mem s'.mem ∧
       bytesAt s'.mem (kA s₀ (L.slot k) + BitVec.ofNat 64 o) (32 * d) =
         compressEncode d (polyAt s.mem (sA L s₀ off)) ∧ s'.gpr .x24 = s.gpr .x24 :=
-  ceWith_ok hp (fun h => by have := hp.wf.facts; omega_using [h, this]) hc.ce ho hd hk4 hw f hs hk hr
+  ceWith_at hp (fun h => by have := hp.wf.facts; omega_using [h, this]) hc.ce ho hd hk4 hw f hs hk hr hrr hc16 hx
 
 /-- `Decompress_d(ByteDecode_d(·))` of bytes `[o, o + 32d)` of the buffer in
 `slotReg k`, into the polynomial at `off`, by a function meeting the contract

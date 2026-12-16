@@ -152,9 +152,9 @@ theorem mulAddRow_ok {s : State} {B : Addr} {Z w eA eb : Nat} (hs : Scr s B Z)
   have s₁9 : s₁.gpr .r9 = off B eb := (k₁.gpr (by decide)).trans h9
   have s₁12 : s₁.gpr .r12 = BitVec.ofNat 64 w := (k₁.gpr (by decide)).trans h12
   have s₁cx : s₁.gpr .rcx = s.gpr .rcx := k₁.gpr (by decide)
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
       RowInv s₁ B Z eA eb 0 t := by
-    intro t h14 hm k _
+    intro t h14 hm k
     refine ⟨hs.congr (k.2.2.trans k₁.2.2), k.mono (by simp), h14, by rw [hm]; exact Outside.refl _ _ _ _, ?_⟩
     rw [(k.gpr (by decide) : t.gpr .rbp = s₁.gpr .rbp), hbp]
     rfl

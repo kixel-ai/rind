@@ -316,6 +316,14 @@ theorem cmp_ok {t : State} {c n : Nat} (hc : c < 2 ^ 31) (hn : n < 2 ^ 31) (h13 
   · rw [ofNat_sub_beq (by omega_arith) (by omega_arith)]
   all_goals rfl
 
+/-- A conversion between two blocks, as one block. -/
+theorem wp_conv {p c q : List Instr} {s : State} {Q : State → Prop} (h : WP isa (.block (p ++ c ++ q)) s Q) :
+    WP isa (.seq (.block p) (.seq (.block c) (.block q))) s Q := by
+  rw [List.append_assoc, WP.block_append_iff] at h
+  refine WP.seq (WP.mono h fun t ht => ?_)
+  rw [WP.block_append_iff] at ht
+  exact WP.seq ht
+
 /-- `sel`: multiplication `c`'s operands, `B := 2^kb` before multiplication 1
 and `B := x` before 2. -/
 theorem sel_ok (hl : PubOk l) {t₀ t : State} {B H X : Addr} {M k R0 c : Nat} (e : Env l t₀ B H X M k)
@@ -363,6 +371,8 @@ theorem sel_ok (hl : PubOk l) {t₀ t : State} {B H X : Addr} {M k R0 c : Nat} (
       rw [m₂, m₁]
       exact VG.Proof.Bignum.wv_congr fun i hi => by
         rw [Nat.zero_add]; exact e.sepX _ _ (h.frame.mono (Nat.le_refl _) (by omega_arith)) i hi
+    refine wp_conv (p := ldPtrs l aX (oB l)) ?_
+    change WP isa (.block (ld52 l aX (oB l) ++ setOps (oA l) (oB l) (oA l))) t₂ _
     rw [WP.block_append_iff]
     obtain hXv' : wv t₂.mem (off H (arr l aX)) 0 l.W = wv t₀.mem X 0 l.W := by rw [← e.hX]; exact hXv
     refine WP.mono (ld52_ok hl.amm (s := t₂) (B := B) (H := H) (j := aX) (o := oB l)
@@ -593,10 +603,10 @@ theorem vec_ok (hl : PubOk l) {s : State} {B H X : Addr} {M k : Nat} (e : Env l 
   -- `r13 := 0`
   refine WP.seq (WP.seq ?_)
   rw [WP.block_cons_iff]
-  refine ⟨s.setReg32 .r13 (BitVec.ofNat 32 0), rfl, WP.block_nil ?_⟩
-  generalize ht : s.setReg32 .r13 (BitVec.ofNat 32 0) = t₀
+  refine ⟨_, VG.Proof.MlKem.X86_64.exec_xor_self s .r13, WP.block_nil ?_⟩
+  generalize ht : (arithFlags s (0 : BitVec 32) false false).setReg32 .r13 0 = t₀
   obtain g₀ : ∀ r, r ≠ .r13 → t₀.gpr r = s.gpr r := fun r hr => by
-    rw [← ht, State.setReg32, RegUpd.gpr_setReg_of_ne _ _ hr]
+    rw [← ht, State.setReg32, RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
   obtain r13₀ : t₀.gpr .r13 = BitVec.ofNat 64 0 := by rw [← ht, State.setReg32, RegUpd.gpr_setReg_self]; rfl
   obtain mt : t₀.mem = s.mem := by rw [← ht]; rfl
   obtain rdt : t₀.rd = s.rd := by rw [← ht]; rfl

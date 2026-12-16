@@ -1,7 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.P256.EcdhTable
-public import VerifiedGarbage.Impl.P256.EcdhInverse
+public import VerifiedGarbage.Impl.Ecdsa.P256.AArch64
 public import VerifiedGarbage.Impl.P256.EcdhDouble
 public import VerifiedGarbage.Impl.P256.VerifyAllocated
 public import VerifiedGarbage.Impl.Weierstrass.AArch64.TCombJ
@@ -81,7 +81,7 @@ def exchange : Prog isa :=
   .seq (.block (VG.Impl.Ecdh.AArch64.Cfg.peer c)) <|
   .seq (VG.Impl.Ecdh.AArch64.Cfg.validate c) <| .seq prep <|
   .seq (wrappedWindow) <|
-  .seq EcdhInverse.inverse (VG.Impl.Ecdh.AArch64.Cfg.middle c)
+  .seq c.pPow (VG.Impl.Ecdh.AArch64.Cfg.middle c)
 end VG.Impl.P256.EcdhJac
 
 namespace VG.Impl.Ecdh.AArch64.Fn

@@ -57,7 +57,6 @@ structure TCombLay (K : TCombCfg) (size : Nat) : Prop where
   w : 1 ≤ K.w ∧ K.w < 9
   kbytes : K.kbytes ≤ K.w * K.J
   bits : K.bits + K.kbytes + 8 * K.zw ≤ size
-  bits8 : (K.bits + K.kbytes) % 8 = 0
   bits_w : ∀ w ∈ combW K.toComb, K.bits + K.kbytes + 8 * K.zw ≤ w.1 ∨ w.1 + w.2 ≤ K.bits
   bits_sl : ∀ x ∈ K.M.mo :: combSlots K.toComb,
     K.bits + K.kbytes + 8 * K.zw ≤ x ∨ x + 8 * K.M.n ≤ K.bits + K.kbytes
