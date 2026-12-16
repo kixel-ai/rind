@@ -50,6 +50,9 @@ on:
       - admin/ledger
       - admin/olean-audit.lean
       - admin/olean-audit-fixtures/**
+      - admin/kernel-replay.lean
+      - admin/check-bv-lrat
+      - admin/check-bv-lrat.lean
       - admin/tcb-allowlist
       - admin/prove
       - admin/check-quote.sh

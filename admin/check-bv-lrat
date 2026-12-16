@@ -11,7 +11,8 @@
 #
 # Usage: admin/check-bv-lrat [-j <jobs>] <dir> <modules>
 #
-# `-j` caps the modules extracted at once, each of which imports that module's
+# `<dir>` must be new or one an earlier run made, which each run empties. `-j`
+# caps the modules extracted at once, each of which imports that module's
 # closure, as its build did. First it checks fixtures under `<dir>/fixtures`:
 # two real certificates must pass, and must fail once one's LRAT is emptied or
 # its CNF is the other's, and the whole check must fail on a forged axiom
@@ -163,8 +164,15 @@ LEAN
         run_check "$fx/shape" "$fx/BvLratShape.modules"
 }
 
+# Each run starts from an empty `<dir>`, so it deletes only one an earlier run
+# made, which the marker file names, never a directory of the caller's.
+if [[ -e $dir && ! -e $dir/.check-bv-lrat ]]; then
+    echo "check-bv-lrat: $dir exists and no earlier check made it; name a new directory" >&2
+    exit 2
+fi
 rm -rf "$dir"
 mkdir -p "$dir"
+: >"$dir/.check-bv-lrat"
 # In a subshell, which keeps the fixtures' LEAN_PATH and `nocache` from the real check.
 (fixtures)
 start=$SECONDS
