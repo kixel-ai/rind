@@ -46,21 +46,29 @@ fn rustcrypto_spki(der: &[u8]) -> (String, Vec<u8>) {
     (info.algorithm.oid.to_string(), key.to_vec())
 }
 
-/// The runner of one shard's `cases`: a fixed `PROPTEST_RNG_SEED` is mixed with
-/// the first case, or every shard would repeat the same draws. `test_name` is
-/// the shard test's fully qualified name, which proptest needs to fork.
+/// The runner of one shard's `cases`, of `shards` in all: `config.cases` is the
+/// total over every shard, which `PROPTEST_CASES` overrides, and the shard runs
+/// its share of it, as the case indices it is dealt. A fixed `PROPTEST_RNG_SEED`
+/// is mixed with the first case, or every shard would repeat the same draws.
+/// `test_name` is the shard test's fully qualified name, which proptest needs to
+/// fork.
 fn shard_runner(
     config: ProptestConfig,
+    shards: usize,
     mut cases: impl Iterator<Item = usize>,
     test_name: &'static str,
 ) -> TestRunner {
     // `proptest!` would read the environment again, undoing the mix.
     let mut config = contextualize_config(config);
+    let first = cases.next().unwrap();
+    // Dealt as `sharded!` deals the default total.
+    let share = (0..usize::try_from(config.cases).unwrap()).skip(first).step_by(shards).len();
+    config.cases = u32::try_from(share).unwrap();
     config.source_file = Some(file!());
     config.test_name = Some(test_name);
     if let RngSeed::Fixed(seed) = &mut config.rng_seed {
         // The high half, so that nearby seeds share no shard's draws.
-        *seed ^= u64::try_from(cases.next().unwrap()).unwrap() << 32;
+        *seed ^= u64::try_from(first).unwrap() << 32;
     }
     TestRunner::new(config)
 }
@@ -69,16 +77,19 @@ fn shard_runner(
 /// seed.
 fn assert_distinct_draws(
     test_name: &'static str,
-    shards: impl Iterator<Item = impl ExactSizeIterator<Item = usize>>,
+    shards: impl ExactSizeIterator<Item = impl ExactSizeIterator<Item = usize>>,
 ) {
+    let shards: Vec<_> = shards.collect();
+    let total: usize = shards.iter().map(ExactSizeIterator::len).sum();
     let mut drawn = HashSet::new();
-    for (shard, cases) in shards.enumerate() {
+    let dealt = shards.len();
+    for (shard, cases) in shards.into_iter().enumerate() {
         let count = cases.len();
         let config = ProptestConfig {
             rng_seed: RngSeed::Fixed(1),
-            ..ProptestConfig::default()
+            ..ProptestConfig::with_cases(u32::try_from(total).unwrap())
         };
-        let mut runner = shard_runner(config, cases, test_name);
+        let mut runner = shard_runner(config, dealt, cases, test_name);
         for _ in 0..count {
             let input = any::<u128>().new_tree(&mut runner).unwrap().current();
             assert!(drawn.insert(input), "shard {shard} repeats a draw");
@@ -106,9 +117,12 @@ macro_rules! ec_crosschecks {
             use proptest::prelude::*;
             use rind::ecdsa::{self, sign, verify};
 
+            /// The oracle cases over every shard, unless `PROPTEST_CASES` sets them.
+            const EC_ORACLE_CASES: u32 = 32;
+
             mod ec_oracle {
                 crate::shard::sharded! {
-                    32, super::ec_oracle;
+                    super::EC_ORACLE_CASES as usize, super::ec_oracle;
                     #[test] fn shard_0(0);
                     #[test] fn shard_1(1);
                     #[test] fn shard_2(2);
@@ -134,9 +148,12 @@ macro_rules! ec_crosschecks {
             /// point, uncompressed or compressed, and refuse it with a
             /// bit of its `y` flipped, off the curve.
             fn ec_oracle(cases: impl ExactSizeIterator<Item = usize>, test_name: &'static str) {
-                let count = u32::try_from(cases.len()).unwrap();
-                let mut runner =
-                    crate::shard_runner(ProptestConfig::with_cases(count), cases, test_name);
+                let mut runner = crate::shard_runner(
+                    ProptestConfig::with_cases(EC_ORACLE_CASES),
+                    ec_oracle::SHARDS.len(),
+                    cases,
+                    test_name,
+                );
                 let inputs = (vec(any::<u8>(), 0..300), any::<prop::sample::Index>());
                 let result = runner.run(&inputs, |(message, flip)| {
                     use sha2::Digest;

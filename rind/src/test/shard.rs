@@ -8,7 +8,7 @@
 /// case exactly once.
 macro_rules! sharded {
     ($cases:expr, $run:path; $(#[test] fn $name:ident($shard:literal);)+) => {
-        const SHARDS: &[usize] = &[$($shard),+];
+        pub(super) const SHARDS: &[usize] = &[$($shard),+];
 
         fn cases(shard: usize) -> impl ExactSizeIterator<Item = usize> {
             (0..$cases).skip(shard).step_by(SHARDS.len())
