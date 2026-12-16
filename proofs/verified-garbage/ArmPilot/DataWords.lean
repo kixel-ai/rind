@@ -75,11 +75,12 @@ theorem ccmp_word (sz : Size) (n : Reg) (imm flags : Nat) (cc : CondCode)
 
 theorem wide_words (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (h : 16 * hw < sz.bits) :
     Decodes (.movk sz d imm hw) (.movk (reg d) imm (.ofNat 2 hw) 3 (width sz)) ∧
-    Decodes (.movz sz d imm hw) (.movz (reg d) imm (.ofNat 2 hw) 2 (width sz)) := by
+    Decodes (.movz sz d imm hw) (.movz (reg d) imm (.ofNat 2 hw) 2 (width sz)) ∧
+    Decodes (.movn sz d imm hw) (.movn (reg d) imm (.ofNat 2 hw) 0 (width sz)) := by
   have := reg_lt d
   have hi := imm.isLt
   have hh : hw < 2^2 := by cases sz <;> simp [Size.bits] at h <;> omega
-  cases sz <;> constructor <;>
+  cases sz <;> refine ⟨?_, ?_, ?_⟩ <;>
     simp only [Decodes, Instr.encode, Enc.sf, ite_eq_left h, Option.some.injEq, List.cons.injEq, and_true] <;>
     apply pack
   all_goals first

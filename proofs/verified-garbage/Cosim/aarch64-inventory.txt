@@ -217,7 +217,7 @@ vg VG.AArch64.Instr.lsl sail
 vg VG.AArch64.Instr.lsr sail
 vg VG.AArch64.Instr.madd sail
 vg VG.AArch64.Instr.movk sail
-vg VG.AArch64.Instr.movn
+vg VG.AArch64.Instr.movn sail
 vg VG.AArch64.Instr.movz sail
 vg VG.AArch64.Instr.mul sail
 vg VG.AArch64.Instr.pop sail
@@ -228,7 +228,7 @@ vg VG.AArch64.Instr.ror sail
 vg VG.AArch64.Instr.sbc sail
 vg VG.AArch64.Instr.sbcs sail
 vg VG.AArch64.Instr.stp sail
-vg VG.AArch64.Instr.stpq
+vg VG.AArch64.Instr.stpq sail
 vg VG.AArch64.Instr.str sail
 vg VG.AArch64.Instr.strSp sail
 vg VG.AArch64.Instr.strb sail

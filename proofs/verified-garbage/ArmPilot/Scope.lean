@@ -11,7 +11,7 @@ def covered : Instr → Bool
   | .adc .. | .adcs .. | .sbc .. | .sbcs ..
   | .ldr .. | .str .. | .ldrSp .. | .strSp ..
   | .csel .. | .cselc .. | .csneg .. | .ccmp .. | .tst ..
-  | .mul .. | .madd .. | .umulh .. | .movk .. | .movz .. | .rev .. | .rev32 ..
+  | .mul .. | .madd .. | .umulh .. | .movk .. | .movz .. | .movn .. | .rev .. | .rev32 ..
   | .logic .. | .logicRor .. | .bicRor .. | .ror .. | .extr ..
   | .ldrb .. | .strb .. | .ldrq .. | .strq .. | .umov ..
   | .vop (.add ..) | .vop (.sub ..) | .vop (.mul ..) | .vop (.mla ..) | .vop (.mls ..)
@@ -19,7 +19,7 @@ def covered : Instr → Bool
   | .vop (.mov ..) | .vop (.logic ..) | .vop (.bsel ..)
   | .vop (.eor3 ..) | .vop (.bcax ..) | .vop (.rax1 ..) | .vop (.xar ..)
   | .vop (.aese ..) | .vop (.xarS ..)
-  | .ldp .. | .stp ..
+  | .ldp .. | .stp .. | .stpq ..
   | .vop (.sha1 ..) | .vop (.sha1h ..) | .vop (.sha1su0 ..) | .vop (.sha1su1 ..)
   | .vop (.sha256h ..) | .vop (.sha256h2 ..) | .vop (.sha256su0 ..) | .vop (.sha256su1 ..)
   | .vop (.sha512h ..) | .vop (.sha512h2 ..) | .vop (.sha512su0 ..) | .vop (.sha512su1 ..)
@@ -42,10 +42,11 @@ def Legal : Instr → Prop
   | .ldr sz _ _ off | .str sz _ _ off | .ldrTbl sz _ _ off .. => off % sz.bytes = 0 ∧ off / sz.bytes < 4096
   | .ldp t u _ off => t ≠ u ∧ off % 8 = 0 ∧ off ≤ 504
   | .stp _ _ _ off => off % 8 = 0 ∧ off ≤ 504
+  | .stpq _ _ _ off => off % 16 = 0 ∧ off ≤ 1008
   | .ldrSp _ off | .strSp _ off => off % 8 = 0 ∧ off / 8 < 4096
   | .alloc n | .free n => 0 < n ∧ n < 4096 ∧ n % 16 = 0
   | .ccmp _ _ imm nzcv _ => imm < 32 ∧ nzcv < 16
-  | .movk sz _ _ hw | .movz sz _ _ hw => 16 * hw < sz.bits
+  | .movk sz _ _ hw | .movz sz _ _ hw | .movn sz _ _ hw => 16 * hw < sz.bits
   | .lsl sz _ _ sh | .lsr sz _ _ sh
   | .logicRor _ sz _ _ _ sh | .bicRor sz _ _ _ sh | .ror sz _ _ sh | .extr sz _ _ _ sh => sh < sz.bits
   | .ldrb _ _ off | .strb _ _ off => off < 4096

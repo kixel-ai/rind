@@ -1101,7 +1101,7 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include VG's `movn` and `stpq`, [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
+These include the [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
 and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
 `negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
 reuse the unmarked `movZero`.
@@ -1591,9 +1591,11 @@ ADRP on the target page to satisfy the signed displacement bound.
 - `pilot` covers VG and its RindIsa embedding. It includes both scalar
   widths of register and immediate ADD/SUB, flag-setting register forms,
   ADC/SBC with and without flags, ADD from SP, conditional selects
-  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK/Z,
+  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK, MOVZ, MOVN,
   REV, LSL, LSR, MUL, MADD and UMULH. Memory forms include unsigned scaled
-  LDR/STR, SP-relative LDR/STR, bytes, Q registers and 64-bit LDP/STP.
+  LDR/STR, SP-relative LDR/STR, bytes, Q registers, 64-bit LDP/STP
+  and STP Q with offsets from 0 to 1008 in steps of 16. Both store sources
+  may name the same register.
   AdvSIMD includes MOVI, DUP, INS, bitwise logic and selects, ADD/SUB,
   comparisons, UMIN, ADDV, UADDLV, shifts and shift inserts, REV, ZIP,
   UZP, TRN, TBL/TBX, EXT and UMOV. It covers 16- and 32-bit lane
