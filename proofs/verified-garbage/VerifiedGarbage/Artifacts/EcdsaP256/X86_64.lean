@@ -131,16 +131,16 @@ open VG.Proof.P256.X86_64 (hasLaw)
 public def artifacts : List (Artifact X86_64.target) := [
   Spec.Ecdsa.P256.verifyHashApi.artifact X86_64.target
     { suffix := "_ifma"
-      code := Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma
+      code := Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma 112
       verified := Proof.Ecdsa.Verify.X86_64.verifyHashIfma_scrubbed hasLaw.law (Proof.P256.gtabOk9 hasLaw.law) hasLaw.inv hasLaw.prime
       spSafe := Proof.Ecdsa.Verify.X86_64.verifyHashIfma_spSafe },
   Spec.Ecdsa.P256.verifyHashApi.artifact X86_64.target
-    { code := Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256
+    { code := Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256 104
       verified := Proof.Ecdsa.Verify.X86_64.verifyHash_scrubbed hasLaw.law (Proof.P256.gtabOk9 hasLaw.law) hasLaw.inv hasLaw.prime
       spSafe := Proof.Ecdsa.Verify.X86_64.verifyHash_spSafe },
   Spec.Ecdsa.P256.verifyHashApi.artifact X86_64.target
     { suffix := "_adx"
-      code := Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Adx
+      code := Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHash Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Adx 112
       verified := Proof.Ecdsa.Verify.X86_64.verifyHashAdx_scrubbed hasLaw.law (Proof.P256.gtabOk9 hasLaw.law) hasLaw.inv hasLaw.prime
       spSafe := Proof.Ecdsa.Verify.X86_64.verifyHashAdx_spSafe }] ++
   Rfc6979.artifacts

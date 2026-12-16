@@ -25,7 +25,7 @@ open VG.X86_64
 open VG.Impl.Pbkdf2.Md.X86_64 (Stream byteAt copy)
 open VG.Proof.Sha256.Stream (writeBytes writeBytes_append writeBytes_nil writeW8_apply)
 open VG.Proof.Sha256.X86_64 (toNat_ofNat_lt ofInt_natCast)
-open VG.Proof.Sha256.X86_64.Stream (Upd wp_mov32i wp_addi wp_cmp wp_cmpi wp_movzx8 wp_store8
+open VG.Proof.Sha256.X86_64.Stream (Upd wp_mov32i wp_zero32 wp_addi wp_cmp wp_cmpi wp_movzx8 wp_store8
   ofNat_succ sub_beq)
 open VG.Proof.Hmac.Common (bytesAt_length)
 open VG.Proof.Hmac.Generic.Common (writeBytes_snoc bytesAt_snoc' not_mem_of_disjoint)
@@ -99,7 +99,7 @@ theorem copy_ok {src dst : Reg} (hs : src ≠ .rax ∧ src ≠ .r14) (hd : dst �
   try rewrite [show s.gpr src + BitVec.ofNat 64 so = A from rfl] at *
   let B := s.gpr dst + BitVec.ofNat 64 d
   try rewrite [show s.gpr dst + BitVec.ofNat 64 d = B from rfl] at *
-  refine WP.seq (wp_mov32i fun s₀ u₀ _ _ => WP.block_nil ?_)
+  refine WP.seq (wp_zero32 fun s₀ u₀ => WP.block_nil ?_)
   have i0 : CopyInv s A B 0 s₀ :=
     ⟨u₀.rd, u₀.wr, fun r _ h => u₀.other r h, by rw [u₀.gpr]; rfl,
       by rw [u₀.mem, bytesAt, List.range_zero, List.map_nil, writeBytes_nil]⟩

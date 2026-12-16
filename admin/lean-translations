@@ -102,7 +102,7 @@ while ((${#stack[@]} > 0)); do
         X86_64.Kdf.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
         Portable.Edwards*.*) echo Portable.Edwards Portable Der ;;
-        Mcu.Edwards.*) echo Mcu.Edwards Mcu ;;
+        Mcu.Edwards.*) echo Mcu.Edwards Mcu Der ;;
         Portable.MlKem.*) echo Portable.MlKem Portable Der ;;
         X86_64.*) echo Sha256x8Ops X86_64 Der ;;
         Aarch64.*) echo Aarch64 Der ;;
@@ -111,7 +111,7 @@ while ((${#stack[@]} > 0)); do
         Armv7.Rsa.*|Armv7.Bignum) echo Armv7.Rsa Armv7 Der ;;
         Armv7.Nist.*|Armv7.P384*|Armv7.P521*|Armv7.Naf|Armv7.Rng|Armv7.SignatureBuffer) echo Armv7.Nist Armv7 Der ;;
         Armv7.*) echo Armv7 Der ;;
-        Mcu.*) echo Mcu ;;
+        Mcu.*) echo Mcu Der ;;
         Der.*) echo Der ;;
         Argon2.*) echo Argon2 ;;
         Argon2Avx2.*) echo Argon2Avx2 ;;

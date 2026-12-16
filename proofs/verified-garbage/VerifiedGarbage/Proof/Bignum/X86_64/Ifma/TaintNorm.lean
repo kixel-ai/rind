@@ -32,12 +32,12 @@ namespace VG.X86_64
 /-- `Instr.norm`, as a `match`. -/
 def Instr.normF : Instr → Instr
   | .vop _ | .zop _ | .eop _ | .e5op _ => .eop (.vpbroadcastq (.lo .xmm0) (.lo .xmm0))
-  | .movdquLoad _ m | .vmovdquLoad _ _ m | .vbroadcasti128 _ m | .vbinLoad _ _ _ _ m | .vmovdqu32Load _ m
-  | .vbroadcasti32x4 _ m | .vbroadcasti32x4H _ m | .zbcst _ _ _ m | .vpbroadcastdZ _ m | .zbcstd _ _ _ m
+  | .movdquLoad _ m | .vmovdquLoad _ _ m | .vbroadcasti128 _ m | .vmovqLoad _ m | .vpbroadcastqLoad _ m | .vbinLoad _ _ _ _ m | .vmovdqu32Load _ m
+  | .vbroadcasti32x4 _ m | .vbroadcasti32x4H _ m | .zbcst _ _ _ m | .vpbroadcastdZ _ m | .vmovshdupLoad _ m | .zbcstd _ _ _ m
   | .vpmadd52Load _ _ _ m | .evLoad _ m | .evMadd52Load _ _ _ m | .evBroadcastLoad _ m
-  | .e5InsertLoad _ _ m _ => .evLoad (.lo .xmm0) m.erase
+  | .e5InsertLoad _ _ m _ | .e5Load _ m | .e5Broadcast _ m => .evLoad (.lo .xmm0) m.erase
   | .store m _ | .store32 m _ | .store8 m _ | .store16 m _ | .movdquStore m _ | .vmovdquStore _ m _
-  | .vmovdqu32Store m _ | .evStore m _ | .e5ExtractStore m _ _ | .stmxcsr m => .ldmxcsr m.erase
+  | .vmovdqu32Store m _ | .evStore m _ | .e5ExtractStore m _ _ | .e5Store m _ | .stmxcsr m => .ldmxcsr m.erase
   | i => i.erase
 
 /-- An instruction on which `taint` makes the same step, from a taint that
@@ -103,7 +103,7 @@ theorem stepKD_slots_nil (h : Plain τ) {i : Instr} {τ' : T} (e : stepKD τ i =
   have nx : (noX τ).slots = [] := hs
   cases i with
   | store m r | store32 m r | store8 m r | store16 m r | movdquStore m _ | vmovdqu32Store m _
-  | evStore m _ | e5ExtractStore m _ _ | stmxcsr m => exact st e
+  | evStore m _ | e5ExtractStore m _ _ | e5Store m _ | stmxcsr m => exact st e
   | vmovdquStore l m _ => cases l <;> exact st e
   | kStore m k _ | kStore8 m k _ =>
     simp only [stepKD, stepKDFn] at e
@@ -111,7 +111,7 @@ theorem stepKD_slots_nil (h : Plain τ) {i : Instr} {τ' : T} (e : stepKD τ i =
     · cases e
     · exact st e
   | xop op => cases op <;> (cases e; exact hs)
-  | push _ | callr _ | callm _ | pop _ _ | alloc _ | free _ => cases e
+  | push _ | callr _ | callm _ | pop _ _ | alloc _ | free _ | vpcompressw _ _ _ => cases e
   | _ => first
     | (cases e; first | exact hs | exact nx)
     | (obtain ⟨-, rfl⟩ := some_cond e; first | exact hs | exact nx)

@@ -53,7 +53,7 @@ theorem FS.sl {B : Addr} {Z w n : Nat} {s : State} (h : FS B Z w n s) {j : Nat} 
 
 /-- `mov32 rbp, 0` and three bases. -/
 theorem bases3_ok {s : State} {B : Addr} {Z w n : Nat} (h : FS B Z w n s) (a b c : Nat) :
-    WP isa (.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base a .r8 ++ base b .r10 ++ base c .rsi)) s
+    WP isa (.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base a .r8 ++ base b .r10 ++ base c .rsi)) s
       fun t => t.gpr .rbp = mask false ∧ t.gpr .r8 = off B (slot w a) ∧ t.gpr .r10 = off B (slot w b) ∧
         t.gpr .rsi = off B (slot w c) ∧ t.mem = s.mem ∧ Keep [.rbp, .r8, .r10, .rsi] s t := by
   simp only [List.append_assoc]
@@ -73,7 +73,7 @@ theorem bases3_ok {s : State} {B : Addr} {Z w n : Nat} (h : FS B Z w n s) (a b c
 theorem subN_ok {s : State} {B : Addr} {Z w n N : Nat} (h : FS B Z w n s) {a b c : Nat} (ha : a < 26)
     (hb : b < 26) (hc : c < 26) (hac : a ≠ c) (hbc : b ≠ c) (h12 : s.gpr .r12 = BitVec.ofNat 64 N)
     (hN : 1 ≤ N) (hNw : N ≤ w + 2) :
-    WP isa (seqs [.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base a .r8 ++ base b .r10 ++ base c .rsi),
+    WP isa (seqs [.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base a .r8 ++ base b .r10 ++ base c .rsi),
       wordLoop 0 subBody]) s fun t => ∃ cb : Bool, t.gpr .rbp = mask cb ∧
         wv t.mem B (slot w c) N + wv s.mem B (slot w b) N = wv s.mem B (slot w a) N + 2 ^ (64 * N) * cb.toNat ∧
         t.gpr .r8 = off B (slot w a) ∧ t.gpr .rsi = off B (slot w c) ∧
@@ -235,7 +235,7 @@ theorem csubT_ok {s : State} {B : Addr} {Z w n N : Nat} (h : FS B Z w n s) (h12 
   have eT : slot w aT = 256 + 23 * (8 * (w + 2)) := slot_eq w 23
   have eS : slot w aS = 256 + 24 * (8 * (w + 2)) := slot_eq w 24
   have hw := h.ws.w2
-  rw [show csubT = [.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aT .r8 ++ base aP .r10 ++ base aS .rsi),
+  rw [show csubT = [.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aT .r8 ++ base aP .r10 ++ base aS .rsi),
     wordLoop 0 subBody] ++ [wordLoop 0 selBody] from rfl, seqs_append_iff _ _ (by simp) (by simp)]
   refine WP.mono (subN_ok h (a := aT) (b := aP) (c := aS) (by decide) (by decide) (by decide) (by decide)
     (by decide) h12 hN hNw) fun s₁ ⟨cb, bp₁, hv, h8, hsi, o₁, k₁⟩ => ?_

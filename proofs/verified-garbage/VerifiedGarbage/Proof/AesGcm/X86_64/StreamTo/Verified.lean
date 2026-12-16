@@ -485,14 +485,4 @@ theorem streamToFrameSatP_pre : ∃ s, (Proof.Gcm.streamEncryptToPrecomputedCont
     | exact Region.disjoint_of_sep (by decide)
     | exact powersRepr_of_zero fun _ _ => rfl
 
-theorem streamEncryptToP_framed (T : BlkToFn CtxMode.powers) (E : EncFn CtxMode.powers) :
-    Verified X86_64.target (Impl.StackScratch.X86_64.withStackArgScratch 2232 3 (encrypt T.fn E.fn))
-      (Proof.Gcm.streamEncryptToPrecomputedContract X86_64.abi 4856) :=
-  X86_64.Verified.stackArgScratchPre (hpostOut := Proof.AesGcm.streamEncryptToPrecomputedPostOut_local _ _ (fun _ _ _ _ _ _ _ _ _ _ h => h.2.1)) (sig := Proof.Gcm.streamEncryptToPrecomputedSig) (nm := "scratch")
-    (e := .u64) (n := 274) (pre := Proof.Gcm.streamEncryptToPrecomputedPre X86_64.abi.ptrBits)
-    (post := Proof.Gcm.streamEncryptToPost X86_64.abi.ptrBits) (wa := true) (stack := 2624)
-    (bytes := 2232) (streamEncryptToP_core T E) (by decide) (by decide) (by decide)
-    (encrypt_spAll T E) (encrypt_xdepth T E) (Proof.AesGcm.streamEncryptToPrecomputedPre_local _)
-    (Proof.AesGcm.streamEncryptToPrecomputedPost_local _) streamToFrameSatP_pre
-
 end VG.Proof.AesGcm.X86_64.StreamTo

@@ -5,9 +5,9 @@ public import VerifiedGarbage.Proof.Framework.TacticTemplate
 public meta import VerifiedGarbage.Proof.Framework.TacticTemplate
 public import VerifiedGarbage.Proof.Framework.Contract
 public import VerifiedGarbage.Proof.Modes.AArch64.ViaV
-public import VerifiedGarbage.Proof.Sm4.AArch64.CryptSum
 public import VerifiedGarbage.Proof.Sm4.AArch64.Lit
 public import VerifiedGarbage.Proof.Sm4.SboxTable
+import VerifiedGarbage.Proof.Framework.AArch64.CallLink
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Modes.AArch64.Steps
@@ -18,7 +18,8 @@ import VerifiedGarbage.Proof.Modes.AArch64.Steps
 The core's `prepare` and `crypt` call `vg_sm4_prepare_keys` and
 `vg_sm4_crypt_prepared`, which overwrite the return address (`x30`): each
 keeps it in `v28`, which no instruction of the callees writes, and moves it
-back (`prepare_keeps_x30`, `crypt_keeps_x30`). `sm4_keeps_x30` proves that
+back (`prepare_keeps_x30`, `crypt_keeps_x30`). The serial core's calls keep it
+in `x20` (`CallLink.linkSafe_keeps`). `sm4_keeps_x30` proves that
 a mode's code keeps `x30`, the core's code being the only code with calls.
 -/
 
@@ -38,7 +39,7 @@ theorem block_det {is : List Instr} {s s₁ s' : State} {t : List Leak} (h : Exe
   exact (Exec.det h he).2
 
 theorem call_keeps_x30 {args : List Instr} {name : String} {c : Prog isa}
-    (hargs : ∀ i ∈ keepHead.tail ++ args, vdstOf i ≠ some .v28) (hc : vSafe .v28 c = true)
+    (hargs : ∀ i ∈ keepHead.tail ++ args, vclobbers i .v28 = false) (hc : vSafe .v28 c = true)
     {s s₁ s₂ s' : State} {t₁ t₂ t₃ : List Leak}
     (hA : Exec isa (.block (keepHead ++ args)) s t₁ s₁) (hC : Exec isa (.call name c) s₁ t₂ s₂)
     (hB : Exec isa (.block keepTail) s₂ t₃ s') : s'.gpr .x30 = s.gpr .x30 := by
@@ -83,13 +84,13 @@ theorem modeAbi_of {c : Prog isa} {s s' : State} {t : List Leak} (he : Exec isa 
   ⟨Modes.AArch64.preserved_of h₁ h₃, Exec.sp he, Exec.preservedV he hv⟩
 
 theorem serial_prepare_keeps_x30 : KeepsReg .x30 Serial.core.prepare :=
-  Modes.AArch64.keepsReg_of_regSafe (by lit_decide)
+  fun _ _ _ h => CallLink.linkSafe_keeps (by lit_decide) h
 
 theorem serial_crypt_keeps_x30 : KeepsReg .x30 Serial.core.crypt :=
-  Modes.AArch64.keepsReg_of_regSafe (by lit_decide)
+  fun _ _ _ h => CallLink.linkSafe_keeps (by lit_decide) h
 
 theorem serial_decCrypt_keeps_x30 : KeepsReg .x30 Serial.decCore.crypt :=
-  Modes.AArch64.keepsReg_of_regSafe (by lit_decide)
+  fun _ _ _ h => CallLink.linkSafe_keeps (by lit_decide) h
 
 theorem serial_decPrepare_keeps_x30 : KeepsReg .x30 Serial.decCore.prepare := serial_prepare_keeps_x30
 
@@ -109,7 +110,7 @@ tactic_template "sm4_keeps_x30" : tactic => `(tactic| repeat (first
 
 theorem ctr_keeps_x30 : KeepsReg .x30 ctr := by sm4_keeps_x30
 theorem cbcEncryptChained_keeps_x30 : KeepsReg .x30 cbcEncryptChained :=
-  Modes.AArch64.keepsReg_of_regSafe (by lit_decide)
+  fun _ _ _ h => CallLink.linkSafe_keeps (by lit_decide) h
 theorem cbcDecryptChained_keeps_x30 : KeepsReg .x30 cbcDecryptChained := by sm4_keeps_x30
 theorem ofb_keeps_x30 : KeepsReg .x30 ofb := by sm4_keeps_x30
 theorem cfbEncrypt_keeps_x30 : KeepsReg .x30 cfbEncrypt := by sm4_keeps_x30

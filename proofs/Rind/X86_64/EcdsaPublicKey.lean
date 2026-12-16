@@ -1,5 +1,7 @@
 module
 public import Rind.X86_64.Nist.Funs
+public import Rind.Der.Keys
+public import Rind.PanicFree
 public import Rind.X86_64.P384Signature
 public import Rind.X86_64.P256Decompress
 public import Rind.X86_64.P384Decompress
@@ -1128,5 +1130,63 @@ theorem p521_ecdsa_public_key_new_asn1 (h : Runs) (hheld : Held)
         high.signature.ecdsa.PublicKey.verify pk msg sig ⦃ v =>
           ecdsaDerVerdict521 Q (sha512E msg.val) sig.val v ⦄) r ⦄ :=
   P521.public_key_new_of h _ rfl (p521_ecdsa_from_uncompressed_asn1 h hheld hsha) bytes
+
+/-- The two quoted `from_spki` methods call the same translated reader,
+passing its error through and parsing only the returned BIT STRING. -/
+def spkiThen {α : Type} (ids : Slice rind.der.high.asn1.ObjectId)
+    (params : Option rind.der.high.asn1.Any)
+    (parse : Slice U8 → Result (core.result.Result α error.Error)) (der : Slice U8) :
+    Result (core.result.Result α error.Error) := do
+  let r ← rind.der.high.spki.decode der ids params
+  match r with
+  | .Err e => ok (.Err (errOfDer e))
+  | .Ok b => parse b
+
+theorem spkiThen_safe {α : Type} (ids : Slice rind.der.high.asn1.ObjectId)
+    (params : Option rind.der.high.asn1.Any)
+    (parse : Slice U8 → Result (core.result.Result α error.Error)) (der : Slice U8)
+    (h : ∀ b, PanicFree (parse b)) : PanicFree (spkiThen ids params parse der) := by
+  have hd := rind.der.spki_decode_spec der ids params
+  unfold spkiThen
+  cases he : rind.der.high.spki.decode der ids params with
+  | ret r =>
+    cases r with
+    | Ok b => simpa only [bind_ok] using h b
+    | Err _ => intro e; simp
+  | _ => rw [he] at hd; simp at hd
+
+/-- The descriptor's curve and parser, projected separately as in the
+`PublicKey` quote in `EcdsaDispatch`. -/
+def high.signature.ecdsa.PublicKey.from_spki (curve : rind.der.high.asn1.ObjectId)
+    (algorithm : high.signature.ecdsa.VerificationAlgorithm) (der : Slice U8) :=
+  spkiThen (Array.make 1#usize [rind.der.ecPublicKeyOid]).to_slice
+    (some (.ObjectId curve)) (high.signature.ecdsa.PublicKey.new algorithm) der
+
+theorem p256_ecdsa_spki_panic_free (h : Runs) (hvg : RunsP256) (hheld : Held)
+    (hsha : Sha256Blocks) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.prime256v1Oid
+      high.signature.ecdsa.verify.P256_SHA256_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.prime256v1Oid
+      high.signature.ecdsa.verify.P256_SHA256_ASN1 der) :=
+  ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p256_ecdsa_public_key_new h hvg hheld hsha b),
+   spkiThen_safe _ _ _ _ fun b => .of_spec (p256_ecdsa_public_key_new_asn1 h hvg hheld hsha b)⟩
+
+theorem p384_ecdsa_spki_panic_free (h : Runs) (hvg : RunsP384) (hheld : Held)
+    (hsha : RunsSha512) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
+      high.signature.ecdsa.verify.P384_SHA384_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp384r1Oid
+      high.signature.ecdsa.verify.P384_SHA384_ASN1 der) :=
+  ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p384_ecdsa_public_key_new h hvg hheld hsha b),
+   spkiThen_safe _ _ _ _ fun b => .of_spec (p384_ecdsa_public_key_new_asn1 h hvg hheld hsha b)⟩
+
+theorem p521_ecdsa_spki_panic_free (h : Runs) (hheld : Held)
+    (hsha : RunsSha512) (der : Slice U8) :
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp521r1Oid
+      high.signature.ecdsa.verify.P521_SHA512_FIXED der) ∧
+    PanicFree (high.signature.ecdsa.PublicKey.from_spki rind.der.secp521r1Oid
+      high.signature.ecdsa.verify.P521_SHA512_ASN1 der) :=
+  ⟨spkiThen_safe _ _ _ _ fun b => .of_spec (p521_ecdsa_public_key_new h hheld hsha b),
+   spkiThen_safe _ _ _ _ fun b => .of_spec (p521_ecdsa_public_key_new_asn1 h hheld hsha b)⟩
 
 end rind.x86_64

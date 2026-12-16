@@ -31,7 +31,8 @@ open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512Tail
 open VG.Spec.ChaCha20 (Word qround innerBlock)
 open VG.Proof.ChaCha20
 open VG.Proof.ChaCha20.X86_64.Avx512 (xidx xidx_lt xidx_inj div4_lt mod4_lt sel2 sel2_eq sel2_lt Same
-  Same.trans)
+  Same.trans Same.raxFlags same_rax)
+open VG.Impl.ChaCha20.X86_64 (tenTimes)
 
 /-- The words of a lane: word `4 r + q` in doubleword `q` of register `r`. -/
 abbrev W := Nat → Word
@@ -123,8 +124,6 @@ def half2H (r₁ r₂ : BitVec 8) : List HI :=
    .rol .xmm3 .xmm3 r₁, .rol .xmm7 .xmm7 r₁, .add .xmm2 .xmm2 .xmm3, .add .xmm6 .xmm6 .xmm7,
    .xor .xmm1 .xmm1 .xmm2, .xor .xmm5 .xmm5 .xmm6, .rol .xmm1 .xmm1 r₂, .rol .xmm5 .xmm5 r₂]
 
-theorem half2_eq (r₁ r₂ : BitVec 8) : half2 r₁ r₂ = (half2H r₁ r₂).map HI.instr := rfl
-
 def half3H (r₁ r₂ : BitVec 8) : List HI :=
   [.add .xmm0 .xmm0 .xmm1, .add .xmm4 .xmm4 .xmm5, .add .xmm8 .xmm8 .xmm9,
    .xor .xmm3 .xmm3 .xmm0, .xor .xmm7 .xmm7 .xmm4, .xor .xmm11 .xmm11 .xmm8,
@@ -133,10 +132,8 @@ def half3H (r₁ r₂ : BitVec 8) : List HI :=
    .xor .xmm1 .xmm1 .xmm2, .xor .xmm5 .xmm5 .xmm6, .xor .xmm9 .xmm9 .xmm10,
    .rol .xmm1 .xmm1 r₂, .rol .xmm5 .xmm5 r₂, .rol .xmm9 .xmm9 r₂]
 
-theorem half3_eq (r₁ r₂ : BitVec 8) : half3 r₁ r₂ = (half3H r₁ r₂).map HI.instr := rfl
-
 /-- The column round, and the diagonal round with the rotations around it,
-of the first set and of both. -/
+of the first set, and of two and three, interleaved (`Avx2Tail`'s). -/
 def colsH : List HI := halfH .xmm0 .xmm1 .xmm2 .xmm3 16 12 ++ halfH .xmm0 .xmm1 .xmm2 .xmm3 8 7
 def diagsH : List HI :=
   rotH .xmm1 .xmm2 .xmm3 0x39 0x4e 0x93 ++ colsH ++ rotH .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39
@@ -152,14 +149,26 @@ def diags3H : List HI :=
     (rotH .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39 ++ rotH .xmm5 .xmm6 .xmm7 0x93 0x4e 0x39 ++
       rotH .xmm9 .xmm10 .xmm11 0x93 0x4e 0x39)
 
+/-- `halfRound`, and the double rounds of two and three sets, each set's
+half by itself. -/
+def halfRoundH (a b c d : XReg) (o₁ o₂ o₃ : BitVec 8) : List HI :=
+  halfH a b c d 16 12 ++ halfH a b c d 8 7 ++ rotH b c d o₁ o₂ o₃
+def round1S (o₁ o₂ o₃ : BitVec 8) : List HI := halfRoundH .xmm0 .xmm1 .xmm2 .xmm3 o₁ o₂ o₃
+def round2S (o₁ o₂ o₃ : BitVec 8) : List HI := round1S o₁ o₂ o₃ ++ halfRoundH .xmm4 .xmm5 .xmm6 .xmm7 o₁ o₂ o₃
+def round3S (o₁ o₂ o₃ : BitVec 8) : List HI := round2S o₁ o₂ o₃ ++ halfRoundH .xmm8 .xmm9 .xmm10 .xmm11 o₁ o₂ o₃
+def dr2S : List HI := round2S 0x39 0x4e 0x93 ++ round2S 0x93 0x4e 0x39
+def dr3S : List HI := round3S 0x39 0x4e 0x93 ++ round3S 0x93 0x4e 0x39
+
 theorem doubleRound_eq : doubleRound = (colsH ++ diagsH).map HI.instr := by
-  simp only [doubleRound, colsH, diagsH, half_eq, rot_eq, List.map_append, List.append_assoc]
+  simp only [doubleRound, halfRound, colsH, diagsH, half_eq, rot_eq, List.map_append, List.append_assoc]
 
-theorem doubleRound2_eq : doubleRound2 = (cols2H ++ diags2H).map HI.instr := by
-  simp only [doubleRound2, cols2H, diags2H, half2_eq, rot2, rot_eq, List.map_append, List.append_assoc]
+theorem doubleRound2_eq : doubleRound2 = dr2S.map HI.instr := by
+  simp only [doubleRound2, halfRound, dr2S, round2S, round1S, halfRoundH, half_eq, rot_eq, List.map_append,
+    List.append_assoc]
 
-theorem doubleRound3_eq : doubleRound3 = (cols3H ++ diags3H).map HI.instr := by
-  simp only [doubleRound3, cols3H, diags3H, half3_eq, rot3, rot_eq, List.map_append, List.append_assoc]
+theorem doubleRound3_eq : doubleRound3 = dr3S.map HI.instr := by
+  simp only [doubleRound3, halfRound, dr3S, round3S, round2S, round1S, halfRoundH, half_eq, rot_eq,
+    List.map_append, List.append_assoc]
 
 /-! ## The rounds on the words, by terms -/
 
@@ -504,6 +513,107 @@ theorem dr3_words (w : W) {k : Nat} (hk : k < 3) :
     rw [RelS.of_rel48 ((rel_vars w').foldl diags3H) diags3_check hk d,
       RelS.of_rel48 ((rel_vars w).foldl cols3H) cols3_check hk c, innerBlock_eq]
 
+/-! ### The sets' instructions in another order
+
+Instructions of different sets commute: the words after a list of them are
+those after each set's by itself, one after the other (`foldl_canon`), so the
+double rounds that run each set's half round by itself are the interleaved
+ones (`dr2S_words`, `dr3S_words`). -/
+
+/-- The set an instruction writes. -/
+def HI.set : HI → Nat
+  | .add d _ _ | .xor d _ _ | .rol d _ _ | .shuf d _ _ => xidx d / 4
+
+/-- An instruction on the registers of one set. -/
+def HI.ok : HI → Bool
+  | .add d a b | .xor d a b => xidx a / 4 == xidx d / 4 && xidx b / 4 == xidx d / 4
+  | .rol d a _ | .shuf d a _ => xidx a / 4 == xidx d / 4
+
+/-- The register an instruction writes, and what it writes there. -/
+def HI.dst : HI → Nat
+  | .add d _ _ | .xor d _ _ | .rol d _ _ | .shuf d _ _ => xidx d
+def HI.val (w : W) : HI → Nat → Word
+  | .add _ a b => fun q => w (4 * xidx a + q) + w (4 * xidx b + q)
+  | .xor _ a b => fun q => w (4 * xidx a + q) ^^^ w (4 * xidx b + q)
+  | .rol _ a n => fun q => (w (4 * xidx a + q)).rotateLeft (n.toNat % 32)
+  | .shuf _ a o => fun q => w (4 * xidx a + sel2 o.toNat q)
+
+theorem hstep_eq (w : W) (i : HI) : hstep w i = setRow w i.dst (i.val w) := by cases i <;> rfl
+
+theorem HI.set_eq (i : HI) : i.set = i.dst / 4 := by cases i <;> rfl
+
+/-- A word of a register of another set is kept. -/
+theorem setRow_other (w : W) {d r q : Nat} (f : Nat → Word) (hq : q < 4) (h : d / 4 ≠ r / 4) :
+    setRow w d f (4 * r + q) = w (4 * r + q) := by
+  rw [setRow_row _ _ _ _ hq, ite_eq_right (by rintro rfl; exact h rfl)]
+
+theorem HI.val_setRow {i : HI} (hi : i.ok = true) (w : W) {d : Nat} (f : Nat → Word) (h : d / 4 ≠ i.set)
+    {q : Nat} (hq : q < 4) : i.val (setRow w d f) q = i.val w q := by
+  cases i <;> simp only [HI.ok, HI.set, Bool.and_eq_true, beq_iff_eq] at hi h <;> simp only [HI.val]
+  case add => rw [setRow_other _ _ hq (by rw [hi.1]; exact h), setRow_other _ _ hq (by rw [hi.2]; exact h)]
+  case xor => rw [setRow_other _ _ hq (by rw [hi.1]; exact h), setRow_other _ _ hq (by rw [hi.2]; exact h)]
+  case rol => rw [setRow_other _ _ hq (by rw [hi]; exact h)]
+  case shuf => rw [setRow_other _ _ (sel2_lt _ _) (by rw [hi]; exact h)]
+
+theorem hstep_comm {i j : HI} (hi : i.ok = true) (hj : j.ok = true) (h : i.set ≠ j.set) (w : W) :
+    hstep (hstep w i) j = hstep (hstep w j) i := by
+  have hd : i.dst ≠ j.dst := fun e => h (by rw [i.set_eq, j.set_eq, e])
+  funext k
+  have hq : k % 4 < 4 := Nat.mod_lt _ (by decide)
+  rw [i.set_eq] at h
+  have h' : j.dst / 4 ≠ i.set := by rw [i.set_eq, ← j.set_eq]; exact h.symm
+  simp only [hstep_eq]
+  by_cases e₁ : k / 4 = j.dst
+  · rw [setRow, ite_eq_left e₁, HI.val_setRow hj _ _ h hq, setRow, ite_eq_right (by rw [e₁]; exact hd.symm), setRow, ite_eq_left e₁]
+  · rw [setRow, ite_eq_right e₁]
+    by_cases e₂ : k / 4 = i.dst
+    · rw [setRow, ite_eq_left e₂, setRow, ite_eq_left e₂, HI.val_setRow hi _ _ h' hq]
+    · rw [setRow, ite_eq_right e₂, setRow, ite_eq_right e₂, setRow, ite_eq_right e₁]
+
+theorem foldl_comm {i : HI} (hi : i.ok = true) : ∀ (is : List HI), is.all HI.ok = true →
+    (∀ j ∈ is, i.set ≠ j.set) → ∀ w, is.foldl hstep (hstep w i) = hstep (is.foldl hstep w) i
+  | [], _, _, _ => rfl
+  | j :: is, ho, hs, w => by
+    rw [List.all_cons, Bool.and_eq_true] at ho
+    rw [List.foldl_cons, List.foldl_cons, hstep_comm hi ho.1 (hs j (List.mem_cons_self ..)),
+      foldl_comm hi is ho.2 fun j' h => hs j' (List.mem_cons_of_mem _ h)]
+
+/-- The instructions of set `k`, then the others. -/
+theorem foldl_sort (k : Nat) : ∀ (is : List HI), is.all HI.ok = true → ∀ w, is.foldl hstep w =
+    (is.filter (fun i => i.set == k) ++ is.filter fun i => !(i.set == k)).foldl hstep w
+  | [], _, _ => rfl
+  | i :: is, ho, w => by
+    rw [List.all_cons, Bool.and_eq_true] at ho
+    rw [List.foldl_cons, foldl_sort k is ho.2]
+    by_cases h : i.set = k
+    · simp only [List.filter_cons, h, beq_self_eq_true, Bool.not_true, Bool.false_eq_true, ite_true, ite_false,
+        List.cons_append, List.foldl_cons]
+    · simp only [List.filter_cons, beq_eq_false_iff_ne.2 h, Bool.not_false, Bool.false_eq_true, ite_true, ite_false,
+        List.foldl_append, List.foldl_cons]
+      rw [foldl_comm ho.1]
+      · exact List.all_eq_true.2 fun j hj => List.all_eq_true.1 ho.2 j (List.mem_filter.1 hj).1
+      · intro j hj e
+        exact h (e.trans (by simpa using (List.mem_filter.1 hj).2))
+
+/-- The instructions of set 0, then those of set 1, then the others. -/
+def canon (is : List HI) : List HI :=
+  let r := is.filter fun i => !(i.set == 0)
+  is.filter (fun i => i.set == 0) ++ (r.filter (fun i => i.set == 1) ++ r.filter fun i => !(i.set == 1))
+
+theorem foldl_canon (is : List HI) (ho : is.all HI.ok = true) (w : W) :
+    is.foldl hstep w = (canon is).foldl hstep w := by
+  rw [foldl_sort 0 is ho, List.foldl_append, foldl_sort 1 (is.filter _)
+    (List.all_eq_true.2 fun j hj => List.all_eq_true.1 ho j (List.mem_filter.1 hj).1), ← List.foldl_append]
+  rfl
+
+theorem dr2S_words (w : W) {k : Nat} (hk : k < 2) : blk (dr2S.foldl hstep w) k = innerBlock (blk w k) := by
+  rw [foldl_canon _ (by decide), show canon dr2S = canon (cols2H ++ diags2H) from rfl, ← foldl_canon _ (by decide),
+    dr2_words w hk]
+
+theorem dr3S_words (w : W) {k : Nat} (hk : k < 3) : blk (dr3S.foldl hstep w) k = innerBlock (blk w k) := by
+  rw [foldl_canon _ (by decide), show canon dr3S = canon (cols3H ++ diags3H) from rfl, ← foldl_canon _ (by decide),
+    dr3_words w hk]
+
 /-! ## The rounds on the registers -/
 
 open VG.Impl.ChaCha20.X86_64.Avx512 (zreg)
@@ -547,31 +657,40 @@ theorem doubleRound2_ok {vs : Nat → CState} {s : State} (h : HB 2 vs s) :
     WP isa (.block doubleRound2) s fun s' => HB 2 (fun j => innerBlock (vs j)) s' ∧ Same s s' := by
   rw [doubleRound2_eq]
   refine WP.mono (block_ok _ (hh_wordsOf s)) fun s' ⟨h', hs⟩ => ⟨hb_of h' (fun k hk l hl => ?_) (by decide), hs⟩
-  rw [dr2_words _ hk, blk_wordsOf h hk hl]
+  rw [dr2S_words _ hk, blk_wordsOf h hk hl]
 
 theorem rounds_ok {vs : Nat → CState} {s₀ : State} (h : HB 1 vs s₀) :
-    ∀ n, WP isa (rounds n) s₀ fun s => HB 1 (fun j => Nat.repeat innerBlock n (vs j)) s ∧ Same s₀ s
-  | 0 => WP.block_nil ⟨h, rfl, rfl, rfl, rfl⟩
-  | n + 1 => WP.seq (WP.mono (rounds_ok h n) fun _ ⟨h₁, hs⟩ =>
-      WP.mono (doubleRound_ok h₁) fun _ ⟨h₂, hs'⟩ => ⟨h₂, hs.trans hs'⟩)
+    WP isa (tenTimes (.block doubleRound)) s₀ fun s =>
+      HB 1 (fun j => Nat.repeat innerBlock 10 (vs j)) s ∧ ∃ x, Same (s₀.setReg .rax x) s :=
+  tenTimes_ok (fun n s => HB 1 (fun j => Nat.repeat innerBlock n (vs j)) s ∧ ∃ x, Same (s₀.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨h₁, _, hs⟩ => ⟨h₁, y, hs.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨h₁, x, hs⟩ => WP.mono (doubleRound_ok h₁) fun _ ⟨h₂, hs'⟩ =>
+      ⟨⟨h₂, x, hs.trans hs'⟩, by rw [hs'.gpr]⟩)
+    ⟨h, _, same_rax s₀⟩
 
 theorem rounds2_ok {vs : Nat → CState} {s₀ : State} (h : HB 2 vs s₀) :
-    ∀ n, WP isa (rounds2 n) s₀ fun s => HB 2 (fun j => Nat.repeat innerBlock n (vs j)) s ∧ Same s₀ s
-  | 0 => WP.block_nil ⟨h, rfl, rfl, rfl, rfl⟩
-  | n + 1 => WP.seq (WP.mono (rounds2_ok h n) fun _ ⟨h₁, hs⟩ =>
-      WP.mono (doubleRound2_ok h₁) fun _ ⟨h₂, hs'⟩ => ⟨h₂, hs.trans hs'⟩)
+    WP isa (tenTimes (.block doubleRound2)) s₀ fun s =>
+      HB 2 (fun j => Nat.repeat innerBlock 10 (vs j)) s ∧ ∃ x, Same (s₀.setReg .rax x) s :=
+  tenTimes_ok (fun n s => HB 2 (fun j => Nat.repeat innerBlock n (vs j)) s ∧ ∃ x, Same (s₀.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨h₁, _, hs⟩ => ⟨h₁, y, hs.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨h₁, x, hs⟩ => WP.mono (doubleRound2_ok h₁) fun _ ⟨h₂, hs'⟩ =>
+      ⟨⟨h₂, x, hs.trans hs'⟩, by rw [hs'.gpr]⟩)
+    ⟨h, _, same_rax s₀⟩
 
 theorem doubleRound3_ok {vs : Nat → CState} {s : State} (h : HB 3 vs s) :
     WP isa (.block doubleRound3) s fun s' => HB 3 (fun j => innerBlock (vs j)) s' ∧ Same s s' := by
   rw [doubleRound3_eq]
   refine WP.mono (block_ok _ (hh_wordsOf s)) fun s' ⟨h', hs⟩ => ⟨hb_of h' (fun k hk l hl => ?_) (by decide), hs⟩
-  rw [dr3_words _ hk, blk_wordsOf h hk hl]
+  rw [dr3S_words _ hk, blk_wordsOf h hk hl]
 
 theorem rounds3_ok {vs : Nat → CState} {s₀ : State} (h : HB 3 vs s₀) :
-    ∀ n, WP isa (rounds3 n) s₀ fun s => HB 3 (fun j => Nat.repeat innerBlock n (vs j)) s ∧ Same s₀ s
-  | 0 => WP.block_nil ⟨h, rfl, rfl, rfl, rfl⟩
-  | n + 1 => WP.seq (WP.mono (rounds3_ok h n) fun _ ⟨h₁, hs⟩ =>
-      WP.mono (doubleRound3_ok h₁) fun _ ⟨h₂, hs'⟩ => ⟨h₂, hs.trans hs'⟩)
+    WP isa (tenTimes (.block doubleRound3)) s₀ fun s =>
+      HB 3 (fun j => Nat.repeat innerBlock 10 (vs j)) s ∧ ∃ x, Same (s₀.setReg .rax x) s :=
+  tenTimes_ok (fun n s => HB 3 (fun j => Nat.repeat innerBlock n (vs j)) s ∧ ∃ x, Same (s₀.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨h₁, _, hs⟩ => ⟨h₁, y, hs.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨h₁, x, hs⟩ => WP.mono (doubleRound3_ok h₁) fun _ ⟨h₂, hs'⟩ =>
+      ⟨⟨h₂, x, hs.trans hs'⟩, by rw [hs'.gpr]⟩)
+    ⟨h, _, same_rax s₀⟩
 
 end VG.Proof.ChaCha20.X86_64.Avx512Tail
 

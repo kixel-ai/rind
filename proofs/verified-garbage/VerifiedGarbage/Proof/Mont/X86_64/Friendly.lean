@@ -2,6 +2,7 @@ module
 public import VerifiedGarbage.Proof.Mont.X86_64.Row
 
 import VerifiedGarbage.Proof.Mont.X86_64.Round
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.Mem
@@ -466,7 +467,7 @@ theorem redF_ok (xm : Bool) {s : State} {n i m : Nat} (hn : n < 7) {ws : List MW
     (hr : (Red.friendly ws).ok n m = true) (hm : m < 2 ^ (64 * n))
     (hb : regsVal s (wins n i) + (s.gpr (win n i 0)).toNat * m < 2 ^ 64 * (2 * m)) :
     WP isa (.block (redFriendly xm (win n i 0) ws (wins n i).tail ++
-      ([.mov32 (win n i 0) (.imm 0)] : List Instr))) s
+      ([.alu32 .xor (win n i 0) (.reg (win n i 0))] : List Instr))) s
       fun s' => 2 ^ 64 * regsVal s' (wins n (i + 1)) = regsVal s (wins n i) + (s.gpr (win n i 0)).toNat * m ∧
         Keeps (.rax :: .rcx :: .rdx :: .rbp :: wins n i) s s' := by
   simp only [Red.ok, Bool.and_eq_true, beq_iff_eq] at hr
@@ -495,7 +496,7 @@ theorem redF_ok (xm : Bool) {s : State} {n i m : Nat} (hn : n < 7) {ws : List MW
       exact Nat.lt_of_mul_lt_mul_left this)) fun s₁ ⟨e₁, k₁⟩ => ?_
   have g0 : s₁.gpr (win n i 0) = s.gpr (win n i 0) := k₁.1 _ (by
     simp only [List.mem_cons, not_or]; exact ⟨h0.2.1, h0.2.2.1, h0.2.2.2.1, h0.2.2.2.2.1, h0.1⟩)
-  refine WP.mono (mov32zero_ok s₁ (win n i 0)) fun s₂ ⟨z₂, _, k₂⟩ => ⟨?_, ?_⟩
+  refine WP.mono (xorzero_ok s₁ (win n i 0)) fun s₂ ⟨z₂, k₂⟩ => ⟨?_, ?_⟩
   · rw [wins_succ, ht, regsVal_append, htl]
     have : regsVal s₂ tail = regsVal s₁ tail := regsVal_congr fun q hq => k₂.1 q (by
       simp only [List.mem_singleton]; exact fun h => h0.1 (h ▸ hq))

@@ -94,7 +94,7 @@ theorem Verified.scrubU {c : Prog isa} {v : VecLevel} {xs : List XReg} {ps gs : 
   -- The clearing's run.
   have tail : ∀ s t u s' t', (sig.contract A pre post wa stack leak).pre s → Exec isa c s t u →
       Exec isa (Impl.Scrub.X86_64.scrubTail v (sig.retBits A.ptrBits) xs ps gs ks cs) u t' s' →
-      ∃ m', t' = tailTr v ks cs (s.gpr .rsp) ∧
+      ∃ m', t' = tailTr v gs ks cs (s.gpr .rsp) ∧
         s' = finState v (sig.retBits A.ptrBits) xs ps gs m' (fun n => u.unknowns (n + wipeK cs + mxK v)) u ∧
         (∀ x, ¬ (⟨s.gpr .rsp - BitVec.ofNat 64 stack, stack⟩ : Region).Contains x 1 → m' x = u.mem x) ∧
         (∀ x, m' x = tailMem v ks cs (s.gpr .rsp) u.unknowns u.mem x) := by

@@ -1,0 +1,117 @@
+<div class="knot">
+	<img src="/knot.webp" alt="" fetchpriority="high" />
+	<canvas aria-hidden="true" hidden></canvas>
+	<button type="button" aria-label="Pause animation" hidden>
+		<svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+			<path d="M4 3h3v10H4zm5 0h3v10H9z" />
+			<path d="M4 2.5v11L13 8z" />
+		</svg>
+	</button>
+</div>
+
+<script>
+	import { renderer } from "../lib/knot";
+
+	const knot = document.querySelector<HTMLElement>(".knot")!;
+	const canvas = knot.querySelector("canvas")!;
+	const poster = knot.querySelector("img")!;
+	const button = knot.querySelector("button")!;
+	const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+	let visible = false;
+	let paused = false;
+	let draw: ReturnType<typeof renderer>;
+	let frame: number;
+	let elapsed = 0;
+
+	function update() {
+		cancelAnimationFrame(frame);
+		if (!visible || document.hidden) return;
+		const render = reduced.matches ? undefined : (draw ??= renderer(canvas));
+		poster.hidden = !!render;
+		canvas.hidden = button.hidden = !render;
+		if (!render) return;
+
+		// Start a fresh clock on resume so time offscreen never skips ahead.
+		let last = performance.now();
+		const animate = (now: number) => {
+			elapsed += Math.max(0, now - last);
+			last = now;
+			render(elapsed);
+			if (!paused) frame = requestAnimationFrame(animate);
+		};
+		animate(last);
+	}
+
+	button.addEventListener("click", () => {
+		paused = !paused;
+		button.setAttribute("aria-label", paused ? "Play animation" : "Pause animation");
+		update();
+	});
+	canvas.addEventListener("webglcontextlost", (event) => {
+		event.preventDefault();
+		draw = undefined;
+		cancelAnimationFrame(frame);
+		poster.hidden = false;
+		canvas.hidden = button.hidden = true;
+	});
+	canvas.addEventListener("webglcontextrestored", update);
+	new IntersectionObserver((entries) => {
+		visible = entries.at(-1)!.isIntersecting;
+		update();
+	}).observe(knot);
+	reduced.addEventListener("change", update);
+	document.addEventListener("visibilitychange", update);
+</script>
+
+<style>
+	.knot {
+		position: relative;
+		width: 100%;
+		margin: auto;
+		aspect-ratio: 1.14;
+		background: radial-gradient(circle, var(--border) 0.9px, transparent 1px) center / 19px 19px;
+	}
+	.knot::before, .knot::after {
+		content: "+";
+		position: absolute;
+		font: 1.3rem/1 var(--mono);
+		color: var(--muted);
+	}
+	.knot::after { bottom: 0; right: 0; }
+	.knot:has(button:not([hidden]))::after { display: none; }
+	img, canvas {
+		position: absolute;
+		inset: -2% 0;
+		width: 100%;
+		height: 104%;
+		object-fit: contain;
+	}
+	/* Leave room for the tips as the knot tilts. */
+	canvas {
+		inset: 50% -3% auto;
+		width: 106%;
+		height: auto;
+		aspect-ratio: 1;
+		transform: translateY(-50%);
+	}
+	button {
+		position: absolute;
+		right: -0.4rem;
+		bottom: -0.4rem;
+		width: 2rem;
+		height: 2rem;
+		padding: 0;
+		border: 1px solid var(--border);
+		border-radius: 50%;
+		color: var(--muted);
+		background: var(--bg);
+		cursor: pointer;
+	}
+	button:hover { color: var(--accent); border-color: currentColor; }
+	svg { display: block; margin: auto; }
+	button[aria-label="Pause animation"] path:last-child,
+	button[aria-label="Play animation"] path:first-child { display: none; }
+	@media (max-width: 52rem) {
+		.knot { width: min(100%, 26rem); }
+	}
+</style>

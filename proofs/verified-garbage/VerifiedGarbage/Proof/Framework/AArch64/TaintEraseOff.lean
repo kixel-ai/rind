@@ -25,6 +25,7 @@ namespace VG.AArch64
 /-- The instruction with every immediate that `Taint.step` does not read zeroed. -/
 def Instr.eraseOff : Instr → Instr
   | .movz sz d _ hw => .movz sz d 0 hw
+  | .movn sz d _ hw => .movn sz d 0 hw
   | .movk sz d _ hw => .movk sz d 0 hw
   | .ldr sz t n _ => .ldr sz t n 0
   | .str sz t n _ => .str sz t n 0

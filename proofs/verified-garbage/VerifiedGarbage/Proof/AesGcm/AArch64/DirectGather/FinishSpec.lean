@@ -97,16 +97,6 @@ theorem shortTagAt_ok {k : Nat} (valid : k % 8 = 0 ∧ k < 32768) (s : State) (W
   change WP isa (.block (writeTag 0 k)) u _
   simpa only [u,mem_setV,sp_setV,rd_setV,wr_setV,BitVec.add_zero] using out
 
-theorem shortTagOut_ok (s : State) (W T : Addr) (g : Spec.Gcm.Block)
-    (hw : s.gpr .x19 = W) (hY : s.v .v16 = ext8 g g)
-    (hmask : InRegions (s.rd ++ s.wr) W 16)
-    (hptr : InRegions (s.rd ++ s.wr) (s.sp + 384#64) 8)
-    (ht : s.mem.readW (s.sp + 384#64) 64 = T) (hout : InRegions s.wr T 16) :
-    WP isa (.block shortTagOut) s fun t =>
-      Spec.Gcm.blockAt t.mem T = g ^^^ Spec.Gcm.blockAt s.mem W ∧
-      Frame [⟨T,16⟩] s.mem t.mem ∧ t.gpr .x19 = W ∧ t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr :=
-  shortTagAt_ok (k := 384) (by decide) s W T g hw hY hmask hptr ht hout
-
 open VG.Impl.AesGcm.AArch64 (ptr imm)
 open VG.Proof.Gcm.AArch64 (hR dR yR nb)
 open VG.Proof.Gcm.AArch64.Pmull (exec_addImm exec_movi0 exec_movz_x)
@@ -123,7 +113,7 @@ abbrev HashEightOk := ∀ (s : State), nb s = 8 →
 
 abbrev HashEightWithOk := ∀ (s : State), nb s = 8 →
     Covers ([hR s,dR s,⟨s.gpr .x5,128⟩]++[yR s]) (s.rd++s.wr) → Covers [yR s] s.wr →
-    (yR s).Disjoint (dR s) → Spec.Gcm.Powers8Repr s.mem (s.gpr .x5) (VG.Proof.Gcm.AArch64.H₀ s) →
+    (yR s).Disjoint (dR s) → Proof.Gcm.Powers8Repr s.mem (s.gpr .x5) (VG.Proof.Gcm.AArch64.H₀ s) →
     WP isa (.block hashEightWith) s fun t =>
       let y := ghashFrom (VG.Proof.Gcm.AArch64.H₀ s) (VG.Proof.Gcm.AArch64.Y₀ s)
         (blocksAt s.mem (VG.Proof.Gcm.AArch64.dp s) 8)
@@ -135,7 +125,7 @@ abbrev CoreOk (cached : Bool) : Prop := if cached then HashEightWithOk else Hash
 structure ShortPowers (s : State) (W K : Addr) (size : Nat := shortWork) : Prop where
   read : Covers [⟨s.gpr .x5,128⟩] (s.rd ++ s.wr)
   apart : (⟨s.gpr .x5,128⟩ : Region).Disjoint ⟨W,size⟩
-  repr : Spec.Gcm.Powers8Repr s.mem (s.gpr .x5) (blockAt s.mem (K+240#64))
+  repr : Proof.Gcm.Powers8Repr s.mem (s.gpr .x5) (blockAt s.mem (K+240#64))
 
 theorem ShortPowers.frame {s t : State} {W K : Addr} {r : Region} {size : Nat} (p : ShortPowers s W K size)
     (fr : Frame [r] s.mem t.mem) (sub : r.Sub ⟨W,size⟩)
@@ -205,8 +195,8 @@ theorem shortHashWith_ok {cached : Bool} (hash : CoreOk cached) (s : State) (W K
     | false => exact hash u un (Covers.append_left (Covers.cons hc (Covers.right dc)) (Covers.right yc)) yc sep
     | true =>
       have pc := (powers rfl).frame fr (Offset.sub_base _ (by decide)) hsep u5 urd uwr
-      have repr : Spec.Gcm.Powers8Repr u.mem (u.gpr .x5) (VG.Proof.Gcm.AArch64.H₀ u) := by
-        change Spec.Gcm.Powers8Repr u.mem (u.gpr .x5) (blockAt u.mem (u.gpr .x0)); rw [u0]; exact pc.repr
+      have repr : Proof.Gcm.Powers8Repr u.mem (u.gpr .x5) (VG.Proof.Gcm.AArch64.H₀ u) := by
+        change Proof.Gcm.Powers8Repr u.mem (u.gpr .x5) (blockAt u.mem (u.gpr .x0)); rw [u0]; exact pc.repr
       exact hash u un (Covers.append_left (Covers.cons hc (Covers.cons (Covers.right dc) pc.read)) (Covers.right yc)) yc sep repr
   refine folded.mono ?_
   intro v hv
@@ -215,16 +205,6 @@ theorem shortHashWith_ok {cached : Bool} (hash : CoreOk cached) (s : State) (W K
   refine ⟨v.setV .v16 (v.v .v0 ||| v.v .v0), rfl, WP.block_nil ?_⟩
   simp only [v_setV_self, BitVec.or_self, v0, hashVal, mem_setV, vm, fr, gpr_setV, v19, u19, sp_setV, vsp,
     usp, rd_setV, vrd, urd, wr_setV, vwr, uwr, and_self]
-
-theorem shortHash_ok (hash : HashEightOk) (s : State) (W K : Addr) (h19 : s.gpr .x19 = W) (h21 : s.gpr .x21 = K)
-    (hwork : Covers [⟨W, shortWork⟩] s.wr)
-    (hctx : Covers [⟨K+240#64,16⟩] (s.rd ++ s.wr))
-    (hsep : Region.Disjoint ⟨K+240#64,16⟩ ⟨W+352#64,16⟩) :
-    WP isa (.block (shortHash authO)) s fun t =>
-      let g := ghashFrom (blockAt s.mem (K+240#64)) 0 (blocksAt s.mem (W+224#64) 8)
-      t.v .v16 = ext8 g g ∧ Frame [⟨W+352#64,16⟩] s.mem t.mem ∧ t.gpr .x19 = W ∧
-      t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr :=
-  shortHashWith_ok (cached := false) hash s W K h19 h21 hwork hctx hsep (by intro e; cases e)
 
 end VG.Proof.AesGcm.AArch64.DirectGather
 
@@ -247,8 +227,6 @@ structure ShortOutput where
   len : Addr
   tag : Addr
   plain : List Byte
-
-abbrev ShortOutput.gather (s : State) : ShortOutput := ⟨Dst s,stackArg s 1,Tg s,pt s (Cnt s)⟩
 
 abbrev ShortOutput.post (d : ShortOutput) (s t : State) : Prop :=
   encryptWith (ctxCiph s.mem (K s) (s.gpr .x1).toNat) (ctxH s.mem (K s)) 16
@@ -276,21 +254,6 @@ theorem record_post_of_blocks (k : Nat) (s t : State) (d : ShortOutput) (work : 
   dsimp only
   rw [Proof.Gcm.fullTag_eq, List.take_of_length_le (by rw [Proof.Cmac.toBytes_length]), htag]
 
-theorem gather_post_of_blocks (k : Nat) (s t : State) (work : Mem) (auth : Addr) (lead : Nat)
-    :
-    let a := bytesAt s.mem (Ad s) (AL s)
-    let iv := bytesAt s.mem (Nn s) (NL s)
-    let cipher := ctxCiph s.mem (K s) (s.gpr .x1).toNat
-    let H := ctxH s.mem (K s)
-    let ct := bytesAt t.mem (Dst s) (L s)
-    a.length ≤ 16 →
-    ct = gctr cipher (inc32 (j0 H iv)) (pt s (Cnt s)) →
-    bytesAt work auth (16*k) = zeros (16 * lead) ++ a ++ zeros (16 - a.length) ++ ct ++
-      zeros (padLen ct.length) ++ lensBlock a.length ct.length →
-    bytesAt t.mem (Tg s) 16 = toBytes (ghashFrom H 0 (blocksAt work auth k) ^^^ cipher (j0 H iv)) →
-    gatherPost s t :=
-  record_post_of_blocks k s t (.gather s) work auth lead
-
 end VG.Proof.AesGcm.AArch64.DirectGather
 
 /-! After the last descriptor has been sealed, the padded AAD and ciphertext
@@ -308,7 +271,6 @@ open VG.Spec.Gcm (ctxH ctxCiph inc32 j0 gctr blockAt blocksAt ghashFrom padLen z
 abbrev shortCipher (o : State) := ctxCiph o.mem (K o) (o.gpr .x1).toNat
 abbrev shortJ0 (o : State) := j0 (ctxH o.mem (K o)) (bytesAt o.mem (Nn o) (NL o))
 abbrev shortAadBytes (o : State) := bytesAt o.mem (Ad o) (AL o)
-abbrev shortCt (o s : State) := bytesAt s.mem (Dst o) (L o)
 
 /-- Facts at exit from the descriptor loop. The seven filled blocks precede
 the length block and the GHASH accumulator in the short workspace. -/
@@ -334,9 +296,6 @@ structure ShortFinishPreFor (o s : State) (W : Addr) (lead : Nat) (d : ShortOutp
   ct : (bytesAt s.mem d.dst d.len.toNat) = gctr (shortCipher o) (inc32 (shortJ0 o)) d.plain
   auth : bytesAt s.mem (W+224#64) 112 = zeros (16*lead) ++ shortAadBytes o ++ zeros (16-AL o) ++
     (bytesAt s.mem d.dst d.len.toNat) ++ zeros (padLen d.len.toNat)
-
-abbrev ShortFinishPre (o s : State) (W : Addr) (lead : Nat) :=
-  ShortFinishPreFor o s W lead (.gather o) 384
 
 theorem singletonFrame {r : Region} {rs : List Region} {m m' : Mem}
     (h : Frame [r] m m') {r' : Region} (hr : r' ∈ rs) (hs : Region.Sub r r') : Frame rs m m' :=
@@ -405,17 +364,5 @@ theorem shortFinishUsing_ok {cached : Bool} {d : ShortOutput} {tagOff : Nat} (of
       rw [blockAt_frame hf (by simpa only [List.mem_singleton, forall_eq] using Offset.base_disjoint W (k := 16) (e := 352) (n := 16) (by decide) (by decide)),
         blockAt_frame lf (by simpa only [List.mem_singleton, forall_eq] using Offset.base_disjoint W (k := 16) (e := 336) (n := 16) (by decide) (by decide)), p.mask]
     rw [zm, Proof.Cmac.bytesAt_blockAt, tag, hkey, hmask]
-
-theorem shortFinishAt_ok {d : ShortOutput} {tagOff : Nat} (off : tagOff = 376 ∨ tagOff = 384) (hash : HashEightOk) (o s : State) (W : Addr) (lead : Nat) (p : ShortFinishPreFor o s W lead d tagOff) :
-    WP isa (.block (shortLengths ++ shortHash authO ++ shortTagAt tagOff ++ Impl.AesGcm.AArch64.restore)) s fun t =>
-      d.post o t ∧ (∀ r ∈ preserved, t.gpr r = o.gpr r) ∧ t.sp = W ∧
-      t.rd = s.rd ∧ t.wr = s.wr ∧ Frame [⟨W,shortWork⟩, (⟨d.tag,16⟩ : Region)] s.mem t.mem :=
-  shortFinishUsing_ok (cached := false) off hash o s W lead p (by intro e; cases e)
-
-theorem shortFinish_ok (hash : HashEightOk) (o s : State) (W : Addr) (lead : Nat) (p : ShortFinishPre o s W lead) :
-    WP isa (.block (shortLengths ++ shortHash authO ++ shortTagOut ++ Impl.AesGcm.AArch64.restore)) s fun t =>
-      gatherPost o t ∧ (∀ r ∈ preserved, t.gpr r = o.gpr r) ∧ t.sp = W ∧
-      t.rd = s.rd ∧ t.wr = s.wr ∧ Frame [⟨W,shortWork⟩, tgR o] s.mem t.mem :=
-  shortFinishAt_ok (.inr rfl) hash o s W lead p
 
 end VG.Proof.AesGcm.AArch64.DirectGather

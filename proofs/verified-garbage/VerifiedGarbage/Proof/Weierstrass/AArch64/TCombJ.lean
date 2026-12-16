@@ -1,13 +1,8 @@
 module
 
-public import VerifiedGarbage.Impl.Weierstrass.AArch64.TCombJ
-public import VerifiedGarbage.Proof.Weierstrass.AArch64.FprogJ
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.TCombJStep
 import VerifiedGarbage.Proof.Weierstrass.AArch64.TCombJOut
 import VerifiedGarbage.Proof.Weierstrass.AArch64.WindowBase
-import VerifiedGarbage.Proof.Weierstrass.AArch64.TCombJEntry
-import VerifiedGarbage.Proof.Weierstrass.JacMadd
-import VerifiedGarbage.Proof.Framework.Block
 
 /-! ### `Weierstrass.AArch64.TCombJFirst`, which this module and modules that import it used -/
 
@@ -25,8 +20,9 @@ theorem firstJ_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k : Nat} {T : A
     {tbl : List (List (Nat × Nat))} (hL : TCombLay K size) (hA : CombA K.toComb) (hC : Law C)
     (hG : onCurve C (G C) = true) (hV : TCombVals K C tbl) (hpn : C.p < 2 ^ (64 * K.M.n))
     (hb1 : 1 ≤ K.bits) {s : State} (hs : Scr s base size) (hM : ModOkA K.M size C.p s.mem base)
-    (hF : TCombFixed K C base size s k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl)) :
-    WP isa K.first s fun s' =>
+    (hF : TCombFixed K C base size s k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl))
+    {sel : Prog isa} (hsel : SelCode K sel) :
+    WP isa (K.first sel) s fun s' =>
       TCombJInv K C base size k T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl) s s' 1 := by
   have hn := hs.nowrap
   have hJ := hL.comb.J
@@ -55,9 +51,9 @@ theorem firstJ_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k : Nat} {T : A
   refine WP.of_syms ?_
   unfold TCombCfg.first
   refine WP.seq ?_
-  have e : K.clearBits ++ [.movz .x .x19 0 0] ++ K.bdigit false ++ K.select = [zero7] ++
+  have e : K.clearBits ++ [.movz .x .x19 0 0] ++ K.bdigit false = [zero7] ++
       ((List.range K.zw).map (fun i => st .x7 (K.bits + K.kbytes + 8 * i)) ++
-        ([.movz .x .x19 0 0] ++ (K.bdigit false ++ K.select))) := by
+        ([.movz .x .x19 0 0] ++ K.bdigit false)) := by
     unfold TCombCfg.clearBits
     simp only [List.append_assoc, List.cons_append, List.nil_append]
     rfl
@@ -65,7 +61,7 @@ theorem firstJ_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k : Nat} {T : A
   refine WP.mono_syms (zero7_ok s) fun s₁ ⟨z₁, k₁⟩ sy₁ => ?_
   have hs₁ := hs.of_keeps k₁ (by decide)
   rw [WP.block_append_iff]
-  refine WP.mono_syms (zstores_ok hs₁ z₁ hL.bits8 K.zw hL.bits) fun s₂ ⟨k₂, O₂, z₂⟩ sy₂ => ?_
+  refine WP.mono_syms (zstores_ok hs₁ z₁ K.zw hL.bits8 hL.bits) fun s₂ ⟨k₂, O₂, z₂⟩ sy₂ => ?_
   have hs₂ := hs₁.of_keepRegs k₂ (by simp)
   rw [WP.block_append_iff]
   refine WP.mono_syms (movz_ok s₂ .x19 0) fun s₃ ⟨b₃, k₃⟩ sy₃ => ?_
@@ -95,7 +91,7 @@ theorem firstJ_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k : Nat} {T : A
     TblMem.of_unch hF.tbl (by rw [k₃.rd, k₃.wr, k₂.rd, k₂.wr, k₁.rd, k₁.wr]) U₃'
       (tcombW_size hL hM) hF.out
   refine tentryJ_ok hL hA hC hV hpn hs₃ hM₃ (i := 0) (by omega_arith) b₃ hb1 (c := false)
-    (Or.inr ⟨rfl, rfl⟩) hbits₃ hz₃ hT₃ hTM₃ hF.out fun s₅ E₅ _ => ?_
+    (Or.inr ⟨rfl, rfl⟩) hbits₃ hz₃ hT₃ hTM₃ hF.out (hsel := hsel) fun s₅ E₅ _ => ?_
   rw [WP.block_append_iff]
   have hAE : ∀ x ∈ [K.A.x, K.A.y, K.A.z, K.E.x, K.E.y, K.E.z], x ∈ combWs K.toComb := by
     intro x hx

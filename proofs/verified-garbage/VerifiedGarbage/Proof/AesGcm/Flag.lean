@@ -7,6 +7,7 @@ import VerifiedGarbage.Proof.AesGcm.ScratchPrepared
 import VerifiedGarbage.Proof.AesGcm.ScratchPrepared16
 import VerifiedGarbage.Proof.AesGcm.ScratchOpenTo
 import VerifiedGarbage.Proof.AesGcm.Scratch
+import VerifiedGarbage.Proof.Gcm.PreparedPowers
 import all Init.Data.Nat.Bitwise.Basic
 import VerifiedGarbage.Proof.Framework.Sig
 import VerifiedGarbage.Proof.Framework.Omega
@@ -27,10 +28,6 @@ namespace VG.Proof.AesGcm.Flag
 open VG.Spec.Gcm
 
 /-! ## Their contracts with the number of rounds -/
-
-def sealRoundsContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  sealPreparedSig.contract A (pre := sealPreparedPre A.ptrBits) (post := AesGcm.sealRoundsPost A.ptrBits)
-    (writeArgs := true) (stack := stack) (leak := some (sealPreparedLeak A.ptrBits))
 
 def openRoundsContract {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
   openPreparedSig.contract A (pre := openPreparedPre A.ptrBits) (post := AesGcm.openRoundsPost A.ptrBits)
@@ -75,15 +72,13 @@ theorem flagBit_of_flagLeak {t : Nat} (ht : t = 16 ∨ t = 48) {m₁ m₂ : Mem}
     generalize powerCount m₁ p₁ = a at h ⊢
     generalize powerCount m₂ p₂ = b at h ⊢
     by_cases h48a : 48 ≤ a <;> by_cases h48b : 48 ≤ b <;> by_cases h16a : 16 ≤ a <;>
-      by_cases h16b : 16 ≤ b <;> simp only [h48a, h48b, h16a, h16b, ↓reduceIte] at h <;>
+      by_cases h16b : 16 ≤ b <;> by_cases h8a : 8 ≤ a <;> by_cases h8b : 8 ≤ b <;>
+      simp only [h48a, h48b, h16a, h16b, h8a, h8b, ↓reduceIte] at h <;>
       rcases ht with rfl | rfl <;> omega
   simp only [flagBit, hi]
 
 theorem flagBit_of_le {t : Nat} {m : Mem} {p : Addr} (h : t ≤ powerCount m p) : flagBit t m p = 1 := by
   simp only [flagBit, h, ↓reduceIte]
-
-def sealLeakB (t pb : Nat) : Curry (sealPreparedSig.words pb) (Mem → List Nat) :=
-  fun ctx _rounds _nonce _nonceLen _aad _aadLen _data _len _tag m => [flagBit t m ctx]
 
 def openLeakB (t pb : Nat) : Curry (openPreparedSig.words pb) (Mem → List Nat) :=
   fun ctx rounds nonce nonceLen aad aadLen data len tag tagLen m =>
@@ -91,10 +86,6 @@ def openLeakB (t pb : Nat) : Curry (openPreparedSig.words pb) (Mem → List Nat)
 
 def streamCryptLeakB (t pb : Nat) : Curry (streamCryptPreparedSig.words pb) (Mem → List Nat) :=
   fun ctx _rounds _state _aadLen _textLen _data _len m => [flagBit t m ctx]
-
-def sealRoundsContractB (t : Nat) {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
-  sealPreparedSig.contract A (pre := sealPreparedPre A.ptrBits) (post := AesGcm.sealRoundsPost A.ptrBits)
-    (writeArgs := true) (stack := stack) (leak := some (sealLeakB t A.ptrBits))
 
 def openRoundsContractB (t : Nat) {M : ISA} (A : Abi M) (stack : Nat := 0) : Contract M :=
   openPreparedSig.contract A (pre := openPreparedPre A.ptrBits) (post := AesGcm.openRoundsPost A.ptrBits)
@@ -111,10 +102,6 @@ def streamDecryptRoundsContractB (t : Nat) {M : ISA} (A : Abi M) (stack : Nat :=
     (writeArgs := true) (stack := stack) (leak := some (streamCryptLeakB t A.ptrBits))
 
 /-! ## With the key -/
-
-theorem seal_keyed {T : Target} {c : Prog T.isa} {A : Abi T.isa} {stack : Nat}
-    (h : Verified T c (sealRoundsContract A stack)) : Verified T c (sealPreparedContract A stack) :=
-  h.post_mono (AesGcm.sealPost_imp _)
 
 theorem open_keyed {T : Target} {c : Prog T.isa} {A : Abi T.isa} {stack : Nat}
     (h : Verified T c (openRoundsContract A stack)) : Verified T c (openPreparedContract A stack) :=
@@ -190,10 +177,11 @@ theorem flaggedPowers_congr {t : Nat} {m₁ m₂ : Mem} {p : Addr}
     rw [BitVec.add_assoc, ← BitVec.ofNat_add]
     exact h (1024 + i) (by omega_using [hi])
   have ec : powerCount m₂ p = powerCount m₁ p := by
-    simp only [powerCount]
+    simp only [Proof.Gcm.powerCount_wide]
     rw [show (p + 1024 : Addr) = p + BitVec.ofNat 64 1024 from rfl, e]
-  refine ⟨?_, fun h16 => AesGcm.preparedPowers16Repr_congr (fun i hi => h i (by omega_using [hi])) (hr.2.1 (ec ▸ h16)),
-    fun h48 => AesGcm.preparedPowersRepr_congr (fun i hi => h i (by omega_using [hi])) (hr.2.2 (ec ▸ h48))⟩
+  refine ⟨?_, fun h8 => AesGcm.preparedPowers8Repr_congr (fun i hi => h i (by omega_using [hi])) (hr.2.1 (ec ▸ h8)),
+    fun h16 => AesGcm.preparedPowers16Repr_congr (fun i hi => h i (by omega_using [hi])) (hr.2.2.1 (ec ▸ h16)),
+    fun h48 => AesGcm.preparedPowersRepr_congr (fun i hi => h i (by omega_using [hi])) (hr.2.2.2.1 (ec ▸ h48)), Proof.Gcm.wide_unfixed⟩
   rw [show (p + 1024 : Addr) = p + BitVec.ofNat 64 1024 from rfl, e]
   exact hr.1
 
@@ -211,8 +199,10 @@ subkey 0), and a count of 48 says so. -/
 theorem flaggedPowers_of_zeroMem {t : Nat} (ht : t ≤ 48) {m : Mem} {p : Addr}
     (h : ∀ i < 128 * 8, m (p + BitVec.ofNat 64 i) = 0)
     (hc : m.readW (p + 1024) 64 = 48) : FlaggedPowers t m p :=
-  ⟨by rw [hc]; exact ht, fun _ => AesGcm.preparedPowers16Repr_of (AesGcm.preparedPowersRepr_of_zeroMem h),
-    fun _ => AesGcm.preparedPowersRepr_of_zeroMem h⟩
+  ⟨by rw [hc]; exact ht,
+    fun _ => AesGcm.preparedPowers8Repr_of (AesGcm.preparedPowers16Repr_of (AesGcm.preparedPowersRepr_of_zeroMem h)),
+    fun _ => AesGcm.preparedPowers16Repr_of (AesGcm.preparedPowersRepr_of_zeroMem h),
+    fun _ => AesGcm.preparedPowersRepr_of_zeroMem h, Proof.Gcm.wide_unfixed⟩
 
 theorem openToFlaggedPre_local (t pb : Nat) : ∀ vs m₁ m₂, vs.length = (openToPreparedSig.words pb).length →
     (∀ b ∈ Sig.bufs openToPreparedSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
@@ -225,7 +215,7 @@ theorem openToFlaggedPre_local (t pb : Nat) : ∀ vs m₁ m₂, vs.length = (ope
     obtain ⟨_, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
     replace hlen := Nat.succ.inj hlen
   obtain rfl := List.eq_nil_of_length_eq_zero hlen
-  simp only [openToPreparedSig, Sig.bufs, List.mem_cons, List.not_mem_nil,
+  simp only [openToPreparedSig, Proof.Gcm.wide_words, Sig.bufs, List.mem_cons, List.not_mem_nil,
     or_false, forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
   have hc := AesGcm.agree_of hb.1
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
@@ -267,7 +257,7 @@ theorem openToFlaggedRoundsPost_local (pb : Nat) : ∀ vs m₁ m₂ m' r, vs.len
   obtain ⟨tl, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
   replace hlen := Nat.succ.inj hlen
   obtain rfl := List.eq_nil_of_length_eq_zero hlen
-  simp only [Spec.Gcm.openToPreparedSig, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
+  simp only [Spec.Gcm.openToPreparedSig, Proof.Gcm.wide_words, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
     forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
     ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb]
@@ -320,7 +310,7 @@ theorem openToFlaggedRoundsPostOut_local (pb : Nat) (P : Curry (Spec.Gcm.openToP
   obtain rfl := List.eq_nil_of_length_eq_zero hlen
   have hdl := hP _ _ _ _ _ _ _ _ _ _ _ _ _ hp
   have hdl' : (dl.setWidth pb).toNat ≤ dl.toNat := by rw [BitVec.toNat_setWidth]; exact Nat.mod_le _ _
-  simp only [Spec.Gcm.openToPreparedSig, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
+  simp only [Spec.Gcm.openToPreparedSig, Proof.Gcm.wide_words, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
     forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
     ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb]
@@ -365,7 +355,7 @@ theorem openToFlaggedLeak_local (pb : Nat) : ∀ vs m₁ m₂, vs.length = (Spec
   obtain ⟨tl, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
   replace hlen := Nat.succ.inj hlen
   obtain rfl := List.eq_nil_of_length_eq_zero hlen
-  simp only [Spec.Gcm.openToPreparedSig, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
+  simp only [Spec.Gcm.openToPreparedSig, Proof.Gcm.wide_words, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
     forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
     ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb]

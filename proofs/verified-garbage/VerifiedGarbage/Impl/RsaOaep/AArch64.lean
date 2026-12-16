@@ -1,5 +1,6 @@
 module
 
+public import VerifiedGarbage.Impl.Sha3.AArch64.CallForm
 public import VerifiedGarbage.Impl.RsaOaep.AArch64.Mgf1.Table
 
 /-!
@@ -139,6 +140,10 @@ def arg (j : Nat) : Nat := frameBytes + 16 + 8 * j
 digest length (`Impl/RsaOaep/AArch64/Mgf1/Table.lean`). -/
 def sTab : Nat := 256
 def sD : Nat := 264
+/-- The label's hash function's digest length `hLen`: the last of the
+private operation's stack arguments, which nothing reads once it returns
+(and the public operation has fewer). -/
+def sH : Nat := 88
 
 /-- `d ← scratch + o`, for `o < 4096`. -/
 def scr (d : Reg) (o : Nat) : List Instr := Mgf1.scr lay d o
@@ -152,7 +157,7 @@ def mov (d n : Reg) : Instr := .logic .orr .x d n n
 /-- `d ← -(n = 0)`, the borrow of `n - 1`, with `1` in `one`. -/
 def isZero (d n one : Reg) : List Instr := [.subs .x d n one, .sbc .x d d d]
 
-variable (H : Hash) (f : Fns)
+variable (f : Fns)
 
 /-- MGF1 with the hash function of the table that is our stack argument `j`. -/
 def mgfT (j : Nat) : Prog isa := Mgf1.Table.mgfXor lay (arg j) sTab sD f
@@ -174,59 +179,30 @@ def hashLabelT (o : Nat) : Prog isa :=
 def tabSlot (j : Nat) : List Instr := [.ldrSp .x16 (arg j), .addSp .x9 0, .str .x .x16 .x9 sTab]
 
 /-- The digest length of the table whose address is in `sTab` (its word 6),
-to `x16`. -/
-def lenLoad : List Instr := [.ldrSp .x16 sTab, .ldr .x .x16 .x16 48]
+to its slot (through `x16` and `x9`, which keep `x0`). -/
+def lenSlot : List Instr := [.ldrSp .x16 sTab, .ldr .x .x16 .x16 48, .addSp .x9 0, .str .x .x16 .x9 sH]
 
-/-- The digest lengths of the hash functions whose tables the functions take
-(MD5, SHA-1, SHA-224 and SHA-512/224, SHA-256 and SHA-512/256, SHA-384,
-SHA-512). -/
-def lens : List Nat := [16, 20, 28, 32, 48, 64]
-
-/-- The shape of a hash function with only the digest length `d`, which is
-all the code with the hash function's calls through a table uses of it. -/
-def ofLen (d : Nat) : Hash where
-  P := { N := 0, B := 0, L := 0, so := 0, len := [], out := [] }
-  D := d
-  W := 0
-  compN := ""
-  compC := .block []
-  initN := ""
-  initC := .block []
-  updN := ""
-  updC := .block []
-  finN := ""
-  finC := .block []
-  hmacInitN := ""
-  hmacFinN := ""
-  iterN := ""
-
-/-- `b d` for the digest length `d` in `x16`, among `ds`: the last if it is
-none of the others (`x17 = x16 - d`, zero for `d`). -/
-def byLen (b : Nat → Prog isa) : List Nat → Prog isa
-  | [] => .block []
-  | [d] => b d
-  | d :: ds => .seq (.block [.subImm .x .x17 .x16 d]) (.ite (.zero .x .x17) (b d) (byLen b ds))
-
-/-- The label's hash, `H(label)`, to `scratch + o`. -/
-def hashLabel (o : Nat) : Prog isa :=
-  seqs [.block (scr .x0 oSt), .call H.initN H.initC,
+/-- The label's hash, `H(label)`, to `scratch + o`, the hash's functions called by name, or by their
+addresses at `sp + a`, `sp + a + 8` and `sp + a + 16` if `via`. -/
+def hashLabel (H : Hash) (o : Nat) (via : Bool := false) (a : Nat := 0) : Prog isa :=
+  seqs [.block (scr .x0 oSt), Impl.Sha3.AArch64.callAs via a H.initN H.initC,
     .block (scr .x0 oSt ++ [.movz .x .x1 0 0, .ldrSp .x2 sLab, .ldrSp .x3 sLabLen] ++ scr .x4 oW),
-    .call H.updN H.updC,
+    Impl.Sha3.AArch64.callAs via (a + 8) H.updN H.updC,
     .block (scr .x0 oSt ++ [.ldrSp .x1 sLabLen] ++ scr .x2 o ++ scr .x3 oW),
-    .call H.finN H.finC]
+    Impl.Sha3.AArch64.callAs via (a + 16) H.finN H.finC]
 
 /-- MGF1's slots for masking `DB` (`k - hLen - 1` bytes at `EM + 1 + hLen`)
 with the seed (`hLen` bytes at `EM + 1`). -/
 def dbArgs : List Instr :=
-  scr .x10 (oEm + 1 + H.D) ++ [.ldrSp .x11 sK, .subImm .x .x11 .x11 (H.D + 1)] ++ scr .x12 (oEm + 1) ++
-    [.movz .x .x13 (BitVec.ofNat 16 H.D) 0, .addSp .x9 0, .str .x .x10 .x9 sDst, .str .x .x11 .x9 sDstLen,
-      .str .x .x12 .x9 sSrc, .str .x .x13 .x9 sSrcLen]
+  .ldrSp .x13 sH :: scr .x12 (oEm + 1) ++ [.add .x .x10 .x12 .x13, .ldrSp .x11 sK, .sub .x .x11 .x11 .x13,
+    .subImm .x .x11 .x11 1, .addSp .x9 0, .str .x .x10 .x9 sDst, .str .x .x11 .x9 sDstLen,
+    .str .x .x12 .x9 sSrc, .str .x .x13 .x9 sSrcLen]
 
 /-- MGF1's slots for masking the seed with `DB`. -/
 def seedArgs : List Instr :=
-  scr .x10 (oEm + 1) ++ [.movz .x .x11 (BitVec.ofNat 16 H.D) 0] ++ scr .x12 (oEm + 1 + H.D) ++
-    [.ldrSp .x13 sK, .subImm .x .x13 .x13 (H.D + 1), .addSp .x9 0, .str .x .x10 .x9 sDst,
-      .str .x .x11 .x9 sDstLen, .str .x .x12 .x9 sSrc, .str .x .x13 .x9 sSrcLen]
+  .ldrSp .x11 sH :: scr .x10 (oEm + 1) ++ [.add .x .x12 .x10 .x11, .ldrSp .x13 sK, .sub .x .x13 .x13 .x11,
+    .subImm .x .x13 .x13 1, .addSp .x9 0, .str .x .x10 .x9 sDst, .str .x .x11 .x9 sDstLen,
+    .str .x .x12 .x9 sSrc, .str .x .x13 .x9 sSrcLen]
 
 /-- `k` zeros to `out` (at `x11`, `x12` bytes left, the zero in `x13`). -/
 def zeroOut : Prog isa :=
@@ -235,8 +211,8 @@ def zeroOut : Prog isa :=
 
 /-- In `x11`, all ones if `k < 2 hLen + 2`, zero if not. -/
 def chkK : List Instr :=
-  [.ldrSp .x10 sK, .movz .x .x12 (BitVec.ofNat 16 (2 * H.D + 2)) 0, .subs .x .x11 .x10 .x12,
-    .sbc .x .x11 .x11 .x11]
+  [.ldrSp .x10 sK, .ldrSp .x12 sH, .add .x .x12 .x12 .x12, .addImm .x .x12 .x12 2,
+    .subs .x .x11 .x10 .x12, .sbc .x .x11 .x11 .x11]
 
 /-! ## Encryption -/
 
@@ -249,7 +225,8 @@ def encPrologue : List Instr :=
 /-- In `x11`, all ones if `msg_len > k - 2 hLen - 2`, zero if not: the
 borrow of `k - 2 hLen - 2 - msg_len`, with `k ≥ 2 hLen + 2`. -/
 def chkMsg : List Instr :=
-  [.ldrSp .x10 sK, .subImm .x .x10 .x10 (2 * H.D + 2), .ldrSp .x12 sMsgLen, .subs .x .x11 .x10 .x12,
+  [.ldrSp .x10 sK, .ldrSp .x12 sH, .add .x .x12 .x12 .x12, .sub .x .x10 .x10 .x12, .subImm .x .x10 .x10 2,
+    .ldrSp .x12 sMsgLen, .subs .x .x11 .x10 .x12,
     .sbc .x .x11 .x11 .x11]
 
 /-- Zeros to `out`, and 0. -/
@@ -268,12 +245,12 @@ def copyLoop : Prog isa :=
 
 /-- The seed to `EM + 1`. -/
 def copySeed : Prog isa :=
-  .seq (.block ([.ldrSp .x11 sSeed] ++ scr .x12 (oEm + 1) ++ [.movz .x .x13 (BitVec.ofNat 16 H.D) 0]))
+  .seq (.block ([.ldrSp .x11 sSeed] ++ scr .x12 (oEm + 1) ++ [.ldrSp .x13 sH]))
     copyLoop
 
 /-- `lHash` (the digest at `scratch + oDig`) to `EM + 1 + hLen`. -/
 def copyLh : Prog isa :=
-  .seq (.block (scr .x11 oDig ++ scr .x12 (oEm + 1 + H.D) ++ [.movz .x .x13 (BitVec.ofNat 16 H.D) 0]))
+  .seq (.block ([.ldrSp .x13 sH] ++ scr .x11 oDig ++ scr .x12 (oEm + 1) ++ [.add .x .x12 .x12 .x13]))
     copyLoop
 
 /-- `0x01` at `EM + k - mLen - 1`, and the message after it, if it is not
@@ -297,19 +274,18 @@ def pubArgs : List Instr :=
 
 /-- `EM`, before masking, with the label's hash function that of the table
 `hash` (our stack argument 8), whose address it stores to `sTab` first. -/
-def encEm : Prog isa := seqs [clearEm, copySeed H, .block (tabSlot 8), hashLabelT f oDig, copyLh H, putMsg]
+def encEm : Prog isa := seqs [clearEm, copySeed, .block (tabSlot 8), hashLabelT f oDig, copyLh, putMsg]
 
 variable (pubN : String) (pubC : Prog isa)
 
-/-- The checks for the label's hash function's digest length `H.D`, then
-`main`. -/
+/-- The checks, then `main`. -/
 def encChecks (main : Prog isa) : Prog isa :=
-  seqs [.block (chkK H), .ite (.nonzero .x .x11) encFail (seqs [.block (chkMsg H), .ite (.nonzero .x .x11) encFail main])]
+  seqs [.block chkK, .ite (.nonzero .x .x11) encFail (seqs [.block chkMsg, .ite (.nonzero .x .x11) encFail main])]
 
 /-- The prologue, the address of the table `hash` (our stack argument 8) to
-`sTab` and its digest length `d` to `x16`, then the checks and `main d`. -/
-def encBodyWith (main : Nat → Prog isa) : Prog isa :=
-  seqs [.block encPrologue, .block (tabSlot 8), .block lenLoad, byLen (fun d => encChecks (ofLen d) (main d)) lens]
+`sTab` and its digest length to `sH`, then the checks and `main`. -/
+def encBodyWith (main : Prog isa) : Prog isa :=
+  seqs [.block encPrologue, .block (tabSlot 8), .block lenSlot, encChecks main]
 
 
 /-! ## Decryption -/
@@ -342,8 +318,8 @@ def decFail : Prog isa :=
 
 /-- `acc := EM[0] ∨ ⋁ (lHash'[i] ⊕ lHash[i])`, to its slot. -/
 def accLh : Prog isa :=
-  .seq (.block (scr .x11 oLh ++ scr .x12 (oEm + 1 + H.D) ++ scr .x13 oEm ++
-      [.ldrb .x14 .x13 0, .movz .x .x13 (BitVec.ofNat 16 H.D) 0]))
+  .seq (.block (scr .x11 oLh ++ scr .x12 oEm ++ [.ldrSp .x13 sH] ++
+      [.ldrb .x14 .x12 0, .addImm .x .x12 .x12 1, .add .x .x12 .x12 .x13]))
     (.seq (.loop (.block [.ldrb .x10 .x11 0, .ldrb .x15 .x12 0, .logic .eor .x .x10 .x10 .x15,
         .logic .orr .x .x14 .x14 .x10, .addImm .x .x11 .x11 1, .addImm .x .x12 .x12 1, .subImm .x .x13 .x13 1])
         (.nonzero .x .x13))
@@ -360,11 +336,12 @@ def scanBody : List Instr :=
       .bicRor .x .x13 .x13 .x16 0, .addImm .x .x9 .x9 1, .addImm .x .x11 .x11 1, .subImm .x .x12 .x12 1]
 
 /-- `T`'s address in `x11` and its length `t = k - 2 hLen - 1` in `x12`. -/
-def tArgs : List Instr := scr .x11 (oEm + 1 + 2 * H.D) ++ [.ldrSp .x12 sK, .subImm .x .x12 .x12 (2 * H.D + 1)]
+def tArgs : List Instr := [.ldrSp .x10 sH, .add .x .x10 .x10 .x10] ++ scr .x11 (oEm + 1) ++ [.add .x .x11 .x11 .x10,
+  .ldrSp .x12 sK, .sub .x .x12 .x12 .x10, .subImm .x .x12 .x12 1]
 
 /-- The scan, then `acc |= looking`, and `acc` and `idx` into their slots. -/
 def scan : Prog isa :=
-  .seq (.block (tArgs H ++ [.movz .x .x13 0 0, .subImm .x .x13 .x13 1, .movz .x .x8 0 0, .ldrSp .x14 sAcc,
+  .seq (.block (tArgs ++ [.movz .x .x13 0 0, .subImm .x .x13 .x13 1, .movz .x .x8 0 0, .ldrSp .x14 sAcc,
       .movz .x .x9 0 0, .movz .x .x17 1 0]))
     (.seq (.loop (.block scanBody) (.nonzero .x .x12))
       (.block [.logic .orr .x .x14 .x14 .x13, .addSp .x9 0, .str .x .x14 .x9 sAcc, .str .x .x8 .x9 sIdx]))
@@ -376,7 +353,7 @@ def clearBuf : Prog isa :=
 
 /-- `T` to the buffer. -/
 def copyT : Prog isa :=
-  .seq (.block (tArgs H ++ [mov .x13 .x12, mov .x10 .x11] ++ scr .x12 oBuf ++ [mov .x11 .x10])) copyLoop
+  .seq (.block (tArgs ++ [mov .x13 .x12, mov .x10 .x11] ++ scr .x12 oBuf ++ [mov .x11 .x10])) copyLoop
 
 /-- Eight bytes of a shift pass, selected under `x15`; `x13` words left.
 The source may be unaligned and overlap this word, so both loads precede
@@ -416,29 +393,30 @@ def outLoop : Prog isa :=
 
 /-- `*msg_len := (t - idx - 1) ∧ ok`, and the result `(ok ∧ 1) ∨ ((r = 2) ? 2 : 0)`. -/
 def decRet : List Instr :=
-  [.ldrSp .x14 sOk, .ldrSp .x10 sK, .subImm .x .x10 .x10 (2 * H.D + 2), .ldrSp .x11 sIdx,
-    .sub .x .x10 .x10 .x11, .logic .and .x .x10 .x10 .x14, .ldrSp .x11 sMl, .str .x .x10 .x11 0,
+  [.ldrSp .x14 sOk, .ldrSp .x10 sK, .ldrSp .x11 sH, .add .x .x11 .x11 .x11, .sub .x .x10 .x10 .x11,
+    .subImm .x .x10 .x10 2, .ldrSp .x11 sIdx, .sub .x .x10 .x10 .x11,
+    .logic .and .x .x10 .x10 .x14, .ldrSp .x11 sMl, .str .x .x10 .x11 0,
     .movz .x .x15 1 0, .logic .and .x .x14 .x14 .x15] ++ faultBit ++ [.logic .orr .x .x0 .x0 .x14]
 
 /-- After the private operation and the check of `k`: the decoding. -/
 def decMain : Prog isa :=
-  seqs [hashLabelT f oLh, .block (seedArgs H), mgfT f 16, .block (dbArgs H), mgfT f 16, accLh H, scan H,
-    clearBuf, copyT H, shift, .block okMask, outLoop, .block (decRet H)]
+  seqs [hashLabelT f oLh, .block seedArgs, mgfT f 16, .block dbArgs, mgfT f 16, accLh, scan,
+    clearBuf, copyT, shift, .block okMask, outLoop, .block decRet]
 
-/-- After the private operation, for the label's hash function's digest
-length `H.D`: its result to its slot, the check of `k`, and the decoding. -/
+/-- After the private operation, with the label's hash function's digest
+length in `sH`: its result to its slot, the check of `k`, and the decoding. -/
 def decTail : Prog isa :=
-  seqs [.block ([.logic .orr .w .x0 .x0 .x0, .addSp .x9 0, .str .x .x0 .x9 sR] ++ chkK H),
-    .ite (.nonzero .x .x11) decFail (decMain H f)]
+  seqs [.block ([.logic .orr .w .x0 .x0 .x0, .addSp .x9 0, .str .x .x0 .x9 sR] ++ chkK),
+    .ite (.nonzero .x .x11) decFail (decMain f)]
 
 variable (privN : String) (privC : Prog isa)
 
 /-- The inner frame's body: the prologue, the private operation, the address
 of the table `hash` (our stack argument 15) to `sTab` and its digest length
-`d` to `x16`, then the tail for `d`. -/
+to `sH`, then the tail. -/
 def decBody : Prog isa :=
-  seqs [.block (decPrologue ++ privArgs), .call privN privC, .block (tabSlot 15), .block lenLoad,
-    byLen (fun d => decTail (ofLen d) f) lens]
+  seqs [.block (decPrologue ++ privArgs), .call privN privC, .block (tabSlot 15), .block lenSlot,
+    decTail f]
 
 /-- `vg_rsa_oaep_decrypt`, with the label's hash function the table that is
 its stack argument 15 (`hash`, after the 23 words of `decryptSig`) and
@@ -459,7 +437,7 @@ def fixScr : List Instr := .addSp .x9 0 :: mvArg 13 sScr
 /-- `decBody`, calling `vg_rsa_private_checked_precomputed` with `pre`. -/
 def decBodyP : Prog isa :=
   seqs [.block (decPrologue ++ privArgs ++ preArgs), .call privN privC, .block fixScr, .block (tabSlot 15),
-    .block lenLoad, byLen (fun d => decTail (ofLen d) f) lens]
+    .block lenSlot, decTail f]
 
 /-- `vg_rsa_oaep_decrypt_precomputed`: `decrypt`, with the key's precomputed
 values `pre` and `pre_len` (stack arguments 17 and 18, after `mgf1`), which

@@ -6,6 +6,7 @@ public import VerifiedGarbage.Spec.P256
 public import VerifiedGarbage.Spec.P384
 public import VerifiedGarbage.Spec.P521
 public import VerifiedGarbage.Spec.Secp256k1
+public import VerifiedGarbage.Spec.BrainpoolP224r1
 public import VerifiedGarbage.Spec.BrainpoolP256r1
 public import VerifiedGarbage.Spec.BrainpoolP320r1
 public import VerifiedGarbage.Spec.BrainpoolP384r1
@@ -80,6 +81,12 @@ def p521n : Modulus := ⟨"p521", "n", Spec.P521.n, 9, "P-521's order `n`"⟩
 def secp256k1p : Modulus := ⟨"secp256k1", "p", Spec.Secp256k1.p, 4, "secp256k1's prime `p`"⟩
 
 def secp256k1n : Modulus := ⟨"secp256k1", "n", Spec.Secp256k1.n, 4, "secp256k1's order `n`"⟩
+
+def brainpoolp224r1p : Modulus :=
+  ⟨"brainpoolp224r1", "p", Spec.BrainpoolP224r1.p, 4, "brainpoolP224r1's prime `p`"⟩
+
+def brainpoolp224r1n : Modulus :=
+  ⟨"brainpoolp224r1", "n", Spec.BrainpoolP224r1.n, 4, "brainpoolP224r1's order `n`"⟩
 
 def brainpoolp256r1p : Modulus :=
   ⟨"brainpoolp256r1", "p", Spec.BrainpoolP256r1.p, 4, "brainpoolP256r1's prime `p`"⟩

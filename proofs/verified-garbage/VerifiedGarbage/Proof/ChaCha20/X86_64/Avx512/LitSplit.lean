@@ -23,5 +23,6 @@ meta import VerifiedGarbage.Proof.Framework.X86_64.Lit
 namespace VG
 
 materialize_code Impl.ChaCha20.X86_64.Avx512.xorSplit
+materialize_code xorSplitI := Impl.ChaCha20.X86_64.Avx512.xorSplitWith Impl.ChaCha20.X86_64.Avx512.xor
 
 end VG

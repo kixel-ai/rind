@@ -98,7 +98,7 @@ theorem initA_ok {cl : Nat} (hcl : 256 ≤ cl) {s : State} (hp : Proof.AesGcm.in
 theorem initC_ok {cl : Nat} (hcl : 256 ≤ cl) {s : State} (hp : Proof.AesGcm.initPreL cl s) {R : Nat} (hR' : R = 10 ∨ R = 12 ∨ R = 14)
     {s₃ : State} (h15 : s₃.gpr .r15 = s.gpr .rcx) (h13 : s₃.gpr .r13 = s.gpr .rdx)
     (hbx : s₃.gpr .rbx = BitVec.ofNat 64 R) (hsp : s₃.gpr .rsp = s.gpr .rsp) (hwr : s₃.wr = s.wr) :
-    WP isa (.block (([.mov32 .rax (imm 0), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
+    WP isa (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
         .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax, .mov .rdi (.reg .r13),
         .mov .rsi (.reg .rbx)] : List Instr) ++ ptr .rdx .r15 tO ++ ptr .rcx .r13 240 ++ ([.mov32 .r8 (imm 1)] : List Instr) ++
         ptr .r9 .r15 scrO)) s₃ fun s₄ =>
@@ -123,7 +123,7 @@ theorem initC_ok {cl : Nat} (hcl : 256 ≤ cl) {s : State} (hp : Proof.AesGcm.in
   obtain w₄ := in_off pW (show 104 + 8 ≤ 2560 by decide) (by decide)
   rw [← hwr] at w₁ w₂ w₃ w₄
   obtain ⟨s₄, run₄, hdi₄, hsi₄, hdx₄, hcx₄, h8₄, h9₄, hg₄, hrd₄, hwr₄⟩ : ∃ s₄, runBlock isa
-      ([.mov32 .rax (imm 0), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
+      ([.alu32 .xor .rax (.reg .rax), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
         .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax, .mov .rdi (.reg .r13),
         .mov .rsi (.reg .rbx)] ++ ptr .rdx .r15 tO ++ ptr .rcx .r13 240 ++ [.mov32 .r8 (imm 1)] ++
         ptr .r9 .r15 scrO) s₃ = some s₄ ∧
@@ -317,7 +317,7 @@ theorem initAF_ok {s : State} (hp : Proof.AesGcm.initPreF s) :
 theorem initCF_ok {s : State} (hp : Proof.AesGcm.initPreF s) {R : Nat} (hR' : R = 10 ∨ R = 12 ∨ R = 14)
     {s₃ : State} (h15 : s₃.gpr .r15 = s.gpr .rcx) (h13 : s₃.gpr .r13 = s.gpr .rdx)
     (hbx : s₃.gpr .rbx = BitVec.ofNat 64 R) (hsp : s₃.gpr .rsp = s.gpr .rsp) (hwr : s₃.wr = s.wr) :
-    WP isa (.block (([.mov32 .rax (imm 0), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
+    WP isa (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
         .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax, .mov .rdi (.reg .r13),
         .mov .rsi (.reg .rbx)] : List Instr) ++ ptr .rdx .r15 tO ++ ptr .rcx .r13 240 ++ ([.mov32 .r8 (imm 1)] : List Instr) ++
         ptr .r9 .r15 scrO)) s₃ fun s₄ =>
@@ -337,7 +337,7 @@ theorem initCF_ok {s : State} (hp : Proof.AesGcm.initPreF s) {R : Nat} (hR' : R 
   obtain w₄ := in_off pW (show 104 + 8 ≤ 176 by decide) (by decide)
   rw [← hwr] at w₁ w₂ w₃ w₄
   obtain ⟨s₄, run₄, hdi₄, hsi₄, hdx₄, hcx₄, h8₄, h9₄, hg₄, hrd₄, hwr₄⟩ : ∃ s₄, runBlock isa
-      ([.mov32 .rax (imm 0), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
+      ([.alu32 .xor .rax (.reg .rax), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
         .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax, .mov .rdi (.reg .r13),
         .mov .rsi (.reg .rbx)] ++ ptr .rdx .r15 tO ++ ptr .rcx .r13 240 ++ [.mov32 .r8 (imm 1)] ++
         ptr .r9 .r15 scrO) s₃ = some s₄ ∧

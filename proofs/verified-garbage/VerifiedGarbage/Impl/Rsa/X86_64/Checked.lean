@@ -48,12 +48,12 @@ def expTest : List Instr :=
 
 /-- ZF set if `e` is within BoringSSL's limits. -/
 def expCheck : Prog isa :=
-  .seq (.block [.mov32 .r11 (.imm 0), .mov32 .r10 (.imm 0)])
+  .seq (.block [.alu32 .xor .r11 (.reg .r11), .alu32 .xor .r10 (.reg .r10)])
     (.seq (.loop (.block expStep) .ne) (.block expTest))
 
 /-- Zeros to the `out_len` (at least 1) bytes of `out`, and 0 returned. -/
 def failOut : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0), .mov .r10 (.reg .rdi), .mov .r11 (.reg .rsi)])
+  .seq (.block [.alu32 .xor .rax (.reg .rax), .mov .r10 (.reg .rdi), .mov .r11 (.reg .rsi)])
     (.loop (.block [.store8 (at0 .r10) .rax, .alu .add .r10 (.imm 1), .alu .sub .r11 (.imm 1)]) .ne)
 
 /-- `c`, if `e` is within BoringSSL's limits. -/

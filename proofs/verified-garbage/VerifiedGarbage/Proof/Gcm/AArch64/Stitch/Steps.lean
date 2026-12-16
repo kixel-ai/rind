@@ -30,12 +30,12 @@ section
 # Interleaved counter mode and GHASH on AArch64: what the loops need and do
 
 Untrusted: everything here is checked by Lean. `Impl.Gcm.AArch64.Stitch`'s
-`enc` and `dec` run inline in AES-GCM's path for TLS records, from a state
+loops run in AES-GCM's path for TLS records, from a state
 `s₀` whose registers hold the working space `W` (`x19`), the streaming state
 (`x20`: `Y` at `+ 16` and the counter block at `+ 48`), the key context
 (`x21`: the schedule, and the hash subkey at `+ 240`), the number of rounds
 (`x22`), the text (`x23`) and its length (`x26`). `KPre s₀` is what they
-need, with the table of keys at `W + 512` (`TblOk`), and `EPost`, `DPost`
+need, with the table of keys at `W + 512` (`TblOk`), and `EPost`
 what they do to the first `128 ⌊len / 128⌋` bytes (`nb` batches of eight
 blocks), as `vg_aes_ctr32` and `vg_ghash` would; `KPreM` and `DPostT` the
 same for the decryption that stores the plaintext to `op s₀ to`, over the
@@ -112,8 +112,8 @@ end
 abbrev kRegsT (to : Bool) : List Reg := cond to (.x15 :: kRegs) kRegs
 
 /-- `KPre` for the decryption that stores to `op s₀ to`: the text only read
-(it may overlap the key), the output written, apart from the key, `Y`, the counter block, the table
-and (out of place) the text. -/
+(it may overlap the key), the output written, apart from the key, `Y`, the counter block and the table,
+and either the text or apart from it. -/
 structure KPreM (s₀ : State) (to : Bool) : Prop where
   rounds : rounds s₀ = 10 ∨ rounds s₀ = 12 ∨ rounds s₀ = 14
   nb1 : 1 ≤ nb s₀
@@ -127,7 +127,7 @@ structure KPreM (s₀ : State) (to : Bool) : Prop where
   o_y : (oR s₀ to).Disjoint (yR s₀)
   o_c : (oR s₀ to).Disjoint (cR s₀)
   o_t : (oR s₀ to).Disjoint (tR s₀)
-  d_o : to = true → (dR s₀).Disjoint (oR s₀ to)
+  d_o : to = true → op s₀ to = dp s₀ ∨ (dR s₀).Disjoint (oR s₀ to)
   y_c : (yR s₀).Disjoint (cR s₀)
   wrap_d : (dp s₀).toNat + 128 * nb s₀ ≤ 2 ^ 64
   wrap_o : (op s₀ to).toNat + 128 * nb s₀ ≤ 2 ^ 64
@@ -149,29 +149,17 @@ structure EPost (s₀ s : State) (clobbers : List Reg := kRegs) : Prop where
   rd : s.rd = s₀.rd
   wr : s.wr = s₀.wr
 
-/-- What the decryption leaves: the batches decrypted, the counter advanced,
-`Y` continued over the batches as they were, and nothing else written. -/
-structure DPost (s₀ s : State) : Prop where
-  data : blocksAt s.mem (dp s₀) (8 * nb s₀) = ctr32 (ciph s₀) (icb s₀) (blocksAt s₀.mem (dp s₀) (8 * nb s₀))
-  ctr : blockAt s.mem (stp s₀ + BitVec.ofNat 64 48) = Nat.repeat inc32 (8 * nb s₀) (icb s₀)
-  y : blockAt s.mem (stp s₀ + BitVec.ofNat 64 16) =
-    ghashFrom (hk s₀) (y₀ s₀) (blocksAt s₀.mem (dp s₀) (8 * nb s₀))
-  frame : Frame [yR s₀, cR s₀, dR s₀] s₀.mem s.mem
-  gpr : ∀ r, r ∉ kRegs → s.gpr r = s₀.gpr r
-  sp : s.sp = s₀.sp
-  rd : s.rd = s₀.rd
-  wr : s.wr = s₀.wr
-
-/-- What the decryption to `op s₀ to` leaves: `DPost`, with the plaintext
-at the output. -/
-structure DPostT (s₀ : State) (to : Bool) (s : State) : Prop where
+/-- What the decryption to `op s₀ to` leaves: the batches decrypted to the
+output, the counter advanced, `Y` continued over the batches as they were,
+and nothing else written. -/
+structure DPostT (s₀ : State) (to : Bool) (s : State) (clobbers : List Reg := kRegsT to) : Prop where
   data : blocksAt s.mem (op s₀ to) (8 * nb s₀) =
     ctr32 (ciph s₀) (icb s₀) (blocksAt s₀.mem (dp s₀) (8 * nb s₀))
   ctr : blockAt s.mem (stp s₀ + BitVec.ofNat 64 48) = Nat.repeat inc32 (8 * nb s₀) (icb s₀)
   y : blockAt s.mem (stp s₀ + BitVec.ofNat 64 16) =
     ghashFrom (hk s₀) (y₀ s₀) (blocksAt s₀.mem (dp s₀) (8 * nb s₀))
   frame : Frame [yR s₀, cR s₀, oR s₀ to] s₀.mem s.mem
-  gpr : ∀ r, r ∉ kRegsT to → s.gpr r = s₀.gpr r
+  gpr : ∀ r, r ∉ clobbers → s.gpr r = s₀.gpr r
   sp : s.sp = s₀.sp
   rd : s.rd = s₀.rd
   wr : s.wr = s₀.wr
@@ -346,9 +334,13 @@ theorem LInv.src {s₀ : State} {to : Bool} (hp : KPreM s₀ to) {hb : Nat → B
     exact this
   | true =>
     have hn := hp.n16
+    rcases hp.d_o rfl with e | hd
+    · have := hI.data i hi
+      rw [ite_eq_right (by omega_using [hc]), e] at this
+      exact this
     exact hI.frame.bytes (R := ⟨dp s₀, 16 * (8 * nb s₀)⟩) (fun r hr => by
       simp only [List.mem_singleton] at hr; subst hr
-      exact (hp.d_o rfl).sub_left (Region.sub_prefix (by omega_using []))) (by simp only; omega_using [hn]) hi
+      exact hd.sub_left (Region.sub_prefix (by omega_using []))) (by simp only; omega_using [hn]) hi
 
 /-! ## The blocks -/
 

@@ -10,8 +10,9 @@ import VerifiedGarbage.Proof.Ecdh.X86_64.Peer
 
 `checkBody` checks `x < p` and `y < p` (`checkLts_ok`) and runs `validate`
 (`validate_ok`): `checkBody_ok`. `check` runs it inline or as
-`vg_<curve>_check_point`, between copying the callee-saved registers into
-`xmm0`–`xmm5` and back (`check_ok`, of the code with its calls inlined).
+`vg_<curve>_check_point`, where it may be between copying the callee-saved
+registers into `xmm0`–`xmm5` and back (`check_ok`, of the code with its calls
+inlined).
 -/
 
 @[expose] public section
@@ -77,10 +78,11 @@ theorem checkBody_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s ba
     (hr2 : sv c base s R2P = c.R * c.R % c.C.p)
     (hbp : sv c base s BP = c.mont c.C.b) {P₀ : Prop} [Decidable P₀]
     (hf : word s.mem base (c.sl FLAG) = mask P₀) :
-    WP isa (Impl.Ecdh.X86_64.Cfg.checkBody c) s (CheckPost c (clob c.n) base P₀ s) := by
+    WP isa (Impl.Ecdh.X86_64.Cfg.checkBody c).inline s (CheckPost c (clob c.n) base P₀ s) := by
   have h0 := hc.n0
   have h7 := hc.n10
   have hn := hs.nowrap
+  show WP isa (Code.seq (.block _) (Impl.Ecdh.X86_64.Cfg.validate c).inline) s _
   refine WP.seq (WP.mono (checkLts_ok hc hs hmp) fun s₁ ⟨hs₁, k₁, O₁, f₁⟩ => ?_)
   have e₁ : ∀ {i}, i < 45 → i ≠ FLAG → sv c base s₁ i = sv c base s i := fun hi hf =>
     sv_flag O₁ h0 h7 hn hi hf
@@ -105,11 +107,6 @@ theorem checkBody_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s ba
   · rw [px]; simp only [PeerOk, eE, eY, eGX]
   · rw [py]; simp only [PeerOk, eE, eY, eGY]
 
-theorem checkBody_inline (c : Cfg) :
-    (Impl.Ecdh.X86_64.Cfg.checkBody c).inline = Impl.Ecdh.X86_64.Cfg.checkBody c := by
-  show Code.seq _ (Impl.Ecdh.X86_64.Cfg.validate c).inline = _
-  rw [Impl.Ecdh.X86_64.Cfg.validate, blocks_inline]; rfl
-
 /-- The registers `check` may write: `checkBody`'s, and the callee-saved
 registers, which the function copies into `xmm` registers and back. -/
 def checkClob (n : Nat) : List Reg := clob n ++ Cfg.invKeptX.map Prod.fst
@@ -121,8 +118,9 @@ theorem checkFn_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base
     (hr2 : sv c base s R2P = c.R * c.R % c.C.p)
     (hbp : sv c base s BP = c.mont c.C.b) {P₀ : Prop} [Decidable P₀]
     (hf : word s.mem base (c.sl FLAG) = mask P₀) :
-    WP isa (Cfg.invFnX (Impl.Ecdh.X86_64.Cfg.checkBody c)) s (CheckPost c (checkClob c.n) base P₀ s) := by
+    WP isa (Cfg.invFnX (Impl.Ecdh.X86_64.Cfg.checkBody c)).inline s (CheckPost c (checkClob c.n) base P₀ s) := by
   have hK : ∀ r, r ∉ checkClob c.n → r ∉ clob c.n := fun r hr h => hr (List.mem_append_left _ h)
+  show WP isa (Code.seq (.block _) (Code.seq (Impl.Ecdh.X86_64.Cfg.checkBody c).inline (.block _))) s _
   refine WP.seq (WP.mono (savesX_ok s) fun s₁ ⟨g₁, m₁, rd₁, wr₁⟩ => ?_)
   have hs₁ : Scr s₁ base size := ⟨by rw [g₁]; exact hs.rdi, by rw [wr₁]; exact hs.wr, hs.nowrap⟩
   have e₁ : ∀ i, sv c base s₁ i = sv c base s i := fun i => by simp only [sv, m₁]
@@ -140,25 +138,54 @@ theorem checkFn_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base
   · rw [e', h₂.px]; simp only [CheckOk, PeerOk, e₁]
   · rw [e', h₂.py]; simp only [CheckOk, PeerOk, e₁]
 
-/-- `check`, with its call inlined: `checkBody`, or `checkBody` between
-copying the callee-saved registers into `xmm0`–`xmm5` and back. -/
-theorem check_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
+/-- `check c flat` runs no call once its own is inlined: there is no
+function, or its code is inline (`flat`, for the proofs of code whose calls
+are inlined at every depth), or its products are not calls (`Mont.callOf`). -/
+abbrev CheckInl (c : Cfg) (flat : Bool) : Prop :=
+  (c.checkPoint.isNone || flat || (Mont.callOf c.MP').isNone) = true
+
+/-- `vg_<curve>_check_point`'s body (`checkFn`), inlined: `checkBody`, or
+`checkBody` between copying the callee-saved registers into `xmm0`–`xmm5`
+and back. -/
+theorem checkFnI_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
     (hmp : sv c base s MP = c.C.p) (hap : sv c base s AP = c.mont c.C.a)
     (hr2 : sv c base s R2P = c.R * c.R % c.C.p)
     (hbp : sv c base s BP = c.mont c.C.b) {P₀ : Prop} [Decidable P₀]
     (hf : word s.mem base (c.sl FLAG) = mask P₀) :
-    WP isa (Impl.Ecdh.X86_64.Cfg.check c).inline s (CheckPost c (checkClob c.n) base P₀ s) := by
+    WP isa (Impl.Ecdh.X86_64.Cfg.checkFn c).inline s (CheckPost c (checkClob c.n) base P₀ s) := by
+  have hK : ∀ r, r ∉ checkClob c.n → r ∉ clob c.n := fun r hr h => hr (List.mem_append_left _ h)
+  unfold Impl.Ecdh.X86_64.Cfg.checkFn
+  split
+  · exact WP.mono (checkBody_ok hc hs hmp hap hr2 hbp hf) fun s' h =>
+      { h with gpr := fun r hr => h.gpr r (hK r hr) }
+  · exact checkFn_ok hc hs hmp hap hr2 hbp hf
+
+/-- `check`, with its calls inlined: `checkFnI_ok`, or `checkBody_ok`. -/
+theorem check_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
+    (hmp : sv c base s MP = c.C.p) (hap : sv c base s AP = c.mont c.C.a)
+    (hr2 : sv c base s R2P = c.R * c.R % c.C.p)
+    (hbp : sv c base s BP = c.mont c.C.b) {P₀ : Prop} [Decidable P₀]
+    (hf : word s.mem base (c.sl FLAG) = mask P₀) {flat : Bool} (hi : CheckInl c flat) :
+    WP isa (Impl.Ecdh.X86_64.Cfg.check c flat).inline s (CheckPost c (checkClob c.n) base P₀ s) := by
   have hK : ∀ r, r ∉ checkClob c.n → r ∉ clob c.n := fun r hr h => hr (List.mem_append_left _ h)
   unfold Impl.Ecdh.X86_64.Cfg.check
-  cases c.checkPoint with
+  cases hcp : c.checkPoint with
   | none =>
-    rw [checkBody_inline]
     exact WP.mono (checkBody_ok hc hs hmp hap hr2 hbp hf) fun s' h =>
       { h with gpr := fun r hr => h.gpr r (hK r hr) }
   | some C =>
-    show WP isa (Code.seq _ (Code.seq (Impl.Ecdh.X86_64.Cfg.checkBody c).inline _)) s _
-    rw [checkBody_inline]
-    exact checkFn_ok hc hs hmp hap hr2 hbp hf
+    cases flat with
+    | true => exact checkFnI_ok hc hs hmp hap hr2 hbp hf
+    | false =>
+      obtain hn : Mont.callOf c.MP' = none := by
+        simp only [CheckInl, hcp, Option.isNone_some, Bool.false_or, Option.isNone_iff_eq_none] at hi; exact hi
+      obtain hnc : (Impl.Ecdh.X86_64.Cfg.checkFn c).noCalls = true := by
+        simp only [Impl.Ecdh.X86_64.Cfg.checkFn, hn, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+          Cfg.invFnX, Impl.Ecdh.X86_64.Cfg.checkBody, Impl.Ecdh.X86_64.Cfg.validate, Code.noCalls,
+          fprogB_noCalls hc.mp_fn hn, Bool.and_true]
+      show WP isa (Impl.Ecdh.X86_64.Cfg.checkFn c) s _
+      rw [← Code.inline_of_noCalls hnc]
+      exact checkFnI_ok hc hs hmp hap hr2 hbp hf
 
 theorem rsi_not_checkClob (n : Nat) : Reg.rsi ∉ checkClob n := fun h => by
   rcases List.mem_append.mp h with h | h

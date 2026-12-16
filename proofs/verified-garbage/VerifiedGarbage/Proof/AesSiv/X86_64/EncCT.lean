@@ -588,9 +588,9 @@ theorem startPre_env (h : EPre g s₀ C A P W D R N L) {s : State} (hr : Regs s�
     rw [hr.wr]; exact ⟨⟨D, 16⟩, h.dw, Offset.contains_base _ hd (by have := e.wD; omega_arith)⟩
   refine ⟨_, by
     simp only [reduceCtorEq, startPre, zero16, zOff, imm, List.cons_append,
-      List.nil_append, runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, readSrc32, execAlu,
+      List.nil_append, runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, execAlu32_xor_self, readSrc32, execAlu,
       State.store64, State.ea, State.setReg32, offset_nat, Option.bind_some, Option.map_some, gpr_setReg,
-      gpr_arithFlags, mem_setReg, rd_setReg, wr_setReg, ite_true, ite_false, rcx, rdx,
+      gpr_arithFlags, mem_setReg, mem_arithFlags, rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, ite_true, ite_false, rcx, rdx,
       e.inW hr.wr (d := 16) (n := 8) (by decide), e.inW hr.wr (d := 24) (n := 8) (by decide), inD 0 (by decide),
       inD 8 (by decide)]
     rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -598,7 +598,7 @@ theorem startPre_env (h : EPre g s₀ C A P W D R N L) {s : State} (hr : Regs s�
     ite_true, ite_false, rcx, sx_ofNat (show 16 < 2 ^ 31 by decide)]
   · rfl
   · intro r h₁ h₂ h₃ h₄; simp [h₁, h₂, h₃, h₄]
-  · simp only [zero2, Offset.add_add, k0]
+  · simp only [zero2, Offset.add_add, k0]; rfl
   all_goals rfl
 
 /-- The arguments of `vg_cmac_aes_finalize` for S2V's first state: the

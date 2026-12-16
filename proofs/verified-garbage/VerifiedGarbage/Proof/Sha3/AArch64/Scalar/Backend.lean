@@ -67,11 +67,16 @@ def backend : Permutation where
   squeezeTaint := by sponge_taint_decide Sums
   mldsaNttTaint := Callers.mldsaNttTaint _ callerSums
   mldsaBallTaint := Callers.mldsaBallTaint _ callerSums
+  mldsaBallNextTaint := Callers.mldsaBallNextTaint _ callerSums
   mldsaMaskTaint := Callers.mldsaMaskTaint _ callerSums
   mldsaSeedsTaint := Callers.mldsaSeedsTaint _ callerSums
   mldsaTrHashTaint := Callers.mldsaTrHashTaint _ callerSums
   mldsaVerifyHashTaint := Callers.mldsaVerifyHashTaint _ callerSums
   mldsaSignDecodeTaint := Callers.mldsaSignDecodeTaint _ callerSums
   mldsaSignCommitTaint := Callers.mldsaSignCommitTaint _ callerSums
+
+/-- The backend in general registers, with FEAT_SHA3 for paired states. -/
+def pairs : Permutation :=
+  { backend with callee := Impl.Sha3.AArch64.Scalar.pairs }
 
 end VG.Proof.Sha3.AArch64.Scalar

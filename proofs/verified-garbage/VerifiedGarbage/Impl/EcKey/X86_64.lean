@@ -12,7 +12,7 @@ curve of `n` 64-bit words, from the code of ECDSA's signature
 1. `scratch` to `r8`, and `d`'s pointer to `rcx` and `rdx` too, as the
    signature's arguments `k` and `digest`; then the signature's code up to
    `Z^(p-2)`, unchanged: its setup (which reads `d` into the slots of `k`,
-   `d` and the hash), its tables of bits, `Q = [d]G` by its comb (or its
+   `d` and the hash), its table of bits, `Q = [d]G` by its comb (or its
    ladder, for a curve without one: `Cfg.gMulK`), and its power;
 2. `x = X Z^(p-2)` and `y = Y Z^(p-2)`, each left Montgomery's form by a
    multiplication by 1;
@@ -46,13 +46,11 @@ variable (c : Impl.Ecdsa.X86_64.Cfg)
 arguments, with `k` and the hash both `d`. -/
 def args : List Instr := [.mov .r8 (.reg .rdx), .mov .rcx (.reg .rsi), .mov .rdx (.reg .rsi)]
 
-/-- The signature's code up to `Z^(p-2)`. -/
-def upToPow : Prog isa :=
-  .seq (.block (c.setupWith none)) <|
+/-- The signature's code up to `Z^(p-2)`, with `[k]G` by `P`. -/
+def upToPow (P : Prog isa) : Prog isa :=
+  .seq (c.setupC none) <|
   .seq c.kBits <|
-  .seq (bits (c.sl EXPP) (bitsAt c.n 1) (8 * c.n)) <|
-  .seq (bits (c.sl EXPN) (bitsAt c.n 2) (8 * c.n)) <|
-  .seq c.gMulKC <|
+  .seq P <|
   .seq c.pPow (.block [])
 
 /-- `04 ‖ x ‖ y` (or zeros) to `out`, the flag's low bit to `rax`, and the
@@ -69,19 +67,22 @@ form, the checks of `d` and `Z`, and the result. -/
 def middle : Prog isa :=
   if c.affineOn then
     progs [c.affineX,
-      c.mulPF (c.sl YM) (c.sl RY) (c.sl ACC),
-      c.mulPF (c.sl Y) (c.sl YM) (c.sl ONE),
+      c.mulPK (c.sl YM) (c.sl RY) (c.sl ACC),
+      c.mulPK (c.sl Y) (c.sl YM) (c.sl ONE),
       .block (c.checkRange (c.sl D) ++ c.checkNonzero (c.sl RZ) ++ finish c)]
   else
-  progs [c.mulPF (c.sl XM) (c.sl RX) (c.sl ACC),
-    c.mulPF (c.sl X) (c.sl XM) (c.sl ONE),
-    c.mulPF (c.sl YM) (c.sl RY) (c.sl ACC),
-    c.mulPF (c.sl Y) (c.sl YM) (c.sl ONE),
+  progs [c.mulPK (c.sl XM) (c.sl RX) (c.sl ACC),
+    c.mulPK (c.sl X) (c.sl XM) (c.sl ONE),
+    c.mulPK (c.sl YM) (c.sl RY) (c.sl ACC),
+    c.mulPK (c.sl Y) (c.sl YM) (c.sl ONE),
     .block (c.checkRange (c.sl D) ++ c.checkNonzero (c.sl RZ) ++ finish c)]
 
+/-- `vg_ec_<curve>_public_key`, with `[k]G` by `P`, then `M` (`middle`, or a call of it). -/
+def publicKeyBy (P M : Prog isa) : Prog isa :=
+  .seq (.block args) (.seq (upToPow c P) M)
+
 /-- `vg_ec_<curve>_public_key`. -/
-def publicKey : Prog isa :=
-  .seq (.block args) (.seq (upToPow c) (middle c))
+def publicKey : Prog isa := publicKeyBy c c.gMulKC (middle c)
 
 end Cfg
 

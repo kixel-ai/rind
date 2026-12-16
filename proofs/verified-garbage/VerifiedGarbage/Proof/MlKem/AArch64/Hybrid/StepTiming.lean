@@ -50,16 +50,13 @@ structure CallLay (p q st : Addr) (s : State) : Prop where
   d01 : (pairR p).Disjoint (stR st)
   d02 : (pairR p).Disjoint (callR q)
   d12 : (stR st).Disjoint (callR q)
-  sp : 128 ≤ s.sp.toNat
-  f0 : (frame s.sp).Disjoint (pairR p)
-  f1 : (frame s.sp).Disjoint (stR st)
   f2 : (frame s.sp).Disjoint (callR q)
   cov : Covers [pairR p, stR st, callR q] s.wr
 
 theorem CallLay.frame {p q st : Addr} {s t : State} (h : CallLay p q st s) (hw : t.wr = s.wr)
     (hsp : t.sp = s.sp) : CallLay p q st t := by
-  refine ⟨h.hq, h.d01, h.d02, h.d12, ?_, ?_, ?_, ?_, ?_⟩ <;> simp only [hw, hsp]
-  exacts [h.sp, h.f0, h.f1, h.f2, h.cov]
+  refine ⟨h.hq, h.d01, h.d02, h.d12, ?_, ?_⟩ <;> simp only [hw, hsp]
+  exacts [h.f2, h.cov]
 
 /-- The call's set-up. -/
 def preCode : List Instr :=
@@ -107,16 +104,10 @@ theorem kpre {s s₄ : State} {p q st : Addr} (h : CallLay p q st s) (h₄ : Pre
   have e0 := ent_gpr s₄ [] [pairR p, stR st, scrR q] (r := .x0) (by decide)
   have e1 := ent_gpr s₄ [] [pairR p, stR st, scrR q] (r := .x1) (by decide)
   have e2 := ent_gpr s₄ [] [pairR p, stR st, scrR q] (r := .x2) (by decide)
-  have esp : (s₄.callEntry.withRegions [] [pairR p, stR st, scrR q]).sp = s.sp := by
-    simp only [State.withRegions_sp, State.callEntry_sp, h₄.sp]
-  refine ⟨rfl, by simp only [State.withRegions_wr, e0, e1, e2, h₄.x0, h₄.x1, h₄.x2], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨rfl, by simp only [State.withRegions_wr, e0, e1, e2, h₄.x0, h₄.x1, h₄.x2], ?_, ?_, ?_⟩
   · rw [e0, e1, h₄.x0, h₄.x1]; exact h.d01
   · rw [e0, e2, h₄.x0, h₄.x2]; exact h.d02.sub_right hscr
   · rw [e1, e2, h₄.x1, h₄.x2]; exact h.d12.sub_right hscr
-  · rw [esp]; exact h.sp
-  · rw [esp, e0, h₄.x0]; exact h.f0
-  · rw [esp, e1, h₄.x1]; exact h.f1
-  · rw [esp, e2, h₄.x2]; exact h.f2.sub_right hscr
 
 theorem call_covers {p q st : Addr} {X : List Region} (hcov : Covers [pairR p, stR st, callR q] X) :
     Covers [pairR p, stR st, scrR q] X :=
@@ -167,11 +158,56 @@ theorem x3call_relCT {σ₁ σ₂ : State} {p q st : Addr} (h₁ : CallLay p q s
 
 theorem StepLay.callLay {S : Impl.MlKem.AArch64.Hybrid.HSrc} {p a b e st : Addr} {s : State}
     (h : StepLay S p a b e st s) : CallLay p (p + 1536) st s :=
-  ⟨rfl, h.dPS, h.dPC, h.dSC, h.sp, h.fP, h.fS, h.fC, h.cov⟩
+  ⟨rfl, h.dPS, h.dPC, h.dSC, h.fC, h.cov⟩
 
 theorem regEq {a b c e : Addr} (h₁ : a + c = e) (h₂ : b + c = e) : a = b := by
   have h := congrArg (· - c) (h₁.trans h₂.symm)
   simpa only [BitVec.add_sub_cancel] using h
+
+/-- The call of the squeeze's tail leaks only its public pointers. -/
+theorem squeezeTailCall_relCT {σ₁ σ₂ : State} (sp : σ₁.sp = σ₂.sp)
+    (h19 : σ₁.gpr .x19 = σ₂.gpr .x19) (h20 : σ₁.gpr .x20 = σ₂.gpr .x20) (h21 : σ₁.gpr .x21 = σ₂.gpr .x21) :
+    RelCT isa (Eq2 σ₁ σ₂) Impl.MlKem.AArch64.Paired.squeezeTailCall TT :=
+  rel_taint [.x19, .x20, .x21] sp (by
+    intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl | rfl
+    · exact h19
+    · exact h20
+    · exact h21) ⟨_, by taint_decide⟩
+
+/-- The call that XORs a whole block at `x1` into the third state. -/
+def absorbCall : Prog isa :=
+  Impl.MlKem.AArch64.Paired.linked "vg_mlkem_absorb_136" (.block (Impl.MlKem.AArch64.Hybrid.absorbWords .x1 0 17))
+
+/-- The XOR of a block leaks only its public pointers, if a partial block's does. -/
+theorem absorbStep_relCT (S : Impl.MlKem.AArch64.Hybrid.HSrc) (hS : SrcOk S) {σ₁ σ₂ : State} {blk : Nat}
+    (sp : σ₁.sp = σ₂.sp) (h19 : σ₁.gpr .x19 = σ₂.gpr .x19) (hr : σ₁.gpr S.r = σ₂.gpr S.r)
+    (h28 : σ₁.gpr .x28 = σ₂.gpr .x28)
+    (habs : ∃ h, (taint.check (Taint.ofRegs [S.r, .x28])
+      (.block (Impl.MlKem.AArch64.Hybrid.absorbBlock S blk)) h).isSome = true) :
+    RelCT isa (Eq2 σ₁ σ₂) (Impl.MlKem.AArch64.Hybrid.absorbStep S blk) TT := by
+  unfold Impl.MlKem.AArch64.Hybrid.absorbStep
+  split
+  · change RelCT isa _ (.seq _ absorbCall) _
+    have hn : Reg.x1 ≠ S.r := by rcases hS.reg with e | e | e <;> rw [e] <;> decide
+    have hlim := hS.lim
+    refine rel_seq (F₁ := fun t => Only [.x1] σ₁ t ∧ t.gpr .x1 = σ₁.gpr S.r + BitVec.ofNat 64 (S.base + 136 * blk))
+      (F₂ := fun t => Only [.x1] σ₂ t ∧ t.gpr .x1 = σ₂.gpr S.r + BitVec.ofNat 64 (S.base + 136 * blk))
+      (rel_taint [] sp (fun r h => absurd h List.not_mem_nil) ⟨.block [], by
+        unfold Impl.MlKem.AArch64.ptrTo; split <;> rfl⟩)
+      (wp_ptrTo' hn (by omega) fun t k e => ⟨k, e⟩) (wp_ptrTo' hn (by omega) fun t k e => ⟨k, e⟩)
+      fun u₁ u₂ ⟨k₁, e₁⟩ ⟨k₂, e₂⟩ => ?_
+    exact rel_taint [.x1, .x19, .x28] (by rw [k₁.sp, k₂.sp, sp]) (by
+      intro r h; simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with rfl | rfl | rfl
+      · rw [e₁, e₂, hr]
+      · rw [k₁.get .x19, k₂.get .x19, h19]
+      · rw [k₁.get .x28, k₂.get .x28, h28]) ⟨_, by taint_decide⟩
+  · exact rel_taint [S.r, .x28] sp (by
+      intro r h; simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+      rcases h with rfl | rfl
+      · exact hr
+      · exact h28) habs
 
 /-- **A main squeeze** leaks only its public pointers, if the XOR of its block does. -/
 theorem step3_relCT (S : Impl.MlKem.AArch64.Hybrid.HSrc) (hS : SrcOk S) {σ₁ σ₂ : State} {p a b e st : Addr}
@@ -189,20 +225,20 @@ theorem step3_relCT (S : Impl.MlKem.AArch64.Hybrid.HSrc) (hS : SrcOk S) {σ₁ �
       (.block (Impl.MlKem.AArch64.Hybrid.absorbBlock S blk)) h).isSome = true) :
     RelCT isa (Eq2 σ₁ σ₂) (Impl.MlKem.AArch64.Hybrid.step3 sha3 S blk) TT := by
   unfold Impl.MlKem.AArch64.Hybrid.step3
-  refine rel_seq (rel_taint [S.r, .x28] sp (by
-      intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl
-      · exact regEq h25₁ h25₂
-      · rw [h28₁, h28₂]) habs)
-    (absorbBlock_ok S hS h25₁ h28₁ hb hE₁ hst₁ hl₁.ek (covers_mono hl₁.cov (by simp)) hl₁.dSE)
-    (absorbBlock_ok S hS h25₂ h28₂ hb hE₂ hst₂ hl₂.ek (covers_mono hl₂.cov (by simp)) hl₂.dSE)
+  refine rel_seq (absorbStep_relCT S hS sp (h19₁.trans h19₂.symm) (regEq h25₁ h25₂) (h28₁.trans h28₂.symm) habs)
+    (absorbStep_ok S hS h19₁ h25₁ h28₁ hb hE₁ hst₁ hl₁.ek (covers_mono hl₁.cov (by simp))
+      (covers_mono hl₁.cov (by simp)) hl₁.dSE hl₁.dSC hl₁.dCE)
+    (absorbStep_ok S hS h19₂ h25₂ h28₂ hb hE₂ hst₂ hl₂.ek (covers_mono hl₂.cov (by simp))
+      (covers_mono hl₂.cov (by simp)) hl₂.dSE hl₂.dSC hl₂.dCE)
     fun u₁ u₂ ⟨ku₁, fu₁, _⟩ ⟨ku₂, fu₂, _⟩ => ?_
   have pu₁ : PairAt u₁.mem p A₁ B₁ :=
     VG.Proof.Sha3.AArch64.Hybrid.X3.pairAt_frame pair₁ fu₁ (fun r hr => by
-      rw [List.mem_singleton.mp hr]; exact hl₁.dPS)
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl; exact hl₁.dPS; exact hl₁.dPC)
   have pu₂ : PairAt u₂.mem p A₂ B₂ :=
     VG.Proof.Sha3.AArch64.Hybrid.X3.pairAt_frame pair₂ fu₂ (fun r hr => by
-      rw [List.mem_singleton.mp hr]; exact hl₂.dPS)
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl; exact hl₂.dPS; exact hl₂.dPC)
   have c₁ := hl₁.callLay.frame ku₁.wr ku₁.sp
   have c₂ := hl₂.callLay.frame ku₂.wr ku₂.sp
   have u19₁ : u₁.gpr .x19 = p := by rw [ku₁.get .x19, h19₁]
@@ -210,8 +246,8 @@ theorem step3_relCT (S : Impl.MlKem.AArch64.Hybrid.HSrc) (hS : SrcOk S) {σ₁ �
   have u28₁ : u₁.gpr .x28 = st := by rw [ku₁.get .x28, h28₁]
   have u28₂ : u₂.gpr .x28 = st := by rw [ku₂.get .x28, h28₂]
   refine rel_seq (x3call_relCT (sha3 := sha3) c₁ c₂ u19₁ u19₂ u28₁ u28₂ (by rw [ku₁.sp, ku₂.sp, sp]))
-    (x3call_ok (sha3 := sha3) (S := stateAt u₁.mem st) u19₁ c₁.hq u28₁ pu₁ rfl c₁.d01 c₁.d02 c₁.d12 c₁.sp c₁.f0 c₁.f1 c₁.f2 c₁.cov)
-    (x3call_ok (sha3 := sha3) (S := stateAt u₂.mem st) u19₂ c₂.hq u28₂ pu₂ rfl c₂.d01 c₂.d02 c₂.d12 c₂.sp c₂.f0 c₂.f1 c₂.f2 c₂.cov)
+    (x3call_ok (sha3 := sha3) (S := stateAt u₁.mem st) u19₁ c₁.hq u28₁ pu₁ rfl c₁.d01 c₁.d02 c₁.d12 c₁.f2 c₁.cov)
+    (x3call_ok (sha3 := sha3) (S := stateAt u₂.mem st) u19₂ c₂.hq u28₂ pu₂ rfl c₂.d01 c₂.d02 c₂.d12 c₂.f2 c₂.cov)
     fun v₁ v₂ ⟨kv₁, _⟩ ⟨kv₂, _⟩ => ?_
   have k₁ := ku₁.trans kv₁
   have k₂ := ku₂.trans kv₂
@@ -251,7 +287,7 @@ theorem plainStep_relCT {σ₁ σ₂ : State} (sp : σ₁.sp = σ₂.sp)
     · exact h20
     · exact h21
   -- Unfolded to the call, whose code has a literal (`X2Lit`) that the checks then read.
-  unfold Impl.MlKem.AArch64.Hybrid.plainStep VG.Impl.Sha3.AArch64.Neon.X2.call
+  unfold Impl.MlKem.AArch64.Hybrid.plainStep Impl.MlKem.AArch64.Paired.plainStep VG.Impl.Sha3.AArch64.Neon.X2.call
   cases sha3
   · exact rel_vtaint [.x19, .x20, .x21] sp hr ⟨_, by taint_decide⟩
   · exact rel_taint [.x19, .x20, .x21] sp hr ⟨_, by taint_decide⟩

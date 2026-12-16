@@ -45,7 +45,7 @@ theorem bulkTest_wp {M : CtxMode} {s u : State} (h : Layout M s) (e : LoopAt M s
   refine ⟨{e with env:=e.env.keep ?_ rfl rfl}, ?_, ?_, ?_⟩
   · intro r hr; simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
     rcases hr with rfl|rfl|rfl|rfl <;> simp [gpr_setFlags,gpr_setReg]
-  · simp [gpr_setReg,gpr_setFlags]
+  · simp [gpr_setReg, gpr_setFlags]
   · simp [gpr_setReg]
   · simp only [zf_arithFlags,sh,zero]
 

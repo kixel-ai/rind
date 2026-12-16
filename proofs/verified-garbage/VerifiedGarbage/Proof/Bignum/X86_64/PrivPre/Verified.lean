@@ -190,13 +190,6 @@ theorem OB.of_scr {p : OPub} {minv mp mq : BitVec 64} {s t : State} (h : OB p mi
     qws := h.qws.of_words fun i hi => by rw [word_off, word_off]; exact hw _ (by omega_using [hQ8, hhi', hi])
     wr := by rw [hwr]; exact h.wr }
 
-theorem pins_oat {e : OPub → Nat} : Pins (OAt e) [.rdi, .rbx] :=
-  pins_of (fun p r => if r = .rdi then p.B else off p.D (e p)) fun p s ⟨⟨_, _, _, h⟩, hbx⟩ r hr => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl
-    · exact h.good.rdi
-    · exact hbx
-
 /-- `outArr j` of `n`'s workspace. -/
 theorem arrN_ct {j : Nat} (hj : j < 8) {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (hT : (taint.check (Taint.ofRegs [.rdi]) (.block [.mov .r12 (.mem (hdr sW)), .mov .rsi (.mem (hdr (sArr j)))])

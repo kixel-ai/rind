@@ -4,8 +4,10 @@ public import VerifiedGarbage.Impl.MlKem1024.X86_64.Kem
 
 import VerifiedGarbage.Proof.MlKem.X86_64.KpkeDecV
 import VerifiedGarbage.Proof.MlKem1024.X86_64.Calls
+import VerifiedGarbage.Proof.MlKem.X86_64.Dec512
 import VerifiedGarbage.Proof.Framework.KernelRfl
 import VerifiedGarbage.Proof.Framework.Offset
+meta import VerifiedGarbage.Proof.MlKem.X86_64.Dec512
 meta import VerifiedGarbage.Proof.MlKem.X86_64.KpkeDec
 meta import VerifiedGarbage.Impl.MlKem1024.X86_64.Kem
 meta import VerifiedGarbage.Proof.MlKem.X86_64.KpkeDecV
@@ -32,13 +34,20 @@ open VG.Proof.MlKem
 
 theorem kdWf1024 : KpkeDec.KdWf kem1024 := ⟨.inr rfl, by decide, by decide, by decide⟩
 
-theorem kpkeDec1024Y_ct :
-    ConstantTime isa (kpkeDecK kem1024).pre (kpkeDecK kem1024).pub (kpkeDec kem1024 .avx2 dmInnerY) :=
-  VG.Taint.constantTime (A := taint) _ (kpkeDec_agree kem1024) (by taint_decide)
+theorem kpkeDec1024_ct (M : KMul) : ConstantTime isa (kpkeDecK kem1024).pre (kpkeDecK kem1024).pub (M.dec kem1024) := by
+  cases M
+  all_goals exact VG.Taint.constantTime (A := taint) _ (kpkeDec_agree kem1024) (by taint_decide)
 
-theorem kpkeDec1024Y_correct : ∀ s, (kpkeDecK kem1024).pre s →
-    ∃ t s', Exec isa (kpkeDec kem1024 .avx2 dmInnerY) s t s' ∧ abiPreserved s s' ∧ (kpkeDecK kem1024).post s s' :=
-  KpkeDec.kpkeDec_correct PrimsOk.avx2 calls1024 kdWf1024 dmOkY (by lit_decide) (by lit_decide)
-    (by lit_decide) (by lit_decide) (by lit_decide)
+theorem kpkeDec1024_ctl : ctlOk (kpkeDec kem1024 .avx2 dmInnerY) = true ∧ ctlOk (KMul.avx512.dec kem1024) = true := by lit_decide
+
+theorem kpkeDec1024_correct (M : KMul) (s : State) (hs : (kpkeDecK kem1024).pre s) :
+    ∃ t s', Exec isa (M.dec kem1024) s t s' ∧ abiPreserved s s' ∧ (kpkeDecK kem1024).post s s' := by
+  cases M with
+  | avx2 =>
+    exact KpkeDec.kpkeDec_correct PrimsOk.avx2 calls1024 kdWf1024 dmOkY (by lit_decide) (by lit_decide) (by lit_decide)
+      (by lit_decide) kpkeDec1024_ctl.1 s hs
+  | avx512 =>
+    obtain ⟨t, s', he, hg, hq⟩ := Z.wp_dec hs (.inr ⟨rfl, rfl, rfl⟩)
+    exact ⟨t, s', he, abiPreserved_of_ctl kpkeDec1024_ctl.2 he hg, hq⟩
 
 end VG.Proof.MlKem1024.X86_64

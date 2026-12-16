@@ -271,8 +271,9 @@ theorem KRestT.pre {L : Kem} {σ s : State} (h : KRestT L L.k L.k σ s) : KFinPr
   ⟨h.kc, h.rho, h.r15, bytesAt_catK _ _ _ _ _ _ L.k fun i hi => by rw [Nat.zero_add]; exact h.ek i hi,
     bytesAt_catK _ _ _ _ _ _ L.k fun j hj => by rw [Nat.zero_add]; exact h.dk j hj⟩
 
-theorem fin_ok {L : Kem} (W : KgWfB L) {σ : State} (hp : (keyGenK L).pre σ) {s : State} (h : KFinPre L σ s) :
-    WP isa (fin L) s (KFin L σ) := by
+theorem fin_ok {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) {L : Kem} (W : KgWfB L) {σ : State} (hp : (keyGenK L).pre σ) {s : State} (h : KFinPre L σ s) :
+    WP isa (fin L K) s (KFin L σ) := by
+  subst hP
   have L₀ := h.kc.lay W hp
   unfold fin
   -- `ρ` to `ek`.
@@ -293,7 +294,7 @@ theorem fin_ok {L : Kem} (W : KgWfB L) {σ : State} (hp : (keyGenK L).pre σ) {s
   have hek₂ : bytesAt s₂.mem (pa s₂ (.r12, 0)) L.ekLen = ekK L σ := by
     rw [L₁.keepBytes hP₂.b W.f₂E]; exact hek
   -- `H(ek)`.
-  refine WP.seq (WP.mono (hash_ok (kgB_bases L) (ps := [((.r12, 0), L.ekLen)]) (rate := 136)
+  refine WP.seq (WP.mono (hashWith_ok P (kgB_bases L) (ps := [((.r12, 0), L.ekLen)]) (rate := 136)
     (out := (.r13, 384 * L.k + L.ekLen)) (len := 32) W.f₃ (show 6 < 256 by decide) L₂) fun s₃ ⟨hP₃, hb₃⟩ => ?_)
   have k₃ := k₂.step W hp hP₃.b W.f₃K
   have L₃ := k₃.lay W hp
@@ -374,25 +375,27 @@ theorem rho_pub {σ₁ σ₂ : State} (pub : (keyGenK L).pub σ₁ σ₂) : rhoK
 
 /-! ## `G` -/
 
-theorem gRho_trL : RelCT isa (LRel kgR (kgW L)) (gRho L) fun _ _ => True := by
+theorem gRho_trL {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) : RelCT isa (LRel kgR (kgW L)) (gRho L K) fun _ _ => True := by
+  subst hP
   unfold gRho
   refine RelCT.seq (LRel.step (kgB_bases L) (taintRel [.rbx] (fun x y h r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact h.eq (p := sc 0) (l := 1) W.inBs.1) W.nbT)
     fun x Lx => WP.mono (setB_okL Lx (by decide) (by have := W.k; omega_using [this]) (p := sc oNB) (v := L.k) W.nb)
-      fun _ h => ⟨_, h.1⟩) (RelCT.seq (LRel.step (kgB_bases L) (hash_tr (kgB_bases L)
+      fun _ h => ⟨_, h.1⟩) (RelCT.seq (LRel.step (kgB_bases L) (hashWith_tr P (kgB_bases L)
         (ps := [((.rbp, 0), 32), (sc oNB, 1)]) (rate := 72) (out := sc oG) (len := 64) W.gH (show 6 < 256 by decide))
-    fun x Lx => WP.mono (hash_ok (kgB_bases L) (ps := [((.rbp, 0), 32), (sc oNB, 1)]) (rate := 72) (out := sc oG)
+    fun x Lx => WP.mono (hashWith_ok P (kgB_bases L) (ps := [((.rbp, 0), 32), (sc oNB, 1)]) (rate := 72) (out := sc oG)
       (len := 64) W.gH (show 6 < 256 by decide) Lx) fun _ h => ⟨_, h.1⟩)
     (taintRel [.rbx] (fun x y h r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact h.eq (p := sc 0) (l := 1) W.inBs.1) (by taint_decide)))
 
-theorem gRho_tr : RelCT isa (Rel2 (keyGenK L).pre (keyGenK L).pub fun σ s => KC σ s ∧ s.gpr .r15 = 1) (gRho L)
+theorem gRho_tr {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) : RelCT isa (Rel2 (keyGenK L).pre (keyGenK L).pub fun σ s => KC σ s ∧ s.gpr .r15 = 1) (gRho L K)
     fun _ _ => True :=
-  rel2_of (gRho_trL W) fun _ _ _ _ p₁ p₂ pub h₁ h₂ => kc_lrel W p₁ p₂ pub h₁.1 h₂.1
+  rel2_of (gRho_trL W P hP) fun _ _ _ _ p₁ p₂ pub h₁ h₂ => kc_lrel W p₁ p₂ pub h₁.1 h₂.1
 
 /-! ## The matrix -/
 
-theorem fin_trL : RelCT isa (LRel kgR (kgW L)) (fin L) fun _ _ => True := by
+theorem fin_trL {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) : RelCT isa (LRel kgR (kgW L)) (fin L K) fun _ _ => True := by
+  subst hP
   unfold fin
   have tr : ∀ {c : Prog isa} {h : VG.Taint.Hint X86_64.Taint.T},
       (taint.check (X86_64.Taint.ofRegs [.rbx, .rbp, .r12, .r13]) c h).isSome = true →
@@ -408,15 +411,15 @@ theorem fin_trL : RelCT isa (LRel kgR (kgW L)) (fin L) fun _ _ => True := by
     (RelCT.seq (LRel.step (kgB_bases L) (tr t₂) fun x Lx =>
       WP.mono (copy_okL Lx (dst := (.r13, 384 * L.k)) (src := (.r12, 0)) (n := L.ekLen) (by decide) W.f₂)
         fun _ h => ⟨_, h.1⟩)
-    (RelCT.seq (LRel.step (kgB_bases L) (hash_tr (kgB_bases L) (ps := [((.r12, 0), L.ekLen)]) (rate := 136)
+    (RelCT.seq (LRel.step (kgB_bases L) (hashWith_tr P (kgB_bases L) (ps := [((.r12, 0), L.ekLen)]) (rate := 136)
       (out := (.r13, 384 * L.k + L.ekLen)) (len := 32) W.f₃ (show 6 < 256 by decide)) fun x Lx =>
-      WP.mono (hash_ok (kgB_bases L) (ps := [((.r12, 0), L.ekLen)]) (rate := 136) (out := (.r13, 384 * L.k + L.ekLen))
+      WP.mono (hashWith_ok P (kgB_bases L) (ps := [((.r12, 0), L.ekLen)]) (rate := 136) (out := (.r13, 384 * L.k + L.ekLen))
         (len := 32) W.f₃ (show 6 < 256 by decide) Lx) fun _ h => ⟨_, h.1⟩)
     (tr t₄)))
 
-theorem fin_tr {I : State → State → Prop} (hI : ∀ {σ s}, I σ s → KC σ s) :
-    RelCT isa (Rel2 (keyGenK L).pre (keyGenK L).pub I) (fin L) fun _ _ => True :=
-  rel2_of (fin_trL W) fun _ _ _ _ p₁ p₂ pub h₁ h₂ => kc_lrel W p₁ p₂ pub (hI h₁) (hI h₂)
+theorem fin_tr {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) {I : State → State → Prop} (hI : ∀ {σ s}, I σ s → KC σ s) :
+    RelCT isa (Rel2 (keyGenK L).pre (keyGenK L).pub I) (fin L K) fun _ _ => True :=
+  rel2_of (fin_trL W P hP) fun _ _ _ _ p₁ p₂ pub h₁ h₂ => kc_lrel W p₁ p₂ pub (hI h₁) (hI h₂)
 
 end
 
@@ -574,7 +577,7 @@ theorem rest_ok (v : Sample4Impl) {L : Kem} (W : KgWf L) {σ : State} (hp : (key
     (fun k _ hk s hs => encT_ok v.arith W hp (by omega_using [hk]) hs) s₁' h₁') fun s₂ h₂ => ?_)
   refine WP.seq (WP.mono (seqR_ok (I := fun k => KRestT L L.k k σ) L.k 0
     (fun k _ hk s hs => encS_ok v.arith W hp (by omega_using [hk]) hs) s₂ (by rwa [Nat.zero_add] at h₂)) fun s₃ h₃ => ?_)
-  exact fin_ok W hp (by rw [Nat.zero_add] at h₃; exact h₃.pre)
+  exact fin_ok v.keccak v.hkeccak W hp (by rw [Nat.zero_add] at h₃; exact h₃.pre)
 
 theorem body_ok (v : Sample4Impl) {L : Kem} (W : KgWf L) {σ : State} (hp : (keyGenK L).pre σ) {s : State}
     (h : KB L (L.k * L.k) σ s) : WP isa (ifOk (rest L v.callee)) s (KEnd L σ) := by
@@ -617,7 +620,7 @@ theorem kemKeyGen_correct (v : Sample4Impl) {L : Kem} (W : KgWf L) (hctl : ctlOk
     (σ : State) (hp : (keyGenK L).pre σ) :
     ∃ t s', Exec isa (kemKeyGen L v.callee) σ t s' ∧ abiPreserved σ s' ∧ (keyGenK L).post σ s' := by
   obtain ⟨t, s', he, hF⟩ := WP.seq (WP.mono (pro_ok W hp) fun s₁ ⟨h₁, h15⟩ =>
-    WP.seq (WP.mono (gRho_ok W hp h₁ h15) fun s₂ ⟨h₂, h15'⟩ =>
+    WP.seq (WP.mono (gRho_ok v.keccak v.hkeccak W hp h₁ h15) fun s₂ ⟨h₂, h15'⟩ =>
       WP.seq (WP.mono (samples_ok v W hp (KB.zero h₂ h15')) fun s₃ h₃ =>
         WP.seq (WP.mono (body_ok v W hp h₃) fun s₄ h₄ =>
           WP.mono (topEpi_ok h₄.kc.top (h₄.hin W hp)) fun s₅ ⟨hr, hg, hm⟩ =>
@@ -659,7 +662,7 @@ theorem rest_tr (v : Sample4Impl) :
   refine RelCT.seq (seqR_tr (R := fun k => R L fun σ s => KRestT L L.k k σ s ∧ allOk L.k (rhoK L σ) (L.k * L.k))
     L.k 0 fun k _ hk => relInvC (fun σ s hp hs => encS_ok v.arith W hp (by omega_using [hk]) hs) (encS_tr W v.arith (by omega_using [hk]))) ?_
   rw [Nat.zero_add]
-  exact relInvC (fun σ s hp hs => fin_ok W hp hs.pre) (fin_tr W fun h => h.kc)
+  exact relInvC (fun σ s hp hs => fin_ok v.keccak v.hkeccak W hp hs.pre) (fin_tr W v.keccak v.hkeccak fun h => h.kc)
 
 omit W in
 theorem r15_pub {σ₁ σ₂ x y : State} (pub : (keyGenK L).pub σ₁ σ₂) (h₁ : KB L (L.k * L.k) σ₁ x)
@@ -706,7 +709,7 @@ theorem kemKeyGen_ct (v : Sample4Impl) {L : Kem} (W : KgWf L) :
   refine RelCT.seq (relInv (I' := fun σ s => KC σ s ∧ s.gpr .r15 = 1)
     (fun σ s hp hs => by subst hs; exact pro_ok W hp) pro_tr) ?_
   refine RelCT.seq (relInv (I' := fun σ s => KA L σ s ∧ s.gpr .r15 = 1)
-    (fun σ s hp hs => gRho_ok W hp hs.1 hs.2) (gRho_tr W)) ?_
+    (fun σ s hp hs => gRho_ok v.keccak v.hkeccak W hp hs.1 hs.2) (gRho_tr W v.keccak v.hkeccak)) ?_
   refine RelCT.seq (RelCT.mono (samples_tr W v)
     (fun x y ⟨σ₁, σ₂, p₁, p₂, pub, h₁, h₂⟩ => ⟨σ₁, σ₂, p₁, p₂, pub, KB.zero h₁.1 h₁.2, KB.zero h₂.1 h₂.2⟩)
     fun _ _ h => h) ?_

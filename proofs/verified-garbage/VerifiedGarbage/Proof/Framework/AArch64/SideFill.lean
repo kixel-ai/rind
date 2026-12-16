@@ -234,6 +234,16 @@ theorem verifiedScrubbedClearAll {c : Prog isa} {k : Contract isa} {W rb : Nat} 
       (Code.all_of_allInstrs (allInstrs_of_sideAll hs))
       (fun _ _ _ n hn => by rw [inames_of_noIcall (noIcall_of_sideAll hs)] at hn; cases hn) hrb, fun ty _ h => by cases ty <;> cases h⟩
 
+/-- `verifiedScrubbedClearAll` with the registers cleared by a call (`scrubAllC`). -/
+theorem verifiedScrubbedClearAllC {c : Prog isa} {k : Contract isa} {W rb : Nat} (hv : Verified target c k)
+    (hok : ScrubAllOk k W rb) (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0) (hd : 16 * c.aarch64Depth ≤ W)
+    (hs : sideAll (fun i => !i.writesDit) c = true) (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64) :
+    VerifiedScrubbed target (scrubAllC W rb Clear.all c) k rb :=
+  ⟨Verified.scrubAllC clearAll_wf hv hW hrb hok,
+    noResidue_scrubAllC clearAll_wf (clearAll_keeps _) hv hW hok.sp hd
+      (Code.all_of_allInstrs (allInstrs_of_sideAll hs))
+      (fun _ _ _ n hn => by rw [inames_of_noIcall (noIcall_of_sideAll hs)] at hn; cases hn) hrb, fun ty _ h => by cases ty <;> cases h⟩
+
 /-- `c`, which has no frames, with the registers it may write cleared
 (`scrubOf 0`: no stack to zero) meets `c`'s contract in constant time and
 returns without secret residue, if no instruction of it, or of what it

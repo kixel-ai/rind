@@ -604,7 +604,7 @@ theorem copyG_ok (s : State) {W D : Addr} {lead na n : Nat} (h : CopyGPre s W D 
 
 /-- The copy's setup: `r10 = 0` and `r8 = 64 ⌊n / 64⌋`, compared with 64. -/
 theorem copyHdr_ok (s : State) {n : Nat} (hn : s.gpr .rcx = BitVec.ofNat 64 n) (hlt : n < 2 ^ 63) :
-    WP isa (.block [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
+    WP isa (.block [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
         .alu .cmp .r8 (imm 64)]) s fun s' =>
       s'.gpr .r10 = BitVec.ofNat 64 0 ∧ s'.gpr .r8 = BitVec.ofNat 64 (64 * (n / 64)) ∧
       s'.cf = some (decide (64 * (n / 64) < 64)) ∧ s'.zf = some (decide (64 * (n / 64) = 64)) ∧
@@ -616,7 +616,7 @@ theorem copyHdr_ok (s : State) {n : Nat} (hn : s.gpr .rcx = BitVec.ofNat 64 n) (
       Nat.mod_eq_of_lt (by omega_arith), Nat.shiftRight_eq_div_pow]
   obtain e₂ : BitVec.ofNat 64 (n / 64) <<< 6 = BitVec.ofNat 64 (64 * (n / 64)) := by
     rw [shl_ofNat (by omega_arith)]; congr 1; omega_arith
-  obtain ⟨u₁, run₁, r10₁, r8₁, g₁, m₁, rd₁, wr₁, z₁⟩ : ∃ u₁, runBlock isa [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx),
+  obtain ⟨u₁, run₁, r10₁, r8₁, g₁, m₁, rd₁, wr₁, z₁⟩ : ∃ u₁, runBlock isa [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx),
       .shift .shr .r8 6, .shift .shl .r8 6] s = some u₁ ∧ u₁.gpr .r10 = BitVec.ofNat 64 0 ∧
       u₁.gpr .r8 = BitVec.ofNat 64 (64 * (n / 64)) ∧ (∀ r, r ≠ .r8 → r ≠ .r10 → u₁.gpr r = s.gpr r) ∧
       u₁.mem = s.mem ∧ u₁.rd = s.rd ∧ u₁.wr = s.wr ∧ ∀ r l, u₁.zlane r l = s.zlane r l := by
@@ -632,8 +632,8 @@ theorem copyHdr_ok (s : State) {n : Nat} (hn : s.gpr .rcx = BitVec.ofNat 64 n) (
   obtain z₂ : ∀ r l, u₂.zlane r l = u₁.zlane r l := by
     simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu, readSrc, imm] at run₂
     cases run₂; intro r l; rfl
-  rw [show ([.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
-      .alu .cmp .r8 (imm 64)] : List Instr) = [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 6,
+  rw [show ([.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
+      .alu .cmp .r8 (imm 64)] : List Instr) = [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 6,
       .shift .shl .r8 6] ++ [.alu .cmp .r8 (imm 64)] from rfl]
   refine WP.block_append_iff.mpr (WP.of_runBlock ⟨u₁, run₁, WP.of_runBlock ⟨u₂, run₂, by rw [g₂, r10₁],
     by rw [g₂, r8₁], cf₂, zf₂, fun r a b => by rw [g₂, g₁ r a b], by rw [m₂, m₁], by rw [rd₂, rd₁],

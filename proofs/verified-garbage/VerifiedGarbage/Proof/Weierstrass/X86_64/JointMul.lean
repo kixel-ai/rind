@@ -44,7 +44,7 @@ theorem jointMulRun_ok {c : Joint.Cfg} {C : Curve} {double : Prog isa} {base T :
     (hC : Law C) (hd : JDblOk C c.dbl) (hD : JointDoubler c C size double)
     (hOne : c.K.one<C.p) (hOneVal : toM C.p (2^(64*c.K.M.n)) c.K.one=1)
     (hG : onCurve C G=true) (hQ : onCurve C Q=true)
-    (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n))
+    (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c))
     (h : JointCore c C base size Q u v (JointGenerator c C base T size row) .infinity s)
     (hb : s.gpr .rbx=BitVec.ofNat 64 (Joint.top c)) :
     WP isa (Joint.run c double).inline s fun t =>
@@ -60,7 +60,7 @@ theorem jointMulWindow_ok {c : Joint.Cfg} {C : Curve} {double : Prog isa} {base 
     (hm : UnitMod C.p (2^(64*c.K.M.n))) (hC : Law C) (hd : JDblOk C c.dbl) (hD : JointDoubler c C size double)
     (hOne : c.K.one<C.p) (hOneVal : toM C.p (2^(64*c.K.M.n)) c.K.one=1)
     (hG : onCurve C G=true) (hQ : onCurve C Q=true) (hZ : c.coZ=true → PrimeOrder C ∧ 17≤C.n ∧ AM3 C)
-    (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n))
+    (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c))
     (hi : Inv c.K.M base size C.p (·∈nafSlots c.K) (winRo c.K) (tmv C c.K.M.n base s) s)
     (hw : JointWindowInput c C base T size u v Q row s) :
     WP isa (Joint.window c double).inline s fun t =>
@@ -130,7 +130,7 @@ theorem jointMul_ok {C : Curve} {c : Joint.Cfg} {double : Prog isa} {base T : Ad
     (hOne : c.K.one<C.p) (hOneVal : toM C.p (2^(64*c.K.M.n)) c.K.one=1)
     (hG : onCurve C G=true) (hQ : onCurve C Q=true)
     (hp : InvJ C (E c.K.P.x) (E c.K.P.y) (E c.K.P.z) Q) (hp1 : E c.K.P.z=1) (hz : E c.K.zero=0)
-    (hZ : c.coZ=true → PrimeOrder C ∧ 17≤C.n ∧ AM3 C) (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {s : State}
+    (hZ : c.coZ=true → PrimeOrder C ∧ 17≤C.n ∧ AM3 C) (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c)) {s : State}
     (hi : Inv c.K.M base size C.p (·∈nafSlots c.K) (winRo c.K) E s)
     (he : JointGenerator c C base T size row s)
     (hU : wordsVal s.mem base srcU c.K.M.n=u) (hV : wordsVal s.mem base srcV c.K.M.n=v) :

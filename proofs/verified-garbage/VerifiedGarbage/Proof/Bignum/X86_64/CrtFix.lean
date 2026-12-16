@@ -47,7 +47,7 @@ def fixLow : List Instr :=
     .alu .or .rax (.mem (at0 .rbx)), .store (at0 .rbx) .rax, .mov .rbx (.reg .rax)]
 
 /-- `-X⁻¹` into the header, and the operands of `setWord`. -/
-def fixTail : List Instr := [.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)]
+def fixTail : List Instr := [.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)]
 
 /-- The mask from the modulus' header into `sMaskX`. -/
 def fixMask : List Instr :=
@@ -135,8 +135,8 @@ theorem primeFix_ok {s : State} {B : Addr} {Z o w wx : Nat} {minv : BitVec 64} {
       hl sW (by decide), hMX₁, hg₁.hdr.harr aN (by decide), hg₁.hdr.hw]) rfl)
     fun s₂ ⟨⟨h15, h12, hbx, hm₂⟩, k₂⟩ => ?_)
   obtain hs₂ := hg₁.scr.congr k₂.2.2
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₂.mem → Keep [.r14] s₂ t → t.cf = s₂.cf →
-      MaskInv s₂ (off B o) (slot wx 8) (slot wx aN) c 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₂.mem → Keep [.r14] s₂ t →
+      MaskInv s₂ (off B o) (slot wx 8) (slot wx aN) c 0 t := fun t h14 hm k =>
     ⟨hs₂.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       fun i hi => absurd hi (Nat.not_lt_zero _)⟩
   refine WP.seq (WP.mono (wordLoop_ok (start := 0) (N := wx) (by omega_using [hw2]) (by omega_using [hwx, hw30])

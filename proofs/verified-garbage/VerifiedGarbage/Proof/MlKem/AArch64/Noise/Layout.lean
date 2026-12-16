@@ -17,6 +17,8 @@ open VG VG.Impl.MlKem.AArch64
 structure Room (P : KemLay) : Prop where
   kg : KG.SV P + 48 ≤ P.scl - 1024*P.k
   kem : KEM.SV P + 48 ≤ P.scl - 1024*P.k
+  rest : KEM.SV P + 72 ≤ P.scl - 1024*P.k
+  save : KEM.SV P + 72 ≤ 32768
   size : 1024*P.k ≤ P.scl
 
 theorem room768 : Room lay768 := by constructor <;> decide +kernel

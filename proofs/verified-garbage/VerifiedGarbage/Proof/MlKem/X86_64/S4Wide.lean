@@ -186,58 +186,61 @@ theorem slt_q {x : BitVec 16} (h : x.toNat < 4096) : x.slt 0x0d01#16 = decide (x
   rw [BitVec.slt, e, show (0x0d01#16).toInt = 3329 from rfl]
   by_cases hq : x.toNat < 3329 <;> simp [hq] <;> omega_arith
 
+/-- `vpacksswb` of a comparison's words with themselves. -/
+theorem packs_bit {K : BitVec 128} {g : Nat → Bool} (hw : ∀ i < 8, word K i = if g i then (0xFFFF : BitVec 16) else 0)
+    {j : Nat} (hj : j < 16) : (XBinOp.eval .packsswb K K).getLsbD (8 * j + 7) = g (j % 8) := by
+  rw [packsswb_eval, getLsbD_ofBytes _ hj (by decide)]
+  have e : (if j < 8 then satSignedByte (word K j) else satSignedByte (word K (j - 8))) =
+      satSignedByte (word K (j % 8)) := by
+    split <;> congr 2 <;> omega_arith
+  rw [e, hw _ (Nat.mod_lt _ (by decide))]
+  cases g (j % 8) <;> decide
+
 theorem maskW_bit (X : BitVec 256) {l j : Nat} (hl : l < 2) (hj : j < 16) :
     (maskW X l).getLsbD (8 * j + 7) =
       decide (candN (fun k => (byteY X k).toNat) (8 * l + j % 8) < 3329) := by
-  have hw : ∀ i < 8, word (XBinOp.eval .pcmpgtw qW (candW X l)) i =
-      if candN (fun k => (byteY X k).toNat) (8 * l + i) < 3329 then (0xFFFF : BitVec 16) else 0 := fun i hi => by
-    have hc := cand_word X hl hi
-    rw [XBinOp.eval, word_ofWords _ hi, show word qW i = 0x0d01#16 by
-      rcases (by omega_arith : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7) with
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl,
-      slt_q (by rw [hc]; exact candN_lt' X _), hc]
-    simp only [decide_eq_true_eq]
-  simp only [maskW]
-  rw [packsswb_eval, getLsbD_ofBytes _ hj (by decide)]
-  have hk : (if j < 8 then j else j - 8) = j % 8 := by split <;> omega_arith
-  have e : (if j < 8 then satSignedByte (word (XBinOp.eval .pcmpgtw qW (candW X l)) j)
-      else satSignedByte (word (XBinOp.eval .pcmpgtw qW (candW X l)) (j - 8))) =
-      satSignedByte (word (XBinOp.eval .pcmpgtw qW (candW X l)) (j % 8)) := by
-    split <;> congr 2 <;> omega_arith
-  rw [e, hw _ (Nat.mod_lt _ (by decide))]
-  by_cases h : candN (fun k => (byteY X k).toNat) (8 * l + j % 8) < 3329
-  · rw [itT h, decide_eq_true h]; decide
-  · rw [itF h, decide_eq_false h]; decide
+  refine packs_bit (g := fun i => decide (candN (fun k => (byteY X k).toNat) (8 * l + i) < 3329)) (fun i hi => ?_) hj
+  have hc := cand_word X hl hi
+  rw [XBinOp.eval, word_ofWords _ hi, show word qW i = 0x0d01#16 by
+    rcases (by omega_arith : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl,
+    slt_q (by rw [hc]; exact candN_lt' X _), hc]
 
 theorem bsum_chunk (g : Nat → Bool) (n : Nat) :
     bsum g (n + 8) = bsum g n + 2 ^ n * bsum (fun i => g (n + i)) 8 := bsum_add g n 8
 
-/-- `vpmovmskb` of the two lanes: `m₀` in bits 0 to 7 and 8 to 15, `m₁` in bits 16 to 23 and 24 to 31. -/
-theorem mask_toNat (X : BitVec 256) :
-    (byteMask (maskW X 1 ++ maskW X 0) 32).toNat =
-      maskL X 0 + 256 * maskL X 0 + 65536 * maskL X 1 + 16777216 * maskL X 1 := by
-  have hbit : ∀ j < 32, (maskW X 1 ++ maskW X 0).getLsbD (8 * j + 7) =
-      decide (candN (fun k => (byteY X k).toNat) (8 * (j / 16) + j % 8) < 3329) := fun j hj => by
+/-- `vpmovmskb` of two lanes whose bytes are masks of `G l`, twice: `m₀` in bits 0 to 7 and 8 to 15, `m₁` in
+bits 16 to 23 and 24 to 31. -/
+theorem mask_gen {P : Nat → BitVec 128} {G : Nat → Nat → Bool}
+    (h : ∀ l < 2, ∀ j < 16, (P l).getLsbD (8 * j + 7) = G l (j % 8)) :
+    (byteMask (P 1 ++ P 0) 32).toNat =
+      bsum (G 0) 8 + 256 * bsum (G 0) 8 + 65536 * bsum (G 1) 8 + 16777216 * bsum (G 1) 8 := by
+  have hbit : ∀ j < 32, (P 1 ++ P 0).getLsbD (8 * j + 7) = G (j / 16) (j % 8) := fun j hj => by
     rw [BitVec.getLsbD_append]
-    by_cases h : j < 16
-    · rw [itT (show 8 * j + 7 < 128 by omega_arith), maskW_bit X (by decide) h, Nat.div_eq_of_lt h]
+    by_cases h' : j < 16
+    · rw [itT (show 8 * j + 7 < 128 by omega_arith), h 0 (by decide) j h', Nat.div_eq_of_lt h']
     · rw [itF (show ¬ 8 * j + 7 < 128 by omega_arith), show 8 * j + 7 - 128 = 8 * (j - 16) + 7 by omega_arith,
-        maskW_bit X (by decide) (show j - 16 < 16 by omega_arith), show j / 16 = 1 by omega_arith,
+        h 1 (by decide) _ (show j - 16 < 16 by omega_arith), show j / 16 = 1 by omega_arith,
         show (j - 16) % 8 = j % 8 by omega_arith]
-  have hl : ∀ l, maskL X l < 256 := fun l => bsum_lt _ 8
+  have hl : ∀ l, bsum (G l) 8 < 256 := fun l => bsum_lt _ 8
   rw [byteMask_eq _ (by decide), BitVec.toNat_ofNat]
-  generalize hg : (fun i => (maskW X 1 ++ maskW X 0).getLsbD (8 * i + 7)) = g
-  have hgj : ∀ j < 32, g j = decide (candN (fun k => (byteY X k).toNat) (8 * (j / 16) + j % 8) < 3329) :=
-    fun j hj => by rw [← hg]; exact hbit j hj
-  have B : ∀ n < 32, n % 8 = 0 → bsum (fun i => g (n + i)) 8 = maskL X (n / 16) := fun n hn h8 =>
+  generalize hg : (fun i => (P 1 ++ P 0).getLsbD (8 * i + 7)) = g
+  have hgj : ∀ j < 32, g j = G (j / 16) (j % 8) := fun j hj => by rw [← hg]; exact hbit j hj
+  have B : ∀ n < 32, n % 8 = 0 → bsum (fun i => g (n + i)) 8 = bsum (G (n / 16)) 8 := fun n hn h8 =>
     bsum_congr fun i hi => by rw [hgj _ (by omega_arith), show (n + i) / 16 = n / 16 by omega_arith, show (n + i) % 8 = i by omega_arith]
-  have b0 : bsum g 8 = maskL X 0 := by
+  have b0 : bsum g 8 = bsum (G 0) 8 := by
     rw [← B 0 (by decide) rfl]; exact bsum_congr fun i _ => by rw [Nat.zero_add]
   rw [show (32 : Nat) = 24 + 8 from rfl, bsum_chunk, show (24 : Nat) = 16 + 8 from rfl, bsum_chunk,
     show (16 : Nat) = 8 + 8 from rfl, bsum_chunk, B 8 (by decide) rfl, B 16 (by decide) rfl, B 24 (by decide) rfl, b0]
   have := hl 0; have := hl 1
   simp only [Nat.reduceDiv, Nat.reducePow]
   omega_arith
+
+theorem mask_toNat (X : BitVec 256) :
+    (byteMask (maskW X 1 ++ maskW X 0) 32).toNat =
+      maskL X 0 + 256 * maskL X 0 + 65536 * maskL X 1 + 16777216 * maskL X 1 :=
+  mask_gen (P := maskW X) (G := fun l i => decide (candN (fun k => (byteY X k).toNat) (8 * l + i) < 3329))
+    fun _ hl _ hj => maskW_bit X hl hj
 
 /-! ## The compaction -/
 
@@ -443,22 +446,25 @@ theorem vidx_ok {s : State} {E : Nat} (hE : (s.gpr .rax).toNat = E) (hE32 : E < 
   · simp only [BitVec.toNat_setWidth, BitVec.toNat_add, BitVec.toNat_ushiftRight, hE, Nat.shiftRight_eq_div_pow]
     omega_arith
 
-open VG.Impl.MlKem.X86_64.Sample4 (aJ16 idxE numE tblName tblWords oNum) in
-theorem ea_aJ16 (s : State) : s.ea aJ16 = s.gpr .rbp + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat) := by
-  simp only [State.ea, aJ16, show BitVec.ofInt 64 0 = 0#64 from rfl, BitVec.add_zero]
+open VG.Impl.MlKem.X86_64.Sample4 (wJ) in
+theorem ea_wJ (s : State) (b : Reg) : s.ea (wJ b) = s.gpr b + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat) := by
+  simp only [State.ea, wJ, show BitVec.ofInt 64 0 = 0#64 from rfl, BitVec.add_zero]
   congr 1
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_mul, BitVec.toNat_ofNat]
   omega_arith
 
-open VG.Impl.MlKem.X86_64.Sample4 (aJ16 idxE numE tblName tblWords oNum) in
+theorem ea_aJ16 (s : State) : s.ea VG.Impl.MlKem.X86_64.Sample4.aJ16 =
+    s.gpr .rbp + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat) := ea_wJ s .rbp
+
+open VG.Impl.MlKem.X86_64.Sample4 (idxE numE tblName tblWords oNum) in
 theorem ea_idxE {s : State} {r : Reg} {M : Nat} (h : (s.gpr r).toNat = 2 * M) (hM : M < 256)
     (ht : s.gpr .r11 = s.syms tblName) : (s.ea (idxE r) - s.syms tblName).toNat = 8 * (2 * M) := by
   simp only [State.ea, idxE, ht, show BitVec.ofInt 64 0 = 0#64 from rfl, BitVec.add_zero,
     VG.Offset.add_sub_cancel_left, BitVec.toNat_mul, h, BitVec.toNat_ofNat]
   omega_arith
 
-open VG.Impl.MlKem.X86_64.Sample4 (aJ16 idxE numE tblName tblWords oNum) in
+open VG.Impl.MlKem.X86_64.Sample4 (idxE numE tblName tblWords oNum) in
 theorem ea_numE {s : State} {r : Reg} {M : Nat} (h : (s.gpr r).toNat = 2 * M) (hM : M < 256)
     (ht : s.gpr .r11 = s.syms tblName) : (s.ea (numE r) - s.syms tblName).toNat = 8 * (524 + M) := by
   simp only [State.ea, numE, ht, oNum, show BitVec.ofInt 64 ((4192 : Nat) : Int) = BitVec.ofNat 64 4192 from rfl,
@@ -475,112 +481,142 @@ theorem cntL_le (X : BitVec 256) (l : Nat) : cntL X l ≤ 8 := by
   unfold cntL setBits; exact Nat.le_trans (List.length_filter_le _ _) (by simp)
 
 section
-open VG.Impl.MlKem.X86_64.Sample4 (vputA vputB tblName tblWords idxE numE aJ16)
+open VG.Impl.MlKem.X86_64.Sample4 (vputA vputB tblName tblWords idxE numE wJ)
 open VG.Impl.Sha3.X86_64.X4 (vb)
 
-/-- The state after `vputA` from `s`, with the candidates of `X`. -/
-structure VPA (X : BitVec 256) (s s' : State) : Prop where
-  mem : s'.mem = s.mem.writeW (s.gpr .rbp + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) (compW X 0)
-  rdi : (s'.gpr .rdi).toNat = (s.gpr .rdi).toNat + cntL X 0
-  hi : s'.lane .xmm0 1 = compW X 1
-  rax : (s'.gpr .rax).toNat = 2 * maskL X 1
-  vc : VC s'
+/-- The words of `V` that the mask `M` has, at the bottom. -/
+abbrev compV (V : BitVec 128) (M : Nat) : BitVec 128 := XBinOp.eval .pshufb V (idxV M)
+
+/-- The state after `vputA` from `s`, with the words `V l` of lane `l` and their mask `M l`. -/
+structure VPG (b : Reg) (V : Nat → BitVec 128) (M : Nat → Nat) (s s' : State) : Prop where
+  mem : s'.mem = s.mem.writeW (s.gpr b + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) (compV (V 0) (M 0))
+  rdi : (s'.gpr .rdi).toNat = (s.gpr .rdi).toNat + (setBits (M 0)).length
+  hi : s'.lane .xmm0 1 = compV (V 1) (M 1)
+  rax : (s'.gpr .rax).toNat = 2 * M 1
+  lane : ∀ r, r ≠ .xmm0 → r ≠ .xmm2 → r ≠ .xmm3 → ∀ l < 2, s'.lane r l = s.lane r l
   rd : s'.rd = s.rd
   wr : s'.wr = s.wr
   syms : s'.syms = s.syms
   gpr : ∀ r, r ≠ .rax → r ≠ .rdx → r ≠ .rdi → s'.gpr r = s.gpr r
 
-/-- The candidates less than `q` of the low lane to `a[j..]`, and `j` advanced by their number. -/
-theorem vputA_ok {s : State} (hc : VC s) {X : BitVec 256} (h0 : ∀ l < 2, s.lane .xmm0 l = candW X l)
-    (hrax : (s.gpr .rax).toNat = maskL X 0 + 256 * maskL X 0 + 65536 * maskL X 1 + 16777216 * maskL X 1)
+theorem setBits_length_le (m : Nat) : (setBits m).length ≤ 8 := by
+  unfold setBits; exact Nat.le_trans (List.length_filter_le _ _) (by simp)
+
+/-- The words that the mask has of the low lane to `b[j..]`, and `j` advanced by their number. -/
+theorem vputA_gen {b : Reg} (hb1 : b ≠ .rax) (hb2 : b ≠ .rdx) {s : State} {V : Nat → BitVec 128} {M : Nat → Nat}
+    (h0 : ∀ l < 2, s.lane .xmm0 l = V l) (hm0 : M 0 < 256) (hm1 : M 1 < 256)
+    (hrax : (s.gpr .rax).toNat = M 0 + 256 * M 0 + 65536 * M 1 + 16777216 * M 1)
     (ht : s.gpr .r11 = s.syms tblName) (hdi : (s.gpr .rdi).toNat < 2 ^ 32)
-    (hout0 : InRegions s.wr (s.gpr .rbp + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) 16) :
-    WP isa (.block vputA) s (VPA X s) := by
-  have hm0 : maskL X 0 < 256 := bsum_lt _ 8
-  have hm1 : maskL X 1 < 256 := bsum_lt _ 8
-  have c0 := cntL_le X 0
-  rw [show vputA = [.mov32 .rdx (.reg .rax), .alu32 .and .rdx (.imm 0xff), .shift32 .shr .rax 24,
+    (hout0 : InRegions s.wr (s.gpr b + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) 16) :
+    WP isa (.block (vputA b)) s (VPG b V M s) := by
+  have c0 := setBits_length_le (M 0)
+  rw [show vputA b = [.mov32 .rdx (.reg .rax), .alu32 .and .rdx (.imm 0xff), .shift32 .shr .rax 24,
       .alu32 .add .rdx (.reg .rdx), .alu32 .add .rax (.reg .rax)] ++
       [.vmovdquTbl .xmm2 (idxE .rdx) tblName tblWords, .vmovdquTbl .xmm3 (idxE .rax) tblName tblWords,
         .vop (.vinserti128 .xmm2 .xmm2 .xmm3 1), vb .vpshufb .xmm0 .xmm0 .xmm2,
-        .vmovdquStore .l128 aJ16 .xmm0, .aluTbl .add .rdi (numE .rdx) tblName tblWords] from rfl,
+        .vmovdquStore .l128 (wJ b) .xmm0, .aluTbl .add .rdi (numE .rdx) tblName tblWords] from rfl,
     WP.block_append_iff]
   refine WP.mono (vidx_ok hrax (by omega_arith)) fun s1 ⟨⟨hdx, hax, hm, hln, hsy⟩, k1⟩ => ?_
-  rw [show (maskL X 0 + 256 * maskL X 0 + 65536 * maskL X 1 + 16777216 * maskL X 1) % 256 = maskL X 0 by omega_arith] at hdx
-  rw [show (maskL X 0 + 256 * maskL X 0 + 65536 * maskL X 1 + 16777216 * maskL X 1) / 2 ^ 24 = maskL X 1 by omega_arith]
-    at hax
+  rw [show (M 0 + 256 * M 0 + 65536 * M 1 + 16777216 * M 1) % 256 = M 0 by omega_arith] at hdx
+  rw [show (M 0 + 256 * M 0 + 65536 * M 1 + 16777216 * M 1) / 2 ^ 24 = M 1 by omega_arith] at hax
   have t1 : s1.gpr .r11 = s1.syms tblName := by rw [k1.gpr (by decide), hsy]; exact ht
-  refine wp_vtbl (o := 2 * maskL X 0) t1 (ea_idxE hdx hm0 t1) (by rw [tblWords_length]; omega_arith) fun s2 u2 => ?_
+  refine wp_vtbl (o := 2 * M 0) t1 (ea_idxE hdx hm0 t1) (by rw [tblWords_length]; omega_arith) fun s2 u2 => ?_
   have t2 : s2.gpr .r11 = s2.syms tblName := by rw [u2.gpr, u2.syms]; exact t1
-  refine wp_vtbl (o := 2 * maskL X 1) t2 (ea_idxE (by rw [u2.gpr]; exact hax) hm1 t2) (by rw [tblWords_length]; omega_arith)
+  refine wp_vtbl (o := 2 * M 1) t2 (ea_idxE (by rw [u2.gpr]; exact hax) hm1 t2) (by rw [tblWords_length]; omega_arith)
     fun s3 u3 => wp_vins1 fun s4 u4 => wp_vbin fun s5 u5 => ?_
-  have i0 : s4.lane .xmm2 0 = idxV (maskL X 0) := by
+  have i0 : s4.lane .xmm2 0 = idxV (M 0) := by
     rw [u4.val 0 (by decide), ite_eq_left rfl, u3.other _ (by decide) 0 (by decide), u2.val 0 (by decide),
       ite_eq_left rfl, tblWords_idx hm0 (by decide), tblWords_idx0 hm0, idxQ_pair]
-  have i1 : s4.lane .xmm2 1 = idxV (maskL X 1) := by
+  have i1 : s4.lane .xmm2 1 = idxV (M 1) := by
     rw [u4.val 1 (by decide), ite_eq_right (by decide), show s3.xmm .xmm3 = s3.lane .xmm3 0 from rfl,
       u3.val 0 (by decide), ite_eq_left rfl, tblWords_idx hm1 (by decide), tblWords_idx0 hm1, idxQ_pair]
-  have c5 : ∀ l < 2, s5.lane .xmm0 l = compW X l := fun l hl => by
+  have c5 : ∀ l < 2, s5.lane .xmm0 l = compV (V l) (M l) := fun l hl => by
     rw [u5.val l hl, u4.other _ (by decide) l hl, u3.other _ (by decide) l hl, u2.other _ (by decide) l hl, hln,
       h0 l hl]
     rcases (by omega_arith : l = 0 ∨ l = 1) with rfl | rfl
     · rw [i0]; rfl
     · rw [i1]; rfl
-  have v5 : VC s5 := (((hc.same hln).lupd u2 (.inr (.inr (.inl rfl)))).lupd u3 (.inr (.inr (.inr rfl)))).lupd u4
-    (.inr (.inr (.inl rfl))) |>.lupd u5 (.inl rfl)
+  have v5 : ∀ r, r ≠ .xmm0 → r ≠ .xmm2 → r ≠ .xmm3 → ∀ l < 2, s5.lane r l = s.lane r l := fun r r0 r2 r3 l hl => by
+    rw [u5.other r r0 l hl, u4.other r r2 l hl, u3.other r r3 l hl, u2.other r r2 l hl, hln]
   have g5 : s5.gpr = s1.gpr := by rw [u5.gpr, u4.gpr, u3.gpr, u2.gpr]
   have y5 : s5.syms = s.syms := by rw [u5.syms, u4.syms, u3.syms, u2.syms, hsy]
-  have bp : s5.gpr .rbp = s.gpr .rbp := by rw [g5, k1.gpr (by decide)]
+  have bp : s5.gpr b = s.gpr b := by rw [g5, k1.gpr (by simp [hb1, hb2])]
   have di : s5.gpr .rdi = s.gpr .rdi := by rw [g5, k1.gpr (by decide)]
-  refine wp_vst128s (a := s.gpr .rbp + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) (by rw [ea_aJ16, bp, di])
+  refine wp_vst128s (a := s.gpr b + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) (by rw [ea_wJ, bp, di])
     (by rw [u5.wr, u4.wr, u3.wr, u2.wr, k1.2.2]; exact hout0) fun s6 g6 l6 m6 r6 w6 y6 => ?_
   have t6 : s6.gpr .r11 = s6.syms tblName := by rw [g6, y6, g5, y5, k1.gpr (by decide)]; exact ht
-  refine wp_addTbl (o := 524 + maskL X 0) t6 (ea_numE (by rw [g6, g5]; exact hdx) hm0 t6)
+  refine wp_addTbl (o := 524 + M 0) t6 (ea_numE (by rw [g6, g5]; exact hdx) hm0 t6)
     (by rw [tblWords_length]; omega_arith) fun s7 u7 => WP.block_nil ?_
-  refine ⟨?_, ?_, ?_, ?_, ((v5.same l6).gupd u7), ?_, ?_, ?_, fun r h1 h2 h3 => ?_⟩
+  refine ⟨?_, ?_, ?_, ?_, fun r r0 r2 r3 l hl => ?_, ?_, ?_, ?_, fun r h1 h2 h3 => ?_⟩
   · rw [u7.mem, m6, show s5.xmm .xmm0 = s5.lane .xmm0 0 from rfl, c5 0 (by decide), u5.mem, u4.mem, u3.mem, u2.mem,
       hm]
   · rw [u7.gpr, BitVec.toNat_add, tblWords_cnt hm0, g6, di, BitVec.toNat_ofNat]
-    simp only [cntL] at c0 ⊢; omega_arith
+    omega_arith
   · rw [u7.lane, l6, c5 1 (by decide)]
   · rw [u7.other _ (by decide), g6, g5]; exact hax
+  · rw [u7.lane, l6, v5 r r0 r2 r3 l hl]
   · rw [u7.rd, r6, u5.rd, u4.rd, u3.rd, u2.rd, k1.2.1]
   · rw [u7.wr, w6, u5.wr, u4.wr, u3.wr, u2.wr, k1.2.2]
   · rw [u7.syms, y6, y5]
   · rw [u7.other r h3, g6, g5, k1.gpr (by simp [h1, h2])]
 
-/-- The high lane's to `a[j..]`, `j` advanced by their number and `rsi` by 24. -/
-theorem vputB_ok {s t : State} {X : BitVec 256} (hv : VPA X s t) (ht : s.gpr .r11 = s.syms tblName)
+/-- The state after `vputB` too. -/
+structure VPH (b : Reg) (n : BitVec 32) (V : Nat → BitVec 128) (M : Nat → Nat) (s s' : State) : Prop where
+  mem : s'.mem = (s.mem.writeW (s.gpr b + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) (compV (V 0) (M 0))).writeW
+    (s.gpr b + BitVec.ofNat 64 (2 * ((s.gpr .rdi).toNat + (setBits (M 0)).length))) (compV (V 1) (M 1))
+  rdi : (s'.gpr .rdi).toNat = (s.gpr .rdi).toNat + (setBits (M 0)).length + (setBits (M 1)).length
+  rsi : s'.gpr .rsi = s.gpr .rsi + n.signExtend 64
+  lane : ∀ r, r ≠ .xmm0 → r ≠ .xmm2 → r ≠ .xmm3 → ∀ l < 2, s'.lane r l = s.lane r l
+  rd : s'.rd = s.rd
+  wr : s'.wr = s.wr
+  syms : s'.syms = s.syms
+  gpr : ∀ r, r ≠ .rax → r ≠ .rdx → r ≠ .rdi → r ≠ .rsi → s'.gpr r = s.gpr r
+
+/-- The high lane's to `b[j..]`, `j` advanced by their number and `rsi` by `n`. -/
+theorem vputB_gen {b : Reg} {n : BitVec 32} (hb1 : b ≠ .rax) (hb2 : b ≠ .rdx) (hb3 : b ≠ .rdi) {s t : State}
+    {V : Nat → BitVec 128} {M : Nat → Nat} (hm1 : M 1 < 256) (hv : VPG b V M s t) (ht : s.gpr .r11 = s.syms tblName)
     (hdi : (s.gpr .rdi).toNat < 2 ^ 32)
-    (hout1 : InRegions s.wr (s.gpr .rbp + BitVec.ofNat 64 (2 * ((s.gpr .rdi).toNat + cntL X 0))) 16) :
-    WP isa (.block vputB) t fun s' =>
-      s'.mem = (s.mem.writeW (s.gpr .rbp + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) (compW X 0)).writeW
-        (s.gpr .rbp + BitVec.ofNat 64 (2 * ((s.gpr .rdi).toNat + cntL X 0))) (compW X 1) ∧
-      (s'.gpr .rdi).toNat = (s.gpr .rdi).toNat + cntL X 0 + cntL X 1 ∧ s'.gpr .rsi = s.gpr .rsi + 24 ∧ VC s' ∧
-      s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.syms = s.syms ∧
-      ∀ r, r ≠ .rax → r ≠ .rdx → r ≠ .rdi → r ≠ .rsi → s'.gpr r = s.gpr r := by
-  have hm1 : maskL X 1 < 256 := bsum_lt _ 8
-  have c0 := cntL_le X 0; have c1 := cntL_le X 1
+    (hout1 : InRegions s.wr (s.gpr b + BitVec.ofNat 64 (2 * ((s.gpr .rdi).toNat + (setBits (M 0)).length))) 16) :
+    WP isa (.block (vputB b n)) t (VPH b n V M s) := by
+  have c0 := setBits_length_le (M 0); have c1 := setBits_length_le (M 1)
   have tt : t.gpr .r11 = t.syms tblName := by
     rw [hv.gpr _ (by decide) (by decide) (by decide), hv.syms]; exact ht
   refine wp_vext128 fun s8 u8 => ?_
-  refine wp_vst128s (a := s.gpr .rbp + BitVec.ofNat 64 (2 * ((s.gpr .rdi).toNat + cntL X 0)))
-    (by rw [ea_aJ16, u8.gpr, hv.rdi, hv.gpr _ (by decide) (by decide) (by decide)])
+  refine wp_vst128s (a := s.gpr b + BitVec.ofNat 64 (2 * ((s.gpr .rdi).toNat + (setBits (M 0)).length)))
+    (by rw [ea_wJ, u8.gpr, hv.rdi, hv.gpr _ hb1 hb2 hb3])
     (by rw [u8.wr, hv.wr]; exact hout1) fun s9 g9 l9 m9 r9 w9 y9 => ?_
   have t9 : s9.gpr .r11 = s9.syms tblName := by rw [g9, y9, u8.syms, u8.gpr]; exact tt
-  refine wp_addTbl (o := 524 + maskL X 1) t9 (ea_numE (by rw [g9, u8.gpr]; exact hv.rax) hm1 t9)
+  refine wp_addTbl (o := 524 + M 1) t9 (ea_numE (by rw [g9, u8.gpr]; exact hv.rax) hm1 t9)
     (by rw [tblWords_length]; omega_arith) fun s10 u10 => wp_addi' fun s11 u11 => WP.block_nil ?_
-  have x8 : s8.xmm .xmm0 = compW X 1 := by
+  have x8 : s8.xmm .xmm0 = compV (V 1) (M 1) := by
     rw [show s8.xmm .xmm0 = s8.lane .xmm0 0 from rfl, u8.val 0 (by decide), ite_eq_left rfl, hv.hi]
-  refine ⟨?_, ?_, ?_, (((hv.vc.lupd u8 (.inl rfl)).same l9).gupd u10).gupd u11, ?_, ?_, ?_, fun r h1 h2 h3 h4 => ?_⟩
+  refine ⟨?_, ?_, ?_, fun r r0 r2 r3 l hl => ?_, ?_, ?_, ?_, fun r h1 h2 h3 h4 => ?_⟩
   · rw [u11.mem, u10.mem, m9, u8.mem, x8, hv.mem]
   · rw [u11.other _ (by decide), u10.gpr, BitVec.toNat_add, tblWords_cnt hm1, g9, u8.gpr, hv.rdi, BitVec.toNat_ofNat]
-    simp only [cntL] at c0 c1 ⊢; omega_arith
-  · rw [u11.gpr, u10.other _ (by decide), g9, u8.gpr, hv.gpr _ (by decide) (by decide) (by decide)]; rfl
+    omega_arith
+  · rw [u11.gpr, u10.other _ (by decide), g9, u8.gpr, hv.gpr _ (by decide) (by decide) (by decide)]
+  · rw [u11.lane, u10.lane, l9, u8.other r r0 l hl, hv.lane r r0 r2 r3 l hl]
   · rw [u11.rd, u10.rd, r9, u8.rd, hv.rd]
   · rw [u11.wr, u10.wr, w9, u8.wr, hv.wr]
   · rw [u11.syms, u10.syms, y9, u8.syms, hv.syms]
   · rw [u11.other r h4, u10.other r h3, g9, u8.gpr, hv.gpr r h1 h2 h3]
+
+theorem VC.of {s s' : State} (h : VC s)
+    (hl : ∀ r, r ≠ .xmm0 → r ≠ .xmm2 → r ≠ .xmm3 → ∀ l < 2, s'.lane r l = s.lane r l) : VC s' :=
+  ⟨fun l h' => by rw [hl _ (by decide) (by decide) (by decide) l h', h.c8 l h'],
+    fun l h' => by rw [hl _ (by decide) (by decide) (by decide) l h', h.c9 l h'],
+    fun l h' => by rw [hl _ (by decide) (by decide) (by decide) l h', h.c10 l h']⟩
+
+/-- The state after `vputA` from `s`, with the candidates of `X`. -/
+abbrev VPA (X : BitVec 256) (s s' : State) : Prop := VPG .rbp (candW X) (maskL X) s s'
+
+/-- The candidates less than `q` of the low lane to `a[j..]`, and `j` advanced by their number. -/
+theorem vputA_ok {s : State} {X : BitVec 256} (h0 : ∀ l < 2, s.lane .xmm0 l = candW X l)
+    (hrax : (s.gpr .rax).toNat = maskL X 0 + 256 * maskL X 0 + 65536 * maskL X 1 + 16777216 * maskL X 1)
+    (ht : s.gpr .r11 = s.syms tblName) (hdi : (s.gpr .rdi).toNat < 2 ^ 32)
+    (hout0 : InRegions s.wr (s.gpr .rbp + BitVec.ofNat 64 (2 * (s.gpr .rdi).toNat)) 16) :
+    WP isa (.block vputA) s (VPA X s) :=
+  vputA_gen (by decide) (by decide) h0 (bsum_lt _ 8) (bsum_lt _ 8) hrax ht hdi hout0
 
 end
 

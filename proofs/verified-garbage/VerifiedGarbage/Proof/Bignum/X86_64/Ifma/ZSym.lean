@@ -2,6 +2,7 @@ module
 
 public import VerifiedGarbage.Proof.Bignum.X86_64.Ifma.ESym
 import VerifiedGarbage.Proof.Framework.X86_64.Avx
+import VerifiedGarbage.Proof.Framework.X86_64.Avx512
 
 /-!
 # Straight-line `EVEX.512` code, quadword by quadword
@@ -35,61 +36,9 @@ open VG.Impl.Rsa.X86_64.CrtIfma (vreg)
 /-- Quadword `k` (`k < 8`) of `zmm` register `r`. -/
 def qz (s : State) (r : VReg) (k : Nat) : BitVec 64 := qword (s.vz r (k / 2)) (k % 2)
 
-/-- The lanes of a register's low half are those of its `ymm` register. -/
-theorem vz_lo (s : State) (r : VReg) {i : Nat} (hi : i < 2) : s.vz r i = lane256 (s.vy r) i := by
-  cases r with
-  | lo r =>
-    simp only [State.vz, State.zlane, hi, ite_true, State.lane, State.vy, State.ymm, lane256]
-    rcases (by omega_using [hi] : i = 0 ∨ i = 1) with rfl | rfl
-    · rw [Nat.mul_zero, lane_app0]; rfl
-    · rw [Nat.mul_one, lane_app1]; rfl
-  | hi r => simp only [State.vz, State.zlaneH, hi, ite_true, State.vy, lane256]
-
 /-- A quadword of a register's low half is its `ymm` register's. -/
 theorem qz_lo (s : State) (r : VReg) {k : Nat} (hk : k < 4) : qz s r k = qv s r k := by
   rw [qz, vz_lo s r (by omega_using [hk]), qv, qword256_eq]; rfl
-
-/-- The lanes after an `EVEX.512` write. -/
-theorem vz_setVz (s : State) (d r : VReg) (L : Nat → BitVec 128) {i : Nat} (hi : i < 4) :
-    (s.setVz d (L 0) (L 1) (L 2) (L 3)).vz r i = if r = d then L i else s.vz r i := by
-  cases d with
-  | lo d =>
-    cases r with
-    | lo r =>
-      simp only [State.setVz, State.vz, State.zlane, State.lane, State.setZ, VReg.lo.injEq]
-      rcases VG.X86_64.cases4 hi with rfl | rfl | rfl | rfl <;>
-        simp only [Nat.reduceLT, ite_true, ite_false, Nat.one_ne_zero, Nat.reduceSub, Nat.mul_zero, Nat.mul_one] <;>
-        split <;> first | rfl | exact lane_app0 _ _ | exact lane_app1 _ _
-    | hi r => simp only [State.setVz, State.vz, State.setZ, reduceCtorEq, ite_false]; rfl
-  | hi d =>
-    cases r with
-    | lo r => simp only [State.setVz, State.vz, State.setZH, reduceCtorEq, ite_false]; rfl
-    | hi r =>
-      simp only [State.setVz, State.vz, State.zlaneH, State.setZH, VReg.hi.injEq]
-      rcases VG.X86_64.cases4 hi with rfl | rfl | rfl | rfl <;>
-        simp only [Nat.reduceLT, ite_true, ite_false, Nat.reduceSub, Nat.mul_zero, Nat.mul_one] <;>
-        split <;> first | rfl | exact lane_app0 _ _ | exact lane_app1 _ _
-
-/-- The lanes after an `EVEX.256` write: the high half is zero. -/
-theorem vz_setVy (s : State) (d r : VReg) (v : BitVec 256) {i : Nat} (hi : i < 4) :
-    (s.setVy d v).vz r i = if r = d then (if i < 2 then lane256 v i else 0) else s.vz r i := by
-  cases d with
-  | lo d =>
-    cases r with
-    | lo r =>
-      simp only [State.setVy, State.vz, State.zlane, State.lane, State.setV, VReg.lo.injEq, lane256]
-      rcases VG.X86_64.cases4 hi with rfl | rfl | rfl | rfl <;>
-        simp only [Nat.reduceLT, ite_true, ite_false, Nat.one_ne_zero, Nat.reduceSub, Nat.mul_zero, Nat.mul_one] <;>
-        split <;> first | rfl | exact (BitVec.eq_of_getLsbD_eq fun j hj => by simp)
-    | hi r => simp only [State.setVy, State.vz, State.setV, reduceCtorEq, ite_false]; rfl
-  | hi d =>
-    cases r with
-    | lo r => simp only [State.setVy, State.vz, reduceCtorEq, ite_false]; rfl
-    | hi r =>
-      simp only [State.setVy, State.vz, State.zlaneH, VReg.hi.injEq, lane256]
-      rcases VG.X86_64.cases4 hi with rfl | rfl | rfl | rfl <;>
-        simp only [Nat.reduceLT, ite_true, ite_false, Nat.reduceSub, Nat.mul_zero, Nat.mul_one] <;>
-        split <;> first | rfl | exact (BitVec.eq_of_getLsbD_eq fun j hj => by simp)
 
 theorem div2_lt {k : Nat} (hk : k < 8) : k / 2 < 4 := by omega_using [hk]
 

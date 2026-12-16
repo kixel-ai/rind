@@ -11,7 +11,7 @@ set_option maxHeartbeats 2000000
 private def encoded (op : VShiftOp) (w sh : Nat) :=
   match op with
   | .shl | .sli => w + sh
-  | .sshr | .ushr | .sri => 2*w - sh
+  | .sshr | .ushr | .usra | .sri => 2*w - sh
 
 private def fields (op : VShiftOp) (d n : VReg) (imm : BitVec 7) : Fields :=
   let h := imm.extractLsb' 3 4
@@ -21,13 +21,14 @@ private def fields (op : VShiftOp) (d n : VReg) (imm : BitVec 7) : Fields :=
   | .sli => .sli (vec d) (vec n) b h 1
   | .sri => .sri (vec d) (vec n) b h 1
   | .sshr => .sshr (vec d) (vec n) 0 0 b h 0 1
+  | .usra => .ushr (vec d) (vec n) 1 0 b h 1 1
   | .ushr => .ushr (vec d) (vec n) 0 0 b h 1 1
 
 private theorem interval (op : VShiftOp) (a : VArr) (sh : Nat) (h : op.ok a.esize sh) :
     a.esize ≤ encoded op a.esize sh ∧ encoded op a.esize sh < 2*a.esize := by
   cases op <;> simp [encoded, VShiftOp.ok] at h ⊢ <;> omega
 
-private theorem shift_word (op : VShiftOp) (a : VArr) (d n : VReg) (sh : Nat) (h : op.ok a.esize sh) :
+private theorem shift_word (op : VShiftOp) (a : VArr) (d n : VReg) (sh : Nat) (plain : op ≠ .usra) (h : op.ok a.esize sh) :
     Decodes (.vop (.shift op a d n sh)) (fields op d n (.ofNat 7 (encoded op a.esize sh))) := by
   have := vec_lt d
   have := vec_lt n
@@ -39,7 +40,8 @@ private theorem shift_word (op : VShiftOp) (a : VArr) (d n : VReg) (sh : Nat) (h
     have eq := congrArg BitVec.toNat zero
     simp [BitVec.toNat_ofNat, Nat.shiftRight_eq_div_pow] at eq
     omega
-  cases op <;> simp only [encoded] at lt nz ⊢ <;> simp [VShiftOp.ok] at h
+  cases op <;> try contradiction
+  all_goals simp only [encoded] at lt nz ⊢ <;> simp [VShiftOp.ok] at h
   all_goals
     simp [Decodes, Instr.encode, VOp.encode, Enc.v2, h]
     apply pack
@@ -68,15 +70,17 @@ private theorem decode_shift (a : VArr) (x : Nat) (h : a.esize ≤ x ∧ x < 2*a
     apply Nat.mod_eq_of_lt
     cases a <;> simp [VArr.esize] at h <;> omega
 
-theorem shift_refines (op : VShiftOp) (a : VArr) (d n : VReg) (sh : Nat) (h : op.ok a.esize sh) :
+theorem shift_refines (op : VShiftOp) (a : VArr) (d n : VReg) (sh : Nat) (legal : op ≠ .usra ∧ op.ok a.esize sh) :
     Refines execute (.vop (.shift op a d n sh)) := by
+  obtain ⟨plain, h⟩ := legal
   apply simd_refines (d := d) (value := fun s => a.map2 (op.eval sh) (s.v d) (s.v n))
-    (shift_word op a d n sh h) (by cases op <;> rfl) (fun _ => by simp [VOp.eval, h])
+    (shift_word op a d n sh plain h) (by cases op <;> rfl) (fun _ => by simp [VOp.eval, h])
   intro s b rel
   obtain ⟨nz, q, size, imm⟩ := decode_shift a _ (interval op a sh h)
   have le : sh ≤ 2 * a.esize := by cases op <;> simp [VShiftOp.ok] at h <;> omega
   rw [← map_lanes, ← rel.low, ← rel.low]
-  cases op <;> simp only [execute, run, fields, vec_nat, nz, q, size, imm,
+  cases op <;> try contradiction
+  all_goals simp only [execute, run, fields, vec_nat, nz, q, size, imm,
     decode_shl_advsimd_aarch64_instrs_vector_shift_left_simd,
     decode_sli_advsimd_aarch64_instrs_vector_shift_left_insert_simd,
     decode_sri_advsimd_aarch64_instrs_vector_shift_right_insert_simd,

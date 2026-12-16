@@ -3,6 +3,7 @@ module
 public import VerifiedGarbage.Impl.Ecdsa.BrainpoolP384r1.AArch64
 public import VerifiedGarbage.Impl.BrainpoolP384r1.CombTable7
 public import VerifiedGarbage.Impl.Weierstrass.AArch64.TCombGeneral
+public import VerifiedGarbage.Impl.Ecdsa.Verify.AArch64.Sum
 
 /-! # Fixed-base brainpoolP384r1 signing on AArch64
 
@@ -21,9 +22,7 @@ def combCfg : Cfg := { brainpoolp384r1 with
   start := VG.Impl.BrainpoolP384r1.comb7Start
   tsym := "VG_BRAINPOOLP384R1_COMB7" }
 
-def b3 : Nat := combCfg.mont (3 * combCfg.C.b)
-
-def comb : Prog isa := combCfg.combCfg.generalComb b3
+def comb : Prog isa := Impl.Ecdsa.Verify.AArch64.GeneralSum.comb combCfg
 
 def signComb : Prog isa := combCfg.signWith comb
 

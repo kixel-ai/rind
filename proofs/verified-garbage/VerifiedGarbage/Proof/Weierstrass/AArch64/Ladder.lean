@@ -101,16 +101,16 @@ structure AddsPost (L : LadderCfg) (C : Curve) (base : Addr) (size : Nat) (E : N
 /-- The two additions, from a state holding `E` in the slots `ladR`. -/
 theorem ladAdds_ok {L : LadderCfg} {C : Curve} {base : Addr} {size : Nat} (hL : LadLay L size)
     (hA : LadA L) (hp : UnitMod C.p (2 ^ (64 * L.M.n))) {E : Nat → Fe C} {s : State}
-    (hI : Inv L.M base size C.p (· ∈ ladSlots L) (ladR L) E s) (a0 : Bool) {rest : Prog isa}
+    (hI : Inv L.M base size C.p (· ∈ ladSlots L) (ladR L) E s) (a0 : Bool) {f : Option String} {rest : Prog isa}
     {Q : State → Prop} (h : ∀ s', AddsPost L C base size E a0 s s' → WP isa rest s' Q) :
-    WP isa (.seq (fprogB L.M (ladDblOps L a0) true) (.seq (fprogB L.M (ladAddOps L a0) true) rest))
+    WP isa (.seq (ladProg f L.M (ladDblOps L a0)) (.seq (ladProg f L.M (ladAddOps L a0)) rest))
       s Q := by
   obtain ⟨N₁, N₂, h₁, h₂, e₁, e₂, r₁, r₂⟩ := ladOps C L a0
   rw [e₁, e₂]
   have hV₂ : ∀ x ∈ rcbR L.S L.D L.G, x ∈ [L.D.x, L.D.y, L.D.z] ++ ladR L := by sub_list
-  refine WP.seq (WP.mono (ofN_ok hL.lay hA.al hp h₁ hL.a1 (ladR_S₁ L) (hA.low (ladR_S₁ L)) hI (ladR_V₁ L))
+  refine WP.seq (WP.mono (ofN_progs_ok (fun ops {_ _ _} hI hS hLo hR => ladProg_ok hL.lay hA.al hp ops hI hS hLo hR) h₁ hL.a1 (ladR_S₁ L) (hA.low (ladR_S₁ L)) hI (ladR_V₁ L))
     fun s₂ ⟨k₂, I₂, t₂⟩ => ?_)
-  refine WP.seq (WP.mono (ofN_ok hL.lay hA.al hp h₂ hL.a2 (ladR_S₂ L) (hA.low (ladR_S₂ L)) I₂ hV₂)
+  refine WP.seq (WP.mono (ofN_progs_ok (fun ops {_ _ _} hI hS hLo hR => ladProg_ok hL.lay hA.al hp ops hI hS hLo hR) h₂ hL.a2 (ladR_S₂ L) (hA.low (ladR_S₂ L)) I₂ hV₂)
     fun s₃ ⟨k₃, I₃, t₃⟩ => h s₃ ?_)
   have n₂ : ∀ x, x ∉ rcbW L.S L.D → runOps (ofN N₁ L.S L.R L.R L.D) E x = E x := fun x hx =>
     runOps_of_not_out _ _ fun op hop h => hx (h ▸ ofN_out h₁ op hop)
@@ -190,10 +190,10 @@ theorem ladSel_ok {L : LadderCfg} {base : Addr} {size : Nat} (hL : LadLay L size
 theorem ladderBody_ok {L : LadderCfg} {C : Curve} {base : Addr} {size k : Nat}
     {Q : Nat → Fe C → Fe C → Fe C → Prop} (hL : LadLay L size) (hA : LadA L) (hp : UnitMod C.p (2 ^ (64 * L.M.n)))
     {s₀ : State} (hlt₀ : ∀ x ∈ ladRo L, wordsVal s₀.mem base x L.M.n < C.p)
-    {a0 : Bool} (hstep : Step L C base s₀ k Q a0)
+    {a0 : Bool} {f : Option String} (hstep : Step L C base s₀ k Q a0)
     (hbits : ∀ t < L.nbits, s₀.mem (off base (L.bits + t)) = if k.testBit t then 1 else 0)
     {j : Nat} {s : State} (hj : 1 ≤ j) (hjn : j ≤ L.nbits) (hI : LadInv L C base size Q s₀ s j) :
-    WP isa (ladderBody L a0) s fun s' =>
+    WP isa (ladderBody L a0 f) s fun s' =>
       LadInv L C base size Q s₀ s' (j - 1) ∧ s'.gpr .x19 = BitVec.ofNat 64 (j - 1) := by
   have hn := hI.scr.nowrap
   have hnb := hL.nbits
@@ -294,10 +294,10 @@ whose bits are the table at `L.bits`; only `powClob` and `ladW` change. -/
 theorem ladder_ok {L : LadderCfg} {C : Curve} {base : Addr} {size k : Nat}
     {Q : Nat → Fe C → Fe C → Fe C → Prop} (hL : LadLay L size) (hA : LadA L) (hp : UnitMod C.p (2 ^ (64 * L.M.n)))
     {s : State} (hs : Scr s base size) (hM : ModOkA L.M size C.p s.mem base)
-    (hlt : ∀ x ∈ ladR L, wordsVal s.mem base x L.M.n < C.p) {a0 : Bool} (hstep : Step L C base s k Q a0)
+    (hlt : ∀ x ∈ ladR L, wordsVal s.mem base x L.M.n < C.p) {a0 : Bool} {f : Option String} (hstep : Step L C base s k Q a0)
     (hR : Q L.nbits (tmv C L.M.n base s L.R.x) (tmv C L.M.n base s L.R.y) (tmv C L.M.n base s L.R.z))
     (hbits : ∀ t < L.nbits, s.mem (off base (L.bits + t)) = if k.testBit t then 1 else 0) :
-    WP isa (ladder L a0) s fun s' => KeepRegs (powClob L.M.n) s s' ∧ Unch base (ladW L) s.mem s'.mem ∧
+    WP isa (ladder L a0 f) s fun s' => KeepRegs (powClob L.M.n) s s' ∧ Unch base (ladW L) s.mem s'.mem ∧
       ModOkA L.M size C.p s'.mem base ∧
       (∀ x ∈ [L.R.x, L.R.y, L.R.z], wordsVal s'.mem base x L.M.n < C.p) ∧
       Q 0 (tmv C L.M.n base s' L.R.x) (tmv C L.M.n base s' L.R.y) (tmv C L.M.n base s' L.R.z) := by

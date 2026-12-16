@@ -25,7 +25,7 @@ section
 
 `V = 0x01…` and `K = 0x00…` (`initKV_ok`), the number of candidates
 (`initCnt_ok`), the arguments of `core` (`coreArgs_ok`), whether to go on
-(`goOn_ok`, `again_ok`, `stop_ok`), and the wiping of the frame (`wipe_ok`).
+(`goOn_ok`, `again_ok`, `stop_ok`).
 -/
 
 @[expose] public section
@@ -305,69 +305,6 @@ theorem stop_ok (hL : L.Ok) {t : State} (hc : Ctx L g m₀ t) :
       isa.eval (.nonzero .x .x12) t' = some false ∧ t'.gpr .x0 = t.gpr .x0 :=
   WP.mono (movz_ok hL hc (d := .x12) (by decide) (n := 0) (by decide)) fun _ h =>
     ⟨h.ctx, h.mem, by rw [eval_nonzero, h.val]; rfl, h.keep _ (by decide)⟩
-
-/-! ## Wiping the frame -/
-
-theorem zeroN_ok {u : State} (hwr : u.wr = [L.FR, L.LR, L.OUT, L.SCR]) (h15 : u.gpr .x15 = L.B + BitVec.ofNat 64 16) :
-    ∀ k ≤ 16, WP isa (.block ((List.range k).map fun j => .str .x .x14 .x15 (8 * j))) u fun u' =>
-      u'.rd = u.rd ∧ u'.wr = u.wr ∧ u'.sp = u.sp ∧ u'.gpr = u.gpr ∧
-      Frame [⟨L.B + BitVec.ofNat 64 16, 128⟩] u.mem u'.mem
-  | 0, _ => WP.of_runBlock ⟨u, rfl, rfl, rfl, rfl, rfl, Frame.refl _ _⟩
-  | k + 1, hk => by
-    have := L.he
-    rw [List.range_succ, List.map_append, List.map_singleton, WP.block_append_iff]
-    refine WP.mono (zeroN_ok hwr h15 k (by omega_arith)) fun u₁ ⟨hrd, hwr₁, hsp, hg, hf⟩ => ?_
-    refine WP.mono (str15_ok (u := u₁) (hwr₁.trans hwr) (by rw [hg, h15]) (t := .x14) (o := 8 * k) (by omega_arith)
-      (by omega_arith)) fun u₂ ⟨hrd₂, hwr₂, hsp₂, hg₂, hm₂⟩ => ⟨hrd₂.trans hrd, hwr₂.trans hwr₁, hsp₂.trans hsp,
-        hg₂.trans hg, hf.trans ?_⟩
-    rw [hm₂]
-    exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _ (Offset.contains _ (by omega_arith) (by omega_arith) (by omega_arith))
-
-/-- The words above the pointers but `D`, `B` and the table cleared. -/
-theorem zeroH_ok {u : State} (hwr : u.wr = [L.FR, L.LR, L.OUT, L.SCR]) (h15 : u.gpr .x15 = L.B + BitVec.ofNat 64 16) :
-    ∀ k ≤ L.e - 2, WP isa (.block ((List.range k).map fun j => .str .x .x14 .x15 (fBl + 8 + 8 * j))) u fun u' =>
-      u'.rd = u.rd ∧ u'.wr = u.wr ∧ u'.sp = u.sp ∧ u'.gpr = u.gpr ∧ Frame [L.HIGH] u.mem u'.mem
-  | 0, _ => WP.of_runBlock ⟨u, rfl, rfl, rfl, rfl, rfl, Frame.refl _ _⟩
-  | k + 1, hk => by
-    have := L.he
-    rw [List.range_succ, List.map_append, List.map_singleton, WP.block_append_iff]
-    refine WP.mono (zeroH_ok hwr h15 k (by omega_arith)) fun u₁ ⟨hrd, hwr₁, hsp, hg, hf⟩ => ?_
-    refine WP.mono (str15_ok (u := u₁) (hwr₁.trans hwr) (by rw [hg, h15]) (t := .x14) (o := fBl + 8 + 8 * k)
-      (by simp only [fBl]; omega_arith) (by simp only [fBl]; omega_arith)) fun u₂ ⟨hrd₂, hwr₂, hsp₂, hg₂, hm₂⟩ =>
-        ⟨hrd₂.trans hrd, hwr₂.trans hwr₁, hsp₂.trans hsp, hg₂.trans hg, hf.trans ?_⟩
-    rw [hm₂]
-    exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _
-      (Offset.contains _ (by simp only [fBl]; omega_arith) (by simp only [fBl]; omega_arith) (by omega_arith))
-
-/-- `K`, `V` and the words above the pointers but `D`, `B` and the table
-cleared, keeping `x0`. -/
-theorem wipe_ok (hL : L.Ok) {t : State} (hc : Ctx L g m₀ t) :
-    WP isa (.block Cfg.wipe) t fun t' => Ctx L g m₀ t' ∧ t'.gpr .x0 = t.gpr .x0 ∧
-      Frame [⟨L.B + BitVec.ofNat 64 16, 128⟩, L.HIGH] t.mem t'.mem := by
-  have he := L.he
-  have h := Ctx.of_keep (Q := fun t' => t'.gpr .x0 = t.gpr .x0) hL hc (is := Cfg.wipe)
-    (ws := [⟨L.B + BitVec.ofNat 64 16, 128⟩, L.HIGH]) ?_ (by rfl) fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      rcases hr with rfl | rfl
-      · exact safe_low L (by omega_arith)
-      · exact safe_high L (by omega_arith) (by omega_arith)
-  · exact WP.mono h fun _ ⟨hc', hf, ha⟩ => ⟨hc', ha, hf⟩
-  rw [Cfg.wipe, WP.block_append_iff, WP.block_append_iff]
-  have h₁ : WP isa (.block [.addSp .x15 0, .movz .x .x14 0 0]) t fun u => u.rd = t.rd ∧
-      u.wr = t.wr ∧ u.sp = t.sp ∧ u.mem = t.mem ∧ u.gpr .x0 = t.gpr .x0 ∧
-      u.gpr .x15 = L.B + BitVec.ofNat 64 16 := by
-    apply WP.of_runBlock
-    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, show 16 * 0 < Size.x.bits by decide,
-      show (0 : Nat) < 4096 by decide, ite_true, RegUpd.gpr_write, RegUpd.sp_write, reduceCtorEq, ite_false,
-      hc.sp, Option.some.injEq, exists_eq_left']
-    exact ⟨by atriv, by atriv, by atriv, by atriv, by atriv, by rw [BitVec.setWidth_eq, BitVec.add_zero]⟩
-  refine WP.mono h₁ fun u ⟨hrd, hwr, hsp, hm, ha, h15⟩ => WP.mono (zeroN_ok (hwr.trans hc.wr) h15 16 (by omega_arith))
-    fun u' ⟨hrd', hwr', _, hg, hf⟩ => WP.mono (zeroH_ok (((hwr'.trans hwr)).trans hc.wr) (by rw [hg, h15])
-      (extra - 2) (by rw [he]; rfl))
-    fun u'' ⟨hrd'', hwr'', _, hg', hf'⟩ => ⟨hrd''.trans (hrd'.trans hrd), hwr''.trans (hwr'.trans hwr), ?_, by
-      rw [hg', hg, ha]⟩
-  rw [← hm]
-  exact (hf.sub fun r hr => ⟨r, by simp_all, sub_refl _⟩).trans (hf'.sub fun r hr => ⟨r, by simp_all, sub_refl _⟩)
 
 end VG.Proof.Ecdsa.Rfc6979.AArch64
 

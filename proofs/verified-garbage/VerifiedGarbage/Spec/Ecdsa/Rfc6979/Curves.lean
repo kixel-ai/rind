@@ -7,6 +7,7 @@ public import VerifiedGarbage.Spec.Ecdsa.P256
 public import VerifiedGarbage.Spec.Ecdsa.P384
 public import VerifiedGarbage.Spec.Ecdsa.P521
 public import VerifiedGarbage.Spec.Ecdsa.Secp256k1
+public import VerifiedGarbage.Spec.Ecdsa.BrainpoolP224r1
 public import VerifiedGarbage.Spec.Ecdsa.BrainpoolP256r1
 public import VerifiedGarbage.Spec.Ecdsa.BrainpoolP320r1
 public import VerifiedGarbage.Spec.Ecdsa.BrainpoolP384r1
@@ -93,6 +94,19 @@ def secp256k1 : TableInstance where
 
 /-- `vg_ecdsa_secp256k1_sign` on every target. -/
 def secp256k1SignApi : Api := secp256k1.signApi
+
+/-- brainpoolP224r1 (`Spec/Ecdsa/BrainpoolP224r1.lean`):
+`vg_ecdsa_brainpoolp224r1_sign`, in the module `ecdsa_brainpoolp224r1`. At
+most 128 candidates whatever the hash function: a
+candidate is the leftmost 224 bits of `V`, and `n < 0.843 · 2^224`, so each
+is unsuitable with probability about `0.157` (`2^-2.67`), and all 128 with
+probability under `2^-341`. -/
+def brainpoolp224r1 : TableInstance where
+  ecdsa := Ecdsa.BrainpoolP224r1.inst
+  tries := 128
+
+/-- `vg_ecdsa_brainpoolp224r1_sign` on every target. -/
+def brainpoolp224r1SignApi : Api := brainpoolp224r1.signApi
 
 /-- brainpoolP256r1 (`Spec/Ecdsa/BrainpoolP256r1.lean`):
 `vg_ecdsa_brainpoolp256r1_sign`, in the module `ecdsa_brainpoolp256r1`. At

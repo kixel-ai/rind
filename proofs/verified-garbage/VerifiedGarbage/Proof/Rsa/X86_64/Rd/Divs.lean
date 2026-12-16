@@ -374,14 +374,14 @@ theorem divA_ok {s : State} {B : Addr} {Z w h : Nat} (hw : Ws s B Z w) (hwh : w 
 theorem testTopHd_ok {s : State} {B : Addr} {Z w h : Nat} (hw : Ws s B Z w) (hwh : w = 2 * h + 4) {j c : Nat}
     (hc : c ≤ h) (hc64 : c ≤ 64) :
     WP isa (.block (ws ++ base j .rbx ++ hOf ++ ([.alu .sub .r12 (.imm (BitVec.ofNat 32 c)), .shift .shl .r12 3,
-      .alu .add .rbx (.reg .r12), .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))) s
+      .alu .add .rbx (.reg .r12), .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))) s
       fun t => t.gpr .rbx = off B (slot w j + 8 * (h - c)) ∧ t.gpr .rbp = 0 ∧ t.gpr .r12 = BitVec.ofNat 64 c ∧
         t.mem = s.mem ∧ Keep [.r12, .r9, .rbx, .rbp] s t := by
   have hw2 := hw.w2
   rw [show ws ++ base j .rbx ++ hOf ++ ([.alu .sub .r12 (.imm (BitVec.ofNat 32 c)), .shift .shl .r12 3,
-      .alu .add .rbx (.reg .r12), .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr) =
+      .alu .add .rbx (.reg .r12), .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr) =
     ws ++ (base j .rbx ++ (hOf ++ ([.alu .sub .r12 (.imm (BitVec.ofNat 32 c)), .shift .shl .r12 3,
-      .alu .add .rbx (.reg .r12), .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))) by
+      .alu .add .rbx (.reg .r12), .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))) by
     simp only [List.append_assoc], WP.block_append_iff]
   refine WP.mono hw.ws_ok fun s₁ ⟨h12, h9, m₁, k₁⟩ => ?_
   rw [WP.block_append_iff]

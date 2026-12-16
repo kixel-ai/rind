@@ -15,6 +15,8 @@ public import VerifiedGarbage.Proof.Framework.Semantics
 public import VerifiedGarbage.TCB.X86_64.Isa
 import VerifiedGarbage.Proof.Framework.X86_64.Reduce
 public import VerifiedGarbage.Proof.ChaCha20.X86_64.XorBuf
+public import VerifiedGarbage.Proof.ChaCha20.X86_64.TenTimes
+import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 
 @[expose] public section
 
@@ -31,7 +33,7 @@ blocks.
 namespace VG.Proof.ChaCha20.X86_64.Avx2
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx2
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word quarterRound qround innerBlock)
 open VG.Proof.ChaCha20
 
@@ -393,12 +395,24 @@ theorem doubleRound_ok {buf : Addr} {vs : Nat → CState} {s₀ s : State} (h : 
   exact WP.mono (quarter_step (x := 3) (y := 4) (z := 9) (w := 14) (by decide) (by decide)
     (by decide) (by decide) (by decide) h₉ hrcx hb h8) fun _ h => h
 
+/-- `RI` relative to a state with another `rax`, kept by writes of `rax` and
+the flags. -/
+theorem RI.raxFlags {buf : Addr} {p : Bool} {vs : Nat → CState} {s₀ s : State} {x : BitVec 64}
+    (h : RI buf p vs (s₀.setReg .rax x) s) (y : BitVec 64) (cf of zf sf : Option Bool) :
+    RI buf p vs (s₀.setReg .rax y) (raxFlags s y cf of zf sf) :=
+  ⟨h.holds, h.m16, h.frame, gprRax h.gpr y, h.rd, h.wr⟩
+
 theorem rounds_ok {buf : Addr} {vs : Nat → CState} {s₀ : State} (h : Holds buf false vs s₀)
     (h15 : ∀ l, s₀.lane .xmm15 l = rot16Mask) (hrcx : s₀.gpr .rcx = buf) (hb : bufR buf ∈ s₀.wr)
     (h8 : M8 s₀.mem buf) :
-    ∀ n, WP isa (rounds n) s₀ (RI buf false (fun j => Nat.repeat innerBlock n (vs j)) s₀)
-  | 0 => WP.block_nil ⟨h, h15, Frame.refl _ _, rfl, rfl, rfl⟩
-  | n + 1 => WP.seq (WP.mono (rounds_ok h h15 hrcx hb h8 n) fun _ h' => doubleRound_ok h' hrcx hb h8)
+    WP isa (tenTimes doubleRound) s₀ fun s =>
+      ∃ x, RI buf false (fun j => Nat.repeat innerBlock 10 (vs j)) (s₀.setReg .rax x) s :=
+  tenTimes_ok (fun n s => ∃ x, RI buf false (fun j => Nat.repeat innerBlock n (vs j)) (s₀.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨_, h⟩ => ⟨y, h.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨x, h'⟩ => WP.mono (doubleRound_ok h'
+      ((RegUpd.gpr_setReg_of_ne _ _ (by decide)).trans hrcx) hb h8) fun _ h'' =>
+      ⟨⟨x, h''⟩, by rw [h''.gpr, h'.gpr]⟩)
+    ⟨_, h, h15, Frame.refl _ _, gprRax_self s₀, rfl, rfl⟩
 
 end VG.Proof.ChaCha20.X86_64.Avx2
 

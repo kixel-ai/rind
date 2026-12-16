@@ -1,6 +1,6 @@
 module
 
-public import VerifiedGarbage.Impl.Ecdsa.AArch64
+public import VerifiedGarbage.Impl.Ecdsa.AArch64.GeneralMul
 public import VerifiedGarbage.Impl.Weierstrass.Layout.Mul
 
 /-! # p192 on AArch64, using complete general addition -/
@@ -18,7 +18,7 @@ def p192 : Cfg := ⟨4, Spec.P192.curve, [], (0, 0), "", true,
 namespace P192
 
 /-- `R = [k]G`, for the `k` in `K`'s slot, by a call of `vg_p192_mul`. -/
-def gMul : Prog isa := p192.mulAt "vg_p192_mul" GX GY
+def gMul : Prog isa := Verify.AArch64.GeneralMul.mulAt p192 "vg_p192_mul" GX GY
 
 end P192
 

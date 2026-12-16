@@ -61,8 +61,7 @@ theorem scalarFour_ok {w16 : Bool} {initial : List Zq} {N t : Nat} {B : Nat → 
   have hn : (instrs (scalarFour w16)).all (fun i => decide (vdstOf i=none))=true := by
     cases w16 <;> decide +kernel
   have hi' := of_decide_eq_true (List.all_eq_true.mp hn i hi)
-  rw [hi']
-  exact nofun
+  exact vclobbers_of_none hi' r
 
 end VG.Proof.MlKem.AArch64.Rej8
 

@@ -171,8 +171,6 @@ def shortHashWith (base : Nat) (core : List Instr) : List Instr :=
   [ptr .x0 .x21 240, ptr .x1 .x19 (base+128), .vop (.movi0 .v0), .strq .v0 .x1 0,
    ptr .x2 .x19 base, imm .x3 8] ++ core ++ [.vop (.logic .orr .v16 .v0 .v0)]
 
-abbrev shortHash (base : Nat) := shortHashWith base hashEight
-
 /-- Fold eight authentication blocks with the powers supplied by the key. -/
 abbrev hashEightWith := VG.Impl.Gcm.AArch64.Pmull.prologueW ++ VG.Impl.Gcm.AArch64.Pmull.body 8
 
@@ -212,17 +210,12 @@ def shortSetupAt (lengthOffset : Nat) : List Instr :=
   [mov .x19 .x9, mov .x21 .x0, mov .x22 .x1, mov .x23 .x2, mov .x24 .x5,
    .ldrSp .x26 lengthOffset, .addImm .x .x25 .x26 15, .lsr .x .x25 .x25 4, .lsl .x .x25 .x25 4]
 
-abbrev shortSetup := shortSetupAt (shortWork+8)
-
 /-- Clear the eight input blocks for GHASH before filling the record. -/
 def shortZero : List Instr :=
   .vop (.movi0 .v0) :: (List.range 8).map (fun i => .strq .v0 .x19 (authO+16*i))
 
 def shortAad : Prog isa :=
   .seq (.block (Stitch.atP .x11 authO 0 ++ [mov .x12 .x4, mov .x13 .x24])) copy
-
-def shortPointers : List Instr :=
-  [ptr .x1 .x19 (streamO+16), .ldrSp .x2 shortWork] ++ Stitch.atP .x3 authO 1
 
 def shortLoop : Prog isa :=
   .ite (.zero .x .x7) (.block []) (.loop (.seq shortPiece
@@ -238,30 +231,15 @@ def writeTag (maskOffset tagArgOffset : Nat) : List Instr :=
 def shortTagAt (offset : Nat) : List Instr :=
   .vop (.rev .rev64b .v16 .v16) :: writeTag streamO offset
 
-abbrev shortTagOut := shortTagAt (shortWork+16)
-
-def shortBody : Prog isa :=
-  .seq (.block shortSetup) <| .seq (.block shortZero) <| .seq shortAad <|
-  .seq (Gcm.AArch64.Stitch.byRounds (shortKeys streamO)) <| .seq (.block shortPointers) <|
-  .seq shortLoop <| .block (shortLengths ++ shortHash authO ++ shortTagOut ++ restore)
-
-/-- Leaf for a standard nonce, a single AAD block and at most six text blocks. -/
-def shortLeaf : Prog isa :=
-  Impl.Scrub.AArch64.scrubAll shortWork 0 Fn.own (.frame (.alloc shortWork) shortBody (.free shortWork))
-
 /-- Select short records using the nonce, AAD and text lengths at entry. -/
 def recordGuard (limit : Nat) : List Instr :=
   [.ldrSp .x12 8, .subImm .x .x10 .x3 12, imm .x9 17, .subs .x .x11 .x5 .x9,
     .csel .x .x10 .x9 .x10, imm .x9 (limit+1), .subs .x .x11 .x12 .x9,
     .csel .x .x10 .x9 .x10]
 
-abbrev shortGuard := recordGuard 96
-
 /-- Check all three public lengths before allocating either path's frame. -/
 def chooseRecord (limit : Nat) (leaf other : Prog isa) : Prog isa :=
   .seq (.block (recordGuard limit)) (.ite (.zero .x .x10) leaf other)
-
-abbrev chooseShort := chooseRecord 96 shortLeaf
 
 /-- Seal the gathered plaintext directly with the chosen CTR and GHASH implementations. -/
 def framed (v : Calls) : Prog isa :=

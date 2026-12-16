@@ -2,6 +2,8 @@ module
 
 public import VerifiedGarbage.Proof.Sha3.X86_64.Permute
 import VerifiedGarbage.Proof.Sha3.X86_64.Stream.Pad
+import VerifiedGarbage.Proof.Sha3.X86_64.Instances
+import VerifiedGarbage.Proof.Framework.X86_64.DepthFill
 import VerifiedGarbage.Proof.MlKem.Mem
 import VerifiedGarbage.Proof.Framework.Contract
 
@@ -64,24 +66,24 @@ theorem ce_gpr (s : State) {r : Reg} (h : r ≠ .rsp) : s.callEntry.gpr r = s.gp
 
 /-! ## The callees' registers and stack -/
 
-theorem absorb_nosp : NoSp Impl.Sha3.X86_64.Stream.absorb := by
-  have : ((instrs Impl.Sha3.X86_64.Stream.absorb).all fun i => !Taint.clobbers i .rsp) = true := by
-    rw [← Code.allInstrs_eq]; decide +kernel
+theorem absorbWith_nosp (P : Proof.Sha3.X86_64.Permutation) : NoSp (Impl.Sha3.X86_64.Stream.absorbWith P.callee) := by
+  have : (Impl.Sha3.X86_64.Stream.absorbWith P.callee).allInstrs (fun i => !Taint.clobbers i .rsp) = true :=
+    Code.allInstrs_of_fillDeep (Proof.Sha3.X86_64.Stream.Absorb.absorb_fill _)
+      (by have h := P.nosp; rw [Code.allInstrs_eq, List.all_eq_true]; intro i hi; simp [h i hi])
+      (by decide +kernel)
+  rw [Code.allInstrs_eq] at this
   intro i hi; simpa using List.all_eq_true.mp this i hi
 
-theorem pad_nosp : NoSp Impl.Sha3.X86_64.Stream.pad := by
-  have : ((instrs Impl.Sha3.X86_64.Stream.pad).all fun i => !Taint.clobbers i .rsp) = true := by
-    rw [← Code.allInstrs_eq]; decide +kernel
-  intro i hi; simpa using List.all_eq_true.mp this i hi
+theorem absorbWith_depth (P : Proof.Sha3.X86_64.Permutation) : (Impl.Sha3.X86_64.Stream.absorbWith P.callee).depth = 1 := by
+  simp only [Impl.Sha3.X86_64.Stream.absorbWith, Impl.Sha3.X86_64.Stream.absorbBody,
+    Impl.Sha3.X86_64.Stream.permuteAt, Code.depth, P.depth]; decide
 
-theorem squeeze_nosp : NoSp Impl.Sha3.X86_64.Stream.squeeze := by
-  have : ((instrs Impl.Sha3.X86_64.Stream.squeeze).all fun i => !Taint.clobbers i .rsp) = true := by
-    rw [← Code.allInstrs_eq]; decide +kernel
-  intro i hi; simpa using List.all_eq_true.mp this i hi
-
-theorem absorb_depth : Impl.Sha3.X86_64.Stream.absorb.depth = 1 := by decide +kernel
-theorem pad_depth : Impl.Sha3.X86_64.Stream.pad.depth = 1 := by decide +kernel
-theorem squeeze_depth : Impl.Sha3.X86_64.Stream.squeeze.depth = 1 := by decide +kernel
+theorem absorb_nosp : NoSp Impl.Sha3.X86_64.Stream.absorb := absorbWith_nosp .scalar
+theorem pad_nosp : NoSp Impl.Sha3.X86_64.Stream.pad := Proof.Sha3.X86_64.Instances.pad_nosp .scalar
+theorem squeeze_nosp : NoSp Impl.Sha3.X86_64.Stream.squeeze := Proof.Sha3.X86_64.Instances.squeeze_nosp .scalar
+theorem absorb_depth : Impl.Sha3.X86_64.Stream.absorb.depth = 1 := absorbWith_depth .scalar
+theorem pad_depth : Impl.Sha3.X86_64.Stream.pad.depth = 1 := Proof.Sha3.X86_64.Instances.pad_depth .scalar
+theorem squeeze_depth : Impl.Sha3.X86_64.Stream.squeeze.depth = 1 := Proof.Sha3.X86_64.Instances.squeeze_depth .scalar
 
 /-! ## `vg_keccak_absorb` -/
 
@@ -123,6 +125,29 @@ theorem absorb_pre (h : AbsorbArgs s st dp scr rate pos len) :
   exact ⟨trivial, trivial, h.st_scr, h.d_st, h.d_scr, h.k_st.sub_left (sub_ret _), h.k_scr.sub_left (sub_ret _),
     h.k_st.sub_left (sub_stk _), h.k_d.sub_left (sub_stk _), h.k_scr.sub_left (sub_stk _), h.hrate, h.hpos⟩
 
+/-- A call of the absorption of the permutation `P`, by any name. -/
+theorem absorbWith_call (P : Proof.Sha3.X86_64.Permutation) {f : String} (h : AbsorbArgs s st dp scr rate pos len)
+    (hc : Covers ([⟨dp, len⟩] ++ [⟨st, 200⟩, ⟨scr, 640⟩]) (s.rd ++ s.wr))
+    (hw : Covers [⟨st, 200⟩, ⟨scr, 640⟩] s.wr) {Q : State → Prop}
+    (hQ : ∀ s', s'.rd = s.rd → s'.wr = s.wr → (∀ r ∈ calleeSaved, s'.gpr r = s.gpr r) →
+      Frame [⟨st, 200⟩, ⟨scr, 640⟩, below (s.gpr .rsp) 16] s.mem s'.mem →
+      (∀ msg, Spec.Sha3.Repr s.mem st rate msg → pos = msg.length % rate →
+        Spec.Sha3.Repr s'.mem st rate (msg ++ bytesAt s.mem dp len)) →
+      (s'.gpr .rax).toNat = (pos + len) % rate → Q s') :
+    WP isa (.call f (Impl.Sha3.X86_64.Stream.absorbWith P.callee)) s Q := by
+  have hr := rate_lt h.hrate
+  refine WP.call (k := Proof.Sha3.absorbX86_64) (Proof.Sha3.X86_64.Stream.Absorb.absorbWith_correct P)
+    (absorbWith_nosp P) (by rw [absorbWith_depth]; decide) (absorb_pre h) hc hw ?_
+  intro s' hrd hwr hcs hf _ ⟨s₂, hm₂, hg₂, hpost, hrax⟩
+  simp only [State.withRegions_gpr, State.withRegions_mem, ce_gpr s (by decide : Reg.rdi ≠ .rsp),
+    ce_gpr s (by decide : Reg.rsi ≠ .rsp), ce_gpr s (by decide : Reg.rdx ≠ .rsp),
+    ce_gpr s (by decide : Reg.rcx ≠ .rsp), ce_gpr s (by decide : Reg.r8 ≠ .rsp), h.rdi, h.rsi, h.rdx, h.rcx,
+    h.r8, hm₂, ofNat_toNat' h.hlen, ofNat_toNat' hr, ofNat_toNat' (Nat.lt_trans h.hpos hr)] at hpost hrax
+  refine hQ s' hrd hwr hcs (by rw [absorbWith_depth] at hf; simpa using hf) (fun msg hm hp => ?_)
+    (by rw [← hg₂ _ (by decide)]; exact hrax)
+  have := hpost msg ((callEntry_repr s h.k_st).mpr hm) hp
+  rwa [callEntry_bytesAt s h.hlen h.k_d] at this
+
 theorem absorb_call (h : AbsorbArgs s st dp scr rate pos len)
     (hc : Covers ([⟨dp, len⟩] ++ [⟨st, 200⟩, ⟨scr, 640⟩]) (s.rd ++ s.wr))
     (hw : Covers [⟨st, 200⟩, ⟨scr, 640⟩] s.wr) {Q : State → Prop}
@@ -131,19 +156,8 @@ theorem absorb_call (h : AbsorbArgs s st dp scr rate pos len)
       (∀ msg, Spec.Sha3.Repr s.mem st rate msg → pos = msg.length % rate →
         Spec.Sha3.Repr s'.mem st rate (msg ++ bytesAt s.mem dp len)) →
       (s'.gpr .rax).toNat = (pos + len) % rate → Q s') :
-    WP isa (.call "vg_keccak_absorb_scratch" Impl.Sha3.X86_64.Stream.absorb) s Q := by
-  have hr := rate_lt h.hrate
-  refine WP.call (k := Proof.Sha3.absorbX86_64) Proof.Sha3.X86_64.Stream.Absorb.absorb_correct absorb_nosp
-    (by rw [absorb_depth]; decide) (absorb_pre h) hc hw ?_
-  intro s' hrd hwr hcs hf _ ⟨s₂, hm₂, hg₂, hpost, hrax⟩
-  simp only [State.withRegions_gpr, State.withRegions_mem, ce_gpr s (by decide : Reg.rdi ≠ .rsp),
-    ce_gpr s (by decide : Reg.rsi ≠ .rsp), ce_gpr s (by decide : Reg.rdx ≠ .rsp),
-    ce_gpr s (by decide : Reg.rcx ≠ .rsp), ce_gpr s (by decide : Reg.r8 ≠ .rsp), h.rdi, h.rsi, h.rdx, h.rcx,
-    h.r8, hm₂, ofNat_toNat' h.hlen, ofNat_toNat' hr, ofNat_toNat' (Nat.lt_trans h.hpos hr)] at hpost hrax
-  refine hQ s' hrd hwr hcs (by rw [absorb_depth] at hf; simpa using hf) (fun msg hm hp => ?_)
-    (by rw [← hg₂ _ (by decide)]; exact hrax)
-  have := hpost msg ((callEntry_repr s h.k_st).mpr hm) hp
-  rwa [callEntry_bytesAt s h.hlen h.k_d] at this
+    WP isa (.call "vg_keccak_absorb_scratch" Impl.Sha3.X86_64.Stream.absorb) s Q :=
+  absorbWith_call Proof.Sha3.X86_64.Permutation.scalar h hc hw hQ
 
 end
 
@@ -174,6 +188,26 @@ theorem pad_pre (h : PadArgs s st scr rate pos) :
   exact ⟨trivial, trivial, h.st_scr, h.k_st.sub_left (sub_ret _), h.k_scr.sub_left (sub_ret _),
     h.k_st.sub_left (sub_stk _), h.k_scr.sub_left (sub_stk _), h.hrate, h.hpos⟩
 
+/-- A call of the padding of the permutation `P`, by any name. -/
+theorem padWith_call (P : Proof.Sha3.X86_64.Permutation) {f : String} (h : PadArgs s st scr rate pos)
+    (hc : Covers ([] ++ [⟨st, 200⟩, ⟨scr, 640⟩]) (s.rd ++ s.wr))
+    (hw : Covers [⟨st, 200⟩, ⟨scr, 640⟩] s.wr) {Q : State → Prop}
+    (hQ : ∀ s', s'.rd = s.rd → s'.wr = s.wr → (∀ r ∈ calleeSaved, s'.gpr r = s.gpr r) →
+      Frame [⟨st, 200⟩, ⟨scr, 640⟩, below (s.gpr .rsp) 16] s.mem s'.mem →
+      (∀ msg, Spec.Sha3.Repr s.mem st rate msg → pos = msg.length % rate →
+        stateAt s'.mem st = absorb rate (pad rate ((s.gpr .rcx).setWidth 8) msg)) → Q s') :
+    WP isa (.call f (Impl.Sha3.X86_64.Stream.padWith P.callee)) s Q := by
+  have hr := rate_lt h.hrate
+  refine WP.call (k := Proof.Sha3.padX86_64) (Proof.Sha3.X86_64.Stream.Pad.padWith_correct P)
+    (Proof.Sha3.X86_64.Instances.pad_nosp P) (by rw [Proof.Sha3.X86_64.Instances.pad_depth]; decide) (pad_pre h) hc hw ?_
+  intro s' hrd hwr hcs hf _ ⟨s₂, hm₂, hg₂, hpost⟩
+  simp only [Proof.Sha3.padX86_64, State.withRegions_gpr, State.withRegions_mem, ce_gpr s (by decide : Reg.rdi ≠ .rsp),
+    ce_gpr s (by decide : Reg.rsi ≠ .rsp), ce_gpr s (by decide : Reg.rdx ≠ .rsp),
+    ce_gpr s (by decide : Reg.rcx ≠ .rsp), h.rdi, h.rsi, h.rdx, hm₂, ofNat_toNat' hr,
+    ofNat_toNat' (Nat.lt_trans h.hpos hr)] at hpost
+  exact hQ s' hrd hwr hcs (by rw [Proof.Sha3.X86_64.Instances.pad_depth] at hf; simpa using hf)
+    (fun msg hm hp => hpost msg ((callEntry_repr s h.k_st).mpr hm) hp)
+
 theorem pad_call (h : PadArgs s st scr rate pos)
     (hc : Covers ([] ++ [⟨st, 200⟩, ⟨scr, 640⟩]) (s.rd ++ s.wr))
     (hw : Covers [⟨st, 200⟩, ⟨scr, 640⟩] s.wr) {Q : State → Prop}
@@ -181,17 +215,8 @@ theorem pad_call (h : PadArgs s st scr rate pos)
       Frame [⟨st, 200⟩, ⟨scr, 640⟩, below (s.gpr .rsp) 16] s.mem s'.mem →
       (∀ msg, Spec.Sha3.Repr s.mem st rate msg → pos = msg.length % rate →
         stateAt s'.mem st = absorb rate (pad rate ((s.gpr .rcx).setWidth 8) msg)) → Q s') :
-    WP isa (.call "vg_keccak_pad_scratch" Impl.Sha3.X86_64.Stream.pad) s Q := by
-  have hr := rate_lt h.hrate
-  refine WP.call (k := Proof.Sha3.padX86_64) Proof.Sha3.X86_64.Stream.Pad.pad_correct pad_nosp
-    (by rw [pad_depth]; decide) (pad_pre h) hc hw ?_
-  intro s' hrd hwr hcs hf _ ⟨s₂, hm₂, hg₂, hpost⟩
-  simp only [Proof.Sha3.padX86_64, State.withRegions_gpr, State.withRegions_mem, ce_gpr s (by decide : Reg.rdi ≠ .rsp),
-    ce_gpr s (by decide : Reg.rsi ≠ .rsp), ce_gpr s (by decide : Reg.rdx ≠ .rsp),
-    ce_gpr s (by decide : Reg.rcx ≠ .rsp), h.rdi, h.rsi, h.rdx, hm₂, ofNat_toNat' hr,
-    ofNat_toNat' (Nat.lt_trans h.hpos hr)] at hpost
-  exact hQ s' hrd hwr hcs (by rw [pad_depth] at hf; simpa using hf)
-    (fun msg hm hp => hpost msg ((callEntry_repr s h.k_st).mpr hm) hp)
+    WP isa (.call "vg_keccak_pad_scratch" Impl.Sha3.X86_64.Stream.pad) s Q :=
+  padWith_call Proof.Sha3.X86_64.Permutation.scalar h hc hw hQ
 
 end
 
@@ -230,23 +255,33 @@ theorem squeeze_pre (h : SqueezeArgs s st out scr rate pos len) :
     h.k_scr.sub_left (sub_ret _), h.k_st.sub_left (sub_stk _), h.k_out.sub_left (sub_stk _),
     h.k_scr.sub_left (sub_stk _), h.hrate, h.hpos⟩
 
+/-- A call of the squeezing of the permutation `P`, by any name. -/
+theorem squeezeWith_call (P : Proof.Sha3.X86_64.Permutation) {f : String} (h : SqueezeArgs s st out scr rate pos len)
+    (hc : Covers ([] ++ [⟨st, 200⟩, ⟨out, len⟩, ⟨scr, 640⟩]) (s.rd ++ s.wr))
+    (hw : Covers [⟨st, 200⟩, ⟨out, len⟩, ⟨scr, 640⟩] s.wr) {Q : State → Prop}
+    (hQ : ∀ s', s'.rd = s.rd → s'.wr = s.wr → (∀ r ∈ calleeSaved, s'.gpr r = s.gpr r) →
+      Frame [⟨st, 200⟩, ⟨out, len⟩, ⟨scr, 640⟩, below (s.gpr .rsp) 16] s.mem s'.mem →
+      bytesAt s'.mem out len = squeezeFrom rate (stateAt s.mem st) pos len → Q s') :
+    WP isa (.call f (Impl.Sha3.X86_64.Stream.squeezeWith P.callee)) s Q := by
+  have hr := rate_lt h.hrate
+  refine WP.call (k := Proof.Sha3.squeezeX86_64) (Proof.Sha3.X86_64.Stream.Squeeze.squeezeWith_correct P)
+    (Proof.Sha3.X86_64.Instances.squeeze_nosp P) (by rw [Proof.Sha3.X86_64.Instances.squeeze_depth]; decide) (squeeze_pre h) hc hw ?_
+  intro s' hrd hwr hcs hf _ ⟨s₂, hm₂, hg₂, hpost, _⟩
+  simp only [State.withRegions_gpr, State.withRegions_mem, ce_gpr s (by decide : Reg.rdi ≠ .rsp),
+    ce_gpr s (by decide : Reg.rsi ≠ .rsp), ce_gpr s (by decide : Reg.rdx ≠ .rsp),
+    ce_gpr s (by decide : Reg.rcx ≠ .rsp), ce_gpr s (by decide : Reg.r8 ≠ .rsp), h.rdi, h.rsi, h.rdx, h.rcx,
+    h.r8, hm₂, ofNat_toNat' h.hlen, ofNat_toNat' hr, ofNat_toNat' (Nat.lt_of_le_of_lt h.hpos hr)] at hpost
+  refine hQ s' hrd hwr hcs (by rw [Proof.Sha3.X86_64.Instances.squeeze_depth] at hf; simpa using hf) ?_
+  rw [hpost, callEntry_stateAt s h.k_st]
+
 theorem squeeze_call (h : SqueezeArgs s st out scr rate pos len)
     (hc : Covers ([] ++ [⟨st, 200⟩, ⟨out, len⟩, ⟨scr, 640⟩]) (s.rd ++ s.wr))
     (hw : Covers [⟨st, 200⟩, ⟨out, len⟩, ⟨scr, 640⟩] s.wr) {Q : State → Prop}
     (hQ : ∀ s', s'.rd = s.rd → s'.wr = s.wr → (∀ r ∈ calleeSaved, s'.gpr r = s.gpr r) →
       Frame [⟨st, 200⟩, ⟨out, len⟩, ⟨scr, 640⟩, below (s.gpr .rsp) 16] s.mem s'.mem →
       bytesAt s'.mem out len = squeezeFrom rate (stateAt s.mem st) pos len → Q s') :
-    WP isa (.call "vg_keccak_squeeze_scratch" Impl.Sha3.X86_64.Stream.squeeze) s Q := by
-  have hr := rate_lt h.hrate
-  refine WP.call (k := Proof.Sha3.squeezeX86_64) Proof.Sha3.X86_64.Stream.Squeeze.squeeze_correct squeeze_nosp
-    (by rw [squeeze_depth]; decide) (squeeze_pre h) hc hw ?_
-  intro s' hrd hwr hcs hf _ ⟨s₂, hm₂, hg₂, hpost, _⟩
-  simp only [State.withRegions_gpr, State.withRegions_mem, ce_gpr s (by decide : Reg.rdi ≠ .rsp),
-    ce_gpr s (by decide : Reg.rsi ≠ .rsp), ce_gpr s (by decide : Reg.rdx ≠ .rsp),
-    ce_gpr s (by decide : Reg.rcx ≠ .rsp), ce_gpr s (by decide : Reg.r8 ≠ .rsp), h.rdi, h.rsi, h.rdx, h.rcx,
-    h.r8, hm₂, ofNat_toNat' h.hlen, ofNat_toNat' hr, ofNat_toNat' (Nat.lt_of_le_of_lt h.hpos hr)] at hpost
-  refine hQ s' hrd hwr hcs (by rw [squeeze_depth] at hf; simpa using hf) ?_
-  rw [hpost, callEntry_stateAt s h.k_st]
+    WP isa (.call "vg_keccak_squeeze_scratch" Impl.Sha3.X86_64.Stream.squeeze) s Q :=
+  squeezeWith_call Proof.Sha3.X86_64.Permutation.scalar h hc hw hQ
 
 end
 

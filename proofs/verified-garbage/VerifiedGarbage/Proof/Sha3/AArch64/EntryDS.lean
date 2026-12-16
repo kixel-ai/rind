@@ -1017,7 +1017,9 @@ theorem sideI_clearDL_of (L : List (String × VReg)) {i : Instr} (hd : vdstOf i 
     (hw : i.writesDit = false) :
     sideI (RegSet.ofList (keptG (clearDL L))) (RegSet.ofList (keptV (clearDL L))) i = true := by
   have hg := keptG_clearDL L
-  simp only [sideI_eq, hw, hg, keeps_ofList, List.all_nil, vkeeps, hd, Bool.not_false, Bool.and_self]
+  rw [sideI_eq, hw, hg, keeps_ofList, vkeeps_ofList, List.all_nil, Bool.not_false, Bool.true_and, Bool.true_and,
+    List.all_eq_true]
+  exact fun w _ => by rw [vclobbers_of_none hd]; rfl
 
 open VG.AArch64.Scrub VG.Impl.Scrub.AArch64 in
 /-- `sideI` of the cleanup `clearDL L` holds of the write of the low half of a
@@ -1186,16 +1188,15 @@ open VG.AArch64.Scrub VG.Impl.Scrub.AArch64 in
 /-- Code the cleanup clearing `⟨allGprs, allVecs, []⟩` is for writes none of
 v8–v15, whose high halves that cleanup leaves. -/
 theorem noHi_of_side {F : Prog isa} {W rb : Nat} (hs : scrubSide F W rb ⟨allGprs, allVecs, []⟩ [] = true) :
-    ∀ i ∈ instrs F, ∀ w ∈ hiVecs, vdstOf i ≠ some w := by
+    ∀ i ∈ instrs F, ∀ w ∈ hiVecs, vclobbers i w = false := by
   simp only [scrubSide, Bool.and_eq_true] at hs
   have hi := hs.1.2
-  intro i hi' w hw hv
+  intro i hi' w hw
   rw [Code.allInstrs_eq, List.all_eq_true] at hi
   have := hi i hi'
   have hk : keptV ⟨allGprs, allVecs, []⟩ = hiVecs := by decide
-  simp only [sideI_eq, vkeeps, hv, hk, Bool.and_eq_true, Bool.not_eq_true'] at this
-  rw [RegSet.mem_ofList.mpr hw] at this
-  exact absurd this.2 (by decide)
+  simp only [sideI_eq, vkeeps_ofList, hk, Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at this
+  exact this.2 w hw
 
 open VG.AArch64.Scrub in
 /-- `ScrubAllOk` of a contract under `abi.withFns (f :: fs)`, from that under

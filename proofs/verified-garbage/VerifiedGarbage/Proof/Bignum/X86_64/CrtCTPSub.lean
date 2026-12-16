@@ -101,14 +101,14 @@ theorem ct_last {α β : Type} {Φ : α → State → Prop} {P : β → State �
 /-- `subModArr`'s blocks and loops. -/
 def smBlk1 (a b : Nat) : List Instr :=
   [.mov .r8 (.mem (hdr (sArr a))), .mov .r10 (.mem (hdr (sArr b))), .mov .rsi (.mem (hdr (sArr Public.aAcc))),
-    .mov .r12 (.mem (hdr sW)), .mov32 .rbp (.imm 0)]
+    .mov .r12 (.mem (hdr sW)), .alu32 .xor .rbp (.reg .rbp)]
 
 def smLoop1 : Prog isa :=
   wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .r8 .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)),
     .store (ix .rsi .r14) .rax, cfToRbp]
 
 def smBlk3 (o : Nat) : List Instr :=
-  [.mov .r15 (.reg .rbp), .mov32 .rbp (.imm 0), .mov .r10 (.mem (hdr (sArr Public.aN))),
+  [.mov .r15 (.reg .rbp), .alu32 .xor .rbp (.reg .rbp), .mov .r10 (.mem (hdr (sArr Public.aN))),
     .mov .r8 (.mem (hdr (sArr Public.aAcc))), .mov .rbx (.mem (hdr (sArr o)))]
 
 def smLoop2 : Prog isa :=
@@ -159,8 +159,8 @@ theorem subModArr_wp {L : Ws} {s : State} (h : SmPre L s) {o a b : Nat} (ho : o 
       hg.hdr.harr a ha, hg.hdr.harr b hb, hg.hdr.harr Public.aAcc hacc, hg.hdr.hw]) rfl)
     fun s₁ ⟨⟨h8, h10, hsi, h12, hbp, hm₁⟩, k₁⟩ => ⟨h8, h10, hsi, h12, ?_⟩
   have hs₁ := hs.congr k₁.2.2
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
-      SubInv s₁ L.B L.Z (slot L.w a) (slot L.w b) (slot L.w Public.aAcc) 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
+      SubInv s₁ L.B L.Z (slot L.w a) (slot L.w b) (slot L.w Public.aAcc) 0 t := fun t h14 hm k =>
     ⟨hs₁.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp, by rw [hm]; rfl⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := L.w) (by omega_using [hw]) hw'
