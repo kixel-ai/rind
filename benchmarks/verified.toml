@@ -1901,3 +1901,51 @@ status = "assumed"
 note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
 proof = "rind's Lean proof of RFC 8017 RSASSA-PKCS1-v1_5 SHA-256 signing for RSA-4096 with 2048-bit primes, including the benchmark's PKCS#8 loader, CRT, fixed-window exponentiation, table gather and fault check. Aeneas translates the Rust below the hand-modelled API dispatch. The proof combines s2n-bignum's HOL Light proofs for its transliterated routines with rind's proofs of the 64-word Montgomery products. For rind's vendored AVX-512 IFMA path, it checks precomputation and assumes the CRT routine meets its specification."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
+
+# The x86_64 ChaCha20 proof needs the Linux object only when dispatch
+# selects SSSE3. On macOS exclude hosts with SSSE3 unless the full
+# HaveAvx2 guard passes, so dispatch never selects that routine.
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305-sealer/*"]
+arch = "x86_64"
+os = "linux"
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted AVX2 Poly1305 kernel."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305-sealer/*"]
+arch = "x86_64"
+os = "macos"
+cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted AVX2 Poly1305 kernel."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305-sealer/*"]
+arch = "x86_64"
+os = "macos"
+cpu = ["!ssse3"]
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. Only scalar Poly1305 runs here."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305-sealer/*"]
+arch = "aarch64"
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted NEON Poly1305 kernel."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"

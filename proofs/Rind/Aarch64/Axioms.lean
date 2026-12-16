@@ -5804,6 +5804,30 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
+/-- info: rind.aarch64.witness.polyUnbounded witnesses rind.aarch64.poly_simd.Unbounded.mac_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness poly_simd.Unbounded.mac_spec using witness.polyUnbounded
+
+/-- info: 'rind.aarch64.poly_simd.Unbounded.mac_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly_simd.Unbounded.mac_spec
+
+/-- info: rind.aarch64.witness.chachaSealer witnesses rind.aarch64.chacha20_poly1305_sealer; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   (∃ s, chacha20.low.aarch64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s) ∧
+     ∃ s, chacha20.low.aarch64.cpu.HaveSve2.check = Aeneas.Std.Result.ok s] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_sealer using witness.chachaSealer
+
+/-- info: 'rind.aarch64.chacha20_poly1305_sealer' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ vg_chacha20_apply_neon_ffi,
+ vg_chacha20_apply_sve2_ffi,
+ vg_chacha20_init_ffi] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_sealer
+
 /-- info: rind.aarch64.vg_mlkem768_encaps_x2_sha3_ct.witness witnesses rind.aarch64.vg_mlkem768_encaps_x2_sha3_ct; outside facts: [] -/
 #guard_msgs in
 #check_witness vg_mlkem768_encaps_x2_sha3_ct using vg_mlkem768_encaps_x2_sha3_ct.witness

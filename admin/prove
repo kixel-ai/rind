@@ -3153,6 +3153,17 @@ gcm_stream_items() {
     items rind/src/mid/gcm_sealer.rs 'const MAX_LEN:' 'const CHUNK_BLOCKS:' 'pub(crate) struct GcmSealer<' "impl<'a> GcmSealer<"
 }
 check_quote GcmStreamModel gcm_stream_items
+chacha_sealer_items() {
+    items rind/src/mid/chacha20poly1305.rs 'const MAX_LEN:' 'pub(crate) struct ChaCha20Poly1305Sealer<' \
+        "impl<'a> ChaCha20Poly1305Sealer<" 'fn chacha20(' 'fn padding('
+    items rind/src/low/x86_64/chacha20.rs '    pub(crate) fn cipher('
+    items rind/src/low/aarch64/chacha20.rs '    pub(crate) fn cipher('
+}
+check_quote ChaChaSealerModel chacha_sealer_items
+poly1305_driver_items() {
+    cat rind/src/low/{x86_64,aarch64}/poly1305.rs
+}
+check_quote Poly1305Drivers poly1305_driver_items
 gcm_items() {
     items rind/src/aead/gcm.rs 'pub enum TagLength {' 'impl TagLength {' "pub struct Iv<'a>(&'a [u8]);" \
         'pub struct Key {' 'impl Key {' 'pub struct Tag {' 'impl AsRef<[u8]> for Tag {'
@@ -3886,6 +3897,12 @@ aes=(
     --start-from crate::mid::aes::Aes::header_protection_mask
 )
 chacha20=(
+    --include crate::low::generic::poly1305
+    --include crate::low::generic::poly1305_simd
+    --include crate::low::generic::blockwise
+    --start-from crate::low::generic::poly1305_simd::State::new
+    --start-from crate::low::generic::poly1305_simd::State::add_bytes
+    --start-from crate::low::generic::poly1305_simd::State::finish
     --include crate::mid::chacha20
     --include crate::mid::chacha20poly1305
     --include crate::mid::xchacha20poly1305
@@ -5038,8 +5055,6 @@ translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" \
     --include crate::low::x86_64::chacha20poly1305::seal \
     --include crate::low::x86_64::chacha20poly1305::open \
     --include crate::low::generic::chacha20poly1305 \
-    --include crate::low::generic::poly1305 \
-    --include crate::low::generic::blockwise \
     --include crate::low::x86_64::chacha20 \
     --opaque crate::low::x86_64::chacha20::VgState \
     --opaque 'crate::low::x86_64::chacha20::_::uninit' \
@@ -5517,7 +5532,7 @@ for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispat
     HmacApi DigestApi Hkdf Pbkdf2 Sha3 AesCipher AesQuic HkdfAes HkdfAead AesGcmApi AesModesApi AesKw P256 Rng Rfc6979 EcdsaDispatch Naf P256Ecdsa P256Signature \
     P384Ecdsa P384Signature P521Ecdsa P521Signature KeyLoad EcdsaPublicKey EcdsaPanicFree MlKemCoding MlKemCbd MlKemTail MlKem/FunsExternal MlDsa/TypesExternal MlDsa/FunsExternal SlhDsa/TypesExternal SlhDsa/FunsExternal \
     P448/FunsExternal Curve448Field Curve448/TypesExternal Curve448Scalar Curve448Tables X448 \
-    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
+    Curve25519/TypesExternal Curve25519/FunsExternal Nist/TypesExternal Nist/FunsExternal Curves/TypesExternal Curves/FunsExternal AeadDispatch AeadVec GcmKey GcmSealer Poly1305Scalar Poly1305Powers Poly1305Setup Poly1305Fold Poly1305Init Poly1305Kernel Poly1305Update Poly1305Finish Poly1305Unbounded ChaChaSealer ChaCha20Poly1305Core ChaCha20Poly1305Api XWingModel XWing KemModel Hpke Setup/TypesExternal Setup/FunsExternal HpkeSetup Constructors/TypesExternal Constructors/FunsExternal NistField NistBytes P384Decompress \
     RngWitnesses HashWitnesses KdfWitnesses Sha3Witnesses ChaChaWitnesses KwWitnesses; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g' "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
 done
@@ -5797,7 +5812,7 @@ sed 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\.
 # translation includes only ChaCha20-Poly1305, so reject AES keys, and
 # translates no symmetric family, so the copies read the target's alone.
 sed -e 's/X86_64/Mcu/g; s/x86_64/mcu/g; s/Rind\.Mcu\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Mcu./g; /^open rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/d; s/rind\.mcu\.\(symmetric\|aes\|chacha20\)\>/rind.mcu/g' \
-    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d' \
+    -e '/-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d' \
     -e '/^The model departs from the Rust in four ways/c\
 The MCU model covers only ChaCha20-Poly1305 and XChaCha20-Poly1305. It omits\
 the AES statics and fails on an AES key. The shared dispatch model also\
@@ -5850,7 +5865,7 @@ for file in DerLink DerDecode QuicDispatch CipherConstants AesQuicDispatch Dispa
         s|/- armv7: \([^/]*\) -/|\1|g
         s/Rind\.Armv7\.\(Symmetric\|Aes\|ChaCha20\)\./Rind.Armv7./g
         s/Rind\.Armv7\.\(Curve25519\|Curves\)\.Funs$/Rind.Armv7.Funs/
-        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d
+        /-- BEGIN incremental GCM/,/-- END incremental GCM/d; /^public import Rind\.GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d
         /^open rind\.armv7\.\(symmetric\|aes\|chacha20\)\>/d
         /^open /s/ rind\.armv7\.\(curve25519\|curves\)\>//g
         s/rind\.armv7\.\(symmetric\|aes\|chacha20\)\>/rind.armv7/g' \

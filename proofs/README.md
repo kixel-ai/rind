@@ -193,7 +193,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Mcu`: `Poly1305Model`, `Sha256IramModel`
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
-- `Rind`: `GcmStreamModel`, `Hide`, `ReuseCache`
+- `Rind`: `ChaChaSealerModel`, `GcmStreamModel`, `Hide`, `Poly1305Drivers`, `ReuseCache`
 - `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaGenerate`, `RsaOaepApi`, `RsaOaepLoad`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
@@ -289,7 +289,9 @@ and the primality and distance filters. Aeneas translates the candidate
 construction, sorting, exponent derivation and final key checks.
 `GcmStreamModel` and the `Sealer` dispatch in `AeadDispatch` retain the
 key borrow across mutable calls, with mutable chunk and zipped iteration
-in `GcmSealer`.
+in `GcmSealer`. `ChaChaSealerModel` models the corresponding borrow, zipped
+XORs and saved keystream for ChaCha20-Poly1305. `Poly1305Drivers` quotes
+both SIMD backends, including dispatch and their intrinsics.
 `X86_64/MlKem`'s
 `AssemblyExternal`'s `MLKEM_REJ_UNIFORM_TABLE` and `Aarch64/MlKem`'s
 `AssemblyExternal`'s `mlkem_rej_uniform_vartime` on its table, too long a
@@ -5090,6 +5092,30 @@ for a message that long. Each target's `ChaCha20Poly1305.lean` proves those
 where a proof covers the one pass, and
 `Rind/X86_64/ChaCha20Poly1305Separate.lean` proves them where x86_64 runs the
 separate ChaCha20 and Poly1305 passes.
+
+For incremental sealing, `chacha20_poly1305_sealer` in
+`Rind/X86_64/ChaChaSealer.lean` and its aarch64 copy proves the public API
+from key expansion through any list of updates and finish against RFC 8439.
+A piece that would exceed 2^38 − 64 bytes leaves the state and input unchanged.
+Later pieces can still succeed. `ChaChaCursor` proves how the unused suffix of
+a keystream block joins the next piece. The quoted model in `ChaChaSealerModel`
+uses the translated `apply_keystream` at the corresponding counter for each
+cipher call, including block zero. It models the counter advance between calls
+from the quoted backend code. The proof uses the same `RunsCipher` assumptions
+as ChaCha20, including the Linux build for the SSSE3-only dispatch. Reachable
+ChaCha20 routines depend on unaudited VG models and proofs, so the ledger
+marks the composition assumed.
+
+`poly_simd.Unbounded.mac_spec` in `Rind/X86_64/Poly1305Unbounded.lean`
+and its aarch64 copy covers arbitrary splits and a short final block without a
+total length limit. Aeneas translates the scalar code and the generic SIMD
+driver, including the 1024-byte cutover, lazy powers, initial lanes, Horner
+fold and tail. `Poly1305Lanes` bounds the 26-bit arithmetic modulo 2^130 − 5.
+`Poly1305Drivers` models the intrinsics at lane level, including the AVX2
+permutation, paired groups of four blocks and optional final group. The
+correspondence between these operations and the quoted intrinsics is trusted.
+The proof does not lift the binary or establish constant time. BINSEC checks
+a concrete SIMD-sized call with symbolic secrets on both architectures.
 
 On x86_64, `Rind/X86_64/ChaCha20Poly1305.lean`'s `seals` and `opens` prove
 them at every length, assuming `RunsSeal` or `RunsOpen` of that length.

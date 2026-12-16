@@ -163,6 +163,10 @@ verified-garbage's routines re-encoded for it ?.
   11–21% (Xeon), 23–34% (M5 Pro), and 6–11% (Neoverse V3), beating aws-lc-rs's
   one-shot seal on all three hosts. Each `update` call adds 30 to 40 ns, so
   16-byte pieces took 35× and 9.1×.
+  On x86_64 and aarch64, [the Lean proof](proofs/README.md) covers the
+  ChaCha20-Poly1305 sealer across arbitrary splits, including length refusal.
+  It trusts that the hand-written lane model matches the quoted AVX2 and NEON
+  kernels and inherits ChaCha20’s unaudited VG assumptions.
 - ML-DSA: without AVX2, the FIPS 204 construction and the arithmetic run a
   Rust port of [mldsa-native]'s C, outside its CBMC proofs and, over the
   ported arithmetic, outside rind's, rather than [libcrux]'s ML-DSA, which
@@ -315,8 +319,8 @@ including the proof and test inputs that differ from the shipped code.
   without failing or panicking otherwise, including on fallback. They also cover the
   Graviola-derived Ed25519 (`high/ed25519.rs`), P-384 (`mid/p384.rs`), and ECDSA (`high/ecdsa.rs`)
   wrappers on the targets where the `rind` entry below covers those operations, and its scalar
-  Poly1305 (`low/generic/poly1305.rs`), which x86_64 CPUs without SSE4.1 run, against RFC 8439.
-  Nothing else of it is verified.
+  Poly1305 (`low/generic/poly1305.rs`) against RFC 8439, both for one-shot use on x86_64 without
+  SSE4.1 and for streaming on x86_64 and aarch64. Nothing else of it is verified.
 
 ### rind
 
@@ -338,7 +342,10 @@ including the proof and test inputs that differ from the shipped code.
   select models tested against the CPU. On armv7, the [P-384](proofs/Rind/Armv7/Nist/P384/) and
   [P-521](proofs/Rind/Armv7/Nist/P521/) proofs cover key generation, ECDH and ECDSA through the
   public APIs, including SEC 1 decompression and cached verification, assuming the 32-bit
-  fiat-crypto and SHA-512 block contracts.
+  fiat-crypto and SHA-512 block contracts. On x86_64 and aarch64, Lean proves streaming Poly1305 and
+  incremental ChaCha20-Poly1305 sealing against RFC 8439 across arbitrary splits. The proof trusts
+  that the hand-written four-lane model matches the quoted AVX2 and NEON kernels. The sealer also
+  inherits ChaCha20’s unaudited verified-garbage assumptions.
 
 ### [Argon2's reference]
 

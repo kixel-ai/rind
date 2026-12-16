@@ -59,6 +59,10 @@ while ((${#stack[@]} > 0)); do
         # and its buffer. Neither is a dependency of verification.
         sed_expr='/^-- BEGIN x86_64$/,/^-- END x86_64$/d'
         [[ $target != Portable ]] || sed_expr+='; /^-- BEGIN interleaved$/,/^-- END interleaved$/d'
+        # Only the 64-bit backends model incremental sealing.
+        if [[ $target =~ ^(Armv7|Mcu)$ && $module == *.AeadDispatch ]]; then
+            sed_expr+='; /GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d'
+        fi
         for dep in $(imports <(sed "$sed_expr" "$source")); do
             # ARMv7's loader fixtures use RSA directly, without the
             # architecture-wide panic-freedom proofs.

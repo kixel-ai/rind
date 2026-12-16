@@ -840,6 +840,33 @@ class Verified(unittest.TestCase):
     def test_checked_in_table_loads(self):
         br.load_verified()
 
+    def test_incremental_chacha20poly1305_rows(self):
+        table = br.load_verified()
+        host = {"main": "HEAD", "cpu": {"arch": "x86_64"}, "os": "Linux"}
+        for size in ["16B", "64B", "256B", "1350B", "16KB"]:
+            bench = f"rind-bench/benches/aead_sealer.rs::chacha20poly1305_sealer::rind[{size}]"
+            name = br.bench_id(bench)
+            self.assertIsNone(br.operation_of(name))
+            row = name.replace("/rind/", "/")
+            for arch in ["x86_64", "aarch64"]:
+                h = host | {"cpu": {"arch": arch}}
+                proof = br.proof_for(table, "rind", row, h)
+                self.assertIsNotNone(proof)
+                self.assertEqual(br.status_of(proof), "assumed")
+                self.assertIn("ChaCha20", proof["note"])
+                self.assertIsNone(br.proof_for(table, "rind", row, h | {"main": proof["since"] + "^"}))
+            self.assertIsNone(br.proof_for(table, "rind", row, host | {"cpu": {"arch": "armv7"}}))
+        cpu = dict.fromkeys(["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"], 1)
+        apple = host | {"os": "macOS", "rind_cpu": {"cpuid": cpu}}
+        self.assertEqual(br.status_of(br.proof_for(table, "rind", row, apple)), "assumed")
+        for feature in cpu:
+            masked = apple | {"rind_cpu": {"cpuid": cpu | {feature: 0}}}
+            proof = br.proof_for(table, "rind", row, masked)
+            if feature == "ssse3":
+                self.assertEqual(br.status_of(proof), "assumed")
+            else:
+                self.assertIsNone(proof, feature)
+
     def test_incremental_aes_gcm(self):
         table = br.load_verified()
         h = {"main": "HEAD", "cpu": {"arch": "aarch64"}, "os": "Linux", "rind_cpu": {"cpuid": {"aes": 0}}}
@@ -854,7 +881,6 @@ class Verified(unittest.TestCase):
             for arch, covered in [("x86_64", True), ("armv7", False), ("portable", False)]:
                 host = h | {"cpu": {"arch": arch}}
                 self.assertEqual(br.proof_for(table, "rind", row, host) is not None, covered)
-        self.assertIsNone(br.proof_for(table, "rind", "chacha20poly1305-sealer/16B", h))
 
     def test_added_file_needs_git_history(self):
         with tempfile.TemporaryDirectory() as root, mock.patch.object(br, "ROOT", os.path.join(root, "missing")):

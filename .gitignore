@@ -332,6 +332,16 @@ proofs/Rind/Aarch64/MlKemApi.lean
 proofs/Rind/Aarch64/MlKemApiWitnesses.lean
 proofs/Rind/Aarch64/GcmKey.lean
 proofs/Rind/Aarch64/GcmSealer.lean
+proofs/Rind/Aarch64/Poly1305Scalar.lean
+proofs/Rind/Aarch64/Poly1305Powers.lean
+proofs/Rind/Aarch64/Poly1305Setup.lean
+proofs/Rind/Aarch64/Poly1305Fold.lean
+proofs/Rind/Aarch64/Poly1305Init.lean
+proofs/Rind/Aarch64/Poly1305Kernel.lean
+proofs/Rind/Aarch64/Poly1305Update.lean
+proofs/Rind/Aarch64/Poly1305Finish.lean
+proofs/Rind/Aarch64/Poly1305Unbounded.lean
+proofs/Rind/Aarch64/ChaChaSealer.lean
 proofs/Rind/Aarch64/HkdfAead.lean
 proofs/Rind/Aarch64/Hpke.lean
 proofs/Rind/*/Setup/Types.lean

@@ -4565,6 +4565,34 @@ calls to checked assembly and expose only their buffers and return values. -/
 #guard_msgs in
 #print axioms chacha20_apply_keystream
 
+/-- info: rind.x86_64.witness.polyUnbounded witnesses rind.x86_64.poly_simd.Unbounded.mac_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some t)] -/
+#guard_msgs in
+#check_witness poly_simd.Unbounded.mac_spec using witness.polyUnbounded
+
+/-- info: 'rind.x86_64.poly_simd.Unbounded.mac_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly_simd.Unbounded.mac_spec
+
+/-- info: rind.x86_64.witness.chachaSealer witnesses rind.x86_64.chacha20_poly1305_sealer; outside facts: [∃ e,
+   low.entry.Entry.new_secret = Aeneas.Std.Result.ok e,
+ ∃ s, chacha20.low.x86_64.chacha20.VgState.uninit = Aeneas.Std.Result.ok s,
+ ∃ a, low.x86_64.cpu.HaveAvx512Vl.check = Aeneas.Std.Result.ok a,
+ ∃ b, low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok (some b),
+ ∃ s, low.x86_64.cpu.HaveSsse3.check = Aeneas.Std.Result.ok s] -/
+#guard_msgs in
+#check_witness chacha20_poly1305_sealer using witness.chachaSealer
+
+/-- info: 'rind.x86_64.chacha20_poly1305_sealer' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ chacha20_ctr32_ssse3_4x_generated,
+ vg_chacha20_apply_avx2_ffi,
+ vg_chacha20_apply_avx512vl_ffi,
+ vg_chacha20_init_ffi] -/
+#guard_msgs in
+#print axioms chacha20_poly1305_sealer
+
 /-- info: rind.x86_64.witness.assembly.kernel witnesses rind.x86_64.avx2.kernel; outside facts: [] -/
 #guard_msgs in
 #check_witness avx2.kernel using witness.assembly.kernel
