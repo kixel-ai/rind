@@ -43,13 +43,14 @@ zeroize = { version = "1.9", default-features = false, optional = true }
 # manifest cannot read. dalek's features are the ones Beneficial AI
 # Foundation's proofs of it build it with, which `admin/prove dalek` checks:
 # `zeroize` adds a wipe of the ladder's last bit, which those proofs cover.
-[target.'cfg(any(rind_portable, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64"))))'.dependencies]
+# Kani's `kani` cfg forces the portable backend as `rind_portable` does.
+[target.'cfg(any(rind_portable, kani, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64"))))'.dependencies]
 curve25519-dalek = { version = "5.1", default-features = false, features = ["alloc", "precomputed-tables", "zeroize"] }
 libcrux-hacl-rs = { version = "0.0.7", features = ["alloc"] }
 libcrux-macros = "0.0.4"
 
 # Reads the AArch32 crypto extension's HWCAP2 bits.
-[target.'cfg(all(target_arch = "arm", target_endian = "little", not(rind_portable), any(target_os = "linux", target_os = "android")))'.dependencies]
+[target.'cfg(all(target_arch = "arm", target_endian = "little", not(any(rind_portable, kani)), any(target_os = "linux", target_os = "android")))'.dependencies]
 libc = { version = "0.2", default-features = false }
 
 [dev-dependencies]
@@ -78,7 +79,7 @@ libc = { version = "0.2", default-features = false }
 chacha20 = "0.10"
 
 # Portable SHA-256's IRAM compression test compares arbitrary chaining states.
-[target.'cfg(all(not(any(miri, target_family = "wasm")), any(rind_portable, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64")))))'.dev-dependencies]
+[target.'cfg(all(not(any(miri, target_family = "wasm")), any(rind_portable, kani, target_endian = "big", all(target_arch = "aarch64", not(target_feature = "neon")), all(target_arch = "x86_64", not(target_feature = "sse2")), not(any(target_arch = "x86_64", target_arch = "aarch64")))))'.dev-dependencies]
 sha2 = { version = "0.11", default-features = false }
 
 # The differential tests' reference. Miri cannot run C, and aws-lc does not

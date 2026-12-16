@@ -8,8 +8,9 @@
 //! model checker can explore; the Lean `PanicFree` theorems cover them whole.
 
 use super::asn1::{self, Type, oid};
-use super::{agreement, ecdsa, hpke, pkcs8, sec1, spki};
+use super::{agreement, ecdsa, ed448, ed25519, hpke, kem, pkcs8, sec1, spki};
 use crate::error::Error;
+use crate::low::Entry;
 
 /// An EC `SubjectPublicKeyInfo` on P-256, as ECDSA and ECDH keys name it,
 /// over every input up to 32 bytes: the shortest it takes,
@@ -152,4 +153,63 @@ fn hpke_x25519_public_key_never_panics() {
         &hpke::DHKEM_X25519_HKDF_SHA256,
         kani::slice::any_slice_of_array(&bytes),
     );
+}
+
+/// The ciphertexts of ML-KEM-512, -768, and -1024 and X-Wing, as HPKE's
+/// `decapsulate` takes them from `enc` before any arithmetic, over every
+/// input up to 1569 bytes, past ML-KEM-1024's 1568: each takes exactly its
+/// length.
+#[kani::proof]
+fn kem_ciphertext_never_panics() {
+    let enc: [u8; 1569] = kani::any();
+    let enc = kani::slice::any_slice_of_array(&enc);
+    assert_eq!(
+        kem::Ciphertext::<kem::MlKem512>::new(enc).is_ok(),
+        enc.len() == 768
+    );
+    assert_eq!(
+        kem::Ciphertext::<kem::MlKem768>::new(enc).is_ok(),
+        enc.len() == 1088
+    );
+    assert_eq!(
+        kem::Ciphertext::<kem::MlKem1024>::new(enc).is_ok(),
+        enc.len() == 1568
+    );
+    assert_eq!(
+        kem::Ciphertext::<kem::XWing>::new(enc).is_ok(),
+        enc.len() == 1120
+    );
+}
+
+/// Ed25519's and Ed448's small-order refusals, which their `PublicKey::new`
+/// runs before decoding the point, whole, over every encoding up to 64
+/// bytes, past Ed448's 57. Point decoding, which follows, is curve
+/// arithmetic.
+#[kani::proof]
+#[kani::unwind(65)]
+fn eddsa_small_order_never_panics() {
+    let _entry = Entry::new_public();
+    let bytes: [u8; 64] = kani::any();
+    let bytes = kani::slice::any_slice_of_array(&bytes);
+    let _ = ed25519::has_small_order(bytes);
+    let _ = ed448::has_small_order(bytes);
+}
+
+/// An Ed25519 or Ed448 public key's `SubjectPublicKeyInfo`, as their
+/// `PublicKey::from_spki` reads it, then the small-order refusal the key
+/// goes to, over every input up to 48 bytes: the shortest Ed25519 one it
+/// takes, with its 32-byte key, is 44.
+#[kani::proof]
+#[kani::unwind(48)]
+fn eddsa_spki_never_panics() {
+    let _entry = Entry::new_public();
+    let der: [u8; 48] = kani::any();
+    let der = kani::slice::any_slice_of_array(&der);
+    if kani::any() {
+        if let Ok(key) = spki::decode(der, &[&oid::id_ed25519], None) {
+            let _ = ed25519::has_small_order(key);
+        }
+    } else if let Ok(key) = spki::decode(der, &[&oid::id_ed448], None) {
+        let _ = ed448::has_small_order(key);
+    }
 }
