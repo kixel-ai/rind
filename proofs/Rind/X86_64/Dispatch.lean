@@ -228,9 +228,9 @@ The model departs from the Rust as follows, and adds no axiom:
   and `load` are `Algorithm.generate` and `Algorithm.load`, each a match on
   that static giving the function the static names: `Algorithm`'s fields are
   private to `high::agreement`, which builds no other. `admin/prove` checks
-  that the quote holds every `= Algorithm {` there. `parse_public`, which only
-  `PublicKey::new` and `from_spki` read, is left out: no theorem is about
-  loading a peer's key, and `agree` takes the peer's bytes.
+  that the quote holds every `= Algorithm {` there. The separate HPKE setup
+  translation models `parse_public` for `PublicKey::new` and `from_spki`.
+  Agreement takes the peer's bytes directly.
 /- armv7: - X448's `Agree` implementation is opaque. -/
 - P-256's `random` is `p256::PrivateKey::generate`, which
   `Rind.X86_64.P256Dispatch` models by its draws.

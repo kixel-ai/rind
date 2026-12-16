@@ -416,12 +416,10 @@ macro_rules! montgomery_curve {
             der: &[u8],
         ) -> Result<($curve::PrivateKey, PublicKey), Error> {
             let _entry = low::Entry::new_secret();
-            let p8 = pkcs8::Key::decode(der, &[&asn1::oid::$oid], None)?;
-            let key = asn1::OctetString::from_bytes(p8.private_key())
-                .map_err(|e| Error::from(KeyFormatError::Asn1(e)))
-                .and_then(|key| $curve::PrivateKey::from_bytes(key.as_octets()))?;
+            let (scalar, supplied) = pkcs8::decode_curve(der, &asn1::oid::$oid)?;
+            let key = $curve::PrivateKey::from_bytes(scalar)?;
             let public = $curve_type::encode_public(&key, algorithm);
-            match p8.public_key() {
+            match supplied {
                 Some(public_key) if public_key != public.as_ref() => {
                     Err(KeyFormatError::MismatchedPkcs8PublicKey.into())
                 }

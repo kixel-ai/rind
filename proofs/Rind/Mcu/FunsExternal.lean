@@ -1,6 +1,6 @@
 module
 public import Aeneas
-public import Rind.Mcu.Types
+public import Rind.Mcu.DerLink
 public import Rind.Mcu.Compare
 public import Rind.Mcu.Poly1305Model
 @[expose] public section

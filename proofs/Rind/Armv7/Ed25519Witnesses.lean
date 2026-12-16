@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.Armv7.Ed25519
+public import Rind.Armv7.Ed25519Keys
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec

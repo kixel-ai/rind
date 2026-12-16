@@ -163,7 +163,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `GcmStreamModel`, `Hide`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -5416,16 +5416,41 @@ stated within that constructor's post, for every key it returns.
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
-Not covered yet, since no theorem states the entry point:
-`rind::KeyPair::from_pkcs8`, RSA-OAEP key loading, the Ed25519, ECDSA, and SLH-DSA
-SPKI and PKCS#8 wrappers, agreement SPKI and X25519 PKCS#8 loading, RSA and ECDSA
-verification with the digests no theorem models, and aarch64's RSA.
+The following proofs also cover the outer key encodings and dispatch.
 
-HPKE has entry-point theorems in `HpkeConstructors.lean`, `HpkeSetup.lean`
-and `Hpke.lean`. Those entry points still need `PanicFree` corollaries, as
-do x86_64 RSA-OAEP encryption and decryption, portable X25519 agreement,
-X-Wing ciphertext parsing, and Ed25519 public
-key parsing and verification on both portable limb widths and ESP32-S3.
+- `Ed25519Keys.lean` covers SPKI and PKCS#8 on x86_64 (including IFMA),
+  aarch64, armv7, both portable limb widths and ESP32-S3. On the last
+  three, `Ed25519.lean` also covers public key parsing and verification.
+  `X25519Agreement.lean` covers PKCS#8 on all but ESP32-S3.
+  Portable also covers X25519 agreement and X-Wing ciphertext parsing.
+- `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
+  aarch64 and 64-bit portable.
+  `EcdsaPublicKey.lean` covers SPKI on x86_64, aarch64 and armv7.
+  `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
+  Both wrappers model the descriptor projection and call the translated
+  SPKI reader. The ledger lists the files with their Rust quotes,
+  `EcdsaDispatch.lean` and `Setup/FunsExternal.lean`, respectively.
+- On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
+  the selected loader, including Ed448 (`Ed448Keys.lean`). It discards
+  returned values after each loader and preserves failure and divergence.
+  The ECDSA signing statics use the same point parsers for ASN.1 and fixed
+  signatures. The typed post-quantum table allows any selection of the
+  ML-DSA and SLH-DSA parameter sets. The dispatcher and static projections
+  are quote-checked until Aeneas translates function pointers.
+- `HpkePanicFree.lean` on x86_64 and aarch64 covers HPKE public and
+  private key parsing for the DH, ML-KEM and X-Wing table entries.
+  `RecipientSafe` covers decapsulation of arbitrary wire bytes and
+  both recipient and exporter setup under the key invariant. It derives
+  success, rejection or divergence from the concrete decapsulator.
+  The key schedule takes its existing hash bound of 2^56 bytes on
+  `info`. Recipient opening takes the selected cipher's contract.
+
+Outstanding corollaries include X448 agreement, armv7 NIST key loading
+and agreement and armv7 RSA key loading and SHA-256 verification. X448
+PKCS#8 and Ed448 public key parsing and verification still need their
+outer entry points. RSA-OAEP loading and decryption, the unmodeled RSA
+and ECDSA verification statics, and aarch64 RSA and the signing-key
+dispatcher depend on the related quests.
 
 ## The portable backend
 

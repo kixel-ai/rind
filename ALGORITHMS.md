@@ -1284,13 +1284,16 @@ NAF over the full scalar, including its carry at bit 256, then needs just
 rows directly, at most 37 additions on x86_64 and 43 elsewhere. A verifier
 racing the build uses the one-shot path without waiting.
 
-P384 base point multiplication uses a comb of 20 tables of 16 affine points
-(a 30KB constant table) over 5-bit Booth windows, as aws-lc does. Variable
-point multiplication is s2n-bignum's `p384_montjscalarmul`.
+P-384 key generation and signing use verified-garbage's base point
+multiplication on x86_64 and aarch64 (see the [fixed-base table
+comparison](docs/p384-fixed-base.md)). On other backends rind uses
+20 tables of 16 affine points (30 KiB) over 5-bit Booth windows.
+Variable point multiplication on x86_64 and aarch64 uses s2n-bignum's
+`p384_montjscalarmul`.
 Reused P-384 keys use the same four slices as P-256, spaced 96 bits
 apart. The shared chain starts with the carry at bit 384 and adds the
 four generator teeth with 15, 10, 5 and 0 doublings left. Each tooth uses
-public indices into the same comb tables.
+public indices into rind's 30 KiB comb.
 
 P521's prime is a Mersenne prime, so its field arithmetic is direct rather
 than Montgomery's. Base point multiplication uses a comb of 27 tables of 16

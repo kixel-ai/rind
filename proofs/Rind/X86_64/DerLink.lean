@@ -76,6 +76,55 @@ def oidOfDer (o : rind.der.high.asn1.ObjectId) : high.asn1.ObjectId := ⟨o.buf,
 /-- An `ObjectId`, as `Rind.Der`'s. -/
 def oidToDer (o : high.asn1.ObjectId) : rind.der.high.asn1.ObjectId := ⟨o.buf, o.used⟩
 
+abbrev high.asn1.Any := rind.der.high.asn1.Any
+abbrev high.pkcs8.Key := rind.der.high.pkcs8.Key
+abbrev high.pkcs8.Key.into_parts := rind.der.high.pkcs8.Key.into_parts
+
+def high.asn1.oid.id_ed25519 : Result high.asn1.ObjectId := do
+  let r ← rind.der.high.asn1.oid.id_ed25519
+  ok (oidOfDer r)
+
+def high.asn1.oid.id_ed448 : Result high.asn1.ObjectId := do
+  let r ← rind.der.high.asn1.oid.id_ed448
+  ok (oidOfDer r)
+
+def high.asn1.oid.id_X25519 : Result high.asn1.ObjectId := do
+  let r ← rind.der.high.asn1.oid.id_X25519
+  ok (oidOfDer r)
+
+def oidsToDer (s : Slice high.asn1.ObjectId) : Slice rind.der.high.asn1.ObjectId :=
+  .from (s.val.map oidToDer) (by simp)
+
+def resultOfDer {α : Type} : core.result.Result α rind.der.error.Error → core.result.Result α error.Error
+  | .Ok a => .Ok a
+  | .Err e => .Err (errOfDer e)
+
+def high.spki.decode (der : Slice Std.U8) (ids : Slice high.asn1.ObjectId) (params : Option high.asn1.Any) :
+    Result (core.result.Result (Slice Std.U8) error.Error) := do
+  let r ← rind.der.high.spki.decode der (oidsToDer ids) params
+  ok (resultOfDer r)
+
+def high.pkcs8.Key.decode (der : Slice Std.U8) (ids : Slice high.asn1.ObjectId) (params : Option high.asn1.Any) :
+    Result (core.result.Result high.pkcs8.Key error.Error) := do
+  let r ← rind.der.high.pkcs8.Key.decode der (oidsToDer ids) params
+  ok (resultOfDer r)
+
+def high.pkcs8.decode_curve (der : Slice Std.U8) (id : high.asn1.ObjectId) :
+    Result (core.result.Result (Slice Std.U8 × Option (Slice Std.U8)) error.Error) := do
+  let r ← rind.der.high.pkcs8.decode_curve der (oidToDer id)
+  ok (resultOfDer r)
+
+/-- All the wrappers compare the embedded public key by slice equality. -/
+theorem public_bytes_ne (inst : core.cmp.PartialEq (Slice U8) (Slice U8))
+    (he : inst.eq = core.slice.cmp.PartialEqSlice.eq core.cmp.PartialEqU8)
+    (hn : inst.ne = core.cmp.PartialEq.ne.trait_default inst) (x y : Slice U8) :
+    core.cmp.impls.PartialEqShared.ne inst x y ⦃ b => b ↔ x ≠ y ⦄ := by
+  unfold core.cmp.impls.PartialEqShared.ne
+  rw [hn]
+  apply core.cmp.PartialEq.ne.trait_default.spec
+  rw [he]
+  exact core.slice.cmp.PartialEqSlice.eq_homo_spec core.cmp.PartialEqU8 x y (fun a b => by simp [liftFun2])
+
 /-- A `sec1::decode` or `decode_pkcs8` result of `Rind.Der`'s, as this
 translation's. -/
 def decodedOfDer : core.result.Result rind.der.high.sec1.Decoded rind.der.error.Error →
