@@ -21,6 +21,11 @@ A relocation inside an executed instruction must be one its interpretation
 reads (a call or jump, a GOT load, FEATURES, each with the addend its field
 needs), else the path stops: the linker's value would be unseen. A call of the
 AVX2 wipe stops unless the path found AVX and AVX2 set in FEATURES.
+An address is a symbol's only where a relocation names it: AArch64 ADRP with its
+page relocation, then ADD (lo12) or a GOT LDR (got_lo12) with the matching one,
+or x86 LEA of a PC32 symbol with addend -4. BLR and CALL follow a register that
+holds such a symbol like a direct call; one holding anything else, such as a
+function pointer loaded from a table an entry value points to, stops the path.
 Only the instructions below have an interpretation. Anything else stops the
 path that reaches it, including an indirect jump or call, a panic, a read of
 freed memory or of bytes it cannot resolve, a loop on an unknown bound, or
@@ -214,7 +219,8 @@ def avx2_bits():
 
 # Symbolic values: ("ptr", base, off), ("field", base, off, width, shift) for
 # the bytes there on entry, ("const", n), ("feat", inverted), ("ret", depth),
-# ("init", register), or None for anything unknown. A vector register holds
+# ("sym", name) for a relocated symbol's address, ("page", name, kind) for the
+# page an AArch64 ADRP relocation names, ("init", register), or None for anything unknown. A vector register holds
 # ("zero", bytes) or None. The stack's base is ("stack",).
 STACK = ("stack",)
 
@@ -845,6 +851,13 @@ def x86_decode(p, obj, code, rel, pc):
             return nxt()
         if op == 0x8d:
             o, r, i = x86_rm(code, i, rex)
+            if o[0] == "rip":
+                # LEA of a symbol: the address its PC32 relocation names, with the
+                # addend of a field that ends the instruction.
+                sym = w == 8 and symbol_at(rel.get(o[1]), ("R_X86_64_PC32",))
+                require(sym, "lea of a RIP-relative address other than a symbol")
+                setreg(r, ("sym", sym))
+                return nxt()
             require(o[0] == "mem" and w == 8, "lea")
             setreg(r, operand(o))
             return nxt()
@@ -1041,6 +1054,10 @@ AARCH64_CLASSES = [
 ]
 
 
+# The page relocations of ADRP: a symbol's own page, or its GOT slot's.
+ADRP_PAGES = {"R_AARCH64_ADR_PREL_PG_HI21": "pc", "R_AARCH64_ADR_GOT_PAGE": "got"}
+
+
 def arm_step(p, obj, code, relocs, pc):
     """Run one instruction, every word four bytes. Each successor is (state, object, symbol, pc)."""
     rel = Relocs(relocs)
@@ -1068,6 +1085,39 @@ def arm_decode(p, obj, code, rel, pc):
         return nxt()
     if w == 0xd65f03c0:
         return [(p,) + (ret(p) or (None, None, None))]
+    if w & 0xfffffc1f == 0xd63f0000:
+        # BLR through a register that holds a symbol's address, followed as BL is.
+        v = arm_reg(p, rn)
+        require(v and v[0] == "sym", f"indirect call through {v}")
+        r = call(p, obj, v[1], i, False)
+        return [(p,) + (r or (None, None, None))]
+    if w & 0x9f000000 == 0x90000000:
+        # ADRP of a relocated symbol's page: the immediate is the placeholder
+        # zero, and only the following ADD or GOT LDR makes an address of it.
+        if pc in rel:
+            kind, target = rel[pc]
+            require(kind in ADRP_PAGES and w & 0x60ffffe0 == 0, f"ADRP relocation {kind}")
+            arm_set(p, rd, ("page", target, ADRP_PAGES[kind]))
+        else:
+            arm_set(p, rd, None)
+        return nxt()
+    # The page value Rn holds, for the ADD or LDR that completes an ADRP pair.
+    page = p.regs[f"x{rn}"] if rn != 31 else None
+    page = page if page and page[0] == "page" else None
+    if w & 0xffc00000 == 0x91000000 and page and pc in rel:
+        # ADD x, x, #0 with the symbol's low 12 bits: the symbol's address.
+        kind, target = rel[pc]
+        require(kind == "R_AARCH64_ADD_ABS_LO12_NC" and (w >> 10) & 0xfff == 0 and rd != 31
+                and page == ("page", target, "pc"), f"ADD relocation {kind}")
+        arm_set(p, rd, ("sym", target))
+        return nxt()
+    if w & 0xffc00000 == 0xf9400000 and page and pc in rel:
+        # LDR x, [x, #0] of the symbol's GOT slot, which holds the symbol's address.
+        kind, target = rel[pc]
+        require(kind == "R_AARCH64_LD64_GOT_LO12_NC" and (w >> 10) & 0xfff == 0
+                and page == ("page", target, "got"), f"LDR relocation {kind}")
+        arm_set(p, rd, ("sym", target))
+        return nxt()
     if w & 0x7c000000 == 0x14000000:
         link = w >> 31
         if pc in rel:

@@ -389,6 +389,89 @@ assert run([add_shifted(1, 0, 0, 8, 0, 9, 31)], regs(x9=PTR, x8=const(1), x0=con
 assert refused([add_shifted(0, 0, 0, 8, 32, 9, 0)], regs(x9=const(1), x8=const(1))) == "reserved shift amount"
 assert refused([add_shifted(1, 0, 3, 8, 0, 9, 0)]) == f"instruction {add_shifted(1, 0, 3, 8, 0, 9, 0):08x}"
 
+# ADRP, then ADD or a GOT LDR, is a relocated symbol's address; BLR through it is followed as BL is.
+def adrp(rd):
+    return 0x90000000 | rd
+
+
+def ldr_x(rn, rd, imm12=0):
+    return 0xf9400000 | imm12 << 10 | rn << 5 | rd
+
+
+def blr(rn):
+    return 0xd63f0000 | rn << 5
+
+
+assert blr(8) == 0xd63f0100 and glue.classify(0xd63f0100) == "BLR"
+assert adrp(0) == 0x90000000 and glue.classify(0x90000000) == "ADRP"
+PG, ADD12 = "R_AARCH64_ADR_PREL_PG_HI21", "R_AARCH64_ADD_ABS_LO12_NC"
+GOTPG, GOT12 = "R_AARCH64_ADR_GOT_PAGE", "R_AARCH64_LD64_GOT_LO12_NC"
+LDST12 = "R_AARCH64_LDST64_ABS_LO12_NC"
+
+
+def seq(words, rel, **values):
+    """Run straight-line words with relocations as (pc, kind, symbol): the last step's (state, object, symbol, pc)."""
+    code = b"".join(struct.pack("<I", w) for w in words)
+    p = glue.State({f"x{n}": ("init", f"x{n}") for n in range(31)}, "f")
+    p.regs.update(x30=("ret", 0), **values)
+    out = (p, "o", "f", 0)
+    for k in range(len(words)):
+        [out] = glue.arm_step(out[0], "o", code, rel, 4 * k)
+    return out
+
+
+def stops(words, rel, context, **values):
+    try:
+        seq(words, rel, **values)
+    except glue.Refusal as e:
+        assert e.context.startswith(context), (e.context, context)
+    else:
+        raise AssertionError(f"{[hex(w) for w in words]} with {rel} was accepted")
+
+
+p, *_ = seq([adrp(0)], [(0, PG, "SYM")])
+assert p.regs["x0"] == ("page", "SYM", "pc")
+p, *_ = seq([adrp(0)], [(0, GOTPG, "SYM")])
+assert p.regs["x0"] == ("page", "SYM", "got")
+p, *_ = seq([adrp(8)], [])
+assert p.regs["x8"] is None, "a page with no relocation is no symbol"
+p, *_ = seq([adrp(8), add_imm(1, 0, 0, 0, 8, 9)], [(0, PG, "SYM"), (4, ADD12, "SYM")])
+assert p.regs["x9"] == ("sym", "SYM")
+p, *_ = seq([adrp(8), ldr_x(8, 9)], [(0, GOTPG, "SYM"), (4, GOT12, "SYM")])
+assert p.regs["x9"] == ("sym", "SYM")
+# Each half must agree with the other and with its own field.
+stops([adrp(0)], [(0, "R_AARCH64_ADR_PREL_LO21", "SYM")], "ADRP relocation")
+stops([adrp(0) | 1 << 5], [(0, PG, "SYM")], "ADRP relocation")
+stops([adrp(0) | 1 << 29], [(0, PG, "SYM")], "ADRP relocation")
+stops([adrp(8), add_imm(1, 0, 0, 0, 8, 9)], [(0, PG, "SYM"), (4, ADD12, "OTHER")], "ADD relocation")
+stops([adrp(8), add_imm(1, 0, 0, 0, 8, 9)], [(0, GOTPG, "SYM"), (4, ADD12, "SYM")], "ADD relocation")
+stops([adrp(8), add_imm(1, 0, 0, 8, 8, 9)], [(0, PG, "SYM"), (4, ADD12, "SYM")], "ADD relocation")
+stops([add_imm(1, 0, 0, 0, 8, 9)], [(0, ADD12, "SYM")], "unmodelled relocation", x8=("ptr", (), 0))
+stops([adrp(8), add_imm(1, 0, 0, 0, 8, 9)], [(0, PG, "SYM"), (4, LDST12, "SYM")], "ADD relocation")
+stops([adrp(8), ldr_x(8, 9)], [(0, PG, "SYM"), (4, GOT12, "SYM")], "LDR relocation")
+stops([adrp(8), ldr_x(8, 9)], [(0, GOTPG, "SYM"), (4, LDST12, "SYM")], "LDR relocation")
+stops([adrp(8), ldr_x(8, 9, 1)], [(0, GOTPG, "SYM"), (4, GOT12, "SYM")], "LDR relocation")
+# A relocation on any other load or store is still unread.
+stops([0xb9400000 | 8 << 5 | 9], [(0, LDST12, "SYM")], "unmodelled relocation", x8=("ptr", (), 0))
+# A symbol or page is no pointer to read through.
+stops([ldr_x(8, 9)], [], "address", x8=("sym", "SYM"))
+stops([ldr_x(8, 9)], [], "address", x8=("page", "SYM", "pc"))
+# BLR follows a register holding a symbol, as BL does, and resumes at the next word.
+p, o, fn, at = seq([adrp(8), ldr_x(8, 8), blr(8)], [(0, GOTPG, "__rust_dealloc"), (4, GOT12, "__rust_dealloc")],
+                   x0=("ptr", (16,), 0), x1=const(8))
+assert p.freed == [(16,)] and (o, at) == ("o", 12) and p.regs["x30"] is None
+p, o, fn, at = seq([adrp(8), add_imm(1, 0, 0, 0, 8, 8), blr(8)],
+                   [(0, PG, "__rust_dealloc"), (4, ADD12, "__rust_dealloc")], x0=("ptr", (16,), 0), x1=const(8))
+assert p.freed == [(16,)] and (o, at) == ("o", 12)
+# Anything else in the register stops: unknown, a field, a pointer, a page, a return address, zero.
+for value in (None, field(8), ("ptr", (), 0), ("page", "SYM", "pc"), ("ret", 0), const(0)):
+    stops([blr(8)], [], "indirect call through", x8=value)
+stops([blr(31)], [], "indirect call through")
+# A symbol that is no function of the rlib stops where the call is followed.
+glue.by_symbol = {}
+glue.symbols = lambda obj: {}
+stops([blr(8)], [], "call target SYM from", x8=("sym", "SYM"))
+
 # x86_64: a GOT load into a register, then CALL or JMP through it, follows the symbol
 # as a direct call does; FEATURES compared with zero is TEST EAX, EAX of its value.
 glue.arch, glue.cpu = "x86_64", {"FEATURES": "FEAT"}
@@ -455,6 +538,30 @@ try:
               "RIP-relative load other than FEATURES")
     [(q, *_)] = x86(bytes.fromhex("8b0500000000"), [(2, "R_X86_64_PC32", "FEAT-0x4")])
     assert q.regs["rax"] == ("feat", False)
+
+    # LEA of a symbol: its PC32 relocation names it, and CALL or JMP through the register follows it.
+    lea = bytes.fromhex("488d0500000000")
+    lea_rel = [(3, "R_X86_64_PC32", "__rust_dealloc-0x4")]
+    [(q, *_)] = x86(lea, lea_rel)
+    assert q.regs["rax"] == ("sym", "__rust_dealloc")
+    for call_, tail in ((b"\xff\xd0", False), (b"\xff\xe0", True)):
+        p = x86(lea, lea_rel, rdi=("ptr", (16,), 0), rsi=const(8))[0][0]
+        [(q, o, sym, at)] = glue.x86_step(p, "o", lea + call_, [], 7)
+        assert q.freed == [(16,)] and (o is None if tail else (o, at) == ("o", 9)), call_
+    lea_stop = "lea of a RIP-relative address other than a symbol"
+    for rel in ([], [(3, "R_X86_64_PC32", "SYM")], [(3, "R_X86_64_PC32", "SYM-0x8")],
+                [(3, "R_X86_64_PC32", "SYM+0x4")], [(3, "R_X86_64_PLT32", "SYM-0x4")],
+                [(3, "R_X86_64_GOTPCREL", "SYM-0x4")]):
+        stops(lea, rel, lea_stop)
+    stops(bytes.fromhex("8d0500000000"), [(2, "R_X86_64_PC32", "SYM-0x4")], lea_stop)
+    # A relocation elsewhere in a LEA is still unread, and a plain LEA moves a pointer.
+    stops(bytes.fromhex("488d4708"), [(3, "R_X86_64_32", "SYM")], "unmodelled relocation R_X86_64_32",
+          rdi=("ptr", (), 0))
+    [(q, *_)] = x86(bytes.fromhex("488d4708"), [], rdi=("ptr", (), 0))
+    assert q.regs["rax"] == ("ptr", (), 8)
+    # A register holding anything but a symbol is no call target, and a symbol is no pointer.
+    stops(b"\xff\xd0", [], "indirect transfer ffd0", rax=("ptr", (), 0))
+    stops(bytes.fromhex("488b00"), [], f"address {('sym', 'SYM')}", rax=("sym", "SYM"))
 
     # The AVX2 wipe runs only where the path found AVX and AVX2 in FEATURES.
     AVX, AVX2 = 1 << 8, 1 << 9
