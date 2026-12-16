@@ -492,6 +492,14 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Reported:** [rust-lang/rust#136113](https://github.com/rust-lang/rust/issues/136113), on rustc's and cc-rs's differing default deployment targets.
 - **Goes when:** cc-rs, or aws-lc-sys, builds for the deployment target rustc uses.
 
+### boring-sys emits link search paths its build does not create
+
+- **Breaks:** boring-sys 5.6.1 prints `cargo:rustc-link-search` for `out/build/lib` and `out/build/crypto`, which its CMake build does not create. Apple's `ld` warns `directory not found for option '-L...'` on each, and since Rust 1.98 the `linker_messages` lint is on by default, so `CARGO_BUILD_WARNINGS=deny` fails the build of every `rind-bench-boring` bench. GNU `ld` ignores a missing `-L` directory, so Linux does not hit it.
+- **Reproduce:** on macOS, `CARGO_BUILD_WARNINGS=deny cargo build -p rind-bench-boring --all-targets --locked --profile test-fast` fails with `warning: linker stderr: ld: directory not found for option` and `error: warnings are denied by `build.warnings` configuration`.
+- **Workaround:** `rind-bench-boring/Cargo.toml` sets `linker_messages = "allow"` under `[lints.rust]`. No published crate or other workspace member sets it, and `CARGO_BUILD_WARNINGS=deny` stays on.
+- **Reported:** no; [cloudflare/boring](https://github.com/cloudflare/boring) is outside the orgs where agents may post (AGENTS.md).
+- **Goes when:** boring-sys stops emitting search paths its build does not create; then the `[lints.rust]` table goes too.
+
 ### curve25519-dalek cannot compile without SSE
 
 - **Breaks:** curve25519-dalek compiles its AVX2 backend on every x86_64 target, choosing it or the serial one at run time, and LLVM fails to compile it where SSE is off, as on `x86_64-unknown-none` and `x86_64-unknown-uefi`.

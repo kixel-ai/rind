@@ -5,6 +5,12 @@ edition = "2024"
 rust-version = "1.95"
 publish = false
 
+[lints.rust]
+# boring-sys lists link search paths its build never creates, which Apple's ld
+# warns about; see UPSTREAM.md's "boring-sys emits link search paths its build
+# does not create". Only this unpublished crate allows it.
+linker_messages = "allow"
+
 [target.'cfg(target_family = "unix")'.dev-dependencies]
 boring-sys = "5.6.1"
 rind = { path = "../rind" }
