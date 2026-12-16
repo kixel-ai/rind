@@ -622,7 +622,7 @@ secret names a zeroing test, or says why it has none.
   `mid::p384::test::vg_public_key_matches_comb`
 - **Fuzz target** `fuzz::kx`, `fuzz::keys`
 - **Differential test** `crosschecks_curves::*::ecdh`, `crosschecks_curves::*::ecdh_stored`,
-  `crosschecks_curves::ecdh_scalars::p256`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::ecdh_scalars::p256`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
@@ -827,7 +827,7 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_curves::ecdsa_digest::theirs_verify_ours`,
   `crosschecks_curves::ecdsa_digest::fixed_cross_hash`,
   `crosschecks_curves::pkcs8_attributes::ecdsa_and_rsa_refuse_v2`,
-  `crosschecks_curves::pkcs8_attributes::attributes`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::pkcs8_attributes::attributes`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
@@ -858,7 +858,7 @@ secret names a zeroing test, or says why it has none.
   `low::aarch64::p384_vg::verify_matches_wycheproof`
 - **Fuzz target** `fuzz::verify`, `fuzz::keys`
 - **Differential test** `crosschecks_curves::*::public_key_forms`,
-  `crosschecks_curves::ecdsa_digest::ours_verify_theirs`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::ecdsa_digest::ours_verify_theirs`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
