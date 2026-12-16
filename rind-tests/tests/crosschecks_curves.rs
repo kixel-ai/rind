@@ -8,6 +8,9 @@ use common::der;
 #[path = "oracle/reference.rs"]
 mod reference;
 
+#[path = "../../rind/src/test/shard.rs"]
+mod shard;
+
 /// The independent oracles of the curves and Ed25519, which the fuzz targets
 /// share.
 mod oracle {
@@ -56,6 +59,73 @@ macro_rules! ec_crosschecks {
             use proptest::collection::vec;
             use proptest::prelude::*;
             use rind::ecdsa::{self, sign, verify};
+
+            mod ec_oracle {
+                crate::shard::sharded! {
+                    32, super::ec_oracle;
+                    #[test] fn shard_0(0);
+                    #[test] fn shard_1(1);
+                    #[test] fn shard_2(2);
+                    #[test] fn shard_3(3);
+                    #[test] fn shard_4(4);
+                    #[test] fn shard_5(5);
+                    #[test] fn shard_6(6);
+                    #[test] fn shard_7(7);
+                }
+            }
+
+            /// rind and the independent oracle derive the same public
+            /// key, verify each other's signatures and refuse them over
+            /// another message, agree on the same secret with a peer's
+            /// point, uncompressed or compressed, and refuse it with a
+            /// bit of its `y` flipped, off the curve. Every case draws new
+            /// inputs, so only the number of `cases` matters.
+            fn ec_oracle(cases: impl ExactSizeIterator<Item = usize>) {
+                let cases = u32::try_from(cases.len()).unwrap();
+                proptest!(ProptestConfig::with_cases(cases), |(
+                    message in vec(any::<u8>(), 0..300),
+                    flip in any::<prop::sample::Index>(),
+                )| {
+                    use sha2::Digest;
+                    let oracle = crate::oracle::$curve();
+                    let ours = ecdsa::KeyPair::generate(&sign::$ours_fixed).unwrap();
+                    let scalar = ours.to_scalar();
+                    let scalar = scalar.as_ref();
+                    let public = ours.public_key();
+                    let public = public.as_ref();
+                    prop_assert_eq!(&crate::oracle::Nist::public_key(&oracle, scalar)[..], public);
+
+                    let digest = <$hash>::digest(&message);
+                    let other = <$hash>::digest([&message[..], b"!"].concat());
+                    let signature = ours.sign(&message).unwrap();
+                    prop_assert!(crate::oracle::Nist::verify(&oracle, public, &digest, signature.as_ref()));
+                    prop_assert!(!crate::oracle::Nist::verify(&oracle, public, &other, signature.as_ref()));
+                    let theirs = crate::oracle::Nist::sign(&oracle, scalar, &digest);
+                    let verifier = ecdsa::PublicKey::new(&verify::$ours_fixed, public).unwrap();
+                    prop_assert!(verifier.verify(&message, &theirs).is_ok());
+                    prop_assert!(verifier.verify(&[&message[..], b"!"].concat(), &theirs).is_err());
+
+                    let ecdh = &rind::agreement::$ecdh;
+                    let ours = rind::agreement::PrivateKey::from_scalar(ecdh, scalar).unwrap();
+                    let peer = rind::agreement::PrivateKey::generate(ecdh).unwrap().to_scalar();
+                    let peer_public = crate::oracle::Nist::public_key(&oracle, peer.as_ref());
+                    let wanted = crate::oracle::Nist::agree(&oracle, peer.as_ref(), public).unwrap();
+                    let secret = ours.agree(&peer_public).unwrap();
+                    prop_assert_eq!(secret.as_ref(), &wanted[..]);
+                    let len = (peer_public.len() - 1) / 2;
+                    let mut compressed = peer_public[..1 + len].to_vec();
+                    compressed[0] = 2 | (peer_public[2 * len] & 1);
+                    let decompressed = rind::agreement::PublicKey::new(ecdh, &compressed).unwrap();
+                    prop_assert_eq!(decompressed.as_ref(), &peer_public[..]);
+                    prop_assert_eq!(crate::oracle::Nist::agree(&oracle, scalar, &compressed), Some(wanted));
+
+                    let mut off_curve = peer_public.clone();
+                    let bit = flip.index(8 * len);
+                    off_curve[1 + len + bit / 8] ^= 1 << (bit % 8);
+                    prop_assert!(ours.agree(&off_curve).is_err());
+                    prop_assert_eq!(crate::oracle::Nist::agree(&oracle, scalar, &off_curve), None);
+                });
+            }
 
             // Each case generates keys on both sides, which is slow under emulation.
             proptest! {
@@ -122,53 +192,6 @@ macro_rules! ec_crosschecks {
                             verifier.verify(&[&message[..], b"!"].concat(), signature.as_ref()).is_err()
                         );
                     }
-                }
-
-                /// rind and the independent oracle derive the same public
-                /// key, verify each other's signatures and refuse them over
-                /// another message, agree on the same secret with a peer's
-                /// point, uncompressed or compressed, and refuse it with a
-                /// bit of its `y` flipped, off the curve.
-                #[test]
-                fn ec_oracle(message in vec(any::<u8>(), 0..300), flip in any::<prop::sample::Index>()) {
-                    use sha2::Digest;
-                    let oracle = crate::oracle::$curve();
-                    let ours = ecdsa::KeyPair::generate(&sign::$ours_fixed).unwrap();
-                    let scalar = ours.to_scalar();
-                    let scalar = scalar.as_ref();
-                    let public = ours.public_key();
-                    let public = public.as_ref();
-                    prop_assert_eq!(&crate::oracle::Nist::public_key(&oracle, scalar)[..], public);
-
-                    let digest = <$hash>::digest(&message);
-                    let other = <$hash>::digest([&message[..], b"!"].concat());
-                    let signature = ours.sign(&message).unwrap();
-                    prop_assert!(crate::oracle::Nist::verify(&oracle, public, &digest, signature.as_ref()));
-                    prop_assert!(!crate::oracle::Nist::verify(&oracle, public, &other, signature.as_ref()));
-                    let theirs = crate::oracle::Nist::sign(&oracle, scalar, &digest);
-                    let verifier = ecdsa::PublicKey::new(&verify::$ours_fixed, public).unwrap();
-                    prop_assert!(verifier.verify(&message, &theirs).is_ok());
-                    prop_assert!(verifier.verify(&[&message[..], b"!"].concat(), &theirs).is_err());
-
-                    let ecdh = &rind::agreement::$ecdh;
-                    let ours = rind::agreement::PrivateKey::from_scalar(ecdh, scalar).unwrap();
-                    let peer = rind::agreement::PrivateKey::generate(ecdh).unwrap().to_scalar();
-                    let peer_public = crate::oracle::Nist::public_key(&oracle, peer.as_ref());
-                    let wanted = crate::oracle::Nist::agree(&oracle, peer.as_ref(), public).unwrap();
-                    let secret = ours.agree(&peer_public).unwrap();
-                    prop_assert_eq!(secret.as_ref(), &wanted[..]);
-                    let len = (peer_public.len() - 1) / 2;
-                    let mut compressed = peer_public[..1 + len].to_vec();
-                    compressed[0] = 2 | (peer_public[2 * len] & 1);
-                    let decompressed = rind::agreement::PublicKey::new(ecdh, &compressed).unwrap();
-                    prop_assert_eq!(decompressed.as_ref(), &peer_public[..]);
-                    prop_assert_eq!(crate::oracle::Nist::agree(&oracle, scalar, &compressed), Some(wanted));
-
-                    let mut off_curve = peer_public.clone();
-                    let bit = flip.index(8 * len);
-                    off_curve[1 + len + bit / 8] ^= 1 << (bit % 8);
-                    prop_assert!(ours.agree(&off_curve).is_err());
-                    prop_assert_eq!(crate::oracle::Nist::agree(&oracle, scalar, &off_curve), None);
                 }
 
                 #[test]

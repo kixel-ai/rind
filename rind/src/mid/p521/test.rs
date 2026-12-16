@@ -53,10 +53,46 @@ fn generator_on_curve() {
     assert!(CURVE_GENERATOR.on_curve());
 }
 
-#[test]
-fn multiplications_match_double_and_add() {
+/// [`AffinePoint::slow_multiply`] of one point by many scalars, which share
+/// its doublings: they depend on the point alone.
+struct Doublings(Vec<AffinePoint>);
+
+impl Doublings {
+    fn new(point: &AffinePoint) -> Self {
+        let double = |p: &AffinePoint| Some(JacobianPoint::from_affine(p).double().as_affine());
+        let doublings = core::iter::successors(Some(*point), double);
+        Self(doublings.take(521).collect())
+    }
+
+    fn multiply(&self, scalar: &Scalar) -> AffinePoint {
+        assert!(scalar.bits().skip(self.0.len()).all(|bit| bit == 0));
+        let mut result = JacobianPoint::infinity();
+        for (bit, doubling) in scalar.bits().zip(&self.0) {
+            if bit == 1 {
+                result = result.public_add_affine(doubling);
+            }
+        }
+        result.as_affine()
+    }
+}
+
+const MULTIPLICATION_SCALARS: usize = 50;
+
+mod multiplications_match_double_and_add {
+    crate::test::sharded! {
+        super::MULTIPLICATION_SCALARS, super::multiplications_match_double_and_add;
+        #[test] fn shard_0(0);
+        #[test] fn shard_1(1);
+        #[test] fn shard_2(2);
+        #[test] fn shard_3(3);
+    }
+}
+
+fn multiplications_match_double_and_add(cases: impl Iterator<Item = usize>) {
     let point = CURVE_GENERATOR.slow_multiply(&Scalar::small_u64(5));
     let slices = point.build_slices();
+    let point_doublings = Doublings::new(&point);
+    let generator_doublings = Doublings::new(&CURVE_GENERATOR);
     // 16 recodes as -16 in the first window, the last comb entry.
     assert_eq!(Scalar::small_u64(16).booth_w5()[0], (16, 1));
     let both = [None, Some(&slices)];
@@ -68,32 +104,35 @@ fn multiplications_match_double_and_add() {
         below[..bit / 64].fill(u64::MAX);
         [Scalar(words), Scalar(below)]
     });
-    for scalar in edge_scalars().chain(boundaries) {
-        let expected = point.slow_multiply(&scalar).xy;
+    let scalars: Vec<_> = edge_scalars().chain(boundaries).collect();
+    assert_eq!(scalars.len(), MULTIPLICATION_SCALARS);
+    for case in cases {
+        let scalar = &scalars[case];
+        let expected = point_doublings.multiply(scalar).xy;
         assert_eq!(
-            JacobianPoint::multiply(&scalar, &point).as_affine().xy,
+            JacobianPoint::multiply(scalar, &point).as_affine().xy,
             expected
         );
         let zero = Scalar::default();
         for rows in both {
             assert_eq!(
                 point
-                    .public_mul_base_add(&zero, &scalar, rows)
+                    .public_mul_base_add(&zero, scalar, rows)
                     .as_affine()
                     .xy,
                 expected
             );
         }
 
-        let expected = CURVE_GENERATOR.slow_multiply(&scalar).xy;
+        let expected = generator_doublings.multiply(scalar).xy;
         assert_eq!(
-            JacobianPoint::base_multiply(&scalar).as_affine().xy,
+            JacobianPoint::base_multiply(scalar).as_affine().xy,
             expected
         );
         for rows in both {
             assert_eq!(
                 point
-                    .public_mul_base_add(&scalar, &zero, rows)
+                    .public_mul_base_add(scalar, &zero, rows)
                     .as_affine()
                     .xy,
                 expected
