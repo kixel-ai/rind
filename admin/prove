@@ -2782,7 +2782,8 @@ if [[ ${#modules[@]} -eq 0 ]]; then
         'impl PrivateKey {' 'struct Keyed<' 'struct Ops<' 'impl<K: Agree> Keyed<K> {' >"$out/agreement.rs"
     items rind-low/src/low/generic/zeroise.rs 'pub struct ZeroableRef<' 'impl<T> ZeroableRef<T> {' >"$out/zeroise.rs"
     items rind/src/aead/quic.rs 'pub struct Algorithm ' 'impl Algorithm {' 'pub static CHACHA20:' \
-        'impl HeaderProtectionKey {' 'struct Masker<' 'type MaskFn<' 'impl<C: Mask> Masker<C> {' >"$out/quic.rs"
+        'impl HeaderProtectionKey {' 'struct Masker<' 'type MaskFn<' 'impl<C: Mask> Masker<C> {' \
+        'crate::zeroable!(impl[C: Mask' >"$out/quic.rs"
     items rind/src/aead/quic.rs 'pub static AES_128:' 'pub static AES_256:' >"$out/quic-aes.rs"
     items rind/src/cipher.rs 'pub static AES_128:' 'pub static AES_192:' 'pub static AES_256:' >"$out/cipher.rs"
     cat "$out/quic.rs" "$out/quic-aes.rs" >"$out/quic-all.rs"

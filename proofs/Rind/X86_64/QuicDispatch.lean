@@ -86,6 +86,8 @@ impl<C: Mask> Masker<C> {
     }
 }
 
+crate::zeroable!(impl[C: Mask + crate::low::Zeroable] Masker<C> { key, mask });
+
 ```
 
 The model departs from the Rust in three ways, and adds no axiom:
