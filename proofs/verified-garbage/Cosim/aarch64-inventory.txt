@@ -102,6 +102,7 @@ rind Rind.AArch64.Instr.strFrame sail
 rind Rind.AArch64.Instr.strPost
 rind Rind.AArch64.Instr.strQPost sail
 rind Rind.AArch64.Instr.strQRegShl
+rind Rind.AArch64.Instr.strRegShl
 rind Rind.AArch64.Instr.strbPostInc sail
 rind Rind.AArch64.Instr.stur
 rind Rind.AArch64.Instr.subFromSp

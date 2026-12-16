@@ -322,6 +322,7 @@ def step (names : List String) : Rind.AArch64.Instr → Taint → Option Taint
   | .ldrbReg t n m, a | .ldrRegShl t n m, a => if a.pub n && a.pub m then some (a.set t false) else none
   | .ldrbPreDec t n, a => if a.pub n then some (a.set t false) else none
   | .strbPostInc _ n, a => if a.pub n then some a else none
+  | .strRegShl _ n m, a => if a.pub n && a.pub m then some a else none
   | .umovB d _ _, a => some (a.set d false)
   | .stpZr .., a | .stpDPre .., a | .stpD .., a | .ldpD .., a | .ldpDPost .., a => some a
   | .ldpQ _ _ n _, a | .ldpQPost _ _ n _, a | .stpQPost _ _ n _, a | .ldrD _ n, a =>
@@ -713,6 +714,13 @@ theorem step_sound {names : List String} {a a' : Taint} {i : Rind.AArch64.Instr}
     obtain ⟨u₁, hu₁, rfl⟩ := h₁; obtain ⟨u₂, hu₂, rfl⟩ := h₂
     refine ⟨by simp only [Rind.AArch64.addrs, hA.gpr hn], ?_⟩
     exact (hA.same (same_store hu₁) (same_store hu₂)).write_pub hn (by rw [hA.gpr hn])
+  case strRegShl t n m =>
+    simp only [step] at h
+    obtain ⟨hp, rfl⟩ := ite_some h
+    simp only [Rind.AArch64.exec, Option.map_eq_some_iff] at h₁ h₂
+    obtain ⟨u₁, hu₁, rfl⟩ := h₁; obtain ⟨u₂, hu₂, rfl⟩ := h₂
+    refine ⟨by simp only [Rind.AArch64.addrs, hA.gpr (and_pub hp).1, hA.gpr (and_pub hp).2], ?_⟩
+    exact hA.same (same_store hu₁) (same_store hu₂)
   case umovB d n i =>
     simp only [step, Option.some.injEq] at h; subst h
     simp only [Rind.AArch64.exec] at h₁ h₂

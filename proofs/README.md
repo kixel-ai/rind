@@ -2071,7 +2071,12 @@ none, do not.
   s2n-bignum's `bignum_lt`, `RindIsa/AArch64/BignumCmpLt.lean`: the whole
   inline block, whose first RET is a B to its end. The public inputs are
   bignum_eq's. The limbs reach only the flags after the first limb
-  comparison and the result. The contract stays `BIGNUM_LT_CORRECT`. The
+  comparison and the result. The contract stays `BIGNUM_LT_CORRECT`.
+
+- `Rind/Aarch64/BignumMuxCt.lean` proves the same for `bignum_mux`'s
+  inline block, `RindIsa/AArch64/BignumMux.lean`, including k = 0. The
+  length k (x1) and the addresses of z, x and y (x2 to x4) are public; the
+  selector p (x0) is not. The contract stays `BIGNUM_MUX_CORRECT`. The
   other generic AArch64 s2n-bignum routines have no leakage proof yet.
 
 - `Rind/X86_64/CompareAsm.lean` proves the two comparisons in
