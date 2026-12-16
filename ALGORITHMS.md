@@ -139,7 +139,8 @@ verified-garbage's routines re-encoded for it ✓.
   GHASH, or ChaCha20 and a Poly1305 in separate passes: rind's hybrid 4-way
   26-bit AVX2 (on `x86_64` with AVX2) or NEON (on `aarch64`) Poly1305 for
   updates of 1024 bytes or more wrapping Graviola's proven scalar one for
-  shorter updates, tails, and `finish` (and other 64-bit targets), aws-lc's
+  shorter updates, tails, and `finish` (and other 64-bit targets; the whole
+  `x86_64` hybrid is [proven](proofs/README.md), the NEON one is not yet), aws-lc's
   NEON one on armv7 with NEON, and rind's 26-bit one on other 32-bit targets,
   in place of HACL*'s, which refuses more than 2^32 - 1 bytes in all. We did
   not port RustCrypto's `poly1305` AVX2/NEON backends verbatim because their

@@ -82,6 +82,7 @@ while ((${#stack[@]} > 0)); do
         X86_64.AesOps.*) echo X86_64.AesOps Sha256x8Ops X86_64 Der ;;
         X86_64.Aes.*) echo X86_64.Aes X86_64.AesOps Sha256x8Ops X86_64 Der ;;
         X86_64.ChaCha20.*) echo X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
+        X86_64.Poly1305.*) echo X86_64.Poly1305 Poly1305x4Ops X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
         X86_64.Symmetric.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
         Aarch64.Aes.*|Aarch64.CtrBlocks) echo Aarch64.Aes Aarch64 Der ;;
         Aarch64.ChaCha20.*) echo Aarch64.ChaCha20 Aarch64 Der ;;
@@ -119,6 +120,7 @@ while ((${#stack[@]} > 0)); do
         Argon2Ssse3.*) echo Argon2Ssse3 ;;
         Argon2Neon.*) echo Argon2Neon ;;
         Sha256x8Ops.*) echo Sha256x8Ops ;;
+        Poly1305x4Ops.*) echo Poly1305x4Ops ;;
         *)
             echo "admin/lean-translations: $module is neither in proofs/ nor a translation" >&2
             exit 1

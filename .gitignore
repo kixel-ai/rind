@@ -35,6 +35,8 @@ proofs/Rind/*/Aes/Types.lean
 proofs/Rind/*/Aes/Funs.lean
 proofs/Rind/*/ChaCha20/Types.lean
 proofs/Rind/*/ChaCha20/Funs.lean
+proofs/Rind/*/Poly1305/Types.lean
+proofs/Rind/*/Poly1305/Funs.lean
 proofs/Rind/*/Symmetric/Types.lean
 proofs/Rind/*/Symmetric/Funs.lean
 proofs/Rind/*/Curve25519/Types.lean

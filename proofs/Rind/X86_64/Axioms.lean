@@ -11,6 +11,7 @@ public import Rind.X86_64.MlKemAvx2Witnesses
 public import Rind.X86_64.EcdsaPublicWitnesses
 public import Rind.X86_64.AgreementWitnesses
 public import Rind.X86_64.ChaChaDispatchWitnesses
+public import Rind.X86_64.Poly1305Witnesses
 public import Rind.X86_64.Ed25519Witnesses
 public import Rind.X86_64.GcmWitnesses
 public import Rind.X86_64.KwWitnesses
@@ -222,7 +223,10 @@ The separate-pass theorems
 `seals_separate` and `opens_separate` take `RunsSeparateSeal` and
 `RunsSeparateOpen` respectively, and prove Graviola's scalar Poly1305 they
 run. Both depend on the ChaCha20 cipher's axioms, and open also on
-the constant-time compares. None of these hypotheses states an axiom. ChaCha20's
+the constant-time compares. None of these hypotheses states an axiom.
+`unbounded_spec`, the streaming Poly1305 of `aead::Sealer`, rests on no
+axiom, only on the hand model of its AVX2 driver in
+`Rind.X86_64.Poly1305x4Model` and the models of the intrinsics. ChaCha20's
 `apply_keystream` takes the hypothesis `LinuxBuild`, which no axiom states
 either, where `new` picks no VG routine and finds SSSE3, since the Lean proof
 of the SSSE3 routine covers the `x86_64-unknown-linux-gnu` object. RSA's `mont_products` needs
@@ -3916,6 +3920,15 @@ calls to checked assembly and expose only their buffers and return values. -/
 /-- info: 'rind.x86_64.generic.cipher_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms generic.cipher_spec
+
+/-- info: rind.x86_64.witness.polyUnbounded witnesses rind.x86_64.poly_unbounded.unbounded_spec; outside facts: [∃ t,
+   low.x86_64.cpu.HaveAvx2.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness poly_unbounded.unbounded_spec using witness.polyUnbounded
+
+/-- info: 'rind.x86_64.poly_unbounded.unbounded_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly_unbounded.unbounded_spec
 
 /-- info: rind.x86_64.witness.chachaKey witnesses rind.x86_64.chacha20_poly1305_new; outside facts: [] -/
 #guard_msgs in

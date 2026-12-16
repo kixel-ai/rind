@@ -163,7 +163,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `GcmStreamModel`, `Hide`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `Poly1305x4Model`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -5038,6 +5038,40 @@ proof covers. `AeadDispatch` models
 `RandomizedNonceKey`, which reaches the system's random source, and
 `Rind/ChaCha20Poly1305Test.lean` checks `Rind/Spec.lean`'s transliterations
 against RFC 8439's and draft-irtf-cfrg-xchacha-03's test vectors.
+
+`aead::Sealer`'s streaming Poly1305 on x86_64,
+`low::x86_64::poly1305::Unbounded`, in `Rind/X86_64/Poly1305Unbounded.lean`.
+`unbounded_spec` proves that `new`, any list of `add_bytes` calls and
+`finish` return RFC 8439's tag of the bytes in order, at any split and
+length, if `HaveAvx2::check` returns, whatever it answers:
+
+- `Rind/Poly1305Lanes.lean` has the arithmetic, free of any translation:
+  four lanes of five 26-bit limbs, each step multiplying them by `r^4` and
+  adding a block, and Horner's rule folding them into RFC 8439's
+  accumulator modulo `p`, with the carry bounds that keep every limb in the
+  32 bits a multiply reads.
+- `Rind/X86_64/Poly1305x4Kernel.lean` proves the AVX2 kernel: the fused
+  8-block step, the 4-block tail, and the stored lanes' order
+  `[0, 2, 1, 3]`. `mul_5x5`, `mac_5x5` and `reduce_avx2` are Aeneas's
+  translation (`Poly1305x4Ops`) over `Rind/X86_64/Simd.lean`'s models.
+  `Rind/X86_64/Poly1305x4Model.lean` models by hand, and quotes, the driver
+  and the loads and stores, whose pointers Aeneas cannot translate.
+- `Rind/X86_64/Poly1305Unbounded.lean` proves the rest from the translation
+  (`X86_64/Poly1305`): `r^4` and `r^8` with limbs below `2^26`, the
+  accumulator folded into lane 0, the lanes folded back, the cached powers
+  and buffer between calls, a last block cut short, and the dispatch.
+  `Poly1305Scalar` proves the scalar calls.
+
+These theorems are about results, not time. No Lean theorem covers the
+timing of this compiled Rust. Its source branches only on lengths, whether
+the powers are cached and the CPU check, and indexes by loop counters alone;
+ctgrind checks the compiled code with key and message secret
+(`poly1305_simd::tests::matches_scalar_ct`), and the `Mcdt` guard covers
+`vpmuludq` on the Intel CPUs whose multiplies can take data-dependent time.
+
+Not proven: the aarch64 `Unbounded`, whose `run_neon` has no model and whose
+family is not translated, and the ChaCha20-Poly1305 `aead::Sealer` above
+either.
 
 ChaCha20-Poly1305's one pass on aarch64, from
 `low::aarch64::chacha20poly1305`'s `seal` and `open` down to

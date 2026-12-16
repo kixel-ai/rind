@@ -2966,6 +2966,8 @@ check_quote X86_64/MlDsaPkcs8 items rind/src/high/signature/ml_dsa.rs \
     'impl ParameterSet for MlDsa44 {' 'impl ParameterSet for MlDsa65 {' 'impl ParameterSet for MlDsa87 {'
 check_quote X86_64/Sha256x8Model items rind/src/low/x86_64/sha256x8.rs \
     'fn compress(' 'fn transpose(' 'const K:'
+check_quote X86_64/Poly1305x4Model items rind/src/low/x86_64/poly1305.rs \
+    'unsafe fn run_avx2(' 'unsafe fn load_4blocks_avx2(' 'unsafe fn step_8blocks(' 'unsafe fn step_4blocks('
 check_quote X86_64/Curve448Ifma items rind/src/low/x86_64/curve448_ifma.rs \
     'fn fe4_mul(' 'fn fe4_sq(' 'fn tw4_double(' 'fn tw4_add_niels(' 'fn tw4_neg_niels(' \
     'fn tw4_to_projective_niels(' 'pub(crate) fn ed448_base_mul_compress(' \
@@ -4610,7 +4612,7 @@ export CARGO_TARGET_DIR=$prove_target
 
 # Every family in translation order; a scoped run keeps those
 # `admin/lean-translations` selects.
-families=(Sha256x8Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
+families=(Sha256x8Ops Poly1305x4Ops X86_64 Aarch64 X86_64.MlKem Aarch64.MlKem X86_64.MlDsa Aarch64.MlDsa X86_64.SlhDsa Aarch64.SlhDsa X86_64.Rsa X86_64.AesOps X86_64.Aes Aarch64.Aes X86_64.ChaCha20 Aarch64.ChaCha20 X86_64.Poly1305 X86_64.Symmetric Aarch64.Symmetric X86_64.Curve25519 Aarch64.Curve25519 X86_64.P448 Aarch64.P448 X86_64.Curve448 X86_64.Nist Aarch64.Nist X86_64.Curves Aarch64.Curves X86_64.Setup Aarch64.Setup X86_64.Constructors Aarch64.Constructors Der Argon2 Argon2Avx2 Argon2Avx512 Argon2Ssse3 Argon2Neon Armv7 Armv7.Nist Armv7.Rsa Portable Portable.Rsa Portable.SlhDsa Portable.MlKem Portable.Edwards Mcu Mcu.Edwards)
 if [[ ${#modules[@]} -gt 0 ]]; then
     for module in "${modules[@]}"; do
         case "$module" in
@@ -4684,6 +4686,13 @@ translating extract x86_64 Sha256x8Ops \
     --start-from crate::low::x86_64::sha256x8::small_sigma1 \
     --start-from crate::low::x86_64::sha256x8::ch \
     --start-from crate::low::x86_64::sha256x8::maj
+
+# The four-way AVX2 Poly1305's arithmetic, below the hand model of its
+# driver, `Rind/X86_64/Poly1305x4Model.lean`, for the same reason.
+translating extract x86_64 Poly1305x4Ops \
+    --start-from crate::low::x86_64::poly1305::mul_5x5 \
+    --start-from crate::low::x86_64::poly1305::mac_5x5 \
+    --start-from crate::low::x86_64::poly1305::reduce_avx2
 
 # The quote-checked CBC and composed GCM models call translated block
 # operations and CTR. AesOps sits below those models and Aes above them.
@@ -4934,6 +4943,17 @@ translating extract_family x86_64 X86_64 ChaCha20 "${chacha20[@]}" \
     --opaque 'crate::low::x86_64::chacha20::_::apply_avx2' \
     --opaque 'crate::low::x86_64::chacha20::_::apply_avx512vl' \
     --opaque crate::low::x86_64::chacha20::cipher_ssse3_4x
+# The streaming Poly1305 of `aead::Sealer`, above the scalar one its state
+# wraps. `Rind/X86_64/Poly1305x4Model.lean` models the opaque AVX2 driver.
+translating extract_family x86_64 X86_64 Poly1305 \
+    --include crate::low::generic::poly1305 \
+    --include crate::low::generic::blockwise \
+    --include crate::low::generic::poly1305_simd \
+    --include crate::low::x86_64::poly1305 \
+    --opaque crate::low::x86_64::poly1305::run_avx2 \
+    --start-from crate::low::x86_64::poly1305::Unbounded::new \
+    --start-from crate::low::x86_64::poly1305::Unbounded::add_bytes \
+    --start-from crate::low::x86_64::poly1305::Unbounded::finish
 translating extract_family x86_64 X86_64 Symmetric "${symmetric[@]}"
 translating extract_family aarch64 Aarch64 Aes "${aes[@]}" \
     --include crate::low::aarch64::aes \
@@ -5318,6 +5338,7 @@ family_lean Armv7 Rsa
 family_lean X86_64 AesOps
 family_lean X86_64 Aes AesOps
 family_lean X86_64 ChaCha20
+family_lean X86_64 Poly1305 ChaCha20
 family_lean X86_64 Symmetric AesOps Aes ChaCha20
 family_lean Aarch64 Aes
 family_lean Aarch64 ChaCha20
