@@ -13,16 +13,24 @@ permissions:
 on:
   schedule:
     - cron: "23 15 * * *"
+    # Temporary hosted batches for https://github.com/kixel-ai/quest/pull/1931.
+    # Only a schedule on protected main can publish task passes.
+    - cron: "47 1,7,13,19 * * *"
   workflow_dispatch:
+    inputs:
+      hosted_probe:
+        description: Run the hosted cache probe (read-only task cache)
+        type: boolean
+        default: false
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: check-${{ (github.event.schedule == '47 1,7,13,19 * * *' || inputs.hosted_probe) && 'probe-' || '' }}${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
     name: Check
-    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    runs-on: ${{ !(github.event.schedule == '47 1,7,13,19 * * *' || inputs.hosted_probe) && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     # Backstop a hang instead of holding the runner for the 6-hour default.
     timeout-minutes: 60
     permissions:
@@ -72,6 +80,18 @@ jobs:
           export PATH="$RUNNER_TEMP/quest/bin:$PATH"
           set -o pipefail
           nix develop --command quest test --tier nightly --all 2>&1 | tee "$RUNNER_TEMP/quest.log"
+
+      # A fresh hosted runner has no savings history from earlier jobs.
+      # A missing source breakdown must not look like zero remote hits.
+      - name: Hosted mbx hit sources
+        if: always() && (github.event.schedule == '47 1,7,13,19 * * *' || inputs.hosted_probe)
+        run: |
+          set -o pipefail
+          mbx stats --json | jq -e '
+            .savings | {compilations, hit_sources}
+            | if .compilations.hits == 0 or
+                (.hit_sources.local.hits + .hit_sources.remote.hits == .compilations.hits and .compilations.hits != null)
+              then . else error("missing or incomplete mbx hit sources") end'
 
       - name: Cache report
         if: always()
