@@ -283,20 +283,6 @@ pub(in crate::low) fn sha1_compress_blocks_ssse3(
     }
 }
 
-/// SHA-1 on CPUs without SSSE3, with aws-lc's integer
-/// `sha1_block_data_order_nohw`, as aws-lc runs there.
-pub(in crate::low) fn sha1_compress_blocks_nohw(state: &mut [u32; 5], blocks: &[u8]) {
-    assert!(blocks.len().is_multiple_of(64));
-    // As for the AVX routine.
-    if blocks.is_empty() {
-        return;
-    }
-    // SAFETY: `blocks` is `blocks.len() / 64` readable blocks.
-    unsafe {
-        asm_call!(unsafe extern "sysv64" sha1_block_data_order_nohw(state, blocks.as_ptr(), blocks.len() / 64))
-    }
-}
-
 /// The round constants, each four times for the vector additions, then the
 /// byte-swap mask, as the routines load them.
 #[repr(C, align(64))]
@@ -344,24 +330,6 @@ unsafe extern "sysv64" fn sha1_block_data_order_ssse3(
     core::arch::naked_asm!(
         include_str!("aws_lc/sha1_block_data_order_ssse3.apple.s"),
         K_XX_XX = sym K_XX_XX,
-        options(att_syntax),
-    );
-}
-
-#[unsafe(naked)]
-unsafe extern "sysv64" fn sha1_block_data_order_nohw(
-    state: *mut [u32; 5],
-    data: *const u8,
-    blocks: usize,
-) {
-    #[cfg(not(target_vendor = "apple"))]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/sha1_block_data_order_nohw.linux.s"),
-        options(att_syntax),
-    );
-    #[cfg(target_vendor = "apple")]
-    core::arch::naked_asm!(
-        include_str!("aws_lc/sha1_block_data_order_nohw.apple.s"),
         options(att_syntax),
     );
 }
@@ -601,9 +569,6 @@ mod tests {
             generic::sha1::sha1_compress_blocks(&mut wanted, blocks);
             let wanted = ct::into_public(wanted);
 
-            let mut got = START;
-            sha1_compress_blocks_nohw(&mut got, blocks);
-            assert_eq!(ct::into_public(got), wanted, "nohw, {n} blocks");
             if let Some(token) = ssse3 {
                 let mut got = START;
                 sha1_compress_blocks_ssse3(&mut got, blocks, token);

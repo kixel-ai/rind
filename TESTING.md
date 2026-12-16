@@ -129,7 +129,7 @@ an Intel SDE CPU model, as `admin/x86-cpu` names them.
 | portable | 32-bit x86 (`i686`) | `build.yml`'s `i686-windows` and `android (i686-linux-android)` jobs | the forced run's, of the same code built for x86_64 | ctgrind's unit suite, natively (`portable-targets`) |
 | portable | big-endian s390x | `just qemu s390x`: clippy and release vectors and differential tests under qemu | as above | ctgrind's unit suite under the target's valgrind on qemu (`portable-targets`) |
 | portable | riscv64gc Linux | `just qemu riscv64`: as s390x | as above | as s390x |
-| portable | big-endian 32-bit PowerPC Linux | `just qemu powerpc`: as s390x | as above | as s390x, with conditional branches under curve25519-dalek suppressed ([platforms](docs/platforms.md)) |
+| portable | PowerPC Linux (32-bit and 64-bit) | none: `admin/ct-vartime` builds it nightly | as above | none: s390x covers big-endian, and [platforms](docs/platforms.md) lists curve25519-dalek's branches on 32-bit |
 | portable | LoongArch64 Linux | none: `admin/ct-vartime` builds it nightly | as above | `admin/ct-qemu` under qemu-loongarch64 (`loongarch64-qemu`), since valgrind has no LoongArch port: the `ct_qemu` tests the rows below name for loongarch64 |
 | portable | ARMv5TE (Android) and ARMv6 Linux | `build.yml`'s `android (arm-linux-androideabi)` job for ARMv5TE, unit tests only for ARMv6 | as above | ctgrind's unit suite on hard-float ARMv6 on the arm64 runner (`armv6`), forced x86_64 portable build for ARMv5TE |
 | portable | wasm32-wasip2 and wasm32-unknown-unknown | `just wasm`: release vectors, and rind-rustls's and rind-ring's tests, under wasmtime, then the adapters' tests on the browser's target in Node, in the nightly `build.yml`; no differential tests, since aws-lc does not build for wasm, and `just portable` runs the same Rust against it | as above | unchecked: a wasm engine compiles rind again, and its JIT may turn a select into a branch |
@@ -469,10 +469,8 @@ secret names a zeroing test, or says why it has none.
 - **Differential test** `crosschecks_symmetric::hashes_match`,
   `crosschecks_symmetric::hashes_every_length`
 - **Independent oracle** RustCrypto's `sha2`
-- **Constant time** ctgrind: `unit::high::digest::secret_message`, ESP-IDF Xtensa's SHA-256 on
-  its Rust fallbacks `low::portable::sha::iram_compression_matches_references`,
-  `low::portable::sha::fips180_sha256`, and `low::portable::sha::iram_digest_matches_aws_lc`,
-  the portable SHA-256 and SHA-512 `low::generic::sha256::fips180`,
+- **Constant time** ctgrind: `unit::high::digest::secret_message`, the portable SHA-256 and SHA-512
+  `low::portable::sha::sha256_compression_matches_rustcrypto`, `low::generic::sha256::fips180`,
   `low::generic::sha256::keyed_states`, `low::generic::sha512::fips180`, and
   `low::generic::sha512::keyed_states`, the microcontrollers' rolled SHA-512
   `low::generic::sha512_rolled::fips180_abc`, each x86_64 path
@@ -1137,8 +1135,7 @@ On Linux, `just armv7` runs the nightly armv7 job: it builds and lints for
 denied, each natively on an aarch64 host whose AArch32 can run it and under
 qemu elsewhere, and under qemu's Cortex-A15 with NEON alone. `just qemu <shell>` runs an entry of
 the nightly `qemu` job, which lints and tests the portable backend under
-qemu: `s390x` (64-bit big-endian), `powerpc` (32-bit big-endian), or
-`riscv64` (64-bit little-endian).
+qemu: `s390x` (64-bit big-endian) or `riscv64` (64-bit little-endian).
 `just powerset` runs the `lints` workflow's `powerset` job, nightly and on
 dispatch, never on pull requests: clippy over each published crate's library
 under every combination of its Cargo features, through cargo-hack, with the
@@ -1155,8 +1152,8 @@ loader faults under Memcheck.
 `sh/subshell.sh ctgrind -- admin/ctgrind` runs the weekly
 constant-time checks under valgrind, and `sh/subshell.sh ctgrind-<shell>
 -- sh -c 'admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release'`
-those of the portable backend built for `i686`, `s390x`, `riscv64`, or
-`powerpc`, under that target's valgrind on qemu, or natively for `i686`;
+those of the portable backend built for `i686`, `s390x`, or `riscv64`,
+under that target's valgrind on qemu, or natively for `i686`;
 `sh/subshell.sh sde --
 admin/ct-sde` those of the AVX-512, VAES, and SHA extension code
 valgrind cannot run, under Intel SDE, and `sh/subshell.sh ct-qemu --
@@ -1202,7 +1199,7 @@ there, which it cannot follow. It must reject what
 runs only its self-test; a change to `poly1305_32.rs`, the helpers it
 inlines, the planted fixtures, the cfg that selects it, or the script runs the
 scan as the `esp32s3-poly1305` task, in the merge queue, and the weekly
-`esp32s3-sha256-layout` workflow runs it on main, which is why check.yml's
+`esp32s3-poly1305` workflow runs it on main, which is why check.yml's
 nightly `--all` run skips it.
 The weekly `ctgrind` workflow's `profile` job reruns the valgrind suites and
 BINSEC on x86_64 as consumers often build rind: with thin LTO, and at
@@ -1288,7 +1285,7 @@ SPEC_FUZZ_SERVER="$PWD/proofs/.lake/build/bin/spec-server" \
 
 The heavy suites run weekly on GitHub's hosted runners: `fuzz`, `ctgrind`,
 and `bench` on Saturday, `miri`, `x86-cpu`, `timing`, `nanoda`, `spec-fuzz`, and the
-ESP32-S3 SHA-256 layout and Poly1305 checks on Sunday (UTC),
+ESP32-S3 Poly1305 check on Sunday (UTC),
 each hours from the others, as their `cron:` lines set, so no two fill the
 organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.

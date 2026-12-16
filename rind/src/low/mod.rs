@@ -33,7 +33,7 @@ macro_rules! asm_call {
 /// sixteen and the eight working variables rotated one place from the round
 /// before, so they rename instead of moving. The portable SHA-256 and
 /// SHA-512 bodies use it.
-#[cfg(any(test, all(rind_backend = "portable", not(rind_sha256_iram))))]
+#[cfg(any(test, rind_backend = "portable"))]
 macro_rules! sixteen {
     ($round:ident, $a:ident, $b:ident, $c:ident, $d:ident, $e:ident, $f:ident, $g:ident, $h:ident) => {
         $round!(0, $a, $b, $c, $d, $e, $f, $g, $h);
@@ -211,23 +211,23 @@ mod generic {
     pub(crate) mod splitmix;
     #[cfg(rind_lazy_der)]
     pub(super) mod wait_once;
-    // The portable backend's SHA-1 and SHA-256 (but ESP-IDF Xtensa's
-    // SHA-256, in `portable::sha`), and both in armv7 and x86_64 tests to
-    // check the assembly against.
+    // SHA-1 for the portable backend and x86_64 CPUs without SSSE3, and the
+    // portable backend's SHA-256. armv7 tests check the assembly against
+    // both, and x86_64 tests against SHA-256.
+    #[cfg(any(
+        rind_backend = "portable",
+        rind_backend = "x86_64",
+        all(test, rind_backend = "arm")
+    ))]
+    pub(super) mod sha1;
     #[cfg(any(
         rind_backend = "portable",
         all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
     ))]
-    pub(super) mod sha1;
-    #[cfg(any(
-        all(rind_backend = "portable", not(rind_sha256_iram)),
-        all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
-    ))]
     pub(super) mod sha256;
-    // FIPS 180-4 §4.2.2, one copy. The ESP-IDF Xtensa compressor and the
-    // portable one above both read it, as do aarch64's interleaved SLH-DSA
-    // lanes. Other aarch64 builds compile no reader, so the table stays out
-    // there: clippy denies an unused static.
+    // FIPS 180-4 §4.2.2, one copy. The portable compressor above reads it, as
+    // do aarch64's interleaved SLH-DSA lanes. Other aarch64 builds compile no
+    // reader, so the table stays out there: clippy denies an unused static.
     #[cfg(any(
         rind_backend = "portable",
         all(feature = "slh-dsa", rind_backend = "aarch64"),

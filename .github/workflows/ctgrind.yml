@@ -122,11 +122,11 @@ jobs:
   # without VEX encoding, and aws-lc's AES-NI CTR. The `no-aes` row also
   # denies AES-NI, PCLMULQDQ, and SSE4.1, for aws-lc's vpaes and SSSE3 GHASH,
   # and ChaCha20 and Poly1305 in separate passes, as the first Core 2s run,
-  # and the `no-ssse3` row SSSE3, for aws-lc's SSE2 AES, integer GHASH,
-  # SHA-1, and SHA-256, and HACL*'s ChaCha20 rounds, as `qemu64` runs. Valgrind already hides
-  # VAES and the SHA extensions, so their denials only keep each row the CPU
-  # it names. The denial takes `--cfg rind_cpu_disable`, so the release build
-  # stays the code that ships.
+  # and the `no-ssse3` row SSSE3, for aws-lc's SSE2 AES, integer GHASH and
+  # SHA-256, rind's portable SHA-1, and HACL*'s ChaCha20 rounds, as `qemu64`
+  # runs. Valgrind already hides VAES and the SHA extensions, so their denials
+  # only keep each row the CPU it names. The denial takes
+  # `--cfg rind_cpu_disable`, so the release build stays the code that ships.
   x86_64-portable:
     name: x86_64-portable (${{ matrix.cpu }})
     needs: select
@@ -202,11 +202,11 @@ jobs:
 
   # The portable backend built for each target that runs nothing else and
   # valgrind runs, since a compiler can turn a mask select into a branch
-  # where the target has no conditional move: i686 natively, and s390x,
-  # riscv64gc, and 32-bit powerpc, the targets `build.yml`'s `qemu` job
-  # tests, under qemu-user, which runs the target's own valgrind (see
-  # `flake.nix`'s `ctgrind-shell`). Only the unit suite marks secrets in
-  # rind's code; the forced `portable` rows run the adapters'. Release builds
+  # where the target has no conditional move: i686 natively, and s390x and
+  # riscv64gc, the targets `build.yml`'s `qemu` job tests, under qemu-user,
+  # which runs the target's own valgrind (see `flake.nix`'s `ctgrind-shell`).
+  # Only the unit suite marks secrets in rind's code; the forced `portable`
+  # rows run the adapters'. Release builds
   # only: what a debug build adds is overflow checks, which branch on any
   # target, so the forced debug rows find them. Under qemu each test process
   # starts valgrind in about half a minute, and the vector suites take up to
@@ -219,7 +219,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shell: [i686, s390x, riscv64, powerpc]
+        shell: [i686, s390x, riscv64]
         part: [1, 2, 3, 4]
         exclude: ${{ fromJSON(needs.select.outputs.exclude || '{}')['portable-targets'] || fromJSON('[]') }}
     runs-on: ubuntu-latest

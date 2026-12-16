@@ -11,10 +11,9 @@ open rind.mcu
 
 /-!
 The axioms the SHA-1, SHA-256, HMAC, and digest API theorems rest on, on
-32-bit microcontrollers with ESP-IDF Xtensa's SHA-256: Lean's own, and nothing
-else. SHA-1's block function's contract is `Sha1Blocks`, a
-hypothesis of each theorem; SHA-256's is proven, and `Sha256Blocks` states
-only its entry checks. `Axioms` pins
+32-bit microcontrollers: Lean's own, and nothing else. SHA-1's block
+function's contract is `Sha1Blocks`, a hypothesis of each theorem; SHA-256's
+is proven, and `Sha256Blocks` states only its entry checks. `Axioms` pins
 the theorems over every HMAC algorithm, which take SHA-512's too. A change
 here is a change to the trust base.
 -/

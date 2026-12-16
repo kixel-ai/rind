@@ -47,14 +47,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 
 ## Compilers and linkers
 
-### lld links BSS-PLT objects into a crashing ppc32 binary
-
-- **Breaks:** nixpkgs' `pkgsCross.ppc32` gcc is built without `--enable-secureplt`, so its objects, its `crtbeginS.o` included, use the BSS PLT. lld supports only the Secure PLT, yet links those objects without error into a binary that crashes. GNU ld detects them and copes.
-- **Reproduce:** `int main(void) { return 0; }` built with that gcc and `-fuse-ld=lld` crashes at exit under qemu-ppc, and runs with GNU ld.
-- **Workaround:** the `powerpc` shell in `flake.nix` passes `-C link-arg=-fuse-ld=bfd`, which gcc obeys over rustc's own `-fuse-ld`, so GNU ld links. Diagnosed in [kixel-ai/rind#580](https://github.com/kixel-ai/rind/pull/580).
-- **Reported:** no; LLVM's AI policy needs the poster's own words, and the maintainer declined to post it (2026-12-09). nixpkgs' gcc only keeps GCC's own default, so that half is a preference, not a bug.
-- **Goes when:** lld refuses or handles BSS-PLT objects and nixpkgs' ppc32 gcc emits the Secure PLT, or Rust links powerpc with the system linker.
-
 ### Build scripts cannot see ARM's `v7` target feature
 
 - **Breaks:** stable Rust leaves the unstable `v7` feature out of `CARGO_CFG_TARGET_FEATURE`, so a build script cannot tell an ARMv7 target from an earlier one by feature.
@@ -198,14 +190,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** the test collects each line and joins them (`rind/src/high/rsa.rs`).
 - **Reported:** no.
 - **Goes when:** memcheck stops flagging it, checked when a test next wants `flat_map` under ctgrind on s390x.
-
-### Memcheck's origin tracking asserts on ppc32
-
-- **Breaks:** with `--track-origins=yes`, memcheck for 32-bit PowerPC stops with `the 'impossible' happened` in `get_otrack_shadow_offset_wrk` (`off=1936,sz=4`), so `admin/ctgrind`'s rerun of a failed test names no origin there. The first run's report stands.
-- **Reproduce:** a planted secret branch, under `admin/ctgrind unit --target powerpc-unknown-linux-gnu --release` in `nix develop .#ctgrind-powerpc`.
-- **Workaround:** none needed: the rerun only explains a failure the first run already reported.
-- **Reported:** no.
-- **Goes when:** memcheck maps that guest state offset on ppc32.
 
 ### Valgrind faults in nixpkgs' armhf dynamic loader
 
@@ -515,14 +499,6 @@ Each upstream rind changes, with where its fork is vendored or pinned and where 
 - **Workaround:** `poly1305_finish` in `rind/src/low/portable/mac_poly1305.rs`, rind's copy of libcrux-poly1305 0.0.8's, takes its masks from copies of those two helpers at the end of that file, with their values hidden behind `low::ct::opaque`.
 - **Reported:** no.
 - **Goes when:** libcrux-poly1305 or libcrux-hacl-rs hides the masks behind a value barrier, and a release carries it. libcrux-hacl-rs 0.0.7 marks both helpers `#[inline(never)]` for this reason, which rests on LLVM's inlining and interprocedural choices rather than hiding the values.
-
-### subtle's comparisons branch on 32-bit PowerPC
-
-- **Breaks:** LLVM compiles subtle 2.6.1's integer `ct_eq` to a compare and branch where the target has no conditional move, ahead of subtle's own barrier. On 32-bit PowerPC, curve25519-dalek 5.1.0's `LookupTable::select` so branches on the secret window, as docs/platforms.md details, as do its field-element `ct_eq` in `sqrt_ratio_i`, `Scalar::is_canonical`, and its `Scalar == Scalar`, on each byte compared.
-- **Reproduce:** `admin/ctgrind unit --target "$RIND_QEMU_TARGET" --release -- agreement::tests::agrees` in `nix develop .#ctgrind-powerpc`, with `admin/ctgrind`'s `powerpc-*` suppressions removed.
-- **Workaround:** none needed for the comparisons: rind's portable Ed25519 runs dalek's `is_canonical` and `sqrt_ratio_i` only on public signatures and keys it verifies or decodes. The table lookup has none, and [docs/platforms.md](docs/platforms.md) states that residual. `admin/ctgrind` suppresses only memcheck's conditional-branch reports with a curve25519-dalek frame on 32-bit PowerPC only (`admin/ctgrind-powerpc.supp`), so `ctgrind.yml`'s `powerpc` rows check rind's own code in the same tests.
-- **Reported:** no.
-- **Goes when:** subtle or curve25519-dalek keeps the comparison branch-free there; then `admin/ctgrind-powerpc.supp` goes too.
 
 ### nixpkgs' Lean cannot read Mathlib's cache
 

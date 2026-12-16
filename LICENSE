@@ -28,11 +28,8 @@ Graviola <https://github.com/ctz/graviola>
   Graviola by ..." header. Its aarch64 ChaCha20 and its Poly1305 began
   as cifra <https://github.com/ctz/cifra>, by the same author under
   CC0-1.0.
-  rind/src/low/portable/sha256_iram.rs is rind's own ESP-IDF Xtensa
-  SHA-256 compression. Its 16-word window follows Graviola's portable
-  SHA-256, and its round constants are generic/sha256_k.rs. Joe
-  Birr-Pixton wrote both for Graviola; the rotates and the block load do
-  not.
+  rind/src/low/generic/sha256_k.rs holds the SHA-256 round constants of
+  its portable SHA-256, which Joe Birr-Pixton wrote.
   Copyright 2024 Joe Birr-Pixton
   License: Apache-2.0 OR ISC OR MIT-0, the same choice as rind's own code.
   Graviola has no NOTICE file.
@@ -144,8 +141,8 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
     sha512_block_data_order_* routines and the K512 tables of
     sha512-armv8 and sha512-x86_64 (SHA512); for x86_64, the
     sha256_block_data_order_avx, _ssse3, and _nohw routines and the K256
-    table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx,
-    _ssse3, and _nohw routines and the K_XX_XX table of sha1-x86_64
+    table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx
+    and _ssse3 routines and the K_XX_XX table of sha1-x86_64
     (SHA1), and the
     ChaCha20_ctr32_nohw and _ssse3_4x routines and tables of chacha-x86_64
     (ChaCha20); the bn_mul_mont_nohw, bn_mul4x_mont, bn_mulx4x_mont, and

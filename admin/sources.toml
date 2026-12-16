@@ -7,8 +7,8 @@ name = "[Graviola]"
 license = "Apache-2.0 OR ISC OR MIT-0"
 use = '''
 copied: rind began as a copy of it, and rind-rustls of its rustls-graviola; its aarch64
-ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the ESP-IDF Xtensa SHA-256 window and
-round constants follow its portable SHA-256
+ChaCha20 and its Poly1305 began as [cifra], CC0-1.0; the SHA-256 round constants follow its
+portable SHA-256
 '''
 verification = '''
 rind's own Lean proofs cover its ChaCha20 kernels, x86_64's two- and six-block AVX2 kernels and aarch64's
@@ -35,8 +35,7 @@ its own code
 '''
 verification = '''
 [`proofs/`](proofs/README.md) proves its rolled SHA-384/512 block function for 32-bit
-microcontrollers and its ESP-IDF Xtensa SHA-256 against FIPS 180-4 in Lean, the latter through
-the Rust its `asm!` rotates and block load stand in for, whose instructions it trusts; its
+microcontrollers against FIPS 180-4 in Lean; its
 Ed25519 signing and half-size verification glue on aarch64 (with the SHA-3 instructions, and on
 Linux without them; `proofs/Rind/X86_64/Ed25519.lean` and `Ed25519Verify.lean`, which
 `admin/prove` also writes for aarch64) and on x86_64 (over s2n-bignum's routines and
@@ -251,7 +250,7 @@ Apple's holds, compute AES-192 CTR and SP 800-38D's GHASH over their whole block
 secret-independent traces; they took 0.99 to 1.01 of aws-lc's time in paired medians from 16 B
 to 16 KB on an Apple M5 Pro and from 256 B, the sizes past the short path, on a Neoverse N2),
 its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20 and SSSE3 and AVX SHA-1) without
-AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-1 and SHA-256), its aarch64
+AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-256), its aarch64
 Montgomery multiplication, and its aarch64 assembly for CPUs without the crypto extension (NEON
 GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's zeroing of temporary
 registers after key setup and keeps the CTR and CBC counts in x12 across calls because a linker

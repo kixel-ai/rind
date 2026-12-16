@@ -650,9 +650,13 @@ mod tests {
 
     /// RsaDispatch.lean's hand model of `from_key` encodes nothing, which
     /// holds only where build.rs sets `rind_lazy_der`, as it must for the
-    /// x86_64 Linux build `admin/prove` translates.
+    /// x86_64 and portable Linux builds `admin/prove` translates.
     #[test]
-    #[cfg(all(target_arch = "x86_64", target_os = "linux", target_env = "gnu"))]
+    #[cfg(all(
+        any(rind_backend = "x86_64", rind_backend = "portable"),
+        target_os = "linux",
+        target_env = "gnu"
+    ))]
     fn proven_build_encodes_lazily() {
         const { assert!(cfg!(rind_lazy_der)) };
     }

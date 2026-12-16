@@ -773,7 +773,6 @@ copyright = ["Copyright 2006-2016 The OpenSSL Project Authors. All Rights Reserv
 files = [
   "rind/src/low/x86_64/aws_lc/sha1-x86_64.K_XX_XX.rs",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_avx.*.s",
-  "rind/src/low/x86_64/aws_lc/sha1_block_data_order_nohw.*.s",
   "rind/src/low/x86_64/aws_lc/sha1_block_data_order_ssse3.*.s",
 ]
 

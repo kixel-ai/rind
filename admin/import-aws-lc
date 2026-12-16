@@ -373,7 +373,6 @@ IMPORTS_64 = [
         "routines": [
             "sha1_block_data_order_avx",
             "sha1_block_data_order_ssse3",
-            "sha1_block_data_order_nohw",
         ],
     },
     {

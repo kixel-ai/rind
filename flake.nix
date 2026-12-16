@@ -125,15 +125,9 @@
           # where the host can, as an aarch64 host runs the aarch64 shell's.
           # `cross` is the nixpkgs cross set whose C toolchain the tests'
           # aws-lc-rs dev-dependency builds with; rind itself needs none.
-          # `rustflags`, if set, is passed to every build for `target`, its
-          # doctests included.
           qemu-shell = args: mkDevShell (qemu-shell-attrs args);
           qemu-shell-attrs =
-            {
-              target,
-              cross,
-              rustflags ? null,
-            }:
+            { target, cross }:
             let
               cc = cross.stdenv.cc;
               prefix = "${cc}/bin/${cc.targetPrefix}";
@@ -163,11 +157,6 @@
               # absolute path, so neither qemu nor the host needs a sysroot.
               // pkgs.lib.optionalAttrs (!native) {
                 "CARGO_TARGET_${var}_RUNNER" = "qemu-${cross.stdenv.hostPlatform.qemuArch}";
-              }
-              // pkgs.lib.optionalAttrs (rustflags != null) {
-                "CARGO_TARGET_${var}_RUSTFLAGS" = rustflags;
-                # Cargo hands rustdoc, which links the doctests, only these.
-                RUSTDOCFLAGS = rustflags;
               };
             };
 
@@ -184,11 +173,6 @@
             riscv64 = {
               target = "riscv64gc-unknown-linux-gnu";
               cross = pkgs.pkgsCross.riscv64;
-            };
-            powerpc = {
-              target = "powerpc-unknown-linux-gnu";
-              cross = pkgs.pkgsCross.ppc32;
-              rustflags = "-C link-arg=-fuse-ld=bfd";
             };
           };
 
@@ -514,12 +498,12 @@
               aeneas-linux;
 
           # The ESP32-S3 toolchain the board image builds with, which
-          # `devShells.esp32s3` holds for admin/esp32s3-poly1305 and
-          # admin/esp32s3-sha256-layout: esp-rs's rustc 1.97.0.0 (8ea53bcd7)
-          # with its cargo, host std, and the rust-src `-Z build-std` compiles
-          # core from, and Espressif's xtensa-esp-elf binutils and gcc. Both
-          # ship x86_64 Linux binaries, patched here to Nix's loader. Bump
-          # the versions and the three hashes together.
+          # `devShells.esp32s3` holds for admin/esp32s3-poly1305: esp-rs's
+          # rustc 1.97.0.0 (8ea53bcd7) with its cargo, host std, and the
+          # rust-src `-Z build-std` compiles core from, and Espressif's
+          # xtensa-esp-elf binutils and gcc. Both ship x86_64 Linux binaries,
+          # patched here to Nix's loader. Bump the versions and the three
+          # hashes together.
           esp-rust-version = "1.97.0.0";
           esp-rust = pkgs.stdenv.mkDerivation {
             pname = "esp-rust";
@@ -1127,18 +1111,6 @@
             riscv64 = qemu-shell portable.riscv64;
             ctgrind-riscv64 = ctgrind-shell portable.riscv64;
 
-            # `just qemu powerpc` tests the portable backend on big-endian
-            # 32-bit PowerPC Linux in it. Rust links the target with its own
-            # lld, which on 32-bit PowerPC supports only the Secure PLT:
-            # nixpkgs' ppc32 gcc is built without `--enable-secureplt`, so
-            # its objects, its `crtbeginS.o` included, use the BSS PLT, which
-            # lld links without error into a binary that crashes. GNU ld
-            # handles it. gcc obeys the last `-fuse-ld`, so a trailing one
-            # picks GNU ld. See UPSTREAM.md, "lld links BSS-PLT objects into
-            # a crashing ppc32 binary".
-            powerpc = qemu-shell portable.powerpc;
-            ctgrind-powerpc = ctgrind-shell portable.powerpc;
-
             # `admin/ct-binsec` runs in it: the release tests under gdb, which
             # dumps each at its region, and BINSEC on the dump.
             binsec = mkDevShell {
@@ -1206,12 +1178,11 @@
           // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
             # The ESP toolchain ships x86_64 Linux binaries. The dispatcher
             # skips quest.toml's `esp32s3-poly1305` on other hosts. The x86_64
-            # merge-queue Build job and weekly esp32s3-sha256-layout workflow
-            # use this shell for the pinned toolchain and Python.
+            # merge-queue Build job and weekly esp32s3-poly1305 workflow use
+            # this shell for the pinned toolchain and Python.
             esp32s3 = mkDevShell {
               packages = [ pkgs.python3 ];
-              # admin/esp32s3-poly1305 and admin/esp32s3-sha256-layout find
-              # the toolchain by these variables.
+              # admin/esp32s3-poly1305 finds the toolchain by these variables.
               env = {
                 RIND_ESP_RUSTC = "${esp-rust}/bin/rustc";
                 RIND_ESP_CARGO = "${esp-rust}/bin/cargo";

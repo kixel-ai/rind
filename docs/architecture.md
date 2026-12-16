@@ -120,7 +120,8 @@ or intrinsic-based implementations for a certain platform.
 `x86_64`, `aarch64`, or `arm` on little-endian targets of those
 architectures (`aarch64` only with NEON, `arm` only from ARMv7 on), and `portable` everywhere else, or wherever `--cfg
 rind_portable` forces it. Code outside `low` gates on `rind_backend`, never
-`target_arch`. `low::portable` is pure Rust and needs no CPU features; the
+`target_arch`, which `admin/structure` checks; the one exception is `lib.rs`'s
+crate attribute enabling Xtensa's inline assembly. `low::portable` is pure Rust and needs no CPU features; the
 `arm` backend wraps its types with the crypto extension's, NEON's, and
 aws-lc's assembly.
 

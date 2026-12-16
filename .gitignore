@@ -257,6 +257,7 @@ proofs/Rind/Mcu/ChaCha20.lean
 proofs/Rind/Mcu/ChaChaQuic.lean
 proofs/Rind/Mcu/ChaChaWitnesses.lean
 proofs/Rind/Mcu/HashWitnesses.lean
+proofs/Rind/Mcu/Sha256Compress.lean
 proofs/Rind/Mcu/Sha256Witnesses.lean
 proofs/Rind/Mcu/ChaCha20Generic.lean
 proofs/Rind/Mcu/AeadDispatch.lean
