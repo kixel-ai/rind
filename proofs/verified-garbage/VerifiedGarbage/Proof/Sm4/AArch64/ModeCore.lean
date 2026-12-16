@@ -144,7 +144,7 @@ theorem keepTail_ok (s : State) : ∃ s', runBlock isa keepTail s = some s' ∧
       (Modes.AArch64.write_ok _ .x30 _).2.1 r h2, (Modes.AArch64.write_ok _ sb _).2.1 r h1]
 
 /-- A block that writes no vector register `v` keeps it. -/
-theorem runBlock_keepV {is : List Instr} {s s' : State} {v : VReg} (hv : ∀ i ∈ is, vdstOf i ≠ some v)
+theorem runBlock_keepV {is : List Instr} {s s' : State} {v : VReg} (hv : ∀ i ∈ is, vclobbers i v = false)
     (e : runBlock isa is s = some s') : s'.v v = s.v v := by
   have w : WP isa (.block is) s fun x => x = s' := WP.of_runBlock ⟨s', e, rfl⟩
   obtain ⟨t, u, he, rfl⟩ := w

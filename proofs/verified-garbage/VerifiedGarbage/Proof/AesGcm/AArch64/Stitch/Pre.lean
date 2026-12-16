@@ -38,7 +38,7 @@ open VG.Proof.Gcm (Ctr xorKs)
 open VG.Spec.Aes (bytesAt)
 open VG.Spec.Gcm (Block blockAt blocksAt ghash blocks)
 open VG.Proof.Gcm (blocks_append)
-open VG.Proof.Gcm.AArch64.Stitch (KPre KPreM EPost DPost TblOk Gh8Ok)
+open VG.Proof.Gcm.AArch64.Stitch (KPre KPreM EPost TblOk Gh8Ok)
 
 /-- The bytes the interleaved loop takes. -/
 abbrev pre (n : Nat) : Nat := 128 * (n / 128)
@@ -47,21 +47,6 @@ abbrev pre (n : Nat) : Nat := 128 * (n / 128)
 takes and the table of keys. -/
 abbrev sFrame (St W D : Addr) (n : Nat) : List Region :=
   [⟨St + BitVec.ofNat 64 16, 16⟩, ⟨St + BitVec.ofNat 64 48, 16⟩, ⟨D, pre n⟩, tblR W]
-
-/-- Before the interleaved loop, after `front`: `x` absorbed into `Y`, the
-counter block `icb`, `n` bytes at `D`. -/
-structure SIn (Wn : Nat) (Ctx St W SP : Addr) (H : Block) (x : List Byte) (icb : Block) (R : Nat) (D : Addr)
-    (n : Nat) (s : State) : Prop where
-  env : Env Wn Ctx St W SP s
-  x22 : s.gpr .x22 = BitVec.ofNat 64 R
-  rounds : R = 10 ∨ R = 12 ∨ R = 14
-  x23 : s.gpr .x23 = D
-  x26 : s.gpr .x26 = BitVec.ofNat 64 n
-  data : DataW Wn Ctx St W s D n
-  hH : blockAt s.mem (Ctx + BitVec.ofNat 64 240) = H
-  cb : blockAt s.mem (St + BitVec.ofNat 64 48) = icb
-  y : blockAt s.mem (St + BitVec.ofNat 64 16) = ghash H (blocks x)
-  xm : x.length % 16 = 0
 
 /-- `tb` writes the table of keys of `H`, from a state with the registers,
 memory and regions of `s`. -/
@@ -88,10 +73,6 @@ structure SInM (Wn : Nat) (Ctx St W SP : Addr) (H : Block) (x : List Byte) (icb 
   cb : blockAt s.mem (St + BitVec.ofNat 64 48) = icb
   y : blockAt s.mem (St + BitVec.ofNat 64 16) = ghash H (blocks x)
   xm : x.length % 16 = 0
-
-theorem SIn.toM {Wn : Nat} {Ctx St W SP : Addr} {H : Block} {x : List Byte} {icb : Block} {R : Nat} {D : Addr} {n : Nat}
-    {s : State} (h : SIn Wn Ctx St W SP H x icb R D n s) : SInM Wn Ctx St W SP H x icb R D D n false s :=
-  ⟨h.env, h.x22, h.rounds, h.x23, h.x26, h.data.ok, h.data, rfl, h.hH, h.cb, h.y, h.xm⟩
 
 /-- After the interleaved loop, from `s`: the first `pre n` bytes at `D`
 encrypted (or decrypted) to `O`, the counter past them, and `Y` continued
@@ -162,7 +143,7 @@ theorem kpre_of {t : State} {R : Nat} {D O : Addr} {n : Nat} {to : Bool} (he : E
       subst h
       obtain ⟨-, hdo⟩ := hm
       simp only [Gcm.AArch64.Stitch.dR, Gcm.AArch64.Stitch.oR, hnb, hop]
-      exact (hdo.sub_left (Region.sub_prefix hp)).sub_right (Region.sub_prefix hp)
+      exact .inr ((hdo.sub_left (Region.sub_prefix hp)).sub_right (Region.sub_prefix hp))
     y_c := Offset.disjoint _ (.inl (by decide)) (by decide) (by decide)
     wrap_d := by rw [hnb]; change (t.gpr .x23).toNat + 128 * (n / 128) ≤ 2 ^ 64; have := hd.wrap; omega_arith
     wrap_o := by rw [hnb, hop]; have := ho.ok.wrap; omega_arith
@@ -301,26 +282,6 @@ theorem smid_of {H : Block} {x : List Byte} {icb : Block} {R : Nat} {D O : Addr}
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl <;> simp
 
-/-- `seal`'s interleaved loop. -/
-theorem stitchE_ok (gh : Gh8Ok) {H : Block} {x : List Byte} {icb : Block} {R : Nat} {D : Addr} {n : Nat}
-    {s : State} {tb : List Instr} (htb : TbOk Wn Ctx St W SP H tb s) (hs : SIn Wn Ctx St W SP H x icb R D n s) (hWn : 768 ≤ Wn ∧ Wn ≤ 2560 := by first | with_reducible assumption | decide) :
-    WP isa (Impl.AesGcm.AArch64.Stitch.stitched [] tb Impl.Gcm.AArch64.Stitch.sealInPlace) s
-      (SMid Wn Ctx St W SP H x icb R D D n (fun m => bytesAt m D (pre n)) s) := by
-  refine stitch_core L htb hs.toM (fun hz m => by simp only [pre, hz]; rfl)
-    fun t hp het ft gt spt rdt wrt => WP.mono (Gcm.AArch64.Stitch.sealInPlace_ok hp.toKPre gh) fun t' q => ?_
-  have hn := hs.data.ok.lt
-  have py := q.y
-  have hH : blockAt t.mem (Ctx + BitVec.ofNat 64 240) = H := by
-    rw [blockAt_frame ft fun r hr => (tbl_ctx L r hr).sub_left (Lay.ctxSub (by decide)), hs.hH]
-  have hY : blockAt t.mem (St + BitVec.ofNat 64 16) = ghash H (blocks x) := by
-    rw [blockAt_frame ft (tbl_st L (by decide)), hs.y]
-  simp only [Gcm.AArch64.Stitch.stp, Gcm.AArch64.Stitch.dp, Gcm.AArch64.Stitch.nb, Gcm.AArch64.Stitch.kc,
-    Gcm.AArch64.Stitch.hk, Gcm.AArch64.Stitch.y₀, het.x20, het.x21, gt .x23 (by decide) (by decide),
-    gt .x26 (by decide) (by decide), hs.x23, hs.x26, toNat_ofNat_of_lt hn, hH, hY] at py
-  refine smid_of L hs.toM het ft gt spt rdt wrt q.data q.ctr q.frame (fun r hr hl => q.gpr r (by simpa only [List.mem_append, not_or] using And.intro hr hl)) q.sp q.rd q.wr ?_
-  rw [py, Proof.Gcm.blocksAt_eq, show 16 * (8 * (n / 128)) = pre n by simp only [pre]; omega_arith, Spec.Gcm.ghash,
-    Spec.Gcm.ghash, blocks_append hs.xm, Proof.Gcm.ghashFrom_append]
-
 /-- `open`'s interleaved loop, from the text at `D` to `O`: over it, or out of
 place. -/
 theorem stitchDM_ok (gh : Gh8Ok) {H : Block} {x : List Byte} {icb : Block} {R : Nat} {D O : Addr} {n : Nat}
@@ -343,16 +304,9 @@ theorem stitchDM_ok (gh : Gh8Ok) {H : Block} {x : List Byte} {icb : Block} {R : 
   simp only [Gcm.AArch64.Stitch.stp, Gcm.AArch64.Stitch.dp, Gcm.AArch64.Stitch.nb, Gcm.AArch64.Stitch.kc,
     Gcm.AArch64.Stitch.hk, Gcm.AArch64.Stitch.y₀, het.x20, het.x21, gt .x23 (by decide) (by decide),
     gt .x26 (by decide) (by decide), hs.x23, hs.x26, toNat_ofNat_of_lt hn, hH, hY] at py
-  refine smid_of L hs het ft gt spt rdt wrt q.data q.ctr q.frame (fun r hr _ => q.gpr r (Gcm.AArch64.Stitch.notMem_kRegsT _ hr)) q.sp q.rd q.wr ?_
+  refine smid_of L hs het ft gt spt rdt wrt q.data q.ctr q.frame (fun r hr hl => q.gpr r (fun h => (List.mem_append.1 h).elim hr hl)) q.sp q.rd q.wr ?_
   rw [py, Proof.Gcm.blocksAt_eq, show 16 * (8 * (n / 128)) = pre n by simp only [pre]; omega_arith, hD, Spec.Gcm.ghash,
     Spec.Gcm.ghash, blocks_append hs.xm, Proof.Gcm.ghashFrom_append]
-
-/-- `open`'s interleaved loop, in place. -/
-theorem stitchD_ok (gh : Gh8Ok) {H : Block} {x : List Byte} {icb : Block} {R : Nat} {D : Addr} {n : Nat}
-    {s : State} {tb : List Instr} (htb : TbOk Wn Ctx St W SP H tb s) (hs : SIn Wn Ctx St W SP H x icb R D n s) (hWn : 768 ≤ Wn ∧ Wn ≤ 2560 := by first | with_reducible assumption | decide) :
-    WP isa (Impl.AesGcm.AArch64.Stitch.stitched [] tb Impl.Gcm.AArch64.Stitch.dec) s
-      (SMid Wn Ctx St W SP H x icb R D D n (fun _ => bytesAt s.mem D (pre n)) s) :=
-  stitchDM_ok L gh htb hs.toM
 
 end
 
@@ -367,43 +321,6 @@ theorem shl7 {q : Nat} (h : 128 * q < 2 ^ 64) : BitVec.ofNat 64 q <<< 7 = BitVec
 theorem whole_eq {u : State} {n : Nat} (h26 : u.gpr .x26 = BitVec.ofNat 64 n) (hn : n < 2 ^ 64) :
     (u.gpr .x26 >>> 7) <<< 7 = BitVec.ofNat 64 (pre n) := by
   rw [h26, Gcm.AArch64.Stitch.ushr7 hn, shl7 (by have := Nat.mul_div_le n 128; omega_arith)]
-
-/-- `seal`'s pointers past the first bytes. -/
-theorem afterE_ok {u : State} {D : Addr} {n : Nat} (h23 : u.gpr .x23 = D)
-    (h26 : u.gpr .x26 = BitVec.ofNat 64 n) (hn : n < 2 ^ 64) :
-    ∃ t, runBlock isa (Impl.AesGcm.AArch64.Stitch.whole ++
-      ([.add .x .x23 .x23 .x9, Impl.AesGcm.AArch64.mov .x27 .x23, .sub .x .x24 .x26 .x9,
-        Impl.AesGcm.AArch64.imm .x25 0] : List Instr)) u = some t ∧
-      t.gpr .x23 = D + BitVec.ofNat 64 (pre n) ∧ t.gpr .x27 = D + BitVec.ofNat 64 (pre n) ∧
-      t.gpr .x24 = BitVec.ofNat 64 (n - pre n) ∧ t.gpr .x25 = BitVec.ofNat 64 (pre n % 16) ∧
-      Regs [.x9, .x23, .x27, .x24, .x25] u t := by
-  have e9 := whole_eq h26 hn
-  have hp : pre n ≤ n := Nat.mul_div_le n 128
-  refine ⟨_, by arun [Impl.AesGcm.AArch64.Stitch.whole], ?_⟩
-  refine ⟨?_, ?_, ?_, ?_, ⟨by others_tac, rfl, rfl, rfl, rfl⟩⟩
-  · simp [gpr_write, e9, h23]
-  · simp [gpr_write, e9, h23]
-  · rw [h26] at e9
-    simp [gpr_write, h26]
-    rw [e9, Offset.ofNat_sub_ofNat hp]
-  · simp [gpr_write, pre]
-    rw [show 128 * (n / 128) % 16 = 0 by omega_arith]
-
-/-- `seal`'s pointers for hashing the rest. -/
-theorem absArgsE_ok {u : State} {D : Addr} {n : Nat} (h27 : u.gpr .x27 = D + BitVec.ofNat 64 (pre n))
-    (h26 : u.gpr .x26 = BitVec.ofNat 64 n) (hn : n < 2 ^ 64) :
-    ∃ t, runBlock isa ([Impl.AesGcm.AArch64.mov .x23 .x27] ++ Impl.AesGcm.AArch64.Stitch.whole ++
-      ([.sub .x .x24 .x26 .x9] : List Instr)) u = some t ∧
-      t.gpr .x23 = D + BitVec.ofNat 64 (pre n) ∧ t.gpr .x24 = BitVec.ofNat 64 (n - pre n) ∧
-      Regs [.x23, .x9, .x24] u t := by
-  have e9 := whole_eq h26 hn
-  rw [h26] at e9
-  have hp : pre n ≤ n := Nat.mul_div_le n 128
-  refine ⟨_, by arun [Impl.AesGcm.AArch64.Stitch.whole], ?_⟩
-  refine ⟨?_, ?_, ⟨by others_tac, rfl, rfl, rfl, rfl⟩⟩
-  · simp [gpr_write, h27]
-  · simp [gpr_write, h26]
-    rw [e9, Offset.ofNat_sub_ofNat hp]
 
 /-- `open`'s pointers past the first bytes. -/
 theorem afterD_ok {u : State} {D : Addr} {n : Nat} (h23 : u.gpr .x23 = D)

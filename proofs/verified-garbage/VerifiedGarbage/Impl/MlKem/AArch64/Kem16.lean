@@ -40,15 +40,6 @@ def uRow (L : KemLay) (ct : Reg) (co i : Nat) : Prog isa :=
     nttInvAtWithW (TP L) NS, addWAt (TP L) (noiseOff L i), widenAt (TP L) (PP L),
     L.ceLAt (PP L) L.du ct (co + 32 * L.du * i)]
 
-/-- `v = NTT⁻¹(t̂ ∘ ŷ) + e₂ + Decompress₁(m)`, compressed and encoded, with `t̂` decoded
-from the key into the first row of the matrix. -/
-def vRest (prf : Nat → Nat → Prog isa) (L : KemLay) (ek : Reg) (eo : Nat) (m : Reg) (mo : Nat)
-    (ct : Reg) (co : Nat) : Prog isa :=
-  seqs (((List.range L.k).map fun j => dec12WAt ek (eo + 384 * j) (aOff L 0 j)) ++
-    [dotAt (TP L) ((List.range L.k).map fun j => (aOff L 0 j, yOff L j)),
-    nttInvAtWithW (TP L) NS, prf (2 * L.k) (EP L), addWAt (TP L) (EP L), widenAt (TP L) (PP L),
-    ddAt m mo 1 (EP L), addAt (PP L) (EP L), L.ceLAt (PP L) L.dv ct (co + 32 * L.du * L.k)])
-
 /-- Copy the `n` words at `sb + so` to `db + do`. -/
 def copyN (n : Nat) (sb : Reg) (so : Nat) (db : Reg) (dO : Nat) : List Instr :=
   (List.range n).flatMap fun k => [.ldr .x .x9 sb (so + 8 * k), .str .x .x9 db (dO + 8 * k)]
@@ -84,8 +75,8 @@ def hashedBy (L : KemLay) : Nat → Nat
   | p + 1 => hashedBy L p + min 3 (384 * rowsBy L p / 136 - hashedBy L p)
 
 /-- Pair `p` of the matrix, absorbing the blocks of `ek` it can. -/
-def kgPair (sha3 : Bool) (L : KemLay) (p : Nat) : Prog isa :=
-  Hybrid.pairM sha3 KG.SB KG.SS KG.AH L (kgSrc L) (2 * p) (hashedBy L p)
+def kgPair (sha3 : Bool) (L : KemLay) (p : Nat) (via : Bool := false) : Prog isa :=
+  Hybrid.pairM (via := via) sha3 KG.SB KG.SS KG.AH L (kgSrc L) (2 * p) (hashedBy L p)
     (hashedBy L (p + 1) - hashedBy L p) true
 
 /-- Rows `a` to `b - 1` of `t̂`. -/

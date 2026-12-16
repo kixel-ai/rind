@@ -19,23 +19,27 @@ namespace VG.Impl.Ecdsa.AArch64
 open VG.AArch64
 
 /-- Where a comb that is a function keeps its return address: nowhere (it
-keeps `x30`), in a general register, or in lane 0 of a SIMD register. -/
+keeps `x30`), in a general register, in lane 0 of a SIMD register, or in lane 1 of one whose
+lane 0 it writes. -/
 inductive LrSave
   | none
   | gpr (r : Reg)
   | vec (v : VReg)
+  | lane (v : VReg)
 
 /-- `x30` into the register `LrSave` names. -/
 def LrSave.save : LrSave → List Instr
   | .none => []
   | .gpr r => [.addImm .x r .x30 0]
   | .vec v => [.vop (.ins .d2 v 0 .x30)]
+  | .lane v => [.vop (.ins .d2 v 1 .x30)]
 
 /-- `x30` back from the register `LrSave` names. -/
 def LrSave.restore : LrSave → List Instr
   | .none => []
   | .gpr r => [.addImm .x .x30 r 0]
   | .vec v => [.umov .x .x30 v 0]
+  | .lane v => [.umov .x .x30 v 1]
 
 /-- The function's code: the comb between keeping `x30` and taking it back. -/
 def combFn (k : LrSave) (comb : Prog isa) : Prog isa :=

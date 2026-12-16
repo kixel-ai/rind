@@ -29,6 +29,16 @@ theorem verifiedScrubbedOfL {c : Prog isa} {k : Contract isa} {W rb : Nat} (hv :
       (Code.all_of_allInstrs (allInstrs_of_sideAll hs))
       (fun _ _ _ n hn => by rw [inames_of_noIcall (noIcall_of_sideAll hs)] at hn; cases hn) hrb, fun ty _ h => by cases ty <;> cases h⟩
 
+/-- `verifiedScrubbedOfL`, with the registers cleared by a call (`scrubOfLC`). -/
+theorem verifiedScrubbedOfLC {c : Prog isa} {k : Contract isa} {W rb : Nat} (hv : Verified target c k)
+    (hok : ScrubAllOk k W rb) (hW : 4080 < W ∧ W < 8176 ∧ W % 16 = 0) (hd : 16 * c.aarch64Depth ≤ W)
+    (hs : sideAll (fun i => !i.writesDit) c = true) (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64) :
+    VerifiedScrubbed target (scrubOfLC W rb c) k rb :=
+  ⟨Verified.scrubAllLC (Clear.of_wf _) hv hW hrb hok,
+    noResidue_scrubAllLC (Clear.of_wf _) (Clear.of_keeps _) hv hW hok.sp hd
+      (Code.all_of_allInstrs (allInstrs_of_sideAll hs))
+      (fun _ _ _ n hn => by rw [inames_of_noIcall (noIcall_of_sideAll hs)] at hn; cases hn) hrb, fun ty _ h => by cases ty <;> cases h⟩
+
 /-- The functions `c` calls indirectly have the same addresses in two runs
 its contract relates, when they are those of the tables of its ABI. -/
 theorem syms_of_tablesCall {c : Prog isa} {k : Contract isa} {sig : Sig} {ts : List (String × List FnTable)}
@@ -50,6 +60,17 @@ theorem verifiedScrubbedOfT {c : Prog isa} {k : Contract isa} {W rb : Nat} {sig 
     VerifiedScrubbed target (scrubOf W rb c) k rb :=
   ⟨Verified.scrubAll (Clear.of_wf _) hv hW hrb hok,
     noResidue_scrubAll (Clear.of_wf _) (Clear.of_keeps _) hv hW hok.sp hd hdit (syms_of_tablesCall hpub ht) hrb, fun ty _ h => by cases ty <;> cases h⟩
+
+/-- `verifiedScrubbedOfT`, with the registers cleared by a call (`scrubOfC`). -/
+theorem verifiedScrubbedOfTC {c : Prog isa} {k : Contract isa} {W rb : Nat} {sig : Sig}
+    {ts : List (String × List FnTable)} (hv : Verified target c k)
+    (hok : ScrubAllOk k W rb) (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0) (hd : 16 * c.aarch64Depth ≤ W)
+    (hdit : c.all (fun i => !i.writesDit) = true)
+    (hpub : ∀ s₁ s₂, k.pub s₁ s₂ → (abi.withTables sig ts).pub s₁ s₂) (ht : tablesCall c ts = true)
+    (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64) :
+    VerifiedScrubbed target (scrubOfC W rb c) k rb :=
+  ⟨Verified.scrubAllC (Clear.of_wf _) hv hW hrb hok,
+    noResidue_scrubAllC (Clear.of_wf _) (Clear.of_keeps _) hv hW hok.sp hd hdit (syms_of_tablesCall hpub ht) hrb, fun ty _ h => by cases ty <;> cases h⟩
 
 /-- `syms_of_tablesCall` for a contract whose ABI has the tables over any
 ABI `A` (one with tables of constants, `Abi.withConsts`). -/
@@ -73,6 +94,17 @@ theorem verifiedScrubbedOfTA {A : Abi isa} {c : Prog isa} {k : Contract isa} {W 
     VerifiedScrubbed target (scrubOf W rb c) k rb :=
   ⟨Verified.scrubAll (Clear.of_wf _) hv hW hrb hok,
     noResidue_scrubAll (Clear.of_wf _) (Clear.of_keeps _) hv hW hok.sp hd hdit (syms_of_tablesCallA hpub ht) hrb, fun ty _ h => by cases ty <;> cases h⟩
+
+/-- `verifiedScrubbedOfTA`, with the registers cleared by a call (`scrubOfC`). -/
+theorem verifiedScrubbedOfTAC {A : Abi isa} {c : Prog isa} {k : Contract isa} {W rb : Nat} {sig : Sig}
+    {ts : List (String × List FnTable)} (hv : Verified target c k)
+    (hok : ScrubAllOk k W rb) (hW : 0 < W ∧ W < 4096 ∧ W % 16 = 0) (hd : 16 * c.aarch64Depth ≤ W)
+    (hdit : c.all (fun i => !i.writesDit) = true)
+    (hpub : ∀ s₁ s₂, k.pub s₁ s₂ → (A.withTables sig ts).pub s₁ s₂) (ht : tablesCall c ts = true)
+    (hrb : rb = 0 ∨ rb = 32 ∨ rb = 64) :
+    VerifiedScrubbed target (scrubOfC W rb c) k rb :=
+  ⟨Verified.scrubAllC (Clear.of_wf _) hv hW hrb hok,
+    noResidue_scrubAllC (Clear.of_wf _) (Clear.of_keeps _) hv hW hok.sp hd hdit (syms_of_tablesCallA hpub ht) hrb, fun ty _ h => by cases ty <;> cases h⟩
 
 /-- `verifiedScrubbedOfT` for `4080 < W < 8176` bytes of stack. -/
 theorem verifiedScrubbedOfLT {c : Prog isa} {k : Contract isa} {W rb : Nat} {sig : Sig}

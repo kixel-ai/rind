@@ -161,8 +161,7 @@ theorem redGen_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) 
     (hn : M.n < 7) {i m : Nat} (hmo : M.mo + 8 * M.n ≤ size) (hm : wordsVal s.mem base M.mo M.n = m)
     (hinv : (m * M.minv.toNat + 1) % 2 ^ 64 = 0)
     (hT : regsVal s (wins M.n i) < 2 * m + (2 ^ 64 - 1) * m) :
-    WP isa (.block (([.mov .rax (.reg (win M.n i 0)), .movImm64 .rcx M.minv, .mul .rcx, .mov .rcx (.reg .rax)] :
-          List Instr) ++
+    WP isa (.block (([.movImm64 .rcx M.minv, .imul .rcx (win M.n i 0)] : List Instr) ++
           (mulRowB (lateRow M) ((List.range M.n).map (win M.n i)) M.mo ++
             carryUp (win M.n i M.n) (win M.n i (M.n + 1))))) s fun s' =>
       (∃ u, u < 2 ^ 64 ∧ 2 ^ 64 * regsVal s' (wins M.n (i + 1)) = regsVal s (wins M.n i) + u * m) ∧
@@ -175,7 +174,7 @@ theorem redGen_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) 
   have hP : 2 ^ (64 * M.n) * 2 ^ 128 = 2 ^ (64 * M.n) * 2 ^ 64 * 2 ^ 64 := by
     rw [Nat.mul_assoc]
   rw [WP.block_append_iff]
-  refine WP.mono (uBlock_ok s (win M.n i 0) M.minv) fun s₃ ⟨u₃, k₃⟩ => ?_
+  refine WP.mono (uBlock_ok s ((fresh_wins hn i).2 _ (by rw [wins_cons]; exact List.mem_cons_self ..)).2.1 M.minv) fun s₃ ⟨u₃, k₃⟩ => ?_
   have hs₃ := hs.of_keeps k₃ (by decide)
   have hT₃ : regsVal s₃ (wins M.n i) = regsVal s (wins M.n i) := regsVal_congr fun q hq =>
     k₃.1 q (by

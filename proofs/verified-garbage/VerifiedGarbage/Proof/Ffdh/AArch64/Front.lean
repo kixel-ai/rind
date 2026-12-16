@@ -15,6 +15,7 @@ import VerifiedGarbage.Proof.Bignum.AArch64.CrtWs
 import VerifiedGarbage.Proof.Bignum.AArch64.CrtChecks
 import VerifiedGarbage.Proof.Bignum.Math
 import VerifiedGarbage.Proof.Framework.AArch64.Call
+import VerifiedGarbage.Proof.Bignum.AArch64.Called
 public import VerifiedGarbage.Proof.Bignum.CrtWindowFiveLayout
 public import VerifiedGarbage.Proof.Bignum.AArch64.CrtRedc
 public import VerifiedGarbage.Proof.Bignum.AArch64.PubSetup
@@ -299,13 +300,13 @@ structure ModCtx (t : State) (B : Addr) (Z o w : Nat) (mi : BitVec 64) (X : Nat)
   w2 : 2 ≤ w
   w28 : w < 2 ^ 28
 
-/-- What `pow` changes in the inner workspace. -/
-def powRanges (w : Nat) : List (Nat × Nat) :=
+/-- What `pow`'s core changes in the inner workspace. -/
+def coreRanges (w : Nat) : List (Nat × Nat) :=
   (slot w aX, 8 * (w + 2)) :: (slot w aR2, 8 * (w + 2)) :: (slot w aXm, 8 * (w + 2)) :: CrtWindowFive.crtExpRanges w
 
-theorem powRanges_ok (w : Nat) : ∀ r ∈ powRanges w, 8 * 17 ≤ r.1 ∧ r.1 + r.2 ≤ slot w 8 + tabBytes32 w := by
+theorem coreRanges_ok (w : Nat) : ∀ r ∈ coreRanges w, 8 * 17 ≤ r.1 ∧ r.1 + r.2 ≤ slot w 8 + tabBytes32 w := by
   intro r hr
-  simp only [powRanges, List.mem_cons] at hr
+  simp only [coreRanges, List.mem_cons] at hr
   obtain h8 := hdr_lt_slot w 0 (show 31 < 32 by decide)
   obtain s0 := slot_le (w := w) (show aX < 8 by decide)
   obtain s1 := slot_le (w := w) (show aR2 < 8 by decide)
@@ -317,6 +318,24 @@ theorem powRanges_ok (w : Nat) : ∀ r ∈ powRanges w, 8 * 17 ≤ r.1 ∧ r.1 +
   · have := hdr_lt_slot w aR2 (show 31 < 32 by decide); simp only; unfold tabBytes32; omega_arith
   · have := hdr_lt_slot w aXm (show 31 < 32 by decide); simp only; unfold tabBytes32; omega_arith
   · exact CrtWindowFive.crtExpRanges_ok w r hr
+
+/-- What `pow` changes in the inner workspace: also the slot of the link
+register. -/
+def powRanges (w : Nat) : List (Nat × Nat) := (8 * sLr, 8) :: coreRanges w
+
+theorem powRanges_ok (w : Nat) : ∀ r ∈ powRanges w, 8 * 17 ≤ r.1 ∧ r.1 + r.2 ≤ slot w 8 + tabBytes32 w := by
+  intro r hr
+  rcases List.mem_cons.mp hr with rfl | hr
+  · exact ⟨by decide, by have := hdr_lt_slot w 8 (i := sLr) (by decide); simp only; omega_arith⟩
+  · exact coreRanges_ok w r hr
+
+/-- The core does not change the link register's slot. -/
+theorem coreRanges_lr (w : Nat) : ∀ r ∈ coreRanges w, 8 * sLr + 8 ≤ r.1 ∨ r.1 + r.2 ≤ 8 * sLr := by
+  have h := fun j => hdr_lt_slot w j (i := sLr) (by decide)
+  simp only [coreRanges, CrtWindowFive.crtExpRanges, crtWinRanges, List.forall_mem_cons]
+  refine ⟨.inl (h _), .inl (h _), .inl (h _), .inr (by decide), .inr (by decide), .inr (by decide), .inr (by decide),
+    .inl (h _), .inl (h _), .inl (h _), .inl (h _), .inl (h _), .inr (by decide), .inr (by decide), .inr (by decide),
+    .inr (by decide), .inr (by decide), List.forall_mem_nil _⟩
 
 /-- `XVals` after a change of memory outside the modulus, the number 1 and the
 header's first 17 slots. -/
@@ -378,45 +397,43 @@ theorem crtExpRanges_off_x (w : Nat) : ∀ r ∈ CrtWindowFive.crtExpRanges w,
   (crtExpRanges_off (j := aX) (by decide) (by decide) (by decide) (by decide) (by decide) r hr).symm.imp_left
     fun h => Nat.le_trans (Nat.add_le_add_left (by omega_using []) _) h
 
-theorem powRanges_x (w : Nat) : (slot w aX, 8 * (w + 2)) ∈ powRanges w := .head _
-theorem powRanges_r2 (w : Nat) : (slot w aR2, 8 * (w + 2)) ∈ powRanges w := .tail _ (.head _)
-theorem powRanges_xm (w : Nat) : (slot w aXm, 8 * (w + 2)) ∈ powRanges w := .tail _ (.tail _ (.head _))
-theorem powRanges_acc (w : Nat) : (slot w aAcc, 8 * (w + 2)) ∈ powRanges w :=
+theorem coreRanges_x (w : Nat) : (slot w aX, 8 * (w + 2)) ∈ coreRanges w := .head _
+theorem coreRanges_r2 (w : Nat) : (slot w aR2, 8 * (w + 2)) ∈ coreRanges w := .tail _ (.head _)
+theorem coreRanges_xm (w : Nat) : (slot w aXm, 8 * (w + 2)) ∈ coreRanges w := .tail _ (.tail _ (.head _))
+theorem coreRanges_acc (w : Nat) : (slot w aAcc, 8 * (w + 2)) ∈ coreRanges w :=
   .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))))
-theorem powRanges_tmp (w : Nat) : (slot w aTmp, 8 * (w + 2)) ∈ powRanges w :=
+theorem coreRanges_tmp (w : Nat) : (slot w aTmp, 8 * (w + 2)) ∈ coreRanges w :=
   .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _)))))))))
-theorem powRanges_y (w : Nat) : (slot w aY, 8 * (w + 2)) ∈ powRanges w :=
+theorem coreRanges_y (w : Nat) : (slot w aY, 8 * (w + 2)) ∈ coreRanges w :=
   .tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.tail _ (.head _))))))))))
 
 /-- The ranges `pow` changes before the exponentiation. -/
-theorem powRanges_pre (w : Nat) : ∀ r ∈ ([(slot w aXm, 8 * (w + 2))] ++ [(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)),
+theorem coreRanges_pre (w : Nat) : ∀ r ∈ ([(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)),
     (slot w aY, 8 * (w + 2))] ++ [(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)), (slot w aXm, 8 * (w + 2))] ++
-    [(slot w aX, 8 * (w + 2))] ++ [(slot w aR2, 8 * (w + 2))]), r ∈ powRanges w := by
+    [(slot w aX, 8 * (w + 2))] ++ [(slot w aR2, 8 * (w + 2))]), r ∈ coreRanges w := by
   intro r hr
   simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  exacts [powRanges_xm w, powRanges_acc w, powRanges_tmp w, powRanges_y w, powRanges_acc w, powRanges_tmp w,
-    powRanges_xm w, powRanges_x w, powRanges_r2 w]
+  rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  exacts [coreRanges_acc w, coreRanges_tmp w, coreRanges_y w, coreRanges_acc w, coreRanges_tmp w,
+    coreRanges_xm w, coreRanges_x w, coreRanges_r2 w]
 
 /-- The ranges a Montgomery multiplication into `aY` changes. -/
-theorem powRanges_mm (w : Nat) : ∀ r ∈ [(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)),
-    (slot w aY, 8 * (w + 2))], r ∈ powRanges w := by
+theorem coreRanges_mm (w : Nat) : ∀ r ∈ [(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)),
+    (slot w aY, 8 * (w + 2))], r ∈ coreRanges w := by
   intro r hr
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
   rcases hr with rfl | rfl | rfl
-  exacts [powRanges_acc w, powRanges_tmp w, powRanges_y w]
+  exacts [coreRanges_acc w, coreRanges_tmp w, coreRanges_y w]
 
-theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi : BitVec 64} {X : Nat}
-    (S : Selector) (hc : ModCtx s B Z o w mi X)
-    {bp bl ep el : Nat} (hbp : bp < 32) (hbl : bl < 32) (hep : ep < 32) (hel : el < 32)
-    {pb pe : Addr} {bb eb : List Byte}
-    (hpb : word s.mem B (8 * bp) = pb) (hlb : word s.mem B (8 * bl) = BitVec.ofNat 64 bb.length)
-    (hsb : Src s B Z pb bb) (hb1 : 1 ≤ bb.length) (hb2 : (bb.length + 7) / 8 ≤ w)
-    (hpe : word s.mem B (8 * ep) = pe) (hle : word s.mem B (8 * el) = BitVec.ofNat 64 eb.length)
-    (hse : Src s B Z pe eb) (he1 : 1 ≤ eb.length) (he2 : eb.length ≤ 1024) :
-    WP isa (seqs (pow W.code S.code M.mm bp bl ep el)) s fun t => ModCtx t B Z o w mi X ∧
-      wv t.mem (off B o) (slot w aY) w = Spec.Rsa.os2ip bb ^ Spec.Rsa.os2ip eb % X ∧
-      Frm (off B o) (powRanges w) s.mem t.mem ∧ Keep mmRegs s t := by
+theorem powBody_ok (W : Window) (M : Mont) {s₁ : State} {B : Addr} {Z o w : Nat} {mi : BitVec 64} {X : Nat}
+    (S : Selector) (hc : ModCtx s₁ B Z o w mi X)
+    {ep el : Nat} (hep : ep < 32) (hel : el < 32) {pe : Addr} {eb : List Byte} {v : Nat}
+    (hb₁ : wv s₁.mem (off B o) (slot w aXm) w = v)
+    (hpe : word s₁.mem B (8 * ep) = pe) (hle : word s₁.mem B (8 * el) = BitVec.ofNat 64 eb.length)
+    (hse : Src s₁ B Z pe eb) (he1 : 1 ≤ eb.length) (he2 : eb.length ≤ 1024) :
+    WP isa (seqs (powBody W.code S.code M.mm ep el)) s₁ fun t => ModCtx t B Z o w mi X ∧
+      wv t.mem (off B o) (slot w aY) w = v ^ Spec.Rsa.os2ip eb % X ∧
+      Frm (off B o) (coreRanges w) s₁.mem t.mem ∧ Keep mmRegs s₁ t := by
   have hw2 := hc.w2
   have hw28 := hc.w28
   have hn := hc.sub.scr.nowrap
@@ -432,20 +449,13 @@ theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi 
   obtain sY := slot_le (w := w) (show aY < 8 by decide)
   -- Arrays of the steps' ranges, all at least `8 * 17` and below `slot w 8`.
   obtain hA : ∀ j < 8, 8 * 17 ≤ slot w j := fun j hj => by have := hdr_lt_slot w j (show 31 < 32 by decide); omega_arith
-  unfold pow
-  simp only [List.append_assoc]
-  -- The base into `aXm`.
-  refine wp_seqs_append (by simp [loadArr]) (by simp) (WP.mono (primeLoad_ok hc.sub hw2 (Nat.le_refl _) (by omega_arith)
-    (show aXm < 8 by decide) hbp hbl hpb hlb hsb hb1 (by omega_arith) hb2) fun s₁ ⟨hs₁, hb₁, ho₁, k₁⟩ => ?_)
-  obtain f₁ : Frm (off B o) [(slot w aXm, 8 * (w + 2))] s.mem s₁.mem := Frm.of_outside ho₁ (by simp)
-  obtain hv₁ : XVals s₁ B o w mi X := hc.xv.of_frmA hGn (by omega_arith) f₁ (fun r hr => by
-    rw [List.mem_singleton.mp hr]; exact arr_off w (by decide) (by decide))
-  obtain hr2₁ : wv s₁.mem (off B o) (slot w aR2) w = wv s.mem (off B o) (slot w aR2) w :=
-    f₁.wv_eq (fun r hr => by rw [List.mem_singleton.mp hr]; have := slot_sep (w := w) (show aR2 ≠ aXm by decide); omega_arith) (by omega_arith)
+  have hs₁ := hc.sub
+  have hv₁ := hc.xv
   have hg₁ := hs₁.good
   have hinv₁ := hv₁.inv
   -- `Y := R` (`R² · 1`).
-  simp only [List.cons_append, List.nil_append]
+  unfold powBody
+  simp only [List.append_assoc, List.cons_append, List.nil_append]
   refine wp_seqs_cons (by simp) (WP.mono (M.mm_ok hg₁ (Nat.le_refl _) (by omega_arith) (by omega_arith) (o := aY) (a := aR2) (b := aOne)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hinv₁
     (by rw [hv₁.one, hv₁.n]; exact hc.x1)) fun s₂ ⟨hg₂, hYl₂, hYv₂, ha₂, k₂⟩ => ?_)
@@ -465,13 +475,13 @@ theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi 
     rcases hr with rfl | rfl | rfl <;> exact arr_off w (by decide) (by decide))
   obtain nY : ∀ {j}, j < 8 → j ≠ aAcc → j ≠ aTmp → j ≠ aY → wv s₂.mem (off B o) (slot w j) w = wv s₁.mem (off B o) (slot w j) w :=
     fun hj h1 h2 h3 => ha₂.wv_of_not_mem hj (by simp [h1, h2, h3]) hGn
-  obtain hR2₂ : wv s₂.mem (off B o) (slot w aR2) w = wv s.mem (off B o) (slot w aR2) w := by
-    rw [nY (by decide) (by decide) (by decide) (by decide), hr2₁]
-  obtain hXm₂ : wv s₂.mem (off B o) (slot w aXm) w = Spec.Rsa.os2ip bb := by
+  obtain hR2₂ : wv s₂.mem (off B o) (slot w aR2) w = wv s₁.mem (off B o) (slot w aR2) w := by
+    rw [nY (by decide) (by decide) (by decide) (by decide)]
+  obtain hXm₂ : wv s₂.mem (off B o) (slot w aXm) w = v := by
     rw [nY (by decide) (by decide) (by decide) (by decide), hb₁]
   obtain hYR : wv s₂.mem (off B o) (slot w aY) w % X = 2 ^ (64 * w) % X := by
     apply mont_cancel hR
-    rw [hYv₂, hr2₁, hc.r2]
+    rw [hYv₂, hc.r2]
   -- `Xm := b R`.
   refine wp_seqs_cons (by simp) (WP.mono (M.mm_ok hs₂.good (Nat.le_refl _) (by omega_arith) (by omega_arith) (o := aXm) (a := aXm)
     (b := aR2) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hv₂.inv
@@ -491,7 +501,7 @@ theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi 
   obtain nXm : ∀ {j}, j < 8 → j ≠ aAcc → j ≠ aTmp → j ≠ aXm →
       wv s₃.mem (off B o) (slot w j) w = wv s₂.mem (off B o) (slot w j) w :=
     fun hj h1 h2 h3 => ha₃.wv_of_not_mem hj (by simp [h1, h2, h3]) hGn
-  obtain hXb : wv s₃.mem (off B o) (slot w aXm) w % X = Spec.Rsa.os2ip bb * 2 ^ (64 * w) % X := by
+  obtain hXb : wv s₃.mem (off B o) (slot w aXm) w % X = v * 2 ^ (64 * w) % X := by
     apply mont_cancel hR
     rw [hXv₃, Nat.mul_mod, hc.r2, ← Nat.mul_mod, Nat.mul_assoc]
   -- `aX := R²`, `aXc := b R`.
@@ -524,17 +534,17 @@ theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi 
     rw [eXc, hX₅, n₄ (by decide) (by decide)]
   obtain hY₅ : wv s₅.mem (off B o) (slot w aY) w = wv s₂.mem (off B o) (slot w aY) w := by
     rw [n₅ (by decide) (by decide), n₄ (by decide) (by decide), nXm (by decide) (by decide) (by decide) (by decide)]
-  obtain hXa₅ : wv s₅.mem (off B o) (slot w aX) w = wv s.mem (off B o) (slot w aR2) w := by
+  obtain hXa₅ : wv s₅.mem (off B o) (slot w aX) w = wv s₁.mem (off B o) (slot w aR2) w := by
     rw [n₅ (by decide) (by decide), hX₄, nXm (by decide) (by decide) (by decide) (by decide)]; exact hR2₂
   -- The exponentiation.
-  obtain F₅ : Frm (off B o) ([(slot w aXm, 8 * (w + 2))] ++ [(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)),
+  obtain F₅ : Frm (off B o) ([(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)),
       (slot w aY, 8 * (w + 2))] ++ [(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)), (slot w aXm, 8 * (w + 2))] ++
-      [(slot w aX, 8 * (w + 2))] ++ [(slot w aR2, 8 * (w + 2))]) s.mem s₅.mem :=
-    (((f₁.append f₂).append f₃).append f₄).append f₅
-  obtain rF₅ := powRanges_pre w
-  obtain ⟨hb₅, hi₅⟩ := child_frm hc.sub hwide F₅ (fun r hr => (powRanges_ok w r (rF₅ r hr)).2)
-  obtain K₅ := keep_trans (keep_trans (keep_trans (keep_trans k₁ k₂) k₃) k₄) k₅
-  refine wp_seqs_cons (by simp) (WP.mono (expLoop_ok W M S (Q := True) (x := Spec.Rsa.os2ip bb) (ep := pe) (eb := eb) hs₅ hwide hw2
+      [(slot w aX, 8 * (w + 2))] ++ [(slot w aR2, 8 * (w + 2))]) s₁.mem s₅.mem :=
+    ((f₂.append f₃).append f₄).append f₅
+  obtain rF₅ := coreRanges_pre w
+  obtain ⟨hb₅, hi₅⟩ := child_frm hc.sub hwide F₅ (fun r hr => (coreRanges_ok w r (rF₅ r hr)).2)
+  obtain K₅ := keep_trans (keep_trans (keep_trans k₂ k₃) k₄) k₅
+  refine wp_seqs_cons (by simp) (WP.mono (expLoop_ok W M S (Q := True) (x := v) (ep := pe) (eb := eb) hs₅ hwide hw2
     (Nat.le_refl _) (by omega_arith) hv₅.n hv₅.inv hc.odd (by rw [hXc₅]; exact hXl₃) (fun _ => by rw [hXc₅]; exact hXb)
     (by rw [hY₅]; exact hYl₂) (fun _ => by rw [hY₅]; exact hYR) hep hel (by rw [hb₅ _ hep]; exact hpe)
     (by rw [hb₅ _ hel]; exact hle) he1 he2 (hse.congrK hi₅ K₅)) fun s₆ ⟨hs₆, hYl₆, hYv₆, f₆, k₆⟩ => ?_)
@@ -547,7 +557,7 @@ theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi 
     (b := aOne) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hv₆.inv
     (by rw [hv₆.one, hv₆.n]; exact hc.x1)) fun s₇ ⟨_, hYl₇, hYv₇, ha₇, k₇⟩ => ?_)
   simp only [hv₆.n, hv₆.one, Nat.mul_one] at hYl₇ hYv₇
-  obtain hY₇ : wv s₇.mem (off B o) (slot w aY) w = Spec.Rsa.os2ip bb ^ Spec.Rsa.os2ip eb % X := by
+  obtain hY₇ : wv s₇.mem (off B o) (slot w aY) w = v ^ Spec.Rsa.os2ip eb % X := by
     rw [← Nat.mod_eq_of_lt hYl₇]
     exact mont_cancel hR (by rw [hYv₇, hYv₆'])
   obtain f₇ : Frm (off B o) [(slot w aAcc, 8 * (w + 2)), (slot w aTmp, 8 * (w + 2)), (slot w aY, 8 * (w + 2))]
@@ -556,7 +566,7 @@ theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi 
   obtain hv₇ := hv₆.of_frmA hGn (by omega_arith) f₇ (fun r hr => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl <;> exact arr_off w (by decide) (by decide))
-  obtain hX₇ : wv s₇.mem (off B o) (slot w aX) w = wv s.mem (off B o) (slot w aR2) w := by
+  obtain hX₇ : wv s₇.mem (off B o) (slot w aX) w = wv s₁.mem (off B o) (slot w aR2) w := by
     rw [ha₇.wv_of_not_mem (by decide) (by decide) hGn, hX₆, hXa₅]
   -- `R²` back.
   refine WP.mono (copyArr_ok hs₇.good (Nat.le_refl _) (by omega_arith) (by omega_arith) (show aR2 < 8 by decide)
@@ -572,13 +582,117 @@ theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi 
       (by omega_arith)
   refine ⟨⟨hs₈, hv₈, by rw [hR₈, hX₇]; exact hc.r2l, by rw [hR₈, hX₇]; exact hc.r2, hc.odd, hc.x1, hwide, hw2, hw28⟩,
     by rw [hY₈, hY₇], ?_, ?_⟩
-  · have g₆ : Frm (off B o) (powRanges w) s₅.mem s₆.mem := f₆.mono fun r hr => by
-      simp only [powRanges, List.mem_cons]; exact Or.inr (Or.inr (Or.inr hr))
-    obtain g₇ : Frm (off B o) (powRanges w) s₆.mem s₇.mem := f₇.mono (powRanges_mm w)
-    obtain g₈ : Frm (off B o) (powRanges w) s₇.mem t.mem := f₈.mono fun r hr => by
-      rw [List.mem_singleton.mp hr]; exact powRanges_r2 w
+  · have g₆ : Frm (off B o) (coreRanges w) s₅.mem s₆.mem := f₆.mono fun r hr => by
+      simp only [coreRanges, List.mem_cons]; exact Or.inr (Or.inr (Or.inr hr))
+    obtain g₇ : Frm (off B o) (coreRanges w) s₆.mem s₇.mem := f₇.mono (coreRanges_mm w)
+    obtain g₈ : Frm (off B o) (coreRanges w) s₇.mem t.mem := f₈.mono fun r hr => by
+      rw [List.mem_singleton.mp hr]; exact coreRanges_r2 w
     exact (((F₅.mono rF₅).trans g₆).trans g₇).trans g₈
   · exact keep_trans (keep_trans (keep_trans K₅ k₆) k₇) k₈
+
+
+/-! ## The call -/
+
+/-- The inner workspace, after a change of the link register's slot. -/
+theorem ModCtx.link {s t : State} {B : Addr} {Z o w : Nat} {mi : BitVec 64} {X : Nat} (h : ModCtx s B Z o w mi X)
+    (hf : Frm (off B o) [(8 * sLr, 8)] s.mem t.mem) (hwr : t.wr = s.wr) (h0 : t.gpr .x0 = s.gpr .x0) :
+    ModCtx t B Z o w mi X := by
+  have hG := h.sub.good.scr.nowrap
+  have hw2 := h.w2
+  have l := fun j => hdr_lt_slot w j (i := sLr) (by decide)
+  have e : wv t.mem (off B o) (slot w aR2) w = wv s.mem (off B o) (slot w aR2) w := hf.wv_eq (fun r hr => by
+    rw [List.mem_singleton.mp hr]; exact .inr (l _)) (by have := slot_le (w := w) (show aR2 < 8 by decide); omega_arith)
+  refine ⟨h.sub.of_frm hf (fun r hr => ?_) hwr h0, h.xv.of_frmA hG (by omega_arith) hf (fun r hr => ?_),
+    by rw [e]; exact h.r2l, by rw [e]; exact h.r2, h.odd, h.x1, h.wide, h.w2, h.w28⟩
+  · rw [List.mem_singleton.mp hr]; exact ⟨by decide, l _⟩
+  · rw [List.mem_singleton.mp hr]; exact ⟨.inl (l _), .inl (l _)⟩
+
+/-- Code called with the link register in the inner header, from what it does. -/
+theorem wp_linkedMem {n : String} {b : Prog isa} {G : Addr} {s : State} (h0 : s.gpr .x0 = G)
+    (hw : InRegions s.wr (off G (8 * sLr)) 8) {rs : List Reg} (h30 : Reg.x30 ∉ rs) (hx0 : Reg.x0 ∉ rs)
+    {P : State → Prop} (hP : ∀ t t', Keep [.x30] t t' → t'.mem = t.mem → P t → P t')
+    (h : ∀ u, Keep [.x16, .x17, .x30] s u → u.mem = s.mem.writeW (off G (8 * sLr)) (s.gpr .x30) →
+      WP isa b u fun t => (P t ∧ word t.mem G (8 * sLr) = word u.mem G (8 * sLr)) ∧ Keep rs u t) :
+    WP isa (linkedMem (.call n b)) s fun t => P t ∧ Keep (.x16 :: .x17 :: rs) s t := by
+  refine WP.seq (VG.Proof.MlKem.AArch64.wp_strx (by decide) (by rw [h0]) hw fun u m => VG.Proof.MlKem.AArch64.wp_nil ?_)
+  have hu : Keep [.x16, .x17, .x30] s u.callEntry := (m.keep.trans (keep_callEntry u)).mono (by simp)
+  obtain ⟨tr, v, he, ⟨hp, hl⟩, kv⟩ := h _ hu m.mem
+  have hret : isa.ret u.callEntry v = some v := by
+    simp only [isa, VG.AArch64.ret, kv.gpr .x30 h30, ite_true]
+  refine WP.seq (show WP isa (.call n b) u _ from ⟨_, _, Exec.call (name := n) (call_callEntry u) he hret, ?_⟩)
+  have hv0 : v.gpr .x0 = G := by rw [kv.gpr .x0 hx0, hu.gpr .x0 (by simp), h0]
+  refine VG.Proof.MlKem.AArch64.wp_ldrx (by decide) (by rw [hv0]) (by
+    rw [kv.wr, hu.wr]
+    obtain ⟨r, hr, hc⟩ := hw
+    exact ⟨r, List.mem_append_right _ hr, hc⟩) fun t o e => VG.Proof.MlKem.AArch64.wp_nil ⟨hP v t o.keep o.mem hp, ?_⟩
+  have kt := o.keep
+  have e' : t.gpr .x30 = s.gpr .x30 := by
+    rw [e]
+    refine Eq.trans hl ?_
+    show (u.callEntry.mem).readW _ 64 = _
+    rw [show u.callEntry.mem = u.mem from rfl, m.mem, Mem.readW_writeW_self64]
+  refine ⟨fun r hr => ?_, kt.rd.trans (kv.rd.trans hu.rd), kt.wr.trans (kv.wr.trans hu.wr),
+    kt.sp.trans (kv.sp.trans hu.sp), fun r hr => (kt.vcs r hr).trans ((kv.vcs r hr).trans (hu.vcs r hr))⟩
+  by_cases hr30 : r = .x30
+  · subst hr30; exact e'
+  · simp only [List.mem_cons, not_or] at hr
+    rw [kt.gpr r (by simpa using hr30), kv.gpr r hr.2.2, hu.gpr r (by simp [hr.1, hr.2.1, hr30])]
+
+/-- A store to the link register's slot. -/
+theorem frm_lr {s u : State} {G : Addr} {x : BitVec 64} (hm : u.mem = s.mem.writeW (off G (8 * sLr)) x) :
+    Frm G [(8 * sLr, 8)] s.mem u.mem := by
+  rw [hm]; exact Frm.of_outside (writeW_outside _ _ _ (by decide)) (by simp)
+
+theorem pow_ok (W : Window) (M : Mont) {s : State} {B : Addr} {Z o w : Nat} {mi : BitVec 64} {X : Nat}
+    (S : Selector) (hc : ModCtx s B Z o w mi X)
+    {bp bl ep el : Nat} (hbp : bp < 32) (hbl : bl < 32) (hep : ep < 32) (hel : el < 32)
+    {pb pe : Addr} {bb eb : List Byte}
+    (hpb : word s.mem B (8 * bp) = pb) (hlb : word s.mem B (8 * bl) = BitVec.ofNat 64 bb.length)
+    (hsb : Src s B Z pb bb) (hb1 : 1 ≤ bb.length) (hb2 : (bb.length + 7) / 8 ≤ w)
+    (hpe : word s.mem B (8 * ep) = pe) (hle : word s.mem B (8 * el) = BitVec.ofNat 64 eb.length)
+    (hse : Src s B Z pe eb) (he1 : 1 ≤ eb.length) (he2 : eb.length ≤ 1024) :
+    WP isa (seqs (pow W.code S.code M.mm bp bl ep el)) s fun t => ModCtx t B Z o w mi X ∧
+      wv t.mem (off B o) (slot w aY) w = Spec.Rsa.os2ip bb ^ Spec.Rsa.os2ip eb % X ∧
+      Frm (off B o) (powRanges w) s.mem t.mem ∧ Keep mmRegs s t := by
+  have hw2 := hc.w2
+  have hw28 := hc.w28
+  have hGn : (off B o).toNat + slot w 8 ≤ 2 ^ 64 := hc.sub.good.scr.nowrap
+  have sR := slot_le (w := w) (show aR2 < 8 by decide)
+  unfold pow
+  -- The base into `aXm`.
+  refine wp_seqs_append (by simp [loadArr]) (by simp) (WP.mono (primeLoad_ok hc.sub hw2 (Nat.le_refl _) (by omega_arith)
+    (show aXm < 8 by decide) hbp hbl hpb hlb hsb hb1 (by omega_arith) hb2) fun s₁ ⟨hs₁, hb₁, ho₁, k₁⟩ => ?_)
+  obtain f₁ : Frm (off B o) [(slot w aXm, 8 * (w + 2))] s.mem s₁.mem := Frm.of_outside ho₁ (by simp)
+  obtain hv₁ : XVals s₁ B o w mi X := hc.xv.of_frmA hGn (by omega_arith) f₁ (fun r hr => by
+    rw [List.mem_singleton.mp hr]; exact arr_off w (by decide) (by decide))
+  obtain hr2₁ : wv s₁.mem (off B o) (slot w aR2) w = wv s.mem (off B o) (slot w aR2) w :=
+    f₁.wv_eq (fun r hr => by rw [List.mem_singleton.mp hr]; have := slot_sep (w := w) (show aR2 ≠ aXm by decide); omega_arith) (by omega_arith)
+  have hM₁ : ModCtx s₁ B Z o w mi X := ⟨hs₁, hv₁, by rw [hr2₁]; exact hc.r2l, by rw [hr2₁]; exact hc.r2, hc.odd, hc.x1,
+    hc.wide, hw2, hw28⟩
+  obtain ⟨hbw₁, hi₁⟩ := child_frm hc.sub hc.wide f₁ (fun r hr => by
+    rw [List.mem_singleton.mp hr]; have := slot_le (w := w) (show aXm < 8 by decide); simp only
+    exact Nat.le_trans this (Nat.le_add_right _ _))
+  have l := fun j => hdr_lt_slot w j (i := sLr) (by decide)
+  refine WP.mono (wp_linkedMem hs₁.good.x0 (hs₁.good.scr.st (by exact l 8)) (rs := mmRegs) (by decide) (by decide)
+    (P := fun t => ModCtx t B Z o w mi X ∧ wv t.mem (off B o) (slot w aY) w = Spec.Rsa.os2ip bb ^ Spec.Rsa.os2ip eb % X ∧
+      Frm (off B o) (powRanges w) s₁.mem t.mem)
+    (fun t t' k m ⟨h1, h2, h3⟩ => ⟨h1.link (by rw [m]; exact Frm.refl _ _ _) k.wr (k.gpr .x0 (by decide)),
+      by rw [m]; exact h2, by rw [m]; exact h3⟩) fun u e hm => ?_)
+    fun t ⟨⟨h1, h2, h3⟩, k⟩ => ⟨h1, h2, (f₁.mono (fun r hr => by
+      rw [List.mem_singleton.mp hr]; exact .tail _ (coreRanges_xm w))).trans h3, keep_trans k₁ (k.mono (by decide))⟩
+  have fu := frm_lr hm
+  have hMu := hM₁.link fu e.wr (e.gpr .x0 (by decide))
+  obtain ⟨hbu, hiu⟩ := child_frm hM₁.sub hM₁.wide fu (fun r hr => by
+    rw [List.mem_singleton.mp hr]; have := l 8; simp only; omega_arith)
+  refine WP.mono (powBody_ok W M S hMu hep hel (v := Spec.Rsa.os2ip bb) ?_ (pe := pe) (eb := eb) ?_ ?_ ?_ he1 he2)
+    fun t ⟨h1, h2, h3, h4⟩ => ⟨⟨⟨h1, h2, (fu.mono (fun r hr => by rw [List.mem_singleton.mp hr]; exact .head _)).trans
+      (h3.mono fun r hr => .tail _ hr)⟩, h3.word_eq (coreRanges_lr w) (by decide)⟩, h4⟩
+  · rw [fu.wv_eq (fun r hr => by rw [List.mem_singleton.mp hr]; exact .inr (l _))
+      (by have := slot_le (w := w) (show aXm < 8 by decide); omega_arith)]
+    exact hb₁
+  · rw [hbu _ hep, hbw₁ _ hep]; exact hpe
+  · rw [hbu _ hel, hbw₁ _ hel]; exact hle
+  · exact (hse.congr hi₁ k₁.rd k₁.wr).congr hiu e.rd e.wr
 
 end VG.Proof.Ffdh.AArch64
 

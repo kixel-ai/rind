@@ -48,8 +48,8 @@ theorem kemKeyGen16_correct {K : Kem16} (hK : KpkeOk K.L) (v : Sample4Impl) (W :
     (σ : State) (hp : (keyGenK K.L).pre σ) :
     ∃ t s', Exec isa (kemKeyGen16 K v.callee (n, c)) σ t s' ∧ abiPreserved σ s' ∧ (keyGenK K.L).post σ s' := by
   obtain ⟨t, s', he, hF⟩ := WP.seq (WP.mono (pro_ok W hp) fun s₁ ⟨h₁, h15⟩ =>
-    WP.seq (WP.mono (gRho_ok W hp h₁ h15) fun s₂ ⟨h₂, h15'⟩ =>
-      WP.seq (WP.mono (samples_ok W hp (v.s16 n c hs) (KB16.zero h₂ h15')) fun s₃ h₃ =>
+    WP.seq (WP.mono (gRho_ok v.keccak v.hkeccak W hp h₁ h15) fun s₂ ⟨h₂, h15'⟩ =>
+      WP.seq (WP.mono (samples_ok W hp v.callee.s8 (v.s16 n c hs) (KB16.zero h₂ h15')) fun s₃ h₃ =>
         WP.seq (WP.mono (body_ok hK v W hp h₃) fun s₄ h₄ =>
           WP.mono (topEpi_ok h₄.kc.top (h₄.hin W hp)) fun s₅ ⟨hr, hg, hm⟩ =>
             (⟨hg, post_of W h₄ hr hm⟩ : gprPreserved σ s₅ ∧ (keyGenK K.L).post σ s₅)))))
@@ -88,11 +88,22 @@ theorem quad_tr {n : String} {c : Prog isa} (v : S16Ok c) {q : Nat} (hq : q < K.
       ⟨h₁.a.sb, fun _ h => absurd h (Nat.not_lt_zero _)⟩,
       ⟨h₂.a.sb.trans (rho_pub pub).symm, fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
 
-theorem samples_tr {n : String} {c : Prog isa} (v : S16Ok c) :
-    RelCT isa (R K.L (KB16 K 0)) (mat K (n, c)) (R K.L (KB16 K (K.L.k * K.L.k))) :=
-  samples16_tr' (n, c) K.L.k K.oA (sc K.oW) (R := fun e => R K.L (KB16 K e))
+theorem oct_tr {cm : Bool} (hk : K.L.k = 4) {q : Nat} (hq : q < 2) :
+    RelCT isa (R K.L (KB16 K (8 * q))) (oct16 4 (8 * q) (K.oA + 512 * (8 * q)) K.oW cm) fun _ _ => True := by
+  have hc := W.ko hk q hq
+  simp only [koChk, Bool.and_eq_true] at hc
+  exact rel2_of (RelCT.exists_ fun ρ => oct16_tr (ρ := ρ) (kgB_bases K.L) (.of hc.1) (by omega_using [hq])
+      (fun t ht => by omega_using [hq, ht]))
+    fun σ₁ _ _ _ p₁ p₂ pub h₁ h₂ => ⟨KPke.kgRho K.L.p (kgD σ₁),
+      kc_lrel W p₁ p₂ pub h₁.a.kc h₂.a.kc, ⟨h₁.a.sb, fun _ h => absurd h (Nat.not_lt_zero _)⟩,
+      ⟨h₂.a.sb.trans (rho_pub pub).symm, fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
+
+theorem samples_tr {cm : Bool} (s8 : Bool) {n : String} {c : Prog isa} (v : S16Ok c) :
+    RelCT isa (R K.L (KB16 K 0)) (mat K s8 (n, c) cm) (R K.L (KB16 K (K.L.k * K.L.k))) :=
+  mat_tr' s8 (n, c) (R := fun e => R K.L (KB16 K e))
     (fun _ he he' => relInv (fun _ _ hp hs => sample_step W hp he he' hs) (sample_tr W he he'))
     (fun _ hq => relInv (fun _ _ hp hs => quad_step W hp v hq hs) (quad_tr W v hq))
+    (fun hk _ hq => relInv (fun _ _ hp hs => oct_step W hp hk hq hs) (oct_tr W hk hq))
 
 theorem prfs_tr (v : Sample4Impl) :
     RelCT isa (R K.L (KR0 K)) (v.callee.prfs 0 (2 * K.L.k) K.oPR (K.oW / 32)) fun _ _ => True := by
@@ -118,7 +129,7 @@ theorem rest_tr (hK : KpkeOk K.L) (v : Sample4Impl) :
       (2 * K.L.k) 0 fun k _ hk => relInvC (fun σ s hp hs => se_ok W hp v.arith (by omega_using [hk]) hs)
         (se_tr W v.arith (by omega_using [hk]))
     rwa [Nat.zero_add] at this
-  · exact relInvC (fun σ s hp hs => tail_ok W hp hK hs) (tail_tr hK W)
+  · exact relInvC (fun σ s hp hs => tail_ok W hp hK v.keccak v.hkeccak hs) (tail_tr hK v.keccak v.hkeccak W)
 
 omit W in
 theorem r15_pub {σ₁ σ₂ x y : State} (pub : (keyGenK K.L).pub σ₁ σ₂) (h₁ : KB16 K (K.L.k * K.L.k) σ₁ x)
@@ -155,8 +166,8 @@ theorem kemKeyGen16_ct {K : Kem16} (hK : KpkeOk K.L) (v : Sample4Impl) (W : Kg16
   refine RelCT.seq (relInv (I' := fun σ s => KC σ s ∧ s.gpr .r15 = 1)
     (fun σ s hp hs => by subst hs; exact pro_ok W hp) pro_tr) ?_
   refine RelCT.seq (relInv (I' := fun σ s => KA K.L σ s ∧ s.gpr .r15 = 1)
-    (fun σ s hp hs => gRho_ok W hp hs.1 hs.2) (gRho_tr W)) ?_
-  refine RelCT.seq (RelCT.mono (samples_tr W (v.s16 n c hs))
+    (fun σ s hp hs => gRho_ok v.keccak v.hkeccak W hp hs.1 hs.2) (gRho_tr W v.keccak v.hkeccak)) ?_
+  refine RelCT.seq (RelCT.mono (samples_tr W v.callee.s8 (v.s16 n c hs))
     (fun x y ⟨σ₁, σ₂, p₁, p₂, pub, h₁, h₂⟩ => ⟨σ₁, σ₂, p₁, p₂, pub, KB16.zero h₁.1 h₁.2, KB16.zero h₂.1 h₂.2⟩)
     fun _ _ h => h) ?_
   exact RelCT.seq (body_tr W hK v) (RelCT.mono epi_tr (fun _ _ h => h) fun _ _ _ => trivial)

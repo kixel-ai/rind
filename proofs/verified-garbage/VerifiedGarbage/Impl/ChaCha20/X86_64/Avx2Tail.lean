@@ -28,7 +28,8 @@ registers (`ymm0 … ymm3`, and `ymm4 … ymm7` for the second two): row `r` of
 the state of block `l` of a set in lane `l` of its `r`th register. Each
 instruction of a quarter round then acts on the four columns (or, after the
 rows are rotated with `vpshufd`, the four diagonals) of two blocks at once;
-the two sets' instructions are interleaved. A rotation by 16 or 8 is a
+the two sets' instructions are interleaved (with `vprold`, each set's half of
+a double round is by itself). A rotation by 16 or 8 is a
 `vpshufb` with the masks `vg_chacha20_xor_avx2` keeps in `buf[128, 192)`
 (loaded into `ymm8`, `ymm9`); one by 12 or 7 is two shifts and a `vpor`
 (through `ymm10`, `ymm11`). Each row of the state is broadcast to both lanes
@@ -49,7 +50,7 @@ pointers and the length can affect timing.
 namespace VG.Impl.ChaCha20.X86_64.Avx2Tail
 
 open VG.X86_64
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 /-- `op dst, a, b` on 256 bits. -/
 def v (op : VBinOp) (d a b : XReg) : Instr := .vop (.vbin op .l256 d a b)
 
@@ -247,45 +248,35 @@ a register by itself: no masks and no scratch registers. -/
 /-- A rotation left by `n` of the doublewords of `d`, by `vprold`. -/
 def rolV (d : XReg) (n : Nat) : List Instr := [.vop (.vprold .l256 d d (BitVec.ofNat 8 n))]
 
-/-- `half2` with `vprold`: the rotation of `d` by `r₁`, that of `b` by `r₂`. -/
-def half2V (r₁ r₂ : Nat) : List Instr :=
-  [v .vpaddd .xmm0 .xmm0 .xmm1, v .vpaddd .xmm4 .xmm4 .xmm5,
-   v .vpxor .xmm3 .xmm3 .xmm0, v .vpxor .xmm7 .xmm7 .xmm4] ++
-  rolV .xmm3 r₁ ++ rolV .xmm7 r₁ ++
-  [v .vpaddd .xmm2 .xmm2 .xmm3, v .vpaddd .xmm6 .xmm6 .xmm7,
-   v .vpxor .xmm1 .xmm1 .xmm2, v .vpxor .xmm5 .xmm5 .xmm6] ++
-  rolV .xmm1 r₂ ++ rolV .xmm5 r₂
+/-- A column round (or, on the rotated rows, a diagonal round) on `a, b, c, d`,
+with `vprold`, then their rotation. -/
+def halfRoundV (a b c d : XReg) (o₁ o₂ o₃ : BitVec 8) : List Instr :=
+  [v .vpaddd a a b, v .vpxor d d a] ++ rolV d 16 ++ [v .vpaddd c c d, v .vpxor b b c] ++ rolV b 12 ++
+  [v .vpaddd a a b, v .vpxor d d a] ++ rolV d 8 ++ [v .vpaddd c c d, v .vpxor b b c] ++ rolV b 7 ++
+  [.vop (.vpshufd .l256 b b o₁), .vop (.vpshufd .l256 c c o₂), .vop (.vpshufd .l256 d d o₃)]
 
+/-- The sets one after the other, as `Avx512Tail.doubleRound2`. -/
 def doubleRound2V : List Instr :=
-  half2V 16 12 ++ half2V 8 7 ++ rot2 0x39 0x4e 0x93 ++
-  half2V 16 12 ++ half2V 8 7 ++ rot2 0x93 0x4e 0x39
-
-def half1V (r₁ r₂ : Nat) : List Instr :=
-  [v .vpaddd .xmm0 .xmm0 .xmm1, v .vpxor .xmm3 .xmm3 .xmm0] ++ rolV .xmm3 r₁ ++
-  [v .vpaddd .xmm2 .xmm2 .xmm3, v .vpxor .xmm1 .xmm1 .xmm2] ++ rolV .xmm1 r₂
+  halfRoundV .xmm0 .xmm1 .xmm2 .xmm3 0x39 0x4e 0x93 ++ halfRoundV .xmm4 .xmm5 .xmm6 .xmm7 0x39 0x4e 0x93 ++
+  halfRoundV .xmm0 .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39 ++ halfRoundV .xmm4 .xmm5 .xmm6 .xmm7 0x93 0x4e 0x39
 
 def doubleRound1V : List Instr :=
-  half1V 16 12 ++ half1V 8 7 ++ rot1 0x39 0x4e 0x93 ++
-  half1V 16 12 ++ half1V 8 7 ++ rot1 0x93 0x4e 0x39
-
-def half3V (r₁ r₂ : Nat) : List Instr :=
-  [v .vpaddd .xmm0 .xmm0 .xmm1, v .vpaddd .xmm4 .xmm4 .xmm5, v .vpaddd .xmm8 .xmm8 .xmm9,
-   v .vpxor .xmm3 .xmm3 .xmm0, v .vpxor .xmm7 .xmm7 .xmm4, v .vpxor .xmm11 .xmm11 .xmm8] ++
-  rolV .xmm3 r₁ ++ rolV .xmm7 r₁ ++ rolV .xmm11 r₁ ++
-  [v .vpaddd .xmm2 .xmm2 .xmm3, v .vpaddd .xmm6 .xmm6 .xmm7, v .vpaddd .xmm10 .xmm10 .xmm11,
-   v .vpxor .xmm1 .xmm1 .xmm2, v .vpxor .xmm5 .xmm5 .xmm6, v .vpxor .xmm9 .xmm9 .xmm10] ++
-  rolV .xmm1 r₂ ++ rolV .xmm5 r₂ ++ rolV .xmm9 r₂
+  halfRoundV .xmm0 .xmm1 .xmm2 .xmm3 0x39 0x4e 0x93 ++ halfRoundV .xmm0 .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39
 
 def doubleRound3V : List Instr :=
-  half3V 16 12 ++ half3V 8 7 ++ rot3 0x39 0x4e 0x93 ++
-  half3V 16 12 ++ half3V 8 7 ++ rot3 0x93 0x4e 0x39
+  halfRoundV .xmm0 .xmm1 .xmm2 .xmm3 0x39 0x4e 0x93 ++ halfRoundV .xmm4 .xmm5 .xmm6 .xmm7 0x39 0x4e 0x93 ++
+  halfRoundV .xmm8 .xmm9 .xmm10 .xmm11 0x39 0x4e 0x93 ++
+  halfRoundV .xmm0 .xmm1 .xmm2 .xmm3 0x93 0x4e 0x39 ++ halfRoundV .xmm4 .xmm5 .xmm6 .xmm7 0x93 0x4e 0x39 ++
+  halfRoundV .xmm8 .xmm9 .xmm10 .xmm11 0x93 0x4e 0x39
 
-/-- `n` double rounds on one set (`S = 1`), two or three, with `vprold` if `vl`. -/
-def roundsS (vl : Bool) (S : Nat) : Nat → Prog isa
-  | 0 => .block []
-  | n + 1 => .seq (roundsS vl S n) (.block (match vl, S with
-    | false, 1 => doubleRound1 | false, 2 => doubleRound2 | false, _ => doubleRound3
-    | true, 1 => doubleRound1V | true, 2 => doubleRound2V | true, _ => doubleRound3V))
+/-- A double round on one set (`S = 1`), two or three, with `vprold` if `vl`. -/
+def roundS (vl : Bool) (S : Nat) : List Instr :=
+  match vl, S with
+  | false, 1 => doubleRound1 | false, 2 => doubleRound2 | false, _ => doubleRound3
+  | true, 1 => doubleRound1V | true, 2 => doubleRound2V | true, _ => doubleRound3V
+
+/-- Ten of them. -/
+def roundsS (vl : Bool) (S : Nat) : Prog isa := tenTimes (.block (roundS vl S))
 
 /-! ## The tail -/
 
@@ -302,12 +293,12 @@ def fromBuf (vl : Bool) : Prog isa :=
 
 /-- At most 256 bytes: four blocks into `buf`, and the data from there. -/
 def last (vl : Bool) : Prog isa :=
-  .seq (.block setup) (.seq (roundsS vl 2 10) (.seq (.block (addIn ++
+  .seq (.block setup) (.seq (roundsS vl 2) (.seq (.block (addIn ++
     storeSet .xmm0 .xmm1 .xmm2 .xmm3 0 ++ storeSet .xmm4 .xmm5 .xmm6 .xmm7 128)) (fromBuf vl)))
 
 /-- At most 128 bytes: two blocks into `buf`, and the data from there. -/
 def last1 (vl : Bool) : Prog isa :=
-  .seq (.block setup1) (.seq (roundsS vl 1 10) (.seq (.block (addIn1 ++ storeSet .xmm0 .xmm1 .xmm2 .xmm3 0))
+  .seq (.block setup1) (.seq (roundsS vl 1) (.seq (.block (addIn1 ++ storeSet .xmm0 .xmm1 .xmm2 .xmm3 0))
     (fromBuf vl)))
 
 /-- At most 64 bytes, by `vg_chacha20_xor` (from `rsi` to `rsi + r11`), whose
@@ -324,7 +315,7 @@ def small (vl : Bool) : Prog isa :=
 bytes of the source into the destination and the last two into `buf`, from
 which the rest is XORed. -/
 def last3 (vl : Bool) : Prog isa :=
-  .seq (.block setup3) (.seq (roundsS vl 3 10) (.seq (.block (addIn3 ++
+  .seq (.block setup3) (.seq (roundsS vl 3) (.seq (.block (addIn3 ++
     xorSetT .xmm0 .xmm1 .xmm2 .xmm3 0 ++ xorSetT .xmm4 .xmm5 .xmm6 .xmm7 128 ++
     storeSetT .xmm8 .xmm9 .xmm10 .xmm11 0 ++
     ([.alu .add .rsi (.imm 256), .alu .sub .rdx (.imm 256)] : List Instr))) (fromBuf vl)))

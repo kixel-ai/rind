@@ -111,9 +111,12 @@ theorem storeStepKD_erase (h : τ.bases = []) (m : MemOp) (w : Nat) (p : Bool) :
     storeStepKD τ m.erase w p = storeStepKD τ m w p := by
   simp only [storeStepKD, storeSlotsKD, addrOfK_nil h, memPub_erase]
 
+theorem zeroIdiom_erase (op : AluOp) (d : Reg) (s : Src) : zeroIdiom op d s.erase = zeroIdiom op d s := by
+  cases s <;> cases op <;> rfl
+
 theorem aluStepK_erase (h : τ.bases = []) (op : AluOp) (d : Reg) (s : Src) (wide : Bool) :
     aluStepK τ op d s.erase wide = aluStepK τ op d s wide := by
-  simp only [aluStepK, srcOkK_erase, srcPub_erase, aluBasesK_nil h]
+  simp only [aluStepK, srcOkK_erase, srcPub_erase, zeroIdiom_erase, aluBasesK_nil h]
 
 theorem stepKD_erase (h : τ.bases = []) (i : Instr) : stepKD τ i.erase = stepKD τ i := by
   cases i with
@@ -178,6 +181,8 @@ theorem stepKD_nil (h : τ.bases = []) {i : Instr} {τ' : T} (hs : stepKD τ i =
   | imul3 d _ _ => cases hs; exact k d
   | shld d _ _ => cases hs; exact k d
   | btr d _ => cases hs; exact k d
+  | popcnt d r => obtain ⟨-, rfl⟩ := some_cond hs; exact k d
+  | vpcompressw _ _ _ => cases hs
   | movImm64 d _ => cases hs; exact k d
   | leaSym d _ => cases hs; exact k d
   | movzx8 d m => obtain ⟨-, rfl⟩ := some_cond hs; exact k d
@@ -191,22 +196,22 @@ theorem stepKD_nil (h : τ.bases = []) {i : Instr} {τ' : T} (hs : stepKD τ i =
   | xop op => cases op <;> (cases hs; exact h)
   | vop _ => cases hs; exact nx
   | vmovdquLoad _ _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
-  | vmovdquTbl _ m _ _ | movdquTbl _ m _ _ => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
-  | vbroadcasti128 _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
+  | vmovdquTbl _ m _ _ | vmovdqu32Tbl _ m _ _ | movdquTbl _ m _ _ => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
+  | vbroadcasti128 _ m | vmovqLoad _ m | vpbroadcastqLoad _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | vbinLoad _ _ _ _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | vmovdquStore l m _ => cases l <;> exact storeStepKD_nil h hs
   | zop _ => cases hs; exact nx
   | vmovdqu32Load _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | vbroadcasti32x4 _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | vbroadcasti32x4H _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
-  | zbcst _ _ _ m | vpbroadcastdZ _ m | zbcstd _ _ _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
+  | zbcst _ _ _ m | vpbroadcastdZ _ m | vmovshdupLoad _ m | zbcstd _ _ _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | vpmadd52Load _ _ _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
-  | vmovdqu32Store m _ => exact storeStepKD_nil h hs
+  | vmovdqu32Store m _ | e5Store m _ => exact storeStepKD_nil h hs
   | eop _ | e5op _ | evMaskAddQ _ _ _ _ => cases hs; exact nx
   | evLoad _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | evMadd52Load _ _ _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | evBroadcastLoad _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
-  | e5InsertLoad _ _ m _ => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
+  | e5InsertLoad _ _ m _ | e5Load _ m | e5Broadcast _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | evStore m _ | e5ExtractStore m _ _ => exact storeStepKD_nil h hs
   | kLoad _ _ m | kLoad8 _ _ m => obtain ⟨-, rfl⟩ := some_cond hs; exact nx
   | kStore m k _ | kStore8 m k _ =>

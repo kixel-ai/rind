@@ -10,9 +10,9 @@ example : VG.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma.variant.name = "vg_
 
 public def rind.vg.x86_64.vg_rsa_public_precomputed_checked_ifma :
     rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_rsa_public_precomputed_checked_ifma" :=
-  ⟨VG.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma.variant.code, VG.Proof.Rsa.X86_64.pdChkContract, rfl,
+  ⟨VG.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma.variant.code, { VG.Proof.Bignum.X86_64.pdContract.clear with post := VG.Proof.Rsa.X86_64.pdChkContract.post }, rfl,
    VG.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma.variant.ok, VG.Proof.Variants.RsaPublicPrecomputed.X86_64.Ifma.variant.ct⟩
 
 /-- info: 'rind.vg.x86_64.vg_rsa_public_precomputed_checked_ifma' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_rsa_public_precomputed_checked_ifma

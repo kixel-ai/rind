@@ -2,16 +2,15 @@
 
 //! P-384 on pyca/verified-garbage's proven routines (`super::vg`): `d·G`,
 //! which key generation and ECDSA signing take, and ECDSA verification.
-//! `d·G` measured faster than rind's on every x86_64 CPU, and takes VG's BMI2
-//! and ADX variant where the CPU has its features, as VG's own dispatcher
-//! does; verification only with BMI2 and ADX.
+//! Both use VG's AVX2 variant with BMI2 and ADX. Other CPUs take VG's
+//! baseline for `d·G` and rind's own verification routine.
 
-use super::cpu::{HaveAdxForVg, HaveBmi2Adx};
+use super::cpu::HaveAdxForVg;
 use super::curve25519_ifma::Scratch;
 use super::vg;
 
 /// Proof that VG's `d·G` runs here, as it does on every x86_64 CPU, and
-/// whether the CPU has its BMI2 and ADX variant's features.
+/// whether the CPU has its AVX2, BMI2 and ADX variant's features.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct MulBase(Option<HaveAdxForVg>);
 
@@ -23,17 +22,17 @@ impl MulBase {
     /// `d·G` in X9.62's uncompressed encoding, in constant time, for `d`
     /// (big endian) in [1, n); `None` for any other `d`.
     pub(crate) fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
-        use vg::{vg_ec_p384_public_key::*, vg_ec_p384_public_key_adx::*};
+        use vg::{vg_ec_p384_public_key::*, vg_ec_p384_public_key_avx2::*};
         let mut out = [0u8; 97];
         let mut scratch = Scratch::<1024>::new();
         let (o, s) = (&mut out, scratch.as_mut_ptr());
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, so none overlaps another, the stack, or the end of the
-        // address space. `self.0` proves the CPU has the ADX variant's
+        // address space. `self.0` proves the CPU has the AVX2 variant's
         // features.
         let ok = unsafe {
             match self.0 {
-                Some(_) => vg_ec_p384_public_key_adx(o, d, s),
+                Some(_) => vg_ec_p384_public_key_avx2(o, d, s),
                 None => vg_ec_p384_public_key(o, d, s),
             }
         };
@@ -43,15 +42,15 @@ impl MulBase {
     }
 }
 
-/// Proof that VG's ECDSA verification runs here: the CPU has BMI2 and ADX.
+/// Proof that VG's ECDSA verification runs here: the CPU has AVX2, BMI2 and ADX.
 /// Without them, VG's baseline routine measured slower than rind's on AMD's
 /// cores, so rind's runs instead.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Verify(HaveBmi2Adx);
+pub(crate) struct Verify(HaveAdxForVg);
 
 impl Verify {
     pub(crate) fn check() -> Option<Self> {
-        HaveBmi2Adx::check().map(Self)
+        HaveAdxForVg::check().map(Self)
     }
 
     /// FIPS 186-5's ECDSA verification (section 6.4.2) of the signature
@@ -64,10 +63,10 @@ impl Verify {
         let (e, len, s) = (e.as_ptr(), e.len(), scratch.as_mut_ptr());
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, `e` for `len` bytes, so none overlaps another, the stack, or
-        // the end of the address space. `self` proves the CPU has BMI2 and
-        // ADX.
+        // the end of the address space. `self` proves the CPU has AVX2,
+        // BMI2 and ADX.
         let ok = unsafe {
-            vg::vg_ecdsa_p384_verify_adx::vg_ecdsa_p384_verify_adx(public, e, len, sig, s)
+            vg::vg_ecdsa_p384_verify_avx2::vg_ecdsa_p384_verify_avx2(public, e, len, sig, s)
         };
         ok == 1
     }
@@ -79,7 +78,7 @@ mod tests {
     use super::*;
 
     // The CPU picks one variant, so each runs here: the baseline one always,
-    // and the ADX one where the CPU has it, on a secret scalar each, which
+    // and the AVX2 one where the CPU has it, on a secret scalar each, which
     // `admin/ctgrind` checks they handle in constant time.
     #[test]
     fn variants_agree() {

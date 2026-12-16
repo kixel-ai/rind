@@ -360,7 +360,7 @@ theorem expInit_ok {t : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N X x 
     {L : Nat} {eb : List Byte} (hc : ExpCtx t B Z w minv N X) (hZ : slot w 8 ≤ Z)
     (hY : wv t.mem B (slot w aY) w = Y) (hYN : Y < N) (hYc : Y % N = 2 ^ (64 * w) % N)
     (he : word t.mem B (8 * sE) = ep) (hlen : word t.mem B (8 * sElen) = BitVec.ofNat 64 L) :
-    WP isa (.block [.mov32 .rax (.imm 0), .store (hdr sI) .rax]) t
+    WP isa (.block [.alu32 .xor .rax (.reg .rax), .store (hdr sI) .rax]) t
       (ByteInv t B Z w minv N X x ep L eb 0) := by
   have hn := hc.good.scr.nowrap
   obtain hn' : B.toNat + slot w 8 ≤ 2 ^ 64 := by omega_arith

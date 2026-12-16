@@ -382,4 +382,127 @@ theorem row_ok {s : State} {x q l b : Reg} {qs bs : List Reg} (h : RowOk x q qs 
     omega_using [e₁, hB]
   · rw [regsVal] at hfit; omega_using [hfit]
 
+/-! ## Shifts -/
+
+/-- `(n : b)`'s bits from `64 - k`. -/
+theorem extrk_ok (s : State) (d n m : Reg) {k : Nat} (hk : 0 < k) :
+    WP isa (.block [.extr .x d n m (64 - k)]) s fun t =>
+      (t.gpr d).toNat = ((s.gpr n).toNat * 2 ^ 64 + (s.gpr m).toNat) / 2 ^ (64 - k) % 2 ^ 64 ∧ Keeps [d] s t := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, read_x,
+    show 64 - k < Size.x.bits from by simp only [Size.bits]; omega_using [hk], ite_true, Option.some.injEq,
+    exists_eq_left']
+  refine ⟨?_, ⟨fun r hr => RegUpd.gpr_write_of_ne _ _ _ (by simpa using hr), rfl, rfl, rfl, rfl⟩⟩
+  rw [RegUpd.gpr_write_self, BitVec.setWidth_eq, BitVec.extractLsb'_toNat, BitVec.toNat_append,
+    Nat.shiftRight_eq_div_pow, ← Nat.shiftLeft_add_eq_or_of_lt (s.gpr m).isLt, Nat.shiftLeft_eq]
+
+theorem lsrk_ok (s : State) (d n : Reg) {k : Nat} (hk : 0 < k) :
+    WP isa (.block [.lsr .x d n (64 - k)]) s fun t =>
+      (t.gpr d).toNat = (s.gpr n).toNat / 2 ^ (64 - k) ∧ Keeps [d] s t := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, read_x,
+    show 64 - k < Size.x.bits from by simp only [Size.bits]; omega_using [hk], ite_true, Option.some.injEq,
+    exists_eq_left']
+  refine ⟨?_, ⟨fun r hr => RegUpd.gpr_write_of_ne _ _ _ (by simpa using hr), rfl, rfl, rfl, rfl⟩⟩
+  rw [RegUpd.gpr_write_self]
+  simp only [BitVec.setWidth_eq, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+
+theorem lslk_ok (s : State) (d n : Reg) {k : Nat} (hk : k < 64) :
+    WP isa (.block [.lsl .x d n k]) s fun t =>
+      (t.gpr d).toNat = (s.gpr n).toNat * 2 ^ k % 2 ^ 64 ∧ Keeps [d] s t := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, read_x, show k < Size.x.bits from hk, ite_true,
+    Option.some.injEq, exists_eq_left']
+  refine ⟨?_, ⟨fun r hr => RegUpd.gpr_write_of_ne _ _ _ (by simpa using hr), rfl, rfl, rfl, rfl⟩⟩
+  rw [RegUpd.gpr_write_self]
+  simp only [BitVec.setWidth_eq, BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Size.bits]
+
+/-- The registers of a shift: a word is written after the words above it are. -/
+def ShlOk : Reg → List Reg → List Reg → Prop
+  | b, d :: ds, s :: ss => d ∉ ds ∧ b ∉ ds ∧ s ∉ ds ∧ ShlOk s ds ss
+  | _, _, [] => True
+  | _, [], _ => True
+
+instance instDecidableShlOk : ∀ b ds ss, Decidable (ShlOk b ds ss)
+  | _, [], [] => .isTrue (by simp [ShlOk])
+  | _, [], _ :: _ => .isTrue (by simp [ShlOk])
+  | _, _ :: _, [] => .isTrue (by simp [ShlOk])
+  | _, _ :: ds, s :: ss => by
+    have := instDecidableShlOk s ds ss
+    unfold ShlOk; infer_instance
+
+theorem shl_arith {x y k P V : Nat} (hk' : k < 64) (hy : y < 2 ^ 64) :
+    (x * 2 ^ 64 + y) / 2 ^ (64 - k) % 2 ^ 64 + 2 ^ 64 * ((x / 2 ^ (64 - k) + 2 ^ k * V) % P) =
+      (y / 2 ^ (64 - k) + 2 ^ k * (x + 2 ^ 64 * V)) % (2 ^ 64 * P) := by
+  have hW : 2 ^ 64 = 2 ^ (64 - k) * 2 ^ k := by rw [← Nat.pow_add]; congr 1; omega
+  have hQ : 0 < 2 ^ (64 - k) := Nat.pow_pos (by decide)
+  have hK : 0 < 2 ^ k := Nat.pow_pos (by decide)
+  have e₁ : (x * 2 ^ 64 + y) / 2 ^ (64 - k) = y / 2 ^ (64 - k) + x * 2 ^ k := by
+    rw [hW, show x * (2 ^ (64 - k) * 2 ^ k) + y = y + 2 ^ (64 - k) * (x * 2 ^ k) by
+      rw [Nat.mul_left_comm, Nat.add_comm], Nat.add_mul_div_left _ _ hQ]
+  have e₂ : y / 2 ^ (64 - k) + 2 ^ k * (x + 2 ^ 64 * V) = y / 2 ^ (64 - k) + x * 2 ^ k + 2 ^ 64 * (2 ^ k * V) := by
+    rw [Nat.mul_add, Nat.mul_comm (2 ^ k) x, Nat.mul_left_comm]; omega
+  have e₃ : (y / 2 ^ (64 - k) + x * 2 ^ k) / 2 ^ 64 = x / 2 ^ (64 - k) := by
+    have hlt : y / 2 ^ (64 - k) < 2 ^ k := Nat.div_lt_of_lt_mul (hW ▸ hy)
+    rw [hW, Nat.mul_comm (2 ^ (64 - k)), ← Nat.div_div_eq_div_mul, Nat.add_mul_div_right _ _ hK,
+      Nat.div_eq_of_lt hlt, Nat.zero_add]
+  rw [e₁, e₂, Nat.mod_mul, Nat.add_mul_mod_self_left, Nat.add_mul_div_left _ _ (by decide : 0 < 2 ^ 64), e₃]
+
+/-- The words above `b`. -/
+theorem shlUp_ok {k : Nat} (hk : 0 < k) (hk' : k < 64) : ∀ (ds ss : List Reg) (b : Reg) {s : State}, ShlOk b ds ss →
+    (ds.length = ss.length ∨ ds.length = ss.length + 1) →
+    WP isa (.block (shlUp k b ds ss)) s fun t =>
+      regsVal t ds = ((s.gpr b).toNat / 2 ^ (64 - k) + 2 ^ k * regsVal s ss) % 2 ^ (64 * ds.length) ∧ Keeps ds s t
+  | [], [], _, s, _, _ => WP.block_nil ⟨by simp [regsVal, Nat.mod_one], Keeps.refl s⟩
+  | [], _ :: _, _, _, _, h => absurd h (by simp)
+  | [d], [], b, s, _, _ => by
+    refine WP.mono (lsrk_ok s d b hk) fun t ⟨e, kt⟩ => ⟨?_, kt⟩
+    have hb := (s.gpr b).isLt
+    simp only [regsVal, e, Nat.mul_zero, Nat.add_zero, List.length_singleton, Nat.mul_one]
+    exact (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.div_le_self ..) hb)).symm
+  | _ :: _ :: _, [], _, _, _, h => absurd h (by simp)
+  | d :: ds, r :: ss, b, s, ho, hl => by
+    obtain ⟨o1, o2, o3, o4⟩ := ho
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at hl
+    rw [shlUp, WP.block_append_iff]
+    refine WP.mono (shlUp_ok hk hk' ds ss r o4 (by omega)) fun u ⟨e₁, k₁⟩ => ?_
+    refine WP.mono (extrk_ok u d r b hk) fun t ⟨e₂, k₂⟩ => ?_
+    refine ⟨?_, (k₁.mono fun q h => List.mem_cons_of_mem _ h).trans (k₂.mono (by simp))⟩
+    rw [regsVal, e₂, regsVal_keep k₂ (by intro q hq h; exact o1 (List.mem_singleton.mp h ▸ hq)), e₁,
+      k₁.gpr r o3, k₁.gpr b o2, List.length_cons, pow64_succ]
+    exact shl_arith hk' (s.gpr b).isLt
+termination_by ds => ds.length
+
+/-- `ds = 2^k ss`, for a number that fits. -/
+theorem shl_ok {k : Nat} (hk : 0 < k) (hk' : k < 64) {d r : Reg} {ds ss : List Reg} {s : State}
+    (ho : d ∉ ds ∧ r ∉ ds ∧ ShlOk r ds ss) (hl : ds.length = ss.length ∨ ds.length = ss.length + 1)
+    (hfit : 2 ^ k * regsVal s (r :: ss) < 2 ^ (64 * (ds.length + 1))) :
+    WP isa (.block (shl k (d :: ds) (r :: ss))) s fun t =>
+      regsVal t (d :: ds) = 2 ^ k * regsVal s (r :: ss) ∧ Keeps (d :: ds) s t := by
+  obtain ⟨o1, o2, o3⟩ := ho
+  rw [shl, WP.block_append_iff]
+  refine WP.mono (shlUp_ok hk hk' ds ss r o3 hl) fun u ⟨e₁, k₁⟩ => ?_
+  refine WP.mono (lslk_ok u d r hk') fun t ⟨e₂, k₂⟩ => ?_
+  refine ⟨?_, (k₁.mono fun q h => List.mem_cons_of_mem _ h).trans (k₂.mono (by simp))⟩
+  rw [regsVal, e₂, regsVal_keep k₂ (by intro q hq h; exact o1 (List.mem_singleton.mp h ▸ hq)), e₁, k₁.gpr r o2]
+  have h := shl_arith (x := (s.gpr r).toNat) (y := 0) (P := 2 ^ (64 * ds.length)) (V := regsVal s ss) hk' (by decide)
+  rw [pow64_succ] at hfit
+  rw [regsVal] at hfit
+  rw [Nat.zero_div, Nat.zero_add, Nat.mod_eq_of_lt hfit] at h
+  rw [regsVal, ← h, Nat.add_zero]
+  congr 2
+  rw [show 2 ^ 64 = 2 ^ k * 2 ^ (64 - k) by rw [← Nat.pow_add]; congr 1; omega, ← Nat.mul_assoc,
+    Nat.mul_div_cancel _ (Nat.pow_pos (by decide))]
+
+theorem subz_ok (s : State) (d n m : Reg) : WP isa (.block [.sub .x d n m]) s fun t =>
+    (t.gpr d).toNat = (2 ^ 64 + (s.gpr n).toNat - (s.gpr m).toNat) % 2 ^ 64 ∧ Keeps [d] s t := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, read_x, Option.some.injEq, exists_eq_left']
+  refine ⟨?_, ⟨fun r hr => RegUpd.gpr_write_of_ne _ _ _ (by simpa using hr), rfl, rfl, rfl, rfl⟩⟩
+  rw [RegUpd.gpr_write_self]
+  have hn := (s.gpr n).isLt
+  have hm := (s.gpr m).isLt
+  simp only [BitVec.setWidth_eq, BitVec.toNat_sub]
+  omega_using [hn, hm]
+
 end VG.Proof.Mont.AArch64.P384Field

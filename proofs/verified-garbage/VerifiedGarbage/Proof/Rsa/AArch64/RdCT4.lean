@@ -78,6 +78,7 @@ theorem square_ok {I : RpIn} {m₀ : Mem} {c : Bool} {s : State} (h : G I m₀ (
     rw [wv_low_of_lt (w := vk I.k + 2) (by omega_using []) (by rw [one]; exact Nat.one_lt_two_pow (by omega_using [hv1])), one]
   unfold square
   simp only [seqs]
+  sh_inl
   refine WP.seq (WP.mono (ones_ok s) fun s₁ ⟨⟨h15, _, m₁⟩, k₁⟩ => ?_)
   obtain g₁ := h.same m₁ k₁ (by decide)
   refine WP.seq (WP.mono (zeroA_ok g₁.ws (j := nB) (by decide)) fun s₂ ⟨_, o₂, _, _, _, k₂⟩ => ?_)
@@ -326,6 +327,7 @@ theorem aProd_ct : CTW (GC vk XT) (GC vk XT) aProd := by
   refine ⟨?_, fun ⟨P, i⟩ s h => h.elim fun I m₀ c e g L _ => ?_⟩
   · unfold aProd
     simp only [seqs]
+    sh_inl
     refine RelCT.seq (setWid_w (Y := XT) (by intros; trivial)).ct (RelCT.seq (zeroA_w (Y := fun a s => zA a.1 s)
       (by decide) (fun _ _ _ _ _ _ z => z) (by taint_decide)).ct ?_)
     refine rel_pin (Ψ := GC Wk fun a s => zA a.1 s) [.x0, .x7, .x8, .x9, .x11, .x12, .x13] fA pins_GC
@@ -351,8 +353,7 @@ theorem aProd_ct : CTW (GC vk XT) (GC vk XT) aProd := by
         (by omega_using [zX]) (by simp only [slot, hdrBytes, gT, wA, Wk]; omega_using [])
         (by simp only [slot, hdrBytes, wX, wA, Wk]; omega_using []) z) fun t ⟨_, o, k⟩ =>
         ⟨I, m₀, c, rfl, g.out (by decide) (Nat.le_refl _) o k (by decide), L, trivial⟩
-    rw [show clearTop wA ++ setNar = setWid ++ (ws ++ (base wA .x16 ++ [.lsl .x .x3 .x12 3, .add .x .x16 .x16 .x3,
-      movi .x7 0, st .x7 .x16, st .x7 .x16 8] ++ setNar)) by simp only [clearTop, List.append_assoc]]
+    simp only [List.append_assoc]
     exact setWid_ws_rel (fun _ _ h => h) (by taint_decide)
   · subst e
     exact WP.mono (aProd_ok g L.1) fun t ⟨g', _, _⟩ => ⟨I, m₀, c, rfl, g', L, trivial⟩
@@ -816,6 +817,7 @@ theorem square_ct : CTW (GC vk XO) (GC vk XT) square := by
   refine ⟨?_, fun ⟨P, i⟩ s h => h.elim fun I m₀ c e g L xo => ?_⟩
   · unfold square
     simp only [seqs]
+    sh_inl
     refine RelCT.seq (regs_w (X := XO) (Y := fun _ s => MR .x15 s) (by taint_decide) (rs := [.x7, .x15]) (by decide)
       fun a s h => WP.mono (ones_ok s) fun t ⟨⟨h15, _, hm⟩, k⟩ => ⟨⟨hm, _, h15⟩, k⟩).ct ?_
     refine RelCT.seq (zeroA_w (Y := fun _ s => MR .x15 s) (by decide)

@@ -179,7 +179,7 @@ theorem long_rel (v : UpdateImpl) (K : Calls v g) {s₀' : State} (h : Env g s�
     rintro o (rfl | rfl) <;> rcases h.lay with rfl | rfl | rfl <;> exact ⟨_, by taint_decide⟩
   obtain ⟨_, hM4⟩ := hM4' out hout
   obtain ⟨_, hM2⟩ : ∃ hc, (taint.check (Taint.ofRegs [.rbx, .rbp, .r12, .r13, .r14, .r15, .rsp])
-      (.block [.mov32 .r8 (.imm 0), .alu .cmp .r14 (imm 17)]) hc).isSome = true := ⟨_, by taint_decide⟩
+      (.block [.alu32 .xor .r8 (.reg .r8), .alu .cmp .r14 (imm 17)]) hc).isSome = true := ⟨_, by taint_decide⟩
   obtain ⟨_, hI0⟩ : ∃ hc, (taint.check (Taint.ofRegs []) (.block []) hc).isSome = true := ⟨_, by taint_decide⟩
   obtain ⟨_, hI1⟩ : ∃ hc, (taint.check (Taint.ofRegs []) (.block [.mov32 .r8 (imm 1)]) hc).isSome = true :=
     ⟨_, by taint_decide⟩
@@ -209,7 +209,7 @@ theorem long_rel (v : UpdateImpl) (K : Calls v g) {s₀' : State} (h : Env g s�
     WP.mono (upd_keep v K hσ hx hout hu (fun d => d = dbOff) (fun d hd => by subst hd; decide))
       fun _ p => ⟨p.1, (p.2 dbOff rfl).trans ha⟩
   have wM2 {σ x : State} (hx : Regs σ C D P W R L x) (ha : A x) :
-      WP isa (.block [.mov32 .r8 (.imm 0), .alu .cmp .r14 (imm 17)]) x fun y => Regs σ C D P W R L y ∧
+      WP isa (.block [.alu32 .xor .r8 (.reg .r8), .alu .cmp .r14 (imm 17)]) x fun y => Regs σ C D P W R L y ∧
         y.gpr .r8 = 0 ∧ y.cf = some (decide (L < 17)) ∧ A y := by
     obtain ⟨y, run, r8, cf, g, m, rd, wr⟩ := m2_ok hx.r14 hlt
     exact WP.of_runBlock ⟨y, run, hx.keep (fun r hr => g r (by rintro rfl; simp [calleeSaved] at hr)) rd wr, r8, cf,

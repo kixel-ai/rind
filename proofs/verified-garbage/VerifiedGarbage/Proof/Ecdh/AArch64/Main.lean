@@ -43,8 +43,8 @@ variable {c : Cfg}
 
 theorem finish_eq (c : Cfg) : Impl.Ecdh.AArch64.Cfg.finish c =
     ([ld .x3 (c.sl FLAG)] : List Instr) ++ (storeBytes c.C.len c.n .x20 0 (c.sl X) ++
-    (Spill.restoreCode .x0 Cfg.saved ++ ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr))) := by
-  simp only [Impl.Ecdh.AArch64.Cfg.finish, List.append_assoc]; rfl
+    (Cfg.restores ++ ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr))) := by
+  simp only [Impl.Ecdh.AArch64.Cfg.finish, List.append_assoc]
 
 /-- `x` or zeros, the return value and the callee-saved registers. -/
 theorem ecFinish_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size) {out : Addr}
@@ -88,7 +88,7 @@ theorem ecFinish_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s bas
     obtain h16 : ∀ w ∈ [(size, 2 ^ 64)], 64 ≤ w.1 := fun w hw => by
       simp only [List.mem_singleton] at hw; subst hw; decide
     exact Saved.unch (hm₁ ▸ hsv) h16 U₂
-  refine Spill.restore_ok hs₂.x0 (by decide) (by decide) (fun p hp => ?_) hsv₂ fun s₃ R₃ => ?_
+  refine restores_ok hs₂.x0 (fun p hp => ?_) hsv₂ fun s₃ R₃ => ?_
   · have := saved_lt p hp
     exact ⟨_, List.mem_append_right _ hs₂.wr, hs₂.contains (by have : size = 8192 := rfl; omega_arith) (by decide)⟩
   refine WP.mono (retBit_ok s₃) fun s₄ ⟨e₄, k₄⟩ => ⟨?_, ?_, fun r hr => ?_⟩
@@ -102,8 +102,8 @@ theorem ecFinish_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s bas
     exact R₃.gpr p hp
 
 theorem middle_eq (c : Cfg) : Impl.Ecdh.AArch64.Cfg.middle c =
-    .seq (c.mulPP (c.sl XM) (c.sl RX) (c.sl ACC))
-    (.seq (c.mulPP (c.sl X) (c.sl XM) (c.sl ONE))
+    .seq (c.mulPPC (c.sl XM) (c.sl RX) (c.sl ACC))
+    (.seq (c.mulPPC (c.sl X) (c.sl XM) (c.sl ONE))
     (.block (c.checkRange (c.sl D) ++ c.checkNonzero (c.sl RZ) ++ Impl.Ecdh.AArch64.Cfg.finish c))) := rfl
 
 /-- Whether the result is a shared secret: the peer's key (`V`), `d` in
@@ -134,14 +134,14 @@ theorem middle_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base 
   obtain hM := modP_of hc F.mp
   have hone : sv c base s ONE = 1 := F.one
   -- `XM = X · ACC`.
-  refine WP.seq (WP.mono (slMulP_ok hc hs hM (o := XM) (a := RX) (b := ACC) (by decide)
+  refine WP.seq (WP.mono (slMulPC_ok hc hs hM (o := XM) (a := RX) (b := ACC) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) hacc) fun s₁ ⟨k₁, _, e₁⟩ => ?_)
   obtain hs₁ := k₁.scr hs
   obtain kP₁ := hM.keepA64 (j := MP) (by decide) rfl rfl rfl rfl h7 hn k₁ (by decide) (by decide)
   obtain v₁ : ∀ {i}, i < 45 → i ≠ XM → i ≠ TMP → sv c base s₁ i = sv c base s i := fun hi h₁ h₂ =>
     sv_keep (MP'_n c) rfl h7 hn k₁ hi h₁ h₂
   -- `X = XM · 1`.
-  refine WP.seq (WP.mono (slMulP_ok hc hs₁ kP₁ (o := X) (a := XM) (b := ONE) (by decide)
+  refine WP.seq (WP.mono (slMulPC_ok hc hs₁ kP₁ (o := X) (a := XM) (b := ONE) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by rw [v₁ (by decide) (by decide) (by decide), hone]; omega_arith))
     fun s₂ ⟨k₂, lt₂, e₂⟩ => ?_)
   obtain hs₂ := k₂.scr hs₁
@@ -220,6 +220,23 @@ structure EPre (c : Cfg) (s : State) : Prop where
   out_fit : (s.gpr .x0).toNat + c.C.len ≤ 2 ^ 64
   sc_fit : (s.gpr .x3).toNat + size ≤ 2 ^ 64
 
+/-- `EPre`, where the code may also write the working space at lengths `Z`
+(a multiplication that uses more of it than `size`). -/
+structure EPreX (c : Cfg) (Z : List Nat) (s : State) : Prop where
+  rd : s.rd = [⟨s.gpr .x1, c.C.len⟩, ⟨s.gpr .x2, 1 + 2 * c.C.len⟩]
+  wr : s.wr = [⟨s.gpr .x0, c.C.len⟩, ⟨s.gpr .x3, size⟩] ++ Z.map fun z => ⟨s.gpr .x3, z⟩
+  out_sc : Region.Disjoint ⟨s.gpr .x0, c.C.len⟩ ⟨s.gpr .x3, size⟩
+  d_sc : Region.Disjoint ⟨s.gpr .x1, c.C.len⟩ ⟨s.gpr .x3, size⟩
+  peer_sc : Region.Disjoint ⟨s.gpr .x2, 1 + 2 * c.C.len⟩ ⟨s.gpr .x3, size⟩
+  out_fit : (s.gpr .x0).toNat + c.C.len ≤ 2 ^ 64
+  sc_fit : (s.gpr .x3).toNat + size ≤ 2 ^ 64
+  z_fit : ∀ z ∈ Z, (s.gpr .x3).toNat + z ≤ 2 ^ 64
+  z_enc : ∀ z ∈ Z, z ≤ 32768
+
+theorem EPre.toX {s : State} (h : EPre c s) : EPreX c [] s :=
+  ⟨h.rd, by rw [h.wr, List.map_nil, List.append_nil], h.out_sc, h.d_sc, h.peer_sc, h.out_fit, h.sc_fit,
+    fun _ hz => absurd hz List.not_mem_nil, fun _ hz => absurd hz List.not_mem_nil⟩
+
 /-- The private key. -/
 abbrev dk (c : Cfg) (s₀ : State) : Nat := ofBytes (Spec.Ecdsa.bytesAt s₀.mem (s₀.gpr .x1) c.C.len)
 
@@ -281,14 +298,14 @@ theorem peer_bytes (m : Mem) (p : Addr) (n : Nat) :
   rfl
 
 theorem exchange_eq' (c : Cfg) : Impl.Ecdh.AArch64.Cfg.exchange c =
-    .seq (.block Impl.Ecdh.AArch64.Cfg.args) (.seq (.seq (.block c.setup)
+    .seq (.block Impl.Ecdh.AArch64.Cfg.args) (.seq (.seq (c.setupP none)
       (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.block [])))
     (.seq (.block (Impl.Ecdh.AArch64.Cfg.peer c)) (.seq (Impl.Ecdh.AArch64.Cfg.validate c)
     (.seq (c.winPrep (c.sl K)) (.seq (WinCfg.window (winQ c) c.padd) (.seq c.pPow
       (Impl.Ecdh.AArch64.Cfg.middle c))))))) := rfl
 
 theorem exchangeWithWindow_eq (c : Cfg) (window : Prog isa) : Impl.Ecdh.AArch64.Cfg.exchangeWithWindow c window =
-    .seq (.block Impl.Ecdh.AArch64.Cfg.args) (.seq (.seq (.block c.setup)
+    .seq (.block Impl.Ecdh.AArch64.Cfg.args) (.seq (.seq (c.setupP none)
       (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.block [])))
     (.seq (.block (Impl.Ecdh.AArch64.Cfg.peer c)) (.seq (Impl.Ecdh.AArch64.Cfg.validate c)
     (.seq (c.winPrep (c.sl K)) (.seq window (.seq c.pPow

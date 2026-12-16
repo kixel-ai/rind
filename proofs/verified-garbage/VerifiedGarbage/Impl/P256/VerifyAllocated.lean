@@ -21,6 +21,15 @@ def code : Kind → List Instr
   | .cachedHead => VerifyAllocatedCode.cachedHead
   | k => raw k
 
-def program (k : Kind) : Prog isa := .block (code k)
+/-- The function of a field program, if ECDH and verification share it. -/
+def sharedName : Kind → Option String
+  | .cachedHead => some "vg_p256_cached_add_head"
+  | .jacTail => some "vg_p256_cached_add_tail"
+  | _ => none
+
+def program (k : Kind) : Prog isa :=
+  match sharedName k with
+  | some name => .call name (pointFn (.block (code k)) .v29)
+  | none => .block (code k)
 
 end VG.Impl.P256.VerifyAllocated

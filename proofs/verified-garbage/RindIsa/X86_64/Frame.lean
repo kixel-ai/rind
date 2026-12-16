@@ -268,6 +268,9 @@ private theorem vgStep (h : Clear p (g.rd ++ g.wr)) (i : VG.X86_64.Instr) :
     simp only [VG.X86_64.exec, vy, vz]
     exact store (w := 256) h _ _
   case vmovdqu32Store => exact store (w := 512) h _ _
+  case e5Store =>
+    simp only [VG.X86_64.exec, vz]
+    exact store (w := 512) h _ _
   case kStore => exact (maskedStores h _ _ _).1
   case kStore8 => exact (maskedStores h _ _ _).2
   all_goals

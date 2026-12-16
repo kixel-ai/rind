@@ -364,8 +364,8 @@ theorem r2X_chain {q : Bool} {j : Nat} (hj : j < 8) {s : State} {B : Addr} {Z o 
       hl₃ (sArr j) (by unfold sArr; omega_arith), hl₃ sW (by decide), hH₃.harr j hj, hH₃.hw]) rfl)
     fun t₄ ⟨⟨h15, h12', hbx', hm₄⟩, k₄⟩ => ⟨hbx', h12', ?_⟩
   obtain hs₄ : Scr t₄ (off B o) (slot wx 8) := g₂.scr.congr (k₃.2.2 ▸ k₄.2.2)
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = t₄.mem → Keep [.r14] t₄ t → t.cf = t₄.cf →
-      MaskInv t₄ (off B o) (slot wx 8) (slot wx j) c 0 t := fun t h14 hm' k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = t₄.mem → Keep [.r14] t₄ t →
+      MaskInv t₄ (off B o) (slot wx 8) (slot wx j) c 0 t := fun t h14 hm' k =>
     ⟨hs₄.congr k.2.2, k.mono (by decide), h14, by rw [hm']; exact Outside.refl _ _ _ _,
       fun i hi' => absurd hi' (Nat.not_lt_zero _)⟩
   exact WP.mono (wordLoop_ok (start := 0) (N := wx) (by omega_arith) (by omega_arith)

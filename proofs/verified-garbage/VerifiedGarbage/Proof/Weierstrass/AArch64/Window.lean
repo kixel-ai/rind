@@ -39,7 +39,7 @@ theorem winStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : W
     (hP : onCurve C P = true) (hpn : C.p < 2 ^ (64 * K.M.n)) (hone_lt : K.one < C.p)
     (hone : toM C.p (2 ^ (64 * K.M.n)) K.one = 1) {s₀ : State} (hF : WinFixed K C base s₀ P k)
     (hk8 : 8 * geom K.J ≤ k) {j : Nat} {s : State} (hj : 1 ≤ j) (hjn : j ≤ K.J)
-    (hI : WinInv K C base size k P s₀ s j) {pa : Option (String × Nat)}
+    (hI : WinInv K C base size k P s₀ s j) {pa : Option AddFn}
     (hpa : AddOk K.M size (· ∈ winSlots K) K.S K.R K.E K.D pa)
     (hr : AddReady base K.M s₀.mem K.S pa) (hfar : AddFar K.M K.S (winW K) pa) :
     WP isa (WinCfg.step K pa) s fun s' =>
@@ -116,7 +116,7 @@ theorem winStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : W
   exact ⟨⟨S₇, hx₇, l₇, r₇⟩, hx₇⟩
 
 /-- A window implementation satisfying the usual window pre- and postconditions. -/
-def WindowOk (K : WinCfg) (pa : Option (String × Nat)) (code : Prog isa) : Prop :=
+def WindowOk (K : WinCfg) (pa : Option AddFn) (code : Prog isa) : Prop :=
   ∀ {C : Curve} {base : Addr} {size k : Nat}, WinLay K size → WinA K →
     UnitMod C.p (2 ^ (64 * K.M.n)) → Law C → AM3 C → ∀ {P : Point C},
     onCurve C P = true → C.p < 2 ^ (64 * K.M.n) → K.one < C.p →
@@ -137,7 +137,7 @@ theorem window_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : Wi
     (hP : onCurve C P = true) (hpn : C.p < 2 ^ (64 * K.M.n)) (hone_lt : K.one < C.p)
     (hone : toM C.p (2 ^ (64 * K.M.n)) K.one = 1) {s : State} (hs : Scr s base size)
     (hM : ModOkA K.M size C.p s.mem base) (hF : WinFixed K C base s P k) (hk : k < 16 ^ K.J)
-    (hk8 : 8 * geom K.J ≤ k) {pa : Option (String × Nat)}
+    (hk8 : 8 * geom K.J ≤ k) {pa : Option AddFn}
     (hpa : AddOk K.M size (· ∈ winSlots K) K.S K.R K.E K.D pa)
     (hr : AddReady base K.M s.mem K.S pa) (hfar : AddFar K.M K.S (winW K) pa) :
     WP isa (WinCfg.window K pa) s fun s' => KeepRegs (combClob K.M.n) s s' ∧
@@ -148,7 +148,7 @@ theorem window_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : Wi
   have hn := hs.nowrap
   have hJ := hL.J
   rw [WinCfg.window]
-  refine WP.seq (WP.mono (build_ok hL hA hp hC hM3 hP hs hM hF hpa hr hfar) fun s₁ B => ?_)
+  refine WP.seq (WP.mono (build_ok hL hA hp hC hM3 hP hs hM hF hpa hr hfar (ca := none) (fun _ h => by cases h)) fun s₁ B => ?_)
   obtain S₁ : WinSt K C base size P s s₁ :=
     ⟨B.scr, B.keep.mono fun r hr => by
       rcases List.mem_cons.mp hr with rfl | hr
@@ -224,7 +224,7 @@ theorem window_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : Wi
     hJ.1 I₅
 
 /-- The original inline window satisfies the interface. -/
-theorem windowCode_ok (K : WinCfg) (pa : Option (String × Nat)) : WindowOk K pa (WinCfg.window K pa) := by
+theorem windowCode_ok (K : WinCfg) (pa : Option AddFn) : WindowOk K pa (WinCfg.window K pa) := by
   intro C base size k hL hA hp hC hM3 P hP hpn hone_lt hone s hs hM hF hk hk8 hpa hr hfar
   exact window_ok hL hA hp hC hM3 hP hpn hone_lt hone hs hM hF hk hk8 hpa hr hfar
 

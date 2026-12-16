@@ -11,8 +11,8 @@ import VerifiedGarbage.Proof.Framework.X86_64.Reduce
 # x86-64: AVX-512 blocks as SSE blocks on each lane
 
 As `LaneSse.lean` for VEX.256: EVEX.512 `vop zmm, zmm, zmm` instructions of
-`ZBinOp`, `vpclmulqdq` and `vpshufd` act on each 128-bit lane as an SSE
-instruction does on a register, and `vpternlogd` with the immediate `0x96`
+`ZBinOp`, quadword shifts, `vpclmulqdq` and `vpshufd` act on each 128-bit
+lane as an SSE instruction does on a register, and `vpternlogd` with the immediate `0x96`
 (the XOR of its three operands, `ternlog_96`) as two `pxor`s. For a block of them (`zlaneSseBlock`), what it leaves in lane
 `l` (of four) of the vector registers is what the corresponding SSE block
 leaves in the SSE registers of `s.zproj l`, the state with lane `l` of each
@@ -48,7 +48,8 @@ theorem ternlog_96 (a b c : BitVec 128) : ternlog a b c 0x96 = a ^^^ b ^^^ c := 
 /-- The SSE instructions that do to one lane what a lane-wise EVEX.512
 instruction does to each, if it is one: `vop d, a, b` is `movdqa d, a` then
 `op d, b` (just `op d, b` if `a` is `d`; not if only `b` is); `vpshufd d, r`
-is `pshufd d, r`; and `vpternlogd d, a, b, 0x96` is `pxor d, a` then `pxor d,
+is `pshufd d, r`; a shift of `a` to `d` is `movdqa d, a` and a shift of `d`
+(just that if `a` is `d`); and `vpternlogd d, a, b, 0x96` is `pxor d, a` then `pxor d,
 b`, if neither `a` nor `b` is `d`. -/
 def zlaneSseZ : ZOp → Option (List Instr)
   | .zbin op d a b =>
@@ -58,6 +59,8 @@ def zlaneSseZ : ZOp → Option (List Instr)
     if a = d then some [.xop (.pclmulqdq d b n)]
     else if b = d then none else some [.xop (.bin .movdqa d a), .xop (.pclmulqdq d b n)]
   | .vpshufd d r o => some [.xop (.pshufd d r o)]
+  | .vshift op d a n =>
+    if a = d then some [.xop (.shift op.sse d n)] else some [.xop (.bin .movdqa d a), .xop (.shift op.sse d n)]
   | .vpternlogd d a b n =>
     if n = 0x96 ∧ a ≠ d ∧ b ≠ d then some [.xop (.bin .pxor d a), .xop (.bin .pxor d b)] else none
   | _ => none
@@ -128,6 +131,17 @@ theorem zlaneSse_ok {i : Instr} {ss : List Instr} (h : zlaneSse i = some ss) (s 
       (shufDwords (s.zlane r 2) o) (shufDwords (s.zlane r 3) o) from rfl,
       zproj_setZ _ _ (fun i => shufDwords (s.zlane r i) o) hl]
     simp only [runBlock, reduceExec, XOp.exec, Option.bind_some, State.zproj_xmm]
+  case vshift op d a n =>
+    refine ⟨_, rfl, VKeep.setZ .., fun l hl => ?_⟩
+    rw [show (ZOp.vshift op d a n).exec s = s.setZ d (op.sse.eval (s.zlane a 0) n) (op.sse.eval (s.zlane a 1) n)
+      (op.sse.eval (s.zlane a 2) n) (op.sse.eval (s.zlane a 3) n) from rfl,
+      zproj_setZ _ _ (fun i => op.sse.eval (s.zlane a i) n) hl]
+    split at h
+    · subst_vars; cases h
+      simp only [runBlock, reduceExec, XOp.exec, Option.bind_some, State.zproj_xmm]
+    · cases h
+      simp only [runBlock, reduceExec, XOp.exec, Option.bind_some, State.zproj_xmm]
+      rw [RegUpd.xmm_setXmm_self, setXmm_setXmm, eval_movdqa]
   case vpternlogd d a b n =>
     split at h
     · rename_i hc; obtain ⟨rfl, ha, hb⟩ := hc; cases h

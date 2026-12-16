@@ -524,7 +524,7 @@ theorem pByte_ok {t₀ t : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N X
 theorem pExpInit_ok {t : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N X x : Nat} {ep : Addr}
     {L : Nat} {eb : List Byte} (hc : ExpCtx t B Z w minv N X) (hZ : slot w 8 ≤ Z)
     (he : word t.mem B (8 * sE) = ep) (hlen : word t.mem B (8 * sElen) = BitVec.ofNat 64 L) :
-    WP isa (.block [.mov32 .rax (.imm 0), .store (hdr sI) .rax, .store (hdr sStarted) .rax]) t
+    WP isa (.block [.alu32 .xor .rax (.reg .rax), .store (hdr sI) .rax, .store (hdr sStarted) .rax]) t
       (PByteInv t B Z w minv N X x ep L eb 0) := by
   have hn := hc.good.scr.nowrap
   have hn' : B.toNat + slot w 8 ≤ 2 ^ 64 := by omega_using [hZ, hn]

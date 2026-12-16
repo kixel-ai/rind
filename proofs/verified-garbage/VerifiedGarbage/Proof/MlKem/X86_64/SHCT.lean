@@ -853,9 +853,12 @@ theorem run1EndY_ok {Y : Spec.Sha3.State} {H : Mem → Prop} {K : Nat} (hK : K <
     · exact st_poly (by omega_using [hK]) (by omega_using [hK, hk]) e h₂.lb.fr (h.st k (by omega_using [hk, e])) (hL _ _)
 
 /-- The first 168 iterations on seed `K`, and its count kept. -/
-theorem run1Y_ok {Y : Spec.Sha3.State} {H : Mem → Prop} {K : Nat} (hK : K < 3) {z : Bool} {s : State}
-    (h : Q1 w16 σ Y H K s) : WP isa (run1 K w16 z) s (Q1 w16 σ Y H (K + 1)) := by
+theorem run1Y_ok {Y : Spec.Sha3.State} {H : Mem → Prop} {K : Nat} (hK : K < 3) {z c : Bool} {s : State}
+    (h : Q1 w16 σ Y H K s) : WP isa (run1 K w16 z c) s (Q1 w16 σ Y H (K + 1)) := by
   unfold run1
+  split
+  · rename_i hz
+    exact run1C_ok hp hz.2 (by omega_using [hK]) (lbY1 hK h) fun _ h₂ => run1EndY_ok hp hK h h₂
   split
   · rename_i hz
     exact WP.seq (WP.mono (setupZ_ok hp (by omega_using [hK]) (lbY1 hK h)) fun s₁ ⟨h₁, h10⟩ =>
@@ -1004,13 +1007,16 @@ theorem run2EndY_ok {Y : Spec.Sha3.State} {H : Mem → Prop} {K : Nat} (hK : K <
       · rw [ite_eq_right hk'] at this; rwa [ite_eq_right (by omega_using [e, hk'])]
 
 /-- 112 more iterations on seed `K`, and its count kept. -/
-theorem run2Y_ok {Y : Spec.Sha3.State} {H : Mem → Prop} {K : Nat} (hK : K < 3) {z : Bool} {s : State}
-    (h : Q2 w16 σ Y H K s) : WP isa (run2 K w16 z) s (Q2 w16 σ Y H (K + 1)) := by
+theorem run2Y_ok {Y : Spec.Sha3.State} {H : Mem → Prop} {K : Nat} (hK : K < 3) {z c : Bool} {s : State}
+    (h : Q2 w16 σ Y H K s) : WP isa (run2 K w16 z c) s (Q2 w16 σ Y H (K + 1)) := by
   obtain hj : s.mem.readW (at' σ (oCnt + 8 * K)) 64 = BitVec.ofNat 64 (Lt σ K 168).length := by
     rw [h.j K hK, ite_eq_right (by omega_using [])]
   obtain hst : Stored w16 s.mem (poly4W w16 (aP σ) K) (Lt σ K 168) := by
     have := h.st K hK; rwa [ite_eq_right (by omega_using [])] at this
   unfold run2
+  split
+  · rename_i hz
+    exact run2C_ok hp hz.2 (by omega_using [hK]) (lbY2 hK h) hj hst fun _ h₂ => run2EndY_ok hp hK h h₂
   split
   · rename_i hz
     exact WP.seq (WP.mono (contSetupZ_ok hp (by omega_using [hK]) (lbY2 hK h) hj hst) fun s₁ ⟨h₁, h10⟩ =>
@@ -1030,8 +1036,8 @@ theorem last3_ok {Y : Spec.Sha3.State} {H : Mem → Prop} {s : State} (h : Q2 w1
   rw [hm]; simpa only [ite_eq_left hk'] using h.st k hk'
 
 /-- The two more squeezes and the second runs, after the check. -/
-theorem more3_ok {fast : Bool} {Y : Spec.Sha3.State} {H : Mem → Prop} {s : State} (h : Checked3 w16 σ Y H s) :
-    WP isa (more3 fast w16) s (Done3 w16 σ H) := by
+theorem more3_ok {fast c : Bool} {Y : Spec.Sha3.State} {H : Mem → Prop} {s : State} (h : Checked3 w16 σ Y H s) :
+    WP isa (more3 fast w16 (c := c)) s (Done3 w16 σ H) := by
   unfold more3
   exact WP.seq (WP.mono (reset3_ok h) fun _ m => WP.seq (WP.mono (sqM3_ok hp m) fun _ q =>
     WP.seq (WP.mono (tabY2_ok q) fun _ q₀ => WP.seq (WP.mono (run2Y_ok hp (by decide) q₀) fun _ q₁ =>
@@ -1039,8 +1045,8 @@ theorem more3_ok {fast : Bool} {Y : Spec.Sha3.State} {H : Mem → Prop} {s : Sta
       WP.seq (WP.mono (run2Y_ok hp (by decide) q₂) fun _ q₃ => last3_ok hp q₃))))))
 
 /-- The branch on the check. -/
-theorem branch3_ok {fast : Bool} {Y : Spec.Sha3.State} {H : Mem → Prop} {s : State} (h : Checked3 w16 σ Y H s) :
-    WP isa (.ite .e (more3 fast w16) (.block [])) s (Done3 w16 σ H) := by
+theorem branch3_ok {fast c : Bool} {Y : Spec.Sha3.State} {H : Mem → Prop} {s : State} (h : Checked3 w16 σ Y H s) :
+    WP isa (.ite .e (more3 fast w16 (c := c)) (.block [])) s (Done3 w16 σ H) := by
   cases hf : allFull3 σ 168 with
   | false =>
     obtain hz : s.zf = some true := by rw [h.zf, hf]; rfl
@@ -1171,9 +1177,9 @@ theorem end3G_ok {H : Mem → Prop} {s : State} (h : Done3 w16 σ H s) :
       (by decide)
 
 /-- The runs after the squeezes, keeping `H`. -/
-theorem run3G_ok {fast : Bool} {Y : Spec.Sha3.State} {H : Mem → Prop} {s : State} (h : SqY w16 σ Y 0 3 s)
+theorem run3G_ok {fast c : Bool} {Y : Spec.Sha3.State} {H : Mem → Prop} {s : State} (h : SqY w16 σ Y 0 3 s)
     (hs : H s.mem) (hH : Stab σ H) :
-    WP isa (.seq (.block tabAddr) (.seq (run1 0 w16 fast) (.seq (run1 1 w16 fast) (.seq (run1 2 w16 fast) (tail3 fast w16))))) s fun s' =>
+    WP isa (.seq (.block tabAddr) (.seq (run1 0 w16 fast c) (.seq (run1 1 w16 fast c) (.seq (run1 2 w16 fast c) (tail3 fast w16 (c := c)))))) s fun s' =>
       Post3 w16 σ s' ∧ H s'.mem ∧ gprPreserved σ s' := by
   refine WP.seq (WP.mono (tabY_ok h hs hH) fun _ p₀ => ?_)
   refine WP.seq (WP.mono (run1Y_ok hp (by decide) p₀) fun _ p₁ => WP.seq (WP.mono (run1Y_ok hp (by decide) p₁)
@@ -1185,23 +1191,23 @@ theorem run3G_ok {fast : Bool} {Y : Spec.Sha3.State} {H : Mem → Prop} {s : Sta
       by rw [hm]; exact d.hs⟩)
 
 /-- After the squeezes, with the sponge's state stored back. -/
-theorem run3_ok {fast : Bool} {m : Nat} {Y : Spec.Sha3.State} {s : State} (h : SqY w16 σ Y 0 3 s)
+theorem run3_ok {fast c : Bool} {m : Nat} {Y : Spec.Sha3.State} {s : State} (h : SqY w16 σ Y 0 3 s)
     (hs : HS σ (hst σ m) s.mem) :
-    WP isa (.seq (.block tabAddr) (.seq (run1 0 w16 fast) (.seq (run1 1 w16 fast) (.seq (run1 2 w16 fast) (tail3 fast w16))))) s fun s' =>
+    WP isa (.seq (.block tabAddr) (.seq (run1 0 w16 fast c) (.seq (run1 1 w16 fast c) (.seq (run1 2 w16 fast c) (tail3 fast w16 (c := c)))))) s fun s' =>
       (sampleHMKW w16 m).post σ s' ∧ gprPreserved σ s' :=
-  WP.mono (run3G_ok (fast := fast) hp h hs (HS.stab σ _)) fun _ ⟨⟨a, b⟩, c, d⟩ => ⟨⟨a, b, c⟩, d⟩
+  WP.mono (run3G_ok (fast := fast) (c := c) hp h hs (HS.stab σ _)) fun _ ⟨⟨a, b⟩, c, d⟩ => ⟨⟨a, b, c⟩, d⟩
 
 end
 
-theorem correctW {fast : Bool} (σ : State) (hs : (sampleHKW w16).pre σ) :
-    ∃ t s', Exec isa (sampleH fast w16) σ t s' ∧ abiPreserved σ s' ∧ (sampleHKW w16).post σ s' := by
+theorem correctW {fast : Bool} (c : Bool := false) (σ : State) (hs : (sampleHKW w16).pre σ) :
+    ∃ t s', Exec isa (sampleH fast w16 (tl := sampleTail fast w16 (c := c))) σ t s' ∧ abiPreserved σ s' ∧ (sampleHKW w16).post σ s' := by
   rw [sampleHKW_eq] at hs ⊢
   obtain hp := preW_of hs
   obtain ⟨t, s', he, hF⟩ := WP.seq (WP.mono (startF_ok hp) fun s₁ ⟨h₁, r₁⟩ =>
     WP.seq (WP.mono (hload_ok hp h₁ r₁) fun s₂ ⟨h₂, r₂⟩ =>
       WP.seq (WP.mono (squeezesH_ok (fast := fast) hp h₂ r₂) fun s₃ ⟨h₃, _⟩ =>
-        WP.seq (WP.mono (hsave_ok hp h₃) fun s₄ ⟨h₄, e₄⟩ => run3_ok (fast := fast) hp h₄ e₄))))
-  exact ⟨t, s', he, abiPreserved_of_exec (by cases fast <;> cases w16 <;> decide +kernel) he hF.2, hF.1⟩
+        WP.seq (WP.mono (hsave_ok hp h₃) fun s₄ ⟨h₄, e₄⟩ => run3_ok (fast := fast) (c := c) hp h₄ e₄))))
+  exact ⟨t, s', he, abiPreserved_of_exec (by cases fast <;> cases w16 <;> cases c <;> decide +kernel) he hF.2, hF.1⟩
 
 end SH
 
@@ -1278,11 +1284,15 @@ theorem tabY_ct (hH : ∀ σ, Stab σ (H σ)) :
     (taintRel [.rbx] (fun x y ⟨σ₁, σ₂, _, _, hq, h₁, h₂⟩ r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact env_rbx hq h₁.1.env h₂.1.env) (by taint_decide))
 
-theorem run1Y_ct {K : Nat} (hK : K < 3) {z : Bool} {h₂ : VG.Taint.Hint X86_64.Taint.T}
+theorem run1Y_ct {K : Nat} (hK : K < 3) {z c : Bool} {h₂ : VG.Taint.Hint X86_64.Taint.T}
     (c₂ : (taint.check (X86_64.Taint.ofRegs [.rbx]) (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]) h₂).isSome = true) :
-    RelCT isa (S4.R4W w16 fun σ s => Q1 w16 σ (Y σ) (H σ) K s) (run1 K w16 z)
+    RelCT isa (S4.R4W w16 fun σ s => Q1 w16 σ (Y σ) (H σ) K s) (run1 K w16 z c)
       (S4.R4W w16 fun σ s => Q1 w16 σ (Y σ) (H σ) (K + 1) s) := by
   unfold run1
+  split
+  · rename_i hz
+    exact run1C_ct hz.2 (by omega_using [hK]) (fun σ s _ h => ⟨h.sq.env, lbY1 hK h⟩)
+      (fun σ s₀ s hp h₀ hA => run1EndY_ok (preW_of hp) hK h₀ hA) c₂
   split
   · rename_i hz
     exact run1Z_ct hz.2 (by omega_using [hK]) (fun σ s _ h => ⟨h.sq.env, lbY1 hK h⟩)
@@ -1292,11 +1302,16 @@ theorem run1Y_ct {K : Nat} (hK : K < 3) {z : Bool} {h₂ : VG.Taint.Hint X86_64.
       (fun σ s hp h => ⟨h.sq.env, setup_ok (preW_of hp) (by omega_using [hK]) (lbY1 hK h)⟩)
       (fun σ s₀ s hp h₀ hA => run1EndY_ok (preW_of hp) hK h₀ hA) c₁ c₂
 
-theorem run2Y_ct {K : Nat} (hK : K < 3) {z : Bool} {h₂ : VG.Taint.Hint X86_64.Taint.T}
+theorem run2Y_ct {K : Nat} (hK : K < 3) {z c : Bool} {h₂ : VG.Taint.Hint X86_64.Taint.T}
     (c₂ : (taint.check (X86_64.Taint.ofRegs [.rbx]) (.block [.store (at_ .rbx (oCnt + 8 * K)) .rdi]) h₂).isSome = true) :
-    RelCT isa (S4.R4W w16 fun σ s => Q2 w16 σ (Y σ) (H σ) K s) (run2 K w16 z)
+    RelCT isa (S4.R4W w16 fun σ s => Q2 w16 σ (Y σ) (H σ) K s) (run2 K w16 z c)
       (S4.R4W w16 fun σ s => Q2 w16 σ (Y σ) (H σ) (K + 1) s) := by
   unfold run2
+  split
+  · rename_i hz
+    exact run2C_ct hz.2 (by omega_using [hK]) (fun σ s _ h => ⟨h.sq.env, lbY2 hK h, by rw [h.j K hK, ite_eq_right (by omega_using [])],
+        by have := h.st K hK; rwa [ite_eq_right (by omega_using [])] at this⟩)
+      (fun σ s₀ s hp h₀ hA => run2EndY_ok (preW_of hp) hK h₀ hA) c₂
   split
   · rename_i hz
     exact run2Z_ct hz.2 (by omega_using [hK]) (fun σ s _ h => ⟨h.sq.env, lbY2 hK h, by rw [h.j K hK, ite_eq_right (by omega_using [])],
@@ -1319,7 +1334,7 @@ theorem check3_ct : RelCT isa (S4.R4W w16 fun σ s => Q1 w16 σ (Y σ) (H σ) 3 
     (taintRel [.rbx] (fun x y ⟨σ₁, σ₂, _, _, hq, h₁, h₂⟩ r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact env_rbx hq h₁.sq.env h₂.sq.env) (by taint_decide))
 
-theorem more3_ct {fast : Bool} : RelCT isa (S4.R4W w16 fun σ s => Checked3 w16 σ (Y σ) (H σ) s) (more3 fast w16)
+theorem more3_ct {fast c : Bool} : RelCT isa (S4.R4W w16 fun σ s => Checked3 w16 σ (Y σ) (H σ) s) (more3 fast w16 (c := c))
     (S4.R4W w16 fun σ s => Done3 w16 σ (H σ) s) := by
   unfold more3
   refine RelCT.seq (relInv (fun σ s _ h => reset3_ok h) (taintRel [] SampleNtt.nil_regs (by taint_decide))) ?_
@@ -1342,8 +1357,8 @@ theorem more3_ct {fast : Bool} : RelCT isa (S4.R4W w16 fun σ s => Checked3 w16 
     (taintRel [.rbx] (fun x y ⟨σ₁, σ₂, _, _, hq, h₁, h₂⟩ r hr => by
       simp only [List.mem_singleton] at hr; subst hr; exact env_rbx hq h₁.sq.env h₂.sq.env) (by taint_decide))
 
-theorem branch3_ct {fast : Bool} : RelCT isa (S4.R4W w16 fun σ s => Checked3 w16 σ (Y σ) (H σ) s)
-    (.ite .e (more3 fast w16) (.block [])) (S4.R4W w16 fun σ s => Done3 w16 σ (H σ) s) := by
+theorem branch3_ct {fast c : Bool} : RelCT isa (S4.R4W w16 fun σ s => Checked3 w16 σ (Y σ) (H σ) s)
+    (.ite .e (more3 fast w16 (c := c)) (.block [])) (S4.R4W w16 fun σ s => Done3 w16 σ (H σ) s) := by
   refine RelCT.ite (fun x y ⟨σ₁, σ₂, _, _, hq, h₁, h₂⟩ => by
     show x.zf = y.zf; rw [h₁.zf, h₂.zf, pub_allFull3 hq])
     (RelCT.mono more3_ct (fun _ _ h => h.1) (fun _ _ h => h)) ?_
@@ -1355,7 +1370,7 @@ theorem branch3_ct {fast : Bool} : RelCT isa (S4.R4W w16 fun σ s => Checked3 w1
   have hf : allFull3 σ₁ 168 = true := by rw [h₁.zf] at hz; simpa using hz
   exact ⟨σ₁, σ₂, p₁, p₂, hq, ⟨h₁, hf⟩, ⟨h₂, by rw [← pub_allFull3 hq]; exact hf⟩⟩
 
-theorem tail3_ct {fast : Bool} : RelCT isa (S4.R4W w16 fun σ s => Q1 w16 σ (Y σ) (H σ) 3 s) (tail3 fast w16)
+theorem tail3_ct {fast c : Bool} : RelCT isa (S4.R4W w16 fun σ s => Q1 w16 σ (Y σ) (H σ) 3 s) (tail3 fast w16 (c := c))
     (fun _ _ => True) := by
   unfold tail3
   exact RelCT.seq check3_ct (RelCT.seq branch3_ct
@@ -1364,7 +1379,8 @@ theorem tail3_ct {fast : Bool} : RelCT isa (S4.R4W w16 fun σ s => Q1 w16 σ (Y 
 
 end
 
-theorem ctW {fast : Bool} : ConstantTime isa (sampleHKW w16).pre (sampleHKW w16).pub (sampleH fast w16) := by
+theorem ctW {fast : Bool} (c : Bool := false) : ConstantTime isa (sampleHKW w16).pre (sampleHKW w16).pub 
+    (sampleH fast w16 (tl := sampleTail fast w16 (c := c))) := by
   refine relStart (Q := fun _ _ => True) (RelCT.seq startH_ct (RelCT.seq hload_ct
     (RelCT.seq (squeezesH_ct (fast := fast)) (RelCT.seq hsave_ct
       (RelCT.seq (tabY_ct (Y := fun σ => hst σ 3) (H := fun σ => HS σ (hst σ 3)) fun σ => HS.stab σ _) ?_)))))

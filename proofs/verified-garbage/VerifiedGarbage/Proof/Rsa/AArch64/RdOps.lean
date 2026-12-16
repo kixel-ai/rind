@@ -45,6 +45,12 @@ open VG.Proof.Bignum VG.Proof.Bignum.AArch64
 open VG.Proof.MlKem.AArch64 (Keep)
 open VG.Impl.Bignum.Public (aN)
 
+/-- The pieces of `RecoverDet`'s code in place. -/
+macro "sh_inl" : tactic => `(tactic| dsimp only [Sh.inl, flatParts, Part.flat,
+  VG.Impl.Rsa.AArch64.RecoverDet.narP, VG.Impl.Rsa.AArch64.RecoverDet.widP,
+  VG.Impl.Rsa.AArch64.RecoverDet.ctxP, VG.Impl.Rsa.AArch64.RecoverDet.narS, VG.Impl.Rsa.AArch64.RecoverDet.widS, VG.Impl.Rsa.AArch64.RecoverDet.zeroS, VG.Impl.Rsa.AArch64.RecoverDet.divQS, VG.Impl.Rsa.AArch64.RecoverDet.correctS,
+  VG.Impl.Rsa.AArch64.RecoverDet.clearTopS, VG.Impl.Rsa.AArch64.RecoverDet.sqBasesS])
+
 /-- The inputs of `vg_rsa_recover_primes_det` and where they are. -/
 structure RpIn where
   B : Addr

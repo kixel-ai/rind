@@ -125,6 +125,7 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(vgForm (.vop (.uaddlv .d2 .v0 .v1))).isOk
 #guard !(vgForm (.vop (.shift .sli .b16 .v0 .v1 8))).isOk
 #guard !(vgForm (.vop (.shift .sshr .h8 .v0 .v1 0))).isOk
+#guard !(vgForm (.vop (.shift .usra .s4 .v0 .v1 1))).isOk
 #guard !(vgForm (.vop (.shift .ushr .s4 .v0 .v1 33))).isOk
 #guard !(vgForm (.vop (.tblN true 0 .v0 .v1 .v2))).isOk
 #guard !(vgForm (.vop (.tblN false 5 .v0 .v1 .v2))).isOk

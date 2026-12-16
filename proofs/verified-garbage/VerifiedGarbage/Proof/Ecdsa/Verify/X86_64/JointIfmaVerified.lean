@@ -1,4 +1,7 @@
 module
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+meta import VerifiedGarbage.Proof.Framework.KernelRfl
+import VerifiedGarbage.Proof.Framework.KernelRfl
 
 public import VerifiedGarbage.Spec.Ecdsa.Verify.P256
 public import VerifiedGarbage.TCB.Registration
@@ -125,9 +128,7 @@ section
 /-!
 # P-256 on x86-64 with AVX512_IFMA: the joint multiplication's layout
 
-`publicJointIfma` is `publicJointAdx` with the generator's digits, the selected
-entry's `Z²` and `Z³` and the table's elsewhere: its layouts, and the vectors'
-part of the working space apart from the rest (`VLay`).
+The vectors' part of the working space apart from the rest of `publicJointAdx`'s (`VLay`).
 -/
 
 @[expose] public section
@@ -137,38 +138,9 @@ namespace VG.Proof.P256.X86_64.Ifma
 open VG VG.X86_64 VG.Impl.P256.X86_64 VG.Impl.P256.X86_64.Ifma VG.Impl.Weierstrass
 open VG.Proof.Mont VG.Proof.Weierstrass.X86_64 VG.Proof.P256.X86_64
 
-private theorem joint_ifma_lay : Lay publicJointIfma.K.M 8192 (· ∈ jointSlots publicJointIfma) := by
-  refine ⟨by decide +kernel, ?_, by decide +kernel, by decide +kernel⟩
-  have h : ∀ x ∈ jointSlots publicJointIfma, ∀ y ∈ jointSlots publicJointIfma, x ≠ y →
-      x + 8 * publicJointIfma.K.M.n ≤ y ∨ y + 8 * publicJointIfma.K.M.n ≤ x := apart_of (by decide +kernel)
-  exact fun x y hx hy => h x hx y hy
-
-theorem joint_ifma_layout : JointLayout publicJointIfma 8192 :=
-  ⟨joint_ifma_lay, Or.inl rfl, by decide +kernel, by decide +kernel, Or.inr rfl⟩
-
-theorem joint_ifma_lookup_layout : JointLookupLayout publicJointIfma 8192 :=
-  ⟨joint_ifma_layout, rfl, rfl, by decide, by decide, by decide, by decide, by decide, by decide,
-    by decide, by decide, by decide, by decide⟩
-
-theorem joint_ifma_add_layout : JointAddLayout publicJointIfma 8192 := by
-  refine ⟨joint_ifma_lookup_layout, ?_, by decide, by decide, by decide, by decide, ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩⟩
-  constructor <;> decide +kernel
-
-theorem joint_ifma_init_layout : JointInitLayout publicJointIfma 8192 :=
-  ⟨joint_ifma_layout, joint_adx_naf_layout, by decide, by decide, by decide, by decide, by decide,
-    by decide +kernel, by decide, by decide, fun h => absurd h (by decide)⟩
-
-theorem joint_ifma_prep_layout : JointPrepLayout publicJointIfma 8192
-    (Impl.Ecdsa.X86_64.p256x.sl Impl.Ecdsa.Verify.X86_64.U)
-    (Impl.Ecdsa.X86_64.p256x.sl Impl.Ecdsa.Verify.X86_64.V) := by
-  constructor <;> decide
-
-theorem joint_ifma_double_nodup : (doubleSlots publicJointIfma.K.S publicJointIfma.K.R).Nodup :=
-  joint_adx_double_nodup
-
 /-- The vectors' slots, MXCSR saved, the blocks' constants and `Q`'s multiples as limbs are apart from
 what the loop in vectors reads of the joint multiplication's working space. -/
-theorem joint_ifma_vlay : VLay publicJointIfma 8192 where
+theorem joint_ifma_vlay : VLay publicJointAdx 8192 where
   big := by decide
   mx := by decide
   pool := by decide
@@ -227,7 +199,7 @@ structure VChecks (c : Joint.Cfg) : Prop where
   mov : RegCT [] (.block [.mov .rbx (.reg .r11), .vop .vzeroupper])
   tab : RegCT [.rdi, .r10] (.seq (vtab c) (.block zeroAcc))
   pack : RegCT [.rdi, .rbx] (packR c)
-  ctr0 : RegCT [] (.block [.mov32 .rbx (.imm 0)])
+  ctr0 : RegCT [] (.block [.alu32 .xor .rbx (.reg .rbx)])
 
 /-- Code the taint analysis proves constant time, from registers that agree. -/
 theorem regCT_rel {rs : List Reg} {c : Prog isa} (hc : RegCT rs c) {P : State → State → Prop}
@@ -463,7 +435,7 @@ theorem vwindow_relCT (hC : Law Cv) (hO : PrimeOrder Cv) (ha : AM3 Cv) (hk : VCh
     (hcache : ScratchCT (Joint.cacheCode c).inline) (hseed : ScratchCT (.block (Jacobian.infinity c.K c.K.R)))
     (hctr : ScratchCT (.block [.mov32 .rbx (.imm (BitVec.ofNat 32 (Joint.top c)))]))
     (hzero : ScratchCT (.block (Jacobian.zeroTest c.K.M.n c.K.R.z)))
-    (hu : u < 2 ^ (64 * c.K.M.n)) (hv : v < 2 ^ (64 * c.K.M.n)) {E₀ : Nat → Fe Cv} :
+    (hu : u < 2 ^ Joint.sbits c) (hv : v < 2 ^ Joint.sbits c) {E₀ : Nat → Fe Cv} :
     RelCT isa (fun s t => FieldPair c.K.M base size Cv.p (· ∈ nafSlots c.K) (winRo c.K) E₀ s t ∧
         (JointWindowInput c Cv base T size u v Q row s ∧ GTab base T size s) ∧
         JointWindowInput c Cv base T size u v Q row t ∧ GTab base T size t)
@@ -475,7 +447,7 @@ theorem vwindow_relCT (hC : Law Cv) (hO : PrimeOrder Cv) (ha : AM3 Cv) (hk : VCh
   have rest (acc : Option (Fin pN × Fin pN × Fin pN)) (A : Point Cv) : RelCT isa (fun s t =>
       VFin c base T size u v Q row E₀ acc A s ∧ VFin c base T size u v Q row E₀ acc A t)
       (.seq (.block (Jacobian.zeroTest c.K.M.n c.K.R.z))
-        (.ite .e (Joint.window c double).inline (.block [.mov32 .rbx (.imm 0)])))
+        (.ite .e (Joint.window c double).inline (.block [.alu32 .xor .rbx (.reg .rbx)])))
       (fun s t => s.gpr .rdi = base ∧ t.gpr .rdi = base) := by
     refine RelCT.seq (rel_stage (rs := [.rdi]) hzero (fun s t hs ht r hr => by
       rw [List.mem_singleton] at hr; subst hr
@@ -490,7 +462,7 @@ theorem vwindow_relCT (hC : Law Cv) (hO : PrimeOrder Cv) (ha : AM3 Cv) (hk : VCh
     · -- `Z` is not zero: `R` is the sum
       exact (rel_stage hk.ctr0 (I := VZ c base T size u v Q row E₀ acc) (F := fun f => f.gpr .rdi = base)
         (fun _ _ _ _ _ hr => absurd hr List.not_mem_nil)
-        (fun e he => WP.mono (jointCounter_ok e (n := 0) (by decide)) fun f ⟨_, kf⟩ =>
+        (fun e he => WP.mono (Mont.X86_64.xorzero_ok e .rbx) fun f ⟨_, kf⟩ =>
           (kf.1 .rdi (by decide)).trans he.1.scr.rdi)).mono (fun s t h => h.1) (fun s t h => h)
   rw [vwindow]
   simp only [Code.inline]
@@ -507,7 +479,7 @@ theorem vwindow_relCT (hC : Law Cv) (hO : PrimeOrder Cv) (ha : AM3 Cv) (hk : VCh
       (fun s t h => ⟨⟨h.1.1, h.2.1.1, h.2.1.2⟩, h.1.2, h.2.2.1, h.2.2.2⟩) (fun s t h => h)
   · intro s₁ s₂ t₁ t₂ s₁' s₂' hp e₁ e₂
     have hpt := accN_pt hC ha row h9 (tabQ_pts hC hO ha hQ (vcore_affine hp.1.core)) hG hQ
-      (by rw [hn] at hu; exact hu) (by rw [hn] at hv; exact hv) 257 (Nat.le_refl _)
+      (by have := joint_sbits_lt hu; rwa [hn] at this) (by have := joint_sbits_lt hv; rwa [hn] at this) 257 (Nat.le_refl _)
     rw [show 257 - 257 = 0 from rfl, jointPoint_zero (gw := 9)] at hpt
     exact RelCT.seq (vmain_relCT hk hV hLl hN h9 hpt) (rest _ _) _ _ _ _ _ _ hp e₁ e₂
 
@@ -522,9 +494,7 @@ end
 /-!
 # P-256 on x86-64 with AVX512_IFMA: the joint multiplication's taint checks
 
-Those of `publicJointAdx` where the code is its, those of what `publicJointIfma`
-has elsewhere (the generator's digits, the selected entry's `Z²` and `Z³` and
-the table's), and those of the loop in vectors (`VChecks`).
+Those of the loop in vectors (`VChecks`), and of the test of the sum's `Z`.
 -/
 
 @[expose] public section
@@ -537,49 +507,11 @@ open VG.Proof.Mont VG.Proof.Weierstrass.X86_64 VG.Proof.P256.X86_64 VG.Proof.Ecd
 open VG.Proof.Ecdsa.X86_64
 open VG.Impl.Mont.X86_64 (sc)
 
-theorem nafSignedCachedEntry_ifma_ct :
-    ConstantTime isa (fun _ => True) (X86_64.Taint.Agree (Taint.ofRegs [.rdi, .r8]))
-      (Naf.signedCachedEntry cacheWinAdx 5920 5056) :=
-  VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi, .r8]) (fun _ _ _ _ h => h) (by taint_decide)
-
-theorem nafCacheTable_ifma_ct :
-    ConstantTime isa (fun _ => True) (X86_64.Taint.Agree (Taint.ofRegs [.rdi]))
-      (Naf.cacheTable cacheWinAdx.M cacheWinAdx.tbl 5920 cacheWinAdx.E.x).inline :=
-  VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-
-theorem nafCachedJac_ifma_checks :
-    CachedJacChecks nafJacWinAdx nafJacWinAdx.R nafJacWinAdx.E nafJacWinAdx.D 5056 := by
-  constructor <;> exact VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h)
-    (by taint_decide)
-
-theorem joint_ifma_cached_checks : JointCachedChecks publicJointIfma :=
-  ⟨joint_adx_cached_checks.read, nafSignedCachedEntry_ifma_ct, nafCachedJac_ifma_checks,
-    joint_adx_cached_checks.copy⟩
-
-theorem joint_ifma_fixed_checks : JointFixedChecks publicJointIfma :=
-  ⟨VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi, .rbx]) (fun _ _ _ _ h => h) (by taint_decide),
-    joint_adx_fixed_checks.entry, joint_adx_fixed_checks.add, joint_adx_fixed_checks.copy⟩
-
-/-- The checks of the generator's recoder, without branches on the scalar's bits. -/
-theorem fastGeneratorIfma_checks : FastPrepChecksB16 4 (p256x.sl U) 5344 := by
-  constructor
-  · exact VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-  · exact VG.Taint.constantTime (A := taint) (Taint.ofRegs (nafPrepPublicN 4)) (fun _ _ _ _ h => h) (by taint_decide)
-
-theorem joint_ifma_mul_checks : JointMulChecks p256vx publicJointIfma :=
-  ⟨joint_ifma_cached_checks, joint_ifma_fixed_checks, nafTableCoZ_adx_checks, nafCacheTable_ifma_ct,
-    joint_adx_infinity_ct, joint_adx_counter_ct, fastGeneratorIfma_checks, fastPeer_adx_checks⟩
-
-theorem joint_ifma_doubler (hc : CfgOk p256vx) (hC : Weierstrass.Law p256vx.C) :
-    JointDoubler publicJointIfma p256vx.C size (jointDouble publicJointIfma.K) :=
-  p256_doubler joint_ifma_layout rfl (Weierstrass.unitMod_pow_two hc.p_odd _) hC hc.am3 joint_ifma_double_nodup
-    doubleHalfPublic_adx_ct
-
-theorem joint_ifma_zero_ct : ScratchCT (.block (Jacobian.zeroTest publicJointIfma.K.M.n publicJointIfma.K.R.z)) :=
+theorem joint_ifma_zero_ct : ScratchCT (.block (Jacobian.zeroTest publicJointAdx.K.M.n publicJointAdx.K.R.z)) :=
   VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
 
 /-- The taint checks of the loop in vectors. -/
-theorem joint_ifma_vchecks : VChecks publicJointIfma where
+theorem joint_ifma_vchecks : VChecks publicJointAdx where
   head := VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi, .r10, .r11, .rbx]) (fun _ _ _ _ h => h)
     (by taint_decide)
   qRead := VG.Taint.constantTime (A := taint) (Taint.ofRegs [.rdi, .rbx]) (fun _ _ _ _ h => h) (by taint_decide)
@@ -619,13 +551,17 @@ open VG VG.X86_64 VG.Impl.Mont VG.Impl.Weierstrass VG.Impl.Weierstrass.X86_64 VG
 open VG.Proof.Mont VG.Proof.Mont.X86_64 VG.Proof.Weierstrass VG.Proof.Weierstrass.X86_64
 open VG.Proof.Ecdsa.X86_64 VG.Proof.Ecdh.X86_64 Spec.Weierstrass
 open VG.Impl.Ecdh.X86_64 (PX PY BP)
-open VG.Impl.Ecdsa.Verify.X86_64 (U V ifmaPoints)
-open VG.Impl.P256.X86_64 (p256vx p256GTab jointDouble)
-open VG.Impl.P256.X86_64.Ifma (publicJointIfma vwindow)
-open VG.Proof.P256.X86_64.Ifma
+open VG.Impl.Ecdsa.Verify.X86_64 (U V)
+open VG.Impl.P256.X86_64 (p256vx p256GTab jointDouble publicJointAdx)
+open VG.Impl.P256.X86_64.Ifma (vwindow)
+open VG.Proof.P256.X86_64.Ifma VG.Proof.P256.X86_64
+
+/-- `ifmaPoints` with its calls inlined, but those of the points' shared parts. -/
+abbrev ifmaPointsI : Prog isa :=
+  .seq (Joint.prep publicJointAdx (p256vx.sl U) (p256vx.sl V)) (vwindow publicJointAdx (jointDouble publicJointAdx.K))
 
 /-- What `ifmaPoints` writes of the working space. -/
-def ifmaRanges : List (Nat × Nat) := jointPrepRanges publicJointIfma ++ vRanges publicJointIfma
+def ifmaRanges : List (Nat × Nat) := jointPrepRanges publicJointAdx ++ vRanges publicJointAdx
 
 theorem ifma_frame_layout : FrameLayout p256vx ifmaRanges := by
   constructor
@@ -638,7 +574,7 @@ theorem ifma_frame_layout : FrameLayout p256vx ifmaRanges := by
 coordinates reduced, and no table of `Q`'s multiples as words. -/
 theorem frame_res (hc : BaseCfgOk p256vx) {W : List (Nat × Nat)} (hF : FrameLayout p256vx W)
     {s₀ s t : State} {base : Addr} {g : Reg → BitVec 64} (h : Mid p256vx s₀ base g s) {A : Point p256vx.C}
-    (ht : VRes publicJointIfma base size A t) (hu : Unch base W s.mem t.mem) :
+    (ht : VRes publicJointAdx base size A t) (hu : Unch base W s.mem t.mem) :
     ProjectiveInput p256vx s₀ base g t := by
   refine ⟨ht.scr, h.fixed.unch hc.n10 h.scr.nowrap hF.fixed hu,
     (sv_unch hu hc.n10 h.scr.nowrap (by decide) hF.k).trans h.k, ?_, ht.x, ht.z⟩
@@ -658,15 +594,15 @@ theorem ifma_gtab {s₀ s : State} {g : Reg → BitVec 64} (hp : VPre p256vx s�
     (h : Mid p256vx s₀ (s₀.gpr .rcx) g s) :
     GTab (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size s := by
   have hm : (p256GTab.tsym, p256vx.combWords p256GTab) ∈ p256vx.combConsts := gtab_mem_consts rfl
-  have table := tbl_of_held_mem hm hp.tbls (by rw [hp.wr]; simp) (s := s)
+  have table := tbl_of_held_mem hm hp.tbls hp.wr (s := s)
     (fun r hr => by rw [h.rd, hp.rd]; simp [hr]) h.unch
-  have len : (p256vx.combWords p256GTab).length = 2048 := by decide +kernel
+  have len : (p256vx.combWords p256GTab).length = 1024 := by decide +kernel
   rw [len] at table
   obtain ⟨⟨hrd, -⟩, hout⟩ := table
   rw [len] at hrd
   obtain ⟨r, hr, hc⟩ := hrd
   refine ⟨⟨r, hr, ?_⟩, fun d hd => ?_⟩
-  · have := Region.contains_off hc (d := 0) (n := 16320) (by omega_using [])
+  · have := Region.contains_off hc (d := 0) (n := 8192) (by omega_using [])
     rw [show s₀.syms p256GTab.tsym + BitVec.ofNat 64 0 = s₀.syms p256GTab.tsym from BitVec.add_zero _] at this
     exact this
   · have := hout (d / 8) (by omega_using [hd]) (d % 8) (by omega_using [])
@@ -680,44 +616,44 @@ theorem ifmaPoints_ok {s₀ s : State} {g : Reg → BitVec 64} (hp : VPre p256vx
     (h : Mid p256vx s₀ (s₀.gpr .rcx) g s) {Q : Point p256vx.C} (hQ : onCurve p256vx.C Q = true)
     (hq : Rep p256vx.C (tmv p256vx.C p256vx.n (s₀.gpr .rcx) s (p256vx.sl PX))
       (tmv p256vx.C p256vx.n (s₀.gpr .rcx) s (p256vx.sl PY)) (tmv p256vx.C p256vx.n (s₀.gpr .rcx) s (p256vx.sl ONEP)) Q) :
-    WP isa ifmaPoints.inline s (JointPointsPost p256vx s₀ s g Q) := by
+    WP isa ifmaPointsI.inline s (JointPointsPost p256vx s₀ s g Q) := by
   have hcc := p256vx_ok hI
   have hc := hcc.toBaseCfgOk
-  have hG : JointGTable p256vx publicJointIfma p256GTab 1 := .ofGTab rfl hT (by decide) (by decide) rfl
-  have hK : publicJointIfma.K = p256vx.winCfg PX PY BP := rfl
+  have hG : JointGTable p256vx publicJointAdx p256GTab 1 := .ofGTab rfl hT (by decide) (by decide) rfl rfl rfl
+  have hK : publicJointAdx.K = p256vx.winCfg PX PY BP := rfl
   have field := jointMid_field hc hK (by decide +kernel) h
   have point := jointMid_point hc hL hK h hq
   have zero := jointMid_zero hK h
   have generator := jointMid_generator hc hL hG hK hp h
-  have hm : UnitMod p256vx.C.p (2 ^ (64 * publicJointIfma.K.M.n)) := unitMod_pow_two hc.p_odd _
-  have hone : publicJointIfma.K.one < p256vx.C.p := Nat.mod_lt _ (Nat.pos_of_ne_zero (NeZero.ne p256vx.C.p))
-  have honeval : toM p256vx.C.p (2 ^ (64 * publicJointIfma.K.M.n)) publicJointIfma.K.one = 1 := by
+  have hm : UnitMod p256vx.C.p (2 ^ (64 * publicJointAdx.K.M.n)) := unitMod_pow_two hc.p_odd _
+  have hone : publicJointAdx.K.one < p256vx.C.p := Nat.mod_lt _ (Nat.pos_of_ne_zero (NeZero.ne p256vx.C.p))
+  have honeval : toM p256vx.C.p (2 ^ (64 * publicJointAdx.K.M.n)) publicJointAdx.K.one = 1 := by
     change toM p256vx.C.p (2 ^ (64 * p256vx.n)) (p256vx.mont 1) = 1
     simp only [Cfg.mont, Cfg.R, Nat.one_mul]
     exact toM_one (unitMod_pow_two hc.p_odd _)
-  have nlt : p256vx.C.n < 2 ^ (64 * publicJointIfma.K.M.n) := hc.n_lt
-  have sv4 (i : Nat) : wordsVal s.mem (s₀.gpr .rcx) (p256vx.sl i) publicJointIfma.K.M.n =
+  have nlt : p256vx.C.n < 2 ^ Joint.sbits publicJointAdx := hc.n_lt
+  have sv4 (i : Nat) : wordsVal s.mem (s₀.gpr .rcx) (p256vx.sl i) publicJointAdx.K.M.n =
       sv p256vx (s₀.gpr .rcx) s i := rfl
   have hTs := ifma_gtab hp h
-  show WP isa (.seq (Joint.prep publicJointIfma (p256vx.sl U) (p256vx.sl V)).inline
-    (vwindow publicJointIfma (jointDouble publicJointIfma.K)).inline) s _
+  show WP isa (.seq (Joint.prep publicJointAdx (p256vx.sl U) (p256vx.sl V)).inline
+    (vwindow publicJointAdx (jointDouble publicJointAdx.K)).inline) s _
   rw [jointPrep_inline]
   apply WP.seq
-  refine WP.mono (jointMulPrep_ok joint_ifma_prep_layout joint_ifma_init_layout.naf.lay field point
+  refine WP.mono (jointMulPrep_ok joint_adx_prep_layout joint_adx_init_layout.naf.lay field point
     (jointMid_affine hc hK h) zero generator (sv4 U) (sv4 V)) fun a ⟨ia, pa, ka, ua⟩ => ?_
   have hTa : GTab (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size a := ⟨by rw [ka.rd, ka.wr]; exact hTs.1, hTs.2⟩
-  refine WP.mono (vwindow_ok hL hO hcc.am3 joint_ifma_vlay joint_ifma_add_layout joint_ifma_init_layout rfl hm
-    (hcc.jdbl hL) (joint_ifma_doubler hcc hL) hone honeval hc.onG hQ (fun _ => ⟨hO, by decide, hcc.am3⟩)
+  refine WP.mono (vwindow_ok hL hO hcc.am3 joint_ifma_vlay joint_adx_add_layout joint_adx_init_layout rfl hm
+    (hcc.jdbl hL) (joint_adx_doubler hcc hL) hone honeval hc.onG hQ (fun _ => ⟨hO, by decide, hcc.am3⟩)
     (Nat.lt_trans h.u_lt nlt) (Nat.lt_trans h.v_lt nlt) (ia.to_tmv (C := p256vx.C)) pa hTa)
     fun t ⟨ct, _, _, _, ut⟩ => ?_
   exact ⟨frame_res hc ifma_frame_layout h ct (ua.trans ut), ct.point⟩
 
 /-- The joint verifier with the loop in vectors meets the verifier's functional specification. -/
 theorem jointVerify_p256_ifma_ok {s : State} (hp : VPre p256vx s) :
-    WP isa (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerifyWith p256vx ifmaPoints).inline s fun t =>
+    WP isa (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerifyU p256vx ifmaPointsI).inline s fun t =>
       (∀ r ∈ Cfg.saved.map Prod.fst, t.gpr r = s.gpr r) ∧ VPost p256vx s t := by
   have hc := p256vx_ok hI
-  refine jointVerifyWith_ok hc.toBaseCfgOk hL rfl (by decide +kernel) (by decide +kernel) hp ?_ (hw := p256vx_shared)
+  refine jointVerifyWith_ok hc.toBaseCfgOk hL rfl (by decide +kernel) (by decide +kernel) hp ?_
   intro a g hM Q hQ hRep
   exact ifmaPoints_ok hL hT hI hO hp hM hQ hRep
 
@@ -725,12 +661,12 @@ theorem jointVerify_p256_ifma_ok {s : State} (hp : VPre p256vx s) :
 theorem ifmaPoints_relCT {s₀ t₀ : State} (ps : VPre p256vx s₀) (pt : VPre p256vx t₀)
     (pub : JointPublic p256vx p256GTab s₀ t₀) :
     RelCT isa (fun s t => (∃ g, Mid p256vx s₀ (s₀.gpr .rcx) g s) ∧ (∃ h, Mid p256vx t₀ (t₀.gpr .rcx) h t))
-      ifmaPoints.inline (fun s t => X86_64.Taint.Agree (Taint.ofRegs [.rdi]) s t) := by
+      ifmaPointsI.inline (fun s t => X86_64.Taint.Agree (Taint.ofRegs [.rdi]) s t) := by
   intro s t ls lt s' t' ⟨⟨g, hs⟩, ⟨h, ht⟩⟩ es et
   have hcc := p256vx_ok hI
   have hc := hcc.toBaseCfgOk
-  have hG : JointGTable p256vx publicJointIfma p256GTab 1 := .ofGTab rfl hT (by decide) (by decide) rfl
-  have hK : publicJointIfma.K = p256vx.winCfg PX PY BP := rfl
+  have hG : JointGTable p256vx publicJointAdx p256GTab 1 := .ofGTab rfl hT (by decide) (by decide) rfl rfl rfl
+  have hK : publicJointAdx.K = p256vx.winCfg PX PY BP := rfl
   have base : s₀.gpr .rcx = t₀.gpr .rcx := pub.regs.rf.1 .rcx (by decide)
   have ht' : Mid p256vx t₀ (s₀.gpr .rcx) h t := by rw [base]; exact ht
   have fields := jointMid_field_pair hc hK (by decide +kernel) pub hs ht'
@@ -745,7 +681,7 @@ theorem ifmaPoints_relCT {s₀ t₀ : State} (ps : VPre p256vx s₀) (pt : VPre 
   have point := jointMid_point hc hL hK hs rep
   have zero := jointMid_zero hK hs
   have genS := jointMid_generator hc hL hG hK ps hs
-  have genT : JointGenerator publicJointIfma p256vx.C (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size
+  have genT : JointGenerator publicJointAdx p256vx.C (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size
       (jointCombRow hc hL hG) t := by
     rw [base, pub.sym]
     exact jointMid_generator hc hL hG hK pt ht
@@ -753,59 +689,59 @@ theorem ifmaPoints_relCT {s₀ t₀ : State} (ps : VPre p256vx s₀) (pt : VPre 
   have hTt : GTab (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size t := by
     rw [base, pub.sym]
     exact ifma_gtab pt ht
-  have hm : UnitMod p256vx.C.p (2 ^ (64 * publicJointIfma.K.M.n)) := unitMod_pow_two hc.p_odd _
-  have hone : publicJointIfma.K.one < p256vx.C.p := Nat.mod_lt _ (Nat.pos_of_ne_zero (NeZero.ne p256vx.C.p))
-  have honeval : toM p256vx.C.p (2 ^ (64 * publicJointIfma.K.M.n)) publicJointIfma.K.one = 1 := by
+  have hm : UnitMod p256vx.C.p (2 ^ (64 * publicJointAdx.K.M.n)) := unitMod_pow_two hc.p_odd _
+  have hone : publicJointAdx.K.one < p256vx.C.p := Nat.mod_lt _ (Nat.pos_of_ne_zero (NeZero.ne p256vx.C.p))
+  have honeval : toM p256vx.C.p (2 ^ (64 * publicJointAdx.K.M.n)) publicJointAdx.K.one = 1 := by
     change toM p256vx.C.p (2 ^ (64 * p256vx.n)) (p256vx.mont 1) = 1
     simp only [Cfg.mont, Cfg.R, Nat.one_mul]
     exact toM_one (unitMod_pow_two hc.p_odd _)
-  have nlt : p256vx.C.n < 2 ^ (64 * publicJointIfma.K.M.n) := hc.n_lt
-  have sv4 (a : State) (i : Nat) : wordsVal a.mem (s₀.gpr .rcx) (p256vx.sl i) publicJointIfma.K.M.n =
+  have nlt : p256vx.C.n < 2 ^ Joint.sbits publicJointAdx := hc.n_lt
+  have sv4 (a : State) (i : Nat) : wordsVal a.mem (s₀.gpr .rcx) (p256vx.sl i) publicJointAdx.K.M.n =
       sv p256vx (s₀.gpr .rcx) a i := rfl
   have u : sv p256vx (s₀.gpr .rcx) t U = sv p256vx (s₀.gpr .rcx) s U :=
     (mid_publicU ht').trans (pub.u.symm.trans (mid_publicU hs).symm)
   have v : sv p256vx (s₀.gpr .rcx) t V = sv p256vx (s₀.gpr .rcx) s V :=
     (mid_publicV ht').trans (pub.v.symm.trans (mid_publicV hs).symm)
-  have checks := joint_ifma_mul_checks
+  have checks := joint_adx_mul_checks
   -- The scalars' digits, with the generator's table.
   have prep := (jointMulPrep_relCT (base := s₀.gpr .rcx) (T := s₀.syms p256GTab.tsym)
     (row := jointCombRow hc hL hG) (u := sv p256vx (s₀.gpr .rcx) s U) (v := sv p256vx (s₀.gpr .rcx) s V)
-    joint_ifma_prep_layout joint_ifma_init_layout.naf.lay point (jointMid_affine hc hK hs) zero checks.prepG
+    joint_adx_prep_layout joint_adx_init_layout.naf.lay point (jointMid_affine hc hK hs) zero checks.prepG
     checks.prepQ).mono
-    (P' := fun (a b : State) => (FieldPair publicJointIfma.K.M (s₀.gpr .rcx) size p256vx.C.p
-        (· ∈ nafSlots publicJointIfma.K) (winRo publicJointIfma.K)
-        (tmv p256vx.C publicJointIfma.K.M.n (s₀.gpr .rcx) s) a b ∧
-      JointGenerator publicJointIfma p256vx.C (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size (jointCombRow hc hL hG) a ∧
-      JointGenerator publicJointIfma p256vx.C (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size (jointCombRow hc hL hG) b ∧
-      wordsVal a.mem (s₀.gpr .rcx) (p256vx.sl U) publicJointIfma.K.M.n = sv p256vx (s₀.gpr .rcx) s U ∧
-      wordsVal a.mem (s₀.gpr .rcx) (p256vx.sl V) publicJointIfma.K.M.n = sv p256vx (s₀.gpr .rcx) s V ∧
-      wordsVal b.mem (s₀.gpr .rcx) (p256vx.sl U) publicJointIfma.K.M.n = sv p256vx (s₀.gpr .rcx) s U ∧
-      wordsVal b.mem (s₀.gpr .rcx) (p256vx.sl V) publicJointIfma.K.M.n = sv p256vx (s₀.gpr .rcx) s V) ∧
+    (P' := fun (a b : State) => (FieldPair publicJointAdx.K.M (s₀.gpr .rcx) size p256vx.C.p
+        (· ∈ nafSlots publicJointAdx.K) (winRo publicJointAdx.K)
+        (tmv p256vx.C publicJointAdx.K.M.n (s₀.gpr .rcx) s) a b ∧
+      JointGenerator publicJointAdx p256vx.C (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size (jointCombRow hc hL hG) a ∧
+      JointGenerator publicJointAdx p256vx.C (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size (jointCombRow hc hL hG) b ∧
+      wordsVal a.mem (s₀.gpr .rcx) (p256vx.sl U) publicJointAdx.K.M.n = sv p256vx (s₀.gpr .rcx) s U ∧
+      wordsVal a.mem (s₀.gpr .rcx) (p256vx.sl V) publicJointAdx.K.M.n = sv p256vx (s₀.gpr .rcx) s V ∧
+      wordsVal b.mem (s₀.gpr .rcx) (p256vx.sl U) publicJointAdx.K.M.n = sv p256vx (s₀.gpr .rcx) s U ∧
+      wordsVal b.mem (s₀.gpr .rcx) (p256vx.sl V) publicJointAdx.K.M.n = sv p256vx (s₀.gpr .rcx) s V) ∧
       GTab (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size a ∧ GTab (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size b)
     (fun _ _ h => h.1) (fun _ _ h => h)
   have prep' := prep.wp (F₁ := GTab (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size)
     (F₂ := GTab (s₀.gpr .rcx) (s₀.syms p256GTab.tsym) size)
     (fun a b ⟨⟨p, ga, gb, au, av, bu, bv⟩, ta, tb⟩ =>
-      ⟨WP.mono (jointMulPrep_ok joint_ifma_prep_layout joint_ifma_init_layout.naf.lay p.1 point
+      ⟨WP.mono (jointMulPrep_ok joint_adx_prep_layout joint_adx_init_layout.naf.lay p.1 point
           (jointMid_affine hc hK hs) zero ga au av)
         (fun x ⟨_, _, kx, _⟩ => ⟨by rw [kx.rd, kx.wr]; exact ta.1, ta.2⟩),
-       WP.mono (jointMulPrep_ok joint_ifma_prep_layout joint_ifma_init_layout.naf.lay p.2 point
+       WP.mono (jointMulPrep_ok joint_adx_prep_layout joint_adx_init_layout.naf.lay p.2 point
           (jointMid_affine hc hK hs) zero gb bu bv)
         (fun x ⟨_, _, kx, _⟩ => ⟨by rw [kx.rd, kx.wr]; exact tb.1, tb.2⟩)⟩)
   have win := vwindow_relCT (base := s₀.gpr .rcx) (T := s₀.syms p256GTab.tsym) (row := jointCombRow hc hL hG)
-    (double := jointDouble publicJointIfma.K) (E₀ := tmv p256vx.C publicJointIfma.K.M.n (s₀.gpr .rcx) s)
-    hL hO hcc.am3 joint_ifma_vchecks joint_ifma_vlay joint_ifma_add_layout joint_ifma_init_layout rfl hm (hcc.jdbl hL)
-    (joint_ifma_doubler hcc hL) hone honeval hc.onG hQ (fun _ => ⟨hO, by decide, hcc.am3⟩) checks.cached
+    (double := jointDouble publicJointAdx.K) (E₀ := tmv p256vx.C publicJointAdx.K.M.n (s₀.gpr .rcx) s)
+    hL hO hcc.am3 joint_ifma_vchecks joint_ifma_vlay joint_adx_add_layout joint_adx_init_layout rfl hm (hcc.jdbl hL)
+    (joint_adx_doubler hcc hL) hone honeval hc.onG hQ (fun _ => ⟨hO, by decide, hcc.am3⟩) checks.cached
     checks.fixed checks.table checks.cache checks.seed checks.counter joint_ifma_zero_ct
     (Nat.lt_trans hs.u_lt nlt) (Nat.lt_trans hs.v_lt nlt)
-  have ct : RelCT isa _ (.seq (Joint.prep publicJointIfma (p256vx.sl U) (p256vx.sl V))
-      (vwindow publicJointIfma (jointDouble publicJointIfma.K)).inline) _ :=
+  have ct : RelCT isa _ (.seq (Joint.prep publicJointAdx (p256vx.sl U) (p256vx.sl V))
+      (vwindow publicJointAdx (jointDouble publicJointAdx.K)).inline) _ :=
     RelCT.seq (prep'.mono (fun _ _ h => h) (fun _ _ ⟨⟨p, wa, wb⟩, ta, tb⟩ => ⟨p, ⟨wa, ta⟩, wb, tb⟩)) win
-  have es' : Exec isa (.seq (Joint.prep publicJointIfma (p256vx.sl U) (p256vx.sl V))
-      (vwindow publicJointIfma (jointDouble publicJointIfma.K)).inline) s ls s' := by
+  have es' : Exec isa (.seq (Joint.prep publicJointAdx (p256vx.sl U) (p256vx.sl V))
+      (vwindow publicJointAdx (jointDouble publicJointAdx.K)).inline) s ls s' := by
     rw [← jointPrep_inline]; exact es
-  have et' : Exec isa (.seq (Joint.prep publicJointIfma (p256vx.sl U) (p256vx.sl V))
-      (vwindow publicJointIfma (jointDouble publicJointIfma.K)).inline) t lt t' := by
+  have et' : Exec isa (.seq (Joint.prep publicJointAdx (p256vx.sl U) (p256vx.sl V))
+      (vwindow publicJointAdx (jointDouble publicJointAdx.K)).inline) t lt t' := by
     rw [← jointPrep_inline]; exact et
   obtain ⟨trace, post⟩ := ct _ _ _ _ _ _
     ⟨⟨fields, genS, genT, sv4 s U, sv4 s V, (sv4 t U).trans u, (sv4 t V).trans v⟩, hTs, hTt⟩ es' et'
@@ -817,9 +753,9 @@ theorem ifmaPoints_relCT {s₀ t₀ : State} (ps : VPre p256vx s₀) (pt : VPre 
 inputs. -/
 theorem jointVerify_p256_ifma_public_ct :
     ConstantTime isa (VPre p256vx) (JointPublic p256vx p256GTab)
-      (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerifyWith p256vx ifmaPoints).inline := by
+      (Impl.Ecdsa.Verify.X86_64.Cfg.jointVerifyU p256vx ifmaPointsI).inline := by
   have hc := p256vx_ok hI
-  refine jointVerifyWith_ct_of_points hc joint_adx_before_ct ?_ joint_adx_after_ct (hw := p256vx_shared)
+  refine jointVerifyWith_ct_of_points hc joint_adx_before_ct ?_ joint_adx_after_ct
   intro s₀ t₀ ps pt pub
   exact ifmaPoints_relCT hL hT hI hO ps pt pub
 
@@ -838,9 +774,8 @@ end
 vectors, meets the contract of `vg_ecdsa_p256_verify`, as the other joint
 verifiers do (`JointVerified.lean`): correct (`jointVerify_p256_ifma_ok`) and
 constant time between runs from the same public inputs
-(`jointVerify_p256_ifma_public_ct`), with its calls inlined; MXCSR's control
-bits kept, as the loop loads MXCSR only between saving it in `r12` and loading
-it back (`ctlOk`).
+(`jointVerify_p256_ifma_public_ct`), with its calls inlined; nothing loads
+MXCSR.
 -/
 
 @[expose] public section
@@ -854,15 +789,21 @@ def jointVerifyP256IfmaErased : Prog isa := Code.erase jointVerifyP256Ifma
 
 materialize_shared jointVerifyP256IfmaErased
 
-theorem jointVerifyP256Ifma_inlineOk : jointVerifyP256Ifma.InlineOk = true :=
-  Code.inlineOk_of_erase (show jointVerifyP256IfmaErased.InlineOk = true by lit_decide)
+/-- `InlineOkN`, calls nested three deep (the loop over the digits, `vg_p256_joint_adx`, calls the end of
+its additions, which calls the products of its doubling). -/
+theorem jointVerifyP256Ifma_inlineOk : jointVerifyP256Ifma.InlineOkN 3 = true :=
+  Code.inlineOkN_of_erase (show jointVerifyP256IfmaErased.InlineOkN 3 = true by lit_decide)
 
-theorem jointVerifyP256Ifma_rsp :
-    jointVerifyP256Ifma.allInstrs (fun i => !Taint.clobbers i .rsp) = true :=
-  Code.allInstrs_of_erase (fun i => by rw [Instr.clobbers_erase])
-    (show jointVerifyP256IfmaErased.allInstrs _ = true by lit_decide)
+/-- The code the proofs run, with `Joint.window` inline. -/
+abbrev jointVerifyP256IfmaF : Prog isa :=
+  Impl.Ecdsa.Verify.X86_64.Cfg.jointVerifyU p256vx ifmaPointsI
 
-theorem jointVerifyP256Ifma_ctl : ctlOk jointVerifyP256Ifma = true := by lit_decide
+theorem jointVerifyP256Ifma_inlineAll : jointVerifyP256Ifma.inlineAll = jointVerifyP256IfmaF.inline := by
+  kernel_rfl
+
+theorem jointVerifyP256Ifma_rspMxcsr :
+    jointVerifyP256Ifma.allInstrs (fun i => !Taint.clobbers i .rsp && !loadsMxcsr i) = true :=
+  Code.rspMxcsr_of_erase (show jointVerifyP256IfmaErased.allInstrs _ = true by lit_decide)
 
 section
 variable (hL : Law Spec.P256.curve)
@@ -871,16 +812,17 @@ variable (hL : Law Spec.P256.curve)
 include hL hT hI hO
 
 theorem jointVerify_x86_ifma (s : State) (hs : verifyGX86_64.pre s) :
-    ∃ t s', Exec isa jointVerifyP256Ifma.inline s t s' ∧ abiPreserved s s' ∧ verifyGX86_64.post s s' :=
-  verify_abi_of_wp_ctl hs (jointVerify_p256_ifma_ok hL hT hI hO (preG_of_x hs))
-    (by rw [Code.allInstrs_inline]; exact jointVerifyP256Ifma_rsp) (ctlOk_inline jointVerifyP256Ifma_ctl)
-    (Code.noCalls_inline jointVerifyP256Ifma_inlineOk)
+    ∃ t s', Exec isa jointVerifyP256Ifma.inlineAll s t s' ∧ abiPreserved s s' ∧ verifyGX86_64.post s s' := by
+  rw [jointVerifyP256Ifma_inlineAll]
+  exact verify_abi_of_wp hs (jointVerify_p256_ifma_ok hL hT hI hO (preG_of_x hs))
+    (by rw [← jointVerifyP256Ifma_inlineAll]; exact Code.allInstrs_inlineAll jointVerifyP256Ifma_rspMxcsr)
+    (by rw [← jointVerifyP256Ifma_inlineAll]; exact Code.noCalls_inlineAll jointVerifyP256Ifma_inlineOk)
 
 theorem jointVerify_ifma_ct :
     ConstantTime isa
       (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts)).pre
       (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts)).pub
-      jointVerifyP256Ifma.inline := by
+      jointVerifyP256IfmaF.inline := by
   intro s₁ s₂ t₁ t₂ s₁' s₂' pre₁ pre₂ pub e₁ e₂
   exact jointVerify_p256_ifma_public_ct hL hT hI hO _ _ _ _ _ _
     (show VPre p256vx s₁ from { preG_of (impliesG.pre _ pre₁) with })
@@ -888,20 +830,21 @@ theorem jointVerify_ifma_ct :
     (show JointPublic p256vx p256GTab s₁ s₂ from { jointPublic_of_spec pub with }) e₁ e₂
 
 theorem jointVerify_verified_ifma : Verified X86_64.target jointVerifyP256Ifma
-    (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts) 8) :=
-  Verified.of_inline (k₀ := verifyGK₀) jointVerifyP256Ifma_inlineOk
+    (Proof.Ecdsa.verifyContract Spec.Ecdsa.P256.inst (X86_64.abi.withConsts p256v.combConsts) 24) :=
+  Verified.of_inlineAll (k₀ := verifyGK₀) jointVerifyP256Ifma_inlineOk (by decide)
     (fun s hs => jointVerify_x86_ifma hL hT hI hO s (impliesG.pre _ hs))
-    (jointVerify_ifma_ct hL hT hI hO) impliesG8 (fun _ h => Sig.clear_of_pre_consts h) (fun _ _ _ _ _ hp => hp)
-    fun s₁ s₂ h₁ h₂ hp => (impliesG.pub s₁ s₂ (Sig.pre_stack0 h₁) (Sig.pre_stack0 h₂) hp).1
+    (by rw [jointVerifyP256Ifma_inlineAll]; exact jointVerify_ifma_ct hL hT hI hO) impliesG24
+    (fun _ h => Sig.clearN_of_pre_consts (d := 2) h) (fun _ _ _ _ _ hp => hp)
+    fun s₁ s₂ h₁ h₂ hp => (impliesG.pub s₁ s₂ (Sig.pre_stack0_le h₁) (Sig.pre_stack0_le h₂) hp).1
 
 /-- `vg_ecdsa_p256_verify_ifma`, taking the hash function's output: `jointVerify_verified_ifma`,
 run on the `len` bytes of the hash (`verifyHash_verified_cons`). -/
 theorem verifyHash_verified_ifma : Verified X86_64.target
     (Impl.Ecdsa.X86_64.VerifyHash.verifyHash Spec.Ecdsa.P256.inst.curve.len false jointVerifyP256Ifma)
-    (Spec.Ecdsa.P256.inst.verifyHashContract (X86_64.abi.withConsts p256v.combConsts) 96) :=
+    (Spec.Ecdsa.P256.inst.verifyHashContract (X86_64.abi.withConsts p256v.combConsts) 112) :=
   Hash.verifyHash_verified_cons Proof.Ecdsa.Verify.p256_len (by decide) (jointVerify_verified_ifma hL hT hI hO)
     (Code.all_of_spTest (by lit_decide)) (by lit_decide) (by taint_decide)
-    (Hash.hashSat_cons (by decide) satG_spec8 (by decide) fun r hr => by
+    (Hash.hashSat_cons (by decide) satG_spec24 (by decide) fun r hr => by
       simp only [satStateG, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl | rfl | rfl | rfl <;> exact Region.disjoint_of_sep (by decide))
 
@@ -912,16 +855,16 @@ theorem verifyHashIfma_codeSp : (Impl.Ecdsa.X86_64.VerifyHash.verifyHash Spec.Ec
 /-- `vg_ecdsa_p256_verify_ifma` as emitted (`Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex`), its cleanup included,
 meets its contract in constant time and returns without secret residue. -/
 theorem verifyHashIfma_scrubbed :
-    VerifiedScrubbed X86_64.target (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma)
-      (Spec.Ecdsa.P256.verifyHashApi.contract (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 96) 32 :=
+    VerifiedScrubbed X86_64.target (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma 112)
+      (Spec.Ecdsa.P256.verifyHashApi.contract (X86_64.abi.withConsts Impl.P256.X86_64.p256v.combConsts) 112) 32 :=
   X86_64.Scrub.verifiedScrubbedAll (api := Spec.Ecdsa.P256.verifyHashApi)
     { code := Impl.Ecdsa.X86_64.VerifyHash.verifyHash Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma
-      stack := 96
+      stack := 112
       verified := verifyHash_verified_ifma hL hT hI hO
-      spSafe := verifyHashIfma_codeSp } .evex (VG.Proof.EcKey.X86_64.Scrub.verifyHashOut_consts 96 Spec.Ecdsa.P256.inst Impl.P256.X86_64.p256v.combConsts)
+      spSafe := verifyHashIfma_codeSp } .evex (VG.Proof.EcKey.X86_64.Scrub.verifyHashOut_consts 112 Spec.Ecdsa.P256.inst Impl.P256.X86_64.p256v.combConsts)
 
 omit hL hT hI hO in
-theorem verifyHashIfma_spSafe : (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma).all (fun i => !VG.X86_64.isa.writesSp i) = true :=
+theorem verifyHashIfma_spSafe : (Impl.Ecdsa.X86_64.VerifyHash.Fn.verifyHashEvex Spec.Ecdsa.P256.inst.curve.len false Impl.Ecdsa.Verify.X86_64.jointVerifyP256Ifma 112).all (fun i => !VG.X86_64.isa.writesSp i) = true :=
   X86_64.Scrub.scrubKs_spSafe verifyHashIfma_codeSp
 
 end

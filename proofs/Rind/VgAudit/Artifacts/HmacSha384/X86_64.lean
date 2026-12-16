@@ -15,5 +15,5 @@ public def rind.vg.x86_64.vg_hmac_sha384_init_avx512 :
   rind.vg.ofVerified rind.vg.x86_64.vg_hmac_sha384_init_avx512.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_hmac_sha384_init_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_hmac_sha384_init_avx512

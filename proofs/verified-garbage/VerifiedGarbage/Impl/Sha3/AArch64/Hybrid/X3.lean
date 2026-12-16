@@ -19,10 +19,10 @@ rounds and of two general rounds are interleaved (`AArch64Weave.weave`); the
 loop's 12 iterations do 24 of each.
 
 `x30` points to a window of the memory of the two states, which are in
-registers: 24 bytes for the lanes the general rounds spill, and, 32 bytes on,
-the iteration's two round constants. It advances by 16 bytes: the table ends
-224 bytes in. The frame holds the callee-saved registers, the pointers and the
-count of iterations.
+registers: 24 bytes for the lanes the general rounds spill, the count of the
+iterations left, and the iteration's two round constants. It advances by 16
+bytes: the table ends 224 bytes in, and the callee-saved registers and the
+pointers follow it. So the function needs no stack.
 -/
 
 @[expose] public section
@@ -68,12 +68,10 @@ def genBody : List Instr := conf.round 0 ++ genIota 0 ++ conf.round 1 ++ genIota
 /-- Two rounds of all three states. -/
 def rounds : List Instr := weave vecBody genBody
 
-def frameBytes : Nat := 128
-
-/-- The frame: the callee-saved registers, then the pointers, then the count. -/
-def saveG : List Instr := (List.range 11).map fun i => .strSp (savedReg i) (8 * i)
-def restoreG : List Instr := (List.range 11).map fun i => .ldrSp (savedReg i) (8 * i)
-def ptrs : List Instr := [.strSp .x0 88, .strSp .x1 96, .strSp .x2 104]
+/-- After the table: the callee-saved registers, then the pointers. -/
+def saveG : List Instr := (List.range 11).map fun i => .str .x (savedReg i) .x0 (224 + 8 * i)
+def restoreG : List Instr := (List.range 11).map fun i => .ldr .x (savedReg i) .x0 (224 + 8 * i)
+def ptrs : List Instr := [.str .x .x1 .x0 312, .str .x .x2 .x0 320]
 
 /-- The table of round constants, 32 bytes into the window's memory. -/
 def rcStore : List Instr :=
@@ -85,24 +83,22 @@ def loadThird : List Instr :=
   ((List.range 25).filter (· != 1)).map (fun i => .ldr .x (lreg i) .x1 (8 * i)) ++ ([.ldr .x .x1 .x1 8] : List Instr)
 
 def storeThird : List Instr :=
-  ([.ldrSp .x16 96] : List Instr) ++ (List.range 25).map fun i => .str .x (lreg i) .x16 (8 * i)
+  ([.ldr .x .x16 .x30 120] : List Instr) ++ (List.range 25).map fun i => .str .x (lreg i) .x16 (8 * i)
 
-/-- What follows the rounds in an iteration. -/
+/-- What follows the rounds in an iteration: the count moves to the next window, over a constant of this one. -/
 def next : List Instr :=
-  [.addImm .x .x30 .x30 16, .ldrSp .x16 112, .subImm .x .x16 .x16 1, .strSp .x16 112]
+  [.ldr .x .x16 .x30 24, .subImm .x .x16 .x16 1, .str .x .x16 .x30 40, .addImm .x .x30 .x30 16]
 
 def enter : List Instr :=
-  Sha3.Vector.save .x2 0 ++ saveG ++ ptrs ++ Neon.Pair.load .x0 ++ rcStore ++
-  ([.movz .x .x16 12 0, .strSp .x16 112, .addImm .x .x30 .x0 0] : List Instr) ++ loadThird
+  Sha3.Vector.save .x2 0 ++ Neon.Pair.load .x0 ++ saveG ++ ptrs ++ rcStore ++
+  ([.movz .x .x16 12 0, .str .x .x16 .x0 24, .addImm .x .x30 .x0 0] : List Instr) ++ loadThird
 
 def leave : List Instr :=
-  storeThird ++ ([.ldrSp .x0 88] : List Instr) ++ Neon.Pair.store .x0 ++
-  ([.ldrSp .x2 104] : List Instr) ++ Sha3.Vector.restore .x2 0 ++ restoreG
+  storeThird ++ ([.subImm .x .x0 .x30 192, .ldr .x .x2 .x0 320] : List Instr) ++ restoreG ++ Neon.Pair.store .x0 ++
+  Sha3.Vector.restore .x2 0
 
 def vector : Prog isa :=
-  .frame (.alloc frameBytes)
-    (.seq (.block enter) (.seq (.loop (.seq (.block rounds) (.block next)) (.nonzero .x .x16)) (.block leave)))
-    (.free frameBytes)
+  .seq (.block enter) (.seq (.loop (.seq (.block rounds) (.block next)) (.nonzero .x .x16)) (.block leave))
 
 open VG.Impl.Sha3.AArch64.Scalar (save restore load store callCore)
 

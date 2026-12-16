@@ -9,17 +9,16 @@ import VerifiedGarbage.Proof.Gcm.Spec
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.AddrArith
+public import VerifiedGarbage.Proof.Framework.AArch64.Call
 import VerifiedGarbage.Proof.Aes.AArch64.CodeLit
 import VerifiedGarbage.Proof.Framework.Contract
 
 /-!
-# Interleaved counter mode and GHASH on AArch64: `enc` and `dec`
+# Interleaved counter mode and GHASH on AArch64: `dec`
 
 Untrusted: everything here is checked by Lean. `finish_ok`: `Y` and the
-counter stored back; `enc_ok`, `dec_ok`: `Impl.Gcm.AArch64.Stitch.enc` and
-`dec` meet `EPost` and `DPost` from a state of `KPre`, for any `ghPart`
-that is GHASH (`Gh8Ok`); `decM_ok`: `dec to` meets `DPostT` from a state of
-`KPreM`, the plaintext over the text or, out of place, at the destination.
+counter stored back; `decM_ok`: `Impl.Gcm.AArch64.Stitch.dec to` meets `DPostT` from a state of
+`KPreM`, for any `ghPart` that is GHASH (`Gh8Ok`), the plaintext over the text or, out of place, at the destination.
 -/
 
 @[expose] public section
@@ -138,19 +137,48 @@ theorem finish_ok {s₀ : State} {to : Bool} (hp : KPreM s₀ to) {hb : Nat → 
 
 /-! ## The loops -/
 
-/-- The decryption to `op s₀ to`: over the text, or out of place. -/
-theorem decM_ok {s₀ : State} {to : Bool} (hp : KPreM s₀ to) (gh : Gh8Ok) :
-    WP isa (dec to) s₀ (DPostT s₀ to) := by
-  unfold dec
+/-- The decryption to `x15`: over the text, or out of place. -/
+theorem openBuffers_ok {s₀ : State} (hp : KPreM s₀ true) (gh : Gh8Ok) :
+    WP isa openBuffers s₀ (DPostT s₀ true) := by
+  unfold openBuffers
   refine WP.seq (WP.mono (setup_ok hp (blockO s₀)) fun s₁ hI₁ => ?_)
-  refine WP.seq (WP.mono (byRounds_ok hp (f := fun nr => decLoop nr to) hI₁ fun s hI => decLoop_ok hp gh hI)
+  refine WP.seq (WP.mono (byRounds_ok hp (f := decLoop) hI₁ fun s hI => decLoop_ok hp gh hI)
     fun s₂ hI₂ => ?_)
   refine WP.mono (finish_ok hp hI₂) fun s' h => ⟨ctr32_of_dataInvM h.data, h.ctr, ?_, h.frame,
     h.gpr, h.sp, h.rd, h.wr⟩
   rw [h.y]
   rfl
 
-theorem dec_ok {s₀ : State} (hp : KPre s₀) (gh : Gh8Ok) : WP isa dec s₀ (DPost s₀) :=
-  WP.mono (decM_ok hp.toM gh) fun _ h => ⟨h.data, h.ctr, h.y, h.frame, h.gpr, h.sp, h.rd, h.wr⟩
+/-- Calling the shared kernel preserves the link register for the architectural return. -/
+theorem openCall_ok {s : State} (hp : KPreM s true) (gh : Gh8Ok) :
+    WP isa openCall s (fun u => DPostT s true u (kRegsT true ++ linkRegs)) := by
+  have hp' : KPreM s.callEntry true := ⟨hp.rounds, hp.nb1, hp.k_in, hp.y_in, hp.c_in, hp.d_in, hp.o_in,
+    hp.t_in, hp.o_k, hp.o_y, hp.o_c, hp.o_t, hp.d_o, hp.y_c, hp.wrap_d, hp.wrap_o, hp.wrap_k, hp.wrap_t, hp.wrap_s,
+    hp.tbl⟩
+  obtain ⟨tr, u, run, h⟩ := openBuffers_ok hp' gh
+  refine ⟨_, _, Exec.call (call_callEntry s) run ?_, h.data, h.ctr, h.y, h.frame, ?_, h.sp, h.rd, h.wr⟩
+  · simp only [isa, ret, h.gpr .x30 (by decide), ite_true]
+  · intro r hr
+    simp only [List.mem_append, not_or] at hr
+    exact (h.gpr r hr.1).trans (s.callEntry_gpr hr.2)
+
+/-- The decryption to `op s₀ to`: over the text, whose address it passes as
+the destination, or out of place. -/
+theorem decM_ok {s₀ : State} {to : Bool} (hp : KPreM s₀ to) (gh : Gh8Ok) :
+    WP isa (dec to) s₀ (fun u => DPostT s₀ to u (kRegsT true ++ linkRegs)) := by
+  cases to with
+  | true => exact openCall_ok hp gh
+  | false =>
+    let u := s₀.write .x .x15 (dp s₀)
+    have ru : runBlock isa [.addImm .x .x15 .x23 0] s₀ = some u := by
+      rw [runBlock_cons, exec_addImm_x (by decide), runStep_some, runBlock_nil]
+      simp [u, dp, State.read, Size.bits]
+    have pu : KPreM u true := ⟨hp.rounds, hp.nb1, hp.k_in, hp.y_in, hp.c_in, hp.d_in, hp.o_in,
+      hp.t_in, hp.o_k, hp.o_y, hp.o_c, hp.o_t, fun _ => .inl rfl, hp.y_c, hp.wrap_d, hp.wrap_o, hp.wrap_k, hp.wrap_t,
+      hp.wrap_s, hp.tbl⟩
+    refine WP.seq (WP.of_runBlock ⟨u, ru, WP.mono (openCall_ok pu gh) fun t z => ?_⟩)
+    refine ⟨z.data, z.ctr, z.y, z.frame, ?_, z.sp, z.rd, z.wr⟩
+    intro r h
+    exact (z.gpr r h).trans (gpr_write_of_ne _ _ _ fun e => h (e ▸ List.mem_cons_self))
 
 end VG.Proof.Gcm.AArch64.Stitch

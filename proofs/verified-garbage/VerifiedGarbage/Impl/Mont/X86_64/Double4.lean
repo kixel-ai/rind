@@ -12,7 +12,7 @@ open VG.X86_64
 namespace Double4
 
 def sum : List Instr :=
-  [.mov32 .r12 (.imm 0), .alu .add .r8 (.reg .r8), .alu .adc .r9 (.reg .r9),
+  [.alu32 .xor .r12 (.reg .r12), .alu .add .r8 (.reg .r8), .alu .adc .r9 (.reg .r9),
    .alu .adc .r10 (.reg .r10), .alu .adc .r11 (.reg .r11), .alu .adc .r12 (.imm 0)]
 
 end Double4

@@ -7,13 +7,13 @@ import all VerifiedGarbage.Artifacts.EcdsaP384.X86_64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.x86_64.vg_ecdsa_p384_verify_adx.artifact :=
-  rind.vg.artifact VG.Artifacts.EcdsaP384.X86_64.artifacts "vg_ecdsa_p384_verify_adx" (by decide +kernel)
+@[expose] public def rind.vg.x86_64.vg_ecdsa_p384_verify_avx2.artifact :=
+  rind.vg.artifact VG.Artifacts.EcdsaP384.X86_64.artifacts "vg_ecdsa_p384_verify_avx2" (by decide +kernel)
 
-public def rind.vg.x86_64.vg_ecdsa_p384_verify_adx :
-    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_ecdsa_p384_verify_adx" :=
-  rind.vg.ofVerified rind.vg.x86_64.vg_ecdsa_p384_verify_adx.artifact.verified.verified rfl
+public def rind.vg.x86_64.vg_ecdsa_p384_verify_avx2 :
+    rind.vg.Source VG.X86_64.target Cosim.ProgsX86_64.x86_64Routines "vg_ecdsa_p384_verify_avx2" :=
+  rind.vg.ofVerified rind.vg.x86_64.vg_ecdsa_p384_verify_avx2.artifact.verified.verified rfl
 
-/-- info: 'rind.vg.x86_64.vg_ecdsa_p384_verify_adx' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.vg.x86_64.vg_ecdsa_p384_verify_adx
+/-- info: 'rind.vg.x86_64.vg_ecdsa_p384_verify_avx2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.vg.x86_64.vg_ecdsa_p384_verify_avx2

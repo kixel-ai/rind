@@ -1,5 +1,6 @@
 module
 
+public import VerifiedGarbage.Impl.MlDsa.AArch64.Optimized.MatrixMask
 public import VerifiedGarbage.Impl.MlDsa.AArch64.Call
 public import VerifiedGarbage.Impl.MlKem.AArch64.Top
 
@@ -38,15 +39,13 @@ def SV : Nat := 840
 verification call. -/
 structure Prims where
   suffix : String := ""
+  /-- The suffix of `rej3`, which calls only the paired-state kernels. -/
+  pairSuffix : String := ""
   ntt : Prog isa
-  add : Prog isa
   rejNtt : Prog isa
-  rej4 : Prog isa
+  rej3 : Prog isa
   ball : Prog isa
-  power2Round : Prog isa
   normLt : Prog isa
-  simpleBitPack : Prog isa
-  bitPack : Prog isa
   bitUnpack : Prog isa
   unpackT1 : Prog isa
   hintUnpack : Prog isa
@@ -54,12 +53,12 @@ structure Prims where
 section
 variable (P : Prims) (ss : Ptr)
 
-def rejNttAt (seed a : Ptr) : Prog isa :=
-  .seq (.block (glue [(.x0, .ptr seed), (.x1, .ptr a), (.x2, .ptr ss)])) P.rejNtt
+def rejNttAt (seed a : Ptr) (via : Bool := false) : Prog isa :=
+  callAt ("vg_mldsa_rej_ntt_poly" ++ P.suffix) P.rejNtt [(.x0, .ptr seed), (.x1, .ptr a), (.x2, .ptr ss)] via 40
 
-/-- Four `RejNTTPoly` outputs, with 136 bytes of seeds and 8192 bytes of scratch. -/
-def rej4At (seed a : Ptr) : Prog isa :=
-  callAt ("vg_mldsa_rej_ntt_poly4" ++ P.suffix) P.rej4 [(.x0,.ptr seed),(.x1,.ptr a),(.x2,.ptr ss)]
+/-- Three `RejNTTPoly` outputs, with 102 bytes of seeds and 8192 bytes of scratch. -/
+def rej3At (seed a : Ptr) (via : Bool := false) : Prog isa :=
+  callAt ("vg_mldsa_rej_ntt_poly3" ++ P.pairSuffix) P.rej3 [(.x0,.ptr seed),(.x1,.ptr a),(.x2,.ptr ss)] via 8
 
 def ballAt (ct : Ptr) (len tau : Nat) (c : Ptr) : Prog isa :=
   callAt ("vg_mldsa_sample_in_ball" ++ P.suffix) P.ball
@@ -83,19 +82,12 @@ end
 
 /-! ## Results -/
 
-/-- The polynomial at `a` masked by the result `w0` (0 or 1) of the sampler
-that wrote it: unchanged if 1, and zero if 0, so that it is reduced either
-way, without a branch. `w8 ← -w0`, then each coefficient `∧ w8`. -/
-def mask (a : Ptr) : Prog isa :=
-  .seq (.block (([.movz .x .x8 0 0, .sub .w .x8 .x8 .x0] : List Instr) ++ lea .x1 a.1 a.2 ++ ([.movz .x .x2 256 0] : List Instr)))
-    (.loop (.block [.ldr .w .x9 .x1 0, .logic .and .w .x9 .x9 .x8, .str .w .x9 .x1 0, .addImm .x .x1 .x1 4,
-      .subImm .x .x2 .x2 1]) (.nonzero .x .x2))
+/-- The polynomial at `a` masked by the result `w0` of the sampler that wrote it. -/
+abbrev mask (a : Ptr) : Prog isa := Optimized.MatrixMask.code a 256
 
-/-- Mask four consecutive sampled polynomials with their common result. -/
-def mask4 (a : Ptr) : Prog isa :=
-  .seq (.block (([.movz .x .x8 0 0, .sub .w .x8 .x8 .x0] : List Instr) ++ lea .x1 a.1 a.2 ++ ([.movz .x .x2 1024 0] : List Instr)))
-    (.loop (.block [.ldr .w .x9 .x1 0, .logic .and .w .x9 .x9 .x8, .str .w .x9 .x1 0, .addImm .x .x1 .x1 4,
-      .subImm .x .x2 .x2 1]) (.nonzero .x .x2))
+/-- Mask three consecutive sampled polynomials with their common result, which is public:
+only if it is 0, since 1 leaves them as they are. -/
+def mask3 (a : Ptr) : Prog isa := .ite (.nonzero .w .x0) (.block []) (Optimized.MatrixMask.code a 768)
 
 /-- A sampler's call, its result ANDed into `x24`, and its output masked. -/
 def sampled (call : Prog isa) (a : Ptr) : Prog isa :=
@@ -108,8 +100,9 @@ def ifOk (c : Prog isa) : Prog isa := .ite (.nonzero .x .x24) c (.block [])
 
 /-- `H` (SHAKE256) of the pieces `ins` to the pieces `outs`, with the Keccak
 state at `scratch + 0` and its working space at `scratch + 200`. -/
-def shake256With (c : Impl.Sha3.AArch64.Callee) (ins outs : List Impl.MlKem.AArch64.Piece) : Prog isa :=
-  Impl.MlKem.AArch64.hashWith c .x28 0 200 136 0x1f ins outs
+def shake256With (c : Impl.Sha3.AArch64.Callee) (ins outs : List Impl.MlKem.AArch64.Piece)
+    (via : Bool := false) : Prog isa :=
+  Impl.MlKem.AArch64.hashWith c .x28 0 200 136 0x1f ins outs via
 
 /-! ## Entry and exit -/
 

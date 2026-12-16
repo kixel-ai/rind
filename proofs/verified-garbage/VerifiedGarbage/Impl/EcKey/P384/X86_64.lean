@@ -26,9 +26,9 @@ open VG.X86_64
 open VG.Impl.Scrub.X86_64 (scrubAll)
 
 /-- `vg_ec_p384_public_key` as emitted: its code, then its cleanup. -/
-def publicKeyP384 : Prog isa := scrubAll .sse 32 8 _root_.VG.Impl.EcKey.X86_64.publicKeyP384
+def publicKeyP384 : Prog isa := scrubAll .sse 32 16 _root_.VG.Impl.EcKey.X86_64.publicKeyP384
 
 /-- `vg_ec_p384_public_key_adx` as emitted: its code, then its cleanup. -/
-def publicKeyP384Adx : Prog isa := scrubAll .avx 32 8 _root_.VG.Impl.EcKey.X86_64.publicKeyP384Adx
+def publicKeyP384Adx : Prog isa := scrubAll .avx 32 16 _root_.VG.Impl.EcKey.X86_64.publicKeyP384Adx
 
 end VG.Impl.EcKey.X86_64.Fn

@@ -265,9 +265,9 @@ theorem authMasks_ok (v : GcmImpl) {s : State} {Ctx W SP D : Addr} {n al N : Nat
       b.gpr .rbx=BitVec.ofNat 64 al ∧ b.gpr .rbp=BitVec.ofNat 64 N ∧
       (∀ r, r≠.rbx → r≠.rbp → b.gpr r=u.gpr r) ∧ b.mem=u.mem ∧ b.rd=u.rd ∧ b.wr=u.wr := by
     refine ⟨_,by xrun [authLens,ad.env.r15,q₄,q₅],?_,?_,?_,?_,?_,?_⟩
-    · simp [gpr_setReg,kp 184 (by decide) (by decide),hal]
-    · simp [gpr_setReg,kp 192 (by decide) (by decide),htl]
-    · intro r a b;simp [gpr_setReg,a,b]
+    · simp [gpr_setReg, kp 184 (by decide) (by decide),hal]
+    · simp [gpr_setReg, kp 192 (by decide) (by decide),htl]
+    · intro r a b;simp [gpr_setReg, a,b]
     all_goals rfl
   refine WP.seq (WP.of_runBlock ⟨b,rn,?_⟩)
   have eb := ad.env.keep (s':=b) (fun r hr => by

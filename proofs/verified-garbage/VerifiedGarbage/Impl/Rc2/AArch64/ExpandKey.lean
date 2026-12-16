@@ -75,7 +75,7 @@ def expandReduce : Prog isa :=
 
 def expandKey : Prog isa :=
   .seq (.block (save .x4 0 ++
-      [rr .x19 .x0, rr .x20 .x1, rr .x21 .x3, rr .x22 .x2, imm .x23 0]))
+      [rr .x19 .x0, rr .x20 .x1, rr .x21 .x3, rr .x22 .x2, imm .x23 0] ++ loadPi))
     (.seq expandCopyFill (.seq expandReduce (.block (restore .x4 0))))
 
 end VG.Impl.Rc2.AArch64

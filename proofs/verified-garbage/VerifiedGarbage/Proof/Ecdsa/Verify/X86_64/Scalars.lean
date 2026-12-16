@@ -29,7 +29,7 @@ open VG.Impl.Ecdsa.Verify.X86_64 (SM' EM' RM' UM VM U V)
 variable {c : Cfg}
 
 /-- The slots `mid_ok` writes. -/
-abbrev midW : List Nat := [62, SM', TMP, ACC, PT, EM', RM', UM, VM, U, V]
+abbrev midW : List Nat := [SM', TMP, ACC, PT, EM', RM', UM, VM, U, V, DX, DY]
 
 /-- After `u` and `v`. -/
 structure Mid (c : Cfg) (s₀ : State) (base : Addr) (g : Reg → BitVec 64) (s : State) : Prop where
@@ -41,10 +41,6 @@ structure Mid (c : Cfg) (s₀ : State) (base : Addr) (g : Reg → BitVec 64) (s 
   rx : sv c base s RX = 0
   ry : sv c base s RY = c.mont 1
   rz : sv c base s RZ = 0
-  /-- The bits of `p - 2`, which only the power for more than nine words reads
-  (for nine, the second table holds the products' temporary area). -/
-  t₁ : ¬ c.n ≤ 9 → ∀ t < 64 * c.n, s.mem (off base (bitsAt c.n 1 + t)) =
-    if (c.C.p - 2).testBit t then 1 else 0
   flag : word s.mem base (c.sl FLAG) =
     mask (KeyOk c s₀ ∧ (0 < sigR c s₀ ∧ sigR c s₀ < c.C.n) ∧ (0 < sigS c s₀ ∧ sigS c s₀ < c.C.n))
   px_lt : sv c base s PX < c.C.p
@@ -68,13 +64,13 @@ structure Mid (c : Cfg) (s₀ : State) (base : Addr) (g : Reg → BitVec 64) (s 
 
 /-- A product modulo `n` on numbered slots: a call of P-521's `n`'s function
 or inline (`opProg`). -/
-abbrev mulN (c : Cfg) (o a b : Nat) : Prog isa := (opProg c.MN' (.mul (c.sl o) (c.sl a) (c.sl b))).inline
+abbrev mulN (c : Cfg) (o a b : Nat) : Prog isa := (opProgN c.MN' (.mul (c.sl o) (c.sl a) (c.sl b))).inline
 
 theorem scalars_eq (c : Cfg) : (Impl.Ecdsa.Verify.X86_64.Cfg.scalars c).inline =
     .seq (.block (c.checkRange (c.sl K) ++ c.checkRange (c.sl PT))) (mulN c SM' PT R2N) := rfl
 
 /-- A shared product, after the scalar inversion has consumed its exponent table. -/
-abbrev mulNS (c : Cfg) (o a b : Nat) : Prog isa := (opProg c.MNS (.mul (c.sl o) (c.sl a) (c.sl b))).inline
+abbrev mulNS (c : Cfg) (o a b : Nat) : Prog isa := (opProgN c.MN' (.mul (c.sl o) (c.sl a) (c.sl b))).inline
 
 theorem uv_eq (c : Cfg) : (Impl.Ecdsa.Verify.X86_64.Cfg.uv c).inline =
     .seq (mulNS c EM' D R2N) (.seq (mulNS c RM' K R2N) (.seq (mulNS c UM EM' ACC)
@@ -94,7 +90,7 @@ theorem mulN_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base si
       sv c base s' o * 2 ^ (64 * c.n) % c.C.n = sv c base s a * sv c base s b % c.C.n := by
   have h7 := hc.n10
   have hn := hs.nowrap
-  exact WP.mono (opMulN_ok hs hMN rfl rfl (sl_le c h7 ho) (sl_le c h7 ha) (sl_le c h7 hb) hB (slMul_ok (MN'_n c) (MN'_tmp c) (MN'_mo c) h7 hs hMN ho ha hb hS hB))
+  exact WP.mono (opMulNF_ok hs hMN rfl rfl (sl_le c h7 ho) (sl_le c h7 ha) (sl_le c h7 hb) hB (slMul_ok (MN'_n c) (MN'_tmp c) (MN'_mo c) h7 hs hMN ho ha hb hS hB))
     fun s' ⟨k, lt, e⟩ =>
     ⟨k.scr hs, hMN.keep (j := MN) (by decide) rfl rfl rfl rfl h7 hn k (Ne.symm hoN) (by decide),
       k.gpr, k.rd, k.wr, unch_slots (MN'_n c) rfl k.unch (l := [o, TMP]) (by simp) (by simp),
@@ -107,17 +103,17 @@ theorem mulNS_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base s
     WP isa (mulNS c o a b) s fun s' =>
       Scr s' base size ∧ ModOkW c.MN' size c.C.n s'.mem base ∧
       (∀ r, r ∉ clob c.n → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧
-      Unch base (slW c [62, o, TMP]) s.mem s'.mem ∧
+      Unch base (slW c [o, TMP]) s.mem s'.mem ∧
       (∀ {i}, i < 45 → i ≠ o → i ≠ TMP → sv c base s' i = sv c base s i) ∧
       sv c base s' o < c.C.n ∧
       sv c base s' o * 2 ^ (64 * c.n) % c.C.n = sv c base s a * sv c base s b % c.C.n := by
   have h7 := hc.n10
   have hn := hs.nowrap
-  exact WP.mono (slMulNS_ok h7 hs hMN ho ha hb hS hB) fun s' ⟨k, lt, e⟩ =>
-    ⟨k.scr hs, hMN.keepShared (j := MN) (by decide) rfl rfl rfl rfl h7 hn k (Ne.symm hoN) (by decide),
+  exact WP.mono (slMulN_ok h7 hs hMN ho ha hb hS hB) fun s' ⟨k, lt, e⟩ =>
+    ⟨k.scr hs, hMN.keep (j := MN) (by decide) rfl rfl rfl rfl h7 hn k (Ne.symm hoN) (by decide),
       k.gpr, k.rd, k.wr,
-      unch_shared_slots (MN'_n c) rfl k.unch (l := [62, o, TMP]) (by simp) (by simp) (by simp),
-      fun hi h₁ h₂ => sv_shared_keep (MN'_n c) rfl h7 hn k hi h₁ h₂, lt, e⟩
+      unch_slots (MN'_n c) rfl k.unch (l := [o, TMP]) (by simp) (by simp),
+      fun hi h₁ h₂ => sv_keep (MN'_n c) rfl h7 hn k hi h₁ h₂, lt, e⟩
 
 /-- A range of the slots `l` is one of the slots `l'`, when `l`'s are among `l'`'s. -/
 theorem slW_mem {c : Cfg} {l l' : List Nat} (h : ∀ i ∈ l, i ∈ l') {w : Nat × Nat} (hw : w ∈ slW c l) :
@@ -173,15 +169,10 @@ theorem mid_ok (hc : BaseCfgOk c) {s₀ : State} {base : Addr} {g : Reg → BitV
   obtain sm₃ : toM c.C.n (2 ^ (64 * c.n)) (sv c base s₃ SM') = Fin.ofNat c.C.n (sigS c s₀) := by
     rw [toM_r2 hnR (by rw [e₃, show sv c base s₂ R2N = _ from F₂.r2n]), v₂ (by decide) (by decide), hF.pt]
   -- `w = s^(n-2)`.
-  refine WP.seq (WP.mono_syms (nPow_ok hc hs₃ M₃ lt₃ F₃.onen
-    (fun t ht => by
-      show s₃.mem (off base (bitsAt c.n 2 + t)) = _
-      rw [tbl_unch U₃ h7 hn (j := 2) (by decide) ht (tbl_apart_slW (by decide) 2 t ht),
-        tbl_unch U₂ h7 hn (j := 2) (by decide) ht (tbl_apart_flag h0 2 t)]
-      exact hF.t₂ t ht)) fun s₄ ⟨K₄, U₄, lt₄, v₄⟩ sy₄ => ?_)
+  refine WP.seq (WP.mono_syms (nPow_ok hc hs₃ M₃ lt₃) fun s₄ ⟨K₄, U₄, lt₄, v₄⟩ sy₄ => ?_)
   obtain hs₄ := hs₃.of_keepRegs K₄ (rdi_not_invClob _)
   obtain F₄ := F₃.unch h7 hn fixedOk_pwW U₄
-  obtain e₄ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP] → sv c base s₄ i = sv c base s₃ i := fun hi hl =>
+  obtain e₄ : ∀ {i}, i < 45 → i ∉ [ACC, PT, TMP, DX, DY] → sv c base s₄ i = sv c base s₃ i := fun hi hl =>
     sv_unch U₄ h7 hn hi (apart_pwW hi hl)
   obtain w₄ : toM c.C.n (2 ^ (64 * c.n)) (sv c base s₄ ACC) = Fin.ofNat c.C.n (sigS c s₀) ^ (c.C.n - 2) := by
     rw [← sm₃]; exact v₄
@@ -255,7 +246,7 @@ theorem mid_ok (hc : BaseCfgOk c) {s₀ : State} {base : Addr} {g : Reg → BitV
     by rw [a (i := K) (by decide) (by decide) (by decide), hF.k],
     by rw [a (i := RX) (by decide) (by decide) (by decide), hF.rx],
     by rw [a (i := RY) (by decide) (by decide) (by decide), hF.ry],
-    by rw [a (i := RZ) (by decide) (by decide) (by decide), hF.rz], fun h9 t ht => ?_, ?_,
+    by rw [a (i := RZ) (by decide) (by decide) (by decide), hF.rz], ?_,
     by rw [a (i := PX) (by decide) (by decide) (by decide)]; exact hF.px_lt,
     by rw [a (i := PY) (by decide) (by decide) (by decide)]; exact hF.py_lt,
     by rw [a (i := PX) (by decide) (by decide) (by decide)]; exact hF.px,
@@ -276,7 +267,6 @@ theorem mid_ok (hc : BaseCfgOk c) {s₀ : State} {base : Addr} {g : Reg → BitV
       v₆ (by decide) (by decide) (by decide)]; exact lt₅,
     by rw [v₁₀ (by decide) (by decide) (by decide), v₉ (by decide) (by decide) (by decide),
       v₈ (by decide) (by decide) (by decide), v₇ (by decide) (by decide) (by decide)]; exact em₆⟩
-  · exact False.elim (h9 (by omega_using [h7]))
   · rw [flag_unch_of U' h7 h0 hn (apart_append (apart_slW (by decide)) (apart_pwA (by decide)))]
     exact flag₂
   · refine unch_whole (hF.unch.trans UW) fun w hw => ?_

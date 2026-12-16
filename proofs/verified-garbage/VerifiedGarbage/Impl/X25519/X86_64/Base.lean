@@ -15,9 +15,9 @@ namespace VG.Impl.X25519.X86_64.Base
 open VG VG.X86_64 VG.Impl.Ed25519.X86_64
 
 def clampBits : List Instr :=
-  [.mov .rax (.imm 0), .store8 (sc 768) .rax, .store8 (sc 769) .rax,
+  [.alu32 .xor .rax (.reg .rax), .store8 (sc 768) .rax, .store8 (sc 769) .rax,
     .store8 (sc 770) .rax, .store8 (sc 1023) .rax,
-    .mov .rax (.imm 1), .store8 (sc 1022) .rax]
+    .mov32 .rax (.imm 1), .store8 (sc 1022) .rax]
 
 def uOps : List FieldOp := [.add 0 2 1, .sub 2 2 1]
 

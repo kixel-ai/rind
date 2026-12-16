@@ -115,7 +115,7 @@ theorem flush_ok {H : Block} {x : List Byte} {s : State} (h : FlIn Ctx St W SP y
   · have h0 : x.length % 16 ≠ 0 := by simpa using hf
     obtain h13 := he₁.r13; have h14 := he₁.r14; have h15 := he₁.r15
     obtain ⟨s₂, run₂, hm₂, hdi, hsi, hcx, hg₂, hrd₂, hwr₂⟩ : ∃ s₂, runBlock isa
-        ([.mov32 .rax (imm 0), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] ++
+        ([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] ++
           ptr .rdi .r15 tO ++ ptr .rsi .r14 32 ++ [.mov .rcx (.reg .rbx)]) s₁ = some s₂ ∧
         s₂.mem = (s.mem.writeW (W + BitVec.ofNat 64 96) (0 : BitVec 64)).writeW
           (W + BitVec.ofNat 64 96 + BitVec.ofNat 64 8) (0 : BitVec 64) ∧
@@ -126,11 +126,11 @@ theorem flush_ok {H : Block} {x : List Byte} {s : State} (h : FlIn Ctx St W SP y
       obtain w₁ := in_off he₁.perm.w (show 96 + 8 ≤ N from L.le) L.nlt
       obtain w₂ := in_off he₁.perm.w (show 104 + 8 ≤ N from L.le) L.nlt
       refine ⟨_, by xrun [h15, w₁, w₂], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp only [mem_setReg, add_ofNat_assoc, hm₁]; rfl
-      · simp [gpr_setReg, h15]
-      · simp [gpr_setReg, h14]
-      · simp [gpr_setReg, hg₁, hbx]
-      · intro r a b c d; simp [gpr_setReg, a, b, c, d, hg₁]
+      · simp only [mem_setReg, mem_arithFlags, add_ofNat_assoc, hm₁]; rfl
+      · simp [gpr_setReg, gpr_arithFlags, h15]
+      · simp [gpr_setReg, gpr_arithFlags, h14]
+      · simp [gpr_setReg, gpr_arithFlags, hg₁, hbx]
+      · intro r a b c d; simp [gpr_setReg, gpr_arithFlags, a, b, c, d, hg₁]
       · simp [rd_setReg, rd_arithFlags, hrd₁]
       · simp [wr_setReg, wr_arithFlags, hwr₁]
     refine WP.seq (WP.of_runBlock ⟨s₂, run₂, ?_⟩)
@@ -205,9 +205,9 @@ theorem padTail_ok {H : Block} {x : List Byte} {D : Addr} {n : Nat} {m₀ : Mem}
       s₁.gpr .rcx = BitVec.ofNat 64 (n - j) ∧ s₁.zf = some (decide (n - j = 0)) ∧
       (∀ r, r ≠ .rcx → s₁.gpr r = s.gpr r) ∧ s₁.mem = s.mem ∧ s₁.rd = s.rd ∧ s₁.wr = s.wr := by
     refine ⟨_, by xrun [], ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp [gpr_setReg, h.rbp]
-    · simp only [zf_arithFlags, gpr_setReg, ite_true, h.rbp]; rw [and_self_beq (by omega_arith)]
-    · intro r h₁; simp [gpr_setReg, h₁]
+    · simp [gpr_setReg, gpr_arithFlags, h.rbp]
+    · simp only [zf_arithFlags, gpr_setReg, gpr_arithFlags, ite_true, h.rbp]; rw [and_self_beq (by omega_arith)]
+    · intro r h₁; simp [gpr_setReg, gpr_arithFlags, h₁]
     all_goals rfl
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   obtain he₁ : Env Ctx St W SP s₁ N := he.keep (fun r hr => by
@@ -225,7 +225,7 @@ theorem padTail_ok {H : Block} {x : List Byte} {D : Addr} {n : Nat} {m₀ : Mem}
     obtain hdj := h.data.drop h.le
     obtain h13 := he₁.r13; have h15 := he₁.r15
     obtain ⟨s₂, run₂, hm₂, hdi, hsi, hcx₂, hg₂, hrd₂, hwr₂⟩ : ∃ s₂, runBlock isa
-        (([.mov32 .rax (imm 0), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
+        (([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
           ptr .rdi .r15 tO ++ ([.mov .rsi (.reg .r12)] : List Instr)) s₁ = some s₂ ∧
         s₂.mem = (s.mem.writeW (W + BitVec.ofNat 64 96) (0 : BitVec 64)).writeW
           (W + BitVec.ofNat 64 96 + BitVec.ofNat 64 8) (0 : BitVec 64) ∧
@@ -235,11 +235,11 @@ theorem padTail_ok {H : Block} {x : List Byte} {D : Addr} {n : Nat} {m₀ : Mem}
       obtain w₁ := in_off he₁.perm.w (show 96 + 8 ≤ N from L.le) L.nlt
       obtain w₂ := in_off he₁.perm.w (show 104 + 8 ≤ N from L.le) L.nlt
       refine ⟨_, by xrun [h15, w₁, w₂], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp only [mem_setReg, add_ofNat_assoc, hm₁]; rfl
-      · simp [gpr_setReg, h15]
-      · simp [gpr_setReg, hg₁ _ (by decide : Reg.r12 ≠ .rcx), h.r12]
-      · simp [gpr_setReg, hcx]
-      · intro r a b c d; simp [gpr_setReg, a, b, c, hg₁ r d]
+      · simp only [mem_setReg, mem_arithFlags, add_ofNat_assoc, hm₁]; rfl
+      · simp [gpr_setReg, gpr_arithFlags, h15]
+      · simp [gpr_setReg, gpr_arithFlags, hg₁ _ (by decide : Reg.r12 ≠ .rcx), h.r12]
+      · simp [gpr_setReg, gpr_arithFlags, hcx]
+      · intro r a b c d; simp [gpr_setReg, gpr_arithFlags, a, b, c, hg₁ r d]
       · simp [rd_setReg, rd_arithFlags, hrd₁]
       · simp [wr_setReg, wr_arithFlags, hwr₁]
     refine WP.seq (WP.of_runBlock ⟨s₂, run₂, ?_⟩)

@@ -257,9 +257,9 @@ theorem qPass_ok {c : Joint.Cfg} {base T : Addr} {size u v j : Nat} {G Q : Point
 
 /-! ### A digit of the generator's scalar -/
 
-/-- The generator's table at `T`: readable, and outside the working space. -/
+/-- The generator's table of odd multiples at `T`: readable, and outside the working space. -/
 def GTab (base T : Addr) (size : Nat) (s : State) : Prop :=
-  InRegions (s.rd ++ s.wr) T 16320 ∧ ∀ d, d < 16320 → size ≤ ofs base (T + BitVec.ofNat 64 d)
+  InRegions (s.rd ++ s.wr) T 8192 ∧ ∀ d, d < 8192 → size ≤ ofs base (T + BitVec.ofNat 64 d)
 
 theorem GTab.lkeep {base T : Addr} {size : Nat} {s t : State} (h : GTab base T size s) (k : LKeep s t) :
     GTab base T size t := ⟨by rw [k.rd, k.wr]; exact h.1, h.2⟩
@@ -314,7 +314,7 @@ theorem gPass_ok {c : Joint.Cfg} {base T : Addr} {size u v j : Nat} {G Q : Point
   have hn := hV.n
   have hdi := h.field.scr.rdi
   have hnw := h.field.scr.nowrap
-  have hlo : par.lo = 5056 := rfl
+  have hlo : slo = 5056 := rfl
   have hwin : par.win = 5920 := rfl
   have hbig := hV.big
   rw [gPass, gBody]
@@ -351,7 +351,9 @@ theorem gPass_ok {c : Joint.Cfg} {base T : Addr} {size u v j : Nat} {G Q : Point
       rw [e9] at hnz' ⊢; exact (FastNaf9.magnitude_odd_or_zero u j).resolve_left hnz'
     have hrow := ca.input.external (FastNaf.magnitude 9 u j) (by omega_using [hnz']) (by rw [jointGTop, ite_eq_left h9]; exact hl) ho
     have hGa := hG.lkeep la
-    have eo : 16 * c.K.M.n * (FastNaf.magnitude 9 u j - 1) = 64 * (FastNaf.magnitude 9 u j - 1) := by rw [hn]
+    have eo : 16 * c.K.M.n * (gIdx (c.gw == 9) (FastNaf.magnitude 9 u j) - 1) =
+        64 * (gIdx true (FastNaf.magnitude 9 u j) - 1) := by rw [hn, h9]; rfl
+    have hk : gIdx true (FastNaf.magnitude 9 u j) ≤ 128 := by simp only [gIdx, ↓reduceIte]; omega
     have key : ∀ (n : Nat) (_ : n = 4) (P : Addr) (d d' w : Nat), d = d' → wordsVal a.mem P d n = w →
         toM pN (2 ^ 256) (wordsVal a.mem P d' 4) = toM Cv.p (2 ^ (64 * n)) w := by
       intro n hn' P d d' w hd hw
@@ -360,7 +362,7 @@ theorem gPass_ok {c : Joint.Cfg} {base T : Addr} {size u v j : Nat} {G Q : Point
     have xv := hrow.xval
     have yv := hrow.yval
     rw [eo] at xv yv
-    refine WP.mono_syms (gDigit_ok hn hca hBa a8' hrow.symbol (by rw [em]; omega_using [hnz']) (fun d hd => ?_)
+    refine WP.mono_syms (gDigit_ok hn hca hBa a8' hrow.symbol (by rw [em]; omega_using [hnz']) (by rw [em]; exact ho) (fun d hd => ?_)
       (x := toM Cv.p (2 ^ (64 * c.K.M.n)) (row.x (FastNaf.magnitude 9 u j)))
       (y := toM Cv.p (2 ^ (64 * c.K.M.n)) (row.y (FastNaf.magnitude 9 u j)))
       (by rw [em]; exact key _ hn _ _ _ _ rfl xv) (by rw [em]; exact key _ hn _ _ _ _ (by rw [hn]) yv) hacca)
@@ -368,9 +370,9 @@ theorem gPass_ok {c : Joint.Cfg} {base T : Addr} {size u v j : Nat} {G Q : Point
     · rw [em]
       obtain ⟨r, hr, hreg⟩ := hGa.1
       simp only [off, Offset.add_add]
-      refine ⟨⟨r, hr, Region.contains_off hreg (by omega_using [hl, hd])⟩, fun x hx hy => ?_⟩
-      have ho := hGa.2 (64 * (FastNaf.magnitude 9 u j - 1) + d + (x - (T + BitVec.ofNat 64
-        (64 * (FastNaf.magnitude 9 u j - 1) + d))).toNat) (by omega_using [hl, hd, hx])
+      refine ⟨⟨r, hr, Region.contains_off hreg (by omega_using [hk, hd])⟩, fun x hx hy => ?_⟩
+      have ho := hGa.2 (64 * (gIdx true (FastNaf.magnitude 9 u j) - 1) + d + (x - (T + BitVec.ofNat 64
+        (64 * (gIdx true (FastNaf.magnitude 9 u j) - 1) + d))).toNat) (by omega_using [hk, hd, hx])
       rw [← Offset.add_add, BitVec.ofNat_toNat, BitVec.setWidth_eq, BitVec.add_comm, BitVec.sub_add_cancel] at ho
       rw [ka.gpr .rdi (by decide), hdi] at hy
       simp only [Offset.sub_add_eq, Offset.toNat_sub_ofNat] at hy

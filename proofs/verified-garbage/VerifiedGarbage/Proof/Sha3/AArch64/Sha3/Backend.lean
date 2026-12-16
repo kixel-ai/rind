@@ -62,6 +62,7 @@ def backend : Permutation where
   squeezeTaint := by sponge_taint_decide Sums
   mldsaNttTaint := Callers.mldsaNttTaint _ callerSums
   mldsaBallTaint := Callers.mldsaBallTaint _ callerSums
+  mldsaBallNextTaint := Callers.mldsaBallNextTaint _ callerSums
   mldsaMaskTaint := Callers.mldsaMaskTaint _ callerSums
   mldsaSeedsTaint := Callers.mldsaSeedsTaint _ callerSums
   mldsaTrHashTaint := Callers.mldsaTrHashTaint _ callerSums

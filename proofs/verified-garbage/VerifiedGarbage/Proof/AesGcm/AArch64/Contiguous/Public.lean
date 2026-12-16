@@ -15,14 +15,14 @@ equality, and two separate permissions otherwise. Both feed the same proof. -/
 namespace VG.Proof.AesGcm.AArch64.Contiguous
 open VG VG.AArch64 VG.Impl.AesGcm.AArch64.Contiguous
 
-abbrev publicContract := Spec.Gcm.sealContiguousWithPowersContract abi 2640
+abbrev publicContract := Proof.Gcm.sealContiguousWithPowersContract abi 2640
 
 theorem public_pre {s : State} (h : publicContract.pre s) : (leafContract Guard.any).pre s := by
   by_cases eq : s.gpr .x6=s.gpr .x7
   all_goals
     sig_pre [Sig.bufs.eq_7,Sig.lists.eq_7,Sig.descs.eq_7,Sig.alignedBufs.eq_7,
-      publicContract,Spec.Gcm.sealContiguousWithPowersContract,Spec.Gcm.sealContiguousAuxSig,
-      Spec.Gcm.sealContiguousSig,Spec.Gcm.withPowersParam,Spec.Gcm.sealWithPowersPre,Spec.Gcm.sealPre,
+      publicContract,Proof.Gcm.sealContiguousWithPowersContract,Spec.Gcm.sealContiguousAuxSig,
+      Spec.Gcm.sealContiguousSig,Proof.Gcm.withPowersParam,Proof.Gcm.sealWithPowersPre,Spec.Gcm.sealPre,
       abi,argRegs,Gather.stackArgs_three,List.cons_append,List.nil_append] at h
     simp only [eq,↓reduceIte] at h
     simp [Sig.pairFacts,Sig.conj,List.filterMap_cons,and_assoc] at h
@@ -57,8 +57,8 @@ theorem public_pre {s : State} (h : publicContract.pre s) : (leafContract Guard.
       simp [Prepared.powerR,rd,wr]
 
 theorem public_post {s t : State} (h : result s t) : publicContract.post s t := by
-  sig_post [publicContract,Spec.Gcm.sealContiguousWithPowersContract,Spec.Gcm.sealContiguousAuxSig,
-    Spec.Gcm.sealContiguousSig,Spec.Gcm.withPowersParam,Spec.Gcm.sealContiguousPost,abi,argRegs,
+  sig_post [publicContract,Proof.Gcm.sealContiguousWithPowersContract,Spec.Gcm.sealContiguousAuxSig,
+    Spec.Gcm.sealContiguousSig,Proof.Gcm.withPowersParam,Spec.Gcm.sealContiguousPost,abi,argRegs,
     Gather.stackArgs_three,List.cons_append,List.nil_append]
   intro key hk
   obtain ⟨cipher,hash,_⟩ := Proof.AesGcm.keyRounds_ctx hk
@@ -82,8 +82,8 @@ theorem public_pub {a b : State} (h : publicContract.pub a b) : (leafContract Gu
 theorem example_pre (same : Bool) : publicContract.pre (exampleState same) := by
   have pw := (examplePowers same).repr
   sig_pre [Sig.bufs.eq_7,Sig.lists.eq_7,Sig.descs.eq_7,Sig.alignedBufs.eq_7,
-      publicContract,Spec.Gcm.sealContiguousWithPowersContract,Spec.Gcm.sealContiguousAuxSig,
-    Spec.Gcm.sealContiguousSig,Spec.Gcm.withPowersParam,Spec.Gcm.sealWithPowersPre,Spec.Gcm.sealPre,
+      publicContract,Proof.Gcm.sealContiguousWithPowersContract,Spec.Gcm.sealContiguousAuxSig,
+    Spec.Gcm.sealContiguousSig,Proof.Gcm.withPowersParam,Proof.Gcm.sealWithPowersPre,Spec.Gcm.sealPre,
     abi,argRegs,Gather.stackArgs_three,List.cons_append,List.nil_append]
   cases same <;> simp only [exampleState] at *
   all_goals

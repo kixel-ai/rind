@@ -127,7 +127,7 @@ theorem flushS_ok {H : Block} {x : List Byte} {s : State} (h : FlIn Ctx St W SP 
   · have h0 : x.length % 16 ≠ 0 := by simpa using hf
     have h13 := he₁.r13; have h14 := he₁.r14; have h15 := he₁.r15
     obtain ⟨s₂, run₂, hm₂, hdi, hsi, hcx, hg₂, hrd₂, hwr₂⟩ : ∃ s₂, runBlock isa
-        ([.mov32 .rax (imm 0), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax] ++
+        ([.alu32 .xor .rax (.reg .rax), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax] ++
           ptr .rdi .r14 64 ++ ptr .rsi .r14 32 ++ [.mov .rcx (.reg .rbx)]) s₁ = some s₂ ∧
         s₂.mem = (s.mem.writeW (St + BitVec.ofNat 64 64) (0 : BitVec 64)).writeW
           (St + BitVec.ofNat 64 64 + BitVec.ofNat 64 8) (0 : BitVec 64) ∧
@@ -138,11 +138,11 @@ theorem flushS_ok {H : Block} {x : List Byte} {s : State} (h : FlIn Ctx St W SP 
       have w₁ := in_off he₁.perm.st (show 64 + 8 ≤ 80 by decide) (by decide)
       have w₂ := in_off he₁.perm.st (show 72 + 8 ≤ 80 by decide) (by decide)
       refine ⟨_, by xrun [h14, w₁, w₂], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp only [mem_setReg, add_ofNat_assoc, hm₁]; rfl
-      · simp [gpr_setReg, h14]
-      · simp [gpr_setReg, h14]
-      · simp [gpr_setReg, hg₁, hbx]
-      · intro r a b c d; simp [gpr_setReg, a, b, c, d, hg₁]
+      · simp only [mem_setReg, mem_arithFlags, add_ofNat_assoc, hm₁]; rfl
+      · simp [gpr_setReg, gpr_arithFlags, h14]
+      · simp [gpr_setReg, gpr_arithFlags, h14]
+      · simp [gpr_setReg, gpr_arithFlags, hg₁, hbx]
+      · intro r a b c d; simp [gpr_setReg, gpr_arithFlags, a, b, c, d, hg₁]
       · simp [rd_setReg, rd_arithFlags, hrd₁]
       · simp [wr_setReg, wr_arithFlags, hwr₁]
     refine WP.seq (WP.of_runBlock ⟨s₂, run₂, ?_⟩)
@@ -881,37 +881,6 @@ section
 variable {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) {Ctx St W SP : Addr} (L : Lay Ctx St W SP)
   {R : Nat}
 include L
-
-/-- The call of the whole blocks leaves its stack argument as it found it. -/
-theorem callBlocks_keep (enc : Bool) {D : Addr} {n q : Nat} {s : State} (h : ObIn M Ctx St W SP R D n q s)
-    {t : List Leak} {u : State}
-    (e : Exec isa (.call (if enc then B.enc else B.dec).name (if enc then B.enc else B.dec).code) (pushed [.rax] s) t u)
-    (x : Addr) (hx : (⟨s.gpr .rsp - BitVec.ofNat 64 8, 8⟩ : Region).Contains x 1) : u.mem x = (pushed [.rax] s).mem x := by
-  have bp : BlkPost (pushed [.rax] s) (St + BitVec.ofNat 64 48) (St + BitVec.ofNat 64 16) D
-      (W + BitVec.ofNat 64 448) q u := by
-    cases enc
-    · obtain ⟨t', u', e', bp, -⟩ := blkD_call B (ObIn.call L h)
-      obtain ⟨-, rfl⟩ := Exec.det e e'
-      exact bp
-    · obtain ⟨t', u', e', bp, -⟩ := blkE_call B (ObIn.call L h)
-      obtain ⟨-, rfl⟩ := Exec.det e e'
-      exact bp
-  have hsp := h.env.rsp
-  rw [hsp] at hx
-  have h24 : (below SP 24).Contains x 1 := below_sub (by decide) (by decide) x hx
-  have hq := h.q_le
-  obtain qd : Region.Sub ⟨D, q * 16⟩ ⟨D, n⟩ := Region.sub_prefix (by omega_arith)
-  obtain sS : Region.Sub ⟨W + BitVec.ofNat 64 448, 2112⟩ ⟨W, 2560⟩ := Lay.wSub (by decide)
-  obtain sC : Region.Sub ⟨St + BitVec.ofNat 64 48, 16⟩ ⟨St, 80⟩ := Lay.stSub (by decide)
-  obtain sY : Region.Sub ⟨St + BitVec.ofNat 64 16, 16⟩ ⟨St, 80⟩ := Lay.stSub (by decide)
-  refine bp.frame x fun r hr => ?_
-  simp only [BlkCall.wr, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl | rfl
-  · exact (h.t_s.sub_right sC) x h24
-  · exact (h.t_s.sub_right sY) x h24
-  · exact (h.t_d.sub_right qd) x h24
-  · exact (h.t_w.sub_right sS) x h24
-  · rw [pushed_rsp, hsp]; exact slot_below16 h.sp24 hx
 
 end
 

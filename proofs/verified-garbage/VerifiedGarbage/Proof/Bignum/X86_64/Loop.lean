@@ -74,20 +74,29 @@ theorem count13_ok (s : State) {j N : Nat} (hj : s.gpr .r13 = BitVec.ofNat 64 j)
     s'.gpr .r13 = BitVec.ofNat 64 (j + 1) ∧ s'.mem = s.mem) ?_ rfl) fun s' ⟨h, k⟩ => ⟨h.1, h.2.1, h.2.2, k⟩
   xrun [hj, hN, ofNat_add_one, ofNat_sub_beq hjN hN']
 
+theorem zx_start {n : Nat} (h : n < 2 ^ 32) : (BitVec.ofNat 32 n).setWidth 64 = BitVec.ofNat 64 n := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, BitVec.toNat_ofNat]
+  omega_using [h]
+
 /-- `wordLoop start body`: `r14 := start`, then the body and the count for
 `r14 = start, …, N - 1`. -/
 theorem wordLoop_ok {start N : Nat} {body : List Instr} (hst : start < N) (hN : N < 2 ^ 31)
     (Inv : Nat → State → Prop) {s : State}
-    (h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 start → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      Inv start t)
+    (h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 start → t.mem = s.mem → Keep [.r14] s t → Inv start t)
     (hstep : ∀ j, start ≤ j → j < N → ∀ t, Inv j t →
       WP isa (.block (body ++ ([.alu .add .r14 (.imm 1), .alu .cmp .r14 (.reg .r12)] : List Instr))) t fun t' =>
         t'.zf = some (decide (j + 1 = N)) ∧ Inv (j + 1) t') :
     WP isa (wordLoop start body) s (Inv N) := by
   unfold wordLoop
-  refine WP.seq (WP.mono (WP.keep [.r14] (Q := fun t => t.gpr .r14 = BitVec.ofNat 64 start ∧
-    t.mem = s.mem ∧ t.cf = s.cf) (by xrun [sx_ofNat (show start < 2 ^ 31 by omega_using [hst, hN])]) rfl)
-    fun t ⟨⟨h14, hm, hc⟩, k⟩ => ?_)
-  exact wp_upto hst Inv hstep (fun _ h => h) (h0 t h14 hm k hc)
+  refine WP.seq (WP.mono (Q := fun t : State => t.gpr .r14 = BitVec.ofNat 64 start ∧ t.mem = s.mem ∧ Keep [.r14] s t) ?_
+    fun t ⟨h14, hm, k⟩ => wp_upto hst Inv hstep (fun _ h => h) (h0 t h14 hm k))
+  split
+  · rename_i h
+    subst h
+    refine WP.mono (WP.keep [.r14] (Q := fun t => t.gpr .r14 = BitVec.ofNat 64 0 ∧ t.mem = s.mem)
+      (by xrun [BitVec.xor_self]) rfl) fun t h => ⟨h.1.1, h.1.2, h.2⟩
+  · refine WP.mono (WP.keep [.r14] (Q := fun t => t.gpr .r14 = BitVec.ofNat 64 start ∧ t.mem = s.mem)
+      (by xrun [zx_start (show start < 2 ^ 32 by omega_using [hst, hN])]) rfl) fun t h => ⟨h.1.1, h.1.2, h.2⟩
 
 end VG.Proof.Bignum.X86_64

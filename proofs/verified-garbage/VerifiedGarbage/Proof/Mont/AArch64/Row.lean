@@ -8,6 +8,7 @@ import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.Omega
 import VerifiedGarbage.Proof.Ed25519.Word64
+import VerifiedGarbage.Proof.Mont.AArch64.Blocks
 
 /-!
 # Montgomery arithmetic on AArch64: rows of products
@@ -129,15 +130,11 @@ theorem optVal_congr {s s' : State} {base : Addr} {o : Option Piece} (x : Nat)
 /-- `r = v`, keeping the carry flag. -/
 theorem const64c_ok (s : State) (r : Reg) (v : BitVec 64) :
     WP isa (.block (const64 r v)) s fun t => t.gpr r = v ∧ Keeps [r] s t ∧ t.c = s.c := by
-  apply WP.of_runBlock
-  simp only [const64, runBlock_cons, runStep_some, runBlock_nil, exec, read_x,
-    show 16 * 0 < Size.x.bits from by decide, show 16 * 1 < Size.x.bits from by decide,
-    show 16 * 2 < Size.x.bits from by decide, show 16 * 3 < Size.x.bits from by decide,
-    ite_true, RegUpd.gpr_write_self, BitVec.setWidth_eq, Option.some.injEq, exists_eq_left']
-  refine ⟨movz_movk64' v, ⟨?_, rfl, rfl, rfl, rfl⟩, rfl⟩
-  intro r' hr
-  have h : r' ≠ r := by simpa only [List.mem_singleton] using hr
-  simp only [RegUpd.gpr_write_of_ne _ _ _ h]
+  refine WP.mono (VG.Proof.Mont.AArch64.const64_run s r v) fun t e => ?_
+  subst e
+  refine ⟨RegUpd.gpr_write_self _ _ _ _, ⟨fun q hq => ?_, rfl, rfl, rfl, rfl⟩, rfl⟩
+  simp only [List.mem_singleton] at hq
+  exact RegUpd.gpr_write_of_ne _ _ _ hq
 
 /-- The source's word, fetched. -/
 theorem fetch_ok {s : State} {rm : Reg} {base : Addr} {size : Nat} (hs : Ptr s rm base size) {src : Src}

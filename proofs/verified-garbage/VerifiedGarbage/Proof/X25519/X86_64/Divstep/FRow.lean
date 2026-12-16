@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.X25519.X86_64.Mem
+import VerifiedGarbage.Proof.X25519.X86_64.Ops
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 public import VerifiedGarbage.Proof.Framework.PlainSimp
@@ -179,7 +180,7 @@ tactic_template "drun" : tactic => `(tactic| (
                        apply WP.of_runBlock
                        set_option linter.unusedSimpArgs false in
                        simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
-                         execShift, execMul, execCmov, eval, State.setReg32, Option.bind_some,
+                         ↓RegUpd.execAlu32_xor_self, execShift, execMul, execCmov, eval, State.setReg32, Option.bind_some,
                          Option.map_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags,
                          RegUpd.zf_setReg, RegUpd.zf_arithFlags, RegUpd.cf_setReg, RegUpd.cf_arithFlags,
                          RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags,
@@ -193,7 +194,7 @@ tactic_template "drun" " [" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic => `(
                        apply WP.of_runBlock
                        set_option linter.unusedSimpArgs false in
                        simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
-                         execShift, execMul, execCmov, eval, State.setReg32, Option.bind_some,
+                         ↓RegUpd.execAlu32_xor_self, execShift, execMul, execCmov, eval, State.setReg32, Option.bind_some,
                          Option.map_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags,
                          RegUpd.zf_setReg, RegUpd.zf_arithFlags, RegUpd.cf_setReg, RegUpd.cf_arithFlags,
                          RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags,
@@ -236,18 +237,6 @@ abbrev val5 (s : State) : Nat :=
 /-- The four words at `x`, each xored with `k`. -/
 abbrev feX (m : Mem) (base : Addr) (x : Nat) (k : BitVec 64) : Nat :=
   val4 (word m base x ^^^ k) (word m base (x + 8) ^^^ k) (word m base (x + 16) ^^^ k) (word m base (x + 24) ^^^ k)
-
-theorem zext0' : (0 : BitVec 32).setWidth 64 = 0 := by decide
-
-/-- `r = 0` (by `mov32`). -/
-theorem movZero_ok (s : State) (r : Reg) :
-    WP isa (.block [.mov32 r (.imm 0)]) s fun t => t.gpr r = 0 ∧ Keeps [r] s t := by
-  apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some, State.setReg32,
-    RegUpd.gpr_setReg_self, zext0', Option.some.injEq, exists_eq_left']
-  refine ⟨trivial, fun r' hr => ?_, rfl, rfl, rfl⟩
-  simp only [List.mem_singleton] at hr
-  rw [RegUpd.gpr_setReg_of_ne _ _ hr]
 
 /-! ## `|m|` and the mask of its sign -/
 
@@ -310,7 +299,7 @@ theorem and_mask (r m : BitVec 64) : (r &&& maskW m).toNat = if m.msb then r.toN
   · simp only [Bool.not_eq_true] at hm
     simp only [hm, Bool.false_eq_true, ↓reduceIte, and0']; rfl
 
-theorem zs0 : (0 : BitVec 32).setWidth 64 = 0 := by decide
+theorem zs0 : BitVec.setWidth 64 0#32 = 0 := by decide
 
 theorem top_iff (mem : Mem) (base : Addr) (x : Nat) (m : BitVec 64) :
     (word mem base (x + 24) ^^^ maskW m).msb = true ↔ 2 ^ 255 ≤ flipN m (fe mem base x) := by
@@ -358,7 +347,7 @@ theorem term_ok {s : State} {base : Addr} (hs : Scr s base) {x : Nat} (hx : x + 
     simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags, h1, h2, h3, h4, ↓reduceIte]
 
 theorem col_eq (X Y c : Nat) (lo hi : Reg) :
-    col X Y c lo hi = ([.mov32 hi (.imm 0)] : List Instr) ++
+    col X Y c lo hi = ([.alu32 .xor hi (.reg hi)] : List Instr) ++
       (term (X + 8 * c) .rcx .r14 lo hi ++ term (Y + 8 * c) .r13 .r15 lo hi) := rfl
 
 /-- The registers a column writes: not those it reads, nor `rdi`. -/

@@ -186,5 +186,5 @@
 {
    vg-aes-gcm-open-result
    Memcheck:Cond
-   fun:*vg_aes_gcm_open_with_powers_aes*
+   fun:*vg_aes_gcm_open_prepared_aes*
 }

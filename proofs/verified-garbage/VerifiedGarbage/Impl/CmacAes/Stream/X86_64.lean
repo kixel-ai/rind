@@ -90,7 +90,7 @@ def initMid : List Instr :=
 
 /-- The chaining value zeroed, and the registers restored (`rbp` last). -/
 def initPost : List Instr :=
-  [.mov32 .rax (.imm 0), .store (at_ .rbx 272) .rax, .store (at_ .rbx 280) .rax,
+  [.alu32 .xor .rax (.reg .rax), .store (at_ .rbx 272) .rax, .store (at_ .rbx 280) .rax,
    .mov .rbx (.mem (at_ .rbp sOff)), .mov .r12 (.mem (at_ .rbp (sOff + 16))),
    .mov .rbp (.mem (at_ .rbp (sOff + 8)))]
 
@@ -133,7 +133,7 @@ def copyBody : List Instr :=
 
 /-- The `rcx` bytes at `r13` (none if `rcx` is 0) copied to `rdx`. -/
 def copy : Prog isa :=
-  .seq (.block [.mov32 .r10 (.imm 0), .alu .test .rcx (.reg .rcx)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10), .alu .test .rcx (.reg .rcx)])
     (.ite .e (.block []) (.loop (.block copyBody) .ne))
 
 /-! ## `vg_cmac_aes_absorb` -/
@@ -150,7 +150,7 @@ def save : List Instr :=
 
 /-- The number of bytes held back for `count` (`rdx`, ZF set if it is 0), in `rax`. -/
 def held : Prog isa :=
-  .ite .e (.block [.mov32 .rax (.imm 0)])
+  .ite .e (.block [.alu32 .xor .rax (.reg .rax)])
     (.block [.mov .rax (.reg .rdx), .alu .sub .rax (.imm 1), .alu .and .rax (.imm 15),
       .alu .add .rax (.imm 1)])
 
@@ -165,7 +165,7 @@ if data is left, else none; and the other arguments of
 `vg_cmac_aes_update(schedule = rdi, rounds = rsi, state = rdx, data = rcx, n = r8, scratch = r9)`
 for the block held back. -/
 def chain1 : Prog isa :=
-  .seq (.block [.alu .add .r13 (.reg .rcx), .mov32 .r8 (.imm 0), .alu .sub .r14 (.reg .rcx)])
+  .seq (.block [.alu .add .r13 (.reg .rcx), .alu32 .xor .r8 (.reg .r8), .alu .sub .r14 (.reg .rcx)])
     (.seq (.ite .e (.block []) (.block [.mov32 .r8 (.imm 1)]))
       (.block [.mov .rdi (.reg .rbx), .mov .rsi (.reg .rbp), .mov .rdx (.reg .rbx),
         .alu .add .rdx (.imm 272), .mov .rcx (.reg .rbx), .alu .add .rcx (.imm 288),
@@ -175,7 +175,7 @@ def chain1 : Prog isa :=
 1 to 16 bytes (none if no data is left), and the arguments of
 `vg_cmac_aes_update` for them. -/
 def chain2 : Prog isa :=
-  .seq (.block [.mov32 .r12 (.imm 0), .alu .test .r14 (.reg .r14)])
+  .seq (.block [.alu32 .xor .r12 (.reg .r12), .alu .test .r14 (.reg .r14)])
     (.seq (.ite .e (.block [])
         (.block [.mov .r12 (.reg .r14), .alu .sub .r12 (.imm 1), .mov .rax (.reg .r12),
           .alu .and .rax (.imm 15), .alu .sub .r12 (.reg .rax)]))

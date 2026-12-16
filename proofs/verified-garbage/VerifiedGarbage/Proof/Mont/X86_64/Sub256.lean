@@ -918,25 +918,21 @@ open VG.Proof.X25519.X86_64 (Keeps Keeps.trans Keeps.mono)
 /-! ## The reduction's `u` -/
 
 /-- `rcx = u = r · minv mod 2⁶⁴`, also stored at `t`. -/
-theorem fU_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) (r : Reg)
-    (minv : BitVec 64) {t : Nat} (ht : t + 8 ≤ size) :
-    WP isa (.block [.mov .rax (.reg r), .movImm64 .rcx minv, .mul .rcx, .mov .rcx (.reg .rax),
-      .store (sc t) .rcx]) s fun s' =>
+theorem fU_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {r : Reg}
+    (hr : r ≠ .rcx) (minv : BitVec 64) {t : Nat} (ht : t + 8 ≤ size) :
+    WP isa (.block [.movImm64 .rcx minv, .imul .rcx r, .store (sc t) .rcx]) s fun s' =>
       (s'.gpr .rcx).toNat = (s.gpr r).toNat * minv.toNat % 2 ^ 64 ∧
       s'.mem = s.mem.writeW (off base t) (s'.gpr .rcx) ∧ KeepRegs [.rax, .rcx, .rdx] s s' := by
-  rw [show ([.mov .rax (.reg r), .movImm64 .rcx minv, .mul .rcx, .mov .rcx (.reg .rax),
-      .store (sc t) .rcx] : List Instr) = [.mov .rax (.reg r), .movImm64 .rcx minv, .mul .rcx,
-      .mov .rcx (.reg .rax)] ++ [.store (sc t) .rcx] from rfl, WP.block_append_iff]
-  refine WP.mono (show WP isa (.block [.mov .rax (.reg r), .movImm64 .rcx minv, .mul .rcx,
-      .mov .rcx (.reg .rax)]) s (fun s₁ => (s₁.gpr .rcx).toNat = (s.gpr r).toNat * minv.toNat % 2 ^ 64 ∧
+  rw [show ([.movImm64 .rcx minv, .imul .rcx r, .store (sc t) .rcx] : List Instr) =
+      [.movImm64 .rcx minv, .imul .rcx r] ++ [.store (sc t) .rcx] from rfl, WP.block_append_iff]
+  refine WP.mono (show WP isa (.block [.movImm64 .rcx minv, .imul .rcx r]) s (fun s₁ => (s₁.gpr .rcx).toNat = (s.gpr r).toNat * minv.toNat % 2 ^ 64 ∧
         Keeps [.rax, .rcx, .rdx] s s₁) by
     apply WP.of_runBlock
-    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execMul, Option.map_some,
-      RegUpd.gpr_setReg, RegUpd.gpr_setFlags, ite_true, ite_false, reduceCtorEq, Option.some.injEq,
-      exists_eq_left']
-    refine ⟨BitVec.toNat_ofNat _ _, fun q hq => ?_, rfl, rfl, rfl⟩
+    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execImul, RegUpd.gpr_setReg,
+      RegUpd.gpr_setFlags, ite_true, hr, ite_false, Option.some.injEq, exists_eq_left']
+    refine ⟨redImul_toNat _ _, fun q hq => ?_, rfl, rfl, rfl⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hq
-    simp only [RegUpd.gpr_setReg, RegUpd.gpr_setFlags, hq.1, hq.2.1, hq.2.2, ite_false]) fun s₁ ⟨e₁, k₁⟩ => ?_
+    simp only [RegUpd.gpr_setReg, RegUpd.gpr_setFlags, hq.2.1, ite_false]) fun s₁ ⟨e₁, k₁⟩ => ?_
   obtain hs₁ := hs.of_keeps k₁ (by decide)
   refine WP.mono (storeReg_ok hs₁ .rcx ht) fun s₂ ⟨m₂, g₂, _, k₂⟩ => ⟨?_, ?_, ?_⟩
   · rw [g₂]; exact e₁
@@ -1014,15 +1010,13 @@ theorem fCol_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {M
   split
   · rename_i hc'
     obtain hcm : c % w = c := Nat.mod_eq_of_lt hc'
-    rw [fRed, hn, show ([.mov .rax (.reg (pAcc (c + w) 0)), .movImm64 .rcx M.minv, .mul .rcx,
-        .mov .rcx (.reg .rax), .store (sc (M.tmp + 8 * c)) .rcx, .mov .rax (.mem (sc M.mo)), .mul .rcx,
+    rw [fRed, hn, show ([.movImm64 .rcx M.minv, .imul .rcx (pAcc (c + w) 0), .store (sc (M.tmp + 8 * c)) .rcx, .mov .rax (.mem (sc M.mo)), .mul .rcx,
         .alu .add (pAcc (c + w) 0) (.reg .rax), .alu .adc (pAcc (c + w) 1) (.reg .rdx),
         .alu .adc (pAcc (c + w) 2) (.imm 0)] : List Instr) =
-        [.mov .rax (.reg (pAcc (c + w) 0)), .movImm64 .rcx M.minv, .mul .rcx, .mov .rcx (.reg .rax),
-          .store (sc (M.tmp + 8 * c)) .rcx] ++ [.mov .rax (.mem (sc M.mo)), .mul .rcx,
+        [.movImm64 .rcx M.minv, .imul .rcx (pAcc (c + w) 0), .store (sc (M.tmp + 8 * c)) .rcx] ++ [.mov .rax (.mem (sc M.mo)), .mul .rcx,
         .alu .add (pAcc (c + w) 0) (.reg .rax), .alu .adc (pAcc (c + w) 1) (.reg .rdx),
         .alu .adc (pAcc (c + w) 2) (.imm 0)] from rfl, WP.block_append_iff]
-    refine WP.mono (fU_ok hs₁ (pAcc (c + w) 0) M.minv (t := M.tmp + 8 * c) (by omega_arith))
+    refine WP.mono (fU_ok hs₁ (r := pAcc (c + w) 0) (by have := hsub _ (List.mem_cons_self ..); grind) M.minv (t := M.tmp + 8 * c) (by omega_arith))
       fun s₂ ⟨u₂, m₂, k₂⟩ => ?_
     obtain hs₂ := hs₁.of_keepRegs k₂ (by decide)
     obtain O₂ : Outside base (M.tmp + 8 * c) 8 s₁.mem s₂.mem := by
@@ -1377,7 +1371,7 @@ theorem mulF_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {M
   have hinv := hM.inv
   rw [hn9] at ho ha hb hoT haT hbT hoM hB hmo htmp hsep hmv ⊢
   rw [mulF, hn9, List.append_assoc, WP.block_append_iff,
-    show ([.mov32 .r9 (.imm 0), .mov32 .r10 (.imm 0), .mov32 .r11 (.imm 0)] : List Instr) =
+    show ([.alu32 .xor .r9 (.reg .r9), .alu32 .xor .r10 (.reg .r10), .alu32 .xor .r11 (.reg .r11)] : List Instr) =
       zeros [.r9, .r10, .r11] from rfl]
   refine WP.mono (zeros_ok s [.r9, .r10, .r11]) fun s₁ ⟨z₁, k₁⟩ => ?_
   obtain hs₁ := hs.of_keeps k₁ (by decide)

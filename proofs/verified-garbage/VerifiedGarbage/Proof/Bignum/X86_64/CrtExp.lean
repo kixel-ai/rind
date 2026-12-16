@@ -130,7 +130,7 @@ theorem toEnt_ok {t : State} {P : Addr} {wx : Nat} {minv : BitVec 64} {X Xc n : 
 /-- The selection's start: `sEnt := sTab`, `sJ := 0`. -/
 theorem selInit_ok {t : State} {P : Addr} {wx : Nat} {minv : BitVec 64} {X Xc n : Nat}
     (hc : CExpCtx t P wx minv X Xc n) (ht : word t.mem P (8 * Crt.sTab) = off P (slot wx 8)) :
-    WP isa (.block [.mov .rax (.mem (hdr Crt.sTab)), .store (hdr Crt.sEnt) .rax, .mov32 .rax (.imm 0),
+    WP isa (.block [.mov .rax (.mem (hdr Crt.sTab)), .store (hdr Crt.sEnt) .rax, .alu32 .xor .rax (.reg .rax),
       .store (hdr Crt.sJ) .rax]) t fun t' =>
       t'.mem = (t.mem.writeW (off P (8 * Crt.sEnt)) (off P (slot wx 8))).writeW (off P (8 * Crt.sJ))
         (BitVec.setWidth 64 (0 : BitVec 32)) ∧ Keep [.rax] t t' := by
@@ -275,7 +275,7 @@ structure GathPassInv (t₀ : State) (P : Addr) (wx : Nat) (minv : BitVec 64) (X
   keep : Keep mmRegs t₀ t
 
 theorem tabSelect_eq : Crt.tabSelect = [.block [.mov .rax (.mem (hdr Crt.sTab)), .store (hdr Crt.sEnt) .rax,
-    .mov32 .rax (.imm 0), .store (hdr Crt.sJ) .rax], .loop (seqs Crt.gatherPass) .ne] := rfl
+    .alu32 .xor .rax (.reg .rax), .store (hdr Crt.sJ) .rax], .loop (seqs Crt.gatherPass) .ne] := rfl
 
 /-- A pass's head: its registers, masks and bases. -/
 theorem gathHead_ok {t : State} {P : Addr} {wx : Nat} {minv : BitVec 64} {X Xc v p : Nat}
@@ -1148,7 +1148,7 @@ theorem crtExpInit_ok {s : State} {B : Addr} {Z o w wx : Nat} {minv : BitVec 64}
     (hep : word s.mem B (8 * sp) = ep) (hel : word s.mem B (8 * sl) = BitVec.ofNat 64 L) :
     WP isa (.block [.mov .rax (.mem (hdr Crt.sLink)), .mov .rdx (.mem (Crt.ws .rax sp)),
       .store (hdr Crt.sExp) .rdx, .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx,
-      .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx]) s fun t =>
+      .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx]) s fun t =>
       t.mem = ((s.mem.writeW (off (off B o) (8 * Crt.sExp)) ep).writeW (off (off B o) (8 * Crt.sExpLen))
         (BitVec.ofNat 64 L)).writeW (off (off B o) (8 * Crt.sI)) (BitVec.setWidth 64 (0 : BitVec 32)) ∧
       Keep [.rax, .rdx] s t := by
@@ -1176,7 +1176,7 @@ theorem crtExpInit_ok {s : State} {B : Addr} {Z o w wx : Nat} {minv : BitVec 64}
 /-- `expLoop`'s start: the exponent's pointer and length, and byte index 0. -/
 def expInit (sp sl : Nat) : Prog isa :=
   .block [.mov .rax (.mem (hdr Crt.sLink)), .mov .rdx (.mem (Crt.ws .rax sp)), .store (hdr Crt.sExp) .rdx,
-    .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx, .mov32 .rdx (.imm 0), .store (hdr Crt.sI) .rdx]
+    .mov .rdx (.mem (Crt.ws .rax sl)), .store (hdr Crt.sExpLen) .rdx, .alu32 .xor .rdx (.reg .rdx), .store (hdr Crt.sI) .rdx]
 
 /-- `expLoop`'s bytes. -/
 def expBytes (sq : Prog isa) (mul : Nat → Nat → Nat → Prog isa) (sel : List (Prog isa)) : Prog isa :=

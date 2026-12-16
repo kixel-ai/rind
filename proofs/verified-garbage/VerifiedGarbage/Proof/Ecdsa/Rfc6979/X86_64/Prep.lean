@@ -5,6 +5,7 @@ public import VerifiedGarbage.Proof.Mont.X86_64.Words
 import VerifiedGarbage.Proof.Weierstrass.X86_64.BytesLen
 import VerifiedGarbage.Proof.Ecdsa.Rfc6979.Bytes
 public import VerifiedGarbage.Proof.Ecdsa.Rfc6979.X86_64.Reduce
+import VerifiedGarbage.Proof.Framework.X86_64.CallBody
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Syms
@@ -1019,24 +1020,64 @@ theorem W_save (hL : L.Ok) : ∀ r ∈ W L, Region.Disjoint (SaveR L) r := by
   · exact (Offset.disjoint_base _ (by decide) (by decide))
   · exact ((hL.kc.sub_left (Region.sub_prefix (by omega_using []))).sub_right (Offset.sub_base _ (by decide))).symm
 
+/-- `copyN`'s 384 bytes copied within `scratch` by a call, with `Ctx` kept. -/
+theorem copyCall_ok {name : String} (hL : L.Ok) {u : State} (hc : Ctx L g m₀ u) (hdi : u.gpr .rdi = L.scr)
+    {so d : Nat} (hd : d + 8 * 48 ≤ 8192) (hso : so + 8 * 48 ≤ 8192)
+    (hsep : Region.Disjoint ⟨L.scr + BitVec.ofNat 64 so, 8 * 48⟩ ⟨L.scr + BitVec.ofNat 64 d, 8 * 48⟩) :
+    WP isa (.call name (.block (Cfg.copyN 48 .rdi so .rdi d))) u fun u' => Ctx L g m₀ u' ∧
+      Frame [⟨L.scr + BitVec.ofNat 64 d, 8 * 48⟩, ⟨L.B, 24⟩] u.mem u'.mem ∧
+      Spec.Sha256.bytesAt u'.mem (L.scr + BitVec.ofNat 64 d) (8 * 48) =
+        Spec.Sha256.bytesAt u.mem (L.scr + BitVec.ofNat 64 so) (8 * 48) := by
+  obtain hsub : Region.Sub (below (u.gpr .rsp) 8) ⟨L.B, 24⟩ := hc.below_sub (by omega_using [])
+  obtain hct : Region.Contains (below (u.gpr .rsp) 8) (u.gpr .rsp - 8) 8 :=
+    below_call _ (by omega_using []) (by omega_using [])
+  obtain hce : Frame [⟨L.B, 24⟩] u.mem u.callEntry.mem :=
+    (Frame.writeW (Frame.refl _ _) (List.mem_singleton_self _) _ hct).sub fun r hr => by
+      simp only [List.mem_singleton] at hr; subst hr; exact ⟨_, List.mem_singleton_self _, hsub⟩
+  obtain hg0 : u.callEntry.gpr .rdi = L.scr := (State.callEntry_gpr _ (by decide)).trans hdi
+  refine WP.callBody (WP.mono_syms (copyN_ok (K := 48) (by decide) (by decide) hsep (by omega_using [hd]) 48
+    (Nat.le_refl _) u.callEntry hg0 hg0 (fun j hj => hc.inScr (by omega_using [hso, hj]))
+    fun j hj => hc.inScrW (by omega_using [hd, hj])) fun u' ⟨hrd, hwr, hg, hf, hb⟩ hsy => ?_)
+  obtain hsp := (hg .rsp (by decide)).trans (State.callEntry_rsp u)
+  obtain hF : Frame [⟨L.scr + BitVec.ofNat 64 d, 8 * 48⟩, ⟨L.B, 24⟩] u.mem u'.mem :=
+    (hce.sub fun r hr => ⟨r, List.mem_cons_of_mem _ hr, sub_refl _⟩).trans
+      (hf.sub fun r hr => by
+        simp only [List.mem_singleton] at hr; subst hr; exact ⟨_, List.mem_cons_self .., sub_refl _⟩)
+  refine ⟨hsp, ?_, ?_, ?_, ?_⟩
+  · rw [hf.readW hct (fun r hr => by
+      simp only [List.mem_singleton] at hr; subst hr; exact (hL.low_scr hd).sub_left hsub) (by decide),
+      State.callEntry_mem, Mem.readW_writeW_self64]
+  · refine hc.keep hL (t' := u'.setReg .rsp (u.gpr .rsp)) (by rw [RegUpd.rd_setReg]; exact hrd)
+      (by rw [RegUpd.wr_setReg]; exact hwr) (RegUpd.gpr_setReg_self _ _ _) (fun r hr hr' => ?_)
+      (by rw [RegUpd.mem_setReg]; exact hF) (fun r hr => ?_) (by exact hsy)
+    · rw [RegUpd.gpr_setReg_of_ne _ _ hr', hg r (ne_cs hr (by decide)), State.callEntry_gpr _ hr']
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · exact safe_scr L hd
+      · exact .inr (.inr (.inl (Region.sub_prefix (by omega_using []))))
+  · rw [RegUpd.mem_setReg]; exact hF
+  · rw [RegUpd.mem_setReg, hb]
+    exact bytesAt_frame hce (fun r hr => by
+      simp only [List.mem_singleton] at hr; subst hr; exact (hL.low_scr hso).symm) (by decide)
+
 /-- After `init`: the states copied to `scratch + 4304`, and `St` kept. -/
 theorem save_ok (hL : L.Ok) {k0 : List Byte} {u : State} (hu : St P L g m₀ k0 [] u) :
-    WP isa (.block Cfg.save) u fun u' => St P L g m₀ k0 [] u' ∧ SavedB P L u'.mem k0 ∧
-      Frame [SaveR L] u.mem u'.mem := by
+    WP isa Cfg.save u fun u' => St P L g m₀ k0 [] u' ∧ SavedB P L u'.mem k0 ∧
+      Frame [SaveR L, ⟨L.B, 24⟩] u.mem u'.mem := by
   obtain hle := state_le P
-  rw [Cfg.save, WP.block_append_iff]
-  refine WP.mono (scrPtr_ok hL hu.ctx) fun u₁ ⟨hc₁, hm₁, hd₁, _⟩ => ?_
-  rw [show Cfg.copyStates true = Cfg.copyN 48 .rdi sInner .rdi sSave from rfl]
-  refine WP.mono (copy_ok hL hc₁ (src := .rdi) (S := L.scr) hd₁ (by decide) hd₁ (so := 0) (d := 4304) (K := 48)
-    (by decide) (fun j hj => hc₁.inScr (by omega_using [hj])) (Offset.disjoint _ (by decide) (by decide) (by decide)))
-    fun u' ⟨hc', _, _, _, hf', hb'⟩ => ?_
+  refine WP.seq (WP.mono (scrPtr_ok hL hu.ctx) fun u₁ ⟨hc₁, hm₁, hd₁, _⟩ => ?_)
+  rw [Cfg.copyCall, show Cfg.copyStates true = Cfg.copyN 48 .rdi sInner .rdi sSave from rfl]
+  refine WP.mono (copyCall_ok hL hc₁ hd₁ (so := 0) (d := 4304) (by decide) (by decide)
+    (Offset.disjoint _ (by decide) (by decide) (by decide))) fun u' ⟨hc', hf', hb'⟩ => ?_
   rw [hm₁] at hf' hb'
   obtain hst : ∀ o, o + 192 ≤ 384 → ∀ i < P.H.P.N + P.H.P.B,
       u'.mem (L.scr + BitVec.ofNat 64 o + BitVec.ofNat 64 i) = u.mem (L.scr + BitVec.ofNat 64 o + BitVec.ofNat 64 i) :=
     fun o ho i hi => Frame.bytes (R := ⟨L.scr + BitVec.ofNat 64 o, 192⟩) hf'
       (fun r hr => by
-        simp only [List.mem_singleton] at hr; subst hr
-        exact Offset.disjoint _ (by omega_using [ho]) (by omega_using [ho]) (by omega_using [])) (by decide : (192 : Nat) ≤ 2 ^ 64)
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+        rcases hr with rfl | rfl
+        · exact Offset.disjoint _ (by omega_using [ho]) (by omega_using [ho]) (by omega_using [])
+        · exact (hL.low_scr (by omega_using [ho])).symm) (by decide : (192 : Nat) ≤ 2 ^ 64)
       (show i < 192 by omega_using [hle, hi])
   have hin := hu.inner
   rw [List.append_nil] at hin
@@ -1057,19 +1098,19 @@ theorem save_ok (hL : L.Ok) {k0 : List Byte} {u : State} (hu : St P L g m₀ k0 
 /-- The copy back: HMAC's states for the block key `k0`, and the copy kept. -/
 theorem restore_ok (hL : L.Ok) {k0 : List Byte} {t : State} (hc : Ctx L g m₀ t) (hS : SavedB P L t.mem k0)
     (hk : k0.length = P.H.P.B) :
-    WP isa (.block Cfg.restore) t fun u => St P L g m₀ k0 [] u ∧
-      Frame [⟨L.scr + BitVec.ofNat 64 0, 8 * 48⟩] t.mem u.mem ∧ SavedB P L u.mem k0 := by
+    WP isa Cfg.restore t fun u => St P L g m₀ k0 [] u ∧
+      Frame [⟨L.scr + BitVec.ofNat 64 0, 8 * 48⟩, ⟨L.B, 24⟩] t.mem u.mem ∧ SavedB P L u.mem k0 := by
   obtain hle := state_le P
-  rw [Cfg.restore, WP.block_append_iff]
-  refine WP.mono (scrPtr_ok hL hc) fun u₁ ⟨hc₁, hm₁, hd₁, _⟩ => ?_
-  rw [show Cfg.copyStates false = Cfg.copyN 48 .rdi sSave .rdi sInner from rfl]
-  refine WP.mono (copy_ok hL hc₁ (src := .rdi) (S := L.scr) hd₁ (by decide) hd₁ (so := 4304) (d := 0) (K := 48)
-    (by decide) (fun j hj => hc₁.inScr (by omega_using [hj])) (Offset.disjoint _ (by decide) (by decide) (by decide)))
-    fun u ⟨hcu, _, _, _, hf, hb⟩ => ?_
+  refine WP.seq (WP.mono (scrPtr_ok hL hc) fun u₁ ⟨hc₁, hm₁, hd₁, _⟩ => ?_)
+  rw [Cfg.copyCall, show Cfg.copyStates false = Cfg.copyN 48 .rdi sSave .rdi sInner from rfl]
+  refine WP.mono (copyCall_ok hL hc₁ hd₁ (so := 4304) (d := 0) (by decide) (by decide)
+    (Offset.disjoint _ (by decide) (by decide) (by decide))) fun u ⟨hcu, hf, hb⟩ => ?_
   rw [hm₁] at hf hb
   refine ⟨⟨hcu, hk, by simp, ?_, ?_⟩, hf, hS.frame hf fun r hr => by
-    simp only [List.mem_singleton] at hr; subst hr
-    exact Offset.disjoint _ (by decide) (by decide) (by decide)⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl
+    · exact Offset.disjoint _ (by decide) (by decide) (by decide)
+    · exact W_save hL _ (by simp only [W, List.mem_cons, true_or, or_true])⟩
   · rw [List.append_nil]; exact P.ok.sh_reloc _ _ _ _ _ (fun i hi => byte_of_bytesAt hb (by omega_using [hle, hi])) hS.1
   · exact P.ok.sh_reloc _ _ _ _ _ (fun i hi => by
       obtain h := byte_of_bytesAt hb (i := 192 + i) (by omega_using [hle, hi])
@@ -1193,7 +1234,11 @@ theorem hmacVS_ok (hL : L.Ok) (hT : TabL P L) {t : State} (hc : Ctx L g m₀ t) 
   refine WP.mono (vfin_ok hL hT hu' (dst := fV) (by simp only [fV]; nums)) fun t' ⟨hc', hf'', hm⟩ => ?_
   obtain hW : Frame (W L ++ [SaveR L]) t.mem u'.mem :=
     (hfu.sub fun r hr => ⟨r, List.mem_append_left _ hr, sub_refl _⟩).trans
-      (hf'.sub fun r hr => ⟨r, List.mem_append_right _ hr, sub_refl _⟩)
+      (hf'.sub fun r hr => by
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+        rcases hr with rfl | rfl
+        · exact ⟨_, List.mem_append_right _ (List.mem_singleton_self _), sub_refl _⟩
+        · exact ⟨_, List.mem_append_left _ (List.mem_cons_of_mem _ (List.mem_singleton_self _)), sub_refl _⟩)
   obtain hk : kOf P L t'.mem = kOf P L t.mem := by
     show Spec.Sha256.bytesAt t'.mem (L.B + BitVec.ofNat 64 24) P.H.D = _
     rw [kv_frame hL hf'' (o := 24) (by decide) (.inl (by simp only [fV]; nums)) (by nums) (by simp only [fV]; nums)]
@@ -1238,16 +1283,22 @@ theorem hmacVR_ok (hL : L.Ok) (hT : TabL P L) {t : State} (hc : Ctx L g m₀ t)
     show Spec.Sha256.bytesAt t'.mem (L.B + BitVec.ofNat 64 24) P.H.D = _
     rw [kv_frame hL hf' (o := 24) (by decide) (.inl (by simp only [fV]; nums)) (by nums) (by simp only [fV]; nums)]
     exact bytesAt_frame hfu (fun r hr => by
-      simp only [List.mem_singleton] at hr; subst hr
-      exact hR.sub_left (Offset.sub _ (by omega_using []) (by nums))) (by nums)
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · exact hR.sub_left (Offset.sub _ (by omega_using []) (by nums))
+      · exact Offset.disjoint_base _ (by omega_using []) (by nums)) (by nums)
   obtain hv : vOf P L u.mem = vOf P L t.mem :=
     bytesAt_frame hfu (fun r hr => by
-      simp only [List.mem_singleton] at hr; subst hr
-      exact hR.sub_left (Offset.sub _ (by omega_using []) (by nums))) (by nums)
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl
+      · exact hR.sub_left (Offset.sub _ (by omega_using []) (by nums))
+      · exact Offset.disjoint_base _ (by omega_using []) (by nums)) (by nums)
   refine ⟨hc', ?_, hk, ?_, ?_⟩
   · refine (hfu.sub fun r hr => ?_).trans (hf'.sub (wd_kvw (P := P) (dst := fV) (by simp only [fV]; nums)))
-    simp only [List.mem_singleton] at hr; subst hr
-    exact ⟨L.SCR, by simp, Offset.sub_base _ (by decide)⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl
+    · exact ⟨L.SCR, by simp, Offset.sub_base _ (by decide)⟩
+    · exact ⟨⟨L.B, 152⟩, by simp, Region.sub_prefix (by omega_using [])⟩
   · rw [show vOf P L t'.mem = Spec.Sha256.bytesAt t'.mem (L.B + BitVec.ofNat 64 (24 + fV)) P.H.D from rfl, hm, hv,
       mac_eq]
   · rw [hk]; exact hSu.frame hf' (wd_save hL (by simp only [fV]; nums))
@@ -1284,10 +1335,13 @@ theorem hmacKB_ok (hL : L.Ok) (hT : TabL P L) {t : State} (hc : Ctx L g m₀ t) 
   · refine WP.seq (WP.mono (restore_ok hL hc (hS rfl) (blockKey_length (keyOf_length _))) fun u ⟨hu, hfu, _⟩ => ?_)
     have hu' : St P L g m₀ (Spec.Hmac.blockKey P.ok.SH.H (kOf P L t.mem)) [] u := hu
     refine post hu' hfu (fun r hr => ?_) (fun r hr => ?_) (fun r hr => ?_) <;>
-      simp only [List.mem_singleton] at hr <;> subst hr
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr <;> rcases hr with rfl | rfl
     · exact ⟨L.SCR, by simp, Offset.sub_base _ (by decide)⟩
+    · exact ⟨⟨L.B, 152⟩, by simp, Region.sub_prefix (by omega_using [])⟩
     · exact hL.stk_scr (by have := L.he; nums) (by decide)
+    · exact Offset.disjoint_base _ (by omega_using []) (by nums)
     · exact Offset.disjoint _ (by omega_using []) (by omega_using [hlen]) (by decide)
+    · exact hL.low_scr (by omega_using [hlen]) |>.symm
   · refine WP.seq (WP.mono (init_step hL hT hc) fun u ⟨hu, hfu⟩ => ?_)
     refine post hu hfu (fun r hr => ?_) (fun r hr => ?_) (fun r hr => ?_) <;>
       simp only [W, List.mem_cons, List.not_mem_nil, or_false] at hr <;> rcases hr with rfl | rfl

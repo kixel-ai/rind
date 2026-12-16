@@ -344,7 +344,7 @@ variable {s : State} {S D : Addr} {n : Nat} (h : CopyPre s S D n)
 include h
 
 /-- The first setup: none copied, `r8 = 64 ⌊n / 64⌋`, `ZF` if it is 0. -/
-theorem setup64_ok : WP isa (.block [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
+theorem setup64_ok : WP isa (.block [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
       .alu .cmp .r8 (imm 0)]) s fun t => (CInv s S D 0 t ∧ t.gpr .r8 = BitVec.ofNat 64 (64 * (n / 64))) ∧
       t.zf = some (decide (64 * (n / 64) = 0)) := by
   have hn := h.lt
@@ -357,7 +357,7 @@ theorem setup64_ok : WP isa (.block [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), 
       mem_setFlags, mem_arithFlags], fun r a b c => by simp [gpr_setReg, gpr_setFlags, gpr_arithFlags, b, c],
       by simp [rd_setReg, rd_setFlags, rd_arithFlags], by simp [wr_setReg, wr_setFlags, wr_arithFlags]⟩,
     by simp [gpr_setReg, gpr_setFlags, gpr_arithFlags, e]⟩, ?_⟩
-  simp only [zf_arithFlags, gpr_setReg, gpr_setFlags, ↓reduceIte, e]
+  simp only [zf_arithFlags, gpr_setReg, gpr_arithFlags, gpr_setFlags, ↓reduceIte, e]
   rw [show (0#64 : BitVec 64) = BitVec.ofNat 64 0 from rfl, sub_beq (by omega_arith) (by decide)]
 
 /-- The second setup: `r8 = 16 ⌊n / 16⌋`, `ZF` if the first loop reached it. -/

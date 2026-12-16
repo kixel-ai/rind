@@ -116,8 +116,8 @@ theorem msub_ok {s : State} {B : Addr} {Z N e eD : Nat} (hs : Scr s B Z)
     WP isa (wordLoop 0 msBody) s fun t => ∃ k,
       wv t.mem B e N + (s.gpr .rcx).toNat * wv s.mem B eD N = wv s.mem B e N + 2 ^ (64 * N) * k ∧
       Outside B e (8 * N) s.mem t.mem ∧ Keep [.rax, .rdx, .rbp, .r9, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      MsIInv s B Z e eD (s.gpr .rcx).toNat 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      MsIInv s B Z e eD (s.gpr .rcx).toNat 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp, by
         rw [k.gpr (by decide), h9]; simp [wv]⟩⟩

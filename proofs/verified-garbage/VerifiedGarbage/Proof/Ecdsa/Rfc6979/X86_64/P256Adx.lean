@@ -84,7 +84,7 @@ def p256 (hL : Weierstrass.Law Spec.P256.curve)
   sh_eq := Proof.Ecdsa.X86_64.p256_sh
   coreN := "vg_ecdsa_p256_sign_k"
   coreC := Impl.Ecdsa.X86_64.signP256
-  coreX := by rw [coreK_p256]; exact fun s h hc => Proof.Ecdsa.X86_64.sign_call_x86 hL hT hI s h hc.hole_of_holeN2
+  coreX := by rw [coreK_p256]; exact Proof.Ecdsa.X86_64.sign_call_x86 hL hT hI
   coreCT := by rw [coreK_p256]; exact Proof.Ecdsa.X86_64.sign_ct
   coreNs := Code.noRsp_of_bits rfl p256_bits
   coreSp := Code.sp_of_bits rfl p256_bits
@@ -136,7 +136,7 @@ def p256x (hL : Weierstrass.Law Spec.P256.curve)
   sh_eq := Proof.Ecdsa.X86_64.p256_sh
   coreN := "vg_ecdsa_p256_sign_k" ++ "_adx"
   coreC := Impl.Ecdsa.X86_64.signP256Adx
-  coreX := by rw [coreK_p256x]; exact fun s h hc => Proof.Ecdsa.X86_64.sign_call_x86_adx hL hT hI s h hc.hole_of_holeN2
+  coreX := by rw [coreK_p256x]; exact Proof.Ecdsa.X86_64.sign_call_x86_adx hL hT hI
   coreCT := by rw [coreK_p256x]; exact Proof.Ecdsa.X86_64.sign_ct_adx
   coreNs := Code.noRsp_of_bits rfl p256x_bits
   coreSp := Code.sp_of_bits rfl p256x_bits

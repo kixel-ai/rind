@@ -18,16 +18,15 @@ open VG VG.AArch64
 
 def before : Prog isa := Impl.P256.EcdhJac.Frontend.before Impl.Ecdsa.AArch64.p256
 def mq : Prog isa := .seq Impl.P256.EcdhJac.prep Impl.P256.EcdhJac.wrappedWindow
-def multiply : Prog isa := .seq mq Impl.P256.EcdhInverse.inverse
+def multiply : Prog isa := .seq mq Impl.Ecdsa.AArch64.p256.pPow
 def finish : Prog isa := Impl.Ecdh.AArch64.Cfg.middle Impl.Ecdsa.AArch64.p256
 end VG.Proof.P256.EcdhJac
 namespace VG
 /-! The window (its doublings woven with the table's scan, its additions
-through the forwarding pass) and the inversion are in both `exchange` and
-`multiply`: each has a literal of its own first, which those two read, so
-that the kernel runs the passes once. -/
+through the forwarding pass) is in both `exchange` and `multiply`: it has a
+literal of its own first, which those two read, so that the kernel runs the
+passes once. -/
 materialize_code Impl.P256.EcdhJac.wrappedWindow
-materialize_code Impl.P256.EcdhInverse.inverse
 materialize_code Impl.P256.EcdhJac.exchange
 materialize_code Proof.P256.EcdhJac.before
 materialize_code Proof.P256.EcdhJac.multiply

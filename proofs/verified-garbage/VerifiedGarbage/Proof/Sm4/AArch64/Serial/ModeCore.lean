@@ -5,6 +5,7 @@ import VerifiedGarbage.Proof.Sm4.Layout
 public import VerifiedGarbage.Proof.Framework.Mem
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
+public import VerifiedGarbage.Proof.Framework.AArch64.CallLink
 import VerifiedGarbage.Proof.Framework.AArch64.SimdMem
 import VerifiedGarbage.Proof.Framework.Interleave
 import VerifiedGarbage.Proof.Framework.Offset
@@ -199,31 +200,48 @@ namespace VG.Proof.Sm4.AArch64.Serial
 open VG VG.AArch64 VG.AArch64.RegUpd
 open VG.Impl.Sm4.AArch64.Serial
 
-theorem wordReg_ne : ∀ j < 4, wordReg j ≠ .x10 ∧ wordReg j ≠ .x11 := by decide
+theorem wordReg_ne : ∀ j < 4, wordReg j ≠ .x10 ∧ wordReg j ≠ .x11 ∧ wordReg j ≠ .x14 := by decide
 
-theorem mixKey_run {s : State} {b c d : Reg} {i : Nat}
-    (hb : b ≠ .x10) (hc : c ≠ .x10) (hd : d ≠ .x10) (hi : i < 32)
-    (hr : InRegions (s.rd ++ s.wr) (s.gpr .x5 + BitVec.ofNat 64 (256+4*i)) 4) :
-    ∃ t, runBlock isa (mixKey b c d i) s = some t ∧
-      t.gpr .x10 = (((s.mem.readW (s.gpr .x5 + BitVec.ofNat 64 (256+4*i)) 32 ^^^
+/-- The address `n` steps of `t` from `a`. -/
+def kaddr (a t : Addr) (n : Nat) : Addr := a + BitVec.ofNat 64 n * t
+
+theorem kaddr_zero (a t : Addr) : kaddr a t 0 = a := by simp [kaddr]
+
+theorem kaddr_add (a t : Addr) (m n : Nat) : kaddr (kaddr a t m) t n = kaddr a t (m+n) := by
+  simp only [kaddr,BitVec.ofNat_add,BitVec.add_mul,BitVec.add_assoc]
+
+theorem kaddr_succ (a t : Addr) (n : Nat) : kaddr a t n + t = kaddr a t (n+1) := by
+  simp [kaddr,BitVec.ofNat_add,BitVec.add_mul,BitVec.add_assoc]
+
+theorem mixKey_run {s : State} {b c d : Reg}
+    (hb : b ≠ .x10) (hc : c ≠ .x10) (hd : d ≠ .x10) (hb' : b ≠ .x14) (hc' : c ≠ .x14) (hd' : d ≠ .x14)
+    (hr : InRegions (s.rd ++ s.wr) (s.gpr .x14) 4) :
+    ∃ t, runBlock isa (mixKey b c d) s = some t ∧
+      t.gpr .x10 = (((s.mem.readW (s.gpr .x14) 32 ^^^
         (s.gpr b).setWidth 32) ^^^ (s.gpr c).setWidth 32) ^^^ (s.gpr d).setWidth 32).setWidth 64 ∧
-      (∀ r, r ≠ .x10 → t.gpr r = s.gpr r) ∧
+      t.gpr .x14 = s.gpr .x14 + s.gpr .x21 ∧
+      (∀ r, r ≠ .x10 → r ≠ .x14 → t.gpr r = s.gpr r) ∧
       t.mem = s.mem ∧ t.rd = s.rd ∧ t.wr = s.wr ∧ t.sp = s.sp ∧ t.v = s.v := by
-  let k := s.mem.readW (s.gpr .x5 + BitVec.ofNat 64 (256+4*i)) 32
+  have hr' : InRegions (s.rd ++ s.wr) (s.gpr .x14 + BitVec.ofNat 64 0) 4 := by rwa [BitVec.add_zero]
+  let k := s.mem.readW (s.gpr .x14 + BitVec.ofNat 64 0) 32
   let a := s.write .w .x10 k
-  let e := a.write .w .x10 (a.read .w .x10 ^^^ a.read .w b)
+  let a' := a.write .x .x14 (a.read .x .x14 + a.read .x .x21)
+  let e := a'.write .w .x10 (a'.read .w .x10 ^^^ a'.read .w b)
   let f := e.write .w .x10 (e.read .w .x10 ^^^ e.read .w c)
   let g := f.write .w .x10 (f.read .w .x10 ^^^ f.read .w d)
-  refine ⟨g,?_,?_,?_,rfl,rfl,rfl,rfl,rfl⟩
-  · rw [mixKey,runBlock_cons,exec_ldr_w ⟨by omega_using [],by omega_using [hi]⟩ hr,runStep_some,
+  refine ⟨g,?_,?_,?_,?_,rfl,rfl,rfl,rfl,rfl⟩
+  · rw [mixKey,runBlock_cons,exec_ldr_w ⟨by omega_using [],by omega_using []⟩ hr',runStep_some,
+      runBlock_cons,exec_add,runStep_some,
       runBlock_cons,exec_logic,runStep_some,runBlock_cons,exec_logic,runStep_some,
       runBlock_cons,exec_logic,runStep_some,runBlock_nil]
-  · simp only [g,f,e,a,gpr_write_self,State.read,Size.bits,
-      gpr_write_of_ne _ _ _ hb,gpr_write_of_ne _ _ _ hc,gpr_write_of_ne _ _ _ hd]
-    simp only [BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64),BitVec.setWidth_eq]
-    rfl
-  · intro r hr
-    simp only [g,f,e,a,gpr_write_of_ne _ _ _ hr]
+  · simp only [g,f,e,a',a,gpr_write_self,State.read,Size.bits,gpr_write_of_ne _ _ _ (by decide : Reg.x10 ≠ .x14),
+      gpr_write_of_ne _ _ _ hb,gpr_write_of_ne _ _ _ hc,gpr_write_of_ne _ _ _ hd,
+      gpr_write_of_ne _ _ _ hb',gpr_write_of_ne _ _ _ hc',gpr_write_of_ne _ _ _ hd']
+    simp only [BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64),BitVec.setWidth_eq,k,BitVec.add_zero]
+  · simp only [g,f,e,a',a,gpr_write_self,State.read,Size.bits,BitVec.setWidth_eq,
+      gpr_write_of_ne _ _ _ (by decide : Reg.x14 ≠ .x10),gpr_write_of_ne _ _ _ (by decide : Reg.x21 ≠ .x10)]
+  · intro r hr h14
+    simp only [g,f,e,a',a,gpr_write_of_ne _ _ _ hr,gpr_write_of_ne _ _ _ h14]
 
 def words (s : State) (w : Nat) : BitVec 32 := (s.gpr (wordReg w)).setWidth 32
 
@@ -236,47 +254,47 @@ theorem rkIdx_lt (d : Spec.Sm4.Direction) {i : Nat} (hi : i < 32) : rkIdx d i < 
   · exact hi
   · exact Nat.lt_of_le_of_lt (Nat.sub_le 31 i) (by decide)
 
-theorem round_run (d : Spec.Sm4.Direction) {s : State} {i : Nat} (hc : Constants s) (ht : Table s)
-    (hi : rkIdx d i < 32)
-    (hr : InRegions (s.rd ++ s.wr) (s.gpr .x5 + BitVec.ofNat 64 (256+4*rkIdx d i)) 4) :
-    ∃ t, runBlock isa (round d i) s = some t ∧
+theorem round_run {s : State} {i : Nat} (hc : Constants s) (ht : Table s)
+    (hr : InRegions (s.rd ++ s.wr) (s.gpr .x14) 4) :
+    ∃ t, runBlock isa (round i) s = some t ∧
       (∀ w < 4, words t w = VG.Proof.Sm4.sround .enc
-        (s.mem.readW (s.gpr .x5 + BitVec.ofNat 64 (256+4*rkIdx d i)) 32) (i%4) (words s) w) ∧
-      Constants t ∧ Table t ∧
-      (∀ r, r ≠ wordReg (i%4) → r ≠ .x10 → r ∉ [.x11,.x12,.x13] → t.gpr r = s.gpr r) ∧
+        (s.mem.readW (s.gpr .x14) 32) (i%4) (words s) w) ∧
+      Constants t ∧ Table t ∧ t.gpr .x14 = s.gpr .x14 + s.gpr .x21 ∧
+      (∀ r, r ≠ wordReg (i%4) → r ≠ .x10 → r ≠ .x14 → r ∉ [.x11,.x12,.x13] → t.gpr r = s.gpr r) ∧
       t.mem = s.mem ∧ t.rd = s.rd ∧ t.wr = s.wr ∧ t.sp = s.sp := by
   rw [round]
-  generalize rkIdx d i = kk at hi hr ⊢
   let ra := wordReg (i%4)
   have ha10 : ra ≠ .x10 := (wordReg_ne _ (Nat.mod_lt _ (by decide))).1
+  have ha14 : ra ≠ .x14 := (wordReg_ne _ (Nat.mod_lt _ (by decide))).2.2
   have ha11 : ra ∉ [.x11,.x12,.x13] := wordReg_nl _ (Nat.mod_lt _ (by decide))
-  obtain ⟨a,ae,av,ag,am,ard,awr,asp,avec⟩ := mixKey_run (b := wordReg ((i+1)%4))
+  obtain ⟨a,ae,av,a14,ag,am,ard,awr,asp,avec⟩ := mixKey_run (b := wordReg ((i+1)%4))
     (c := wordReg ((i+2)%4)) (d := wordReg ((i+3)%4))
     (wordReg_ne _ (Nat.mod_lt _ (by decide))).1
     (wordReg_ne _ (Nat.mod_lt _ (by decide))).1
-    (wordReg_ne _ (Nat.mod_lt _ (by decide))).1 hi hr
+    (wordReg_ne _ (Nat.mod_lt _ (by decide))).1 (wordReg_ne _ (Nat.mod_lt _ (by decide))).2.2
+    (wordReg_ne _ (Nat.mod_lt _ (by decide))).2.2 (wordReg_ne _ (Nat.mod_lt _ (by decide))).2.2 hr
   have ac : Constants a := by simpa only [Constants,avec] using hc
   have atab : Table a := by simpa only [Table,avec] using ht
   obtain ⟨b,be,bv,bg,bm,brd,bwr,bsp,bvec⟩ := substitute_run a ac atab
   obtain ⟨c,ce,cv,cg,cm,crd,cwr,csp,cvec⟩ := linear_run b
   let t := c.write .w ra (c.read .w ra ^^^ c.read .w .x11)
   have cra : c.read .w ra = (s.gpr ra).setWidth 32 := by
-    simp only [State.read,Size.bits,cg _ ha11,bg _ ha10,ag _ ha10]
+    simp only [State.read,Size.bits,cg _ ha11,bg _ ha10,ag _ ha10 ha14]
   have val : c.read .w .x11 = Spec.Sm4.t
       (words s ((i+1)%4) ^^^ words s ((i+2)%4) ^^^ words s ((i+3)%4) ^^^
-        s.mem.readW (s.gpr .x5 + BitVec.ofNat 64 (256+4*kk)) 32) := by
+        s.mem.readW (s.gpr .x14) 32) := by
     simp only [State.read,Size.bits,cv,bv,av,
       BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64),BitVec.setWidth_eq]
     unfold Spec.Sm4.t words
     congr 2
     ac_rfl
-  have other : ∀ r, r ≠ ra → r ≠ .x10 → r ∉ [.x11,.x12,.x13] → t.gpr r = s.gpr r := by
-    intro r hra h10 h11
-    rw [gpr_write_of_ne _ _ _ hra,cg _ h11,bg _ h10,ag _ h10]
+  have other : ∀ r, r ≠ ra → r ≠ .x10 → r ≠ .x14 → r ∉ [.x11,.x12,.x13] → t.gpr r = s.gpr r := by
+    intro r hra h10 h14 h11
+    rw [gpr_write_of_ne _ _ _ hra,cg _ h11,bg _ h10,ag _ h10 h14]
   have tv : ∀ v, v ∉ [.v0,.v1,.v2,.v3] → t.v v = s.v v := by
     intro v hv
     rw [show t.v v = c.v v from rfl,cvec,bvec _ hv,avec]
-  refine ⟨t,?_,?_,hc.of_preserved tv,ht.of_preserved tv,other,?_,?_,?_,?_⟩
+  refine ⟨t,?_,?_,hc.of_preserved tv,ht.of_preserved tv,?_,other,?_,?_,?_,?_⟩
   · rw [VG.Interleave.runBlock_append,VG.Interleave.runBlock_append,
       VG.Interleave.runBlock_append,roundInput,ae,Option.bind_some,be,Option.bind_some,ce,Option.bind_some]
     simp only [roundOutput,runBlock_cons,exec_logic,runStep_some,runBlock_nil]
@@ -294,8 +312,9 @@ theorem round_run (d : Spec.Sm4.Direction) {s : State} {i : Nat} (hc : Constants
         show (i%4+3)%4 = (i+3)%4 by omega_using []]
       rfl
     · have hreg : wordReg w ≠ ra := fun e => h (wordReg_inj w hw _ (Nat.mod_lt _ (by decide)) e)
-      rw [words,other _ hreg (wordReg_ne w hw).1 (wordReg_nl w hw)]
+      rw [words,other _ hreg (wordReg_ne w hw).1 (wordReg_ne w hw).2.2 (wordReg_nl w hw)]
       simp only [VG.Proof.Sm4.sround,h,ite_false,words]
+  · rw [gpr_write_of_ne _ _ _ ha14.symm,cg _ (by decide),bg _ (by decide),a14]
   · exact cm.trans (bm.trans am)
   · exact crd.trans (brd.trans ard)
   · exact cwr.trans (bwr.trans awr)
@@ -466,10 +485,10 @@ open VG VG.AArch64 VG.Impl.Sm4.AArch64.Serial
 open VG.Proof.Modes.AArch64 (ScrIn coreRegion)
 open VG.Proof.Sm4.AArch64 (KeyArgs)
 
-theorem prepare_wp {s : State} {B : Addr} {rs : List Region} {k : Spec.Sm4.Schedule}
+theorem prepareBody_wp {s : State} {B : Addr} {rs : List Region} {k : Spec.Sm4.Schedule}
     (hB : s.gpr .x5 = B) (hs : ScrIn s B core.total)
     (hR : (⟨B,8*core.total⟩ : Region) ∈ rs) (hk : KeyArgs s rs k) :
-    WP isa core.prepare s fun t => Ready t.mem B k ∧ t.gpr .x5 = B ∧
+    WP isa prepareBody s fun t => Ready t.mem B k ∧ t.gpr .x5 = B ∧
       t.gpr .x23 = s.gpr .x23 ∧ t.gpr .x24 = s.gpr .x24 ∧
       Frame [coreRegion core B] s.mem t.mem ∧ t.rd = s.rd ∧ t.wr = s.wr := by
   obtain ⟨p,hp,rfl,hin,hfit,hdis⟩ := hk
@@ -521,6 +540,27 @@ theorem prepare_wp {s : State} {B : Addr} {rs : List Region} {k : Spec.Sm4.Sched
       exact ⟨_,List.mem_cons_self,Region.sub_prefix (by decide : 256 ≤ 3168)⟩
     · simp only [List.mem_singleton] at hr; subst r
       exact ⟨_,List.mem_cons_self,by rw [ab]; exact VG.Offset.sub_base B (by decide : 256+128 ≤ 3168)⟩
+
+theorem prepareBody_leaf : CallLink.Leaf [.x20] prepareBody := ⟨by lit_decide,by lit_decide⟩
+
+theorem prepare_wp {s : State} {B : Addr} {rs : List Region} {k : Spec.Sm4.Schedule}
+    (hB : s.gpr .x5 = B) (hs : ScrIn s B core.total)
+    (hR : (⟨B,8*core.total⟩ : Region) ∈ rs) (hk : KeyArgs s rs k) :
+    WP isa core.prepare s fun t => Ready t.mem B k ∧ t.gpr .x5 = B ∧
+      t.gpr .x23 = s.gpr .x23 ∧ t.gpr .x24 = s.gpr .x24 ∧
+      Frame [coreRegion core B] s.mem t.mem ∧ t.rd = s.rd ∧ t.wr = s.wr := by
+  let b := (s.write .x .x20 (s.gpr .x30)).callEntry
+  have bg : ∀ r, r ≠ .x20 → r ∉ linkRegs → b.gpr r = s.gpr r := fun r h hl => by
+    rw [State.callEntry_gpr _ hl,RegUpd.gpr_write_of_ne _ _ _ h]
+  have hk' : KeyArgs b rs k := by
+    obtain ⟨p,hp,rest⟩ := hk
+    exact ⟨p,(bg _ (by decide) (by decide)).trans hp,rest⟩
+  refine CallLink.viaReg_wp prepareBody_leaf (by decide)
+    (prepareBody_wp (s := b) ((bg _ (by decide) (by decide)).trans hB) ⟨hs.wr,hs.fit⟩ hR hk')
+    fun u ⟨h1,h2,h3,h4,h5,h6,h7⟩ => ⟨h1,?_,?_,?_,h5,h6,h7⟩
+  · rw [RegUpd.gpr_write_of_ne _ _ _ (by decide),h2]
+  · rw [RegUpd.gpr_write_of_ne _ _ _ (by decide),h3,bg _ (by decide) (by decide)]
+  · rw [RegUpd.gpr_write_of_ne _ _ _ (by decide),h4,bg _ (by decide) (by decide)]
 
 end VG.Proof.Sm4.AArch64.Serial
 
@@ -707,7 +747,7 @@ namespace VG.Proof.Sm4.AArch64.Serial
 open VG VG.AArch64 VG.Impl.Sm4.AArch64.Serial
 open VG.Proof.Sm4 (sround quad quads)
 
-def written : List Reg := [.x6,.x7,.x8,.x9,.x10,.x11,.x12,.x13]
+def written : List Reg := [.x6,.x7,.x8,.x9,.x10,.x11,.x12,.x13,.x14,.x16]
 
 def steps (K : Nat → BitVec 32) (n : Nat) (x : Nat → BitVec 32) : Nat → BitVec 32 :=
   (List.range n).foldl (fun z i => sround .enc (K i) (i%4) z) x
@@ -737,38 +777,114 @@ theorem steps_congr (K L : Nat → BitVec 32) (n : Nat) (x y : Nat → BitVec 32
 
 theorem wordReg_mem : ∀ j < 4, wordReg j ∈ written := by decide
 
-theorem rounds_run (d : Spec.Sm4.Direction) (s : State) (n : Nat) (hn : n ≤ 32)
+theorem wordReg_ne16 : ∀ j < 4, wordReg j ≠ .x16 := by decide
+
+theorem steps_add (K : Nat → BitVec 32) (m n : Nat) (x : Nat → BitVec 32) :
+    steps K (4*m+n) x = steps (fun i => K (4*m+i)) n (steps K (4*m) x) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [← Nat.add_assoc,steps_succ,steps_succ,ih,show (4*m+n)%4 = n%4 by omega_using []]
+
+theorem rounds_run (s : State) (n : Nat)
     (hc : Constants s) (ht : Table s)
-    (hr : ∀ i < 32, InRegions (s.rd ++ s.wr) (s.gpr .x5 + BitVec.ofNat 64 (256+4*i)) 4) :
-    ∃ t, runBlock isa ((List.range n).flatMap (round d)) s = some t ∧
+    (hr : ∀ i < n, InRegions (s.rd ++ s.wr) (kaddr (s.gpr .x14) (s.gpr .x21) i) 4) :
+    ∃ t, runBlock isa ((List.range n).flatMap round) s = some t ∧
       (∀ w < 4, words t w = steps
-        (fun i => s.mem.readW (s.gpr .x5 + BitVec.ofNat 64 (256+4*rkIdx d i)) 32) n (words s) w) ∧
-      Constants t ∧ Table t ∧
-      (∀ r, r ∉ written → t.gpr r = s.gpr r) ∧
+        (fun i => s.mem.readW (kaddr (s.gpr .x14) (s.gpr .x21) i) 32) n (words s) w) ∧
+      Constants t ∧ Table t ∧ t.gpr .x14 = kaddr (s.gpr .x14) (s.gpr .x21) n ∧
+      (∀ r, r ∉ written ∨ r = .x16 → t.gpr r = s.gpr r) ∧
       t.mem = s.mem ∧ t.rd = s.rd ∧ t.wr = s.wr ∧ t.sp = s.sp := by
   induction n with
-  | zero => exact ⟨s,rfl,fun _ _ => rfl,hc,ht,fun _ _ => rfl,rfl,rfl,rfl,rfl⟩
+  | zero => exact ⟨s,rfl,fun _ _ => rfl,hc,ht,(kaddr_zero _ _).symm,fun _ _ => rfl,rfl,rfl,rfl,rfl⟩
   | succ n ih =>
-    obtain ⟨a,ae,aw,ac,atab,ag,am,ard,awr,asp⟩ := ih (by omega_using [hn])
-    have ab : a.gpr .x5 = s.gpr .x5 := ag _ (by decide)
-    have hk : rkIdx d n < 32 := rkIdx_lt d (by omega_using [hn])
-    have ar : InRegions (a.rd ++ a.wr) (a.gpr .x5 + BitVec.ofNat 64 (256+4*rkIdx d n)) 4 := by
-      rw [ard,awr,ab]
-      exact hr _ hk
-    obtain ⟨b,be,bw,bc,bt,bg,bm,brd,bwr,bsp⟩ := round_run d ac atab hk ar
-    refine ⟨b,?_,?_,bc,bt,?_,bm.trans am,brd.trans ard,bwr.trans awr,bsp.trans asp⟩
+    obtain ⟨a,ae,aw,ac,atab,a14,ag,am,ard,awr,asp⟩ := ih (fun i hi => hr i (by omega_using [hi]))
+    have a21 : a.gpr .x21 = s.gpr .x21 := ag _ (by decide)
+    have ar : InRegions (a.rd ++ a.wr) (a.gpr .x14) 4 := by
+      rw [ard,awr,a14]
+      exact hr _ (by omega_using [])
+    obtain ⟨b,be,bw,bc,bt,b14,bg,bm,brd,bwr,bsp⟩ := round_run (i := n) ac atab ar
+    refine ⟨b,?_,?_,bc,bt,?_,?_,bm.trans am,brd.trans ard,bwr.trans awr,bsp.trans asp⟩
     · rw [List.range_succ,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,
         VG.Interleave.runBlock_append,ae,Option.bind_some,be]
     · intro w hw
-      rw [bw w hw,am,ab,steps_succ]
+      rw [bw w hw,am,a14,steps_succ]
       exact sround_congr _ (Nat.mod_lt _ (by decide)) aw hw
+    · rw [b14,a14,a21,kaddr_succ]
     · intro r hr
-      have hreg : r ≠ wordReg (n%4) := fun he => hr (he ▸ wordReg_mem _ (Nat.mod_lt _ (by decide)))
-      have h10 : r ≠ .x10 := fun he => hr (by simp [written,he])
-      have h11 : r ∉ [.x11,.x12,.x13] := fun he => hr (by
-        simp only [List.mem_cons,List.not_mem_nil,or_false] at he
-        rcases he with he | he | he <;> simp [written,he])
-      exact (bg r hreg h10 h11).trans (ag r hr)
+      have hne : ∀ q ∈ written, q ≠ .x16 → r ≠ q := by
+        rintro q hq h16 rfl
+        rcases hr with h | h
+        · exact h hq
+        · exact h16 h
+      have hreg : r ≠ wordReg (n%4) :=
+        hne _ (wordReg_mem _ (Nat.mod_lt _ (by decide))) (wordReg_ne16 _ (Nat.mod_lt _ (by decide)))
+      have h11 : r ∉ [.x11,.x12,.x13] := by
+        simp only [List.mem_cons,List.not_mem_nil,or_false,not_or]
+        exact ⟨hne _ (by decide) (by decide),hne _ (by decide) (by decide),hne _ (by decide) (by decide)⟩
+      exact (bg r hreg (hne _ (by decide) (by decide)) (hne _ (by decide) (by decide)) h11).trans (ag r hr)
+
+/-- After `m` groups of four rounds, from `c`. -/
+structure RInv (c : State) (K : Nat → BitVec 32) (m : Nat) (s : State) : Prop where
+  words : ∀ w < 4, words s w = steps K (4*m) (Serial.words c) w
+  consts : Constants s
+  table : Table s
+  x14 : s.gpr .x14 = kaddr (c.gpr .x14) (c.gpr .x21) (4*m)
+  x16 : s.gpr .x16 = BitVec.ofNat 64 (8-m)
+  regs : ∀ r, r ∉ written → s.gpr r = c.gpr r
+  mem : s.mem = c.mem
+  rd : s.rd = c.rd
+  wr : s.wr = c.wr
+
+theorem rounds4_wp {c : State} {K : Nat → BitVec 32}
+    (hK : ∀ i < 32, c.mem.readW (kaddr (c.gpr .x14) (c.gpr .x21) i) 32 = K i)
+    (hr : ∀ i < 32, InRegions (c.rd ++ c.wr) (kaddr (c.gpr .x14) (c.gpr .x21) i) 4)
+    {m : Nat} (hm : m < 8) {s : State} (h : RInv c K m s) : WP isa (.block rounds4) s (RInv c K (m+1)) := by
+  have h21 : s.gpr .x21 = c.gpr .x21 := h.regs _ (by decide)
+  obtain ⟨a,ae,aw,ac,atab,a14,ag,am,ard,awr,_⟩ := rounds_run s 4 h.consts h.table (fun i hi => by
+    rw [h.rd,h.wr,h.x14,h21,kaddr_add]
+    exact hr _ (by omega_using [hm,hi]))
+  rw [rounds4,WP.block_append_iff]
+  refine WP.of_runBlock ⟨a,ae,WP.of_runBlock ⟨_,by
+    rw [runBlock_cons,exec_subImm_x (by decide),runStep_some,runBlock_nil],?_⟩⟩
+  have g : ∀ r, r ≠ .x16 → (a.write .x .x16 (a.read .x .x16 - BitVec.ofNat _ 1)).gpr r = a.gpr r :=
+    fun r hr => RegUpd.gpr_write_of_ne _ _ _ hr
+  refine ⟨fun w hw => ?_,ac,atab,?_,?_,fun r hr => ?_,am.trans h.mem,ard.trans h.rd,awr.trans h.wr⟩
+  · rw [Serial.words,g _ (wordReg_ne16 w hw)]
+    refine (aw w hw).trans ?_
+    rw [show 4*(m+1) = 4*m+4 by omega_using [],steps_add]
+    refine steps_congr _ _ 4 _ _ (fun i hi => ?_) h.words w hw
+    rw [h.mem,h.x14,h21,kaddr_add]
+    exact hK _ (by omega_using [hm,hi])
+  · rw [g _ (by decide),a14,h.x14,h21,kaddr_add]
+    congr 1
+  · rw [RegUpd.gpr_write_self,State.read,BitVec.setWidth_eq,BitVec.setWidth_eq,ag _ (.inr rfl),h.x16]
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_sub,BitVec.toNat_ofNat,Size.bits]
+    omega_using [hm]
+  · have h16 : r ≠ .x16 := fun e => hr (by rw [e]; decide)
+    rw [g _ h16,ag _ (.inl hr),h.regs _ hr]
+
+theorem loop_wp {c : State} {K : Nat → BitVec 32}
+    (hK : ∀ i < 32, c.mem.readW (kaddr (c.gpr .x14) (c.gpr .x21) i) 32 = K i)
+    (hr : ∀ i < 32, InRegions (c.rd ++ c.wr) (kaddr (c.gpr .x14) (c.gpr .x21) i) 4)
+    {s : State} (h : RInv c K 0 s) :
+    WP isa (.loop (.block rounds4) (.nonzero .x .x16)) s (RInv c K 8) := by
+  refine WP.loop (M := isa) (body := .block rounds4) (c := .nonzero .x .x16) (Q := RInv c K 8)
+    (fun (n : Nat) (t : State) => ∃ m, n = 8-m ∧ m < 8 ∧ RInv c K m t) ?_ 8 _ ⟨0,rfl,by decide,h⟩
+  rintro n t ⟨m,rfl,hm,ht⟩
+  refine WP.mono (rounds4_wp hK hr hm ht) fun t' h' => ?_
+  have ev : isa.eval (.nonzero .x .x16) t' = some (decide (8-(m+1) ≠ 0)) := by
+    show some (t'.read .x .x16 != 0) = _
+    rw [State.read,h'.x16,BitVec.setWidth_eq]
+    rcases (by omega_using [hm] : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 ∨ m = 6 ∨ m = 7) with
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  by_cases hz : m+1 = 8
+  · left
+    refine ⟨by rw [ev]; simp [hz],?_⟩
+    rwa [hz] at h'
+  · right
+    exact ⟨by rw [ev]; simp; omega_using [hm,hz],8-(m+1),by omega_using [hm],m+1,rfl,by omega_using [hm,hz],h'⟩
 
 theorem steps_quads (K : Nat → BitVec 32) (x : Nat → BitVec 32) (n : Nat) :
     steps K (4*n) x = quads .enc K n x := by
@@ -815,9 +931,29 @@ theorem dirCipher_bytes (d : Spec.Sm4.Direction) (k : Spec.Sm4.Schedule) (m : Me
       Spec.Sm4.decryptBlock, VG.Proof.Sm4.crypt_eq]
     rfl
 
-theorem crypt_wp (dir : Spec.Sm4.Direction) {s : State} {B : Addr} {k : Spec.Sm4.Schedule}
-    (hB : s.gpr .x5 = B) (hs : ScrIn s B core.total) (ready : Ready s.mem B k) :
-    WP isa (.block (crypt dir)) s fun t => t.gpr .x5 = B ∧
+/-- The first round key's address, and the step. -/
+def keyFirst (B : Addr) : Spec.Sm4.Direction → Addr
+  | .encrypt => B+BitVec.ofNat 64 256
+  | .decrypt => B+BitVec.ofNat 64 (256+4*31)
+
+def keyStep : Spec.Sm4.Direction → Addr
+  | .encrypt => BitVec.ofNat 64 4
+  | .decrypt => 0-BitVec.ofNat 64 4
+
+theorem keyStep_at : ∀ i < 32,
+    BitVec.ofNat 64 (256+4*31) + BitVec.ofNat 64 i * (0-BitVec.ofNat 64 4) = BitVec.ofNat 64 (256+4*(31-i)) ∧
+    BitVec.ofNat 64 256 + BitVec.ofNat 64 i * BitVec.ofNat 64 4 = BitVec.ofNat 64 (256+4*i) := by decide
+
+theorem kaddr_key (dir : Spec.Sm4.Direction) (B : Addr) {i : Nat} (hi : i < 32) :
+    kaddr (keyFirst B dir) (keyStep dir) i = B+BitVec.ofNat 64 (256+4*rkIdx dir i) := by
+  cases dir
+  · rw [kaddr,keyFirst,keyStep,BitVec.add_assoc,(keyStep_at i hi).2]; rfl
+  · rw [kaddr,keyFirst,keyStep,BitVec.add_assoc,(keyStep_at i hi).1]; rfl
+
+theorem cryptBody_wp (dir : Spec.Sm4.Direction) {s : State} {B : Addr} {k : Spec.Sm4.Schedule}
+    (hB : s.gpr .x5 = B) (hs : ScrIn s B core.total) (ready : Ready s.mem B k)
+    (h14 : s.gpr .x14 = keyFirst B dir) (h21 : s.gpr .x21 = keyStep dir) :
+    WP isa cryptBody s fun t => t.gpr .x5 = B ∧
       t.gpr .x23 = s.gpr .x23 ∧ t.gpr .x24 = s.gpr .x24 ∧ Ready t.mem B k ∧
       Frame [coreRegion core B] s.mem t.mem ∧
       Spec.Aes.bytesAt t.mem (B+BitVec.ofNat 64 768) 16 =
@@ -830,8 +966,9 @@ theorem crypt_wp (dir : Spec.Sm4.Direction) {s : State} {B : Addr} {k : Spec.Sm4
       simp [Region.Contains]⟩
   have bytes : ∀ j < 256, s.mem (s.gpr .x5+BitVec.ofNat 64 j) = Spec.Sm4.sbox.getD j 0 := by
     rw [hB]; exact ready.sbox
-  change WP isa (.block (loadSbox ++ quarterConstants ++ loadBlock ++ (List.range 32).flatMap (round dir) ++ storeBlock)) s _
-  rw [WP.block_append_iff,WP.block_append_iff,WP.block_append_iff,WP.block_append_iff]
+  rw [cryptBody]
+  refine WP.seq ?_
+  rw [WP.block_append_iff,WP.block_append_iff,WP.block_append_iff]
   refine WP.mono (loadSbox_ok s readable bytes) fun a ⟨atab,ae⟩ => ?_
   obtain ⟨b,be,bc,bg,bm,brd,bwr,_,bvec⟩ := quarterConstants_run a
   refine WP.of_runBlock ⟨b,be,?_⟩
@@ -858,16 +995,33 @@ theorem crypt_wp (dir : Spec.Sm4.Direction) {s : State} {B : Addr} {k : Spec.Sm4
   have cmem : c.mem = s.mem := cm.trans bmem
   have cc : Constants c := by simpa only [Constants,cvec] using bc
   have ct : Table c := by simpa only [Table,cvec] using btab
-  have cr : ∀ i < 32, InRegions (c.rd ++ c.wr) (c.gpr .x5+BitVec.ofNat 64 (256+4*i)) 4 := by
+  have c14 : c.gpr .x14 = keyFirst B dir := by
+    rw [cg _ (fun j hj => (wordReg_ne j hj).2.2.symm),bg _ (by decide),ab,h14]
+  have c21 : c.gpr .x21 = keyStep dir := by rw [ck _ (by decide),bg _ (by decide),ab,h21]
+  let c' := c.write .x .x16 ((8 : BitVec 16).setWidth 64 <<< (16 * 0))
+  have cg' : ∀ r, r ≠ .x16 → c'.gpr r = c.gpr r := fun r hr => RegUpd.gpr_write_of_ne _ _ _ hr
+  refine WP.of_runBlock ⟨c',rfl,?_⟩
+  have cK : ∀ i < 32, c.mem.readW (kaddr (c.gpr .x14) (c.gpr .x21) i) 32 = k.getD (rkIdx dir i) 0 := by
     intro i hi
-    rw [crd,cwr,brd,bwr,ard,awr,cbase]
+    rw [c14,c21,kaddr_key dir B hi,cmem]
+    exact ready.keys _ (rkIdx_lt dir hi)
+  have cr : ∀ i < 32, InRegions (c.rd ++ c.wr) (kaddr (c.gpr .x14) (c.gpr .x21) i) 4 := by
+    intro i hi
+    have hk := rkIdx_lt dir hi
+    rw [c14,c21,kaddr_key dir B hi,crd,cwr,brd,bwr,ard,awr]
     exact ⟨_,List.mem_append_right _ hs.wr,VG.Offset.contains_base B
-      (by omega_using [hi] : 256+4*i+4 ≤ 3264) (by omega_using [hi])⟩
-  obtain ⟨d,de,dw,dc,dt,dg,dm,drd,dwr,_⟩ :=
-    rounds_run dir c 32 (by decide) cc ct cr
-  refine WP.of_runBlock ⟨d,de,?_⟩
+      (by omega_using [hk] : 256+4*rkIdx dir i+4 ≤ 3264) (by omega_using [hk])⟩
+  have inv : RInv c (fun i => k.getD (rkIdx dir i) 0) 0 c' :=
+    ⟨fun w hw => by rw [words,cg' _ (wordReg_ne16 w hw)]; rfl,cc,ct,
+      by rw [cg' _ (by decide)]; exact (kaddr_zero _ _).symm,
+      by rw [RegUpd.gpr_write_self]; decide,fun r hr => cg' r (fun e => hr (by rw [e]; decide)),rfl,rfl,rfl⟩
+  refine WP.seq (WP.mono (loop_wp cK cr inv) fun d dinv => ?_)
+  have dw := dinv.words
+  have dg := dinv.regs
+  have dwr := dinv.wr
+  have drd := dinv.rd
   have dbase : d.gpr .x5 = B := (dg _ (by decide)).trans cbase
-  have dmem : d.mem = s.mem := dm.trans cmem
+  have dmem : d.mem = s.mem := dinv.mem.trans cmem
   let init := VG.Proof.Sm4.ofBlock (Spec.Sm4.blockAt s.mem (B+BitVec.ofNat 64 768))
   let z := VG.Proof.Sm4.quads .enc (fun i => k.getD (rkIdx dir i) 0) 8 init
   have initial : ∀ w < 4, words c w = init w := by
@@ -877,10 +1031,8 @@ theorem crypt_wp (dir : Spec.Sm4.Direction) {s : State} {B : Addr} {k : Spec.Sm4
   have dwords : ∀ w < 4, words d w = z w := by
     intro w hw
     rw [dw w hw]
-    have h := steps_congr
-      (fun i => c.mem.readW (c.gpr .x5+BitVec.ofNat 64 (256+4*rkIdx dir i)) 32)
-      (fun i => k.getD (rkIdx dir i) 0) 32 (words c) init
-      (fun i hi => by rw [cmem,cbase]; exact ready.keys _ (rkIdx_lt dir hi)) initial w hw
+    have h := steps_congr (fun i => k.getD (rkIdx dir i) 0)
+      (fun i => k.getD (rkIdx dir i) 0) 32 (words c) init (fun i hi => rfl) initial w hw
     rw [h]
     change steps (fun i => k.getD (rkIdx dir i) 0) (4*8) init w = z w
     rw [steps_quads]
@@ -913,6 +1065,63 @@ theorem crypt_wp (dir : Spec.Sm4.Direction) {s : State} {B : Addr} {k : Spec.Sm4
   · rw [output,dirCipher_bytes]
   · exact erd.trans (drd.trans (crd.trans (brd.trans ard)))
   · exact ewr.trans (dwr.trans (cwr.trans (bwr.trans awr)))
+
+theorem cryptBody_leaf : CallLink.Leaf [.x20] cryptBody := ⟨by lit_decide,by lit_decide⟩
+
+theorem keyStart_run (dir : Spec.Sm4.Direction) (s : State) :
+    ∃ t, runBlock isa (keyStart dir) s = some t ∧ t.gpr .x14 = keyFirst (s.gpr .x5) dir ∧
+      t.gpr .x21 = keyStep dir ∧ (∀ r, r ≠ .x14 → r ≠ .x21 → t.gpr r = s.gpr r) ∧
+      t.mem = s.mem ∧ t.rd = s.rd ∧ t.wr = s.wr := by
+  cases dir
+  · refine ⟨(s.write .x .x14 (s.read .x .x5 + BitVec.ofNat _ 256)).write .x .x21
+      ((4 : BitVec 16).setWidth 64 <<< (16 * 0)),?_,?_,?_,fun r h h' => ?_,rfl,rfl,rfl⟩
+    · rw [keyStart,runBlock_cons,exec_addImm_x (by decide),runStep_some]
+      rfl
+    · rw [RegUpd.gpr_write_of_ne _ _ _ (by decide),RegUpd.gpr_write_self,BitVec.setWidth_eq,State.read,
+        BitVec.setWidth_eq]
+      rfl
+    · rw [RegUpd.gpr_write_self,BitVec.setWidth_eq]
+      decide
+    · rw [RegUpd.gpr_write_of_ne _ _ _ h',RegUpd.gpr_write_of_ne _ _ _ h]
+  · let a := (s.write .x .x14 (s.read .x .x5 + BitVec.ofNat _ (256+4*31))).write .x .x21
+      ((0 : BitVec 16).setWidth 64 <<< (16 * 0))
+    refine ⟨a.write .x .x21 (a.read .x .x21 - BitVec.ofNat _ 4),?_,?_,?_,fun r h h' => ?_,rfl,rfl,rfl⟩
+    · rw [keyStart,runBlock_cons,exec_addImm_x (by decide),runStep_some]
+      rfl
+    · rw [RegUpd.gpr_write_of_ne _ _ _ (by decide),RegUpd.gpr_write_of_ne _ _ _ (by decide),RegUpd.gpr_write_self,
+        BitVec.setWidth_eq,State.read,BitVec.setWidth_eq]
+      rfl
+    · rw [RegUpd.gpr_write_self,BitVec.setWidth_eq,State.read,RegUpd.gpr_write_self,BitVec.setWidth_eq,
+        BitVec.setWidth_eq]
+      decide
+    · rw [RegUpd.gpr_write_of_ne _ _ _ h',RegUpd.gpr_write_of_ne _ _ _ h',RegUpd.gpr_write_of_ne _ _ _ h]
+
+theorem crypt_wp (dir : Spec.Sm4.Direction) {s : State} {B : Addr} {k : Spec.Sm4.Schedule}
+    (hB : s.gpr .x5 = B) (hs : ScrIn s B core.total) (ready : Ready s.mem B k) :
+    WP isa (crypt dir) s fun t => t.gpr .x5 = B ∧
+      t.gpr .x23 = s.gpr .x23 ∧ t.gpr .x24 = s.gpr .x24 ∧ Ready t.mem B k ∧
+      Frame [coreRegion core B] s.mem t.mem ∧
+      Spec.Aes.bytesAt t.mem (B+BitVec.ofNat 64 768) 16 =
+        dirCipher dir k (Spec.Aes.bytesAt s.mem (B+BitVec.ofNat 64 768) 16) ∧
+      t.rd = s.rd ∧ t.wr = s.wr := by
+  obtain ⟨a,ae,a14,a21,ag,am,ard,awr⟩ := keyStart_run dir s
+  refine WP.seq (WP.of_runBlock ⟨a,ae,?_⟩)
+  let b := (a.write .x .x20 (a.gpr .x30)).callEntry
+  have bg : ∀ r, r ≠ .x20 → r ∉ linkRegs → b.gpr r = a.gpr r := fun r h hl => by
+    rw [State.callEntry_gpr _ hl,RegUpd.gpr_write_of_ne _ _ _ h]
+  have bs : ∀ r, r ≠ .x20 → r ≠ .x14 → r ≠ .x21 → r ∉ linkRegs → b.gpr r = s.gpr r := fun r h h' h'' hl =>
+    (bg r h hl).trans (ag r h' h'')
+  have bm : b.mem = s.mem := am
+  refine CallLink.viaReg_wp cryptBody_leaf (by decide)
+    (cryptBody_wp dir (s := b) ((bs _ (by decide) (by decide) (by decide) (by decide)).trans hB)
+      ⟨by show _ ∈ a.wr; rw [awr]; exact hs.wr,hs.fit⟩ (by rw [bm]; exact ready)
+      (by rw [bg _ (by decide) (by decide),a14,hB]) (by rw [bg _ (by decide) (by decide),a21]))
+    fun u ⟨h1,h2,h3,h4,h5,h6,h7,h8⟩ => ⟨?_,?_,?_,h4,?_,?_,h7.trans ard,h8.trans awr⟩
+  · rw [RegUpd.gpr_write_of_ne _ _ _ (by decide),h1]
+  · rw [RegUpd.gpr_write_of_ne _ _ _ (by decide),h2,bs _ (by decide) (by decide) (by decide) (by decide)]
+  · rw [RegUpd.gpr_write_of_ne _ _ _ (by decide),h3,bs _ (by decide) (by decide) (by decide) (by decide)]
+  · rw [bm] at h5; exact h5
+  · rw [bm] at h6; exact h6
 
 end VG.Proof.Sm4.AArch64.Serial
 
@@ -990,16 +1199,12 @@ abbrev decBlockSpec : BlockSpec decCore := decCoreSpec.toBlock rfl
 attribute [local irreducible] Spec.Sm4.invCipher in
 theorem invCipher_eq (k : Spec.Sm4.Schedule) : decBlockSpec.cipher k = Spec.Sm4.invCipher k := rfl
 
-theorem prepare_regSafe_x19 : VG.Proof.Modes.AArch64.regSafe .x19 core.prepare = true := by
-  show VG.Proof.Modes.AArch64.regSafe .x19 (.seq (.block preparedTable) copySchedule) = true
-  rw [VG.Proof.Sm4.AArch64.serialTable.lit_eq]
-  decide +kernel
-
-theorem crypt_regSafe_x19 : VG.Proof.Modes.AArch64.regSafe .x19 core.crypt = true := by decide +kernel
-
-theorem keeps_x19 : KeepsReg .x19 core.prepare ∧ KeepsReg .x19 core.crypt :=
-  ⟨VG.Proof.Modes.AArch64.keepsReg_of_regSafe prepare_regSafe_x19,
-    VG.Proof.Modes.AArch64.keepsReg_of_regSafe crypt_regSafe_x19⟩
+theorem keeps_x19 : KeepsReg .x19 core.prepare ∧ KeepsReg .x19 core.crypt := by
+  have hc : core.prepare.allInstrs (fun i => !clobbers i .x19) = true ∧
+      core.crypt.allInstrs (fun i => !clobbers i .x19) = true := ⟨by lit_decide,by lit_decide⟩
+  rw [Code.allInstrs_eq,Code.allInstrs_eq] at hc
+  exact ⟨fun _ _ _ h => Exec.gpr (fun i hi => by simpa using List.all_eq_true.mp hc.1 i hi) h (.inr (by decide)),
+    fun _ _ _ h => Exec.gpr (fun i hi => by simpa using List.all_eq_true.mp hc.2 i hi) h (.inr (by decide))⟩
 
 attribute [local irreducible] Spec.Sm4.cipher in
 theorem cipher_eq (k : Spec.Sm4.Schedule) : blockSpec.cipher k = Spec.Sm4.cipher k := rfl

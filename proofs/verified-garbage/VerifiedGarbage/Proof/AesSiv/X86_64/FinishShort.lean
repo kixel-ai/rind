@@ -52,9 +52,9 @@ theorem shortB1_ok (h : Env g s₀ C D P W R L) {s : State} (hr : Regs s₀ C D 
   have w₁ := h.inW hr.wr (d := 40) (n := 8) (by decide)
   refine ⟨_, by
     simp (config := {decide := true}) only [zero16, tailOff, imm, List.cons_append, List.nil_append,
-      runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, readSrc32, execAlu, State.store64,
-      State.ea, State.setReg32, offset_nat, Option.bind_some, Option.map_some, gpr_setReg, mem_setReg,
-      rd_setReg, wr_setReg, ite_true, ite_false, hr.r15, w₀, w₁]
+      runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, execAlu32_xor_self, execAlu, State.store64,
+      State.ea, State.setReg32, offset_nat, Option.bind_some, Option.map_some, gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags,
+      rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, ite_true, ite_false, hr.r15, w₀, w₁]
     rfl, ?_⟩
   refine ⟨hr.keep (fun r hr' => ?_) rfl rfl, ?_, ?_, ?_⟩
   · simp only [calleeSaved, List.mem_cons, List.not_mem_nil, or_false] at hr'
@@ -62,7 +62,7 @@ theorem shortB1_ok (h : Env g s₀ C D P W R L) {s : State} (hr : Regs s₀ C D 
   · simp (config := {decide := true}) only [gpr_setReg, gpr_arithFlags, ite_true, ite_false,
       sx_ofNat (show 32 < 2 ^ 31 by decide)]
   · simp (config := {decide := true}) only [gpr_setReg, gpr_arithFlags, ite_true, ite_false, hr.r14]
-  · simp only [mem_setReg, mem_arithFlags, zero2, Offset.add_add]
+  · simp only [mem_setReg, mem_arithFlags, zero2, Offset.add_add]; rfl
 
 /-- The memory after appending `0x80`, copying `D` to `W + 144` and saving
 the context pointer at `W + 224`. -/
@@ -328,16 +328,17 @@ theorem macPre_ok (h : Env g s₀ C D P W R L) {s : State} (hr : Regs s₀ C D P
       s'.gpr .r9 = W + BitVec.signExtend 64 g.x ∧ s'.mem = zero2 s.mem (W + BitVec.ofNat 64 out) := by
     refine ⟨_, by
       simp (config := {decide := true}) only [zero16, tailOff, imm, List.cons_append, List.nil_append,
-        runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, readSrc32, execAlu, State.store64,
-        State.ea, State.setReg32, offset_nat, Option.bind_some, Option.map_some, gpr_setReg, mem_setReg,
-        rd_setReg, wr_setReg, ite_true, ite_false, hr.r15, w₀, w₁]
+        runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, execAlu32_xor_self, readSrc32, execAlu, State.store64,
+        State.ea, State.setReg32, offset_nat, Option.bind_some, Option.map_some, gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags,
+        rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, ite_true, ite_false, hr.r15, w₀, w₁]
       rfl, ?_⟩
     refine ⟨hr.keep (fun r hr' => ?_) rfl rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp only [calleeSaved, List.mem_cons, List.not_mem_nil, or_false] at hr'
       rcases hr' with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [gpr_setReg]
     all_goals simp (config := {decide := true}) only [gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags,
-      ite_true, ite_false, hr.rbx, hr.rbp, hr.r15, sx_ofNat (show out < 2 ^ 31 by omega_arith),
+      ite_true, ite_false, hr.rbx, hr.rbp, sx_ofNat (show out < 2 ^ 31 by omega_arith),
       sx_ofNat (show 32 < 2 ^ 31 by decide), zero2, Offset.add_add]
+    rfl
   exact ⟨s', run, hr', h.fargs hr'.rd hr'.wr hr'.rsp (by omega_arith) (h.srcWork (by omega_arith) (by decide) (by omega_arith))
     (by decide) rdi rsi rdx rcx r8 r9, m⟩
 

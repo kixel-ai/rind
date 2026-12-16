@@ -625,7 +625,7 @@ set_option simprocs false in
 /-- A full buffer: compress it. -/
 theorem fill_pending (hd : Dims P) {s₀ : State} (hp : Pre P s₀) {c : Nat} {sI : State} (hI : Inv H s₀ c sI)
     {s : State} (h : Copy P s₀ c sI.mem (tt P s₀ c) s) (hfull : rr P s₀ c + tt P s₀ c = P.B) :
-    WP isa (.block [.mov .rsi (.reg .rbx), .alu .add .rsi (.imm (BitVec.ofNat 32 P.N)), .mov32 .r13 (.imm 0),
+    WP isa (.block [.mov .rsi (.reg .rbx), .alu .add .rsi (.imm (BitVec.ofNat 32 P.N)), .alu32 .xor .r13 (.reg .r13),
       .mov32 .r14 (.imm 1)]) s fun s' =>
       Pending H s₀ (c + tt P s₀ c) 1 s' ∧ s'.gpr .rsi = st s₀ + BitVec.ofNat 64 P.N := by
   obtain ht := tt_le (P := P) s₀ c; have ht' := tt_le' (P := P) s₀ c
@@ -636,7 +636,7 @@ theorem fill_pending (hd : Dims P) {s₀ : State} (hp : Pre P s₀) {c : Nat} {s
   obtain ⟨hfr, hsv, hst, hby⟩ := copied_facts hd hp hI
   obtain hmem : s.mem = writeBytes sI.mem (q P s₀ c) (xs P s₀ c) := by
     rw [h.mem, List.take_of_length_le (by omega_using [hxs])]
-  refine wp_mov fun s₁ u₁ _ _ => wp_addi fun s₂ u₂ => wp_mov32i fun s₃ u₃ _ _ =>
+  refine wp_mov fun s₁ u₁ _ _ => wp_addi fun s₂ u₂ => wp_zero32 fun s₃ u₃ =>
     wp_mov32i fun s₄ u₄ _ _ => WP.block_nil ?_
   obtain g : ∀ r, r ≠ .rsi → r ≠ .r13 → r ≠ .r14 → s₄.gpr r = s.gpr r := fun r h1 h2 h3 => by
     rw [u₄.other r h3, u₃.other r h2, u₂.other r h1, u₁.other r h1]
@@ -886,7 +886,7 @@ theorem fill_ok (hd : Dims P) {s₀ : State} (hp : Pre P s₀) {c : Nat} {s : St
   · rw [← hm₄]
     exact copy_ok hd hp hI₄ (by rw [hm₄]; exact hC₀)
   -- Is the buffer full?
-  refine WP.seq (wp_mov32i fun s₈ u₈ _ _ => wp_cmpi fun s₉ g₉ m₉ rd₉ wr₉ _ z₉ => WP.block_nil ?_)
+  refine WP.seq (wp_zero32 fun s₈ u₈ => wp_cmpi fun s₉ g₉ m₉ rd₉ wr₉ _ z₉ => WP.block_nil ?_)
   obtain hne14 : ∀ r ∈ [Reg.rbx, .r15, .rsp, .rbp, .r12, .r13, .rax], r ≠ .r14 := by decide
   obtain hC₉ : Copy P s₀ c s.mem (tt P s₀ c) s₉ :=
     hC.of_gpr (fun r hr => by rw [g₉, u₈.other r (hne14 r hr)]) (by rw [m₉, u₈.mem])

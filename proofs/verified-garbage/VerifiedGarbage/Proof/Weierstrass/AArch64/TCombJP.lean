@@ -41,10 +41,8 @@ open Spec.Weierstrass
 theorem WP.novec {c : Prog isa} {s : State} {Q : State → Prop} (h : WP isa c s Q)
     (hc : (instrs c).all (fun i => (vdstOf i).isNone) = true) : WP isa c s fun s' => Q s' ∧ s'.v = s.v := by
   obtain ⟨t, s', he, hq⟩ := h
-  refine ⟨t, s', he, hq, funext fun r => Exec.vec (fun i hi e => ?_) he⟩
-  have := List.all_eq_true.mp hc i hi
-  rw [e] at this
-  cases this
+  refine ⟨t, s', he, hq, funext fun r => Exec.vec (fun i hi => ?_) he⟩
+  exact vclobbers_of_isNone (List.all_eq_true.mp hc i hi) r
 
 /-- What the pipelined comb's code must satisfy, checked by evaluation for a
 curve: the addition `mc` is scalar code storing within the working space,
@@ -498,12 +496,12 @@ theorem tcombJP_ok {arithmetic : Mod → List FOp → Prog isa} {mc : List Instr
   have hJ3 := hck.J3
   obtain hle : ∀ x, x ∈ combSlots K.toComb → x + 8 * K.M.n ≤ size := fun x hx => hL.comb.lay.le x hx
   unfold TCombCfg.combJP
-  refine WP.seq (WP.mono (firstJ_ok hL hA hC hG hV hpn hb1 hs hM hF) fun s₁ I₁ => ?_)
+  refine WP.seq (WP.mono (firstJ_ok hL hA hC hG hV hpn hb1 hs hM hF .inline) fun s₁ I₁ => ?_)
   obtain hz : wordsVal s₁.mem base K.zero K.M.n = 0 := by
     rw [I₁.unch.wordsVal (tcombW_ro hL (x := K.zero) (by simp [combRo, TCombCfg.toComb]))
       (by have := hle K.zero (by tcomb_mem); have := I₁.scr.nowrap; omega_arith), hF.zero]
   refine WP.seq (tentryJ_ok hL hA hC hV hpn I₁.scr I₁.mod (i := 1) (by omega_arith) I₁.x19 hb1 (c := true)
-    (Or.inl ⟨rfl, Nat.le_refl _⟩) I₁.bits hz I₁.tsym I₁.tbl hF.out fun s₂ E₂ sy₂ => ?_)
+    (Or.inl ⟨rfl, Nat.le_refl _⟩) I₁.bits hz I₁.tsym I₁.tbl hF.out (hsel := .inline) fun s₂ E₂ sy₂ => ?_)
   obtain I₂ := I₁.after_entry hL hF E₂ sy₂
   refine WP.seq (WP.mono (combJPLoop_ok hL hA hcompiler hX hJenc hC hM3 hG hV hpn hb1 hB hk hF hblk hck I₂
     (E₂.self rfl E₂.scr)) fun s₃ ⟨I₃, E₃⟩ => ?_)

@@ -114,7 +114,7 @@ theorem entry_ok {K : WinCfg} {size : Nat} (hL : NafLay K size) {s : State} {bas
   refine WP.mono (cacheAddr_ok (c := 16 * K.M.n) hs.x0 h2 ha1 (by omega_using [hn0, h6, tx, tz, ty', tz', ez, rz, clo, ctop, hle, aRyEx, aRyEy, aRyEz, aRzEx, aRzEy, aRzEz, hm8, hm8', hmul])) fun s₁ ⟨h16, h2', k₁⟩ => ?_
   obtain hs₁ := hs.of_keeps k₁ (by decide)
   rw [WP.block_append_iff]
-  refine WP.mono (ldOff_ok (p := 16 * K.M.n * (a - 1)) (o := cacheAt K 1) (dst := K.R.y) (n := 2 * K.M.n)
+  refine WP.mono (ldOff_ok (by decide) (p := 16 * K.M.n * (a - 1)) (o := cacheAt K 1) (dst := K.R.y) (n := 2 * K.M.n)
     hs₁ h16 (by omega_using [ha1, ha8, hn, hn0, h6, tx, tz, ty', tz', ez, rz, e8, r8, t8, c8, clo, ctop, hle, exy, exz, rxy, rxz, aRyEx, aRyEy, aRyEz, aRzEx, aRzEy, aRzEz, hm8, hm8', hmul]) r8 c8 (by omega_using [ha1, ha8, hn, hn0, h6, tx, tz, ty', tz', ez, rz, c8, clo, ctop, hle, aRyEx, aRyEy, aRyEz, aRzEx, aRzEy, aRzEz, hm8, hm8', hmul]) (Or.inl (by omega_using [ha1, ha8, hn, hn0, h6, tx, tz, ty', tz', ez, rz, e8, r8, t8, c8, clo, ctop, hle, exy, exz, rxy, rxz, aRyEx, aRyEy, aRyEz, aRzEx, aRzEy, aRzEz, hm8, hm8', hmul])) (2 * K.M.n) (Nat.le_refl _))
     fun s₂ ⟨e₂, k₂, O₂⟩ => ?_
   obtain hs₂ := hs₁.of_keepRegs k₂ (by decide)
@@ -123,7 +123,7 @@ theorem entry_ok {K : WinCfg} {size : Nat} (hL : NafLay K size) {s : State} {bas
   refine WP.mono (entryAddr2_ok K (a := a) hs₂.x0 ((k₂.gpr _ (by decide)).trans h2') hst)
     fun s₃ ⟨h16', k₃⟩ => ?_
   obtain hs₃ := hs₂.of_keeps k₃ (by decide)
-  refine WP.mono (ldOff_ok (p := stride K * (a - 1)) (o := K.tbl) (dst := K.E.x) (n := 3 * K.M.n) hs₃ h16'
+  refine WP.mono (ldOff_ok (by decide) (p := stride K * (a - 1)) (o := K.tbl) (dst := K.E.x) (n := 3 * K.M.n) hs₃ h16'
     (by omega_using [ha1, ha8, hn, hn0, h6, tx, tz, ty', tz', ez, rz, e8, r8, t8, c8, clo, ctop, hle, exy, exz, rxy, rxz, aRyEx, aRyEy, aRyEz, aRzEx, aRzEy, aRzEz, hm8, hm8', hmul]) e8 t8 (by rw [hstr]; omega_using [hle, hmul]) (by rw [hstr]; omega_using [hn0, tx, tz, exz, hm8']) (3 * K.M.n) (Nat.le_refl _))
     fun t ⟨e, kt, O⟩ => ⟨fun c hc => ?_, fun c hc => ?_, ?_, ?_⟩
   · have := coord_words (n := K.M.n) hc (dst := K.E.x) (src := stride K * (a - 1) + K.tbl) e
@@ -375,5 +375,37 @@ theorem signedEntry_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL
 
 theorem byteTest : ∀ b : BitVec 8,
     (b.setWidth 64 != 0) = decide (nafMagnitude b ≠ 0) := by decide +kernel
+
+/-- `D = R`. -/
+theorem copyDR_ok {K : WinCfg} {base : Addr} {size : Nat} (hL : NafLay K size) {s : State} (hs : Scr s base size) :
+    WP isa (.block (copyPt K.M.n K.D K.R)) s fun t =>
+      wordsVal t.mem base K.D.x K.M.n = wordsVal s.mem base K.R.x K.M.n ∧
+      wordsVal t.mem base K.D.y K.M.n = wordsVal s.mem base K.R.y K.M.n ∧
+      wordsVal t.mem base K.D.z K.M.n = wordsVal s.mem base K.R.z K.M.n ∧
+      KeepRegs [.x1] s t ∧ Unch base (loopW K) s.mem t.mem := by
+  have hW := hL.win
+  have wD : ∀ x ∈ [K.D.x, K.D.y, K.D.z], x ∈ winOther K := D_other K
+  have wR : ∀ x ∈ [K.R.x, K.R.y, K.R.z], x ∈ winOther K := R_other K
+  have hall : ∀ x ∈ [K.D.x, K.D.y, K.D.z, K.R.x, K.R.y, K.R.z], x ∈ winOther K := fun x hx =>
+    (List.mem_append.mp (show x ∈ [K.D.x, K.D.y, K.D.z] ++ [K.R.x, K.R.y, K.R.z] from hx)).elim (wD x) (wR x)
+  obtain ⟨-, -, -, hRD, -, -, -, -, -, -⟩ := hW.other_ne
+  have hDR : ∀ x ∈ [K.D.x, K.D.y, K.D.z], x ∉ [K.R.x, K.R.y, K.R.z] := fun x hx hr => hRD x hr (by
+    simp only [List.mem_append]
+    refine Or.inr ?_
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl | rfl <;> simp [rcbW])
+  obtain ⟨-, -, -, -, a5, -, -, -⟩ := rcbApart_naf hW
+  have nd := a5.nodup
+  simp only [rcbW, List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at nd
+  refine WP.mono (copyPt_ok hs (o := K.D) (a := K.R) (n := K.M.n)
+    (fun x hx => hW.lay.le x (winOther_mem (hall x hx))) (fun x hx => hL.al.al.sl x (winOther_mem (hall x hx)))
+    (fun x hx y hy hxy => hW.apart₂ (winOther_ws K x (wD x hx)) (winOther_ws K y (hall y hy)) hxy) hDR
+    (by grind)) fun v ⟨e1, e2, e3, kv, Uv⟩ => ⟨e1, e2, e3, kv, Uv.mono fun w hw => ?_⟩
+  simp only [loopW, List.mem_append, List.mem_map, List.mem_singleton]
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+  rcases hw with rfl | rfl | rfl
+  · exact Or.inl ⟨_, wD _ (by simp), rfl⟩
+  · exact Or.inl ⟨_, wD _ (by simp), rfl⟩
+  · exact Or.inl ⟨_, wD _ (by simp), rfl⟩
 
 end VG.Proof.Weierstrass.AArch64.PubNaf

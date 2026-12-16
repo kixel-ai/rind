@@ -42,14 +42,12 @@ public import VerifiedGarbage.Proof.Weierstrass.X86_64.FastNafTiming
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointPrepTiming
 public import VerifiedGarbage.Impl.Ecdsa.Verify.X86_64
 import VerifiedGarbage.Proof.P384.X86_64.JointPartsLit
-import VerifiedGarbage.Proof.P384.X86_64.JointPartsLitAdx
 meta import VerifiedGarbage.Proof.Weierstrass.X86_64.JointCachedDigitTiming
 meta import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedDigitTiming
 meta import VerifiedGarbage.Proof.Weierstrass.X86_64.FastNafTiming
 meta import VerifiedGarbage.Proof.Weierstrass.X86_64.JointPrepTiming
 meta import VerifiedGarbage.Impl.Ecdsa.Verify.X86_64
 meta import VerifiedGarbage.Proof.P384.X86_64.JointPartsLit
-meta import VerifiedGarbage.Proof.P384.X86_64.JointPartsLitAdx
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointDoubler
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.DoubleIn
 import VerifiedGarbage.Proof.Weierstrass.X86_64.DoubleIn
@@ -129,37 +127,6 @@ theorem doubleIn_doubler {c : Joint.Cfg} {C : Curve} {size : Nat}
       (dblIn_slots sl) hr) fun _ ht => ht.2).mono (fun _ _ h => h)
       (fun _ _ h => ⟨_,h.sub fun x hx => (mem_validAfter _ _).mpr (Or.inl hx)⟩)
 
-/-- `doubleInT` of the accumulator is a doubler of the joint loop. -/
-theorem doubleInT_doubler {c : Joint.Cfg} {C : Curve} {size : Nat}
-    (hL : JointAddLayout c size) (hm : UnitMod C.p (2^(64*c.K.M.n))) (hC : Law C) (ha : AM3 C)
-    (hnd : (rcbW c.K.S c.K.R).Nodup) (hct : ScratchCT (doubleInT c.K.M c.K.S c.K.R).inline) :
-    JointDoubler c C size (doubleInT c.K.M c.K.S c.K.R) := by
-  have hd : (dblInSlots c.K.S c.K.R).Nodup := by
-    simp only [rcbW, List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hnd
-    simp only [dblInSlots, List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or]
-    grind
-  have sl : ∀ x∈dblInSlots c.K.S c.K.R,x∈jointSlots c := by
-    intro x hx; have := dblIn_sub c.K.S c.K.R hx; jslots
-  have wk : ∀ x∈dblInSlots c.K.S c.K.R,x∈jointWork c := by
-    intro x hx; have := dblIn_sub c.K.S c.K.R hx; jslots
-  have hr : readsOk (dblJMulT c.K.S c.K.R) (jointLive c) = true :=
-    readsOk_mono (dblInT_reads c.K.S c.K.R) (jointLive_R c)
-  have outs : ∀ x∈(dblJMulT c.K.S c.K.R).map FOp.out,x∈dblInSlots c.K.S c.K.R := by
-    intro x hx
-    obtain ⟨op, hop, rfl⟩ := List.mem_map.mp hx
-    exact dblInT_slots (fun _ h => h) op hop op.out (List.mem_cons_self ..)
-  constructor
-  · intro base u v Q A External s hExt hA h
-    refine WP.mono_syms (ForwardField.programB_ok hL.lookup.layout.lay hm _ h.field (dblInT_slots sl) hr)
-      fun t ⟨k,I⟩ st => ?_
-    have kw := k.mono fun x hx => wk x (outs x hx)
-    exact ⟨kw,h.next hL.lookup.layout kw (I.sub fun x hx => (mem_validAfter _ _).mpr (Or.inl hx))
-      (InvJ.dbl' hC ha hA h.point (dblInT_run c.K.S c.K.R _ hd)) (hExt s t kw st h.external)⟩
-  · intro base E
-    exact (fieldProgram_relCT hct fun _ hi => WP.mono (ForwardField.programB_ok hL.lookup.layout.lay hm _ hi
-      (dblInT_slots sl) hr) fun _ ht => ht.2).mono (fun _ _ h => h)
-      (fun _ _ h => ⟨_,h.sub fun x hx => (mem_validAfter _ _).mpr (Or.inl hx)⟩)
-
 end VG.Proof.Weierstrass.X86_64
 
 end
@@ -170,7 +137,7 @@ end
 
 section
 
-/-! Baseline and ADX taint checks of the rest of P-384's joint loop: its digits'
+/-! Baseline taint checks of the rest of P-384's joint loop: its digits'
 reads and entries, the cache of `Z²`, `Z³`, the seed, the counter, the
 recoders and the doubler. -/
 
@@ -189,24 +156,8 @@ theorem joint_cached_checks : JointCachedChecks publicJointF := by
   · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi])
       (fun _ _ _ _ h => h) (by taint_decide)
 
-theorem joint_adx_cached_checks : JointCachedChecks publicJointAdxF := by
-  refine ⟨?_,?_,nafCachedJac_adx_checks,?_⟩
-  · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi,.rbx])
-      (fun _ _ _ _ h => h) (by taint_decide)
-  · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi,.r8])
-      (fun _ _ _ _ h => h) (by taint_decide)
-  · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi])
-      (fun _ _ _ _ h => h) (by taint_decide)
-
 theorem joint_fixed_checks : JointFixedChecks publicJointF := by
   refine ⟨?_,?_,nafMixedJac_checks,joint_cached_checks.copy⟩
-  · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi,.rbx])
-      (fun _ _ _ _ h => h) (by taint_decide)
-  · exact VG.Taint.constantTime (A:=taintSym ["VG_P384_GTAB"]) (Taint.ofRegs [.rdi,.r8])
-      (fun _ _ _ _ h => h) (by taint_decide)
-
-theorem joint_adx_fixed_checks : JointFixedChecks publicJointAdxF := by
-  refine ⟨?_,?_,nafMixedJac_adx_checks,joint_adx_cached_checks.copy⟩
   · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi,.rbx])
       (fun _ _ _ _ h => h) (by taint_decide)
   · exact VG.Taint.constantTime (A:=taintSym ["VG_P384_GTAB"]) (Taint.ofRegs [.rdi,.r8])
@@ -215,22 +166,11 @@ theorem joint_adx_fixed_checks : JointFixedChecks publicJointAdxF := by
 theorem nafCacheTable_ct : ScratchCT (Joint.cacheCode publicJointF).inline :=
   VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
 
-theorem nafCacheTable_adx_ct :
-    ScratchCT (Joint.cacheCode publicJointAdxF).inline :=
-  VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-
 theorem joint_infinity_ct : ScratchCT (.block (Jacobian.infinity publicJointF.K publicJointF.K.R)) :=
-  VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-
-theorem joint_adx_infinity_ct : ScratchCT (.block (Jacobian.infinity publicJointAdxF.K publicJointAdxF.K.R)) :=
   VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
 
 theorem joint_counter_ct :
     ScratchCT (.block [.mov32 .rbx (.imm (BitVec.ofNat 32 (Joint.top publicJointF)))]) :=
-  VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-
-theorem joint_adx_counter_ct :
-    ScratchCT (.block [.mov32 .rbx (.imm (BitVec.ofNat 32 (Joint.top publicJointAdxF)))]) :=
   VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
 
 theorem fastPeer_checks : FastPrepChecks 6 (p384v.sl V) p384v.winBits 5 := by
@@ -254,9 +194,6 @@ theorem fastGenerator16_adx_checks : FastPrepChecks16 6 (p384vx.sl U) 6400 := fa
 theorem jointDouble_ct : ScratchCT (jointDouble publicJointF.K).inline :=
   VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
 
-theorem jointDouble_adx_ct : ScratchCT (jointDoubleAdx publicJointAdxF.K).inline :=
-  VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-
 end VG.Proof.P384.X86_64
 
 end
@@ -267,7 +204,7 @@ end
 
 section
 
-/-! Baseline and ADX taint checks for P-384's verifier's odd-multiple table.
+/-! Baseline taint checks for P-384's verifier's odd-multiple table.
 
 The field arithmetic is checked without its displacements, as the
 templates of its operations (`FieldTmpl`), each analysed once; so is the
@@ -279,19 +216,8 @@ once for each template from the same state). -/
 namespace VG.Proof.P384.X86_64
 open VG VG.X86_64 VG.Impl.Weierstrass VG.Impl.Weierstrass.X86_64 VG.Proof.Weierstrass.X86_64
 
-theorem nafTableCoZ_checks : NafTableCoZChecks nafJacWin := by
-  have hT : p384T.Ok nafJacWin.M := p384HT_ok
-  constructor
-  iterate 2 exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-  iterate 2 exact hT.constantTime (Taint.ofRegs [.rdi]) rfl (fun _ _ _ _ h => h) _ (by taint_decide)
-  · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi,.rbx])
-      (fun _ _ _ _ h => h) (by taint_decide)
-  · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rbx])
-      (fun _ _ _ _ h => h) (by taint_decide)
-  · exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-
-theorem nafTableCoZ_adx_checks : NafTableCoZChecks nafJacWinAdx := by
-  have hT : p384XT.Ok nafJacWinAdx.M := p384XHT_ok
+theorem nafTableCoZ_checks : NafTableCoZChecks nafJacWin false := by
+  have hT : p384T.Ok { nafJacWin.M with inl := false } := by rw [nafJacWin_cold]; exact p384T_ok
   constructor
   iterate 2 exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
   iterate 2 exact hT.constantTime (Taint.ofRegs [.rdi]) rfl (fun _ _ _ _ h => h) _ (by taint_decide)
@@ -319,29 +245,20 @@ theorem joint_mul_checks : JointMulChecks p384v publicJointF :=
   ⟨joint_cached_checks,joint_fixed_checks,nafTableCoZ_checks,nafCacheTable_ct,
     joint_infinity_ct,joint_counter_ct,fastGenerator16_checks,fastPeer_checks⟩
 
-theorem joint_adx_mul_checks : JointMulChecks p384vx publicJointAdxF :=
-  ⟨joint_adx_cached_checks,joint_adx_fixed_checks,nafTableCoZ_adx_checks,nafCacheTable_adx_ct,
-    joint_adx_infinity_ct,joint_adx_counter_ct,fastGenerator16_adx_checks,fastPeer_adx_checks⟩
-
 theorem joint_doubler (hc : CfgOk p384v) (hC : Weierstrass.Law p384v.C) :
     JointDoubler publicJointF p384v.C size (jointDouble publicJointF.K) :=
   doubleIn_doubler joint_add_layout (Weierstrass.unitMod_pow_two hc.p_odd _) hC hc.am3
     (by decide) jointDouble_ct
 
-theorem joint_adx_doubler (hc : CfgOk p384vx) (hC : Weierstrass.Law p384vx.C) :
-    JointDoubler publicJointAdxF p384vx.C size (jointDoubleAdx publicJointAdxF.K) :=
-  doubleInT_doubler joint_adx_add_layout (Weierstrass.unitMod_pow_two hc.p_odd _) hC hc.am3
-    (by decide) jointDouble_adx_ct
-
 /-- `jointPrefix p384v` without its displacements, as a literal of shared blocks
 (`materialize_shared`): what its constant-time check analyses
 (`Proof/Framework/X86_64/TaintErase.lean`). -/
-def jointPrefixErased : Prog isa := Code.erase (jointPrefix p384v)
+def jointPrefixErased : Prog isa := Code.erase (jointPrefix p384v true)
 
 materialize_shared jointPrefixErased
 
 theorem joint_before_ct : ConstantTime isa (fun _ => True)
-    (X86_64.Taint.Agree (Taint.ofRegs [.rdi,.rsi,.rdx,.rcx])) (jointPrefix p384v) :=
+    (X86_64.Taint.Agree (Taint.ofRegs [.rdi,.rsi,.rdx,.rcx])) (jointPrefix p384v true) :=
   VG.Taint.constantTime_mapBlocks (c' := jointPrefixErased) taint_eraseInv (Taint.ofRegs [.rdi,.rsi,.rdx,.rcx])
     rfl (fun _ _ _ _ h => h) rfl (by taint_decide)
 
@@ -359,12 +276,12 @@ theorem joint_after_ct : ScratchCT (Impl.Ecdsa.Verify.X86_64.Cfg.jointTail p384v
 /-- `jointPrefix p384vx` without its displacements, as a literal of shared blocks
 (`materialize_shared`): what its constant-time check analyses
 (`Proof/Framework/X86_64/TaintErase.lean`). -/
-def jointPrefixAdxErased : Prog isa := Code.erase (jointPrefix p384vx)
+def jointPrefixAdxErased : Prog isa := Code.erase (jointPrefix p384vx true)
 
 materialize_shared jointPrefixAdxErased
 
 theorem joint_adx_before_ct : ConstantTime isa (fun _ => True)
-    (X86_64.Taint.Agree (Taint.ofRegs [.rdi,.rsi,.rdx,.rcx])) (jointPrefix p384vx) :=
+    (X86_64.Taint.Agree (Taint.ofRegs [.rdi,.rsi,.rdx,.rcx])) (jointPrefix p384vx true) :=
   VG.Taint.constantTime_mapBlocks (c' := jointPrefixAdxErased) taint_eraseInv (Taint.ofRegs [.rdi,.rsi,.rdx,.rcx])
     rfl (fun _ _ _ _ h => h) rfl (by taint_decide)
 

@@ -7,6 +7,9 @@ meta import VerifiedGarbage.Proof.Framework.AArch64.Taint
 import VerifiedGarbage.Proof.Framework.RelCTAssoc
 meta import VerifiedGarbage.Proof.Framework.RelCTAssoc
 import VerifiedGarbage.Proof.Divstep.Bound
+import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedCall
+import VerifiedGarbage.Proof.Framework.AArch64.LaneRestore
+import VerifiedGarbage.Proof.Framework.AArch64.VecPreserved
 import VerifiedGarbage.Proof.Ed25519.AArch64.RowAcc
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.Snapshot
 meta import VerifiedGarbage.Proof.Divstep.Bound
@@ -144,7 +147,8 @@ namespace VG.Proof.Weierstrass.AArch64
 open VG VG.AArch64 VG.Impl.Mont.AArch64 VG.Impl.Mont VG.Impl.Weierstrass.AArch64 VG.Impl.Ecdsa.AArch64
 open VG.Proof.Mont.AArch64 VG.Proof.Mont VG.Proof.Weierstrass
 open VG.Proof.Ed25519.AArch64 (Keeps Keeps.trans Keeps.mono read_x)
-open VG.Impl.Ecdsa.Verify.AArch64.P256Allocated (inverseBatch)
+open VG.Impl.Ecdsa.Verify.AArch64.P256Allocated (inverseBatch inverseBatchInline)
+open VG.Proof.Ecdsa.Verify.AArch64.AllocatedCall (saved restored saved_lane saved_exec restored_exec)
 
 abbrev invAllocatedCfg := p256.invN
 
@@ -171,6 +175,11 @@ private theorem word_values {m m' : Mem} {base : Addr} {a n : Nat}
     rw [show word m base a=word m' base a by simpa only [Nat.mul_zero,Nat.add_zero] using h 0 (by omega_arith)]
     rw [ih (a:=a+8) (fun i hi => by rw [show a+8+8*i=a+8*(i+1) by omega_arith]; exact h (i+1) (by omega_arith))]
 
+theorem IInv.of_keeps {P : InvCfg} {base : Addr} {I : Divstep.IState} {s t : State}
+    (hI : IInv P base I s) {rs : List Reg} (h : Keeps rs s t) (h1 : .x1∉rs) : IInv P base I t :=
+  ⟨by rw [h.gpr _ h1]; exact hI.d, by rw [h.mem]; exact hI.f,
+    by rw [h.mem]; exact hI.g, by rw [h.mem]; exact hI.a, by rw [h.mem]; exact hI.b⟩
+
  theorem invAllocated_update_clob : ∀ r∈Forward.InvAllocated.optimized.flatMap Forward.instrClob,
     r∈allocatedRegs := by
   rw [Forward.InvAllocated.rightCode.lit_eq]
@@ -183,21 +192,21 @@ private theorem word_values {m m' : Mem} {base : Addr} {a n : Nat}
 
 /-- Allocating the update preserves the divstep invariant, delta and loop counter;
 only the explicit allocator spill area and register set widen the internal frame. -/
-theorem invAllocated_batch_ok {base : Addr} {size m : Nat} (hsize : 8192≤size)
+theorem invAllocated_batchInline_ok {base : Addr} {size m : Nat} (hsize : 8192≤size)
     (hL : InvLay invAllocatedCfg size) {s : State} (hs : Scr s base size)
     (hM : ModOkA invAllocatedCfg.M size m s.mem base) {I : Divstep.IState}
     (hI : IInv invAllocatedCfg base I s)
     (hd : |I.d|≤2^30) (hf1 : I.f%2=1) (hf : |I.f|≤m) (hg : |I.g|≤m)
     (ha : |I.a|≤m) (hb : |I.b|≤m) {j : Nat} (hj : 1≤j) (hj' : j<2^64)
     (h19 : s.gpr .x19=BitVec.ofNat 64 j) :
-    WP isa inverseBatch s fun t =>
+    WP isa inverseBatchInline s fun t =>
       IInv invAllocatedCfg base (Divstep.batch 59 m invAllocatedCfg.M.minv.toNat I) t ∧
       t.gpr .x19=BitVec.ofNat 64 (j-1) ∧
       KeepRegs invAllocatedRegs s t ∧ Unch base invAllocatedBatchW s.mem t.mem := by
   have hb0 := batch_ok hL hs hM hI hd hf1 hf hg ha hb hj hj' h19
-  have hw := words_ok hL hs hI hd hf1 hj hj' h19
+  have hw := words_ok pwords_divOk hL hs hI hd hf1 hj hj' h19
   rw [InvCfg.batch] at hb0
-  rw [VG.Impl.Ecdsa.Verify.AArch64.P256Allocated.inverseBatch]
+  rw [VG.Impl.Ecdsa.Verify.AArch64.P256Allocated.inverseBatchInline]
   refine WP.seq (WP.mono (wp_both (WP.seq_iff.mp hb0) hw) fun a ⟨qa,wa⟩ => ?_)
   refine WP.seq (WP.mono (wp_both (WP.seq_iff.mp qa) wa) fun b ⟨qb,wb⟩ => ?_)
   obtain ⟨bd,bu,bv,bq,br,b19,bmem,bkeep⟩ := wb
@@ -233,6 +242,47 @@ theorem invAllocated_batch_ok {base : Addr} {size m : Nat} (hsize : 8192≤size)
   · have h := ut.cover invAllocated_update_writes
     rw [bmem] at h
     exact h
+
+theorem invAllocated_batch_link : ∀ i ∈ instrs inverseBatchInline, vclobbers i .v31 = false := by
+  have h : inverseBatchInline.allInstrs (fun i => !vclobbers i .v31) = true := by lit_decide
+  rw [Code.allInstrs_eq] at h
+  intro i hi
+  simpa only [Bool.not_eq_true'] using List.all_eq_true.mp h i hi
+
+/-- The batch as the function the loop and the tail call: the link is kept in `v31`. -/
+theorem invAllocated_batch_ok {base : Addr} {size m : Nat} (hsize : 8192≤size)
+    (hL : InvLay invAllocatedCfg size) {s : State} (hs : Scr s base size)
+    (hM : ModOkA invAllocatedCfg.M size m s.mem base) {I : Divstep.IState}
+    (hI : IInv invAllocatedCfg base I s)
+    (hd : |I.d|≤2^30) (hf1 : I.f%2=1) (hf : |I.f|≤m) (hg : |I.g|≤m)
+    (ha : |I.a|≤m) (hb : |I.b|≤m) {j : Nat} (hj : 1≤j) (hj' : j<2^64)
+    (h19 : s.gpr .x19=BitVec.ofNat 64 j) :
+    WP isa inverseBatch s fun t =>
+      IInv invAllocatedCfg base (Divstep.batch 59 m invAllocatedCfg.M.minv.toNat I) t ∧
+      t.gpr .x19=BitVec.ofNat 64 (j-1) ∧
+      KeepRegs invAllocatedRegs s t ∧ Unch base invAllocatedBatchW s.mem t.mem := by
+  have ke : Keeps [.x16, .x17, .x30] s s.callEntry :=
+    ⟨fun r hr => State.callEntry_gpr s hr, rfl, rfl, rfl, rfl⟩
+  have ks : Keeps [.x16, .x17, .x30] s.callEntry (saved s.callEntry) :=
+    ⟨fun _ _ => by rw [saved, RegUpd.gpr_setV], rfl, rfl, rfl, rfl⟩
+  have ka := ke.trans ks
+  obtain ⟨tr, b, eb, ib, b19, kb, ub⟩ := invAllocated_batchInline_ok hsize hL (hs.of_keeps ka (by decide))
+    (by rw [ka.mem]; exact hM) (hI.of_keeps ka (by decide)) hd hf1 hf hg ha hb hj hj'
+    (by rw [ka.gpr _ (by decide)]; exact h19)
+  have link : laneOf b .v31 0 = s.callEntry.gpr .x30 := by
+    rw [laneOf, Exec.vec invAllocated_batch_link eb]
+    exact saved_lane s.callEntry
+  have kr : Keeps [.x30] b (restored b) :=
+    ⟨fun r hr => RegUpd.gpr_write_of_ne b .x (laneOf b .v31 0) (by simpa using hr), rfl, rfl, rfl, rfl⟩
+  refine ⟨_, restored b, Exec.call (call_callEntry s)
+    (.seq (saved_exec s.callEntry) (.seq eb (restored_exec b))) ?_, ib.of_keeps kr (by decide), ?_, ?_, ?_⟩
+  · simp only [isa, ret, restored, RegUpd.gpr_write_self, BitVec.setWidth_eq, link, eq_self, ite_true]
+  · rw [kr.gpr _ (by decide)]; exact b19
+  · exact ((Keeps.regs ka).mono (by decide)).trans (kb.trans ((Keeps.regs kr).mono (by decide)))
+  · rw [kr.mem]
+    have := ub
+    rw [ka.mem] at this
+    exact this
 
 /-- The inversion modulus lies outside both the arithmetic workspace and allocator spills. -/
 theorem invAllocated_mod {base : Addr} {size m : Nat} {s t : State}
@@ -297,11 +347,6 @@ open VG.Proof.Ed25519.AArch64 (Keeps Keeps.trans Keeps.mono read_x)
 def earlyCfg (P : InvCfg) (B m : Nat) : InvCfg :=
   let c := 2^(5*B)*(2^(64*P.M.n))^3 % m
   {P with B:=B,C:=c,Cn:=m-c}
-
-theorem IInv.of_keeps {P : InvCfg} {base : Addr} {I : Divstep.IState} {s t : State}
-    (hI : IInv P base I s) {rs : List Reg} (h : Keeps rs s t) (h1 : .x1∉rs) : IInv P base I t :=
-  ⟨by rw [h.gpr _ h1]; exact hI.d, by rw [h.mem]; exact hI.f,
-    by rw [h.mem]; exact hI.g, by rw [h.mem]; exact hI.a, by rw [h.mem]; exact hI.b⟩
 
 theorem IInv.of_earlyCfg {P : InvCfg} {B m : Nat} {base : Addr} {I : Divstep.IState} {s : State}
     (h : IInv (earlyCfg P B m) base I s) : IInv P base I s := ⟨h.d,h.f,h.g,h.a,h.b⟩

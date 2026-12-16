@@ -12,14 +12,14 @@ ECDSA's signature (`Impl/Ecdsa/X86_64.lean`) and of ECDH
 
 1. `scratch` to `r8`, `public` to `r9`, `sig` to `rcx` (the signature's
    `k`), `public + 1` to `rdx` (its hash) and `sig + len` to `r10`; then
-   the signature's setup and tables of bits: `r` is read into the slot of
+   the signature's setup: `r` is read into the slot of
    `k`, the hash into that of `d` (and shifted to `e`), the key's `x` into
    that of the hash; then `s` into `PT` (which only the powers use);
 2. ECDH's checks of the key (`peer`, `validate`): its first byte, `x < p`,
    `y < p` and the curve's equation, into the flag, and the key's point, or
    `G` if the flag is clear, to the slots of ECDH's ladder;
 3. the masks of `r` and `s` in `[1, n-1]` into the flag, and
-   `w = s^(n-2)` (by the signature's inversion or power), in Montgomery form
+   `w = s^(n-2)` (by the signature's inversion), in Montgomery form
    modulo `n`;
 4. `u = e w` and `v = r w` modulo `n`, out of Montgomery's form;
 5. `[u]G` by the signature's comb, or its ladder for a curve without one
@@ -50,7 +50,7 @@ open VG.X86_64 VG.Impl.Mont.X86_64 VG.Impl.Mont VG.Impl.Weierstrass.X86_64 VG.Im
 checks of the key: `K` holds `r`, `D` the hash and `PT` `s` (until the
 power modulo `n`). -/
 
-/-- `s R mod n`, the power's base. -/
+/-- `s R mod n`, the inversion's input. -/
 def SM' : Nat := KM
 /-- `e R mod n` and `r R mod n`. -/
 def EM' : Nat := EM
@@ -85,16 +85,16 @@ def loadS : List Instr := loadBytes c.C.len c.n (c.sl PT) .r10
 /-- The checks of `r` and `s`, and `s R mod n`. -/
 def scalars : Prog isa :=
   progs [.block (c.checkRange (c.sl K) ++ c.checkRange (c.sl PT)),
-    opProg c.MN' (.mul (c.sl SM') (c.sl PT) (c.sl R2N))]
+    opProgN c.MN' (.mul (c.sl SM') (c.sl PT) (c.sl R2N))]
 
 /-- `u` and `v`, from `w R mod n` in `ACC`. -/
 def uv : Prog isa :=
-  progs [opProg c.MNS (.mul (c.sl EM') (c.sl D) (c.sl R2N)),
-    opProg c.MNS (.mul (c.sl RM') (c.sl K) (c.sl R2N)),
-    opProg c.MNS (.mul (c.sl UM) (c.sl EM') (c.sl ACC)),
-    opProg c.MNS (.mul (c.sl VM) (c.sl RM') (c.sl ACC)),
-    opProg c.MNS (.mul (c.sl U) (c.sl UM) (c.sl ONE)),
-    opProg c.MNS (.mul (c.sl V) (c.sl VM) (c.sl ONE))]
+  progs [opProgN c.MN' (.mul (c.sl EM') (c.sl D) (c.sl R2N)),
+    opProgN c.MN' (.mul (c.sl RM') (c.sl K) (c.sl R2N)),
+    opProgN c.MN' (.mul (c.sl UM) (c.sl EM') (c.sl ACC)),
+    opProgN c.MN' (.mul (c.sl VM) (c.sl RM') (c.sl ACC)),
+    opProgN c.MN' (.mul (c.sl U) (c.sl UM) (c.sl ONE)),
+    opProgN c.MN' (.mul (c.sl V) (c.sl VM) (c.sl ONE))]
 
 /-- `U = R`, then `R = O = (0 : 1 : 0)`. -/
 def save : List Instr :=
@@ -103,9 +103,22 @@ def save : List Instr :=
 
 /-- `R = U + R`, through `D`. -/
 def sum : Prog isa :=
-  .seq (fprogB c.MPS (rcb c.rcbSlots (c.pt UX UY UZ) (c.pt RX RY RZ) (c.pt DX DY DZ)))
+  .seq (fprogB c.MP' (rcb c.rcbSlots (c.pt UX UY UZ) (c.pt RX RY RZ) (c.pt DX DY DZ)))
     (.block (copy c.n (c.sl RX) (c.sl DX) ++ copy c.n (c.sl RY) (c.sl DY) ++
       copy c.n (c.sl RZ) (c.sl DZ)))
+
+/-- `R = R + U`, by a call of `vg_<curve>_add_complete` (`Cfg.addComplete`,
+`D = R + T`): `U` to `T` and `3 b R mod p` to `PT`, where it reads them, the
+call, and `D` to `R`. -/
+def sumC : Prog isa :=
+  .seq (.block (copy c.n (c.sl TX) (c.sl UX) ++ copy c.n (c.sl TY) (c.sl UY) ++
+      copy c.n (c.sl TZ) (c.sl UZ) ++ setConst c.n (c.sl PT) (c.mont (3 * c.C.b)))) <|
+  .seq (.call c.addCompleteFn c.addComplete)
+    (.block (copy c.n (c.sl RX) (c.sl DX) ++ copy c.n (c.sl RY) (c.sl DY) ++ copy c.n (c.sl RZ) (c.sl DZ)))
+
+/-- `R = U + R` after `vg_<curve>_mul`'s code: `sumC` for `mulAdd`, whose
+ladder calls the same function, else `sum`. -/
+def sumM : Prog isa := if c.mulAdd then sumC c else sum c
 
 /-- The flag's low bit to `rax`, and the callee-saved registers restored. -/
 def finish : List Instr :=
@@ -117,7 +130,7 @@ and `x R - r R mod n`, the checks of `Z` and of `x ≡ r`, and the result. -/
 def final : Prog isa :=
   progs [c.mulPS (c.sl XM) (c.sl RX) (c.sl ACC),
     c.mulPS (c.sl X) (c.sl XM) (c.sl ONE),
-    opProg c.MNS (.mul (c.sl XN) (c.sl X) (c.sl R2N)),
+    opProgN c.MN' (.mul (c.sl XN) (c.sl X) (c.sl R2N)),
     .block (Mont.X86_64.sub c.MN' (c.sl W) (c.sl XN) (c.sl RM')),
     .block (c.checkNonzero (c.sl RZ) ++ Impl.Ecdh.X86_64.Cfg.checkZero c (c.sl W) ++ finish c)]
 
@@ -163,21 +176,21 @@ def mulV : Prog isa :=
   if c.n ≤ 9 ∧ c.windows = true then
     .seq (.block (setConst c.n (c.sl Impl.Ecdh.X86_64.BP) (c.mont c.C.b)))
       (.seq (c.winPrep (c.sl V)) (WinCfg.window (c.winCfg Impl.Ecdh.X86_64.PX Impl.Ecdh.X86_64.PY
-        Impl.Ecdh.X86_64.BP)))
+        Impl.Ecdh.X86_64.BP) c.winAddFn c.winDblFn))
   else .seq (bits (c.sl V) (bitsAt c.n 0) (8 * c.n)) (ladder (Impl.Ecdh.X86_64.Cfg.ladderQ c))
 
 /-- `[u]G + [v]Q`, into `R`, from `u` and `v`; for a curve with
-`vg_<curve>_mul`, by its calls, each from `K` and `R`'s first two slots, `r`
+`vg_<curve>_mul`, by its calls or its code (`mulRun`), each from `K` and `R`'s first two slots, `r`
 kept meanwhile in `D` (the hash's slot, which `uv` has read). -/
 def points : Prog isa :=
   match c.mul with
   | some C =>
     .seq (.block (copy c.n (c.sl D) (c.sl K) ++ copy c.n (c.sl K) (c.sl U) ++
       copy c.n (c.sl RX) (c.sl GX) ++ copy c.n (c.sl RY) (c.sl GY))) <|
-    .seq (.call s!"vg_{C.curve}_mul" c.mulFn) <| .seq (.block (save c)) <|
+    .seq (c.mulRun C) <| .seq (.block (save c)) <|
     .seq (.block (copy c.n (c.sl K) (c.sl V) ++ copy c.n (c.sl RX) (c.sl Impl.Ecdh.X86_64.PX) ++
       copy c.n (c.sl RY) (c.sl Impl.Ecdh.X86_64.PY))) <|
-    .seq (.call s!"vg_{C.curve}_mul" c.mulFn) <| .seq (sum c) (.block (copy c.n (c.sl K) (c.sl D)))
+    .seq (c.mulRun C) <| .seq (sumM c) (.block (copy c.n (c.sl K) (c.sl D)))
   | none =>
     .seq (bits (c.sl U) (bitsAt c.n 0) (8 * c.n)) <| .seq (c.gMul c.pubVerify) <| .seq (.block (save c)) <|
     .seq (mulV c) (sum c)
@@ -188,8 +201,8 @@ def back : Prog isa :=
 
 /-- `vg_ecdsa_<curve>_verify`. -/
 def verify : Prog isa :=
-  .seq (.block (args c)) <| .seq (Impl.Ecdh.X86_64.Cfg.prefix' c (some D)) <| .seq (.block (loadS c)) <|
-  .seq (.block (Impl.Ecdh.X86_64.Cfg.peer c)) <| .seq (Impl.Ecdh.X86_64.Cfg.check c) (back c)
+  .seq (.block (args c)) <| .seq (Impl.Ecdh.X86_64.Cfg.prefixC c (some D) true) <| .seq (.block (loadS c)) <|
+  .seq (Impl.Ecdh.X86_64.Cfg.peerC c) <| .seq (Impl.Ecdh.X86_64.Cfg.check c) (back c)
 
 end Cfg
 

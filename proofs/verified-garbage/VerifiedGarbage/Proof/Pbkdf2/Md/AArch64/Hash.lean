@@ -29,6 +29,7 @@ namespace VG.Proof.Pbkdf2.Md.AArch64
 
 open VG.AArch64 VG.Proof.MdStream
 open VG.Impl.Pbkdf2.Md.AArch64 (Hash)
+open VG.Proof.Pbkdf2.AArch64 (copyW_keepsV)
 open VG.Proof.Pbkdf2.AArch64 (Shape CompOk Sizes)
 open VG.Proof.Hmac.Generic.Common (bytesAt_reloc)
 open Spec.Hmac (StreamingHash)
@@ -102,22 +103,6 @@ theorem iterOk : Pbkdf2.AArch64.HashOk H.P H.D H.W hH.SH hH.md hH.iv where
   link := ⟨hH.hB, hH.hS, hH.hD, fun m p x h => (hH.repr m p x).1 h, hH.hash, hH.sizes.DN,
     by have := hH.sizes.pad; have := hH.sizes.NL; omega_arith⟩
 
-/-- `copyW` writes no SIMD register. -/
-theorem copyW_keepsV (wide : Bool) (src : Reg) (so : Nat) (dst : Reg) (d n : Nat) :
-    (Hash.copyW wide src so dst d n).all keepsV = true := by
-  have h2 : ∀ (c : Prop) [Decidable c] (a b : List Instr), a.all keepsV = true → b.all keepsV = true →
-      (if c then a else b).all keepsV = true := fun c _ a b ha hb => by
-    split
-    · exact ha
-    · exact hb
-  unfold Hash.copyW
-  refine h2 _ _ _ ?_ ?_
-  · simp only [List.all_append, List.all_flatMap, Hash.cp128]
-    refine Bool.and_eq_true_iff.mpr ⟨List.all_eq_true.mpr fun k _ => ?_,
-      Bool.and_eq_true_iff.mpr ⟨h2 _ _ _ rfl rfl, h2 _ _ _ rfl rfl⟩⟩
-    exact Bool.and_eq_true_iff.mpr ⟨h2 _ _ _ rfl rfl, h2 _ _ _ rfl rfl⟩
-  · simp [Hash.copy32, Impl.Pbkdf2.AArch64.cp32, keepsV, vdstOf]
-
 include hH in
 /-- The pieces of HMAC's `finalize` after the inner digest write no SIMD
 register. -/
@@ -163,14 +148,17 @@ theorem hmacInit_keepsV : H.hmacInit.allInstrs keepsV = true := by
   have hc := hH.comp.keepsV
   have h1 : H.ipadFill.all keepsV = true := by
     rw [List.all_eq_true]; intro i hi
-    simp only [Hash.ipadFill, List.mem_append, List.mem_cons, List.mem_map, List.mem_range,
+    simp only [Hash.ipadFill, Hash.rep16, Hash.ipadStores, List.mem_append, List.mem_cons,
       List.not_mem_nil, or_false] at hi
-    rcases hi with ((rfl | rfl) | ⟨k, -, rfl⟩) | rfl <;> rfl
+    rcases hi with ((rfl | rfl | rfl | rfl) | hi) | rfl <;> try rfl
+    split at hi <;> (obtain ⟨k, -, rfl⟩ := List.mem_map.mp hi; rfl)
   have h2 : H.opadFill.all keepsV = true := by
     rw [List.all_eq_true]; intro i hi
-    simp only [Hash.opadFill, Hash.opadW, List.mem_append, List.mem_cons, List.mem_flatMap, List.mem_range,
+    simp only [Hash.opadFill, Hash.rep16, Hash.opadWords, List.mem_append, List.mem_cons,
       List.not_mem_nil, or_false] at hi
-    rcases hi with ((rfl | rfl) | ⟨k, -, rfl | rfl | rfl⟩) | rfl <;> rfl
+    rcases hi with ((rfl | rfl | rfl | rfl) | hi) | rfl <;> try rfl
+    split at hi <;> simp only [Hash.opadW, Hash.opadX, List.mem_flatMap, List.mem_cons, List.not_mem_nil, or_false] at hi <;>
+      (obtain ⟨k, -, rfl | rfl | rfl⟩ := hi <;> rfl)
   rw [Code.allInstrs_eq] at hi hc ⊢
   simp only [Hash.hmacInit, Hash.initKeys, Hash.keyLoop, Impl.Pbkdf2.Md.AArch64.Stream.callInit,
     Impl.MdStream.AArch64.compressAt, Impl.MdStream.AArch64.compressWith, Hash.stream, instrs,
@@ -200,17 +188,17 @@ theorem pbkdf2_keepsV : H.pbkdf2.allInstrs keepsV = true := by
   have hinit : H.hmacInit.allInstrs keepsV = true := hH.hmacInit_keepsV
   have hfin : H.hmacFin.allInstrs keepsV = true := hH.hmacFin_keepsV
   have hk : H.key.allInstrs keepsV = true := by
-    simp [Hash.key, Hash.keyShr, Hash.keySub, Hash.short, Hash.hashKey, Hash.hkInit,
+    simp [Impl.Sha3.AArch64.callAs, Hash.key, Hash.keyShr, Hash.keySub, Hash.short, Hash.hashKey, Hash.hkInit,
       Hash.hkUpd, Hash.hkFin, Hash.hkKey, Impl.MdStream.AArch64.mov,
       Code.allInstrs, keepsV, vdstOf, hi, hu, hf]
   have hs : H.setup.allInstrs keepsV = true := by
     rw [Code.allInstrs_eq] at hinit hu ⊢
-    simp [Hash.setup, Hash.initArgs, Hash.saltArgs, Hash.copy32, Impl.Pbkdf2.AArch64.cp32,
+    simp [Impl.Sha3.AArch64.callAs, Hash.setup, Hash.initArgs, Hash.saltArgs, Impl.Pbkdf2.AArch64.copyB, copyW_keepsV,
       Impl.MdStream.AArch64.mov, instrs, keepsV, vdstOf, hinit, hu]
   have hb : H.block.allInstrs keepsV = true := by
     rw [Code.allInstrs_eq] at hu hfin ht ⊢
-    simp [Hash.block, Hash.intArgs, Hash.finArgs, Hash.iterArgs, Hash.outLen,
-      Hash.outLoop, Hash.advance, Hash.copy32, Impl.Pbkdf2.AArch64.cp32,
+    simp [Impl.Sha3.AArch64.callAs, Hash.block, show H.iterate false 32 = H.iterate from rfl, Hash.intArgs, Hash.finArgs, Hash.iterArgs, Hash.outLen,
+      Hash.outLoop, Hash.advance, Impl.Pbkdf2.AArch64.copyB, copyW_keepsV,
       Impl.MdStream.AArch64.mov, instrs, keepsV, vdstOf, hu, hfin, ht]
   simp [Hash.pbkdf2, Hash.entry, Hash.entryPre, Hash.entryPost, Hash.loopRegs,
     Hash.exit, Impl.Pbkdf2.Md.AArch64.Stream.save, Impl.Pbkdf2.Md.AArch64.Stream.saved,
@@ -233,7 +221,7 @@ theorem _root_.VG.Impl.Pbkdf2.Md.AArch64.Hash.pbkdf2_all_of_core {H : Hash} {p :
   simp only [Hash.core, Hash.pbkdf2, Hash.key, Hash.hashKey, Hash.setup, Hash.block, Hash.outLen,
     Hash.outLoop, Hash.hmacInit, Hash.initKeys, Hash.keyLoop, Hash.hmacFin, Hash.iterate, Hash.stream,
     Impl.Pbkdf2.AArch64.iterate, Impl.Pbkdf2.AArch64.main, Impl.Pbkdf2.AArch64.body,
-    Impl.Pbkdf2.AArch64.compressBlock, Impl.Pbkdf2.Md.AArch64.Stream.callInit,
+    Impl.Pbkdf2.AArch64.compressBlock, Impl.Pbkdf2.AArch64.compressAs, Impl.Sha3.AArch64.callAs, Impl.Pbkdf2.Md.AArch64.Stream.callInit,
     Impl.Pbkdf2.Md.AArch64.Stream.callFin, Impl.MdStream.AArch64.compressAt,
     Impl.MdStream.AArch64.compressWith, Code.all, hc, hi, hu, hf, List.all_nil, Bool.and_true,
     Bool.true_and] at h ⊢

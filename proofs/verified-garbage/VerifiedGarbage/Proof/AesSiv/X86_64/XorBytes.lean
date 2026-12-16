@@ -78,11 +78,11 @@ theorem xorBytes_wp (s : State) {Q K W : Addr} {n : Nat} (hn : 0 < n) (hn16 : n 
     (hdis : (⟨Q, n⟩ : Region).Disjoint ⟨K, n⟩) (hwq : Q.toNat + n ≤ 2 ^ 64) :
     WP isa xorBytes s
       (Xored s Q (Spec.Cmac.xor (Spec.Aes.bytesAt s.mem Q n) (Spec.Aes.bytesAt s.mem K n))) := by
-  obtain ⟨s₁, run₁, r10₁, g₁, m₁, rd₁, wr₁⟩ : ∃ s₁, runBlock isa [.mov32 .r10 (.imm 0)] s = some s₁ ∧
+  obtain ⟨s₁, run₁, r10₁, g₁, m₁, rd₁, wr₁⟩ : ∃ s₁, runBlock isa [.alu32 .xor .r10 (.reg .r10)] s = some s₁ ∧
       s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ (∀ r, r ≠ .r10 → s₁.gpr r = s.gpr r) ∧ s₁.mem = s.mem ∧ s₁.rd = s.rd ∧
       s₁.wr = s.wr := by
     refine ⟨_, by
-      simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, State.setReg32, Option.map_some]
+      simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self, State.setReg32]
       rfl, ?_, ?_, ?_, ?_, ?_⟩
     · simp [gpr_setReg]
     · intro r h; simp [gpr_setReg, h]

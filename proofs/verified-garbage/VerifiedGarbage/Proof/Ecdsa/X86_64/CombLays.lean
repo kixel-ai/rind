@@ -34,21 +34,21 @@ theorem combSlots_eq (c : Cfg) (d : CombData) : combSlots (c.combCfg d).toComb =
     RZ, TX, TY, TZ, PT, T0, T1, T2, T3, T4, T5, DX, DY, DZ].map c.sl := rfl
 
 theorem tcombW_eq (c : Cfg) (d : CombData) : tcombW (c.combCfg d) = slW c [RX, RY, RZ, TX, TY, TZ, PT,
-    T0, T1, T2, T3, T4, T5, DX, DY, DZ, TMP] ++ [(bitsAt c.n 0 + 64 * c.n, 8 * (c.combCfg d).zw)] := rfl
+    T0, T1, T2, T3, T4, T5, DX, DY, DZ, TMP] ++ [(bitsAt c.n 0 + c.combBits, 8 * (c.combCfg d).zw)] := rfl
 
 /-- The comb clears at most the word past the table of `k`'s bits. -/
 theorem zw_le {d : CombData} (hd : CombOk c d) : 8 * (c.combCfg d).zw ≤ 8 := by
   have := hd.cover
-  show 8 * ((d.w * c.combJ d.w - 64 * c.n + 7) / 8) ≤ 8
+  show 8 * ((d.w * c.combJ d.w - c.combBits + 7) / 8) ≤ 8
   omega_using [this]
 
-theorem combJ_bounds {d : CombData} (hc : BaseCfgOk c) (hd : CombOk c d) :
+theorem combJ_bounds {d : CombData} (hd : CombOk c d) :
     1 ≤ c.combJ d.w ∧ c.combJ d.w ≤ 64 * c.n + 8 := by
-  have h0 := hc.n0
+  have h0 := hd.bits
   have hc' := hd.cover
   have hw := hd.w
   have : c.combJ d.w ≤ d.w * c.combJ d.w := Nat.le_mul_of_pos_left _ (by omega_using [hw])
-  refine ⟨Nat.pos_of_ne_zero fun h => ?_, by omega_using [hc', this]⟩
+  refine ⟨Nat.pos_of_ne_zero fun h => ?_, by omega_using [h0, hc', this]⟩
   rw [h, Nat.mul_zero] at hc'; omega_using [h0, hc']
 
 /-- The comb's bits end below the temporary area, or start above it. -/
@@ -59,21 +59,23 @@ theorem tmp_apart_comb {d : CombData} (hd : CombOk c d) :
   · left
     have hw := Nat.mul_le_mul_right (c.combJ d.w) (hd.w9 h9)
     have := hd.cover
+    have hb := hd.bits
     rw [ix_tmp c h9, h9] at *
-    omega_using [hw, this]
+    omega_using [hw, this, hb]
   · by_cases h6 : c.n = 6
     · left
       have hw := Nat.mul_le_mul_right (c.combJ d.w) hd.w.1
       have := hd.cover
+      have hb := hd.bits
       rw [ix_tmp6 c h6, h6] at *
-      omega_using [hw, this]
+      omega_using [hw, this, hb]
     · right; rw [ix_of_ne c (.inr fun e => e.elim h9 h6)]; simp only [TMP]; omega_using []
 
 theorem combLay {d : CombData} (hc : BaseCfgOk c) (hd : CombOk c d) : CombLay (c.combCfg d).toComb size := by
   have hn := hc.n0
   have h7 := hc.n10
   have hJ : (c.combCfg d).toComb.J = c.combJ d.w := by rw [TCombCfg.toComb_J]; rfl
-  have hJb := combJ_bounds hc hd
+  have hJb := combJ_bounds hd
   refine ⟨?_, rcbApart_of hn (lw := [T0, T1, T2, T3, T4, T5, DX, DY, DZ])
       (lr := [EM, EM, RX, RY, RZ, TX, TY, TZ]) rfl rfl (by decide) (by decide), ?_,
     map_sl_nodup hn (l := [RX, RY, RZ, TX, TY, TZ, PT, T0, T1, T2, T3, T4, T5, DX, DY, DZ])
@@ -100,20 +102,20 @@ theorem tcombLay {d : CombData} (hc : BaseCfgOk c) (hd : CombOk c d) : TCombLay 
   have hz := zw_le hd
   have hl : ∀ i ∈ [RX, RY, RZ, TX, TY, TZ, PT, T0, T1, T2, T3, T4, T5, DX, DY, DZ, TMP], i < 45 := by
     decide
-  have hk : (c.combCfg d).kbytes = 64 * c.n := rfl
+  have hk : (c.combCfg d).kbytes = c.combBits := rfl
   have hbits : (c.combCfg d).bits = bitsAt c.n 0 := rfl
   have hw := hd.w
   have hcov := hd.cover
-  refine ⟨combLay hc hd, hw, hcov.1, ?_, ?_, ?_, ?_, ⟨hn, by show c.n ≤ 14; omega_using [h7]⟩, ?_, ?_⟩
-  · rw [hbits, hk]; omega_using [hb, hz]
-  · rw [hbits, hk, bitsAt_eq]; omega_using []
+  have hB := hd.bits
+  refine ⟨combLay hc hd, hw, hcov.1, ?_, ?_, ?_, ⟨hn, by show c.n ≤ 14; omega_using [h7]⟩, ?_, ?_⟩
+  · rw [hbits, hk]; omega_using [hb, hz, hB]
   · intro w hw
     rw [combW_eq] at hw
     obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hw
     rw [hbits, hk]
     by_cases hT : i = TMP
     · subst hT
-      rcases tmp_apart_bits c (j := 0) (.inl (by decide)) (by decide) (64 * c.n + 8 * (c.combCfg d).zw) (by omega_using [hz]) with h | h
+      rcases tmp_apart_bits c (j := 0) (.inl (by decide)) (by decide) (c.combBits + 8 * (c.combCfg d).zw) (by omega_using [hz, hB]) with h | h
       · exact Or.inr (by dsimp only; omega_using [h])
       · exact Or.inl (by dsimp only; omega_using [h])
     · exact Or.inr (sl_below_bits c (hl i hi) 0 0 (.inl hT))
@@ -133,6 +135,15 @@ theorem tcombLay {d : CombData} (hc : BaseCfgOk c) (hd : CombOk c d) : TCombLay 
     have : 2 ^ (d.w - 1) ≤ 2 ^ 7 := Nat.pow_le_pow_right (by decide) (by omega_using [hw])
     have : 16 * c.n * 2 ^ (d.w - 1) ≤ 16 * 9 * 2 ^ 7 := Nat.mul_le_mul (by omega_using [h7]) this
     omega_using [this]
+
+/-- The bits the comb reads of `k` are those of `k mod 2^combBits`. -/
+theorem combBits_table {d : CombData} (hd : CombOk c d) {f : Nat → Byte} {k : Nat}
+    (ht : ∀ t < 64 * c.n, f t = if k.testBit t then 1 else 0) :
+    ∀ t < c.combBits, f t = if (k % 2 ^ c.combBits).testBit t then 1 else 0 := fun t h => by
+  rw [ht t (Nat.lt_of_lt_of_le h hd.bits.2), Nat.testBit_mod_two_pow, decide_eq_true h, Bool.true_and]
+
+theorem combBits_mod {d : CombData} (hd : CombOk c d) {k : Nat} (hk : k < c.C.n) : k % 2 ^ c.combBits = k :=
+  Nat.mod_eq_of_lt (Nat.lt_of_lt_of_le hk hd.n_le)
 
 theorem mont_lt (hc : BaseCfgOk c) (x : Nat) : c.mont x < c.C.p :=
   Nat.mod_lt _ (by have := hc.p_ge; omega_using [this])

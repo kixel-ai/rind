@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Rsa.X86_64.Crt
+public import VerifiedGarbage.Impl.Rsa.X86_64.Keys
 
 /-!
 # Shared pieces for RSA key checking on x86-64
@@ -88,42 +89,42 @@ def entry : List Instr :=
     .mov .rdi (.reg .r11), .mov .r8 (.reg .rdx), .mov .r9 (.reg .rcx)] : List Instr)
 
 /-- 0 returned. -/
-def fail : List Instr := ([.mov32 .rax (.imm 0)] : List Instr) ++ exit
+def fail : List Instr := ([.alu32 .xor .rax (.reg .rax)] : List Instr) ++ exit
 
 /-! ## The pieces -/
 
 /-- `[j] := ` the number of the bytes whose pointer and length are in header
 slots `slotPtr` and `slotLen`. -/
-def loadNum (j slotPtr slotLen : Nat) : List (Prog isa) := [
-  Crt.zeroArr j,
+def loadNum (j slotPtr slotLen : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
+  sh ("vg_rsa_zero_arr_" ++ Keys.num j) (Crt.zeroArr j),
   .block [.mov .rsi (.mem (hdr slotPtr)), .mov .rcx (.mem (hdr slotLen)), .mov .rbx (.mem (hdr (sArr j)))],
-  loadBE]
+  sh "vg_rsa_load_be" loadBE]
 
 /-- `sMask &= ` the mask of `[a] < [b]` over `w` words: the borrow of
 `[a] - [b]`. -/
-def ltMask (a b : Nat) : List (Prog isa) := [
+def ltMask (a b : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
   .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr a))), .mov .r10 (.mem (hdr (sArr b))),
-    .mov32 .rbp (.imm 0)],
-  wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)), cfToRbp],
+    .alu32 .xor .rbp (.reg .rbp)],
+  sh "vg_rsa_lt_words" (wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)), cfToRbp]),
   .block [.alu .and .rbp (.mem (hdr sMask)), .store (hdr sMask) .rbp]]
 
 /-- `[aM] := [aM] - 1` over `w` words: a borrow chain with a borrow in. -/
-def decM : List (Prog isa) := [
-  .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aM))), .mov32 .rbp (.imm 0),
+def decM (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
+  .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aM))), .alu32 .xor .rbp (.reg .rbp),
     .alu .sub .rbp (.imm 1)],
-  wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .sbb .rax (.imm 0), .store (ix .rbx .r14) .rax,
-    cfToRbp]]
+  sh "vg_rsa_dec_words" (wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .sbb .rax (.imm 0), .store (ix .rbx .r14) .rax,
+    cfToRbp])]
 
 /-- `acc := [aX] e` (`w + 2` words). -/
-def mulE : List (Prog isa) := [
+def mulE (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
   .block [.mov .r8 (.mem (hdr (sArr aAcc))), .mov .r12 (.mem (hdr sW))],
-  zeroAccLoop,
+  sh "vg_rsa_zero_words" zeroAccLoop,
   .block [.mov .rcx (.mem (hdr sEv)), .mov .r9 (.mem (hdr (sArr aX))), .mov .r8 (.mem (hdr (sArr aAcc)))],
-  mulAddRow]
+  sh "vg_rsa_mul_add_row" mulAddRow]
 
 /-- `e [aX]`, with the upper accumulator slot cleared too, so a bounded
 reduction can safely copy factor-width words even for padded factors. -/
-def mulEWide : List (Prog isa) := [Crt.zeroArr Public.aTmp] ++ mulE
+def mulEWide (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [sh ("vg_rsa_zero_arr_" ++ Keys.num Public.aTmp) (Crt.zeroArr Public.aTmp)] ++ mulE sh
 
 /-- Quotient width for `e d mod (X - 1)`: the other factor's word length
 plus one word. `d < X Y` and `X ≥ 2` imply `e d < 2 e Y (X - 1)`;
@@ -134,12 +135,12 @@ def topD (sYlen : Nat) : List Instr :=
 
 /-- `acc := [aX] [aR]` for `[aX] < 256^p_len` and `[aR] < 256^q_len` (`2 w + 2` words):
 `⌈p_len / 8⌉` rows of `⌈q_len / 8⌉` words. -/
-def mulPQ : List (Prog isa) :=
+def mulPQ (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
   Crt.zeroAccs ++ [
   .block [.mov .r11 (.mem (hdr (sArr aX))), .mov .r10 (.mem (hdr sPlen)), .alu .add .r10 (.imm 7),
     .shift .shr .r10 3, .mov .r9 (.mem (hdr (sArr aR))), .mov .r12 (.mem (hdr sQlen)), .alu .add .r12 (.imm 7),
     .shift .shr .r12 3, .mov .r8 (.mem (hdr (sArr aAcc)))],
-  Crt.mulRows]
+  sh "vg_rsa_mul_rows" Crt.mulRows]
 
 /-- Select the reduced or unreduced remainder with a conditional move.
 Both sources have fixed addresses; the borrow mask is never branched on. -/
@@ -160,9 +161,9 @@ def dblSubWord : List Instr :=
 input bit in `rbp`. Doubling and subtraction share one limb scan, then
 `selectRem` chooses the result using the final borrow. -/
 def dblIn : Prog isa :=
-  .seq (.block [.mov32 .rdx (.imm 0)])
+  .seq (.block [.alu32 .xor .rdx (.reg .rdx)])
     (.seq (wordLoop 0 dblSubWord)
-      (.seq (.block [.mov32 .rax (.imm 0), cfFromRbp, .alu .adc .rax (.imm 0), .store (ix .r8 .r12) .rax,
+      (.seq (.block [.alu32 .xor .rax (.reg .rax), cfFromRbp, .alu .adc .rax (.imm 0), .store (ix .r8 .r12) .rax,
         .alu .add .rdx (.reg .rdx), .alu .sbb .rax (.imm 0), cfToRbp]) selectRem))
 
 /-- One bit of `x`: the top bit of `r15` shifted out into the mask `rbp`,
@@ -180,10 +181,10 @@ def wordStep : Prog isa :=
 
 /-- `sMask &= ` the mask of `[aR] = 1` over `w` words: the OR of the words of
 `[aR] XOR [aOne]` is zero. -/
-def eqOne : List (Prog isa) := [
+def eqOne (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
   .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aR))), .mov .r10 (.mem (hdr (sArr aOne))),
-    .mov32 .rbp (.imm 0)],
-  wordLoop 0 [.mov .rax (.mem (ix .rbx .r14)), .alu .xor .rax (.mem (ix .r10 .r14)), .alu .or .rbp (.reg .rax)],
+    .alu32 .xor .rbp (.reg .rbp)],
+  sh "vg_rsa_xor_words" (wordLoop 0 [.mov .rax (.mem (ix .rbx .r14)), .alu .xor .rax (.mem (ix .r10 .r14)), .alu .or .rbp (.reg .rax)]),
   .block [.alu .cmp .rbp (.imm 1), .alu .sbb .rbp (.reg .rbp), .alu .and .rbp (.mem (hdr sMask)),
     .store (hdr sMask) .rbp]]
 

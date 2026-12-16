@@ -118,12 +118,6 @@ open VG.Proof.AesGcm.X86_64
 /-- The prepared artifacts of the implementations `v` whose loops read the
 48 prepared powers: by the flag, those or the ones on the key context. -/
 def artifactsR (v : GcmVariant) : List (Artifact X86_64.target) := [
-  Spec.Gcm.sealPreparedApi.artifact X86_64.target {
-    suffix := v.impl.suffix
-    code := Impl.AesGcm.X86_64.placeSealArgs ("vg_aes_gcm_seal_blocks_prepared" ++ v.impl.suffix)
-      (Impl.AesGcm.X86_64.Fn.sealP v.lv 48 v.impl.short v.impl.fin (v.impl.withBlk (sealBlkR v)) v.impl.callees)
-    verified := Proof.AesGcm.X86_64.OneBlocks.place_verified _ (Proof.AesGcm.X86_64.sealR_scrubbed v)
-    spSafe := Proof.AesGcm.X86_64.OneBlocks.place_spAll _ (Proof.AesGcm.X86_64.sealR_spSafeFn v) },
   Spec.Gcm.openPreparedApi.artifact X86_64.target {
     suffix := v.impl.suffix
     code := Impl.AesGcm.X86_64.Fn.openP v.lvA 48 v.impl.short (v.impl.withBlk (blkR v)) v.impl.callees
@@ -155,11 +149,6 @@ def artifactsR (v : GcmVariant) : List (Artifact X86_64.target) := [
 /-- The prepared artifacts of the implementations `v`, which read only the
 key context. -/
 def artifactsW (v : GcmVariant) : List (Artifact X86_64.target) := [
-  Spec.Gcm.sealPreparedApi.artifact X86_64.target {
-    suffix := v.impl.suffix
-    code := Impl.AesGcm.X86_64.Fn.sealW v.lv v.impl.short v.impl.fin v.impl.callees
-    verified := Proof.AesGcm.X86_64.sealW_scrubbed v
-    spSafe := Proof.AesGcm.X86_64.sealW_spSafeFn v },
   Spec.Gcm.openPreparedApi.artifact X86_64.target {
     suffix := v.impl.suffix
     code := Impl.AesGcm.X86_64.Fn.openW v.lv v.impl.short v.impl.callees
@@ -189,12 +178,6 @@ def artifactsW (v : GcmVariant) : List (Artifact X86_64.target) := [
 /-- The prepared artifacts of the implementations `v` whose loops read 16
 prepared powers: by the count, those or the ones on the key context. -/
 def artifactsR16W (v : GcmVariant) (r : R16 v) : List (Artifact X86_64.target) := [
-  Spec.Gcm.sealPreparedApi.artifact X86_64.target {
-    suffix := v.impl.suffix
-    code := Impl.AesGcm.X86_64.placeSealArgs ("vg_aes_gcm_seal_blocks_prepared16" ++ v.impl.suffix)
-      (Impl.AesGcm.X86_64.Fn.sealP v.lv 16 v.impl.short v.impl.fin (v.impl.withBlk (sealBlkR16 v)) v.impl.callees)
-    verified := Proof.AesGcm.X86_64.OneBlocks.place_verified _ (Proof.AesGcm.X86_64.sealR16_scrubbed v r)
-    spSafe := Proof.AesGcm.X86_64.OneBlocks.place_spAll _ (Proof.AesGcm.X86_64.sealR16_spSafeFn v r) },
   Spec.Gcm.openPreparedApi.artifact X86_64.target {
     suffix := v.impl.suffix
     code := Impl.AesGcm.X86_64.Fn.openP v.lvA 16 v.impl.short (v.impl.withBlk (blkR16 v)) v.impl.callees

@@ -2022,7 +2022,7 @@ calls to checked assembly and expose only their buffers and return values. -/
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
 #bv_axioms kdf.sender_seal_spec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.hpke.recipient_open_spec witnesses rind.x86_64.kdf.recipient_open_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -2918,7 +2918,7 @@ calls to checked assembly and expose only their buffers and return values. -/
   low.x86_64.aes_nohw.stepB_spec._native.bv_decide.ax_1_5]
 #bv_axioms setup.first_seal avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi
   vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.hpke.first_open witnesses rind.x86_64.setup.first_open; outside facts: [(∃ e,
@@ -4249,7 +4249,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal using witness.aesGcmSeal
 #bv_axioms aes_gcm_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmAppend witnesses rind.x86_64.aes_gcm_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4263,7 +4263,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal_append_tag using witness.aesGcmAppend
 #bv_axioms aes_gcm_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmSealVec witnesses rind.x86_64.aes_gcm_seal_append_tag_vec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4277,7 +4277,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness aes_gcm_seal_append_tag_vec using witness.aesGcmSealVec
 #bv_axioms aes_gcm_seal_append_tag_vec avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.aesGcmOpenTag witnesses rind.x86_64.aes_gcm_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4333,7 +4333,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness gcm_key_seal using witness.gcmSeal
 #bv_axioms gcm_key_seal avx2_update_spec avx512_update_spec counter_block_spec gcm128_encrypt_opt_spec
   gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmAppend witnesses rind.x86_64.gcm_key_seal_append_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -4347,7 +4347,7 @@ theorem rind.x86_64.witness.randomNonceSeal
 #check_witness gcm_key_seal_append_tag using witness.gcmAppend
 #bv_axioms gcm_key_seal_append_tag avx2_update_spec avx512_update_spec counter_block_spec
   gcm128_encrypt_opt_spec gcm256_encrypt_opt_spec vg_aes_gcm_prepare_vpclmul_avx512_ffi
-  vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
+  vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vpaes.encrypt_ffi vpaes.ctr_ffi
 
 /-- info: rind.x86_64.witness.gcmOpenTag witnesses rind.x86_64.gcm_key_open_separate_tag; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
