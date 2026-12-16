@@ -96,7 +96,7 @@ for tier in "${tiers[@]}"; do
     if [[ $1 == --build-tests ]]; then
         # Keep the core tests on every mask. Only the TLS and DTLS adapters
         # choose their cipher suite order themselves based on the CPU.
-        tests='package(=rind) | package(=rind-tests)'
+        tests='package(=rind) | package(=rind-low) | package(=rind-tests)'
         if [[ $tier == *RIND_CPU_DISABLE_aes=1* ]]; then
             tests+=' | package(=rind-rustls) | package(=rind-dimpl) | package(=rind-str0m)'
         fi

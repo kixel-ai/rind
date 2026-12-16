@@ -96,7 +96,7 @@ run = "sh/dispatch.sh task wasm-fixture"
 # TESTING.md's table names every export, test, and vector file.
 [tests.testing]
 tier = "pr"
-paths = ["TESTING.md", "admin/testing", "rind/", "rind-tests/", "fuzz/"]
+paths = ["TESTING.md", "admin/testing", "rind/", "rind-low/", "rind-tests/", "fuzz/"]
 run = "sh/dispatch.sh task testing"
 
 # alert.yml watches every workflow that runs outside a pull request, every

@@ -143,5 +143,5 @@ fi
 # rind, while rind's hooks mark the keys rind generates or parses; the filter
 # leaves out the binary's other modules.
 if [ "$suite" = all ] || [ "$suite" = adapters ]; then
-    cargo nextest run --workspace --exclude rind --exclude rind-tests --lib --test it --features rind/__ctgrind "$@"
+    cargo nextest run --workspace --exclude rind --exclude rind-low --exclude rind-tests --lib --test it --features rind/__ctgrind "$@"
 fi
