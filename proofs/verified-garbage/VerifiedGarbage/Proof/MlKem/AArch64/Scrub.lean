@@ -213,402 +213,403 @@ and once for the SHA-3 extension's (`Scrub.verifiedScrubbedOfFill`). -/
 
 section Fns
 
-/-- `ScrubAllOk` of a contract under `A.withFns [n]`, from that under `A`. -/
+/-- `ScrubAllOk` of a contract under `A.withFns (n :: L)`, from that under `A`. -/
 theorem fnsOk {A : Abi isa} {sig : Sig} {pre : Curry (sig.words A.ptrBits) (Mem → Prop)} {post : sig.Post A.ptrBits}
-    {wa : Bool} {leak : Option (Curry (sig.words A.ptrBits) (Mem → List Nat))} {st W rb : Nat} {n : String}
+    {wa : Bool} {leak : Option (Curry (sig.words A.ptrBits) (Mem → List Nat))} {st W rb : Nat} {n : String} {L : List String}
     (h : ScrubAllOk (sig.contract A pre post wa st leak) W rb) :
-    ScrubAllOk (sig.contract (A.withFns [n]) pre post wa st leak) W rb :=
-  ⟨h.sp, h.post, fun _ _ hp => h.pub _ _ (Proof.Sha3.AArch64.pub_fns hp).1⟩
+    ScrubAllOk (sig.contract (A.withFns (n :: L)) pre post wa st leak) W rb :=
+  ⟨h.sp, h.post, fun _ _ hp => h.pub _ _ (Proof.Sha3.AArch64.pub_fnsA hp).1⟩
 
 open VG.Proof.MlKem.AArch64.FixedHash (hole)
 open VG.Proof.MlKem.AArch64.FixedHash.Inst (parts)
 open VG.Proof.MlKem.AArch64.Optimized (constants)
 open VG.Impl.MlKem.AArch64 (lay768)
 open VG.Impl.MlKem1024.AArch64 (lay1024)
+open VG.Impl.MlKem.AArch64.Fn (perms)
 
 /-! What the cleanups need of the closed code of every function, that no
 instruction of it writes PSTATE.DIT, in one evaluation: the functions, and
 the two kinds of paired sampler, share most of their code, which the kernel
 generates once. -/
 
-private abbrev keyGenE (sha3 : Bool) (sfx xsfx n : String) : Prog isa :=
-  Impl.MlKem.AArch64.Wipe.keyGen sfx xsfx n
-    (Impl.MlKem.AArch64.Kem16P.keyGen sha3 (Impl.MlKem.AArch64.FixedHash.code hole) hole lay768)
+private abbrev keyGenE (sha3 : Bool) (sfx n : String) : Prog isa :=
+  Impl.MlKem.AArch64.Wipe.keyGen sfx n (perms sha3)
+    (Impl.MlKem.AArch64.Kem16P.keyGen (via := true) sha3 (Impl.MlKem.AArch64.FixedHash.code hole) hole lay768)
 
-private abbrev encapsE (sha3 : Bool) (sfx xsfx n : String) : Prog isa :=
-  Impl.MlKem.AArch64.Wipe.encaps sfx xsfx n
-    (Impl.MlKem.AArch64.Kem16P.encaps sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay768)
+private abbrev encapsE (sha3 : Bool) (sfx n : String) : Prog isa :=
+  Impl.MlKem.AArch64.Wipe.encaps sfx n (perms sha3)
+    (Impl.MlKem.AArch64.Kem16P.encaps (via := true) sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay768)
 
-private abbrev encapsHE (sha3 : Bool) (sfx xsfx n : String) : Prog isa :=
-  Impl.MlKem.AArch64.Wipe.encapsH sfx xsfx n
-    (Impl.MlKem.AArch64.Kem16P.encapsH sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay768)
+private abbrev encapsHE (sha3 : Bool) (sfx n : String) : Prog isa :=
+  Impl.MlKem.AArch64.Wipe.encapsH sfx n (perms sha3)
+    (Impl.MlKem.AArch64.Kem16P.encapsH (via := true) sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay768)
 
-private abbrev decapsE (sha3 : Bool) (sfx xsfx n : String) : Prog isa :=
-  Impl.MlKem.AArch64.Wipe.decaps sfx xsfx n
-    (Impl.MlKem.AArch64.Kem16P.decaps sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay768)
+private abbrev decapsE (sha3 : Bool) (sfx n : String) : Prog isa :=
+  Impl.MlKem.AArch64.Wipe.decaps sfx n (perms sha3)
+    (Impl.MlKem.AArch64.Kem16P.decaps (via := true) sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay768)
 
-private abbrev keyGen1024E (sha3 : Bool) (sfx xsfx n : String) : Prog isa :=
-  Impl.MlKem.AArch64.Wipe.keyGen1024 sfx xsfx n
-    (Impl.MlKem.AArch64.Kem16P.keyGen sha3 (Impl.MlKem.AArch64.FixedHash.code hole) hole lay1024)
+private abbrev keyGen1024E (sha3 : Bool) (sfx n : String) : Prog isa :=
+  Impl.MlKem.AArch64.Wipe.keyGen1024 sfx n (perms sha3)
+    (Impl.MlKem.AArch64.Kem16P.keyGen (via := true) sha3 (Impl.MlKem.AArch64.FixedHash.code hole) hole lay1024)
 
-private abbrev encaps1024E (sha3 : Bool) (sfx xsfx n : String) : Prog isa :=
-  Impl.MlKem.AArch64.Wipe.encaps1024 sfx xsfx n
-    (Impl.MlKem.AArch64.Kem16P.encaps sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay1024)
+private abbrev encaps1024E (sha3 : Bool) (sfx n : String) : Prog isa :=
+  Impl.MlKem.AArch64.Wipe.encaps1024 sfx n (perms sha3)
+    (Impl.MlKem.AArch64.Kem16P.encaps (via := true) sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay1024)
 
-private abbrev encapsH1024E (sha3 : Bool) (sfx xsfx n : String) : Prog isa :=
-  Impl.MlKem.AArch64.Wipe.encapsH1024 sfx xsfx n
-    (Impl.MlKem.AArch64.Kem16P.encapsH sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay1024)
+private abbrev encapsH1024E (sha3 : Bool) (sfx n : String) : Prog isa :=
+  Impl.MlKem.AArch64.Wipe.encapsH1024 sfx n (perms sha3)
+    (Impl.MlKem.AArch64.Kem16P.encapsH (via := true) sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay1024)
 
-private abbrev decaps1024E (sha3 : Bool) (sfx xsfx n : String) : Prog isa :=
-  Impl.MlKem.AArch64.Wipe.decaps1024 sfx xsfx n
-    (Impl.MlKem.AArch64.Kem16P.decaps sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay1024)
+private abbrev decaps1024E (sha3 : Bool) (sfx n : String) : Prog isa :=
+  Impl.MlKem.AArch64.Wipe.decaps1024 sfx n (perms sha3)
+    (Impl.MlKem.AArch64.Kem16P.decaps (via := true) sha3 (Impl.MlKem.AArch64.FixedHash.code hole) (Impl.MlKem.AArch64.Fn.prf hole) lay1024)
 
-private noncomputable def noDits (sha3 : Bool) (sfx xsfx n : String) : Bool :=
-  sideAllI (fun i => !i.writesDit) (keyGenE sha3 sfx xsfx n) && (
-  sideAllI (fun i => !i.writesDit) (encapsE sha3 sfx xsfx n) && (
-  sideAllI (fun i => !i.writesDit) (encapsHE sha3 sfx xsfx n) && (
-  sideAllI (fun i => !i.writesDit) (decapsE sha3 sfx xsfx n) && (
-  sideAllI (fun i => !i.writesDit) (keyGen1024E sha3 sfx xsfx n) && (
-  sideAllI (fun i => !i.writesDit) (encaps1024E sha3 sfx xsfx n) && (
-  sideAllI (fun i => !i.writesDit) (encapsH1024E sha3 sfx xsfx n) && (
-  sideAllI (fun i => !i.writesDit) (decaps1024E sha3 sfx xsfx n))))))))
+private noncomputable def noDits (sha3 : Bool) (sfx n : String) : Bool :=
+  sideAllI (perms sha3) (fun i => !i.writesDit) (keyGenE sha3 sfx n) && (
+  sideAllI (perms sha3) (fun i => !i.writesDit) (encapsE sha3 sfx n) && (
+  sideAllI (perms sha3) (fun i => !i.writesDit) (encapsHE sha3 sfx n) && (
+  sideAllI (perms sha3) (fun i => !i.writesDit) (decapsE sha3 sfx n) && (
+  sideAllI (perms sha3) (fun i => !i.writesDit) (keyGen1024E sha3 sfx n) && (
+  sideAllI (perms sha3) (fun i => !i.writesDit) (encaps1024E sha3 sfx n) && (
+  sideAllI (perms sha3) (fun i => !i.writesDit) (encapsH1024E sha3 sfx n) && (
+  sideAllI (perms sha3) (fun i => !i.writesDit) (decaps1024E sha3 sfx n))))))))
 
-private theorem noDits_both (sfx xsfx n : String) : (noDits false sfx xsfx n && noDits true sfx xsfx n) = true := by
+private theorem noDits_both (sfx n : String) : (noDits false sfx n && noDits true sfx n) = true := by
   kernel_rfl
 
-private theorem noDits_spec (sha3 : Bool) (sfx xsfx n : String) :
-    sideAllI (fun i => !i.writesDit) (keyGenE sha3 sfx xsfx n) = true ∧
-    sideAllI (fun i => !i.writesDit) (encapsE sha3 sfx xsfx n) = true ∧
-    sideAllI (fun i => !i.writesDit) (encapsHE sha3 sfx xsfx n) = true ∧
-    sideAllI (fun i => !i.writesDit) (decapsE sha3 sfx xsfx n) = true ∧
-    sideAllI (fun i => !i.writesDit) (keyGen1024E sha3 sfx xsfx n) = true ∧
-    sideAllI (fun i => !i.writesDit) (encaps1024E sha3 sfx xsfx n) = true ∧
-    sideAllI (fun i => !i.writesDit) (encapsH1024E sha3 sfx xsfx n) = true ∧
-    sideAllI (fun i => !i.writesDit) (decaps1024E sha3 sfx xsfx n) = true := by
-  have h := noDits_both sfx xsfx n
+private theorem noDits_spec (sha3 : Bool) (sfx n : String) :
+    sideAllI (perms sha3) (fun i => !i.writesDit) (keyGenE sha3 sfx n) = true ∧
+    sideAllI (perms sha3) (fun i => !i.writesDit) (encapsE sha3 sfx n) = true ∧
+    sideAllI (perms sha3) (fun i => !i.writesDit) (encapsHE sha3 sfx n) = true ∧
+    sideAllI (perms sha3) (fun i => !i.writesDit) (decapsE sha3 sfx n) = true ∧
+    sideAllI (perms sha3) (fun i => !i.writesDit) (keyGen1024E sha3 sfx n) = true ∧
+    sideAllI (perms sha3) (fun i => !i.writesDit) (encaps1024E sha3 sfx n) = true ∧
+    sideAllI (perms sha3) (fun i => !i.writesDit) (encapsH1024E sha3 sfx n) = true ∧
+    sideAllI (perms sha3) (fun i => !i.writesDit) (decaps1024E sha3 sfx n) = true := by
+  have h := noDits_both sfx n
   simp only [noDits, Bool.and_eq_true] at h
   cases sha3
   · exact h.1
   · exact h.2
 
-private theorem keyGen_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx xsfx : String) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen sfx xsfx sha3 v.callee)
-      (Scrubbed.keyGenContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 := by
+private theorem keyGen_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx : String) :
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen sfx sha3 v.callee)
+      (Scrubbed.keyGenContract ((abi.withConsts constants).withFns (v.callee.name :: perms sha3)) 192) 32 := by
   cases sha3
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := keyGenE false sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.keyGenP768_scrubbed v sfx xsfx) (fnsOk (keyGenOk_tables 176)) (by kernel_rfl)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := keyGenE false sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.keyGenP768_scrubbed v sfx) (fnsOk (keyGenOk_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec false sfx xsfx v.callee.name).1
+      (noDits_spec false sfx v.callee.name).1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := keyGenE true sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.keyGenP768_scrubbed v sfx xsfx) (fnsOk (keyGenOk_tables 176)) (by kernel_rfl)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := keyGenE true sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.keyGenP768_scrubbed v sfx) (fnsOk (keyGenOk_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec true sfx xsfx v.callee.name).1
+      (noDits_spec true sfx v.callee.name).1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
 
 /-- `keyGen_scrubbed`, with the bytes of `scratch` it zeroes (`Scrubbed.keyGenContract`). -/
 theorem keyGen_wiped (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Scrubbed.keyGenContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
-  keyGen_of x2.sha3 v _ _
+      (Scrubbed.keyGenContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
+  keyGen_of x2.sha3 v _
 
 /-- `vg_mlkem768_keygen` over `x2` and `v`, as emitted. -/
 theorem keyGen_scrubbed (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem.keyGenContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
+      (Spec.MlKem.keyGenContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
   Scrubbed.keyGen_spec (keyGen_wiped x2 v) id
 
 /-- What it leaves in `scratch` is public. -/
 theorem keyGen_public (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    Spec.MlKem.keyGenOut.Of abi (Impl.MlKem.AArch64.Fn.keyGen (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    Spec.MlKem.keyGenOut.Of abi (Impl.MlKem.AArch64.Fn.keyGen (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem.keyGenContract ((abi.withConsts constants).withFns [v.callee.name]) 176) :=
+      (Spec.MlKem.keyGenContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) :=
   Scrubbed.keyGen_public (keyGen_wiped x2 v)
 
-private theorem encaps_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx xsfx : String) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps sfx xsfx sha3 v.callee)
-      (Scrubbed.encapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 := by
+private theorem encaps_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx : String) :
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps sfx sha3 v.callee)
+      (Scrubbed.encapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms sha3)) 192) 32 := by
   cases sha3
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := encapsE false sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.encapsP768_scrubbed v sfx xsfx) (fnsOk (encapsOk_tables 176)) (by kernel_rfl)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := encapsE false sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.encapsP768_scrubbed v sfx) (fnsOk (encapsOk_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec false sfx xsfx v.callee.name).2.1
+      (noDits_spec false sfx v.callee.name).2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := encapsE true sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.encapsP768_scrubbed v sfx xsfx) (fnsOk (encapsOk_tables 176)) (by kernel_rfl)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := encapsE true sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.encapsP768_scrubbed v sfx) (fnsOk (encapsOk_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec true sfx xsfx v.callee.name).2.1
+      (noDits_spec true sfx v.callee.name).2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
 
 /-- `encaps_scrubbed`, with the bytes of `scratch` it zeroes (`Scrubbed.encapsContract`). -/
 theorem encaps_wiped (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Scrubbed.encapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
-  encaps_of x2.sha3 v _ _
+      (Scrubbed.encapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
+  encaps_of x2.sha3 v _
 
 /-- `vg_mlkem768_encaps` over `x2` and `v`, as emitted. -/
 theorem encaps_scrubbed (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem.encapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
+      (Spec.MlKem.encapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
   Scrubbed.encaps_spec (encaps_wiped x2 v) id
 
 /-- What it leaves in `scratch` is public. -/
 theorem encaps_public (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    Spec.MlKem.encapsOut.Of abi (Impl.MlKem.AArch64.Fn.encaps (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    Spec.MlKem.encapsOut.Of abi (Impl.MlKem.AArch64.Fn.encaps (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem.encapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) :=
+      (Spec.MlKem.encapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) :=
   Scrubbed.encaps_public (encaps_wiped x2 v)
 
-private theorem encapsH_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx xsfx : String) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH sfx xsfx sha3 v.callee)
-      (Scrubbed.encapsHContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 := by
+private theorem encapsH_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx : String) :
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH sfx sha3 v.callee)
+      (Scrubbed.encapsHContract ((abi.withConsts constants).withFns (v.callee.name :: perms sha3)) 192) 32 := by
   cases sha3
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := encapsHE false sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.encapsHP768_scrubbed v sfx xsfx) (fnsOk (encapsHOk_tables 176)) (by kernel_rfl)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := encapsHE false sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.encapsHP768_scrubbed v sfx) (fnsOk (encapsHOk_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec false sfx xsfx v.callee.name).2.2.1
+      (noDits_spec false sfx v.callee.name).2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := encapsHE true sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.encapsHP768_scrubbed v sfx xsfx) (fnsOk (encapsHOk_tables 176)) (by kernel_rfl)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := encapsHE true sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.encapsHP768_scrubbed v sfx) (fnsOk (encapsHOk_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec true sfx xsfx v.callee.name).2.2.1
+      (noDits_spec true sfx v.callee.name).2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
 
 /-- `encapsH_scrubbed`, with the bytes of `scratch` it zeroes (`Scrubbed.encapsHContract`). -/
 theorem encapsH_wiped (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Scrubbed.encapsHContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
-  encapsH_of x2.sha3 v _ _
+      (Scrubbed.encapsHContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
+  encapsH_of x2.sha3 v _
 
 /-- `vg_mlkem768_encaps_h` over `x2` and `v`, as emitted. -/
 theorem encapsH_scrubbed (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem.encapsHContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
+      (Spec.MlKem.encapsHContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
   Scrubbed.encapsH_spec (encapsH_wiped x2 v) id
 
 /-- What it leaves in `scratch` is public. -/
 theorem encapsH_public (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    Spec.MlKem.encapsHOut.Of abi (Impl.MlKem.AArch64.Fn.encapsH (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    Spec.MlKem.encapsHOut.Of abi (Impl.MlKem.AArch64.Fn.encapsH (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem.encapsHContract ((abi.withConsts constants).withFns [v.callee.name]) 176) :=
+      (Spec.MlKem.encapsHContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) :=
   Scrubbed.encapsH_public (encapsH_wiped x2 v)
 
-private theorem decaps_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx xsfx : String) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps sfx xsfx sha3 v.callee)
-      (Scrubbed.decapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 := by
+private theorem decaps_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx : String) :
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps sfx sha3 v.callee)
+      (Scrubbed.decapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms sha3)) 192) 32 := by
   cases sha3
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := decapsE false sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.decapsP768_scrubbed v sfx xsfx) (fnsOk (decapsOk_tables 176)) (by kernel_rfl)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := decapsE false sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.decapsP768_scrubbed v sfx) (fnsOk (decapsOk_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec false sfx xsfx v.callee.name).2.2.2.1
+      (noDits_spec false sfx v.callee.name).2.2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := decapsE true sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.decapsP768_scrubbed v sfx xsfx) (fnsOk (decapsOk_tables 176)) (by kernel_rfl)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := decapsE true sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.decapsP768_scrubbed v sfx) (fnsOk (decapsOk_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec true sfx xsfx v.callee.name).2.2.2.1
+      (noDits_spec true sfx v.callee.name).2.2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
 
 /-- `decaps_scrubbed`, with the bytes of `scratch` it zeroes (`Scrubbed.decapsContract`). -/
 theorem decaps_wiped (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Scrubbed.decapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
-  decaps_of x2.sha3 v _ _
+      (Scrubbed.decapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
+  decaps_of x2.sha3 v _
 
 /-- `vg_mlkem768_decaps` over `x2` and `v`, as emitted. -/
 theorem decaps_scrubbed (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem.decapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
+      (Spec.MlKem.decapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
   Scrubbed.decaps_spec (decaps_wiped x2 v) id
 
 /-- What it leaves in `scratch` is public. -/
 theorem decaps_public (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    Spec.MlKem.decapsOut.Of abi (Impl.MlKem.AArch64.Fn.decaps (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    Spec.MlKem.decapsOut.Of abi (Impl.MlKem.AArch64.Fn.decaps (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem.decapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) :=
+      (Spec.MlKem.decapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) :=
   Scrubbed.decaps_public (decaps_wiped x2 v)
 
-private theorem keyGen1024_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx xsfx : String) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen1024 sfx xsfx sha3 v.callee)
-      (Scrubbed.keyGen1024Contract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 := by
+private theorem keyGen1024_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx : String) :
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen1024 sfx sha3 v.callee)
+      (Scrubbed.keyGen1024Contract ((abi.withConsts constants).withFns (v.callee.name :: perms sha3)) 192) 32 := by
   cases sha3
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := keyGen1024E false sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.keyGenP1024_scrubbed v sfx xsfx) (fnsOk (keyGen1024Ok_tables 176)) (by kernel_rfl)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := keyGen1024E false sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.keyGenP1024_scrubbed v sfx) (fnsOk (keyGen1024Ok_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec false sfx xsfx v.callee.name).2.2.2.2.1
+      (noDits_spec false sfx v.callee.name).2.2.2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := keyGen1024E true sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.keyGenP1024_scrubbed v sfx xsfx) (fnsOk (keyGen1024Ok_tables 176)) (by kernel_rfl)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := keyGen1024E true sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.keyGenP1024_scrubbed v sfx) (fnsOk (keyGen1024Ok_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec true sfx xsfx v.callee.name).2.2.2.2.1
+      (noDits_spec true sfx v.callee.name).2.2.2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
 
 /-- `keyGen1024_scrubbed`, with the bytes of `scratch` it zeroes (`Scrubbed.keyGen1024Contract`). -/
 theorem keyGen1024_wiped (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Scrubbed.keyGen1024Contract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
-  keyGen1024_of x2.sha3 v _ _
+      (Scrubbed.keyGen1024Contract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
+  keyGen1024_of x2.sha3 v _
 
 /-- `vg_mlkem1024_keygen` over `x2` and `v`, as emitted. -/
 theorem keyGen1024_scrubbed (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.keyGen1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem1024.keyGenContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
+      (Spec.MlKem1024.keyGenContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
   Scrubbed.keyGen1024_spec (keyGen1024_wiped x2 v) id
 
 /-- What it leaves in `scratch` is public. -/
 theorem keyGen1024_public (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    Spec.MlKem1024.keyGenOut.Of abi (Impl.MlKem.AArch64.Fn.keyGen1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    Spec.MlKem1024.keyGenOut.Of abi (Impl.MlKem.AArch64.Fn.keyGen1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem1024.keyGenContract ((abi.withConsts constants).withFns [v.callee.name]) 176) :=
+      (Spec.MlKem1024.keyGenContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) :=
   Scrubbed.keyGen1024_public (keyGen1024_wiped x2 v)
 
-private theorem encaps1024_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx xsfx : String) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps1024 sfx xsfx sha3 v.callee)
-      (Scrubbed.encaps1024Contract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 := by
+private theorem encaps1024_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx : String) :
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps1024 sfx sha3 v.callee)
+      (Scrubbed.encaps1024Contract ((abi.withConsts constants).withFns (v.callee.name :: perms sha3)) 192) 32 := by
   cases sha3
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := encaps1024E false sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.encapsP1024_scrubbed v sfx xsfx) (fnsOk (encaps1024Ok_tables 176)) (by kernel_rfl)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := encaps1024E false sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.encapsP1024_scrubbed v sfx) (fnsOk (encaps1024Ok_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec false sfx xsfx v.callee.name).2.2.2.2.2.1
+      (noDits_spec false sfx v.callee.name).2.2.2.2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := encaps1024E true sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.encapsP1024_scrubbed v sfx xsfx) (fnsOk (encaps1024Ok_tables 176)) (by kernel_rfl)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := encaps1024E true sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.encapsP1024_scrubbed v sfx) (fnsOk (encaps1024Ok_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec true sfx xsfx v.callee.name).2.2.2.2.2.1
+      (noDits_spec true sfx v.callee.name).2.2.2.2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
 
 /-- `encaps1024_scrubbed`, with the bytes of `scratch` it zeroes (`Scrubbed.encaps1024Contract`). -/
 theorem encaps1024_wiped (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Scrubbed.encaps1024Contract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
-  encaps1024_of x2.sha3 v _ _
+      (Scrubbed.encaps1024Contract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
+  encaps1024_of x2.sha3 v _
 
 /-- `vg_mlkem1024_encaps` over `x2` and `v`, as emitted. -/
 theorem encaps1024_scrubbed (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encaps1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem1024.encapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
+      (Spec.MlKem1024.encapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
   Scrubbed.encaps1024_spec (encaps1024_wiped x2 v) id
 
 /-- What it leaves in `scratch` is public. -/
 theorem encaps1024_public (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    Spec.MlKem1024.encapsOut.Of abi (Impl.MlKem.AArch64.Fn.encaps1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    Spec.MlKem1024.encapsOut.Of abi (Impl.MlKem.AArch64.Fn.encaps1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem1024.encapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) :=
+      (Spec.MlKem1024.encapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) :=
   Scrubbed.encaps1024_public (encaps1024_wiped x2 v)
 
-private theorem encapsH1024_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx xsfx : String) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH1024 sfx xsfx sha3 v.callee)
-      (Scrubbed.encapsH1024Contract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 := by
+private theorem encapsH1024_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx : String) :
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH1024 sfx sha3 v.callee)
+      (Scrubbed.encapsH1024Contract ((abi.withConsts constants).withFns (v.callee.name :: perms sha3)) 192) 32 := by
   cases sha3
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := encapsH1024E false sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.encapsHP1024_scrubbed v sfx xsfx) (fnsOk (encapsH1024Ok_tables 176)) (by kernel_rfl)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := encapsH1024E false sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.encapsHP1024_scrubbed v sfx) (fnsOk (encapsH1024Ok_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec false sfx xsfx v.callee.name).2.2.2.2.2.2.1
+      (noDits_spec false sfx v.callee.name).2.2.2.2.2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := encapsH1024E true sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.encapsHP1024_scrubbed v sfx xsfx) (fnsOk (encapsH1024Ok_tables 176)) (by kernel_rfl)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := encapsH1024E true sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.encapsHP1024_scrubbed v sfx) (fnsOk (encapsH1024Ok_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec true sfx xsfx v.callee.name).2.2.2.2.2.2.1
+      (noDits_spec true sfx v.callee.name).2.2.2.2.2.2.1
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
 
 /-- `encapsH1024_scrubbed`, with the bytes of `scratch` it zeroes (`Scrubbed.encapsH1024Contract`). -/
 theorem encapsH1024_wiped (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Scrubbed.encapsH1024Contract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
-  encapsH1024_of x2.sha3 v _ _
+      (Scrubbed.encapsH1024Contract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
+  encapsH1024_of x2.sha3 v _
 
 /-- `vg_mlkem1024_encaps_h` over `x2` and `v`, as emitted. -/
 theorem encapsH1024_scrubbed (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.encapsH1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem1024.encapsHContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
+      (Spec.MlKem1024.encapsHContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
   Scrubbed.encapsH1024_spec (encapsH1024_wiped x2 v) id
 
 /-- What it leaves in `scratch` is public. -/
 theorem encapsH1024_public (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    Spec.MlKem1024.encapsHOut.Of abi (Impl.MlKem.AArch64.Fn.encapsH1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    Spec.MlKem1024.encapsHOut.Of abi (Impl.MlKem.AArch64.Fn.encapsH1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem1024.encapsHContract ((abi.withConsts constants).withFns [v.callee.name]) 176) :=
+      (Spec.MlKem1024.encapsHContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) :=
   Scrubbed.encapsH1024_public (encapsH1024_wiped x2 v)
 
-private theorem decaps1024_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx xsfx : String) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps1024 sfx xsfx sha3 v.callee)
-      (Scrubbed.decaps1024Contract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 := by
+private theorem decaps1024_of (sha3 : Bool) (v : Proof.Sha3.AArch64.Permutation) (sfx : String) :
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps1024 sfx sha3 v.callee)
+      (Scrubbed.decaps1024Contract ((abi.withConsts constants).withFns (v.callee.name :: perms sha3)) 192) 32 := by
   cases sha3
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := decaps1024E false sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.decapsP1024_scrubbed v sfx xsfx) (fnsOk (decaps1024Ok_tables 176)) (by kernel_rfl)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := decaps1024E false sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.decapsP1024_scrubbed v sfx) (fnsOk (decaps1024Ok_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec false sfx xsfx v.callee.name).2.2.2.2.2.2.2
+      (noDits_spec false sfx v.callee.name).2.2.2.2.2.2.2
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
-  · exact verifiedScrubbedOfFillI (n := v.callee.name)
-      (e := decaps1024E true sfx xsfx v.callee.name)
-      (Proof.MlKem.AArch64.Wipe.decapsP1024_scrubbed v sfx xsfx) (fnsOk (decaps1024Ok_tables 176)) (by kernel_rfl)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
+  · exact verifiedScrubbedOfFillIC (n := v.callee.name)
+      (e := decaps1024E true sfx v.callee.name)
+      (Proof.MlKem.AArch64.Wipe.decapsP1024_scrubbed v sfx) (fnsOk (decaps1024Ok_tables 192)) (by kernel_rfl)
       (sideAll_noDit_of_calleeSide v.scrub) (Proof.Sha3.AArch64.fdepth_of_noFrames v.noFrames)
-      (noDits_spec true sfx xsfx v.callee.name).2.2.2.2.2.2.2
+      (noDits_spec true sfx v.callee.name).2.2.2.2.2.2.2
       (by decide) (Nat.le_of_ble_eq_true (by kernel_rfl)) (by decide)
-      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fns hp).2)
+      (fun _ _ hp => (Proof.Sha3.AArch64.pub_fnsA hp).2)
 
 /-- `decaps1024_scrubbed`, with the bytes of `scratch` it zeroes (`Scrubbed.decaps1024Contract`). -/
 theorem decaps1024_wiped (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Scrubbed.decaps1024Contract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
-  decaps1024_of x2.sha3 v _ _
+      (Scrubbed.decaps1024Contract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
+  decaps1024_of x2.sha3 v _
 
 /-- `vg_mlkem1024_decaps` over `x2` and `v`, as emitted. -/
 theorem decaps1024_scrubbed (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    VerifiedScrubbed target (Impl.MlKem.AArch64.Fn.decaps1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem1024.decapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) 32 :=
+      (Spec.MlKem1024.decapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) 32 :=
   Scrubbed.decaps1024_spec (decaps1024_wiped x2 v) id
 
 /-- What it leaves in `scratch` is public. -/
 theorem decaps1024_public (x2 : Proof.Sha3.AArch64.X2Permutation) (v : Proof.Sha3.AArch64.Permutation) :
-    Spec.MlKem1024.decapsOut.Of abi (Impl.MlKem.AArch64.Fn.decaps1024 (qualifiedName "" (parts x2 v)) (qualifiedName "" [("x2", x2.suffix)]) x2.sha3
+    Spec.MlKem1024.decapsOut.Of abi (Impl.MlKem.AArch64.Fn.decaps1024 (qualifiedName "" (parts x2 v)) x2.sha3
       v.callee)
-      (Spec.MlKem1024.decapsContract ((abi.withConsts constants).withFns [v.callee.name]) 176) :=
+      (Spec.MlKem1024.decapsContract ((abi.withConsts constants).withFns (v.callee.name :: perms x2.sha3)) 192) :=
   Scrubbed.decaps1024_public (decaps1024_wiped x2 v)
 
 end Fns

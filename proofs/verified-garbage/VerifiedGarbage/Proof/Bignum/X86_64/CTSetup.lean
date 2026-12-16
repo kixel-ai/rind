@@ -167,7 +167,7 @@ theorem blk7_ok {t : State} {B : Addr} {Z w : Nat} (hs : Scr t B Z) (hdi : t.gpr
     (hb : ∀ j < 8, word t.mem B (8 * sArr j) = off B (slot w j))
     (h10 : t.gpr .r10 = off B (slot w aN)) (hodd : (word t.mem B (slot w aN)).toNat % 2 = 1) :
     WP isa (.block (([.store (hdr sMask) .rbp, .mov .rbx (.mem (at0 .r10))] : List Instr) ++ minv ++
-        ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)] : List Instr))) t fun t' =>
+        ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)] : List Instr))) t fun t' =>
       ∃ mi : BitVec 64, Hdr t'.mem B w mi ∧ Scr t' B Z ∧ t'.gpr .rdi = B ∧
         t'.gpr .rcx = BitVec.ofNat 64 0 ∧ Keep [.rbx, .rax, .rcx, .rdx, .rsi, .r15] t t' := by
   have hn := hs.nowrap

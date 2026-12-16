@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Modes.AArch64.CbcChained
+public import VerifiedGarbage.Impl.CallLink.AArch64
 public import VerifiedGarbage.Impl.Tbl.AArch64
 public import VerifiedGarbage.Impl.Modes.AArch64.Ctr
 public import VerifiedGarbage.Impl.Sm4.AArch64.Ecb
@@ -15,6 +16,8 @@ scratch, then use NEON register table lookups on the one block. Every table
 load has a public fixed address; secret indices stay inside vector registers.
 The existing mode interface retains validation, chaining, stack framing and
 zeroization. The buffer and total workspace match the existing SM4 core.
+The modes call the preparation and the block, which are functions of their
+own.
 -/
 
 @[expose] public section
@@ -33,8 +36,10 @@ def quarterConstants : List Instr :=
   .movz .w .x15 128 0, .vop (.dup .b16 .v5 .x15),
   .movz .w .x15 192 0, .vop (.dup .b16 .v6 .x15)]
 
-def mixKey (b c d : Reg) (i : Nat) : List Instr :=
-  [.ldr .w .x10 .x5 (256+4*i), .logic .eor .w .x10 .x10 b,
+/-- The round key at `x14`, which moves by `x21` to the next, XORed with `b`,
+`c` and `d`, into `x10`. -/
+def mixKey (b c d : Reg) : List Instr :=
+  [.ldr .w .x10 .x14 0, .add .x .x14 .x14 .x21, .logic .eor .w .x10 .x10 b,
    .logic .eor .w .x10 .x10 c, .logic .eor .w .x10 .x10 d]
 
 def wordReg (i : Nat) : Reg := (#[.x6,.x7,.x8,.x9] : Array Reg)[i]!
@@ -45,9 +50,9 @@ def rkIdx : Spec.Sm4.Direction → Nat → Nat
   | .encrypt, i => i
   | .decrypt, i => 31 - i
 
-/-- Round `i`'s input, with round key `k`. -/
-def roundInput (k i : Nat) : List Instr :=
-  mixKey (wordReg ((i+1)%4)) (wordReg ((i+2)%4)) (wordReg ((i+3)%4)) k
+/-- Round `i`'s input. -/
+def roundInput (i : Nat) : List Instr :=
+  mixKey (wordReg ((i+1)%4)) (wordReg ((i+2)%4)) (wordReg ((i+3)%4))
 
 /-- `x11 := L(x10)`, `L(B) = B ⊕ (B ⋘ 2) ⊕ (B ⋘ 10) ⊕ (B ⋘ 18) ⊕ (B ⋘ 24)`, as
 `(B ⊕ (B ⋙ 30)) ⊕ ((B ⋙ 8) ⊕ ((B ⊕ (B ⋙ 8)) ⋙ 14))` (rotations): the two
@@ -61,8 +66,8 @@ def roundOutput (i : Nat) : List Instr :=
   [.logic .eor .w (wordReg (i%4))
     (wordReg (i%4)) .x11]
 
-def round (d : Spec.Sm4.Direction) (i : Nat) : List Instr :=
-  roundInput (rkIdx d i) i ++ substitute ++ linear ++ roundOutput i
+def round (i : Nat) : List Instr :=
+  roundInput i ++ substitute ++ linear ++ roundOutput i
 
 def tableWord (h : Nat) : BitVec 64 := BitVec.ofNat 64 <| (List.range 8).foldl
   (fun a j => a + (Spec.Sm4.sbox.getD (8*h+j) 0).toNat * 2^(8*j)) 0
@@ -88,14 +93,32 @@ def storeBlock : List Instr :=
     let r := wordReg (3-i)
     [.rev32 r r,.str .w r .x5 (768+4*i)]
 
-/-- The buffer's block enciphered or deciphered in place: the same rounds,
-with the round keys in the direction's order. -/
-def crypt (d : Spec.Sm4.Direction) : List Instr :=
-  loadSbox ++ quarterConstants ++ loadBlock ++ (List.range 32).flatMap (round d) ++ storeBlock
+/-- Four rounds; `x16` counts them, in fours. -/
+def rounds4 : List Instr := (List.range 4).flatMap round ++ [.subImm .x .x16 .x16 1]
+
+/-- The buffer's block enciphered or deciphered in place, with the round keys
+from `x14` on, by steps of `x21`. -/
+def cryptBody : Prog isa :=
+  .seq (.block (loadSbox ++ quarterConstants ++ loadBlock ++ [.movz .x .x16 8 0]))
+    (.seq (.loop (.block rounds4) (.nonzero .x .x16)) (.block storeBlock))
+
+/-- The first round key's address and the step: up from the first key for
+encryption, down from the last for decryption. -/
+def keyStart : Spec.Sm4.Direction → List Instr
+  | .encrypt => [.addImm .x .x14 .x5 256, .movz .x .x21 4 0]
+  | .decrypt => [.addImm .x .x14 .x5 (256 + 4 * 31), .movz .x .x21 0 0, .subImm .x .x21 .x21 4]
+
+/-- A call of `cryptBody`, which every serial mode shares. `x20`, which it
+does not write and every mode saves, keeps the link. -/
+def crypt (d : Spec.Sm4.Direction) : Prog isa :=
+  .seq (.block (keyStart d)) (CallLink.AArch64.viaReg .x20 "vg_sm4_serial_crypt" cryptBody)
+
+/-- The table and the copy of the schedule, which every serial mode prepares. -/
+def prepareBody : Prog isa := .seq (.block preparedTable) copySchedule
 
 def core : VG.Impl.Modes.AArch64.Core where
- prepare := .seq (.block preparedTable) copySchedule
- crypt := .block (crypt .encrypt)
+ prepare := CallLink.AArch64.viaReg .x20 "vg_sm4_serial_prepare" prepareBody
+ crypt := crypt .encrypt
  slots := 396
  total := 408
  buf := 96
@@ -105,7 +128,7 @@ def core : VG.Impl.Modes.AArch64.Core where
  leftReg := .x24
 
 /-- The core for decryption: `core` with the round keys from the last. -/
-def decCore : VG.Impl.Modes.AArch64.Core := { core with crypt := .block (crypt .decrypt) }
+def decCore : VG.Impl.Modes.AArch64.Core := { core with crypt := crypt .decrypt }
 
 def cbcEncryptChained : Prog isa := core.cbcEncryptChained ⟨.x1,.x2,.x3,.x4⟩ .x19
 

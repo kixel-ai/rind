@@ -99,7 +99,7 @@ theorem tail₁_ok (u : State) :
       fun v => (v.gpr .r11 = 0 ∧ v.mem = u.mem ∧ v.mxcsr = u.mxcsr ∧ v.unknowns = u.unknowns) ∧
         Keep [.r11] u v :=
   WP.keep [.r11] (Q := fun v => v.gpr .r11 = 0 ∧ v.mem = u.mem ∧ v.mxcsr = u.mxcsr ∧ v.unknowns = u.unknowns)
-    (by xrun []; exact ⟨by simp, rfl, rfl, rfl⟩) rfl
+    (by xrun []; exact ⟨rfl, rfl, rfl⟩) rfl
 
 theorem tail₃_ok (u : State) :
     WP isa (.block [.mov32 .rax (.reg .rax), .alu32 .xor .rcx (.reg .rcx), .alu32 .xor .rdx (.reg .rdx)]) u

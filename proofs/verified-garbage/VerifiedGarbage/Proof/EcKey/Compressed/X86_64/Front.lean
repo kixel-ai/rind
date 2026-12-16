@@ -7,7 +7,7 @@ import VerifiedGarbage.Proof.Ecdsa.X86_64.Scalar
 import VerifiedGarbage.Proof.Framework.Offset
 public import VerifiedGarbage.Impl.EcKey.Compressed.X86_64
 public import VerifiedGarbage.Proof.Ecdh.X86_64.Validate
-import VerifiedGarbage.Proof.Ecdh.X86_64.Check
+public import VerifiedGarbage.Proof.Ecdh.X86_64.Check
 public import VerifiedGarbage.Impl.Ecdh.X86_64
 public import VerifiedGarbage.Proof.Ecdsa.X86_64.Layout
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
@@ -94,11 +94,11 @@ structure Front (c : Cfg) (s₀ : State) (g : Reg → BitVec 64) (s : State) : P
 /-- The wrapper's setup and check, followed by any continuation. -/
 theorem front_ok {c : Cfg} (hc : BaseCfgOk c) {s₀ : State} (hp : Pre c s₀)
     {rest : Prog isa} {Q : State → Prop}
-    (h : ∀ g s, Front c s₀ g s → WP isa rest s Q) :
+    (h : ∀ g s, Front c s₀ g s → WP isa rest s Q) {flat : Bool} (hci : CheckInl c flat) :
     WP isa (.seq (.block Impl.EcKey.Compressed.X86_64.args)
       (.seq (.block (c.setupWith none))
       (.seq (.block (Impl.Ecdh.X86_64.Cfg.peer c))
-      (.seq (Impl.Ecdh.X86_64.Cfg.check c).inline rest)))) s₀ Q := by
+      (.seq (Impl.Ecdh.X86_64.Cfg.check c flat).inline rest)))) s₀ Q := by
   have h0 := hc.n0
   have h7 := hc.n10
   have hsz : size = 8192 := rfl
@@ -142,7 +142,7 @@ theorem front_ok {c : Cfg} (hc : BaseCfgOk c) {s₀ : State} (hp : Pre c s₀)
     simpa only [BitVec.add_zero] using e
   have flag₃ : word s₃.mem (s₀.gpr .rdx) (c.sl FLAG) = mask (s₀.mem (s₀.gpr .rsi) = 4) := by
     rw [f₃, S.flag, BitVec.allOnes_and, lead₂]
-  refine WP.seq (WP.mono (check_ok hc hs₃ F₃.mp F₃.ap r2₃ bp₃ flag₃) fun s₄ C₄ => ?_)
+  refine WP.seq (WP.mono (check_ok hc hs₃ F₃.mp F₃.ap r2₃ bp₃ flag₃ hci) fun s₄ C₄ => ?_)
   have F₄ := F₃.unch h7 hn ((fixedOk_slW (l := [QXM, QYM, TMP, W0, W1, W2, W3, PY])
     (by decide)).append fixedOk_flag) C₄.unch
   have e₄ : ∀ {i}, i < 45 → i ∉ [QXM, QYM, TMP, W0, W1, W2, W3, PY] → i ≠ FLAG →

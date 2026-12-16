@@ -43,7 +43,7 @@ theorem wsBase3_ok {s : State} {B : Addr} {Z w : Nat} (h : Ws s B Z w) (i j k : 
     (h₁ : r₁ ≠ .r9) (h₂ : r₂ ≠ .r9) (h₃ : r₃ ≠ .r9) (h₁₂ : r₂ ≠ r₁) (h₁₃ : r₃ ≠ r₁) (h₂₃ : r₃ ≠ r₂)
     (hr1 : r₁ ≠ .rdi) (hr2 : r₂ ≠ .rdi) (n1 : r₁ ≠ .r12) (n2 : r₂ ≠ .r12) (n3 : r₃ ≠ .r12)
     (b1 : r₁ ≠ .rbp) (b2 : r₂ ≠ .rbp) (b3 : r₃ ≠ .rbp) :
-    WP isa (.block (ws ++ ([.mov32 .rbp (.imm 0)] : List Instr) ++ base i r₁ ++ base j r₂ ++ base k r₃)) s fun t =>
+    WP isa (.block (ws ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base i r₁ ++ base j r₂ ++ base k r₃)) s fun t =>
       t.gpr .r12 = BitVec.ofNat 64 w ∧ t.gpr .r9 = BitVec.ofNat 64 (8 * (w + 2)) ∧ t.gpr .rbp = mask false ∧
       t.gpr r₁ = off B (slot w i) ∧ t.gpr r₂ = off B (slot w j) ∧ t.gpr r₃ = off B (slot w k) ∧ t.mem = s.mem ∧
       Keep [.r12, .r9, .rbp, r₁, r₂, r₃] s t := by

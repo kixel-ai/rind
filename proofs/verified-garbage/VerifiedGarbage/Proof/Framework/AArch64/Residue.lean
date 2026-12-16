@@ -68,13 +68,13 @@ def regOnly : Instr → Bool
   | .csel .. | .tst .. | .cselc .. | .csneg .. | .addImm .. | .subImm ..
   | .logic .. | .logicRor .. | .bicRor .. | .ror .. | .extr .. | .lsr .. | .lsl ..
   | .madd .. | .mul .. | .umulh .. | .umaddl .. | .umull .. | .clz .. | .rbit .. | .rev32 ..
-  | .rev .. | .movz .. | .movk .. | .addSp .. | .vop .. | .umov .. | .align ..
+  | .rev .. | .movz .. | .movn .. | .movk .. | .addSp .. | .vop .. | .umov .. | .align ..
   | .mrsDit .. | .msrDitImm .. | .barrier .. => true
   | _ => false
 
 /-- The stores, which write memory from registers. -/
 def isStore : Instr → Bool
-  | .str .. | .strb .. | .stp .. | .strq .. | .strSp .. => true
+  | .str .. | .strb .. | .stp .. | .strq .. | .stpq .. | .strSp .. => true
   | _ => false
 
 /-- The instructions that read no memory and no `syms`. -/
@@ -185,7 +185,7 @@ theorem off_step {i : Instr} (hi : blind i = true) {s₁ s₂ a b : State} (h : 
       · rw [ite_eq_left_of_eq_true _ _ (eq_true (by assumption))] at h₂
         exact (off_store hm h₁ h₂).1
       · cases h₁
-    case stp t1 t2 n off =>
+    case stp t1 t2 n off | stpq t1 t2 n off =>
       simp only [reduceExec] at h₁ h₂
       split at h₁
       · rw [ite_eq_left_of_eq_true _ _ (eq_true (by assumption))] at h₂

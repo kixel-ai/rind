@@ -1,7 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Rsa.X86_64.PublicImpl
-public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineSig
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
 public import VerifiedGarbage.Proof.Bignum.X86_64.CrtContract
 public import VerifiedGarbage.Proof.Bignum.X86_64.PcCode
 import VerifiedGarbage.Proof.Framework.Omega
@@ -16,8 +16,8 @@ each is a variant of the interface `RsaPrivateCrt` on x86-64
 (`Variants/RsaPrivateCrt/X86_64/`), and `vg_rsa_private_checked`, an
 internal function of the padding functions, is emitted once for each. Every
 implementation is proven against `crtContract` for callers that keep its
-buffers off the return address of its calls (`Contract.clear`), and its
-calls (of Montgomery multiplication) make no calls. It comes with the
+buffers off the return address of its calls and of its calls' calls
+(`Contract.clearN`), which call no more. It comes with the
 `vg_rsa_public_precompute` of its Montgomery multiplication and an
 independently verified `vg_rsa_public_precomputed_checked` operation that
 checks its result, which are proven the same way. Both need no more CPU
@@ -45,20 +45,20 @@ structure CrtImpl where
   `crtContractP`. -/
   nameP : String
   codeP : Prog isa
-  depthP : codeP.depth = 1
-  okP : ∀ s, crtContractP.clear.pre s → ∃ t s', Exec isa codeP s t s' ∧ abiPreserved s s' ∧ crtContractP.post s s'
-  ctP : ConstantTime isa crtContractP.clear.pre crtContractP.pub codeP
+  depthP : codeP.depth ≤ 2
+  okP : ∀ s, (crtContractP.clearN 2).pre s → ∃ t s', Exec isa codeP s t s' ∧ abiPreserved s s' ∧ crtContractP.post s s'
+  ctP : ConstantTime isa (crtContractP.clearN 2).pre crtContractP.pub codeP
   nospP : NoSp codeP
   spSafeP : codeP.all (fun i => !isa.writesSp i) = true
   /-- The level of `codeP`'s vector instructions. -/
   level : Impl.Scrub.X86_64.VecLevel
   /-- What the cleanup of a function that calls `codeP` needs of it, at that
-  level, with its 8 bytes of stack (`X86_64.Scrub.calleeSide`), evaluated
+  level, with its 16 bytes of stack (`X86_64.Scrub.calleeSide`), evaluated
   here, once. -/
-  sideP : X86_64.Scrub.calleeSide codeP level.level 8 = true
+  sideP : X86_64.Scrub.calleeSide codeP level.level 16 = true
   /-- At the level `sse`, what the cleanup at that level of a caller that
   runs AVX functions through tables needs of `codeP` (`X86_64.Scrub.upCallee`). -/
-  upP : level = .sse → X86_64.Scrub.upCallee codeP 8 = true
+  upP : level = .sse → X86_64.Scrub.upCallee codeP 16 = true
   /-- The CPU features it is chosen only with, besides those its code
   requires (`Registration.extra` of the functions that call it). -/
   extra : List String := []

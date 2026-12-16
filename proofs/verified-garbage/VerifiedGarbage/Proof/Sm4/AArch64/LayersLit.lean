@@ -22,7 +22,7 @@ namespace VG.Proof.Sm4.AArch64
 
 materialize_value Impl.Sm4.AArch64.toBs
 materialize_value Impl.Sm4.AArch64.fromBs
-materialize_value encRounds := Impl.Sm4.AArch64.rounds4 .enc
-materialize_value keyRounds := Impl.Sm4.AArch64.rounds4 .key
+materialize_value Impl.Sm4.AArch64.sboxCode
+materialize_code encRounds := Impl.Sm4.AArch64.rounds4 .enc
 
 end VG.Proof.Sm4.AArch64

@@ -40,10 +40,8 @@ open VG.Proof.Gcm (blocks_append)
 theorem WP.keepV {c : Prog isa} {s : State} {Q : State → Prop} (h : WP isa c s Q)
     (hc : (instrs c).all (fun i => (vdstOf i).isNone) = true) : WP isa c s fun s' => Q s' ∧ s'.v = s.v := by
   obtain ⟨t, s', he, hq⟩ := h
-  refine ⟨t, s', he, hq, funext fun r => Exec.vec (fun i hi e => ?_) he⟩
-  have := List.all_eq_true.mp hc i hi
-  rw [e] at this
-  cases this
+  refine ⟨t, s', he, hq, funext fun r => Exec.vec (fun i hi => ?_) he⟩
+  exact vclobbers_of_isNone (List.all_eq_true.mp hc i hi) r
 
 theorem copy_novec : (instrs copy).all (fun i => (vdstOf i).isNone) = true := by
   rw [← Code.allInstrs_eq]; decide +kernel

@@ -471,9 +471,9 @@ theorem clearCarry_ok {s : State} {B : Addr} {Z e : Nat}
     WP isa (.block AdxRotate8.clearCarry) s fun t =>
       word t.mem B (e - 8) = 0 ∧ Outside B (e - 8) 8 s.mem t.mem ∧ Keep [.rax] s t := by
   unfold AdxRotate8.clearCarry
-  rw [show ([Instr.mov32 .rax (.imm 0), .store AdxRotate8.blockCarry .rax]) =
-    [.mov32 .rax (.imm 0)] ++ [.store AdxRotate8.blockCarry .rax] from rfl, WP.block_append_iff]
-  refine WP.mono (movZero_ok s .rax) fun a ⟨za, _, _, ka⟩ => ?_
+  rw [show ([Instr.alu32 .xor .rax (.reg .rax), .store AdxRotate8.blockCarry .rax]) =
+    [.alu32 .xor .rax (.reg .rax)] ++ [.store AdxRotate8.blockCarry .rax] from rfl, WP.block_append_iff]
+  refine WP.mono (xorZero_ok s .rax) fun a ⟨za, ka⟩ => ?_
   refine WP.mono (storeMem_ok (hs.congr ka.2.2.2) (ea_carry ((ka.gpr (by decide)).trans hc) he)
     (show e - 8 + 8 ≤ Z by omega_arith)) fun t ⟨wt, ot, kt⟩ => ?_
   exact ⟨wt.trans za, by rw [ka.2.1] at ot; exact ot, (ka.keep.trans kt).mono (by simp)⟩

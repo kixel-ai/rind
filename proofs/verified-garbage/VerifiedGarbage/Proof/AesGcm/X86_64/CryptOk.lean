@@ -446,7 +446,7 @@ theorem cryptTailG_okP (to : Bool) {sc : Nat} (C : CrCallP v sc) {R : Nat} {icb 
     obtain w₁ := he₁.perm.stW (show 64 + 8 ≤ 80 by decide)
     obtain w₂ := he₁.perm.stW (show 72 + 8 ≤ 80 by decide)
     obtain ⟨s₂, run₂, hm₂, hdi, hsi, hdx, hcx, h8, h9, hg₂, hrd₂, hwr₂⟩ : ∃ s₂, runBlock isa
-        ([.mov32 .rax (imm 0), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax,
+        ([.alu32 .xor .rax (.reg .rax), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax,
           .mov .rdi (.reg .r13), .mov .rsi (.mem (at_ .r15 roundsO))] ++ ptr .rdx .r14 48 ++
           ptr .rcx .r14 64 ++ [.mov32 .r8 (imm 1)] ++ ptr .r9 .r15 scrO) s₁ = some s₂ ∧
         s₂.mem = (s.mem.writeW (St + BitVec.ofNat 64 64) (0 : BitVec 64)).writeW
@@ -467,13 +467,13 @@ theorem cryptTailG_okP (to : Bool) {sc : Nat} (C : CrCallP v sc) {R : Nat} {icb 
             (.inr ⟨by decide, by decide⟩)).symm (Region.contains_self _ _) (Region.contains_self _ _)) (by decide)]
       refine ⟨_, by xrun [h13, h14, h15, w₁, w₂, r₁], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp only [mem_setReg, mem_arithFlags, add_ofNat_assoc, hm₁]; rfl
-      · simp [gpr_setReg, h13]
-      · simp [gpr_setReg, hsep, hR]
-      · simp [gpr_setReg, h14]
-      · simp [gpr_setReg, h14]
-      · simp [gpr_setReg]
-      · simp [gpr_setReg, h15]
-      · intro r a b c d e f g; simp [gpr_setReg, a, b, c, d, e, f, g, hg₁]
+      · simp [gpr_setReg, gpr_arithFlags, h13]
+      · simp [gpr_setReg, gpr_arithFlags, hsep, hR]
+      · simp [gpr_setReg, gpr_arithFlags, h14]
+      · simp [gpr_setReg, gpr_arithFlags, h14]
+      · simp [gpr_setReg, gpr_arithFlags]
+      · simp [gpr_setReg, gpr_arithFlags, h15]
+      · intro r a b c d e f g; simp [gpr_setReg, gpr_arithFlags, a, b, c, d, e, f, g, hg₁]
       · simp [rd_setReg, rd_arithFlags, hrd₁]
       · simp [wr_setReg, wr_arithFlags, hwr₁]
     refine WP.seq (WP.of_runBlock ⟨s₂, run₂, ?_⟩)
@@ -533,15 +533,15 @@ theorem cryptTailG_okP (to : Bool) {sc : Nat} (C : CrCallP v sc) {R : Nat} {icb 
         rw [g.saved _ (by decide), hg₂ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
           (by decide), h.rbp]
       refine ⟨_, by xrun [], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [gpr_setReg, e12]
-      · simp [gpr_setReg, he₃.r14]
-      · simp [gpr_setReg, ebp]
+      · simp [gpr_setReg, gpr_arithFlags, e12]
+      · simp [gpr_setReg, gpr_arithFlags, he₃.r14]
+      · simp [gpr_setReg, gpr_arithFlags, ebp]
       · cases to
         · simp only [TailSrc, Bool.false_eq_true, ↓reduceIte] at hq
-          simp [xorInReg, gpr_setReg, e12, hq]
+          simp [xorInReg, gpr_setReg, gpr_arithFlags, e12, hq]
         · simp only [TailSrc, ↓reduceIte] at hq
-          simp [xorInReg, gpr_setReg, hbx₃, hq.1]
-      · intro r a b c; simp [gpr_setReg, a, b, c]
+          simp [xorInReg, gpr_setReg, gpr_arithFlags, hbx₃, hq.1]
+      · intro r a b c; simp [gpr_setReg, gpr_arithFlags, a, b, c]
       all_goals rfl
     refine WP.seq (WP.of_runBlock ⟨s₄, run₄, ?_⟩)
     -- The bytes read, as they were in `m₀`.
@@ -795,7 +795,7 @@ theorem cryptTailG_okZ (to : Bool) {sc : Nat} {z : Nat → Bool} (C : CrCallZ v 
     obtain w₁ := he₁.perm.stW (show 64 + 8 ≤ 80 by decide)
     obtain w₂ := he₁.perm.stW (show 72 + 8 ≤ 80 by decide)
     obtain ⟨s₂, run₂, hm₂, hdi, hsi, hdx, hcx, h8, h9, hg₂, hrd₂, hwr₂⟩ : ∃ s₂, runBlock isa
-        ([.mov32 .rax (imm 0), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax,
+        ([.alu32 .xor .rax (.reg .rax), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax,
           .mov .rdi (.reg .r13), .mov .rsi (.mem (at_ .r15 roundsO))] ++ ptr .rdx .r14 48 ++
           ptr .rcx .r14 64 ++ [.mov32 .r8 (imm 1)] ++ ptr .r9 .r15 scrO) s₁ = some s₂ ∧
         s₂.mem = (s.mem.writeW (St + BitVec.ofNat 64 64) (0 : BitVec 64)).writeW
@@ -816,13 +816,13 @@ theorem cryptTailG_okZ (to : Bool) {sc : Nat} {z : Nat → Bool} (C : CrCallZ v 
             (.inr ⟨by decide, by decide⟩)).symm (Region.contains_self _ _) (Region.contains_self _ _)) (by decide)]
       refine ⟨_, by xrun [h13, h14, h15, w₁, w₂, r₁], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp only [mem_setReg, mem_arithFlags, add_ofNat_assoc, hm₁]; rfl
-      · simp [gpr_setReg, h13]
-      · simp [gpr_setReg, hsep, hR]
-      · simp [gpr_setReg, h14]
-      · simp [gpr_setReg, h14]
-      · simp [gpr_setReg]
-      · simp [gpr_setReg, h15]
-      · intro r a b c d e f g; simp [gpr_setReg, a, b, c, d, e, f, g, hg₁]
+      · simp [gpr_setReg, gpr_arithFlags, h13]
+      · simp [gpr_setReg, gpr_arithFlags, hsep, hR]
+      · simp [gpr_setReg, gpr_arithFlags, h14]
+      · simp [gpr_setReg, gpr_arithFlags, h14]
+      · simp [gpr_setReg, gpr_arithFlags]
+      · simp [gpr_setReg, gpr_arithFlags, h15]
+      · intro r a b c d e f g; simp [gpr_setReg, gpr_arithFlags, a, b, c, d, e, f, g, hg₁]
       · simp [rd_setReg, rd_arithFlags, hrd₁]
       · simp [wr_setReg, wr_arithFlags, hwr₁]
     refine WP.seq (WP.of_runBlock ⟨s₂, run₂, ?_⟩)
@@ -882,15 +882,15 @@ theorem cryptTailG_okZ (to : Bool) {sc : Nat} {z : Nat → Bool} (C : CrCallZ v 
         rw [g.saved _ (by decide), hg₂ _ (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
           (by decide), h.rbp]
       refine ⟨_, by xrun [], ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simp [gpr_setReg, e12]
-      · simp [gpr_setReg, he₃.r14]
-      · simp [gpr_setReg, ebp]
+      · simp [gpr_setReg, gpr_arithFlags, e12]
+      · simp [gpr_setReg, gpr_arithFlags, he₃.r14]
+      · simp [gpr_setReg, gpr_arithFlags, ebp]
       · cases to
         · simp only [TailSrc, Bool.false_eq_true, ↓reduceIte] at hq
-          simp [xorInReg, gpr_setReg, e12, hq]
+          simp [xorInReg, gpr_setReg, gpr_arithFlags, e12, hq]
         · simp only [TailSrc, ↓reduceIte] at hq
-          simp [xorInReg, gpr_setReg, hbx₃, hq.1]
-      · intro r a b c; simp [gpr_setReg, a, b, c]
+          simp [xorInReg, gpr_setReg, gpr_arithFlags, hbx₃, hq.1]
+      · intro r a b c; simp [gpr_setReg, gpr_arithFlags, a, b, c]
       all_goals rfl
     refine WP.seq (WP.of_runBlock ⟨s₄, run₄, ?_⟩)
     -- The bytes read, as they were in `m₀`.

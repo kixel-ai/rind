@@ -22,7 +22,7 @@ once a call.
   keystream blocks past the last are computed and dropped.
 * The final counter is written back at the end.
 
-Only `x0`, `x3`, `x4`, `x6`–`x10`, `x12`, `x14`, `v0`–`v7` and `v16`–`v31`
+Only `x0`, `x3`, `x4`, `x6`–`x12`, `x14`, `x16`, `x17`, `v0`–`v7` and `v16`–`v31`
 are written. `x0`–`x5`, `x7`, `x14`, `kp` and `cnt` hold public values, and
 no address or branch depends on anything else.
 
@@ -60,7 +60,7 @@ def ctrAdvance (to : Bool) : Prog isa :=
 
 /-- One group of (up to) eight blocks. -/
 def ctrGroup (to : Bool) : Prog isa :=
-  .seq (.block (ctrs regs8 0)) (.seq encrypt8 (.seq (xorFrom to 7 0) (ctrAdvance to)))
+  .seq (.block (ctrs regs8 0)) (.seq encrypt8Call (.seq (xorFrom to 7 0) (ctrAdvance to)))
 
 /-- The destination to `x14`, out of place, and the counter to `w10`. -/
 def ctrSetup (to : Bool) : List Instr :=

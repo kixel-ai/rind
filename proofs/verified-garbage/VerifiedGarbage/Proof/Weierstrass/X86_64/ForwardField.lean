@@ -1,10 +1,12 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.ForwardField
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.Fprog
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.ForwardStores
 public import VerifiedGarbage.Impl.Mont.X86_64.Double4
 public import VerifiedGarbage.Proof.Mont.X86_64.MulP
+import VerifiedGarbage.Proof.Mont.X86_64.Ops
 import VerifiedGarbage.Proof.Mont.X86_64.Chain
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
@@ -39,14 +41,14 @@ theorem double4_sum_ok (s : State) :
   have h := chain_add (s.gpr .r8) (s.gpr .r9) (s.gpr .r10) (s.gpr .r11)
     (s.gpr .r8) (s.gpr .r9) (s.gpr .r10) (s.gpr .r11)
   apply WP.of_runBlock
-  simp only [regsVal_four,val4,Double4.sum,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,
-    readSrc,readSrc32,State.setReg32,Option.map_some,Option.bind_some,
+  simp only [regsVal_four,val4,Double4.sum,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,execAlu32_xor_self,
+    readSrc,Option.map_some,Option.bind_some,
     RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,RegUpd.cf_setReg,RegUpd.cf_arithFlags,
     ite_true,ite_false,reduceCtorEq,Option.some.injEq,exists_eq_left']
   refine ⟨?_,fun r hr => ?_,rfl,rfl,rfl⟩
   · simpa only [regsVal_four,val4,BitVec.ofNat_eq_ofNat,
       show (0#32).signExtend 64=0#64 from rfl,
-      show (0#32).setWidth 64=0#64 from rfl,BitVec.zero_add,toNat_ofBool,Nat.two_mul] using h
+      BitVec.zero_add,toNat_ofBool,Nat.two_mul] using h
   · simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at hr
     simp only [RegUpd.gpr_setReg,RegUpd.gpr_arithFlags,
       hr.1,hr.2.1,hr.2.2.1,hr.2.2.2.1,hr.2.2.2.2,ite_false]
@@ -137,11 +139,11 @@ open VG VG.X86_64 VG.Impl.Mont VG.Impl.Mont.X86_64
 open VG.Impl.Weierstrass VG.Impl.Weierstrass.X86_64 VG.Impl.Weierstrass.X86_64.ForwardField
 open VG.Proof.Mont VG.Proof.Mont.X86_64
 
-theorem code_stores {M : Mod} (hn : M.n=4) (op : FOp) :
+theorem code_stores {M : Mod} (hn : M.n=4) (hx : M.adx = true) (op : FOp) :
     ∃ is,code M op=is++stores (outputRegs M op) op.out := by
   cases op with
   | mul o a b =>
-    simp only [ForwardField.code,opCode,mul,hn,show 4<7 from by decide,↓reduceIte,mulR,mulG,outputRegs,FOp.out]
+    simp only [ForwardField.code,opCode,mul,ptrOf_adx hx,hn,show 4<7 from by decide,↓reduceIte,mulR,mulG,outputRegs,FOp.out]
     rcases prodK? M with _ | k
     · simp only [Nat.reduceEqDiff, false_and, and_false, ↓reduceIte]
       exact ⟨_,rfl⟩
@@ -154,13 +156,13 @@ theorem code_stores {M : Mod} (hn : M.n=4) (op : FOp) :
     simp only [ForwardField.code,outputRegs,FOp.out]
     split
     · exact ⟨_,rfl⟩
-    · simp only [opCode,add,hn,show 4<7 from by decide,↓reduceIte,addR]
+    · simp only [opCode,add,hn,show 4≤8 from by decide,↓reduceIte,addR]
       exact ⟨_,rfl⟩
   | sub o a b =>
     simp only [ForwardField.code,opCode,sub,outputRegs,FOp.out]
     split
     · exact ⟨_,rfl⟩
-    · simp only [hn,show 4<7 from by decide,Nat.reduceEqDiff,and_false,↓reduceIte,subR]
+    · simp only [hn,show 4≤8 from by decide,Nat.reduceEqDiff,and_false,↓reduceIte,subR]
       exact ⟨_,rfl⟩
 
 theorem outputRegs_length {M : Mod} (hn : M.n=4) (op : FOp) :
@@ -201,7 +203,7 @@ theorem code_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat → 
     · exact fop_ok hL hm hI hS hR
 
 theorem step_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat → Prop}
-    (hn : M.n=4) (hL : Lay M size Sl) (hm : UnitMod m (2^(64*M.n)))
+    (hn : M.n=4) (hx : M.adx = true) (hL : Lay M size Sl) (hm : UnitMod m (2^(64*M.n)))
     {V : List Nat} {E : Nat → Fin m} {s : State} (hI : Inv M base size m Sl V E s)
     {op : FOp} (hS : ∀ x∈op.out::op.ins,Sl x) (hR : ∀ x∈op.ins,x∈V)
     {cs : Forward.Cache} (hc : Forward.Valid cs s) :
@@ -209,7 +211,7 @@ theorem step_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat → 
       (OpKeep M base op.out s t ∧ Inv M base size m Sl (op.out::V) (op.run E) t) ∧
       Forward.Valid (outputCache M op) t := by
   apply Forward.block_wp hc
-  obtain ⟨is,he⟩ := code_stores hn op
+  obtain ⟨is,he⟩ := code_stores hn hx op
   have h := code_ok hL hm hI hS hR
   rw [he] at h ⊢
   apply Forward.block_stores_valid h (fun _ ht => ht.2.scr)
@@ -219,7 +221,7 @@ theorem step_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat → 
   · exact outputRegs_nodup hn op
 
 theorem program_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat → Prop}
-    (hn : M.n=4) (hL : Lay M size Sl) (hm : UnitMod m (2^(64*M.n)))
+    (hn : M.n=4) (hx : M.adx = true) (hL : Lay M size Sl) (hm : UnitMod m (2^(64*M.n)))
     (ops : List FOp) {V : List Nat} {E : Nat → Fin m} {s : State}
     (hI : Inv M base size m Sl V E s) (hS : ∀ op∈ops,∀ x∈op.out::op.ins,Sl x)
     (hR : readsOk ops V=true) {cs : Forward.Cache} (hc : Forward.Valid cs s) :
@@ -235,7 +237,7 @@ theorem program_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat �
     simp only [codes,List.flatten_cons]
     apply WP.block_append
     simp only [readsOk,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq] at hR
-    refine WP.mono (step_ok hn hL hm hI (hS op (List.mem_cons_self ..)) hR.1 hc)
+    refine WP.mono (step_ok hn hx hL hm hI (hS op (List.mem_cons_self ..)) hR.1 hc)
       fun u ⟨⟨ku,hu⟩,hcu⟩ => ?_
     refine WP.mono (ih hu (fun op' hop => hS op' (List.mem_cons_of_mem _ hop)) hR.2 hcu)
       fun t ⟨kt,ht,hct⟩ => ?_
@@ -255,10 +257,7 @@ theorem plainOp_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat �
       OpKeep M base op.out s t ∧ Inv M base size m Sl (op.out::V) (op.run E) t := by
   cases h : opCall? M op with
   | none => exact code_ok hL hm hI hS hR
-  | some p =>
-    have := opProg_ok hL hm hI hS hR
-    simp only [opProg, h, Option.getD_some] at this ⊢
-    exact this
+  | some p => exact opCall_ok h hL hm hI hS hR
 
 theorem plain_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat → Prop}
     (hL : Lay M size Sl) (hm : UnitMod m (2^(64*M.n))) :
@@ -301,8 +300,28 @@ theorem programB_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat 
   split
   · rename_i h
     rw [program_inline]
-    exact WP.mono (program_ok h.2 hL hm ops hI hS hR (fun _ h => by cases h))
+    exact WP.mono (program_ok h.2 h.1 hL hm ops hI hS hR (fun _ h => by cases h))
       (fun _ h => ⟨h.1,h.2.1⟩)
   · exact plain_ok hL hm ops hI hS hR
 
 end VG.Proof.Weierstrass.X86_64.ForwardField
+
+namespace VG.Proof.Weierstrass.X86_64
+
+open VG VG.X86_64 VG.Impl.Mont VG.Impl.Weierstrass VG.Impl.Weierstrass.X86_64 VG.Proof.Mont.X86_64 VG.Proof.Mont
+
+/-- `coldB`'s code, called or written out, runs the field program. -/
+theorem coldB_ok {fn : Option String} {M : Mod} {base : Addr} {size m : Nat} [NeZero m] {Sl : Nat → Prop}
+    (hL : Lay M size Sl) (hm : UnitMod m (2 ^ (64 * M.n)))
+    (ops : List FOp) {V : List Nat} {E : Nat → Fin m} {s : State}
+    (hI : Inv M base size m Sl V E s) (hS : ∀ op ∈ ops, ∀ x ∈ op.out :: op.ins, Sl x)
+    (hR : readsOk ops V = true) :
+    WP isa (coldB fn M ops).inline s fun t => ProgKeep M base (ops.map FOp.out) s t ∧
+      Inv M base size m Sl (validAfter ops V) (runOps ops E) t := by
+  cases fn with
+  | none => exact ForwardField.programB_ok hL hm ops hI hS hR
+  | some f =>
+    exact WP.mono (fprogB_ok (M := coldMod f M) ⟨hL.le, hL.apart, hL.mo, hL.tmp⟩ hm ops (hI.coldMod f) hS hR)
+      fun t ⟨k, I⟩ => ⟨⟨k.gpr, k.rd, k.wr, k.mem⟩, I.of_coldMod hI.mod⟩
+
+end VG.Proof.Weierstrass.X86_64

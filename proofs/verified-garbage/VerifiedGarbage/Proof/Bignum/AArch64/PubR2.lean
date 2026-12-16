@@ -3,6 +3,8 @@ module
 public import VerifiedGarbage.Proof.Bignum.AArch64.R2dFast
 public import VerifiedGarbage.Impl.Rsa.AArch64
 public import VerifiedGarbage.Proof.Bignum.AArch64.MontCore
+public import VerifiedGarbage.Proof.Bignum.AArch64.Called
+import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Proof.Bignum.AArch64.R2
 import VerifiedGarbage.Proof.Bignum.AArch64.Bytes
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
@@ -1061,23 +1063,22 @@ theorem sqs_ok {t : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N E : Nat}
   exact WP.mono (count_loop (n := 6) (by decide) _ (fun j hj t hI => sqIter_ok M hZ hw hw' hR hj hI) h₁)
     fun t' hI => ⟨hI.g, hI.lt, hI.v, hI.frm, hI.keep⟩
 
-theorem r2StepsOld_eq : r2StepsOld M.mm = ([
-    .block [ldh .x12 sW, ldh .x8 (sArr aN), .subImm .x .x4 .x12 1, .lsl .x .x4 .x4 3, .add .x .x4 .x8 .x4,
-      ld .x3 .x4],
-    topBit,
-    .block [sth .x13 sCnt, .subImm .x .x13 .x12 1],
-    setWord aR2,
-    .block [ldh .x13 sCnt, ldh .x12 sW, .add .x .x13 .x13 .x12],
-    doubles aN aAcc aTmp aR2 sCnt] : List (Prog isa)) ++ [sqs M.mm] := rfl
+theorem r2StartCall_inl : (linked .v30 (.call "vg_mont_r2_start" r2Start) 1).inl.nrm = r2Start.nrm := by kernel_rfl
+theorem r2StartCall_ok : Dirty.okK lanes (linked .v30 (.call "vg_mont_r2_start" r2Start) 1) = true := by kernel_rfl
+theorem fastCall_inl : R2Div.fastCall.inl.nrm = R2Div.fast.nrm := by kernel_rfl
+theorem fastCall_ok : Dirty.okK lanes R2Div.fastCall = true := by kernel_rfl
+theorem fastPubCall_inl : R2Div.fastPubCall.inl.nrm = R2Div.fastPub.nrm := by kernel_rfl
+theorem fastPubCall_ok : Dirty.okK lanes R2Div.fastPubCall = true := by kernel_rfl
+theorem fastNCall_inl : R2Div.fastNCall.inl.nrm = R2Div.fastN.nrm := by kernel_rfl
+theorem fastNCall_ok : Dirty.okK lanes R2Div.fastNCall = true := by kernel_rfl
 
-/-- `r2StepsOld`: `R² mod m`, for the odd `m` of `w ≥ 2` words, its top word not zero. -/
-theorem r2Old_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat} (hg : Good s B Z w minv)
+/-- `r2Start`: `2^w R mod m`, for the odd `m` of `w ≥ 2` words, its top word not zero. -/
+theorem r2Start_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat} (hg : Good s B Z w minv)
     (hZ : slot w 8 ≤ Z) (hw : 2 ≤ w) (hw30 : w < 2 ^ 30) (hn : wv s.mem B (slot w aN) w = N)
-    (hinv : ((word s.mem B (slot w aN)).toNat * minv.toNat + 1) % 2 ^ 64 = 0) (hodd : N % 2 = 1)
+    (hodd : N % 2 = 1)
     (hlo : 2 ^ (64 * (w - 1)) ≤ N) :
-    WP isa (seqs (r2StepsOld M.mm)) s fun t => Good t B Z w minv ∧
-      wv t.mem B (slot w aR2) w < N ∧ wv t.mem B (slot w aR2) w % N = 2 ^ (64 * w) * 2 ^ (64 * w) % N ∧
-      Frm B (r2Ranges w) s.mem t.mem ∧ Keep mmRegs s t := by
+    WP isa r2Start s fun t => Good t B Z w minv ∧
+      (wv t.mem B (slot w aR2) w = 2 ^ w * 2 ^ (64 * w) % N ∧ Frm B (r2Ranges w) s.mem t.mem) ∧ Keep mmRegs s t := by
   obtain hw' : w < 2 ^ 31 := by omega_arith
   have hs := hg.scr
   have hnw := hs.nowrap
@@ -1108,7 +1109,7 @@ theorem r2Old_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat}
     apply BitVec.eq_of_toNat_eq
     simp only [BitVec.toNat_shiftLeft, BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
     omega_arith
-  rw [r2StepsOld_eq]
+  show WP isa (seqs [_, _, _, _, _, _]) s _
   -- The top word.
   refine WP.seq (WP.mono (WP.keep [.x3, .x4, .x8, .x12] (Q := fun t => t.gpr .x3 = BitVec.ofNat 64 T ∧
       t.gpr .x12 = BitVec.ofNat 64 w ∧ t.mem = s.mem) (by
@@ -1159,26 +1160,40 @@ theorem r2Old_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat}
   obtain hw0₄ : word t₄.mem B (slot w aN) = word s.mem B (slot w aN) := by
     rw [ha₄.word0_of_not_mem (by decide) (by decide) hn' (by omega_arith), hm₃,
       hdrStore_word _ _ _ (by decide) (by decide) hn']
-  refine WP.seq (WP.mono (doubles_ok hs₅ ((k₅.gpr .x0 (by decide)).trans h0₄) (hm₅ ▸ hH₄) hZ hw hw'
+  show WP isa (doubles aN aAcc aTmp aR2 sCnt) t₅ _
+  refine WP.mono (doubles_ok hs₅ ((k₅.gpr .x0 (by decide)).trans h0₄) (hm₅ ▸ hH₄) hZ hw hw'
     (mo := aN) (acc := aAcc) (tmp := aTmp) (o := aR2) (by decide) (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (sl := sCnt) (by decide) (by decide)
     (c := 64 - T.log2 + w) (by omega_arith) (by omega_arith) hcx₅ (by rw [hm₅, hv₄, hN₄]; exact hv0))
-    fun t₆ ⟨hv₆, hf₆, hH₆, k₆⟩ => ?_)
+    fun t₆ ⟨hv₆, hf₆, hH₆, k₆⟩ => ?_
   rw [hm₅, hv₄, hN₄, pow_r2 hL (by omega_arith)] at hv₆
   have hf₆' : Frm B (r2Ranges w) t₅.mem t₆.mem := hf₆
-  obtain hg₆ : Good t₆ B Z w minv := ⟨hs₅.congr k₆.wr, (k₆.gpr .x0 (by decide)).trans ((k₅.gpr .x0 (by decide)).trans h0₄),
-    hH₆⟩
-  show WP isa (sqs M.mm) t₆ _
-  refine WP.mono (sqs_ok M hg₆ hZ hw hw' hR (E := w)
-    (by rw [hf₆'.r2_wv hn' (by decide) (by decide) (by decide) (by decide), hm₅]; exact hN₄)
-    (by rw [hf₆'.r2_word hn' (by decide) (by decide) (by decide) (by decide), hm₅, hw0₄]; exact hinv)
-    (by rw [hv₆]; exact Nat.mod_lt _ hN0) (by rw [hv₆, Nat.mod_mod]))
-    fun t ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, by rw [h3], ?_,
-      ((((((k₁.trans k₂).trans k₃).trans k₄).trans k₅).trans k₆).trans h5).mono (by decide)⟩
   obtain f₃ : Frm B (r2Ranges w) s.mem t₃.mem := by
     rw [hm₃]; exact Frm.of_outside (writeW_outside _ B _ (by omega_arith)) (by simp [r2Ranges])
-  exact (((f₃.trans (Frm.of_arrays ha₄ (by simp [r2Ranges]))).trans (by rw [hm₅]; exact Frm.refl _ _ _)).trans
-    hf₆').trans h4
+  exact ⟨⟨hs₅.congr k₆.wr, (k₆.gpr .x0 (by decide)).trans ((k₅.gpr .x0 (by decide)).trans h0₄), hH₆⟩,
+    ⟨hv₆, ((f₃.trans (Frm.of_arrays ha₄ (by simp [r2Ranges]))).trans (by rw [hm₅]; exact Frm.refl _ _ _)).trans hf₆'⟩,
+    (((((k₁.trans k₂).trans k₃).trans k₄).trans k₅).trans k₆).mono (by decide)⟩
+
+/-- `r2StepsOld`: `R² mod m`, for the odd `m` of `w ≥ 2` words, its top word not zero. -/
+theorem r2Old_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat} (hg : Good s B Z w minv)
+    (hZ : slot w 8 ≤ Z) (hw : 2 ≤ w) (hw30 : w < 2 ^ 30) (hn : wv s.mem B (slot w aN) w = N)
+    (hinv : ((word s.mem B (slot w aN)).toNat * minv.toNat + 1) % 2 ^ 64 = 0) (hodd : N % 2 = 1)
+    (hlo : 2 ^ (64 * (w - 1)) ≤ N) :
+    WP isa (seqs (r2StepsOld M.mm)) s fun t => Good t B Z w minv ∧
+      wv t.mem B (slot w aR2) w < N ∧ wv t.mem B (slot w aR2) w % N = 2 ^ (64 * w) * 2 ^ (64 * w) % N ∧
+      Frm B (r2Ranges w) s.mem t.mem ∧ Keep mmRegs s t := by
+  obtain hn' : B.toNat + slot w 8 ≤ 2 ^ 64 := by have := hg.scr.nowrap; omega_arith
+  obtain hR : Nat.Coprime (2 ^ (64 * w)) N := VG.Proof.Bignum.coprime_pow2 hodd _
+  obtain hN0 : 0 < N := by omega_arith
+  refine WP.seq (WP.mono (wp_called r2StartCall_inl r2StartCall_ok (by decide) (by decide)
+    (P := fun m => wv m B (slot w aR2) w = 2 ^ w * 2 ^ (64 * w) % N ∧ Frm B (r2Ranges w) s.mem m)
+    (r2Start_ok hg hZ hw hw30 hn hodd hlo)) fun t ⟨hgt, ⟨hv, hf⟩, hk⟩ => ?_)
+  show WP isa (sqs M.mm) t _
+  exact WP.mono (sqs_ok M hgt hZ hw (by omega_arith) hR (E := w)
+    (by rw [hf.r2_wv hn' (by decide) (by decide) (by decide) (by decide)]; exact hn)
+    (by rw [hf.r2_word hn' (by decide) (by decide) (by decide) (by decide)]; exact hinv)
+    (by rw [hv]; exact Nat.mod_lt _ hN0) (by rw [hv, Nat.mod_mod]))
+    fun t' ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, by rw [h3], hf.trans h4, (hk.trans h5).mono (by decide)⟩
 
 /-- `R² mod m`, for the odd `m` of `w ≥ 2` words, its top word not zero. -/
 theorem r2_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat} (hg : Good s B Z w minv)
@@ -1192,8 +1207,10 @@ theorem r2_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat} (h
   refine r2dChoice_ok hg hZ (by omega_arith) (by omega_arith) (fun t g ht k _ => ?_) (fun t g ht k hd => ?_)
   · refine WP.mono (r2Old_ok M g hZ hw hw30 (by rw [ht]; exact hn) (by rw [ht]; exact hinv) hodd hlo)
       fun t' ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, by rw [← ht]; exact h4, (k.trans h5).mono (by decide)⟩
-  · refine WP.mono (r2dFast_ok g hZ hw (by omega_arith) (by rw [ht]; exact hn) hodd (by rw [ht]; exact hd))
-      fun t' ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, by rw [← ht]; exact h4, (k.trans h5).mono (by decide)⟩
+  · refine WP.mono (wp_called fastCall_inl fastCall_ok (by decide) (by decide) (P := fun m => wv m B (slot w aR2) w < N ∧
+      wv m B (slot w aR2) w % N = 2 ^ (64 * w) * 2 ^ (64 * w) % N ∧ Frm B (r2Ranges w) t.mem m)
+      (WP.mono (r2dFast_ok g hZ hw (by omega_arith) (by rw [ht]; exact hn) hodd (by rw [ht]; exact hd)) fun _ ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, ⟨h2, h3, h4⟩, h5⟩))
+      fun t' ⟨h1, ⟨h2, h3, h4⟩, h5⟩ => ⟨h1, h2, h3, by rw [← ht]; exact h4, (k.trans h5).mono (by decide)⟩
 
 /-- `R² mod m` as `r2_ok` computes it, by the steps for a public `m`. -/
 theorem r2Pub_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat} (hg : Good s B Z w minv)
@@ -1203,14 +1220,18 @@ theorem r2Pub_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} {N : Nat}
     WP isa (seqs (r2StepsPub M.mm)) s fun t => Good t B Z w minv ∧
       wv t.mem B (slot w aR2) w < N ∧ wv t.mem B (slot w aR2) w % N = 2 ^ (64 * w) * 2 ^ (64 * w) % N ∧
       Frm B (r2Ranges w) s.mem t.mem ∧ Keep mmRegs s t := by
-  show WP isa (R2Div.choicePub (R2Div.choiceW (seqs (r2StepsOld M.mm)) R2Div.fastN)) s _
+  show WP isa (R2Div.choicePub (R2Div.choiceW (seqs (r2StepsOld M.mm)) R2Div.fastNCall)) s _
   refine r2dChoicePub_ok hg hZ (by omega_arith) (by omega_arith) (fun t g ht k _ => ?_) (fun t g ht k hd => ?_)
   · refine r2dChoiceW_ok g hZ hw (by omega_arith) (fun u g' hu k' _ => ?_) (fun u g' hu k' hw3 => ?_)
     · refine WP.mono (r2Old_ok M g' hZ hw hw30 (by rw [hu, ht]; exact hn) (by rw [hu, ht]; exact hinv) hodd hlo)
         fun t' ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, by rw [hu, ht] at h4; exact h4, ((k.trans k').trans h5).mono (by decide)⟩
-    · refine WP.mono (r2dFastN_ok g' hZ hw3 hw30 (by rw [hu, ht]; exact hn) hodd hlo)
-        fun t' ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, by rw [hu, ht] at h4; exact h4, ((k.trans k').trans h5).mono (by decide)⟩
-  · refine WP.mono (r2dFastPub_ok g hZ hw (by omega_arith) (by rw [ht]; exact hn) hodd (by rw [ht]; exact hd))
-      fun t' ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, h2, h3, by rw [← ht]; exact h4, (k.trans h5).mono (by decide)⟩
+    · refine WP.mono (wp_called fastNCall_inl fastNCall_ok (by decide) (by decide) (P := fun m => wv m B (slot w aR2) w < N ∧
+      wv m B (slot w aR2) w % N = 2 ^ (64 * w) * 2 ^ (64 * w) % N ∧ Frm B (r2Ranges w) u.mem m)
+      (WP.mono (r2dFastN_ok g' hZ hw3 hw30 (by rw [hu, ht]; exact hn) hodd hlo) fun _ ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, ⟨h2, h3, h4⟩, h5⟩))
+        fun t' ⟨h1, ⟨h2, h3, h4⟩, h5⟩ => ⟨h1, h2, h3, by rw [hu, ht] at h4; exact h4, ((k.trans k').trans h5).mono (by decide)⟩
+  · refine WP.mono (wp_called fastPubCall_inl fastPubCall_ok (by decide) (by decide) (P := fun m => wv m B (slot w aR2) w < N ∧
+      wv m B (slot w aR2) w % N = 2 ^ (64 * w) * 2 ^ (64 * w) % N ∧ Frm B (r2Ranges w) t.mem m)
+      (WP.mono (r2dFastPub_ok g hZ hw (by omega_arith) (by rw [ht]; exact hn) hodd (by rw [ht]; exact hd)) fun _ ⟨h1, h2, h3, h4, h5⟩ => ⟨h1, ⟨h2, h3, h4⟩, h5⟩))
+      fun t' ⟨h1, ⟨h2, h3, h4⟩, h5⟩ => ⟨h1, h2, h3, by rw [← ht]; exact h4, (k.trans h5).mono (by decide)⟩
 
 end VG.Proof.Bignum.AArch64

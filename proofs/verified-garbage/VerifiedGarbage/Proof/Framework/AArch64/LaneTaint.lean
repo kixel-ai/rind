@@ -30,6 +30,7 @@ private theorem scalar_vectors {i : Instr} {s s' : State}
   cases i <;> simp only [scalar, VectorTaint.scalar, Bool.false_eq_true] at hi
   case ldp => obtain ⟨_, _, rfl⟩ := exec_ldp_eq he; rfl
   case stp => obtain ⟨_, rfl⟩ := exec_stp_eq he; rfl
+  case stpq => obtain ⟨_, rfl⟩ := exec_stpq_eq he; rfl
   all_goals
     simp only [reduceExec, Option.bind_eq_some_iff, Option.map_eq_some_iff] at he
   all_goals

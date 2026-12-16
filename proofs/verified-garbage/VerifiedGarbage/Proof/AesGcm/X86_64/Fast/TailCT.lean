@@ -291,14 +291,14 @@ include L
 theorem aadPadHead_ok {A : Addr} {al : Nat} {s : State} (he : Env Ctx (W + BitVec.ofNat 64 16) W SP s)
     (hAd : DataOk (W + BitVec.ofNat 64 16) W SP s A al) (h1 : 1 ≤ al) (h16 : al ≤ 16)
     (haad : s.mem.readW (W + BitVec.ofNat 64 232) 64 = A) (hcx : s.gpr .rcx = BitVec.ofNat 64 al) :
-    WP isa (.block (([.mov32 .rax (imm 0), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
+    WP isa (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
         ptr .rdi .r15 tO ++ ([.mov .rsi (.mem (at_ .r15 aadO))] : List Instr))) s fun s₂ =>
       Env Ctx (W + BitVec.ofNat 64 16) W SP s₂ ∧ s₂.rd = s.rd ∧ s₂.wr = s.wr ∧
       s₂.mem = (s.mem.writeW (W + BitVec.ofNat 64 96) (0 : BitVec 64)).writeW
         (W + BitVec.ofNat 64 96 + BitVec.ofNat 64 8) (0 : BitVec 64) ∧ LoopPre s₂ A (W + BitVec.ofNat 64 96) al := by
   have h15 := he.r15
   obtain ⟨s₂, run₂, hm₂, hdi, hsi, hcx₂, hg₂, hrd₂, hwr₂⟩ : ∃ s₂, runBlock isa
-      (([.mov32 .rax (imm 0), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
+      (([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax] : List Instr) ++
         ptr .rdi .r15 tO ++ ([.mov .rsi (.mem (at_ .r15 aadO))] : List Instr)) s = some s₂ ∧
       s₂.mem = (s.mem.writeW (W + BitVec.ofNat 64 96) (0 : BitVec 64)).writeW
         (W + BitVec.ofNat 64 96 + BitVec.ofNat 64 8) (0 : BitVec 64) ∧
@@ -319,12 +319,12 @@ theorem aadPadHead_ok {A : Addr} {al : Nat} {s : State} (he : Env Ctx (W + BitVe
         (by decide)
       rwa [add_ofNat_assoc] at this
     refine ⟨_, by xrun [h15, w₁, w₂, q₁], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [mem_setReg, add_ofNat_assoc]; rfl
-    · simp [gpr_setReg, h15]
-    · simp only [gpr_setReg, mem_setReg, mem_arithFlags, ite_true, ite_false, reduceCtorEq]
+    · simp only [mem_setReg, mem_arithFlags, add_ofNat_assoc]; rfl
+    · simp [gpr_setReg, gpr_arithFlags, h15]
+    · simp only [gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags, ite_true, ite_false, reduceCtorEq]
       exact ka
-    · simp [gpr_setReg, hcx]
-    · intro r a b c; simp [gpr_setReg, a, b, c]
+    · simp [gpr_setReg, gpr_arithFlags, hcx]
+    · intro r a b c; simp [gpr_setReg, gpr_arithFlags, a, b, c]
     · simp [rd_setReg, rd_arithFlags]
     · simp [wr_setReg, wr_arithFlags]
   obtain he₂ : Env Ctx (W + BitVec.ofNat 64 16) W SP s₂ := he.keep (fun r hr => by
@@ -715,107 +715,6 @@ section
 variable {Ctx W SP : Addr} (L : Lay Ctx (W + BitVec.ofNat 64 16) W SP)
 include L
 
-/-- `tail` for the `n ≤ 16` bytes left: what `SealSplit.body` leaves
-(`Split.body_ok`). -/
-theorem tail_ok (hF : ShortFacts) {ks : Prog isa} (hks : KsOk ks) {R : Nat} {D : Addr} {n al N : Nat}
-    {H icb : Block} {a : List Byte} {s : State} (he : Env Ctx (W + BitVec.ofNat 64 16) W SP s) (hR : RoundsAt s.mem W R)
-    (hdat : s.mem.readW (W + BitVec.ofNat 64 200) 64 = D)
-    (hlen : s.mem.readW (W + BitVec.ofNat 64 208) 64 = BitVec.ofNat 64 n) (h16 : n ≤ 16)
-    (hd : DataW Ctx (W + BitVec.ofNat 64 16) W SP s D n)
-    (kw : (below SP 56).Disjoint ⟨W, 2560⟩) (kd : (below SP 56).Disjoint ⟨D, n⟩)
-    (kM : (below SP 56).Disjoint ⟨Ctx, (CtxMode.preparedN np hpn).len⟩) (sp : 56 ≤ SP.toNat)
-    (X : CtxExt (CtxMode.preparedN np hpn) Ctx (W + BitVec.ofNat 64 16) W SP D n s)
-    (hH : blockAt s.mem (Ctx + BitVec.ofNat 64 240) = H) (hcb : blockAt s.mem (cbA W) = icb)
-    (hal : s.mem.readW (W + BitVec.ofNat 64 184) 64 = BitVec.ofNat 64 al)
-    (habs : Absorbed s.mem (yA W) (W + BitVec.ofNat 64 16 + BitVec.ofNat 64 32) H (a ++ zeros (padLen a.length)))
-    (haux : s.mem.readW (W + BitVec.ofNat 64 216) 64 = BitVec.ofNat 64 N) :
-    WP isa (Impl.AesGcm.X86_64.Fast.tail ks) s fun s' =>
-      Env Ctx (W + BitVec.ofNat 64 16) W SP s' ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧
-      Frame (splitFrame W D SP n) s.mem s'.mem ∧
-      bytesAt s'.mem D n = xorKs (ciphOf s.mem Ctx R) icb 0 (bytesAt s.mem D n) ∧
-      bytesAt s'.mem W 16 = toBytes (ghashFrom H (ghash H (blocks (padded a (bytesAt s'.mem D n))))
-        [ofBytes (lensBlock al N)] ^^^ ciphOf s.mem Ctx R (blockAt s.mem (W + BitVec.ofNat 64 16))) := by
-  have hD := hd.ok.w
-  obtain b24 : Region.Sub (below SP 24) (below SP 56) := below_sub (by decide) (by decide)
-  obtain kc : (below SP 56).Disjoint ⟨Ctx, 256⟩ := kM.sub_right (Region.sub_prefix (CtxMode.preparedN np hpn).ge)
-  obtain h : ObPre (CtxMode.preparedN np hpn) Ctx W SP R D n s :=
-    ⟨he, hR, hdat, hlen, hd, kc.sub_left b24, kw.sub_left b24, kd.sub_left b24, by omega_using [sp], X⟩
-  -- The total length put back.
-  unfold Impl.AesGcm.X86_64.Fast.tail
-  refine WP.seq (WP.mono (fixTlen_ok he haux) fun s₁ ⟨m₁, g₁, rd₁, wr₁⟩ => ?_)
-  obtain he₁ : Env Ctx (W + BitVec.ofNat 64 16) W SP s₁ := he.keep (fun r hr => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl <;> exact g₁ _ (by decide)) rd₁ wr₁
-  obtain fW : Frame [⟨W + BitVec.ofNat 64 192, 8⟩] s.mem s₁.mem := by
-    rw [m₁]; exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _
-      (Offset.contains _ (Nat.le_refl _) (by decide) (by have := L.ww; omega_using []))
-  obtain one : ∀ {p : Addr} {k : Nat}, (⟨p, k⟩ : Region).Disjoint ⟨W + BitVec.ofNat 64 192, 8⟩ →
-      ∀ r ∈ [(⟨W + BitVec.ofNat 64 192, 8⟩ : Region)], (⟨p, k⟩ : Region).Disjoint r := fun hd r hr => by
-    simp only [List.mem_singleton] at hr; subst hr; exact hd
-  obtain wW : ∀ {d k : Nat}, d + k ≤ 192 ∨ 200 ≤ d → d + k ≤ 2560 →
-      (⟨W + BitVec.ofNat 64 d, k⟩ : Region).Disjoint ⟨W + BitVec.ofNat 64 192, 8⟩ :=
-    fun h₁ h₂ => Offset.disjoint W h₁ (by have := L.ww; omega_using [h₂]) (by have := L.ww; omega_using [])
-  obtain rW : ∀ d, d + 8 ≤ 192 ∨ 200 ≤ d → d + 8 ≤ 2560 →
-      s₁.mem.readW (W + BitVec.ofNat 64 d) 64 = s.mem.readW (W + BitVec.ofNat 64 d) 64 :=
-    fun d h₁ h₂ => fW.readW (Region.contains_self _ _) (one (wW h₁ h₂)) (by decide)
-  obtain f₁ : Frame (oneFrameB W D SP n) s.mem s₁.mem := fW.sub fun r hr => by
-    simp only [List.mem_singleton] at hr; subst hr
-    exact ⟨⟨W + BitVec.ofNat 64 192, 32⟩, by simp, Offset.sub _ (by decide) (by decide)⟩
-  obtain dC := ctx_oneFrameB L hd.ctx (kc.sub_left b24)
-  obtain hc₁ : ciphOf s₁.mem Ctx R = ciphOf s.mem Ctx R := ciph_frame f₁ dC hR.2
-  obtain stD : (⟨W + BitVec.ofNat 64 16, 80⟩ : Region).Disjoint ⟨W + BitVec.ofNat 64 192, 8⟩ :=
-    wW (.inl (by decide)) (by decide)
-  obtain bW : ∀ {p : Addr}, Region.Sub ⟨p, 16⟩ ⟨W + BitVec.ofNat 64 16, 80⟩ → blockAt s₁.mem p = blockAt s.mem p :=
-    fun hs => blockAt_frame fW (one (stD.sub_left hs))
-  obtain hJ₁ : blockAt s₁.mem (W + BitVec.ofNat 64 16) = blockAt s.mem (W + BitVec.ofNat 64 16) :=
-    bW (Region.sub_prefix (by decide))
-  obtain hcb₁ : blockAt s₁.mem (cbA W) = Nat.repeat inc32 0 icb := by
-    rw [bW Split.cb_sub]; exact hcb
-  obtain ab₁ : Absorbed s₁.mem (yA W) (W + BitVec.ofNat 64 16 + BitVec.ofNat 64 32) H
-      (a ++ zeros (padLen a.length) ++ bytesAt s₁.mem D (16 * 0)) := by
-    rw [show bytesAt s₁.mem D (16 * 0) = [] from rfl, List.append_nil]
-    obtain hm := Nat.mod_lt (a ++ zeros (padLen a.length)).length (show 16 > 0 by decide)
-    refine ⟨by rw [bW Split.y_sub]; exact habs.1, ?_⟩
-    rw [bytesAt_frame fW (one (stD.sub_left
-      (Offset.sub_base (W + BitVec.ofNat 64 16) (d := 32) (k := 80) (by omega_using [])))) (by omega_using [])]
-    exact habs.2
-  obtain dDW : (⟨D, n⟩ : Region).Disjoint ⟨W + BitVec.ofNat 64 192, 8⟩ := hD.sub_right (Lay.wSub (by decide))
-  obtain ht₁ : bytesAt s₁.mem (D + BitVec.ofNat 64 (16 * 0)) n = bytesAt s.mem (D + BitVec.ofNat 64 (16 * 0)) n := by
-    rw [show D + BitVec.ofNat 64 (16 * 0) = D by simp]
-    exact bytesAt_frame fW (one dDW) (by have := hd.ok.wrap; omega_using [h16])
-  obtain hR₁ : RoundsAt s₁.mem W R := ⟨by rw [rW 176 (.inl (by decide)) (by decide)]; exact hR.1, hR.2⟩
-  -- `H'` and `H'²`.
-  have cov₁ := X.cov
-  rw [← rd₁, ← wr₁] at cov₁
-  obtain hX : VG.Proof.Gcm.X86_64.Stitch.PowersN np s₁.mem Ctx :=
-    (CtxMode.preparedN np hpn).frame fW (one (X.cw.sub_right (Lay.wSub (by decide)))) X.w X.ok
-  obtain p0 := hX 0 (by have := hpn.1; omega_using [hpn])
-  simp only [Nat.mul_zero, Nat.add_zero, Nat.zero_add] at p0
-  obtain hH₁ : ctxH s₁.mem Ctx = H := by
-    rw [ctxH_eq, blockAt_frame fW (one ((X.cw.sub_left (Offset.sub_base Ctx (show 240 + 16 ≤ 1024 by decide))).sub_right
-      (Lay.wSub (by decide)))), hH]
-  rw [hH₁] at p0
-  unfold Impl.AesGcm.X86_64.Short.finishP
-  refine WP.seq (WP.mono (finPowP_ok hF s₁ he₁.r13 (in_off cov₁ (show 272 + 16 ≤ 1024 by decide) (by exact (by decide : (1024 : Nat) < 2 ^ 64)))
-    (in_off cov₁ (show 256 + 16 ≤ 1024 by decide) (by exact (by decide : (1024 : Nat) < 2 ^ 64))) p0.2 p0.1) fun s₂ ⟨x0, x1, h1, h2, o₂⟩ => ?_)
-  obtain he₂ : Env Ctx (W + BitVec.ofNat 64 16) W SP s₂ := he₁.keep (fun g hg => o₂.gpr _ (by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hg
-    rcases hg with rfl | rfl | rfl | rfl <;> decide)) o₂.rd o₂.wr
-  refine WP.mono (finRest_ok (q := 0) hks h (by omega_using []) h16 f₁ hR₁ hc₁ hJ₁ (by rfl) hcb₁ ab₁ ht₁
-    (by rw [m₁, Mem.readW_writeW_self64])
-    (by rw [rW 200 (.inr (by decide)) (by decide), hdat]; simp)
-    (by rw [rW 208 (.inr (by decide)) (by decide)]; exact hlen)
-    (by rw [rW 184 (.inl (by decide)) (by decide)]; exact hal) he₂ o₂.mem
-    (o₂.rd.trans rd₁) (o₂.wr.trans wr₁) x0 x1 h1 h2) fun t ⟨et, rdt, wrt, ft, hCt, hTt⟩ =>
-      ⟨et, rdt, wrt, ft.sub fun r hr => ?_, hCt, hTt⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl | rfl | rfl
-  · exact ⟨_, List.mem_cons_self .., fun _ h => h⟩
-  · exact ⟨_, by simp, fun _ h => h⟩
-  · exact ⟨_, by simp, fun _ h => h⟩
-  · exact ⟨_, by simp, fun _ h => h⟩
-  · exact ⟨below SP 56, by simp, b24⟩
-
 end
 
 /-- The bytes left compared with 17. -/
@@ -835,40 +734,6 @@ theorem lenTest_ok {Ctx St W SP : Addr} {n : Nat} (hn : n < 2 ^ 64) (s : State) 
   obtain ⟨s₄, run₄, -, cf₄, g₄, m₄, rd₄, wr₄⟩ := cmpImm_ok s₃ .rax ax₃ hn (show 17 < 2 ^ 31 by decide)
   exact WP.block_append_iff.mpr (WP.of_runBlock ⟨s₃, run₃, WP.of_runBlock ⟨s₄, run₄, cf₄,
     fun g hg => by rw [g₄, g₃ g hg], m₄.trans m₃, rd₄.trans rd₃, wr₄.trans wr₃⟩⟩)
-
-/-- `Fast.run`'s code after `prefix`: `tail` for at most 16 bytes left, and
-`SealSplit.body` otherwise. -/
-theorem fbody_ok (hF : ShortFacts) {ks : Prog isa} (hks : KsOk ks) (B : BlkFn (CtxMode.preparedN np hpn)) {fin : Prog isa}
-    (hfin : FinOk (CtxMode.preparedN np hpn) fin) :
-    BodyOk (CtxMode.preparedN np hpn) (.seq (.block [.mov .rax (.mem (at_ .r15 lenO)), .alu .cmp .rax (imm 17)])
-      (.ite .b (Impl.AesGcm.X86_64.Fast.tail ks)
-        (.frame (.push [.rax]) (.seq (oneBlocks B.enc) (.seq (.block SealSplit.fixTlen) fin)) (.pop .rax 1)))) := by
-  intro Ctx W SP L R D n al N H icb a s he hR hdat hlen hd kw kd kM sp X hH hcb hal habs haux hN
-  refine WP.seq (WP.mono (lenTest_ok hd.ok.lt s he hlen) fun t ⟨cf, g, m, rd, wr⟩ => ?_)
-  obtain het : Env Ctx (W + BitVec.ofNat 64 16) W SP t := he.keep (fun r hr => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl | rfl | rfl <;> exact g _ (by decide)) rd wr
-  obtain hRt : RoundsAt t.mem W R := by rw [m]; exact hR
-  obtain hdt := hd.of_eq rd wr
-  obtain Xt := X.of_eq rd wr m
-  obtain post : ∀ s' : State, (Env Ctx (W + BitVec.ofNat 64 16) W SP s' ∧ s'.rd = t.rd ∧ s'.wr = t.wr ∧
-      Frame (splitFrame W D SP n) t.mem s'.mem ∧
-      bytesAt s'.mem D n = xorKs (ciphOf t.mem Ctx R) icb 0 (bytesAt t.mem D n) ∧
-      bytesAt s'.mem W 16 = toBytes (ghashFrom H (ghash H (blocks (padded a (bytesAt s'.mem D n))))
-        [ofBytes (lensBlock al N)] ^^^ ciphOf t.mem Ctx R (blockAt t.mem (W + BitVec.ofNat 64 16)))) →
-      (Env Ctx (W + BitVec.ofNat 64 16) W SP s' ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧
-      Frame (splitFrame W D SP n) s.mem s'.mem ∧
-      bytesAt s'.mem D n = xorKs (ciphOf s.mem Ctx R) icb 0 (bytesAt s.mem D n) ∧
-      bytesAt s'.mem W 16 = toBytes (ghashFrom H (ghash H (blocks (padded a (bytesAt s'.mem D n))))
-        [ofBytes (lensBlock al N)] ^^^ ciphOf s.mem Ctx R (blockAt s.mem (W + BitVec.ofNat 64 16)))) :=
-    fun s' ⟨e', rd', wr', f', hC, hT⟩ => ⟨e', rd'.trans rd, wr'.trans wr, m ▸ f', m ▸ hC, m ▸ hT⟩
-  refine WP.ite (decide (n < 17)) (eval_b cf) (fun h => ?_) (fun h => ?_)
-  · exact WP.mono (tail_ok L hF hks het hRt (by rw [m]; exact hdat) (by rw [m]; exact hlen)
-      (by have := of_decide_eq_true h; omega_using [this]) hdt kw kd kM sp Xt (by rw [m]; exact hH) (by rw [m]; exact hcb)
-      (by rw [m]; exact hal) (by rw [m]; exact habs) (by rw [m]; exact haux)) post
-  · exact WP.mono (body_ok L B hfin het hRt (by rw [m]; exact hdat) (by rw [m]; exact hlen) hdt kw kd kM sp Xt
-      (by rw [m]; exact hH) (by rw [m]; exact hcb) (by rw [m]; exact hal) (by rw [m]; exact habs)
-      (by rw [m]; exact haux) hN) post
 
 end VG.Proof.AesGcm.X86_64.Fast
 
@@ -923,44 +788,5 @@ theorem finishP_rel {ks : Prog isa} (hks : KsOk ks) (hkr : KsRel ks) {Ctx W SP D
 theorem lenTest_check :
     ∃ hc, (taint.check (Taint.ofRegs [.r15]) (.block [.mov .rax (.mem (at_ .r15 lenO)), .alu .cmp .rax (imm 17)])
       hc).isSome = true := ⟨_, by taint_decide⟩
-
-/-- `Fast.run`'s code after `prefix`, in two runs. -/
-theorem fbody_rel {ks : Prog isa} (hks : KsOk ks) (hkr : KsRel ks) (B : BlkFn (CtxMode.preparedN np hpn)) {fin : Prog isa}
-    (hfin : FinRel (CtxMode.preparedN np hpn) fin) :
-    BodyRel (CtxMode.preparedN np hpn) (.seq (.block [.mov .rax (.mem (at_ .r15 lenO)), .alu .cmp .rax (imm 17)])
-      (.ite .b (Impl.AesGcm.X86_64.Fast.tail ks)
-        (.frame (.push [.rax]) (.seq (oneBlocks B.enc) (.seq (.block SealSplit.fixTlen) fin)) (.pop .rax 1)))) := by
-  intro Ctx W SP A D R al n L kw kd kM ka sp N
-  let G : State → Prop := fun s => OneS (CtxMode.preparedN np hpn) Ctx W SP R A al D n none s ∧
-    s.mem.readW (W + BitVec.ofNat 64 216) 64 = BitVec.ofNat 64 N
-  have hw : ∀ s, G s → WP isa (.block [.mov .rax (.mem (at_ .r15 lenO)), .alu .cmp .rax (imm 17)]) s
-      fun t => t.cf = some (decide (n < 17)) ∧ G t := fun s g =>
-    WP.mono (lenTest_ok g.1.dD.ok.lt s g.1.env g.1.len) fun t ⟨cf, gg, m, rd, wr⟩ =>
-      ⟨cf, g.1.keep (fun r hr => gg r (by
-        simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-        rcases hr with rfl | rfl | rfl | rfl <;> decide)) m rd wr, by rw [m]; exact g.2⟩
-  have t := step [.r15] lenTest_check (P := fun s₁ s₂ => G s₁ ∧ G s₂)
-    (fun _ _ g r hr => by
-      simp only [List.mem_singleton] at hr; subst hr; rw [g.1.1.env.r15, g.2.1.env.r15])
-    (fun _ _ g => g) hw hw
-  refine RelCT.seq t (RelCT.ite (fun _ _ h => by
-    show _ = _; exact h.1.1.trans h.2.1.symm) ?_ ?_)
-  · -- At most 16 bytes left: `tail`.
-    refine StreamTo.RelCT.of_imp (n ≤ 16 ∧ (R = 10 ∨ R = 12 ∨ R = 14) ∧ n < 2 ^ 64) (fun _ _ h => by
-      have e := h.1.1.1.symm.trans h.2
-      simp only [Option.some.injEq, decide_eq_true_eq] at e
-      exact ⟨by omega_using [e], h.1.1.2.1.rounds.2, h.1.1.2.1.dD.ok.lt⟩) fun ⟨_, hR, hn⟩ => ?_
-    unfold Impl.AesGcm.X86_64.Fast.tail
-    have fx := step [.r15] fixTlen_check
-      (P := fun s₁ s₂ => ((s₁.cf = some (decide (n < 17)) ∧ G s₁) ∧ s₂.cf = some (decide (n < 17)) ∧ G s₂) ∧
-        isa.eval .b s₁ = some true)
-      (fun _ _ g r hr => by
-        simp only [List.mem_singleton] at hr; subst hr; rw [g.1.1.2.1.env.r15, g.1.2.2.1.env.r15])
-      (fun _ _ g => ⟨g.1.1.2, g.1.2.2⟩) (fun _ g => fixTlen_oneS L g.1 g.2) (fun _ g => fixTlen_oneS L g.1 g.2)
-    refine RelCT.seq fx ((finishP_rel hks hkr (Ctx := Ctx) (W := W) (SP := SP) (D := D) hR hn).mono
-      (fun _ _ g => ⟨⟨⟨g.1.env, g.1.rounds.1, g.1.dat, g.1.len⟩, g.1.ext.cov⟩,
-        ⟨⟨g.2.env, g.2.rounds.1, g.2.dat, g.2.len⟩, g.2.ext.cov⟩⟩) fun _ _ g => g)
-  · -- More: `body`.
-    exact (body_ct L kw kd kM ka sp B hfin (N := N)).mono (fun _ _ g => ⟨g.1.1.2, g.1.2.2⟩) fun _ _ g => g
 
 end VG.Proof.AesGcm.X86_64.Fast

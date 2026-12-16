@@ -6,6 +6,7 @@ import VerifiedGarbage.Proof.MlKem.X86_64.DecMulV
 import VerifiedGarbage.Proof.MlKem.X86_64.EncMulV
 import VerifiedGarbage.Proof.MlKem.X86_64.KgMulV
 public import VerifiedGarbage.Proof.MlKem.X86_64.Cbd16Avx2
+import VerifiedGarbage.Proof.MlKem.X86_64.Cbd512
 import VerifiedGarbage.Proof.MlKem.X86_64.Decode12Avx2
 import VerifiedGarbage.Proof.MlKem.X86_64.Encode12Avx2
 public import VerifiedGarbage.Impl.MlKem.X86_64.Frag
@@ -43,8 +44,8 @@ import VerifiedGarbage.Proof.Sha3.X86_64.X4.Wp
 What the top-level functions need of the implementations of the
 polynomial primitives they call (`Impl.MlKem.X86_64.Arith`): each meets its contract, is constant time, never
 writes the stack pointer, makes no calls, and keeps MXCSR's control bits
-(`ArithOk`). `Arith.sse` and `Arith.sse16` do (`ArithOk.sse`,
-`ArithOk.sse16`); the top-level functions call the one that goes with their
+(`ArithOk`). `Arith.sse`, `Arith.sse16` and `Arith.sse512` do (`ArithOk.sse`,
+`ArithOk.sse16`, `ArithOk.sse512`); the top-level functions call the one that goes with their
 implementation of `vg_mlkem_sample_ntt4` (`Callee4.arith`,
 `Sample4Impl.arith`). The primitives with AVX2 that the K-PKE functions
 inline do too (`PrimsOk.avx2`).
@@ -140,6 +141,12 @@ theorem ArithOk.sse : ArithOk .sse where
 theorem ArithOk.sse16 : ArithOk .sse16 :=
   { ArithOk.sse with
     cbd16 := ⟨cbd2_16Y_correct, cbd2_16Y_ct, nosp_of (by lit_decide), by lit_decide, by lit_decide,
+      Code.all_of_spTest (by lit_decide)⟩ }
+
+/-- The baseline, but for `vg_mlkem16_cbd2_avx512`. -/
+theorem ArithOk.sse512 : ArithOk .sse512 :=
+  { ArithOk.sse with
+    cbd16 := ⟨Z.cbd16_correct, Z.cbd16_ct, nosp_of (by lit_decide), by lit_decide, by lit_decide,
       Code.all_of_spTest (by lit_decide)⟩ }
 
 theorem PrimsOk.avx2 : PrimsOk .avx2 where

@@ -17,7 +17,7 @@ import VerifiedGarbage.Proof.Framework.Lit
 The registers the comb changes (`combClob`), the negation of `y` for a
 negative digit (`signMask_ok`; `Rep.negY` is in `Law.lean`), where the selected entry `E` is
 (`combLay_E`, `entryW_sub`), and the addition `A = A + E` by the complete
-formulas (`combSum_ok`): what the comb from tables in memory
+formulas (`combSumWith_ok`): what the comb from tables in memory
 (`Proof/Weierstrass/AArch64/TComb.lean`) and ECDH's window method use.
 -/
 
@@ -30,9 +30,7 @@ open VG.Proof.Mont.AArch64 VG.Proof.Mont VG.Proof.Weierstrass
 open VG.Proof.Ed25519.AArch64 (Keeps Keeps.trans Keeps.mono read_x)
 open Spec.Weierstrass CombCfg
 
-/-- The callee-saved registers P-384's window may change besides `clob 6`
-(its doublings, `Impl/P384/EcdhDouble.lean`), which ECDH and ECDSA
-save on entry and restore on exit. -/
+/-- The callee-saved registers a window of six-word numbers may change besides `clob 6`. -/
 def winSaved (n : Nat) : List Reg := if n = 6 then [.x21, .x22, .x23, .x24, .x25] else []
 
 /-- The registers the comb changes. -/
@@ -161,29 +159,15 @@ structure SumPost (K : CombCfg) (C : Curve) (base : Addr) (size : Nat) (s s' : S
       (tmv C K.M.n base s K.A.x) (tmv C K.M.n base s K.A.y) (tmv C K.M.n base s K.A.z)
       (tmv C K.M.n base s K.E.x) (tmv C K.M.n base s K.E.y) (tmv C K.M.n base s K.E.z)
 
-/-- `A = A + E` by the complete addition into `D`, then copied. -/
-theorem combSum_ok {K : CombCfg} {C : Curve} {base : Addr} {size : Nat} (hL : CombLay K size)
-    (hA : CombA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {s : State} (hs : Scr s base size)
+/-- `A = A + E` by the complete addition `add` into `D`, then copied. -/
+theorem combSumWith_ok {K : CombCfg} {C : Curve} {base : Addr} {size : Nat} (hL : CombLay K size)
+    (hA : CombA K) {s : State} (hs : Scr s base size)
     (hM : ModOkA K.M size C.p s.mem base)
-    (hlt : ∀ x ∈ rcbR K.S K.A K.E, wordsVal s.mem base x K.M.n < C.p) {pa : Option (String × Nat)}
-    (hpa : AddOk K.M size (· ∈ combSlots K) K.S K.A K.E K.D pa) (hr : AddReady base K.M s.mem K.S pa) :
-    WP isa (.seq (addP K.M K.S K.A K.E K.D pa) (.block (copyPt K.M.n K.A K.D))) s
-      (SumPost K C base size s) := by
+    (hlt : ∀ x ∈ rcbR K.S K.A K.E, wordsVal s.mem base x K.M.n < C.p) {Sl : Nat → Prop} {add : Prog isa}
+    (hR : ∀ x ∈ rcbR K.S K.A K.E, Sl x) (hadd : AddAt K.M base size C.p Sl K.S K.A K.E K.D add s) :
+    WP isa (.seq add (.block (copyPt K.M.n K.A K.D))) s (SumPost K C base size s) := by
   have hn := hs.nowrap
-  obtain hR : ∀ x ∈ rcbR K.S K.A K.E, x ∈ combSlots K := by
-    intro x hx
-    simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> comb_mem
-  obtain hI : Inv K.M base size C.p (· ∈ combSlots K) (rcbR K.S K.A K.E) (tmv C K.M.n base s) s :=
-    ⟨hs, hM, hR, hlt, fun _ _ => rfl⟩
-  obtain hSl : ∀ x ∈ rcbW K.S K.D ++ rcbR K.S K.A K.E, x ∈ combSlots K := by
-    intro x hx
-    simp only [rcbW, rcbR, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
-      or_false] at hx
-    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl <;> comb_mem
-  obtain W := addP_ok hL.lay ⟨hA.sl, hA.mod, fun f m' h => (hA.call f m' h).1⟩ hp hL.add hSl
-    (Low.of_call fun f m' h x hx => (hA.call f m' h).2 x (hSl x hx)) hpa hI (fun x hx => hx) hr
+  obtain W := hadd _ _ ⟨hs, hM, hR, hlt, fun _ _ => rfl⟩ fun x hx => hx
   refine WP.seq (WP.mono W fun s₁ h₁ => ?_)
   obtain ⟨k₁, I₁, v₁⟩ := h₁
   have hnd := hL.nodup
@@ -255,6 +239,27 @@ theorem combSum_ok {K : CombCfg} {C : Curve} {base : Addr} {size : Nat} (hL : Co
   · rw [← v₁]
     show (toM _ _ _, toM _ _ _, toM _ _ _) = _
     rw [wx, wy, wz, I₁.val _ hDx, I₁.val _ hDy, I₁.val _ hDz]
+
+/-- `addP` adds where the comb does. -/
+theorem combAdd_at {K : CombCfg} {C : Curve} {base : Addr} {size : Nat} (hL : CombLay K size)
+    (hA : CombA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {s : State} {pa : Option AddFn}
+    (hpa : AddOk K.M size (· ∈ combSlots K) K.S K.A K.E K.D pa) (hr : AddReady base K.M s.mem K.S pa) :
+    AddAt K.M base size C.p (· ∈ combSlots K) K.S K.A K.E K.D (addP K.M K.S K.A K.E K.D pa) s := by
+  intro V E hI hV
+  obtain hSl : ∀ x ∈ rcbW K.S K.D ++ rcbR K.S K.A K.E, x ∈ combSlots K := by
+    intro x hx
+    simp only [rcbW, rcbR, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
+      or_false] at hx
+    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl <;> comb_mem
+  exact addP_ok hL.lay ⟨hA.sl, hA.mod, fun f m' h => (hA.call f m' h).1⟩ hp hL.add hSl
+    (Low.of_call fun f m' h x hx => (hA.call f m' h).2 x (hSl x hx)) hpa hI hV hr
+
+/-- What the addition reads is among the comb's slots. -/
+theorem combSlots_rcbR {K : CombCfg} : ∀ x ∈ rcbR K.S K.A K.E, x ∈ combSlots K := by
+  intro x hx
+  simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> comb_mem
 
 theorem winSaved_combClob {n : Nat} {r : Reg} (h : r ∈ clob n ++ winSaved n) : r ∈ combClob n := by
   rcases List.mem_append.mp h with h | h

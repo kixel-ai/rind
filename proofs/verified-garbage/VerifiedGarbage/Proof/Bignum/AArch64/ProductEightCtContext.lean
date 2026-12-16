@@ -28,9 +28,9 @@ structure HeadCtx (a b : Nat) (p : Ws × Nat) (s : State) : Prop where
   nptr : s.gpr .x17 = off p.1.B (slot (8 * blocks p.1) b)
   count : s.gpr .x15 = BitVec.ofNat 64 (blocks p.1)
 
-def rowBody (a b : Nat) : Prog isa :=
+def rowBody (a b : Nat) (sh : Bool) : Prog isa :=
  .seq (.block (VG.Impl.Bignum.AArch64.ProductEight.rowSetup a b))
-  (.seq (countLoop .x15 VG.Impl.Bignum.AArch64.ProductEight.offBlock)
+  (.seq (VG.Impl.Bignum.AArch64.ProductEight.columns sh)
     (.block [.addImm .x .x8 .x8 64, .subImm .x .x12 .x12 1]))
 
 theorem fast_width {L : Ws} {s : State} (h : FastW L s) :
@@ -70,11 +70,11 @@ theorem head_ctx {a b : Nat} (ha : a < 8) (hb : b < 8)
   rw [htm]
   exact h.2.value
 
-theorem row_ctx_next {a b : Nat} (ha : a < 8) (hb : b < 8)
+theorem row_ctx_next (sh : Bool) {a b : Nat} (ha : a < 8) (hb : b < 8)
     (ha1 : a ≠ Public.aAcc) (ha2 : a ≠ Public.aTmp)
     (hb1 : b ≠ Public.aAcc) (hb2 : b ≠ Public.aTmp)
     {L : Ws} {j : Nat} {s : State} (hj : j < blocks L) (h : LoopCtx a b L j s) :
-    WP isa (rowBody a b) s fun t => LoopCtx a b L (j + 1) t ∧
+    WP isa (rowBody a b sh) s fun t => LoopCtx a b L (j + 1) t ∧
       isa.eval (.nonzero .x .x12) t = some (decide (j + 1 < blocks L)) := by
   obtain ⟨he, _, hk⟩ := fast_width h.fast
   obtain ⟨mi, hg, hz⟩ := h.fast.1
@@ -84,7 +84,7 @@ theorem row_ctx_next {a b : Nat} (ha : a < 8) (hb : b < 8)
   have hB := input_separation h.fast hb1 hb2
   have hI : ProductRowsInv s L.B L.Z (blocks L) a b j s :=
     ⟨hg.scr, Keep.refl _ _, h.ptr, Outside.refl _ _ _ _, h.value⟩
-  refine WP.mono (productRow_ok hg.x0 h.zero hh hsize ha hb hk hj hA hB hI)
+  refine WP.mono (productRow_ok sh hg.x0 h.zero hh hsize ha hb hk hj hA hB hI)
     fun t ⟨ht, ht12⟩ => ?_
   have hlen : 2 * (8 * (blocks L)) = 16 * (blocks L) := by omega_using []
   have hframe := Square.scratch_arrays (s := s) (t := t) (B := L.B) (w := 8 * blocks L) (by simpa only [productBase, hlen] using ht.frame)

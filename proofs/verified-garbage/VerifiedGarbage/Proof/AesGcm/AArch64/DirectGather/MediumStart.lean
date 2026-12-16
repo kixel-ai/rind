@@ -72,30 +72,6 @@ theorem setupAt_ok {off : Nat} (hoff : off = 752 ∨ off = 760) (s : State) {n :
     simp [u, gpr_write, hne]
 
 
-theorem setup_ok (s : State) {n : Nat} (hn : n ≤ 224)
-    (hw : Covers [⟨s.sp, Medium.work⟩] s.wr)
-    (hr : InRegions (s.rd ++ s.wr) (s.sp + BitVec.ofNat 64 (Medium.work + 8)) 8)
-    (hlen : s.mem.readW (s.sp + BitVec.ofNat 64 (Medium.work + 8)) 64 = BitVec.ofNat 64 n) :
-    WP isa (.block Medium.setup) s fun t =>
-      t.gpr .x19 = s.sp ∧ t.gpr .x21 = s.gpr .x0 ∧ t.gpr .x22 = s.gpr .x1 ∧
-      t.gpr .x23 = s.gpr .x2 ∧ t.gpr .x24 = s.gpr .x5 ∧ t.gpr .x26 = BitVec.ofNat 64 n ∧
-      t.gpr .x25 = BitVec.ofNat 64 (16 * ((n + 15) / 16)) ∧
-      (∀ r, r ∉ [.x9, .x19, .x21, .x22, .x23, .x24, .x25, .x26] → t.gpr r = s.gpr r) ∧
-      SavedAt t.mem s.sp s ∧ Frame [savedR s.sp] s.mem t.mem ∧
-      t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr :=
-  setupAt_ok (.inr rfl) s hn hw hr hlen
-
-theorem zero_ok {W : Addr} (s : State) (hb : s.gpr .x19 = W)
-    (hw : Covers [⟨W, Medium.work⟩] s.wr) :
-    WP isa (.block Medium.zero) s fun t =>
-      t.mem = WriteBytes.writeBytes s.mem (W + BitVec.ofNat 64 Medium.keyO) (List.replicate 528 0) ∧
-      t.gpr = s.gpr ∧ t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr := by
-  unfold Medium.zero
-  rw [WP.block_cons_iff]
-  refine ⟨_, Proof.Gcm.AArch64.Pmull.exec_movi0 .v0 s, ?_⟩
-  refine WP.mono (Stitch.zstores_range (off := Medium.keyO) 33 _ (by rfl) hb hw
-    (by decide) (by decide) (by decide)) fun _ ⟨hm,hg,_,hs,hr,hw⟩ => ⟨hm,hg,hs,hr,hw⟩
-
 private theorem aadSetup_ok {code : Prog isa} {W : Addr} {c al : Nat} (hc : c ≤ 14) (s : State)
     (hb : s.gpr .x19 = W) (h25 : s.gpr .x25 = BitVec.ofNat 64 (16*c))
     (h24 : s.gpr .x24 = BitVec.ofNat 64 al)
@@ -149,28 +125,5 @@ theorem aadWith_ok (early : Bool) {W : Addr} {c al : Nat} (hc : c ≤ 14) (s : S
       cases run with
       | iteT yes _ => rw [test] at yes; cases yes
       | iteF _ child => exact ⟨_,t,child,post⟩
-
-theorem cursors_ok {W : Addr} {c : Nat} (hc : c ≤ 14) (s : State)
-    (hb : s.gpr .x19 = W) (h25 : s.gpr .x25 = BitVec.ofNat 64 (16*c))
-    (hr : InRegions (s.rd ++ s.wr) (s.sp + BitVec.ofNat 64 Medium.work) 8) :
-    WP isa (.block Medium.cursors) s fun t =>
-      t.gpr .x1 = W + 240 ∧ t.gpr .x2 = s.mem.readW (s.sp + BitVec.ofNat 64 Medium.work) 64 ∧
-      t.gpr .x3 = W + BitVec.ofNat 64 (Medium.authO+240-16*c) ∧
-      t.gpr .x6 = s.gpr .x27 ∧ t.gpr .x7 = s.gpr .x28 ∧
-      (∀ r, r ∉ [.x1,.x2,.x3,.x6,.x7] → t.gpr r = s.gpr r) ∧
-      t.mem = s.mem ∧ t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr := by
-  unfold Medium.cursors
-  rw [WP.block_append_iff]
-  let t := ((((s.write .x .x6 (s.gpr .x27)).write .x .x7 (s.gpr .x28)).write .x .x1 (s.gpr .x19 + 240))).write .x .x2 (s.mem.read (s.sp + BitVec.ofNat 64 Medium.work) 8)
-  refine WP.of_runBlock ⟨t,by arun [hr,Medium.keyO,t] <;> simp only [Medium.work, Nat.reduceMod, Nat.reduceLT, and_self, ↓reduceIte,runStep_some,runBlock_nil,BitVec.add_zero,show (240:Addr)=240#64 by decide],?_⟩
-  obtain ⟨u,run,out,g,m,_,sp,rd,wr⟩ := Stitch.atP_ok (c := c) .x3 (Medium.authO+128) 1 (by decide)
-    (by unfold Medium.authO; omega) t (by simpa [t,gpr_write] using hb) (by simpa [t,gpr_write] using h25) (by decide)
-  refine WP.of_runBlock ⟨u,run,?_,?_,out,?_,?_,fun r h => ?_,m,sp,rd,wr⟩
-  · simp [g .x1 (by decide),t,gpr_write,hb]
-  · simp [g .x2 (by decide),t,gpr_write,Mem.readW]
-  · simp [g .x6 (by decide),t,gpr_write]
-  · simp [g .x7 (by decide),t,gpr_write]
-  · simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at h
-    simp [g r h.2.2.1,t,gpr_write,h.1,h.2.1,h.2.2.2.1,h.2.2.2.2]
 
 end VG.Proof.AesGcm.AArch64.DirectGather.Mid

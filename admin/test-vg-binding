@@ -67,6 +67,14 @@ class TestBinding(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "changed binding"):
             check("VgHmac", "x86_64", rust.replace("init(&mut inner, &mut outer", "init(&mut outer, &mut inner"), calls)
 
+    def test_gcm_in_place_seal(self):
+        check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
+        for arch in ("aarch64", "x86_64"):
+            rust = (ROOT / f"rind/src/low/{arch}/aes_gcm_vg.rs").read_text()
+            check("VgAesGcm", arch, rust, set())
+            with self.assertRaisesRegex(SystemExit, "changed binding"):
+                check("VgAesGcm", arch, rust.replace("data,\n                data,", "data, other,"), set())
+
     def test_mlkem_forwarding(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
         fences = runpy.run_path(str(ROOT / "admin/proof-quotes"))["fences"]

@@ -27,6 +27,17 @@ def cases(exe, text, code, seed):
 
 
 def check(exe):
+    # The same spelling occurs with both encodings. Both matching models
+    # must run where the bytes are supported, even on an AVX2-only host.
+    with tempfile.TemporaryDirectory() as tmp:
+        groups, cpu, emu = (Path(tmp) / name for name in ("groups", "cpu", "emu"))
+        for code, dest, other in [("c4e27d5987d0090000", cpu, emu), ("62f2fd285987d0090000", emu, cpu)]:
+            text = "vpbroadcastq ymm0, QWORD PTR [rdi+2512]"
+            groups.write_text(f"insn\t{text}\t{code}\n")
+            subprocess.run([exe, "x86_64", groups, "1", "1", "avx2", cpu, "avx512f,avx512vl", emu],
+                           check=True)
+            assert dest.read_bytes().count(text.encode()) == 2 and text.encode() not in other.read_bytes()
+
     a = cases(exe, "adc rax, rbx", "4811d8", 1)
     b = cases(exe, "adc rax, rbx", "4811d8", 2)
     assert a[0] != b[0] and a[1:] == b[1:]

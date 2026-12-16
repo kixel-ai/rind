@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 import VerifiedGarbage.Proof.Divstep.Batch
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.InvPacked
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.InvSpec
@@ -307,7 +308,7 @@ theorem absMask_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size)
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hw ha
   rw [absMask, show ∀ (i₁ i₂ i₃ i₄ i₅ i₆ i₇ i₈ : Instr), [i₁, i₂, i₃, i₄, i₅, i₆, i₇, i₈] =
     [i₁, i₂, i₃, i₄] ++ ([i₅] ++ [i₆, i₇, i₈]) from fun _ _ _ _ _ _ _ _ => rfl, WP.block_append_iff]
-  have h₁ : WP isa (.block [.mov .rax (.reg w), .shift .shr .rax 63, .mov32 .rdx (.imm 0),
+  have h₁ : WP isa (.block [.mov .rax (.reg w), .shift .shr .rax 63, .alu32 .xor .rdx (.reg .rdx),
       .alu .sub .rdx (.reg .rax)]) s fun t => t.gpr .rdx = smask (s.gpr w) ∧ Keeps [.rax, .rdx] s t := by
     irun
     refine ⟨?_, fun r hr => ?_, rfl, rfl, rfl⟩
@@ -443,12 +444,12 @@ theorem linOut_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) 
       KeepRegs [.r8, .r13] s t := by
   rw [linOut, ← List.singleton_append, WP.block_append_iff]
   refine WP.mono (storeReg_ok hs .r8 hT) fun s₁ ⟨m₁, g₁, _, k₁⟩ => ?_
-  obtain h : WP isa (.block [.mov .r8 (.reg .r13), .mov32 .r13 (.imm 0)]) s₁ fun t =>
+  obtain h : WP isa (.block [.mov .r8 (.reg .r13), .alu32 .xor .r13 (.reg .r13)]) s₁ fun t =>
       t.gpr .r8 = s₁.gpr .r13 ∧ t.gpr .r13 = 0 ∧ Keeps [.r8, .r13] s₁ t := by
     irun
     refine ⟨fun r hr => ?_, rfl, rfl, rfl⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-    simp only [RegUpd.gpr_setReg, hr.1, hr.2, ite_false]
+    simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.1, hr.2, ite_false]
   refine WP.mono h fun t ⟨e8, e13, kt⟩ => ⟨by rw [kt.2.1, m₁], by rw [e8, g₁], e13,
     (k₁.mono (by regions_sub)).trans (Keeps.regs kt)⟩
 
@@ -488,7 +489,7 @@ theorem linInit_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size)
     rw [k₄.1 .r8 (by decide), k₃.1 .r8 (by decide), e₂, e₁, hm₁, and_mask hm]
   obtain vax : (s₄.gpr .rax).toNat = masked (word s.mem base (U + 8)) (s.gpr .rbp).toNat := by
     rw [e₄, e₃, hm₃, k₂.1 .rbp (by decide), k₁.1 .rbp (by decide), and_mask hm']
-  obtain h₅ : WP isa (.block [.alu .add .r8 (.reg .rax), .mov32 .r13 (.imm 0)]) s₄ fun t =>
+  obtain h₅ : WP isa (.block [.alu .add .r8 (.reg .rax), .alu32 .xor .r13 (.reg .r13)]) s₄ fun t =>
       t.gpr .r8 = s₄.gpr .r8 + s₄.gpr .rax ∧ t.gpr .r13 = 0 ∧ Keeps [.r8, .r13] s₄ t := by
     irun
     exact ⟨fun r hr => by
@@ -963,11 +964,8 @@ theorem zeroTop_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size)
       word u.mem base (U + 8 * n) = 0 ∧ KeepRegs [.r8] s u ∧ Outside base (U + 8 * n) 8 s.mem u.mem := by
   have hn := hs.nowrap
   rw [zeroTop, ← List.singleton_append, WP.block_append_iff]
-  obtain h : WP isa (.block [.mov32 .r8 (.imm 0)]) s fun v => v.gpr .r8 = 0 ∧ Keeps [.r8] s v := by
-    irun [zext0']
-    exact ⟨fun r hr => by
-      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      simp only [RegUpd.gpr_setReg, hr, ite_false], rfl, rfl, rfl⟩
+  obtain h : WP isa (.block [.alu32 .xor .r8 (.reg .r8)]) s fun v => v.gpr .r8 = 0 ∧ Keeps [.r8] s v :=
+    xorzero_ok s .r8
   refine WP.mono h fun s₁ ⟨g₁, k₁⟩ => ?_
   refine WP.mono (storeReg_ok (hs.of_keeps k₁ (by decide)) .r8 (d := U + 8 * n) (by omega_using [hU]))
     fun u ⟨mu, _, _, ku⟩ => ⟨by rw [mu, word_writeW_self, g₁], (Keeps.regs k₁).trans (ku.mono (by decide)),

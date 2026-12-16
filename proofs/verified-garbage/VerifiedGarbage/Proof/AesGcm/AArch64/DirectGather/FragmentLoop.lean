@@ -135,7 +135,6 @@ theorem Prefix.put {b s t m i n} (lay : Layout b s)
   simpa [wordAt]
     using h.sourceWord (k := 0) lay p (by simpa only [Nat.add_zero] using hend) j hj
 
-
 end VG.Proof.AesGcm.AArch64.DirectGather.Fragment
 
 /-! After the descriptor is decoded, four pointers walk through the source,
@@ -346,53 +345,6 @@ namespace VG.Proof.AesGcm.AArch64.DirectGather.Fragment
 
 open VG VG.AArch64 VG.AArch64.RegUpd VG.Impl.AesGcm.AArch64 VG.Impl.AesGcm.AArch64.DirectGather
 
-abbrev decode : List Instr :=
-  [.ldr .x .x0 .x6 0, .ldr .x .x12 .x6 8, ptr .x6 .x6 16,
-   .lsr .x .x13 .x12 4, imm .x14 15, .logic .and .x .x12 .x12 .x14]
-
-abbrev pieceRegs : List Reg := .x6 :: workRegs
-
-structure PiecePre (b : Buffers) (s : State) : Prop extends Layout b s where
-  desc : InRegions (s.rd ++ s.wr) (s.gpr .x6) 8
-  count : InRegions (s.rd ++ s.wr) (s.gpr .x6 + BitVec.ofNat 64 8) 8
-  source : s.mem.readW (s.gpr .x6) 64 = b.src
-  size : s.mem.readW (s.gpr .x6 + BitVec.ofNat 64 8) 64 = BitVec.ofNat 64 b.len
-  keyPtr : s.gpr .x1 = b.key
-  dstPtr : s.gpr .x2 = b.dst
-  authPtr : s.gpr .x3 = b.auth
-
-structure Decoded (b : Buffers) (s t : State) : Prop extends Kept s t pieceRegs where
-  ptrs : Pointers b 0 t
-  desc : t.gpr .x6 = s.gpr .x6 + 16
-  whole : t.gpr .x13 = BitVec.ofNat 64 (b.len / 16)
-  rest : t.gpr .x12 = BitVec.ofNat 64 (b.len % 16)
-  mem : t.mem = s.mem
-
-set_option linter.unusedSimpArgs false in
-theorem decode_ok {b s} (h : PiecePre b s) : WP isa (.block decode) s (Decoded b s) := by
-  apply WP.of_runBlock
-  simp only [decode,ptr,imm,runBlock_cons,runStep_some,runBlock_nil,exec,addr,State.load,State.read,Size.bits,
-    Size.bytes,Nat.reduceMul,Nat.reduceDiv,Nat.reduceMod,Nat.reduceLT,and_self,↓reduceIte,BitVec.add_zero,
-    h.desc,h.count,Option.map_some,Option.bind_some,gpr_write,mem_write,rd_write,wr_write,BitVec.setWidth_eq,
-    reduceCtorEq,Option.some.injEq,exists_eq_left']
-  have src : s.mem.read (s.gpr .x6) 8 = b.src := h.source
-  have len : s.mem.read (s.gpr .x6 + BitVec.ofNat 64 8) 8 = BitVec.ofNat 64 b.len := h.size
-  refine ⟨⟨fun r hr => ?_, rfl, rfl, rfl⟩, ?_, rfl, ?_, ?_, rfl⟩
-  · have hs : r ≠ .x0 ∧ r ≠ .x6 ∧ r ≠ .x12 ∧ r ≠ .x13 ∧ r ≠ .x14 := by
-      simp only [pieceRegs,workRegs,List.mem_cons,List.not_mem_nil,or_false,not_or] at hr
-      exact ⟨hr.2.1,hr.1,hr.2.2.2.2.2.1,hr.2.2.2.2.2.2.1,hr.2.2.2.2.2.2.2.1⟩
-    simp [gpr_write,hs.1,hs.2.1,hs.2.2.1,hs.2.2.2.1,hs.2.2.2.2]
-  · constructor <;> simp [off,gpr_write,src,h.keyPtr,h.dstPtr,h.authPtr]
-  · simpa [gpr_write,State.read,len] using lsr_ofNat b.len 4 h.lt
-  · simp only [State.read,gpr_write,Size.bits,BitVec.setWidth_eq,reduceCtorEq,ite_true,ite_false,len]
-    change (BitVec.ofNat 64 b.len &&& BitVec.ofNat 64 15) = _
-    rw [and15,BitVec.toNat_ofNat,Nat.mod_eq_of_lt h.lt]
-
-structure PiecePost (b : Buffers) (s t : State) : Prop extends Kept s t pieceRegs where
-  desc : t.gpr .x6 = s.gpr .x6 + 16
-  ptrs : Pointers b b.len t
-  written : Prefix b s.mem b.len t.mem
-
 /-- The fragment after its source and length have been decoded. Gather and
 contiguous callers share the same loop, writes and carry into the byte tail. -/
 abbrev pieceSuffix : Prog isa :=
@@ -424,17 +376,6 @@ theorem pieceSuffix_ok {b u} (L : Layout b u) (pointers : Pointers b 0 u)
     · have z := of_decide_eq_false hp
       simpa only [fit] using tail_ok c L rest (by omega) (by omega) (Nat.le_of_eq fit)
   exact bytes
-
-theorem shortPiece_ok {b s} (h : PiecePre b s) : WP isa shortPiece s (PiecePost b s) := by
-  change WP isa (.seq (.block decode) (.seq
-      (.ite (.zero .x .x13) (.block []) (.loop (.block blockStep) (.nonzero .x .x13)))
-      (.ite (.zero .x .x12) (.block []) tail))) s _
-  refine WP.seq ((decode_ok h).mono fun u d => ?_)
-  have L : Layout b u :=
-    ⟨h.lt, by rw [d.rd,d.wr]; exact h.rd, by rw [d.wr]; exact h.wr, h.src,h.key,h.disj⟩
-  refine (pieceSuffix_ok L d.ptrs d.whole d.rest).mono fun w out => ⟨⟨fun r hr => ?_,out.sp.trans d.sp,out.rd.trans d.rd,out.wr.trans d.wr⟩,
-    (out.gpr .x6 (by decide)).trans d.desc,out.ptrs,by simpa only [d.mem] using out.written⟩
-  exact (out.gpr r fun he => hr (List.mem_cons_of_mem _ he)).trans (d.gpr _ hr)
 
 /-- The contiguous entry receives its source and length in registers. All
 subsequent instructions are the same fragment as for a gather descriptor. -/
@@ -469,24 +410,6 @@ theorem directPiece_ok {b s} {source : Reg} (h : Layout b s) (src : s.gpr source
 
 end VG.Proof.AesGcm.AArch64.DirectGather.Fragment
 
-/-! Correct source position for each encrypted descriptor, including empty
-descriptors and descriptors beginning in a partially used counter block. -/
-
-public section
-
-namespace VG.Proof.AesGcm.AArch64.DirectGather
-
-open VG VG.Spec.Gcm VG.Proof.Gcm VG.Proof.AesGcm.AArch64.Gather
-open VG.Spec.Aes (bytesAt)
-
-theorem encrypt_next_piece (cipher : Block → Block) (icb : Block) (m : Mem) (src : Addr) (i : Nat) :
-    gctr cipher icb (gathered 64 m src (i + 1)) =
-      gctr cipher icb (gathered 64 m src i) ++
-      xorKs cipher icb (gatheredLen 64 m src i) (bytesAt m (sb m src i) (sl m src i)) := by
-  rw [pt_succ, gctr_append, length_gathered]
-
-end VG.Proof.AesGcm.AArch64.DirectGather
-
 /-! The descriptor loop appends each piece to both outputs. All plaintext
 reads refer to the caller's original memory, even when source slices overlap. -/
 
@@ -499,215 +422,6 @@ open VG.Proof.AesGcm.AArch64.Gather (sb sl pt_succ gl_succ gl_mono slice_mem)
 
 abbrev ds (s : State) := s.gpr .x6
 abbrev num (s : State) := (s.gpr .x7).toNat
-abbrev gl (s : State) (i : Nat) := gatheredLen 64 s.mem (ds s) i
 abbrev pt (s : State) (i : Nat) := gathered 64 s.mem (ds s) i
-abbrev total (s : State) := gl s (num s)
-abbrev dout (s : State) : Region := ⟨s.gpr .x2,total s⟩
-abbrev gout (s : State) : Region := ⟨s.gpr .x3,total s⟩
-abbrev stream (s : State) : Region := ⟨s.gpr .x1,total s⟩
-abbrev descR (s : State) : Region := ⟨ds s,16*num s⟩
-abbrev outRegions (s : State) := [dout s,gout s]
-abbrev readRegions (s : State) := descR s :: stream s :: Sig.listed 64 s.mem .u8 (ds s) (num s)
-abbrev loopRegs : List Reg := .x7 :: pieceRegs
-
-def curBuf (s : State) (i : Nat) : Buffers :=
-  ⟨sb s.mem (ds s) i, off (s.gpr .x1) (gl s i), off (s.gpr .x2) (gl s i), off (s.gpr .x3) (gl s i),
-    sl s.mem (ds s) i⟩
-
-structure LoopPre (s : State) : Prop where
-  len : total s < 2^64
-  descriptors : 16*num s < 2^64
-  rd : Covers (readRegions s) (s.rd ++ s.wr)
-  wr : Covers (outRegions s) s.wr
-  apart : ∀ a ∈ [descR s,stream s], ∀ b ∈ outRegions s, a.Disjoint b
-  source : ∀ i < num s, (i = 0 ∧ (curBuf s i).src = (curBuf s i).dst) ∨
-    ∀ r ∈ outRegions s, ((curBuf s i).reg (curBuf s i).src).Disjoint r
-  disj : (dout s).Disjoint (gout s)
-
-structure AtDesc (s : State) (i : Nat) (t : State) : Prop extends Kept s t loopRegs where
-  desc : t.gpr .x6 = off (ds s) (16*i)
-  count : t.gpr .x7 = BitVec.ofNat 64 (num s-i)
-  key : t.gpr .x1 = off (s.gpr .x1) (gl s i)
-  dst : t.gpr .x2 = off (s.gpr .x2) (gl s i)
-  auth : t.gpr .x3 = off (s.gpr .x3) (gl s i)
-  frame : Frame (outRegions s) s.mem t.mem
-  outD : ∀ j < gl s i, t.mem (off (s.gpr .x2) j) = (pt s i).getD j 0 ^^^ s.mem (off (s.gpr .x1) j)
-  outG : ∀ j < gl s i, t.mem (off (s.gpr .x3) j) = (pt s i).getD j 0 ^^^ s.mem (off (s.gpr .x1) j)
-  firstMem : i = 0 → t.mem = s.mem
-
-theorem AtDesc.init (s : State) : AtDesc s 0 s := by
-  have h0 : gl s 0 = 0 := rfl
-  refine ⟨⟨fun _ _ => rfl,rfl,rfl,rfl⟩,by simp [off],by simp [num],?_,?_,?_,Frame.refl _ _,
-    fun _ h => (Nat.not_lt_zero _ (h0 ▸ h)).elim, fun _ h => (Nat.not_lt_zero _ (h0 ▸ h)).elim,fun _ => rfl⟩ <;> simp [off,h0]
-
-theorem curBound {s : State} {i : Nat} (hi : i < num s) :
-    gl s i + (curBuf s i).len ≤ total s := by
-  change gl s i + sl s.mem (ds s) i ≤ _
-  rw [← gl_succ]
-  exact gl_mono _ _ hi
-
-theorem curSub {s : State} {i : Nat} (hi : i < num s) :
-    ∀ a ∈ (curBuf s i).outs, ∃ r ∈ outRegions s, Region.Sub a r := by
-  intro a ha
-  simp only [Buffers.outs,List.mem_cons,List.not_mem_nil,or_false] at ha
-  rcases ha with rfl|rfl
-  · exact ⟨dout s, by simp, Offset.sub_base _ (curBound hi)⟩
-  · exact ⟨gout s, by simp, Offset.sub_base _ (curBound hi)⟩
-
-theorem piecePre {s i t} (pre : LoopPre s) (hi : i < num s) (atD : AtDesc s i t) :
-    PiecePre (curBuf s i) t := by
-  let b := curBuf s i
-  have bound := curBound hi
-  have total_lt := pre.len
-  have desc_lt := pre.descriptors
-  have readSrc : b.reg b.src ∈ readRegions s := List.mem_cons_of_mem _ <| List.mem_cons_of_mem _ <| slice_mem _ _ hi
-  have rd0 (d : Nat) (hd : d+8 ≤ 16*num s) : InRegions (s.rd ++ s.wr) (off (ds s) d) 8 :=
-    pre.rd _ _ ⟨descR s, by simp,Offset.contains_base _ hd (by omega)⟩
-  have descEq (d : Nat) (hd : d+8 ≤ 16*num s) : t.mem.readW (off (ds s) d) 64 = s.mem.readW (off (ds s) d) 64 :=
-    atD.frame.readW (r := descR s) (Offset.contains_base _ hd (by omega)) (pre.apart _ (by simp)) (by decide)
-  have rdSrc := Covers.of_mem (rs := [b.reg b.src]) (rs' := readRegions s) (by simpa using readSrc)
-  have rdK : Covers [b.reg b.key] (readRegions s) := Covers.of_sub fun r hr => by
-    simp only [List.mem_singleton] at hr; subst r
-    exact ⟨stream s, by simp,gl s i,rfl,bound⟩
-  have wr : Covers b.outs (outRegions s) := Covers.of_sub fun r hr => by
-    simp only [Buffers.outs,List.mem_cons,List.not_mem_nil,or_false] at hr
-    rcases hr with rfl|rfl
-    · exact ⟨dout s,by simp,gl s i,rfl,bound⟩
-    · exact ⟨gout s,by simp,gl s i,rfl,bound⟩
-  have sep (R : Region) (hR : R ∈ [descR s,stream s]) (A : Region) (hA : Region.Sub A R) (B : Region) (hb : B ∈ b.outs) :
-      A.Disjoint B := by
-    obtain ⟨B',hm,hs⟩ := curSub hi _ hb
-    exact ((pre.apart R hR B' hm).sub_left hA).sub_right hs
-  refine ⟨⟨by omega, ?_, ?_, ?_,
-    sep _ (show stream s ∈ [descR s,stream s] by simp) _ (Offset.sub_base _ bound),
-    (pre.disj.sub_left (Offset.sub_base _ bound)).sub_right (Offset.sub_base _ bound)⟩,
-    ?_,?_,?_,?_,atD.key,atD.dst,atD.auth⟩
-  · rw [atD.rd,atD.wr]; exact (rdSrc.trans pre.rd).pair (rdK.trans pre.rd)
-  · rw [atD.wr]; exact wr.trans pre.wr
-  · rcases pre.source i hi with same | apart
-    · exact Or.inl same.2
-    · exact Or.inr fun B hb => by
-        obtain ⟨B',hm,hs⟩ := curSub hi _ hb
-        exact (apart B' hm).sub_right hs
-  · rw [atD.rd,atD.wr,atD.desc]; exact rd0 _ (by omega)
-  · rw [atD.rd,atD.wr,atD.desc, off,Offset.add_add]
-    exact rd0 _ (by omega)
-  · rw [atD.desc,descEq _ (by omega)]; rfl
-  · rw [atD.desc,off,Offset.add_add,descEq (16*i+8) (by omega)]
-    change _ = BitVec.ofNat 64 (s.mem.readW (off (ds s) (16*i) + BitVec.ofNat 64 8) 64).toNat
-    rw [off,Offset.add_add,BitVec.ofNat_toNat,BitVec.setWidth_eq]
-
-/-- The encrypted slice extends a previously correct output. Bytes before it
-are outside this piece's frame. -/
-theorem extendOutput {s i t u} (pre : LoopPre s) (hi : i < num s) (cur : AtDesc s i t)
-    (piece : PiecePost (curBuf s i) t u) (dest : Addr)
-    (hd : dest = s.gpr .x2 ∨ dest = s.gpr .x3)
-    (old : ∀ j < gl s i, t.mem (off dest j) = (pt s i).getD j 0 ^^^ s.mem (off (s.gpr .x1) j))
-    (new : ∀ j < (curBuf s i).len, u.mem (off (off dest (gl s i)) j) = (curBuf s i).byte t.mem j) :
-    ∀ j < gl s (i+1), u.mem (off dest j) = (pt s (i+1)).getD j 0 ^^^ s.mem (off (s.gpr .x1) j) := by
-  intro j hj
-  have bound := curBound hi
-  have lt := pre.len
-  have hn := gl_succ s.mem (ds s) i
-  change gl s (i+1) = gl s i + (curBuf s i).len at hn
-  rw [hn] at hj
-  have hp : pt s (i+1) = pt s i ++ Spec.Aes.bytesAt s.mem (curBuf s i).src (curBuf s i).len := pt_succ _ _ _
-  have hl : (pt s i).length = gl s i := Proof.Gcm.length_gathered _ _ _ _
-  rw [hp,List.getD_eq_getElem?_getD]
-  by_cases hj' : j < gl s i
-  · rw [List.getElem?_append_left (hl ▸ hj'), ← List.getD_eq_getElem?_getD, ← old _ hj']
-    apply piece.written.frame
-    intro r hr
-    simp only [Buffers.outs,List.mem_cons,List.not_mem_nil,or_false] at hr
-    have earlier (p : Addr) :
-        ¬ (⟨off p (gl s i),(curBuf s i).len⟩ : Region).Contains (off p j) 1 :=
-      fun hc => (Offset.disjoint p (d := j) (n := 1) (e := gl s i) (k := (curBuf s i).len)
-        (.inl (by omega)) (by omega) (by omega)) _ (Region.contains_self _ _) hc
-    have small (p : Addr) := Offset.sub_base p bound
-    rcases hd with rfl|rfl <;> rcases hr with rfl|rfl
-    · exact earlier _
-    · exact fun hc => pre.disj _ (Offset.contains_base _ (by omega) (by omega)) (small _ _ hc)
-    · exact fun hc => pre.disj _ (small _ _ hc) (Offset.contains_base _ (by omega) (by omega))
-    · exact earlier _
-  · let k := j - gl s i
-    have e : gl s i + k = j := by dsimp [k]; omega
-    have hk : k < (curBuf s i).len := by dsimp [k]; omega
-    have first : t.mem (off (curBuf s i).src k) = s.mem (off (curBuf s i).src k) := by
-      rcases pre.source i hi with same | apart
-      · rw [cur.firstMem same.1]
-      · exact cur.frame.bytes apart (by change (curBuf s i).len ≤ _; omega) hk
-    have last := cur.frame.bytes (pre.apart _ (show stream s ∈ [descR s,stream s] by simp)) (Nat.le_of_lt lt)
-      (show j < total s by omega)
-    rw [List.getElem?_append_right (by omega),hl, ← List.getD_eq_getElem?_getD]
-    change _ = (Spec.Aes.bytesAt s.mem (curBuf s i).src (curBuf s i).len).getD k 0 ^^^ _
-    rw [Proof.Gcm.getD_bytesAt' _ _ hk]
-    have curByte := new k hk
-    simp only [Buffers.byte,curBuf,off,Offset.add_add,e] at curByte
-    exact curByte.trans (congr (congrArg (fun v : Byte => fun w : Byte => v ^^^ w) first) last)
-
-abbrev countDown : List Instr := [.subImm .x .x7 .x7 1]
-
-theorem body_ok {s i t} (pre : LoopPre s) (hi : i < num s) (c : AtDesc s i t) :
-    WP isa (.seq shortPiece (.block countDown)) t (AtDesc s (i+1)) := by
-  refine WP.seq ((shortPiece_ok (piecePre pre hi c)).mono fun u piece => ?_)
-  have pD := extendOutput pre hi c piece _ (Or.inl rfl) c.outD piece.written.dst
-  have pG := extendOutput pre hi c piece _ (Or.inr rfl) c.outG piece.written.auth
-  have hgl : gl s i + (curBuf s i).len = gl s (i+1) := (gl_succ _ _ _).symm
-  have descEq : u.gpr .x6 = off (ds s) (16*(i+1)) := by
-    rw [piece.desc,c.desc]; simp only [off,show (16 : Addr) = BitVec.ofNat 64 16 from rfl,Offset.add_add,
-      Nat.mul_add,Nat.mul_one]
-  have cntEq : u.gpr .x7 - 1 = BitVec.ofNat 64 (num s-(i+1)) := by
-    rw [piece.gpr _ (by decide),c.count,show (1:Addr) = BitVec.ofNat 64 1 from rfl,
-      Offset.ofNat_sub_ofNat (by omega),Nat.sub_sub]
-  apply WP.of_runBlock
-  simp only [countDown,runBlock_cons,runStep_some,runBlock_nil,exec,Nat.reduceLT,ite_true,
-    Option.some.injEq,exists_eq_left']
-  refine ⟨⟨fun r hr => ?_,piece.sp.trans c.sp,piece.rd.trans c.rd,piece.wr.trans c.wr⟩,
-    descEq, cntEq, ?_,?_,?_,c.frame.trans (piece.written.frame.sub (curSub hi)), pD,pG,fun hzero => False.elim (by omega)⟩
-  · have h7 : r ≠ .x7 := fun h => hr (by simp [loopRegs,h])
-    exact (gpr_write_of_ne _ _ _ h7).trans ((piece.gpr r fun he => hr (List.mem_cons_of_mem _ he)).trans (c.gpr r hr))
-  · change u.gpr .x1 = _
-    rw [piece.ptrs.key]; change off (off _ _) _ = _; rw [off,off,Offset.add_add,hgl]
-  · change u.gpr .x2 = _
-    rw [piece.ptrs.dst]; change off (off _ _) _ = _; rw [off,off,Offset.add_add,hgl]
-  · change u.gpr .x3 = _
-    rw [piece.ptrs.auth]; change off (off _ _) _ = _; rw [off,off,Offset.add_add,hgl]
-
-/-- The descriptor loop, including the zero-descriptor case. -/
-theorem shortLoop_ok (s : State) (pre : LoopPre s) :
-    WP isa (.ite (.zero .x .x7) (.block []) (.loop (.seq shortPiece (.block countDown)) (.nonzero .x .x7))) s
-      (AtDesc s (num s)) := by
-  have hn : s.gpr .x7 = BitVec.ofNat 64 (num s) := by simp [num]
-  refine WP.ite _ (eval_zero hn (s.gpr .x7).isLt) (fun z => ?_) (fun nz => ?_)
-  · exact WP.block_nil (by simpa only [of_decide_eq_true z] using AtDesc.init s)
-  · have pos := of_decide_eq_false nz
-    refine WP.loop (M := isa) (body := .seq shortPiece (.block countDown)) (c := .nonzero .x .x7)
-      (fun k t => ∃ i, k = num s-i ∧ i < num s ∧ AtDesc s i t) ?_ (num s) s ⟨0, by simp,by omega,AtDesc.init s⟩
-    rintro k t ⟨i,rfl,hi,cur⟩
-    refine (body_ok pre hi cur).mono fun u step => ?_
-    have lt := (s.gpr .x7).isLt
-    change num s < 2 ^ 64 at lt
-    have ev := eval_nonzero step.count (by omega)
-    by_cases last : i+1 = num s
-    · exact .inl ⟨by rw [ev,last]; simp,by simpa only [last] using step⟩
-    · exact .inr ⟨by rw [ev]; simp [show num s - (i+1) ≠ 0 by omega],num s-(i+1),by omega,
-        i+1,rfl,by omega,step⟩
-
-/-- When the key buffer holds consecutive counter-mode bytes, both outputs
-of the descriptor loop equal GCTR of the concatenation in the gather spec. -/
-theorem AtDesc.gctr {s t : State} {i : Nat} (h : AtDesc s i t) (cipher : Spec.Gcm.Block → Spec.Gcm.Block)
-    (icb : Spec.Gcm.Block)
-    (ks : ∀ j < gl s i, s.mem (off (s.gpr .x1) j) = Proof.Gcm.ksByte cipher icb j) :
-    Spec.Aes.bytesAt t.mem (s.gpr .x2) (gl s i) = Spec.Gcm.gctr cipher icb (pt s i) ∧
-    Spec.Aes.bytesAt t.mem (s.gpr .x3) (gl s i) = Spec.Gcm.gctr cipher icb (pt s i) := by
-  have hl := Proof.Gcm.length_gathered 64 s.mem (ds s) i
-  change (pt s i).length = gl s i at hl
-  rw [Proof.Gcm.gctr_eq]
-  constructor <;>
-    refine Proof.Gcm.list_ext (by rw [Proof.Gcm.length_xorKs,hl,Proof.Cmac.bytesAt_length]) fun j hj => ?_ <;>
-    rw [Proof.Cmac.bytesAt_length] at hj <;>
-    rw [Proof.Gcm.getD_bytesAt' _ _ hj,Proof.Gcm.getD_xorKs _ _ _ _ (hl ▸ hj),Nat.zero_add,← ks _ hj]
-  · exact h.outD j hj
-  · exact h.outG j hj
 
 end VG.Proof.AesGcm.AArch64.DirectGather.Fragment

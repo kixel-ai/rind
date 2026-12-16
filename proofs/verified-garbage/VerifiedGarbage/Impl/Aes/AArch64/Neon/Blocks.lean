@@ -2,6 +2,7 @@ module
 
 public import VerifiedGarbage.Impl.Aes.AArch64.Neon.Sbox
 public import VerifiedGarbage.Impl.Aes.AArch64.Blocks
+public import VerifiedGarbage.Impl.CallLink.AArch64
 public import VerifiedGarbage.Impl.Tbl.AArch64
 
 /-!
@@ -29,7 +30,8 @@ high halves of the key's bytes (`keyBody`). They are computed once a call.
 The scratch buffer (at `x5`): a spill (0–15), the `tbl` indices (64–127),
 and 128 bytes of slices for each round key, from 128.
 
-Only `x0`, `x3`, `x4`, `x6`–`x10`, `v0`–`v7` and `v16`–`v31` are written.
+Only `x0`, `x3`, `x4`, `x6`–`x10`, `x11`, `v0`–`v7` and `v16`–`v31` are written, and `x16` and
+`x17`, by the calls of the eight blocks' functions.
 -/
 
 @[expose] public section
@@ -204,6 +206,11 @@ def decrypt8 : Prog isa :=
       .subImm .x cnt .x1 1] : List Instr) ++ addRoundKey A))
     (.seq (.loop (.block invRoundBody) (.nonzero .x cnt)) (.block (invLastRound ++ ortho B)))
 
+/-- `encrypt8` and `decrypt8` as functions, which every function that runs
+them calls: they write no `x11`. -/
+def encrypt8Call : Prog isa := CallLink.AArch64.viaReg .x11 "vg_aes_neon_encrypt8" encrypt8
+def decrypt8Call : Prog isa := CallLink.AArch64.viaReg .x11 "vg_aes_neon_decrypt8" decrypt8
+
 /-! ## Groups of blocks -/
 
 /-- Load the blocks `k`, `k + 1`, … at `x3` while there are blocks left
@@ -239,9 +246,9 @@ def blocks (crypt8 : Prog isa) : Prog isa :=
 /-- One to four blocks one at a time by vector permutations (`few`), any
 other number bitsliced. -/
 def encryptBlocks : Prog isa :=
-  .seq (.block isFew) (.ite (.zero .x .x6) (few Vperm.core) (blocks encrypt8))
+  .seq (.block isFew) (.ite (.zero .x .x6) (few Vperm.core) (blocks encrypt8Call))
 
 def decryptBlocks : Prog isa :=
-  .seq (.block isFew) (.ite (.zero .x .x6) (few Vperm.Dec.core) (blocks decrypt8))
+  .seq (.block isFew) (.ite (.zero .x .x6) (few Vperm.Dec.core) (blocks decrypt8Call))
 
 end VG.Impl.Aes.AArch64.Neon

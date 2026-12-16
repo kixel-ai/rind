@@ -4,6 +4,7 @@ public import VerifiedGarbage.Impl.Weierstrass.X86_64.JacMixedForward
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JacAdd
 import VerifiedGarbage.Proof.Weierstrass.X86_64.JacMixedAdd
 import VerifiedGarbage.Proof.Weierstrass.X86_64.JacDoubleForward
+import VerifiedGarbage.Proof.Weierstrass.X86_64.JacDouble
 import VerifiedGarbage.Proof.Weierstrass.PointContract
 import VerifiedGarbage.Proof.Weierstrass.X86_64.JacZero
 import VerifiedGarbage.Proof.Weierstrass.X86_64.ForwardField
@@ -87,6 +88,151 @@ theorem endTail_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m]
       rcases hx with rfl | rfl | rfl <;> simp [jacEndTail,jacTail,FOp.out]
     · exact Or.inl hx
 
+/-- The bodies of `Mont.callOf`. -/
+theorem Mont.callOf_body {M : Mod} {f : String} {body : Prog isa} (h : Mont.callOf M = some (f, body)) :
+    body = Mont.mulFnX ∨ body = Mont.mulFn ∨ body = Mont.mulFn6 true ∨ body = Mont.mulFn6 false ∨
+      body = Mont.mulFnN ∨ body = Mont.mulFnN6 true ∨ body = Mont.mulFnN6 false := by
+  unfold Mont.callOf at h
+  split at h
+  · split at h <;> simp only [Option.some.injEq, Prod.mk.injEq] at h <;> simp [h.2.symm]
+  split at h
+  · split at h <;> simp only [Option.some.injEq, Prod.mk.injEq] at h <;> simp [h.2.symm]
+  split at h
+  · simp only [Option.some.injEq, Prod.mk.injEq] at h; simp [h.2.symm]
+  split at h
+  · split at h <;> simp only [Option.some.injEq, Prod.mk.injEq] at h <;> simp [h.2.symm]
+  · cases h
+
+/-- A product's call, inlined, calls nothing: the functions of `Mont.callOf` do not. -/
+theorem opCall_inline_noCalls (M : Mod) (op : FOp) :
+    ((opCall? M op).getD (.block (ForwardField.code M op))).inline.noCalls = true := by
+  cases op with
+  | add o a b => rfl
+  | sub o a b => rfl
+  | mul o a b =>
+    simp only [opCall?]
+    cases hcall : Mont.callOf M with
+    | none => rfl
+    | some q =>
+      obtain ⟨f, body⟩ := q
+      simp only
+      split
+      · rcases Mont.callOf_body hcall with h | h | h | h | h | h | h <;>
+          · subst h; rfl
+      · rfl
+
+/-- The code `CachedJac.dblEnd` inlines calls nothing once inlined. -/
+theorem programB_inline_noCalls {M : Mod} (hn : M.n = 6) (ops : List FOp) :
+    (ForwardField.programB M ops).inline.noCalls = true := by
+  rw [ForwardField.programB, ite_eq_right (by simp [hn])]
+  induction ops with
+  | nil => rfl
+  | cons a l ih =>
+    cases l with
+    | nil => exact opCall_inline_noCalls M a
+    | cons b l =>
+      simp only [List.map_cons, progs, Code.inline, Code.noCalls, Bool.and_eq_true] at ih ⊢
+      exact ⟨opCall_inline_noCalls M a, ih⟩
+
+/-- The program's calls replaced by the code they call. -/
+theorem unCall_programB {M : Mod} (hn : M.n = 6) (ops : List FOp) :
+    CachedJac.unCall (ForwardField.programB M ops) = (ForwardField.programB M ops).inline := by
+  rw [ForwardField.programB, ite_eq_right (by simp [hn])]
+  obtain hop : ∀ op, CachedJac.unCall ((opCall? M op).getD (.block (ForwardField.code M op))) =
+      ((opCall? M op).getD (.block (ForwardField.code M op))).inline := fun op => by
+    cases op with
+    | add o a b => rfl
+    | sub o a b => rfl
+    | mul o a b =>
+      simp only [opCall?]
+      split
+      · split <;> rfl
+      · rfl
+  induction ops with
+  | nil => rfl
+  | cons a l ih =>
+    cases l with
+    | nil => exact hop a
+    | cons b l =>
+      simp only [List.map_cons, progs, CachedJac.unCall, Code.inline] at ih ⊢
+      rw [hop a, ih]
+
+/-- The doubling with its calls inlined, inlined: the program's code inlined. -/
+theorem dblCalls_inline {M : Mod} (h : CachedJac.dblCalls M = true) (ops : List FOp) :
+    (CachedJac.unCall (ForwardField.programB { M with inl := false } ops)).inline =
+      (ForwardField.programB { M with inl := false } ops).inline := by
+  simp only [CachedJac.dblCalls, Bool.and_eq_true, beq_iff_eq] at h
+  rw [unCall_programB (M := { M with inl := false }) h.1.1 ops]
+  exact Code.inline_of_noCalls (programB_inline_noCalls (M := { M with inl := false }) h.1.1 ops)
+
+/-- A field operation in general arithmetic, its call replaced by the code it
+calls, is its code inlined, which calls nothing. -/
+theorem unCall_opProg_cold {M : Mod} (h : CachedJac.coldDbl M = true) (op : FOp) :
+    CachedJac.unCall (opProg (coldMod "" M) op) = (opProg (coldMod "" M) op).inline ∧
+      (opProg (coldMod "" M) op).inline.noCalls = true := by
+  simp only [CachedJac.coldDbl, Bool.and_eq_true, beq_iff_eq, bne_iff_ne] at h
+  obtain ⟨⟨⟨⟨hn, -⟩, hv⟩, ho⟩, ht⟩ := h
+  have hc : Mont.callOf (coldMod "" M) = none := by simp [Mont.callOf, coldMod, hn]
+  cases op with
+  | add o a b => exact ⟨rfl, rfl⟩
+  | sub o a b => exact ⟨rfl, rfl⟩
+  | mul o a b =>
+    simp only [opProg, fnCall?, opCall?, hc, Option.getD_none]
+    cases ptrOf (coldMod "" M) with
+    | none => exact ⟨rfl, rfl⟩
+    | some P => exact ⟨rfl, rfl⟩
+
+/-- The doubling in general arithmetic with its calls inlined, inlined: the program's code inlined. -/
+theorem coldDbl_inline {M : Mod} (h : CachedJac.coldDbl M = true) (ops : List FOp) :
+    (CachedJac.unCall (fprogB (coldMod "" M) ops)).inline = (fprogB (coldMod "" M) ops).inline := by
+  have hop := unCall_opProg_cold h
+  obtain ⟨e, hn⟩ : CachedJac.unCall (fprogB (coldMod "" M) ops) = (fprogB (coldMod "" M) ops).inline ∧
+      (fprogB (coldMod "" M) ops).inline.noCalls = true := by
+    unfold fprogB
+    induction ops with
+    | nil => exact ⟨rfl, rfl⟩
+    | cons a l ih =>
+      cases l with
+      | nil => exact hop a
+      | cons b l =>
+        simp only [List.map_cons, progs, CachedJac.unCall, Code.inline, Code.noCalls, Bool.and_eq_true] at ih ⊢
+        exact ⟨by rw [(hop a).1, ih.1], (hop a).2, ih.2⟩
+  rw [e]
+  exact Code.inline_of_noCalls hn
+
+theorem Lay.coldMod {M : Mod} {size : Nat} {Sl : Nat → Prop} (f : String) (h : Lay M size Sl) :
+    Lay (coldMod f M) size Sl :=
+  ⟨h.le, h.apart, h.mo, h.tmp⟩
+
+/-- The doubling of the end of the additions (`CachedJac.dblEnd`). -/
+theorem dblEnd_ok {K : WinCfg} {base : Addr} {size : Nat} {C : Curve}
+    {Sl : Nat → Prop} (hL : Lay K.M size Sl)
+    (hm : UnitMod C.p (2^(64*K.M.n))) {dbl : RcbSlots → Pt → Pt → List FOp} (hd : JDblOk C dbl)
+    {p o : Pt} (hA : RcbApart K.S p p o) (hSl : ∀ x ∈ rcbW K.S o ++ rcbR K.S p p, Sl x)
+    {V : List Nat} {E : Nat → Fe C} {s : State} (hI : Inv K.M base size C.p Sl V E s)
+    (hV : ∀ x ∈ rcbR K.S p p, x ∈ V) {P : Point C}
+    (hP : onCurve C P = true) (hJ : InvJ C (E p.x) (E p.y) (E p.z) P) :
+    WP isa (CachedJac.dblEnd K p o dbl).inline s fun t =>
+      ProgKeep K.M base (rcbW K.S o) s t ∧
+      Inv K.M base size C.p Sl ([o.x,o.y,o.z]++V) (runOps (dbl K.S p o) E) t ∧
+      InvJ C (runOps (dbl K.S p o) E o.x) (runOps (dbl K.S p o) E o.y)
+        (runOps (dbl K.S p o) E o.z) (Spec.Weierstrass.add P P) := by
+  rw [CachedJac.dblEnd]
+  split
+  · rename_i h
+    rw [coldDbl_inline h]
+    exact WP.mono (jacDouble_ok (M := coldMod "" K.M) (Lay.coldMod "" hL) hm hd hA hSl
+      (hI.coldMod "") hV hP hJ) fun t ⟨kt, it, jt⟩ =>
+      ⟨⟨kt.gpr, kt.rd, kt.wr, kt.mem⟩, it.of_coldMod hI.mod, jt⟩
+  split
+  · exact jacDouble_ok hL hm hd hA hSl hI hV hP hJ
+  split
+  · rename_i h
+    rw [dblCalls_inline h]
+    refine WP.mono (jacDoubleForward_ok (hL.inl false) hm hd hA hSl (hI.inl false) hV hP hJ) fun t ⟨kt, it, jt⟩ =>
+      ⟨kt.of_inl, it.of_inl, jt⟩
+  · exact jacDoubleForward_ok hL hm hd hA hSl hI hV hP hJ
+
 /-- The end of the additions (`CachedJac.addEnd`): `o` represents any `A`
 the values give, the double of `P` by `dbl`, the point at infinity, or the
 sum `jacEndTail` computes. -/
@@ -117,7 +263,7 @@ theorem addEnd_ok {K : WinCfg} {base : Addr} {size : Nat} {C : Curve}
         · exact hSl x (List.mem_append_left _ hx)
         · exact hSl x (List.mem_append_right _ (rcbR_self_mem _ _ _ hx))
       rw [hdbl hz hrz]
-      refine WP.mono (jacDoubleForward_ok hL hm hd hdA hdSl ie hpW hP hJP) fun t ⟨kt,it,jt⟩ => ?_
+      refine WP.mono (dblEnd_ok hL hm hd hdA hdSl ie hpW hP hJP) fun t ⟨kt,it,jt⟩ => ?_
       exact JacPost.prefix ⟨_,kt,it,jt⟩
         ((kd.mono (by regions_sub)).trans (ke.mono (by regions_sub)))
     · intro e ie ke hrz

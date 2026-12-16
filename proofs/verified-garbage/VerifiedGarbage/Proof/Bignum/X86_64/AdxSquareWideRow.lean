@@ -816,7 +816,7 @@ theorem row_ok {s : State} {B : Addr} {Z e eb w : Nat} (hs : Scr s B Z)
   have habp := (ka.gpr (by decide)).trans hbp
   by_cases h16 : w % 16 = 0
   · refine WP.ite true (by simp [eval, hz, h16]) (fun _ => ?_) (by simp)
-    have init : WP isa (.block [.mov .rbx (.reg .rbp), .mov32 .rcx (.imm 0), .mov32 .r14 (.imm 0)]) a
+    have init : WP isa (.block [.mov .rbx (.reg .rbp), .alu32 .xor .rcx (.reg .rcx), .alu32 .xor .r14 (.reg .r14)]) a
         fun t => t.gpr .rbx = BitVec.ofNat 64 w ∧ t.gpr .rcx = 0 ∧ t.gpr .r14 = 0 ∧
           t.mem = a.mem ∧ Keep [.rbx, .rcx, .r14] a t := by
       refine WP.mono (WP.keep [.rbx, .rcx, .r14] (Q := fun t => t.gpr .rbx = BitVec.ofNat 64 w ∧

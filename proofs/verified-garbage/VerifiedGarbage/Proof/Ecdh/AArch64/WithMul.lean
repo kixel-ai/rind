@@ -37,17 +37,17 @@ theorem exchange_eq_of_range {C : Curve} (hC : Law C) {d : Nat} {bs : List Byte}
 
 theorem exchangeWith_eq' (c : Cfg) (mq : Prog isa) : Impl.Ecdh.AArch64.Cfg.exchangeWith c mq =
     .seq (.block Impl.Ecdh.AArch64.Cfg.args)
-      (.seq (.seq (.block (c.setupWith none)) (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.block [])))
+      (.seq (.seq (c.setupP none) (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.block [])))
       (.seq (.block (Impl.Ecdh.AArch64.Cfg.peer c)) (.seq (Impl.Ecdh.AArch64.Cfg.validate c)
       (.seq mq (.seq c.pPow (Impl.Ecdh.AArch64.Cfg.middle c)))))) := rfl
 
 /-- `exchangeWith c mq` computes the specification, for `mq` computing `[d]P`
 (`MulOk`) and the registers that no instruction writes outside the
 products' (`untouched`) apart from them. -/
-theorem exchangeWith_ok' (hc : CfgOk c) (hC : Law c.C) {mq : Prog isa} (hm : MulOk c mq)
+theorem exchangeWithX_ok' (hc : CfgOk c) (hC : Law c.C) {mq : Prog isa} {Z : List Nat} (hm : MulOkX c mq Z)
     (hucl : ∀ r ∈ untouched, r ∉ clob c.n)
     (hmc : CallsKeep (Impl.Ecdh.AArch64.Cfg.middle c))
-    (hmu : KeepsUntouched (Impl.Ecdh.AArch64.Cfg.middle c)) {s₀ : State} (hp : EPre c s₀) :
+    (hmu : KeepsUntouched (Impl.Ecdh.AArch64.Cfg.middle c)) {s₀ : State} (hp : EPreX c Z s₀) :
     WP isa (Impl.Ecdh.AArch64.Cfg.exchangeWith c mq) s₀ fun s' =>
       (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧
       (∀ r ∈ untouched, s'.gpr r = s₀.gpr r) ∧ EPost c s₀ s' := by
@@ -109,7 +109,9 @@ theorem exchangeWith_ok' (hc : CfgOk c) (hC : Law c.C) {mq : Prog isa} (hm : Mul
   obtain hk₄ : sv c (s₀.gpr .x3) s₄ K = dk c s₀ := by
     rw [e₄ (by decide) (by decide) (by decide), e₃ (by decide) (by decide) (by decide), S₂.k]
     simp only [kv, dk, k₁.mem, x3₁]
-  refine hm hs₄ F₄ (peerPt_onCurve hc _ _ _) px_lt py_lt
+  refine hm hs₄ (fun z hz => ⟨hs₄.x0, by
+      rw [wr₄, k₃.wr, S₂.wr, k₁.wr, hp.wr]; exact List.mem_append_right _ (List.mem_map.mpr ⟨z, hz, rfl⟩),
+      hp.z_fit z hz, hp.z_enc z hz⟩) F₄ (peerPt_onCurve hc _ _ _) px_lt py_lt
     (peerPt_rep hC _ _ _ px py |> fun h => by
       show Rep c.C (toM c.C.p (2 ^ (64 * c.n)) (sv c (s₀.gpr .x3) s₄ PX))
         (toM c.C.p (2 ^ (64 * c.n)) (sv c (s₀.gpr .x3) s₄ PY))
@@ -156,7 +158,7 @@ theorem exchangeWith_ok' (hc : CfgOk c) (hC : Law c.C) {mq : Prog isa} (hm : Mul
       peerPt c (s₀.mem (s₀.gpr .x2) = 4) (sv c (s₀.gpr .x3) s₃ E) (sv c (s₀.gpr .x3) s₃ QY) =
         .affine ⟨_, h.2.1⟩ ⟨_, h.2.2.1⟩ := fun h => by
     unfold peerPt; rw [dite_eq_left ⟨⟨⟨h.1, h.2.1⟩, h.2.2.1⟩, h.2.2.2⟩]
-  have hR := L.q
+  obtain ⟨_, hR⟩ := L.q
   rw [hk₄] at hR
   obtain hxoX : Fin.ofNat c.C.p xv = tmv c.C c.n (s₀.gpr .x3) s₅ (c.sl RX) *
       tmv c.C c.n (s₀.gpr .x3) s₅ (c.sl RZ) ^ (c.C.p - 2) := by rw [hxv, L.acc]
@@ -188,5 +190,15 @@ theorem exchangeWith_ok' (hc : CfgOk c) (hC : Law c.C) {mq : Prog isa} (hm : Mul
       · rw [← hD₅]; exact h.1.2.2
     rw [ite_eq_right hcond]
     exact ⟨by rw [ret, hok]; rfl, by rw [bytes, hok]; rfl⟩
+
+/-- `exchangeWithX_ok'`, for a multiplication that writes only within `size`. -/
+theorem exchangeWith_ok' (hc : CfgOk c) (hC : Law c.C) {mq : Prog isa} (hm : MulOk c mq)
+    (hucl : ∀ r ∈ untouched, r ∉ clob c.n)
+    (hmc : CallsKeep (Impl.Ecdh.AArch64.Cfg.middle c))
+    (hmu : KeepsUntouched (Impl.Ecdh.AArch64.Cfg.middle c)) {s₀ : State} (hp : EPre c s₀) :
+    WP isa (Impl.Ecdh.AArch64.Cfg.exchangeWith c mq) s₀ fun s' =>
+      (∀ r ∈ Cfg.saved.map Prod.fst, s'.gpr r = s₀.gpr r) ∧
+      (∀ r ∈ untouched, s'.gpr r = s₀.gpr r) ∧ EPost c s₀ s' :=
+  exchangeWithX_ok' hc hC (MulWithInverseOk.x hm []) hucl hmc hmu hp.toX
 
 end VG.Proof.Ecdh.AArch64

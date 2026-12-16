@@ -104,9 +104,9 @@ theorem eqOne_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hg : Goo
       hl (sArr aOne) (by decide), hg.hdr.hw, hg.hdr.harr aR (by decide), hg.hdr.harr aOne (by decide)]) rfl)
     fun s₁ ⟨⟨h12, hbx, h10, hbp, hm₁⟩, k₁⟩ => ?_)
   have hs₁ := hg.scr.congr k₁.2.2
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
       OrInv s₁ B Z (fun j => ∀ i < j, word s₁.mem B (slot w aR + 8 * i) = word s₁.mem B (slot w aOne + 8 * i))
-        0 t := fun t h14 hm k _ =>
+        0 t := fun t h14 hm k =>
     ⟨hs₁.congr k.2.2, k.mono (by decide), hm, h14, by
       rw [(k.gpr (by decide) : t.gpr .rbp = s₁.gpr .rbp), hbp]
       exact ⟨fun _ i hi => absurd hi (Nat.not_lt_zero _), fun _ => rfl⟩⟩
@@ -197,8 +197,8 @@ theorem decM_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hg : Good
         hg.hdr.harr aM (by decide)]) rfl)
     fun s₁ ⟨⟨h12, hbx, hbp, hm₁⟩, k₁⟩ => ?_)
   have hs₁ := hg.scr.congr k₁.2.2
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
-      DecInv s₁ B Z (slot w aM) 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
+      DecInv s₁ B Z (slot w aM) 0 t := fun t h14 hm k =>
     ⟨hs₁.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨true, (k.gpr (by decide)).trans hbp, by rw [hm]; simp [wv]⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_arith) (by omega_arith) (DecInv s₁ B Z (slot w aM)) h0

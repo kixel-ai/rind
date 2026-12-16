@@ -20,7 +20,7 @@ structure BatchPowers (wn : Nat) (Ctx W P : Addr) (s : State) : Prop where
   ptr : s.mem.readW (powerSlotR wn s.sp).base 64 = P
   slot : InRegions (s.rd++s.wr) (powerSlotR wn s.sp).base 8
   reads : Covers [⟨P,128⟩] (s.rd++s.wr)
-  repr : Spec.Gcm.Powers8Repr s.mem P (ctxH s.mem Ctx)
+  repr : Proof.Gcm.Powers8Repr s.mem P (ctxH s.mem Ctx)
   slotWork : (powerSlotR wn s.sp).Disjoint (workR wn W)
   tableWork : (⟨P,128⟩ : Region).Disjoint (workR wn W)
   keyWork : (⟨Ctx+240#64,16⟩ : Region).Disjoint (workR wn W)
@@ -34,7 +34,7 @@ theorem BatchPowers.after {wn : Nat} {Ctx W P : Addr} {s t : State}
     by rw [sp]; exact p.slotWork,p.tableWork,p.keyWork⟩
   · rw [sp]; exact (frame.readW (r := powerSlotR wn s.sp) (Region.contains_self _ _)
       (by simpa only [List.mem_singleton,forall_eq] using p.slotWork) (by decide : 64/8<2^64)).trans p.ptr
-  · change Spec.Gcm.Powers8Repr t.mem P (blockAt t.mem (Ctx+240#64))
+  · change Proof.Gcm.Powers8Repr t.mem P (blockAt t.mem (Ctx+240#64))
     rw [key]; exact Proof.AesGcm.powers8Repr_congr (fun i hi => frame.bytes (R := ⟨P,128⟩)
       (by simpa only [List.mem_singleton,forall_eq] using p.tableWork) (by decide : 128≤2^64) hi) p.repr
 
@@ -67,7 +67,7 @@ theorem originalPowers {wn : Nat} {o s : State} (c : Caller o) (p : Prepared.Pow
   · exact (F.readW (r := powerSlotR wn s.sp) (Region.contains_self _ _)
       (by simpa only [List.mem_singleton,forall_eq] using slotAway) (by decide : 64/8<2^64)).trans (by rw [slot];rfl)
   · rw [slot]; apply widen; exact c.read _ _ ⟨callerArgs o,by simp,stackArg_contains o 2 (by decide)⟩
-  · change Spec.Gcm.Powers8Repr s.mem _ (blockAt s.mem (o.gpr .x0+240#64))
+  · change Proof.Gcm.Powers8Repr s.mem _ (blockAt s.mem (o.gpr .x0+240#64))
     rw [blockAt_frame F (by simpa only [List.mem_singleton,forall_eq] using keyAway)]
     exact Proof.AesGcm.powers8Repr_congr (fun i hi => F.bytes (R := Prepared.powerR o)
       (by simpa only [List.mem_singleton,forall_eq] using pwAway) (by decide : 128≤2^64) hi) p.repr

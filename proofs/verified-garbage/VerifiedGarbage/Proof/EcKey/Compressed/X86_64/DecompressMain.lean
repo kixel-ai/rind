@@ -22,6 +22,7 @@ import VerifiedGarbage.Proof.Ecdh.X86_64.Peer
 import VerifiedGarbage.Proof.Weierstrass.X86_64.Copy
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Weierstrass.X86_64.Pow
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 import VerifiedGarbage.Proof.Mont.X86_64.Ops
 import VerifiedGarbage.Proof.Weierstrass.X86_64.Fprog
 import VerifiedGarbage.Proof.Weierstrass.Law
@@ -99,9 +100,9 @@ theorem decompress_implies (I : Spec.EcKey.Instance)
 
 theorem decompress_post_patch (C : Spec.Weierstrass.Curve)
     (root : Spec.Weierstrass.Fe C → Spec.Weierstrass.Fe C) (s b : State) (hv : Mem) (u : Nat → BitVec 64)
-    (hs : (decompressContract C root).pre s) (hc : Clear (hole (s.gpr .rsp)) s)
+    (hs : (decompressContract C root).pre s) {H : Region} (hc : Clear H s)
     (hp : (decompressContract C root).post s b) :
-    (decompressContract C root).post s (b.patch (hole (s.gpr .rsp)) hv u) := by
+    (decompressContract C root).post s (b.patch H hv u) := by
   have hn : 2 * C.len + 1 ≤ 2 ^ 64 := by
     obtain ⟨_, _, _, _, _, _, _, hf, _⟩ := hs
     omega_using [hf]
@@ -149,8 +150,8 @@ theorem parityMask_ok {c : Cfg} {s : State} {base : Addr}
         (word s.mem base (c.sl D)).toNat % 2) ∧ Keeps [.rdx, .rcx] s s' := by
   apply WP.of_runBlock
   simp only [Impl.EcKey.Compressed.X86_64.parityMask, runBlock_cons, runStep_some, runBlock_nil,
-    exec, readSrc, readSrc32, execAlu, Option.map_some, Option.bind_some, State.load64,
-    State.setReg32, ea_sc, hs.rdi, ld_sc hs hy, ld_sc hs ht,
+    exec, readSrc, execAlu32_xor_self, execAlu, Option.map_some, Option.bind_some, State.load64,
+    ea_sc, hs.rdi, ld_sc hs hy, ld_sc hs ht,
     RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, ite_true, ite_false, reduceCtorEq,
     RegUpd.rd_setReg, RegUpd.wr_setReg, RegUpd.mem_setReg,
     Option.some.injEq, exists_eq_left']
@@ -773,7 +774,7 @@ theorem checkPoly_ok {c : Cfg} (hc : BaseCfgOk c) {base : Addr} {s : State}
     (hs : Scr s base size) (hM : ModOkW c.MP' size c.C.p s.mem base)
     (hy : sv c base s QY < c.C.p) (hr : sv c base s W2 < c.C.p)
     (hr2 : sv c base s R2P = c.R * c.R % c.C.p) :
-    WP isa (Impl.Weierstrass.X86_64.fprogB c.MP'
+    WP isa (Impl.Weierstrass.X86_64.coldFB c.decFn c.MP'
       (Impl.EcKey.Compressed.X86_64.checkRootOps c)).inline s (CheckPolyPost c base s) := by
   have h7 := hc.n10
   obtain hL : Lay c.MP' size (· ∈ checkSlots.map c.sl) := lay_map hc rfl rfl rfl (by decide)
@@ -793,7 +794,7 @@ theorem checkPoly_ok {c : Cfg} (hc : BaseCfgOk c) {base : Addr} {s : State}
         exact Nat.mod_lt _ (by have := hc.p_ge; omega_arith)
       · exact hr
   rw [checkOps_eq]
-  refine WP.mono (fprogB_ok hL (unitMod_pow_two hc.p_odd (64 * c.n)) _ I
+  refine WP.mono (coldFB_ok hL (unitMod_pow_two hc.p_odd (64 * c.n)) _ I
     (fun op hop x hx => ?_) (readsOk_rename c.sl checkN_reads)) fun t ⟨PK, IT⟩ => ?_
   · obtain ⟨op₀, h₀, rfl⟩ := List.mem_map.mp hop
     obtain hx' : x ∈ (op₀.out :: op₀.ins).map c.sl := by
@@ -846,7 +847,7 @@ theorem checkRoot_ok {c : Cfg} (hc : BaseCfgOk c) {base : Addr} {s : State}
   obtain hY := sl_le c h7 (i := QY) (by decide)
   obtain hD := sl_le c h7 (i := D) (by decide)
   change WP isa (.seq
-    (Impl.Weierstrass.X86_64.fprogB c.MP' (Impl.EcKey.Compressed.X86_64.checkRootOps c)).inline
+    (Impl.Weierstrass.X86_64.coldFB c.decFn c.MP' (Impl.EcKey.Compressed.X86_64.checkRootOps c)).inline
     (.block (Impl.EcKey.Compressed.X86_64.checkRootChecks c))) s _
   refine WP.seq (WP.mono (checkPoly_ok hc hs hM hy hr hr2) fun s₁ I => ?_)
   obtain flag₁ : word s₁.mem base (c.sl FLAG) = mask P := by
@@ -1023,12 +1024,12 @@ theorem rhs_ok {c : Cfg} (hc : BaseCfgOk c) {base : Addr} {s : State}
     (hs : Scr s base size) (hM : ModOkW c.MP' size c.C.p s.mem base)
     (hr2 : sv c base s R2P = c.R * c.R % c.C.p)
     (hap : sv c base s AP = c.mont c.C.a) (hbp : sv c base s BP = c.mont c.C.b) :
-    WP isa (Impl.Weierstrass.X86_64.fprogB c.MP' (rhsOps c)).inline s (RhsPost c base s) := by
+    WP isa (Impl.Weierstrass.X86_64.coldFB c.decFn c.MP' (rhsOps c)).inline s (RhsPost c base s) := by
   have h7 := hc.n10
   have hn := hs.nowrap
   obtain hpR := unitMod_pow_two hc.p_odd (64 * c.n)
-  rw [rhsOps_eq, fprogB_cons_iff]
-  refine WP.mono (slMulP_ok h7 hs hM (o := QXM) (a := E) (b := R2P) (by decide) (by decide)
+  rw [rhsOps_eq, coldFB_cons_iff]
+  refine WP.mono (slMulC_ok h7 hs hM (o := QXM) (a := E) (b := R2P) (by decide) (by decide)
     (by decide) (by decide) (by rw [hr2]; exact Nat.mod_lt _ (by have := hc.p_ge; omega_using [this])))
     fun s₁ ⟨k₁, lt₁, e₁⟩ => ?_
   obtain hs₁ := k₁.scr hs
@@ -1057,7 +1058,7 @@ theorem rhs_ok {c : Cfg} (hc : BaseCfgOk c) {base : Addr} {s : State}
       · show sv c base s₁ BP < _
         rw [b₁]
         exact Nat.mod_lt _ (by have := hc.p_ge; omega_using [lt₁])
-  refine WP.mono (fprogB_ok hL hpR _ I (fun op hop x hx => ?_)
+  refine WP.mono (coldFB_ok hL hpR _ I (fun op hop x hx => ?_)
     (readsOk_rename c.sl rhsTail_reads)) fun s₂ ⟨PK, I₂⟩ => ?_
   · obtain ⟨op₀, hop₀, rfl⟩ := List.mem_map.mp hop
     obtain hx' : x ∈ (op₀.out :: op₀.ins).map c.sl := by
@@ -1152,7 +1153,7 @@ theorem decompressFront_ok {c : Cfg} (hc : BaseCfgOk c) {s₀ : State} (hp : Dec
     WP isa (.seq (.block Impl.EcKey.Compressed.X86_64.args)
       (.seq (.block (c.setupWith none))
       (.seq (.block (Impl.EcKey.Compressed.X86_64.decompressPeer c))
-      (.seq (Impl.Weierstrass.X86_64.fprogB c.MP'
+      (.seq (Impl.Weierstrass.X86_64.coldFB c.decFn c.MP'
         (Impl.EcKey.Compressed.X86_64.rhsOps c)).inline rest)))) s₀ Q := by
   apply decompressStart_ok hc hp
   intro g s S
@@ -1231,10 +1232,10 @@ theorem selectRoot_ok {c : Cfg} (hc : BaseCfgOk c) {base : Addr} {s : State}
   obtain hW := sl_le c h7 (i := W0) (by decide)
   obtain hD := sl_le c h7 (i := D) (by decide)
   obtain hMP := sl_le c h7 (i := MP) (by decide)
-  change WP isa (.seq (opProg c.MP' (.mul (c.sl QY) (c.sl ACC) (c.sl ONE))).inline
+  change WP isa (.seq (Impl.Weierstrass.X86_64.coldFB c.decFn c.MP' [.mul (c.sl QY) (c.sl ACC) (c.sl ONE)]).inline
     (.block (opCode c.MP' (.sub (c.sl W0) (c.sl ZERO) (c.sl QY)) ++
       Impl.EcKey.Compressed.X86_64.parityMask c ++ sel c.n (c.sl QY) (c.sl QY) (c.sl W0)))) s _
-  refine WP.seq (WP.mono (slMulP_ok h7 hs hM (o := QY) (a := ACC) (b := ONE)
+  refine WP.seq (WP.mono (slMulC_ok h7 hs hM (o := QY) (a := ACC) (b := ONE)
     (by decide) (by decide) (by decide) (by decide) (by rw [hOne]; omega_using [hp3]))
     fun s₁ ⟨k₁, lt₁, e₁⟩ => ?_)
   obtain hs₁ := k₁.scr hs

@@ -559,7 +559,7 @@ theorem steps_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hs : Scr
 
 theorem fast_eq : fast = .seq (.block [.mov .rbx (.mem (hdr (sArr aR2))),
       .mov .r10 (.mem (hdr (sArr aN))), .mov .r12 (.mem (hdr sW)), .mov .r8 (.mem (hdr (sArr aTmp))),
-      .mov32 .rbp (.imm 0)])
+      .alu32 .xor .rbp (.reg .rbp)])
     (.seq (wordLoop 0 R2Words.negBody) (.seq (.block [.mov .r8 (.reg .rbx), .mov .rbx (.mem (hdr (sArr aAcc)))])
       (.seq R2Words.copyBack
         (.seq (.block [.mov .rbx (.mem (hdr (sArr aR2))), .mov .r8 (.mem (hdr (sArr aTmp)))])

@@ -981,7 +981,7 @@ theorem r2dChoice_ok {old : Prog isa} {s : State} {B : Addr} {Z w : Nat} {minv :
     (hold : ∀ t, Good t B Z w minv → t.mem = s.mem → Keep mmRegs s t →
       (word s.mem B (slot w aN + 8 * (w - 1))).toNat < 2 ^ 63 → WP isa old t Q)
     (hfast : ∀ t, Good t B Z w minv → t.mem = s.mem → Keep mmRegs s t →
-      2 ^ 63 ≤ (word s.mem B (slot w aN + 8 * (w - 1))).toNat → WP isa fast t Q) :
+      2 ^ 63 ≤ (word s.mem B (slot w aN + 8 * (w - 1))).toNat → WP isa fastCall t Q) :
     WP isa (choice old) s Q :=
   r2dChoiceWith_ok hg hZ hw hw' hold hfast
 
@@ -992,7 +992,7 @@ theorem r2dChoicePub_ok {old : Prog isa} {s : State} {B : Addr} {Z w : Nat} {min
     (hold : ∀ t, Good t B Z w minv → t.mem = s.mem → Keep mmRegs s t →
       (word s.mem B (slot w aN + 8 * (w - 1))).toNat < 2 ^ 63 → WP isa old t Q)
     (hfast : ∀ t, Good t B Z w minv → t.mem = s.mem → Keep mmRegs s t →
-      2 ^ 63 ≤ (word s.mem B (slot w aN + 8 * (w - 1))).toNat → WP isa fastPub t Q) :
+      2 ^ 63 ≤ (word s.mem B (slot w aN + 8 * (w - 1))).toNat → WP isa fastPubCall t Q) :
     WP isa (choicePub old) s Q :=
   r2dChoiceWith_ok hg hZ hw hw' hold hfast
 

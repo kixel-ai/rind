@@ -69,44 +69,47 @@ def absorbBlock (S : HSrc) (b : Nat) : List Instr :=
 
 /-- `vg_keccak_f1600_x3` on the pair at `x19`, the third state at `scratch`
 (`ST = 0`) and its working space at `x19 + 1536`, keeping `x30` after it. -/
-def x3call (sha3 : Bool) : Prog isa :=
+def x3call (sha3 : Bool) (via : Bool := false) : Prog isa :=
   .seq (.block [.addImm .x .x2 .x19 1536, .str .x .x30 .x2 128, .addImm .x .x0 .x19 0,
       .addImm .x .x1 .x28 0])
-    (.seq (.call (Impl.Sha3.AArch64.Hybrid.X3.name sha3) (Impl.Sha3.AArch64.Hybrid.X3.code sha3))
+    (.seq (Impl.Sha3.AArch64.callAs via 8 (Impl.Sha3.AArch64.Hybrid.X3.name sha3) (Impl.Sha3.AArch64.Hybrid.X3.code sha3))
       (.block [.ldr .x .x30 .x19 1664]))
 
-/-- The squeeze's tail: both states' first 21 words, and the next blocks. -/
-def squeezeTail : List Instr :=
-  Impl.Sha3.AArch64.Neon.X2.squeeze 21 .x19 .x20 .x21 ++ [.addImm .x .x20 .x20 168, .addImm .x .x21 .x21 168]
+/-- Block `b` of `pad(M)` into the third state: a whole block by a function
+shared by every pair, which reads it at `x1`. -/
+def absorbStep (S : HSrc) (b : Nat) : Prog isa :=
+  if 136 * b + 136 ≤ S.len then
+    .seq (.block (ptrTo .x1 S.r (S.base + 136 * b)))
+      (Paired.linked "vg_mlkem_absorb_136" (.block (absorbWords .x1 0 17)))
+  else .block (absorbBlock S b)
 
 /-- One main squeeze absorbing block `b`. -/
-def step3 (sha3 : Bool) (S : HSrc) (b : Nat) : Prog isa :=
-  .seq (.block (absorbBlock S b)) (.seq (x3call sha3) (.block squeezeTail))
+def step3 (sha3 : Bool) (S : HSrc) (b : Nat) (via : Bool := false) : Prog isa :=
+  .seq (absorbStep S b) (.seq (x3call (via := via) sha3) Paired.squeezeTailCall)
 
 /-- A main squeeze absorbing no block: `vg_keccak_f1600_x2` alone. -/
-def plainStep (sha3 : Bool) : Prog isa :=
-  .seq (VG.Impl.Sha3.AArch64.Neon.X2.call sha3 .x19 .x19 1536) (.block squeezeTail)
+abbrev plainStep (sha3 : Bool) (via : Bool := false) : Prog isa := Paired.plainStep (via := via) sha3
 
 /-- Main squeeze `k` of a pair absorbing blocks `j`, …, `j + m - 1`. -/
-def stepM (sha3 : Bool) (S : HSrc) (j m k : Nat) : Prog isa :=
-  if k < m then step3 sha3 S (j + k) else plainStep sha3
+def stepM (sha3 : Bool) (S : HSrc) (j m k : Nat) (via : Bool := false) : Prog isa :=
+  if k < m then step3 (via := via) sha3 S (j + k) else plainStep (via := via) sha3
 
 /-- The three main squeezes of a pair, the first `m` absorbing blocks `j`, …, `j + m - 1`. -/
-def squeezeM (sha3 : Bool) (S : HSrc) (j m : Nat) : Prog isa :=
-  .seq (stepM sha3 S j m 0) (.seq (stepM sha3 S j m 1) (stepM sha3 S j m 2))
+def squeezeM (sha3 : Bool) (S : HSrc) (j m : Nat) (via : Bool := false) : Prog isa :=
+  .seq (stepM (via := via) sha3 S j m 0) (.seq (stepM (via := via) sha3 S j m 1) (stepM (via := via) sha3 S j m 2))
 
 /-- `Paired.pair` with `squeezeM` for the three main squeezes, its seed at `sb`,
 its working space at `ss` and its entries at `off`. -/
-def pairM (sha3 : Bool) (sb ss off : Nat) (L : KemLay) (S : HSrc) (a j m : Nat) (w16 : Bool := false) : Prog isa :=
-  seqs [.block (Paired.init sb ss a (a+1) L.k), squeezeM sha3 S j m, .block Rej8.rejConsts,
+def pairM (sha3 : Bool) (sb ss off : Nat) (L : KemLay) (S : HSrc) (a j m : Nat) (w16 : Bool := false) (via : Bool := false) : Prog isa :=
+  seqs [Paired.initCall sb ss a (a+1) L.k, squeezeM (via := via) sha3 S j m,
     Paired.rejectBoth (off+1024*a) (off+1024*(a+1)) w16,
-    .ite (.zero .x .x6) (Paired.extraPair sha3 w16) (.block []),
+    .ite (.zero .x .x6) (Paired.extraPairCall (via := via) sha3 w16) (.block []),
     .block ((Paired.saved.zipIdx.reverse.map fun (r,i) => .ldr .x r .x19 (1800+8*i)))]
 
 /-- `Paired.pair` (encapsulation) whose three main squeezes absorb blocks `3i`, `3i + 1`
 and `3i + 2`. -/
-def pair3 (sha3 : Bool) (L : KemLay) (S : HSrc) (a i : Nat) (w16 : Bool := false) : Prog isa :=
-  pairM sha3 SB SS AH L S a (3 * i) 3 w16
+def pair3 (sha3 : Bool) (L : KemLay) (S : HSrc) (a i : Nat) (w16 : Bool := false) (via : Bool := false) : Prog isa :=
+  pairM (via := via) sha3 SB SS AH L S a (3 * i) 3 w16
 
 /-- The prologue, `m`, the all-zero third state and `ρ`. -/
 def startH (L : KemLay) : Prog isa :=

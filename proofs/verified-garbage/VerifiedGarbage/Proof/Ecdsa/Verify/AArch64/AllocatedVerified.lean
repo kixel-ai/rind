@@ -101,12 +101,10 @@ public import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedTiming
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.FastNaf9
 import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedFixedDigitTiming
 import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedDigitTiming
-import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.CT
 meta import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedTiming
 meta import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedFixedDigitTiming
 meta import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.JointInitTiming
 meta import VerifiedGarbage.Proof.Weierstrass.AArch64.JointFixedDigitTiming
-meta import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.CT
 meta import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.NafWindowTiming
 meta import VerifiedGarbage.Proof.Ecdsa.AArch64.Stages
 public import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.AllocatedFieldTiming
@@ -130,9 +128,7 @@ meta import VerifiedGarbage.Proof.Weierstrass.AArch64.NafDigitRead
 meta import VerifiedGarbage.Proof.Weierstrass.AArch64.JacTableTiming
 meta import VerifiedGarbage.Proof.Weierstrass.AArch64.NafNeg
 meta import VerifiedGarbage.Proof.Weierstrass.AArch64.CachedAddTiming
-import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.P256ED
 meta import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.ArithmeticJacTail
-meta import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.P256ED
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.FastNafLoop
 import VerifiedGarbage.Proof.Weierstrass.AArch64.FastNafDigits
 import VerifiedGarbage.Proof.Framework.PlainSimp
@@ -197,7 +193,7 @@ theorem verify_of_joint_inverse (hc : CfgOk c) {ts : String} {ws : List (BitVec 
       WP isa (.seq (Impl.Ecdsa.Verify.AArch64.Cfg.scalars c) (.seq inverse
         (.seq (Impl.Ecdsa.Verify.AArch64.Cfg.uv c) rest))) s Q)
     (heq : program =
-      .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) (.seq (.seq (.block (c.setupWith (some D)))
+      .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) (.seq (.seq (c.setupP (some D))
       (.seq (bits (c.sl K) (bitsAt c.n 0) (8*c.n)) (.block [])))
       (.seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.loadS c)) (.seq (.block (Impl.Ecdh.AArch64.Cfg.peer c))
       (.seq (Impl.Ecdh.AArch64.Cfg.validate c) (.seq (Impl.Ecdsa.Verify.AArch64.Cfg.scalars c)
@@ -637,7 +633,7 @@ theorem cachedAdd_checks : CachedField.Checks where
     exact Forward.ArithmeticJacTail.ct
   double := by
     dsimp only [CachedField.ops]
-    exact Forward.rd_ct
+    jac_field_ct
   infinity := by jac_field_ct
 
 end VG.Proof.Ecdsa.Verify.AArch64
@@ -932,7 +928,7 @@ theorem cachedAdd_relCT (raw : RawCorrect) {base : Addr}
             · exact hSl x (List.mem_append_right _ (rcbR_self_mem _ _ _ hx))
           have hv : ∀ x∈rcbR K.S K.R K.R, x∈validAfter head V :=
             fun x hx => oldV x (hV x (rcbR_self_mem _ _ _ hx))
-          have hd := Forward.field_outputs_relCT Forward.Production.cases (base:=base) (E:=runOps head E) hL hAl (callOf_small (by decide)) hm hdA hdSl hv (by
+          have hd := Forward.field_outputs_relCT (base:=base) (E:=runOps head E) hL hAl (callOf_small (by decide)) hm hdA hdSl hv (by
             change FieldCT (VG.Impl.P256.VerifyDouble.double K.M K.S K.R K.D)
             rw [ke]
             simpa only [CachedField.ops] using hc.double)
@@ -1218,7 +1214,7 @@ theorem jointMixed_checks : JointMixedChecks P256Joint.cfg.K P256Joint.cfg.K.R
   init := by jac_field_ct
   head := Forward.ArithmeticMixedHead.ct
   tail := Forward.ArithmeticMixedTail.ct
-  double := Forward.rd_ct
+  double := by jac_field_ct
   infinity := by jac_field_ct
 
 theorem jointFixed_checks : JointFixedChecks P256Joint.cfg where

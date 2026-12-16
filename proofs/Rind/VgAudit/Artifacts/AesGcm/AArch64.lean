@@ -7,35 +7,35 @@ import all VerifiedGarbage.Artifacts.AesGcm.AArch64
 
 set_option format.width 200
 
-@[expose] public def rind.vg.aarch64.vg_aes_gcm_store_powers_aes.artifact :=
-  rind.vg.artifact VG.Artifacts.AesGcm.AArch64.artifacts "vg_aes_gcm_store_powers_aes" (by decide +kernel)
+@[expose] public def rind.vg.aarch64.vg_aes_gcm_prepare_aes.artifact :=
+  rind.vg.artifact VG.Artifacts.AesGcm.AArch64.artifacts "vg_aes_gcm_prepare_aes" (by decide +kernel)
 
-public def rind.vg.aarch64.vg_aes_gcm_store_powers_aes :
-    rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_aes_gcm_store_powers_aes" :=
-  rind.vg.ofVerified rind.vg.aarch64.vg_aes_gcm_store_powers_aes.artifact.verified.verified rfl
+public def rind.vg.aarch64.vg_aes_gcm_prepare_aes :
+    rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_aes_gcm_prepare_aes" :=
+  rind.vg.ofVerified rind.vg.aarch64.vg_aes_gcm_prepare_aes.artifact.verified.verified rfl
 
-/-- info: 'rind.vg.aarch64.vg_aes_gcm_store_powers_aes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.vg.aarch64.vg_aes_gcm_store_powers_aes
+/-- info: 'rind.vg.aarch64.vg_aes_gcm_prepare_aes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.vg.aarch64.vg_aes_gcm_prepare_aes
 
-@[expose] public def rind.vg.aarch64.vg_aes_gcm_seal_with_powers_aes.artifact :=
-  rind.vg.artifact VG.Artifacts.AesGcm.AArch64.artifacts "vg_aes_gcm_seal_with_powers_aes" (by decide +kernel)
+@[expose] public def rind.vg.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes.artifact :=
+  rind.vg.artifact VG.Artifacts.AesGcm.AArch64.artifacts "vg_aes_gcm_seal_contiguous_prepared_aes" (by decide +kernel)
 
-public def rind.vg.aarch64.vg_aes_gcm_seal_with_powers_aes :
-    rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_aes_gcm_seal_with_powers_aes" :=
-  rind.vg.ofVerified rind.vg.aarch64.vg_aes_gcm_seal_with_powers_aes.artifact.verified.verified rfl
+public def rind.vg.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes :
+    rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_aes_gcm_seal_contiguous_prepared_aes" :=
+  rind.vg.ofVerified rind.vg.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes.artifact.verified.verified rfl
 
-/-- info: 'rind.vg.aarch64.vg_aes_gcm_seal_with_powers_aes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.vg.aarch64.vg_aes_gcm_seal_with_powers_aes
+/-- info: 'rind.vg.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.vg.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes
 
-@[expose] public def rind.vg.aarch64.vg_aes_gcm_open_with_powers_aes.artifact :=
-  rind.vg.artifact VG.Artifacts.AesGcm.AArch64.artifacts "vg_aes_gcm_open_with_powers_aes" (by decide +kernel)
+@[expose] public def rind.vg.aarch64.vg_aes_gcm_open_prepared_aes.artifact :=
+  rind.vg.artifact VG.Artifacts.AesGcm.AArch64.artifacts "vg_aes_gcm_open_prepared_aes" (by decide +kernel)
 
-public def rind.vg.aarch64.vg_aes_gcm_open_with_powers_aes :
-    rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_aes_gcm_open_with_powers_aes" :=
-  rind.vg.ofVerified rind.vg.aarch64.vg_aes_gcm_open_with_powers_aes.artifact.verified.verified rfl
+public def rind.vg.aarch64.vg_aes_gcm_open_prepared_aes :
+    rind.vg.Source VG.AArch64.target Cosim.Progs.aarch64Routines "vg_aes_gcm_open_prepared_aes" :=
+  rind.vg.ofVerified rind.vg.aarch64.vg_aes_gcm_open_prepared_aes.artifact.verified.verified rfl
 
-/-- info: 'rind.vg.aarch64.vg_aes_gcm_open_with_powers_aes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms rind.vg.aarch64.vg_aes_gcm_open_with_powers_aes
+/-- info: 'rind.vg.aarch64.vg_aes_gcm_open_prepared_aes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.vg.aarch64.vg_aes_gcm_open_prepared_aes

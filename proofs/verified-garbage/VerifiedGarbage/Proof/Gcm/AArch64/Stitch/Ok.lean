@@ -11,11 +11,10 @@ import VerifiedGarbage.Proof.Aes.AArch64.CodeLit
 import VerifiedGarbage.Proof.Framework.Contract
 
 /-!
-# Interleaved counter mode and GHASH on AArch64: `enc` and `dec`
+# Interleaved counter mode and GHASH on AArch64: the setup and `open`'s loop
 
-Untrusted: everything here is checked by Lean. `enc_ok`, `dec_ok`: from a
-state of `KPre`, `Impl.Gcm.AArch64.Stitch.enc` and `dec` meet `EPost` and
-`DPost`, for any `ghPart` that is GHASH (`Gh8Ok`, proven in
+Untrusted: everything here is checked by Lean. `setup_ok`, `decLoop_ok`
+and `byRounds_ok`, for any `ghPart` that is GHASH (`Gh8Ok`, proven in
 `Proof/AesGcm/AArch64/GhashImpls.lean`).
 -/
 
@@ -114,18 +113,18 @@ theorem setup_ok {s₀ : State} {to : Bool} (hp : KPreM s₀ to) (hb : Nat → B
 /-! ## The loops -/
 
 /-- `open`'s loop: each batch decrypted while it is hashed, the plaintext
-stored over it or, out of place, to the destination. -/
-theorem decLoop_ok {s₀ : State} {to : Bool} (hp : KPreM s₀ to) (gh : Gh8Ok) {s : State}
-    (hI : LInv s₀ to (blockO s₀) 0 0 s) :
-    WP isa (decLoop (rounds s₀) to) s (LInv s₀ to (blockO s₀) (nb s₀) (nb s₀)) := by
+stored to the destination. -/
+theorem decLoop_ok {s₀ : State} (hp : KPreM s₀ true) (gh : Gh8Ok) {s : State}
+    (hI : LInv s₀ true (blockO s₀) 0 0 s) :
+    WP isa (decLoop (rounds s₀)) s (LInv s₀ true (blockO s₀) (nb s₀) (nb s₀)) := by
   have hn := hp.n16
   have h1 := hp.nb1
-  let I : Nat → State → Prop := fun m s => ∃ h, m = nb s₀ - h ∧ h < nb s₀ ∧ LInv s₀ to (blockO s₀) h h s
-  have hstep : ∀ m s, I m s → WP isa (.block (decBody (rounds s₀) to)) s (fun s' =>
-      (AArch64.eval (.nonzero .x .x11) s' = some false ∧ LInv s₀ to (blockO s₀) (nb s₀) (nb s₀) s') ∨
+  let I : Nat → State → Prop := fun m s => ∃ h, m = nb s₀ - h ∧ h < nb s₀ ∧ LInv s₀ true (blockO s₀) h h s
+  have hstep : ∀ m s, I m s → WP isa (.block (decBody (rounds s₀))) s (fun s' =>
+      (AArch64.eval (.nonzero .x .x11) s' = some false ∧ LInv s₀ true (blockO s₀) (nb s₀) (nb s₀) s') ∨
       (AArch64.eval (.nonzero .x .x11) s' = some true ∧ ∃ m' < m, I m' s')) := by
     rintro m s ⟨h, rfl, hh, hI⟩
-    refine WP.mono (body_ok hp gh (c := h) (h := h) (o := 0) hh hh (by omega_arith) (.inl rfl) (fun _ => rfl) hI
+    refine WP.mono (body_ok hp gh hh hI
       fun j hj => Proof.Gcm.blockAt_congr fun k hk => by
         rw [Offset.add_add, hI.src hp (by omega_arith) (by omega_arith)]) fun s' hI' => ?_
     rw [eval_nonzero hI'.x11 (by omega_arith)]

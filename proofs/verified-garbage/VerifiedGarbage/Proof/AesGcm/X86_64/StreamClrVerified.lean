@@ -59,13 +59,6 @@ theorem clrState_gpr (v : VecLevel) (s : State) {r : Reg} (hr : r ∉ scratchReg
     (clrState v s).gpr r = s.gpr r := by
   simp [clrState, clearedG, clearedV, hr]
 
-theorem clrState_gpr_scratch (v : VecLevel) (s : State) {r : Reg} (hr : r ∈ scratchRegs) :
-    (clrState v s).gpr r = 0 := by
-  simp [clrState, clearedG, hr]
-
-theorem clrState_xmm (v : VecLevel) (s : State) (x : XReg) : (clrState v s).xmm x = 0 := by
-  simp [clrState, clearedG, clearedV, mem_xregs]
-
 theorem clrState_setRsp (v : VecLevel) (s : State) (a : Addr) :
     clrState v (s.setReg .rsp a) = (clrState v s).setReg .rsp a := by
   simp only [clrState, clearedG, clearedV, State.setReg, State.mk.injEq, and_true]
@@ -1037,47 +1030,16 @@ theorem streamEncryptClrB_framed (B : BlkFn CtxMode.base) :
       (Proof.AesGcm.streamEncryptRoundsContract X86_64.abi 2608) :=
   Verified.hoist lv (streamEncryptSB_framed (v.wrapC lv) (B.wrapC lv))
 
-theorem streamDecryptClrB_framed (B : BlkFn CtxMode.base) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2584 1 (streamDecryptClr (v.withBlk B) lv))
-      (Proof.AesGcm.streamDecryptRoundsContract X86_64.abi 2608) :=
-  Verified.hoist lv (streamDecryptSB_framed (v.wrapC lv) (B.wrapC lv))
-
 theorem streamEncryptClr16_framed (B : BlkFn CtxMode.prepared16) :
     Verified X86_64.target
       (Impl.StackScratch.X86_64.withStackArgScratch 2584 1 (streamEncryptClr (v.withBlk B) lv))
       (Proof.AesGcm.streamEncryptPrepared16RoundsContract X86_64.abi 2608) :=
   Verified.hoist lv (streamEncryptSPrepared16_framed (v.wrapC lv) (B.wrapC lv))
 
-theorem streamDecryptClr16_framed (B : BlkFn CtxMode.prepared16) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2584 1 (streamDecryptClr (v.withBlk B) lv))
-      (Proof.AesGcm.streamDecryptPrepared16RoundsContract X86_64.abi 2608) :=
-  Verified.hoist lv (streamDecryptSPrepared16_framed (v.wrapC lv) (B.wrapC lv))
-
-theorem streamEncryptClr48_framed (B : BlkFn CtxMode.prepared) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2584 1 (streamEncryptClr (v.withBlk B) lv))
-      (Proof.AesGcm.streamEncryptPreparedRoundsContract X86_64.abi 2608) :=
-  Verified.hoist lv (streamEncryptSPrepared_framed (v.wrapC lv) (B.wrapC lv))
-
-theorem streamDecryptClr48_framed (B : BlkFn CtxMode.prepared) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2584 1 (streamDecryptClr (v.withBlk B) lv))
-      (Proof.AesGcm.streamDecryptPreparedRoundsContract X86_64.abi 2608) :=
-  Verified.hoist lv (streamDecryptSPrepared_framed (v.wrapC lv) (B.wrapC lv))
-
 theorem streamEncryptClr_spSafe {M : CtxMode} (B : BlkFn M) :
     (Impl.StackScratch.X86_64.withStackArgScratch 2584 1 (streamEncryptClr (v.withBlk B) lv)).all
       (fun i => !X86_64.isa.writesSp i) = true := by
   have h := X86_64.withStackArgScratch_spSafe (bytes := 2584) (m := 1) (streamEncryptSM_spSafe (v.wrapC lv) (B.wrapC lv))
-  rw [← hoist_all lv] at h
-  exact h
-
-theorem streamDecryptClr_spSafe {M : CtxMode} (B : BlkFn M) :
-    (Impl.StackScratch.X86_64.withStackArgScratch 2584 1 (streamDecryptClr (v.withBlk B) lv)).all
-      (fun i => !X86_64.isa.writesSp i) = true := by
-  have h := X86_64.withStackArgScratch_spSafe (bytes := 2584) (m := 1) (streamDecryptSM_spSafe (v.wrapC lv) (B.wrapC lv))
   rw [← hoist_all lv] at h
   exact h
 

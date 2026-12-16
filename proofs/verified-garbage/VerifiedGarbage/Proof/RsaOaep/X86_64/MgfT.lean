@@ -490,7 +490,7 @@ theorem tabHead_ok {u : State} {F S p : Addr} (L : Lay u F S) {V : Nat → Byte}
   obtain R1 := R.wf G' (k := 36) (by decide) (BitVec.ofNat 64 G.D)
   rw [show off F (8 * 36) = off F sD from rfl] at R1
   rw [show tabHead lay sTab sD = [.mov .rax (.mem (sp sTab)), .mov .rax (.mem (at_ .rax 48)), .store (sp sD) .rax] ++
-    [.mov32 .rax (.imm 0), .store (sp lay.sCtr) .rax, .store (sp lay.sDone) .rax] from rfl, WP.block_append_iff]
+    [.alu32 .xor .rax (.reg .rax), .store (sp lay.sCtr) .rax, .store (sp lay.sDone) .rax] from rfl, WP.block_append_iff]
   refine WP.mono (WP.keep [.rax] (Q := fun u' => u'.mem = u.mem.writeW (off F sD) (BitVec.ofNat 64 G.D) ∧
       u'.syms = u.syms) ?_ rfl) fun u1 ⟨⟨hm, hs⟩, k⟩ => ?_
   · xrun [ea_sp, VG.Proof.RsaOaep.X86_64.ea_at, L.rsp, L.ld (d := sTab) (by decide),
