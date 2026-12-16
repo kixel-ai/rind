@@ -91,8 +91,9 @@ gdb.execute("queue-signal 0")
 for name, got in GOT.items():
     print("LIBC {} {:#x}".format(name, int(gdb.parse_and_eval("*(unsigned long *){}".format(base + got)))))
 for line in open("/proc/{}/maps".format(pid)):
-    if os.path.basename(line.split()[-1]).startswith("libc.so"):
-        print("FILE " + line.split()[-1])
+    fields = line.split()
+    if fields[2] == "00000000" and os.path.basename(fields[-1]).startswith("libc.so"):
+        print("FILE 0x{} {}".format(fields[0].split("-")[0], fields[-1]))
         break
 if arch == "aarch64":
     print("TPIDR {:#x}".format(int(gdb.parse_and_eval("(unsigned long)$tpidr"))))
@@ -215,7 +216,8 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # enough to give it, by mnemonic: each takes objdump's operands and returns
 # the statement for that encoding, or None for a form it does not know,
 # where BINSEC still stops. The script stubs each encoding of these that the
-# test binary and glibc hold, since BINSEC matches an opcode byte for byte.
+# test binary and glibc hold, since BINSEC matches an opcode byte for byte,
+# and each instruction with a RIP-relative operand at its own address.
 # s2n-bignum's P-521 code sets the carry with `stc`, LLVM tests the portable
 # P-256 and P-384 for zero with `movmskps`, and permutes lanes of the AVX2
 # Edwards arithmetic and ML-KEM with `vpermpd`, and aws-lc's AVX2 ML-DSA
@@ -235,9 +237,9 @@ GP.update(("r{}d".format(n), "r{}".format(n)) for n in range(8, 16))
 
 def memory(op, size):
     """The `size` bytes at memory operand `op`, a 64-bit register plus a
-    displacement, or None for another form, such as one that is relative to
-    the instruction's own address, which a stub matched by its bytes cannot
-    know."""
+    displacement or an address `resolve` gave, or None for another form."""
+    if re.fullmatch(r"0x[0-9a-f]+", op):
+        return "@[{}, {}]".format(op, size)
     m = re.fullmatch(r"(-?0x[0-9a-f]+)?\(%(r[a-z\d]+)\)", op)
     if not m or m[2] == "rip":
         return None
@@ -420,48 +422,96 @@ def test_umaxp():
 
 @functools.cache
 def disassembly(target, path):
-    """Each distinct encoding in `path` of a mnemonic in `STUBS`, with its
-    mnemonic and operands."""
-    handlers = STUBS.get(arch(target), {})
+    """`encodings` of the file at `path`."""
     out = subprocess.run(
-        ["objdump", "-d", "--insn-width=16", "--no-addresses", path],
+        ["objdump", "-d", "--insn-width=16", path],
         stdout=subprocess.PIPE,
         check=True,
         encoding="utf-8",
     ).stdout
+    return encodings(target, out)
+
+
+def encodings(target, out):
+    """Each distinct encoding in objdump's output `out` of a mnemonic in
+    `STUBS`, with its mnemonic, its operands, and the address in the file of
+    each instruction it encodes."""
+    handlers = STUBS.get(arch(target), {})
     found = {}
     for line in out.splitlines():
         fields = line.strip().split("\t")
-        if len(fields) < 2:
+        if len(fields) < 3 or not re.fullmatch(r"[0-9a-f]+:", fields[0]):
             continue
         # aarch64's objdump puts a tab between mnemonic and operands, and
         # each target ends a line with a comment or a symbol.
-        text = re.split(r"\s+(?://|# |<)", " ".join(fields[1:]))[0].split(None, 1)
+        text = re.split(r"\s+(?://|# |<)", " ".join(fields[2:]))[0].split(None, 1)
         if not text or text[0] not in handlers:
             continue
         # Operands split at commas outside a register list or memory operand.
         ops = re.split(r",\s*(?![^{(]*[})])", text[1].strip()) if len(text) > 1 else []
         # aarch64's objdump prints each instruction as a little-endian word.
-        opcode = bytes.fromhex(fields[0].replace(" ", ""))
+        opcode = bytes.fromhex(fields[1].replace(" ", ""))
         if arch(target) == "aarch64":
             opcode = opcode[::-1]
-        found.setdefault(opcode, (text[0], ops))
+        found.setdefault(opcode, (text[0], ops, []))[2].append(int(fields[0][:-1], 16))
     return found
 
 
-def stubs(target, files, tpidr):
-    """The `replace opcode` stub of each encoding in `files` of a mnemonic in
-    `STUBS`."""
+RIP = re.compile(r"(-?0x[0-9a-f]+)?\(%rip\)")
+
+
+def resolve(op, following):
+    """A RIP-relative operand as the address it names, given that of the
+    instruction `following` its own, and any other operand as it is."""
+    m = RIP.fullmatch(op)
+    return "{:#x}".format(following + int(m[1] or "0", 16) & 2**64 - 1) if m else op
+
+
+def stubs(target, images, tpidr):
+    """The stub of each encoding in `images`, pairs of the address an image
+    is loaded at and its `encodings`, of a mnemonic in `STUBS`. One
+    `replace opcode` covers an encoding everywhere, but for a RIP-relative
+    operand, which names other memory at each instruction: each of those
+    takes a stub at its own address, which jumps to the next instruction."""
     handlers = STUBS.get(arch(target), {})
     found = {}
-    for path in files:
-        for opcode, (mnemonic, ops) in disassembly(target, path).items():
-            found.setdefault(opcode, handlers[mnemonic](ops, tpidr))
+    for base, encoded in images:
+        for opcode, (mnemonic, ops, addrs) in encoded.items():
+            if not any(RIP.fullmatch(op) for op in ops):
+                found.setdefault("opcode " + opcode.hex(" "), (handlers[mnemonic](ops, tpidr), ""))
+                continue
+            for addr in addrs:
+                following = base + addr + len(opcode)
+                stmt = handlers[mnemonic]([resolve(op, following) for op in ops], tpidr)
+                found["{:#x}".format(base + addr)] = (stmt, "  jump at {:#x}\n".format(following))
     return "".join(
-        "\nreplace opcode {} by\n  {}\nend\n".format(opcode.hex(" "), stmt.replace("\n", "\n  "))
-        for opcode, stmt in found.items()
+        "\nreplace {} by\n  {}\n{}end\n".format(where, stmt.replace("\n", "\n  "), jump)
+        for where, (stmt, jump) in found.items()
         if stmt
     )
+
+
+def test_stubs():
+    # Two loads with the same bytes, one with a negative displacement, and
+    # one from a register, which appears twice.
+    encoded = encodings(
+        "x86_64-unknown-linux-gnu",
+        "0000000000001000 <f>:\n"
+        "    1000:\tc4 e2 7d 1a 05 f7 0f 00 00 \tvbroadcastf128 0xff7(%rip),%ymm0        # 2000 <a>\n"
+        "    1009:\tc4 e2 7d 1a 05 f7 0f 00 00 \tvbroadcastf128 0xff7(%rip),%ymm0        # 2009 <a+0x9>\n"
+        "    1012:\tc4 e2 7d 1a 0d e5 ff ff ff \tvbroadcastf128 -0x1b(%rip),%ymm1        # 1000 <f>\n"
+        "    101b:\tc4 e2 7d 1a 57 10 \tvbroadcastf128 0x10(%rdi),%ymm2\n"
+        "    1021:\tc4 e2 7d 1a 57 10 \tvbroadcastf128 0x10(%rdi),%ymm2\n",
+    )
+    site = "\nreplace {:#x} by\n  ymm{} := @[{:#x}, 16] :: @[{:#x}, 16]\n  jump at {:#x}\nend\n"
+    register = "\nreplace opcode c4 e2 7d 1a 57 10 by\n  ymm2 := @[rdi + 0x10, 16] :: @[rdi + 0x10, 16]\nend\n"
+    for base in (0, 0x555555554000):
+        assert stubs("x86_64-unknown-linux-gnu", [(base, encoded)], None) == (
+            site.format(base + 0x1000, 0, base + 0x2000, base + 0x2000, base + 0x1009)
+            + site.format(base + 0x1009, 0, base + 0x2009, base + 0x2009, base + 0x1012)
+            + site.format(base + 0x1012, 1, base + 0x1000, base + 0x1000, base + 0x101B)
+            + register
+        )
 
 
 # Each function in `LIBC` as a byte loop, which reads and writes only the
@@ -652,7 +702,7 @@ def dump(exe, name, target, tmp):
     symbols = dict((m[1], int(m[2], 16)) for m in re.finditer(r"^SYMBOL (\S+) (\S+)$", out, re.M))
     libc = dict((m[1], int(m[2], 16)) for m in re.finditer(r"^LIBC (\S+) (\S+)$", out, re.M))
     public = [bytes.fromhex(m) for m in re.findall(r"^PUBLIC ([0-9a-f]*)$", out, re.M)]
-    libc_file = re.search(r"^FILE (.+)$", out, re.M)
+    libc_file = re.search(r"^FILE (\S+) (.+)$", out, re.M)
     tpidr = re.search(r"^TPIDR (\S+)$", out, re.M)
     exit = re.search(r"^EXIT (\d+)$", out, re.M)
     if len(set(symbols.values())) != len(SYMBOLS) or len(libc) != len(got):
@@ -660,7 +710,8 @@ def dump(exe, name, target, tmp):
     if not exit or exit[1] != "0" or not libc_file or not base or not os.path.exists(core):
         sys.exit("ct-binsec: {} failed under gdb:\n{}".format(name, out))
     keep_first_thread(core)
-    stubbed = stubs(target, [exe, libc_file[1]], int(tpidr[1], 16) if tpidr else None)
+    images = [(int(addr, 16), disassembly(target, path)) for addr, path in ((base[1], exe), libc_file.groups())]
+    stubbed = stubs(target, images, int(tpidr[1], 16) if tpidr else None)
     stubbed += contract_stubs(target, {n: int(base[1], 16) + a for n, a in contracts.items()})
     return core, symbols, libc, public, stubbed
 
@@ -886,4 +937,5 @@ def main():
 
 
 test_umaxp()
+test_stubs()
 main()
