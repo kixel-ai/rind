@@ -147,7 +147,7 @@ def keepWords : List Instr :=
 /-- Keep `rsi` and `rdx` in the scratch space, and point `rsi` at the table
 and `rdx` at its start. -/
 def enter : List Instr :=
-  [.store (at_ .rcx 1312) .rsi, .store (at_ .rcx 1320) .rdx, .leaSym .rsi kSym, .mov .rdx (.imm 0)]
+  [.store (at_ .rcx 1312) .rsi, .store (at_ .rcx 1320) .rdx, .leaSym .rsi kSym, .alu32 .xor .rdx (.reg .rdx)]
 
 /-- Get back `rsi` and `rdx`. -/
 def leave : List Instr := [.mov .rsi (.mem (at_ .rcx 1312)), .mov .rdx (.mem (at_ .rcx 1320))]

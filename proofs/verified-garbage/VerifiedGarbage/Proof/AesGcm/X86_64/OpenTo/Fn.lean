@@ -273,26 +273,27 @@ def OpenFn.ofPrepared16 (f : Fn)
 theorem openSpecF_pre {t : Nat} {s : State} (h : openPreK (CtxMode.flaggedT t) s) :
     (Proof.AesGcm.Flag.openRoundsContractB t X86_64.abi 2632).pre s := by
   sig_split h
-  sig_pre [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Spec.Gcm.openPreparedSig,
+  sig_pre [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Proof.Gcm.wide_words,
     Spec.Gcm.openPreparedPre, X86_64.abi, X86_64.argRegs]
-  sig_reduce [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Spec.Gcm.openPreparedSig,
+  sig_reduce [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Proof.Gcm.wide_words,
     Spec.Gcm.openPreparedPre, X86_64.abi, X86_64.argRegs, Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.ret,
     X86_64.stackArg, X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below]
   simp only [Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.ret, X86_64.stackArg,
-    X86_64.stackArgAddr, VG.X86_64.below, Nat.mul_one, Proof.AesGcm.rounds, CtxMode.flaggedT, Spec.Gcm.PreparedRepr,
-    Spec.Gcm.powerCount, VG.Proof.Gcm.X86_64.Stitch.PowersN, Spec.Gcm.PreparedPowersRepr,
-    Spec.Gcm.PreparedPowers16Repr] at *
+    X86_64.stackArgAddr, VG.X86_64.below, Nat.mul_one, Proof.AesGcm.rounds, CtxMode.flaggedT, Spec.Gcm.PreparedRepr, Proof.Gcm.wide_fixed, reduceCtorEq, false_implies, implies_true, and_true,
+    Proof.Gcm.powerCount_wide, VG.Proof.Gcm.X86_64.Stitch.PowersN, Spec.Gcm.PreparedPowersRepr,
+    Spec.Gcm.PreparedPowers16Repr, Spec.Gcm.PreparedPowers8Repr] at *
   sig_and_intros
   all_goals first
     | with_reducible assumption
     | omega
-    | exact ⟨by assumption, by assumption⟩
+    | exact ⟨by assumption, by assumption, by assumption⟩
+    | exact Proof.Gcm.wide_unfixed
 theorem openSpecF_post {t : Nat} {s s' : State} (hR : rounds s)
     (h : (Proof.AesGcm.Flag.openRoundsContractB t X86_64.abi 2632).post s s') :
     Proof.AesGcm.openX86_64.post s s' := by
-  sig_post [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Spec.Gcm.openPreparedSig,
+  sig_post [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Proof.Gcm.wide_words,
     Spec.Gcm.openPreparedPre, X86_64.abi, X86_64.argRegs, Proof.AesGcm.openRoundsPost] at h
-  sig_reduce [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Spec.Gcm.openPreparedSig,
+  sig_reduce [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Proof.Gcm.wide_words,
     X86_64.abi, X86_64.argRegs, X86_64.stackArg, X86_64.stackArgAddr, List.range, List.range.loop] at h
   exact h hR
 theorem openSpecF_pub {t : Nat} {s₁ s₂ : State} (h : openPubK s₁ s₂)
@@ -305,9 +306,9 @@ theorem openSpecF_pub {t : Nat} {s₁ s₂ : State} (h : openPubK s₁ s₂)
   obtain b₁ := a₈ 1 (by decide)
   obtain b₂ := a₈ 2 (by decide)
   obtain b₃ := a₈ 3 (by decide)
-  sig_pub [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Spec.Gcm.openPreparedSig,
+  sig_pub [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Proof.Gcm.wide_words,
     Proof.AesGcm.Flag.openLeakB, Spec.Gcm.openLeak, X86_64.abi, X86_64.argRegs]
-  sig_reduce [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Spec.Gcm.openPreparedSig,
+  sig_reduce [Proof.AesGcm.Flag.openRoundsContractB, Spec.Gcm.openPreparedSig, Proof.Gcm.wide_words,
     Proof.AesGcm.Flag.openLeakB, Spec.Gcm.openLeak, X86_64.abi, X86_64.argRegs, X86_64.stackArg, X86_64.stackArgAddr,
     List.range, List.range.loop, Proof.AesGcm.arg]
   simp only [Proof.AesGcm.arg, Proof.AesGcm.openLeak, Proof.AesGcm.rounds, X86_64.stackArg,

@@ -68,7 +68,7 @@ def cfToRbp : Instr := .alu .sbb .rbp (.reg .rbp)
 
 /-- `do body; r14 += 1 while r14 ≠ r12`, starting at `r14 = start`. -/
 def wordLoop (start : Nat) (body : List Instr) : Prog isa :=
-  .seq (.block [.mov .r14 (.imm (BitVec.ofNat 32 start))])
+  .seq (.block [if start = 0 then .alu32 .xor .r14 (.reg .r14) else .mov32 .r14 (.imm (BitVec.ofNat 32 start))])
     (.loop (.block (body ++ ([.alu .add .r14 (.imm 1), .alu .cmp .r14 (.reg .r12)] : List Instr))) .ne)
 
 /-- Load the bases of `o`, `a`, `b`, `m`, the accumulator and the temporary
@@ -81,7 +81,7 @@ def bases (o a b mo acc tmp : Nat) : List Instr :=
     .mov .r12 (.mem (hdr sW)), .mov .r15 (.mem (hdr sMinv)), .mov .rsi (.mem (hdr (sArr tmp)))]
 
 def zeroAccLoop : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0)])
+  .seq (.block [.alu32 .xor .rax (.reg .rax)])
     (.seq (wordLoop 0 [.store (ix .r8 .r14) .rax])
       (.block [.store (ix .r8 .r12) .rax, .store (ix .r8 .r12 8) .rax]))
 
@@ -103,7 +103,7 @@ def rowTop : List Instr :=
 
 /-- `acc += rcx · [r9]`, its carry word added into words `w` and `w + 1`. -/
 def mulAddRow : Prog isa :=
-  .seq (.block [.mov32 .rbp (.imm 0)]) (.seq (wordLoop 0 (mac .r9 0)) (.block rowTop))
+  .seq (.block [.alu32 .xor .rbp (.reg .rbp)]) (.seq (wordLoop 0 (mac .r9 0)) (.block rowTop))
 
 /-- `u = acc₀ · (-m⁻¹) mod 2⁶⁴` into `rcx`, and the carry of `acc₀ + u m₀`
 (whose low word is zero) into `rbp`. -/
@@ -116,7 +116,7 @@ word down, and word `w + 1` zeroed. -/
 def redTop : List Instr :=
   [.mov .rax (.mem (ix .r8 .r12)), .alu .add .rax (.reg .rbp), .store (ix .r8 .r12 (-8)) .rax,
     .mov .rax (.mem (ix .r8 .r12 8)), .alu .adc .rax (.imm 0), .store (ix .r8 .r12) .rax,
-    .mov32 .rax (.imm 0), .store (ix .r8 .r12 8) .rax]
+    .alu32 .xor .rax (.reg .rax), .store (ix .r8 .r12 8) .rax]
 
 /-- `acc := (acc + u · [r10]) / 2⁶⁴` for `u = acc₀ · (-m⁻¹) mod 2⁶⁴` (in
 `rcx`), which makes the low word zero: word 0, then words 1 to `w - 1` each
@@ -130,13 +130,13 @@ def round : Prog isa :=
 
 /-- The rounds, for `r13` from 0 to `w - 1`. -/
 def rounds : Prog isa :=
-  .seq (.block [.mov .r13 (.imm 0)])
+  .seq (.block [.alu32 .xor .r13 (.reg .r13)])
     (.loop (.seq round (.block [.alu .add .r13 (.imm 1), .alu .cmp .r13 (.reg .r12)])) .ne)
 
 /-- `[rsi] = acc - [r10]` over `w` words, then `rbp` all ones if
 `acc < [r10]` (counting the top word `w` of `acc`) and 0 otherwise. -/
 def subMod : Prog isa :=
-  .seq (.block [.mov32 .rbp (.imm 0)])
+  .seq (.block [.alu32 .xor .rbp (.reg .rbp)])
     (.seq (wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .r8 .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)),
       .store (ix .rsi .r14) .rax, cfToRbp])
     (.block [.mov .rax (.mem (ix .r8 .r12)), cfFromRbp, .alu .sbb .rax (.imm 0), cfToRbp]))
@@ -156,10 +156,10 @@ def montMul (mo acc tmp o a b : Nat) : Prog isa :=
 def double (mo acc tmp o : Nat) : Prog isa :=
   .seq (.block [.mov .rbx (.mem (hdr (sArr o))), .mov .r10 (.mem (hdr (sArr mo))),
       .mov .r8 (.mem (hdr (sArr acc))), .mov .r12 (.mem (hdr sW)), .mov .rsi (.mem (hdr (sArr tmp))),
-      .mov32 .rbp (.imm 0)])
+      .alu32 .xor .rbp (.reg .rbp)])
     (.seq (wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .adc .rax (.reg .rax),
       .store (ix .r8 .r14) .rax, cfToRbp])
-    (.seq (.block [.mov32 .rax (.imm 0), cfFromRbp, .alu .adc .rax (.imm 0), .store (ix .r8 .r12) .rax])
+    (.seq (.block [.alu32 .xor .rax (.reg .rax), cfFromRbp, .alu .adc .rax (.imm 0), .store (ix .r8 .r12) .rax])
     (.seq subMod selectAcc)))
 
 /-! ## Bytes and words -/
@@ -172,14 +172,14 @@ def loadByte : List Instr :=
 
 /-- `rax` stored as word `p / 8` of the array at `rbx`, and cleared. -/
 def storeWord : List Instr :=
-  [.mov .rbp (.reg .rdx), .shift .shr .rbp 3, .store (ix .rbx .rbp) .rax, .mov32 .rax (.imm 0)]
+  [.mov .rbp (.reg .rdx), .shift .shr .rbp 3, .store (ix .rbx .rbp) .rax, .alu32 .xor .rax (.reg .rax)]
 
 /-- The `k` bytes at `rsi`, most significant first, into the `w` words of
 the array at `rbx` (`k` in `rcx`, `w = ⌈k / 8⌉`): byte `i` is bit position
 `8 p` for `p = k - 1 - i`, accumulated in `rax` and stored as word `p / 8`
 when `p % 8 = 0`. `rdx` counts `p` down from `k - 1`. -/
 def loadBE : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0), .mov .rdx (.reg .rcx), .mov .r14 (.reg .rsi)])
+  .seq (.block [.alu32 .xor .rax (.reg .rax), .mov .rdx (.reg .rcx), .mov .r14 (.reg .rsi)])
     (.loop (.seq (.block loadByte) (.seq (.ite .e (.block storeWord) (.block []))
       (.block [.alu .test .rdx (.reg .rdx)]))) .ne)
 
@@ -188,7 +188,7 @@ to the `k` bytes at `rsi`, most significant first (`k` in `rcx`): for `p`
 from 0 to `k - 1`, byte `k - 1 - p` is the low byte of `rax`, which is word
 `p / 8` shifted right by `8 (p % 8)`. -/
 def storeBE : Prog isa :=
-  .seq (.block [.mov32 .rdx (.imm 0), .mov .r14 (.reg .rsi), .alu .add .r14 (.reg .rcx)])
+  .seq (.block [.alu32 .xor .rdx (.reg .rdx), .mov .r14 (.reg .rsi), .alu .add .r14 (.reg .rcx)])
     (.loop (.seq (.block [.mov .rbp (.reg .rdx), .alu .and .rbp (.imm 7)])
       (.seq (.ite .e (.block [.mov .rbp (.reg .rdx), .shift .shr .rbp 3,
           .mov .rax (.mem (ix .rbx .rbp)), .alu .and .rax (.reg .r15)]) (.block []))
@@ -224,7 +224,7 @@ iteration `x ↦ x (2 - m₀ x)` five times from `x = m₀`, which is right
 modulo 8, then the negation. -/
 def minv : List Instr :=
   ([.mov .rcx (.reg .rbx)] : List Instr) ++ newton ++ newton ++ newton ++ newton ++ newton ++
-  ([.mov32 .r15 (.imm 0), .alu .sub .r15 (.reg .rcx)] : List Instr)
+  ([.alu32 .xor .r15 (.reg .r15), .alu .sub .r15 (.reg .rcx)] : List Instr)
 
 /-- `[o] := 0` but its word `i`, which is `rdx`. `w` in `r12`. -/
 def setWord (o : Nat) (i : Reg) : Prog isa :=
@@ -291,7 +291,7 @@ def invalid : List Instr :=
 
 /-- Zeros to the `k` bytes of `out`, and 0 returned. -/
 def fail : Prog isa :=
-  .seq (.block [.mov .rsi (.mem (hdr sOut)), .mov .rcx (.mem (hdr sK)), .mov32 .rax (.imm 0)])
+  .seq (.block [.mov .rsi (.mem (hdr sOut)), .mov .rcx (.mem (hdr sK)), .alu32 .xor .rax (.reg .rax)])
     (.seq (.loop (.block [.store8 (at0 .rsi) .rax, .alu .add .rsi (.imm 1), .alu .sub .rcx (.imm 1)]) .ne)
       (.block exit))
 
@@ -320,7 +320,7 @@ def byteNext : List Instr :=
 each of its bits, most significant first: `Y := Y²`, then `Y := Y X` if the
 bit is set. -/
 def expLoop : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0), .store (hdr sI) .rax])
+  .seq (.block [.alu32 .xor .rax (.reg .rax), .store (hdr sI) .rax])
     (.loop (.seq (.block byteHead) (.seq (.loop expBit .ne) (.block byteNext))) .ne)
 
 /-- The computation, once `m` is known valid. -/
@@ -334,12 +334,12 @@ def main : Prog isa := seqs [
   loadBE,
   -- The mask of `input < m`.
   .block [.mov .r12 (.mem (hdr sW)), .mov .rbx (.mem (hdr (sArr aX))),
-    .mov .r10 (.mem (hdr (sArr aN))), .mov32 .rbp (.imm 0)],
+    .mov .r10 (.mem (hdr (sArr aN))), .alu32 .xor .rbp (.reg .rbp)],
   wordLoop 0 [cfFromRbp, .mov .rax (.mem (ix .rbx .r14)), .alu .sbb .rax (.mem (ix .r10 .r14)),
     cfToRbp],
   -- `-m⁻¹`, and the number 1.
   .block (([.store (hdr sMask) .rbp, .mov .rbx (.mem (at0 .r10))] : List Instr) ++ minv ++
-    ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)] : List Instr)),
+    ([.store (hdr sMinv) .r15, .mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)] : List Instr)),
   setWord aOne .rcx,
   -- `2^(b - 1)` for the bit length `b` of `m`, into the array of `R² mod m`.
   .block [.mov .rax (.mem (ix .r10 .r12 (-8)))],

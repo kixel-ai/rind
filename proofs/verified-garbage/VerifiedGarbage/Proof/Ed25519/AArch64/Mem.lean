@@ -7,6 +7,8 @@ public import VerifiedGarbage.Proof.Ed25519.Word64
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.AddrArith
+import VerifiedGarbage.Proof.Framework.Interleave
+public import VerifiedGarbage.Proof.Framework.Block
 
 /-!
 # Ed25519 on AArch64: field elements in the working space
@@ -173,25 +175,21 @@ theorem st4_outside (m : Mem) (base : Addr) {o : Nat} (ho : o + 32 < 2 ^ 64) (w0
 /-- An aligned field element inside the workspace. -/
 def FieldRange (o : Nat) (large : Bool := true) : Prop := o % 8 = 0 ∧ o + 32 ≤ workSize large
 
-theorem stores_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : FieldRange o large)
+theorem storeWords_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : FieldRange o large)
     (a b c d : Reg) :
-    WP isa (.block (stores o a b c d)) s fun s' =>
+    WP isa (.block (storeWords o a b c d)) s fun s' =>
       s' = { s with mem := st4 s.mem base o (s.gpr a) (s.gpr b) (s.gpr c) (s.gpr d) } := by
   have _hcap := workSize_le large
   have _hmin := workSize_ge large
   obtain ⟨ha, hb⟩ := ho
   apply WP.of_runBlock
-  simp only [stores, runBlock_cons, runStep_some, runBlock_nil,
+  simp only [storeWords, runBlock_cons, runStep_some, runBlock_nil,
     store_sc hs ha (by omega_using [hb]),
     store_sc (hs.setMem _) (show (o + 8) % 8 = 0 by omega_using [ha]) (by omega_using [hb]),
     store_sc (hs.setMem _) (show (o + 16) % 8 = 0 by omega_using [ha]) (by omega_using [hb]),
     store_sc (hs.setMem _) (show (o + 24) % 8 = 0 by omega_using [ha]) (by omega_using [hb]),
     Option.some.injEq, exists_eq_left']
   rfl
-
-theorem store4_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : FieldRange o large) :
-    WP isa (.block (store4 o)) s fun s' =>
-      s' = { s with mem := st4 s.mem base o (s.gpr .x4) (s.gpr .x5) (s.gpr .x6) (s.gpr .x7) } := stores_ok hs ho _ _ _ _
 
 theorem ld_ok {s : State} {base : Addr} (hs : Scr s base large) {d : Nat}
     (ha : d % 8 = 0) (hd : d + 8 ≤ workSize large) (r : Reg) :
@@ -207,9 +205,9 @@ theorem ld_ok {s : State} {base : Addr} (hs : Scr s base large) {d : Nat}
   · intro r' hr
     exact RegUpd.gpr_write_of_ne s .x _ (by simpa only [List.mem_singleton] using hr)
 
-theorem loads_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : FieldRange o large)
+theorem loadWordsAt_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : FieldRange o large)
     {a b c d : Reg} (hd : ([a, b, c, d, .x0] : List Reg).Nodup) :
-    WP isa (.block (loads o a b c d)) s fun t =>
+    WP isa (.block (loadWordsAt o a b c d)) s fun t =>
       t.gpr a = word s.mem base o ∧ t.gpr b = word s.mem base (o + 8) ∧
       t.gpr c = word s.mem base (o + 16) ∧ t.gpr d = word s.mem base (o + 24) ∧
       Keeps [a, b, c, d] s t := by
@@ -219,7 +217,7 @@ theorem loads_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho
   simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hd
   obtain ⟨⟨hab, hac, had, ha0⟩, ⟨hbc, hbd, hb0⟩, ⟨hcd, hc0⟩, ⟨hd0, _⟩⟩ := hd
   apply WP.of_runBlock
-  simp only [loads, runBlock_cons, runStep_some, runBlock_nil,
+  simp only [loadWordsAt, runBlock_cons, runStep_some, runBlock_nil,
     load_sc hs halign (by omega_using [hbound]),
     load_sc (hs.write ha0 _) (show (o + 8) % 8 = 0 by omega_using [halign]) (by omega_using [hbound]),
     load_sc ((hs.write ha0 _).write hb0 _) (show (o + 16) % 8 = 0 by omega_using [halign]) (by omega_using [hbound]),
@@ -233,6 +231,101 @@ theorem loads_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho
   · intro r hr
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
     simp only [RegUpd.gpr_write, hr.1, hr.2.1, hr.2.2.1, hr.2.2.2, ite_false]
+
+/-! ## Loads and stores of pairs -/
+
+/-- `ldp` is two loads. -/
+theorem exec_ldp2 {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : o % 8 = 0) (hb : o ≤ 504)
+    {a b : Reg} (hab : a ≠ b) (ha : a ≠ .x0) :
+    exec (.ldp a b .x0 o) s = (exec (ld a o) s).bind (exec (ld b (o + 8))) := by
+  have hw := workSize_ge large
+  rw [load_sc hs ho (by omega_using [hb, hw]), Option.bind_some, load_sc (hs.write ha _) (by omega_using [ho]) (by omega_using [hb, hw])]
+  have hin : ∀ d, d + 8 ≤ workSize large → InRegions (s.rd ++ s.wr) (off base d) 8 := fun d hd =>
+    ⟨_, List.mem_append_right _ hs.wr, contains_scWith (large := large) hd⟩
+  have e : base + BitVec.ofNat 64 o + 8 = off base (o + 8) := Offset.add_add ..
+  simp only [exec, hab, ne_eq, not_false_eq_true, ho, hb, and_self, ite_true, hs.x0, State.load, e,
+    hin o (by omega_using [hb, hw]), hin (o + 8) (by omega_using [hb, hw]), Option.bind_some, Option.map_some,
+    RegUpd.mem_write, word, Mem.readW]
+
+/-- `stp` is two stores. -/
+theorem exec_stp2 {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : o % 8 = 0) (hb : o ≤ 504)
+    (a b : Reg) : exec (.stp a b .x0 o) s = (exec (st a o) s).bind (exec (st b (o + 8))) := by
+  have hw := workSize_ge large
+  rw [store_sc hs ho (by omega_using [hb, hw]), Option.bind_some, store_sc (hs.setMem _) (by omega_using [ho]) (by omega_using [hb, hw])]
+  have hin : ∀ d, d + 8 ≤ workSize large → InRegions s.wr (off base d) 8 := fun d hd =>
+    ⟨_, hs.wr, contains_scWith (large := large) hd⟩
+  have e : base + BitVec.ofNat 64 o + 8 = off base (o + 8) := Offset.add_add ..
+  simp only [exec, ho, hb, and_self, ite_true, hs.x0, State.store, e,
+    hin o (by omega_using [hb, hw]), hin (o + 8) (by omega_using [hb, hw]), Option.bind_some, State.read, Mem.writeW]
+  rfl
+
+theorem runBlock_bind2 (i j : Instr) (is : List Instr) (s : State) :
+    runBlock isa (i :: j :: is) s = ((exec i s).bind (exec j)).bind (runBlock isa is) := by
+  show (exec i s).bind (fun u => (exec j u).bind (runBlock isa is)) = _
+  rw [Option.bind_assoc]
+
+theorem loadPairs_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : o % 8 = 0) (hb : o ≤ 488)
+    {a b c d : Reg} (hd : ([a, b, c, d, .x0] : List Reg).Nodup) :
+    WP isa (.block (Pairs.loadPairs o a b c d)) s fun t =>
+      t.gpr a = word s.mem base o ∧ t.gpr b = word s.mem base (o + 8) ∧
+      t.gpr c = word s.mem base (o + 16) ∧ t.gpr d = word s.mem base (o + 24) ∧
+      Keeps [a, b, c, d] s t := by
+  have hw := workSize_ge large
+  obtain ⟨u, hu, hp⟩ := Interleave.runBlock_of_WP (loadWordsAt_ok hs (o := o) ⟨ho, by omega_using [hb, hw]⟩ hd)
+  refine WP.of_runBlock ⟨u, ?_, hp⟩
+  rw [← hu]
+  simp only [List.nodup_cons, List.mem_cons, List.not_mem_nil, or_false, not_or] at hd
+  obtain ⟨⟨hab, hac, had, ha0⟩, ⟨hbc, hbd, hb0⟩, ⟨hcd, hc0⟩, ⟨hd0, _⟩⟩ := hd
+  rw [loadWordsAt, runBlock_bind2, ← exec_ldp2 hs ho (by omega_using [hb]) hab ha0]
+  show (exec (.ldp a b .x0 o) s).bind _ = _
+  refine Option.bind_congr fun v hv => ?_
+  rw [exec_ldp2 hs ho (by omega_using [hb]) hab ha0, load_sc hs ho (by omega_using [hb, hw]), Option.bind_some,
+    load_sc (hs.write ha0 _) (by omega_using [ho]) (by omega_using [hb, hw])] at hv
+  cases hv
+  rw [runBlock_bind2]
+  show (exec (.ldp c d .x0 (o + 16)) _).bind _ = _
+  rw [exec_ldp2 ((hs.write ha0 _).write hb0 _) (by omega_using [ho]) (by omega_using [hb]) hcd hc0]
+
+theorem storePairs_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : o % 8 = 0) (hb : o ≤ 488)
+    (a b c d : Reg) :
+    WP isa (.block (Pairs.storePairs o a b c d)) s fun s' =>
+      s' = { s with mem := st4 s.mem base o (s.gpr a) (s.gpr b) (s.gpr c) (s.gpr d) } := by
+  have hw := workSize_ge large
+  obtain ⟨u, hu, hp⟩ := Interleave.runBlock_of_WP (storeWords_ok hs (o := o) ⟨ho, by omega_using [hb, hw]⟩ a b c d)
+  refine WP.of_runBlock ⟨u, ?_, hp⟩
+  rw [← hu, storeWords, runBlock_bind2, ← exec_stp2 hs ho (by omega_using [hb])]
+  show (exec (.stp a b .x0 o) s).bind _ = _
+  refine Option.bind_congr fun v hv => ?_
+  rw [exec_stp2 hs ho (by omega_using [hb]), store_sc hs ho (by omega_using [hb, hw]), Option.bind_some,
+    store_sc (hs.setMem _) (by omega_using [ho]) (by omega_using [hb, hw])] at hv
+  cases hv
+  rw [runBlock_bind2]
+  show (exec (.stp c d .x0 (o + 16)) _).bind _ = _
+  rw [exec_stp2 ((hs.setMem _).setMem _) (by omega_using [ho]) (by omega_using [hb])]
+
+theorem stores_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : FieldRange o large)
+    (a b c d : Reg) :
+    WP isa (.block (stores o a b c d)) s fun s' =>
+      s' = { s with mem := st4 s.mem base o (s.gpr a) (s.gpr b) (s.gpr c) (s.gpr d) } := by
+  unfold stores
+  split
+  · exact storePairs_ok hs ho.1 ‹_› a b c d
+  · exact storeWords_ok hs ho a b c d
+
+theorem store4_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : FieldRange o large) :
+    WP isa (.block (store4 o)) s fun s' =>
+      s' = { s with mem := st4 s.mem base o (s.gpr .x4) (s.gpr .x5) (s.gpr .x6) (s.gpr .x7) } := stores_ok hs ho _ _ _ _
+
+theorem loads_ok {s : State} {base : Addr} (hs : Scr s base large) {o : Nat} (ho : FieldRange o large)
+    {a b c d : Reg} (hd : ([a, b, c, d, .x0] : List Reg).Nodup) :
+    WP isa (.block (loads o a b c d)) s fun t =>
+      t.gpr a = word s.mem base o ∧ t.gpr b = word s.mem base (o + 8) ∧
+      t.gpr c = word s.mem base (o + 16) ∧ t.gpr d = word s.mem base (o + 24) ∧
+      Keeps [a, b, c, d] s t := by
+  unfold loads
+  split
+  · exact loadPairs_ok hs ho.1 ‹_› hd
+  · exact loadWordsAt_ok hs ho hd
 
 theorem read_byte (m : Mem) (a : Addr) : (m.read a 1 : BitVec 8) = m a := by
   simp only [Mem.read]

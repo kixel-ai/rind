@@ -145,6 +145,7 @@ pub mod p521_jdouble;
 pub mod p521_jmixadd;
 pub mod p521_jscalarmul;
 pub mod pbkdf2_vg;
+pub mod poly1305;
 pub mod rsa_vg;
 pub mod sha1;
 pub mod sha256;

@@ -2,7 +2,7 @@ module
 
 public import VerifiedGarbage.Proof.Gcm.AArch64.Stitch.Ops
 public import VerifiedGarbage.Impl.AesGcm.AArch64.Stitch
-public import VerifiedGarbage.Spec.Gcm.Powers8
+public import VerifiedGarbage.Proof.Gcm.Powers8
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.CallLay
 import VerifiedGarbage.Proof.Framework.Offset
@@ -19,7 +19,7 @@ Untrusted: everything here is checked by Lean. The powers `H'ᵏ = pp H k`
 in `tReg k`, with their halves swapped in `sReg k` (`PInv`): computed from
 `H'` by `vg_ghash_aes`'s `powers` (`powers_ok`, from `PrepPow`, the
 algebra's one fact, a hypothesis here), or loaded from a buffer of
-`Spec.Gcm.Powers8Repr` (`loadPws_ok`); and stored as the table of keys
+`Proof.Gcm.Powers8Repr` (`loadPws_ok`); and stored as the table of keys
 (`tbl_ok`: `Stitch.TblOk`).
 -/
 
@@ -300,7 +300,7 @@ theorem pwOff_mod16 (k : Nat) : Impl.Gcm.AArch64.Pmull.pwOff k % 16 = 0 := by
   unfold Impl.Gcm.AArch64.Pmull.pwOff; split <;> omega_using []
 
 /-- The power `H'ᵏ` in a buffer of `Powers8Repr`. -/
-theorem read_pw {m : Mem} {pw : Addr} {H : Block} (h : Spec.Gcm.Powers8Repr m pw H) {k : Nat} (hk : 1 ≤ k)
+theorem read_pw {m : Mem} {pw : Addr} {H : Block} (h : Proof.Gcm.Powers8Repr m pw H) {k : Nat} (hk : 1 ≤ k)
     (hk8 : k ≤ 8) : m.read (pw + BitVec.ofNat 64 (Impl.Gcm.AArch64.Pmull.pwOff k)) 16 = pp H k := by
   have hr : ∀ a v, m.readW a 128 = v → m.read a 16 = v := fun a v h => by
     rw [← h]; show _ = BitVec.setWidth 128 (m.read a 16); rw [BitVec.setWidth_eq]
@@ -330,7 +330,7 @@ theorem loadPw_ok' (k : Nat) (s : State) (hin : InRegions (s.rd ++ s.wr)
   rw [o.v r (by simp only [List.mem_singleton]; exact hr.2), v_setV_of_ne _ _ hr.1]
 
 /-- The powers loaded from a buffer `pw` of `Powers8Repr` at `x5`. -/
-theorem loadPws_ok {H : Block} {u : State} (hP : Spec.Gcm.Powers8Repr u.mem (u.gpr .x5) H)
+theorem loadPws_ok {H : Block} {u : State} (hP : Proof.Gcm.Powers8Repr u.mem (u.gpr .x5) H)
     (hin : ∀ k, 1 ≤ k → k ≤ 8 → InRegions (u.rd ++ u.wr)
       (u.gpr .x5 + BitVec.ofNat 64 (Impl.Gcm.AArch64.Pmull.pwOff k)) 16) :
     ∀ K ≤ 8, WP isa (.block ((List.range K).flatMap fun k => Impl.Gcm.AArch64.Pmull.loadPw (k + 1))) u

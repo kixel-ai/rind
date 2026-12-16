@@ -2,7 +2,7 @@ module
 public import Aeneas
 public import Curve25519Dalek.Funs
 public import Rind.Hide
-public import Rind.Portable.Types
+public import Rind.Portable.DerLink
 public import Rind.Portable.Compare
 @[expose] public section
 open Aeneas Aeneas.Std Result
@@ -74,10 +74,6 @@ opaque high.agreement.p384Agree : high.agreement.Agree high.curve.P384 mid.p384.
 
 opaque high.agreement.p521Agree : high.agreement.Agree high.curve.P521 mid.p521.PrivateKey := by
   constructor <;> first | exact default | exact ⟨default⟩
-
-opaque high.agreement.x25519_from_pkcs8
-  : high.agreement.Algorithm → Slice Std.U8 →
-    Result (core.result.Result (mid.x25519.PrivateKey × high.agreement.PublicKey) error.Error)
 
 opaque high.agreement.X25519Curve.Insts.RindHighAgreementAgreePrivateKey.encode_pkcs8
   : mid.x25519.PrivateKey → Slice Std.U8 → Slice Std.U8 →

@@ -10,7 +10,7 @@ public import VerifiedGarbage.Impl.Poly1305.X86_64.Callee
 len = r9, tag = [rsp + 8], work = [rsp + 16])` and `vg_chacha20_poly1305_open` (the same
 arguments, returning `eax`), composed of calls of the verified ChaCha20 and
 Poly1305 functions. `work` is the working space, which the artifact's frame
-allocates on the stack (`withStackArgScratchWiped`). They are generic
+allocates on the stack (`withStackArgScratch`). They are generic
 over the implementations of `vg_chacha20_xor` (`Callee`) and
 `vg_poly1305_blocks` (`Blocks`) they call: each of them is emitted once for
 each implementation of `vg_chacha20_xor`, which comes with the one of

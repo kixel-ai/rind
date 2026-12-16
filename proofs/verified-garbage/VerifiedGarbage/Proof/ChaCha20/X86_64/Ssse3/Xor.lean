@@ -262,11 +262,15 @@ theorem quad4_ok {s₀ : State} (hp : TPre s₀) {j : Nat} {s : State} (h : OInv
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl
       · exact kR_qR hp j _ (by simp)
-      · exact kR_qR hp j _ (by simp))) h₁.holds) fun s₂ h₂ => ?_)
-  obtain hc₂ : Ctx (est s₀) (ebp s₀) s₂ := hc₁.of h₂.gpr h₂.wr
-  obtain hg₂ : ∀ r, r ≠ .rax → s₂.gpr r = s.gpr r := fun r hr => by rw [h₂.gpr, h₁.keep r hr]
+      · exact kR_qR hp j _ (by simp))) h₁.holds) fun s₂ ⟨x, h₂⟩ => ?_)
+  obtain rd₂ : s₂.rd = s₁.rd := h₂.rd
+  obtain wr₂ : s₂.wr = s₁.wr := h₂.wr
+  obtain hg₂ : ∀ r, r ≠ .rax → s₂.gpr r = s.gpr r := fun r hr => by
+    rw [h₂.gpr, RegUpd.gpr_setReg_of_ne _ _ hr, h₁.keep r hr]
+  obtain hc₂ : Ctx (est s₀) (ebp s₀) s₂ := ctx_of hp (by rw [hg₂ _ (by decide), h.rdi])
+    (by rw [hg₂ _ (by decide), h.rcx]) (by rw [wr₂, h₁.wr, h.wr])
   obtain hd₂ : DCtx (win s₀ j) (winQ s₀ j) (Wn s₀ j) s₂ := dctx_of hp (by rw [hg₂ _ (by decide), h.rsi])
-    (by rw [hg₂ _ (by decide), h.r11]) (by rw [h₂.rd, h₁.rd, h.rd]) (by rw [h₂.wr, h₁.wr, h.wr])
+    (by rw [hg₂ _ (by decide), h.r11]) (by rw [rd₂, h₁.rd, h.rd]) (by rw [wr₂, h₁.wr, h.wr])
   obtain hct₂ : Ctrs (ebp s₀) (stateAt s.mem (est s₀)) 4 s₂.mem := fun l hl => by
     rw [h₂.frame.readW (r := ctrR (ebp s₀)) (Offset.contains _ (by omega_using []) (by omega_using [hl]) (by decide))
       (by simp only [List.mem_singleton, forall_eq]; exact Offset.disjoint_base _ (by decide) (by decide))
@@ -282,7 +286,7 @@ theorem quad4_ok {s₀ : State} (hp : TPre s₀) {j : Nat} {s : State} (h : OInv
     ((h₁.frame.mono (by simp)).trans (h₂.frame.mono (by simp))).trans (h₃.frame.mono (by simp))
   obtain hW : Wn s₀ j ≤ 256 := Nat.min_le_right _ _
   refine ⟨fun k hk => ?_, fun hz _ => h₃.stash hz (by simp only [sOff]; omega_using []),
-    fun r hr => by rw [h₃.gpr, hg₂ r hr], by rw [h₃.rd, h₂.rd, h₁.rd], by rw [h₃.wr, h₂.wr, h₁.wr], hf₃, ?_⟩
+    fun r hr => by rw [h₃.gpr, hg₂ r hr], by rw [h₃.rd, rd₂, h₁.rd], by rw [h₃.wr, wr₂, h₁.wr], hf₃, ?_⟩
   · have e₂ : ∀ a, (dW a (Wn s₀ j)).Disjoint (bufR (ebp s₀)) →
         s₂.mem (a + BitVec.ofNat 64 k) = s.mem (a + BitVec.ofNat 64 k) := fun a hb =>
       (h₁.frame.trans (h₂.frame.mono (by simp))).bytes (R := dW a (Wn s₀ j))

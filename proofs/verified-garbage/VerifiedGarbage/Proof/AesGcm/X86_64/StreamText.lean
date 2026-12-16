@@ -416,7 +416,7 @@ theorem sHead_ok {s : State} (he : Env Ctx St W SP s) {P n : Nat} (hn : n < 2 ^ 
       .alu .test .rbx (.reg .rbx)] s = some s₁ ∧ s₁.zf = some (decide (P % 16 = 0)) ∧ s₁.gpr = s.gpr ∧
       s₁.mem = s.mem.writeW (W + BitVec.ofNat 64 216) (BitVec.ofNat 64 n) ∧ s₁.rd = s.rd ∧ s₁.wr = s.wr := by
     refine ⟨_, by xrun [he.r15, w₁], ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [zf_arithFlags, gpr_setReg, ite_true, hbx, hz]
+    · simp only [zf_arithFlags, gpr_setReg, gpr_arithFlags, ite_true, hbx, hz]
     all_goals simp [mem_arithFlags, mem_setReg, rd_arithFlags, rd_setReg, wr_arithFlags, wr_setReg, gpr_arithFlags,
       he.r15, hbp]
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
@@ -428,9 +428,9 @@ theorem sHead_ok {s : State} (he : Env Ctx St W SP s) {P n : Nat} (hn : n < 2 ^ 
   · have h0 : P % 16 = 0 := by simpa using ht
     apply WP.of_runBlock
     refine ⟨_, by xrun [], ?_, ?_, ?_⟩
-    · simp [gpr_setReg, headLen, h0, imm_eq]
-    · intro r a; simp [gpr_setReg, a]
-    all_goals simp [mem_setReg, rd_setReg, wr_setReg]
+    · simp [gpr_setReg, gpr_arithFlags, headLen, h0]
+    · intro r a; simp [gpr_setReg, gpr_arithFlags, a]
+    all_goals simp [mem_setReg, rd_setReg, wr_setReg, mem_arithFlags, rd_arithFlags, wr_arithFlags]
   · have h0 : P % 16 ≠ 0 := by simpa using hf
     refine WP.mono (minLen_ok s₁ hbx₁ hbp₁ (by omega_arith) hn) fun s₂ ⟨hcx, hg, hm, hrd, hwr⟩ => ⟨?_, hg, hm, hrd, hwr⟩
     rw [hcx]; simp only [headLen, h0, ↓reduceIte]
@@ -442,18 +442,18 @@ theorem sHead_ok {s : State} (he : Env Ctx St W SP s) {P n : Nat} (hn : n < 2 ^ 
   obtain sep : Mem.Sep (W + BitVec.ofNat 64 216) (64 / 8) (W + BitVec.ofNat 64 208) (64 / 8) :=
     Offset.sep _ (.inr (by decide)) (by omega_arith) (by omega_arith)
   refine ⟨_, by xrun [h15, w₂'', hcx], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [gpr_setReg, hcx]
-  · intro r a b; simp [gpr_setReg, a, b, hg₂ r b, hg₁]
-  · simp [mem_setReg, Mem.readW_writeW_self64]
-  · simp only [mem_setReg, hm₂, hm₁]
+  · simp [gpr_setReg, gpr_arithFlags, hcx]
+  · intro r a b; simp [gpr_setReg, gpr_arithFlags, a, b, hg₂ r b, hg₁]
+  · simp [mem_setReg, mem_arithFlags, Mem.readW_writeW_self64]
+  · simp only [mem_setReg, mem_arithFlags, hm₂, hm₁]
     rw [Mem.readW_writeW_sep (sep_of_disj (Offset.disjoint _ (.inr (by decide)) (by omega_arith)
       (by omega_arith))) (by decide), Mem.readW_writeW_self64]
-  · simp only [mem_setReg, hm₂, hm₁]
+  · simp only [mem_setReg, mem_arithFlags, hm₂, hm₁]
     obtain c : ∀ d, 208 ≤ d → d + 8 ≤ 224 → (⟨W + BitVec.ofNat 64 208, 16⟩ : Region).Contains
         (W + BitVec.ofNat 64 d) (64 / 8) := fun d h₁ h₂ => Offset.contains _ h₁ (by omega_arith) (by omega_arith)
     exact ((Frame.refl _ _).writeW (List.mem_singleton_self _) _ (c 216 (by decide) (by decide))).writeW
       (List.mem_singleton_self _) _ (c 208 (by decide) (by decide))
-  all_goals simp [rd_setReg, wr_setReg, hrd₂, hwr₂, hrd₁, hwr₁]
+  all_goals simp [rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, hrd₂, hwr₂, hrd₁, hwr₁]
 
 /-- `streamNext`: past the head of `k` bytes, of `n`. -/
 theorem next_ok {s : State} (he : Env Ctx St W SP s) {D : Addr} {P k n : Nat} (hk : k ≤ n) (hn : n < 2 ^ 64)

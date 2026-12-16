@@ -5,7 +5,8 @@ public import VerifiedGarbage.Impl.StackScratch.AArch64
 public import VerifiedGarbage.Impl.AesGcm.AArch64.SealGather
 public import VerifiedGarbage.Proof.AesGcm.AArch64.Callee
 public import VerifiedGarbage.Proof.AesGcm.AArch64.Gather.Fn
-import VerifiedGarbage.Proof.AesGcm.AArch64.Gather.CT
+import VerifiedGarbage.Impl.AesGcm.AArch64.SealGather
+import VerifiedGarbage.Proof.AesGcm.AArch64.Gather.Fn
 public import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Aes.AArch64.CodeLit
 import VerifiedGarbage.Proof.Framework.Offset
@@ -31,11 +32,6 @@ set_option linter.unusedSimpArgs false
 namespace VG.Proof.AesGcm.AArch64.Gather
 
 open VG VG.AArch64 VG.Impl.AesGcm.AArch64.SealGather
-
-theorem sealGather_correct {C : CtxSpec} (F : SealFn C) (s : State) (hs : (gatherAArch64 C).pre s) :
-    ∃ t s', Exec isa (sealGather F.fn) s t s' ∧ abiPreserved s s' ∧ (gatherAArch64 C).post s s' := by
-  obtain ⟨t, s', he, ha, hp⟩ := sealGather_wp F hs.1 hs.2
-  exact ⟨t, s', he, ha, hp⟩
 
 theorem stackArgs_three (s : State) : List.map (stackArg s) (List.range 3) =
     [stackArg s 0, stackArg s 1, stackArg s 2] := rfl
@@ -76,20 +72,6 @@ theorem gatherPre_of_spec {s : State} (h : (Proof.AesGcm.sealGatherRoundsContrac
   exact ⟨rd, wr, kd, kt, nd, nt, ad, at_, dds.symm, tds.symm, fun r hr' => ⟨(dl r hr').symm, (tl r hr').symm⟩,
     dt, da, ta, bk, bn, ba, bds, bl, barg, bd, bt, ok, on, oa, ods, ol, od, ot, w₁, w₂, hr, hg⟩
 
-theorem gatherPost_of {s s' : State} (h : gatherPost s s') :
-    (Proof.AesGcm.sealGatherRoundsContract AArch64.abi 2592).post s s' := by
-  sig_post [Proof.AesGcm.sealGatherRoundsContract, Spec.Gcm.sealGatherSig, Proof.AesGcm.sealGatherRoundsPost,
-    AArch64.abi, AArch64.argRegs, stackArgs_three, List.append_eq]
-  exact fun _ _ => h
-
-theorem gatherPub_of {s₁ s₂ : State} (hp : (Proof.AesGcm.sealGatherRoundsContract AArch64.abi 2592).pub s₁ s₂) :
-    gatherPub s₁ s₂ := by
-  sig_pub_keep [Proof.AesGcm.sealGatherRoundsContract, Spec.Gcm.sealGatherSig, Spec.Gcm.sealGatherPre,
-    AArch64.abi, AArch64.argRegs, stackArgs_three, List.append_eq] at hp
-  simp only [List.getD_cons_succ, List.getD_cons_zero, Sig.descRegion] at hp
-  obtain ⟨qsp, qd, q0, q1, q2, q3, q4, q5, q6, q7, a0, a1, a2, hd⟩ := hp
-  exact ⟨q0, q1, q2, q3, q4, q5, q6, q7, qsp, qd, a0, a1, a2, hd⟩
-
 /-- A state satisfying the precondition of `vg_aes_gcm_seal_gather`: no
 slices, no nonce, additional data or text; the tag at `0x5000`. -/
 def gatherSat : State where
@@ -104,13 +86,6 @@ theorem gatherSat_pre : ∃ s, (Proof.AesGcm.sealGatherRoundsContract AArch64.ab
   sig_implies_sat [Proof.AesGcm.sealGatherRoundsContract, Spec.Gcm.sealGatherSig, Spec.Gcm.sealGatherPre,
     AArch64.abi, AArch64.argRegs, stackArgs_three, List.append_eq] [gatherSat, stackArg, stackArgAddr, Mem.readW,
     Mem.read] using gatherSat
-
-theorem gather_implies : (gatherAArch64 .plain).Implies (Proof.AesGcm.sealGatherRoundsContract AArch64.abi 2592) :=
-  ⟨fun _ h => ⟨gatherPre_of_spec h, trivial⟩, fun _ _ _ h => gatherPost_of h, fun _ _ _ _ h => gatherPub_of h, gatherSat_pre⟩
-
-theorem sealGather_verified (F : SealFn .plain) :
-    Verified AArch64.target (sealGather F.fn) (Proof.AesGcm.sealGatherRoundsContract AArch64.abi 2592) :=
-  Verified.of_correct (k := gatherAArch64 .plain) (sealGather_correct F) (sealGather_ct F) gather_implies
 
 theorem depth_of_noFrames {c : Prog isa} (h : c.noFrames = true) : c.aarch64Depth = 0 := by
   induction c <;> simp_all [Code.noFrames, Code.aarch64Depth]

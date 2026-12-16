@@ -213,8 +213,13 @@ namespace VG.Proof.MlKem.AArch64.Paired
 variable {sha3 : Bool}
 open VG VG.AArch64 VG.Proof.MlKem
 
+/-- `prepareCode`, and the constants the singleton's rejection needs. -/
+def lastPrepareCode (sha3 : Bool) (sb ss a k : Nat) : Prog isa :=
+ .seq (prepareCode sha3 sb ss a a k) (.block Impl.MlKem.AArch64.Rej8.rejConsts)
+def lastPrepareRegs : List Reg := startRegs++[.x9,.x16]
+
 structure LastPreparedW (w16 : Bool) (B : Nat→Byte) (p out table : Addr) (s t : State) : Prop where
- keep : Keep prepareRegs s t
+ keep : Keep lastPrepareRegs s t
  env : Rej8.EnvW w16 168 B (p+400) out t
  constants : Rej8.Constants t
  pointer : t.gpr .x19=p
@@ -223,7 +228,7 @@ structure LastPreparedW (w16 : Bool) (B : Nat→Byte) (p out table : Addr) (s t 
 theorem lastPrepare_ok {w16 : Bool} {s : State} {p seed out table : Addr} {sb ss off a k : Nat}
     (hss : ss<65536) (hsb : sb+32≤32768) (h8 : sb%8=0) (hk : 0<k) (hk256 : k≤256)
     (h : LastInput sb ss off p seed out table s) :
-    WP isa (prepareCode sha3 sb ss a a k) s (LastPreparedW w16 (xofByte (seedBytes s.mem seed a k)) p out table s) := by
+    WP isa (lastPrepareCode sha3 sb ss a k) s (LastPreparedW w16 (xofByte (seedBytes s.mem seed a k)) p out table s) := by
   refine WP.seq (WP.mono_syms (start_ok (sha3 := sha3) (a:=a) (b:=a) (k:=k) hss hsb h8
     h.ptr h.seedPtr h.readable h.context.scratch h.separate)
     fun u ⟨ku,fu,_,u19,_,_,bu,_⟩ sy => ?_)
@@ -278,15 +283,28 @@ theorem lastStart_relCT {w16 : Bool} {s u : State} {p seed out table : Addr} {sb
         LastStartPostW w16 (xofByte (seedBytes u.mem seed a k)) p out table u v) := by
   let R := fun t v : State=>LastPreparedW w16 (xofByte (seedBytes s.mem seed a k)) p out table s t ∧
     LastPreparedW w16 (xofByte (seedBytes u.mem seed a k)) p out table u v
-  have start : RelCT isa (fun t v=>t=s ∧ v=u) (prepareCode sha3 sb ss a a k) R := by
+  have start : RelCT isa (fun t v=>t=s ∧ v=u) (lastPrepareCode sha3 sb ss a k) R := by
     intro t v tr ur t' v' h et ev
     rcases h with ⟨ht,hv⟩; subst t; subst v
-    exact ⟨prepare_ct (sha3 := sha3) sb ss a a k s u tr ur t' v' trivial trivial
-      (agree_of sp (by intro r hr; rw [List.mem_singleton.mp hr]; exact base)) et ev,
+    have trace : RelCT isa (fun t v=>t=s ∧ v=u) (lastPrepareCode sha3 sb ss a k) (fun _ _=>True) := by
+      refine RelCT.seq (R:=fun x y : State=>x.sp=y.sp ∧ x.gpr .x19=y.gpr .x19) ?_ ?_
+      · intro x y tx ty x' y' h ex ey
+        rcases h with ⟨rfl,rfl⟩
+        have px := exec_post (start_ok (sha3 := sha3) (a:=a) (b:=a) (k:=k) hss hsb h8
+          ps.ptr ps.seedPtr ps.readable ps.context.scratch ps.separate) ex
+        have py := exec_post (start_ok (sha3 := sha3) (a:=a) (b:=a) (k:=k) hss hsb h8
+          pu.ptr pu.seedPtr pu.readable pu.context.scratch pu.separate) ey
+        exact ⟨prepare_ct (sha3 := sha3) sb ss a a k x y tx ty x' y' trivial trivial
+          (agree_of sp (by intro r hr; rw [List.mem_singleton.mp hr]; exact base)) ex ey,
+          px.1.sp.trans (sp.trans py.1.sp.symm),px.2.2.2.1.trans py.2.2.2.1.symm⟩
+      · intro x y tx ty x' y' h ex ey
+        exact ⟨constants_ct x y tx ty x' y' trivial trivial
+          (agree_of h.1 (by intro r hr; rw [List.mem_singleton.mp hr]; exact h.2)) ex ey,trivial⟩
+    exact ⟨(trace s u tr ur t' v' ⟨rfl,rfl⟩ et ev).1,
       exec_post (lastPrepare_ok (sha3 := sha3) hss hsb h8 hk hk256 ps) et,
       exec_post (lastPrepare_ok (sha3 := sha3) hss hsb h8 hk hk256 pu) ev⟩
   have grouped : RelCT isa (fun t v=>t=s ∧ v=u)
-      (.seq (prepareCode sha3 sb ss a a k) (Impl.MlKem.AArch64.Paired.reject 400 off .x22 w16)) (fun _ _=>True) := by
+      (.seq (lastPrepareCode sha3 sb ss a k) (Impl.MlKem.AArch64.Paired.reject 400 off .x22 w16)) (fun _ _=>True) := by
     refine RelCT.seq start ?_
     intro t v tr ur t' v' h et ev
     have ht28 := h.1.keep.get .x28

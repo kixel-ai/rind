@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 //! AES-GCM on AVX-512, VAES, and VPCLMULQDQ with pyca/verified-garbage's
-//! `vg_aes_gcm_{seal,open}_prepared_vaes_vpclmul_avx512`, imported by
+//! `vg_aes_gcm_{seal_contiguous,open}_prepared_vaes_vpclmul_avx512`, imported by
 //! `admin/import-vg`, for the CPUs and lengths where they are faster than
 //! rind's copies of BoringSSL's 512-bit kernels.
 
@@ -13,7 +13,7 @@ use super::aes::HwKey;
 use super::cpu::HaveAvx512ForVgAesGcm;
 use super::vg::vg_aes_gcm_open_prepared_vaes_vpclmul_avx512::vg_aes_gcm_open_prepared_vaes_vpclmul_avx512;
 use super::vg::vg_aes_gcm_prepare_vpclmul_avx512::vg_aes_gcm_prepare_vpclmul_avx512;
-use super::vg::vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512::vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512;
+use super::vg::vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512::vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512;
 use crate::low;
 
 /// VG's key context for one AES key, made on the first message long enough
@@ -181,20 +181,21 @@ impl VgKey {
         let mut tag = [0u8; 16];
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: `self.ctx` is a prepared key context for `self.rounds`
-        // rounds, 10, 12, or 14 (`new`). Each pointer is to a distinct Rust
-        // object of the length the routine reads or writes, none of which
-        // overlaps the stack below the return address or wraps the address
-        // space, as no object does. The token proves the CPU has SSSE3,
+        // rounds, 10, 12, or 14 (`new`). Source and destination are identical.
+        // The other pointers span distinct objects of the lengths the
+        // routine reads or writes. No object overlaps the stack below the
+        // return address or wraps the address space. The token proves SSSE3,
         // PCLMULQDQ, AVX, AVX2, AVX-512 F and BW, VAES, VPCLMULQDQ, and
         // AES-NI.
         unsafe {
-            asm_call!(unsafe extern "sysv64" vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512(
+            asm_call!(unsafe extern "sysv64" vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512(
                 &self.ctx,
                 self.rounds,
                 nonce.as_ptr(),
                 nonce.len(),
                 aad.as_ptr(),
                 aad.len(),
+                data,
                 data,
                 len,
                 &mut tag,

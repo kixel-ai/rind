@@ -113,7 +113,7 @@ The pins, as `admin/audit` renders them from the files that hold them, so
 | BAIF's curve25519-dalek fork | `f6351dfe59cd` | `admin/import-dalek` | Lean translation, specs and proofs |
 | OpenSSL | `e6d19b7ea820` | `admin/import-openssl` | copied code |
 | HACL\* | `f557259007db` | `admin/import-hacl` | Vale's x86_64 AES-GCM and its proof excerpts |
-| pyca/verified-garbage | `7768cb5e9729` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
+| pyca/verified-garbage | `c692639e134f` | `admin/import-vg` | copied code and the Lean ISA models its proofs rest on |
 | sail-arm | `329d5009fe33` | `admin/import-sail` | Armv9.4-A, translated from Arm ASL 2023-03 |
 | Sail | `60695b1ea377` | `admin/sail-snapshot` | Lean backend for the AArch64 pilot |
 | fiat-crypto | `67316f05d771` | `admin/import-fiat` | the NIST curves' field arithmetic on armv7 and the portable backend |

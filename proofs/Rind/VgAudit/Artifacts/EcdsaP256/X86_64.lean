@@ -15,7 +15,7 @@ public def rind.vg.x86_64.vg_ecdsa_p256_verify_adx :
   rind.vg.ofVerified rind.vg.x86_64.vg_ecdsa_p256_verify_adx.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_ecdsa_p256_verify_adx' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_ecdsa_p256_verify_adx
 
 @[expose] public def rind.vg.x86_64.vg_ecdsa_p256_verify_ifma.artifact :=
@@ -26,5 +26,5 @@ public def rind.vg.x86_64.vg_ecdsa_p256_verify_ifma :
   rind.vg.ofVerified rind.vg.x86_64.vg_ecdsa_p256_verify_ifma.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_ecdsa_p256_verify_ifma' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_ecdsa_p256_verify_ifma

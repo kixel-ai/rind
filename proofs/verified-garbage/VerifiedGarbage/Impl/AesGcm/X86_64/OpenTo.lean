@@ -61,8 +61,8 @@ def callArgs : Prog isa :=
 /-- `dst` in `rdi`, `len` in `rcx`, `rax` and the index `r10` zeroed, and
 `cmp r10, rcx`. -/
 def wipeArgs : List Instr :=
-  [.mov .rdi (.mem (at_ .rsp 112)), .mov .rcx (.mem (at_ .rsp 104)), .mov32 .rax (imm 0),
-   .mov32 .r10 (imm 0), .alu .cmp .r10 (.reg .rcx)]
+  [.mov .rdi (.mem (at_ .rsp 112)), .mov .rcx (.mem (at_ .rsp 104)), .alu32 .xor .rax (.reg .rax),
+   .alu32 .xor .r10 (.reg .r10), .alu .cmp .r10 (.reg .rcx)]
 
 /-- One byte of `dst` zeroed (`al` is 0). -/
 def wipeBody : List Instr :=

@@ -38,10 +38,9 @@ jobs:
   # (`just powerset`).
   powerset:
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
-    # The Dec 14 hosted nightly took 5m53s. Allow twice that for cold builds.
-    # The Dec 15 public-async dispatch waited over 10m before execution.
-    # That wait does not count against the timeout.
-    timeout-minutes: 12
+    # Powerset took 11m05s on public-async in the Dec 15 dispatch and
+    # 5m53s on hosted Ubuntu. The 44m54s queue wait is outside the limit.
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

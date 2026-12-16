@@ -102,8 +102,8 @@ theorem or1_ok {s : State} {B : Addr} {Z N eA : Nat} (hs : Scr s B Z)
     (hN : 1 ≤ N) (hN' : N < 2 ^ 31) (hA : eA + 8 * N ≤ Z) :
     WP isa (wordLoop 0 or1Body) s fun t =>
       (t.gpr .rbp = 0 ↔ (s.gpr .rbp = 0 ∧ wv s.mem B eA N = 0)) ∧ t.mem = s.mem ∧ Keep [.rax, .rbp, .r14] s t := by
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      Or1Inv s B Z eA 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      Or1Inv s B Z eA 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, hm, by rw [k.gpr (by decide)]; simp [wv]⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_arith) hN' (Or1Inv s B Z eA) h0
     (fun j _ hj t hI => or1Step_ok hbx h12 hA hj hI)) fun t hI => ⟨hI.val, hI.mem, hI.keep⟩
@@ -147,8 +147,8 @@ theorem or2_ok {s : State} {B : Addr} {Z N eA eB : Nat} (hs : Scr s B Z)
     WP isa (wordLoop 0 or2Body) s fun t =>
       (t.gpr .rbp = 0 ↔ (s.gpr .rbp = 0 ∧ wv s.mem B eA N = 0 ∧ wv s.mem B eB N = 0)) ∧ t.mem = s.mem ∧
         Keep [.rax, .rbp, .r14] s t := by
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      Or2Inv s B Z eA eB 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      Or2Inv s B Z eA eB 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), h14, hm, by rw [k.gpr (by decide)]; simp [wv]⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_arith) hN' (Or2Inv s B Z eA eB) h0
     (fun j _ hj t hI => or2Step_ok hbx h10 h12 hA hB hj hI)) fun t hI => ⟨hI.val, hI.mem, hI.keep⟩
@@ -245,8 +245,8 @@ theorem shrCl_ok {s : State} {B : Addr} {Z N eo eA c : Nat} (hc : c < 64) (hs : 
       wv t.mem B eo N * 2 ^ c + (word s.mem B eA).toNat % 2 ^ c =
         wv s.mem B eA N + 2 ^ (64 * N) * ((word s.mem B (eA + 8 * N)).toNat % 2 ^ c) ∧
       Outside B eo (8 * N) s.mem t.mem ∧ Keep [.rax, .rdx, .r14] s t := by
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      ShrClInv s B Z eo eA c 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      ShrClInv s B Z eo eA c 0 t := fun t h14 hm k =>
     ⟨hs.congr k.2.2, k.mono (by decide), (k.gpr (by decide)).trans hcx, h14,
       by rw [hm]; exact Outside.refl _ _ _ _, by simp [wv]⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := N) (by omega_arith) hN' (ShrClInv s B Z eo eA c) h0
@@ -315,11 +315,11 @@ theorem setW32 {c : Nat} (hc : c < 2 ^ 32) : BitVec.setWidth 64 (BitVec.ofNat 32
 /-- `testW`'s setup: the bases of `u` and `x₂`, `rbp := 0` and `c`. -/
 theorem testHd_ok {s : State} {B : Addr} {Z w : Nat} (h : Ws s B Z w) {c : Nat} (hc : c < 2 ^ 32) :
     WP isa (.block (ws ++ base 7 .rbx ++ base 6 .r10 ++
-      ([.mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))) s fun t =>
+      ([.alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))) s fun t =>
       t.gpr .rbx = off B (slot w 7) ∧ t.gpr .r10 = off B (slot w 6) ∧ t.gpr .rbp = 0 ∧
         t.gpr .r12 = BitVec.ofNat 64 c ∧ t.mem = s.mem ∧ Keep [.r12, .r9, .rbx, .r10, .rbp] s t := by
-  rw [show ws ++ base 7 .rbx ++ base 6 .r10 ++ ([.mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] :
-      List Instr) = ws ++ ((base 7 .rbx ++ base 6 .r10) ++ ([.mov32 .rbp (.imm 0),
+  rw [show ws ++ base 7 .rbx ++ base 6 .r10 ++ ([.alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] :
+      List Instr) = ws ++ ((base 7 .rbx ++ base 6 .r10) ++ ([.alu32 .xor .rbp (.reg .rbp),
       .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)) by simp only [List.append_assoc], WP.block_append_iff]
   refine WP.mono h.ws_ok fun s₁ ⟨h12, h9, m₁, k₁⟩ => ?_
   rw [WP.block_append_iff]
@@ -1334,9 +1334,9 @@ theorem clzTop_ok {s : State} {B : Addr} {Z W : Nat} (h : Ws s B Z W) {j : Nat} 
   obtain sj := h.sl hj
   have hw2 := h.w2
   unfold clzTop
-  rw [show ws ++ base j .rbx ++ hOf ++ ([.mov .rdx (.mem (ix .rbx .r12 (-8))), .mov32 .r11 (.imm 0)] : List Instr) ++
+  rw [show ws ++ base j .rbx ++ hOf ++ ([.mov .rdx (.mem (ix .rbx .r12 (-8))), .alu32 .xor .r11 (.reg .r11)] : List Instr) ++
       ([32, 16, 8, 4, 2, 1].map clzStage).flatten ++ ([.store (hdr sC) .r11] : List Instr) =
-    ws ++ (base j .rbx ++ ((hOf ++ ([.mov .rdx (.mem (ix .rbx .r12 (-8))), .mov32 .r11 (.imm 0)] : List Instr)) ++
+    ws ++ (base j .rbx ++ ((hOf ++ ([.mov .rdx (.mem (ix .rbx .r12 (-8))), .alu32 .xor .r11 (.reg .r11)] : List Instr)) ++
       (([32, 16, 8, 4, 2, 1].map clzStage).flatten ++ ([.store (hdr sC) .r11] : List Instr)))) by
     simp only [List.append_assoc], WP.block_append_iff]
   refine WP.mono h.ws_ok fun s₁ ⟨h12, h9, m₁, k₁⟩ => ?_

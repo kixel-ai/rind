@@ -357,17 +357,26 @@ structure TEntryPost (K : TCombCfg) (C : Curve) (base : Addr) (size k i : Nat) (
   /-- The entry is affine (`Z = 1`) unless the digit is zero. -/
   z : tmv C K.M.n base s' K.E.z = if 1 ≤ magH K.H (combWin K.w k i) then 1 else 0
 
-/-- The entry of digit `i`, selected (from `rbx = i`) and negated for a
+/-- What `select` and `selectPublic` do, of any code `sel`. -/
+def SelectOk (K : TCombCfg) (sel : Prog isa) : Prop :=
+  ∀ {s : State} {base : Addr} {size : Nat}, Scr s base size → 1 ≤ K.M.n ∧ K.M.n ≤ 14 → K.H < 2 ^ 31 →
+    K.tblBytes < 2 ^ 31 → K.E.y = K.E.x + 8 * K.M.n → K.E.y + 8 * K.M.n ≤ size → K.E.z + 8 * K.M.n ≤ size →
+    (K.E.x + 16 * K.M.n ≤ K.E.z ∨ K.E.z + 8 * K.M.n ≤ K.E.x) → K.one < 2 ^ (64 * K.M.n) →
+    ∀ {j a : Nat} {T : Addr}, s.gpr .rbx = BitVec.ofNat 64 j → s.gpr .r8 = BitVec.ofNat 64 a → a ≤ K.H →
+    s.syms K.tsym = T → InRegions (s.rd ++ s.wr) (T + BitVec.ofNat 64 (j * K.tblBytes)) K.tblBytes →
+    WP isa sel s (SelPost K base s a (T + BitVec.ofNat 64 (j * K.tblBytes)))
+
+/-- The entry of digit `i`, selected (from `rbx = i`) by `sel` and negated for a
 negative digit. -/
-theorem tentry_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T : Addr}
+theorem tentrySel_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T : Addr}
     {tbl : List (List (Nat × Nat))} (hL : TCombLay K size) (hC : Law C)
     (hV : TCombVals K C tbl) (hpn : C.p < 2 ^ (64 * K.M.n)) {s : State} (hs : Scr s base size)
     (hM : ModOkW K.M size C.p s.mem base) (hi : i < K.J) (hx : s.gpr .rbx = BitVec.ofNat 64 i)
     (hbits : ∀ t < K.w * K.J, s.mem (off base (K.bits + t)) = if k.testBit t then 1 else 0)
     (hz : wordsVal s.mem base K.zero K.M.n = 0) (hT : s.syms K.tsym = T)
     (hTM : TblMem s T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl))
-    (publicLookup : Bool := false) :
-    WP isa (.block (K.digit ++ (if publicLookup then K.selectPublic else K.select))) s fun s₂ =>
+    {sel : Prog isa} (hsel : SelectOk K sel) :
+    WP isa (.block K.digit) s fun s₁ => WP isa sel s₁ fun s₂ =>
       WP isa (.block K.negY) s₂ (TEntryPost K C base size k i s) := by
   have hn := hs.nowrap
   have hJ := hL.comb.J
@@ -402,7 +411,6 @@ theorem tentry_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T :
   obtain hzl := hle K.zero (by tcomb_mem)
   obtain hwi : K.w * i + K.w ≤ K.w * K.J := by
     have := Nat.mul_le_mul_left K.w (show i + 1 ≤ K.J from hi); rwa [Nat.mul_succ] at this
-  rw [WP.block_append_iff]
   refine WP.mono_syms (digit_ok K hs (k := k) (j := i) (N := K.w * K.J) hw.1 hw.2 hwi (by omega_using [hzw, hbits']) hx hbits)
     fun s₁ ⟨a₁, m₁, k₁⟩ sy₁ => ?_
   obtain hs₁ := hs.of_keeps k₁ (by decide)
@@ -420,7 +428,7 @@ theorem tentry_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T :
       rw [Nat.mul_comm K.H, ← Nat.mul_assoc, ← Nat.mul_assoc]
     rw [Nat.mul_left_comm 8 K.J, ← e]
     omega_using [h2]
-  refine WP.mono (selectChoice_ok publicLookup K hs₁ hnn (by omega_using [hHle]) hL.tbl hexy hEy hEz (by
+  refine WP.mono (hsel hs₁ hnn (by omega_using [hHle]) hL.tbl hexy hEy hEz (by
       have := ap (x := K.E.x) (y := K.E.z) (by tcomb_mem) (by tcomb_mem) (by nd_ne hnd)
       have := ap (x := K.E.y) (y := K.E.z) (by tcomb_mem) (by tcomb_mem) (by nd_ne hnd); omega_arith)
     (Nat.lt_trans hV.one_lt hpn) hx₁ m₁ hmag (by rw [sy₁]; exact hT) hreg) fun s₂ S₂ => ?_
@@ -590,6 +598,23 @@ theorem tentry_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T :
     split
     · exact hV.one
     · exact toM_zero _ _
+
+/-- The entry of digit `i`, selected (from `rbx = i`) and negated for a
+negative digit. -/
+theorem tentry_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T : Addr}
+    {tbl : List (List (Nat × Nat))} (hL : TCombLay K size) (hC : Law C)
+    (hV : TCombVals K C tbl) (hpn : C.p < 2 ^ (64 * K.M.n)) {s : State} (hs : Scr s base size)
+    (hM : ModOkW K.M size C.p s.mem base) (hi : i < K.J) (hx : s.gpr .rbx = BitVec.ofNat 64 i)
+    (hbits : ∀ t < K.w * K.J, s.mem (off base (K.bits + t)) = if k.testBit t then 1 else 0)
+    (hz : wordsVal s.mem base K.zero K.M.n = 0) (hT : s.syms K.tsym = T)
+    (hTM : TblMem s T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl))
+    (publicLookup : Bool := false) :
+    WP isa (.block (K.digit ++ (if publicLookup then K.selectPublic else K.select))) s fun s₂ =>
+      WP isa (.block K.negY) s₂ (TEntryPost K C base size k i s) := by
+  rw [WP.block_append_iff]
+  exact tentrySel_ok hL hC hV hpn hs hM hi hx hbits hz hT hTM
+    fun hs hn hH htb hexy hy hz hxz hone _ _ _ hb h8 ha hT hreg =>
+      selectChoice_ok publicLookup K hs hn hH htb hexy hy hz hxz hone hb h8 ha hT hreg
 
 /-! ## The loop -/
 
@@ -987,13 +1012,8 @@ theorem zstores_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size)
       simp
 
 theorem zeroRax_ok (s : State) :
-    WP isa (.block [.mov32 .rax (.imm 0)]) s fun s' => s'.gpr .rax = 0 ∧ Keeps [.rax] s s' := by
-  apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-    State.setReg32, RegUpd.gpr_setReg, ite_true, Option.some.injEq, exists_eq_left']
-  refine ⟨rfl, fun r hr => ?_, rfl, rfl, rfl⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-  simp only [RegUpd.gpr_setReg, hr, ite_false]
+    WP isa (.block [.alu32 .xor .rax (.reg .rax)]) s fun s' => s'.gpr .rax = 0 ∧ Keeps [.rax] s s' :=
+  xorzero_ok s .rax
 
 /-- `[k]G` into `A`, for `k < 2^kbytes` whose bits are the table at `K.bits`;
 only `powClob` and `tcombW` change. -/
@@ -1026,7 +1046,7 @@ theorem tcomb_init_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k : Nat} {T
   obtain hJ31 : K.J < 2 ^ 31 := by omega_using [hJ]
   refine WP.of_syms ?_
   obtain e : K.init = setConst K.M.n K.A.x K.start.1 ++ (setConst K.M.n K.A.y K.start.2 ++
-      (setConst K.M.n K.A.z K.one ++ ([.mov32 .rax (.imm 0)] ++ ((List.range K.zw).map
+      (setConst K.M.n K.A.z K.one ++ ([.alu32 .xor .rax (.reg .rax)] ++ ((List.range K.zw).map
         (fun i => .store (sc (K.bits + K.kbytes + 8 * i)) .rax) ++
           [.mov32 .rbx (.imm (BitVec.ofNat 32 K.J))])))) := by
     unfold TCombCfg.init

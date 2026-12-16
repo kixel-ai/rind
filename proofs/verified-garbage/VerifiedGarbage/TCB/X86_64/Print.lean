@@ -107,6 +107,7 @@ def XBinOp.name : XBinOp → String
   | .punpckhwd => "punpckhwd"
   | .aesenc => "aesenc" | .aesenclast => "aesenclast" | .aesdec => "aesdec"
   | .aesdeclast => "aesdeclast" | .aesimc => "aesimc" | .pcmpeqd => "pcmpeqd"
+  | .pmuldq => "pmuldq" | .pminud => "pminud"
   | .pmaddwd => "pmaddwd" | .pmulhrsw => "pmulhrsw" | .pcmpgtw => "pcmpgtw"
   | .packsswb => "packsswb"
 
@@ -138,6 +139,7 @@ def VBinOp.name : VBinOp → String
   | .vaesenc => "vaesenc" | .vaesenclast => "vaesenclast" | .vaesdec => "vaesdec"
   | .vaesdeclast => "vaesdeclast" | .vpcmpeqd => "vpcmpeqd" | .vpmaddwd => "vpmaddwd"
   | .vpmulhrsw => "vpmulhrsw" | .vpcmpgtw => "vpcmpgtw" | .vpacksswb => "vpacksswb"
+  | .vpmuldq => "vpmuldq" | .vpminud => "vpminud"
 
 def VVarOp.name : VVarOp → String
   | .vpsllvd => "vpsllvd" | .vpsrlvd => "vpsrlvd" | .vpsllvq => "vpsllvq" | .vpsrlvq => "vpsrlvq"
@@ -178,7 +180,9 @@ def ZBinOp.name : ZBinOp → String
   | .vpandnq => "vpandnq"
   | .vaesenc => "vaesenc" | .vaesenclast => "vaesenclast" | .vaesdec => "vaesdec"
   | .vaesdeclast => "vaesdeclast" | .vpshufb => "vpshufb"
-  | .vpsubq => "vpsubq"
+  | .vpsubq => "vpsubq" | .vpmuldq => "vpmuldq" | .vpsubd => "vpsubd" | .vpminud => "vpminud"
+  | .vpaddw => "vpaddw" | .vpsubw => "vpsubw" | .vpmullw => "vpmullw" | .vpmulhw => "vpmulhw"
+  | .vpmaddwd => "vpmaddwd"
 
 def ZShiftOp.name : ZShiftOp → String
   | .vpsllq => "vpsllq" | .vpsrlq => "vpsrlq"
@@ -219,7 +223,10 @@ def ZOp.asm : ZOp → String
   | .vpmadd52 hi d a b =>
     s!"{if hi then "vpmadd52huq" else "vpmadd52luq"} {d.zname}, {a.zname}, {b.zname}"
   | .vpermw d a b => s!"vpermw {d.zname}, {a.zname}, {b.zname}"
+  | .vpermt2d d a b => s!"vpermt2d {d.zname}, {a.zname}, {b.zname}"
   | .vpsrlvw d a b => s!"vpsrlvw {d.zname}, {a.zname}, {b.zname}"
+  | .vpermqv d a b => s!"vpermq {d.zname}, {a.zname}, {b.zname}"
+  | .vprolvq d a b => s!"vprolvq {d.zname}, {a.zname}, {b.zname}"
   | .vextracti32x4 d r n => s!"vextracti32x4 {d.name}, {r.zname}, {n.toNat}"
 
 /-- The name of the `xmm` register of a `VReg`. -/
@@ -234,11 +241,12 @@ def VReg.zname (r : VReg) : String := "z" ++ (r.name.drop 1).toString
 
 def EBinOp.name : EBinOp → String
   | .vpaddq => "vpaddq" | .vpsubq => "vpsubq" | .vpxorq => "vpxorq" | .vpandq => "vpandq" | .vporq => "vporq"
+  | .vpshufb => "vpshufb"
 
 /-- The mnemonics of `Evex.lean`, which the assembler encodes with EVEX for
 `ymm16`–`ymm31` and may encode with VEX for the others where a VEX form with
 the same operation exists (`vpaddq`, `vpsubq`, `vpermq`, `vpbroadcastq`,
-`vmovq`, the logical shifts): the VEX.256 forms compute the same 256 bits and zero bits
+`vmovq`, `vpshufb`, the logical shifts): the VEX.256 forms compute the same 256 bits and zero bits
 `MAXVL-1:256` too (see `State.setV`). -/
 def EOp.asm : EOp → String
   | .bin op d a b => s!"{op.name} {d.yname}, {a.yname}, {b.yname}"
@@ -260,6 +268,10 @@ def E5Op.asm : E5Op → String
   | .vpermq d r o => s!"vpermq {d.zname}, {r.zname}, {o.toNat}"
   | .vpmadd52 hi d a b => s!"vpmadd52{if hi then "h" else "l"}uq {d.zname}, {a.zname}, {b.zname}"
   | .vinserti64x4 d a b n => s!"vinserti64x4 {d.zname}, {a.zname}, {b.yname}, {n.toNat}"
+  | .vpternlogq d a b n => s!"vpternlogq {d.zname}, {a.zname}, {b.zname}, {n.toNat}"
+  | .vprorq d r n => s!"vprorq {d.zname}, {r.zname}, {n.toNat}"
+  | .vpsraq d r n => s!"vpsraq {d.zname}, {r.zname}, {n.toNat}"
+  | .vmovdqa64 d r => s!"vmovdqa64 {d.zname}, {r.zname}"
 
 def Src.str : Src → String
   | .reg r => r.name
@@ -310,8 +322,8 @@ def Instr.asm : Instr → List String
   | .shift op d n => [s!"{op.name} {d.name}, {n}"]
   | .shiftCl op d => [s!"{op.name} {d.name}, cl"]
   | .shiftx op d r c => [s!"{op.name} {d.name}, {r.name}, {c.name}"]
-  -- `movabs` always selects the `REX.W + B8+rd io` encoding, whatever the value.
-  | .movImm64 d v => [s!"movabs {d.name}, {v.toInt}"]
+  -- `movabs` selects the `REX.W + B8+rd io` encoding, whatever the value.
+  | .movImm64 d v => [s!"{if Enc.fitsI32 v.toInt then "mov" else "movabs"} {d.name}, {v.toInt}"]
   | .leaSym d name => [s!"lea {d.name}, [rip + {name}]"]
   | .movdquLoad d m => [s!"movdqu {d.name}, {m.str128}"]
   | .movdquStore m r => [s!"movdqu {m.str128}, {r.name}"]
@@ -323,14 +335,17 @@ def Instr.asm : Instr → List String
   | .movdquTbl d m .. => [s!"movdqu {d.name}, {m.str128}"]
   | .vmovdquStore l m r => [s!"vmovdqu {m.strV l}, {r.vname l}"]
   | .vbroadcasti128 d m => [s!"vbroadcasti128 {d.yname}, {m.str128}"]
+  | .vmovqLoad d m => [s!"vmovq {d.name}, {m.str}"]
+  | .vpbroadcastqLoad d m => [s!"vpbroadcastq {d.yname}, {m.str}"]
   | .vbinLoad op l d a m => [s!"{op.name} {d.vname l}, {a.vname l}, {m.strV l}"]
   | .vpmovmskb l d r => [s!"vpmovmskb {d.name32}, {r.vname l}"]
   | .zop op => [op.asm]
-  | .vmovdqu32Load d m => [s!"vmovdqu32 {d.zname}, {m.str512}"]
+  | .vmovdqu32Load d m | .vmovdqu32Tbl d m .. => [s!"vmovdqu32 {d.zname}, {m.str512}"]
   | .vmovdqu32Store m r => [s!"vmovdqu32 {m.str512}, {r.zname}"]
   | .vbroadcasti32x4H d m => [s!"vbroadcasti32x4 {d.zname}, {m.str128}"]
   | .vbroadcasti32x4 d m => [s!"vbroadcasti32x4 {d.zname}, {m.str128}"]
   | .zbcst op d a m => [s!"{op.name} {d.zname}, {a.zname}, {m.str}" ++ "{1to8}"]
+  | .vmovshdupLoad d m => [s!"vmovshdup {d.zname}, {m.str512}"]
   | .vpbroadcastdZ d m => [s!"vpbroadcastd {d.zname}, {m.str32}"]
   | .zbcstd op d a m => [s!"{op.name} {d.zname}, {a.zname}, {m.str32}" ++ "{1to16}"]
   | .vpmadd52Load hi d a m =>
@@ -344,6 +359,9 @@ def Instr.asm : Instr → List String
   | .evBroadcastLoad d m => [s!"vpbroadcastq {d.yname}, {m.str}"]
   | .e5InsertLoad d a m n => [s!"vinserti64x4 {d.zname}, {a.zname}, {m.strV .l256}, {n.toNat}"]
   | .e5ExtractStore m r n => [s!"vextracti64x4 {m.strV .l256}, {r.zname}, {n.toNat}"]
+  | .e5Load d m => [s!"vmovdqu64 {d.zname}, {m.str512}"]
+  | .e5Store m r => [s!"vmovdqu64 {m.str512}, {r.zname}"]
+  | .e5Broadcast d m => [s!"vbroadcasti64x4 {d.zname}, {m.strV .l256}"]
   | .kLoad k d m => [s!"kmovw k1, {k.name32}", s!"vmovdqu64 {d.zname} " ++ "{k1}{z}" ++ s!", {m.str512}"]
   | .kStore m k r => [s!"kmovw k1, {k.name32}", s!"vmovdqu64 {m.str512} " ++ "{k1}" ++ s!", {r.zname}"]
   | .kLoad8 k d m => [s!"kmovq k1, {k.name}", s!"vmovdqu8 {d.zname} " ++ "{k1}{z}" ++ s!", {m.str512}"]
@@ -352,6 +370,7 @@ def Instr.asm : Instr → List String
       s!"vpaddq {d.yname} " ++ "{k1}" ++ s!", {a.yname}, {b.yname}", "kxorw k1, k1, k1"]
   | .evCmpUq gt d a b => [s!"vpcmpuq k1, {a.yname}, {b.yname}, {if gt then 6 else 0}",
       s!"kmovw {d.name32}, k1", "kxorw k1, k1, k1"]
+  | .vpcompressw d k r => [s!"kmovd k1, {k.name32}", s!"vpcompressw {d.zname} " ++ "{k1}{z}" ++ s!", {r.zname}"]
   | .vpcmpltuw d a b => [s!"vpcmpuw k1, {a.zname}, {b.zname}, 1", s!"kmovd {d.name32}, k1"]
   | .stmxcsr m => [s!"stmxcsr {m.str32}"]
   | .ldmxcsr m => [s!"ldmxcsr {m.str32}"]
@@ -362,6 +381,7 @@ def Instr.asm : Instr → List String
   | .imul d r => [s!"imul {d.name}, {r.name}"]
   | .imul3 d r v => [s!"imul {d.name}, {r.name}, {v.toInt}"]
   | .shld d r n => [s!"shld {d.name}, {r.name}, {n}"]
+  | .popcnt d r => [s!"popcnt {d.name}, {r.name}"]
   | .btr d n => [s!"btr {d.name}, {n}"]
   | .mulx hi lo s => [s!"mulx {hi.name}, {lo.name}, {s.str}"]
   | .adcx d s => [s!"adcx {d.name}, {s.str}"]
@@ -394,17 +414,18 @@ def Instr.memOps : Instr → List MemOp
   | .cmov _ _ s => s.memOps
   | .aluTbl _ _ m .. => [m]
   | .store m _ | .store32 m _ | .movzx8 _ m | .movzx16 _ m | .store8 m _ | .store16 m _ | .movdquLoad _ m
-  | .movdquStore m _ | .movdquTbl _ m ..
+  | .movdquStore m _ | .movdquTbl _ m .. | .vmovqLoad _ m | .vpbroadcastqLoad _ m
   | .vmovdquLoad _ _ m | .vmovdquStore _ m _ | .vmovdquTbl _ m .. | .vbroadcasti128 _ m | .vbinLoad _ _ _ _ m
-  | .vmovdqu32Load _ m | .vmovdqu32Store m _ | .vbroadcasti32x4 _ m | .vbroadcasti32x4H _ m | .zbcst _ _ _ m | .vpmadd52Load _ _ _ m
-  | .vpbroadcastdZ _ m | .zbcstd _ _ _ m
+  | .vmovdqu32Load _ m | .vmovdqu32Store m _ | .vmovdqu32Tbl _ m .. | .vbroadcasti32x4 _ m | .vbroadcasti32x4H _ m | .zbcst _ _ _ m | .vpmadd52Load _ _ _ m
+  | .vpbroadcastdZ _ m | .zbcstd _ _ _ m | .vmovshdupLoad _ m
   | .evLoad _ m | .evStore m _ | .evMadd52Load _ _ _ m | .kLoad _ _ m | .kStore m _ _
-  | .kLoad8 _ _ m | .kStore8 m _ _ | .evBroadcastLoad _ m | .e5InsertLoad _ _ m _ | .e5ExtractStore m _ _
+  | .kLoad8 _ _ m | .kStore8 m _ _ | .evBroadcastLoad _ m | .e5InsertLoad _ _ m _ | .e5ExtractStore m _ _ | .e5Load _ m | .e5Store m _
+  | .e5Broadcast _ m
   | .stmxcsr m | .ldmxcsr m | .callm m => [m]
   | .shift32 .. | .bswap32 _ | .rorx32 .. | .andn32 .. | .rorx .. | .andn .. | .bswap _
   | .shift .. | .shiftCl .. | .shiftx .. | .movImm64 .. | .leaSym .. | .movqR .. | .xop _ | .vop _
-  | .vpmovmskb .. | .zop _ | .eop _ | .e5op _ | .vpcmpltuw .. | .evCmpUq .. | .evMaskAddQ ..
-  | .lfence | .mul _ | .imul .. | .imul3 .. | .shld .. | .btr ..
+  | .vpmovmskb .. | .zop _ | .eop _ | .e5op _ | .vpcmpltuw .. | .vpcompressw .. | .evCmpUq .. | .evMaskAddQ ..
+  | .lfence | .mul _ | .imul .. | .imul3 .. | .shld .. | .btr .. | .popcnt ..
   | .push _ | .pop .. | .alloc _ | .free _ | .callr _ => []
 
 /-- The lines of an instruction: each of its instructions' text (`asm`) with
@@ -458,6 +479,7 @@ def printer : Printer isa where
   tables
     | .aluTbl _ _ _ name ws => [(name, ws)]
     | .vmovdquTbl _ _ name ws => [(name, ws)]
+    | .vmovdqu32Tbl _ _ name ws => [(name, ws)]
     | .movdquTbl _ _ name ws => [(name, ws)]
     | _ => []
   /- Every function starts on a 64-byte boundary, a cache line: the unit

@@ -18,7 +18,7 @@ abbrev store (r : Reg) (o : Nat) : Instr := .store (at_ .r15 o) r
 def setupG : List Instr :=
   [.mov .rax (.mem (at_ .rsp 8)),store .rax rO,.mov .rax (.mem (at_ .rsp 16)),store .rax tlO,
    .mov .rax (.mem (at_ .rsp 24)),store .rax dataO,.mov .rax (.mem (at_ .rsp 32)),store .rax tlenO,store .rax lenO,
-   .mov32 .rax (imm 0),store .rax vO,store .rax 264,load .rax tlO,.alu .test .rax (.reg .rax)]
+   .alu32 .xor .rax (.reg .rax),store .rax vO,store .rax 264,load .rax tlO,.alu .test .rax (.reg .rax)]
 def bulkTest : List Instr :=
   [load .r10 rO,.mov .rax (.mem (at_ .r10 8)),.shift .shr .rax 8,.alu .test .rax (.reg .rax)]
 def bulkWrites : List Instr :=
@@ -42,7 +42,7 @@ def bulk (toFn : Fn) : Prog isa :=
 /-- Advance to the next descriptor, skipping any prefix already consumed by the fused loop. -/
 def loadPiece : List Instr :=
   [load .r10 rO,.mov .rbx (.mem (at_ .r10 0)),.mov .rbp (.mem (at_ .r10 8)),.alu .add .r10 (imm 16),store .r10 rO,
-   load .rax 264,.alu .add .rbx (.reg .rax),.alu .sub .rbp (.reg .rax),.mov32 .rax (imm 0),store .rax 264,
+   load .rax 264,.alu .add .rbx (.reg .rax),.alu .sub .rbp (.reg .rax),.alu32 .xor .rax (.reg .rax),store .rax 264,
    load .rax vO,load .r12 dataO,.alu .add .r12 (.reg .rax),.mov .rsi (.reg .rax),.alu .and .rsi (imm 15),
    .alu .add .rax (.reg .rbp),store .rax vO,.alu .test .rbp (.reg .rbp)]
 /-- Finish any partial counter block using saved keystream. -/
@@ -105,7 +105,7 @@ def tailArgs : List Instr :=
 def tailStart : List Instr :=
   ([.xop (.bin .pxor .xmm7 .xmm7),.movdquStore (at_ .r15 Short.gO) .xmm7] : List Instr) ++
     (ptr .rdi .r15 Short.gO ++ ptr .rdx .r15 (Short.kO+16) ++
-      [.mov32 .r10 (imm 0),.alu .test .rcx (.reg .rcx)])
+      [.alu32 .xor .r10 (.reg .r10),.alu .test .rcx (.reg .rcx)])
 
 def secondArgs : List Instr :=
   [.mov .rbx (.mem (at_ .r11 16)),.alu .sub .rbx (.reg .r10),.mov .rcx (.reg .rbp)]

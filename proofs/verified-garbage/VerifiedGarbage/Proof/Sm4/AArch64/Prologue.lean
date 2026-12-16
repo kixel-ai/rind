@@ -138,11 +138,11 @@ theorem round_step (l : Lin) {s₀ s : State} {E : Nat → Spec.Sm4.Word} (hp : 
     (hall : (layerKeep.all fun r =>
       (preX a b c d ++ lin l a).all fun i => !clobbers i r) = true)
     (hk : AtEntry s (s₀.gpr sb) m) (hm : m + 4 ≤ 32) {X : Nat → Nat → Spec.Sm4.Word} (hX : StRel s X) :
-    ∃ s', runBlock isa (round l a a b c d) s = some s' ∧ Ctx s₀ s' ∧ s'.gpr kp = s.gpr kp ∧
+    WP isa (round l a a b c d) s fun s' => Ctx s₀ s' ∧ s'.gpr kp = s.gpr kp ∧
       StRel s' (fun b' => sround l (E (m + a)) a (X b')) := by
-  obtain ⟨s', h', hX', hm', rd', wr', -, o', f'⟩ :=
-    round_ok l ha hb hc' hd hpre hlin hall (hc.ok hp hk hm) hc.masks hX (hc.keyRel hp hk (e := a) (by omega_using [ha, hm]))
-  refine ⟨s', h', hc.step rd' wr' (fun r hr _ => o' r hr) (f'.mono fun r hr => ?_) hm', o' _ (by decide), hX'⟩
+  refine WP.mono (round_ok l ha hb hc' hd hpre hlin hall (hc.ok hp hk hm) hc.masks hX
+    (hc.keyRel hp hk (e := a) (by omega_using [ha, hm]))) fun s' ⟨hX', hm', rd', wr', _, o', f'⟩ => ?_
+  refine ⟨hc.step rd' wr' (fun r hr _ => o' r hr) (f'.mono fun r hr => ?_) hm', o' _ (by decide), hX'⟩
   simp only [List.mem_singleton] at hr; subst hr
   simp only [slotRegion, layerCfg, hc.base]; simp
 
@@ -150,24 +150,26 @@ theorem round_step (l : Lin) {s₀ s : State} {E : Nat → Spec.Sm4.Word} (hp : 
 theorem rounds4_ok (l : Lin) {s₀ s : State} {E : Nat → Spec.Sm4.Word} (hp : KeyCtx s₀ E) (hc : Ctx s₀ s)
     {m : Nat} (hk : AtEntry s (s₀.gpr sb) (4 * m)) (hm : m < 8) {X : Nat → Nat → Spec.Sm4.Word}
     (hX : StRel s X) :
-    ∃ s', runBlock isa (rounds4 l) s = some s' ∧ Ctx s₀ s' ∧ s'.gpr kp = s.gpr kp ∧
+    WP isa (rounds4 l) s fun s' => Ctx s₀ s' ∧ s'.gpr kp = s.gpr kp ∧
       StRel s' (fun b => quad l E m (X b)) := by
   have hm4 : 4 * m + 4 ≤ 32 := by omega_using [hm]
-  obtain ⟨s₁, e₁, c₁, k₁, X₁⟩ := round_step l hp hc (a := 0) (by decide) rfl rfl rfl pre0_check
-    (by cases l <;> [exact linE0_check; exact linK0_check]) (by cases l <;> decide +kernel) hk hm4 hX
-  obtain ⟨s₂, e₂, c₂, k₂, X₂⟩ := round_step l hp c₁ (a := 1) (by decide) rfl rfl rfl pre1_check
+  refine WP.seq (WP.mono (round_step l hp hc (a := 0) (by decide) rfl rfl rfl pre0_check
+    (by cases l <;> [exact linE0_check; exact linK0_check]) (by cases l <;> decide +kernel) hk hm4 hX)
+    fun s₁ ⟨c₁, k₁, X₁⟩ => ?_)
+  refine WP.seq (WP.mono (round_step l hp c₁ (a := 1) (by decide) rfl rfl rfl pre1_check
     (by cases l <;> [exact linE1_check; exact linK1_check]) (by cases l <;> decide +kernel)
-    (by rw [AtEntry, k₁]; exact hk) hm4 X₁
-  obtain ⟨s₃, e₃, c₃, k₃, X₃⟩ := round_step l hp c₂ (a := 2) (by decide) rfl rfl rfl pre2_check
+    (by rw [AtEntry, k₁]; exact hk) hm4 X₁)
+    fun s₂ ⟨c₂, k₂, X₂⟩ => ?_)
+  refine WP.seq (WP.mono (round_step l hp c₂ (a := 2) (by decide) rfl rfl rfl pre2_check
     (by cases l <;> [exact linE2_check; exact linK2_check]) (by cases l <;> decide +kernel)
-    (by rw [AtEntry, k₂, k₁]; exact hk) hm4 X₂
-  obtain ⟨s₄, e₄, c₄, k₄, X₄⟩ := round_step l hp c₃ (a := 3) (by decide) rfl rfl rfl pre3_check
+    (by rw [AtEntry, k₂, k₁]; exact hk) hm4 X₂)
+    fun s₃ ⟨c₃, k₃, X₃⟩ => ?_)
+  refine WP.mono (round_step l hp c₃ (a := 3) (by decide) rfl rfl rfl pre3_check
     (by cases l <;> [exact linE3_check; exact linK3_check]) (by cases l <;> decide +kernel)
-    (by rw [AtEntry, k₃, k₂, k₁]; exact hk) hm4 X₃
-  refine ⟨s₄, ?_, c₄, by rw [k₄, k₃, k₂, k₁], ?_⟩
-  · rw [rounds4, runBlock_app, runBlock_app, runBlock_app, e₁, Option.bind_some, e₂, Option.bind_some,
-      e₃, Option.bind_some, e₄]
-  · simpa only [quad, Nat.add_zero] using X₄
+    (by rw [AtEntry, k₃, k₂, k₁]; exact hk) hm4 X₃)
+    fun s₄ ⟨c₄, k₄, X₄⟩ => ?_
+  refine ⟨c₄, by rw [k₄, k₃, k₂, k₁], ?_⟩
+  simpa only [quad, Nat.add_zero] using X₄
 
 /-! ## The loop of the rounds -/
 
@@ -229,9 +231,9 @@ theorem roundsBody_ok (l : Lin) {s₀ s : State} {E : Nat → Spec.Sm4.Word} (hp
     (hx3 : s₀.gpr .x3 = s₀.gpr sb + BitVec.ofNat 64 (8 * tableEnd))
     {m : Nat} (hk : AtEntry s (s₀.gpr sb) (4 * m)) (hm : m < 8) {X : Nat → Nat → Spec.Sm4.Word}
     (hX : StRel s X) :
-    ∃ s', runBlock isa (roundsBody l) s = some s' ∧ Ctx s₀ s' ∧ AtEntry s' (s₀.gpr sb) (4 * (m + 1)) ∧
+    WP isa (roundsBody l) s fun s' => Ctx s₀ s' ∧ AtEntry s' (s₀.gpr sb) (4 * (m + 1)) ∧
       StRel s' (fun b => quad l E m (X b)) ∧ (s'.gpr t0 == 0) = decide (m + 1 = 8) := by
-  obtain ⟨s₁, e₁, c₁, k₁, X₁⟩ := rounds4_ok l hp hc hk hm hX
+  refine WP.seq (WP.mono (rounds4_ok l hp hc hk hm hX) fun s₁ ⟨c₁, k₁, X₁⟩ => ?_)
   obtain ⟨s₂, e₂, kp₂, o₂, m₂, rd₂, wr₂⟩ := addKp_ok s₁ 256 (by decide)
   obtain ⟨s₃, e₃, z₃, g₃, m₃, rd₃, wr₃⟩ := subR_ok s₂ t0 kp .x3
   have hc₂ : Ctx s₀ s₂ := c₁.kp o₂ m₂ rd₂ wr₂
@@ -241,11 +243,10 @@ theorem roundsBody_ok (l : Lin) {s₀ s : State} {E : Nat → Spec.Sm4.Word} (hp
   have hk₃ : AtEntry s₃ (s₀.gpr sb) (4 * (m + 1)) := by rw [AtEntry, g₃ _ (by decide)]; exact hk₂
   have hx3₂ : s₂.gpr .x3 = s₀.gpr sb + BitVec.ofNat 64 (8 * tableEnd) := by
     rw [hc₂.keep _ (by decide) (by decide), hx3]
-  refine ⟨s₃, ?_, hc₂.t0 g₃ m₃ rd₃ wr₃, hk₃, ?_, ?_⟩
-  · rw [roundsBody, runBlock_app, e₁, Option.bind_some,
-      show ([.addImm .x kp kp 256, .sub .x t0 kp .x3] : List Instr) =
+  refine WP.of_runBlock ⟨s₃, by
+    rw [show ([.addImm .x kp kp 256, .sub .x t0 kp .x3] : List Instr) =
         [.addImm .x kp kp 256] ++ [.sub .x t0 kp .x3] from rfl,
-      runBlock_app, e₂, Option.bind_some, e₃]
+      runBlock_app, e₂, Option.bind_some, e₃], hc₂.t0 g₃ m₃ rd₃ wr₃, hk₃, ?_, ?_⟩
   · exact X₁.congr fun k => by simp only [slotW, m₃, g₃ sb (by decide), m₂, o₂ sb (by decide)]
   · rw [z₃, show s₂.gpr kp = _ from hk₂, hx3₂,
       show 8 * tableEnd = 8 * tableSlot + 64 * 32 by rw [tableSlot_eq, tableEnd_eq],
@@ -278,9 +279,8 @@ theorem rounds_wp (l : Lin) {s₀ : State} {E : Nat → Spec.Sm4.Word} (hp : Key
   refine WP.loop (M := isa) Inv (fun n s' hs' => ?_) 8 s₁
     ⟨0, rfl, by omega_using [], hc₁, by rw [AtEntry, k₁]; simp, hX.congr fun k => by simp only [slotW, m₁, o₁ sb (by decide)]⟩
   obtain ⟨m, rfl, hm8, hc', hk', hX'⟩ := hs'
-  obtain ⟨s'', e'', c'', k'', X'', z''⟩ := roundsBody_ok l hp hc' hx3 hk' hm8 hX'
+  refine WP.mono (roundsBody_ok l hp hc' hx3 hk' hm8 hX') fun s'' ⟨c'', k'', X'', z''⟩ => ?_
   have X3 : StRel s'' fun b => quads l E (m + 1) (X b) := X''
-  refine WP.of_runBlock ⟨s'', e'', ?_⟩
   by_cases h8 : m + 1 = 8
   · refine .inl ⟨by rw [eval_nonzero, z'', h8]; rfl, c'', ?_⟩
     rw [h8] at X3; exact X3

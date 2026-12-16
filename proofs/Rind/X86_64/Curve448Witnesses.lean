@@ -1,7 +1,7 @@
 module
 -- SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 public import Rind.HypothesisWitness
-public import Rind.X86_64.Curve448Points
+public import Rind.X86_64.Ed448Keys
 public import Rind.X86_64.Curve448Ifma
 public import Rind.SpecTest.Ed448
 @[expose] public section
@@ -64,8 +64,10 @@ def Portable : Prop :=
 theorem dispatch (h : Portable) : hypotheses_of% IfmaDispatchValid_of_portable :=
   ⟨h.1, h.2.1, h.2.2, trivial⟩
 
-private theorem valid (h : Portable) : IfmaDispatchValid :=
+theorem valid (h : Portable) : IfmaDispatchValid :=
   IfmaDispatchValid_of_portable h.1 h.2.1 h.2.2
+
+theorem pkcs8 (h : Portable) : hypotheses_of% ed448_pkcs8_panic_free := ⟨valid h, bytes.to_slice, trivial⟩
 
 theorem fromSeed (h : Portable) : hypotheses_of% SigningKey.from_seed_spec := ⟨valid h, bytes, trivial⟩
 

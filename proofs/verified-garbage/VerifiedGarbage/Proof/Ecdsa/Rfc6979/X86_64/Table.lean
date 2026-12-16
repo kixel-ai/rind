@@ -37,6 +37,7 @@ import VerifiedGarbage.Proof.Pbkdf2.Md.X86_64.Calls
 meta import VerifiedGarbage.Proof.Pbkdf2.Md.X86_64.Calls
 public import VerifiedGarbage.Proof.Ecdsa.Rfc6979.X86_64.Cand
 import VerifiedGarbage.Proof.Ecdsa.Rfc6979.Bytes
+import VerifiedGarbage.Proof.Framework.X86_64.CallBody
 public import VerifiedGarbage.Proof.Ecdsa.Rfc6979.Search
 meta import VerifiedGarbage.Proof.Ecdsa.Rfc6979.X86_64.Cand
 meta import VerifiedGarbage.Proof.Ecdsa.Rfc6979.Bytes
@@ -1572,17 +1573,25 @@ theorem copyStates_taint (b : Bool) : TaintOk [.rsp, .rdi] (Cfg.copyStates b) :=
   · exact ⟨_, by taint_decide⟩
 
 /-- HMAC's states saved (`b`), or restored. -/
-theorem copyStates_piece {Φ : Pr P} (b : Bool) : Piece P Φ (.block (Cfg.scrPtr ++ Cfg.copyStates b)) (Tt P) :=
-  Piece.scrBlk (copyStates_taint b) fun L _ _ _ hL _ hc _ => by
-    rw [WP.block_append_iff]
-    refine WP.mono (scrPtr_ok hL hc) fun u ⟨hcu, _, hdi, _⟩ => ?_
+theorem copyStates_piece {Φ : Pr P} (b : Bool) :
+    Piece P Φ (.seq (.block Cfg.scrPtr) (Cfg.copyCall b)) (Tt P) := by
+  obtain ⟨_, ht⟩ := copyStates_taint b
+  refine scrPtr_piece.seq (Piece.of (VG.X86_64.RelCT.callBody
+    (R := fun s t => ∀ r ∈ [Reg.rsp, .rdi], s.gpr r = t.gpr r)
+    (RelCT.taint (A := taint) (Taint.ofRegs [.rsp, .rdi]) (fun _ _ h => Taint.agree_ofRegs h) ht) ?_ ?_) ?_)
+  · rintro s t ⟨e, _, _, _, c₁, c₂, f₁, f₂⟩ r hr
+    have h := scrRegs (P := P) (fun _ _ _ h => h) e.1 s t _ _ _ _ c₁ c₂ f₁ f₂
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    rcases hr with rfl | rfl
+    · rw [State.callEntry_rsp, State.callEntry_rsp, h .rsp (by decide)]
+    · rw [State.callEntry_gpr _ (by decide), State.callEntry_gpr _ (by decide), h .rdi (by decide)]
+  · exact fun s t ⟨_, _, _, _, c₁, c₂, _, _⟩ => rsp_two c₁ c₂
+  · intro L g m₀ u hL _ hc hdi
     cases b
-    · exact WP.mono (copy_ok hL hcu (src := .rdi) (S := L.scr) hdi (by decide) hdi (so := 4304) (d := 0) (K := 48)
-        (by decide) (fun j hj => hcu.inScr (by omega_using [hj])) (Offset.disjoint _ (by decide) (by decide) (by decide)))
-        fun _ h => ⟨h.1, trivial⟩
-    · exact WP.mono (copy_ok hL hcu (src := .rdi) (S := L.scr) hdi (by decide) hdi (so := 0) (d := 4304) (K := 48)
-        (by decide) (fun j hj => hcu.inScr (by omega_using [hj])) (Offset.disjoint _ (by decide) (by decide) (by decide)))
-        fun _ h => ⟨h.1, trivial⟩
+    · exact WP.mono (copyCall_ok hL hc hdi (so := 4304) (d := 0) (by decide) (by decide)
+        (Offset.disjoint _ (by decide) (by decide) (by decide))) fun _ h => ⟨h.1, trivial⟩
+    · exact WP.mono (copyCall_ok hL hc hdi (so := 0) (d := 4304) (by decide) (by decide)
+        (Offset.disjoint _ (by decide) (by decide) (by decide))) fun _ h => ⟨h.1, trivial⟩
 
 /-! ## HMAC -/
 

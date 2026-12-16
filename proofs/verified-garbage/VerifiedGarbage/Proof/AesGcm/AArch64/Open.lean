@@ -173,10 +173,6 @@ def omA (c : Callees) : Prog isa :=
     (.seq (finBody c uO) (.seq (.block [.ldr .x .x28 .x19 tlO]) (.seq cmp
       (.block [imm .x27 1, .sub .x .x27 .x27 .x10]))))))))
 
-/-- The rest: the branch on the tag, and the result. -/
-def omB (c : Callees) : Prog isa :=
-  .seq (.ite (.zero .x .x27) (.block []) (oneCrypt c)) (.block [mov .x0 .x27])
-
 /-- `omB` with the counter mode `cr` (`cryptAl`, or `Tail.cryptAlT`) after
 `oneCrypt`'s loads. -/
 def omBWith (cr : Prog isa) : Prog isa :=
@@ -217,18 +213,6 @@ theorem PEq.wp {a b : Prog isa} (h : PEq a b) {s : State} {Q : State → Prop} (
 
 theorem PEq.rel {a b : Prog isa} (h : PEq a b) {P Q : State → State → Prop} (r : RelCT isa P b Q) :
     RelCT isa P a Q := fun _ _ _ _ _ _ hp e₁ e₂ => r _ _ _ _ _ _ hp ((h _ _ _).mp e₁) ((h _ _ _).mp e₂)
-
-/-- `openMain` is `omA` then `omB`. -/
-theorem openMain_split (c : Callees) : PEq (.seq (omA c) (omB c)) (openMain c) := by
-  unfold omA omB openMain
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  exact PEq.assoc _ _ _
 
 /-- Out of place: the output, `n` bytes at `O`, writable, apart from the
 text `D`, and kept at `W + dstO`. -/
@@ -477,23 +461,6 @@ theorem openMainAG_ok {Wn : Nat} (v : GcmImpl) (to : Bool) {Ctx W SP D O Np A : 
     outG_of_eq hout rd₇ wr₇ (F₇.readW (r := ⟨W + BitVec.ofNat 64 320, 8⟩) (Region.contains_self _ _)
       (dst_omFrame W) (by decide))⟩
 
-theorem openMainA_ok {Wn : Nat} (v : GcmImpl) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    (L : Lay Wn Ctx (W + BitVec.ofNat 64 16) W) {s : State}
-    (he : Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s) (h22 : s.gpr .x22 = BitVec.ofNat 64 R)
-    (hR : R = 10 ∨ R = 12 ∨ R = 14) (h23 : s.gpr .x23 = Np) (h24 : s.gpr .x24 = BitVec.ofNat 64 nl)
-    (h26 : s.gpr .x26 = BitVec.ofNat 64 nl) (h27 : s.gpr .x27 = 0)
-    (hnon : DataOk Wn (W + BitVec.ofNat 64 16) W s Np nl) (haad : DataOk Wn (W + BitVec.ofNat 64 16) W s A al)
-    (hdat : DataW Wn Ctx (W + BitVec.ofNat 64 16) W s D n) (ddW : (⟨D, n⟩ : Region).Disjoint (workR Wn W))
-    (dcW : (⟨Ctx, 256⟩ : Region).Disjoint (workR Wn W))
-    (sA : s.mem.readW (W + BitVec.ofNat 64 216) 64 = A)
-    (sL : s.mem.readW (W + BitVec.ofNat 64 224) 64 = BitVec.ofNat 64 al)
-    (sD : s.mem.readW (W + BitVec.ofNat 64 232) 64 = D)
-    (sN : s.mem.readW (W + BitVec.ofNat 64 240) 64 = BitVec.ofNat 64 n)
-    (sT : s.mem.readW (W + BitVec.ofNat 64 248) 64 = BitVec.ofNat 64 tl)
-    (hok : Spec.Gcm.tagLenOk tl = true) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    WP isa (omA v.callees) s (MidO Wn (omFrame Wn W) Ctx W SP D Np A R nl al n tl s) :=
-  openMainAG_ok v false L he h22 hR h23 h24 h26 h27 hnon haad hdat rfl ddW dcW sA sL sD sN sT hok
-
 /-- The loads before `crypt` in `oneCrypt`. -/
 theorem ocLdr_ok {Wn : Nat} {Ctx W SP D : Addr} {n : Nat} {s₇ : State} (he₇ : Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s₇)
     (sD₇ : s₇.mem.readW (W + BitVec.ofNat 64 232) 64 = D)
@@ -694,20 +661,6 @@ theorem omIteWith_ok {Wn : Nat} (cr : Prog isa) {Ctx W SP D Np A : Addr} {R nl a
   have := omIteWithG_ok false cr hR mo dD dC fun h e26 hwr icb => hcr h (e26 rfl) hwr icb
   simpa only [wipeG, Bool.cond_false, List.append_nil] using this
 
-theorem omIte_ok {Wn : Nat} (v : GcmImpl) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    (L : Lay Wn Ctx (W + BitVec.ofNat 64 16) W) {fr : List Region} {s s₇ : State} (hR : R = 10 ∨ R = 12 ∨ R = 14)
-    (mo : MidO Wn fr Ctx W SP D Np A R nl al n tl s s₇) (dD : ∀ r ∈ fr, (⟨D, n⟩ : Region).Disjoint r)
-    (dC : ∀ r ∈ fr, (⟨Ctx, 256⟩ : Region).Disjoint r) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    WP isa (.ite (.zero .x .x27) (.block []) (oneCrypt v.callees)) s₇ fun s₈ =>
-      Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s₈ ∧ s₈.gpr .x27 = s₇.gpr .x27 ∧
-      Frame (crFrame Wn (W + BitVec.ofNat 64 16) W D n) s₇.mem s₈.mem ∧
-      bytesAt s₈.mem D n = if decide ((Spec.Gcm.fullTag (ciphOf s.mem Ctx R)
-          (blockAt s.mem (Ctx + BitVec.ofNat 64 240)) (bytesAt s.mem Np nl) (bytesAt s.mem A al)
-          (bytesAt s.mem D n)).take tl = bytesAt s.mem W tl) then
-        gctr (ciphOf s.mem Ctx R) (inc32 (Spec.Gcm.j0 (blockAt s.mem (Ctx + BitVec.ofNat 64 240))
-          (bytesAt s.mem Np nl))) (bytesAt s.mem D n) else bytesAt s.mem D n :=
-  omIteWith_ok (cryptAl v.callees) hR mo dD dC fun h _ _ icb => cryptAl_ok L v (icb := icb) h rfl
-
 /-- `omBWith`, in place or out of place (`openMainG to`'s branch on the tag,
 with `cr` after `oneCryptG`'s loads). -/
 def omBWithG (to : Bool) (cr : Prog isa) : Prog isa :=
@@ -744,84 +697,6 @@ theorem omBXWithG_ok {Wn : Nat} (to : Bool) (cr : Prog isa) {Ctx W SP D O Np A :
       rcases hr with rfl | rfl | rfl <;> simp [gpr_write]) rfl rfl rfl, ?_, by simp [gpr_write, x27₈, mo.x27], d₈⟩, f₈⟩
   exact (mo.frame.sub fun r hr => ⟨r, List.mem_cons_of_mem _ (List.mem_append_left _ hr), fun _ h => h⟩).trans
     (f₈.sub fun r hr => ⟨r, List.mem_cons_of_mem _ (List.mem_append_right _ hr), fun _ h => h⟩)
-
-/-- `omB`, with what it writes from the branch on: `omB_ok`, for a frame
-`fr` apart from the text and the key context. -/
-theorem omBXWith_ok {Wn : Nat} (cr : Prog isa) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    {fr : List Region} {s s₇ : State} (hR : R = 10 ∨ R = 12 ∨ R = 14)
-    (mo : MidO Wn fr Ctx W SP D Np A R nl al n tl s s₇) (dD : ∀ r ∈ fr, (⟨D, n⟩ : Region).Disjoint r)
-    (dC : ∀ r ∈ fr, (⟨Ctx, 256⟩ : Region).Disjoint r)
-    (hcr : ∀ {s₈ : State}, CrIn Wn Ctx (W + BitVec.ofNat 64 16) W SP s₈.gpr R 0 D n s₈ →
-      s₈.gpr .x26 = s₇.gpr .x26 → s₈.wr = s₇.wr → ∀ icb, WP isa cr s₈
-        (CrOut Wn Ctx (W + BitVec.ofNat 64 16) W SP s₈.gpr R icb 0 D n s₈.mem)) :
-    WP isa (omBWith cr) s₇ fun s' =>
-      let ciph := ciphOf s.mem Ctx R
-      let H := blockAt s.mem (Ctx + BitVec.ofNat 64 240)
-      let T := Spec.Gcm.fullTag ciph H (bytesAt s.mem Np nl) (bytesAt s.mem A al) (bytesAt s.mem D n)
-      let b := decide (T.take tl = bytesAt s.mem W tl)
-      (Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s' ∧ Frame (⟨D, n⟩ :: fr ++ crFrame Wn (W + BitVec.ofNat 64 16) W D n) s.mem s'.mem ∧
-      s'.gpr .x0 = BitVec.ofNat 64 (if b then 1 else 0) ∧
-      bytesAt s'.mem D n = if b then gctr ciph (inc32 (Spec.Gcm.j0 H (bytesAt s.mem Np nl))) (bytesAt s.mem D n)
-        else bytesAt s.mem D n) ∧ Frame (crFrame Wn (W + BitVec.ofNat 64 16) W D n) s₇.mem s'.mem := by
-  have := omBXWithG_ok false cr hR mo dD dC fun h e26 hwr icb => hcr h (e26 rfl) hwr icb
-  unfold omBWith
-  simpa only [omBWithG, wipeG, Bool.cond_false, List.append_nil] using this
-
-theorem omBX_ok {Wn : Nat} (v : GcmImpl) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    (L : Lay Wn Ctx (W + BitVec.ofNat 64 16) W) {fr : List Region} {s s₇ : State} (hR : R = 10 ∨ R = 12 ∨ R = 14)
-    (mo : MidO Wn fr Ctx W SP D Np A R nl al n tl s s₇) (dD : ∀ r ∈ fr, (⟨D, n⟩ : Region).Disjoint r)
-    (dC : ∀ r ∈ fr, (⟨Ctx, 256⟩ : Region).Disjoint r) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    WP isa (omB v.callees) s₇ fun s' =>
-      let ciph := ciphOf s.mem Ctx R
-      let H := blockAt s.mem (Ctx + BitVec.ofNat 64 240)
-      let T := Spec.Gcm.fullTag ciph H (bytesAt s.mem Np nl) (bytesAt s.mem A al) (bytesAt s.mem D n)
-      let b := decide (T.take tl = bytesAt s.mem W tl)
-      (Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s' ∧ Frame (⟨D, n⟩ :: fr ++ crFrame Wn (W + BitVec.ofNat 64 16) W D n) s.mem s'.mem ∧
-      s'.gpr .x0 = BitVec.ofNat 64 (if b then 1 else 0) ∧
-      bytesAt s'.mem D n = if b then gctr ciph (inc32 (Spec.Gcm.j0 H (bytesAt s.mem Np nl))) (bytesAt s.mem D n)
-        else bytesAt s.mem D n) ∧ Frame (crFrame Wn (W + BitVec.ofNat 64 16) W D n) s₇.mem s'.mem :=
-  omBXWith_ok (cryptAl v.callees) hR mo dD dC fun h _ _ icb => cryptAl_ok L v (icb := icb) h rfl
-
-theorem omB_ok {Wn : Nat} (v : GcmImpl) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    (L : Lay Wn Ctx (W + BitVec.ofNat 64 16) W) {fr : List Region} {s s₇ : State} (hR : R = 10 ∨ R = 12 ∨ R = 14)
-    (ddW : (⟨D, n⟩ : Region).Disjoint (workR Wn W)) (dcW : (⟨Ctx, 256⟩ : Region).Disjoint (workR Wn W))
-    (mo : MidO Wn fr Ctx W SP D Np A R nl al n tl s s₇) (hfr : ∀ r ∈ fr, Region.Sub r (workR Wn W)) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    WP isa (omB v.callees) s₇ fun s' =>
-      let ciph := ciphOf s.mem Ctx R
-      let H := blockAt s.mem (Ctx + BitVec.ofNat 64 240)
-      let T := Spec.Gcm.fullTag ciph H (bytesAt s.mem Np nl) (bytesAt s.mem A al) (bytesAt s.mem D n)
-      let b := decide (T.take tl = bytesAt s.mem W tl)
-      Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s' ∧ Frame (⟨D, n⟩ :: fr ++ crFrame Wn (W + BitVec.ofNat 64 16) W D n) s.mem s'.mem ∧
-      s'.gpr .x0 = BitVec.ofNat 64 (if b then 1 else 0) ∧
-      bytesAt s'.mem D n = if b then gctr ciph (inc32 (Spec.Gcm.j0 H (bytesAt s.mem Np nl))) (bytesAt s.mem D n)
-        else bytesAt s.mem D n :=
-  WP.mono (omBX_ok v L hR mo (keep_of_sub hfr ddW) (keep_of_sub hfr dcW)) fun _ q => q.1
-
-theorem openMain_ok {Wn : Nat} (v : GcmImpl) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    (L : Lay Wn Ctx (W + BitVec.ofNat 64 16) W) {s : State}
-    (he : Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s) (h22 : s.gpr .x22 = BitVec.ofNat 64 R)
-    (hR : R = 10 ∨ R = 12 ∨ R = 14) (h23 : s.gpr .x23 = Np) (h24 : s.gpr .x24 = BitVec.ofNat 64 nl)
-    (h26 : s.gpr .x26 = BitVec.ofNat 64 nl) (h27 : s.gpr .x27 = 0)
-    (hnon : DataOk Wn (W + BitVec.ofNat 64 16) W s Np nl) (haad : DataOk Wn (W + BitVec.ofNat 64 16) W s A al)
-    (hdat : DataW Wn Ctx (W + BitVec.ofNat 64 16) W s D n) (ddW : (⟨D, n⟩ : Region).Disjoint (workR Wn W))
-    (dcW : (⟨Ctx, 256⟩ : Region).Disjoint (workR Wn W))
-    (sA : s.mem.readW (W + BitVec.ofNat 64 216) 64 = A)
-    (sL : s.mem.readW (W + BitVec.ofNat 64 224) 64 = BitVec.ofNat 64 al)
-    (sD : s.mem.readW (W + BitVec.ofNat 64 232) 64 = D)
-    (sN : s.mem.readW (W + BitVec.ofNat 64 240) 64 = BitVec.ofNat 64 n)
-    (sT : s.mem.readW (W + BitVec.ofNat 64 248) 64 = BitVec.ofNat 64 tl)
-    (hok : Spec.Gcm.tagLenOk tl = true) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) (hWn : 768 ≤ Wn ∧ Wn ≤ 2560 := by first | with_reducible assumption | decide) :
-    WP isa (openMain v.callees) s fun s' =>
-      let ciph := ciphOf s.mem Ctx R
-      let H := blockAt s.mem (Ctx + BitVec.ofNat 64 240)
-      let T := Spec.Gcm.fullTag ciph H (bytesAt s.mem Np nl) (bytesAt s.mem A al) (bytesAt s.mem D n)
-      let b := decide (T.take tl = bytesAt s.mem W tl)
-      Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s' ∧ Frame (⟨D, n⟩ :: omFrame Wn W ++ crFrame Wn (W + BitVec.ofNat 64 16) W D n) s.mem s'.mem ∧
-      s'.gpr .x0 = BitVec.ofNat 64 (if b then 1 else 0) ∧
-      bytesAt s'.mem D n = if b then gctr ciph (inc32 (Spec.Gcm.j0 H (bytesAt s.mem Np nl))) (bytesAt s.mem D n)
-        else bytesAt s.mem D n :=
-  (openMain_split v.callees).symm.wp (WP.seq (c₁ := omA v.callees) (WP.mono (openMainA_ok v L he h22 hR h23 h24 h26 h27 hnon haad hdat ddW dcW
-    sA sL sD sN sT hok) fun _ mo => omB_ok v L hR ddW dcW mo (omFrame_work W)))
 
 /-- `openMainG to`'s branch on the tag and its result. -/
 def omBG (c : Callees) (to : Bool) : Prog isa :=
@@ -1314,28 +1189,6 @@ theorem openRestWithFl_wp {Wn : Nat} {fl m : Prog isa} {to : Bool} {Ctx W Np A D
     fun s' ⟨ga, hm, hx0, _⟩ => ⟨ga, ?_⟩
   rw [hm, hx0]
   exact post₄
-
-/-- `openRestWith_wp`, for `OpenPostG`: the ciphertext `C`, and `F` of the
-memory if the tag is wrong (which the branch on the tag length keeps). -/
-theorem openRestWithG_wp {Wn : Nat} {m : Prog isa} {w : Nat} {s s₂ : State} {C : List Byte} {F : Mem → Prop}
-    (o₂ : OpenIn Wn (s.gpr .x0) (stackArg s w) s.sp (s.gpr .x2) (s.gpr .x4) (s.gpr .x6) (stackArg s 0)
-      (s.gpr .x1).toNat (s.gpr .x3).toNat (s.gpr .x5).toNat (s.gpr .x7).toNat (stackArg s 1).toNat s s₂)
-    (x12₂ : s₂.gpr .x12 = stackArg s 0) (hF : ∀ {t : State}, Others [.x9, .x10] s₂ t → t.mem = s₂.mem → F t.mem)
-    (hm : ∀ {t : State}, OpenIn Wn (s.gpr .x0) (stackArg s w) s.sp (s.gpr .x2) (s.gpr .x4) (s.gpr .x6) (stackArg s 0)
-        (s.gpr .x1).toNat (s.gpr .x3).toNat (s.gpr .x5).toNat (s.gpr .x7).toNat (stackArg s 1).toNat s t →
-      bytesAt t.mem (stackArg s w) (stackArg s 1).toNat = bytesAt s.mem (stackArg s 0) (stackArg s 1).toNat →
-      Spec.Gcm.tagLenOk (stackArg s 1).toNat = true →
-      (∀ r ∈ [Reg.x4, .x5, .x6, .x7], t.gpr r = s₂.gpr r) →
-      WP isa m t (OpenPostG Wn (s.gpr .x0) (stackArg s w) s.sp (s.gpr .x2) (s.gpr .x4) (s.gpr .x6) (stackArg s 0)
-        (s.gpr .x1).toNat (s.gpr .x3).toNat (s.gpr .x5).toNat (s.gpr .x7).toNat (stackArg s 1).toNat C F s)) (hWn : 768 ≤ Wn ∧ Wn ≤ 2560 := by first | with_reducible assumption | decide) :
-    WP isa (.seq tagLenOk (.seq (.ite (.zero .x .x9) (.block [imm .x0 0]) (.seq tagIn m)) (.block restore))) s₂
-      fun s' => GprAbi s s' ∧
-        match Spec.Gcm.openResult (ctxCiph s.mem (s.gpr .x0) (s.gpr .x1).toNat) (ctxH s.mem (s.gpr .x0))
-            (stackArg s 1).toNat (bytesAt s.mem (s.gpr .x2) (s.gpr .x3).toNat) C
-            (bytesAt s.mem (s.gpr .x4) (s.gpr .x5).toNat) (bytesAt s.mem (stackArg s 0) (stackArg s 1).toNat) with
-        | some pt => (s'.gpr .x0).setWidth 32 = 1 ∧ bytesAt s'.mem (s.gpr .x6) (s.gpr .x7).toNat = pt
-        | none => (s'.gpr .x0).setWidth 32 = 0 ∧ F s'.mem :=
-  openRestWithFl_wp o₂ x12₂ (fun o' og hmem hok => failZero_ok o' (hF og hmem) hok) hm
 
 /-- `open` after its entry, with `m` once the received tag is at `W`, from
 the registers `x4` to `x7` of the entry. -/

@@ -267,8 +267,8 @@ end rind.x86_64.chacha20poly1305asm.Interleave.Small.Indexed
 /-- info: 'rind.x86_64.chacha20poly1305asm.Interleave.Small.Indexed.correct192' depends on axioms: [propext,
  Classical.choice,
  Quot.sound,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_45,
- _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_45] -/
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12a._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot12b._native.bv_decide.ax_1_47,
+ _private.Rind.X86_64.ChaCha20Poly1305Lanes.0.rind.x86_64.chacha20poly1305asm.rot7a._native.bv_decide.ax_1_47] -/
 #guard_msgs in
 #print axioms rind.x86_64.chacha20poly1305asm.Interleave.Small.Indexed.correct192

@@ -32,6 +32,7 @@ on:
       - rind-str0m/Cargo.toml
       - rind-object-store/README.md
       - rind-object-store/Cargo.toml
+      - TESTING.md
   workflow_dispatch:
 
 permissions:

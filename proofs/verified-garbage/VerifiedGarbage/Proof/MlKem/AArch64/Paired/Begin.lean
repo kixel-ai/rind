@@ -41,7 +41,8 @@ namespace VG.Proof.MlKem.AArch64.Paired
 open VG VG.AArch64 VG.Proof.MlKem.AArch64 VG.Spec.MlKem VG.Proof.MlKem
 open VG.Impl.MlKem.AArch64
 
-def initialCode (a b : Nat) (w16 : Bool := false) : Prog isa := Paired.rejectBoth a b w16
+/-- The loop over the two streams. -/
+def initialCode (w16 : Bool := false) : Prog isa := Paired.rejectLoop w16
 
 def initialRegions (p a b : Addr) : List Region :=
  [polyRegion a,polyRegion b,⟨p+BitVec.ofNat 64 1680,16⟩,⟨p+BitVec.ofNat 64 1696,16⟩]
@@ -186,7 +187,7 @@ theorem x6_after (p : Addr) (c : Nat) :
 
 /-! ## Both streams -/
 
-/-- The state before iteration `k` of `rejectBoth`'s loop, from `s`. -/
+/-- The state before iteration `k` of `rejectLoop`, from `s`. -/
 def InitialInv (w16 : Bool) (A B : Nat→Byte) (p oA oB : Addr) (s : State) : Nat → State → Prop
   | 0, t => Keep initialRegs s t ∧ Frame (initialRegions p oA oB) s.mem t.mem ∧ Rej8.Constants t ∧
       t.gpr .x20=p+BitVec.ofNat 64 400 ∧ t.gpr .x21=oA ∧ t.gpr .x23=oB ∧
@@ -271,52 +272,28 @@ theorem initialStep1_ok {w16 : Bool} {s t : State} {p oA oB : Addr} {A B : Nat�
     exact ⟨(h.db.sub_right sA).symm,Offset.disjoint p (by decide) (by decide) (by decide)⟩
   · rw [u6]; decide
 
-/-- `rejectBoth`'s start: both outputs, the first stream's pointers and the flag. -/
-theorem initialStart_ok {w16 : Bool} {s : State} {a b : Nat} (ha : a<65536) (hb : b<65536)
-    {A B : Nat→Byte}
-    (pa : Rej8.EnvW w16 168 A (s.gpr .x19+BitVec.ofNat 64 400) (s.gpr .x28+BitVec.ofNat 64 a) s)
-    (pb : Rej8.EnvW w16 168 B (s.gpr .x19+BitVec.ofNat 64 904) (s.gpr .x28+BitVec.ofNat 64 b) s)
-    (hc : Rej8.Constants s) :
-    WP isa (.block (ptrTo .x21 .x28 a ++ ptrTo .x23 .x28 b ++
-      ([.addImm .x .x20 .x19 400,.addImm .x .x1 .x19 1680,.movz .x .x22 1 0] : List Instr))) s
-      (InitialInv w16 A B (s.gpr .x19) (s.gpr .x28+BitVec.ofNat 64 a) (s.gpr .x28+BitVec.ofNat 64 b) s 0) := by
-  have blk : WP isa (.block (ptrTo .x21 .x28 a ++ ptrTo .x23 .x28 b ++
-      ([.addImm .x .x20 .x19 400,.addImm .x .x1 .x19 1680,.movz .x .x22 1 0] : List Instr))) s fun t =>
-      Only ([.x21]++[.x23]++[.x20]++[.x1]++[.x22]) s t ∧ t.gpr .x20=s.gpr .x19+BitVec.ofNat 64 400 ∧
+/-- `rejectStart`: both outputs, the first stream's pointers and the flag. -/
+theorem rejectStart_ok {s : State} {a b : Nat} (ha : a<65536) (hb : b<65536) :
+    WP isa (.block (Paired.rejectStart a b)) s fun t =>
+      Only [.x21,.x23,.x20,.x1,.x22] s t ∧ t.gpr .x20=s.gpr .x19+BitVec.ofNat 64 400 ∧
         t.gpr .x21=s.gpr .x28+BitVec.ofNat 64 a ∧ t.gpr .x23=s.gpr .x28+BitVec.ofNat 64 b ∧
         t.gpr .x1=s.gpr .x19+BitVec.ofNat 64 1680 ∧ t.gpr .x22=1 := by
-    rw [List.append_assoc]
-    refine wp_ptrTo (by decide) ha fun t₁ k₁ e₁ => wp_ptrTo (by decide) hb fun t₂ k₂ e₂ =>
-      wp_addImm (by decide) fun t₃ k₃ e₃ => wp_addImm (by decide) fun t₄ k₄ e₄ =>
-      wp_movz fun t k₅ e₅ => wp_nil ⟨(((k₁.trans k₂).trans k₃).trans k₄).trans k₅,?_,?_,?_,?_,?_⟩
-    · rw [k₅.get .x20,k₄.get .x20,e₃,k₂.get .x19,k₁.get .x19]
-    · rw [k₅.get .x21,k₄.get .x21,k₃.get .x21,k₂.get .x21,e₁]
-    · rw [k₅.get .x23,k₄.get .x23,k₃.get .x23,e₂,k₁.get .x28]
-    · rw [k₅.get .x1,e₄,k₃.get .x19,k₂.get .x19,k₁.get .x19]
-    · rw [e₅]; rfl
-  refine WP.mono (Rej8.WP.constants blk hc (by unfold ptrTo; split <;> split <;> rfl))
-    fun t ⟨⟨kt,t20,t21,t23,t1,t22⟩,ct⟩ => ?_
-  refine ⟨kt.keep.mono,by rw [kt.mem]; exact Frame.refl _ _,ct,t20,t21,t23,t1,t22,?_,?_⟩
-  · exact pa.transfer kt.mem kt.rd kt.wr (kt.get .x16)
-  · exact pb.transfer kt.mem kt.rd kt.wr (kt.get .x16)
+  unfold Paired.rejectStart
+  rw [List.append_assoc]
+  refine wp_ptrTo (by decide) ha fun t₁ k₁ e₁ => wp_ptrTo (by decide) hb fun t₂ k₂ e₂ =>
+    wp_addImm (by decide) fun t₃ k₃ e₃ => wp_addImm (by decide) fun t₄ k₄ e₄ =>
+    wp_movz fun t k₅ e₅ => wp_nil ⟨((((k₁.trans k₂).trans k₃).trans k₄).trans k₅).mono,?_,?_,?_,?_,?_⟩
+  · rw [k₅.get .x20,k₄.get .x20,e₃,k₂.get .x19,k₁.get .x19]
+  · rw [k₅.get .x21,k₄.get .x21,k₃.get .x21,k₂.get .x21,e₁]
+  · rw [k₅.get .x23,k₄.get .x23,k₃.get .x23,e₂,k₁.get .x28]
+  · rw [k₅.get .x1,e₄,k₃.get .x19,k₂.get .x19,k₁.get .x19]
+  · rw [e₅]; rfl
 
-theorem initial_ok {w16 : Bool} {s : State} {a b : Nat} (ha : a<65536) (hb : b<65536)
-    {A B : Nat→Byte}
-    (pa : Rej8.EnvW w16 168 A (s.gpr .x19+BitVec.ofNat 64 400) (s.gpr .x28+BitVec.ofNat 64 a) s)
-    (pb : Rej8.EnvW w16 168 B (s.gpr .x19+BitVec.ofNat 64 904) (s.gpr .x28+BitVec.ofNat 64 b) s)
-    (hc : Rej8.Constants s) (hs : Covers [⟨s.gpr .x19,2048⟩] s.wr)
-    (da : (polyRegion (s.gpr .x28+BitVec.ofNat 64 a)).Disjoint ⟨s.gpr .x19,2048⟩)
-    (db : (polyRegion (s.gpr .x28+BitVec.ofNat 64 b)).Disjoint ⟨s.gpr .x19,2048⟩)
-    (dab : (polyRegion (s.gpr .x28+BitVec.ofNat 64 a)).Disjoint (polyRegion (s.gpr .x28+BitVec.ofNat 64 b)))
-    (dt : ∀mask<256,(Region.mk (s.gpr .x16+BitVec.ofNat 64 (16*mask)) 16).Disjoint ⟨s.gpr .x19,2048⟩) :
-    WP isa (initialCode a b w16) s
-      (InitialPostW w16 A B (s.gpr .x19) (s.gpr .x28+BitVec.ofNat 64 a) (s.gpr .x28+BitVec.ofNat 64 b) s) := by
-  have pre : InitialPre (s.gpr .x19) (s.gpr .x28+BitVec.ofNat 64 a) (s.gpr .x28+BitVec.ofNat 64 b) s :=
-    ⟨rfl,hs,da,db,dab,dt⟩
-  refine WP.seq (WP.mono (initialStart_ok ha hb pa pb hc) fun t i0 => ?_)
+theorem initial_ok {w16 : Bool} {s : State} {p oA oB : Addr} {A B : Nat→Byte}
+    (pre : InitialPre p oA oB s) (i0 : InitialInv w16 A B p oA oB s 0 s) :
+    WP isa (initialCode w16) s (InitialPostW w16 A B p oA oB s) := by
   refine WP.seq (WP.mono (count_loop (n:=2) (cr:=.x6) (body:=oneBody w16) (by decide)
-    (InitialInv w16 A B (s.gpr .x19) (s.gpr .x28+BitVec.ofNat 64 a) (s.gpr .x28+BitVec.ofNat 64 b) s)
-    (fun k hk v hv => ?_) i0) fun u hu => ?_)
+    (InitialInv w16 A B p oA oB s) (fun k hk v hv => ?_) i0) fun u hu => ?_)
   · rcases (show k=0 ∨ k=1 by omega_using [hk]) with rfl|rfl
     · exact initialStep0_ok pre hv
     · exact initialStep1_ok pre hv
@@ -340,14 +317,183 @@ namespace VG.Proof.MlKem.AArch64.Paired
 variable {sha3 : Bool}
 open VG VG.AArch64 VG.Impl.MlKem.AArch64
 open VG.Proof.Sha3.AArch64.Neon
+open VG.Proof.Sha3 (iterF)
+
+/-- A pair whose two streams of three blocks are ready to be parsed. -/
+structure ParseReady (A B : Spec.Sha3.State) (oa ob : Nat) (p outA outB table : Addr) (u : State) : Prop where
+  context : Context p outA outB table u
+  ptr : u.gpr .x19=p
+  outLeft : u.gpr .x28+BitVec.ofNat 64 oa=outA
+  outRight : u.gpr .x28+BitVec.ofNat 64 ob=outB
+  symbol : u.syms "VG_MLKEM_REJ_SHUFFLE"=table
+  left : ∀i<504,u.mem ((p+400)+BitVec.ofNat 64 i)=shakeStream A i
+  right : ∀i<504,u.mem ((p+904)+BitVec.ofNat 64 i)=shakeStream B i
+
+/-- What setting up `rejectLoop` writes. -/
+def parsePrep (p : Addr) : List Region := [⟨p+1408,8⟩,linkSlot p]
+
+/-- The state `rejectLoop` runs from, in the function. -/
+structure LoopReady (w16 : Bool) (A B : Spec.Sha3.State) (p outA outB table : Addr) (v : State) : Prop where
+  pre : InitialPre p outA outB v
+  inv : InitialInv w16 (shakeStream A) (shakeStream B) p outA outB v 0 v
+  tablePtr : v.gpr .x16=table
+
+theorem ParseReady.slot {A B : Spec.Sha3.State} {oa ob : Nat} {p outA outB table : Addr} {u : State}
+    (h : ParseReady A B oa ob p outA outB table u) : InRegions u.wr (p+BitVec.ofNat 64 1664) 8 :=
+  Noise.inScratch h.context.scratch (by decide) (by decide)
+
+/-- The constants, from the function's entry. -/
+theorem loopReady_ok {w16 : Bool} {A B : Spec.Sha3.State} {oa ob : Nat} {p outA outB table : Addr} {u t e : State}
+    (h : ParseReady A B oa ob p outA outB table u)
+    (kt : Only [.x21,.x23,.x20,.x1,.x22] u t) (t20 : t.gpr .x20=u.gpr .x19+BitVec.ofNat 64 400)
+    (t21 : t.gpr .x21=u.gpr .x28+BitVec.ofNat 64 oa) (t23 : t.gpr .x23=u.gpr .x28+BitVec.ofNat 64 ob)
+    (t1 : t.gpr .x1=u.gpr .x19+BitVec.ofNat 64 1680) (t22 : t.gpr .x22=1)
+    (ke : Keep linkRegs t e) (me : e.mem=t.mem.writeW (p+BitVec.ofNat 64 1664) (t.gpr .x30))
+    (se : e.syms=u.syms) :
+    WP isa (.block Rej8.rejConsts) e fun v => Keep [.x9,.x16] e v ∧ Frame [⟨p+1408,8⟩] e.mem v.mem ∧
+      Frame (parsePrep p) u.mem v.mem ∧ Context p outA outB table v ∧ LoopReady w16 A B p outA outB table v := by
+  have e19 : e.gpr .x19=p := (ke.get .x19).trans ((kt.get .x19).trans h.ptr)
+  refine WP.mono_syms (Rej8.constants_ok e (by
+    rw [e19,ke.wr,kt.wr]; exact Noise.inScratch (off:=1408) h.context.scratch (by decide) (by decide)))
+    fun v ⟨kv,cv,mv,tv⟩ syv => ?_
+  have fe : Frame [linkSlot p] u.mem e.mem := by
+    rw [me,kt.mem]; exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _ (Region.contains_self _ _)
+  have fv : Frame [⟨p+1408,8⟩] e.mem v.mem := by
+    rw [mv,e19]; exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _ (Region.contains_self _ 8)
+  have fp : Frame (parsePrep p) u.mem v.mem := (fe.mono (by simp [parsePrep])).trans (fv.mono (by simp [parsePrep]))
+  have fBig : Frame (stepWrites p outA outB) u.mem v.mem := fp.sub (by
+    intro r hr; simp only [parsePrep,List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl|rfl
+    · exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩
+    · exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩)
+  have kuv := (kt.keep.trans ke).trans kv
+  have ctv := h.context.frame kuv.rd kuv.wr fBig
+  have v19 : v.gpr .x19=p := (kv.get .x19).trans e19
+  have v16 : v.gpr .x16=table := by rw [tv,syv,se,h.symbol]
+  have dis : ∀ {o : Nat}, o=400 ∨ o=904 → ∀ r∈parsePrep p,(Region.mk (p+BitVec.ofNat 64 o) 504).Disjoint r := by
+    intro o ho r hr; simp only [parsePrep,List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl|rfl <;> rcases ho with rfl|rfl
+    · exact Offset.disjoint p (e:=1408) (k:=8) (by decide) (by decide) (by decide)
+    · exact Offset.disjoint p (e:=1408) (k:=8) (by decide) (by decide) (by decide)
+    · exact Offset.disjoint p (by decide) (by decide) (by decide)
+    · exact Offset.disjoint p (by decide) (by decide) (by decide)
+  have streamA : ∀i<504,v.mem ((p+400)+BitVec.ofNat 64 i)=shakeStream A i := fun i hi =>
+    (fp.bytes (dis (.inl rfl)) (by change 504≤2^64; decide) hi).trans (h.left i hi)
+  have streamB : ∀i<504,v.mem ((p+904)+BitVec.ofNat 64 i)=shakeStream B i := fun i hi =>
+    (fp.bytes (dis (.inr rfl)) (by change 504≤2^64; decide) hi).trans (h.right i hi)
+  have ea := ctv.envW (w16 := w16) (N := 168) (off := 400) v16 (by decide) (by decide) (Or.inl rfl) streamA
+  have eb := ctv.envW (w16 := w16) (N := 168) (off := 904) v16 (by decide) (by decide) (Or.inr rfl) streamB
+  refine ⟨kv,fv,fp,ctv,⟨⟨v19,ctv.scratch,ctv.farA.symm,ctv.farB.symm,ctv.apart,?_⟩,
+    ⟨Keep.refl _ _,Frame.refl _ _,cv,?_,?_,?_,?_,?_,ea,eb⟩,v16⟩⟩
+  · intro mask hm; rw [v16]; exact ctv.tableScratch.sub_left (Rej8.table_sub table hm)
+  · rw [kv.get .x20,ke.get .x20,t20,h.ptr]
+  · rw [kv.get .x21,ke.get .x21,t21,h.outLeft]
+  · rw [kv.get .x23,ke.get .x23,t23,h.outRight]
+  · rw [kv.get .x1,ke.get .x1,t1,h.ptr]
+  · rw [kv.get .x22,ke.get .x22,t22]
+
+/-- The registers `rejectBoth` changes. -/
+def parseRegs : List Reg := initialRegs++[.x16,.x17]
+
+structure ParsePostW (w16 : Bool) (A B : Spec.Sha3.State) (p a b c : Addr) (s₀ s t : State) : Prop where
+  keep : Keep parseRegs s t
+  frame : Frame (stepWrites p a b) s.mem t.mem
+  saved : Noise.Saved p s₀ t.mem
+  progress : ProgressW w16 A B 3 p a b c t
+  flag : (t.gpr .x6).toNat=if (accepted A 3).length=256 ∧ (accepted B 3).length=256 then 1 else 0
+
+/-- `rejectLoop`, from its constants. -/
+theorem loop_ok {w16 : Bool} {A B : Spec.Sha3.State} {p outA outB table : Addr} {s₀ v : State}
+    (ctv : Context p outA outB table v) (hv : LoopReady w16 A B p outA outB table v)
+    (pair : PairAt v.mem p (iterF 3 A) (iterF 3 B)) (saved : Noise.Saved p s₀ v.mem) :
+    WP isa (initialCode w16) v fun t => Keep initialRegs v t ∧ ParsePostW w16 A B p outA outB table s₀ v t ∧
+      t.mem.readW (p+BitVec.ofNat 64 1664) 64=v.mem.readW (p+BitVec.ofNat 64 1664) 64 := by
+  refine WP.mono (initial_ok hv.pre hv.inv) fun t ht => ?_
+  have ft := ht.frame
+  have pt := pair_frame pair ft (by
+    intro r hr; simp only [initialRegions,List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact ctv.farA.sub_left (Region.sub_prefix (by decide : 400≤2048))
+    · exact ctv.farB.sub_left (Region.sub_prefix (by decide : 400≤2048))
+    · exact Offset.base_disjoint p (by decide) (by decide)
+    · exact Offset.base_disjoint p (by decide) (by decide))
+  have dis : ∀ {o n : Nat}, o+n≤2048 → o+n≤1680 ∨ 1712≤o → ∀ r∈initialRegions p outA outB,
+      (Region.mk (p+BitVec.ofNat 64 o) n).Disjoint r := by
+    intro o n hn ho r hr
+    simp only [initialRegions,List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact ctv.farA.sub_left (Offset.sub_base p hn)
+    · exact ctv.farB.sub_left (Offset.sub_base p hn)
+    · exact Offset.disjoint p (by omega_using [ho]) (by omega_using [hn]) (by decide)
+    · exact Offset.disjoint p (by omega_using [ho]) (by omega_using [hn]) (by decide)
+  have fBig : Frame (stepWrites p outA outB) v.mem t.mem := ft.sub (by
+    intro r hr; simp only [initialRegions,List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl | rfl | rfl | rfl
+    · exact ⟨_,by simp [stepWrites],fun _ h => h⟩
+    · exact ⟨_,by simp [stepWrites],fun _ h => h⟩
+    · exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩
+    · exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩)
+  exact ⟨ht.keep,⟨ht.keep.mono (by decide),fBig,saved.frame ft (dis (by decide) (by decide)),
+    ⟨ctv.frame ht.keep.rd ht.keep.wr fBig,(ht.keep.get .x19).trans hv.pre.ptr,pt,ht.first,ht.second,
+      ht.savedA,ht.savedB⟩,ht.both⟩,
+    ft.readW (r := ⟨p+BitVec.ofNat 64 1664,8⟩) (Region.contains_self _ _) (dis (by decide) (by decide)) (by decide)⟩
+
+/-- What the restored link register leaves. -/
+theorem ParsePostW.link {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s₀ s v w : State}
+    (h : Frame (stepWrites p a b) s.mem v.mem ∧ Noise.Saved p s₀ v.mem ∧ ProgressW w16 A B 3 p a b c v ∧
+      (v.gpr .x6).toNat=if (accepted A 3).length=256 ∧ (accepted B 3).length=256 then 1 else 0)
+    (kw : Keep [.x30] v w) (mw : w.mem=v.mem) :
+    Frame (stepWrites p a b) s.mem w.mem ∧ Noise.Saved p s₀ w.mem ∧ ProgressW w16 A B 3 p a b c w ∧
+      (w.gpr .x6).toNat=if (accepted A 3).length=256 ∧ (accepted B 3).length=256 then 1 else 0 := by
+  obtain ⟨f,sv,pr,fl⟩ := h
+  refine ⟨by rw [mw]; exact f,by rw [mw]; exact sv,
+    ⟨pr.context.frame kw.rd kw.wr (by rw [mw]; exact Frame.refl _ _),(kw.get .x19).trans pr.ptr,?_,?_,?_,?_,?_⟩,
+    by rw [kw.get .x6]; exact fl⟩ <;> rw [mw]
+  exacts [pr.pair,pr.left,pr.right,pr.saveLeft,pr.saveRight]
+
+/-- **The first three blocks' rejection**, from the streams. -/
+theorem parse_ok {w16 : Bool} {A B : Spec.Sha3.State} {oa ob : Nat} {p outA outB table : Addr} {s₀ u : State}
+    (hoa : oa<65536) (hob : ob<65536) (h : ParseReady A B oa ob p outA outB table u)
+    (pair : PairAt u.mem p (iterF 3 A) (iterF 3 B)) (saved : Noise.Saved p s₀ u.mem) :
+    WP isa (Paired.rejectBoth oa ob w16) u (ParsePostW w16 A B p outA outB table s₀ u) := by
+  refine WP.seq (WP.mono_syms (rejectStart_ok hoa hob) fun t ⟨kt,t20,t21,t23,t1,t22⟩ sy => ?_)
+  refine WP.mono (linked_ok (rs := initialRegs++[.x16]) (P := fun v =>
+      Frame (stepWrites p outA outB) u.mem v.mem ∧ Noise.Saved p s₀ v.mem ∧
+      ProgressW w16 A B 3 p outA outB table v ∧
+      (v.gpr .x6).toNat=if (accepted A 3).length=256 ∧ (accepted B 3).length=256 then 1 else 0)
+    ((kt.get .x19).trans h.ptr) (by rw [kt.wr]; exact h.slot) (by decide) (by decide)
+    (fun v w kw mw hp => ParsePostW.link hp kw mw)
+    fun e ke me se => ?_) fun v ⟨kv,f,sv,pr,fl⟩ => ⟨(kt.keep.trans kv).mono (by decide),f,sv,pr,fl⟩
+  refine WP.seq (WP.mono (loopReady_ok (w16 := w16) h kt t20 t21 t23 t1 t22 ke me (se.trans sy))
+    fun v ⟨kv,fv,fp,ctv,hv⟩ => ?_)
+  have fpBig : Frame (stepWrites p outA outB) u.mem v.mem := fp.sub (by
+    intro r hr; simp only [parsePrep,List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl|rfl
+    · exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩
+    · exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩)
+  have pv := pair_frame pair fp (by
+    intro r hr; simp only [parsePrep,List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl|rfl
+    · exact Offset.base_disjoint p (by decide) (by decide)
+    · exact Offset.base_disjoint p (by decide) (by decide))
+  have svv := saved.frame fp (by
+    intro r hr; simp only [parsePrep,List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl|rfl
+    · exact Offset.disjoint p (by decide) (by decide) (by decide)
+    · exact Offset.disjoint p (by decide) (by decide) (by decide))
+  have slot := fv.readW (r := ⟨p+BitVec.ofNat 64 1664,8⟩) (a := p+BitVec.ofNat 64 1664) (w := 64) (Region.contains_self _ _) (by
+      intro r hr; rw [List.mem_singleton.mp hr]
+      exact Offset.disjoint p (by decide) (by decide) (by decide)) (by decide)
+  refine WP.mono (loop_ok ctv hv pv svv) fun t ⟨kt,ht,hs⟩ => ?_
+  exact ⟨(kv.trans kt).mono (by decide),
+    hs.trans slot,fpBig.trans ht.frame,ht.saved,ht.progress,ht.flag⟩
 
 def beginCode (sha3 : Bool) (sb ss a b k oa ob : Nat) (w16 : Bool := false) : Prog isa :=
  .seq (.block (Impl.MlKem.AArch64.Paired.init sb ss a b k))
   (.seq (Impl.MlKem.AArch64.Paired.squeeze sha3)
-   (.seq (.block Impl.MlKem.AArch64.Rej8.rejConsts) (initialCode oa ob w16)))
+   (Paired.rejectBoth oa ob w16))
 
-def beginRegs : List Reg := startRegs++[.x9,.x16]++
- [.x0,.x1,.x2,.x3,.x4,.x5,.x6,.x7,.x8,.x9,.x10,.x11,.x12,.x13,.x14,.x15,.x20,.x21,.x22,.x23]
+def beginRegs : List Reg := startRegs++parseRegs
 
 structure BeginPostW (w16 : Bool) (A B : Spec.Sha3.State) (p a b c : Addr) (s t : State) : Prop where
  keep : Keep beginRegs s t
@@ -366,89 +512,14 @@ theorem begin_ok {w16 : Bool} {s : State} {p seed outA outB table : Addr} {sb ss
     (ctx : Context p outA outB table s) (ht : s.syms "VG_MLKEM_REJ_SHUFFLE"=table) :
     WP isa (beginCode sha3 sb ss a b k oa ob w16) s
       (BeginPostW w16 (seedState s.mem seed a k) (seedState s.mem seed b k) p outA outB table s) := by
-  obtain combined := WP.mono_syms (start_ok (sha3 := sha3) (a := a) (b := b) (k := k) hss hsb h8 hp hseed hin ctx.scratch hsep)
-    (R := fun u => WP isa (.seq (.block Impl.MlKem.AArch64.Rej8.rejConsts) (initialCode oa ob w16)) u
+  have combined := WP.mono_syms (start_ok (sha3 := sha3) (a := a) (b := b) (k := k) hss hsb h8 hp hseed hin ctx.scratch hsep)
+    (R := fun u => WP isa (Paired.rejectBoth oa ob w16) u
       (BeginPostW w16 (seedState s.mem seed a k) (seedState s.mem seed b k) p outA outB table s))
-    (fun u ⟨ku,fu,svu,u19,_,pu,buA,buB⟩ sy => by
-      obtain cu : Context p outA outB table u := ctx.frame ku.rd ku.wr (fu.mono (by simp [stepWrites]))
-      refine WP.seq (WP.mono_syms (Rej8.constants_ok u (by
-        rw [u19]; exact Noise.inScratch cu.scratch (by decide) (by decide)))
-        fun v ⟨kv,cv,mv,tv⟩ syv => ?_)
-      obtain fv : Frame [⟨p+1408,8⟩] u.mem v.mem := by
-        rw [mv,u19]
-        exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _ (Region.contains_self _ 8)
-      obtain fvBig : Frame (stepWrites p outA outB) u.mem v.mem := fv.sub (by
-        intro r hr; simp only [List.mem_singleton] at hr; subst r
-        exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩)
-      obtain ctv := cu.frame kv.rd kv.wr fvBig
-      obtain v19 : v.gpr .x19=p := (kv.get .x19).trans u19
-      obtain v28 : v.gpr .x28=s.gpr .x28 := (kv.get .x28).trans (ku.get .x28)
-      obtain v16 : v.gpr .x16=table := by rw [tv,syv,sy,ht]
-      obtain streamA : ∀i<504,v.mem ((p+400)+BitVec.ofNat 64 i)=shakeStream (seedState s.mem seed a k) i := by
-        intro i hi
-        obtain hd : ∀r∈[Region.mk (p+1408) 8],(Region.mk (p+400) 504).Disjoint r := by
-          intro r hr; simp only [List.mem_singleton] at hr; subst r
-          exact (Offset.disjoint p (d := 400) (e := 1408) (n := 504) (k := 8) (by decide) (by decide) (by decide))
-        exact (fv.bytes hd (by change 504≤2^64; decide) hi).trans (buA.byte hi)
-      obtain streamB : ∀i<504,v.mem ((p+904)+BitVec.ofNat 64 i)=shakeStream (seedState s.mem seed b k) i := by
-        intro i hi
-        obtain hd : ∀r∈[Region.mk (p+1408) 8],(Region.mk (p+904) 504).Disjoint r := by
-          intro r hr; simp only [List.mem_singleton] at hr; subst r
-          exact (Offset.disjoint p (d := 904) (e := 1408) (n := 504) (k := 8) (by decide) (by decide) (by decide))
-        exact (fv.bytes hd (by change 504≤2^64; decide) hi).trans (buB.byte hi)
-      obtain ea := ctv.envW (w16 := w16) (N := 168) (off := 400) v16 (by decide) (by decide) (Or.inl rfl) streamA
-      obtain eb := ctv.envW (w16 := w16) (N := 168) (off := 904) v16 (by decide) (by decide) (Or.inr rfl) streamB
-      obtain pv := pair_frame pu fv (by
-        simp only [List.mem_singleton,forall_eq]
-        exact Offset.base_disjoint p (by decide) (by decide))
-      obtain svv := svu.frame fv (by
-        simp only [List.mem_singleton,forall_eq]
-        exact Offset.disjoint p (by decide) (by decide) (by decide))
-      obtain pars := initial_ok hoa hob
-        (by rw [v19,v28,houtA]; exact ea)
-        (by rw [v19,v28,houtB]; exact eb) cv
-        (by rw [v19]; exact ctv.scratch)
-        (by rw [v19,v28,houtA]; exact ctv.farA.symm)
-        (by rw [v19,v28,houtB]; exact ctv.farB.symm)
-        (by rw [v28,houtA,houtB]; exact ctv.apart)
-        (by intro mask hm; rw [v19,v16]; exact ctv.tableScratch.sub_left (Rej8.table_sub table hm))
-      refine WP.mono pars fun t ht' => ?_
-      obtain ft : Frame (initialRegions p outA outB) v.mem t.mem := by
-        simpa only [v19,v28,houtA,houtB] using ht'.frame
-      obtain ftBig : Frame (stepWrites p outA outB) v.mem t.mem := ft.sub (by
-        intro r hr; simp only [initialRegions,List.mem_cons,List.not_mem_nil,or_false] at hr
-        rcases hr with rfl | rfl | rfl | rfl
-        · exact ⟨_,by simp [stepWrites],fun _ h => h⟩
-        · exact ⟨_,by simp [stepWrites],fun _ h => h⟩
-        · exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩
-        · exact ⟨⟨p,2048⟩,by simp [stepWrites],Offset.sub_base p (by decide)⟩)
-      obtain ctt := ctv.frame ht'.keep.rd ht'.keep.wr ftBig
-      obtain pt := pair_frame pv ft (by
-        intro r hr; simp only [initialRegions,List.mem_cons,List.not_mem_nil,or_false] at hr
-        rcases hr with rfl | rfl | rfl | rfl
-        · exact ctx.farA.sub_left (Region.sub_prefix (by decide : 400≤2048))
-        · exact ctx.farB.sub_left (Region.sub_prefix (by decide : 400≤2048))
-        · exact Offset.base_disjoint p (by decide) (by decide)
-        · exact Offset.base_disjoint p (by decide) (by decide))
-      obtain svt := svv.frame ft (by
-        intro r hr; simp only [initialRegions,List.mem_cons,List.not_mem_nil,or_false] at hr
-        rcases hr with rfl | rfl | rfl | rfl
-        · exact ctx.farA.sub_left (Offset.sub_base p (by decide))
-        · exact ctx.farB.sub_left (Offset.sub_base p (by decide))
-        · exact Offset.disjoint p (by decide) (by decide) (by decide)
-        · exact Offset.disjoint p (by decide) (by decide) (by decide))
-      refine ⟨((ku.trans kv).trans ht'.keep).mono (by simp [beginRegs,initialRegs,List.append_assoc]),
-        ((fu.mono (by simp [stepWrites])).trans fvBig).trans ftBig,svt,
-        ⟨ctt,(ht'.keep.get .x19).trans v19,pt,?_,?_,?_,?_⟩,?_⟩
-      · simpa only [accepted,v28,houtA] using ht'.first
-      · simpa only [accepted,v28,houtB] using ht'.second
-      · have hh := ht'.savedA
-        rw [v19,v28,houtA] at hh
-        exact hh
-      · have hh := ht'.savedB
-        rw [v19,v28,houtB] at hh
-        exact hh
-      · exact ht'.both)
+    fun u ⟨ku,fu,svu,u19,_,pu,buA,buB⟩ sy => WP.mono (parse_ok hoa hob
+      ⟨ctx.frame ku.rd ku.wr (fu.mono (by simp [stepWrites])),u19,by rw [ku.get .x28]; exact houtA,
+        by rw [ku.get .x28]; exact houtB,by rw [sy]; exact ht,fun i hi => buA.byte hi,fun i hi => buB.byte hi⟩ pu svu)
+      fun t h => ⟨(ku.trans h.keep).mono (by simp [beginRegs]),
+        (fu.mono (by simp [stepWrites])).trans h.frame,h.saved,h.progress,h.flag⟩
   exact WP.seq (WP.mono (WP.seq_iff.mp combined) fun u hu => WP.seq hu)
 
 end VG.Proof.MlKem.AArch64.Paired

@@ -132,7 +132,7 @@ the state (`r14 + 64`), absorbed. -/
 def flushS (yo : Nat) : Prog isa :=
   .seq (.block [.alu .test .rbx (.reg .rbx)])
     (.ite .e (.block [])
-      (.seq (.block (([.mov32 .rax (imm 0), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax] : List Instr) ++
+      (.seq (.block (([.alu32 .xor .rax (.reg .rax), .store (at_ .r14 64) .rax, .store (at_ .r14 72) .rax] : List Instr) ++
           ptr .rdi .r14 64 ++ ptr .rsi .r14 32 ++ ([.mov .rcx (.reg .rbx)] : List Instr)))
       (.seq copyLoop (ghash1 c yo .r14 64))))
 

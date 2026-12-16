@@ -210,10 +210,11 @@ abbrev EncI {L : Kem} (W : EcWfB L) (σ s : State) : Prop :=
 
 /-- `m` to `M`, and `G(m ‖ H(ek))`, with `H(ek)` at `H`: what it writes, `r15`, and the inputs of
 `K-PKE.Encrypt`. -/
-theorem hashes_okP {L : Kem} (W : EcWfB L) {σ : State} (hp : (encK L).pre σ) {s : State}
+theorem hashes_okP {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) {L : Kem} (W : EcWfB L) {σ : State} (hp : (encK L).pre σ) {s : State}
     (h : EK L σ s) (hH : bytesAt s.mem (pa s (sc oH)) 32 = H (ekE L σ)) :
-    WP isa EncapsH.hashes s fun s' => PPostB s s' ([(sc oM, 32)] ++ hW₃) ∧ s'.gpr .r15 = s.gpr .r15 ∧
+    WP isa (EncapsH.hashes K) s fun s' => PPostB s s' ([(sc oM, 32)] ++ hW₃) ∧ s'.gpr .r15 = s.gpr .r15 ∧
       Enc.EIn L (ekC W σ) (.r14, 0) (ekE L σ) (ekMs σ) (ekG L σ).2 s' := by
+  subst hP
   have L₀ := h.lay W hp
   unfold EncapsH.hashes
   refine WP.seq (WP.mono (copy_okL L₀ (dst := sc oM) (src := (.rbp, 0)) (n := 32) (by decide) W.h₁)
@@ -222,7 +223,7 @@ theorem hashes_okP {L : Kem} (W : EcWfB L) {σ : State} (hp : (encK L).pre σ) {
   have L₁ := k₁.lay W hp
   rw [h.m] at hb₁
   have hH₁ : bytesAt s₁.mem (pa s₁ (sc oH)) 32 = H (ekE L σ) := by rw [L₀.keepBytes hP₁.b W.h₁H, hH]
-  refine WP.mono (hash_ok (ecB_bases L) (ps := [(sc oM, 32), (sc oH, 32)]) (rate := 72) (out := sc oG) (len := 64)
+  refine WP.mono (hashWith_ok P (ecB_bases L) (ps := [(sc oM, 32), (sc oH, 32)]) (rate := 72) (out := sc oG) (len := 64)
     W.h₃ (show 6 < 256 by decide) L₁) fun s₃ ⟨hP₃, hb₃⟩ => ?_
   have k₃ := k₁.step W hp hP₃.b W.h₃K
   rw [← hP₁.pa rbx_cs] at hb₁
@@ -240,10 +241,10 @@ theorem hashes_okP {L : Kem} (W : EcWfB L) {σ : State} (hp : (encK L).pre σ) {
   rw [L₁.keepBytes hP₃.b W.h₃M, hb₁]
 
 /-- `m` to `M`, and `G(m ‖ H(ek))`, with `H(ek)` at `H`. -/
-theorem hashes_ok {L : Kem} (W : EcWfB L) {σ : State} (hp : (encK L).pre σ) {s : State}
+theorem hashes_ok {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) {L : Kem} (W : EcWfB L) {σ : State} (hp : (encK L).pre σ) {s : State}
     (h : EK L σ s) (hH : bytesAt s.mem (pa s (sc oH)) 32 = H (ekE L σ)) (h15 : s.gpr .r15 = 1) :
-    WP isa EncapsH.hashes s (EncI W σ) :=
-  WP.mono (hashes_okP W hp h hH) fun _ ⟨_, e, hi⟩ => ⟨hi, by rw [e, h15]⟩
+    WP isa (EncapsH.hashes K) s (EncI W σ) :=
+  WP.mono (hashes_okP P hP W hp h hH) fun _ ⟨_, e, hi⟩ => ⟨hi, by rw [e, h15]⟩
 
 end Ek
 

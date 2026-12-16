@@ -1732,7 +1732,7 @@ def host_os(host):
 # what it means in a few words, for tooltips and accessible labels.
 MARKS = {
     "full": ("✓", "fully proven"),
-    "assumed": ("?", "proven under an assumption"),
+    "assumed": ("?", "proven on unaudited assumptions"),
     "partial": ("◐", "partly proven"),
 }
 
@@ -1834,11 +1834,89 @@ def load_verified(path=VERIFIED):
             fail(f"{where}: a note says why an entry falls short of a ✓, so only a status other than full takes one")
         if "note" in e and not e["note"].strip():
             fail(f"{where}: the note is blank")
+        if e["library"] == "rind" and status_of(e) == "full" and (vg := reaches_vg(e["link"])):
+            fail(
+                f"{where}: a ✓ needs audited, human-written sources, but its proof reaches vendored "
+                f"verified-garbage code through {vg}; mark it assumed with a note"
+            )
     try:
         dependencies.prepare()
     except graphlib.CycleError as error:
         fail(f"{shown_path(path)}: cyclic proof dependencies: {error.args[1]}")
     return entries
+
+
+# Where `proofs/` resolves a Lean module: its own libraries, then its local
+# Lake packages. Toolchain and Mathlib modules resolve nowhere and are skipped.
+LEAN_ROOTS = ["proofs", "proofs/verified-garbage", "proofs/curve25519-dalek", "proofs/elliptic-curve"]
+LEAN_IMPORT = re.compile(r"^\s*(?:public\s+)?(?:meta\s+)?import\s+(?:all\s+)?(\S+)", re.M)
+
+
+@functools.cache
+def _tracked_lean():
+    """The Lean files git tracks under proofs/. The walk reads only these, so
+    a clean checkout and one holding `admin/prove`'s generated files agree."""
+    listed = subprocess.run(
+        ["git", "-C", ROOT, "ls-files", "-z", "--", "proofs/*.lean"], capture_output=True, text=True, check=True
+    )
+    return frozenset(os.path.join(ROOT, f) for f in listed.stdout.split("\0") if f)
+
+
+def _lean_files(module):
+    """The tracked files that stand for a Lean module, with None for one
+    `admin/prove` generates whose imports the walk cannot see. An untracked
+    Aeneas translation stands for the sources it imports: `X.Funs` for
+    `X.Types` and `X.FunsExternal`, `X.Types` for `X.TypesExternal`. A
+    module outside `proofs/`, such as Mathlib's, stands for nothing."""
+    relative = module.replace(".", "/") + ".lean"
+    for root in LEAN_ROOTS:
+        path = os.path.join(ROOT, root, relative)
+        if path in _tracked_lean():
+            return [path]
+    if not module.startswith("Rind."):
+        return []
+    prefix, _, last = module.rpartition(".")
+    if last == "Types":
+        external = os.path.join(ROOT, "proofs", (prefix + ".TypesExternal").replace(".", "/") + ".lean")
+        return [external] if external in _tracked_lean() else []
+    if last == "Funs":
+        return _lean_files(f"{prefix}.Types") + _lean_files(f"{prefix}.FunsExternal")
+    return [None]
+
+
+@functools.cache
+def _lean_imports(path):
+    """The tracked files a Lean file imports, with None for a generated one."""
+    with open(path, encoding="utf-8") as f:
+        return tuple(x for module in LEAN_IMPORT.findall(f.read()) for x in _lean_files(module))
+
+
+def reaches_vg(link):
+    """What makes a proof linked on main reach proofs/verified-garbage/: the
+    first VG module it imports, directly or not, or a generated module whose
+    imports the walk cannot see, which it counts as reaching VG. None when
+    nothing does. An import is a conservative stand-in for use: a proof that
+    imports VG code may rest on it. Links pinned to a revision describe older
+    results and are skipped."""
+    m = re.search(r"/blob/main/(proofs/[^#?]+\.lean)(?:[?#].*)?$", link)
+    if not m:
+        return None
+    start = os.path.join(ROOT, m.group(1))
+    if start not in _tracked_lean():
+        fail(f"{m.group(1)}: a proof link names no tracked Lean file")
+    vg = os.path.join(ROOT, "proofs", "verified-garbage") + os.sep
+    seen, stack = set(), [(start, start)]
+    while stack:
+        path, parent = stack.pop()
+        if path is None:
+            return f"a module {os.path.relpath(parent, ROOT)} imports that admin/prove generates"
+        if path in seen:
+            continue
+        seen.add(path)
+        if path.startswith(vg):
+            return os.path.relpath(path, ROOT)
+        stack.extend((child, path) for child in _lean_imports(path))
+    return None
 
 
 @functools.cache
@@ -2276,7 +2354,7 @@ class Svg:
     def mark(self, x, y, size, fill, status, labelled=False):
         """A proof's mark drawn over a square of this fill, a shield: whole
         with a check for a full proof, whole with a question mark for one
-        under an assumption, and half filled for a partial one. It lets the
+        on unaudited assumptions, and half filled for a partial one. It lets the
         pointer through to the square's tooltip, which names the mark, so only
         the legend's, `labelled`, carry their meaning themselves."""
         ink = ink_on(fill)
@@ -2540,8 +2618,10 @@ VERIFIED_RULE = (
     "mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, "
     "and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the "
     "message hash a signature takes are left out, but not parsing a DER key container or decoding a DER "
-    "signature. A ? means such a proof rests on an assumption it states and no proof discharges, such as a "
-    "precondition of an imported theorem that no proof shows every call meets. A ◐ means a published proof "
+    "signature. A ? means such a proof is unaudited: it rests on an assumption it states and no proof "
+    "discharges, such as a precondition of an imported theorem that no proof shows every call meets, or on "
+    "LLM-generated instruction models, specifications, proofs or axioms that no audited source checks. "
+    "A ◐ means a published proof "
     "covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or "
     "proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety "
     "alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage "
@@ -2714,7 +2794,7 @@ def comparison_table(hosts, verified):
         # Each verified algorithm by architecture, marked when the CPU and OS
         # gates of one of its operations' proofs together leave out some of
         # that architecture's CPUs, or the proofs cover only some of its benchmarked ones,
-        # from its full proofs, or with a ? from those under an assumption
+        # from its full proofs, or with a ? from those on unaudited assumptions
         # where it has no full one. A partial proof verifies no algorithm.
         proven = {}
         for e in verified:
@@ -2780,6 +2860,16 @@ ML_DSA_CACHE = (
 )
 
 
+# Why Rind is faster, which the README says in place of the method. The
+# example's paths are rind-low/src/low/x86_64/aes_gcm.rs's: its short-record path,
+# and its AVX-512 and VAES-AVX2 kernels.
+README_WHY = (
+    "This is possible because formal proofs let LLMs hyper-optimize for specific architectures, "
+    "CPU features and input sizes. For example, AES-GCM runs different code for a 32-byte record "
+    "than for a 16 KB one, and on a Ryzen 9 than on an Intel Core Ultra."
+)
+
+
 def family_comparison(data, hosts, *, highlights=False):
     """Use the same cases and proof marks for both views."""
     libs = columns(*hosts)
@@ -2827,14 +2917,18 @@ def family_comparison(data, hosts, *, highlights=False):
         if comparisons:
             count = len({i for i, _, _ in common})
             families = len({FAMILY[row] for _, row, _ in common})
-            lines += [
-                f"Across TLS 1.3 primitives, Rind is {and_list(comparisons)}.",
-                "",
+            method = (
                 f"We take the geometric mean of throughput "
                 f"ratios within each TLS family, then give each family equal weight in the geometric mean across "
                 f"{families} {'families' if families != 1 else 'family'} ({len(common)} matched "
                 f"{'cases' if len(common) != 1 else 'case'} on {count} "
-                f"CPU{'s' if count != 1 else ''}). Only cases every library ran count toward the overall result.",
+                f"CPU{'s' if count != 1 else ''}). Only cases every library ran count toward the overall result."
+            )
+            lines += [
+                f"Across TLS 1.3 primitives, Rind is {and_list(comparisons)}.",
+                "",
+                # The README says why Rind is faster instead, while it is.
+                README_WHY if highlights and all("faster" in c for c in comparisons) else method,
                 "",
             ]
     if cases:
@@ -2855,7 +2949,7 @@ def family_comparison(data, hosts, *, highlights=False):
                 lines.append(f"| **{section}** |" + " |" * len(libs))
             lines.extend(scores(name, by_family[name]) for name in names)
         lines.append("")
-    lines.append("✓ fully proven · ? proven under an assumption · ◐ partly proven · `-` no measurement")
+    lines.append("✓ fully proven · ? proven on unaudited assumptions · ◐ partly proven · `-` no measurement")
     return lines
 
 
@@ -3453,17 +3547,18 @@ def report(hosts, tiers, verified, gaps):
         "",
         "## Verified code",
         "",
-        f"{VERIFIED_RULE} [Browse proof coverage and assumptions by CPU](https://rind.kixel.me/verified).",
+        f"{VERIFIED_RULE} [Browse Rind’s coverage](https://rind.kixel.me/verified) or "
+        "[read Rind’s assumptions](https://rind.kixel.me/assumptions).",
         "",
         "| Mark | Library | Operations | Platform | Proof |",
         "|---|---|---|---|---|",
     ]
-    for i, e in enumerate(verified, 1):
+    # The coverage page lists only Rind's proofs, numbered in this order.
+    rind = itertools.count(1)
+    for e in verified:
         ops = ", ".join(f"`{p}`" for p in e["operations"])
-        md.append(
-            f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} "
-            f"| [Source]({e['link']}) · [Coverage](https://rind.kixel.me/verified#proof-{i}) |"
-        )
+        coverage = f" · [Coverage](https://rind.kixel.me/verified#proof-{next(rind)})" if e["library"] == "rind" else ""
+        md.append(f"| {mark_of(e)} | {COLUMNS[e['library']]} | {ops} | {platform_of(e)} | [Source]({e['link']}){coverage} |")
     md += [
         "",
         "## Updating this report",

@@ -1,5 +1,6 @@
 module
 
+public import VerifiedGarbage.Impl.AArch64Sh
 public import VerifiedGarbage.Impl.Rsa.AArch64.CarrySelect
 public import VerifiedGarbage.Impl.Rsa.AArch64.Crt
 public import VerifiedGarbage.Impl.Rsa.AArch64.InvBatch
@@ -69,26 +70,12 @@ def ws : List Instr := [ldh .x12 sW, ldh .x11 sStride]
 def baseRep (j : Nat) (r : Reg) : List Instr :=
   ([.addImm .x r .x0 hdrBytes] : List Instr) ++ List.replicate j (.add .x r r .x11)
 
-/-- `mulBits` with `f` bits of fuel (`j ≤ f` suffices), by structural
-recursion, which the kernel evaluates. -/
-def mulBitsF (r : Reg) : Nat → Nat → List Instr
-  | 0, _ => []
-  | f + 1, j => if j < 2 then [] else
-    mulBitsF r f (j / 2) ++ ([.add .x r r r] : List Instr) ++
-      (if j % 2 = 1 then ([.add .x r r .x11] : List Instr) else [])
-
-/-- `r := j · x11` for `j ≥ 1`, from `r = x11`, by the bits of `j` below its
-top one, most significant first: `r := 2 r`, then `r := r + x11` if the
-bit is set. -/
-def mulBits (r : Reg) (j : Nat) : List Instr := mulBitsF r j j
-
-/-- The base of array `j` into `r`: `x0 + 256 + j · x11`, with `j · x11` by
-`mulBits` (`r` only; `baseRep` for `j = 0`, or `r = x0`, which reads `x0`
-first). -/
+/-- The base of array `j` into `r`: `x0 + 256 + j · x11`, by a product (`r` only; `baseRep` where it
+is as short, or `r = x0`, which the product reads). -/
 def base (j : Nat) (r : Reg) : List Instr :=
-  if j = 0 ∨ r = .x0 then baseRep j r
-  else ([.addImm .x r .x11 0] : List Instr) ++ mulBits r j ++
-    ([.add .x r r .x0, .addImm .x r r hdrBytes] : List Instr)
+  if 3 ≤ j ∧ j < 2 ^ 16 ∧ r ≠ .x0 then
+    [.movz .x r (BitVec.ofNat 16 j) 0, .madd .x r r .x11 .x0, .addImm .x r r hdrBytes]
+  else baseRep j r
 
 /-- `[j] := 0` (`w + 2` words). -/
 def zeroA (j : Nat) : Prog isa := .seq (.block (ws ++ base j .x8 ++ [movi .x7 0])) zeroAcc
@@ -278,12 +265,16 @@ def zeroTop (j : Nat) : List Instr := topAt j .x16 ++ [movi .x3 0, st .x3 .x16]
 def signMask (j : Nat) : List Instr :=
   topAt j .x16 ++ [ld .x3 .x16, .lsr .x .x3 .x3 63, movi .x7 0, .sub .x .x15 .x7 .x3]
 
-/-- A batch's start: `d` and the low words of `f` and `g`, `59` divsteps,
+/-- The `59` divsteps, called, the link register kept in the high half of
+`v17`, which the batch writes after them. -/
+def divsteps : Prog isa := linked .v17 (.call "vg_divsteps59" (.block VG.Impl.Weierstrass.AArch64.pwords)) 1
+
+/-- A batch's start: `d` and the low words of `f` and `g`, `59` divsteps (`D`),
 `d` and the matrix into `v18`, `v16`, `v17`, and the batch counted. -/
-def batchHead (iF iG : Nat) : List Instr :=
-  base iF .x2 ++ [ld .x2 .x2] ++ base iG .x3 ++ [ld .x3 .x3, .umov .x .x1 .v18 0] ++ packW ++ VG.Impl.Weierstrass.AArch64.pwords ++
-  [.vop (.ins .d2 .v18 0 .x1), .vop (.ins .d2 .v16 0 .x4), .vop (.ins .d2 .v16 1 .x5),
-    .vop (.ins .d2 .v17 0 .x6), .vop (.ins .d2 .v17 1 .x7)] ++ unpackW ++ [.subImm .x .x15 .x15 1]
+def batchHead (D : Prog isa) (iF iG : Nat) : Prog isa :=
+  .seq (.block (base iF .x2 ++ [ld .x2 .x2] ++ base iG .x3 ++ [ld .x3 .x3, .umov .x .x1 .v18 0] ++ packW))
+  (.seq D (.block ([.vop (.ins .d2 .v18 0 .x1), .vop (.ins .d2 .v16 0 .x4), .vop (.ins .d2 .v16 1 .x5),
+    .vop (.ins .d2 .v17 0 .x6), .vop (.ins .d2 .v17 1 .x7)] ++ unpackW ++ [.subImm .x .x15 .x15 1])))
 
 /-- `(f, g) := (u f + v g, q f + r g) / 2^59` in one pass. -/
 def fgPass (iF iG : Nat) : Prog isa :=
@@ -311,7 +302,7 @@ def dePass (iA iB iM : Nat) : Prog isa :=
 /-- A batch: `(f, g) := (u f + v g, q f + r g) / 2^59` and
 `(a, b) := (mredRaw (u a + v b), mredRaw (q a + r b))`. -/
 def batch (iF iG iA iB iM : Nat) : Prog isa := seqs [
-  .block saveHi, .block (batchHead iF iG ++ coefMasks4), fgPass iF iG, dePass iA iB iM, .block restoreHi]
+  .block saveHi, batchHead divsteps iF iG, .block coefMasks4, fgPass iF iG, dePass iA iB iM, .block restoreHi]
 
 /-- The start: `x1`, `x2` saved, `f = m` (its word `n` cleared),
 `g = a + (m if a is even)`, `a = 0`, `b = 1`, `-m⁻¹` and `d = 1` into
@@ -363,10 +354,22 @@ def batchFinish (iF iG iA iM iT : Nat) : List (Prog isa) :=
    .block [.umov .x .x1 .v19 0, .umov .x .x2 .v19 1,
       .vop (.movi0 .v16), .vop (.movi0 .v17), .vop (.movi0 .v18), .vop (.movi0 .v19), .vop (.movi0 .v20), .vop (.movi0 .v21), .vop (.movi0 .v22), .vop (.movi0 .v23), .vop (.movi0 .v24), .vop (.movi0 .v25), .vop (.movi0 .v26)]]
 
+/-- The batched inverse's set-up and batches. -/
+def batchesRaw (iU iV iX₁ iX₂ iM : Nat) : Prog isa :=
+  seqs (batchInit iV iU iX₂ iX₁ iM ++ [.loop (batch iV iU iX₂ iX₁ iM) (.nonzero .x .x15)])
+
+/-- `batchesRaw`, called for `vg_rsa_crt_values`' arrays: the link is kept in a
+lane nothing else of it uses, then cleared. -/
+def batches (iU iV iX₁ iX₂ iM : Nat) : Prog isa :=
+  if iU = 2 ∧ iV = 3 ∧ iX₁ = 6 ∧ iX₂ = 7 ∧ iM = 1 then
+    .seq (.block [.vop (.ins .d2 .v31 1 .x30)])
+      (.seq (.call "vg_rsa_inverse_batches" (batchesRaw 2 3 6 7 1))
+        (.block [.umov .x .x30 .v31 1, .vop (.movi0 .v31)]))
+  else batchesRaw iU iV iX₁ iX₂ iM
+
 /-- The batched inverse at the width in `x12`. -/
 def inverseBRaw (iU iV iX₁ iX₂ iM iT : Nat) : Prog isa :=
-  seqs (batchInit iV iU iX₂ iX₁ iM ++ [.loop (batch iV iU iX₂ iX₁ iM) (.nonzero .x .x15)] ++
-    batchFinish iV iU iX₂ iM iT)
+  seqs (batches iU iV iX₁ iX₂ iM :: batchFinish iV iU iX₂ iM iT)
 
 /-- The repeated key-generation inverse, preserving the caller's link in
 an otherwise unused caller-saved vector lane, then clearing that lane. -/
@@ -389,14 +392,19 @@ def batchFinishS (iF iA iM iT : Nat) : List (Prog isa) :=
 
 /-- `inverseB` without the doublings (`batchFinishS`). -/
 def inverseBS (iU iV iX₁ iX₂ iM iT : Nat) : Prog isa :=
-  seqs (batchInit iV iU iX₂ iX₁ iM ++ [.loop (batch iV iU iX₂ iX₁ iM) (.nonzero .x .x15)] ++
-    batchFinishS iV iX₂ iM iT)
+  seqs (batches iU iV iX₁ iX₂ iM :: batchFinishS iV iX₂ iM iT)
+
+/-- `inverseBits`, called for key derivation's arrays. -/
+def inverseBitsC (iU iV iX₁ iX₂ iM iT : Nat) : Prog isa :=
+  if iU = 2 ∧ iV = 3 ∧ iX₁ = 6 ∧ iX₂ = 7 ∧ iM = 9 ∧ iT = 8 then
+    linked .v30 (.call "vg_rsa_keygen_inverse_bits" (inverseBits 2 3 6 7 9 8)) 1
+  else inverseBits iU iV iX₁ iX₂ iM iT
 
 /-- `inverse u v x₁ x₂ m t`: `[v] = gcd(a, m)` and `[x₂] a ≡ [v] (mod m)`
 for `[u] = a` and the odd `[m] = [v]`. -/
 def inverse (iU iV iX₁ iX₂ iM iT : Nat) : Prog isa :=
   .seq (.block (ws ++ [.lsr .x .x3 .x12 21]))
-    (.ite (.zero .x .x3) (inverseB iU iV iX₁ iX₂ iM iT) (inverseBits iU iV iX₁ iX₂ iM iT))
+    (.ite (.zero .x .x3) (inverseB iU iV iX₁ iX₂ iM iT) (inverseBitsC iU iV iX₁ iX₂ iM iT))
 
 /-- `x12 := ⌈max(a, b) / 8⌉` for the byte lengths `a`, `b` in the header
 slots `sA`, `sB`, without a branch: `a - ((a - b) & mask)`, the mask all ones

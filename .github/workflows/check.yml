@@ -22,7 +22,7 @@ concurrency:
 jobs:
   check:
     name: Check
-    runs-on: ubuntu-24.04
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
     # Backstop a hang instead of holding the runner for the 6-hour default.
     timeout-minutes: 60
     permissions:
@@ -48,7 +48,9 @@ jobs:
       - name: Dev shell
         run: |
           set -o pipefail
-          nix develop --command true 2>&1 | tee "$RUNNER_TEMP/nix.log"
+          # setup-mbx and the cache report need jq outside the dev shell.
+          # shellcheck disable=SC2016 # Resolve jq inside the shell.
+          nix develop --command bash -c 'dirname "$(command -v jq)" >> "$GITHUB_PATH"' 2>&1 | tee "$RUNNER_TEMP/nix.log"
 
       - name: Rust cache
         uses: ./.github/actions/rust-cache
@@ -57,7 +59,7 @@ jobs:
         uses: kixel-ai/quest/.github/actions/setup-mbx@5cdea3ba73435dfb88a6cbab10e19c82443719ca # main
         with:
           auth: oidc
-          # Keep the hosted runner read-only. Publishing a full build would
+          # Keep the cache read-only. Publishing a full build would
           # exhaust its disk space.
           mbx-write: false
 

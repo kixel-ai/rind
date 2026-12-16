@@ -43,8 +43,8 @@ pid = gdb.selected_inferior().pid
 # which its own calls into glibc take too.
 exe = os.path.realpath(gdb.current_progspace().filename)
 for line in open("/proc/{}/maps".format(pid)):
-    fields = line.split()
-    if len(fields) == 6 and fields[2] == "00000000" and os.path.realpath(fields[5]) == exe:
+    fields = line.split(None, 5)
+    if len(fields) >= 6 and fields[2] == "00000000" and os.path.realpath(fields[5].strip()) == exe:
         base = int(fields[0].split("-")[0], 16)
         break
 print("BASE {:#x}".format(base))
@@ -91,8 +91,10 @@ gdb.execute("queue-signal 0")
 for name, got in GOT.items():
     print("LIBC {} {:#x}".format(name, int(gdb.parse_and_eval("*(unsigned long *){}".format(base + got)))))
 for line in open("/proc/{}/maps".format(pid)):
-    if os.path.basename(line.split()[-1]).startswith("libc.so"):
-        print("FILE " + line.split()[-1])
+    fields = line.split(None, 5)
+    if len(fields) >= 6 and fields[2] == "00000000" and os.path.basename(fields[5].strip()).startswith("libc.so"):
+        print("LIBC_BASE {:#x}".format(int(fields[0].split("-")[0], 16)))
+        print("FILE " + fields[5].strip())
         break
 if arch == "aarch64":
     print("TPIDR {:#x}".format(int(gdb.parse_and_eval("(unsigned long)$tpidr"))))
@@ -214,8 +216,9 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # Instructions BINSEC cannot decode, but whose effect on its state is short
 # enough to give it, by mnemonic: each takes objdump's operands and returns
 # the statement for that encoding, or None for a form it does not know,
-# where BINSEC still stops. The script stubs each encoding of these that the
-# test binary and glibc hold, since BINSEC matches an opcode byte for byte.
+# where BINSEC still stops. Position-independent encodings use `replace opcode`
+# (which matches exact bytes), while RIP-relative memory operands use per-site
+# `replace <addr>` stubs resolved against each image's load base.
 # s2n-bignum's P-521 code sets the carry with `stc`, LLVM tests the portable
 # P-256 and P-384 for zero with `movmskps`, and permutes lanes of the AVX2
 # Edwards arithmetic and ML-KEM with `vpermpd`, and aws-lc's AVX2 ML-DSA
@@ -233,20 +236,23 @@ GP = {"e" + r[1:]: r for r in ["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", 
 GP.update(("r{}d".format(n), "r{}".format(n)) for n in range(8, 16))
 
 
-def memory(op, size):
+def memory(op, size, next_addr=None):
     """The `size` bytes at memory operand `op`, a 64-bit register plus a
-    displacement, or None for another form, such as one that is relative to
-    the instruction's own address, which a stub matched by its bytes cannot
-    know."""
+    displacement, or RIP-relative when `next_addr` gives the instruction's
+    loaded fall-through address."""
     m = re.fullmatch(r"(-?0x[0-9a-f]+)?\(%(r[a-z\d]+)\)", op)
-    if not m or m[2] == "rip":
+    if not m:
         return None
     disp = int(m[1], 16) if m[1] else 0
+    if m[2] == "rip":
+        if next_addr is None:
+            return None
+        return "@[{:#x}, {}]".format((next_addr + disp) & ((1 << 64) - 1), size)
     addr = m[2] + (" + {:#x}".format(disp) if disp > 0 else " - {:#x}".format(-disp) if disp else "")
     return "@[{}, {}]".format(addr, size)
 
 
-def movmskps(ops, _):
+def movmskps(ops, _, _next_addr=None):
     """The sign bit of each 32-bit lane."""
     src, dst = (o.lstrip("%") for o in ops)
     if not re.fullmatch(r"[xy]mm\d+", src) or dst not in GP:
@@ -256,11 +262,11 @@ def movmskps(ops, _):
     return "{} := uext64 ({})".format(GP[dst], bits)
 
 
-def vpermpd(ops, _):
+def vpermpd(ops, _, next_addr=None):
     """Each 64-bit lane of `dst` takes the lane of `src`, a register or
     memory, its two bits of the immediate select."""
     imm, src, dst = ops
-    mem = memory(src, 32)
+    mem = memory(src, 32, next_addr)
     src = src.lstrip("%") if src.startswith("%ymm") else "({})".format(mem) if mem else None
     if not imm.startswith("$") or not src or not dst.startswith("%ymm"):
         return None
@@ -269,16 +275,16 @@ def vpermpd(ops, _):
     return "{} := {}".format(dst, " :: ".join(reversed(list(lanes))))
 
 
-def vbroadcastf128(ops, _):
+def vbroadcastf128(ops, _, next_addr=None):
     """The 128 bits at `src`, into both halves of `dst`."""
     src, dst = ops
-    src = memory(src, 16)
+    src = memory(src, 16, next_addr)
     if not src or not dst.startswith("%ymm"):
         return None
     return "{} := {} :: {}".format(dst.lstrip("%"), src, src)
 
 
-def vextractf128(ops, _):
+def vextractf128(ops, _, _next_addr=None):
     """The half of `src` the immediate selects, into the low half of `dst`'s
     `ymm` register, whose upper half the VEX encoding zeroes."""
     imm, src, dst = ops
@@ -290,17 +296,17 @@ def vextractf128(ops, _):
     return "ymm{} := 0<128> :: ymm{}{}".format(d[1], s[1], half)
 
 
-def vextractps(ops, _):
+def vextractps(ops, _, next_addr=None):
     """The 32-bit lane of `src` the immediate selects, stored to memory."""
     imm, src, dst = ops
-    dst = memory(dst, 4)
+    dst = memory(dst, 4, next_addr)
     if not imm.startswith("$") or not src.startswith("%xmm") or not dst:
         return None
     lane = int(imm[1:], 16) & 3
     return "{} := {}{{{}..{}}}".format(dst, src.lstrip("%"), 32 * lane + 31, 32 * lane)
 
 
-def vmovshdup(ops, _):
+def vmovshdup(ops, _, _next_addr=None):
     """Each odd 32-bit lane of `src`, into itself and the lane below. The
     128-bit form zeroes the upper half of the `ymm` register, which BINSEC's
     `xmm` names only the lower half of."""
@@ -316,7 +322,7 @@ def vmovshdup(ops, _):
     return "ymm{} := {}{}".format(d[1], "0<128> :: " if lanes == 4 else "", out)
 
 
-def mrs(ops, tpidr):
+def mrs(ops, tpidr, _next_addr=None):
     """The thread pointer gdb read."""
     dst, reg = ops
     if reg != "tpidr_el0" or not re.fullmatch(r"x([0-9]|[12][0-9]|30)", dst):
@@ -324,7 +330,7 @@ def mrs(ops, tpidr):
     return "{} := {:#x}".format(dst, tpidr)
 
 
-def tbl(ops, _):
+def tbl(ops, _, _next_addr=None):
     """Each lane takes the table's byte its index selects, or 0 past the
     table's end, as a shift of the whole table, which a secret index cannot
     turn into a branch or an address."""
@@ -348,7 +354,7 @@ def tbl(ops, _):
     return "q{} := {}".format(dst, " :: ".join(out))
 
 
-def cnt(ops, _):
+def cnt(ops, _, _next_addr=None):
     """Each lane's count of set bits."""
     m = re.fullmatch(r"v(\d+)\.(8|16)b, v(\d+)\.(?:8|16)b", ", ".join(ops))
     if not m:
@@ -363,7 +369,7 @@ def cnt(ops, _):
     return "q{} := {}".format(dst, " :: ".join(out))
 
 
-def umaxp(ops, _):
+def umaxp(ops, _, _next_addr=None):
     """Unsigned maxima of adjacent 32-bit lanes, as data selects so checkct
     sees no branch. One assignment reads both sources before writing dst."""
     m = re.fullmatch(r"v(\d+)\.([24])s, v(\d+)\.\2s, v(\d+)\.\2s", ", ".join(ops))
@@ -381,14 +387,14 @@ def umaxp(ops, _):
     return f"q{dst} := " + " :: ".join(reversed(out))
 
 
-def stmxcsr(ops, _):
+def stmxcsr(ops, _, next_addr=None):
     """MXCSR's default, which BINSEC does not model: Intel's mitigation then
     loads its own value, as on a CPU that needs it."""
-    dst = memory(ops[0], 4) if len(ops) == 1 else None
+    dst = memory(ops[0], 4, next_addr) if len(ops) == 1 else None
     return "{} := 0x00001f80".format(dst) if dst else None
 
 
-def ldmxcsr(ops, _):
+def ldmxcsr(ops, _, _next_addr=None):
     """Nothing BINSEC models: MXCSR sets only floating-point state, which rind
     never reads."""
     return "libc_i := libc_i" if len(ops) == 1 else None
@@ -418,50 +424,121 @@ def test_umaxp():
     )
 
 
-@functools.cache
-def disassembly(target, path):
-    """Each distinct encoding in `path` of a mnemonic in `STUBS`, with its
-    mnemonic and operands."""
+def parse_disassembly(target, out):
+    """Parses `objdump -d --insn-width=16` output for instructions whose
+    mnemonic is in `STUBS`, preserving file addresses for RIP-relative sites."""
     handlers = STUBS.get(arch(target), {})
-    out = subprocess.run(
-        ["objdump", "-d", "--insn-width=16", "--no-addresses", path],
-        stdout=subprocess.PIPE,
-        check=True,
-        encoding="utf-8",
-    ).stdout
-    found = {}
+    entries = []
     for line in out.splitlines():
         fields = line.strip().split("\t")
-        if len(fields) < 2:
+        if len(fields) < 3 or not re.fullmatch(r"[0-9a-f]+:", fields[0]):
             continue
         # aarch64's objdump puts a tab between mnemonic and operands, and
         # each target ends a line with a comment or a symbol.
-        text = re.split(r"\s+(?://|# |<)", " ".join(fields[1:]))[0].split(None, 1)
+        text = re.split(r"\s+(?://|# |<)", " ".join(fields[2:]))[0].split(None, 1)
         if not text or text[0] not in handlers:
             continue
         # Operands split at commas outside a register list or memory operand.
         ops = re.split(r",\s*(?![^{(]*[})])", text[1].strip()) if len(text) > 1 else []
         # aarch64's objdump prints each instruction as a little-endian word.
-        opcode = bytes.fromhex(fields[0].replace(" ", ""))
+        opcode = bytes.fromhex(fields[1].replace(" ", ""))
         if arch(target) == "aarch64":
             opcode = opcode[::-1]
-        found.setdefault(opcode, (text[0], ops))
-    return found
+        entries.append((int(fields[0][:-1], 16), opcode, text[0], ops))
+    return entries
+
+
+@functools.cache
+def disassembly(target, path):
+    """Each instruction in `path` of a mnemonic in `STUBS`, with its file
+    address, encoding, mnemonic, and operands."""
+    out = subprocess.run(
+        ["objdump", "-d", "--insn-width=16", path],
+        stdout=subprocess.PIPE,
+        check=True,
+        encoding="utf-8",
+    ).stdout
+    return parse_disassembly(target, out)
+
+
+def render_stubs(target, images, tpidr):
+    """BINSEC replacement stubs for `(base, entries)` disassembly pairs:
+    `replace opcode` for position-independent encodings and per-site
+    `replace <addr> by ... jump at <next> end` for RIP-relative operands."""
+    handlers = STUBS.get(arch(target), {})
+    by_opcode = {}
+    by_addr = {}
+    for base, entries in images:
+        for file_addr, opcode, mnemonic, ops in entries:
+            stmt = handlers[mnemonic](ops, tpidr)
+            if stmt is not None:
+                by_opcode.setdefault(opcode, stmt)
+                continue
+            vaddr = base + file_addr
+            next_vaddr = vaddr + len(opcode)
+            stmt = handlers[mnemonic](ops, tpidr, next_vaddr)
+            if stmt is not None:
+                by_addr[vaddr] = (stmt, next_vaddr)
+    out = [
+        "\nreplace opcode {} by\n  {}\nend\n".format(opcode.hex(" "), stmt.replace("\n", "\n  "))
+        for opcode, stmt in by_opcode.items()
+    ]
+    out += [
+        "\nreplace {:#x} by\n  {}\n  jump at {:#x}\nend\n".format(vaddr, stmt.replace("\n", "\n  "), next_vaddr)
+        for vaddr, (stmt, next_vaddr) in by_addr.items()
+    ]
+    return "".join(out)
 
 
 def stubs(target, files, tpidr):
-    """The `replace opcode` stub of each encoding in `files` of a mnemonic in
-    `STUBS`."""
-    handlers = STUBS.get(arch(target), {})
-    found = {}
-    for path in files:
-        for opcode, (mnemonic, ops) in disassembly(target, path).items():
-            found.setdefault(opcode, handlers[mnemonic](ops, tpidr))
-    return "".join(
-        "\nreplace opcode {} by\n  {}\nend\n".format(opcode.hex(" "), stmt.replace("\n", "\n  "))
-        for opcode, stmt in found.items()
-        if stmt
+    """The BINSEC replacement stubs for `(path, base)` images."""
+    return render_stubs(target, [(base, disassembly(target, path)) for path, base in files], tpidr)
+
+
+def test_rip_relative_stubs():
+    # Two sites with identical encoding bytes at distinct addresses resolve to
+    # their own RIP-relative targets; a negative displacement, a second load
+    # base (e.g. libc), and a register-based operand each take the right form.
+    exe_disasm = "\n".join(
+        [
+            "  1000:\tc4 e2 7d 1a 05 10 00 00 00\tvbroadcastf128 0x10(%rip),%ymm0        # 1019 <a_const>",
+            "  2000:\tc4 e2 7d 1a 05 10 00 00 00\tvbroadcastf128 0x10(%rip),%ymm0        # 2019 <b_const>",
+            "  3000:\tc4 e2 7d 1a 0d f0 ff ff ff\tvbroadcastf128 -0x10(%rip),%ymm1       # 2ff9 <neg_const>",
+            "  4000:\tc4 e2 7d 1a 50 20\tvbroadcastf128 0x20(%rax),%ymm2",
+        ]
     )
+    libc_disasm = "  500:\tc4 e2 7d 1a 1d 20 00 00 00\tvbroadcastf128 0x20(%rip),%ymm3        # 529 <libc_const>\n"
+    target = "x86_64-unknown-linux-gnu"
+    rendered = render_stubs(
+        target,
+        [
+            (0x555555000000, parse_disassembly(target, exe_disasm)),
+            (0x7ffff7000000, parse_disassembly(target, libc_disasm)),
+        ],
+        None,
+    )
+    expected = (
+        "\nreplace opcode c4 e2 7d 1a 50 20 by\n"
+        "  ymm2 := @[rax + 0x20, 16] :: @[rax + 0x20, 16]\n"
+        "end\n"
+        "\nreplace 0x555555001000 by\n"
+        "  ymm0 := @[0x555555001019, 16] :: @[0x555555001019, 16]\n"
+        "  jump at 0x555555001009\n"
+        "end\n"
+        "\nreplace 0x555555002000 by\n"
+        "  ymm0 := @[0x555555002019, 16] :: @[0x555555002019, 16]\n"
+        "  jump at 0x555555002009\n"
+        "end\n"
+        "\nreplace 0x555555003000 by\n"
+        "  ymm1 := @[0x555555002ff9, 16] :: @[0x555555002ff9, 16]\n"
+        "  jump at 0x555555003009\n"
+        "end\n"
+        "\nreplace 0x7ffff7000500 by\n"
+        "  ymm3 := @[0x7ffff7000529, 16] :: @[0x7ffff7000529, 16]\n"
+        "  jump at 0x7ffff7000509\n"
+        "end\n"
+    )
+    assert rendered == expected, f"unexpected stubs:\n{rendered}"
 
 
 # Each function in `LIBC` as a byte loop, which reads and writes only the
@@ -676,15 +753,21 @@ def dump(exe, name, target, tmp):
     libc = dict((m[1], int(m[2], 16)) for m in re.finditer(r"^LIBC (\S+) (\S+)$", out, re.M))
     public = [bytes.fromhex(m) for m in re.findall(r"^PUBLIC ([0-9a-f]*)$", out, re.M)]
     libc_file = re.search(r"^FILE (.+)$", out, re.M)
+    libc_base = re.search(r"^LIBC_BASE (\S+)$", out, re.M)
     tpidr = re.search(r"^TPIDR (\S+)$", out, re.M)
     exit = re.search(r"^EXIT (\d+)$", out, re.M)
     if len(set(symbols.values())) != len(wanted) or len(libc) != len(got):
         sys.exit("ct-binsec: {} failed under gdb:\n{}".format(name, out))
-    if not exit or exit[1] != "0" or not libc_file or not base or not os.path.exists(core):
+    if not exit or exit[1] != "0" or not libc_file or not libc_base or not base or not os.path.exists(core):
         sys.exit("ct-binsec: {} failed under gdb:\n{}".format(name, out))
     keep_first_thread(core)
-    stubbed = stubs(target, [exe, libc_file[1]], int(tpidr[1], 16) if tpidr else None)
-    stubbed += contract_stubs(target, {n: int(base[1], 16) + a for n, a in contracts.items()})
+    exe_base = int(base[1], 16)
+    stubbed = stubs(
+        target,
+        [(exe, exe_base), (libc_file[1], int(libc_base[1], 16))],
+        int(tpidr[1], 16) if tpidr else None,
+    )
+    stubbed += contract_stubs(target, {n: exe_base + a for n, a in contracts.items()})
     return core, symbols, libc, public, stubbed
 
 
@@ -936,4 +1019,5 @@ def main():
 
 
 test_umaxp()
+test_rip_relative_stubs()
 main()

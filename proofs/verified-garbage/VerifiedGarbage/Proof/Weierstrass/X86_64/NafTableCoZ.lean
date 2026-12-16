@@ -114,8 +114,8 @@ theorem nafCoZ_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : NafL
     (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {σ : Nat → Nat} (hσ : CoZRen K σ)
     {N : List FOp} (hout : ∀ op ∈ N, op.out < 11)
     {Rd : List Nat} (hR : readsOk N Rd = true) {V : List Nat} {E : Nat → Fe C} {s : State}
-    (hI : Inv K.M base size C.p (· ∈ nafSlots K) V E s) (hv : ∀ i ∈ Rd, σ i ∈ V) :
-    WP isa (fprogB K.M (N.map (CoZ.rename σ))).inline s fun t =>
+    (hI : Inv K.M base size C.p (· ∈ nafSlots K) V E s) (hv : ∀ i ∈ Rd, σ i ∈ V) (b : Bool) :
+    WP isa (fprogB { K.M with inl := b } (N.map (CoZ.rename σ))).inline s fun t =>
       ProgKeep K.M base (winOther K) s t ∧
       Inv K.M base size C.p (· ∈ nafSlots K) (validAfter (N.map (FOp.rename σ)) V)
         (runOps (N.map (FOp.rename σ)) E) t ∧
@@ -128,10 +128,10 @@ theorem nafCoZ_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : NafL
     obtain ⟨op', _, rfl⟩ := List.mem_map.mp hop
     cases op' <;> simp only [FOp.rename, FOp.out, FOp.ins, List.mem_cons, List.not_mem_nil, or_false] at * <;>
       rcases ‹_› with rfl | rfl | rfl <;> exact hσ.slot _
-  refine WP.mono (fprogB_ok hL.lay hp _ hI (fun op hop x hx => hsl x (hops op hop x hx))
+  refine WP.mono (fprogB_ok (hL.lay.inl b) hp _ (hI.inl b) (fun op hop x hx => hsl x (hops op hop x hx))
     (readsOk_mono (readsOk_rename σ hR) (by
       intro x hx; obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx; exact hv i hi)))
-    fun t ⟨hk, hI'⟩ => ⟨hk.mono fun x hx => ?_, hI',
+    fun t ⟨hk, hI'⟩ => ⟨hk.of_inl.mono fun x hx => ?_, hI'.of_inl,
       fun i => congrFun (runOps_rename σ N E fun op hop y => hσ.inj _ (hout op hop) y) i⟩
   rw [List.map_map] at hx
   obtain ⟨op', hop', rfl⟩ := List.mem_map.mp hx
@@ -334,12 +334,12 @@ variable {K : WinCfg} {C : Curve} {base : Addr} {size : Nat}
 include hL hJ hm hC hO hn ha
 
 /-- `P` into the first entry, the counter, then DBLU: `2P` and `P` at one `Z`. -/
-theorem nafTableCoZ_init_ok {P : Point C} (hP : onCurve C P=true) {s : State}
+theorem nafTableCoZ_init_ok (il : Bool) {P : Point C} (hP : onCurve C P=true) {s : State}
     (hI : Inv K.M base size C.p (·∈nafSlots K) (winRo K) (tmv C K.M.n base s) s)
     (hJP : InvJ C (tmv C K.M.n base s K.P.x) (tmv C K.M.n base s K.P.y)
       (tmv C K.M.n base s K.P.z) P) (h1 : tmv C K.M.n base s K.P.z=1) :
     WP isa (Code.seq (.block (copyPt K.M.n (K.tblPt 1) K.P++([.mov32 .rbx (.imm 1)] : List Instr)))
-      (fprogB K.M (Naf.dbluOps K))).inline s (fun t => CoZTableInv K C base size P s t 1) := by
+      (fprogB { K.M with inl := il } (Naf.dbluOps K))).inline s (fun t => CoZTableInv K C base size P s t 1) := by
   simp only [Code.inline]
   obtain hW := hL.toWinLay hJ
   obtain ts := nafTblPt_mem K (a:=1) (by decide) (by decide)
@@ -369,7 +369,7 @@ theorem nafTableCoZ_init_ok {P : Point C} (hP : onCurve C P=true) {s : State}
     intro i hi
     simp only [List.mem_cons,List.not_mem_nil,or_false] at hi
     rcases hi with rfl|rfl|rfl <;> simp [Naf.dbluσ,winRo]
-  refine WP.mono (nafCoZ_ok hL hm (nafDbluσ_ren hW) CoZTable.dblu_out CoZTable.dblu_reads ib hv)
+  refine WP.mono (nafCoZ_ok hL hm (nafDbluσ_ren hW) CoZTable.dblu_out CoZTable.dblu_reads ib hv il)
     fun t ⟨kt,it,et⟩ => ?_
   obtain h15 : (fun j => tmv C K.M.n base b (Naf.dbluσ K j)) 15=1 := (eb _).trans za
   obtain hj : InvJ C ((fun j => tmv C K.M.n base b (Naf.dbluσ K j)) 13)
@@ -419,10 +419,10 @@ theorem nafTableCoZ_init_ok {P : Point C} (hP : onCurve C P=true) {s : State}
     exact (ua.trans ut).mono (by intro w hw; simpa only [List.mem_append,or_self] using hw)
 
 /-- ZADDU: `R = R + 2P`, `E = 2P` at the new `Z`, stored in the next entry. -/
-theorem nafTableCoZ_step_ok (ht : K.tbl<2^31) {P : Point C} (hP : onCurve C P=true)
+theorem nafTableCoZ_step_ok (il : Bool) (ht : K.tbl<2^31) {P : Point C} (hP : onCurve C P=true)
     (hP0 : P≠.infinity) {m : Nat} (hm1 : 1≤m) (hm7 : m≤7) {s₀ s : State}
     (hI : CoZTableInv K C base size P s₀ s m) :
-    WP isa (Naf.tableCoZStep K).inline s fun t =>
+    WP isa (Naf.tableCoZStep K il).inline s fun t =>
       CoZTableInv K C base size P s₀ t (m+1) ∧ t.cf=some (decide (m+1<8)) := by
   obtain hW := hL.toWinLay hJ
   have hf := hI.field
@@ -433,7 +433,7 @@ theorem nafTableCoZ_step_ok (ht : K.tbl<2^31) {P : Point C} (hP : onCurve C P=tr
     intro i hi
     simp only [List.mem_cons,List.not_mem_nil,or_false] at hi
     rcases hi with rfl|rfl|rfl|rfl|rfl <;> simp [Naf.coZσ,coZLive,jacCoords]
-  refine WP.mono (nafCoZ_ok hL hm (nafCoZσ_ren hW) CoZTable.zaddu_out CoZTable.zaddu_reads hf hv)
+  refine WP.mono (nafCoZ_ok hL hm (nafCoZσ_ren hW) CoZTable.zaddu_out CoZTable.zaddu_reads hf hv il)
     fun u ⟨ku,iu,eu⟩ => ?_
   obtain ⟨jr,jd,jz⟩ := CoZTable.zaddu_pts hC hO hn ha hP hP0 (k:=m-1) (by omega_arith)
     (e:=fun j => tmv C K.M.n base s (Naf.coZσ K j)) hI.twice
@@ -524,22 +524,22 @@ theorem nafTableCoZ_twice_ok {P : Point C} {s₀ s : State} (hI : CoZTableInv K 
       (by intro w hw; simpa only [List.mem_append,or_self] using hw)
 
 /-- The table by co-Z arithmetic: `P, 3P, …, 15P`, and `2P` in the ninth entry. -/
-theorem nafTableCoZ_ok (ht : K.tbl<2^31) {P : Point C} (hP : onCurve C P=true)
+theorem nafTableCoZ_ok (il : Bool) (ht : K.tbl<2^31) {P : Point C} (hP : onCurve C P=true)
     {s : State} (hI : Inv K.M base size C.p (·∈nafSlots K) (winRo K) (tmv C K.M.n base s) s)
     (hJP : InvJ C (tmv C K.M.n base s K.P.x) (tmv C K.M.n base s K.P.y)
       (tmv C K.M.n base s K.P.z) P) (h1 : tmv C K.M.n base s K.P.z=1) :
-    WP isa (Naf.tableCoZ K).inline s (fun t => NafTableInv K C base size P s t 8) := by
+    WP isa (Naf.tableCoZ K il).inline s (fun t => NafTableInv K C base size P s t 8) := by
   obtain hP0 : P≠.infinity := fun hh => by
     rw [h1] at hJP; exact hC.one_ne_zero ((hJP.z_zero_iff hC).mpr hh)
   unfold Naf.tableCoZ
   simp only [Code.inline]
   apply WP.assoc
-  refine WP.seq (WP.mono (nafTableCoZ_init_ok hL hJ hm hC hO hn ha hP hI hJP h1) fun a ia => ?_)
+  refine WP.seq (WP.mono (nafTableCoZ_init_ok hL hJ hm hC hO hn ha il hP hI hJP h1) fun a ia => ?_)
   apply WP.seq
   refine WP.loop (M:=isa)
     (fun j t => 1≤j ∧ j≤7 ∧ CoZTableInv K C base size P s t (8-j))
     (fun j u ⟨hj,hj7,hu⟩ => ?_) 7 a ⟨by decide,by decide,ia⟩
-  refine WP.mono (nafTableCoZ_step_ok hL hJ hm hC hO hn ha ht hP hP0 (by omega_arith) (by omega_arith) hu)
+  refine WP.mono (nafTableCoZ_step_ok hL hJ hm hC hO hn ha il ht hP hP0 (by omega_arith) (by omega_arith) hu)
     fun t ⟨it,cf⟩ => ?_
   by_cases hj1 : j=1
   · subst j

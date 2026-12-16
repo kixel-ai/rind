@@ -59,10 +59,31 @@ theorem low_word {P : Addr} {W d n e : Nat} {m m' : Mem} (h : Outside (off P (sl
   obtain f := Frm.of_outside_off (B := P) h (by omega_arith) (by omega_arith)
   exact f.word_eq (fun r hr => by rw [List.mem_singleton.mp hr]; exact .inl (by simp only; omega_arith)) (by omega_arith)
 
+variable (l) in
+/-- `setup`, as one block. -/
+def setupB : List Instr :=
+  base l .rbx aAcc ++ ([.movImm64 .r12 mask52] : List Instr) ++ ld52 l aN 0 ++
+    ([.mov .rax (.mem (hdr sMinv)), .alu .and .rax (.reg .r12)] : List Instr) ++
+    (List.range 4).map (fun i => .store (at_ .rbx (l.NB + 8 * i)) .rax) ++ ld52 l aR2 (oA l)
+
+theorem wp_setup {s : State} {Q : State → Prop} (h : WP isa (.block (setupB l)) s Q) :
+    WP isa (VG.Impl.Bignum.X86_64.seqs (setup l)) s Q := by
+  have e : setupB l = (base l .rbx aAcc ++ ([.movImm64 .r12 mask52] : List Instr) ++ ldPtrs l aN 0) ++
+      (VG.Impl.Rsa.X86_64.CrtIfma.to52 l ++ ((([.mov .rax (.mem (hdr sMinv)), .alu .and .rax (.reg .r12)] : List Instr) ++
+        (List.range 4).map (fun i => .store (at_ .rbx (l.NB + 8 * i)) .rax) ++ ldPtrs l aR2 (oA l)) ++
+        VG.Impl.Rsa.X86_64.CrtIfma.to52 l)) := by
+    simp only [setupB, ld52, ldPtrs, List.append_assoc]
+  rw [e, WP.block_append_iff] at h
+  refine WP.seq (WP.mono h fun t ht => ?_)
+  rw [WP.block_append_iff] at ht
+  refine WP.seq (WP.mono ht fun t ht => ?_)
+  rw [WP.block_append_iff] at ht
+  exact WP.seq ht
+
 /-- `setup`. -/
 theorem setup_ok (hl : PubOk l) {a : State} {P : Addr} {Z : Nat} {minv : BitVec 64}
     (hg : VG.Proof.Bignum.X86_64.Good a P Z l.W minv) (hZ : slot l.W 8 ≤ Z) :
-    WP isa (.block (setup l)) a fun t =>
+    WP isa (VG.Impl.Bignum.X86_64.seqs (setup l)) a fun t =>
       t.gpr .rbx = off P (slot l.W aAcc) ∧ t.gpr .r12 = mask52 ∧
       (∀ j < l.L, word t.mem (off P (slot l.W aAcc)) (0 + l.off j) =
         BitVec.ofNat 64 (limbN (wv a.mem P (slot l.W aN) l.W) j)) ∧
@@ -90,7 +111,8 @@ theorem setup_ok (hl : PubOk l) {a : State} {P : Addr} {Z : Nat} {minv : BitVec 
   obtain hj : ∀ j < 8, arr l j < 2 ^ 31 := fun j hj => by
     have := VG.Proof.Bignum.slot_le (w := l.W) hj
     rw [harr]; unfold slot VG.Impl.Bignum.hdrBytes at *; omega_arith
-  unfold setup
+  refine wp_setup ?_
+  unfold setupB
   simp only [List.append_assoc]
   -- The base and the mask.
   rw [← List.append_assoc, WP.block_append_iff]
@@ -434,9 +456,10 @@ theorem exp65537_ok (hl : PubOk l) {a : State} {P : Addr} {Z N X R : Nat} {minv 
   obtain hNlt : N < 2 ^ (64 * l.W) := by rw [← hNa]; exact VG.Proof.Bignum.wv_lt _ _ _ _
   obtain hNL : N < 2 ^ (52 * l.L) := Nat.lt_of_lt_of_le hNlt (AmmSym.pow2_le hL)
   unfold exp65537
-  refine AmmSym.wp_seqs_app (a := [.block (setup l), VG.Impl.Rsa.X86_64.PubIfma.vec l]) (b := fin l) (by simp) (by simp [fin]) ?_
+  refine AmmSym.wp_seqs_app (by simp [setup]) (by simp) ?_
+  refine WP.mono (setup_ok hl hg hZ) fun s₁ ⟨b₁, r12₁, vN, vK, vA, f₁, k₁, x₁⟩ => ?_
+  refine AmmSym.wp_seqs_app (a := [VG.Impl.Rsa.X86_64.PubIfma.vec l]) (b := fin l) (by simp) (by simp [fin]) ?_
   simp only [VG.Impl.Bignum.X86_64.seqs]
-  refine WP.seq (WP.mono (setup_ok hl hg hZ) fun s₁ ⟨b₁, r12₁, vN, vK, vA, f₁, k₁, x₁⟩ => ?_)
   rw [hNa] at vN
   rw [hR] at vA
   -- Words of the workspace below the area.

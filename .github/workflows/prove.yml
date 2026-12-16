@@ -149,6 +149,8 @@ jobs:
   # needs this one, so it delays none of the proofs.
   # On the Dec 15 push in TESTING.md, public-async queued bytes for
   # 77m26s before a 17m07s check. Queue time is outside timeout-minutes.
+  # Keep 150 minutes. The uncached nightly passed in 44m41s, but the
+  # dispatch was still running at shutdown after 89m51s.
   bytes:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'bytes')) }}
@@ -224,6 +226,7 @@ jobs:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'keys')) }}
     runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    # Push lookups took up to 71s in the canary sample, uncached runs up to 14s.
     timeout-minutes: 30
     outputs:
       hol-light-aarch64: ${{ steps.keys.outputs.hol-light-aarch64 }}
@@ -290,8 +293,9 @@ jobs:
   # sh/release-proved.sh reads. Two pushes that overlap and both lack a key
   # both check it, rare now that keys change only with the proven code.
   #
-  # `admin/prove` checks a target's proofs four at a time on the runner's
-  # four CPUs, slowest first, so a job takes its slowest proof plus the build.
+  # The Dec 15 public-async runs (TESTING.md) took up to 13m55s, 47m01s
+  # and 35m50s for aarch64, x86_64 and armv7. Keep the hosted limits
+  # below, which also cover twice those times under concurrent proof load.
   #
   # aarch64's proofs took 668 s on GitHub's runner, nearly all of it P-384's
   # mixed point addition (633 s), so the job ran 16 minutes with the build.
@@ -362,7 +366,7 @@ jobs:
   # opmask registers, the slowest shards took 14 (AArch32) and 17 (x86)
   # minutes and the job 21; on the slower runners without AVX-512, 20 and
   # 22, and the job 27. Run one after the other on one CPU, the job took
-  # 37 to 44.
+  # 37 to 44. Public-async nightlies took up to 11m17s. Keep room for hosted runs.
   cosim:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'cosim')) }}
@@ -398,7 +402,8 @@ jobs:
       matrix:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os == 'ubuntu-24.04' && github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || matrix.os }}
-    # x86_64 also runs 1,456 directed images per straight-line instruction.
+    # The public-async x86 nightly took 17m07s. The dispatch was still
+    # running at shutdown after 35m08s, and hosted x86 exceeded 90m.
     timeout-minutes: ${{ matrix.os == 'ubuntu-24.04' && 150 || 90 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -457,7 +462,8 @@ jobs:
   # minutes 8 seconds there and 35.6 minutes for the whole job, the slowest of
   # four runs: the nightlies of 2026-12-09 to 2026-12-11 took 19.5 to 20
   # minutes. The 60-minute limit allows runners up to 1.6 times slower than that
-  # slowest run (57 minutes), rounded up.
+  # slowest run (57 minutes), rounded up. The public-async dispatch took 33m22s.
+  # Keep that headroom despite two faster nightly builds (2m27s and 4m41s).
   spec-server-build:
     needs: select
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-server-build') || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' }}
@@ -493,6 +499,8 @@ jobs:
   # 40 of its 60 minutes: worked out from those runs, not measured. One row for
   # both would take 37 to 51 minutes of tests, too close to the limit. The
   # driver prints each section's time.
+  # The two Dec 16 public-async samples in TESTING.md took up to
+  # 15m52s for slhdsa and 7m35s for rest.
   spec-tests:
     needs: [select, spec-server-build]
     if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'spec-tests')) && github.event_name != 'push' && needs.spec-server-build.result == 'success' }}

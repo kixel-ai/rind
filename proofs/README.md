@@ -163,7 +163,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `GcmStreamModel`, `Hide`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`
@@ -212,6 +212,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
   - `verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean`: `VG.SpecApis.forallProof`, `VG.SpecApis.listElems`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean`: `VG.TacticTemplate.globalNames`, `VG.TacticTemplate.setInfo`, `VG.TacticTemplate.subst`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean`: `VG.checksWithHole`, `VG.decAnd`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ScrubSelAll.lean`: `VG.X86_64.Scrub.splitGoals`
   - `verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean`: `VG.AuditRecords.axiomsOf`, `VG.AuditRecords.overridesOf`
 - `unsafe` definitions and terms, elaboration-only helpers:
   - `verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean`: `VG.Lit.codeToExprUnsafe`, `VG.Lit.evalCodes`, `VG.Lit.evalOnce`, `VG.Lit.materializeTemplate`, `VG.Lit.materializeValue`, `VG.elab.materialize_table`
@@ -1100,7 +1101,7 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
+These include the [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
 and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
 `negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
 reuse the unmarked `movZero`.
@@ -1590,9 +1591,11 @@ ADRP on the target page to satisfy the signed displacement bound.
 - `pilot` covers VG and its RindIsa embedding. It includes both scalar
   widths of register and immediate ADD/SUB, flag-setting register forms,
   ADC/SBC with and without flags, ADD from SP, conditional selects
-  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK/Z,
+  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK, MOVZ, MOVN,
   REV, LSL, LSR, MUL, MADD and UMULH. Memory forms include unsigned scaled
-  LDR/STR, SP-relative LDR/STR, bytes, Q registers and 64-bit LDP/STP.
+  LDR/STR, SP-relative LDR/STR, bytes, Q registers, 64-bit LDP/STP
+  and STP Q with offsets from 0 to 1008 in steps of 16. Both store sources
+  may name the same register.
   AdvSIMD includes MOVI, DUP, INS, bitwise logic and selects, ADD/SUB,
   comparisons, UMIN, ADDV, UADDLV, shifts and shift inserts, REV, ZIP,
   UZP, TRN, TBL/TBX, EXT and UMOV. It covers 16- and 32-bit lane
@@ -3085,7 +3088,7 @@ and correct cached slices and public key encodings.
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
 aarch64 CPU, and its ECDSA verification until a key's multiples are ready
-on both x86_64 with BMI2 and ADX and aarch64. `Rind/<Arch>/VgP384.lean` uses
+on x86_64 with AVX2, BMI2 and ADX and on aarch64. `Rind/<Arch>/VgP384.lean` uses
 their theorems as axioms, and the P-384 theorems assume only `RunsP384`, that
 the checks return, so cover rind's code and VG's alike. VG's contracts state
 SEC 1 and FIPS 186-5 over its own transcription, which `Rind/VgNist.lean`
@@ -3220,7 +3223,7 @@ model. The tag check rests on
 axioms `Rind/Armv7/Generated/HolLight.lean` generates from their HOL Light
 proofs; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
-and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ✓ in
+and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ?, unaudited, in
 `benchmarks/verified.toml`, whose rubric asks for functional correctness. The
 crypto extension's and NEON's AES and GHASH routines also have HOL Light
 proofs of secret-independent traces, but the Rust ports of aws-lc's
@@ -3500,7 +3503,7 @@ The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 `Sha256Blocks` for SHA-256, and `RunsSha512` for SHA-384 and SHA-512, so `Rind/<Arch>/Axioms.lean`
 checks their axioms.
 `benchmarks/verified.toml` gives HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and
-HKDF-SHA512 the ✓ on exactly the CPUs and operating systems where it gives
+HKDF-SHA512 the same mark on exactly the CPUs and operating systems where it gives
 SHA-512 its own, which are where `RunsSha512` holds, as defined with SHA-512's
 theorems below. Their theorems are the generic ones over every HMAC algorithm,
 where SHA-384 and SHA-512 select `RunsSha512`, so `Rind/<Arch>/Axioms.lean`'s
@@ -4734,7 +4737,7 @@ and `dec_correct`, over the same
 vocabulary, AES-192 stated as s2n-bignum states the others
 (`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs
 pyca/verified-garbage's (VG's)
-`vg_aes_gcm_{seal,open}_with_powers_aes` behind `seal` and `open`, whose
+`vg_aes_gcm_{seal_contiguous,open}_prepared_aes` behind `seal` and `open`, whose
 contracts `Rind/Aarch64/VgAesGcm.lean` uses through three generated bindings over VG's
 own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
 them with `tagged`'s short path for the messages `vg` leaves to it).
@@ -4747,7 +4750,9 @@ translate, is modelled by hand (`VgCtxOf`, quoting the Rust), and that its
 context is VG's `KeyRepr` is proven from the FIPS 197 round keys `HwKeyIs`
 holds. The cache model proves that `LazyVgKey::get` returns `VgKey::new`'s
 context for the key it is asked about, on a cell that is empty or already
-holds that key's context (`VgCellFor`), with the powers VG's store wrote.
+holds that key's context (`VgCellFor`). VG prepares the context in place,
+appending eight powers of H and their count. Seal reads and writes the same
+message buffer, passing its address for both source and destination.
 The quote-checked `LazyVgKey` model in `Rind/Aarch64/Aes/TypesExternal.lean`
 keeps the opaque CPU token and represents a null context by `none`.
 `Aes/FunsExternal.lean` constructs that empty cell, so `GcmReady`
@@ -5018,7 +5023,7 @@ the theorems `vg_chacha20_poly1305_seal_ifma_spec` and
 `vg_chacha20_poly1305_open_ifma_spec` in `Rind/X86_64/VgChaCha20Poly1305.lean`,
 which project VG's checked contracts and from which `seal_ifma_spec` and
 `open_ifma_spec` prove the one pass computes RFC 8439's AEAD at every
-length, so the theorems earn the ✓ there. VG's open leaves zeros where the
+length, so the theorems earn VG's ?, unaudited, there. VG's open leaves zeros where the
 tag is wrong and aws-lc's the plaintext; the `mid` glue zeroes it either way.
 CPUs that fail the check and lack SSE4.1 run the separate ChaCha20 and
 Poly1305 passes. `Rind/X86_64/ChaCha20Poly1305Separate.lean` proves that glue:
@@ -5032,7 +5037,7 @@ split of the input, and `finish`, with the whole blocks the glue always
 feeds, reduces and adds `s`, its carries and borrows from the top bits as
 `Rind/Poly1305Limbs.lean` proves without `bv_decide`.
 `seals_separate` and `opens_separate` are `Seals` and `Opens`, and the AEAD
-API, XChaCha included, follows, so those CPUs earn the ✓, the ones with SSSE3
+API, XChaCha included, follows, so those CPUs earn their mark, the ones with SSSE3
 on `x86_64-unknown-linux-gnu` only, whose SSSE3 ChaCha20 object the Lean
 proof covers. `AeadDispatch` models
 `RandomizedNonceKey`, which reaches the system's random source, and
@@ -5413,16 +5418,41 @@ stated within that constructor's post, for every key it returns.
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
-Not covered yet, since no theorem states the entry point:
-`rind::KeyPair::from_pkcs8`, RSA-OAEP key loading, the Ed25519, ECDSA, and SLH-DSA
-SPKI and PKCS#8 wrappers, agreement SPKI and X25519 PKCS#8 loading, RSA and ECDSA
-verification with the digests no theorem models, and aarch64's RSA.
+The following proofs also cover the outer key encodings and dispatch.
 
-HPKE has entry-point theorems in `HpkeConstructors.lean`, `HpkeSetup.lean`
-and `Hpke.lean`. Those entry points still need `PanicFree` corollaries, as
-do x86_64 RSA-OAEP encryption and decryption, portable X25519 agreement,
-X-Wing ciphertext parsing, and Ed25519 public
-key parsing and verification on both portable limb widths and ESP32-S3.
+- `Ed25519Keys.lean` covers SPKI and PKCS#8 on x86_64 (including IFMA),
+  aarch64, armv7, both portable limb widths and ESP32-S3. On the last
+  three, `Ed25519.lean` also covers public key parsing and verification.
+  `X25519Agreement.lean` covers PKCS#8 on all but ESP32-S3.
+  Portable also covers X25519 agreement and X-Wing ciphertext parsing.
+- `SlhDsaKeys.lean` covers raw public keys, SPKI and PKCS#8 on x86_64,
+  aarch64 and 64-bit portable.
+  `EcdsaPublicKey.lean` covers SPKI on x86_64, aarch64 and armv7.
+  `HpkeSetup.lean` covers agreement SPKI on x86_64 and aarch64.
+  Both wrappers model the descriptor projection and call the translated
+  SPKI reader. The ledger lists the files with their Rust quotes,
+  `EcdsaDispatch.lean` and `Setup/FunsExternal.lean`, respectively.
+- On x86_64, `AnyKey.lean` models `rind::KeyPair::from_pkcs8` through
+  the selected loader, including Ed448 (`Ed448Keys.lean`). It discards
+  returned values after each loader and preserves failure and divergence.
+  The ECDSA signing statics use the same point parsers for ASN.1 and fixed
+  signatures. The typed post-quantum table allows any selection of the
+  ML-DSA and SLH-DSA parameter sets. The dispatcher and static projections
+  are quote-checked until Aeneas translates function pointers.
+- `HpkePanicFree.lean` on x86_64 and aarch64 covers HPKE public and
+  private key parsing for the DH, ML-KEM and X-Wing table entries.
+  `RecipientSafe` covers decapsulation of arbitrary wire bytes and
+  both recipient and exporter setup under the key invariant. It derives
+  success, rejection or divergence from the concrete decapsulator.
+  The key schedule takes its existing hash bound of 2^56 bytes on
+  `info`. Recipient opening takes the selected cipher's contract.
+
+Outstanding corollaries include X448 agreement, armv7 NIST key loading
+and agreement and armv7 RSA key loading and SHA-256 verification. X448
+PKCS#8 and Ed448 public key parsing and verification still need their
+outer entry points. RSA-OAEP loading and decryption, the unmodeled RSA
+and ECDSA verification statics, and aarch64 RSA and the signing-key
+dispatcher depend on the related quests.
 
 ## The portable backend
 
@@ -5575,7 +5605,7 @@ on this translation with their namespace renamed.
   over its sixteen unrolled rounds and three passes of its schedule body.
   Its rotates and block load are Xtensa `asm!`, which Aeneas does not read:
   the translation, like the host tests, takes the Rust each block stands in
-  for, so the ✓ trusts those few instructions to compute what that Rust
+  for, so the proof trusts those few instructions to compute what that Rust
   does. `admin/esp32s3-sha256-layout` checks the body's placement and the
   instruction pattern of each block, not that a block computes what its
   Rust does, which stays an assumption.
@@ -5594,7 +5624,7 @@ Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
 16-bit multiplies are outside this translation. The portable benchmark
-tier covers other Poly1305 implementations, so it cannot carry this ✓.
+tier covers other Poly1305 implementations, so it cannot carry this proof.
 
 ## Layout
 

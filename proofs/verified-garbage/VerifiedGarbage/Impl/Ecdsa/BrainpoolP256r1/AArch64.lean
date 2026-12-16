@@ -1,6 +1,6 @@
 module
 
-public import VerifiedGarbage.Impl.Ecdsa.AArch64
+public import VerifiedGarbage.Impl.Ecdsa.AArch64.GeneralMul
 public import VerifiedGarbage.Impl.Weierstrass.Layout.Mul
 
 /-! # brainpoolP256r1 on AArch64, using complete general addition -/
@@ -18,7 +18,7 @@ def brainpoolp256r1 : Cfg := ⟨4, Spec.BrainpoolP256r1.curve, [], (0, 0), "", t
 namespace BrainpoolP256r1
 
 /-- `R = [k]G`, for the `k` in `K`'s slot, by a call of `vg_brainpoolp256r1_mul`. -/
-def gMul : Prog isa := brainpoolp256r1.mulAt "vg_brainpoolp256r1_mul" GX GY
+def gMul : Prog isa := Verify.AArch64.GeneralMul.mulAt brainpoolp256r1 "vg_brainpoolp256r1_mul" GX GY
 
 end BrainpoolP256r1
 

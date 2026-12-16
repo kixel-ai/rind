@@ -100,7 +100,7 @@ theorem ct_tmp (c : Cfg) : c.sl CT + 9 * (8 * c.n) ≤ c.sl TMP ∨ c.sl TMP + 8
 
 /-! ## The powers' working slots and temporary area -/
 
-theorem invTbl_none (h : c.inverse = none) : c.invTbl = c.sl CT := by simp only [Cfg.invTbl, h]
+theorem invTbl_none (_ : c.inverse = none) : c.invTbl = c.sl CT := rfl
 theorem invTmp_none (h : c.inverse = none) : c.invTmp = c.sl TMP := by simp only [Cfg.invTmp, h]
 
 theorem invTbl_ge (hc : BaseCfgOk c) : c.sl CT ≤ c.invTbl := by
@@ -117,12 +117,14 @@ theorem invSaveLen_le (c : Cfg) : c.invSaveLen ≤ 48 := by
   unfold Cfg.invSaveLen Cfg.invKept Cfg.invRegs
   split <;> simp
 
-theorem invTbl_le8 (hc : BaseCfgOk c) : c.invTbl + (9 * (8 * c.n) + c.invSaveLen) ≤ size := by
+theorem invSaveLen_le_room (c : Cfg) : c.invSaveLen ≤ c.invRoom := Nat.le_add_right _ _
+
+theorem invTbl_le8 (hc : BaseCfgOk c) : c.invTbl + (9 * (8 * c.n) + c.invRoom) ≤ size := by
   rcases hc.inv_at with h | h
   · rw [invTbl_none h, sl_eq c CT]
     have := hc.n10
     have := invSaveLen_le c
-    show 64 + 8 * c.n * 69 + (9 * (8 * c.n) + c.invSaveLen) ≤ 8192
+    show 64 + 8 * c.n * 69 + (9 * (8 * c.n) + (c.invSaveLen + 8 * (3 * c.n + 1))) ≤ 8192
     omega_arith
   · have := h.2.2.1; omega_arith
 
@@ -182,6 +184,60 @@ theorem sl_invTmp (hc : BaseCfgOk c) {i : Nat} (hi : i < 45) (hT : i ≠ TMP) :
         exact Or.inl (by omega_arith)
       · have := sl_lt c (j := nslots) (by unfold nslots; omega_arith) hT (by decide)
         exact Or.inl (by omega_arith)
+
+/-- The room past the working slots is apart from the temporary area, with them. -/
+theorem invRoom_tmp (hc : BaseCfgOk c) (hI : c.inverse ≠ none) :
+    c.invTbl + 9 * (8 * c.n) + c.invRoom ≤ c.invTmp ∨ c.invTmp + 8 * c.n ≤ c.invTbl := by
+  rcases hc.inv_at with h | h
+  · exact absurd h hI
+  · rcases h.2.2.2 with h' | h'
+    · have := h.1; exact Or.inr (by omega_arith)
+    · rcases h'.1 with h'' | h''
+      · exact Or.inl h''
+      · exact Or.inr (by omega_arith)
+
+/-- The shared inversion's arguments follow its working slots and the registers it keeps. -/
+theorem invArg_eq (c : Cfg) (i : Nat) :
+    c.invArg i = c.invTbl + 9 * (8 * c.n) + c.invSaveLen + 8 * c.n * i := rfl
+
+theorem invRoom_eq (c : Cfg) : c.invRoom = c.invSaveLen + 8 * (3 * c.n + 1) := rfl
+
+/-- Past the registers, the room is the arguments. -/
+theorem invArg_mod8 (hc : BaseCfgOk c) (i : Nat) : c.invArg i % 8 = 0 := by
+  have := invTbl8 hc
+  rw [invArg_eq, Cfg.invSaveLen, Nat.mul_assoc 8 c.n i]; omega_arith
+
+theorem invLayS (hc : BaseCfgOk c) (hI : c.inverse ≠ none) {M : Mod} (hn : M.n = c.n) (m : Nat) :
+    InvLay (c.invS M m) size := by
+  have h0 := hc.n0
+  have h7 := hc.n10
+  have e0 := invArg_eq c 0
+  have e1 := invArg_eq c 1
+  have r := invRoom_eq c
+  have t := invTbl_le8 hc
+  have tt := invRoom_tmp hc hI
+  have a := sl_invTbl hc (i := ACC) (by decide) (by decide)
+  simp only [Nat.mul_zero, Nat.mul_one, Nat.add_zero] at e0 e1
+  refine ⟨by rw [show (c.invS M m).M.n = c.n from hn]; exact hc.n4, by rw [show (c.invS M m).M.n = c.n from hn]; exact h7,
+    ?_, ?_, ?_, ?_, ?_, ?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    simp only [Cfg.invS, InvCfg.ofModS, InvCfg.ofMod, hn]
+  · exact sl_le c h7 (by decide)
+  · omega_arith
+  · omega_arith
+  · exact sl_mod8 c _
+  · exact invArg_mod8 hc 1
+  · exact invTbl8 hc
+  · exact invArg_mod8 hc 0
+  · exact invTmp8 hc
+  · exact Or.inl (by omega_arith)
+  · exact Or.inl a
+  · exact Or.inr (by omega_arith)
+  · exact sl_invTmp hc (by decide) (by decide)
+  · omega_arith
+  · exact Or.inr (by omega_arith)
+  · exact Or.inr (by omega_arith)
+  · omega_arith
+  · exact Or.inr (by omega_arith)
 
 theorem invMP_A (hc : BaseCfgOk c) : ModA { c.MP' with tmp := c.invTmp } := ⟨sl_mod8 c MP, invTmp8 hc⟩
 theorem invMN_A (hc : BaseCfgOk c) : ModA { c.MN' with tmp := c.invTmp } := ⟨sl_mod8 c MN, invTmp8 hc⟩

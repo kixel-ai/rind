@@ -194,6 +194,7 @@ pub mod p521_jmixadd;
 pub mod p521_jmixadd_alt;
 pub mod p521_jscalarmul;
 pub mod p521_jscalarmul_alt;
+pub mod poly1305;
 pub mod rsa_ifma;
 pub mod rsa_vg;
 pub mod rsaz;

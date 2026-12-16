@@ -569,9 +569,9 @@ theorem frontS_ok (v : GcmImpl) {M : CtxMode} (B : BlkFn M) (T : BlkToDecFn M) {
       s₅.mem = s₄.mem.writeW (W + BitVec.ofNat 64 224) (BitVec.ofNat 64 t) ∧ s₅.rd = s₄.rd ∧ s₅.wr = s₄.wr := by
     obtain e32 := argM (e := 32) (by decide) (by decide)
     refine ⟨_, by simp only [OpenSplit.tagLen]; xrun [Q.env.rsp, Q.env.r15, a₃, w₁, e32, htl], ?_, ?_, ?_, ?_, ?_⟩
-    · simp [gpr_setReg, e32, htl]
-    · intro r a; simp [gpr_setReg, a]
-    · simp [mem_setReg, gpr_setReg, e32, htl]
+    · simp [gpr_setReg, gpr_arithFlags, e32, htl]
+    · intro r a; simp [gpr_setReg, gpr_arithFlags, a]
+    · simp [mem_setReg, mem_arithFlags, gpr_setReg, gpr_arithFlags, e32, htl]
     all_goals rfl
   refine WP.of_runBlock ⟨s₅, run₅, ?_⟩
   obtain f₅ : Frame [⟨W + BitVec.ofNat 64 224, 8⟩] s₄.mem s₅.mem := by
@@ -1354,7 +1354,7 @@ theorem openBodyS_relOf {s₀ s₀' : State} {Ctx W SP A D S : Addr} {n t : Nat}
       RelCT isa (fun s₁ s₂ => OpenInS s₀ Ctx W SP A D S n t s₁ ∧ OpenInS s₀' Ctx W SP A D S n t s₂) mid
         fun s₁ s₂ => Env Ctx (W + BitVec.ofNat 64 16) W SP s₁ ∧ Env Ctx (W + BitVec.ofNat 64 16) W SP s₂) :
     RelCT isa (fun s₁ s₂ => True ∧ OpenInS s₀ Ctx W SP A D S n t s₁ ∧ OpenInS s₀' Ctx W SP A D S n t s₂)
-      (.seq tagLenOk (.ite .e (.block [.mov32 .rax (imm 0)]) mid))
+      (.seq tagLenOk (.ite .e (.block [.alu32 .xor .rax (.reg .rax)]) mid))
       fun s₁ s₂ => Env Ctx (W + BitVec.ofNat 64 16) W SP s₁ ∧ Env Ctx (W + BitVec.ofNat 64 16) W SP s₂ := by
   have hK : ∀ {s₀ s : State}, OpenInS s₀ Ctx W SP A D S n t s → WP isa tagLenOk s fun s' =>
       OpenInS s₀ Ctx W SP A D S n t s' ∧ s'.zf = some (!Spec.Gcm.tagLenOk t) := fun h =>

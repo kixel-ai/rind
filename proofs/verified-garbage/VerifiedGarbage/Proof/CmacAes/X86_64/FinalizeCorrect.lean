@@ -293,7 +293,7 @@ theorem finArgs_wp {s₀ : State} {W St P S : Addr} {L R : Nat} (hp : FPre s₀ 
   have e : finArgs = [.mov .rax (.mem (at_ .r9 2048)), .alu .xor .rax (.mem (at_ .rdx 0)), .store (at_ .r9 2048) .rax,
         .mov .rax (.mem (at_ .r9 (2048 + 8))), .alu .xor .rax (.mem (at_ .rdx (0 + 8))),
         .store (at_ .r9 (2048 + 8)) .rax] ++
-      [.mov32 .rax (.imm 0), .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax,
+      [.alu32 .xor .rax (.reg .rax), .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax,
         .mov .rcx (.reg .rdx), .mov .rdx (.reg .r9), .alu .add .rdx (.imm (BitVec.ofNat 32 cOff)),
         .mov32 .r8 (.imm 1)] := rfl
   rw [e, WP.block_append_iff]
@@ -391,7 +391,7 @@ theorem finArgsF_wp {s₀ : State} {W St P S : Addr} {L R : Nat} {Z : Region}
   have e : finArgs = [.mov .rax (.mem (at_ .r9 2048)), .alu .xor .rax (.mem (at_ .rdx 0)), .store (at_ .r9 2048) .rax,
         .mov .rax (.mem (at_ .r9 (2048 + 8))), .alu .xor .rax (.mem (at_ .rdx (0 + 8))),
         .store (at_ .r9 (2048 + 8)) .rax] ++
-      [.mov32 .rax (.imm 0), .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax,
+      [.alu32 .xor .rax (.reg .rax), .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax,
         .mov .rcx (.reg .rdx), .mov .rdx (.reg .r9), .alu .add .rdx (.imm (BitVec.ofNat 32 cOff)),
         .mov32 .r8 (.imm 1)] := rfl
   rw [e, WP.block_append_iff]

@@ -358,13 +358,13 @@ end
 
 /-- Whether an instruction writes a vector register. -/
 def writesV : Instr → Bool
-  | .vop _ | .ldrq .. | .ldrqTbl .. => true
+  | .vop _ | .ldrq .. | .ldrqTbl .. | .ldpq .. => true
   | _ => false
 
 theorem exec_v {i : Instr} (hi : writesV i = false) {s s' : State} (h : exec i s = some s') :
     s'.v = s.v :=
   have hd : vdstOf i = none := by cases i <;> first | rfl | cases hi
-  funext fun _ => exec_vec (by rw [hd]; exact nofun) h
+  funext fun r => exec_vec (vclobbers_of_none hd r) h
 
 /-- Code that writes no vector register keeps them. -/
 theorem WP.keepV : ∀ {is : List Instr} {s : State} {Q : State → Prop},

@@ -278,7 +278,7 @@ inductive VLogicOp | and | orr | eor | bic | orn
   deriving DecidableEq, Repr
 
 /-- Shifts of each lane by an immediate. -/
-inductive VShiftOp | shl | ushr | sri | sli | sshr
+inductive VShiftOp | shl | ushr | sri | sli | sshr | usra
   deriving DecidableEq, Repr
 
 /-- Permutations of the lanes of two vectors. -/
@@ -353,7 +353,7 @@ inductive VOp
   unsigned sum of the lanes, a scalar of twice the lane size (`.2d` faults: no
   such form) -/
   | uaddlv (a : VArr) (d n : VReg)
-  /-- `shl`/`ushr`/`sri`/`sli vd.<a>, vn.<a>, #sh` -/
+  /-- `shl`/`ushr`/`sri`/`sli`/`sshr`/`usra vd.<a>, vn.<a>, #sh` -/
   | shift (op : VShiftOp) (a : VArr) (d n : VReg) (sh : Nat)
   /-- `ext vd.16b, vn.16b, vm.16b, #imm` -/
   | ext (d n m : VReg) (imm : Nat)
@@ -573,6 +573,8 @@ inductive Instr
   | rev (d n : Reg)
   /-- `movz d, #imm, lsl #(16 * hw)` -/
   | movz (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat)
+  /-- `movn d, #imm, lsl #(16 * hw)` -/
+  | movn (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat)
   /-- `movk d, #imm, lsl #(16 * hw)` -/
   | movk (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat)
   /-- `ldr t, [n, #off]` (LDR (immediate), unsigned offset: a multiple of the
@@ -619,6 +621,13 @@ inductive Instr
   /-- `str qt, [n, #off]` (STR (immediate, SIMD&FP), 128-bit, unsigned offset,
   as for `ldrq`) -/
   | strq (t : VReg) (n : Reg) (off : Nat)
+  /-- `ldp qt1, qt2, [n, #off]` (LDP (SIMD&FP), 128-bit, signed offset, with
+  a non-negative offset: a multiple of 16, at most 1008): the 16 bytes at
+  `n + off` and at `n + off + 16` into `t1` and `t2`, which must differ -/
+  | ldpq (t1 t2 : VReg) (n : Reg) (off : Nat)
+  /-- `stp qt1, qt2, [n, #off]` (STP (SIMD&FP), 128-bit, signed offset, as
+  for `ldpq`): `t1` at `n + off` and `t2` at `n + off + 16` -/
+  | stpq (t1 t2 : VReg) (n : Reg) (off : Nat)
   /-- `ldr qt, [n, #off]` (as `ldrq`), whose base register holds the address
   of the `static` `name`, whose words are `words`: the emitter writes that
   static from this instruction (`TCB/Rust.lean`), as for x86-64's
@@ -857,11 +866,12 @@ def VRevOp.eval (op : VRevOp) (x : BitVec 128) : BitVec 128 :=
     | .rev64s => 8 * (i / 8) + (i % 8 + 4) % 8
 
 /-- Whether the shift `sh` is encodable for `op` on lanes of `esize` bits:
-`0 ≤ sh < esize` for SHL and SLI, `1 ≤ sh ≤ esize` for USHR, SSHR and SRI. -/
+`0 ≤ sh < esize` for SHL and SLI, `1 ≤ sh ≤ esize` for USHR, SSHR, SRI and
+USRA. -/
 def VShiftOp.ok (op : VShiftOp) (esize sh : Nat) : Bool :=
   match op with
   | .shl | .sli => sh < esize
-  | .ushr | .sri | .sshr => 1 ≤ sh && sh ≤ esize
+  | .ushr | .sri | .sshr | .usra => 1 ≤ sh && sh ≤ esize
 
 /-- DDI 0487 C7.2, the shifts by an immediate of one lane `a` of the
 destination and `b` of the source (`operand = V[n]`, `operand2 = V[d]`):
@@ -874,7 +884,13 @@ destination and `b` of the source (`operand = V[n]`, `operand2 = V[d]`):
 * SRI: `mask = LSR(Ones(esize), shift); shifted = LSR(Elem[operand, e],
   shift); Elem[result, e] = (Elem[operand2, e] AND NOT(mask)) OR shifted`;
 * SLI: `mask = LSL(Ones(esize), shift); shifted = LSL(Elem[operand, e],
-  shift); Elem[result, e] = (Elem[operand2, e] AND NOT(mask)) OR shifted`. -/
+  shift); Elem[result, e] = (Elem[operand2, e] AND NOT(mask)) OR shifted`;
+* USRA ("USRA: Unsigned Shift Right and Accumulate (immediate)",
+  `unsigned = TRUE`, `round = FALSE`, `accumulate = TRUE`): `element =
+  (Int(Elem[operand, e], unsigned) + round_const) >> shift;
+  Elem[result, e] = Elem[operand2, e] + element<esize-1:0>`, where
+  `round_const = 0`: the logical shift right of the source lane, added to
+  the destination's lane modulo `2^esize`. -/
 def VShiftOp.eval (op : VShiftOp) (sh w : Nat) (a b : BitVec w) : BitVec w :=
   match op with
   | .shl => b <<< sh
@@ -882,6 +898,7 @@ def VShiftOp.eval (op : VShiftOp) (sh w : Nat) (a b : BitVec w) : BitVec w :=
   | .sshr => b.sshiftRight sh
   | .sri => (a &&& ~~~(BitVec.allOnes w >>> sh)) ||| (b >>> sh)
   | .sli => (a &&& ~~~(BitVec.allOnes w <<< sh)) ||| (b <<< sh)
+  | .usra => a + (b >>> sh)
 
 /-- DDI 0487 C7.2, "BSL", "BIT" and "BIF": `V[d] = operand1 EOR ((operand1
 EOR operand4) AND operand3)`, with `operand4 = V[n]` and
@@ -1206,7 +1223,7 @@ def VOp.eval (s : State) : VOp → Option (VReg × BitVec 128)
   X[d, destsize] = result<destsize-1:0>`, with `operand1 = X[n]`, `operand2
   = X[m]`, `operand3 = X[a]` at the operand size; "MUL" = "MADD" with `a` the
   zero register, so `operand3 = 0` (the flags are not set by either);
-* "REV" (32- and 64-bit); "MOVZ": `imm` at bit `16 * hw` of zeros; "MOVK":
+* "REV" (32- and 64-bit); "MOVZ": `imm` at bit `16 * hw` of zeros; "MOVN": its complement; "MOVK":
   `imm` into bits `16 * hw + 15 : 16 * hw` of the destination, the others
   unchanged (`hw < 2` for 32-bit, `hw < 4` for 64-bit);
 * "LDR (immediate)": the loaded value is zero-extended; "STR (immediate)":
@@ -1320,6 +1337,10 @@ def exec : Instr → State → Option State
   | .rev d n, s => some (s.write .x d (rev64 (s.read .x n)))
   | .movz sz d imm hw, s =>
     if 16 * hw < sz.bits then some (s.write sz d (imm.setWidth sz.bits <<< (16 * hw))) else none
+  -- DDI 0487 C6.2, MOVN: result = Zeros(datasize); result<pos+15:pos> =
+  -- imm16 (pos = 16 * hw); result = NOT(result); X[d] = result.
+  | .movn sz d imm hw, s =>
+    if 16 * hw < sz.bits then some (s.write sz d (~~~(imm.setWidth sz.bits <<< (16 * hw)))) else none
   | .movk sz d imm hw, s =>
     if 16 * hw < sz.bits then
       let mask : BitVec sz.bits := (0xFFFF : BitVec sz.bits) <<< (16 * hw)
@@ -1359,6 +1380,23 @@ def exec : Instr → State → Option State
   | .vop op, s => (op.eval s).map fun (d, x) => s.setV d x
   | .ldrq t n off, s => (addr s 16 n off).bind fun a => (s.load a 16).map fun x => s.setV t x
   | .strq t n off, s => (addr s 16 n off).bind fun a => s.store a 16 (s.v t)
+  -- DDI 0487 C7.2, "LDP (SIMD&FP)", signed offset, `opc = '10'` (scale 4,
+  -- datasize 128): `address = X[n] + SignExtend(imm7) << 4`, then
+  -- `data1 = Mem[address, 16]`, `data2 = Mem[address + 16, 16]`,
+  -- `V[t] = data1`, `V[t2] = data2`. `t = t2` is CONSTRAINED UNPREDICTABLE
+  -- (`Unpredictable_LDPOVERLAP`), so it faults.
+  | .ldpq t1 t2 n off, s =>
+    if t1 ≠ t2 ∧ off % 16 = 0 ∧ off ≤ 1008 then
+      let a := s.gpr n + BitVec.ofNat 64 off
+      (s.load a 16).bind fun x₁ => (s.load (a + 16) 16).map fun x₂ => (s.setV t1 x₁).setV t2 x₂
+    else none
+  -- DDI 0487 C7.2, "STP (SIMD&FP)", signed offset, as for `ldpq`:
+  -- `Mem[address, 16] = V[t]`, `Mem[address + 16, 16] = V[t2]`.
+  | .stpq t1 t2 n off, s =>
+    if off % 16 = 0 ∧ off ≤ 1008 then
+      let a := s.gpr n + BitVec.ofNat 64 off
+      (s.store a 16 (s.v t1)).bind fun s' => s'.store (a + 16) 16 (s.v t2)
+    else none
   -- `ldrqTbl`: as `ldrq t n off`, its source the 16 bytes at `n + off`,
   -- little-endian: when `n` holds the static's address and `off` is an
   -- offset `ldrq` encodes (a multiple of 16, less than 65536: the scaled
@@ -1422,6 +1460,8 @@ def addrs : Instr → State → List Addr
     [s.gpr n + BitVec.ofNat 64 off, s.gpr n + BitVec.ofNat 64 off + 8]
   | .ldrq _ n off, s => [s.gpr n + BitVec.ofNat 64 off]
   | .strq _ n off, s => [s.gpr n + BitVec.ofNat 64 off]
+  | .ldpq _ _ n off, s | .stpq _ _ n off, s =>
+    [s.gpr n + BitVec.ofNat 64 off, s.gpr n + BitVec.ofNat 64 off + 16]
   -- The offset in the table: the static's address does not depend on the
   -- data (see the module docs).
   | .ldrqTbl _ _ off .., _ => [BitVec.ofNat 64 off]

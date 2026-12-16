@@ -40,13 +40,29 @@ def wordReg (i : Nat) : Reg := words.getD i .x4
 def zero4 : List Instr :=
   [.movz .w .x4 0 0, .movz .w .x5 0 0, .movz .w .x6 0 0, .movz .w .x7 0 0]
 
-def stores (o : Nat) (a b c d : Reg) : List Instr :=
+/-- The element at `o` into four registers. -/
+def Pairs.loadPairs (o : Nat) (a b c d : Reg) : List Instr := [.ldp a b .x0 o, .ldp c d .x0 (o + 16)]
+
+/-- Four registers to the element at `o`. -/
+def Pairs.storePairs (o : Nat) (a b c d : Reg) : List Instr := [.stp a b .x0 o, .stp c d .x0 (o + 16)]
+
+/-- Four registers to the element at `o`, a word at a time. -/
+def storeWords (o : Nat) (a b c d : Reg) : List Instr :=
   [st a o, st b (o + 8), st c (o + 16), st d (o + 24)]
+
+/-- Four registers to the element at `o`, in pairs where their offsets reach. -/
+def stores (o : Nat) (a b c d : Reg) : List Instr :=
+  if o ≤ 488 then Pairs.storePairs o a b c d else storeWords o a b c d
 
 def store4 (o : Nat) : List Instr := stores o .x4 .x5 .x6 .x7
 
-def loads (o : Nat) (a b c d : Reg) : List Instr :=
+/-- The element at `o` into four registers, a word at a time. -/
+def loadWordsAt (o : Nat) (a b c d : Reg) : List Instr :=
   [ld a o, ld b (o + 8), ld c (o + 16), ld d (o + 24)]
+
+/-- The element at `o` into four registers, in pairs where their offsets reach. -/
+def loads (o : Nat) (a b c d : Reg) : List Instr :=
+  if o ≤ 488 then Pairs.loadPairs o a b c d else loadWordsAt o a b c d
 
 /-- Add `ai * b + c` to the word `t`, putting the high word in `c`.
 Requires x10 = 0 and distinct product/operand registers. -/
@@ -98,6 +114,13 @@ def mulRows (a : Nat) : List Instr :=
 /-- The eight-word product of the field elements at `a` and `b`, with x10 = 0. -/
 def mulWide (a b : Nat) : List Instr := loads b .x12 .x13 .x14 .x15 ++ mulRows a
 
+/-- The eight-word product of the words x3, x11, x20, x24 and x12–x15, with x10 = 0. -/
+def mulRegs : List Instr :=
+  rowFirst .x3 .x12 .x13 .x14 .x15 .x4 .x5 .x6 .x7 .x21 ++
+    [mov .x3 .x11] ++ rowAcc .x3 .x12 .x13 .x14 .x15 .x5 .x6 .x7 .x21 .x22 ++
+    [mov .x3 .x20] ++ rowAcc .x3 .x12 .x13 .x14 .x15 .x6 .x7 .x21 .x22 .x23 ++
+    [mov .x3 .x24] ++ rowAcc .x3 .x12 .x13 .x14 .x15 .x7 .x21 .x22 .x23 .x24
+
 /-- The products `aᵢ aⱼ` (`i < j`) of the words x12–x15, at their word
 `i + j` of x4–x7, x21–x24 less one: into x5–x7, x21–x23, with x10 = 0. -/
 def sqrCross : List Instr :=
@@ -123,9 +146,11 @@ def sqrDiag : List Instr :=
     .adds .x .x5 .x5 .x2, .adcs .x .x6 .x6 .x8, .adcs .x .x7 .x7 .x9, .adcs .x .x21 .x21 .x16,
     .adcs .x .x22 .x22 .x17, .adcs .x .x23 .x23 .x3, .adc .x .x24 .x24 .x11]
 
+/-- The eight-word square of the words x12–x15, with x10 = 0. -/
+def sqrRegs : List Instr := sqrCross ++ sqrDouble ++ sqrDiag
+
 /-- The eight-word square of the field element at `a`, with x10 = 0. -/
-def sqrWide (a : Nat) : List Instr :=
-  loads a .x12 .x13 .x14 .x15 ++ sqrCross ++ sqrDouble ++ sqrDiag
+def sqrWide (a : Nat) : List Instr := loads a .x12 .x13 .x14 .x15 ++ sqrRegs
 
 /-- 38 times the high half x21–x24 of a product, with x11 = 38 and x10 = 0:
 the low halves added to x4–x7 in one carry chain (its carry into x20), the

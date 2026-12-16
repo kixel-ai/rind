@@ -234,21 +234,6 @@ theorem jbuildDbluO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.
   · rw [dx₅.1, dy₅.1, e2.1, v8.1, v9.1, v10.1]
     exact J2
 
-/-- ZADDU is not exceptional: for `1 ≤ m ≤ 15`, triples of `2 P` and
-`[2m - 1]P` sharing `Z ≠ 0` have different `X`. -/
-theorem zadduO_x (hC : Law C) (hO : PrimeOrder C) {P : Point C} (hP : onCurve C P = true)
-    (hP0 : P ≠ .infinity) (hn : 34 ≤ C.n) {m : Nat} (h1 : 1 ≤ m) (h15 : m ≤ 15) {X1 Y1 X2 Y2 Z : Fe C}
-    (hd : InvJ C X1 Y1 Z (mul 2 P)) (hm : InvJ C X2 Y2 Z (mul (2 * m - 1) P)) (hz : Z ≠ 0) :
-    X1 - X2 ≠ 0 := by
-  intro hx
-  obtain ⟨ne1, ne2⟩ := OddWin.tbl_noexc hC hO hP hP0 hn h1 h15
-  obtain hx' : X1 * (Z * Z) - X2 * (Z * Z) = 0 := by
-    obtain e : X1 * (Z * Z) - X2 * (Z * Z) = (X1 - X2) * (Z * Z) := by grind
-    rw [e, hx]; grind
-  by_cases hy : Y1 * Z * (Z * Z) - Y2 * Z * (Z * Z) = 0
-  · exact ne1 (hm.same hC hd hz hz hx' hy)
-  · exact ne2 (hm.opposite hC (hC.onCurve_mul hP _) (hC.onCurve_mul hP 2) hd hz hz hx' hy)
-
 /-- An entry of the odd table: `T = T + D` by ZADDU, `D = 2 P` with the sum's
 `Z`, stored as entry `m + 1`. -/
 theorem jbuildStepO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C)
@@ -308,7 +293,7 @@ theorem jbuildStepO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.
       (mul (2 * m - 1) P) := by
     rw [← tx, ← ty, ← tz]; exact hI.T.jac
   obtain hz : tmv C K.M.n base s K.E.z ≠ 0 := by rw [← tz]; exact hI.T.z
-  obtain hx := zadduO_x hC hO hP hP0 hn h1 h15 hI.d JT hz
+  obtain hx := zadduO_x hC hO hP hP0 hn h1 (Nat.le_succ_of_le h15) hI.d JT hz
   obtain ⟨JS, JD⟩ := InvJ.zaddu hC hM3 (hC.onCurve_mul hP 2) (hC.onCurve_mul hP _) hI.d JT hz hx
   rw [← hZ] at JS JD
   rw [hC.add_mul_mul hP, show 2 * m - 1 + 2 = 2 * (m + 1) - 1 by omega_arith] at JS
@@ -492,29 +477,29 @@ structure JEntO (K : JacWinCfg) (C : Curve) (base : Addr) (size : Nat) (P : Poin
   keep : KeepRegs (clob K.M.n) s t
   ent : JPt C K.M.n base t (TS K) (OddWin.oddPt C P K.J k j)
 
-/-- `T` holding entry `a = magO e` of digit `j`'s window `e`, its `Y` negated
-for `e < 16`: `T` then holds digit `j`'s point with its powers. -/
-theorem jnegO_ok (hL : JacWinLay K size) {base : Addr} {P : Point C} {s₀ : State} {k : Nat}
+/-- The negation of `T`'s `Y` for a digit's window `e < 16`. -/
+theorem jnegYO_ok (hL : JacWinLay K size) {base : Addr} {P : Point C} {s₀ : State} {k : Nat}
     (hF : JacWinFixedO K C base s₀ P k) {s₂ : State} {j : Nat} (hj : j < K.J)
     (F₂ : JFrame K C base size s₀ s₂) (hb : s₂.gpr .rbx = BitVec.ofNat 64 j)
-    (T₂ : JPt C K.M.n base s₂ (TS K) (mul (2 * magO (Window5.nib (OddWin.oq K.J k) j) - 1) P)) :
+    (hy₂ : wordsVal s₂.mem base K.E.y K.M.n < C.p) :
     WP isa (.block K.tc.negY) s₂ fun s₅ => JFrame K C base size s₀ s₅ ∧
       Unch base [(K.neg, 8 * K.M.n), (K.M.tmp, 8 * K.M.n), (jg K 81, 8 * K.M.n)] s₂.mem s₅.mem ∧
-      KeepRegs (clob K.M.n) s₂ s₅ ∧ JPt C K.M.n base s₅ (TS K) (OddWin.oddPt C P K.J k j) := by
+      KeepRegs (clob K.M.n) s₂ s₅ ∧
+      (∀ c < 5, c ≠ 1 → wordsVal s₅.mem base (TS K c) K.M.n = wordsVal s₂.mem base (TS K c) K.M.n) ∧
+      wordsVal s₅.mem base (TS K 1) K.M.n = if decide (Window5.nib (OddWin.oq K.J k) j < 16) then
+        (0 + C.p - wordsVal s₂.mem base K.E.y K.M.n) % C.p else wordsVal s₂.mem base K.E.y K.M.n := by
   have hs₂ := F₂.scr
   have hn := hs₂.nowrap
   have hbl := hL.bits
   obtain hp0 : 0 < C.p := Nat.lt_of_le_of_lt (Nat.zero_le _) (hF.ro_lt K.P.x (by simp))
   obtain hbits := F₂.bitsO hL hF
-  generalize hk' : OddWin.oq K.J k = k' at hbits T₂
-  generalize ha : magO (Window5.nib k' j) = a at T₂
+  generalize hk' : OddWin.oq K.J k = k' at hbits ⊢
   obtain hwj : 5 * j + 5 ≤ 5 * K.J := by omega_arith
   obtain ⟨tx, ty, tz, t2, t3⟩ := hL.TS_eq
   obtain ⟨mx, my, mz, m2, m3⟩ := hL.T_mem
   obtain hneg : K.neg ∈ jwSlots K := by jw_mem
   obtain hzero : K.zero ∈ jwSlots K := by jw_mem
   obtain hz₂ : wordsVal s₂.mem base K.zero K.M.n = 0 := by rw [F₂.ro hL (by jw_mem)]; exact hF.zero
-  obtain hy₂ : wordsVal s₂.mem base K.E.y K.M.n < C.p := by rw [← ty]; exact T₂.lt 1 (by decide)
   obtain hyneg : K.E.y + 8 * K.M.n ≤ K.neg ∨ K.neg + 8 * K.M.n ≤ K.E.y := by
     rw [hL.Ty]; exact (hL.jg_apart (x := K.neg) (by jw_mem) (by decide)).symm
   rw [TCombCfg.negY, List.append_assoc, WP.block_append_iff]
@@ -585,17 +570,33 @@ theorem jnegO_ok (hL : JacWinLay K size) {base : Addr} {P : Point C} {s₀ : Sta
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢; rcases hr with h | h | h <;> simp [h]))).trans
       (k₅.mono fun r hr => hcl r (by
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢; rcases hr with h | h <;> simp [h]))
-  obtain tv : ∀ {x y : Nat}, wordsVal s₅.mem base x K.M.n = wordsVal s₂.mem base y K.M.n →
-      tmv C K.M.n base s₅ x = tmv C K.M.n base s₂ y := fun h => by show toM _ _ _ = toM _ _ _; rw [h]
-  obtain tz' : ∀ c < 5, c ≠ 1 → tmv C K.M.n base s₅ (TS K c) = tmv C K.M.n base s₂ (TS K c) :=
-    fun c hc h1 => tv (keepT c hc h1)
   obtain hUL : Unch base (jwLoopW K) s₂.mem s₅.mem := hU.mono fun w hw => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
     rcases hw with rfl | rfl | rfl
     · exact List.mem_append_left _ (List.mem_map_of_mem (List.mem_append_left _ (by jw_mem)))
     · exact List.mem_append_right _ (List.mem_singleton_self _)
     · exact T_loopW K (show 1 < 5 by decide)
-  refine ⟨F₂.next hL hs₅ (kk.mono clob_powClob) hUL (jwLoopW_sub K), hU, kk, ?_⟩
+  exact ⟨F₂.next hL hs₅ (kk.mono clob_powClob) hUL (jwLoopW_sub K), hU, kk, keepT, keepY⟩
+
+/-- `T` holding entry `a = magO e` of digit `j`'s window `e`, its `Y` negated
+for `e < 16`: `T` then holds digit `j`'s point with its powers. -/
+theorem jnegO_ok (hL : JacWinLay K size) {base : Addr} {P : Point C} {s₀ : State} {k : Nat}
+    (hF : JacWinFixedO K C base s₀ P k) {s₂ : State} {j : Nat} (hj : j < K.J)
+    (F₂ : JFrame K C base size s₀ s₂) (hb : s₂.gpr .rbx = BitVec.ofNat 64 j)
+    (T₂ : JPt C K.M.n base s₂ (TS K) (mul (2 * magO (Window5.nib (OddWin.oq K.J k) j) - 1) P)) :
+    WP isa (.block K.tc.negY) s₂ fun s₅ => JFrame K C base size s₀ s₅ ∧
+      Unch base [(K.neg, 8 * K.M.n), (K.M.tmp, 8 * K.M.n), (jg K 81, 8 * K.M.n)] s₂.mem s₅.mem ∧
+      KeepRegs (clob K.M.n) s₂ s₅ ∧ JPt C K.M.n base s₅ (TS K) (OddWin.oddPt C P K.J k j) := by
+  obtain hp0 : 0 < C.p := Nat.lt_of_le_of_lt (Nat.zero_le _) (hF.ro_lt K.P.x (by simp))
+  obtain ⟨tx, ty, tz, t2, t3⟩ := hL.TS_eq
+  have hy₂ : wordsVal s₂.mem base K.E.y K.M.n < C.p := by rw [← ty]; exact T₂.lt 1 (by decide)
+  refine WP.mono (jnegYO_ok hL hF hj F₂ hb hy₂) fun s₅ ⟨F₅, hU, kk, keepT, keepY⟩ => ⟨F₅, hU, kk, ?_⟩
+  generalize hk' : OddWin.oq K.J k = k' at T₂ keepY
+  generalize ha : magO (Window5.nib k' j) = a at T₂
+  obtain tv : ∀ {x y : Nat}, wordsVal s₅.mem base x K.M.n = wordsVal s₂.mem base y K.M.n →
+      tmv C K.M.n base s₅ x = tmv C K.M.n base s₂ y := fun h => by show toM _ _ _ = toM _ _ _; rw [h]
+  obtain tz' : ∀ c < 5, c ≠ 1 → tmv C K.M.n base s₅ (TS K c) = tmv C K.M.n base s₂ (TS K c) :=
+    fun c hc h1 => tv (keepT c hc h1)
   -- The point.
   obtain hoe : OddWin.oe K.J k j = Window5.nib k' j := by rw [← hk']; rfl
   rw [OddWin.oddPt, hoe]
@@ -830,8 +831,8 @@ theorem JacWinLay.ipApart (hL : JacWinLay K size) : CachedJac.IPApart K.M.n K.S 
 theorem caddO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {base : Addr}
     {V : List Nat} {E : Nat → Fe C} {s : State} (hI : Inv K.M base size C.p (· ∈ jwSlots K) V E s)
     (hV : ∀ x ∈ [K.R.x, K.R.y, K.R.z, K.E.x, K.E.y, K.E.z, K.z2, K.z2 + 8 * K.M.n], x ∈ V)
-    (h2 : E K.z2 = E K.E.z * E K.E.z) (h3 : E (K.z2 + 8 * K.M.n) = E K.z2 * E K.E.z) :
-    WP isa (ForwardField.programB K.M K.addOpsO).inline s fun t =>
+    (h2 : E K.z2 = E K.E.z * E K.E.z) (h3 : E (K.z2 + 8 * K.M.n) = E K.z2 * E K.E.z) (fn : Option String) :
+    WP isa (coldB fn K.M K.addOpsO).inline s fun t =>
       ProgKeep K.M base (rcbW K.S K.R) s t ∧ ∃ E' : Nat → Fe C,
         Inv K.M base size C.p (· ∈ jwSlots K) ([K.R.x, K.R.y, K.R.z] ++ V) E' t ∧
         (E' K.R.x, E' K.R.y, E' K.R.z) =
@@ -860,7 +861,7 @@ theorem caddO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {
     refine hSl x ?_
     cases op' <;> simp only [FOp.rename, FOp.out, FOp.ins, List.mem_cons, List.not_mem_nil,
       or_false] at hx <;> rcases hx with rfl | rfl | rfl <;> exact CachedJac.ipσ_mem ..
-  refine WP.mono (ForwardField.programB_ok hL.lay hp _ hI hs hr) fun t ⟨kt, it⟩ =>
+  refine WP.mono (coldB_ok hL.lay hp _ hI hs hr) fun t ⟨kt, it⟩ =>
     ⟨kt.mono ?_, _, it.sub fun x hx => ?_, CachedJac.ip_run hA E h2 h3⟩
   · intro x hx
     obtain ⟨op, hop, rfl⟩ := List.mem_map.mp hx
@@ -1022,7 +1023,7 @@ theorem jstepO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) 
     ⟨E₄.fr.scr, E₄.fr.mod, fun x hx => (V₄ x hx).1, fun x hx => (V₄ x hx).2, fun _ _ => rfl⟩
   obtain h2 := E₄.ent.z2; have h3 := E₄.ent.z3
   rw [t2, tz] at h2; rw [t3, t2, tz] at h3
-  refine WP.seq (WP.mono (caddO_ok hL hp I₄ (fun x hx => hx) h2 h3) fun s₅ ⟨k₅, E₅, I₅, v₅⟩ => ?_)
+  refine WP.seq (WP.mono (caddO_ok hL hp I₄ (fun x hx => hx) h2 h3 none) fun s₅ ⟨k₅, E₅, I₅, v₅⟩ => ?_)
   obtain U₅ : Unch base (jwLoopW K) s₄.mem s₅.mem := k₅.loopW (rcbW_loopW (by
     intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl <;> exact other_loopW (by jw_mem)))
@@ -1111,26 +1112,18 @@ theorem jfirstO_ok (hL : JacWinLay K size) {base : Addr} {P : Point C} (hP : onC
     · rw [ez]; exact lt₁ _ (by simp)
   · rw [tv ex, tv ey, tv ez, hz]; exact J₁
 
-/-- The end of the window method, from `rbx = 0`: `R = (XZ : Y : Z³)` with
-`Y = 1` for `O`, a triple of `[k]P` for an odd `k < n`. -/
-theorem jfinO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C)
+/-- The end of the window method: from a Jacobian triple in `R`, `(XZ : Y : Z³)` with `Y = 1` for `O`. -/
+theorem joutO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C)
     (hpn : C.p < 2 ^ (64 * K.M.n)) (hone_lt : K.one < C.p) (hone : toM C.p (2 ^ (64 * K.M.n)) K.one = 1)
-    {P : Point C} {k : Nat} {base : Addr} {s s₃ : State}
-    (hF : JacWinFixedO K C base s P k) (I₃ : JInvO K C base size P s k 0 s₃) :
-    WP isa (Code.seq (.block K.tc.outFix) (ForwardField.programB K.M K.tc.outOps).inline) s₃ fun s' =>
-      KeepRegs (powClob K.M.n) s s' ∧
-      Unch base (jwW K) s.mem s'.mem ∧ ModOkW K.M size C.p s'.mem base ∧
-      (∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s'.mem base x K.M.n < C.p) ∧
-      (k % 2 = 1 ∧ k < C.n → Rep C (tmv C K.M.n base s' K.R.x) (tmv C K.M.n base s' K.R.y)
-        (tmv C K.M.n base s' K.R.z) (mul k P)) := by
-  have hJ := hL.J
-  obtain ⟨Q, -, hQe', R₃⟩ := I₃.st
-  obtain hQe : k % 2 = 1 ∧ k < C.n → Q = mul k P := fun hk => by
-    rw [hQe' hk, OddWin.oS_zero hk.1 (by omega_arith)]
+    {base : Addr} {s s₃ : State} (F₃ : JFrame K C base size s s₃) (hz₃ : wordsVal s₃.mem base K.zero K.M.n = 0)
+    (hlt₃ : ∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s₃.mem base x K.M.n < C.p) :
+    WP isa (Code.seq (.block K.tc.outFix) (coldB K.coldFn K.M K.tc.outOps).inline) s₃ fun s' =>
+      JFrame K C base size s s' ∧ (∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s'.mem base x K.M.n < C.p) ∧
+      ∀ Q : Point C, InvJ C (tmv C K.M.n base s₃ K.R.x) (tmv C K.M.n base s₃ K.R.y) (tmv C K.M.n base s₃ K.R.z) Q →
+        Rep C (tmv C K.M.n base s' K.R.x) (tmv C K.M.n base s' K.R.y) (tmv C K.M.n base s' K.R.z) Q := by
   -- `Y = 1` where `Z = 0`.
-  have hs₃ := R₃.fr.scr
+  have hs₃ := F₃.scr
   have hn := hs₃.nowrap
-  obtain hz₃ : wordsVal s₃.mem base K.zero K.M.n = 0 := by rw [R₃.fr.ro hL (by jw_mem)]; exact hF.zero
   obtain ayz : K.R.y + 8 * K.M.n ≤ K.zero ∨ K.zero + 8 * K.M.n ≤ K.R.y :=
     hL.ap (by jw_mem) (by jw_mem) (fun e => hL.ro K.zero (by jw_mem) (by rw [← e]; jw_mem))
   refine WP.seq (WP.mono (outFix_ok K.tc hs₃ hL.n0 (Nat.lt_trans hone_lt hpn)
@@ -1147,16 +1140,16 @@ theorem jfinO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (
     O₄.wordsVal (hL.ap_oth (i := 2) (j := 1) (by decide) (by decide) (by decide)) (b64 _ (by jw_mem))
   obtain U₄ : Unch base (jwLoopW K) s₃.mem s₄.mem := O₄.unch.mono fun w hw => by
     rw [List.mem_singleton.mp hw]; exact other_loopW (by jw_mem)
-  obtain F₄ := R₃.fr.next hL hs₄ (k₄.mono (sub_powClob (by decide))) U₄ (jwLoopW_sub K)
+  obtain F₄ := F₃.next hL hs₄ (k₄.mono (sub_powClob (by decide))) U₄ (jwLoopW_sub K)
   obtain hlt₄ : ∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s₄.mem base x K.M.n < C.p := by
     intro x hx
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl
-    · rw [ex₄]; exact R₃.lt _ (by simp)
+    · rw [ex₄]; exact hlt₃ _ (by simp)
     · rw [ey₄]; split
       · exact hone_lt
-      · exact R₃.lt _ (by simp)
-    · rw [ez₄]; exact R₃.lt _ (by simp)
+      · exact hlt₃ _ (by simp)
+    · rw [ez₄]; exact hlt₃ _ (by simp)
   obtain hSlR : ∀ x ∈ [K.R.x, K.R.y, K.R.z], x ∈ jwSlots K := by
     intro x hx; simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl <;> jw_mem
@@ -1170,7 +1163,7 @@ theorem jfinO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (
       rcases hx with rfl | rfl | rfl <;> jw_mem
   obtain hR : readsOk K.tc.outOps [K.R.x, K.R.y, K.R.z] = true := by
     simp [readsOk, TCombCfg.outOps, FOp.ins, FOp.out, JacWinCfg.tc]
-  refine WP.mono (ForwardField.programB_ok hL.lay hp _ I₄ hS hR) fun s₅ ⟨P₅, I₅⟩ => ?_
+  refine WP.mono (coldB_ok hL.lay hp _ I₄ hS hR) fun s₅ ⟨P₅, I₅⟩ => ?_
   obtain hval : ∀ x ∈ [K.R.x, K.R.y, K.R.z], toM C.p (2 ^ (64 * K.M.n)) (wordsVal s₅.mem base x K.M.n) =
       runOps K.tc.outOps (tmv C K.M.n base s₄) x ∧ wordsVal s₅.mem base x K.M.n < C.p := fun x hx => by
     obtain hm : x ∈ validAfter K.tc.outOps [K.R.x, K.R.y, K.R.z] := (mem_validAfter _ _).mpr (Or.inl hx)
@@ -1181,7 +1174,7 @@ theorem jfinO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (
       List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl <;> exact other_loopW (by jw_mem))
   obtain F₅ := F₄.next hL (P₅.scr hs₄) P₅.regs U₅ (jwLoopW_sub K)
-  refine ⟨F₅.keep, F₅.unch, F₅.mod, fun x hx => (hval x hx).2, fun hk => ?_⟩
+  refine ⟨F₅, fun x hx => (hval x hx).2, fun Q hQ => ?_⟩
   obtain e : ∀ x ∈ [K.R.x, K.R.y, K.R.z], tmv C K.M.n base s₅ x = runOps K.tc.outOps (tmv C K.M.n base s₄) x :=
     fun x hx => (hval x hx).1
   rw [e _ (by simp), e _ (by simp), e _ (by simp)]
@@ -1201,15 +1194,34 @@ theorem jfinO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (
     · have h' : tmv C K.M.n base s₃ K.R.z = 0 := by show toM _ _ _ = 0; rw [h]; exact toM_zero _ _
       simp only [h, h', ↓reduceIte]; exact hone
     · have h' : tmv C K.M.n base s₃ K.R.z ≠ 0 := fun h0 =>
-        h ((toM_eq_zero_iff hp (R₃.lt _ (by simp))).mp h0)
+        h ((toM_eq_zero_iff hp (hlt₃ _ (by simp))).mp h0)
       simp only [h, h', ↓reduceIte]
   obtain ex : tmv C K.M.n base s₄ K.R.x = tmv C K.M.n base s₃ K.R.x := by
     show toM _ _ _ = toM _ _ _; rw [ex₄]
   obtain ez : tmv C K.M.n base s₄ K.R.z = tmv C K.M.n base s₃ K.R.z := by
     show toM _ _ _ = toM _ _ _; rw [ez₄]
-  rw [hy, ex, ez, ← hQe hk]
-  exact InvJ.out hC R₃.rep
+  rw [hy, ex, ez]
+  exact InvJ.out hC hQ
 
+
+/-- The end of the window method, from `rbx = 0`: `R = (XZ : Y : Z³)` with
+`Y = 1` for `O`, a triple of `[k]P` for an odd `k < n`. -/
+theorem jfinO_ok (hL : JacWinLay K size) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C)
+    (hpn : C.p < 2 ^ (64 * K.M.n)) (hone_lt : K.one < C.p) (hone : toM C.p (2 ^ (64 * K.M.n)) K.one = 1)
+    {P : Point C} {k : Nat} {base : Addr} {s s₃ : State}
+    (hF : JacWinFixedO K C base s P k) (I₃ : JInvO K C base size P s k 0 s₃) :
+    WP isa (Code.seq (.block K.tc.outFix) (coldB K.coldFn K.M K.tc.outOps).inline) s₃ fun s' =>
+      KeepRegs (powClob K.M.n) s s' ∧
+      Unch base (jwW K) s.mem s'.mem ∧ ModOkW K.M size C.p s'.mem base ∧
+      (∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s'.mem base x K.M.n < C.p) ∧
+      (k % 2 = 1 ∧ k < C.n → Rep C (tmv C K.M.n base s' K.R.x) (tmv C K.M.n base s' K.R.y)
+        (tmv C K.M.n base s' K.R.z) (mul k P)) := by
+  have hJ := hL.J
+  obtain ⟨Q, -, hQe', R₃⟩ := I₃.st
+  obtain hQe : k % 2 = 1 ∧ k < C.n → Q = mul k P := fun hk => by
+    rw [hQe' hk, OddWin.oS_zero hk.1 (by omega_arith)]
+  refine WP.mono (joutO_ok hL hp hC hpn hone_lt hone R₃.fr (by rw [R₃.fr.ro hL (by jw_mem)]; exact hF.zero) R₃.lt)
+    fun s₅ ⟨F₅, l₅, h₅⟩ => ⟨F₅.keep, F₅.unch, F₅.mod, l₅, fun hk => hQe hk ▸ h₅ Q R₃.rep⟩
 
 /-- `[k]P` into `R`, in projective coordinates, for `k` whose `oq J k` is the
 table of bits at `K.bits`, if `k` is odd and below `n`; only `powClob` and

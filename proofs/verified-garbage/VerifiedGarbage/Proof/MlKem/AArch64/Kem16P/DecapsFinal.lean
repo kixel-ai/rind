@@ -436,8 +436,8 @@ theorem fused_c_P_ok {nm : String} (valid : PrfValidW P (deL P) prf nm)
     (hB : BInvW true P (deL P) s₀ sB.mem (rhoD P s₀) (P.k * P.k) sB) (hd : DOk P s₀ sB.mem)
     (ht : Dot.GammaArtifact sB.mem (sB.syms "VG_MLKEM_GAMMA"))
     (hcT : Covers [⟨sB.syms "VG_MLKEM_GAMMA",512⟩] (sB.rd++sB.wr))
-    (ha : ∀r∈encW P (deL P) s₀ 3 (CB P), (⟨sB.syms "VG_MLKEM_GAMMA",512⟩ : Region).Disjoint r)
-    (hn' : ∀ r ∈ noiseW P (deL P) s₀, (⟨sB.syms "VG_MLKEM_GAMMA", 512⟩ : Region).Disjoint r)
+    (hq : ∀ q ∈ sB.wr, (⟨sB.syms "VG_MLKEM_GAMMA",512⟩ : Region).Disjoint q)
+    (hst : (⟨sB.syms "VG_MLKEM_GAMMA",512⟩ : Region).Disjoint (below sB.sp 16))
     (hprf : ∀ N < min n (Impl.MlKem.AArch64.Kem16P.prfs P), PrfAt P (deL P) s₀ sB.mem sB.mem N)
     (h8d : Proof.Sha3.AArch64.D8 nm sB) :
     WP isa (Impl.MlKem.AArch64.Kem16P.deRestP prf P n) sB (DoneW P s₀ sB.mem (sB.gpr .x24)) := by
@@ -446,19 +446,25 @@ theorem fused_c_P_ok {nm : String} (valid : PrfValidW P (deL P) prf nm)
     ⟨hB.kb, rfl, hd.r, hd.m, fun i hi j hj => ⟨hB.reduced hi hj, rfl⟩, fun _ h => absurd h (Nat.not_lt_zero _),
       fun _ h => absurd h (Nat.not_lt_zero _), Frame.refl _ _⟩
   -- `c'`
-  refine WP.seq (WP.mono (encrypt_restP valid hp hr hc (encArgs hw) hn (T := ekT (KPke.dkEk P.params (dkD P s₀)))
-    (ekT_eq s₀) htr e0 ht hcT ha hn' hprf h8d) fun s₁ ⟨mN, fN, e₁, v₁⟩ => ?_)
+  refine WP.seq (WP.mono (encrypt_rest_call valid hp hr hc (encArgs hw) hn (T := ekT (KPke.dkEk P.params (dkD P s₀)))
+    (ekT_eq s₀) htr e0 ht hcT hq hst hprf h8d) fun s₁ e₁ => ?_)
   have kb₁ := e₁.kb
+  have far₁ : ∀ {o : Nat}, 840 ≤ o → o + 32 ≤ RB + 32 ∨ RB + 33 ≤ o → o + 32 ≤ PB →
+      ∀ r ∈ restR P (deL P) s₀ :: (noiseW P (deL P) s₀ ++ encW P (deL P) s₀ 3 (CB P)),
+        (R (kA s₀) (deL P).sc o 32).Disjoint r := fun h1 h2 h3 r hh => by
+    rcases List.mem_cons.mp hh with rfl | hh
+    · exact rest_apart hp hr (by lom)
+    rcases List.mem_append.mp hh with hh | hh
+    · exact noiseW_far hp hr (by lom) (.inl (by lom)) r hh
+    · exact far_encW hp h1 h2 h3 r hh
   have c₁ : bytesAt s₁.mem (sA (deL P) s₀ (CB P)) P.ctLen = cprW P s₀ sB.mem :=
     ct_at (U := fun i => compressEncode P.du (KPke.encU P.params (aMW true P (deL P) s₀ sB.mem) (gD P s₀).2 i))
-      (fun i hi => by rw [ptr_add]; exact e₁.u i hi) (by rw [ptr_add]; exact v₁)
+      (fun i hi => by rw [ptr_add]; exact e₁.u i hi) (by rw [ptr_add]; exact e₁.v)
   have kp₁ : bytesAt s₁.mem (sA (deL P) s₀ KP) 32 = (gD P s₀).1 := by
-    rw [bytesAt_frame e₁.fr (far_encW hp (by decide) (by decide) (by decide)) (by decide)]
-    rw [bytesAt_frame fN (noiseW_far hp hr (by lom) (.inl (by lom))) (by decide)]
+    rw [bytesAt_frame e₁.fr (far₁ (by decide) (by decide) (by decide)) (by decide)]
     exact hd.kp
   have jb₁ : bytesAt s₁.mem (sA (deL P) s₀ JB) 32 = jD P s₀ := by
-    rw [bytesAt_frame e₁.fr (far_encW hp (by decide) (by decide) (by decide)) (by decide)]
-    rw [bytesAt_frame fN (noiseW_far hp hr (by lom) (.inl (by lom))) (by decide)]
+    rw [bytesAt_frame e₁.fr (far₁ (by decide) (by decide) (by decide)) (by decide)]
     exact hd.jb
   have x24₁ : s₁.gpr .x24 = sB.gpr .x24 := e₁.x24
   -- `c = c'`
@@ -523,11 +529,8 @@ theorem using_correctDP (hash : FixedHash.HashFn) {nm : String} (valid : PrfVali
     show Noise.Rate128 _ _ _
     rw [seed_mA hp hk hB.fr]
     exact pr
-  have hn' : ∀ r ∈ noiseW P (deL P) s₀, (⟨uB.syms "VG_MLKEM_GAMMA", 512⟩ : Region).Disjoint r :=
-    fun r hr' => Optimized.apart_of_covers tb.gammaApart fun a n ⟨q, hq, hc⟩ =>
-      noiseW_cov hp hr hB.b.kb a n ⟨q, by rw [List.mem_singleton.mp hq]; exact hr', hc⟩
   exact WP.mono (fused_c_P_ok valid hp hr hc hpl tb.transforms hB.b gB tb.gamma tb.gammaRead
-    (readonly_enc hp hB.b.kb (encArgs hw) tb.gammaApart tb.gammaStack) hn' hprf
+    tb.gammaApart tb.gammaStack hprf
     (h8d.of hB.b.kb.vcs (syB.trans (syJ.trans syA))))
     fun t ht => ⟨ht.abi, post_ofW hB.b ht⟩
 

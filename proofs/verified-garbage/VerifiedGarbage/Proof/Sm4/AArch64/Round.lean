@@ -4,6 +4,7 @@ public import VerifiedGarbage.Proof.Sm4.Bitsliced
 public import VerifiedGarbage.Proof.Camellia.AArch64.Linear
 import VerifiedGarbage.Proof.Sm4.AArch64.LayersLit
 public import VerifiedGarbage.Impl.Sm4.AArch64.Layers
+import VerifiedGarbage.Proof.Framework.AArch64.CallLink
 import VerifiedGarbage.Proof.Framework.Mem
 import VerifiedGarbage.Proof.Framework.RegionsSub
 public import VerifiedGarbage.Impl.Sm4.AArch64.Sbox
@@ -220,23 +221,18 @@ theorem fromBs_check :
 
 /-! ## The round keys' planes -/
 
-/-- The masks' slots; the schedule's word at `x0`. -/
-def keyCfg : Cfg := { base := sb, slots := 64, ext := .x0, exts := 1 }
+/-- The masks' slots. -/
+def keyCfg : Cfg := { base := sb, slots := 64, ext := .x0, exts := 0 }
 
-def keyEnv : Env (Nat × Nat) := linEnvG [] [] keyMasks
+def keyEnv : Env (Nat × Nat) := linEnvG [(q 0, 0)] [] keyMasks
 
-/-- Plane `j` of round key `2 m + h`: bit `16 i + b` is bit `j` of its byte
-`i` from the most significant, bits `32 h + 8 (3 - i) + j` of the word. -/
-def keyBsG (h j p : Nat) : List Nat := [32 * h + 8 * (3 - p / 16) + j]
+/-- Plane `j` of a round key: bit `16 i + b` is bit `j` of its byte `i` from
+the most significant, bits `8 (3 - i) + j` of the word. -/
+def keyBsG (j p : Nat) : List Nat := [8 * (3 - p / 16) + j]
 
-theorem keyLoad0_check :
-    check (lanes 64 7) keyCfg (linExt 0) (keyLoad 0) keyEnv
-      (linPostG 7 (qOuts (keyBsG 0)) [] keyMaskSlots keyEnv) = true := by
-  decide +kernel
-
-theorem keyLoad1_check :
-    check (lanes 64 7) keyCfg (linExt 0) (keyLoad 1) keyEnv
-      (linPostG 7 (qOuts (keyBsG 1)) [] keyMaskSlots keyEnv) = true := by
+theorem keyLoad_check :
+    check (lanes 64 7) keyCfg (linExt 0) keyLoad keyEnv
+      (linPostG 7 (qOuts keyBsG) [] keyMaskSlots keyEnv) = true := by
   decide +kernel
 
 /-- The entry at `kp`. -/
@@ -295,10 +291,10 @@ theorem sbox_check :
 and all ones, and the linear layers' masks and temporaries. -/
 def layerWrites : List Reg :=
   [.x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17,
-   .x19, .x20, .x21, .x22, .x23, .x24, .x25, .x26, .x27, .x28]
+   .x19, .x20, .x21, .x22, .x23, .x24, .x25, .x26, .x27, .x28, .x30]
 
 /-- The registers outside `layerWrites`. -/
-def layerKeep : List Reg := [.x0, .x1, .x2, .x3, .x4, .x5, .x30]
+def layerKeep : List Reg := [.x0, .x1, .x2, .x3, .x4, .x5]
 
 theorem not_layerWrites (r : Reg) (hr : r ∉ layerWrites) : r ∈ layerKeep := by
   revert hr; cases r <;> decide
@@ -424,6 +420,26 @@ theorem masks_in {s : State} (hm : MasksOk s) : ∀ kv ∈ keyMasks, kv.1 < laye
 theorem planes_eq (s : State) (w j : Nat) : planes s w j = slotW s (64 + (8 * w + j)) := by
   simp only [planes, stateSlot, Nat.add_assoc]
 
+private theorem sboxLeaf : CallLink.Leaf [] (.block Impl.Sm4.AArch64.sboxCode) := ⟨by lit_decide, by lit_decide⟩
+
+/-- The S-box by its call. -/
+theorem sboxCall_ok {s : State} (hok : Ok sboxCfg s) : WP isa sboxCall s fun s' =>
+    (∀ j < 8, ∀ p < 64, (s'.gpr (q j)).getLsbD p = (sboxB (bsByte (fun k => s.gpr (q k)) p)).getLsbD j) ∧
+    s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.sp = s.sp ∧ (∀ r, r ∉ layerWrites → s'.gpr r = s.gpr r) ∧
+    Frame [slotRegion sboxCfg s] s.mem s'.mem := by
+  have hb : s.callEntry.gpr sb = s.gpr sb := State.callEntry_gpr _ (by decide)
+  obtain ⟨s', e, hj, hrd, hwr, hsp, hr, hf⟩ := sbox_ok (s := s.callEntry) (hok.congr hb hb rfl rfl)
+  refine WP.mono (CallLink.WP.callLeaf sboxLeaf (Q := fun x => s' = x) (WP.of_runBlock ⟨s', e, rfl⟩)) fun u hu => ?_
+  rw [← hu.1]
+  have hq : (fun k => s.callEntry.gpr (q k)) = fun k => s.gpr (q k) := by
+    funext k
+    refine State.callEntry_gpr _ ?_
+    unfold q; split <;> decide
+  refine ⟨fun j h p hp => by rw [hj j h p hp, hq], hrd, hwr, hsp, fun r h => (hr r h).trans (State.callEntry_gpr _ ?_), ?_⟩
+  · revert h; cases r <;> decide
+  · rw [show slotRegion sboxCfg s = slotRegion sboxCfg s.callEntry by simp only [slotRegion, sboxCfg, hb]]
+    exact hf
+
 theorem termsXor_congr {W S : Nat → BitVec 64} (hS : ∀ i < 8, W i = S i) :
     ∀ l : List (Nat × Nat), (∀ wt ∈ l, wt.1 < 8) → termsXor W l = termsXor S l
   | [], _ => rfl
@@ -471,7 +487,7 @@ theorem round_ok (l : Lin) {a b c d : Nat} (ha : a < 4)
       (preX a b c d ++ lin l a).all fun i => !clobbers i r) = true)
     {s : State} (hok : Ok layerCfg s) (hm : MasksOk s) {X : Nat → Nat → Spec.Sm4.Word} {k : Spec.Sm4.Word}
     (hX : StRel s X) (hK : WordRel (fun j => keyW s (8 * a + j)) fun _ => k) :
-    ∃ s', runBlock isa (round l a a b c d) s = some s' ∧
+    WP isa (round l a a b c d) s fun s' =>
       StRel s' (fun b' => sround l k a (X b')) ∧ MasksOk s' ∧
       s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.sp = s.sp ∧ (∀ r, r ∉ layerWrites → s'.gpr r = s.gpr r) ∧
       Frame [slotRegion layerCfg s] s.mem s'.mem := by
@@ -521,7 +537,8 @@ theorem round_ok (l : Lin) {a b c d : Nat} (ha : a < 4)
     simp only [layerCfg] at this
     rw [slotW, b₁, this]
   -- The S-box.
-  obtain ⟨s₂, h₂, sx₂, rd₂, wr₂, sp₂, o₂, f₂⟩ := sbox_ok (ok_sbox hok₁)
+  refine WP.seq (WP.of_runBlock ⟨s₁, h₁, WP.seq (WP.mono (sboxCall_ok (ok_sbox hok₁))
+    fun s₂ ⟨sx₂, rd₂, wr₂, sp₂, o₂, f₂⟩ => ?_)⟩)
   have b₂ : s₂.gpr sb = s.gpr sb := (o₂ sb hsb).trans b₁
   have kp₂ : s₂.gpr kp = s.gpr kp := (o₂ kp hkp).trans kp₁
   have hok₂ : Ok layerCfg s₂ := hok₁.congr (o₂ sb hsb) (o₂ kp hkp) rd₂ wr₂
@@ -572,9 +589,8 @@ theorem round_ok (l : Lin) {a b c d : Nat} (ha : a < 4)
     have := k₃ k hk hk'
     simp only [linCfg] at this
     rw [slotW, b₃, ← b₂, this]
-  refine ⟨s₃, ?_, fun w hw => ?_, fun kv hkv => ?_, by rw [rd₃, rd₂, rd₁], by rw [wr₃, wr₂, wr₁],
+  refine WP.of_runBlock ⟨s₃, h₃, fun w hw => ?_, fun kv hkv => ?_, by rw [rd₃, rd₂, rd₁], by rw [wr₃, wr₂, wr₁],
     by rw [sp₃, sp₂, sp₁], fun r hr => ?_, ?_⟩
-  · rw [round, runBlock_app, runBlock_app, h₁, Option.bind_some, h₂, Option.bind_some, h₃]
   · by_cases hwa : w = a
     · subst hwa
       have hr := round_rel l (hX b (by omega_arith)) (hX c (by omega_arith)) (hX d (by omega_arith)) hK (hX w hw) hXb sx₂ hA'

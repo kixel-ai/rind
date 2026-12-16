@@ -92,14 +92,14 @@ arguments of `vg_aes_gcm_stream_init(ctx, nonce, nonce_len, state)`. -/
 def entry2 : List Instr :=
   [.mov .rax (.mem (at_ .rsp 24)), .mov .r10 (.mem (at_ .rsp 32)), .mov .r8 (.mem (at_ .rsp 40)),
     .store (at_ .r11 gDst) .rax, .store (at_ .r11 gLen) .r10, .store (at_ .r11 gTag) .r8,
-    .mov32 .rax (imm 0), .store (at_ .r11 gOff) .rax, .store (at_ .r11 gZero) .rax,
+    .alu32 .xor .rax (.reg .rax), .store (at_ .r11 gOff) .rax, .store (at_ .r11 gZero) .rax,
     .store (at_ .r11 (gZero + 8)) .rax, .mov .rsi (.reg .rdx), .mov .rdx (.reg .rcx), .mov .rcx (.reg .r11),
     .alu .add .rcx (imm gState)]
 
 /-- The arguments of `vg_aes_gcm_stream_aad(ctx, state, 0, aad, aad_len)`. -/
 def aadArgs : List Instr :=
   [.mov .r11 (.mem (at_ .rsp 48)), .mov .rdi (.mem (at_ .r11 gCtx)), .mov .rsi (.reg .r11),
-    .alu .add .rsi (imm gState), .mov32 .rdx (imm 0), .mov .rcx (.mem (at_ .r11 gAad)),
+    .alu .add .rsi (imm gState), .alu32 .xor .rdx (.reg .rdx), .mov .rcx (.mem (at_ .r11 gAad)),
     .mov .r8 (.mem (at_ .r11 gAlen))]
 
 /-- The length of the text, `ZF` if 0. -/
@@ -212,7 +212,7 @@ def copyLast : List Instr :=
 the last 16 bytes (`copyLast`, which copies again those before the rest) if
 there are 16, and otherwise one at a time. -/
 def copy : Prog isa :=
-  .seq (.block [.mov32 .r10 (imm 0), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
+  .seq (.block [.alu32 .xor .r10 (.reg .r10), .mov .r8 (.reg .rcx), .shift .shr .r8 6, .shift .shl .r8 6,
       .alu .cmp .r8 (imm 0)])
   (.seq (.ite .e (.block []) (.loop (.block copy64Body) .ne))
   (.seq (.block [.mov .r8 (.reg .rcx), .shift .shr .r8 4, .shift .shl .r8 4, .alu .cmp .r10 (.reg .r8)])
@@ -251,7 +251,7 @@ def copySeal (sealFn : Fn) : Prog isa :=
 /-- The length of the text and of its first slice (0 if there is none) into
 `r10`, with `work` in `r11`, then `last`. -/
 def lenTest (last : List Instr) : Prog isa :=
-  .seq (.block [.mov .r11 (.mem (at_ .rsp 48)), .mov32 .r10 (imm 0), .mov .rax (.mem (at_ .r11 gLeft)),
+  .seq (.block [.mov .r11 (.mem (at_ .rsp 48)), .alu32 .xor .r10 (.reg .r10), .mov .rax (.mem (at_ .r11 gLeft)),
       .alu .test .rax (.reg .rax)])
     (.seq (.ite .e (.block []) (.block [.mov .r10 (.mem (at_ .r11 gDesc)), .mov .r10 (.mem (at_ .r10 8))]))
       (.block last))
@@ -278,7 +278,7 @@ def splitTest (t : Nat) : Prog isa := lenTestQ t (splitLast t)
 /-- `CF` unless the first slice holds all the whole blocks and at least `ts`
 bytes (for `ts ≥ 1`). -/
 def selLast (ts : Nat) : List Instr :=
-  [.mov .rax (.mem (at_ .r11 gLen)), .shift .shr .rax 4, .shift .shl .rax 4, .mov32 .r8 (imm 0),
+  [.mov .rax (.mem (at_ .r11 gLen)), .shift .shr .rax 4, .shift .shl .rax 4, .alu32 .xor .r8 (.reg .r8),
     .alu .cmp .r10 (.reg .rax), .cmov .b .r10 (.reg .r8), .alu .cmp .r10 (imm ts)]
 
 /-- `CF` if a text on the short path is better copied whole and sealed by
@@ -292,7 +292,7 @@ slice (at the descriptors) in `rax` and `rcx`; `ZF` if there is no slice. -/
 def splitEntry : List Instr :=
   [.store (at_ .r11 gState) .rsi, .store (at_ .r11 (gState + 8)) .rdx, .mov .r9 (.mem (at_ .r11 gLeft)),
     .mov .rdi (.mem (at_ .r11 gDst)), .mov .r10 (.mem (at_ .r11 gDesc)), .mov .rax (.reg .r10),
-    .mov32 .rcx (imm 0), .alu .test .r9 (.reg .r9)]
+    .alu32 .xor .rcx (.reg .rcx), .alu .test .r9 (.reg .r9)]
 
 /-- The first slice into `rax` and `rcx`, and past it: one slice fewer, the
 next descriptor, and the output after it. -/
@@ -389,7 +389,7 @@ def fastLen2 : List Instr := [.mov .rcx (.mem (at_ .r10 24)), .alu .test .rcx (.
 `r10 = 0`, for a copy one byte at a time (`copy1Body`). -/
 def fastCopy : List Instr :=
   [.mov .rsi (.mem (at_ .r10 16)), .mov .rdi (.mem (at_ .rsp 24)), .alu .add .rdi (.mem (at_ .r10 8)),
-    .mov32 .r10 (imm 0)]
+    .alu32 .xor .r10 (.reg .r10)]
 
 /-- The arguments of `vg_aes_gcm_seal_split(ctx, rounds, nonce, 12, aad,
 aad_len, src, src_len, dst, len, tag)` but `ctx` and `rounds`, with `tag`,

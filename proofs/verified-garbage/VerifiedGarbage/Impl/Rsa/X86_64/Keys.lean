@@ -85,11 +85,22 @@ def base (j : Nat) (r : Reg) : List Instr :=
   else ([.mov r (.reg .r9)] : List Instr) ++ mulBits r j ++
     ([.alu .add r (.reg .rdi), .alu .add r (.imm (BitVec.ofNat 32 hdrBytes))] : List Instr)
 
+/-! ## Calls
+
+The pieces that occur many times are functions: `sh` is `.call` in the code
+as emitted, and leaves the code in place in the code as proven. -/
+
+/-- A small number in a function's name. -/
+def num (n : Nat) : String :=
+  ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20",
+    "21", "22", "23", "24", "25"].getD n ""
+
 /-- `[j] := 0` (`w + 2` words). -/
-def zeroA (j : Nat) : Prog isa := .seq (.block (ws ++ base j .r8)) zeroAccLoop
+def zeroA (j : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  sh ("vg_rsa_zero_" ++ num j) (.seq (.block (ws ++ base j .r8)) zeroAccLoop)
 
 /-- `[o] := [a]` over `w` words. -/
-def copyA (o a : Nat) : Prog isa := .seq (.block (ws ++ base a .rsi ++ base o .rbx)) copyWords
+def copyA (o a : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := .seq (.block (ws ++ base a .rsi ++ base o .rbx)) (sh "vg_rsa_copy_words" copyWords)
 
 /-! ## Loops over the words -/
 
@@ -140,7 +151,7 @@ def xorBody : List Instr :=
 /-- `([r], [q]) := 2 ([r], [q])`, `[r]` over `w + 1` words (`r12` left at
 `w + 1`). -/
 def divShiftP (iQ iR : Nat) : List (Prog isa) := [
-  .block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base iQ .rbx),
+  .block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base iQ .rbx),
   wordLoop 0 shlBody,
   .block (base iR .rbx ++ ([.alu .add .r12 (.imm 1)] : List Instr)),
   wordLoop 0 shlBody]
@@ -148,7 +159,7 @@ def divShiftP (iQ iR : Nat) : List (Prog isa) := [
 /-- `[t] := [r] - [d]` over `w + 1` words, then `[r] := [t]` if it does not
 borrow, `rbp` the mask of the borrow. -/
 def divSubP (iR iD iT : Nat) : List (Prog isa) := [
-  .block (([.alu .sub .r12 (.imm 1), .mov32 .rbp (.imm 0)] : List Instr) ++ base iR .r8 ++ base iD .r10 ++ base iT .rsi),
+  .block (([.alu .sub .r12 (.imm 1), .alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base iR .r8 ++ base iD .r10 ++ base iT .rsi),
   wordLoop 0 subBody,
   .block [.mov .rax (.mem (ix .r8 .r12)), cfFromRbp, .alu .sbb .rax (.imm 0), .store (ix .rsi .r12) .rax, cfToRbp,
     .alu .add .r12 (.imm 1)],
@@ -167,12 +178,13 @@ def divStep (iQ iR iD iT : Nat) : Prog isa := seqs (divShiftP iQ iR ++ (divSubP 
 /-- `w` and the stride, `r8 := [r]`, `r11 := 64 w`, `r13 := 0`. -/
 def divInit (iR : Nat) : List Instr :=
   ws ++ base iR .r8 ++ ([.mov .r11 (.reg .r12)] : List Instr) ++ List.replicate 6 (.alu .add .r11 (.reg .r11)) ++
-    ([.mov32 .r13 (.imm 0)] : List Instr)
+    ([.alu32 .xor .r13 (.reg .r13)] : List Instr)
 
 /-- `[r] := [q] mod [d]` and `[q] := [q] / [d]`, `[t]` working space:
 `64 w` steps. -/
-def divmod (iQ iR iD iT : Nat) : Prog isa :=
-  seqs [.block (divInit iR), zeroAccLoop, .loop (divStep iQ iR iD iT) .ne]
+def divmod (iQ iR iD iT : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  seqs [.block (divInit iR), sh "vg_rsa_zero_words" zeroAccLoop,
+    sh ("vg_rsa_divide_" ++ num iQ ++ "_" ++ num iR ++ "_" ++ num iD ++ "_" ++ num iT) (.loop (divStep iQ iR iD iT) .ne)]
 
 /-- The step counter `r13` against `r11`. -/
 def countP : List Instr := [.alu .add .r13 (.imm 1), .alu .cmp .r13 (.reg .r11)]
@@ -180,8 +192,8 @@ def countP : List Instr := [.alu .add .r13 (.imm 1), .alu .cmp .r13 (.reg .r11)]
 /-! ## Masks -/
 
 /-- `rbp = 0` iff `[a] = [b]` over `w` words. -/
-def eqA (a b : Nat) : List (Prog isa) :=
-  [.block (ws ++ base a .rbx ++ base b .r10 ++ ([.mov32 .rbp (.imm 0)] : List Instr)), wordLoop 0 xorBody]
+def eqA (a b : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [.block (ws ++ base a .rbx ++ base b .r10 ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr)), sh "vg_rsa_xor_words" (wordLoop 0 xorBody)]
 
 /-- `[j] := 1`, for `[j] = 0`. -/
 def setOneA (j : Nat) : List Instr := ws ++ base j .rbx ++ ([.mov32 .rax (.imm 1), .store (at0 .rbx) .rax] : List Instr)
@@ -253,15 +265,16 @@ check of its taint covers it. -/
 def wsR : List Instr := [.mov .r12 (.reg .r9), .shift .shr .r12 3, .alu .sub .r12 (.imm 2)]
 
 /-- `zeroA`, with `wsR`. -/
-def zeroI (j : Nat) : Prog isa := .seq (.block (wsR ++ base j .r8)) zeroAccLoop
+def zeroI (j : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  sh ("vg_rsa_clear_" ++ num j) (.seq (.block (wsR ++ base j .r8)) zeroAccLoop)
 
 /-- `copyA`, with `wsR`. -/
-def copyI (o a : Nat) : Prog isa := .seq (.block (wsR ++ base a .rsi ++ base o .rbx)) copyWords
+def copyI (o a : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := .seq (.block (wsR ++ base a .rsi ++ base o .rbx)) (sh "vg_rsa_copy_words" copyWords)
 
 /-- `copyA` of the low `n` words (`r13`): the inputs, which the inverse
 reads at its width only, whatever their words above it. -/
-def copyN (o a : Nat) : Prog isa :=
-  .seq (.block (([.mov .r12 (.reg .r13)] : List Instr) ++ base a .rsi ++ base o .rbx)) copyWords
+def copyN (o a : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  .seq (.block (([.mov .r12 (.reg .r13)] : List Instr) ++ base a .rsi ++ base o .rbx)) (sh "vg_rsa_copy_words" copyWords)
 
 /-- `setOneA`, with `wsR`. -/
 def setOneI (j : Nat) : List Instr :=
@@ -274,11 +287,11 @@ def wa (k : Nat) (r : Reg) : List Instr :=
 /-! ### The start (`rdi` the working space's base) -/
 
 /-- `g := a + (m if a is even)` over `w + 1` words, from `a` in `aT` and `m` in `aP`. -/
-def gInit : List (Prog isa) := [
+def gInit (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
   .block (wsR ++ base aT .r8 ++ ([.mov .rax (.mem (at0 .r8)), .alu .and .rax (.imm 1), .alu .sub .rax (.imm 1),
-    .mov .r15 (.reg .rax), .alu .add .r12 (.imm 1), .mov32 .rbp (.imm 0)] : List Instr) ++ base aG .rbx ++
+    .mov .r15 (.reg .rax), .alu .add .r12 (.imm 1), .alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aG .rbx ++
     base aP .r10),
-  wordLoop 0 addMBody]
+  sh "vg_rsa_addm_words" (wordLoop 0 addMBody)]
 
 /-- `d = 1` and `-m⁻¹ mod 2^64` into the window, `r15 := n`, the count of
 batches `3 n + 2` into `rsi`, and `rdi` to the window. -/
@@ -296,10 +309,10 @@ def setOdd : List Instr :=
 
 /-- The start: the arrays zeroed, `m`'s low `n` words into `aP` (made odd)
 and `f`, `a`'s into `aT`, `g`, `(a, b) = (0, 1)`, then `setup`. -/
-def start (iU iM : Nat) : List (Prog isa) :=
-  [zeroI aF, zeroI aG, zeroI aA, zeroI aB, zeroI aT, zeroI aS, zeroI aP, copyN aP iM, .block setOdd, copyI aF aP,
-    copyN aT iU] ++
-  gInit ++ [.block (setOneI aB), .block setup]
+def start (iU iM : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [zeroI aF sh, zeroI aG sh, zeroI aA sh, zeroI aB sh, zeroI aT sh, zeroI aS sh, zeroI aP sh, copyN aP iM sh, sh "vg_rsa_set_odd" (.block setOdd), copyI aF aP sh,
+    copyN aT iU sh] ++
+  gInit sh ++ [.block (setOneI aB), .block setup]
 
 /-! ### A batch (`rdi` the window, `r9` the stride, `r15` `n`) -/
 
@@ -328,7 +341,7 @@ def oKe : Nat := 88
 
 /-- `[c] := |c|` and the mask of its sign into `[m]`. -/
 def absS (c m : Nat) : List Instr :=
-  [.mov .rcx (.mem (wm c)), .mov .rax (.reg .rcx), .shift .shr .rax 63, .mov32 .rdx (.imm 0),
+  [.mov .rcx (.mem (wm c)), .mov .rax (.reg .rcx), .shift .shr .rax 63, .alu32 .xor .rdx (.reg .rdx),
     .alu .sub .rdx (.reg .rax), .store (wm m) .rdx, .alu .xor .rcx (.reg .rdx), .alu .sub .rcx (.reg .rdx),
     .store (wm c) .rcx]
 
@@ -377,11 +390,11 @@ def rowEnd (k : Nat) : List Instr :=
 `prev`, the accumulator down a word. -/
 def outS (prev lo hi : Reg) (dst : MemOp) : List Instr :=
   [.mov .rax (.reg prev), .shift .shr .rax 59, .mov prev (.reg lo), .shift .shl lo 5, .alu .add .rax (.reg lo),
-    .store dst .rax, .mov lo (.reg hi), .mov32 hi (.imm 0)]
+    .store dst .rax, .mov lo (.reg hi), .alu32 .xor hi (.reg hi)]
 
 /-- The last word: `prev`'s top bits and its sign's. -/
 def outTop (prev : Reg) (dst : MemOp) : List Instr :=
-  [.mov .rax (.reg prev), .shift .shr .rax 63, .mov32 .rdx (.imm 0), .alu .sub .rdx (.reg .rax), .shift .shl .rdx 5,
+  [.mov .rax (.reg prev), .shift .shr .rax 63, .alu32 .xor .rdx (.reg .rdx), .alu .sub .rdx (.reg .rax), .shift .shl .rdx 5,
     .mov .rax (.reg prev), .shift .shr .rax 59, .alu .add .rax (.reg .rdx), .store dst .rax]
 
 /-- The step to the next word, and the end. -/
@@ -396,23 +409,23 @@ def fgCol : List Instr :=
 
 def fgRow : List (Prog isa) := [
   .block (rowStart 3 ++ ([.mov .rcx (.mem (wm oU)), .mov .r14 (.mem (wm oV))] : List Instr) ++
-    ones oU oMu oV oMv .r10 ++ ([.mov32 .r11 (.imm 0)] : List Instr) ++
-    ones oQ oMq oR oMr .r12 ++ ([.mov32 .r13 (.imm 0)] : List Instr) ++ fgCol ++
-    ([.mov .rbx (.reg .r10), .mov .r10 (.reg .r11), .mov32 .r11 (.imm 0), .mov .rbp (.reg .r12),
-      .mov .r12 (.reg .r13), .mov32 .r13 (.imm 0), .alu .add .r8 (.imm 8)] : List Instr)),
+    ones oU oMu oV oMv .r10 ++ ([.alu32 .xor .r11 (.reg .r11)] : List Instr) ++
+    ones oQ oMq oR oMr .r12 ++ ([.alu32 .xor .r13 (.reg .r13)] : List Instr) ++ fgCol ++
+    ([.mov .rbx (.reg .r10), .mov .r10 (.reg .r11), .alu32 .xor .r11 (.reg .r11), .mov .rbp (.reg .r12),
+      .mov .r12 (.reg .r13), .alu32 .xor .r13 (.reg .r13), .alu .add .r8 (.imm 8)] : List Instr)),
   .loop (.block (fgCol ++ outS .rbx .r10 .r11 (px (-8)) ++ outS .rbp .r12 .r13 (py (-8)) ++ next)) .ne,
   .block (outTop .rbx (px (-8)) ++ outTop .rbp (py (-8)) ++ rowEnd 3)]
 
 /-- The sign word of `x` into `rdx`. -/
 def signX (x : MemOp) : List Instr :=
-  [.mov .rax (.mem x), .shift .shr .rax 63, .mov32 .rdx (.imm 0), .alu .sub .rdx (.reg .rax)]
+  [.mov .rax (.mem x), .shift .shr .rax 63, .alu32 .xor .rdx (.reg .rdx), .alu .sub .rdx (.reg .rax)]
 
 /-- `lo:mid:top += |c| (rdx ^ mask)`, `|c|` in `rcx` (which it overwrites). -/
 def termR (c m : Nat) (lo mid top : Reg) : List Instr :=
   [.mov .rax (.reg .rdx), .alu .xor .rax (.mem (wm m)), .mov .rcx (.mem (wm c)), .mul .rcx,
     .alu .add lo (.reg .rax), .alu .adc mid (.reg .rdx), .alu .adc top (.imm 0)]
 
-def shift3 (lo mid top : Reg) : List Instr := [.mov lo (.reg mid), .mov mid (.reg top), .mov32 top (.imm 0)]
+def shift3 (lo mid top : Reg) : List Instr := [.mov lo (.reg mid), .mov mid (.reg top), .alu32 .xor top (.reg top)]
 
 /-- `k := lo (-m⁻¹) mod 2^64` into the slot `o`, then `lo:mid:top += k m₀`. -/
 def kOf (o : Nat) (lo mid top : Reg) : List Instr :=
@@ -428,10 +441,10 @@ def abCol : List Instr :=
 
 def abRow : List (Prog isa) := [
   .block (rowStart 5 ++ ([.mov .rcx (.mem (wm oU)), .mov .rbp (.mem (wm oV))] : List Instr) ++
-    ones oU oMu oV oMv .r10 ++ ([.mov32 .r11 (.imm 0), .mov32 .r12 (.imm 0)] : List Instr) ++
+    ones oU oMu oV oMv .r10 ++ ([.alu32 .xor .r11 (.reg .r11), .alu32 .xor .r12 (.reg .r12)] : List Instr) ++
     term3 (px 0) (.reg .rcx) oMu .r10 .r11 .r12 ++ term3 (py 0) (.reg .rbp) oMv .r10 .r11 .r12 ++
     kOf oKd .r10 .r11 .r12 ++ shift3 .r10 .r11 .r12 ++
-    ones oQ oMq oR oMr .r13 ++ ([.mov32 .r14 (.imm 0), .mov32 .rbx (.imm 0)] : List Instr) ++
+    ones oQ oMq oR oMr .r13 ++ ([.alu32 .xor .r14 (.reg .r14), .alu32 .xor .rbx (.reg .rbx)] : List Instr) ++
     term3 (px 0) (.slot oQ) oMq .r13 .r14 .rbx ++ term3 (py 0) (.slot oR) oMr .r13 .r14 .rbx ++
     kOf oKe .r13 .r14 .rbx ++ shift3 .r13 .r14 .rbx ++ ([.alu .add .r8 (.imm 8)] : List Instr)),
   .loop (.block (abCol ++ ([.store (px (-8)) .r10, .store (py (-8)) .r13] : List Instr) ++
@@ -440,14 +453,16 @@ def abRow : List (Prog isa) := [
     signX (py (-8)) ++ termR oV oMv .r10 .r11 .r12 ++ signX (py (-8)) ++ termR oR oMr .r13 .r14 .rbx ++
     ([.store (px (-8)) .r10, .store (py (-8)) .r13] : List Instr) ++ rowEnd 5)]
 
-/-- A batch: the divsteps, the coefficients' magnitudes and signs, `(f, g)` and `(a, b)` a row
-each, and the count less one. -/
-def batch : Prog isa := seqs ([.block (bStart ++ bWords ++ bSave ++ absS oU oMu ++ absS oV oMv ++ absS oQ oMq ++
-  absS oR oMr)] ++ fgRow ++ abRow ++ [.block [.alu .sub .rsi (.imm 1)]])
+/-- A batch's divsteps and the coefficients' magnitudes and signs. -/
+def divs : List Instr := bStart ++ bWords ++ bSave ++ absS oU oMu ++ absS oV oMv ++ absS oQ oMq ++
+  absS oR oMr
+
+/-- A batch: the divsteps and the coefficients' magnitudes and signs (`dv`), `(f, g)` and `(a, b)` a
+row each, and the count less one. -/
+def batch (dv : Prog isa := .block divs) : Prog isa := seqs ([dv] ++ fgRow ++ abRow ++ [.block [.alu .sub .rsi (.imm 1)]])
 
 /-- A batch of the GCD alone: `batch` without `(a, b)`. -/
-def batchG : Prog isa := seqs ([.block (bStart ++ bWords ++ bSave ++ absS oU oMu ++ absS oV oMv ++ absS oQ oMq ++
-  absS oR oMr)] ++ fgRow ++ [.block [.alu .sub .rsi (.imm 1)]])
+def batchG (dv : Prog isa := .block divs) : Prog isa := seqs ([dv] ++ fgRow ++ [.block [.alu .sub .rsi (.imm 1)]])
 
 /-! ### The end (`rdi` the working space's base again) -/
 
@@ -466,17 +481,17 @@ def nonNeg (j : Nat) : List Instr :=
 
 /-- `rbp` the mask of `[j] < 0` (its word `n`'s top bit set). -/
 def isNeg (j : Nat) : List Instr :=
-  base j .rbx ++ ([.mov .rax (.mem (ix .rbx .r13)), .shift .shr .rax 63, .mov32 .rbp (.imm 0),
+  base j .rbx ++ ([.mov .rax (.mem (ix .rbx .r13)), .shift .shr .rax 63, .alu32 .xor .rbp (.reg .rbp),
     .alu .sub .rbp (.reg .rax)] : List Instr)
 
 /-- `[t] := [t] - m` if that does not borrow (`n + 1` words). -/
-def csubT : List (Prog isa) :=
-  [.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aT .r8 ++ base aP .r10 ++ base aS .rsi), wordLoop 0 subBody,
-    wordLoop 0 selBody]
+def csubT (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aT .r8 ++ base aP .r10 ++ base aS .rsi), sh "vg_rsa_sub_words" (wordLoop 0 subBody),
+    sh "vg_rsa_select_words" (wordLoop 0 selBody)]
 
 /-- `[t] := 2 [t] mod m`. -/
 def dbl : Prog isa :=
-  seqs ([.block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aT .rbx), wordLoop 0 shlBody] ++ csubT ++
+  seqs ([.block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aT .rbx), wordLoop 0 shlBody] ++ csubT ++
     [.block [.alu .sub .r11 (.imm 1)]])
 
 /-- The end: `t := a mod m` (`a + m` if `a < 0`, less `m` if not below
@@ -484,75 +499,103 @@ it), `t := m - t` if `f < 0`, `5 B` doublings and a last subtraction, so
 `t = ±a 2^(5 B) mod m`; `|f|` into the cleared `aA` (`f` if `f ≥ 0`, then
 `-f` if `f < 0`), so its words above `n` are zero; then `[v] = |f|` and
 `[x₂] = t`. -/
-def finish (iV iX₂ : Nat) : List (Prog isa) := [
-  .block unwin, zeroI aT,
-  .block (countN ++ base aA .r8 ++ ([.mov .rax (.mem (ix .r8 .r13)), .shift .shr .rax 63, .mov32 .r15 (.imm 0),
-    .alu .sub .r15 (.reg .rax), .mov32 .rbp (.imm 0)] : List Instr) ++ base aT .rbx ++ base aP .r10),
-  wordLoop 0 addMBody] ++ csubT ++ [
-  .block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi), wordLoop 0 subBody,
-  .block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), wordLoop 0 selBody,
+def finish (iV iX₂ : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
+  .block unwin, zeroI aT sh,
+  .block (countN ++ base aA .r8 ++ ([.mov .rax (.mem (ix .r8 .r13)), .shift .shr .rax 63, .alu32 .xor .r15 (.reg .r15),
+    .alu .sub .r15 (.reg .rax), .alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aT .rbx ++ base aP .r10),
+  sh "vg_rsa_addm_words" (wordLoop 0 addMBody)] ++ csubT sh ++ [
+  .block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi), sh "vg_rsa_sub_words" (wordLoop 0 subBody),
+  .block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), sh "vg_rsa_select_words" (wordLoop 0 selBody),
   .block [.mov .r11 (.reg .r13), .shift .shl .r11 4, .alu .sub .r11 (.reg .r13), .alu .add .r11 (.imm 10)],
-  .loop dbl .ne] ++ csubT ++ [
-  zeroI aA,
-  .block (countN ++ ([.mov32 .rbp (.imm 0)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi),
-  wordLoop 0 subBody,
-  .block (isNeg aF ++ base aA .r8 ++ base aF .rsi), wordLoop 0 selBody,
-  .block (nonNeg aF ++ base aA .r8 ++ base aS .rsi), wordLoop 0 selBody,
-  copyI iV aA, copyI iX₂ aT]
+  .loop dbl .ne] ++ csubT sh ++ [
+  zeroI aA sh,
+  .block (countN ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi),
+  sh "vg_rsa_sub_words" (wordLoop 0 subBody),
+  .block (isNeg aF ++ base aA .r8 ++ base aF .rsi), sh "vg_rsa_select_words" (wordLoop 0 selBody),
+  .block (nonNeg aF ++ base aA .r8 ++ base aS .rsi), sh "vg_rsa_select_words" (wordLoop 0 selBody),
+  copyI iV aA sh, copyI iX₂ aT sh]
 
 /-- `finish` without the doublings: `t := a mod m`, `t := m - t` if `f < 0`
 and a last subtraction (so `t < m`, `t ≡ ±a`), `[v] = |f|` and `[x₂] = t`,
 for a caller that scales `t` by `2^(5 B)` itself. -/
-def finishS (iV iX₂ : Nat) : List (Prog isa) := [
-  .block unwin, zeroI aT,
-  .block (countN ++ base aA .r8 ++ ([.mov .rax (.mem (ix .r8 .r13)), .shift .shr .rax 63, .mov32 .r15 (.imm 0),
-    .alu .sub .r15 (.reg .rax), .mov32 .rbp (.imm 0)] : List Instr) ++ base aT .rbx ++ base aP .r10),
-  wordLoop 0 addMBody] ++ csubT ++ [
-  .block (([.mov32 .rbp (.imm 0)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi), wordLoop 0 subBody,
-  .block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), wordLoop 0 selBody] ++ csubT ++ [
-  zeroI aA,
-  .block (countN ++ ([.mov32 .rbp (.imm 0)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi),
-  wordLoop 0 subBody,
-  .block (isNeg aF ++ base aA .r8 ++ base aF .rsi), wordLoop 0 selBody,
-  .block (nonNeg aF ++ base aA .r8 ++ base aS .rsi), wordLoop 0 selBody,
-  copyI iV aA, copyI iX₂ aT]
+def finishS (iV iX₂ : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
+  .block unwin, zeroI aT sh,
+  .block (countN ++ base aA .r8 ++ ([.mov .rax (.mem (ix .r8 .r13)), .shift .shr .rax 63, .alu32 .xor .r15 (.reg .r15),
+    .alu .sub .r15 (.reg .rax), .alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aT .rbx ++ base aP .r10),
+  sh "vg_rsa_addm_words" (wordLoop 0 addMBody)] ++ csubT sh ++ [
+  .block (([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aP .r8 ++ base aT .r10 ++ base aS .rsi), sh "vg_rsa_sub_words" (wordLoop 0 subBody),
+  .block (nonNeg aF ++ base aT .r8 ++ base aS .rsi), sh "vg_rsa_select_words" (wordLoop 0 selBody)] ++ csubT sh ++ [
+  zeroI aA sh,
+  .block (countN ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi),
+  sh "vg_rsa_sub_words" (wordLoop 0 subBody),
+  .block (isNeg aF ++ base aA .r8 ++ base aF .rsi), sh "vg_rsa_select_words" (wordLoop 0 selBody),
+  .block (nonNeg aF ++ base aA .r8 ++ base aS .rsi), sh "vg_rsa_select_words" (wordLoop 0 selBody),
+  copyI iV aA sh, copyI iX₂ aT sh]
 
 /-- The end of the GCD alone: `[v] = |f|`. -/
-def finishG (iV : Nat) : List (Prog isa) := [
-  .block unwin, zeroI aA,
-  .block (countN ++ ([.mov32 .rbp (.imm 0)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi),
-  wordLoop 0 subBody,
-  .block (isNeg aF ++ base aA .r8 ++ base aF .rsi), wordLoop 0 selBody,
-  .block (nonNeg aF ++ base aA .r8 ++ base aS .rsi), wordLoop 0 selBody,
-  copyI iV aA]
+def finishG (iV : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
+  .block unwin, zeroI aA sh,
+  .block (countN ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr) ++ base aA .r8 ++ base aF .r10 ++ base aS .rsi),
+  sh "vg_rsa_sub_words" (wordLoop 0 subBody),
+  .block (isNeg aF ++ base aA .r8 ++ base aF .rsi), sh "vg_rsa_select_words" (wordLoop 0 selBody),
+  .block (nonNeg aF ++ base aA .r8 ++ base aS .rsi), sh "vg_rsa_select_words" (wordLoop 0 selBody),
+  copyI iV aA sh]
+
+/-! ### The functions
+
+`vg_rsa_divsteps` is a batch's divsteps, and `vg_rsa_inverse` the inverse once
+its operands are loaded (`load`), calling it: they use no stack, so that calls
+of them run as their code inlined would (`Proof/Framework/X86_64/CallInlineN.lean`). -/
+
+/-- A batch's divsteps, by a call. -/
+def divsCall : Prog isa := .call "vg_rsa_divsteps" (.block divs)
+
+/-- `start`, up to the operands' load, all that depends on their arrays. -/
+def load (iU iM : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [zeroI aF sh, zeroI aG sh, zeroI aA sh, zeroI aB sh, zeroI aT sh, zeroI aS sh, zeroI aP sh, copyN aP iM sh, sh "vg_rsa_set_odd" (.block setOdd), copyI aF aP sh,
+    copyN aT iU sh]
+
+/-- `vg_rsa_inverse`: the inverse from `load` on. -/
+def rest (iV iX₂ : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  seqs (gInit sh ++ [.block (setOneI aB), .block setup] ++ [.loop (batch divsCall) .ne] ++ finish iV iX₂ sh)
 
 end Inv
 
 /-- The inverse at the width `n` in `r13`. -/
-def inverseN (iU iV iX₂ iM : Nat) : Prog isa :=
-  seqs (Inv.start iU iM ++ [.loop Inv.batch .ne] ++ Inv.finish iV iX₂)
+def inverseN (iU iV iX₂ iM : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  seqs (Inv.start iU iM sh ++ [.loop Inv.batch .ne] ++ Inv.finish iV iX₂ sh)
 
 /-- `inverseN` without the final doublings (`Inv.finishS`): `[x₂] ≤ m` with
 `[x₂] 2^(5 B) a ≡ [v] (mod m)`, `B = 3 n + 2`. -/
-def inverseNS (iU iV iX₂ iM : Nat) : Prog isa :=
-  seqs (Inv.start iU iM ++ [.loop Inv.batch .ne] ++ Inv.finishS iV iX₂)
+def inverseNS (iU iV iX₂ iM : Nat) (dv : Prog isa := .block Inv.divs)
+    (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  seqs (Inv.start iU iM sh ++ [.loop (Inv.batch dv) .ne] ++ Inv.finishS iV iX₂ sh)
 
-/-- The inverse at the width `w`. -/
-def inverse (iU iV iX₂ iM : Nat) : Prog isa :=
-  .seq (.block (ws ++ ([.mov .r13 (.reg .r12)] : List Instr))) (inverseN iU iV iX₂ iM)
+/-- `inverseN`, by a call of `vg_rsa_inverse` (for the one `iV` and `iX₂` that its callers have). -/
+def inverseCall (iU iV iX₂ iM : Nat) : Prog isa :=
+  seqs (Inv.load iU iM .call ++ [.call "vg_rsa_inverse" (Inv.rest iV iX₂ .call)])
+
+/-- `inverseNS`, its divsteps by calls. -/
+def inverseSCall (iU iV iX₂ iM : Nat) : Prog isa := inverseNS iU iV iX₂ iM Inv.divsCall .call
+
+/-- The inverse (`inv`, `inverseN` or its call) at the width `w`. -/
+def inverse (iU iV iX₂ iM : Nat) (inv : Nat → Nat → Nat → Nat → Prog isa := inverseN) : Prog isa :=
+  .seq (.block (ws ++ ([.mov .r13 (.reg .r12)] : List Instr))) (inv iU iV iX₂ iM)
 
 /-- The inverse at the width that `k` puts into `r13` after `ws`. -/
-def inverseK (k : List Instr) (iU iV iX₂ iM : Nat) : Prog isa :=
-  .seq (.block (ws ++ k)) (inverseN iU iV iX₂ iM)
+def inverseK (k : List Instr) (iU iV iX₂ iM : Nat) (inv : Nat → Nat → Nat → Nat → Prog isa := inverseN) : Prog isa :=
+  .seq (.block (ws ++ k)) (inv iU iV iX₂ iM)
 
 /-- `[v] = gcd(u, m)` alone, at the width `n` in `r13`: the inverse's batches without `(a, b)`
 (`Inv.batchG`), and no `[x₂]`. -/
-def gcdN (iU iV iM : Nat) : Prog isa :=
-  seqs (Inv.start iU iM ++ [.loop Inv.batchG .ne] ++ Inv.finishG iV)
+def gcdN (iU iV iM : Nat) (dv : Prog isa := .block Inv.divs)
+    (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  seqs (Inv.start iU iM sh ++ [.loop (Inv.batchG dv) .ne] ++ Inv.finishG iV sh)
 
 /-- `gcdN` at the width `w`. -/
-def gcdW (iU iV iM : Nat) : Prog isa :=
-  .seq (.block (ws ++ ([.mov .r13 (.reg .r12)] : List Instr))) (gcdN iU iV iM)
+def gcdW (iU iV iM : Nat) (dv : Prog isa := .block Inv.divs)
+    (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  .seq (.block (ws ++ ([.mov .r13 (.reg .r12)] : List Instr))) (gcdN iU iV iM dv sh)
 
 /-- `r13 := w / 2`. -/
 def kHalf : List Instr := [.mov .r13 (.reg .r12), .shift .shr .r13 1]
@@ -564,19 +607,19 @@ def kOne : List Instr := [.mov32 .r13 (.imm 1)]
 
 /-- `[j] := ` the number of the bytes whose pointer and length are in the
 header slots `sPtr` and `sLen`. -/
-def loadA (j sPtr sLen : Nat) : List (Prog isa) :=
-  [zeroA j, .block (ws ++ base j .rbx ++ ([.mov .rsi (.mem (hdr sPtr)), .mov .rcx (.mem (hdr sLen))] : List Instr)), loadBE]
+def loadA (j sPtr sLen : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [zeroA j sh, .block (ws ++ base j .rbx ++ ([.mov .rsi (.mem (hdr sPtr)), .mov .rcx (.mem (hdr sLen))] : List Instr)), sh "vg_rsa_load_be" loadBE]
 
 /-- `[j]` masked by the header slot `sMsk`, to the bytes whose pointer and
 length are in the header slots `sPtr` and `sLen`. -/
-def storeA (j sPtr sLen sMsk : Nat) : List (Prog isa) :=
+def storeA (j sPtr sLen sMsk : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
   [.block (ws ++ base j .rbx ++ ([.mov .rsi (.mem (hdr sPtr)), .mov .rcx (.mem (hdr sLen)),
-    .mov .r15 (.mem (hdr sMsk))] : List Instr)), storeBE]
+    .mov .r15 (.mem (hdr sMsk))] : List Instr)), sh "vg_rsa_store_be" storeBE]
 
 /-- Zeros to the bytes whose pointer and length are in the header slots
 `sPtr` and `sLen` (at least one). -/
 def zeroOut (sPtr sLen : Nat) : Prog isa :=
-  .seq (.block [.mov .rsi (.mem (hdr sPtr)), .mov .rcx (.mem (hdr sLen)), .mov32 .rax (.imm 0)])
+  .seq (.block [.mov .rsi (.mem (hdr sPtr)), .mov .rcx (.mem (hdr sLen)), .alu32 .xor .rax (.reg .rax)])
     (.loop (.block [.store8 (at0 .rsi) .rax, .alu .add .rsi (.imm 1), .alu .sub .rcx (.imm 1)]) .ne)
 
 /-- Word `i ≥ 1` of `[r8] 2^cl` into `[rsi]` (`cl < 64`): its word `i` shifted left and word
@@ -635,7 +678,7 @@ def seedSetupWith (st : List Instr) : List Instr :=
 def seedSetup (top : Option Nat) : List Instr := seedSetupWith (start top)
 
 /-- The remainder's low `w / 2 - 1` words the dividend's from `j₀` on. -/
-def seedWith (st : List Instr) : Prog isa := .seq (.block (seedSetupWith st)) copyWords
+def seedWith (st : List Instr) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := .seq (.block (seedSetupWith st)) (sh "vg_rsa_copy_words" copyWords)
 
 def seed (top : Option Nat) : Prog isa := seedWith (start top)
 
@@ -661,11 +704,12 @@ def body : Prog isa := seqs [.block stepSetup, WordReduce.step, .block next]
 
 /-- `[aR] = [aD] mod [aM]` (`w / 2` words, its top bit set), for the dividend's words that the
 first digit's index `st` computes gives. -/
-def codeWith (st : List Instr) : Prog isa := seqs [
-  zeroA aR, seedWith st, .block recipSetup, R2Words.recip, .block (countSetupWith st), .loop body .ne]
+def codeWith (st : List Instr) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  seqs [zeroA aR sh, seedWith st sh, sh "vg_rsa_recip_setup" (.block recipSetup), sh "vg_rsa_recip" R2Words.recip,
+    .block (countSetupWith st), sh "vg_rsa_divide_words" (.loop body .ne)]
 
 /-- `codeWith`, for the dividend's words `start`'s. -/
-def code (top : Option Nat := none) : Prog isa := codeWith (start top)
+def code (top : Option Nat := none) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := codeWith (start top) sh
 
 end VG.Impl.Rsa.X86_64.WordDivide
 
@@ -721,7 +765,7 @@ def entry : List Instr :=
     .mov .rax (.mem (stk 8)), .store { base := .r11, disp := 8 * sDl } .rax, .mov .rdi (.reg .r11)] : List Instr)
 
 /-- Zeros to `dp`, `dq` and `qinv`, and 0 returned. -/
-def fail : Prog isa := seqs [zeroOut sDp sPl, zeroOut sDq sQl, zeroOut sQi sPl, .block (([.mov32 .rax (.imm 0)] : List Instr) ++ exit)]
+def fail : Prog isa := seqs [zeroOut sDp sPl, zeroOut sDq sQl, zeroOut sQi sPl, .block (([.alu32 .xor .rax (.reg .rax)] : List Instr) ++ exit)]
 
 /-- `w`, the arrays' bases and the stride, and the mask all ones. -/
 def head : List Instr :=
@@ -758,8 +802,8 @@ def nPQ : List Instr :=
     .alu .add .r13 (.imm 7), .shift .shr .r13 3]
 
 /-- `[aC] := [j] - 1` (for an odd `[j]`, whose low word is not zero), then `[aU] := d`. -/
-def divisor (j : Nat) : List (Prog isa) :=
-  [zeroA aC, copyA aC j, .block (decA aC), zeroA aU, copyA aU aD]
+def divisor (j : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [zeroA aC sh, copyA aC j sh, .block (decA aC), zeroA aU sh, copyA aU aD sh]
 
 /-- Public pointer setup for the common balanced-key layout. -/
 def wordGuardHead : List Instr := ws ++ [.mov .rdx (.mem (hdr sN))]
@@ -773,12 +817,13 @@ def wordGuardTail : List Instr :=
     .movzx8 .rcx { base := .rdx }, .shift .shr .rcx 7, .alu .xor .rcx (.imm 1), .alu .or .rax (.reg .rcx)]
 
 /-- Word reductions are selected using public lengths and the modulus. -/
-def wordChoice (j : Nat) : Prog isa := .seq (.block wordGuardHead) (.seq (.block wordGuardTail)
-  (.ite .e (.seq (seqs (divisor j)) (.seq (.block WordDivide.normalize) WordDivide.code))
-    (seqs (divisor j ++ [divmod aU aV aC aT]))))
+def wordChoice (j : Nat) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := .seq (.block wordGuardHead) (.seq (sh "vg_rsa_word_guard" (.block wordGuardTail))
+  (.ite .e (.seq (seqs (divisor j sh)) (.seq (sh "vg_rsa_normalize" (.block WordDivide.normalize)) (WordDivide.code none sh)))
+    (seqs (divisor j sh ++ [divmod aU aV aC aT sh]))))
 
 /-- `a` where the public guard of `wordChoice` holds, else `b`. -/
-def guarded (a b : Prog isa) : Prog isa := .seq (.block wordGuardHead) (.seq (.block wordGuardTail) (.ite .e a b))
+def guarded (a b : Prog isa) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  .seq (.block wordGuardHead) (.seq (sh "vg_rsa_word_guard" (.block wordGuardTail)) (.ite .e a b))
 
 /-- The array that keeps `d` while `qTail` uses `WordDivide`'s dividend. -/
 def aSv : Nat := 10
@@ -797,33 +842,41 @@ def shSetup : List Instr :=
 `⌊K / 64⌋` words up in `WordDivide`'s dividend `[d]` (kept in `[aSv]`), and
 reduced by `WordDivide` modulo `p` (normalized) from that dividend's top digit
 (`startT`). -/
-def qTail : List (Prog isa) := [
-  zeroA aSv, copyA aSv aD,
-  zeroA aD, .seq (.block shSetup) (wordLoop 1 shlClBody),
-  zeroA aC, copyA aC aP, .seq (.block WordDivide.normalize) (WordDivide.codeWith WordDivide.startT),
-  zeroA aX₂, copyA aX₂ aV, copyA aD aSv]
+def qTail (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
+  zeroA aSv sh, copyA aSv aD sh,
+  zeroA aD sh, .seq (.block shSetup) (wordLoop 1 shlClBody),
+  zeroA aC sh, copyA aC aP sh, .seq (sh "vg_rsa_normalize" (.block WordDivide.normalize)) (WordDivide.codeWith WordDivide.startT sh),
+  zeroA aX₂ sh, copyA aX₂ aV sh, copyA aD aSv sh]
 
 /-- The mask of `gcd(q, p) = 1`, from the inverse's `[v]`, and'ed into the mask. -/
-def gcdPart : List (Prog isa) := [zeroA aC, .block (setOneA aC)] ++ (eqA aV aC ++ [.block andZero])
+def gcdPart (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [zeroA aC sh, .block (setOneA aC)] ++ (eqA aV aC sh ++ [.block andZero])
 
 /-- `qInv = q⁻¹ mod p` by the inverse at the primes' width, and the mask of
 `gcd(q, p) = 1`: where the public guard holds, by `inverseNS` and `qTail`
 (the inverse's `2^K` by `WordDivide`), else by `inverseN`. -/
-def invPart : List (Prog isa) :=
-  [guarded (.seq (.block (ws ++ nPQ)) (inverseNS aQ aV aX₂ aP)) (.seq (.block (ws ++ nPQ)) (inverseN aQ aV aX₂ aP))] ++
-    gcdPart ++ [guarded (seqs qTail) (.block [])]
+def invPart (inv : Nat → Nat → Nat → Nat → Prog isa := inverseN)
+    (invS : Nat → Nat → Nat → Nat → Prog isa := (inverseNS · · · ·)) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) :=
+  [guarded (.seq (.block (ws ++ nPQ)) (invS aQ aV aX₂ aP)) (.seq (.block (ws ++ nPQ)) (inv aQ aV aX₂ aP)) sh] ++
+    gcdPart sh ++ [guarded (seqs (qTail sh)) (.block []) sh]
 
 /-- The computation, once `n` is known valid. -/
-def main : Prog isa := seqs ([
-  .block head] ++ loadA aN sN sK ++ loadA aP sP sPl ++ loadA aQ sQ sQl ++ loadA aD sD sDl ++ pqCheck ++ invPart ++
+def main (inv : Nat → Nat → Nat → Nat → Prog isa := inverseN)
+    (invS : Nat → Nat → Nat → Nat → Prog isa := (inverseNS · · · ·)) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa := seqs ([
+  .block head] ++ loadA aN sN sK sh ++ loadA aP sP sPl sh ++ loadA aQ sQ sQl sh ++ loadA aD sD sDl sh ++ pqCheck ++
+  invPart inv invS sh ++
   -- `dP = d mod (p - 1)` into `aX₁` and `dQ = d mod (q - 1)` in `aV`.
-  [wordChoice aP, zeroA aX₁, copyA aX₁ aV, wordChoice aQ] ++
-  storeA aX₂ sQi sPl sMask ++ storeA aX₁ sDp sPl sMask ++ storeA aV sDq sQl sMask ++
+  [wordChoice aP sh, zeroA aX₁ sh, copyA aX₁ aV sh, wordChoice aQ sh] ++
+  storeA aX₂ sQi sPl sMask sh ++ storeA aX₁ sDp sPl sMask sh ++ storeA aV sDq sQl sMask sh ++
   [.block retMask])
 
-/-- `vg_rsa_crt_values`. -/
-def code : Prog isa :=
-  .seq (.block (entry ++ ([.mov .rdx (.mem (hdr sN)), .mov .rcx (.mem (hdr sK))] : List Instr) ++ invalid)) (.ite .ne fail main)
+/-- `vg_rsa_crt_values`, its inverses inlined. -/
+def code (inv : Nat → Nat → Nat → Nat → Prog isa := inverseN)
+    (invS : Nat → Nat → Nat → Nat → Prog isa := (inverseNS · · · ·)) (sh : String → Prog isa → Prog isa := fun _ c => c) : Prog isa :=
+  .seq (.block (entry ++ ([.mov .rdx (.mem (hdr sN)), .mov .rcx (.mem (hdr sK))] : List Instr) ++ invalid))
+    (.ite .ne fail (main inv invS sh))
+
+/-- `vg_rsa_crt_values`, its inverses and the pieces that occur many times by calls. -/
+def codeCall : Prog isa := code inverseCall inverseSCall .call
 
 end CrtValues
 

@@ -8,6 +8,8 @@ public import VerifiedGarbage.Impl.Weierstrass.AArch64.TCombJ
 import VerifiedGarbage.Proof.Weierstrass.AArch64.TCombSelectV
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Copy
 import VerifiedGarbage.Proof.Framework.Block
+import VerifiedGarbage.Proof.Framework.AArch64.Call
+import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.AArch64.Syms
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Unch
 import VerifiedGarbage.Proof.Weierstrass.TCombWords
@@ -325,6 +327,47 @@ theorem tentryJ_after_digit_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k 
       (by rw [sy₁]; exact hT) hE hL.e16 hap (Nat.lt_trans hV.one_lt hpn) hreg hout'
   exact WP.mono_syms WSelect fun s₂ h₂ sy₂ => tentryJ_of_sel hL hA hC hV hpn hs hM hi hx hbits hz hTM h₂ sy₂ h
 
+/-- The code that may select an entry: `K.select`, inline or called. -/
+inductive SelCode (K : TCombCfg) : Prog isa → Prop
+  | inline : SelCode K (.block K.select)
+  | call (name : String) (h : (.block K.select : Prog isa).allInstrs (fun i => !clobbers i .x30) = true) :
+    SelCode K (.call name (.block K.select))
+
+/-- `tentryJ_after_digit_ok`, for a selection inline or called. -/
+theorem tentryJ_sel_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T : Addr}
+    {tbl : List (List (Nat × Nat))} (hL : TCombLay K size) (hA : CombA K.toComb) (hC : Law C)
+    (hV : TCombVals K C tbl) (hpn : C.p < 2 ^ (64 * K.M.n)) {s : State} (hs : Scr s base size)
+    (hM : ModOkA K.M size C.p s.mem base) (hi : i < K.J) (hx : s.gpr .x19 = BitVec.ofNat 64 i)
+    (hm : s.gpr .x2 = BitVec.ofNat 64 (bmag K.w k i))
+    (hbits : ∀ t < K.w * K.J, s.mem (off base (K.bits + t)) = if k.testBit t then 1 else 0)
+    (hz : wordsVal s.mem base K.zero K.M.n = 0) (hT : s.syms K.tsym = T)
+    (hTM : TblMem s T (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl))
+    (hout : ∀ i < (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl).length, ∀ b < 8,
+      size ≤ ofs base (T + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 b))
+    {rest : Prog isa} {Q : State → Prop}
+    (h : ∀ s', TEntryPostJ K C base size k i s s' → s'.syms = s.syms → WP isa rest s' Q)
+    {sel : Prog isa} (hsel : SelCode K sel) :
+    WP isa (.seq sel (.seq (.block K.bnegY) rest)) s Q := by
+  cases hsel with
+  | inline => exact WP.seq (tentryJ_after_digit_ok hL hA hC hV hpn hs hM hi hx hm hbits hz hT hTM hout h)
+  | call name h30 =>
+    have hcl : ∀ r ∈ linkRegs, r ∈ tcombClob K.M.n := by
+      intro r hr
+      simp only [linkRegs, List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl | rfl <;> simp [tcombClob, combClob, clob]
+    have kc : KeepRegs (tcombClob K.M.n) s s.callEntry :=
+      ⟨fun r hr => State.callEntry_gpr s fun h => hr (hcl r h), rfl, rfl, rfl⟩
+    have W := tentryJ_after_digit_ok (rest := rest) (Q := Q) hL hA hC hV hpn (s := s.callEntry)
+      ⟨(State.callEntry_gpr s (by decide)).trans hs.x0, hs.wr, hs.nowrap, hs.enc⟩ hM hi
+      ((State.callEntry_gpr s (by decide)).trans hx) ((State.callEntry_gpr s (by decide)).trans hm)
+      hbits hz hT ⟨hTM.rd, hTM.val⟩ hout (fun s' e sy => h s'
+        ⟨e.scr, e.x19.trans (State.callEntry_gpr s (by decide)), kc.trans e.keep, e.unch, e.lt, e.z, e.rep⟩ sy)
+    obtain ⟨t, u, he, hq⟩ := W
+    have hu : u.gpr .x30 = s.callEntry.gpr .x30 := Exec.gpr (fun i hi => by
+      have := List.all_eq_true.mp ((Code.allInstrs_eq _ _) ▸ h30) i hi
+      simpa using this) he (.inl rfl)
+    exact WP.seq ⟨_, u, Exec.call (call_callEntry s) he (by simp only [isa, ret, hu, ite_true]), hq⟩
+
 /-- Compute a Booth magnitude, scan its public row, and apply its sign. -/
 theorem tentryJ_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T : Addr}
     {tbl : List (List (Nat × Nat))} (hL : TCombLay K size) (hA : CombA K.toComb) (hC : Law C)
@@ -337,10 +380,10 @@ theorem tentryJ_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T 
     (hout : ∀ i < (tcombWords K.M.n (2 ^ (64 * K.M.n)) C.p tbl).length, ∀ b < 8,
       size ≤ ofs base (T + BitVec.ofNat 64 (8 * i) + BitVec.ofNat 64 b))
     {rest : Prog isa} {Q : State → Prop}
-    (h : ∀ s', TEntryPostJ K C base size k i s s' → s'.syms = s.syms → WP isa rest s' Q) :
-    WP isa (.block (K.bdigit c ++ K.select)) s fun s₂ =>
-      WP isa (.seq (.block K.bnegY) rest) s₂ Q := by
-  rw [WP.block_append_iff]
+    (h : ∀ s', TEntryPostJ K C base size k i s s' → s'.syms = s.syms → WP isa rest s' Q)
+    {sel : Prog isa} (hsel : SelCode K sel) :
+    WP isa (.block (K.bdigit c)) s fun s₁ =>
+      WP isa (.seq sel (.seq (.block K.bnegY) rest)) s₁ Q := by
   have hw := hL.w
   obtain hwi : K.w * i + K.w ≤ K.w * K.J := by
     have := Nat.mul_le_mul_left K.w (show i + 1 ≤ K.J from hi)
@@ -357,7 +400,7 @@ theorem tentryJ_ok {K : TCombCfg} {C : Curve} {base : Addr} {size k i : Nat} {T 
     (by omega_using [hw]) (by omega_using [hw]) hwi hb hb1 hwb hx hbits hc) fun t ⟨hm,hk⟩ hsy => ?_
   obtain hs' := hs.of_keeps hk (by decide)
   obtain hM' : ModOkA K.M size C.p t.mem base := hk.mem ▸ hM
-  refine tentryJ_after_digit_ok hL hA hC hV hpn hs' hM' hi
+  refine tentryJ_sel_ok (hsel := hsel) hL hA hC hV hpn hs' hM' hi
     (by rw [hk.gpr _ (by decide)]; exact hx) hm
     (fun q hq => by rw [hk.mem]; exact hbits q hq)
     (by rw [hk.mem]; exact hz) (by rw [hsy]; exact hT)

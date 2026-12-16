@@ -160,20 +160,6 @@ def openRunA : Prog isa :=
   (.seq cmp
     (.block [imm .x27 1, .sub .x .x27 .x27 .x10]))))))))
 
-/-- `openRunWithP` is `openRunA` then `omBWith (Tail.cryptAlT c)`. -/
-theorem openRunWith_split :
-    PEq (.seq (openRunA c cl) (omBWith (Impl.AesGcm.AArch64.Tail.cryptAlT c)))
-      (Impl.AesGcm.AArch64.Fast.openRunWithP c cl) := by
-  unfold openRunA omBWith Impl.AesGcm.AArch64.Fast.openRunWithP Impl.AesGcm.AArch64.Fast.oneCryptT
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  refine (PEq.assoc _ _ _).trans (PEq.seq_right _ ?_)
-  exact PEq.assoc _ _ _
-
 section
 variable {Ctx W SP Np A D Tg : Addr} {R al n tl : Nat}
 
@@ -527,39 +513,7 @@ theorem frame_wD {Wn : Nat} {W D : Addr} {n : Nat} {m m' : Mem} (h : Frame [work
     Frame [workR Wn W, ⟨D, n⟩] m m' :=
   h.mono fun r hr => by simp only [List.mem_singleton] at hr; subst hr; exact List.mem_cons_self ..
 
-theorem openRunA_ok {Wn : Nat} (v : GcmImpl) (hMK : MulKey) {s₀ t : State}
-    (o : OpenIn Wn Ctx W SP Np A D Tg R 12 al n tl s₀ t)
-    (h4 : t.gpr .x4 = A) (h5 : t.gpr .x5 = BitVec.ofNat 64 al) (h6 : t.gpr .x6 = D)
-    (h7 : t.gpr .x7 = BitVec.ofNat 64 n) (hal : al ≤ 16) (hok : Spec.Gcm.tagLenOk tl = true)
-    (hgh : ∀ (s' : State) {Y Dd S : Addr} {nb : Nat}, GhCall s' (Ctx + BitVec.ofNat 64 240) Y Dd S nb →
-      Region.Sub ⟨Y, 16⟩ (workR Wn W) → Region.Sub ⟨S, 256⟩ (workR Wn W) →
-      s'.rd = t.rd → s'.wr = t.wr → s'.sp = SP → Frame [workR Wn W, ⟨D, n⟩] t.mem s'.mem →
-      WP isa cl s' (GhPost s' (Ctx + BitVec.ofNat 64 240) Y Dd S nb)) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) (hWn : 768 ≤ Wn ∧ Wn ≤ 2560 := by first | with_reducible assumption | decide) :
-    WP isa (openRunA v.callees cl) t fun u =>
-      MidO Wn (fastFrame Wn W) Ctx W SP D Np A R 12 al n tl t u ∧ u.gpr .x26 = BitVec.ofNat 64 n :=
-  WP.mono (openRunAX_ok cl v hMK (ex := []) (I := fun _ => True) o h4 h5 h6 h7 hal hok (by simp) (by simp)
-    (by simp) (fun _ _ => trivial) fun s' _ _ _ _ hc sY sS hrd hwr hsp hf _ =>
-      WP.mono (hgh s' hc sY sS hrd hwr hsp (frame_wD hf)) fun _ g => ⟨g, trivial⟩) fun _ q => q.1
-
 end
-
-/-- `omBX_ok`, decrypting with `Tail.cryptAlT`, for a text of `x26` bytes. -/
-theorem omBXT_ok {Wn : Nat} (v : GcmImpl) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    (L : Lay Wn Ctx (W + BitVec.ofNat 64 16) W) {fr : List Region} {s s₇ : State} (hR : R = 10 ∨ R = 12 ∨ R = 14)
-    (mo : MidO Wn fr Ctx W SP D Np A R nl al n tl s s₇)
-    (h26 : s₇.gpr .x26 = BitVec.ofNat 64 n) (dD : ∀ r ∈ fr, (⟨D, n⟩ : Region).Disjoint r)
-    (dC : ∀ r ∈ fr, (⟨Ctx, 256⟩ : Region).Disjoint r) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    WP isa (omBWith (Impl.AesGcm.AArch64.Tail.cryptAlT v.callees)) s₇ fun s' =>
-      let ciph := ciphOf s.mem Ctx R
-      let H := blockAt s.mem (Ctx + BitVec.ofNat 64 240)
-      let T := Spec.Gcm.fullTag ciph H (bytesAt s.mem Np nl) (bytesAt s.mem A al) (bytesAt s.mem D n)
-      let b := decide (T.take tl = bytesAt s.mem W tl)
-      (Env Wn Ctx (W + BitVec.ofNat 64 16) W SP s' ∧ Frame (⟨D, n⟩ :: fr ++ crFrame Wn (W + BitVec.ofNat 64 16) W D n) s.mem s'.mem ∧
-      s'.gpr .x0 = BitVec.ofNat 64 (if b then 1 else 0) ∧
-      bytesAt s'.mem D n = if b then gctr ciph (inc32 (Spec.Gcm.j0 H (bytesAt s.mem Np nl))) (bytesAt s.mem D n)
-        else bytesAt s.mem D n) ∧ Frame (crFrame Wn (W + BitVec.ofNat 64 16) W D n) s₇.mem s'.mem :=
-  omBXWith_ok _ hR mo dD dC fun {_} h e26 hwr icb => cryptAlT_ok L v (icb := icb) h rfl (by rw [e26, h26])
-    mo.data.ok.lt (tail_big (by rw [hwr]; exact mo.data.wr) mo.data.ok.lt (by simp) (Nat.zero_add n))
 
 /-! ## In place or out of place -/
 
@@ -701,27 +655,6 @@ theorem openRunWithG_postE {Wn : Nat} (v : GcmImpl) (hMK : MulKey) {to : Bool} {
       WP.mono (hgh s' hc sY sS hr hw hsp hf hd) fun _ g => ⟨g, trivial⟩) fun _ q => q.1
 
 /-! ## `open` -/
-
-/-- `openRunWith_post` for a call that may also write `ex` and establish
-`I`, which what the rest writes keeps (`hI`). -/
-theorem openRunWith_postX {Wn : Nat} (v : GcmImpl) (hMK : MulKey) {Ctx W SP Np A D Tg : Addr} {R nl al n tl : Nat}
-    {s₀ t : State} {ex : List Region} {I : Mem → Prop} (o : OpenIn Wn Ctx W SP Np A D Tg R nl al n tl s₀ t)
-    (h12 : nl = 12)
-    (h4 : t.gpr .x4 = A) (h5 : t.gpr .x5 = BitVec.ofNat 64 al) (h6 : t.gpr .x6 = D)
-    (h7 : t.gpr .x7 = BitVec.ofNat 64 n) (hal : al ≤ 16) (hT₃ : bytesAt t.mem W tl = bytesAt s₀.mem Tg tl)
-    (hok : Spec.Gcm.tagLenOk tl = true)
-    (hexW : ∀ r ∈ ex, (workR Wn W).Disjoint r) (hexD : ∀ r ∈ ex, (⟨D, n⟩ : Region).Disjoint r)
-    (hexC : ∀ r ∈ ex, (⟨Ctx, 256⟩ : Region).Disjoint r)
-    (hI : ∀ {m m' : Mem}, I m → Frame [workR Wn W, ⟨D, n⟩] m m' → I m')
-    (hgh : ∀ (s' : State) {Y Dd S : Addr} {nb : Nat}, GhCall s' (Ctx + BitVec.ofNat 64 240) Y Dd S nb →
-      Region.Sub ⟨Y, 16⟩ (workR Wn W) → Region.Sub ⟨S, 256⟩ (workR Wn W) →
-      s'.rd = s₀.rd → s'.wr = s₀.wr → s'.sp = SP → Frame [workR Wn W, ⟨D, n⟩] s₀.mem s'.mem →
-      Region.Sub ⟨Dd, 16 * nb⟩ (⟨D, n⟩ : Region) →
-      WP isa cl s' fun u => GhPost s' (Ctx + BitVec.ofNat 64 240) Y Dd S nb u ex ∧ I u.mem) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) (hWn : 768 ≤ Wn ∧ Wn ≤ 2560 := by first | with_reducible assumption | decide) :
-    WP isa (Impl.AesGcm.AArch64.Fast.openRunWithP v.callees cl) t fun u =>
-      OpenPost Wn Ctx W SP Np A D Tg R nl al n tl s₀ u ∧ I u.mem :=
-  openRunWithG_postX cl v hMK o h12 h4 h5 h6 h7 hal hT₃ hok hexW hexD hexC hI
-    fun s' _ _ _ _ hc sY sS hr hw hsp hf hd => hgh s' hc sY sS hr hw hsp (frame_wD hf) hd
 
 /-- `openRunWith_postX` without an invariant. -/
 theorem openRunWith_postE {Wn : Nat} (v : GcmImpl) (hMK : MulKey) {Ctx W SP Np A D Tg : Addr} {R nl al n tl : Nat}

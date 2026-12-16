@@ -2829,6 +2829,8 @@ ecdsa_items() {
         'enum EcdsaSource<' 'pub struct KeyPair {' 'enum EcdsaKey {' 'struct EcdsaPair<' 'struct EcdsaOps<' \
         'macro_rules! on_ecdsa {' 'impl KeyPair {' '    pub static P256_SHA256_FIXED: SigningAlgorithm' \
         '    pub static P384_SHA384_FIXED: SigningAlgorithm' '    pub static P521_SHA512_FIXED: SigningAlgorithm' \
+        '    pub static P256_SHA256_ASN1: SigningAlgorithm' '    pub static P384_SHA384_ASN1: SigningAlgorithm' \
+        '    pub static P521_SHA512_ASN1: SigningAlgorithm' 'fn curve_oid(' \
         '    pub static P256_SHA256_ASN1: VerificationAlgorithm' \
         '    pub static P384_SHA384_ASN1: VerificationAlgorithm' '    pub static P521_SHA512_ASN1: VerificationAlgorithm' \
         '    pub static P256_SHA256_FIXED: VerificationAlgorithm' \
@@ -2836,6 +2838,11 @@ ecdsa_items() {
     items rind/src/high/sec1.rs 'pub(crate) type Decompress =' 'pub(crate) fn uncompressed<'
 }
 check_quote X86_64/EcdsaDispatch ecdsa_items
+any_key_items() {
+    items rind/src/high/signature/any.rs 'macro_rules! key_pair {' 'key_pair! {' 'impl<T> Boxed<T> {' 'impl KeyPair {'
+    items rind/src/high/rsa.rs 'macro_rules! key_algorithms {'
+}
+check_quote X86_64/AnyKey any_key_items
 check_quote X86_64/DigestAlgorithm items rind/src/high/digest.rs 'pub struct Algorithm ' 'impl Algorithm {' \
     'pub static MD5:' 'pub static SHA1:' 'pub static SHA256:' 'pub static SHA384:' 'pub static SHA512:' \
     'pub static SHA512_256:' 'pub static SHA3_256:' 'pub static SHA3_384:' 'pub static SHA3_512:' \
@@ -2947,7 +2954,7 @@ hpke_dispatch_items() {
         'type Private<' 'struct PrivateOps<' 'impl<A: kem::Algorithm> Private<A> {' \
         'type Public<' 'struct PublicOps<' 'impl<A: kem::Algorithm> Public<A> {' \
         'fn encapsulate<A:' 'fn decapsulate<A:'
-    items rind/src/high/agreement.rs '    pub fn new(algorithm:' '        fn $public_key(algorithm:' \
+    items rind/src/high/agreement.rs '    pub fn new(algorithm:' '    pub fn from_spki(algorithm:' '        fn $public_key(algorithm:' \
         'nist_curve!(p256,' 'nist_curve!(p384,' 'nist_curve!(p521,'
 }
 check_quote X86_64/Setup/FunsExternal hpke_dispatch_items
@@ -3436,6 +3443,12 @@ hashes=(
 # arithmetic translates: s2n-bignum's on x86_64 and aarch64, and
 # curve25519-dalek's on armv7 and the portable backend.
 ed25519=(
+    --start-from crate::high::signature::ed25519::KeyPair::from_pkcs8
+    --start-from crate::high::signature::ed25519::PublicKey::from_spki
+    --opaque crate::high::asn1::oid::id_ed25519
+    --opaque crate::high::asn1::Any
+    --opaque crate::high::pkcs8::decode_curve
+    --opaque crate::high::spki::decode
     --start-from crate::high::ed25519::Ed25519VerifyingKey::from_bytes
     --start-from crate::high::ed25519::Ed25519VerifyingKey::verify
     --start-from crate::high::ed25519::Ed25519VerifyingKey::as_bytes
@@ -3670,7 +3683,7 @@ curves=(
     --opaque crate::high::agreement::x448_from_pkcs8
     --opaque crate::high::agreement::x448_to_pkcs8
     --start-from crate::high::agreement::x448_public_key
-    --opaque crate::high::agreement::x25519_from_pkcs8
+    --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve
     --opaque crate::high::agreement::x25519_to_pkcs8
     --opaque 'crate::high::agreement::_::encode_pkcs8'
     --start-from crate::high::agreement::x25519_public_key
@@ -3790,6 +3803,8 @@ slhdsa=(
     --include crate::mid::rng
     --include crate::mid::sha2::Sha256State
     --include 'crate::mid::sha2::_::finish_x8'
+    --start-from crate::high::signature::slh_dsa::PublicKey::from_spki
+    --start-from crate::high::signature::slh_dsa::KeyPair::from_pkcs8
     --start-from crate::high::signature::slh_dsa::PublicKey::verify
     --start-from crate::high::signature::slh_dsa::KeyPair::generate
     --start-from crate::high::signature::slh_dsa::KeyPair::sign
@@ -4278,7 +4293,7 @@ extract_armv7() {
         --include crate::mid::x448::SharedSecret \
         --opaque crate::high::agreement::X448Curve \
         --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}' \
-        --opaque crate::high::agreement::x25519_from_pkcs8 \
+        --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
         --opaque crate::high::agreement::x25519_to_pkcs8 \
         --start-from crate::high::asn1::ObjectId \
         --start-from crate::high::sec1::Decoded \
@@ -4441,6 +4456,12 @@ extract_der() {
         --start-from crate::high::ecdsa::der_to_fixed \
         --start-from crate::high::sec1::decode \
         --start-from crate::high::sec1::decode_pkcs8 \
+        --start-from crate::high::pkcs8::decode_curve \
+        --start-from crate::high::asn1::oid::id_ed25519 \
+        --start-from crate::high::asn1::oid::id_ed448 \
+        --start-from crate::high::asn1::oid::id_X25519 \
+        --start-from crate::high::asn1::oid::id_X448 \
+        --start-from crate::high::asn1::oid::id_ecDH \
         --start-from crate::high::spki::decode \
         --start-from crate::high::rsa::spki_components \
         --start-from crate::high::rsa::pkcs1_components \
@@ -4588,6 +4609,9 @@ p448=(
 )
 
 curve448=(
+        --include crate::high::ed448
+        --include crate::high::signature::ed448
+        --start-from crate::high::signature::ed448::KeyPair::from_pkcs8
         --include crate::low::p448::fiat::fiat_p448_tight_field_element
         --include crate::low::p448::fiat::fiat_p448_loose_field_element
         --include crate::low::p448::LIMBS
@@ -5239,7 +5263,7 @@ translating extract_family armv7 Armv7 Nist "${nist[@]}" \
 # key check, for the slice equality its families' copies drop.
 portable_cfg='--cfg rind_portable --cfg curve25519_dalek_backend="serial"'
 portable_target=$prove_target-portable
-CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${quic[@]}" --include crate::low::portable::sha \
+CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x86_64 Portable "${hashes[@]}" "${quic[@]}" --start-from crate::high::asn1::ObjectId --include crate::low::portable::sha \
     --start-from crate::mid::xwing::combiner \
     --start-from crate::mid::xwing::Ciphertext::from_slice \
     --start-from crate::mid::x25519::PrivateKey::from_array \
@@ -5254,7 +5278,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --opaque crate::high::agreement::Ops \
     --opaque crate::high::agreement::X448Curve \
     --opaque '{impl crate::high::agreement::Agree for crate::high::agreement::X448Curve}' \
-    --opaque crate::high::agreement::x25519_from_pkcs8 \
+    --start-from crate::high::agreement::x25519_from_pkcs8 --opaque crate::high::asn1::oid::id_X25519 --opaque crate::high::pkcs8::decode_curve \
     --opaque crate::high::agreement::x25519_to_pkcs8 \
     --opaque 'crate::high::agreement::_::encode_pkcs8' \
     --opaque 'crate::high::agreement::_::encode_scalar' \
@@ -5282,7 +5306,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract x8
     --start-from '{impl core::convert::AsRef for crate::high::signature::Buffer<_>}' \
     --start-from crate::high::sec1::is_public_key
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable SlhDsa "${slhdsa[@]}" \
-    --include crate::high::asn1::ObjectId --include crate::low::ct::secret_slice
+    --include crate::low::ct::secret_slice
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Edwards "${portable_ed25519[@]}"
 CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_family x86_64 Portable Rsa "${rsa[@]}" \
     --include crate::low::generic::rsa_vg \
@@ -5315,7 +5339,7 @@ CARGO_TARGET_DIR=$portable_target RUSTFLAGS=$portable_cfg translating extract_fa
 # pointer cursors it leaves opaque. Force the 26-bit Poly1305 and translate
 # the 32-bit portable ChaCha20 and rolled HChaCha20 with their AEAD callers.
 mcu_cfg='--cfg rind_poly1305_split --cfg rind_poly1305_32 --cfg rind_portable --cfg rind_sha256_iram --cfg getrandom_backend="custom"'
-CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${quic[@]}" \
+CARGO_TARGET_DIR=$prove_target-mcu RUSTFLAGS=$mcu_cfg translating extract armv7a-none-eabi Mcu "${hashes[@]}" "${quic[@]}" --start-from crate::high::asn1::ObjectId \
     --start-from '{impl crate::mid::rng::RandomSource for crate::mid::rng::SystemRandom}' \
     --start-from '{impl crate::aead::Cipher for crate::mid::chacha20poly1305::ChaCha20Poly1305}' \
     --start-from crate::mid::xchacha20poly1305::XChaCha20Poly1305::new \
@@ -5430,6 +5454,12 @@ end rind.${dir,,}
 LEAN
 }
 admin/proof-quotes aarch64-fiat >proofs/Rind/Aarch64/Curve448Fiat.lean
+# The portable and MCU targets share the DER bridge up to SEC 1.
+for dir in Portable Mcu; do
+    sed -e '/^\/-- A `sec1::decode`/,$d' -e "s/X86_64/$dir/g; s/x86_64/${dir,,}/g" \
+        proofs/Rind/X86_64/DerLink.lean >"proofs/Rind/$dir/DerLink.lean"
+    echo "end rind.${dir,,}" >>"proofs/Rind/$dir/DerLink.lean"
+done
 for file in DerLink DerDecode Dispatch CipherBytes CipherConstants AesQuicDispatch QuicDispatch P256Dispatch P256Field P256Agree P256Mont P256Decompress P384Dispatch P521Dispatch X25519Bytes X25519 X25519Agreement P384 P384Table P384Keygen \
     P521 P521Table P521Keygen P521KeyLoad P256Agreement P384Agreement P521Agreement P256AgreementKeyLoad P384AgreementKeyLoad P521AgreementKeyLoad DigestAlgorithm \
     DigestDispatch Sha512Context Sha512 ChaCha20 ChaChaQuic SignatureBuffer Ed25519 HalfSize \
@@ -5486,7 +5516,7 @@ sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
 mlkem_copies=(MlKemPoly MlKemPke MlKemEncrypt MlKemSample MlKemKeygen MlKemKem MlKemDecapKey MlKemApi MlKemApiWitnesses XWingApi)
 for dir in Aarch64 Portable; do
     files=("${mlkem_copies[@]}")
-    [[ $dir == Portable ]] || files+=(MlKemKeygenRow HpkeConstructors)
+    [[ $dir == Portable ]] || files+=(MlKemKeygenRow HpkeConstructors HpkePanicFree)
     edits=()
     if [[ $dir == Portable ]]; then
         edits+=(-e '/-- BEGIN interleaved/,/-- END interleaved/d
@@ -5522,7 +5552,7 @@ for file in MlDsaPack MlDsaHints MlDsaBall MlDsaW1 MlDsaExpand MlDsaExpandS MlDs
 done
 # SLH-DSA shares the construction above each target's Keccak-f and hash glue.
 for file in SlhDsaAddress SlhDsaDigits SlhDsaHash SlhDsaVerify SlhDsaChains SlhDsaHt SlhDsaMessage \
-    SlhDsaShake SlhDsaLanes SlhDsaApi SlhDsaTreehash SlhDsaFors SlhDsaXmss SlhDsaSign; do
+    SlhDsaShake SlhDsaLanes SlhDsaApi SlhDsaTreehash SlhDsaFors SlhDsaXmss SlhDsaSign SlhDsaKeys; do
     sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g; s/sha3_keccak4_f1600_shim/sha3_keccak4_f1600_mux/g' \
         "proofs/Rind/X86_64/$file.lean" >"proofs/Rind/Aarch64/$file.lean"
     sed 's/X86_64/Portable/g; s/x86_64/portable/g
@@ -5547,8 +5577,9 @@ done
 # dispatch, between `-- BEGIN mux` and `-- END mux`: the import of
 # `Ed25519MsmDispatch`, the scalar bounds the AVX2 wrapper asserts, and its
 # hypothesis, `MsmRuns`.
-for file in Ed25519Msm Ed25519Verify; do
-    sed 's/X86_64/Aarch64/g; s/x86_64/aarch64/g
+for file in Ed25519Msm Ed25519Verify Ed25519Keys; do
+    sed '/-- BEGIN x86_64/,/-- END x86_64/d
+        s/X86_64/Aarch64/g; s/x86_64/aarch64/g
         /-- BEGIN mux/,/-- END mux/d
         s/low\.aarch64\.adx_mux\.edwards25519_\(epadd\|epdouble\|pdouble\) /low.aarch64.edwards25519_\1.edwards25519_\1 /
         s/edwards25519_\(epadd\|epdouble\|pdouble\)_mux_spec h /edwards25519_\1_spec /
@@ -5616,6 +5647,17 @@ for file in QuicDispatch DigestAlgorithm DigestDispatch Sha512Context Sha512 Cha
 done
 # Ed25519's Rust above dalek is independent of its limb width. Instantiate
 # the ordinary SHA-512 callers twice and the MCU's rolled callers once.
+# The dalek targets have one signing path and no CPU-dependent clone.
+sed '/-- BEGIN x86_64/,/-- END x86_64/d
+    /^private theorem pkcs8_of/,/^    (der : Slice U8) :$/c\
+theorem ed25519_pkcs8_panic_free (h : Runs) (hs : RunsSha512) (der : Slice U8) :
+    /^theorem ed25519_pkcs8_panic_free/,/^$/d
+    s/high_seed_from_bytes_of h P hfs/high_seed_from_bytes_spec h hs/
+    s/ (hc k _ hk)//g
+    s/X86_64.Ed25519Verify/Armv7.Ed25519/; s/ rind\.x86_64\.curve25519//; s/x86_64/armv7/g
+    s/ (hmsm : Msm.MsmRuns)//; s/ (hi : NoCurveIfma)//; s/ (ha : NoAvxIfma)//
+    s/ h hmsm hs hi ha / h hs /' \
+    proofs/Rind/X86_64/Ed25519Keys.lean >proofs/Rind/Armv7/Ed25519Keys.lean
 for variant in Portable/Edwards Portable/Edwards32 Mcu/Edwards; do
     dir=${variant%/*}
     translates "$dir.Edwards" || continue
@@ -5688,6 +5730,8 @@ for variant in Portable/Edwards Portable/Edwards32 Mcu/Edwards; do
 \
 The `ed25519_*` theorems state what the signature API\x27s' \
         proofs/Rind/Armv7/Ed25519.lean >"$dest/Ed25519.lean"
+    sed "s/Rind.Armv7.Ed25519/$mod.Ed25519/; s/rind\.armv7/$ns/g" \
+        proofs/Rind/Armv7/Ed25519Keys.lean >"$dest/Ed25519Keys.lean"
     sed "s/Rind.Armv7.Ed25519/$mod.Ed25519/; s/rind\\.armv7/$ns/g" \
         proofs/Rind/Armv7/Ed25519Witnesses.lean >"$dest/Ed25519Witnesses.lean"
 done

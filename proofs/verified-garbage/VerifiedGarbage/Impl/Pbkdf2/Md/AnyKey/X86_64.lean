@@ -18,11 +18,10 @@ working space of the functions we call (`8 W` bytes), our caller's registers
 makes it: `rbx` = `key`, `rbp` = `key_len`, `r12` = `inner`, `r13` =
 `outer`, `r15` = `scratch`. The only branch is on `key_len`, which is public.
 
-The digest stays in `scratch`, which the function that allocates it wipes
-(`withStackScratchWiped`). `vg_hmac_<hash>_init` runs that only for a key
+The digest stays in `scratch`, which the cleanup of the function that
+allocates it wipes. `vg_hmac_<hash>_init` runs that only for a key
 longer than a block (`initEntry`, which compares `key_len` on entry): a key
-of at most a block goes to `init` in a frame of its own as before, smaller
-and not wiped.
+of at most a block goes to `init` in a frame of its own as before, smaller.
 -/
 
 @[expose] public section

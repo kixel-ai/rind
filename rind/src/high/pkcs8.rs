@@ -7,6 +7,16 @@ use crate::error::{Error, KeyFormatError};
 
 pub(crate) struct Key<'a>(pkix::OneAsymmetricKey<'a>);
 
+/// RFC 8410 wraps the seed or scalar in a second OCTET STRING.
+pub(crate) fn decode_curve<'a>(
+    der: &'a [u8],
+    oid: &asn1::ObjectId,
+) -> Result<(&'a [u8], Option<&'a [u8]>), Error> {
+    let (private, public) = Key::decode(der, &[oid], None)?.into_parts();
+    let inner: asn1::OctetString<'_> = asn1::decode_key(private)?;
+    Ok((inner.as_octets(), public))
+}
+
 impl<'a> Key<'a> {
     /// Helper for decoding PKCS#8 key encodings.
     ///
@@ -113,13 +123,13 @@ impl<'a> Key<'a> {
     ///
     /// This can be decoded by the caller as the correct asn1 type (or
     /// used raw, depending on the type)
+    #[cfg(test)]
     pub(crate) fn public_key(&self) -> Option<&'a [u8]> {
         self.0.publicKey.0.as_ref().map(|x| x.as_octets())
     }
 
     /// The two key fields by value, so Aeneas need not translate the nested
     /// borrow in `public_key`.
-    #[cfg(feature = "ml-dsa")]
     pub(crate) fn into_parts(self) -> (&'a [u8], Option<&'a [u8]>) {
         let private = self.0.privateKey.as_octets();
         match &self.0.publicKey.0 {

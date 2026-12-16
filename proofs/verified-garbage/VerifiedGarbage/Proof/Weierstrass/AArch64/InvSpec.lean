@@ -435,7 +435,7 @@ def invW (P : InvCfg) : List (Nat × Nat) :=
   [(P.acc, 8 * P.M.n), (P.tbl, 9 * (8 * P.M.n)), (P.M.tmp, 8 * P.M.n)]
 
 /-- The inversion is the modulus's: batches enough for its divsteps to end
-(`590` for up to 4 words, `885` for up to 6, `1328` for up to 9), counts the loop can take, and
+(`Divstep.divsteps_modulus`), counts the loop can take, and
 the constants `C = 2^(5 B) R³ mod m` and `Cn = m - C`. -/
 structure InvOk (P : InvCfg) (m : Nat) : Prop where
   B1 : 1 ≤ P.B
@@ -443,13 +443,22 @@ structure InvOk (P : InvCfg) (m : Nat) : Prop where
   C : P.C = 2 ^ (5 * P.B) * (2 ^ (64 * P.M.n)) ^ 3 % m
   Cpos : 0 < P.C
   Cn : P.Cn = m - P.C
-  bound : (P.M.n ≤ 4 ∧ 590 ≤ 59 * P.B) ∨ (P.M.n ≤ 6 ∧ 885 ≤ 59 * P.B) ∨ (P.M.n ≤ 9 ∧ 1328 ≤ 59 * P.B)
+  bound : (P.M.n ≤ 4 ∧ 590 ≤ 59 * P.B) ∨ (P.M.n ≤ 5 ∧ 738 ≤ 59 * P.B) ∨ (P.M.n ≤ 6 ∧ 885 ≤ 59 * P.B) ∨
+    (P.M.n ≤ 8 ∧ 1180 ≤ 59 * P.B) ∨ (m.log2 < 521 ∧ 1201 ≤ 59 * P.B)
+
+/-- A shared inversion's constants, which its caller stores (`InvCfg.seed`):
+the seed `2^(5 B) R² mod m` at `sd` and `-m⁻¹ mod 2^64` at `md`, in the
+working space and apart from the working slots. -/
+def SeedOk (P : InvCfg) (size m : Nat) (mem : Mem) (base : Addr) : Prop :=
+  ∀ sd md, P.seed = some (sd, md) → sd + 8 * P.M.n ≤ size ∧ sd % 8 = 0 ∧ md + 8 ≤ size ∧ md % 8 = 0 ∧
+    (sd + 8 * P.M.n ≤ P.tbl ∨ P.tbl + 9 * (8 * P.M.n) ≤ sd) ∧ (md + 8 ≤ P.tbl ∨ P.tbl + 9 * (8 * P.M.n) ≤ md) ∧
+    wordsVal mem base sd P.M.n = P.seedOf m ∧ word mem base md = P.M.minv
 
 /-- The inversion modulo `m` leaves `[acc] = [base]^(m - 2)` (in Montgomery form). -/
 def InvSound (m : Nat) [NeZero m] : Prop :=
   ∀ {P : InvCfg} {base : Addr} {size : Nat}, InvLay P size → 2 < m → UnitMod m (2 ^ (64 * P.M.n)) →
     ∀ {s : State}, Scr s base size → ModOkA P.M size m s.mem base → wordsVal s.mem base P.base P.M.n < m →
-      InvOk P m → WP isa (InvCfg.inv P) s fun s' =>
+      InvOk P m → SeedOk P size m s.mem base → WP isa (InvCfg.inv P) s fun s' =>
         KeepRegs (powClob P.M.n) s s' ∧ Unch base (invW P) s.mem s'.mem ∧
         wordsVal s'.mem base P.acc P.M.n < m ∧
         toM m (2 ^ (64 * P.M.n)) (wordsVal s'.mem base P.acc P.M.n) =
@@ -464,9 +473,36 @@ theorem ofMod_Cn (M : Mod) (acc base tbl m : Nat) :
 
 /-- `InvOk` for `InvCfg.ofMod`: its constant nonzero, and its batches for the modulus's words. -/
 theorem InvOk.ofMod {M : Mod} {acc base tbl m : Nat} (hC : 0 < (InvCfg.ofMod M acc base tbl m).C)
-    (hn : M.n ≤ 9) : InvOk (InvCfg.ofMod M acc base tbl m) m := by
-  refine ⟨?_, ?_, ofMod_C _ _ _ _ _, hC, ofMod_Cn _ _ _ _ _, ?_⟩ <;>
-    simp only [InvCfg.ofMod] <;> split <;> (try split) <;> omega_arith
+    (hm : M.n ≤ 8 ∨ m.log2 < 521) : InvOk (InvCfg.ofMod M acc base tbl m) m := by
+  obtain hB : (M.n ≤ 4 ∧ (InvCfg.ofMod M acc base tbl m).B = 10) ∨ (M.n ≤ 5 ∧ (InvCfg.ofMod M acc base tbl m).B = 13) ∨
+      (M.n ≤ 6 ∧ (InvCfg.ofMod M acc base tbl m).B = 15) ∨ (M.n ≤ 8 ∧ (InvCfg.ofMod M acc base tbl m).B = 20) ∨
+      (8 < M.n ∧ (InvCfg.ofMod M acc base tbl m).B = 21) := by
+    simp only [InvCfg.ofMod]; (repeat' split) <;> omega_arith
+  refine ⟨?_, ?_, ofMod_C _ _ _ _ _, hC, ofMod_Cn _ _ _ _ _, ?_⟩
+  · omega_using [hB]
+  · omega_using [hB]
+  · show (M.n ≤ 4 ∧ _) ∨ (M.n ≤ 5 ∧ _) ∨ (M.n ≤ 6 ∧ _) ∨ (M.n ≤ 8 ∧ _) ∨ (_ ∧ _)
+    rcases hB with ⟨h, e⟩ | ⟨h, e⟩ | ⟨h, e⟩ | ⟨h, e⟩ | ⟨h, e⟩ <;> rw [e]
+    · exact .inl ⟨h, by decide⟩
+    · exact .inr (.inl ⟨h, by decide⟩)
+    · exact .inr (.inr (.inl ⟨h, by decide⟩))
+    · exact .inr (.inr (.inr (.inl ⟨h, by decide⟩)))
+    · exact .inr (.inr (.inr (.inr ⟨hm.resolve_left (Nat.not_le.2 h), by decide⟩)))
+
+/-- An inversion without a seed has no constants in memory. -/
+theorem SeedOk.ofMod {M : Mod} {acc tbl b m size m' : Nat} {mem : Mem} {base : Addr} :
+    SeedOk (InvCfg.ofMod M acc b tbl m) size m' mem base := fun _ _ h => nomatch h
+
+/-- The layout does not depend on the seed. -/
+theorem InvLay.withSeed {P : InvCfg} {size : Nat} (h : InvLay P size) (x : Option (Nat × Nat)) :
+    InvLay { P with seed := x } size :=
+  ⟨h.n4, h.n10, h.acc, h.base, h.tbl, h.acc8, h.base8, h.tbl8, h.mod, h.acc_base, h.acc_tbl, h.base_tbl,
+    h.acc_tmp, h.tbl_tmp, h.mo_acc, h.mo_tbl, h.mo_tmp, h.base_mo⟩
+
+/-- Nor do the batches and constants. -/
+theorem InvOk.withSeed {P : InvCfg} {m : Nat} (h : InvOk P m) (x : Option (Nat × Nat)) :
+    InvOk { P with seed := x } m :=
+  ⟨h.B1, h.B16, h.C, h.Cpos, h.Cn, h.bound⟩
 
 /-- The power with an inversion's slots. -/
 def _root_.VG.Impl.Weierstrass.AArch64.InvCfg.toChain (P : InvCfg) : ChainCfg :=

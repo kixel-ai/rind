@@ -338,9 +338,6 @@ theorem rows_ok {s : State} {B : Addr} {Z k a : Nat} {minv : BitVec 64}
   refine ⟨tr, t, he, ht, fun v => Exec.vec ?_ he⟩
   have hc := rows_noVec a
   rw [Code.allInstrs_eq, List.all_eq_true] at hc
-  intro i hi h
-  have hn := hc i hi
-  rw [h] at hn
-  contradiction
+  exact fun i hi => vclobbers_of_isNone (hc i hi) v
 
 end VG.Proof.Bignum.AArch64.WindowSparse

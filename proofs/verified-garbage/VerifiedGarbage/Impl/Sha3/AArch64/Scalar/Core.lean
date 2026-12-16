@@ -128,4 +128,8 @@ def callee : Callee where
   clear := Callee.generalClear
   blocks := some ("vg_keccak_absorb_blocks", absorbBlocks)
 
+/-- The same, with paired states permuted with FEAT_SHA3's instructions, for
+the functions that permute both. -/
+def pairs : Callee := { callee with pairedSha3 := true, fnSuffix := "_x2_sha3", threeStates := true }
+
 end VG.Impl.Sha3.AArch64.Scalar

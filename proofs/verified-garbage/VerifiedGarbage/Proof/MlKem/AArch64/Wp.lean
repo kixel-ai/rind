@@ -268,16 +268,83 @@ end
 
 /-! ## Constants -/
 
+/-- `movkNz` of halfword `h` of `v`, after the halfwords below it. -/
+theorem wp_movkNz {d : Reg} {v : BitVec 64} {h : Nat} (hh : h < 4) {is : List Instr} {s : State} {Q : State → Prop}
+    (e : s.gpr d = (v.setWidth (16 * h)).setWidth 64)
+    (k : ∀ s', (∀ g, g ≠ d → s'.gpr g = s.gpr g) → s' = { s with gpr := s'.gpr } →
+      s'.gpr d = (v.setWidth (16 * (h + 1))).setWidth 64 → WP isa (.block is) s' Q) :
+    WP isa (.block (Impl.MlKem.AArch64.movkNz d (v.extractLsb' (16 * h) 16) h ++ is)) s Q := by
+  unfold Impl.MlKem.AArch64.movkNz
+  split
+  · rename_i hz
+    refine k s (fun _ _ => rfl) rfl (e.trans ?_)
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp only [BitVec.getLsbD_setWidth, hi, decide_true, Bool.true_and]
+    by_cases h1 : i < 16 * h
+    · simp only [h1, show i < 16 * (h + 1) by omega, decide_true]
+    · by_cases h2 : i < 16 * (h + 1)
+      · have hb := congrArg (·.getLsbD (i - 16 * h)) hz
+        simp only [BitVec.getLsbD_extractLsb', show i - 16 * h < 16 by omega, decide_true, Bool.true_and,
+          show 16 * h + (i - 16 * h) = i by omega, show (0 : BitVec 16) = 0#16 from rfl, BitVec.getLsbD_zero] at hb
+        simp only [hb, Bool.and_false]
+      · simp only [h1, h2, decide_false]
+  · refine WP.cons (by simp only [exec, Size.bits]; rw [ite_eq_left (by omega)]) (k _ ?_ rfl ?_)
+    · exact fun g hg => by simp [State.write, hg]
+    · simp only [State.write, State.read, Size.bits, BitVec.setWidth_eq, ite_true, e]
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      simp only [BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth,
+        BitVec.getLsbD_extractLsb', BitVec.getLsbD_not, BitVec.ofNat_eq_ofNat, BitVec.getLsbD_ofNat,
+        testBit_65535, hi, decide_true, Bool.true_and]
+      rcases (by omega : i < 16 * h ∨ (16 * h ≤ i ∧ i < 16 * (h + 1)) ∨ 16 * (h + 1) ≤ i) with h1 | h1 | h1
+      · simp [h1, show i < 16 * (h + 1) by omega]
+      · simp [show ¬i < 16 * h by omega, h1.2, show i - 16 * h < 16 by omega, show i - 16 * h < 64 by omega,
+          show 16 * h + (i - 16 * h) = i by omega]
+      · simp [show ¬i < 16 * h by omega, show ¬i < 16 * (h + 1) by omega, show ¬i - 16 * h < 16 by omega]
+
+/-- `movImm d v`: `d ← v`, and nothing else changes. -/
+theorem movImm_ok (s : State) (d : Reg) (v : BitVec 64) :
+    WP isa (.block (Impl.MlKem.AArch64.movImm d v)) s fun t => t.gpr d = v ∧ (∀ g, g ≠ d → t.gpr g = s.gpr g) ∧
+      t = { s with gpr := t.gpr } := by
+  rw [← List.append_nil (Impl.MlKem.AArch64.movImm d v)]
+  simp only [Impl.MlKem.AArch64.movImm, List.cons_append, List.append_assoc]
+  refine WP.cons (by simp [exec]; rfl) (wp_movkNz (h := 1) (by decide) ?_ fun s₁ g₁ h₁ e₁ =>
+    wp_movkNz (h := 2) (by decide) e₁ fun s₂ g₂ h₂ e₂ => wp_movkNz (h := 3) (by decide) e₂ fun s₃ g₃ h₃ e₃ =>
+      wp_nil ⟨?_, fun g hg => ?_, ?_⟩)
+  · simp only [State.write, ite_true]
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    simp [BitVec.getLsbD_extractLsb', hi]
+  · rw [e₃, BitVec.setWidth_setWidth_of_le _ (by decide), BitVec.setWidth_eq]
+  · rw [g₃ g hg, g₂ g hg, g₁ g hg]
+    simp [State.write, hg]
+  · rw [h₃, h₂, h₁]
+    rfl
+
 /-- `movImm d v`: `d ← v`. -/
 theorem wp_movImm {d : Reg} {v : BitVec 64} {is : List Instr} {s : State} {Q : State → Prop}
     (k : ∀ s', Only [d] s s' → s'.gpr d = v → WP isa (.block is) s' Q) :
     WP isa (.block (Impl.MlKem.AArch64.movImm d v ++ is)) s Q := by
-  refine WP.cons rfl (WP.cons rfl (WP.cons rfl (WP.cons rfl (k _ ?_ ?_))))
-  · refine ⟨fun r hr => ?_, rfl, rfl, rfl, rfl, fun _ _ => rfl⟩
-    simp only [List.mem_singleton] at hr
-    simp [State.write, hr]
-  · simp only [State.write, State.read, Size.bits, BitVec.setWidth_eq, ite_true]
-    exact movz_movk64' v
+  rw [WP.block_append_iff]
+  refine WP.mono (movImm_ok s d v) fun t ⟨e, g, h⟩ => k t ⟨fun r hr => g r (by simpa using hr), ?_, ?_, ?_, ?_, fun _ _ => ?_⟩ e <;>
+    rw [h]
+
+/-! ### The instructions of `movImm` -/
+
+/-- What holds of every `movz` and `movk` of `d` holds of the instructions of
+`movImm d v`. -/
+theorem movImm_forall {p : Instr → Prop} {d : Reg} (hz : ∀ x, p (.movz .x d x 0)) (hk : ∀ x h, p (.movk .x d x h))
+    (v : BitVec 64) : ∀ i ∈ Impl.MlKem.AArch64.movImm d v, p i := by
+  have hn : ∀ x h, ∀ i ∈ Impl.MlKem.AArch64.movkNz d x h, p i := fun x h i hi => by
+    unfold Impl.MlKem.AArch64.movkNz at hi
+    split at hi
+    · cases hi
+    · rw [List.mem_singleton.mp hi]; exact hk _ _
+  intro i hi
+  simp only [Impl.MlKem.AArch64.movImm, List.mem_cons, List.mem_append] at hi
+  rcases hi with rfl | hi | hi | hi
+  exacts [hz _, hn _ _ _ hi, hn _ _ _ hi, hn _ _ _ hi]
 
 /-! ## Branch conditions -/
 

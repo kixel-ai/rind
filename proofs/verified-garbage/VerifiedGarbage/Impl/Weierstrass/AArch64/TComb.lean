@@ -108,10 +108,6 @@ def selA (c : Nat) : SelGroup :=
 def selB (c : Nat) : SelGroup :=
   ⟨[.v4, .v5, .v6, .v7].take c, [.v24, .v25, .v26, .v27].take c, .v30, .v31⟩
 
-/-- Vector registers of neither `selA c` nor `selB c` for `c ≤ 3`, which keep
-the first of two passes' pairs (`TCombCfg.selPass2`). -/
-def selKeep : List VReg := [.v3, .v7, .v23]
-
 /-- The magnitude in `x2` in both lanes of `v19`, `x5 = 1` in both of `v28`
 and `2` in both of `v18`. -/
 def selBcast : List Instr :=
@@ -226,12 +222,16 @@ def selectPublic : List Instr :=
 def digit : List Instr := winIndex K.w ++ hornerBits K.bits K.w ++ magnitudeH K.H
 
 /-- Iteration `j = x19 - 1` (with `x19` counting down from `J`): the entry,
-negated for a negative digit, added to `A`. -/
-def step (publicLookup : Bool := false) (pa : Option (String × Nat) := none) : Prog isa :=
+negated for a negative digit, added to `A` by `add` (`D = A + E`). -/
+def stepWith (publicLookup : Bool) (add : Prog isa) : Prog isa :=
   .seq (.block (decCounter :: K.digit ++ (if publicLookup then K.selectPublic else K.select))) <|
   .seq (.block (negYW K.M K.w K.neg K.zero K.E.y K.bits)) <|
-  .seq (addP K.M K.S K.A K.E K.D pa) <|
+  .seq add <|
   .block (copyPt K.M.n K.A K.D)
+
+/-- `stepWith` the addition `addP`. -/
+def step (publicLookup : Bool := false) (pa : Option AddFn := none) : Prog isa :=
+  K.stepWith publicLookup (addP K.M K.S K.A K.E K.D pa)
 
 /-- `A = [c]G`, the bytes of the table of bits past the scalar's cleared (to
 `w J`, in words), and the counter. -/
@@ -241,8 +241,12 @@ def init : List Instr :=
     zero7 :: (List.range ((K.w * K.J - K.kbytes + 7) / 8)).map (fun i => st .x7 (K.bits + K.kbytes + 8 * i)) ++
     [.movz .x .x19 (BitVec.ofNat 16 K.J) 0]
 
+/-- `[k]G` into `A`, its additions `add`. -/
+def combWith (publicLookup : Bool) (add : Prog isa) : Prog isa :=
+  .seq (.block K.init) (.loop (K.stepWith publicLookup add) (.nonzero .x .x19))
+
 /-- `[k]G` into `A`. -/
-def comb (publicLookup : Bool := false) (pa : Option (String × Nat) := none) : Prog isa :=
+def comb (publicLookup : Bool := false) (pa : Option AddFn := none) : Prog isa :=
   .seq (.block K.init) (.loop (K.step publicLookup pa) (.nonzero .x .x19))
 
 end TCombCfg

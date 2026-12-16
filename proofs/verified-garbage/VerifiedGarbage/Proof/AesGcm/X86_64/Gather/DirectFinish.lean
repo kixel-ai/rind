@@ -40,8 +40,8 @@ theorem word_ok (wide : Bool) (s : State) {S K O G : Addr} {i : Nat}
     refine ⟨?_,?_,?_,rfl,rfl,fun _ _ _ _ => rfl⟩
     · simp only [mem_setReg,mem_arithFlags,xw,ite_true,xb]
       first | rw [←writeW_xor32,←writeW_xor32]; congr 1 <;> simp | rw [←writeW_xor64,←writeW_xor64]
-    · simp only [gpr_setReg,ite_true,off]; exact (BitVec.ofNat_add _ _).symm
-    · intro r h₁ h₂; simp [gpr_setReg,h₁,h₂]
+    · simp only [gpr_setReg, gpr_arithFlags,ite_true,off]; exact (BitVec.ofNat_add _ _).symm
+    · intro r h₁ h₂; simp [gpr_setReg, h₁,h₂]
 
 theorem byte_ok (s : State) {S K O G : Addr} {i n : Nat}
     (src : s.gpr .rbx=S) (key : s.gpr .rdx=K) (out : s.gpr .rsi=O) (auth : s.gpr .rdi=G)

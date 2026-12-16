@@ -61,6 +61,14 @@ theorem setRcx_ok (s : State) (k : Nat) (hk : k < 2 ^ 32) :
   · intro r hr; simp [gpr_setReg, hr]
   all_goals rfl
 
+theorem clrRcx_ok (s : State) :
+    ∃ s', runBlock isa [.alu32 .xor .rcx (.reg .rcx)] s = some s' ∧ s'.gpr .rcx = BitVec.ofNat 64 0 ∧
+      (∀ r, r ≠ .rcx → s'.gpr r = s.gpr r) ∧ s'.mem = s.mem ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
+  refine ⟨_, by xrun [], ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [gpr_setReg, gpr_arithFlags, ite_true]; rfl
+  · intro r hr; simp [gpr_setReg, gpr_arithFlags, hr]
+  all_goals rfl
+
 /-- What `tagLenOk` keeps. -/
 structure Keeps (s s' : State) : Prop where
   gpr : ∀ r, r ≠ .rcx → s'.gpr r = s.gpr r
@@ -84,7 +92,7 @@ theorem setIf_ok {s : State} {c : Cond} {b : Bool} (hc : isa.eval c s = some b) 
 /-- `tagLenOk`: ZF is clear iff the tag length is allowed. -/
 theorem tagLenOk_ok (s : State) {t : Nat} (h : s.gpr .rbx = BitVec.ofNat 64 t) (ht : t < 2 ^ 64) :
     WP isa tagLenOk s fun s' => s'.zf = some (!Spec.Gcm.tagLenOk t) ∧ Keeps s s' := by
-  obtain ⟨s₁, run₁, hcx₁, hg₁, -, -, hm₁, hrd₁, hwr₁⟩ := setRcx_ok s 0 (by decide)
+  obtain ⟨s₁, run₁, hcx₁, hg₁, hm₁, hrd₁, hwr₁⟩ := clrRcx_ok s
   have hbx₁ : s₁.gpr .rbx = BitVec.ofNat 64 t := by rw [hg₁ _ (by decide), h]
   obtain ⟨s₂, run₂, -, hc₂, hg₂, hm₂, hrd₂, hwr₂⟩ := cmpImm_ok s₁ .rbx hbx₁ ht (show 4 < 2 ^ 31 by decide)
   have k₂ : Keeps s s₂ := ⟨fun r hr => by rw [hg₂, hg₁ r hr], hm₂.trans hm₁, hrd₂.trans hrd₁, hwr₂.trans hwr₁⟩
@@ -172,18 +180,18 @@ theorem recv_ok {s : State} (he : Env Ctx St W SP s N) {t : Nat} (hbx : s.gpr .r
   have w₁ := he.perm.wW (show 256 + 8 ≤ N by omega_using [hN]) hN'
   have w₂ := he.perm.wW (show 264 + 8 ≤ N by omega_using [hN]) hN'
   obtain ⟨s₁, run₁, hm₁, hdi, hsi₁, hcx, hg₁, hrd₁, hwr₁⟩ : ∃ s₁, runBlock isa
-      ([.mov32 .rax (imm 0), .store (at_ .r15 rO) .rax, .store (at_ .r15 (rO + 8)) .rax] ++
+      ([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 rO) .rax, .store (at_ .r15 (rO + 8)) .rax] ++
         ptr .rdi .r15 rO ++ [.mov .rcx (.reg .rbx)]) s = some s₁ ∧
       s₁.mem = (s.mem.writeW (W + BitVec.ofNat 64 256) (0 : BitVec 64)).writeW
         (W + BitVec.ofNat 64 256 + BitVec.ofNat 64 8) (0 : BitVec 64) ∧
       s₁.gpr .rdi = W + BitVec.ofNat 64 256 ∧ s₁.gpr .rsi = T ∧ s₁.gpr .rcx = BitVec.ofNat 64 t ∧
       (∀ r, r ≠ .rax → r ≠ .rdi → r ≠ .rcx → s₁.gpr r = s.gpr r) ∧ s₁.rd = s.rd ∧ s₁.wr = s.wr := by
     refine ⟨_, by xrun [h15, w₁, w₂], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [mem_setReg, add_ofNat_assoc]; rfl
-    · simp [gpr_setReg, h15]
-    · simp [gpr_setReg, hsi]
-    · simp [gpr_setReg, hbx]
-    · intro r a b c; simp [gpr_setReg, a, b, c]
+    · simp only [mem_setReg, mem_arithFlags, add_ofNat_assoc]; rfl
+    · simp [gpr_setReg, gpr_arithFlags, h15]
+    · simp [gpr_setReg, gpr_arithFlags, hsi]
+    · simp [gpr_setReg, gpr_arithFlags, hbx]
+    · intro r a b c; simp [gpr_setReg, gpr_arithFlags, a, b, c]
     all_goals rfl
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   have he₁ : Env Ctx St W SP s₁ N := he.keep (fun r hr => by
@@ -220,7 +228,7 @@ theorem cmp_ok (hN : 272 ≤ N) {o : Nat} (ho : o = 0 ∨ o = 112) {s : State} (
   have w₁ := he.perm.wW (show 240 + 8 ≤ N by omega) L.nlt
   have w₂ := he.perm.wW (show 248 + 8 ≤ N by omega) L.nlt
   obtain ⟨s₁, run₁, hm₁, hdi, hsi, hcx, hg₁, hrd₁, hwr₁⟩ : ∃ s₁, runBlock isa
-      ([.mov32 .rax (imm 0), .store (at_ .r15 vO) .rax, .store (at_ .r15 (vO + 8)) .rax] ++
+      ([.alu32 .xor .rax (.reg .rax), .store (at_ .r15 vO) .rax, .store (at_ .r15 (vO + 8)) .rax] ++
         ptr .rdi .r15 vO ++ ptr .rsi .r15 o ++ [.mov .rcx (.reg .rbx)]) s = some s₁ ∧
       s₁.mem = (s.mem.writeW (W + BitVec.ofNat 64 240) (0 : BitVec 64)).writeW
         (W + BitVec.ofNat 64 240 + BitVec.ofNat 64 8) (0 : BitVec 64) ∧
@@ -229,11 +237,11 @@ theorem cmp_ok (hN : 272 ≤ N) {o : Nat} (ho : o = 0 ∨ o = 112) {s : State} (
       (∀ r, r ≠ .rax → r ≠ .rdi → r ≠ .rsi → r ≠ .rcx → s₁.gpr r = s.gpr r) ∧ s₁.rd = s.rd ∧ s₁.wr = s.wr := by
     have hoi : o < 2 ^ 31 := by omega
     refine ⟨_, by xrun [h15, w₁, w₂], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-    · simp only [mem_setReg, add_ofNat_assoc]; rfl
-    · simp [gpr_setReg, h15]
-    · simp [gpr_setReg, h15, imm_eq hoi]
-    · simp [gpr_setReg, hbx]
-    · intro r a b c d; simp [gpr_setReg, a, b, c, d]
+    · simp only [mem_setReg, mem_arithFlags, add_ofNat_assoc]; rfl
+    · simp [gpr_setReg, gpr_arithFlags, h15]
+    · simp [gpr_setReg, gpr_arithFlags, h15, imm_eq hoi]
+    · simp [gpr_setReg, gpr_arithFlags, hbx]
+    · intro r a b c d; simp [gpr_setReg, gpr_arithFlags, a, b, c, d]
     all_goals rfl
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   have he₁ : Env Ctx St W SP s₁ N := he.keep (fun r hr => by

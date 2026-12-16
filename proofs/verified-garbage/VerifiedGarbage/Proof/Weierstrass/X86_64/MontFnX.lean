@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 import VerifiedGarbage.Proof.Mont.X86_64.SqrPX
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.Mont
 public import VerifiedGarbage.Proof.Framework.X86_64.VecKeep
@@ -146,6 +147,12 @@ theorem apart_off (base : Addr) {a n o k : Nat} (h : a + n ≤ o ∨ o + k ≤ a
     rw [off_off, Nat.add_zero]; exact Offset.add_add base a i, ofs_off0 base (by omega_using [hw, hi])]
   omega_using [h, hi]
 
+/-- An operand's offset as the functions take it: apart from their own working space. -/
+abbrev Arg9 (Z x : Nat) : Prop := (x + 72 ≤ 3520 ∨ 4096 ≤ x) ∧ x + 72 ≤ Z
+
+theorem Arg9.low {Z x : Nat} (h : x + 72 ≤ 3520) (hZ : 4096 ≤ Z) : Arg9 Z x :=
+  ⟨Or.inl h, by omega_using [h, hZ]⟩
+
 /-! ## The product and the square -/
 
 /-- What the core of a branch leaves: only the registers of the rows and the
@@ -173,7 +180,7 @@ theorem fnTmp_val : (fnMod true).tmp = 4024 := rfl
 /-- The square, its low words in the temporary area and its high words in
 `xWin 9`, before its reduction. -/
 theorem sqrRows_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 4096 ≤ Z) {a : Nat}
-    (hbx : s.gpr .rbx = off base a) (ha : a + 72 ≤ 3520) :
+    (hbx : s.gpr .rbx = off base a) (ha : Arg9 Z a) :
     WP isa (.block ((List.range 8).flatMap (sRowV (fnMod true) .rbx 0 0) ++ sDiag (fnMod true) .rbx 0 0)) s fun s' =>
       KeepRegs (.rax :: .rcx :: .rdx :: xRegs) s s' ∧ Outside base fnTmp 72 s.mem s'.mem ∧
       wordsVal s'.mem base (fnMod true).tmp 9 + (2 ^ 64) ^ 9 * hval (xg s') 9 9 =
@@ -182,7 +189,7 @@ theorem sqrRows_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ :
   have hs₁ := hs.toC
   obtain hp := ptrC_of hs hbx (show a + 72 ≤ Z by omega_using [hZ, ha]) (by decide) (Or.inr (Or.inr rfl))
   obtain hat := apart_off base (show a + 72 ≤ (fnMod true).tmp ∨ _ by rw [fnTmp_val]; omega_using [ha])
-    (show a + 72 ≤ 2 ^ 64 by omega_using [ha]) (k := 72)
+    (show a + 72 ≤ 2 ^ 64 by omega_using [ha, hnw]) (k := 72)
   obtain htmp : (fnMod true).tmp + 72 ≤ Z := by rw [fnTmp_val]; omega_using [hZ]
   rw [WP.block_append_iff]
   refine WP.mono (sRows_ok hs₁ hp (M := fnMod true) (a := 0) (by omega_using []) htmp hat 7 (by omega_using []))
@@ -195,7 +202,7 @@ theorem sqrRows_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ :
   obtain hs₃ : ScrC s₃ base Z 0 := ⟨by rw [g₃]; exact hs₂.rdi, by rw [wr₃]; exact hs₂.wr, hs₂.nowrap⟩
   obtain hp₃ : PtrC s₃ .rbx (off base a) 72 0 := hp₂.of_store (by rw [g₃]) rd₃ wr₃
   rw [← List.singleton_append, WP.block_append_iff]
-  refine WP.mono (movZero_ok s₃ (xAcc 17)) fun s₄ ⟨z₄, _, _, k₄⟩ => ?_
+  refine WP.mono (xorzero_ok s₃ (xAcc 17)) fun s₄ ⟨z₄, k₄⟩ => ?_
   obtain hs₄ := hs₃.of_keeps k₄ (by simpa using (xAcc_ne 17).2.2.2.1.symm)
   obtain hp₄ := hp₃.of_keeps k₄ (fun t ht => by
     simp only [List.mem_singleton] at ht; exact ht ▸ mem_rowRegs_x (xAcc_ne _).2.2.2.2)
@@ -238,8 +245,8 @@ theorem sqrRows_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ :
       rw [← hf]
       simp only [hm₅, m₃, word_off]
       exact congrArg BitVec.toNat ((writeW_outside _ _ _ (by omega_using [hnw, htmp])).word
-        (by rw [fnTmp_val]; omega_using [ha, hj]) (by omega_using [ha, hj]) |>.trans
-        (O₂.word (by rw [fnTmp_val]; omega_using [ha, hj]) (by omega_using [ha, hj])))
+        (by rw [fnTmp_val]; omega_using [ha, hj]) (by omega_using [ha, hj, hnw]) |>.trans
+        (O₂.word (by rw [fnTmp_val]; omega_using [ha, hj]) (by omega_using [ha, hj, hnw])))
   obtain hA : wordsVal s.mem base a 9 = hval f 0 9 := by
     rw [← hf, ← wordsVal_hval s.mem (off base a) 0 0 9, Nat.mul_zero, Nat.add_zero, wordsVal_off, Nat.add_zero]
   obtain hAl : wordsVal s.mem base a 9 < (2 ^ 64) ^ 9 := by rw [← Nat.pow_mul]; exact wordsVal_lt _ _ _ 9
@@ -272,7 +279,7 @@ theorem sqrRows_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ :
     rw [O₆ x hx', hm₅, O₃ x (by omega_using [hx']), O₂ x hx']
 
 theorem sqrCore_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 4096 ≤ Z) {a m : Nat}
-    (hbx : s.gpr .rbx = off base a) (ha : a + 72 ≤ 3520)
+    (hbx : s.gpr .rbx = off base a) (ha : Arg9 Z a)
     (hm : m + 1 = 512 * (2 ^ 64) ^ 8) (hB : wordsVal s.mem base a 9 < m) :
     WP isa (.block sqrCore) s
       (Core m base (wordsVal s.mem base a 9) (wordsVal s.mem base a 9) s) := by
@@ -330,7 +337,7 @@ theorem ldPtr_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (r p : 
   simp only [RegUpd.gpr_setReg_of_ne _ _ hq]
 
 /-- `copyW k i`: words `i … i + k - 1` of `[a]` into the temporary area. -/
-theorem copyW_ok {base : Addr} {Z : Nat} (hZ : 4096 ≤ Z) {a : Nat} (ha : a + 72 ≤ 3520) :
+theorem copyW_ok {base : Addr} {Z : Nat} (hZ : 4096 ≤ Z) {a : Nat} (ha : Arg9 Z a) :
     ∀ (k i : Nat) {s : State}, Scr s base Z → s.gpr .rbx = off base a → i + k ≤ 9 →
       WP isa (.block (copyW k i)) s fun s' =>
         (∀ j, i ≤ j → j < i + k → Mont.word s'.mem base (fnTmp + 8 * j) = Mont.word s.mem base (a + 8 * j)) ∧
@@ -355,14 +362,14 @@ theorem copyW_ok {base : Addr} {Z : Nat} (hZ : 4096 ≤ Z) {a : Nat} (ha : a + 7
       k₃.wr.trans (wr₂.trans k₁.2.2.2)⟩, fun x hx => ?_⟩
     · rcases Nat.eq_or_lt_of_le h1 with rfl | h1
       · rw [O₃.word (by omega_using []) (by omega_using [hk, hft]), m₂, word_writeW_self, v₁]
-      · rw [w₃ j (by omega_arith) (by omega_using [h2]), O₂.word (by omega_using [ha, hk, hft, h2]) (by omega_using [ha, hk, h2])]
+      · rw [w₃ j (by omega_arith) (by omega_using [h2]), O₂.word (by omega_using [ha, hk, hft, h2]) (by omega_using [ha, hk, h2, hnw])]
     · rw [k₃.gpr r hr, g₂, k₁.1 r (by simpa using hr)]
     · rw [O₃ x (by omega_using [hx]), O₂ x (by omega_using [hx])]
 
 /-- The product: `[a]` copied into the temporary area, `rbx = ws + b`, the
 rows, reading `[a]` there, and the reduction. -/
 theorem mulX_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 4096 ≤ Z) {a b m : Nat}
-    (hbx : s.gpr .rbx = off base a) (hcx : s.gpr .rcx = off base b) (ha : a + 72 ≤ 3520) (hb : b + 72 ≤ 3520)
+    (hbx : s.gpr .rbx = off base a) (hcx : s.gpr .rcx = off base b) (ha : Arg9 Z a) (hb : Arg9 Z b)
     (hm : m + 1 = 512 * (2 ^ 64) ^ 8) (hB : wordsVal s.mem base b 9 < m) :
     WP isa (.block mulX) s (Mid m base (wordsVal s.mem base a 9) (wordsVal s.mem base b 9) s) := by
   have hnw := hs.nowrap
@@ -383,7 +390,7 @@ theorem mulX_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 40
   obtain hat : ∀ n < 9, Apart base ((fnMod true).tmp + 8 * n) 8 base (fnMod true).tmp (8 * n) := fun n hn i hi => by
     rw [ofs_off base (by rw [hft, hft']; omega_using [hn, hi])]; omega_using []
   obtain hbt : Apart (off base b) 0 72 base (fnMod true).tmp 72 :=
-    apart_off base (by rw [hft, hft']; omega_using [hb]) (by omega_using [hb])
+    apart_off base (by rw [hft, hft']; omega_using [hb]) (by omega_using [hb, hnw])
   rw [WP.block_append_iff]
   refine WP.mono (xRows_ok hs₂.toC hpa hpb (M := fnMod true) (a := fnTmp) (b := 0) (by rw [hft']; omega_using [hZ])
     (by omega_using []) (by rw [hft, hft']; omega_using [hZ]) hat hbt 8 (Nat.le_refl _)) fun s₃ ⟨k₃, O₃, e₃⟩ => ?_
@@ -396,7 +403,7 @@ theorem mulX_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 40
     exact hval_congr fun j _ hj => by rw [w₁ j (by omega_using []) (by omega_using [hj])]
   obtain hB₁ : wordsVal s₂.mem (off base b) 0 9 = wordsVal s.mem base b 9 := by
     rw [wordsVal_off, Nat.add_zero, hm₂]
-    exact O₁.wordsVal (by rw [hft']; omega_using [hb]) (by omega_using [hb])
+    exact O₁.wordsVal (by rw [hft']; omega_using [hb]) (by omega_using [hb, hnw])
   obtain e₃' : wordsVal s₃.mem base (fnMod true).tmp 9 + (2 ^ 64) ^ 9 * hval (xg s₃) 9 9 =
       wordsVal s.mem base a 9 * wordsVal s.mem base b 9 := by
     have := e₃; rw [hB₁, hA₁] at this; exact this
@@ -415,7 +422,7 @@ theorem mulX_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 40
 
 /-- The square. -/
 theorem sqrX_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 4096 ≤ Z) {a m : Nat}
-    (hbx : s.gpr .rbx = off base a) (ha : a + 72 ≤ 3520)
+    (hbx : s.gpr .rbx = off base a) (ha : Arg9 Z a)
     (hm : m + 1 = 512 * (2 ^ 64) ^ 8) (hB : wordsVal s.mem base a 9 < m) :
     WP isa (.block sqrX) s (Mid m base (wordsVal s.mem base a 9) (wordsVal s.mem base a 9) s) :=
   WP.mono (sqrCore_ok hs hZ hbx ha hm hB) fun _ h => h.mid
@@ -471,8 +478,8 @@ theorem restores_ok (s : State) :
 
 /-- The exit, from `o` in `rsi` and `W` in `xWin 9`: `[o] = (W - 1) mod m`,
 `rdi = ws`, the saved registers out of `xmm0`–`xmm5`. -/
-theorem exit_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 4096 ≤ Z) {o m : Nat}
-    (ho : o + 72 ≤ 3520)
+theorem exit_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) {o m : Nat}
+    (ho : Arg9 Z o)
     (hso : s.gpr .rsi = BitVec.ofNat 64 o) (hm : m + 1 = 512 * (2 ^ 64) ^ 8)
     (hT1 : 1 ≤ hval (xg s) 9 9) (hT : hval (xg s) 9 9 ≤ 2 * m) :
     WP isa (.block exit) s fun s' =>
@@ -484,7 +491,7 @@ theorem exit_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 40
       ∀ x, (ofs base x < o ∨ o + 72 ≤ ofs base x) → (ofs base x < fnTmp ∨ fnTmp + 72 ≤ ofs base x) →
         s'.mem x = s.mem x := by
   have hnw := hs.nowrap
-  obtain ho64 : o < 2 ^ 64 := by omega_using [ho]
+  obtain ho64 : o < 2 ^ 64 := by omega_using [ho, hnw]
   have hft : fnTmp = 4024 := rfl
   simp only [exit, List.append_assoc]
   rw [WP.block_append_iff]
@@ -493,7 +500,7 @@ theorem exit_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 40
   obtain hs₁ : ScrC s₁ base Z o := ⟨by rw [d₁, hso, hs.rdi], by rw [k₁.2.2.2]; exact hs.wr, hnw⟩
   obtain hx₁ : hval (xg s₁) 9 9 = hval (xg s) 9 9 := hval_congr fun c _ _ => by
     simp only [xg]; rw [k₁.1 _ (by simpa using (xAcc_ne c).2.2.2.1)]
-  obtain hc := xCanon_ok hs₁ (o := o) (by omega_using [hZ, ho]) hm (by rw [hx₁]; exact hT1) (by rw [hx₁]; exact hT)
+  obtain hc := xCanon_ok hs₁ (o := o) (by omega_using [ho]) hm (by rw [hx₁]; exact hT1) (by rw [hx₁]; exact hT)
   rw [← xCanon_at o] at hc
   rw [WP.block_append_iff]
   refine WP.mono (WP.vecKeep (by decide) hc) fun s₂ ⟨⟨e₂, k₂, O₂⟩, x₂, _⟩ => ?_
@@ -592,7 +599,7 @@ from the pointers to `[a]` and `[b]` in `rbx` and `rcx` and ZF set iff
 `a = b`, `Mid`. -/
 def MidOk (mid : Prog isa) (m : Nat) : Prop :=
   ∀ (Z : Nat), 4096 ≤ Z → ∀ (s : State) (base : Addr) (a b : Nat), Scr s base Z → s.gpr .rbx = off base a →
-    s.gpr .rcx = off base b → s.zf = some (decide (a = b)) → a + 72 ≤ 3520 → b + 72 ≤ 3520 →
+    s.gpr .rcx = off base b → s.zf = some (decide (a = b)) → Arg9 Z a → Arg9 Z b →
     wordsVal s.mem base b 9 < m →
     WP isa mid s (Mid m base (wordsVal s.mem base a 9) (wordsVal s.mem base b 9) s)
 
@@ -603,7 +610,7 @@ the function changes only `fnClob`, `[o]` and its temporary area, bytes
 `fnTmp` to 4095. -/
 theorem fnShape_ok {mid : Prog isa} (hsc : scalCode mid = true) {s : State} {base : Addr} {Z : Nat}
     (hs : Scr s base Z) (hZ : 4096 ≤ Z) {m : Nat} (hm : m + 1 = 512 * (2 ^ 64) ^ 8) (hmid : MidOk mid m)
-    (ho : argOf s .rsi + 72 ≤ 3520) (ha : argOf s .rdx + 72 ≤ 3520) (hb : argOf s .rcx + 72 ≤ 3520)
+    (ho : Arg9 Z (argOf s .rsi)) (ha : Arg9 Z (argOf s .rdx)) (hb : Arg9 Z (argOf s .rcx))
     (hB : wordsVal s.mem base (argOf s .rcx) 9 < m) :
     WP isa (.seq (.block zext) (.seq (.block setup) (.seq mid (.block exit)))) s fun s' =>
       wordsVal s'.mem base (argOf s .rsi) 9 < m ∧
@@ -625,7 +632,7 @@ theorem fnShape_ok {mid : Prog isa} (hsc : scalCode mid = true) {s : State} {bas
   obtain ⟨k₂, O₂, hW1, hW2, U, eW⟩ := M₂
   obtain hs₂ : Scr s₂ base Z := ⟨(k₂.gpr _ (by decide)).trans hs₁.rdi, k₂.wr ▸ hs₁.wr, hnw⟩
   obtain si₂ : s₂.gpr .rsi = BitVec.ofNat 64 o := by rw [k₂.gpr _ (by decide), si₁]
-  refine WP.mono (exit_ok hs₂ hZ ho si₂ hm hW1 hW2) fun s₃ ⟨e₃, b₃, p₃, r12₃, r13₃, r14₃, r15₃, k₃, O₃⟩ => ?_
+  refine WP.mono (exit_ok hs₂ ho si₂ hm hW1 hW2) fun s₃ ⟨e₃, b₃, p₃, r12₃, r13₃, r14₃, r15₃, k₃, O₃⟩ => ?_
   obtain hmo : 0 < m := by omega_using [hW1, hW2]
   refine ⟨by rw [e₃]; exact Nat.mod_lt _ hmo, by rw [e₃, Nat.mod_mul_mod, Nat.mul_comm, eW, Nat.add_mul_mod_self_right],
     ⟨fun r hr => ?_, by rw [k₃.rd, k₂.rd, k₁.rd], by rw [k₃.wr, k₂.wr, k₁.wr]⟩, fun x hx hx' => ?_⟩
@@ -653,8 +660,8 @@ theorem midX_ok {m : Nat} (hm : m + 1 = 512 * (2 ^ 64) ^ 8) :
 
 /-- `[o] = [a] [b] 2⁻⁵⁷⁶ mod p` for P-521's `p = m`, with BMI2 and ADX. -/
 theorem mulFnX_ok {s : State} {base : Addr} {Z : Nat} (hs : Scr s base Z) (hZ : 4096 ≤ Z) {m : Nat}
-    (hm : m + 1 = 512 * (2 ^ 64) ^ 8) (ho : argOf s .rsi + 72 ≤ 3520) (ha : argOf s .rdx + 72 ≤ 3520)
-    (hb : argOf s .rcx + 72 ≤ 3520) (hB : wordsVal s.mem base (argOf s .rcx) 9 < m) :
+    (hm : m + 1 = 512 * (2 ^ 64) ^ 8) (ho : Arg9 Z (argOf s .rsi)) (ha : Arg9 Z (argOf s .rdx))
+    (hb : Arg9 Z (argOf s .rcx)) (hB : wordsVal s.mem base (argOf s .rcx) 9 < m) :
     WP isa mulFnX s fun s' =>
       wordsVal s'.mem base (argOf s .rsi) 9 < m ∧
       wordsVal s'.mem base (argOf s .rsi) 9 * (2 ^ 64) ^ 9 % m =

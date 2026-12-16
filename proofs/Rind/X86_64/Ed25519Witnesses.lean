@@ -1,6 +1,6 @@
 module
 public import Rind.HypothesisWitness
-public import Rind.X86_64.Ed25519Verify
+public import Rind.X86_64.Ed25519Keys
 public import Rind.X86_64.X25519Bytes
 public import Rind.VgCurve25519
 -- BEGIN x86_64
@@ -63,6 +63,10 @@ theorem ed25519Parse (h : Runs) (hm : Msm.MsmRuns) (hs : RunsSha512) (hc : NoCur
 theorem ed25519LoadIfma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_from_seed_and_public_key_ifma := by
   obtain ⟨t, ht⟩ := hc
   exact ⟨h, t, ht, bytes 32#usize, bytes 32#usize, trivial⟩
+
+theorem ed25519Pkcs8Ifma (h : Runs) (hc : Ifma) : hypotheses_of% ed25519_pkcs8_ifma_panic_free := by
+  obtain ⟨t, ht⟩ := hc
+  exact ⟨h, t, ht, bytes 32#usize, trivial⟩
 
 theorem ed25519ParseIfma (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hc : Ifma) :
     hypotheses_of% ed25519_public_key_new_ifma := by

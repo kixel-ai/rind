@@ -15,5 +15,5 @@ public def rind.vg.x86_64.vg_rsa_public_precompute_adx :
   rind.vg.ofVerified rind.vg.x86_64.vg_rsa_public_precompute_adx.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_rsa_public_precompute_adx' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_rsa_public_precompute_adx

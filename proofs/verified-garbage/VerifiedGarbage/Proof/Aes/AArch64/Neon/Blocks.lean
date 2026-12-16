@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Aes.AArch64.Neon.Crypt8
+public import VerifiedGarbage.Proof.Framework.AArch64.CallLink
 public import VerifiedGarbage.Proof.Aes.AArch64.Aese.Blocks
 public import VerifiedGarbage.Proof.Aes.Vector
 public import VerifiedGarbage.Proof.Framework.AArch64.Tbl
@@ -777,14 +778,49 @@ theorem advance_wp {s : State} {c : Nat} (h4 : s.gpr .x4 = BitVec.ofNat 64 c) (h
 
 /-! ## The groups -/
 
+/-- What a call of one keeps. -/
+structure Kept8 (s₀ s : State) : Prop where
+  rd : s.rd = s₀.rd
+  wr : s.wr = s₀.wr
+  sp : s.sp = s₀.sp
+  keep : ∀ r, r ∉ [Reg.x6, .x7, kp, cnt, .x11, .x16, .x17] → s.gpr r = s₀.gpr r
+  frame : Frame [⟨s₀.gpr sb, 64⟩] s₀.mem s.mem
+
 /-- What a transformation of eight blocks does: `f R w` to each, with the
 round keys as `EncPre` has them. -/
 def CryptOk (crypt8 : Prog isa) (f : Nat → List Byte → Spec.Aes.State → Spec.Aes.State) : Prop :=
   ∀ {s₀ : State} {R : Nat} {w : List Byte} {S : Nat → Spec.Aes.State}, EncPre s₀ R w →
-    InRel (QA s₀) S → WP isa crypt8 s₀ fun s => Ctx s₀ s ∧ InRel (QB s) (fun b => f R w (S b))
+    InRel (QA s₀) S → WP isa crypt8 s₀ fun s => Kept8 s₀ s ∧ InRel (QB s) (fun b => f R w (S b))
 
-theorem encrypt8_cryptOk : CryptOk encrypt8 Spec.Aes.cipher := fun hp hin => encrypt8_ok hp hin
-theorem decrypt8_cryptOk : CryptOk decrypt8 Spec.Aes.invCipher := fun hp hin => decrypt8_ok hp hin
+/-- A transformation, from the code it calls. -/
+theorem cryptOk_call {n : String} {c : Prog isa} {f : Nat → List Byte → Spec.Aes.State → Spec.Aes.State}
+    (hc : CallLink.Leaf [.x11] c)
+    (h : ∀ {s₀ : State} {R : Nat} {w : List Byte} {S : Nat → Spec.Aes.State}, EncPre s₀ R w → InRel (QA s₀) S →
+      WP isa c s₀ fun s => Ctx s₀ s ∧ InRel (QB s) (fun b => f R w (S b))) :
+    CryptOk (Impl.CallLink.AArch64.viaReg .x11 n c) f := fun {s₀ R w S} hp hin => by
+  obtain ht : ∀ r, r ≠ .x11 → r ∉ linkRegs → (s₀.write .x .x11 (s₀.gpr .x30)).callEntry.gpr r = s₀.gpr r :=
+    fun r h11 hl => (State.callEntry_gpr _ hl).trans (RegUpd.gpr_write_of_ne s₀ .x _ h11)
+  refine CallLink.viaReg_wp (Q := fun s => Ctx (s₀.write .x .x11 (s₀.gpr .x30)).callEntry s ∧
+      InRel (QB s) (fun b => f R w (S b))) hc (by decide) ?_
+    fun u ⟨hk, hu⟩ => ⟨⟨hk.rd, hk.wr, hk.sp, fun r hr => ?_, ?_⟩, hu⟩
+  · obtain hb := ht sb (by decide) (by decide)
+    refine h ⟨by rw [hb]; exact hp.scr, hp.rounds, (ht _ (by decide) (by decide)).trans hp.x1,
+      by rw [hb]; exact hp.keys, hp.len⟩ (fun b hb i hi j hj => hin b hb i hi j hj)
+  · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    by_cases h30 : r = .x30
+    · subst h30; rw [RegUpd.gpr_write_self, BitVec.setWidth_eq]
+    · rw [RegUpd.gpr_write_of_ne u .x _ h30, hk.keep r hr.1 hr.2.1 hr.2.2.1 hr.2.2.2.1]
+      refine ht r hr.2.2.2.2.1 ?_
+      simp only [linkRegs, List.mem_cons, List.not_mem_nil, or_false, not_or]
+      exact ⟨hr.2.2.2.2.2.1, hr.2.2.2.2.2.2, h30⟩
+  · have e := hk.frame
+    rw [ht sb (by decide) (by decide)] at e
+    exact e
+
+theorem encrypt8_cryptOk : CryptOk encrypt8Call Spec.Aes.cipher :=
+  cryptOk_call ⟨by lit_decide, by lit_decide⟩ encrypt8_ok
+theorem decrypt8_cryptOk : CryptOk decrypt8Call Spec.Aes.invCipher :=
+  cryptOk_call ⟨by lit_decide, by lit_decide⟩ decrypt8_ok
 
 /-- The words hold the states their bytes make. -/
 theorem inRel_st (Q : Nat → BitVec 128) : InRel Q (fun b => st (Q b)) := by
@@ -857,12 +893,12 @@ theorem group_ok (hcr : CryptOk crypt8 f) (hscr : (⟨b, 2048⟩ : Region) ∈ w
       by rw [hm₁, hb₁]; exact hi.keys, hi.len⟩
   refine WP.seq (WP.mono (hcr hp (inRel_st (QA s₁))) fun s₂ h₂ => ?_)
   obtain ⟨hc₂, hin₂⟩ := h₂
-  obtain keep₂ : ∀ r, r ≠ .x6 → r ≠ .x7 → r ≠ kp → r ≠ cnt → s₂.gpr r = s.gpr r :=
-    fun r h6 h7 hk hc => (hc₂.keep r h6 h7 hk hc).trans (hg₁ r h6)
+  obtain keep₂ : ∀ r, r ∉ [Reg.x6, .x7, kp, cnt, .x11, .x16, .x17] → s₂.gpr r = s.gpr r :=
+    fun r hr => (hc₂.keep r hr).trans (hg₁ r (by rintro rfl; exact hr (by decide)))
   obtain hx3₂ : s₂.gpr .x3 = D + BitVec.ofNat 64 (16 * (8 * g)) :=
-    (keep₂ .x3 (by decide) (by decide) (by decide) (by decide)).trans hi.hx3
+    (keep₂ .x3 (by decide)).trans hi.hx3
   obtain hx4₂ : s₂.gpr .x4 = BitVec.ofNat 64 (n - 8 * g) :=
-    (keep₂ .x4 (by decide) (by decide) (by decide) (by decide)).trans hi.hx4
+    (keep₂ .x4 (by decide)).trans hi.hx4
   obtain fr₂ : Frame [⟨b, 64⟩] s.mem s₂.mem := by
     have := hc₂.frame
     rwa [hb₁, hm₁] at this
@@ -892,9 +928,10 @@ theorem group_ok (hcr : CryptOk crypt8 f) (hscr : (⟨b, 2048⟩ : Region) ∈ w
   obtain sp₄ : s₄.sp = sp := by rw [hsp₄, hsp₃, hc₂.sp, hsp₁, hi.hsp]
   by_cases h8 : 8 < n - 8 * g
   · obtain ⟨x3₄, x4₄⟩ := hmore h8
-    obtain keep₄ : ∀ r, r ≠ .x6 → r ≠ .x7 → r ≠ kp → r ≠ cnt → r ≠ .x3 → r ≠ .x4 →
-        s₄.gpr r = s.gpr r := fun r h6 h7 hk hc h3 h4 =>
-      (hg₄ r h6 h3 h4).trans ((hg₃ r h6).trans (keep₂ r h6 h7 hk hc))
+    obtain keep₄ : ∀ r, r ∉ [Reg.x6, .x7, kp, cnt, .x11, .x16, .x17] → r ≠ .x3 → r ≠ .x4 →
+        s₄.gpr r = s.gpr r := fun r hr h3 h4 =>
+      have h6 : r ≠ .x6 := by rintro rfl; exact hr (by decide)
+      (hg₄ r h6 h3 h4).trans ((hg₃ r h6).trans (keep₂ r hr))
     obtain keys₄ : KeysAt s₄.mem b R w := by
       rw [hm₄]
       refine keysAt_frame hR14 hf₃ (fun r hr => ?_) (keysAt_frame hR14 fr₂ (fun r hr => ?_) hi.keys)
@@ -909,10 +946,8 @@ theorem group_ok (hcr : CryptOk crypt8 f) (hscr : (⟨b, 2048⟩ : Region) ∈ w
           rw [x3₄, hg₃ .x3 (by decide), hx3₂, BitVec.add_assoc, ← BitVec.ofNat_add,
             show 16 * (8 * g) + 128 = 16 * (8 * (g + 1)) by omega_using []]
         hx4 := by rw [x4₄, show n - 8 * g - 8 = n - 8 * (g + 1) by omega_using []]
-        hx5 := (keep₄ sb (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide)).trans hi.hx5
-        hx1 := (keep₄ .x1 (by decide) (by decide) (by decide) (by decide) (by decide)
-          (by decide)).trans hi.hx1
+        hx5 := (keep₄ sb (by decide) (by decide) (by decide)).trans hi.hx5
+        hx1 := (keep₄ .x1 (by decide) (by decide) (by decide)).trans hi.hx1
         hrd := rd₄
         hwr := wr₄
         hsp := sp₄
@@ -1019,7 +1054,7 @@ theorem encryptBlocks_correct (s : State) (hs : (Proof.Aes.blocksAArch64 Spec.Ae
     ∃ t s', Exec isa encryptBlocks s t s' ∧ abiPreserved s s' ∧
       (Proof.Aes.blocksAArch64 Spec.Aes.cipher).post s s' := by
   obtain ⟨t, s', he, h₂, h₃⟩ :=
-    WP.gprs (rs := preserved) (encryptBlocks_wp hs) (by lit_decide) (by lit_decide)
+    CallLink.WP.preservedLink (encryptBlocks_wp hs) (by lit_decide) (by lit_decide)
   exact ⟨t, s', he, ⟨h₃, Exec.sp he, Exec.preservedV he (by lit_decide)⟩, h₂⟩
 
 /-- `decryptBlocks`: one to four blocks one at a time (`OneBlock.few_wp`), any
@@ -1034,7 +1069,7 @@ theorem decryptBlocks_correct (s : State) (hs : (Proof.Aes.blocksAArch64 Spec.Ae
     ∃ t s', Exec isa decryptBlocks s t s' ∧ abiPreserved s s' ∧
       (Proof.Aes.blocksAArch64 Spec.Aes.invCipher).post s s' := by
   obtain ⟨t, s', he, h₂, h₃⟩ :=
-    WP.gprs (rs := preserved) (decryptBlocks_wp hs) (by lit_decide) (by lit_decide)
+    CallLink.WP.preservedLink (decryptBlocks_wp hs) (by lit_decide) (by lit_decide)
   exact ⟨t, s', he, ⟨h₃, Exec.sp he, Exec.preservedV he (by lit_decide)⟩, h₂⟩
 
 theorem encryptBlocks_ct : ConstantTime isa (Proof.Aes.blocksAArch64 Spec.Aes.cipher).pre

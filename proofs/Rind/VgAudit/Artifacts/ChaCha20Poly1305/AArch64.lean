@@ -15,7 +15,7 @@ public def rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2 :
   rind.vg.ofVerified rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_chacha20_poly1305_seal_sve2
 
 @[expose] public def rind.vg.aarch64.vg_chacha20_poly1305_open_sve2.artifact :=
@@ -26,7 +26,7 @@ public def rind.vg.aarch64.vg_chacha20_poly1305_open_sve2 :
   rind.vg.ofVerified rind.vg.aarch64.vg_chacha20_poly1305_open_sve2.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_chacha20_poly1305_open_sve2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_chacha20_poly1305_open_sve2
 
 @[expose] public def rind.vg.aarch64.vg_chacha20_poly1305_seal_neon.artifact :=
@@ -37,7 +37,7 @@ public def rind.vg.aarch64.vg_chacha20_poly1305_seal_neon :
   rind.vg.ofVerified rind.vg.aarch64.vg_chacha20_poly1305_seal_neon.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_chacha20_poly1305_seal_neon' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_chacha20_poly1305_seal_neon
 
 @[expose] public def rind.vg.aarch64.vg_chacha20_poly1305_open_neon.artifact :=
@@ -48,5 +48,5 @@ public def rind.vg.aarch64.vg_chacha20_poly1305_open_neon :
   rind.vg.ofVerified rind.vg.aarch64.vg_chacha20_poly1305_open_neon.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.aarch64.vg_chacha20_poly1305_open_neon' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.aarch64.vg_chacha20_poly1305_open_neon

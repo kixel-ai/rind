@@ -8,17 +8,20 @@ open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
 
 ```rust
     pub fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
-        use vg::{vg_ec_p384_public_key::*, vg_ec_p384_public_key_adx::*};
+        use vg::{vg_ec_p384_public_key::*, vg_ec_p384_public_key_avx2::*};
         let mut out = [0u8; 97];
         let mut scratch = Scratch::<1024>::new();
         let (o, s) = (&mut out, scratch.as_mut_ptr());
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, so none overlaps another, the stack, or the end of the
-        // address space. `self.0` proves the CPU has the ADX variant's
+        // address space. `self.0` proves the CPU has the AVX2 variant's
         // features.
         let ok = unsafe {
             match self.0 {
-                Some(_) => vg_ec_p384_public_key_adx(o, d, s),
+                Some(_) => {
+                    let _mcdt = crate::low::Mcdt::enter();
+                    vg_ec_p384_public_key_avx2(o, d, s)
+                }
                 None => vg_ec_p384_public_key(o, d, s),
             }
         };
@@ -30,12 +33,13 @@ open Aeneas Aeneas.Std Result VG.Spec.Weierstrass
     pub fn ecdsa_verify(self, public: &[u8; 97], e: &[u8; 48], sig: &[u8; 96]) -> bool {
         let mut scratch = Scratch::<1024>::new();
         let (e, len, s) = (e.as_ptr(), e.len(), scratch.as_mut_ptr());
+        let _mcdt = crate::low::Mcdt::enter();
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, `e` for `len` bytes, so none overlaps another, the stack, or
-        // the end of the address space. `self` proves the CPU has BMI2 and
-        // ADX.
+        // the end of the address space. `self` proves the CPU has AVX2,
+        // BMI2 and ADX.
         let ok = unsafe {
-            vg::vg_ecdsa_p384_verify_adx::vg_ecdsa_p384_verify_adx(public, e, len, sig, s)
+            vg::vg_ecdsa_p384_verify_avx2::vg_ecdsa_p384_verify_avx2(public, e, len, sig, s)
         };
         ok == 1
     }

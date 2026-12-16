@@ -701,6 +701,20 @@ impl KeyPair {
 
     pub static P521_SHA512_FIXED: SigningAlgorithm = ecdsa_signing(&verify::P521_SHA512_FIXED);
 
+    pub static P256_SHA256_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P256_SHA256_ASN1);
+
+    pub static P384_SHA384_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P384_SHA384_ASN1);
+
+    pub static P521_SHA512_ASN1: SigningAlgorithm = ecdsa_signing(&verify::P521_SHA512_ASN1);
+
+fn curve_oid(curve: CurveId) -> asn1::ObjectId {
+    match curve {
+        CurveId::P256 => P256::oid(),
+        CurveId::P384 => P384::oid(),
+        CurveId::P521 => P521::oid(),
+    }
+}
+
     pub static P256_SHA256_ASN1: VerificationAlgorithm =
         ecdsa_verification(CurveId::P256, HashId::Sha256, EcdsaEncoding::Asn1);
 
@@ -797,7 +811,8 @@ The model departs from the Rust in these ways, and adds no axiom:
 - `admin/prove` checks that the quotes hold every mention of `Key::` and
   `EcdsaKey::`, every `VerifyOps`, `EcdsaOps`, and `EcdsaPair` built, every
   `Key` a clone builds, and every read of an `ops`.
-- `verify_digest`, `sign_digest`, `from_spki`, `to_spki`, and the `to_*`
+- `EcdsaPublicKey` models `from_spki` with each descriptor’s curve OID.
+- `verify_digest`, `sign_digest`, `to_spki`, and the `to_*`
   encoders, which no theorem here is about, are quoted only because they
   share their `impl`, and are not modelled, nor are the ops they read. So
   are `Asn1`'s `sign` and `sign_digest`: no `SigningAlgorithm` here signs DER.

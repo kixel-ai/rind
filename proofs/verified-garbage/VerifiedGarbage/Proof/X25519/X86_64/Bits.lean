@@ -69,8 +69,8 @@ theorem bitsBody_eq : bitsBody =
     .alu .add .rbx (.imm 1),
     .alu .cmp .rbx (.imm 32)] := rfl
 
-theorem bits_eq : bits = .seq (.block [.mov32 .rbx (.imm 0)]) (.seq (.loop (.block bitsBody) .ne)
-    (.block [.mov32 .rax (.imm 0), .store8 (sc BITS) .rax, .store8 (sc (BITS + 1)) .rax,
+theorem bits_eq : bits = .seq (.block [.alu32 .xor .rbx (.reg .rbx)]) (.seq (.loop (.block bitsBody) .ne)
+    (.block [.alu32 .xor .rax (.reg .rax), .store8 (sc BITS) .rax, .store8 (sc (BITS + 1)) .rax,
       .store8 (sc (BITS + 2)) .rax, .mov32 .rax (.imm 1), .store8 (sc (BITS + 254)) .rax])) := rfl
 
 theorem ea_scalar (s : State) {k : Addr} (hk : s.gpr .rsi = k) {i : Nat}
@@ -316,22 +316,23 @@ theorem bits_ok {s : State} {base k : Addr} (hs : Scr s base) (hk : s.gpr .rsi =
       ∀ t < 255, s'.mem (off base (BITS + t)) =
         BitVec.ofNat 8 (bit (Spec.X25519.decodeScalar25519 (Spec.X25519.bytesAt s.mem k 32)) t) := by
   rw [bits_eq]
-  refine WP.seq (WP.mono (show WP isa (.block [.mov32 .rbx (.imm 0)]) s (fun s' =>
+  refine WP.seq (WP.mono (show WP isa (.block [.alu32 .xor .rbx (.reg .rbx)]) s (fun s' =>
       BInv base k s s' 0) by
     apply WP.of_runBlock
-    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
+    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.execAlu32_xor_self,
       State.setReg32, Option.some.injEq, exists_eq_left']
     refine ⟨⟨hs.rdi, hs.wr, hs.nowrap⟩, hk, rfl, fun r hr => ?_, rfl, rfl, Outside.refl _ _ _ _,
       fun t ht => absurd ht (by omega_arith)⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-    simp only [RegUpd.gpr_setReg, hr.2.2, ite_false]) fun s₁ h₁ => ?_)
+    simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.2.2, ite_false]) fun s₁ h₁ => ?_)
   refine WP.seq (WP.mono (bitsLoop_ok hkr hkd 0 s₁ (by omega_arith) h₁) fun s₂ h₂ => ?_)
   have hs₂ := h₂.scr
   have w : ∀ d, d + 1 ≤ 4096 → InRegions s₂.wr (off base d) 1 :=
     fun d hd => ⟨_, hs₂.wr, contains_sc hd⟩
   apply WP.of_runBlock
-  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-    State.setReg32, State.store8, ea_sc, RegUpd.gpr_setReg, RegUpd.wr_setReg, RegUpd.mem_setReg,
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, RegUpd.execAlu32_xor_self, Option.map_some,
+    State.setReg32, State.store8, ea_sc, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.wr_arithFlags,
+    RegUpd.mem_arithFlags, RegUpd.wr_setReg, RegUpd.mem_setReg,
     hs₂.rdi, w BITS (by simp only [BITS]; omega_arith), w (BITS + 1) (by simp only [BITS]; omega_arith),
     w (BITS + 2) (by simp only [BITS]; omega_arith), w (BITS + 254) (by simp only [BITS]; omega_arith),
     reduceCtorEq, ite_true, ite_false, Option.some.injEq, exists_eq_left']

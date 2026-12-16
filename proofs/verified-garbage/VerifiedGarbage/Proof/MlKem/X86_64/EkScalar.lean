@@ -50,12 +50,13 @@ structure EkWf (L : Kem) : Prop extends EcWf L where
 variable {L : Kem}
 
 /-- `H(ek)` to `H`. -/
-theorem hashEk_ok (W : EkWf L) {σ : State} (hp : (encK L).pre σ) {s : State} (h : ProOut L σ s) :
-    WP isa (Encaps.hashEk L) s fun s' => EK L σ s' ∧ bytesAt s'.mem (pa s' (sc oH)) 32 = H (ekE L σ) ∧
+theorem hashEk_ok {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) (W : EkWf L) {σ : State} (hp : (encK L).pre σ) {s : State} (h : ProOut L σ s) :
+    WP isa (Encaps.hashEk L K) s fun s' => EK L σ s' ∧ bytesAt s'.mem (pa s' (sc oH)) 32 = H (ekE L σ) ∧
       s'.gpr .r15 = 1 := by
+  subst hP
   have L₀ := h.ec.lay W.toEcWf hp
   unfold Encaps.hashEk
-  refine WP.mono (hash_ok (ecB_bases L) (ps := [((.r14, 0), L.ekLen)]) (rate := 136) (out := sc oH) (len := 32)
+  refine WP.mono (hashWith_ok P (ecB_bases L) (ps := [((.r14, 0), L.ekLen)]) (rate := 136) (out := sc oH) (len := 32)
     W.hE (show 6 < 256 by decide) L₀) fun s' ⟨hP, hb⟩ => ⟨h.ec.step W.toEcWf hp hP.b W.hEK, ?_, ?_⟩
   · simp only [pieces, List.flatMap_cons, List.flatMap_nil, List.append_nil, h.ec.ek, KeyGen.sha3Suffix6] at hb
     rw [← H_eq] at hb
@@ -131,8 +132,8 @@ theorem kemEncaps_correct (v : Sample4Impl) {L : Kem} (W : EkWf L) {wc wd : List
   have W₀ := W.toEcWf
   unfold kemEncaps at hctl ⊢
   obtain ⟨t, s', he, hF⟩ := WP.seq (WP.mono (pro_ok W₀.toEcWfB hp) fun s₁ h₁ =>
-    WP.seq (WP.mono (hashEk_ok W hp h₁) fun s₂ ⟨h₂, hH, h15⟩ =>
-      WP.seq (WP.mono (hashes_ok W₀.toEcWfB hp h₂ hH h15) fun s₃ h₃ =>
+    WP.seq (WP.mono (hashEk_ok v.keccak v.hkeccak W hp h₁) fun s₂ ⟨h₂, hH, h15⟩ =>
+      WP.seq (WP.mono (hashes_ok v.keccak v.hkeccak W₀.toEcWfB hp h₂ hH h15) fun s₃ h₃ =>
         WP.seq (WP.mono (Enc.encrypt_ok v K W₀.toKemWf (C := ekC W₀.toEcWfB σ) W₀.enc h₃.1 h₃.2) fun s₄ h₄ =>
           WP.seq (WP.mono (out_ok W₀ h₄) fun s₅ h₅ =>
             WP.mono (topEpi_ok h₅.ec.top (h₅.hin W₀.toEcWfB hp)) fun s₆ ⟨hr, hg, hm⟩ =>
@@ -174,10 +175,10 @@ theorem pro_tr : RelCT isa (R L fun σ s => s = σ) (.block Encaps.pro) fun _ _ 
     subst h₁ h₂
     exact fa5 pub.2.2.2.2.1 pub.2.1 pub.2.2.1 pub.2.2.2.1 pub.1) (by taint_decide)
 
-theorem hashes_tr :
+theorem hashes_tr {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) :
     RelCT isa (R L fun σ s => EK L σ s ∧ bytesAt s.mem (pa s (sc oH)) 32 = H (ekE L σ) ∧ s.gpr .r15 = 1)
-      EncapsH.hashes fun _ _ => True :=
-  rel2_of (Encaps.hashes_trL W) fun _ _ _ _ p₁ p₂ pub h₁ h₂ => ek_lrel W.toEcWfB p₁ p₂ pub h₁.1 h₂.1
+      (EncapsH.hashes K) fun _ _ => True :=
+  rel2_of (Encaps.hashes_trL W P hP) fun _ _ _ _ p₁ p₂ pub h₁ h₂ => ek_lrel W.toEcWfB p₁ p₂ pub h₁.1 h₂.1
 
 omit W in
 theorem EIn.any {W : EcWfB L} {σ : State} {E : Ptr} {ek m r : List Byte} {s : State}
@@ -215,11 +216,12 @@ theorem epi_tr : RelCT isa (R L (EKEnd L)) (.block topEpi) fun _ _ => True :=
     (by taint_decide)
 
 omit W in
-theorem hashEk_tr (W : EkWf L) :
-    RelCT isa (R L (ProOut L)) (Encaps.hashEk L) fun _ _ => True := by
+theorem hashEk_tr {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) (W : EkWf L) :
+    RelCT isa (R L (ProOut L)) (Encaps.hashEk L K) fun _ _ => True := by
+  subst hP
   refine rel2_of (Q := LRel (ecR L) (ecW L)) ?_ fun _ _ _ _ p₁ p₂ pub h₁ h₂ =>
     ek_lrel W.toEcWf p₁ p₂ pub h₁.ec h₂.ec
-  exact hash_tr (ecB_bases L) (ps := [((.r14, 0), L.ekLen)]) (rate := 136) (out := sc oH) (len := 32) W.hE
+  exact hashWith_tr P (ecB_bases L) (ps := [((.r14, 0), L.ekLen)]) (rate := 136) (out := sc oH) (len := 32) W.hE
     (show 6 < 256 by decide)
 
 end Ek
@@ -233,9 +235,9 @@ theorem kemEncaps_ct (v : Sample4Impl) {L : Kem} (W : EkWf L) {wc wd : List Nat}
   unfold kemEncaps
   refine RelCT.seq (relInv (I' := ProOut L) (fun σ s hp hs => by subst hs; exact pro_ok W₀.toEcWfB hp) pro_tr) ?_
   refine RelCT.seq (relInv (I' := fun σ s => EK L σ s ∧ bytesAt s.mem (pa s (sc oH)) 32 = H (ekE L σ) ∧
-    s.gpr .r15 = 1) (fun σ s hp hs => hashEk_ok W hp hs) (hashEk_tr W)) ?_
-  refine RelCT.seq (relInv (I' := EncI W₀.toEcWfB) (fun σ s hp hs => hashes_ok W₀.toEcWfB hp hs.1 hs.2.1 hs.2.2)
-    (hashes_tr W₀)) ?_
+    s.gpr .r15 = 1) (fun σ s hp hs => hashEk_ok v.keccak v.hkeccak W hp hs) (hashEk_tr v.keccak v.hkeccak W)) ?_
+  refine RelCT.seq (relInv (I' := EncI W₀.toEcWfB) (fun σ s hp hs => hashes_ok v.keccak v.hkeccak W₀.toEcWfB hp hs.1 hs.2.1 hs.2.2)
+    (hashes_tr W₀ v.keccak v.hkeccak)) ?_
   refine RelCT.seq (relInv (I' := EncO W₀) (fun σ s _ hs => Enc.encrypt_ok v K W₀.toKemWf (C := ekC W₀.toEcWfB σ) W₀.enc hs.1 hs.2)
     (encrypt_tr W₀ v K)) ?_
   refine RelCT.seq (relInv (I' := EKEnd L) (fun σ s _ hs => out_ok W₀ hs) (out_tr W₀)) ?_

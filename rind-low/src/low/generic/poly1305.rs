@@ -3,26 +3,21 @@
 // Originally from cifra, but later adopting the 64x64
 // multiplication layout from aws-lc.
 
-/// Poly1305 over any length, for a message sealed in pieces: this one has no
-/// cap.
-#[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
-pub use Poly1305 as Unbounded;
-
 use super::blockwise::Blockwise;
 use crate::low::ct;
 
 pub struct Poly1305 {
     /// Current accumulator, 131 bits split into limbs of 64, 64, and 3 bits
-    h: [u64; 3],
+    pub(super) h: [u64; 3],
 
     /// First half of key: block multiplier
-    r: [u64; 2],
+    pub(super) r: [u64; 2],
 
     /// Second half of key: added to result
     s: [u64; 2],
 
     /// Unprocessed input
-    bw: Blockwise<16>,
+    pub(super) bw: Blockwise<16>,
 }
 
 // All zeroes is a valid state: integers and an empty buffer.
@@ -78,7 +73,7 @@ impl Poly1305 {
         r
     }
 
-    fn process_whole_block(&mut self, inp: &[u8; 16]) {
+    pub(super) fn process_whole_block(&mut self, inp: &[u8; 16]) {
         let block = [read64(&inp[0..8]), read64(&inp[8..16]), 0x01];
         self.process_block(&block);
     }
@@ -102,7 +97,7 @@ impl Poly1305 {
     }
 }
 
-fn read64(bytes: &[u8]) -> u64 {
+pub(super) fn read64(bytes: &[u8]) -> u64 {
     u64::from_le_bytes(bytes.try_into().expect("callers pass 8-byte ranges"))
 }
 
@@ -120,7 +115,7 @@ fn adc(x: u64, y: u64, carry: bool) -> (u64, bool) {
     (sum, a | b)
 }
 
-fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
+pub(super) fn mul(h: &mut [u64; 3], r: &[u64; 2]) {
     fn mul64(a: u64, b: u64) -> (u64, u64) {
         #[expect(
             clippy::arithmetic_side_effects,
