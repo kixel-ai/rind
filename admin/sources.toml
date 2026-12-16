@@ -250,7 +250,7 @@ Apple's holds, compute AES-192 CTR and SP 800-38D's GHASH over their whole block
 secret-independent traces; they took 0.99 to 1.01 of aws-lc's time in paired medians from 16 B
 to 16 KB on an Apple M5 Pro and from 256 B, the sizes past the short path, on a Neoverse N2),
 its x86_64 assembly for CPUs without AVX2 (SSSE3 ChaCha20 and SSSE3 and AVX SHA-1) without
-AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-256), its aarch64
+AES-NI (SSSE3 AES and GHASH), and without SSSE3 (integer SHA-1 and SHA-256), its aarch64
 Montgomery multiplication, and its aarch64 assembly for CPUs without the crypto extension (NEON
 GHASH, scalar SHA-1 and SHA-256, and NEON AES, where rind drops vpaes's zeroing of temporary
 registers after key setup and keeps the CTR and CBC counts in x12 across calls because a linker

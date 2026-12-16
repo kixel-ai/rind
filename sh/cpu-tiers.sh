@@ -52,10 +52,10 @@ case "${host%%-*}" in
             # the first Core 2s lack it, ChaCha20 and Poly1305 in separate
             # passes
             "RIND_CPU_DISABLE_aes=1 RIND_CPU_DISABLE_pclmulqdq=1 RIND_CPU_DISABLE_avx=1 RIND_CPU_DISABLE_sse41=1 RIND_TEST_X86_AES_HARDWARE=0 RIND_TEST_X86_SSE41=0"
-            # aws-lc's integer SHA-256, its SSE2 AES and integer GHASH, rind's
-            # portable SHA-1, and HACL*'s ChaCha20 at every length, for CPUs
-            # without SSSE3, such as QEMU's default `qemu64` model; every
-            # faster path needs SSSE3 too
+            # aws-lc's integer SHA-1 and SHA-256, its SSE2 AES and integer
+            # GHASH, and HACL*'s ChaCha20 at every length, for CPUs without
+            # SSSE3, such as QEMU's default `qemu64` model; every faster path
+            # needs SSSE3 too
             "RIND_CPU_DISABLE_ssse3=1 RIND_TEST_X86_SSSE3=0 RIND_TEST_X86_SSE41=0 RIND_TEST_X86_AVX2=0 RIND_TEST_X86_AES_HARDWARE=0"
         )
         ;;

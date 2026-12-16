@@ -37,8 +37,8 @@ reason = "Without SSE4.1 rind runs Graviola's scalar Poly1305 rather than port B
 
 [[gap]]
 operations = ["sha1/*", "hmac-sha1/*"]
-on = ["portable", "SSE2"]
-reason = "rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). x86_64 CPUs without SSSE3 run it too, in place of aws-lc's unproven integer assembly, which ran 1.25× faster. SHA-1 survives only for legacy signatures and HMAC-SHA-1, which are rare on targets without assembly, so it stays rather than take aws-lc's integer `sha1_block_data_order_nohw`, which armv7 without NEON already runs, as a speed quest."
+on = ["portable"]
+reason = "rind's portable SHA-1 trails aws-lc's C by 1.15 to 1.30× from 1200 B up in [run 46185734689](https://github.com/kixel-ai/rind/actions/runs/46185734689). SHA-1 survives only for legacy signatures and HMAC-SHA-1, which are rare on targets without assembly, so it stays rather than take aws-lc's integer `sha1_block_data_order_nohw`, which armv7 without NEON already runs, as a speed quest."
 
 [[gap]]
 operations = ["aes*-kw-unwrap/*/16B", "aes*-kwp-unwrap/*/16B", "aes*-kw-unwrap/*/32B"]

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
+use crate::low::x86_64;
 use crate::low::x86_64::cpu::{HaveAvx, HaveAvx2, HaveSha1, HaveSsse3, is_intel};
-use crate::low::{generic, pad, split_tail, x86_64};
+use crate::low::{pad, split_tail};
 
 /// The SHA-1 routine this CPU runs, with the proof it may.
 #[derive(Clone, Copy)]
@@ -10,7 +11,7 @@ enum Path {
     Avx2(HaveAvx2),
     Avx(HaveAvx),
     Ssse3(HaveSsse3),
-    Portable,
+    Nohw,
 }
 
 pub(crate) fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
@@ -19,7 +20,7 @@ pub(crate) fn sha1_compress_blocks(state: &mut [u32; 5], blocks: &[u8]) {
         Path::Avx2(token) => x86_64::sha1::sha1_compress_blocks_avx2(state, blocks, token),
         Path::Avx(token) => x86_64::sha1::sha1_compress_blocks_avx(state, blocks, token),
         Path::Ssse3(token) => x86_64::sha1::sha1_compress_blocks_ssse3(state, blocks, token),
-        Path::Portable => generic::sha1::sha1_compress_blocks(state, blocks),
+        Path::Nohw => x86_64::sha1::sha1_compress_blocks_nohw(state, blocks),
     }
 }
 
@@ -57,6 +58,6 @@ fn path() -> Path {
     } else if let Some(token) = HaveSsse3::check() {
         Path::Ssse3(token)
     } else {
-        Path::Portable
+        Path::Nohw
     }
 }

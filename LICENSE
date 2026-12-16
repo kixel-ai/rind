@@ -141,8 +141,8 @@ aws-lc <https://github.com/aws/aws-lc>, from OpenSSL and BoringSSL
     sha512_block_data_order_* routines and the K512 tables of
     sha512-armv8 and sha512-x86_64 (SHA512); for x86_64, the
     sha256_block_data_order_avx, _ssse3, and _nohw routines and the K256
-    table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx
-    and _ssse3 routines and the K_XX_XX table of sha1-x86_64
+    table of sha256-x86_64 (SHA256), the sha1_block_data_order_avx,
+    _ssse3, and _nohw routines and the K_XX_XX table of sha1-x86_64
     (SHA1), and the
     ChaCha20_ctr32_nohw and _ssse3_4x routines and tables of chacha-x86_64
     (ChaCha20); the bn_mul_mont_nohw, bn_mul4x_mont, bn_mulx4x_mont, and

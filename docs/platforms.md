@@ -51,9 +51,8 @@ them. Builds for `x86_64` macOS are untested.
   run in separate passes.
   Without `ssse3` either, as on Intel's CPUs before Core 2, AMD's before
   Bobcat and Bulldozer, and QEMU's default `qemu64` model, AES and GHASH run
-  Rust ports of [aws-lc]'s constant-time SSE2 and integer C, SHA256 its
-  integer assembly, SHA1 rind's portable Rust, and ChaCha20 [HACL\*]'s
-  verified rounds.
+  Rust ports of [aws-lc]'s constant-time SSE2 and integer C, SHA1 and SHA256
+  its integer assembly, and ChaCha20 [HACL\*]'s verified rounds.
   Without `adx`, as on Haswell, AMD's cores before Zen, and virtual CPUs
   that hide it, [s2n-bignum]'s `_alt` routines replace those that use it,
   P-384's `d·G`, for key generation and ECDSA signing, runs

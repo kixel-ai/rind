@@ -211,13 +211,11 @@ mod generic {
     pub(crate) mod splitmix;
     #[cfg(rind_lazy_der)]
     pub(super) mod wait_once;
-    // SHA-1 for the portable backend and x86_64 CPUs without SSSE3, and the
-    // portable backend's SHA-256. armv7 tests check the assembly against
-    // both, and x86_64 tests against SHA-256.
+    // The portable backend's SHA-1 and SHA-256, and both in armv7 and x86_64
+    // tests to check the assembly against.
     #[cfg(any(
         rind_backend = "portable",
-        rind_backend = "x86_64",
-        all(test, rind_backend = "arm")
+        all(test, any(rind_backend = "arm", rind_backend = "x86_64"))
     ))]
     pub(super) mod sha1;
     #[cfg(any(
