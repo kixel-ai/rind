@@ -1,4 +1,5 @@
 module
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Impl.Weierstrass.X86_64
 public import VerifiedGarbage.Proof.Mont.X86_64.Csub
 
@@ -45,12 +46,12 @@ theorem bitMask_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size)
   have hr : InRegions (s.rd ++ s.wr) (off base (d + t)) 1 :=
     ⟨_, List.mem_append_right _ hs.wr, hs.contains (d := d + t) (n := 1) hd (by decide)⟩
   apply WP.of_runBlock
-  simp only [bitMask, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
-    Option.map_some, Option.bind_some, State.load8, State.setReg32, ea_tbl hs.rdi ht, hr,
+  simp only [bitMask, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu, execAlu32_xor_self,
+    Option.map_some, Option.bind_some, State.load8, ea_tbl hs.rdi ht, hr,
     RegUpd.gpr_setReg, RegUpd.gpr_arithFlags,
     reduceCtorEq, ite_true, ite_false,
     Option.some.injEq, exists_eq_left']
-  refine ⟨rfl, fun r hr => ?_, rfl, rfl, rfl⟩
+  refine ⟨trivial, fun r hr => ?_, rfl, rfl, rfl⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
   simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.1, hr.2, ite_false]
 
@@ -79,7 +80,7 @@ def bitsBody (src dst nbytes : Nat) : List Instr :=
     ([.alu .add .rbx (.imm 1), .alu .cmp .rbx (.imm (BitVec.ofNat 32 nbytes))] : List Instr)
 
 theorem bits_eq (src dst nbytes : Nat) :
-    bits src dst nbytes = .seq (.block [.mov32 .rbx (.imm 0)]) (.loop (.block (bitsBody src dst nbytes)) .ne) :=
+    bits src dst nbytes = .seq (.block [.alu32 .xor .rbx (.reg .rbx)]) (.loop (.block (bitsBody src dst nbytes)) .ne) :=
   rfl
 
 theorem ea_bitAt (s : State) (dst j : Nat) :
@@ -270,15 +271,15 @@ theorem bits_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {n
         if (wordsVal s.mem base src n).testBit t then 1 else 0) ∧
       KeepRegs [.rax, .rdx, .rbx] s s' ∧ Outside base dst (64 * n) s.mem s'.mem := by
   rw [bits_eq]
-  refine WP.seq (WP.mono (show WP isa (.block [.mov32 .rbx (.imm 0)]) s (fun s' =>
+  refine WP.seq (WP.mono (show WP isa (.block [.alu32 .xor .rbx (.reg .rbx)]) s (fun s' =>
       BInv base size src dst n s s' 0) by
     apply WP.of_runBlock
-    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-      State.setReg32, Option.some.injEq, exists_eq_left']
+    simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self,
+      Option.some.injEq, exists_eq_left']
     refine ⟨⟨hs.rdi, hs.wr, hs.nowrap⟩, rfl, ⟨fun r hr => ?_, rfl, rfl⟩, Outside.refl _ _ _ _,
       fun t ht => absurd ht (by omega_arith)⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-    simp only [RegUpd.gpr_setReg, hr.2.2, ite_false]) fun s₁ h₁ => ?_)
+    simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr.2.2, ite_false]) fun s₁ h₁ => ?_)
   refine WP.mono (bitsLoop_ok hn hsrc hdst hsep 0 s₁ (by omega_arith) h₁) fun s₂ h₂ => ⟨fun t ht => ?_, h₂.keep, h₂.mem⟩
   rw [h₂.bits t (by omega_arith), show t = 8 * (t / 8) + t % 8 from (Nat.div_add_mod t 8).symm,
     testBit_byte s.mem base (a := src) (n := n) (by omega_arith) (Nat.mod_lt _ (by decide))]

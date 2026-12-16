@@ -489,7 +489,7 @@ variable {sha3 : Bool}
 open VG VG.AArch64 VG.Spec.MlKem VG.Proof.MlKem
 
 def finishCode (sha3 : Bool) (w16 : Bool := false) : Prog isa := .seq
-  (.ite (.zero .x .x6) (Impl.MlKem.AArch64.Paired.extraPair sha3 w16) (.block []))
+  (.ite (.zero .x .x6) (Impl.MlKem.AArch64.Paired.extraPairCall sha3 w16) (.block []))
   (.block (Impl.MlKem.AArch64.Paired.saved.zipIdx.reverse.map fun (r,i)=>
     .ldr .x r .x19 (1800+8*i)))
 

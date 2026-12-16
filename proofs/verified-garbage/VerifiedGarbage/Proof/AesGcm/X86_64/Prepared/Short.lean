@@ -1546,51 +1546,6 @@ open VG.Proof.AesGcm.X86_64.Fast (IsFast aad_mid condE_ok finOk_finishP sealRunF
 
 variable {any : Bool}
 
-/-- `sel`: this path for the inputs it takes, `other` for the rest. -/
-theorem sealSel_ok (hF : ShortFacts) (v : GcmImpl) (B : BlkFn (CtxMode.preparedN np hpn)) {ks : Prog isa} (hks : KsOk ks)
-    {other : Prog isa} (ho : SealLongOk (CtxMode.preparedN np hpn) other) :
-    SealLongOk (CtxMode.preparedN np hpn) (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) other ks any) := by
-  intro s s₁ Ctx W SP Np A D nl al n C X E hNp hnl hal
-  unfold Impl.AesGcm.X86_64.FastSeal.sel
-  refine WP.seq (WP.mono (condE_ok C E hnl hal) fun s₃ ⟨hz, E₃, _⟩ => ?_)
-  refine WP.ite (decide ¬IsFast nl al n any) (eval_e hz) (fun _ => ho C X E₃ hNp hnl hal) fun h => ?_
-  obtain ⟨h12, h17, -⟩ : IsFast nl al n any := Decidable.not_not.mp (of_decide_eq_false h)
-  subst h12
-  exact sealRunFin_ok B (finOk_finishP hF hks) C X hal (aad_mid hF C X E₃ hNp hnl hal (by omega_using [h17]))
-
-/-- `sel` in two runs: the same path, and on it the same addresses and
-branches. -/
-theorem sealSel_rel (hF : ShortFacts) (v : GcmImpl) (B : BlkFn (CtxMode.preparedN np hpn)) {ks : Prog isa} (hks : KsOk ks)
-    (hkr : KsRel ks) {other : Prog isa} (ho : SealLongRel (CtxMode.preparedN np hpn) other) :
-    SealLongRel (CtxMode.preparedN np hpn) (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) other ks any) := by
-  intro s₀ s₀' Ctx W SP Np A D nl al n R C C' X X' hNp hnl hal hR hNp' hnl' hal' hR'
-  have hlt := C.data.ok.lt
-  unfold Impl.AesGcm.X86_64.FastSeal.sel
-  have hw : ∀ {s₀ : State} {Np : Addr} (C : OneCtx s₀ 4 Ctx W SP Np A D nl al n), (s₀.gpr .rcx).toNat = nl →
-      (s₀.gpr .r9).toNat = al → ∀ s, OneEntry s₀ Ctx W SP A D n s →
-      WP isa (Impl.AesGcm.X86_64.Fast.cond any) s fun u => u.zf = some (decide ¬IsFast nl al n any) ∧
-        OneEntry s₀ Ctx W SP A D n u :=
-    fun C hnl hal s h => WP.mono (condE_ok C h hnl hal) fun _ ⟨z, E, _⟩ => ⟨z, E⟩
-  have c := rel_next (Fast.cond_rel (F₁ := OneEntry s₀ Ctx W SP A D n) (F₂ := OneEntry s₀' Ctx W SP A D n)
-      (fun _ h => condS_of h hnl hal) (fun _ h => condS_of h hnl' hal')
-      (by rw [← hnl]; exact BitVec.isLt _) (by rw [← hal]; exact BitVec.isLt _) (by omega_using [hlt]))
-    (hw C hnl hal) (hw C' hnl' hal')
-  refine RelCT.seq c (rel_ite_e (fun _ _ h => by rw [h.1.1, h.2.1])
-    ((ho C C' X X' hNp hnl hal hR hNp' hnl' hal' hR').mono
-      (fun _ _ h => ⟨h.1.1.2, h.1.2.2⟩) fun _ _ h => h) ?_)
-  by_cases hs : IsFast nl al n any
-  · obtain ⟨h12, h17, -⟩ := hs
-    subst h12
-    have L := C.lay
-    exact (sealRunP_rel hks hkr B C C' X X' hNp hnl hal hR hNp' hnl' hal' hR'
-      ((Fast.aad_rel L C.dE (M := (CtxMode.preparedN np hpn)) (R := R) (Np := Np) (A := A) (al := al) (by omega_using [h17])).mono
-        (P' := fun (s₁ s₂ : State) => OneEntry s₀ Ctx W SP A D n s₁ ∧ OneEntry s₀' Ctx W SP A D n s₂)
-        (fun _ _ g => ⟨g.1.aadPre C X hNp hnl hal hR, g.2.aadPre C' X' hNp' hnl' hal' hR'⟩) fun _ _ _ => trivial)
-      (fun _ h => aad_mid hF C X h hNp hnl hal (by omega_using [h17]))
-      (fun _ h => aad_mid hF C' X' h hNp' hnl' hal' (by omega_using [h17]))).mono
-      (fun _ _ h => ⟨h.1.1.2, h.1.2.2⟩) fun _ _ h => h
-  · exact RelCT.of_false fun _ _ h => by have := h.1.1.1.symm.trans h.2; simp [hs] at this
-
 end VG.Proof.AesGcm.X86_64.FastSeal
 
 end
@@ -1621,39 +1576,9 @@ open VG VG.X86_64 VG.Impl.AesGcm.X86_64
 open Gcm.X86_64.Stitch (CtxMode)
 
 theorem cond_xdepth : Impl.AesGcm.X86_64.Short.cond.x86_64Depth = 0 := by decide +kernel
-theorem sealShort_xdepth : Impl.AesGcm.X86_64.Short.sealShort.x86_64Depth = 0 := by decide +kernel
 theorem openShort_xdepth : Impl.AesGcm.X86_64.Short.openShort.x86_64Depth = 0 := by decide +kernel
-theorem finish_xdepth : Impl.AesGcm.X86_64.Short.finish.x86_64Depth = 0 := by decide +kernel
 
 variable (v : GcmImpl) {M : CtxMode} (B : BlkFn M)
-
-theorem sealM_mx : (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B)).allInstrs (fun i => !loadsMxcsr i) = true := by
-  have e := B.encMx
-  have d := B.decMx
-  simp only [e, d, Impl.AesGcm.X86_64.Short.«seal», Impl.AesGcm.X86_64.Short.sealLong, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, Code.allInstrs,
-    GcmImpl.withBlk, GcmImpl.callees, v.ctr.mxcsr, v.key.mxcsr, v.gh.mxcsr, Bool.true_and, Bool.and_true]
-  decide +kernel
-
-theorem sealM_spSafe : (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B)).all (fun i => !X86_64.isa.writesSp i) = true := by
-  have e := B.encSp
-  have d := B.decSp
-  simp only [e, d, Impl.AesGcm.X86_64.Short.«seal», Impl.AesGcm.X86_64.Short.sealLong, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, Code.all,
-    GcmImpl.withBlk, GcmImpl.callees, v.ctr.spSafe, v.key.spSafe, v.gh.spSafe, Bool.true_and, Bool.and_true]
-  decide +kernel
-
-theorem sealM_xdepth : (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B)).x86_64Depth ≤ 24 := by
-  have e := B.encXd
-  have d := B.decXd
-  simp only [Impl.AesGcm.X86_64.Short.«seal», Impl.AesGcm.X86_64.Short.sealLong, cond_xdepth, sealShort_xdepth, finish_xdepth, init, streamInit, streamAad, streamEncrypt, streamDecrypt, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, tagLenOk, recv, Impl.AesGcm.X86_64.cmp, tagOut, copyTag, copyLoop, xorLoop, xorLoopG, minLen, j012, initState,
-    Code.x86_64Depth, X86_64.Instr.frameBytes, List.length_cons, List.length_nil, GcmImpl.withBlk, GcmImpl.callees,
-    v.ctr.noStack, v.key.noStack, v.gh.noStack, Nat.max_le, ↓reduceIte, Bool.false_eq_true]
-  omega_using [e]
-
-theorem sealM_correct (hF : ShortFacts) (s : State) (hs : (Proof.AesGcm.sealX86_64M M).pre s) :
-    ∃ t s', Exec isa (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B)) s t s' ∧ abiPreserved s s' ∧
-      Proof.AesGcm.sealX86_64.post s s' := by
-  obtain ⟨t, s', he, hg, hp⟩ := sealM_wp hF v B hs
-  exact ⟨t, s', he, abiPreserved_of_exec (sealM_mx v B) he hg, hp⟩
 
 theorem openM_mx : (Impl.AesGcm.X86_64.Short.«open» (v.withBlk B)).allInstrs (fun i => !loadsMxcsr i) = true := by
   have e := B.encMx
@@ -1706,36 +1631,11 @@ end GcmImpl
 
 variable (v : GcmImpl)
 
-theorem sealCode_spSafe {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
-    (v.sealCode (v.withBlk B)).all (fun i => !X86_64.isa.writesSp i) = true := by
-  unfold GcmImpl.sealCode; split
-  · exact Short.sealM_spSafe v B
-  · split
-    · exact SealFin.sealFM_spSafe v B
-    · exact sealM_spSafe v B
-
 theorem openCode_spSafe {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
     (v.openCode (v.withBlk B)).all (fun i => !X86_64.isa.writesSp i) = true := by
   unfold GcmImpl.openCode; split
   · exact Short.openM_spSafe v B
   · exact openM_spSafe v B
-
-/-- `vg_aes_gcm_seal`, with the short path if `v` has it, or ending without
-calls if `v` does. -/
-theorem sealSel_framed (hF : Short.ShortFacts) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.sealCode v.callees))
-      (Proof.AesGcm.sealRoundsContract X86_64.abi 2624) := by
-  unfold GcmImpl.sealCode; split
-  · exact sealCode_framed (sealCode_verified (fun s hs => Short.sealM_correct v v.blkB hF s ⟨hs, trivial⟩)
-      (ct_of_rel fun _ _ hp hp' hq => Short.sealM_rel hF v v.blkB ⟨hp, trivial⟩ ⟨hp', trivial⟩ hq))
-      (Short.sealM_spSafe v v.blkB) (Short.sealM_xdepth v v.blkB)
-  · split
-    · exact sealCode_framed (sealCode_verified (fun s hs => SealFin.sealFM_correct v v.blkB hF s ⟨hs, trivial⟩)
-        (ct_of_rel fun _ _ hp hp' hq => SealFin.sealFMW_rel v v.blkB (SealFin.sealLongOk_mid v v.blkB hF)
-          (SealFin.sealLongRel_mid v v.blkB hF) ⟨hp, trivial⟩ ⟨hp', trivial⟩ hq))
-        (SealFin.sealFM_spSafe v v.blkB) (SealFin.sealFM_xdepth v v.blkB)
-    · exact seal_framed v
 
 /-- `vg_aes_gcm_open`, with the short path if `v` has it. -/
 theorem openSel_framed (hF : Short.ShortFacts) :
@@ -1747,29 +1647,6 @@ theorem openSel_framed (hF : Short.ShortFacts) :
       (ct_of_rel fun _ _ hp hp' hq => Short.openM_rel hF v v.blkB ⟨hp, trivial⟩ ⟨hp', trivial⟩ hq))
       (Short.openM_spSafe v v.blkB) (Short.openM_xdepth v v.blkB)
   · exact open_framed v
-
-/-- `vg_aes_gcm_seal_precomputed`, with the short path if `v` has it. -/
-theorem sealSelP_framed (hF : Short.ShortFacts) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.sealCode (v.withBlk v.blkP)))
-      (Proof.AesGcm.sealPrecomputedRoundsContract X86_64.abi 2624) := by
-  unfold GcmImpl.sealCode; split
-  · exact sealPCode_framed (sealPCode_verified (Short.sealM_correct v v.blkP hF) (Short.sealM_ct hF v v.blkP))
-      (Short.sealM_spSafe v v.blkP) (Short.sealM_xdepth v v.blkP)
-  · split
-    · exact sealPCode_framed (sealPCode_verified (SealFin.sealFM_correct v v.blkP hF) (SealFin.sealFM_ct v v.blkP hF))
-        (SealFin.sealFM_spSafe v v.blkP) (SealFin.sealFM_xdepth v v.blkP)
-    · exact sealP_framed v
-
-/-- `vg_aes_gcm_open_precomputed`, with the short path if `v` has it. -/
-theorem openSelP_framed (hF : Short.ShortFacts) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2608 4 (v.openCode (v.withBlk v.blkP)))
-      (Proof.AesGcm.openPrecomputedRoundsContract X86_64.abi 2632) := by
-  unfold GcmImpl.openCode; split
-  · exact openPCode_framed (openPCode_verified (Short.openM_correct v v.blkP hF) (Short.openM_ct hF v v.blkP))
-      (Short.openM_spSafe v v.blkP) (Short.openM_xdepth v v.blkP)
-  · exact openP_framed v
 
 end VG.Proof.AesGcm.X86_64
 
@@ -1871,54 +1748,10 @@ namespace VG.Proof.AesGcm.X86_64.Short
 open VG VG.X86_64 VG.Impl.AesGcm.X86_64
 open Gcm.X86_64.Stitch (CtxMode)
 
-theorem boundedSameOk (hF : ShortFacts) : BoundedOk CtxMode.prepared Impl.AesGcm.X86_64.Short.boundedSame :=
-  fun C X E hp hl ha hs => boundedSame_ok hF C X powOk_powersP E hp hl ha hs
-
-theorem boundedSameRel (hF : ShortFacts) : BoundedRel CtxMode.prepared Impl.AesGcm.X86_64.Short.boundedSame :=
-  fun C C' X X' hp hl ha hr hp' hl' ha' hr' hs =>
-    boundedSame_rel hF powersP_ct C C' X X' powOk_powersP hp hl ha hr hp' hl' ha' hr' hs
-
-theorem sealShortP_xdepth :
-    Impl.AesGcm.X86_64.Short.boundedSame.x86_64Depth = 8 := by decide +kernel
-theorem finishK_xdepth : (Impl.AesGcm.X86_64.Short.finishWith Impl.AesGcm.X86_64.Short.finKs).x86_64Depth = 0 :=
-  finish_xdepth
-theorem finishPK_xdepth : (Impl.AesGcm.X86_64.Short.finishP Impl.AesGcm.X86_64.Short.finKs).x86_64Depth = 0 := by
-  decide +kernel
-theorem finishPA_xdepth : (Impl.AesGcm.X86_64.Short.finishP Impl.AesGcm.X86_64.Short.finKsA).x86_64Depth = 0 := by
-  decide +kernel
-
 theorem openShortP_xdepth :
     (Impl.AesGcm.X86_64.Short.openShort Impl.AesGcm.X86_64.Short.powersP Impl.AesGcm.X86_64.Short.ghashP).x86_64Depth = 0 := by decide +kernel
 
 variable (v : GcmImpl) {M : CtxMode} (B : BlkFn M)
-
-theorem sealMP_mx : (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B) Impl.AesGcm.X86_64.Short.powersP Impl.AesGcm.X86_64.Short.ghashP
-      (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) (Impl.AesGcm.X86_64.Short.sealLong (v.withBlk B))) Impl.AesGcm.X86_64.Short.boundedSame).allInstrs
-    (fun i => !loadsMxcsr i) = true := by
-  have e := B.encMx
-  have d := B.decMx
-  simp only [e, d, Impl.AesGcm.X86_64.Short.«seal», Impl.AesGcm.X86_64.Short.sealLong, Impl.AesGcm.X86_64.FastSeal.sel, Impl.AesGcm.X86_64.FastSeal.run, Fast.fastCond_mx, Fast.fastAad_mx, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, Code.allInstrs,
-    GcmImpl.withBlk, GcmImpl.callees, v.ctr.mxcsr, v.key.mxcsr, v.gh.mxcsr, Bool.true_and, Bool.and_true]
-  decide +kernel
-
-theorem sealMP_spSafe : (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B) Impl.AesGcm.X86_64.Short.powersP Impl.AesGcm.X86_64.Short.ghashP
-      (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) (Impl.AesGcm.X86_64.Short.sealLong (v.withBlk B))) Impl.AesGcm.X86_64.Short.boundedSame).all
-    (fun i => !X86_64.isa.writesSp i) = true := by
-  have e := B.encSp
-  have d := B.decSp
-  simp only [e, d, Impl.AesGcm.X86_64.Short.«seal», Impl.AesGcm.X86_64.Short.sealLong, Impl.AesGcm.X86_64.FastSeal.sel, Impl.AesGcm.X86_64.FastSeal.run, Fast.fastCond_spSafe, Fast.fastAad_spSafe, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, Code.all,
-    GcmImpl.withBlk, GcmImpl.callees, v.ctr.spSafe, v.key.spSafe, v.gh.spSafe, Bool.true_and, Bool.and_true]
-  decide +kernel
-
-theorem sealMP_xdepth :
-    (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B) Impl.AesGcm.X86_64.Short.powersP Impl.AesGcm.X86_64.Short.ghashP
-      (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) (Impl.AesGcm.X86_64.Short.sealLong (v.withBlk B))) Impl.AesGcm.X86_64.Short.boundedSame).x86_64Depth ≤ 24 := by
-  have e := B.encXd
-  have d := B.decXd
-  simp only [Impl.AesGcm.X86_64.Short.«seal», Impl.AesGcm.X86_64.Short.sealLong, Impl.AesGcm.X86_64.FastSeal.sel, Impl.AesGcm.X86_64.FastSeal.run, Fast.fastCond_xdepth, Fast.fastAad_xdepth, cond_xdepth, sealShortP_xdepth, finish_xdepth, finishK_xdepth, finishPK_xdepth, init, streamInit, streamAad, streamEncrypt, streamDecrypt, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, tagLenOk, recv, Impl.AesGcm.X86_64.cmp, tagOut, copyTag, copyLoop, xorLoop, xorLoopG, minLen, j012, initState,
-    Code.x86_64Depth, X86_64.Instr.frameBytes, List.length_cons, List.length_nil, GcmImpl.withBlk, GcmImpl.callees,
-    v.ctr.noStack, v.key.noStack, v.gh.noStack, Nat.max_le, ↓reduceIte, Bool.false_eq_true]
-  omega_using [e]
 
 theorem openMP_mx : (Impl.AesGcm.X86_64.Short.«open» (v.withBlk B) Impl.AesGcm.X86_64.Short.powersP
       (Impl.AesGcm.X86_64.FastOpen.sel (v.withBlk B) (Impl.AesGcm.X86_64.Short.openLong (v.withBlk B))) Impl.AesGcm.X86_64.Short.ghashP).allInstrs
@@ -1950,33 +1783,6 @@ theorem openMP_xdepth :
     Bool.false_eq_true]
   omega_using [d]
 
-theorem sealFinP_mx : (Impl.AesGcm.X86_64.SealFin.«seal» (v.withBlk B)
-      (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) (Impl.AesGcm.X86_64.SealFin.mid (v.withBlk B)) Impl.AesGcm.X86_64.Short.finKsA true)).allInstrs
-    (fun i => !loadsMxcsr i) = true := by
-  have e := B.encMx
-  have d := B.decMx
-  simp only [e, d, Impl.AesGcm.X86_64.SealFin.«seal», Impl.AesGcm.X86_64.SealFin.mid, Impl.AesGcm.X86_64.FastSeal.sel, Impl.AesGcm.X86_64.FastSeal.run, Fast.fastCond_mx, Fast.fastAad_mx, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, Code.allInstrs,
-    GcmImpl.withBlk, GcmImpl.callees, v.ctr.mxcsr, v.key.mxcsr, v.gh.mxcsr, Bool.true_and, Bool.and_true]
-  decide +kernel
-
-theorem sealFinP_spSafe : (Impl.AesGcm.X86_64.SealFin.«seal» (v.withBlk B)
-      (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) (Impl.AesGcm.X86_64.SealFin.mid (v.withBlk B)) Impl.AesGcm.X86_64.Short.finKsA true)).all
-    (fun i => !X86_64.isa.writesSp i) = true := by
-  have e := B.encSp
-  have d := B.decSp
-  simp only [e, d, Impl.AesGcm.X86_64.SealFin.«seal», Impl.AesGcm.X86_64.SealFin.mid, Impl.AesGcm.X86_64.FastSeal.sel, Impl.AesGcm.X86_64.FastSeal.run, Fast.fastCond_spSafe, Fast.fastAad_spSafe, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, Code.all,
-    GcmImpl.withBlk, GcmImpl.callees, v.ctr.spSafe, v.key.spSafe, v.gh.spSafe, Bool.true_and, Bool.and_true]
-  decide +kernel
-
-theorem sealFinP_xdepth : (Impl.AesGcm.X86_64.SealFin.«seal» (v.withBlk B)
-      (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) (Impl.AesGcm.X86_64.SealFin.mid (v.withBlk B)) Impl.AesGcm.X86_64.Short.finKsA true)).x86_64Depth ≤ 24 := by
-  have e := B.encXd
-  have d := B.decXd
-  simp only [Impl.AesGcm.X86_64.SealFin.«seal», Impl.AesGcm.X86_64.SealFin.mid, Impl.AesGcm.X86_64.FastSeal.sel, Impl.AesGcm.X86_64.FastSeal.run, Fast.fastCond_xdepth, Fast.fastAad_xdepth, SealFin.finishA_xdepth, finishPA_xdepth, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, tagLenOk, recv, Impl.AesGcm.X86_64.cmp, tagOut, copyTag, copyLoop, xorLoop, xorLoopG, minLen, j012, initState,
-    Code.x86_64Depth, X86_64.Instr.frameBytes, List.length_cons, List.length_nil, GcmImpl.withBlk, GcmImpl.callees,
-    v.ctr.noStack, v.key.noStack, v.gh.noStack, Nat.max_le, ↓reduceIte, Bool.false_eq_true]
-  omega_using [e]
-
 theorem openFinP_mx : (Impl.AesGcm.X86_64.FastOpen.openFin
       (Impl.AesGcm.X86_64.FastOpen.sel (v.withBlk B) (Impl.AesGcm.X86_64.Short.openLong (v.withBlk B)) Impl.AesGcm.X86_64.Short.finKsA true)).allInstrs
     (fun i => !loadsMxcsr i) = true := by
@@ -2007,14 +1813,6 @@ theorem openFinP_xdepth : (Impl.AesGcm.X86_64.FastOpen.openFin
 section
 variable (B : BlkFn CtxMode.prepared)
 
-theorem sealMP_correct (hF : ShortFacts) (s : State) (hs : (Proof.AesGcm.sealX86_64M CtxMode.prepared).pre s) :
-    ∃ t s', Exec isa (Impl.AesGcm.X86_64.Short.«seal» (v.withBlk B) Impl.AesGcm.X86_64.Short.powersP Impl.AesGcm.X86_64.Short.ghashP
-      (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) (Impl.AesGcm.X86_64.Short.sealLong (v.withBlk B))) Impl.AesGcm.X86_64.Short.boundedSame) s t s' ∧
-      abiPreserved s s' ∧ Proof.AesGcm.sealX86_64.post s s' := by
-  obtain ⟨t, s', he, hg, hp⟩ := sealM_of hs (sealMid_with (boundedSameOk hF)
-    (FastSeal.sealSel_ok hF v B finKs_ksOk (sealLongOk_sealLong hF v B)))
-  exact ⟨t, s', he, abiPreserved_of_exec (sealMP_mx v B) he hg, hp⟩
-
 theorem openMP_correct (hF : ShortFacts) (s : State) (hs : (Proof.AesGcm.openX86_64M CtxMode.prepared).pre s) :
     ∃ t s', Exec isa (Impl.AesGcm.X86_64.Short.«open» (v.withBlk B) Impl.AesGcm.X86_64.Short.powersP
       (Impl.AesGcm.X86_64.FastOpen.sel (v.withBlk B) (Impl.AesGcm.X86_64.Short.openLong (v.withBlk B))) Impl.AesGcm.X86_64.Short.ghashP) s t s' ∧
@@ -2027,15 +1825,6 @@ end
 
 section
 variable {np : Nat} {hpn : 8 ≤ np ∧ np ≤ 24} (B : BlkFn (CtxMode.preparedN np hpn))
-
-theorem sealFinP_correct (hF : ShortFacts) (s : State) (hs : (Proof.AesGcm.sealX86_64M (CtxMode.preparedN np hpn)).pre s) :
-    ∃ t s', Exec isa (Impl.AesGcm.X86_64.SealFin.«seal» (v.withBlk B)
-      (Impl.AesGcm.X86_64.FastSeal.sel (v.withBlk B) (Impl.AesGcm.X86_64.SealFin.mid (v.withBlk B))
-        Impl.AesGcm.X86_64.Short.finKsA true)) s t s' ∧
-      abiPreserved s s' ∧ Proof.AesGcm.sealX86_64.post s s' := by
-  obtain ⟨t, s', he, hg, hp⟩ := SealFin.sealFMW_wp v B
-    (FastSeal.sealSel_ok hF v B finKsA_ksOk (SealFin.sealLongOk_mid v B hF)) hs
-  exact ⟨t, s', he, abiPreserved_of_exec (sealFinP_mx v B) he hg, hp⟩
 
 theorem openFinP_correct (hF : ShortFacts) (s : State) (hs : (Proof.AesGcm.openX86_64M (CtxMode.preparedN np hpn)).pre s) :
     ∃ t s', Exec isa (Impl.AesGcm.X86_64.FastOpen.openFin
@@ -2055,20 +1844,6 @@ open VG VG.X86_64 VG.Impl.AesGcm.X86_64
 
 namespace GcmImpl
 
-/-- `vg_aes_gcm_seal_prepared`'s code calling `c`: `sealCode`, with the short
-path's table of powers from the prepared key context, and the path for TLS
-records (`FastSeal.sel`) when the short path does not apply, or, ending
-without calls, before `SealFin.mid`, at every length (`any`), since there
-it is faster than `SealFin.mid` at every length. -/
-def sealCodeP (v : GcmImpl) (c : Callees) : Prog isa :=
-  if v.short then
-    Impl.AesGcm.X86_64.Short.«seal» c Impl.AesGcm.X86_64.Short.powersP Impl.AesGcm.X86_64.Short.ghashP
-      (Impl.AesGcm.X86_64.FastSeal.sel c (Impl.AesGcm.X86_64.Short.sealLong c)) Impl.AesGcm.X86_64.Short.boundedSame
-  else if v.fin then
-    Impl.AesGcm.X86_64.SealFin.«seal» c
-      (Impl.AesGcm.X86_64.FastSeal.sel c (Impl.AesGcm.X86_64.SealFin.mid c) Impl.AesGcm.X86_64.Short.finKsA true)
-  else «seal» c
-
 /-- `vg_aes_gcm_open_prepared`'s code calling `c`: `openCode`, with the short
 path's table of powers from the prepared key context, and the path for TLS
 records (`FastOpen.sel`) when the short path does not apply; without the
@@ -2085,14 +1860,6 @@ def openCodeP (v : GcmImpl) (c : Callees) : Prog isa :=
 end GcmImpl
 
 variable (v : GcmImpl)
-
-theorem sealCodeP_spSafe {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
-    (v.sealCodeP (v.withBlk B)).all (fun i => !X86_64.isa.writesSp i) = true := by
-  unfold GcmImpl.sealCodeP; split
-  · exact Short.sealMP_spSafe v B
-  · split
-    · exact Short.sealFinP_spSafe v B
-    · exact sealM_spSafe v B
 
 theorem openCodeP_spSafe {M : Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
     (v.openCodeP (v.withBlk B)).all (fun i => !X86_64.isa.writesSp i) = true := by
@@ -2120,23 +1887,6 @@ namespace VG.Proof.AesGcm.X86_64
 open VG VG.X86_64 VG.Impl.AesGcm.X86_64
 open Gcm.X86_64.Stitch (CtxMode)
 variable (v : GcmImpl) (B : BlkFn CtxMode.prepared)
-
-theorem sealSelPrepared_framed (hF : Short.ShortFacts) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.sealCodeP (v.withBlk B)))
-      (Proof.AesGcm.sealPreparedRoundsContract X86_64.abi 2624) := by
-  unfold GcmImpl.sealCodeP; split
-  · exact sealPreparedCode_framed (sealPreparedCode_verified (Short.sealMP_correct v B hF)
-      (ct_of_rel fun _ _ hp hp' pub => Short.sealWith_rel v B (Short.boundedSameOk hF) (Short.boundedSameRel hF)
-        (FastSeal.sealSel_ok hF v B Short.finKs_ksOk (Short.sealLongOk_sealLong hF v B))
-        (FastSeal.sealSel_rel hF v B Short.finKs_ksOk Short.finKs_rel (Short.sealLongRel_sealLong hF v B)) hp hp' pub)) (Short.sealMP_spSafe v B)
-      (Short.sealMP_xdepth v B)
-  · split
-    · exact sealPreparedCode_framed (sealPreparedCode_verified (Short.sealFinP_correct v B hF)
-        (SealFin.sealFMW_ct v B (FastSeal.sealSel_ok hF v B Short.finKsA_ksOk (SealFin.sealLongOk_mid v B hF))
-          (FastSeal.sealSel_rel hF v B Short.finKsA_ksOk Short.finKsA_rel (SealFin.sealLongRel_mid v B hF))))
-        (Short.sealFinP_spSafe v B) (Short.sealFinP_xdepth v B)
-    · exact sealPrepared_framed v B
 
 /-- `vg_aes_gcm_open_prepared`, with the short path if `v` has it. -/
 theorem openSelPrepared_framed (hF : Short.ShortFacts) :

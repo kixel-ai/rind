@@ -76,10 +76,34 @@ theorem isZero_ok (s : State) {a : Nat} (ha : a < 2 ^ 64) (h8 : s.gpr .r8 = BitV
   · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]
 
+/-- `rax = w`, in the shortest way. -/
+theorem wordLoadX_ok (s : State) (w : BitVec 64) :
+    WP isa (.block [wordLoad w.toNat]) s fun t => t.gpr .rax = w ∧ Keeps [.rax] s t ∧ t.xmm = s.xmm := by
+  apply WP.of_runBlock
+  unfold wordLoad
+  by_cases h0 : w.toNat = 0
+  · simp only [h0, ite_true, runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self,
+      Option.some.injEq, exists_eq_left', RegUpd.gpr_setReg_self]
+    refine ⟨(BitVec.eq_of_toNat_eq h0).symm, ⟨fun r hr => ?_, rfl, rfl, rfl⟩, rfl⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+    simp only [RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
+  · by_cases h32 : w.toNat < 2 ^ 32
+    · simp only [h0, h32, ite_true, ite_false, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32,
+        Option.map_some, State.setReg32, Option.some.injEq, exists_eq_left', RegUpd.gpr_setReg_self]
+      refine ⟨BitVec.eq_of_toNat_eq ?_, ⟨fun r hr => ?_, rfl, rfl, rfl⟩, rfl⟩
+      · rw [BitVec.toNat_setWidth, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h32, Nat.mod_eq_of_lt w.isLt]
+      · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+        simp only [RegUpd.gpr_setReg_of_ne _ _ hr]
+    · simp only [h0, h32, ite_false, runBlock_cons, runStep_some, runBlock_nil, exec,
+        Option.some.injEq, exists_eq_left', RegUpd.gpr_setReg_self]
+      refine ⟨by simp, ⟨fun r hr => ?_, rfl, rfl, rfl⟩, rfl⟩
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      simp only [RegUpd.gpr_setReg_of_ne _ _ hr]
+
 /-- `[y + 8 i] |= wordOf v i & rcx` for `i < k`, through `rax`. -/
 theorem orSteps_ok {base : Addr} {size v y : Nat} {M : BitVec 64} : ∀ k, ∀ (s : State), Scr s base size →
     s.gpr .rcx = M → y + 8 * k ≤ size →
-    WP isa (.block ((List.range k).flatMap fun i => [.movImm64 .rax (wordOf v i), .alu .and .rax (.reg .rcx),
+    WP isa (.block ((List.range k).flatMap fun i => [wordLoad (wordOf v i).toNat, .alu .and .rax (.reg .rcx),
         .alu .or .rax (.mem (sc (y + 8 * i))), .store (sc (y + 8 * i)) .rax])) s fun t =>
       (∀ i < k, word t.mem base (y + 8 * i) = (wordOf v i &&& M) ||| word s.mem base (y + 8 * i)) ∧
       KeepRegs [.rax] s t ∧ Outside base y (8 * k) s.mem t.mem ∧ t.xmm = s.xmm
@@ -91,20 +115,25 @@ theorem orSteps_ok {base : Addr} {size v y : Nat} {M : BitVec 64} : ∀ k, ∀ (
     refine WP.mono (orSteps_ok k s hs hc (by omega_arith)) fun s₁ ⟨e₁, k₁, O₁, x₁⟩ => ?_
     have hs₁ := hs.of_keepRegs k₁ (by decide)
     have hc₁ : s₁.gpr .rcx = M := by rw [k₁.gpr _ (by decide), hc]
-    refine WP.mono (show WP isa (.block [.movImm64 .rax (wordOf v k), .alu .and .rax (.reg .rcx),
+    refine WP.mono (show WP isa (.block [wordLoad (wordOf v k).toNat, .alu .and .rax (.reg .rcx),
         .alu .or .rax (.mem (sc (y + 8 * k))), .store (sc (y + 8 * k)) .rax]) s₁ (fun s₂ =>
         s₂.mem = s₁.mem.writeW (off base (y + 8 * k)) ((wordOf v k &&& M) ||| word s₁.mem base (y + 8 * k)) ∧
           KeepRegs [.rax] s₁ s₂ ∧ s₂.xmm = s₁.xmm) by
+      rw [← List.singleton_append, WP.block_append_iff]
+      refine WP.mono (wordLoadX_ok s₁ _) fun s₀ ⟨r₀, k₀, x₀⟩ => ?_
+      have hs₀ := hs₁.of_keeps k₀ (by decide)
+      have hc₀ : s₀.gpr .rcx = M := by rw [k₀.1 _ (by decide), hc₁]
       apply WP.of_runBlock
       simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu, State.load64,
-        State.store64, ea_sc, hc₁, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.rd_setReg,
+        State.store64, ea_sc, hc₀, r₀, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.rd_setReg,
         RegUpd.wr_setReg, RegUpd.mem_setReg, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags,
         RegUpd.mem_arithFlags, RegUpd.xmm_setReg, RegUpd.xmm_arithFlags, reduceCtorEq, ite_true,
-        ite_false, hs₁.rdi, ld_sc hs₁ (d := y + 8 * k) (by omega_arith), st_sc hs₁ (d := y + 8 * k) (by omega_arith),
+        ite_false, hs₀.rdi, ld_sc hs₀ (d := y + 8 * k) (by omega_arith), st_sc hs₀ (d := y + 8 * k) (by omega_arith),
         Option.bind_some, Option.some.injEq, exists_eq_left']
-      refine ⟨trivial, ⟨fun r hr => ?_, rfl, rfl⟩, trivial⟩
+      refine ⟨by rw [k₀.2.1], ⟨fun r hr => ?_, k₀.2.2.1, k₀.2.2.2⟩, x₀⟩
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]) fun s₂ ⟨m₂, k₂, x₂⟩ => ?_
+      simp only [RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
+      exact k₀.1 r (by simpa using hr)) fun s₂ ⟨m₂, k₂, x₂⟩ => ?_
     have O₂ : Outside base (y + 8 * k) 8 s₁.mem s₂.mem := by
       rw [m₂]; exact writeW_outside _ _ _ (by omega_arith)
     refine ⟨fun i hi => ?_, k₁.trans k₂,
@@ -117,7 +146,7 @@ theorem orSteps_ok {base : Addr} {size v y : Nat} {M : BitVec 64} : ∀ k, ∀ (
 /-- `[z + 8 i] = wordOf v i & rcx` for `i < k`, through `rax`. -/
 theorem andSteps_ok {base : Addr} {size v z : Nat} {M : BitVec 64} : ∀ k, ∀ (s : State), Scr s base size →
     s.gpr .rcx = M → z + 8 * k ≤ size →
-    WP isa (.block ((List.range k).flatMap fun i => [.movImm64 .rax (wordOf v i), .alu .and .rax (.reg .rcx),
+    WP isa (.block ((List.range k).flatMap fun i => [wordLoad (wordOf v i).toNat, .alu .and .rax (.reg .rcx),
         .store (sc (z + 8 * i)) .rax])) s fun t =>
       (∀ i < k, word t.mem base (z + 8 * i) = wordOf v i &&& M) ∧
       KeepRegs [.rax] s t ∧ Outside base z (8 * k) s.mem t.mem ∧ t.xmm = s.xmm
@@ -129,20 +158,25 @@ theorem andSteps_ok {base : Addr} {size v z : Nat} {M : BitVec 64} : ∀ k, ∀ 
     refine WP.mono (andSteps_ok k s hs hc (by omega_arith)) fun s₁ ⟨e₁, k₁, O₁, x₁⟩ => ?_
     have hs₁ := hs.of_keepRegs k₁ (by decide)
     have hc₁ : s₁.gpr .rcx = M := by rw [k₁.gpr _ (by decide), hc]
-    refine WP.mono (show WP isa (.block [.movImm64 .rax (wordOf v k), .alu .and .rax (.reg .rcx),
+    refine WP.mono (show WP isa (.block [wordLoad (wordOf v k).toNat, .alu .and .rax (.reg .rcx),
         .store (sc (z + 8 * k)) .rax]) s₁ (fun s₂ =>
         s₂.mem = s₁.mem.writeW (off base (z + 8 * k)) (wordOf v k &&& M) ∧
           KeepRegs [.rax] s₁ s₂ ∧ s₂.xmm = s₁.xmm) by
+      rw [← List.singleton_append, WP.block_append_iff]
+      refine WP.mono (wordLoadX_ok s₁ _) fun s₀ ⟨r₀, k₀, x₀⟩ => ?_
+      have hs₀ := hs₁.of_keeps k₀ (by decide)
+      have hc₀ : s₀.gpr .rcx = M := by rw [k₀.1 _ (by decide), hc₁]
       apply WP.of_runBlock
       simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu, State.store64, ea_sc,
-        hc₁, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.rd_setReg, RegUpd.wr_setReg,
+        hc₀, r₀, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.rd_setReg, RegUpd.wr_setReg,
         RegUpd.mem_setReg, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags, RegUpd.mem_arithFlags,
-        RegUpd.xmm_setReg, RegUpd.xmm_arithFlags, reduceCtorEq, ite_true, ite_false, hs₁.rdi,
-        st_sc hs₁ (d := z + 8 * k) (by omega_arith), Option.bind_some, Option.some.injEq,
+        RegUpd.xmm_setReg, RegUpd.xmm_arithFlags, reduceCtorEq, ite_true, ite_false, hs₀.rdi,
+        st_sc hs₀ (d := z + 8 * k) (by omega_arith), Option.bind_some, Option.some.injEq,
         exists_eq_left']
-      refine ⟨trivial, ⟨fun r hr => ?_, rfl, rfl⟩, trivial⟩
+      refine ⟨by rw [k₀.2.1], ⟨fun r hr => ?_, k₀.2.2.1, k₀.2.2.2⟩, x₀⟩
       simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-      simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]) fun s₂ ⟨m₂, k₂, x₂⟩ => ?_
+      simp only [RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
+      exact k₀.1 r (by simpa using hr)) fun s₂ ⟨m₂, k₂, x₂⟩ => ?_
     have O₂ : Outside base (z + 8 * k) 8 s₁.mem s₂.mem := by
       rw [m₂]; exact writeW_outside _ _ _ (by omega_arith)
     refine ⟨fun i hi => ?_, k₁.trans k₂,

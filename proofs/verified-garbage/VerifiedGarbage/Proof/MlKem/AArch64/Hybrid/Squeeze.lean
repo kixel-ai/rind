@@ -3,6 +3,7 @@ module
 public import VerifiedGarbage.Proof.MlKem.AArch64.Lay
 public import VerifiedGarbage.Proof.MlKem.AArch64.Paired.InitCall
 public import VerifiedGarbage.Proof.MlKem.AArch64.Paired.Squeeze
+public import VerifiedGarbage.Proof.MlKem.AArch64.Paired.Start
 import VerifiedGarbage.Proof.MlKem.AArch64.Noise.Cover
 import VerifiedGarbage.Proof.Framework.Offset
 public import VerifiedGarbage.Proof.MlKem.AArch64.Hybrid.Absorb
@@ -61,8 +62,6 @@ theorem x3call_ok {s : State} {p q st : Addr} {A B S : Spec.Sha3.State}
     (hpair : PairAt s.mem p A B) (hS : stateAt s.mem st = S)
     (d01 : (pairR p).Disjoint (stR st)) (d02 : (pairR p).Disjoint (callR q))
     (d12 : (stR st).Disjoint (callR q))
-    (hsp : 128 ≤ s.sp.toNat)
-    (f0 : (frame s.sp).Disjoint (pairR p)) (f1 : (frame s.sp).Disjoint (stR st))
     (f2 : (frame s.sp).Disjoint (callR q))
     (hcov : Covers [pairR p, stR st, callR q] s.wr) :
     WP isa (Impl.MlKem.AArch64.Hybrid.x3call sha3) s fun t =>
@@ -118,12 +117,7 @@ theorem x3call_ok {s : State} {p q st : Addr} {A B S : Spec.Sha3.State}
     ⟨rfl, by simp only [State.withRegions_wr, ent .x0 (by simp), ent .x1 (by simp), ent .x2 (by simp), h0, h1, h2'],
       by simpa only [ent .x0 (by simp), ent .x1 (by simp), h0, h1] using d01,
       by simpa only [ent .x0 (by simp), ent .x2 (by simp), h0, h2'] using d02.sub_right hscr,
-      by simpa only [ent .x1 (by simp), ent .x2 (by simp), h1, h2'] using d12.sub_right hscr,
-      by simpa only [State.withRegions_sp, State.callEntry_sp, hsp₄] using hsp,
-      by simp only [State.withRegions_sp, State.callEntry_sp, hsp₄, ent .x0 (by simp), h0]; exact f0,
-      by simp only [State.withRegions_sp, State.callEntry_sp, hsp₄, ent .x1 (by simp), h1]; exact f1,
-      by simp only [State.withRegions_sp, State.callEntry_sp, hsp₄, ent .x2 (by simp), h2']
-         exact f2.sub_right hscr⟩
+      by simpa only [ent .x1 (by simp), ent .x2 (by simp), h1, h2'] using d12.sub_right hscr⟩
     (by rw [hw]; exact Covers.right (hsub.trans hcov)) (by rw [hw]; exact hsub.trans hcov) ?_
     (by have hd := depth sha3; omega_using [hd]))
   intro t hr hwr hsp hf hk hv hpost
@@ -214,35 +208,54 @@ open VG.Spec.Sha3 (stateAt bytesAt keccakF)
 theorem covers_mono {xs ys X : List Region} (h : Covers ys X) (hs : ∀ r ∈ xs, r ∈ ys) : Covers xs X :=
   fun a n ⟨r, hr, hc⟩ => h a n ⟨r, hs r hr, hc⟩
 
-/-- The squeeze's tail. -/
-theorem tail_ok {s : State} {p a b : Addr} {A B : Spec.Sha3.State}
-    (hp : s.gpr .x19 = p) (ha : s.gpr .x20 = a) (hb : s.gpr .x21 = b)
-    (pair : PairAt s.mem p A B)
-    (hin : ∀ i < 25, InRegions (s.rd ++ s.wr) (wordAddr p i) 16)
-    (hwa : ∀ i < 21, InRegions s.wr (outAddr a i) 8)
-    (hwb : ∀ i < 21, InRegions s.wr (outAddr b i) 8)
-    (hd : (rateR21 a).Disjoint (rateR21 b))
-    (hpa : (pairR p).Disjoint (rateR21 a)) (hpb : (pairR p).Disjoint (rateR21 b)) :
-    WP isa (.block Impl.MlKem.AArch64.Hybrid.squeezeTail) s fun t =>
-      Keep [.x6, .x7, .x20, .x21] s t ∧ Frame [rateR21 a, rateR21 b] s.mem t.mem ∧
-      Rate21 t.mem a A ∧ Rate21 t.mem b B ∧ t.gpr .x20 = a + 168 ∧ t.gpr .x21 = b + 168 := by
-  unfold Impl.MlKem.AArch64.Hybrid.squeezeTail
-  rw [WP.block_append_iff]
-  refine WP.mono (VG.Proof.Sha3.AArch64.Neon.X2.squeeze_ok (n := 21) (by decide) hp ha hb
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) pair hd hpa hpb hin hwa hwb)
-    fun u ⟨hu, hfu, hau, hbu⟩ => ?_
-  refine wp_addImm (by decide) fun v1 h1 e1 => wp_addImm (by decide) fun t h2 e2 => wp_nil ?_
-  obtain ku : Keep [.x6, .x7] s u := ⟨fun r hr => by
-    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr; exact hu.gpr r hr.1 hr.2,
-    hu.rd, hu.wr, hu.sp, fun r _ => by rw [hu.vec]⟩
-  obtain ot : Only [.x20, .x21] u t := (h1.trans h2).mono (by simp)
-  have hm : t.mem = u.mem := ot.mem
-  refine ⟨(ku.trans ot.keep).mono (by simp), ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hm]; exact hfu
-  · rw [hm]; exact hau
-  · rw [hm]; exact hbu
-  · rw [h2.get .x20 (by decide), e1, hu.gpr .x20 (by decide) (by decide), ha]; rfl
-  · rw [e2, h1.get .x21 (by decide), hu.gpr .x21 (by decide) (by decide), hb]; rfl
+/-- Block `b` of `pad(E)` XORed into the state (`absorbStep`): once permuted, the next state. -/
+theorem absorbStep_ok (S : Impl.MlKem.AArch64.Hybrid.HSrc) {s : State} {p e st : Addr} {E : List Byte}
+    {b : Nat} (hS : SrcOk S) (h19 : s.gpr .x19 = p)
+    (he : s.gpr S.r + BitVec.ofNat 64 S.base = e) (hs : s.gpr .x28 = st) (hb : 136 * b < S.len)
+    (hE : bytesAt s.mem e S.len = E) (hst : stateAt s.mem st = hstate E b (dB S))
+    (hr : Covers [⟨e, S.len⟩] (s.rd ++ s.wr)) (hc : Covers [callR (p + 1536)] s.wr)
+    (hw : Covers [stR st] s.wr) (hd : (stR st).Disjoint ⟨e, S.len⟩)
+    (dSC : (stR st).Disjoint (callR (p + 1536))) (dCE : (callR (p + 1536)).Disjoint ⟨e, S.len⟩) :
+    WP isa (Impl.MlKem.AArch64.Hybrid.absorbStep S b) s fun t =>
+      Keep [.x1, .x9, .x10, .x16, .x17] s t ∧ Frame [stR st, callR (p + 1536)] s.mem t.mem ∧
+      keccakF (stateAt t.mem st) = hstate E (b + 1) (dB S) := by
+  unfold Impl.MlKem.AArch64.Hybrid.absorbStep
+  split
+  · rename_i hfull
+    have hlim := hS.lim
+    have hlen : E.length = S.len := by rw [← hE]; exact VG.Proof.MlKem.bytesAt_length _ _ _
+    obtain slotC : (callR (p + 1536)).Contains (p + BitVec.ofNat 64 1664) 8 := by
+      have h := Offset.contains_base (p + BitVec.ofNat 64 1536) (d := 128) (n := 8) (k := 136) (by decide) (by decide)
+      rwa [BitVec.add_assoc, ← BitVec.ofNat_add] at h
+    obtain n1 : Reg.x1 ≠ S.r := by rcases hS.reg with e | e | e <;> rw [e] <;> decide
+    refine WP.seq (wp_ptrTo' n1 (by omega_using [hlim, hfull]) fun u ku u1 => ?_)
+    rw [← ptr_add, he] at u1
+    refine WP.mono (Paired.linked_ok (rs := [.x9, .x10]) (P := fun t =>
+        Frame [stR st, callR (p + 1536)] s.mem t.mem ∧
+          keccakF (stateAt t.mem st) = hstate E (b + 1) (dB S)) ((ku.get .x19).trans h19)
+      (by rw [ku.wr]; exact hc _ _ ⟨_, List.mem_singleton_self _, slotC⟩) (by decide) (by decide)
+      (fun u v _ mv h => by rw [mv]; exact h) fun t kt mt _ => ?_)
+      fun t ⟨kt, ft⟩ => ⟨(ku.keep.trans kt).mono (by simp), ft⟩
+    obtain fs : Frame [callR (p + 1536)] s.mem t.mem := by
+      rw [mt, ku.mem]; exact (Frame.refl _ _).writeW (List.mem_singleton_self _) _ slotC
+    obtain sub : Region.Sub ⟨e + BitVec.ofNat 64 (136 * b), 136⟩ ⟨e, S.len⟩ := Offset.sub_base e (by omega_using [hfull])
+    refine WP.mono (absorbWords_ok (r := .x1) (e := e + BitVec.ofNat 64 (136 * b)) (st := st) (eo := 0) (n := 17)
+      (by decide) ((kt.get .x1).trans u1) ((kt.get .x28).trans ((ku.get .x28).trans hs)) (by decide) (by decide)
+      (by decide) (fun w hw' => by
+        rw [Nat.zero_add, ptr_add, kt.rd, kt.wr, ku.rd, ku.wr]
+        exact covers_in hr (by omega_using [hw', hfull]) (by omega_using [hlim]))
+      (by rw [kt.wr, ku.wr]; exact hw) (by rw [ptr_zero]; exact hd.sub_right sub)) fun v ⟨kv, fv, sv⟩ => ?_
+    refine ⟨kv, fv.readW (r := callR (p + 1536)) slotC (by
+      intro r hr; rw [List.mem_singleton.mp hr]; exact dSC.symm) (by decide), (fs.mono (by simp)).trans (fv.mono (by simp)), ?_⟩
+    obtain hm : bytesAt t.mem (e + BitVec.ofNat 64 (136 * b)) 136 = bytesAt u.mem (e + BitVec.ofNat 64 (136 * b)) 136 :=
+      VG.Proof.MlKem.bytesAt_frame (by rw [ku.mem]; exact fs) (fun r hr => by
+        rw [List.mem_singleton.mp hr]; exact (dCE.sub_right sub).symm) (by decide)
+    rw [sv, ptr_zero, VG.Proof.Sha3.AArch64.Hybrid.X3.stateAt_frame fs (fun r hr => by
+        rw [List.mem_singleton.mp hr]; exact dSC), hst, show 8 * 17 = 136 from rfl, hm, ku.mem,
+      ← VG.Proof.MlKem.bytesAt_slice _ _ hfull, hE]
+    exact hstate_full (by omega_using [hlen, hfull])
+  · refine WP.mono (absorbBlock_ok S hS he hs hb hE hst hr hw hd) fun t ⟨kt, ft, ht⟩ =>
+      ⟨kt.mono (by decide), ft.mono (by simp), ht⟩
 
 /-- The registers a main squeeze may change. -/
 def stepRegs : List Reg := clobbered ++ [.x20, .x21]
@@ -267,7 +280,10 @@ structure StepLay (S : Impl.MlKem.AArch64.Hybrid.HSrc) (p a b e st : Addr) (s : 
   dSC : (stR st).Disjoint (callR (p + 1536))
   dSA : (stR st).Disjoint (rateR21 a)
   dSB : (stR st).Disjoint (rateR21 b)
+  dCA : (callR (p + 1536)).Disjoint (rateR21 a)
+  dCB : (callR (p + 1536)).Disjoint (rateR21 b)
   dSE : (stR st).Disjoint ⟨e, S.len⟩
+  dCE : (callR (p + 1536)).Disjoint ⟨e, S.len⟩
   fP : (frame s.sp).Disjoint (pairR p)
   fS : (frame s.sp).Disjoint (stR st)
   fC : (frame s.sp).Disjoint (callR (p + 1536))
@@ -287,29 +303,29 @@ theorem step3_ok (S : Impl.MlKem.AArch64.Hybrid.HSrc) {s : State} {p a b e st : 
       Rate21 t.mem a (keccakF A) ∧ Rate21 t.mem b (keccakF B) ∧
       stateAt t.mem st = hstate E (blk + 1) (dB S) ∧
       t.gpr .x20 = a + 168 ∧ t.gpr .x21 = b + 168 := by
-  refine WP.seq (WP.mono (absorbBlock_ok S hS h25 h28 hb hE hst hl.ek
-    (covers_mono hl.cov (by simp))
-    hl.dSE) fun u ⟨ku, fu, su⟩ => ?_)
+  refine WP.seq (WP.mono (absorbStep_ok S hS h19 h25 h28 hb hE hst hl.ek
+    (covers_mono hl.cov (by simp)) (covers_mono hl.cov (by simp))
+    hl.dSE hl.dSC hl.dCE) fun u ⟨ku, fu, su⟩ => ?_)
   obtain pu : PairAt u.mem p A B :=
     VG.Proof.Sha3.AArch64.Hybrid.X3.pairAt_frame pair fu (fun r hr => by
-      rw [List.mem_singleton.mp hr]; exact hl.dPS)
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      rcases hr with rfl | rfl; exact hl.dPS; exact hl.dPC)
   refine WP.seq (WP.mono (x3call_ok (sha3 := sha3) (q := p + 1536) (S := stateAt u.mem st)
     (by rw [ku.get .x19, h19]) rfl (by rw [ku.get .x28, h28]) pu rfl hl.dPS hl.dPC hl.dSC
-    (by rw [ku.sp]; exact hl.sp) (by rw [ku.sp]; exact hl.fP) (by rw [ku.sp]; exact hl.fS)
     (by rw [ku.sp]; exact hl.fC) (by rw [ku.wr]; exact hl.cov)) fun v ⟨kv, fv, pv, sv⟩ => ?_)
   rw [ku.sp] at fv
   obtain kuv := ku.trans kv
-  refine WP.mono (tail_ok (by rw [kuv.get .x19, h19]) (by rw [kuv.get .x20, h20])
+  refine WP.mono (Paired.squeezeTailCall_ok (by rw [kuv.get .x19, h19]) (by rw [kuv.get .x20, h20])
     (by rw [kuv.get .x21, h21]) pv
     (fun i hi => by rw [kuv.rd, kuv.wr]; exact hl.hin i hi)
     (fun i hi => by rw [kuv.wr]; exact hl.hwa i hi) (fun i hi => by rw [kuv.wr]; exact hl.hwb i hi)
-    hl.dAB hl.dPA hl.dPB) fun t ⟨kt, ft, at', bt, t20, t21⟩ => ?_
-  obtain fvt : ∀ r ∈ [rateR21 a, rateR21 b], (pairR p).Disjoint r := by
+    hl.dAB hl.dPA hl.dPB hl.dPC hl.dCA hl.dCB (by rw [kuv.wr]; exact covers_mono hl.cov (by simp))) fun t ⟨kt, ft, at', bt, t20, t21⟩ => ?_
+  obtain fvt : ∀ r ∈ [rateR21 a, rateR21 b, callR (p + 1536)], (pairR p).Disjoint r := by
     intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl; exact hl.dPA; exact hl.dPB
-  obtain svt : ∀ r ∈ [rateR21 a, rateR21 b], (stR st).Disjoint r := by
+    rcases hr with rfl | rfl | rfl; exact hl.dPA; exact hl.dPB; exact hl.dPC
+  obtain svt : ∀ r ∈ [rateR21 a, rateR21 b, callR (p + 1536)], (stR st).Disjoint r := by
     intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl; exact hl.dSA; exact hl.dSB
+    rcases hr with rfl | rfl | rfl; exact hl.dSA; exact hl.dSB; exact hl.dSC
   refine ⟨(kuv.trans kt).mono (by simp [stepRegs, clobbered]), ?_, ?_, at', bt, ?_, t20, t21⟩
   · refine ((fu.mono (by simp [step3Writes])).trans (fv.mono (by simp [step3Writes]))).trans
       (ft.mono (by simp [step3Writes]))
@@ -328,19 +344,8 @@ theorem plainStep_ok (S : Impl.MlKem.AArch64.Hybrid.HSrc) {s : State} {p a b e s
       Rate21 t.mem a (keccakF A) ∧ Rate21 t.mem b (keccakF B) ∧
       stateAt t.mem st = stateAt s.mem st ∧
       t.gpr .x20 = a + 168 ∧ t.gpr .x21 = b + 168 := by
-  obtain hc := Paired.squeezeBlock_ok (sha3 := sha3) (rp := .x19) (ra := .x20) (rb := .x21) h19 h20 h21 (by rw [h19]; rfl)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
-    (by decide) (by decide) (by decide) pair hl.hin hl.hwa hl.hwb hl.dAB hl.dPA hl.dPB hl.dPC
-    (covers_mono hl.cov (by simp))
-  unfold Impl.MlKem.AArch64.Hybrid.plainStep Impl.MlKem.AArch64.Hybrid.squeezeTail
-  apply WP.seq
-  refine WP.mono (WP.seq_iff.mp hc) fun u hu => ?_
-  rw [WP.block_append_iff]
-  refine WP.mono hu fun v ⟨kv, pv, av, bv, fv, vv⟩ => ?_
-  refine wp_addImm (by decide) fun v1 h1 e1 => wp_addImm (by decide) fun t h2 e2 => wp_nil ?_
-  obtain hv : Keep Paired.blockRegs s v := ⟨kv.gpr, kv.rd, kv.wr, kv.sp, vv⟩
-  obtain ot : Only [.x20, .x21] v t := (h1.trans h2).mono (by simp)
-  have hm : t.mem = v.mem := ot.mem
+  refine WP.mono (Paired.plainStep_ok (sha3 := sha3) h19 h20 h21 pair hl.hin hl.hwa hl.hwb hl.dAB hl.dPA hl.dPB hl.dPC
+    hl.dCA hl.dCB (covers_mono hl.cov (by simp))) fun t ⟨kt, pt, at', bt, ft, t20, t21⟩ => ?_
   obtain fr : ∀ r ∈ [pairR p, rateR21 a, rateR21 b, callR (p + 1536)], (stR st).Disjoint r := by
     intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl
@@ -348,14 +353,8 @@ theorem plainStep_ok (S : Impl.MlKem.AArch64.Hybrid.HSrc) {s : State} {p a b e s
     · exact hl.dSA
     · exact hl.dSB
     · exact hl.dSC
-  refine ⟨(hv.trans ot.keep).mono (by simp [stepRegs, clobbered, Paired.blockRegs, VG.Proof.Sha3.AArch64.Neon.X2.volatile]), ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · rw [hm]; exact fv.mono (by simp [step3Writes])
-  · rw [hm]; exact pv
-  · rw [hm]; exact av
-  · rw [hm]; exact bv
-  · rw [hm]; exact VG.Proof.Sha3.AArch64.Hybrid.X3.stateAt_frame fv fr
-  · rw [h2.get .x20 (by decide), e1, kv.gpr .x20 (by decide), h20]; rfl
-  · rw [e2, h1.get .x21 (by decide), kv.gpr .x21 (by decide), h21]; rfl
+  exact ⟨kt.mono (by simp [stepRegs, clobbered, Paired.blockRegs, VG.Proof.Sha3.AArch64.Neon.X2.volatile]),
+    ft.mono (by simp [step3Writes]), pt, at', bt, VG.Proof.Sha3.AArch64.Hybrid.X3.stateAt_frame ft fr, t20, t21⟩
 
 end VG.Proof.MlKem.AArch64.Hybrid
 
@@ -457,7 +456,9 @@ theorem SqLay.stepLay {S : Impl.MlKem.AArch64.Hybrid.HSrc} {p e st : Addr} {s : 
     (h.dSP.sub_right subP).symm, Offset.base_disjoint p (e := 1536) (n := 136) (by decide) (by decide),
     h.dSP.sub_right (sub (o := 1536) (n := 136) (by decide)), h.dSP.sub_right (sub (by omega_arith)),
     h.dSP.sub_right (sub (by omega_arith)),
-    h.dSE, h.fP.sub_right subP, h.fS, h.fP.sub_right (sub (o := 1536) (n := 136) (by decide))⟩
+    Offset.disjoint p (d := 1536) (n := 136) (by omega_arith) (by omega_arith) (by omega_arith),
+    Offset.disjoint p (d := 1536) (n := 136) (by omega_arith) (by omega_arith) (by omega_arith),
+    h.dSE, (h.dEP.sub_right (sub (o := 1536) (n := 136) (by decide))).symm, h.fP.sub_right subP, h.fS, h.fP.sub_right (sub (o := 1536) (n := 136) (by decide))⟩
   · refine Covers.cons ?_ (Covers.cons (covers_mono h.state (by simp)) (Covers.cons ?_ Covers.nil))
     · simpa only [BitVec.add_zero, pairR] using cov_scratch (o := 0) (n := 400) h.scratch (by decide)
     · exact cov_scratch (o := 1536) (n := 136) h.scratch (by decide)
@@ -595,14 +596,14 @@ def startRegs3 : List Reg := Paired.initRegs ++ stepRegs
 /-- **A hashing pair's initialization and main squeezes** (as `Paired.start_ok`). -/
 theorem startM_ok (L : Impl.MlKem.AArch64.KemLay) (S : Impl.MlKem.AArch64.Hybrid.HSrc) {s : State}
     {p seed e st : Addr} {E : List Byte} {sb ss a b j m : Nat} (hS : SrcOk S)
-    (hss : ss < 65536) (hsb : sb + 32 ≤ 32768) (h8b : sb % 8 = 0)
+    (hss : ss < 65536) (hsb : sb + 32 ≤ 32768)
     (hp : s.gpr .x28 + BitVec.ofNat 64 ss = p) (ha : s.gpr .x28 + BitVec.ofNat 64 sb = seed)
     (hin : ∀ j < 4, InRegions (s.rd ++ s.wr) (seed + BitVec.ofNat 64 (8 * j)) 8)
     (hsep : (Region.mk seed 32).Disjoint ⟨p, 2048⟩)
     (hl : SqLay S p e st s) (h25 : s.gpr S.r + BitVec.ofNat 64 S.base = e) (h28 : s.gpr .x28 = st)
     (hb : ∀ k < m, k < 3 → 136 * (j + k) < S.len)
     (hash : stateAt s.mem st = hstate E j (dB S)) (hE : bytesAt s.mem e S.len = E) :
-    WP isa (.seq (.block (Impl.MlKem.AArch64.Paired.init sb ss a b L.k)) (Impl.MlKem.AArch64.Hybrid.squeezeM sha3 S j m)) s
+    WP isa (.seq (Impl.MlKem.AArch64.Paired.initCall sb ss a b L.k) (Impl.MlKem.AArch64.Hybrid.squeezeM sha3 S j m)) s
       fun t =>
       Keep startRegs3 s t ∧ Frame (startWrites p st s.sp) s.mem t.mem ∧ Noise.Saved p s t.mem ∧
       t.gpr .x19 = p ∧
@@ -614,16 +615,8 @@ theorem startM_ok (L : Impl.MlKem.AArch64.KemLay) (S : Impl.MlKem.AArch64.Hybrid
   have iw {o l : Nat} (h : o + l ≤ 2048) := Noise.inScratch hc h (by decide)
   have sub : ∀ {o n : Nat}, o + n ≤ 2048 → Region.Sub ⟨p + BitVec.ofNat 64 o, n⟩ ⟨p, 2048⟩ :=
     fun h => Offset.sub_base p h
-  refine WP.seq (WP.mono (Paired.init_ok hss hsb h8b hp ha hin
-    (fun j hj => iw (by omega_arith)) (fun j hj => iw (by omega_arith))
-    (hsep.sub_right (Offset.sub_base p (by decide)))
-    (hsep.sub_right (Region.sub_prefix (by decide : 400 ≤ 2048)))
-    (Offset.disjoint_base p (by decide) (by decide))) fun u ⟨ku, fu, sv, h19, h20, h21, h22, pair⟩ => ?_)
-  have fi : Frame [⟨p, 2048⟩] s.mem u.mem := fu.sub (by
-    intro r hr; simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-    rcases hr with rfl | rfl
-    · exact ⟨⟨p, 2048⟩, by simp, Offset.sub_base p (by decide)⟩
-    · exact ⟨⟨p, 2048⟩, by simp, Region.sub_prefix (by decide : 400 ≤ 2048)⟩)
+  refine WP.seq (WP.mono (Paired.initCall_ok hss hsb hp ha hin hc hsep)
+    fun u ⟨ku, fi, sv, h19, h20, h21, h22, pair⟩ => ?_)
   have hsu : stateAt u.mem st = hstate E j (dB S) := by
     rw [VG.Proof.Sha3.AArch64.Hybrid.X3.stateAt_frame fi (fun r hr => by
       rw [List.mem_singleton.mp hr]; exact hl.dSP), hash]
@@ -632,7 +625,7 @@ theorem startM_ok (L : Impl.MlKem.AArch64.KemLay) (S : Impl.MlKem.AArch64.Hybrid
       rw [List.mem_singleton.mp hr]; exact hl.dEP) (by have := hS.lim; omega_arith), hE]
   refine WP.mono (squeezeM_ok (sha3 := sha3) S hS hb (hl.frame ku.rd ku.wr ku.sp) h19 h20 h21
     (by rw [hS.keep ku (by decide) (by decide)]; exact h25) (by rw [ku.get .x28]; exact h28) pair hsu heu) fun t ht => ?_
-  refine ⟨ku.trans ht.keep, ?_, ?_, ht.ptr, ht.pair, ht.oa, ht.ob, ht.hash, ht.ek⟩
+  refine ⟨(ku.trans ht.keep).mono (by decide), ?_, ?_, ht.ptr, ht.pair, ht.oa, ht.ob, ht.hash, ht.ek⟩
   · have ft := ht.frame
     rw [ku.sp] at ft
     refine (fi.mono (by simp [startWrites])).trans (ft.sub fun r hr => ?_)

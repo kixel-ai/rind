@@ -190,8 +190,8 @@ theorem mulSub_ok {s : State} {B : Addr} {Z w ex em et : Nat} (hs : Scr s B Z)
   unfold mulSub
   refine WP.seq (WP.mono (subHead_ok s (by rw [h10]; simp [off]) (by rw [h8]; simp [off])
     (hs.ld (d := em) (by omega_arith)) (hs.st (d := et) (by omega_arith))) fun t₁ ⟨v, b, hm₁, hbp₁, hv₁, k₁⟩ => ?_)
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 1 → t.mem = t₁.mem → Keep [.r14] t₁ t → t.cf = t₁.cf →
-      MsInv s B Z ex em et (s.gpr .rcx).toNat 1 t := fun t h14 hm k _ => by
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 1 → t.mem = t₁.mem → Keep [.r14] t₁ t →
+      MsInv s B Z ex em et (s.gpr .rcx).toNat 1 t := fun t h14 hm k => by
     refine ⟨hs.congr (k.2.2.trans k₁.2.2), (k₁.trans k).mono (by decide), h14, ?_, ⟨b, ?_, ?_⟩⟩
     · rw [hm, hm₁]
       intro x hx

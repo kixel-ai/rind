@@ -3,8 +3,10 @@ module
 public import VerifiedGarbage.Proof.MlKem.X86_64.KpkeDec
 public import VerifiedGarbage.Proof.MlKem.X86_64.DecMulY
 import VerifiedGarbage.Proof.MlKem.X86_64.RowEY
+import VerifiedGarbage.Proof.MlKem.X86_64.Dec512
 import VerifiedGarbage.Proof.Framework.KernelRfl
 import VerifiedGarbage.Proof.Framework.Offset
+meta import VerifiedGarbage.Proof.MlKem.X86_64.Dec512
 meta import VerifiedGarbage.Proof.MlKem.X86_64.KpkeDec
 meta import VerifiedGarbage.Proof.MlKem.X86_64.DecMulY
 meta import VerifiedGarbage.Proof.MlKem.X86_64.RowEY
@@ -46,13 +48,20 @@ theorem kdWf768 : KpkeDec.KdWf kem768 := ⟨.inl rfl, by decide, by decide, by d
 
 theorem kdCalls768 : KemCalls kem768 compressWidths compressWidths := ⟨Codecs.ceI, Codecs.ddI, by decide, by decide⟩
 
-theorem kpkeDec768Y_ct :
-    ConstantTime isa (kpkeDecK kem768).pre (kpkeDecK kem768).pub (kpkeDec kem768 .avx2 dmInnerY) :=
-  VG.Taint.constantTime (A := taint) _ (kpkeDec_agree kem768) (by taint_decide)
+theorem kpkeDec768_ct (M : KMul) : ConstantTime isa (kpkeDecK kem768).pre (kpkeDecK kem768).pub (M.dec kem768) := by
+  cases M
+  all_goals exact VG.Taint.constantTime (A := taint) _ (kpkeDec_agree kem768) (by taint_decide)
 
-theorem kpkeDec768Y_correct : ∀ s, (kpkeDecK kem768).pre s →
-    ∃ t s', Exec isa (kpkeDec kem768 .avx2 dmInnerY) s t s' ∧ abiPreserved s s' ∧ (kpkeDecK kem768).post s s' :=
-  KpkeDec.kpkeDec_correct PrimsOk.avx2 kdCalls768 kdWf768 dmOkY (by lit_decide) (by lit_decide) (by lit_decide)
-    (by lit_decide) (by lit_decide)
+theorem kpkeDec768_ctl : ctlOk (kpkeDec kem768 .avx2 dmInnerY) = true ∧ ctlOk (KMul.avx512.dec kem768) = true := by lit_decide
+
+theorem kpkeDec768_correct (M : KMul) (s : State) (hs : (kpkeDecK kem768).pre s) :
+    ∃ t s', Exec isa (M.dec kem768) s t s' ∧ abiPreserved s s' ∧ (kpkeDecK kem768).post s s' := by
+  cases M with
+  | avx2 =>
+    exact KpkeDec.kpkeDec_correct PrimsOk.avx2 kdCalls768 kdWf768 dmOkY (by lit_decide) (by lit_decide) (by lit_decide)
+      (by lit_decide) kpkeDec768_ctl.1 s hs
+  | avx512 =>
+    obtain ⟨t, s', he, hg, hq⟩ := Z.wp_dec hs (.inl ⟨rfl, rfl, rfl⟩)
+    exact ⟨t, s', he, abiPreserved_of_ctl kpkeDec768_ctl.2 he hg, hq⟩
 
 end VG.Proof.MlKem.X86_64

@@ -410,7 +410,7 @@ theorem tailMoves_ok (s : State) :
   rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
 
 theorem zero_ok (s : State) :
-    ∃ s', runBlock isa [.mov32 .r10 (.imm 0)] s = some s' ∧ s'.gpr .r10 = 0 ∧
+    ∃ s', runBlock isa [.alu32 .xor .r10 (.reg .r10)] s = some s' ∧ s'.gpr .r10 = 0 ∧
       (∀ r, r ≠ .r10 → s'.gpr r = s.gpr r) ∧ s'.mem = s.mem ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
   refine ⟨_, by
     simp only [runBlock_cons, reduceExec]
@@ -527,7 +527,7 @@ theorem tail_args_wp {s₀ : State} (hp : CPre s₀) {s : State} (h : Whole AesC
     WP isa (.block tailArgs) (s.setReg .rax (fV s₀)) (TArgs s₀) := by
   obtain f₁ := whole_cW1 h
   obtain ⟨s₂, r₂, z₂, k₂, m₂, rd₂, wr₂⟩ := zero_ok (s.setReg .rax (fV s₀))
-  show WP isa (.block ([.mov32 .r10 (.imm 0)] ++ (Spill.saveCode .rax zeroSlots ++ tailMoves))) _ _
+  show WP isa (.block ([.alu32 .xor .r10 (.reg .r10)] ++ (Spill.saveCode .rax zeroSlots ++ tailMoves))) _ _
   refine WP.block_append_iff.mpr (WP.of_runBlock ⟨s₂, r₂, ?_⟩)
   obtain k₂' : ∀ r, r ≠ .r10 → r ≠ .rax → s₂.gpr r = s.gpr r := fun r h₁ h₂ => by
     rw [k₂ r h₁, gpr_setReg_of_ne _ _ h₂]

@@ -53,6 +53,10 @@ public import VerifiedGarbage.Proof.Bignum.X86_64.CrtEntry
 import VerifiedGarbage.Proof.Rsa.X86_64.CvCode
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Bignum.X86_64.PubCode
+public import VerifiedGarbage.Proof.Rsa.X86_64.CallMont
+import VerifiedGarbage.Proof.Bignum.X86_64.CallPost
+import VerifiedGarbage.Proof.Framework.KernelRfl
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineSig
 meta import VerifiedGarbage.Proof.Bignum.X86_64.CrtEntry
 meta import VerifiedGarbage.Spec.Rsa.RecoverDet
 meta import VerifiedGarbage.Proof.Rsa.X86_64.CvCode
@@ -743,7 +747,7 @@ theorem GD.wkW {p : RpP} {s : State} (h : GD wW F p s) : wW p.k = 2 * wk p.k + 4
 /-! ## The normalization -/
 
 theorem topX_ct (hF : Arr F) : RelCT isa (Two (GD wW F)) (.block topX) (Two (GD wW F)) := by
-  obtain e : topX = ws ++ (base sqZ .rbx ++ ([.mov32 .rax (.imm 0), .store (ix .rbx .r12 (-32)) .rax,
+  obtain e : topX = ws ++ (base sqZ .rbx ++ ([.alu32 .xor .rax (.reg .rax), .store (ix .rbx .r12 (-32)) .rax,
       .store (ix .rbx .r12 (-24)) .rax, .store (ix .rbx .r12 (-16)) .rax, .store (ix .rbx .r12 (-8)) .rax] :
         List Instr)) := by simp only [topX, List.append_assoc]
   rw [e]
@@ -762,7 +766,7 @@ theorem topX_ct (hF : Arr F) : RelCT isa (Two (GD wW F)) (.block topX) (Two (GD 
 
 /-- The words of `X` or'ed into `rbp`. -/
 theorem orX_ct (hF : Arr F) :
-    RelCT isa (Two (GD wW F)) (.seq (.block (ws ++ base sqZ .rbx ++ ([.mov32 .rbp (.imm 0)] : List Instr)))
+    RelCT isa (Two (GD wW F)) (.seq (.block (ws ++ base sqZ .rbx ++ ([.alu32 .xor .rbp (.reg .rbp)] : List Instr)))
       (wordLoop 0 or1Body)) (Two (GD wW F)) := by
   rw [List.append_assoc]
   refine wsG_ct (fun _ _ h => h) (by taint_decide) fun p s h => ?_
@@ -778,7 +782,7 @@ theorem orX_ct (hF : Arr F) :
 theorem zeroX_ct (hF : Stab F fun y => SqW y ∨ (232 ≤ y ∧ y < 240)) : RelCT isa (Two (GD wW F)) (.block zeroX) (Two (GD wW fun I s => F I s ∧ MZ I s)) := by
   obtain e : zeroX = ws ++ (base sqZ .rbx ++ ([.alu .cmp .rbp (.imm 1), .alu .sbb .rbp (.reg .rbp), .store (hdr sZ) .rbp,
       .mov .rax (.reg .rbp), .alu .and .rax (.imm 1), .alu .or .rax (.mem (at0 .rbx)), .store (at0 .rbx) .rax,
-      .mov32 .rax (.imm 0), .store (hdr sK2) .rax] : List Instr)) := by simp only [zeroX, List.append_assoc]
+      .alu32 .xor .rax (.reg .rax), .store (hdr sK2) .rax] : List Instr)) := by simp only [zeroX, List.append_assoc]
   rw [e]
   refine wsG_block_ct (fun _ _ h => h) (by taint_decide) fun p s h => ?_
   rw [← e]
@@ -816,7 +820,7 @@ theorem zeroX_ct (hF : Stab F fun y => SqW y ∨ (232 ≤ y ∧ y < 240)) : RelC
 
 theorem clzX_ct (hFc : Stab F fun y => 8 * sC ≤ y ∧ y < 8 * sC + 8) :
     RelCT isa (Two (GD wW F)) (.block clzX) (Two (GD wW fun I s => F I s ∧ MC I s)) := by
-  obtain e : clzX = ws ++ (base sqZ .rbx ++ (([.mov .rdx (.mem (ix .rbx .r12 (-40))), .mov32 .r11 (.imm 0)] : List Instr) ++
+  obtain e : clzX = ws ++ (base sqZ .rbx ++ (([.mov .rdx (.mem (ix .rbx .r12 (-40))), .alu32 .xor .r11 (.reg .r11)] : List Instr) ++
       (([32, 16, 8, 4, 2, 1].map clzStage).flatten ++
       ([.alu .and .r11 (.imm (BitVec.ofInt 32 (-2))), .store (hdr sC) .r11] : List Instr)))) := by
     simp only [clzX, List.append_assoc]
@@ -832,12 +836,12 @@ theorem testX_ct {c : Nat} (hc1 : 1 ≤ c) (hc128 : c ≤ 128)
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base sqZ .rbx ++
       ([.mov .rax (.reg .r12), .alu .sub .rax (.imm (BitVec.ofNat 32 (c + 4))), .shift .shl .rax 3,
-        .alu .add .rbx (.reg .rax), .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)))
+        .alu .add .rbx (.reg .rax), .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)))
       (.seq (wordLoop 0 or1Body) (.block keepOf))) hc).isSome = true) :
     RelCT isa (Two (GD wW F)) (seqs (testX c)) (Two (GD wW fun I s => F I s ∧ MB I s)) := by
   obtain e : seqs (testX c) = .seq (.seq (.block (ws ++ (base sqZ .rbx ++
       ([.mov .rax (.reg .r12), .alu .sub .rax (.imm (BitVec.ofNat 32 (c + 4))), .shift .shl .rax 3,
-        .alu .add .rbx (.reg .rax), .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
+        .alu .add .rbx (.reg .rax), .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr))))
       (wordLoop 0 or1Body)) (.block keepOf) := by
     simp only [testX, seqs, List.append_assoc]
   rw [e]
@@ -862,7 +866,7 @@ theorem stageX_ct {c : Nat} (hc1 : 1 ≤ c) (hc128 : c ≤ 128) (hF : ArrS F) {h
       List Instr)) h₀).isSome = true)
     (t₁ : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base sqZ .rbx ++
       ([.mov .rax (.reg .r12), .alu .sub .rax (.imm (BitVec.ofNat 32 (c + 4))), .shift .shl .rax 3,
-        .alu .add .rbx (.reg .rax), .mov32 .rbp (.imm 0), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)))
+        .alu .add .rbx (.reg .rax), .alu32 .xor .rbp (.reg .rbp), .mov32 .r12 (.imm (BitVec.ofNat 32 c))] : List Instr)))
       (.seq (wordLoop 0 or1Body) (.block keepOf))) h₁).isSome = true)
     (t₂ : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block ((if false then wideR else []) ++
       (([.alu .sub .r12 (.imm (BitVec.ofNat 32 c))] : List Instr) ++ (base sqZ .rsi ++ (base sqT .rbx ++
@@ -994,8 +998,8 @@ theorem SM.lay {a : RpP × Nat} {s : State} (h : SM a s) :
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> simp only [slotE, sqZ, sqD] <;> omega_arith
 
 theorem mulSubX_ct : RelCT isa (Two SM) mulSubX (Two SM) := by
-  have e : mulSubX = .seq (.block (winPtrs ++ ([.mov .rcx (.mem (hdr sU)), .store (at0 .r10) .rcx, .mov32 .r9 (.imm 0),
-      .mov32 .rbp (.imm 0)] : List Instr))) (wordLoop 0 msBody) := rfl
+  have e : mulSubX = .seq (.block (winPtrs ++ ([.mov .rcx (.mem (hdr sU)), .store (at0 .r10) .rcx, .alu32 .xor .r9 (.reg .r9),
+      .alu32 .xor .rbp (.reg .rbp)] : List Instr))) (wordLoop 0 msBody) := rfl
   rw [e]
   refine RelCT.block_seq (win_ct (by taint_decide) fun a s h => WP.block_seq_iff.mp ?_)
   rw [← e]
@@ -1036,7 +1040,7 @@ theorem updX_ct : RelCT isa (Two SM) (.block updX) (Two SM) :=
 
 theorem fixX_ct : RelCT isa (Two SM) fixX (Two SM) := by
   obtain e : fixX = .seq (.seq (.block (winPtrs ++ ([.mov .rax (.mem (ix .rbx .r12 (-8))), .alu .add .rax (.reg .rax),
-      .alu .sbb .r15 (.reg .r15), .mov32 .rbp (.imm 0)] : List Instr))) (wordLoop 0 addMBody))
+      .alu .sbb .r15 (.reg .r15), .alu32 .xor .rbp (.reg .rbp)] : List Instr))) (wordLoop 0 addMBody))
     (.block [.mov .r11 (.reg .r15), .alu .and .r11 (.imm 2), .mov .rax (.mem (at0 .r10)),
       .mov .rdx (.mem { base := .r10, disp := 8 }), .alu .sub .rax (.reg .r11), .alu .sbb .rdx (.imm 0),
       .store (at0 .r10) .rax, .store { base := .r10, disp := 8 } .rdx]) := rfl
@@ -1190,7 +1194,7 @@ theorem GD.sqlp {p : RpP} {s t : State} (h : GD wW G p s) (hf : FrmP p.B (SqLP (
 /-- The first digit's loop, from `X`'s top two words. -/
 theorem isqP_ct (hG : Arr G) :
     RelCT isa (Two (GD wW G)) (.seq (.block (ws ++ base sqZ .rbx ++ ([.mov .r8 (.mem (ix .rbx .r12 (-40))),
-      .mov .r9 (.mem (ix .rbx .r12 (-48))), .mov32 .r10 (.imm 0), .mov32 .r11 (.imm 0), .mov32 .r13 (.imm 0),
+      .mov .r9 (.mem (ix .rbx .r12 (-48))), .alu32 .xor .r10 (.reg .r10), .alu32 .xor .r11 (.reg .r11), .alu32 .xor .r13 (.reg .r13),
       .mov32 .rcx (.imm 64)] : List Instr))) (.loop (.block isqBody) .ne)) (Two (GD wW G)) := by
   rw [List.append_assoc]
   refine wsG_ct (fun _ _ h => h) (by taint_decide) fun p s h => ?_
@@ -1986,7 +1990,8 @@ end
 
 `rdContract` states the shared contract on the registers and the stack
 (`rd_implies`); with correctness (`rdCode_correct`) and constant time
-(`rdCode_constantTime`), `RecoverDet.code` is verified (`rd_verified`).
+(`rdCode_constantTime`) of its inlined form, `RecoverDet.codeCall` is verified
+(`rd_verified`).
 -/
 
 @[expose] public section
@@ -2015,7 +2020,7 @@ def rpSatState : State where
   rd := [⟨0x2000, 64⟩, ⟨0x3000, 1⟩, ⟨0x3100, 1⟩, ⟨0x6008, 48⟩]
   wr := [⟨0x1000, 64⟩, ⟨0x1100, 64⟩, ⟨0x8000, 8448⟩]
 
-theorem rd_implies : rdContract.Implies (Spec.Rsa.recoverPrimesDetContract abi) where
+theorem rd_implies : rdContract.Implies (Spec.Rsa.recoverPrimesDetContract abi 8) where
   pre := by
     intro s h
     -- Twice: the stack arguments' list evaluates only on the second pass.
@@ -2047,10 +2052,30 @@ theorem rd_implies : rdContract.Implies (Spec.Rsa.recoverPrimesDetContract abi) 
   sat := by sig_implies_sat [Spec.Rsa.recoverPrimesDetContract, Spec.Rsa.recoverPrimesDetSig, abi, argRegs, rdContract,
     rpPre, stackArgs_six, List.append_eq] [rpSatState, stackArg, stackArgAddr, Mem.readW, Mem.read] using rpSatState
 
-/-- `vg_rsa_recover_primes_det`, given that its code never loads MXCSR (which
-the registration file evaluates). -/
-theorem rd_verified [InvLaw] (hmx : RecoverDet.code.allInstrs (fun i => !loadsMxcsr i) = true) :
-    Verified target RecoverDet.code (Spec.Rsa.recoverPrimesDetContract abi) :=
-  Verified.of_correct (rdCode_correct hmx) rdCode_constantTime rd_implies
+theorem rd_patch (s b : State) (hv : Mem) (u : Nat → BitVec 64) (hs : rdContract.pre s)
+    (hc : Clear (hole (s.gpr .rsp)) s) (hp : rdContract.post s b) :
+    rdContract.post s (b.patch (hole (s.gpr .rsp)) hv u) := by
+  obtain ⟨hwr, hpl, hql⟩ : s.wr = [⟨s.gpr .rdi, (s.gpr .rsi).toNat⟩, ⟨s.gpr .rdx, (s.gpr .rcx).toNat⟩,
+      ⟨stackArg s 4, (stackArg s 5).toNat * 8⟩] ∧ (s.gpr .rsi).toNat = (s.gpr .r9).toNat ∧
+      (s.gpr .rcx).toNat = (s.gpr .r9).toNat := by
+    obtain ⟨hs, -⟩ := rd_rp hs
+    simp only [rpPre] at hs
+    sig_split hs
+    refine ⟨?_, ?_, ?_⟩ <;> with_reducible assumption
+  refine writtenAll_patch hc (fun o ho => ?_) hp
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
+  rw [hwr]
+  rcases ho with rfl | rfl
+  · rw [← hpl]; exact ⟨by simp, Nat.le_of_lt (BitVec.isLt _)⟩
+  · rw [← hql]; exact ⟨by simp, Nat.le_of_lt (BitVec.isLt _)⟩
+
+theorem rd_inline : RecoverDet.codeCall.inline = RecoverDet.code := by kernel_rfl
+
+/-- `vg_rsa_recover_primes_det`, given the checks of its code that the registration file evaluates. -/
+theorem rd_verified [InvLaw] (hc : RecoverDet.codeCall.InlineOk = true)
+    (hmx : RecoverDet.code.allInstrs (fun i => !loadsMxcsr i) = true) :
+    Verified target RecoverDet.codeCall (Spec.Rsa.recoverPrimesDetContract abi 8) :=
+  Verified.of_inline_sig hc (rd_inline ▸ rdCode_correct hmx) (rd_inline ▸ rdCode_constantTime) rd_implies
+    (fun _ h => Sig.clear_of_pre h) (fun _ _ _ _ h => Sig.rsp_of_pub h) rd_patch
 
 end VG.Proof.Rsa.X86_64.Rd

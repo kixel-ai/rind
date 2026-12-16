@@ -19,13 +19,13 @@ def tailTest : List Instr :=
 def tailSetup : List Instr :=
   [.mov .rbp (.mem (hdr (sFn 14))), .alu .add .rsi (.imm 64),
    .mov .rdx (.mem (hdr sW)), .shift .shl .rdx 4,
-   .alu .add .rdx (.mem (hdr (sArr Public.aAcc))), .alu .add .rdx (.imm 16), .mov32 .rcx (.imm 0)]
+   .alu .add .rdx (.mem (hdr (sArr Public.aAcc))), .alu .add .rdx (.imm 16), .alu32 .xor .rcx (.reg .rcx)]
 
 def tail : Prog isa := .seq (.block tailTest)
   (.ite .e (.block []) (.seq (.block tailSetup) AdxCarry8.propagate))
 
 def rowInit : List Instr :=
-  [.mov32 .rax (.imm 0), .store (hdr (sFn 14)) .rax, .store (hdr (sFn 13)) .rax]
+  [.alu32 .xor .rax (.reg .rax), .store (hdr (sFn 14)) .rax, .store (hdr (sFn 13)) .rax]
 
 def nextRow : List Instr :=
   [.mov .rax (.mem (hdr (sFn 12))), .alu .add .rax (.imm 8),
@@ -35,7 +35,7 @@ def row (a b : Nat) : Prog isa := .seq (.block rowInit)
   (.seq (AdxRect8.row a b) (.seq tail (.block nextRow)))
 
 def rows (a b : Nat) : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax]) (.loop (row a b) .ne)
+  .seq (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax]) (.loop (row a b) .ne)
 
 /-- The borrowed header is saved only after the scratch window is cleared. -/
 def rawProduct (a b : Nat) : Prog isa :=

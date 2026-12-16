@@ -1,6 +1,5 @@
 module
 
-import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.PubNafMul
 public import VerifiedGarbage.Proof.Ecdsa.Verify.AArch64.JacPrefix
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.PubNaf.WindowTiming
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.PubNaf.PrepTiming

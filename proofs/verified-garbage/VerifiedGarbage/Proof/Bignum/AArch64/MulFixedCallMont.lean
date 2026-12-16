@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Impl.Bignum.AArch64.MulFixedCall
 public import VerifiedGarbage.Proof.Bignum.AArch64.MontCore
 import VerifiedGarbage.Proof.Bignum.AArch64.ProductEightMont
@@ -18,17 +19,14 @@ namespace VG.Proof.Bignum.AArch64.MulFixedCall
 open VG VG.AArch64 VG.Impl.Bignum VG.Impl.Bignum.AArch64
 
 theorem shared_keepsLink : MulFixedCall.shared.all (fun t =>
-    (ProductDispatch.mm t.1 t.2.1 t.2.2).allInstrs (fun i => vdstOf i != some .v31)) = true := by
+    (ProductDispatch.mm t.1 t.2.1 t.2.2).allInstrs (fun i => !vclobbers i .v31)) = true := by
   decide +kernel
 
 theorem no_v31 {o a b : Nat} (h : (o, a, b) ∈ MulFixedCall.shared) :
-    ∀ i ∈ instrs (ProductDispatch.mm o a b), vdstOf i ≠ some .v31 := by
+    ∀ i ∈ instrs (ProductDispatch.mm o a b), vclobbers i .v31 = false := by
   have hk := List.all_eq_true.mp shared_keepsLink _ h
   rw [Code.allInstrs_eq, List.all_eq_true] at hk
-  intro i hi he
-  have hn := hk i hi
-  rw [he] at hn
-  contradiction
+  exact fun i hi => by simpa using hk i hi
 
 end VG.Proof.Bignum.AArch64.MulFixedCall
 
@@ -37,6 +35,11 @@ open VG VG.AArch64 VG.Impl.Bignum VG.Impl.Bignum.AArch64
 
 def Mont.calledProductEight : Mont where
   mm := VG.Impl.Bignum.AArch64.MulFixedCall.mm
+  noV28 o a b := by
+    unfold VG.Impl.Bignum.AArch64.MulFixedCall.mm VG.Impl.Bignum.AArch64.SquareCall.call
+    split
+    · exact Bool.and_eq_true_iff.mpr ⟨by kernel_rfl, Bool.and_eq_true_iff.mpr ⟨Mont.productEight.noV28 o a b, by kernel_rfl⟩⟩
+    · exact Mont.productEight.noV28 o a b
   ok := by
     intro s B Z w minv hg hz hw hw' o a b ho ha hb d1 d2 d3 d4 d5 d6 hi hv
     unfold VG.Impl.Bignum.AArch64.MulFixedCall.mm

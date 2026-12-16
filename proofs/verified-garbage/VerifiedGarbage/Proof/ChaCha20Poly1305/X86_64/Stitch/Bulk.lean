@@ -188,38 +188,20 @@ open VG.Spec.ChaCha20 (stateAt serialize innerBlock qround)
 open VG.Spec.Poly1305 (P bytesAt)
 open VG.Proof.Poly1305 (absorbAll)
 
-/-- Blocks absorbed after `n` double rounds. -/
-theorem firstBlock_succ (pre : Bool) (n : Nat) : firstBlock pre (n + 1) = firstBlock pre n + blocks pre n := by
-  unfold firstBlock blocks
-  cases pre
-  · simp only [Bool.false_eq_true, ite_false]; split <;> split <;> omega_arith
-  · simp only [ite_true]
-    by_cases h0 : n = 0
-    · subst h0; rfl
-    · simp only [show n + 1 ≠ 0 by omega_arith, h0, ite_false]; split <;> omega_arith
-
-theorem firstBlock_ten (pre : Bool) : firstBlock pre 10 = total pre := by cases pre <;> rfl
-
 theorem total_le (pre : Bool) : total pre ≤ 32 := by cases pre <;> decide
 
-theorem firstBlock_le (pre : Bool) {n : Nat} (hn : n ≤ 10) : firstBlock pre n ≤ total pre := by
-  unfold firstBlock total; cases pre <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;> split <;> omega_arith
-
-theorem blocks_cases (pre : Bool) (n : Nat) : blocks pre n = 4 ∨ blocks pre n = 3 ∨ blocks pre n = 0 := by
-  unfold blocks; cases pre <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;> split <;>
-    (try split) <;> simp
-
 /-- The registers of the kernel and the reads of Poly1305 during the rounds,
-relative to the state `s₁` after the kernel's setup. -/
-structure SR (pre : Bool) (buf q : Addr) (R0 R1 : BitVec 64) (X : Nat) (V : Nat → CState) (s₁ : State)
-    (n : Nat) (s : State) : Prop where
+relative to the state `s₁` after the kernel's setup, after `n` rounds and
+`j` blocks. -/
+structure SR (buf q : Addr) (R0 R1 : BitVec 64) (X : Nat) (V : Nat → CState) (s₁ : State)
+    (n j : Nat) (s : State) : Prop where
   holds : Holds buf false (fun j => Nat.repeat innerBlock n (V j)) s
   m16 : ∀ l, s.lane .xmm15 l = rot16Mask
   frame : Frame [slotsR buf] s₁.mem s.mem
   gpr : ∀ r, r ∉ absorbRegs → s.gpr r = s₁.gpr r
   rd : s.rd = s₁.rd
   wr : s.wr = s₁.wr
-  acc : Acc R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * firstBlock pre n))) s
+  acc : Acc R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s
 
 section
 variable {buf q : Addr} {R0 R1 : BitVec 64} {X : Nat} {V : Nat → CState} {s₁ : State}
@@ -422,32 +404,6 @@ theorem sround0_ok {j : Nat} {vs : Nat → CState} {s : State}
   exact quarter_si (x := 3) (y := 4) (z := 9) (w := 14) (by decide) (by decide)
     (by decide) (by decide) (by decide) acc_gpr hrcx hb h8 h₁₃
 
-theorem srounds_ok (pre : Bool) (htot : total pre ≤ T) : ∀ n, n ≤ 10 → SR pre buf q R0 R1 X V s₁ 0 s₁ →
-    WP isa (srounds pre n) s₁ (SR pre buf q R0 R1 X V s₁ n)
-  | 0, _, h => WP.block_nil h
-  | n + 1, hn, h => by
-    refine WP.seq (WP.mono (srounds_ok pre htot n (by omega_arith) h) fun s hs => ?_)
-    have hs' : SI buf s₁ false (fun j => Nat.repeat innerBlock n (V j))
-        (AccTo q R0 R1 X s₁ (firstBlock pre n)) s :=
-      ⟨hs.holds, hs.m16, hs.frame, hs.gpr, hs.rd, hs.wr, hs.acc⟩
-    have hb' : firstBlock pre n + blocks pre n ≤ T := by
-      rw [← firstBlock_succ]; exact Nat.le_trans (firstBlock_le pre (by omega_arith)) htot
-    have fin : ∀ {s'}, SI buf s₁ false (fun j => Nat.repeat innerBlock (n + 1) (V j))
-        (AccTo q R0 R1 X s₁ (firstBlock pre n + blocks pre n)) s' → SR pre buf q R0 R1 X V s₁ (n + 1) s' :=
-      fun h' => ⟨h'.holds, h'.m16, h'.frame, h'.gpr, h'.rd, h'.wr, by rw [firstBlock_succ]; exact h'.poly⟩
-    show WP isa (sround pre n) s _
-    unfold sround
-    rcases blocks_cases pre n with e | e | e
-    · rw [ite_eq_left e]
-      rw [e] at hb' fin
-      exact WP.mono (sround4_ok hk hrcx hrsi hb h8 hd hT hin hb' hs') fun _ h' => fin h'
-    · rw [ite_eq_right (by omega_arith), ite_eq_left e]
-      rw [e] at hb' fin
-      exact WP.mono (sround3_ok hk hrcx hrsi hb h8 hd hT hin hb' hs') fun _ h' => fin h'
-    · rw [ite_eq_right (by omega_arith), ite_eq_right (by omega_arith)]
-      rw [e, Nat.add_zero] at fin
-      exact WP.mono (sround0_ok hrcx hb h8 hs') fun _ h' => fin h'
-
 end
 
 end
@@ -600,55 +556,457 @@ theorem sround0V_ok {j : Nat} {vs : Nat → CState} {s : State}
     ⟨hh, by rw [hm, h.mem], fun r hr => by rw [hg, h.gpr r hr], by rw [hrd, h.rd],
       by rw [hwr, h.wr], acc_gpr s s' hg h.poly⟩
 
-theorem sroundsV_ok (pre : Bool) (htot : total pre ≤ T) {V : Nat → CState} {s : State}
-    (h : SIV s₁ V (AccTo q R0 R1 X s₁ (firstBlock pre 0)) s) : ∀ n, n ≤ 10 →
-    WP isa (sroundsV pre n) s
-      (SIV s₁ (fun j => Nat.repeat innerBlock n (V j)) (AccTo q R0 R1 X s₁ (firstBlock pre n)))
-  | 0, _ => WP.block_nil h
-  | n + 1, hn => by
-    refine WP.seq (WP.mono (sroundsV_ok pre htot h n (by omega_arith)) fun s hs => ?_)
-    have hb' : firstBlock pre n + blocks pre n ≤ T := by
-      rw [← firstBlock_succ]; exact Nat.le_trans (firstBlock_le pre (by omega_arith)) htot
-    show WP isa (sroundV pre n) s _
-    rw [firstBlock_succ]
-    unfold sroundV
-    rcases blocks_cases pre n with e | e | e
-    · rw [ite_eq_left e]
-      rw [e] at hb' ⊢
-      exact sround4V_ok hk hrsi hin hb' hs
-    · rw [ite_eq_right (by omega_arith), ite_eq_left e]
-      rw [e] at hb' ⊢
-      exact sround3V_ok hk hrsi hin hb' hs
-    · rw [ite_eq_right (by omega_arith), ite_eq_right (by omega_arith), e, Nat.add_zero]
-      exact sround0V_ok hs
-
-/-- A chunk's rounds with `vprold` end as `srounds` does. -/
-theorem sroundsVL_ok (pre : Bool) (htot : total pre ≤ T) {V : Nat → CState} (hrcx : s₁.gpr .rcx = buf)
-    (hb : bufR buf ∈ s₁.wr) (h16 : M16 s₁.mem buf) (n : Nat) (hn : n ≤ 10)
-    (h : SR pre buf q R0 R1 X V s₁ 0 s₁) :
-    WP isa (sroundsVL pre n) s₁ (SR pre buf q R0 R1 X V s₁ n) := by
-  unfold sroundsVL
-  refine WP.seq (WP.mono (loadV_ok h.holds hrcx hb) fun s₂ ⟨h₂, g₂, m₂, rd₂, wr₂⟩ => ?_)
-  have i₂ : SIV s₁ V (AccTo q R0 R1 X s₁ (firstBlock pre 0)) s₂ :=
-    ⟨h₂, m₂, fun r _ => by rw [g₂], rd₂, wr₂, acc_gpr s₁ s₂ g₂ h.acc⟩
-  refine WP.seq (WP.mono (sroundsV_ok hk hrsi hin pre htot i₂ n hn) fun s₃ h₃ => ?_)
-  have r₃ : s₃.gpr .rcx = buf := by rw [h₃.gpr _ (by decide), hrcx]
-  refine WP.mono (storeV_ok (s₀ := s₃) ⟨h₃.holds, rfl, rfl, rfl, rfl⟩ r₃ (by rw [h₃.wr]; exact hb)
-    (by rw [h₃.mem]; exact h16)) fun s₄ h₄ => ?_
-  exact ⟨h₄.holds, h₄.m16, by rw [← h₃.mem]; exact h₄.frame, fun r hr => by rw [h₄.gpr, h₃.gpr r hr],
-    by rw [h₄.rd, h₃.rd], by rw [h₄.wr, h₃.wr], acc_gpr s₃ s₄ h₄.gpr h₃.poly⟩
-
-/-- A chunk's rounds, with `vprold` or without. -/
-theorem sroundsFor_ok (vl pre : Bool) (htot : total pre ≤ T) (hT : T ≤ 32) {V : Nat → CState} (hrcx : s₁.gpr .rcx = buf)
-    (hb : bufR buf ∈ s₁.wr) (h8 : Proof.ChaCha20.X86_64.Avx2.M8 s₁.mem buf) (h16 : M16 s₁.mem buf)
-    (hd : (⟨q, 16 * T⟩ : Region).Disjoint (slotsR buf))
-    (h : SR pre buf q R0 R1 X V s₁ 0 s₁) :
-    WP isa (sroundsFor vl pre) s₁ (SR pre buf q R0 R1 X V s₁ 10) := by
-  cases vl
-  · exact srounds_ok hk hrcx hrsi hb h8 hd hT hin pre htot 10 (by decide) h
-  · exact sroundsVL_ok hk hrsi hin pre htot hrcx hb h16 10 (by decide) h
+end
 
 end
+
+end VG.Proof.ChaCha20Poly1305.X86_64.Stitch
+
+/-!
+# ChaCha20 and Poly1305 together (x86-64): the counted loops of the rounds
+
+`Stitch.cntLoop r a` runs `r` and then `a` as many times as `rdi` says,
+counting `rdi` down to 0 (`cntLoop_ok`): for an invariant that `r` and `a`
+advance by one and keep `rdi`, and that `sub rdi, 1` keeps (`subRdi_ok`: it
+writes only `rdi` and the flags). `Stitch.rounds` is ten rounds in two such
+loops (`rounds_ok`), each round from `rsi` at the next blocks
+(`KL.round4`, `KL.round3`, from the state the round starts at).
+-/
+
+namespace VG.Proof.ChaCha20Poly1305.X86_64.Stitch
+
+open VG VG.X86_64 VG.Impl.ChaCha20Poly1305.X86_64.Stitch
+open VG.Proof.ChaCha20.X86_64.Avx2 (Holds HoldsV M8 M16 bufR slotsR slots_m8 loadV_ok storeV_ok)
+open VG.Proof.ChaCha20 (CState)
+open VG.Proof.Poly1305.X86_64 (hval absorbRegs)
+open VG.Spec.ChaCha20 (innerBlock)
+open VG.Spec.Poly1305 (bytesAt)
+open VG.Proof.Poly1305 (absorbAll)
+
+set_option simprocs false in
+theorem subRdi_ok (s : State) :
+    WP isa (.block [.alu .sub .rdi (.imm 1)]) s fun s' =>
+      s'.gpr .rdi = s.gpr .rdi - 1 ∧ (∀ r, r ≠ .rdi → s'.gpr r = s.gpr r) ∧
+      s'.xmm = s.xmm ∧ s'.ymmHi = s.ymmHi ∧ s'.mem = s.mem ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧
+      s'.zf = some (s.gpr .rdi - 1 == 0) := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu, arithFlags, State.setFlags,
+    State.setReg, Option.bind_some, Option.some.injEq, exists_eq_left', ite_true]
+  exact ⟨rfl, fun r hr => by simp [hr], trivial, trivial, trivial, trivial, trivial, rfl⟩
+
+/-- What an instruction that writes only the register `d` (and maybe the
+flags) keeps. -/
+abbrev Only (d : Reg) (s s' : State) : Prop :=
+  (∀ r, r ≠ d → s'.gpr r = s.gpr r) ∧ s'.xmm = s.xmm ∧ s'.ymmHi = s.ymmHi ∧ s'.mem = s.mem ∧
+    s'.rd = s.rd ∧ s'.wr = s.wr
+
+set_option simprocs false in
+theorem addImm_ok (d : Reg) (v : BitVec 32) (s : State) :
+    WP isa (.block [.alu .add d (.imm v)]) s fun s' => s'.gpr d = s.gpr d + v.signExtend 64 ∧ Only d s s' := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu, arithFlags, State.setFlags,
+    State.setReg, Option.bind_some, Option.some.injEq, exists_eq_left', ite_true]
+  exact ⟨by simp, fun r hr => by simp [hr], rfl, rfl, rfl, rfl, rfl⟩
+
+set_option simprocs false in
+theorem subImm_ok (d : Reg) (v : BitVec 32) (s : State) :
+    WP isa (.block [.alu .sub d (.imm v)]) s fun s' => s'.gpr d = s.gpr d - v.signExtend 64 ∧ Only d s s' := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu, arithFlags, State.setFlags,
+    State.setReg, Option.bind_some, Option.some.injEq, exists_eq_left', ite_true]
+  exact ⟨by simp, fun r hr => by simp [hr], rfl, rfl, rfl, rfl, rfl⟩
+
+set_option simprocs false in
+theorem mov32Imm_ok (d : Reg) (v : BitVec 32) (s : State) :
+    WP isa (.block [.mov32 d (.imm v)]) s fun s' => s'.gpr d = v.setWidth 64 ∧ Only d s s' := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, State.setReg32,
+    State.setReg, Option.map_some, Option.some.injEq, exists_eq_left', ite_true]
+  exact ⟨by simp, fun r hr => by simp [hr], rfl, rfl, rfl, rfl, rfl⟩
+
+set_option simprocs false in
+theorem movReg_ok (d r₀ : Reg) (s : State) :
+    WP isa (.block [.mov d (.reg r₀)]) s fun s' => s'.gpr d = s.gpr r₀ ∧ Only d s s' := by
+  apply WP.of_runBlock
+  simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc,
+    State.setReg, Option.map_some, Option.some.injEq, exists_eq_left', ite_true]
+  exact ⟨by simp, fun r hr => by simp [hr], rfl, rfl, rfl, rfl, rfl⟩
+
+/-- `cntLoop r a` from `rdi = c` (`0 < c`): `c` runs of `r` and `a`, each
+advancing `Inv` by one and keeping `rdi`, with `rdi` 0 after. `Inv` must hold
+through writes of `rdi` and the flags alone. -/
+theorem cntLoop_ok {r : Prog isa} {a : List Instr} (Inv : Nat → State → Prop) {c : Nat} (hc : 0 < c)
+    (hc64 : c < 2 ^ 64)
+    (hstep : ∀ i, i < c → ∀ s, Inv i s → WP isa (.seq r (.block a)) s fun s' =>
+      Inv (i + 1) s' ∧ s'.gpr .rdi = s.gpr .rdi)
+    (hkeep : ∀ i s s', Inv i s → (∀ r, r ≠ .rdi → s'.gpr r = s.gpr r) → s'.xmm = s.xmm →
+      s'.ymmHi = s.ymmHi → s'.mem = s.mem → s'.rd = s.rd → s'.wr = s.wr → Inv i s')
+    {s : State} (h0 : Inv 0 s) (hr : s.gpr .rdi = BitVec.ofNat 64 c) :
+    WP isa (cntLoop r a) s fun s' => Inv c s' ∧ s'.gpr .rdi = 0 := by
+  let J : Nat → State → Prop := fun n s =>
+    ∃ i, n = c - i ∧ i < c ∧ Inv i s ∧ s.gpr .rdi = BitVec.ofNat 64 (c - i)
+  refine WP.loop (M := isa) J (fun n s ⟨i, hn, hi, hI, hd⟩ => ?_) c s ⟨0, by omega_arith, hc, h0, by simpa using hr⟩
+  refine WP.seq (WP.mono (hstep i hi s hI) fun s₁ ⟨h₁, d₁⟩ => ?_)
+  refine WP.mono (subRdi_ok s₁) fun s₂ ⟨d₂, g₂, x₂, y₂, m₂, rd₂, wr₂, z₂⟩ => ?_
+  have I₂ := hkeep _ _ _ h₁ g₂ x₂ y₂ m₂ rd₂ wr₂
+  have e : s₁.gpr .rdi - 1 = BitVec.ofNat 64 (c - (i + 1)) := by
+    rw [d₁, hd, show (1 : BitVec 64) = BitVec.ofNat 64 1 from rfl, Offset.ofNat_sub_ofNat (by omega_arith),
+      Nat.sub_add_eq]
+  have ez : (BitVec.ofNat 64 (c - (i + 1)) == 0) = decide (c - (i + 1) = 0) := by
+    have hlt : c - (i + 1) < 2 ^ 64 := by omega_arith
+    by_cases h : c - (i + 1) = 0
+    · simp [h]
+    · simp only [h, decide_false, beq_eq_false_iff_ne, ne_eq]
+      intro h'
+      have := congrArg BitVec.toNat h'
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt] at this
+      exact h this
+  rw [e, ez] at z₂
+  rw [e] at d₂
+  by_cases hlast : i + 1 = c
+  · refine .inl ⟨by simp [eval, z₂, hlast], hlast ▸ I₂, by rw [d₂, hlast, Nat.sub_self]; rfl⟩
+  · exact .inr ⟨by simp [eval, z₂]; omega_arith, c - (i + 1), by omega_arith, i + 1, rfl, by omega_arith, I₂, d₂⟩
+
+/-- `rounds`, for an invariant `I n j` after `n` rounds of which `j` blocks at
+`q` were absorbed, that writes of `rsi`, `rdi` and the flags keep. -/
+theorem rounds_ok {r4 r3 r0 : Prog isa} (pre : Bool) (I : Nat → Nat → State → Prop) {q : Addr}
+    (hkeep : ∀ n j s s', I n j s → (∀ r, r ≠ .rsi → r ≠ .rdi → s'.gpr r = s.gpr r) → s'.xmm = s.xmm →
+      s'.ymmHi = s.ymmHi → s'.mem = s.mem → s'.rd = s.rd → s'.wr = s.wr → I n j s')
+    (h4 : ∀ n j s, j + 4 ≤ total pre → I n j s → s.gpr .rsi = q + BitVec.ofNat 64 (16 * j) →
+      WP isa r4 s fun s' => I (n + 1) (j + 4) s' ∧ s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi)
+    (h3 : ∀ n j s, j + 3 ≤ total pre → I n j s → s.gpr .rsi = q + BitVec.ofNat 64 (16 * j) →
+      WP isa r3 s fun s' => I (n + 1) (j + 3) s' ∧ s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi)
+    (h0 : ∀ n j s, j ≤ total pre → I n j s → s.gpr .rsi = q + BitVec.ofNat 64 (16 * j) →
+      WP isa r0 s fun s' => I (n + 1) j s' ∧ s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi)
+    {s : State} (hI : I 0 0 s) (hq : s.gpr .rsi = q) :
+    WP isa (rounds r4 r3 r0 pre) s fun s' =>
+      I 10 (total pre) s' ∧ s'.gpr .rsi = q ∧ s'.gpr .rdi = s'.gpr .rcx - 64 := by
+  have only2 : ∀ {d : Reg} {n j : Nat} {s s' : State}, d = .rsi ∨ d = .rdi → I n j s → Only d s s' →
+      I n j s' := fun hd hI ⟨g, x, y, m, rd, wr⟩ =>
+    hkeep _ _ _ _ hI (fun r h₁ h₂ => g r (by rcases hd with rfl | rfl; exacts [h₁, h₂])) x y m rd wr
+  obtain ⟨a, ha, ha1, ha2⟩ : ∃ a, (if pre then 1 else 2 : BitVec 32) = BitVec.ofNat 32 a ∧ 1 ≤ a ∧
+      total pre = 4 * a + 24 := by
+    cases pre
+    · exact ⟨2, rfl, by decide, rfl⟩
+    · exact ⟨1, rfl, by decide, rfl⟩
+  have ha3 : a ≤ 2 := by have := total_le pre; omega_arith
+  unfold rounds absorbLoops
+  refine WP.seq (WP.mono (mov32Imm_ok .rdi _ s) fun s₁ ⟨d₁, o₁⟩ => ?_)
+  have rsi₁ : s₁.gpr .rsi = q := by rw [o₁.1 _ (by decide), hq]
+  let A : Nat → State → Prop := fun i s => I i (4 * i) s ∧ s.gpr .rsi = q + BitVec.ofNat 64 (16 * (4 * i))
+  let B : Nat → State → Prop := fun i s => I (a + i) (4 * a + 3 * i) s ∧
+    s.gpr .rsi = q + BitVec.ofNat 64 (16 * (4 * a + 3 * i))
+  refine WP.seq (WP.seq (WP.mono (cntLoop_ok A ha1 (by omega_arith) (fun i hi s ⟨hA, hr⟩ => ?_)
+    (fun i s s' ⟨hA, hr⟩ g x y m rd wr => ⟨hkeep _ _ _ _ hA (fun r h₁ _ => g r ‹_›) x y m rd wr,
+      by rw [g _ (by decide), hr]⟩)
+    ⟨only2 (.inr rfl) hI o₁, by rw [rsi₁]; simp⟩
+    (by rw [d₁, ha]; apply BitVec.eq_of_toNat_eq; simp; omega_arith)) fun s₂ ⟨⟨hA₂, hr₂⟩, _⟩ => ?_))
+  · refine WP.seq (WP.mono (h4 i (4 * i) s (by omega_arith) hA hr) fun t ⟨ht, rt, dt⟩ => ?_)
+    refine WP.mono (addImm_ok .rsi 64 t) fun t' ⟨r', o'⟩ => ⟨⟨only2 (.inl rfl) ht o', ?_⟩, ?_⟩
+    · rw [r', rt, hr, show BitVec.signExtend 64 (64 : BitVec 32) = BitVec.ofNat 64 64 by decide,
+        Offset.add_add, show 16 * (4 * i) + 64 = 16 * (4 * (i + 1)) by omega_arith]
+    · rw [o'.1 _ (by decide), dt]
+  refine WP.seq (WP.mono (mov32Imm_ok .rdi _ s₂) fun s₃ ⟨d₃, o₃⟩ => ?_)
+  refine WP.mono (cntLoop_ok B (c := 8) (by decide) (by decide) (fun i hi s ⟨hB, hr⟩ => ?_)
+    (fun i s s' ⟨hB, hr⟩ g x y m rd wr => ⟨hkeep _ _ _ _ hB (fun r h₁ _ => g r ‹_›) x y m rd wr,
+      by rw [g _ (by decide), hr]⟩)
+    ⟨only2 (.inr rfl) hA₂ o₃, by rw [o₃.1 _ (by decide), hr₂, Nat.mul_zero, Nat.add_zero]⟩ (by rw [d₃]; rfl)) fun s₄ ⟨⟨hB₄, hr₄⟩, _⟩ => ?_
+  · refine WP.seq (WP.mono (h3 (a + i) (4 * a + 3 * i) s (by omega_arith) hB hr) fun t ⟨ht, rt, dt⟩ => ?_)
+    refine WP.mono (addImm_ok .rsi 48 t) fun t' ⟨r', o'⟩ => ⟨⟨?_, ?_⟩, ?_⟩
+    · exact only2 (.inl rfl) ht o'
+    · rw [r', rt, hr, show BitVec.signExtend 64 (48 : BitVec 32) = BitVec.ofNat 64 48 by decide,
+        Offset.add_add, show 16 * (4 * a + 3 * i) + 48 = 16 * (4 * a + 3 * (i + 1)) by omega_arith]
+    · rw [o'.1 _ (by decide), dt]
+  rw [show 4 * a + 3 * 8 = total pre by omega_arith] at hB₄ hr₄
+  refine WP.seq (WP.mono (Q := fun (s' : State) => I 10 (total pre) s' ∧ s'.gpr .rsi = q + BitVec.ofNat 64 (16 * total pre)) ?_
+    fun s₅ ⟨hI₅, hr₅⟩ => ?_)
+  · cases pre
+    · obtain rfl : a = 2 := by simp only [total, Bool.false_eq_true, ite_false] at ha2; omega_arith
+      exact WP.block_nil ⟨hB₄, hr₄⟩
+    · obtain rfl : a = 1 := by simp only [total, ite_true] at ha2; omega_arith
+      exact WP.mono (h0 _ _ s₄ (Nat.le_refl _) hB₄ hr₄) fun s' ⟨h', r', _⟩ => ⟨h', by rw [r', hr₄]⟩
+  refine WP.block_append (l₁ := [_]) (WP.mono (subImm_ok .rsi _ s₅) fun s₆ ⟨r₆, o₆⟩ => ?_)
+  refine WP.block_append (l₁ := [_]) (WP.mono (movReg_ok .rdi .rcx s₆) fun s₇ ⟨d₇, o₇⟩ =>
+    WP.mono (subImm_ok .rdi 64 s₇) fun s₈ ⟨d₈, o₈⟩ => ⟨only2 (.inr rfl) (only2 (.inr rfl)
+      (only2 (.inl rfl) hI₅ o₆) o₇) o₈, ?_, ?_⟩)
+  · rw [o₈.1 _ (by decide), o₇.1 _ (by decide), r₆, hr₅, show BitVec.signExtend 64
+      (BitVec.ofNat 32 (16 * total pre)) = BitVec.ofNat 64 (16 * total pre) by cases pre <;> decide,
+      BitVec.add_sub_cancel]
+  · rw [d₈, d₇, o₈.1 _ (by decide), o₇.1 _ (by decide)]
+    rfl
+
+/-- After `n` of the kernel's double rounds from `s₁`, the first `j` blocks
+at `q` absorbed: as `SR`, with `rsi` and `rdi` free. -/
+structure KL (buf q : Addr) (R0 R1 : BitVec 64) (X : Nat) (V : Nat → CState) (s₁ : State)
+    (n j : Nat) (s : State) : Prop where
+  holds : Holds buf false (fun l => Nat.repeat innerBlock n (V l)) s
+  m16 : ∀ l, s.lane .xmm15 l = rot16Mask
+  frame : Frame [slotsR buf] s₁.mem s.mem
+  gpr : ∀ r, r ∉ absorbRegs → r ≠ .rsi → r ≠ .rdi → s.gpr r = s₁.gpr r
+  rd : s.rd = s₁.rd
+  wr : s.wr = s₁.wr
+  acc : Acc R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s
+
+/-- As `KL`, with `vprold`: the states in their registers (`SIV`). -/
+structure KLV (q : Addr) (R0 R1 : BitVec 64) (X : Nat) (V : Nat → CState) (s₁ : State)
+    (n j : Nat) (s : State) : Prop where
+  holds : HoldsV (fun l => Nat.repeat innerBlock n (V l)) s
+  mem : s.mem = s₁.mem
+  gpr : ∀ r, r ∉ absorbRegs → r ≠ .rsi → r ≠ .rdi → s.gpr r = s₁.gpr r
+  rd : s.rd = s₁.rd
+  wr : s.wr = s₁.wr
+  acc : Acc R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s
+
+theorem acc_keep {R0 R1 : BitVec 64} {X : Nat} {s s' : State} (h : Acc R0 R1 X s)
+    (g : ∀ r, r ≠ .rsi → r ≠ .rdi → s'.gpr r = s.gpr r) : Acc R0 R1 X s' :=
+  ⟨by rw [g _ (by decide) (by decide)]; exact h.r8, by rw [g _ (by decide) (by decide)]; exact h.r9,
+    by rw [g _ (by decide) (by decide)]; exact h.r10, by rw [g _ (by decide) (by decide)]; exact h.h2,
+    by simp only [hval, g Reg.r11 (by decide) (by decide), g Reg.rbx (by decide) (by decide),
+      g Reg.rbp (by decide) (by decide)]; exact h.val⟩
+
+/-- The blocks after `j` absorbed from a state `s`, whose memory has the
+bytes of `s₁` there. -/
+theorem acc_next {R0 R1 : BitVec 64} {X : Nat} {m₁ m : Mem} {q : Addr} {j d : Nat} {s : State}
+    (hm : bytesAt m (q + BitVec.ofNat 64 (16 * j)) (16 * d) = bytesAt m₁ (q + BitVec.ofNat 64 (16 * j)) (16 * d))
+    (h : Acc R0 R1 (absorbAll (rN R0 R1) (absorbAll (rN R0 R1) X (bytesAt m₁ q (16 * j)))
+      (bytesAt m (q + BitVec.ofNat 64 (16 * j)) (16 * d))) s) :
+    Acc R0 R1 (absorbAll (rN R0 R1) X (bytesAt m₁ q (16 * (j + d)))) s := by
+  rw [hm, ← VG.Proof.Poly1305.absorbAll_append (by rw [VG.Proof.Poly1305.length_bytesAt]; omega_using []),
+    ← VG.Proof.Poly1305.bytesAt_add, ← Nat.mul_add] at h
+  exact h
+
+section
+variable {buf q : Addr} {R0 R1 : BitVec 64} {X : Nat} {V : Nat → CState} {s₁ : State} {k : Nat}
+  (hk : Key R0 R1) (hrcx : s₁.gpr .rcx = buf) (hb : bufR buf ∈ s₁.wr)
+  (hk32 : 16 * k ≤ 512)
+  (hd : (⟨q, 16 * k⟩ : Region).Disjoint (slotsR buf))
+  (hin : ∀ off n, off + n ≤ 16 * k → InRegions (s₁.rd ++ s₁.wr) (q + BitVec.ofNat 64 off) n)
+
+include hk hrcx hb hk32 hd hin in
+/-- A double round absorbing the four blocks at `rsi`. -/
+theorem KL.round4 (h8 : M8 s₁.mem buf) {n j : Nat} (hj : j + 4 ≤ k) {s : State}
+    (h : KL buf q R0 R1 X V s₁ n j s) (hrsi : s.gpr .rsi = q + BitVec.ofNat 64 (16 * j)) :
+    WP isa (sround4 0) s fun s' => KL buf q R0 R1 X V s₁ (n + 1) (j + 4) s' ∧
+      s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi := by
+  obtain h8' : M8 s.mem buf := by
+    obtain e : s.mem.readW (buf + BitVec.ofNat 64 160) 256 = s₁.mem.readW (buf + BitVec.ofNat 64 160) 256 :=
+      h.frame.readW (Region.contains_self _ _) (by simpa using slots_m8 buf) (by decide)
+    exact ⟨by rw [e]; exact h8.1, by rw [e]; exact h8.2⟩
+  obtain hd' : (⟨q + BitVec.ofNat 64 (16 * j), 16 * 4⟩ : Region).Disjoint (slotsR buf) :=
+    hd.sub_left (Offset.sub_base _ (by omega_using [hj]))
+  obtain hin' : ∀ off n', off + n' ≤ 16 * 4 →
+      InRegions (s.rd ++ s.wr) (q + BitVec.ofNat 64 (16 * j) + BitVec.ofNat 64 off) n' := by
+    intro off n' hn
+    rw [h.rd, h.wr, Offset.add_add]
+    exact hin _ _ (by omega_using [hj, hn])
+  obtain i₀ : SI buf s false (fun l => Nat.repeat innerBlock n (V l))
+      (AccTo (q + BitVec.ofNat 64 (16 * j)) R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s 0) s :=
+    ⟨h.holds, h.m16, Frame.refl _ _, fun _ _ => rfl, rfl, rfl, by
+      simp only [AccTo, Nat.mul_zero]
+      rw [show bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil]
+      exact h.acc⟩
+  refine WP.mono (sround4_ok hk (by rw [h.gpr _ (by decide) (by decide) (by decide), hrcx]) hrsi
+    (by rw [h.wr]; exact hb) h8' hd' (by decide) hin' (j := 0) (by decide) i₀) fun s' h' => ?_
+  obtain hm : bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) (16 * 4) =
+      bytesAt s₁.mem (q + BitVec.ofNat 64 (16 * j)) (16 * 4) :=
+    bytes_frame h.frame hd hk32 (by omega_using [hj])
+  refine ⟨⟨h'.holds, h'.m16, h.frame.trans h'.frame,
+    fun r hr h₁ h₂ => by rw [h'.gpr r hr, h.gpr r hr h₁ h₂], by rw [h'.rd, h.rd], by rw [h'.wr, h.wr],
+    acc_next hm h'.poly⟩, h'.gpr _ (by decide), h'.gpr _ (by decide)⟩
+
+include hk hrcx hb hk32 hd hin in
+/-- A double round absorbing the three blocks at `rsi`. -/
+theorem KL.round3 (h8 : M8 s₁.mem buf) {n j : Nat} (hj : j + 3 ≤ k) {s : State}
+    (h : KL buf q R0 R1 X V s₁ n j s) (hrsi : s.gpr .rsi = q + BitVec.ofNat 64 (16 * j)) :
+    WP isa (sround3 0) s fun s' => KL buf q R0 R1 X V s₁ (n + 1) (j + 3) s' ∧
+      s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi := by
+  obtain h8' : M8 s.mem buf := by
+    obtain e : s.mem.readW (buf + BitVec.ofNat 64 160) 256 = s₁.mem.readW (buf + BitVec.ofNat 64 160) 256 :=
+      h.frame.readW (Region.contains_self _ _) (by simpa using slots_m8 buf) (by decide)
+    exact ⟨by rw [e]; exact h8.1, by rw [e]; exact h8.2⟩
+  obtain hd' : (⟨q + BitVec.ofNat 64 (16 * j), 16 * 3⟩ : Region).Disjoint (slotsR buf) :=
+    hd.sub_left (Offset.sub_base _ (by omega_using [hj]))
+  obtain hin' : ∀ off n', off + n' ≤ 16 * 3 →
+      InRegions (s.rd ++ s.wr) (q + BitVec.ofNat 64 (16 * j) + BitVec.ofNat 64 off) n' := by
+    intro off n' hn
+    rw [h.rd, h.wr, Offset.add_add]
+    exact hin _ _ (by omega_using [hj, hn])
+  obtain i₀ : SI buf s false (fun l => Nat.repeat innerBlock n (V l))
+      (AccTo (q + BitVec.ofNat 64 (16 * j)) R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s 0) s :=
+    ⟨h.holds, h.m16, Frame.refl _ _, fun _ _ => rfl, rfl, rfl, by
+      simp only [AccTo, Nat.mul_zero]
+      rw [show bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil]
+      exact h.acc⟩
+  refine WP.mono (sround3_ok hk (by rw [h.gpr _ (by decide) (by decide) (by decide), hrcx]) hrsi
+    (by rw [h.wr]; exact hb) h8' hd' (by decide) hin' (j := 0) (by decide) i₀) fun s' h' => ?_
+  obtain hm : bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) (16 * 3) =
+      bytesAt s₁.mem (q + BitVec.ofNat 64 (16 * j)) (16 * 3) :=
+    bytes_frame h.frame hd hk32 (by omega_using [hj])
+  refine ⟨⟨h'.holds, h'.m16, h.frame.trans h'.frame,
+    fun r hr h₁ h₂ => by rw [h'.gpr r hr, h.gpr r hr h₁ h₂], by rw [h'.rd, h.rd], by rw [h'.wr, h.wr],
+    acc_next hm h'.poly⟩, h'.gpr _ (by decide), h'.gpr _ (by decide)⟩
+
+include hrcx hb in
+/-- A double round absorbing nothing. -/
+theorem KL.round0 (h8 : M8 s₁.mem buf) {n j : Nat} {s : State} (h : KL buf q R0 R1 X V s₁ n j s) :
+    WP isa Impl.ChaCha20.X86_64.Avx2.doubleRound s fun s' => KL buf q R0 R1 X V s₁ (n + 1) j s' ∧
+      s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi := by
+  obtain h8' : M8 s.mem buf := by
+    obtain e : s.mem.readW (buf + BitVec.ofNat 64 160) 256 = s₁.mem.readW (buf + BitVec.ofNat 64 160) 256 :=
+      h.frame.readW (Region.contains_self _ _) (by simpa using slots_m8 buf) (by decide)
+    exact ⟨by rw [e]; exact h8.1, by rw [e]; exact h8.2⟩
+  obtain i₀ : SI buf s false (fun l => Nat.repeat innerBlock n (V l))
+      (AccTo q R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s 0) s :=
+    ⟨h.holds, h.m16, Frame.refl _ _, fun _ _ => rfl, rfl, rfl, by
+      simp only [AccTo, Nat.mul_zero]
+      rw [show bytesAt s.mem q 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil]
+      exact h.acc⟩
+  refine WP.mono (sround0_ok (by rw [h.gpr _ (by decide) (by decide) (by decide), hrcx]) (by rw [h.wr]; exact hb)
+    h8' i₀) fun s' h' => ?_
+  have a := h'.poly
+  simp only [AccTo, Nat.mul_zero] at a
+  rw [show bytesAt s.mem q 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil] at a
+  exact ⟨⟨h'.holds, h'.m16, h.frame.trans h'.frame,
+    fun r hr h₁ h₂ => by rw [h'.gpr r hr, h.gpr r hr h₁ h₂], by rw [h'.rd, h.rd], by rw [h'.wr, h.wr], a⟩,
+    h'.gpr _ (by decide), h'.gpr _ (by decide)⟩
+
+include hk hin in
+/-- `KL.round4` with `vprold`. -/
+theorem KLV.round4 {n j : Nat} (hj : j + 4 ≤ k) {s : State}
+    (h : KLV q R0 R1 X V s₁ n j s) (hrsi : s.gpr .rsi = q + BitVec.ofNat 64 (16 * j)) :
+    WP isa (sround4V 0) s fun s' => KLV q R0 R1 X V s₁ (n + 1) (j + 4) s' ∧
+      s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi := by
+  obtain hin' : ∀ off n', off + n' ≤ 16 * 4 →
+      InRegions (s.rd ++ s.wr) (q + BitVec.ofNat 64 (16 * j) + BitVec.ofNat 64 off) n' := by
+    intro off n' hn
+    rw [h.rd, h.wr, Offset.add_add]
+    exact hin _ _ (by omega_using [hj, hn])
+  obtain i₀ : SIV s (fun l => Nat.repeat innerBlock n (V l))
+      (AccTo (q + BitVec.ofNat 64 (16 * j)) R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s 0) s :=
+    ⟨h.holds, rfl, fun _ _ => rfl, rfl, rfl, by
+      simp only [AccTo, Nat.mul_zero]
+      rw [show bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil]
+      exact h.acc⟩
+  refine WP.mono (sround4V_ok hk hrsi hin' (j := 0) (by decide) i₀) fun s' h' => ?_
+  obtain hm : bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) (16 * 4) =
+      bytesAt s₁.mem (q + BitVec.ofNat 64 (16 * j)) (16 * 4) := by rw [h.mem]
+  exact ⟨⟨h'.holds, by rw [h'.mem, h.mem], fun r hr h₁ h₂ => by rw [h'.gpr r hr, h.gpr r hr h₁ h₂],
+    by rw [h'.rd, h.rd], by rw [h'.wr, h.wr], acc_next hm h'.poly⟩, h'.gpr _ (by decide), h'.gpr _ (by decide)⟩
+
+include hk hin in
+/-- `KL.round3` with `vprold`. -/
+theorem KLV.round3 {n j : Nat} (hj : j + 3 ≤ k) {s : State}
+    (h : KLV q R0 R1 X V s₁ n j s) (hrsi : s.gpr .rsi = q + BitVec.ofNat 64 (16 * j)) :
+    WP isa (sround3V 0) s fun s' => KLV q R0 R1 X V s₁ (n + 1) (j + 3) s' ∧
+      s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi := by
+  obtain hin' : ∀ off n', off + n' ≤ 16 * 3 →
+      InRegions (s.rd ++ s.wr) (q + BitVec.ofNat 64 (16 * j) + BitVec.ofNat 64 off) n' := by
+    intro off n' hn
+    rw [h.rd, h.wr, Offset.add_add]
+    exact hin _ _ (by omega_using [hj, hn])
+  obtain i₀ : SIV s (fun l => Nat.repeat innerBlock n (V l))
+      (AccTo (q + BitVec.ofNat 64 (16 * j)) R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s 0) s :=
+    ⟨h.holds, rfl, fun _ _ => rfl, rfl, rfl, by
+      simp only [AccTo, Nat.mul_zero]
+      rw [show bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil]
+      exact h.acc⟩
+  refine WP.mono (sround3V_ok hk hrsi hin' (j := 0) (by decide) i₀) fun s' h' => ?_
+  obtain hm : bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) (16 * 3) =
+      bytesAt s₁.mem (q + BitVec.ofNat 64 (16 * j)) (16 * 3) := by rw [h.mem]
+  exact ⟨⟨h'.holds, by rw [h'.mem, h.mem], fun r hr h₁ h₂ => by rw [h'.gpr r hr, h.gpr r hr h₁ h₂],
+    by rw [h'.rd, h.rd], by rw [h'.wr, h.wr], acc_next hm h'.poly⟩, h'.gpr _ (by decide), h'.gpr _ (by decide)⟩
+
+/-- `KL.round0` with `vprold`. -/
+theorem KLV.round0 {n j : Nat} {s : State} (h : KLV q R0 R1 X V s₁ n j s) :
+    WP isa Impl.ChaCha20.X86_64.Avx2.doubleRoundV s fun s' => KLV q R0 R1 X V s₁ (n + 1) j s' ∧
+      s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi := by
+  obtain i₀ : SIV s (fun l => Nat.repeat innerBlock n (V l))
+      (AccTo q R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s 0) s :=
+    ⟨h.holds, rfl, fun _ _ => rfl, rfl, rfl, by
+      simp only [AccTo, Nat.mul_zero]
+      rw [show bytesAt s.mem q 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil]
+      exact h.acc⟩
+  refine WP.mono (sround0V_ok i₀) fun s' h' => ?_
+  have a := h'.poly
+  simp only [AccTo, Nat.mul_zero] at a
+  rw [show bytesAt s.mem q 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil] at a
+  exact ⟨⟨h'.holds, by rw [h'.mem, h.mem], fun r hr h₁ h₂ => by rw [h'.gpr r hr, h.gpr r hr h₁ h₂],
+    by rw [h'.rd, h.rd], by rw [h'.wr, h.wr], a⟩, h'.gpr _ (by decide), h'.gpr _ (by decide)⟩
+
+theorem KL.keep {n j : Nat} {s s' : State} (h : KL buf q R0 R1 X V s₁ n j s)
+    (g : ∀ r, r ≠ .rsi → r ≠ .rdi → s'.gpr r = s.gpr r) (hx : s'.xmm = s.xmm) (hy : s'.ymmHi = s.ymmHi)
+    (hm : s'.mem = s.mem) (hrd : s'.rd = s.rd) (hwr : s'.wr = s.wr) : KL buf q R0 R1 X V s₁ n j s' := by
+  refine ⟨fun k' hk' l q' hl hq' => ?_, fun l => by simpa only [State.lane, hx, hy] using h.m16 l,
+    by rw [hm]; exact h.frame, fun r hr h₁ h₂ => by rw [g r h₁ h₂, h.gpr r hr h₁ h₂], by rw [hrd, h.rd],
+    by rw [hwr, h.wr], acc_keep h.acc g⟩
+  obtain e := h.holds k' hk' l q' hl hq'
+  split
+  · rename_i hreg
+    simp only [hreg, ite_true] at e
+    simpa only [Proof.ChaCha20.X86_64.Avx2.vw, State.lane, hx, hy] using e
+  · rename_i hreg
+    simp only [hreg] at e
+    rw [hm]; exact e
+
+theorem KLV.keep {n j : Nat} {s s' : State} (h : KLV q R0 R1 X V s₁ n j s)
+    (g : ∀ r, r ≠ .rsi → r ≠ .rdi → s'.gpr r = s.gpr r) (hx : s'.xmm = s.xmm) (hy : s'.ymmHi = s.ymmHi)
+    (hm : s'.mem = s.mem) (hrd : s'.rd = s.rd) (hwr : s'.wr = s.wr) : KLV q R0 R1 X V s₁ n j s' :=
+  ⟨fun k' hk' l q' hl hq' => by
+      simpa only [Proof.ChaCha20.X86_64.Avx2.vw, State.lane, hx, hy] using h.holds k' hk' l q' hl hq',
+    by rw [hm, h.mem], fun r hr h₁ h₂ => by rw [g r h₁ h₂, h.gpr r hr h₁ h₂], by rw [hrd, h.rd],
+    by rw [hwr, h.wr], acc_keep h.acc g⟩
+
+/-- What `SR` says once `rsi` and `rdi` are back. -/
+theorem KL.sr {n j : Nat} {s : State} (h : KL buf q R0 R1 X V s₁ n j s) (hsi : s.gpr .rsi = s₁.gpr .rsi)
+    (hdi : s.gpr .rdi = s₁.gpr .rdi) : SR buf q R0 R1 X V s₁ n j s :=
+  ⟨h.holds, h.m16, h.frame, fun r hr => by
+    by_cases h₁ : r = .rsi
+    · rw [h₁, hsi]
+    by_cases h₂ : r = .rdi
+    · rw [h₂, hdi]
+    exact h.gpr r hr h₁ h₂, h.rd, h.wr, h.acc⟩
+
+include hk hrcx hb in
+/-- A chunk's rounds, with `vprold` or without. -/
+theorem sroundsFor_ok (vl pre : Bool) {T : Nat} (htot : total pre ≤ T) (hT : T ≤ 32)
+    (hrsi : s₁.gpr .rsi = q) (hrdi : s₁.gpr .rdi = buf - 64)
+    (hin : ∀ off n, off + n ≤ 16 * T → InRegions (s₁.rd ++ s₁.wr) (q + BitVec.ofNat 64 off) n)
+    (h8 : M8 s₁.mem buf) (h16 : M16 s₁.mem buf)
+    (hd : (⟨q, 16 * T⟩ : Region).Disjoint (slotsR buf))
+    (h : SR buf q R0 R1 X V s₁ 0 0 s₁) :
+    WP isa (sroundsFor vl pre) s₁ (SR buf q R0 R1 X V s₁ 10 (total pre)) := by
+  have hk32 : 16 * T ≤ 512 := by omega_arith
+  have k0 : KL buf q R0 R1 X V s₁ 0 0 s₁ :=
+    ⟨h.holds, h.m16, h.frame, fun _ _ _ _ => rfl, rfl, rfl, h.acc⟩
+  have fin : ∀ {s'}, KL buf q R0 R1 X V s₁ 10 (total pre) s' → s'.gpr .rsi = q →
+      s'.gpr .rdi = buf - 64 → SR buf q R0 R1 X V s₁ 10 (total pre) s' := fun h' r d =>
+    h'.sr (by rw [r, hrsi]) (by rw [d, hrdi])
+  have hc : ∀ {s' : State} {n j}, KL buf q R0 R1 X V s₁ n j s' → s'.gpr .rcx = buf := fun h' => by
+    rw [h'.gpr _ (by decide) (by decide) (by decide), hrcx]
+  unfold sroundsFor inV
+  cases vl
+  · simp only [Bool.false_eq_true, ite_false]
+    exact WP.mono (rounds_ok pre (KL buf q R0 R1 X V s₁)
+      (fun _ _ _ _ h' g x y m rd wr => h'.keep g x y m rd wr)
+      (fun n j s hj h' hr => KL.round4 hk hrcx hb hk32 hd hin h8 (by omega_arith) h' hr)
+      (fun n j s hj h' hr => KL.round3 hk hrcx hb hk32 hd hin h8 (by omega_arith) h' hr)
+      (fun n j s _ h' _ => KL.round0 hrcx hb h8 h') k0 hrsi) fun s' ⟨h', r', d'⟩ =>
+      fin h' r' (by rw [d', hc h'])
+  · simp only [ite_true]
+    refine WP.seq (WP.mono (loadV_ok h.holds hrcx hb) fun s₂ ⟨h₂, g₂, m₂, rd₂, wr₂⟩ => ?_)
+    obtain i₂ : KLV q R0 R1 X V s₁ 0 0 s₂ :=
+      ⟨h₂, m₂, fun r _ _ _ => by rw [g₂], rd₂, wr₂, acc_keep h.acc fun r _ _ => by rw [g₂]⟩
+    refine WP.seq (WP.mono (rounds_ok pre (KLV q R0 R1 X V s₁)
+      (fun _ _ _ _ h' g x y m rd wr => h'.keep g x y m rd wr)
+      (fun n j s hj h' hr => KLV.round4 hk hin (by omega_arith) h' hr)
+      (fun n j s hj h' hr => KLV.round3 hk hin (by omega_arith) h' hr)
+      (fun n j s _ h' _ => KLV.round0 h') i₂ (by rw [g₂, hrsi])) fun s₃ ⟨h₃, r₃, d₃⟩ => ?_)
+    obtain c₃ : s₃.gpr .rcx = buf := by rw [h₃.gpr _ (by decide) (by decide) (by decide), hrcx]
+    refine WP.mono (storeV_ok (s₀ := s₃) ⟨h₃.holds, rfl, rfl, rfl, rfl⟩ c₃ (by rw [h₃.wr]; exact hb)
+      (by rw [h₃.mem]; exact h16)) fun s₄ h₄ => ?_
+    refine fin ⟨h₄.holds, h₄.m16, by rw [← h₃.mem]; exact h₄.frame,
+      fun r hr h₁ h₂ => by rw [h₄.gpr, h₃.gpr r hr h₁ h₂], by rw [h₄.rd, h₃.rd], by rw [h₄.wr, h₃.wr],
+      acc_keep h₃.acc fun r _ _ => by rw [h₄.gpr]⟩ (by rw [h₄.gpr, r₃]) (by rw [h₄.gpr, d₃, c₃])
 
 end
 
@@ -696,7 +1054,7 @@ theorem addRsiP_ok (pre : Bool) (s : State) :
 or with `pre` the 448 bytes before the first chunk) XORed with eight blocks
 of keystream from the state at `st`, while those at `q` are absorbed. -/
 theorem chunkMain_ok (vl pre : Bool) {R0 R1 : BitVec 64} (hk : Key R0 R1) {X : Nat} {st buf q : Addr} {s : State}
-    (hrdi : s.gpr .rdi = st) (hrcx : s.gpr .rcx = buf) (hrsi : s.gpr .rsi = q)
+    (hrdi : s.gpr .rdi = st) (hrcx : s.gpr .rcx = buf) (hrsi : s.gpr .rsi = q) (hsb : buf - 64 = st)
     (hst : stR st ∈ s.wr) (hb : bufR buf ∈ s.wr) (hwd : DWin s.wr (q + tot pre))
     (hin : ∀ off n, off + n ≤ 512 → InRegions (s.rd ++ s.wr) (q + BitVec.ofNat 64 off) n)
     (hc : Consts s.mem buf) (dsd : (stR st).Disjoint (dR5 (q + tot pre))) (dsb : (stR st).Disjoint (bufR buf))
@@ -720,15 +1078,16 @@ theorem chunkMain_ok (vl pre : Bool) {R0 R1 : BitVec 64} (hk : Key R0 R1) {X : N
   have q₁ : bytesAt s₁.mem q (16 * total pre) = bytesAt s.mem q (16 * total pre) := by
     have := bytes_frame F₁ dqs (by decide) (j := 0) (n := 16 * total pre) (by omega_arith)
     simpa using this
-  have h0 : SR pre buf q R0 R1 X (fun j => ctr (stateAt s.mem st) j) s₁ 0 s₁ :=
+  have h0 : SR buf q R0 R1 X (fun j => ctr (stateAt s.mem st) j) s₁ 0 0 s₁ :=
     ⟨hh, h15, Frame.refl _ _, fun _ _ => rfl, rfl, rfl, by
-      rw [show 16 * firstBlock pre 0 = 0 by cases pre <;> rfl, show bytesAt s₁.mem q 0 = [] from rfl,
+      rw [Nat.mul_zero, show bytesAt s₁.mem q 0 = [] from rfl,
         VG.Proof.Poly1305.absorbAll_nil]
       exact ⟨by rw [g₁]; exact hacc.r8, by rw [g₁]; exact hacc.r9, by rw [g₁]; exact hacc.r10,
         by rw [g₁]; exact hacc.h2, by simp only [hval, g₁]; exact hacc.val⟩⟩
-  refine WP.seq (WP.mono (sroundsFor_ok (T := 32) hk (by rw [g₁, hrsi]) (by rw [rd₁, wr₁]; exact hin) vl pre ht (Nat.le_refl 32)
-    (by rw [g₁, hrcx]) (by rw [wr₁]; exact hb) c₁.m8 ⟨c₁.lo16, c₁.hi16⟩ dqs h0) fun s₂ h₂ => ?_)
-  refine WP.block_append (WP.mono (addRsiP_ok pre s₂) fun s₃ ⟨rsi₃, g₃, x₃, y₃, m₃, rd₃, wr₃⟩ => ?_)
+  refine WP.seq (WP.mono (sroundsFor_ok hk (by rw [g₁, hrcx]) (by rw [wr₁]; exact hb) vl pre (T := 32) ht
+    (Nat.le_refl 32) (by rw [g₁, hrsi]) (by rw [g₁, hrdi, hsb]) (by rw [rd₁, wr₁]; exact hin) c₁.m8
+    ⟨c₁.lo16, c₁.hi16⟩ dqs h0) fun s₂ h₂ => ?_)
+  refine WP.seq (WP.mono (addRsiP_ok pre s₂) fun s₃ ⟨rsi₃, g₃, x₃, y₃, m₃, rd₃, wr₃⟩ => ?_)
   have gk : ∀ r, r ∉ absorbRegs → r ≠ .rsi → s₃.gpr r = s.gpr r := fun r hr hs => by
     rw [g₃ r hs, h₂.gpr r hr, g₁]
   have rsi₃' : s₃.gpr .rsi = q + tot pre := by rw [rsi₃, h₂.gpr _ (by decide), g₁, hrsi]
@@ -762,7 +1121,7 @@ theorem chunkMain_ok (vl pre : Bool) {R0 R1 : BitVec 64} (hk : Key R0 R1) {X : N
     fun r hr hs => by rw [g₄, gk r hr hs], by rw [g₄, rsi₃'], by rw [rd₄, rd₃, h₂.rd, rd₁],
     by rw [wr₄, wr₃']⟩
   have a₂ := h₂.acc
-  rw [firstBlock_ten, q₁] at a₂
+  rw [q₁] at a₂
   exact ⟨by rw [g₄, g₃ _ (by decide)]; exact a₂.r8, by rw [g₄, g₃ _ (by decide)]; exact a₂.r9,
     by rw [g₄, g₃ _ (by decide)]; exact a₂.r10, by rw [g₄, g₃ _ (by decide)]; exact a₂.h2,
     by simp only [hval, g₄, g₃ _ (show Reg.r11 ≠ .rsi by decide), g₃ _ (show Reg.rbx ≠ .rsi by decide),
@@ -1070,6 +1429,11 @@ abbrev psA : Addr := c + BitVec.ofNat 64 448
 abbrev psR : Region := ⟨psA c, 128⟩
 end
 
+/-- The state, 64 bytes below `buf`. -/
+theorem bf_sub64 {c : Addr} : bfA c - 64 = stA c := by
+  simp only [bfA, stA]
+  rw [show BitVec.ofNat 64 128 = BitVec.ofNat 64 64 + 64 from rfl, ← BitVec.add_assoc, BitVec.add_sub_cancel]
+
 /-- The permissions of the whole chunks: with `seal`'s `tailK`'s keystream
 (`kR`) too. -/
 abbrev bulkWr (c dp : Addr) (L : Nat) : List Region :=
@@ -1179,7 +1543,7 @@ theorem chunk_ok (vl : Bool) {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R0 R1 : 
     rw [hq]; exact hl.win_cd hw (by decide)
   obtain dqs : (dR5 (dp + BitVec.ofNat 64 (512 * (t - 1)))).Disjoint (slotsR (bfA c)) :=
     ((hl.cd (d := 128) (n := 128) (by decide)).sub_right wsub).symm
-  refine WP.seq (WP.mono (chunkMain_ok vl false hk h.rdi h.rcx h.rsi mst mbf (by rw [tot_false]; exact hwd) hin
+  refine WP.seq (WP.mono (chunkMain_ok vl false hk h.rdi h.rcx h.rsi bf_sub64 mst mbf (by rw [tot_false]; exact hwd) hin
     h.consts (by rw [tot_false]; exact dsd) st_bf (by rw [tot_false]; exact dbd) dqs h.acc)
     fun s₁ ⟨d₁, a₁, f₁, g₁, rsi₁, rd₁, wr₁⟩ => ?_)
   rw [tot_false, hq] at d₁ f₁ rsi₁
@@ -1309,21 +1673,22 @@ theorem firstChunk_ok (vl : Bool) {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R0 
   obtain F₁ : Frame [slotsR (bfA c)] s.mem s₁.mem := by
     rw [m₁]; exact Proof.ChaCha20.X86_64.Avx2.W2_frame _ (by decide) y₁ y₂ (Frame.refl _ _)
   refine WP.seq (WP.mono (Proof.ChaCha20.X86_64.Avx2.roundsFor_ok vl hh h15 (by rw [g₁, hrcx])
-    (by rw [wr₁]; exact mbf) c₁.m8 ⟨c₁.lo16, c₁.hi16⟩) fun s₂ hr => ?_)
+    (by rw [wr₁]; exact mbf) c₁.m8 ⟨c₁.lo16, c₁.hi16⟩) fun s₂ ⟨x, hr⟩ => ?_)
   obtain F₂ := F₁.trans hr.frame
-  obtain g₂ : s₂.gpr = s.gpr := hr.gpr.trans g₁
+  obtain g₂ : ∀ r, r ≠ .rax → s₂.gpr r = s.gpr r := fun r h => by
+    rw [hr.gpr, RegUpd.gpr_setReg_of_ne _ _ h, g₁]
   obtain wr₂ : s₂.wr = s.wr := hr.wr.trans wr₁
   obtain dsd : (stR (stA c)).Disjoint (dR5 dp) := by
     have := hl.win_cd (t := 0) hw (d := 64) (n := 64) (by decide); rwa [w0] at this
   obtain dbd : (bufR (bfA c)).Disjoint (dR5 dp) := by
     have := hl.win_cd (t := 0) hw (d := 128) (n := 320) (by decide); rwa [w0] at this
-  refine WP.mono (Proof.ChaCha20.X86_64.Avx2.finish_ok hr.holds (st := stA c) (by rw [g₂, hrdi])
-    (by rw [g₂, hrcx]) (by rw [g₂, hrsi]) (by rw [wr₂]; exact mst) (by rw [wr₂]; exact mbf)
+  refine WP.mono (Proof.ChaCha20.X86_64.Avx2.finish_ok hr.holds (st := stA c) (by rw [g₂ _ (by decide), hrdi])
+    (by rw [g₂ _ (by decide), hrcx]) (by rw [g₂ _ (by decide), hrsi]) (by rw [wr₂]; exact mst) (by rw [wr₂]; exact mbf)
     (by rw [wr₂]; intro off n hn; exact ⟨_, md, Offset.contains_base _ (by omega_arith) (by omega_arith)⟩)
     (Proof.ChaCha20.X86_64.Avx2.incs_frame c₁.inc hr.frame (by
       intro r hr'; simp only [List.mem_singleton] at hr'; subst hr'; exact hiR_slots _))
     dsd st_bf dbd) fun s₃ ⟨d₃, f₃, g₃, rd₃, wr₃⟩ => ?_
-  obtain g₃' : s₃.gpr = s.gpr := g₃.trans g₂
+  obtain g₃' : ∀ r, r ≠ .rax → s₃.gpr r = s.gpr r := fun r h => by rw [g₃, g₂ r h]
   obtain F₃ : Frame [slotsR (bfA c), dR5 dp] s.mem s₃.mem := (F₂.mono (by simp)).trans f₃
   obtain dslot : ∀ r ∈ [slotsR (bfA c), dR5 dp], (⟨slot (bfA c), 8⟩ : Region).Disjoint r := by
     intro r hr'
@@ -1333,7 +1698,7 @@ theorem firstChunk_ok (vl : Bool) {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R0 
     · have := hl.win_cd (t := 0) hw (d := 544) (n := 8) (by decide); rwa [w0] at this
   obtain sl₃ : s₃.mem.readW (slot (bfA c)) 64 = BitVec.ofNat 64 L := by
     rw [F₃.readW (Region.contains_self _ _) dslot (by decide), hslot]
-  refine WP.mono (next_ok (st := stA c) (buf := bfA c) (s := s₃) (by rw [g₃', hrdi]) (by rw [g₃', hrcx])
+  refine WP.mono (next_ok (st := stA c) (buf := bfA c) (s := s₃) (by rw [g₃' _ (by decide), hrdi]) (by rw [g₃' _ (by decide), hrcx])
     (by rw [wr₃, wr₂]; exact mst) ⟨psR c, by rw [wr₃, wr₂, hwr]; simp, slot_in⟩ st_slot (n := L) hLe hge sl₃)
     fun s₄ ⟨_, sl₄, cnt₄, f₄, g₄, rd₄, wr₄, _, _, cf₄⟩ => ?_
   obtain dst : ∀ r ∈ [slotsR (bfA c), dR5 dp], (stR (stA c)).Disjoint r := by
@@ -1343,8 +1708,8 @@ theorem firstChunk_ok (vl : Bool) {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R0 
     · exact st_bf.sub_right (slotsR_sub _)
     · exact dsd
   obtain S₃ : stateAt s₃.mem (stA c) = stateAt s.mem (stA c) := Proof.ChaCha20.X86_64.Xor.stateAt_frame F₃ dst
-  obtain gk : ∀ r, r ≠ .rax → r ≠ .rdx → s₄.gpr r = s.gpr r := fun r a b => by rw [g₄ r a b, g₃']
-  refine ⟨⟨by rw [rd₄, rd₃, hr.rd, rd₁, hrd], by rw [wr₄, wr₃, wr₂, hwr], by rw [gk _ (by decide) (by decide), hrdi],
+  obtain gk : ∀ r, r ≠ .rax → r ≠ .rdx → s₄.gpr r = s.gpr r := fun r a b => by rw [g₄ r a b, g₃' r a]
+  refine ⟨⟨by rw [rd₄, rd₃, show s₂.rd = s.rd from hr.rd.trans rd₁, hrd], by rw [wr₄, wr₃, wr₂, hwr], by rw [gk _ (by decide) (by decide), hrdi],
     by rw [gk _ (by decide) (by decide), hrcx], by rw [gk _ (by decide) (by decide), hrsi]; simp,
     by rw [gk _ (by decide) (by decide), hrsp], Nat.le_refl 1, by omega_arith, by rw [sl₄], ?_, ?_, ?_, ?_, ?_⟩, by rw [cf₄]⟩
   · rw [cnt₄, S₃, hcnt, ← VG.Proof.ChaCha20.ctr_zero (stateAt m₀ (stA c)),

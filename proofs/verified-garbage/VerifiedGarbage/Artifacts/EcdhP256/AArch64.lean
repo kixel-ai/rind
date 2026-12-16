@@ -18,7 +18,7 @@ open VG.Proof.P256.AArch64 (hasLaw)
 public def artifacts : List (Artifact AArch64.target) := [
   Spec.Ecdh.P256.exchangeApi.artifact AArch64.target {
     code := Impl.Ecdh.AArch64.Fn.exchangeP256
-    verified := Proof.P256.EcdhJac.exchange_scrubbed hasLaw.law hasLaw.inv hasLaw.prime hasLaw.invToMP }]
+    verified := Proof.P256.EcdhJac.exchange_scrubbed hasLaw.law hasLaw.inv hasLaw.prime }]
 
 spec_apis artifacts
 

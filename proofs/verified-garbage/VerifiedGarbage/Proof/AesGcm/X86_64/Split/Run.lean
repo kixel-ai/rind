@@ -583,25 +583,6 @@ theorem splitRun_of_midB {M : CtxMode} (T : BlkToFn M) {body : Prog isa}
       (SplitRunPost s₀ Ctx W SP Np A D S nl al n sl) :=
   splitRun_of_pre (prefixOk T) hbody C X kM E hal ha
 
-/-- `splitRun_of_midB` with `SealSplit.body`. -/
-theorem splitRun_of_mid (v : GcmImpl) {M : CtxMode} (B : BlkFn M) (T : BlkToFn M) {fin : Prog isa}
-    (hfin : FinOk M fin) {aadP : Prog isa} {s₀ s₁ : State} {Ctx W SP Np A D S T' : Addr} {nl al n sl : Nat}
-    (C : SplitCtx s₀ Ctx W SP Np A D S T' nl al n sl) (X : CtxExt M Ctx (W + BitVec.ofNat 64 16) W SP D n s₀)
-    (kM : (below SP 56).Disjoint ⟨Ctx, M.len⟩) (E : SEntry s₀ Ctx W SP A D S n sl s₁)
-    (hal : (s₀.gpr .r9).toNat = al)
-    (ha : WP isa aadP s₁
-      (OneMid s₀ Ctx W SP D n (ctxH s₀.mem Ctx) (bytesAt s₀.mem Np nl) (bytesAt s₀.mem A al) s₁.mem)) :
-    WP isa (.seq aadP (.seq (SealSplit.prefix T.fn) (SealSplit.body (v.withBlk B) fin))) s₁
-      (SplitRunPost s₀ Ctx W SP Np A D S nl al n sl) :=
-  splitRun_of_midB T (bodyOk_body B hfin) C X kM E hal ha
-
-/-- After the entry, `seal_split` up to the tag at `W`: `oneAad`, `prefix` and
-`body`. -/
-theorem splitRun_ok (v : GcmImpl) {M : CtxMode} (B : BlkFn M) (T : BlkToFn M) {fin : Prog isa} (hfin : FinOk M fin) :
-    MidOk M (SealSplit.run (v.withBlk B) T.fn fin) := by
-  intro s₀ s₁ Ctx W SP Np A D S T' nl al n sl C X kM E hNp hnl hal
-  exact splitRun_of_mid v B T hfin C X kM E hal (oneMid_ok v C.toOneCtx E.toOneEntry hNp hnl hal)
-
 /-- The key context, from `seal_split`'s precondition, and the 56 bytes below
 the stack pointer apart from it. -/
 theorem CtxExt.ofSplit {M : CtxMode} {s : State} (hp : Proof.AesGcm.splitPre M.len s)

@@ -17,8 +17,8 @@ public def artifacts : List (Artifact AArch64.target) :=
   VG.Proof.Variants.MdHash.AArch64.sha1Variants.flatMap fun (v : Proof.Pbkdf2.Md.AArch64.MdHash) => [
     v.I.pbkdf2Api.artifact AArch64.target {
       suffix := v.suffix
-      code := Impl.Pbkdf2.Md.AArch64.Fn.pbkdf2 v.H
-      verified := Proof.Pbkdf2.Md.AArch64.MdHash.pbkdf2_scrubbed v }]
+      code := Impl.Pbkdf2.Md.AArch64.Fn.pbkdf2Shared v.I.rust v.H
+      verified := Proof.Pbkdf2.Md.AArch64.MdHash.pbkdf2Shared_scrubbed v.I.rust v }]
 
 spec_apis artifacts
 

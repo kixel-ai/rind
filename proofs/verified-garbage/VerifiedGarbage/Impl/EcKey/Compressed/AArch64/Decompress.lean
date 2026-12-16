@@ -39,21 +39,32 @@ def rhsOps (c : Cfg) : List FOp :=
     .add (c.sl W3) (c.sl W2) (c.sl W1),
     .add (c.sl W2) (c.sl W3) (c.sl BP)]
 
+/-- `[o] = [a] [b] R⁻¹ mod p`: for a curve whose root's power calls a function
+(`Chain.stepName`), a call of it, through `ACC`. -/
+def mulA (c : Cfg) (o a b : Nat) : Prog isa :=
+  match Chain.stepName c.MP' with
+  | some f => progs [.block (if a = c.sl ACC then [] else copy c.n (c.sl ACC) a), Chain.stepCall f c.MP' (c.sl ACC) 0 b,
+      .block (copy c.n o (c.sl ACC))]
+  | none => c.mulPP o a b
+
+/-- Field operations, their products by `mulA`. -/
+def opA (c : Cfg) : FOp → Prog isa
+  | .mul o a b => match Chain.stepName c.MP' with
+    | some _ => mulA c o a b
+    | none => opProg c.MP' (.mul o a b)
+  | op => opProg c.MP' op
+
+def fprogA (c : Cfg) (ops : List FOp) : Prog isa := progs (ops.map (opA c))
+
 /-- `x³ + a x + b`, for an `x` that may not be below `p`. -/
 def rhs (c : Cfg) : Prog isa :=
-  .seq (c.mulPP (c.sl QXM) (c.sl E) (c.sl R2P)) (fprogB c.MP' (rhsOps c))
+  .seq (mulA c (c.sl QXM) (c.sl E) (c.sl R2P)) (fprogA c (rhsOps c))
 
-/-- The modulus `p` as the root's power takes it: with its temporary area
-in the multiplication function's working space (`Mont.moAt`), so that its
-products are calls of `vg_<curve>_mul_mod_p` where the curve has one
-(`Mont.rootCallOf`), as on the other targets. -/
-def rootMod (c : Cfg) : Impl.Mont.Mod := { c.MP' with tmp := Impl.Weierstrass.AArch64.Mont.moAt c.n }
-
-/-- Reuse the inversion power's workspace and exponent chain, on `rootMod`. -/
+/-- Reuse the inversion power's workspace and exponent chain. -/
 def rootChain (c : Cfg) (e : Nat) : ChainCfg :=
-  .ofExp (rootMod c) (c.sl ACC) (c.sl W2) (c.sl RX) e
+  .ofExp c.MP' (c.sl ACC) (c.sl W2) (c.sl RX) e
 
-def rootPower (c : Cfg) (e : Nat) : Prog isa := Chain.pow (rootChain c e)
+def rootPower (c : Cfg) (e : Nat) : Prog isa := Chain.pow (rootChain c e) e
 
 def squareStep (c : Cfg) (slot : Nat) : Prog isa :=
   .block (opCode c.MP' (.mul (c.sl slot) (c.sl slot) (c.sl slot)) ++ [decCounter])
@@ -79,8 +90,12 @@ def descentOps (c : Cfg) : List FOp :=
 def descentCounter : List Instr :=
   [.umov .x .x19 .v27 0, decCounter]
 
+/-- Products of a round that are not squarings of the power, once a round: calls of the field's. -/
+def descentUpdate (c : Cfg) : Prog isa :=
+  fprogL (Weierstrass.AArch64.Mont.regsName c.n c.C.p) c.MP' (descentOps c)
+
 def descentBody (c : Cfg) : Prog isa :=
-  progs [descentPower c, .block (descentChoose c), fprogB c.MP' (descentOps c)]
+  progs [descentPower c, .block (descentChoose c), descentUpdate c]
 
 def descentRound (c : Cfg) : Prog isa :=
   .seq (.block [.vop (.ins .d2 .v27 0 .x19)])
@@ -107,7 +122,7 @@ def parityMask (c : Cfg) : List Instr :=
     zero7, .sub .x .x3 .x7 .x2]
 
 def selectRoot (c : Cfg) : Prog isa :=
-  progs [c.mulPP (c.sl QY) (c.sl ACC) (c.sl ONE),
+  progs [mulA c (c.sl QY) (c.sl ACC) (c.sl ONE),
     .block (opCode c.MP' (.sub (c.sl W0) (c.sl ZERO) (c.sl QY)) ++
       parityMask c ++ sel c.n (c.sl QY) (c.sl QY) (c.sl W0))]
 
@@ -123,7 +138,7 @@ def checkRootChecks (c : Cfg) : List Instr :=
   Ecdh.AArch64.Cfg.checkZero c (c.sl W3) ++ (parityMask c ++ (invertMask ++ c.andFlag))
 
 def checkRoot (c : Cfg) : Prog isa :=
-  .seq (fprogB c.MP' (checkRootOps c)) (.block (checkRootChecks c))
+  .seq (fprogA c (checkRootOps c)) (.block (checkRootChecks c))
 
 def decompressFinish (c : Cfg) : List Instr := EcKey.AArch64.Cfg.finishWith c E QY
 
@@ -131,7 +146,7 @@ def recoverCoordinate (c : Cfg) : Prog isa :=
   .seq (rootCandidate c) (.seq (selectRoot c) (checkRoot c))
 
 def decompress (c : Cfg) : Prog isa :=
-  progs [.block args, .block (c.setupWith none), .block (decompressPeer c),
+  progs [.block args, c.setupP none, .block (decompressPeer c),
     rhs c, recoverCoordinate c, .block (decompressFinish c)]
 
 end VG.Impl.EcKey.Compressed.AArch64

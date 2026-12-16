@@ -40,10 +40,6 @@ open VG.Proof.Aes.X86_64.VaesZ (ctrsZ_ok four ZFrame.of_keys)
 open VG.Proof.Aes.X86_64.AesNi (Keys aesWith_eq blockAt_frame)
 open VG.Spec.Gcm (Block blockAt inc32 aesWith)
 
-theorem batchTo_keeps (j : Nat) (g : Nat → List Instr)
-    (hg : ∀ j, (g j).all Instr.keepsH = true) : (batchTo j g).all Instr.keepsH = true :=
-  StitchZH.batch_keeps j g hg false true
-
 theorem batchTo_ok {M : CtxMode} {s₀ : State} (hp : SPreTo M s₀) (g : Nat → List Instr) (G : List XReg)
     (hG : ∀ r ∈ G, r ∉ aregs ∧ r ≠ .xmm14 ∧ r ≠ .xmm0 ∧ r ≠ .xmm15)
     (Q : Nat → State → Prop)

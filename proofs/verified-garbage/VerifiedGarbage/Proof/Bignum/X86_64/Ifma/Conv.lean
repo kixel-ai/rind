@@ -52,7 +52,7 @@ def l52 (l : VG.Impl.Rsa.X86_64.CrtIfma.Lay) (j : Nat) : List Instr :=
   let b := 52 * j
   let w := b / 64
   let s := b % 64
-  if l.W ≤ w then [.mov32 .rax (.imm 0), .store (at_ .r11 (l.off j)) .rax] else
+  if l.W ≤ w then [.alu32 .xor .rax (.reg .rax), .store (at_ .r11 (l.off j)) .rax] else
   ([.mov .rax (.mem (at_ .rsi (8 * w)))] : List Instr) ++
   (if s = 0 then [] else [.shift .shr .rax s]) ++
   (if 12 < s ∧ w + 1 < l.W then
@@ -270,7 +270,7 @@ theorem orList_ok {C : Addr} {lo : Nat} :
 
 /-- Word `w` of `to64`. -/
 def w64 (l : VG.Impl.Rsa.X86_64.CrtIfma.Lay) (w : Nat) : List Instr :=
-  (Instr.mov32 .rax (.imm 0) :: (js l (64 * w)).flatMap (orj l (64 * w))) ++ [.store (at_ .r8 (8 * w)) .rax]
+  (Instr.alu32 .xor .rax (.reg .rax) :: (js l (64 * w)).flatMap (orj l (64 * w))) ++ [.store (at_ .r8 (8 * w)) .rax]
 
 theorem to64_eq : to64 l = (List.range (l.W + 1)).flatMap (w64 l) := rfl
 
@@ -288,21 +288,21 @@ theorem w64_ok {s : State} {C D' : Addr} {w : Nat} (hC : s.gpr .r11 = C) (h8 : s
         (BitVec.ofNat 64 (lval (fun j => (limbsAt l s.mem C j).toNat) l.L / 2 ^ (64 * w) % 2 ^ 64)) ∧
       VG.Proof.MlKem.X86_64.Keep [.rax, .rcx, .rbp] s s' ∧ s'.mxcsr = s.mxcsr := by
   rw [w64, List.cons_append, WP.block_cons_iff]
-  refine ⟨s.setReg32 .rax 0, rfl, ?_⟩
-  have g₀ : ∀ r, r ≠ .rax → (s.setReg32 .rax 0).gpr r = s.gpr r := fun r hr => by
-    rw [State.setReg32, RegUpd.gpr_setReg_of_ne _ _ hr]
+  refine ⟨_, VG.Proof.MlKem.X86_64.exec_xor_self s .rax, ?_⟩
+  have g₀ : ∀ r, r ≠ .rax → ((arithFlags s (0 : BitVec 32) false false).setReg32 .rax 0).gpr r = s.gpr r := fun r hr => by
+    rw [State.setReg32, RegUpd.gpr_setReg_of_ne _ _ hr, RegUpd.gpr_arithFlags]
   rw [WP.block_append_iff]
   refine WP.mono (orList_ok (C := C) (lo := 64 * w) (js l (64 * w)) _ (fun j hj => by
       simp only [js, List.mem_filter, List.mem_range, decide_eq_true_eq] at hj; exact ⟨hj.2.1, hj.2.2, hj.1⟩)
     ((g₀ _ (by decide)).trans hC) hrd) fun t ⟨a, k, m, x⟩ => ?_
   have hlm : (js l (64 * w)).foldl (fun a j => a ||| cj (64 * w) j
-      (word (s.setReg32 .rax 0).mem C (l.off j))) ((s.setReg32 .rax 0).gpr .rax) =
+      (word ((arithFlags s (0 : BitVec 32) false false).setReg32 .rax 0).mem C (l.off j))) (((arithFlags s (0 : BitVec 32) false false).setReg32 .rax 0).gpr .rax) =
       BitVec.ofNat 64 (lval (fun j => (limbsAt l s.mem C j).toNat) l.L / 2 ^ (64 * w) % 2 ^ 64) := by
     rw [← foldl_cj (Ls := limbsAt l s.mem C) (fun j => by
       unfold limbsAt; split
       · exact hL j (by assumption)
       · simp) (64 * w)]
-    have e0 : (s.setReg32 .rax 0).gpr .rax = 0 := by rw [State.setReg32, RegUpd.gpr_setReg_self]; rfl
+    have e0 : ((arithFlags s (0 : BitVec 32) false false).setReg32 .rax 0).gpr .rax = 0 := by rw [State.setReg32, RegUpd.gpr_setReg_self]; rfl
     rw [e0]
     refine foldl_congr' _ fun a j hj => ?_
     simp only [js, List.mem_filter, List.mem_range] at hj

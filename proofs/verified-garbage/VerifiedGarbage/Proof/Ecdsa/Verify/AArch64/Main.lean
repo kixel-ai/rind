@@ -89,9 +89,9 @@ open VG.Impl.Ecdsa.Verify.AArch64 (RM' XN W)
 variable {c : Cfg}
 
 theorem vfinish_eq (c : Cfg) : Impl.Ecdsa.Verify.AArch64.Cfg.finish c =
-    ([ld .x3 (c.sl FLAG)] : List Instr) ++ (Spill.restoreCode .x0 Cfg.saved ++
+    ([ld .x3 (c.sl FLAG)] : List Instr) ++ (Cfg.restores ++
       ([.movz .x .x1 1 0, .logic .and .x .x0 .x3 .x1] : List Instr)) := by
-  simp only [Impl.Ecdsa.Verify.AArch64.Cfg.finish, List.append_assoc]; rfl
+  simp only [Impl.Ecdsa.Verify.AArch64.Cfg.finish, List.append_assoc]
 
 /-- The return value and the callee-saved registers. -/
 theorem vfinish_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base size)
@@ -105,7 +105,7 @@ theorem vfinish_ok (hc : BaseCfgOk c) {base : Addr} {s : State} (hs : Scr s base
   refine WP.mono (ld_ok hs (d := c.sl FLAG) (by have := hc.n0; omega_arith) (sl_mod8 c FLAG) .x3)
     fun s₁ ⟨e₁, k₁, _⟩ => ?_
   obtain hs₁ := hs.of_keeps k₁ (by decide)
-  refine Spill.restore_ok hs₁.x0 (by decide) (by decide) (fun p hp => ?_) (by rw [k₁.mem]; exact hsv)
+  refine restores_ok hs₁.x0 (fun p hp => ?_) (by rw [k₁.mem]; exact hsv)
     fun s₂ R₂ => ?_
   · have := saved_lt p hp
     exact ⟨_, List.mem_append_right _ hs₁.wr, hs₁.contains (by have : size = 8192 := rfl; omega_arith) (by decide)⟩
@@ -448,7 +448,7 @@ theorem projectiveOps_run (hc : BaseCfgOk c) (e : Nat → Fe c.C) :
 theorem projectiveOps_ok (hc : BaseCfgOk c) {s : State} {base : Addr}
     (hs : Scr s base size) (hM : ModOkA c.MP' size c.C.p s.mem base)
     (hlt : ∀ i ∈ projectiveReads, sv c base s i < c.C.p) :
-    WP isa (fprogB c.MP' (projectiveOps c.sl)) s fun t =>
+    WP isa (fprogB c.MP' (projectiveOps c.sl) true) s fun t =>
       Scr t base size ∧ Unch base (slW c projectiveWrites) s.mem t.mem ∧
       sv c base t W < c.C.p ∧ sv c base t XN < c.C.p ∧
       toM c.C.p (2 ^ (64 * c.n)) (sv c base t W) =
@@ -523,7 +523,7 @@ theorem projectivePrepare_ok (hc : BaseCfgOk c) {s : State} {base : Addr} (hs : 
     by rw [o O₃ (by decide) (by decide) (by decide), o O₂ (by decide) (by decide) (by decide), e₁],
     by rw [o O₃ (by decide) (by decide) (by decide), e₂], e₃⟩
 
-/-- Convert `r` with the shared eight-word product when available. -/
+/-- Convert `r`, with the field's product when available. -/
 theorem projectiveConvert_ok (hc : BaseCfgOk c) {s : State} {base : Addr}
     (hs : Scr s base size) (hM : ModOkA c.MP' size c.C.p s.mem base)
     (hB : sv c base s XM < c.C.p) :
@@ -531,10 +531,7 @@ theorem projectiveConvert_ok (hc : BaseCfgOk c) {s : State} {base : Addr}
       OpKeep c.MP' base (c.sl XM) s t ∧ sv c base t XM < c.C.p ∧
       sv c base t XM * 2 ^ (64 * c.n) % c.C.p = sv c base s K * sv c base s XM % c.C.p := by
   unfold Impl.Ecdsa.Verify.AArch64.Cfg.projectiveConvert
-  split
-  · exact slMulP_ok hc hs hM (by decide) (by decide) (by decide)
-      (by decide) (by decide) (by decide) hB
-  · exact slMul_ok (MP'_n c) hc.n10 hs hM (MP'_A c) (by decide) (by decide) (by decide) hB
+  exact slMulPC_ok hc hs hM (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hB
 
 /-- Prepare constants, convert `r`, and compute both differences. -/
 theorem projectiveArithmetic_ok (hc : BaseCfgOk c) {s : State} {base : Addr}
@@ -542,7 +539,7 @@ theorem projectiveArithmetic_ok (hc : BaseCfgOk c) {s : State} {base : Addr}
     (hrx : sv c base s RX < c.C.p) (hrz : sv c base s RZ < c.C.p) :
     WP isa (.seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.projectivePrepare c))
       (.seq (Impl.Ecdsa.Verify.AArch64.Cfg.projectiveConvert c)
-        (fprogB c.MP' (projectiveOps c.sl)))) s fun t =>
+        (fprogB c.MP' (projectiveOps c.sl) true))) s fun t =>
       Scr t base size ∧ Unch base (slW c projectiveAllW) s.mem t.mem ∧
       sv c base t MN = c.C.p - c.C.n ∧ sv c base t W < c.C.p ∧ sv c base t XN < c.C.p ∧
       toM c.C.p (2 ^ (64 * c.n)) (sv c base t W) =
@@ -720,7 +717,7 @@ def VPost (c : Cfg) (s₀ s' : State) : Prop :=
       (Spec.Ecdsa.bytesAt s₀.mem (s₀.gpr .x2) (2 * c.C.len)) then 1 else 0
 
 theorem verify_eq'' (c : Cfg) : Impl.Ecdsa.Verify.AArch64.Cfg.verify c =
-    .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) (.seq (.seq (.block (c.setupWith (some D)))
+    .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) (.seq (.seq (c.setupP (some D))
       (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.block [])))
       (.seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.loadS c)) (.seq (.block (Impl.Ecdh.AArch64.Cfg.peer c))
       (.seq (Impl.Ecdh.AArch64.Cfg.validate c) (.seq (Impl.Ecdsa.Verify.AArch64.Cfg.scalars c)
@@ -728,7 +725,7 @@ theorem verify_eq'' (c : Cfg) : Impl.Ecdsa.Verify.AArch64.Cfg.verify c =
       (.seq (Impl.Ecdsa.Verify.AArch64.Cfg.points c) (Impl.Ecdsa.Verify.AArch64.Cfg.tail c))))))))) := rfl
 
 theorem verifyWithWindow_eq (c : Cfg) (window : Prog isa) : Impl.Ecdsa.Verify.AArch64.Cfg.verifyWithWindow c window =
-    .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) (.seq (.seq (.block (c.setupWith (some D)))
+    .seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.args c)) (.seq (.seq (c.setupP (some D))
       (.seq (bits (c.sl K) (bitsAt c.n 0) (8 * c.n)) (.block [])))
       (.seq (.block (Impl.Ecdsa.Verify.AArch64.Cfg.loadS c)) (.seq (.block (Impl.Ecdh.AArch64.Cfg.peer c))
       (.seq (Impl.Ecdh.AArch64.Cfg.validate c) (.seq (Impl.Ecdsa.Verify.AArch64.Cfg.scalars c)

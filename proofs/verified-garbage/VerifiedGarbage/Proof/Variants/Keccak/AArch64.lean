@@ -20,4 +20,10 @@ emitted with each (the registration files that import this), and its
 dispatcher tries them in this order. -/
 def variants := [sha3, scalar]
 
+/-- FEAT_SHA3 for paired states, general registers for single ones. -/
+def pairs : Proof.Sha3.AArch64.Permutation := Proof.Sha3.AArch64.Scalar.pairs
+
+/-- The implementations for functions that permute paired states too. -/
+def pairedVariants := [sha3, pairs, scalar]
+
 end VG.Proof.Variants.Keccak.AArch64

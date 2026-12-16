@@ -5,7 +5,6 @@ public import VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.Stitch.Verified
 public import VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.Verified
 import VerifiedGarbage.Proof.Framework.X86_64.ForwardCall
 public import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
-import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratchWipe
 import VerifiedGarbage.Proof.Framework.Cold
 import VerifiedGarbage.Proof.Framework.EntryBranch
 import VerifiedGarbage.Proof.Framework.Offset
@@ -19,7 +18,6 @@ meta import VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.Stitch.Verified
 meta import VerifiedGarbage.Proof.ChaCha20Poly1305.X86_64.Verified
 meta import VerifiedGarbage.Proof.Framework.X86_64.ForwardCall
 meta import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratch
-meta import VerifiedGarbage.Proof.Framework.X86_64.StackArgScratchWipe
 meta import VerifiedGarbage.Proof.Framework.Cold
 meta import VerifiedGarbage.Proof.Framework.EntryBranch
 meta import VerifiedGarbage.Proof.Framework.Offset
@@ -194,14 +192,14 @@ open VG.Proof.ChaCha20.X86_64 (XorImpl)
 abbrev inner (v : XorImpl) : Prog isa := openInner v.callee v.poly
 
 /-- The padding before the stitched code: `rax` zeroed. -/
-theorem pad_ok (s : State) : WP isa (.block (Stitch.padIns .rax 41)) s fun u => u = s.setReg .rax 0 := by
-  rw [show Stitch.padIns .rax 41 = [.mov32 .rax (.imm 0), .mov32 .rax (.imm 0), .mov32 .rax (.imm 0),
-    .mov32 .rax (.imm 0), .mov32 .rax (.imm 0), .mov32 .rax (.imm 0), .mov32 .rax (.imm 0),
-    .mov .rax (.reg .rax), .mov .rax (.reg .rax)] from rfl]
+theorem pad_ok (s : State) : WP isa (.block (Stitch.padIns .rax 17)) s fun u => u = s.setReg .rax 0 := by
+  rw [show Stitch.padIns .rax 17 = [.mov32 .rax (.imm 0), .mov32 .rax (.imm 0), .mov32 .rax (.imm 0),
+    .mov32 .rax (.reg .rax)] from rfl]
   apply WP.of_runBlock
   simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, State.setReg32,
     Option.map_some, Option.some.injEq, exists_eq_left', RegUpd.gpr_setReg_self, setReg_setReg]
-  rw [show BitVec.setWidth 64 (0 : BitVec 32) = (0 : BitVec 64) by decide]
+  rw [show BitVec.setWidth 64 (0 : BitVec 32) = (0 : BitVec 64) by decide,
+    show BitVec.setWidth 64 (BitVec.setWidth 32 (0 : BitVec 64)) = (0 : BitVec 64) by decide]
 
 /-- `APre` does not depend on `rax`. -/
 theorem apre_setRax {s : State} (hp : APre false s) (v : BitVec 64) : APre false (s.setReg .rax v) := by
@@ -218,7 +216,7 @@ theorem spre_setRax {s : State} (hp : SPreO s) (v : BitVec 64) : SPreO (s.setReg
 theorem inner_ok (v : XorImpl) (s : State) (hs : sharedK.pre s) :
     ∃ t s', Exec isa (inner v) s t s' ∧ abiPreserved s s' ∧ sharedK.post s s' := by
   by_cases hv : v.poly = .avx2
-  · have hw : WP isa (.seq (.block (Stitch.padIns .rax 41)) (Stitch.openStitchedShared v.callee v.poly)) s
+  · have hw : WP isa (.seq (.block (Stitch.padIns .rax 17)) (Stitch.openStitchedShared v.callee v.poly)) s
         fun s' => abiPreserved s s' ∧ sharedK.post s s' := by
       refine WP.seq (WP.mono (pad_ok s) fun u e => ?_)
       subst e
@@ -235,10 +233,10 @@ theorem inner_ok (v : XorImpl) (s : State) (hs : sharedK.pre s) :
 
 theorem inner_ct (v : XorImpl) : ConstantTime isa sharedK.pre sharedK.pub (inner v) := by
   by_cases hv : v.poly = .avx2
-  · have hpad : ∃ hc, (taint.check (Taint.ofRegs []) (.block (Stitch.padIns .rax 41)) hc).isSome = true :=
+  · have hpad : ∃ hc, (taint.check (Taint.ofRegs []) (.block (Stitch.padIns .rax 17)) hc).isSome = true :=
       ⟨_, by taint_decide⟩
     have h : ConstantTime isa sharedK.pre sharedK.pub
-        (.seq (.block (Stitch.padIns .rax 41)) (Stitch.openStitchedShared v.callee v.poly)) :=
+        (.seq (.block (Stitch.padIns .rax 17)) (Stitch.openStitchedShared v.callee v.poly)) :=
       Gather.ct_of fun σ₁ σ₂ p₁ p₂ hq =>
         Gather.rel_seq (Gather.rel_regs [] (by simp) hpad) (pad_ok σ₁) (pad_ok σ₂)
           fun τ₁ τ₂ e₁ e₂ => by
@@ -249,7 +247,7 @@ theorem inner_ct (v : XorImpl) : ConstantTime isa sharedK.pre sharedK.pub (inner
   · simpa only [inner, openInner, hv, ↓reduceIte] using shared_ct v
 
 theorem inner_avx2 (v : XorImpl) (hv : v.poly = .avx2) :
-    inner v = .seq (.block (Stitch.padIns .rax 41)) (Stitch.openStitchedShared v.callee .avx2) := by
+    inner v = .seq (.block (Stitch.padIns .rax 17)) (Stitch.openStitchedShared v.callee .avx2) := by
   simp only [inner, openInner, hv, ↓reduceIte]
 
 theorem inner_shared (v : XorImpl) (hv : ¬v.poly = .avx2) : inner v = openShared v.callee v.poly := by
@@ -267,7 +265,7 @@ def sharedKL (v : XorImpl) : Contract isa where
 theorem inner_okL (v : XorImpl) (s : State) (hs : (sharedKL v).pre s) :
     ∃ t s', Exec isa (inner v) s t s' ∧ abiPreserved s s' ∧ (sharedKL v).post s s' := by
   by_cases hv : v.poly = .avx2
-  · have hw : WP isa (.seq (.block (Stitch.padIns .rax 41)) (Stitch.openStitchedShared v.callee v.poly)) s
+  · have hw : WP isa (.seq (.block (Stitch.padIns .rax 17)) (Stitch.openStitchedShared v.callee v.poly)) s
         fun s' => abiPreserved s s' ∧ (sharedKL v).post s s' := by
       refine WP.seq (WP.mono (pad_ok s) fun u e => ?_)
       subst e
@@ -806,79 +804,6 @@ theorem callOpen_ok (v : XorImpl) {h : State} (hs : CPre h) :
     rw [e, dst_lost hs fm, ← m₂]
     exact hp
 
-/-- `callOpen_ok`, and what the call leaves in the keystream area of `work`
-(`hW`). -/
-theorem callOpen_okK (v : XorImpl) {h : State} (hs : CPre h) :
-    WP isa (callOpen v.callee v.poly) h fun z => COut h z ∧ KsLeftZ v (hW h) (hL h) h.mem z.mem := by
-  have hn : 8 * frameRegs.length ≤ (h.gpr .rsp).toNat := by have := hs.sp_lo; simp; omega_using [this]
-  have hu := hs.entry
-  have hB' := hs.hB_lt
-  have hd := inner_xdepth v
-  rw [callOpen_eq]
-  refine WP.frame (by decide) (by decide) (by decide) hn ?_
-  refine WP.callF (k := sharedKL v) (inner_okL v) (SpSafe.of_all (inner_spSafe v)) (by omega_using [hd]) (hu.spre hs)
-    (Covers.append_left (hu.rd_cov hs) (hu.wr_cov hs).right) (hu.wr_cov hs)
-    fun s' rd' wr' cs' f' ⟨s₂, m₂, g₂, ⟨post₂, ks₂⟩⟩ mx' => ?_
-  have prsp : (pushed frameRegs h).gpr .rsp = hB h + BitVec.ofNat 64 32 := by
-    rw [pushed_rsp, sub_hB h (by decide)]; rfl
-  refine ⟨cs' _ calleeSaved_rsp, wr', fun m uk fm => ?_⟩
-  -- The pop of `r11`, `rax` and `r10` loses their 24 bytes, in the stack.
-  rw [show h.gpr .rsp - BitVec.ofNat 64 (8 * frameRegs.length) = hB h + BitVec.ofNat 64 32 from
-    (pushed_rsp _ _).symm.trans prsp] at fm
-  replace fm : Frame [⟨hB h + BitVec.ofNat 64 32, 24⟩] s'.mem m := fm
-  dsimp only
-  refine ⟨⟨fun r hr => ?_, by rw [popped_rd, rd', pushed_rd],
-    by rw [popped_wr, wr', pushed_wr]; rfl, ?_, ?_, ?_⟩, ?_⟩
-  · by_cases hr' : r = .rsp
-    · subst hr'
-      rw [popped_rsp, cs' _ calleeSaved_rsp, prsp, Offset.add_ofNat_add_ofNat, rsp_eq h]
-      rfl
-    · have hra : r ≠ .r10 := by rintro rfl; simp [calleeSaved] at hr
-      rw [popped_gpr _ _ _ hr' hra, cs' r hr, pushed_gpr _ _ hr']
-  · -- The pushes, the return address and the callee: within the stack, the
-    -- destination and `work`.
-    have f₂ := Frame.below_mono f' (b := 32) (by omega_using [hd]) (by decide)
-    rw [prsp, show wrB (eS h) = [hdR h, hwR h] by show [dR (eS h), ctxR (eS h)] = _; rw [hu.ed, hu.ec]] at f₂
-    simp only [below, BitVec.add_sub_cancel] at f₂
-    refine Frame.trans (Frame.trans (Frame.sub (pushed_frame hs) fun r hr => ?_) (Frame.sub f₂ fun r hr => ?_))
-      (fm.sub fun r hr => ?_)
-    rotate_left 2
-    · rw [List.mem_singleton.mp hr]
-      exact ⟨hstk h, by simp only [List.mem_cons, true_or, or_true], Offset.sub_base _ (by decide)⟩
-    · simp only [List.mem_singleton] at hr; subst hr
-      exact ⟨hstk h, by simp only [List.mem_cons, true_or, or_true],
-        Offset.sub_base _ (by decide)⟩
-    · simp only [List.mem_append, List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hr
-      rcases hr with (rfl | rfl) | rfl
-      · exact ⟨hdR h, by simp only [List.mem_cons, true_or], fun _ h => h⟩
-      · exact ⟨hwR h, by simp only [List.mem_cons, true_or, or_true], fun _ h => h⟩
-      · exact ⟨hstk h, by simp only [List.mem_cons, true_or, or_true],
-          Region.sub_prefix (by decide)⟩
-  · rw [popped_mxcsr, mx', pushed_mxcsr]
-  · have e : (popped .r10 [Reg.r11, Reg.rax, Reg.r10].length s').gpr .rax = s₂.gpr .rax :=
-      (popped_gpr _ _ _ (by decide) (by decide)).trans (g₂ .rax (by decide)).symm
-    have hp := hu.post hs post₂
-    unfold hPost at hp ⊢
-    rw [e, dst_lost hs fm, ← m₂]
-    exact hp
-  · -- The keystream area: as the callee left it, from `work` as the call found it.
-    have ec : cx ((eS h).withRegions (rdB (eS h) ++ [srcR (eS h)]) (wrB (eS h))) = hW h :=
-      (stackArg_wr _ _ _ 1).trans hu.arg1
-    have eL : L ((eS h).withRegions (rdB (eS h) ++ [srcR (eS h)]) (wrB (eS h))) = hL h := by
-      show ((eS h).gpr .r9).toNat = _; rw [hu.gpr _ (by decide)]
-    have k₂ := ks₂
-    simp only [ec, eL, State.withRegions_mem] at k₂
-    rw [← m₂] at fm
-    refine k₂.frame (rs := [⟨hB h + BitVec.ofNat 64 32, 24⟩]) fm (fun k hk r hr hc => ?_) hu.mem fun k hk r hr => ?_
-    · -- The frame's lost bytes are on the stack, apart from `work`.
-      rw [List.mem_singleton.mp hr] at hc
-      refine CPre.stk_disj hs.b_w (d := 32) (n := 24) (by decide) _ hc ?_
-      rw [off_eq]; exact Offset.contains_base _ (by omega_using [hk]) (by have := hs.o_w; omega_using [this, hk])
-    simp only [List.mem_singleton] at hr; subst hr
-    intro hc
-    refine CPre.stk_disj hs.b_w (d := 24) (n := 32) (by decide) _ hc ?_
-    rw [off_eq]; exact Offset.contains_base _ (by omega_using [hk]) (by have := hs.o_w; omega_using [this, hk])
-
 /-- The call, in two runs from states satisfying `CPre` that agree on what it
 reads. -/
 theorem callOpen_rel (v : XorImpl) {h₁ h₂ : State} (p₁ : CPre h₁) (p₂ : CPre h₂) (hq : CPub h₁ h₂) :
@@ -980,7 +905,7 @@ theorem body_verified (v : XorImpl) : Verified target (body v.callee v.poly) (co
   · simpa only [body, framed, contract, ↓reduceIte, hv] using seal_framed v
 
 theorem body_sp (v : XorImpl) : (body v.callee v.poly).all (fun i => !isa.writesSp i) = true := by
-  apply withStackArgScratchWipedX_spSafe
+  apply withStackArgScratch_spSafe
   by_cases hv : v.poly = .avx2
   · have h := sealS_spSafe v hv
     simpa only [↓reduceIte, hv] using h
@@ -993,8 +918,8 @@ theorem body_depth (v : XorImpl) : (body v.callee v.poly).x86_64Depth ≤ 1752 :
     by_cases hv : v.poly = .avx2
     · simpa only [↓reduceIte, hv] using sealS_xdepth v
     · simpa only [↓reduceIte, hv] using seal_xdepth v
-  change max _ 0 + 1728 ≤ 1752
-  rw [Nat.max_zero]
+  change max 0 _ + 1728 ≤ 1752
+  rw [Nat.zero_max]
   exact Nat.add_le_add_right hd 1728
 
 theorem call_sp (v : XorImpl) : (bodyCall v.callee v.poly).all (fun i => !isa.writesSp i) = true :=
@@ -1473,16 +1398,16 @@ theorem sat_open : ∃ s, (contract false 1784).pre s := by
 `vg_chacha20_xor`, without a choice by the length, in its frame of `work`. -/
 theorem framed_verified (v : XorImpl) :
     Verified target (framed (openCall v.callee v.poly)) (contract false 1784) :=
-  X86_64.Verified.stackArgScratchWipedX (sig := Spec.ChaCha20Poly1305.openSig) (nm := "work") (e := .u64)
+  X86_64.Verified.stackArgScratch (sig := Spec.ChaCha20Poly1305.openSig) (nm := "work") (e := .u64)
     (n := 212) (post := Spec.ChaCha20Poly1305.openZeroPost X86_64.abi.ptrBits) (wa := true) (stack := 56)
     (leak := some (Spec.ChaCha20Poly1305.openLeak X86_64.abi.ptrBits))
-    (bytes := 1728) (k := 42) (openCall_verified v) (by decide) (by decide) (by decide)
-    (openCall_spSafe v) (openCall_xdepth v) (by decide) (pre_local _ _) (openZeroPost_local _)
+    (bytes := 1728) (openCall_verified v) (by decide) (by decide) (by decide)
+    (openCall_spSafe v) (openCall_xdepth v) (pre_local _ _) (openZeroPost_local _)
     (openZeroPost_out _) sat_open (hleak := openLeak_local _)
 
 theorem framed_sp (v : XorImpl) :
     (framed (openCall v.callee v.poly)).all (fun i => !isa.writesSp i) = true :=
-  withStackArgScratchWipedX_spSafe (openCall_spSafe v)
+  withStackArgScratch_spSafe (openCall_spSafe v)
 
 theorem open_verified (v : XorImpl) :
     Verified target (openCode v.callee v.poly) (contract false 1784) := by

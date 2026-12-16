@@ -110,7 +110,7 @@ theorem cmp17_ok {s : State} (h14 : s.gpr .r14 = BitVec.ofNat 64 L) (hL : L < 2 
 /-- `16 k` in `rax`. -/
 theorem kBranch_wp {s : State} (h14 : s.gpr .r14 = BitVec.ofNat 64 L) (hL16 : 16 ≤ L) (hL : L < 2 ^ 64)
     (hcf : s.cf = some (decide (L < 17))) :
-    WP isa (.ite .b (.block [.mov32 .rax (.imm 0)])
+    WP isa (.ite .b (.block [.alu32 .xor .rax (.reg .rax)])
         (.block [.mov .rcx (.reg .r14), .alu .sub .rcx (imm 1), .shift .shr .rcx 4,
           .alu .sub .rcx (imm 1), .mov .rax (.reg .rcx), .alu .add .rax (.reg .rax),
           .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax)])) s fun s' =>
@@ -119,7 +119,7 @@ theorem kBranch_wp {s : State} (h14 : s.gpr .r14 = BitVec.ofNat 64 L) (hL16 : 16
   refine WP.ite (decide (L < 17)) hcf (fun hb => ?_) (fun hb => ?_)
   · have h17 : L < 17 := of_decide_eq_true hb
     refine WP.of_runBlock ⟨_, by
-      simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, State.setReg32, Option.map_some]
+      simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self, State.setReg32]
       rfl, ?_⟩
     refine ⟨?_, fun r h₁ _ => gpr_setReg_of_ne _ _ h₁, rfl, rfl, rfl⟩
     rw [gpr_setReg_self, kOf_lt h17]
@@ -350,16 +350,16 @@ theorem m1_ok (h : Env g s₀ C D P W R L) {s : State} (hr : Regs s₀ C D P W R
 theorem jOf_le (L : Nat) : jOf L ≤ 1 := by unfold jOf; split <;> omega_arith
 
 theorem m2_ok {s : State} (h14 : s.gpr .r14 = BitVec.ofNat 64 L) (hL : L < 2 ^ 64) :
-    ∃ s₁, runBlock isa [.mov32 .r8 (.imm 0), .alu .cmp .r14 (imm 17)] s = some s₁ ∧ s₁.gpr .r8 = 0 ∧
+    ∃ s₁, runBlock isa [.alu32 .xor .r8 (.reg .r8), .alu .cmp .r14 (imm 17)] s = some s₁ ∧ s₁.gpr .r8 = 0 ∧
       s₁.cf = some (decide (L < 17)) ∧ (∀ r, r ≠ .r8 → s₁.gpr r = s.gpr r) ∧
       s₁.mem = s.mem ∧ s₁.rd = s.rd ∧ s₁.wr = s.wr := by
   refine ⟨_, by
-    simp only [imm, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
-      State.setReg32, Option.bind_some, Option.map_some]
+    simp only [imm, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu32_xor_self, execAlu,
+      State.setReg32, Option.bind_some]
     rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [gpr_setReg]
   · rw [cf_arithFlags]
-    simp only [gpr_setReg, ite_false, reduceCtorEq, h14, sx_ofNat (show 17 < 2 ^ 31 by decide),
+    simp only [gpr_setReg, gpr_arithFlags, ite_false, reduceCtorEq, h14, sx_ofNat (show 17 < 2 ^ 31 by decide),
       toNat_ofNat hL, toNat_ofNat (show 17 < 2 ^ 64 by decide)]
   · intro r hr; simp [gpr_setReg, hr]
   all_goals rfl

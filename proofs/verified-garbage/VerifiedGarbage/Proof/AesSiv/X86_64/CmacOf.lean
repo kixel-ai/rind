@@ -85,22 +85,22 @@ theorem chainedLen_div (L : Nat) : 16 * (Spec.Cmac.chainedLen 16 L / 16) = Spec.
 /-! ## Before the update -/
 
 theorem cmacA_ok (h : Env g s₀ C D P W R L) {s : State} (hr : Regs s₀ C D P W R L s) :
-    ∃ s', runBlock isa (zero16 .r15 stOff ++ ([.mov32 .rcx (.imm 0), .alu .test .r14 (.reg .r14)] : List Instr)) s = some s' ∧
+    ∃ s', runBlock isa (zero16 .r15 stOff ++ ([.alu32 .xor .rcx (.reg .rcx), .alu .test .r14 (.reg .r14)] : List Instr)) s = some s' ∧
       Regs s₀ C D P W R L s' ∧ s'.gpr .rcx = 0 ∧ s'.zf = some (decide (L = 0)) ∧
       s'.mem = zero2 s.mem (W + BitVec.ofNat 64 128) := by
   have w₀ := h.inW hr.wr (d := 128) (n := 8) (by decide)
   have w₁ := h.inW hr.wr (d := 136) (n := 8) (by decide)
   refine ⟨_, by
     simp (config := {decide := true}) only [zero16, stOff, List.cons_append, List.nil_append,
-      runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, readSrc32, execAlu, State.store64,
-      State.ea, State.setReg32, offset_nat, Option.bind_some, Option.map_some, gpr_setReg, mem_setReg,
-      rd_setReg, wr_setReg, ite_true, ite_false, hr.r15, w₀, w₁]
+      runBlock_cons, runStep_some, runBlock_nil, at_, exec, readSrc, execAlu32_xor_self, execAlu, State.store64,
+      State.ea, State.setReg32, offset_nat, Option.bind_some, gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags,
+      rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, ite_true, ite_false, hr.r15, w₀, w₁]
     rfl, ?_⟩
   refine ⟨hr.keep (fun r hr' => ?_) rfl rfl, rfl, ?_, ?_⟩
   · simp only [calleeSaved, List.mem_cons, List.not_mem_nil, or_false] at hr'
     rcases hr' with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [gpr_setReg]
   · simp only [zf_arithFlags, hr.r14, BitVec.and_self, beq_zero_iff, toNat_ofNat h.lt]
-  · simp only [mem_arithFlags, mem_setReg, zero2, Offset.add_add]
+  · simp only [mem_arithFlags, mem_setReg, zero2, Offset.add_add]; rfl
 
 theorem cmacB_ok {s : State} (h14 : s.gpr .r14 = BitVec.ofNat 64 L) (h0 : 0 < L) (hL : L < 2 ^ 64) :
     ∃ s', runBlock isa [.mov .rcx (.reg .r14), .alu .sub .rcx (imm 1), .mov .rax (.reg .rcx),

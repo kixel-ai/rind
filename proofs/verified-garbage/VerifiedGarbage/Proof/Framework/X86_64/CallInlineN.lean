@@ -983,4 +983,26 @@ it: a function whose calls nest one deep, for a caller that allows two. -/
 theorem Clear.hole_of_holeN2 {sp : Addr} {s : State} (h : Clear (holeN sp 2) s) : Clear (hole sp) s :=
   fun r hr => (h r hr).sub_right (hole_sub_holeN2 sp)
 
+/-- A contract with 16 bytes of stack asks more than the same with none. -/
+theorem Sig.pre_stack0_16_abi {sig : Sig} {pre : Curry (sig.words abi.ptrBits) (Mem → Prop)}
+    {post : sig.Post abi.ptrBits} {wa : Bool} {leak : Option (Curry (sig.words abi.ptrBits) (Mem → List Nat))}
+    {s : State} (h : (sig.contract abi pre post wa 16 leak).pre s) : (sig.contract abi pre post wa 0 leak).pre s := by
+  simp only [Sig.contract] at h ⊢
+  split at h
+  · exact h.elim
+  · obtain ⟨hw, hrd, hwr, hpw, hres, hb, hp⟩ := h
+    have hsub : ∀ r ∈ abi.reserved 0 s, r ∈ abi.reserved 16 s := by
+      intro r hr; simp only [abi, stackBelow, List.mem_cons, List.not_mem_nil, or_false] at hr ⊢
+      exact .inl hr
+    exact ⟨abi_wf0_16 _ s hw, hrd, hwr, hpw, fun r hr => hres r (hsub r hr), hb, hp⟩
+
+/-- `Contract.Implies.stack16`, under the calling convention without static tables. -/
+theorem _root_.VG.Contract.Implies.stack16_abi {sig : Sig} {pre : Curry (sig.words abi.ptrBits) (Mem → Prop)}
+    {post : sig.Post abi.ptrBits} {wa : Bool} {leak : Option (Curry (sig.words abi.ptrBits) (Mem → List Nat))}
+    {k₀ : Contract isa} (h : k₀.Implies (sig.contract abi pre post wa 0 leak))
+    (hsat : ∃ s, (sig.contract abi pre post wa 16 leak).pre s) :
+    k₀.Implies (sig.contract abi pre post wa 16 leak) :=
+  ⟨fun s hs => h.pre s (Sig.pre_stack0_16_abi hs), fun s s' hs hp => h.post s s' (Sig.pre_stack0_16_abi hs) hp,
+    fun s₁ s₂ h₁ h₂ hp => h.pub s₁ s₂ (Sig.pre_stack0_16_abi h₁) (Sig.pre_stack0_16_abi h₂) hp, hsat⟩
+
 end VG.X86_64

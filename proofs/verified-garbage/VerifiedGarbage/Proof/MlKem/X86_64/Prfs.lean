@@ -733,6 +733,70 @@ theorem batch_tr {fast : Bool} {P : State → State → Prop}
 
 end VG.Proof.MlKem.X86_64.Prf4
 
+namespace VG.Proof.MlKem.X86_64.SH
+
+open VG VG.X86_64
+open VG.Spec.Sha3 (bytesAt)
+open VG.Proof.MlKem.X86_64.S4
+open VG.Proof.Sha3 (byteOf byteOf_eq)
+open VG.Proof.Sha3.X86_64.X4 (la lane_ext)
+open VG.Proof.MlKem.X86_64.Prf4 (P0 byteOf_P0)
+
+/-! ## The padded block, lane by lane -/
+
+/-- Lane `j` of the padded block of `σ ‖ N`, with `σ` at `p` and lane 4 `v`. -/
+def PV (m : Mem) (p : Addr) (v : BitVec 64) (j : Nat) : BitVec 64 :=
+  if j < 4 then m.readW (p + BitVec.ofNat 64 (8 * j)) 64 else if j = 4 then v
+  else if j = 16 then 0x8000000000000000#64 else 0
+
+theorem PF_hi {σ : List Byte} {n : Byte} {q : Nat} (hq : 34 ≤ q) : Prf4.PF σ n q = if q = 135 then 0x80 else 0 := by
+  unfold Prf4.PF
+  rw [ifn (by omega_arith), ifn (by omega_arith), ifn (by omega_arith)]
+
+theorem lane4_byte {N : Nat} (hN : N < 256) {b : Nat} (hb : b < 8) :
+    (BitVec.ofNat 64 (0x1f00 + N)).extractLsb' (8 * b) 8 =
+      if b = 0 then BitVec.ofNat 8 N else if b = 1 then 0x1f else 0 := by
+  apply BitVec.eq_of_toNat_eq
+  rw [BitVec.extractLsb'_toNat, BitVec.toNat_ofNat]
+  rcases (by omega_arith : b = 0 ∨ b = 1 ∨ b = 2 ∨ b = 3 ∨ b = 4 ∨ b = 5 ∨ b = 6 ∨ b = 7) with
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp <;> omega_arith
+
+theorem lane16_byte : ∀ b < 8, (0x8000000000000000#64).extractLsb' (8 * b) 8 = if b = 7 then 0x80 else 0 := by
+  decide
+
+/-- Lane `j` of `Prf4.P0`: of `σ` in memory, of the index and suffix, of the
+padding's last byte, and zero. -/
+theorem P0_lane {m : Mem} {p : Addr} {N : Nat} (hN : N < 256) {j : Nat} (hj : j < 25) :
+    (P0 (bytesAt m p 32) (BitVec.ofNat 8 N))[j]! = PV m p (BitVec.ofNat 64 (0x1f00 + N)) j := by
+  have hl : (bytesAt m p 32).length = 32 := VG.Proof.MlKem.bytesAt_length _ _ _
+  refine lane_ext fun b hb => ?_
+  have e := byteOf_eq (P0 (bytesAt m p 32) (BitVec.ofNat 8 N)) hj hb
+  rw [byteOf_P0 hl _ (by omega_arith)] at e
+  rw [VG.Proof.Sha3.getElem!_eq _ hj, ← e]
+  unfold PV
+  by_cases h4 : j < 4
+  · rw [ifp h4, byte_readW _ _ (by omega_arith), Offset.add_add, Prf4.PF, ifp (by omega_arith),
+      VG.Proof.MlKem.bytesAt_getD _ _ (by omega_arith)]
+  · rw [ifn h4]
+    by_cases e4 : j = 4
+    · subst e4
+      rw [ifp rfl, lane4_byte hN hb, Prf4.PF, ifn (by omega_arith)]
+      rcases (by omega_arith : b = 0 ∨ b = 1 ∨ 2 ≤ b) with rfl | rfl | h2
+      · rw [ifp rfl, ifp rfl]
+      · rw [ifn (show ¬ 8 * 4 + 1 = 32 by decide), ifp (show 8 * 4 + 1 = 33 by decide), ifn (by decide), ifp rfl]
+      · rw [ifn (by omega_arith), ifn (by omega_arith), ifn (by omega_arith), ifn (by omega_arith), ifn (by omega_arith)]
+    · rw [ifn e4, PF_hi (by omega_arith)]
+      by_cases e16 : j = 16
+      · subst e16
+        rw [ifp rfl, lane16_byte b hb]
+        by_cases e7 : b = 7
+        · subst e7; rfl
+        · rw [ifn e7, ifn (by omega_arith)]
+      · rw [ifn e16, ifn (by omega_arith)]
+        exact (BitVec.extractLsb'_zero ..).symm
+
+end VG.Proof.MlKem.X86_64.SH
+
 end
 
 end
@@ -834,7 +898,10 @@ theorem prf1_ok {s : State} (L : Lay rbs wbs s) (hcs : ∀ b ∈ rbs ++ wbs, b.1
 
 theorem setNB_taint (N : Nat) :
     (taint.check (X86_64.Taint.ofRegs [.rbx]) (.block (setB (sc oNB) N)) (.block [])).isSome = true := by
-  kernel_rfl
+  unfold setB
+  rcases loadImm_cases .rax (BitVec.ofNat 32 N) with h | ⟨_, h⟩ <;> rw [h]
+  · kernel_rfl
+  · kernel_rfl
 
 theorem prf1_tr (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N : Nat} (hN : N < 256) {out : Ptr}
     (hc : prf1Chk (rbs ++ wbs) wbs out = true) : RelCT isa (LRel rbs wbs) (prf1 N out) (LRel rbs wbs) := by
@@ -845,9 +912,17 @@ theorem prf1_tr (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N : Nat} (hN : N < 
     fun x Lx => WP.mono (setB_okL Lx (by decide) hN hNB) fun _ h => ⟨_, h.1⟩)
     (LRel.step hcs (hash_tr hcs hh (by decide)) fun x Lx => WP.mono (hash_ok hcs hh (by decide) Lx) fun _ h => ⟨_, h.1⟩)
 
-theorem prf1_ctl (N : Nat) (out : Ptr) : ctlOk (prf1 N out) = true := by kernel_rfl
+theorem prf1_ctl (N : Nat) (out : Ptr) : ctlOk (prf1 N out) = true := by
+  unfold prf1 setB
+  rcases loadImm_cases .rax (BitVec.ofNat 32 N) with h | ⟨_, h⟩ <;> rw [h]
+  · kernel_rfl
+  · kernel_rfl
 
-theorem prf1_sp (N : Nat) (out : Ptr) : (prf1 N out).all (fun i => !isa.writesSp i) = true := by kernel_rfl
+theorem prf1_sp (N : Nat) (out : Ptr) : (prf1 N out).all (fun i => !isa.writesSp i) = true := by
+  unfold prf1 setB
+  rcases loadImm_cases .rax (BitVec.ofNat 32 N) with h | ⟨_, h⟩ <;> rw [h]
+  · kernel_rfl
+  · kernel_rfl
 
 /-- Its calls use 16 bytes of stack. -/
 theorem prf1_xd (N : Nat) (out : Ptr) : (prf1 N out).x86_64Depth ≤ 16 :=
@@ -933,7 +1008,7 @@ theorem prfsScalar_lead {s : State} (L : Lay rbs wbs s) (hcs : ∀ b ∈ rbs ++ 
   exact WP.mono h fun s' h' => by rwa [Nat.zero_add] at h'
 
 theorem prfsScalar_ok {s : State} (L : Lay rbs wbs s) (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N₀ n o wl : Nat}
-    (hN : N₀ + n + 4 ≤ 256) (hc : prfsChk (rbs ++ wbs) wbs n o wl = true) :
+    (hN : N₀ + n + 8 ≤ 256) (hc : prfsChk (rbs ++ wbs) wbs n o wl = true) :
     WP isa (prfsScalar N₀ n o wl) s (PrfsPost s N₀ n o wl) :=
   WP.mono (prfsScalar_lead L hcs (by omega_arith) (Nat.le_refl n) (prfsChk_spec hc).1) fun _ h' => ⟨h'.post, h'.outs⟩
 
@@ -944,7 +1019,7 @@ theorem prfsScalar_trL (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N₀ r o wl 
     prf1_tr hcs (by omega_arith) (hs k (by omega_arith))
   exact this
 
-theorem prfsScalar_tr (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N₀ n o wl : Nat} (hN : N₀ + n + 4 ≤ 256)
+theorem prfsScalar_tr (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N₀ n o wl : Nat} (hN : N₀ + n + 8 ≤ 256)
     (hc : prfsChk (rbs ++ wbs) wbs n o wl = true) :
     RelCT isa (LRel rbs wbs) (prfsScalar N₀ n o wl) fun _ _ => True :=
   RelCT.mono (prfsScalar_trL hcs (by omega_arith) fun i hi => ((prfsChk_spec hc).1 i hi).1) (fun _ _ h => h)
@@ -1125,7 +1200,7 @@ theorem quads_ok {fast : Bool} {b : Addr} {wl N₀ q o : Nat} {s : State} (h : R
 
 /-- `prfsX4 N₀ n o wl`: `PRF₂(σ, N₀ + k)` to `scratch + o + 128 k` for each `k < n`. -/
 theorem prfsX4_ok {fast : Bool} {b : Addr} {wl N₀ n o : Nat} {s : State} (h : RawPre b n o wl s)
-    (hN : N₀ + n + 4 ≤ 256) :
+    (hN : N₀ + n + 8 ≤ 256) :
     WP isa (prfsX4 fast N₀ n o wl) s fun s' => XEnv b wl o n s s' ∧
       ∀ k < n, bytesAt s'.mem (b + BitVec.ofNat 64 (o + 128 * k)) 128 =
         prf 2 (sig b s) (BitVec.ofNat 8 (N₀ + k)) := by
@@ -1258,7 +1333,7 @@ theorem prfsLead_le (n : Nat) : prfsLead n ≤ n := by
   unfold prfsLead; split <;> omega_arith
 
 theorem prfsAvx2_ok {fast : Bool} {s : State} (L : Lay rbs wbs s) (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N₀ n o wl : Nat}
-    (hN : N₀ + n + 4 ≤ 256) (hc : prfsChk (rbs ++ wbs) wbs n o wl = true) :
+    (hN : N₀ + n + 8 ≤ 256) (hc : prfsChk (rbs ++ wbs) wbs n o wl = true) :
     WP isa (prfsAvx2 (fast := fast) N₀ n o wl) s (PrfsPost s N₀ n o wl) := by
   obtain ⟨hs, hw, ho, hsg, dwo, dws, dos, hsm, hso⟩ := prfsChk_spec hc
   have hw' : inB wbs (sc (32 * wl)) 2368 = true := ((Bool.and_eq_true _ _).mp hw).2
@@ -1311,7 +1386,7 @@ theorem prfsAvx2_ok {fast : Bool} {s : State} (L : Lay rbs wbs s) (hcs : ∀ b �
       rwa [hsig, show o + 128 * r + 128 * (i - r) = o + 128 * i by omega_arith,
         show N₀ + r + (i - r) = N₀ + i by omega_arith] at this
 
-theorem prfsAvx2_tr {fast : Bool} (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N₀ n o wl : Nat} (hN : N₀ + n + 4 ≤ 256)
+theorem prfsAvx2_tr {fast : Bool} (hcs : ∀ b ∈ rbs ++ wbs, b.1 ∈ bases) {N₀ n o wl : Nat} (hN : N₀ + n + 8 ≤ 256)
     (hc : prfsChk (rbs ++ wbs) wbs n o wl = true) :
     RelCT isa (LRel rbs wbs) (prfsAvx2 (fast := fast) N₀ n o wl) fun _ _ => True := by
   obtain ⟨hs, -, -, hsg, -⟩ := prfsChk_spec hc

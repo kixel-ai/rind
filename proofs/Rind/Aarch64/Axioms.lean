@@ -1143,8 +1143,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_prepare_aes_ffi,
+ vg_aes_gcm_seal_contiguous_prepared_aes_ffi] -/
 #guard_msgs in
 #print axioms kdf.sender_seal_spec
 
@@ -1184,8 +1184,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms kdf.recipient_open_spec
 
@@ -1743,8 +1743,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_prepare_aes_ffi,
+ vg_aes_gcm_seal_contiguous_prepared_aes_ffi] -/
 #guard_msgs in
 #print axioms setup.first_seal
 
@@ -1784,8 +1784,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms setup.first_open
 
@@ -4741,8 +4741,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_prepare_aes_ffi,
+ vg_aes_gcm_seal_contiguous_prepared_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_seal
 
@@ -4766,8 +4766,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_prepare_aes_ffi,
+ vg_aes_gcm_seal_contiguous_prepared_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag
 
@@ -4791,8 +4791,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_prepare_aes_ffi,
+ vg_aes_gcm_seal_contiguous_prepared_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_seal_append_tag_vec
 
@@ -4819,8 +4819,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag
 
@@ -4847,8 +4847,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_open
 
@@ -4883,8 +4883,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_prepare_aes_ffi,
+ vg_aes_gcm_seal_contiguous_prepared_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_seal
 
@@ -4908,8 +4908,8 @@ A change here is a change to the trust base.
  aes256_gcm_enc_spec_generated,
  aesv8_gcm_8x_dec_192_spec,
  aesv8_gcm_8x_enc_192_spec,
- vg_aes_gcm_seal_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_prepare_aes_ffi,
+ vg_aes_gcm_seal_contiguous_prepared_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_seal_append_tag
 
@@ -4936,8 +4936,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag
 
@@ -4964,8 +4964,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_open
 
@@ -5259,26 +5259,26 @@ theorem rind.aarch64.witness.randomNonceSeal
 #guard_msgs in
 #print axioms vg_chacha20_poly1305_open_sve2_ct
 
-/-- info: rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct; outside facts: [] -/
+/-- info: rind.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness vg_aes_gcm_seal_with_powers_aes_ct using vg_aes_gcm_seal_with_powers_aes_ct.witness
-/-- info: 'rind.aarch64.vg_aes_gcm_seal_with_powers_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#check_witness vg_aes_gcm_seal_contiguous_prepared_aes_ct using vg_aes_gcm_seal_contiguous_prepared_aes_ct.witness
+/-- info: 'rind.aarch64.vg_aes_gcm_seal_contiguous_prepared_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms vg_aes_gcm_seal_with_powers_aes_ct
+#print axioms vg_aes_gcm_seal_contiguous_prepared_aes_ct
 
-/-- info: rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct; outside facts: [] -/
+/-- info: rind.aarch64.vg_aes_gcm_open_prepared_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_open_prepared_aes_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness vg_aes_gcm_open_with_powers_aes_ct using vg_aes_gcm_open_with_powers_aes_ct.witness
-/-- info: 'rind.aarch64.vg_aes_gcm_open_with_powers_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#check_witness vg_aes_gcm_open_prepared_aes_ct using vg_aes_gcm_open_prepared_aes_ct.witness
+/-- info: 'rind.aarch64.vg_aes_gcm_open_prepared_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms vg_aes_gcm_open_with_powers_aes_ct
+#print axioms vg_aes_gcm_open_prepared_aes_ct
 
-/-- info: rind.aarch64.vg_aes_gcm_store_powers_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_store_powers_aes_ct; outside facts: [] -/
+/-- info: rind.aarch64.vg_aes_gcm_prepare_aes_ct.witness witnesses rind.aarch64.vg_aes_gcm_prepare_aes_ct; outside facts: [] -/
 #guard_msgs in
-#check_witness vg_aes_gcm_store_powers_aes_ct using vg_aes_gcm_store_powers_aes_ct.witness
-/-- info: 'rind.aarch64.vg_aes_gcm_store_powers_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#check_witness vg_aes_gcm_prepare_aes_ct using vg_aes_gcm_prepare_aes_ct.witness
+/-- info: 'rind.aarch64.vg_aes_gcm_prepare_aes_ct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
-#print axioms vg_aes_gcm_store_powers_aes_ct
+#print axioms vg_aes_gcm_prepare_aes_ct
 
 /-- info: rind.aarch64.witness.p521AffineOfJacobian witnesses rind.aarch64.P521.Field.as_affine_spec; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
@@ -8754,8 +8754,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_open_panic_free
 
@@ -8782,8 +8782,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms aes_gcm_open_separate_tag_panic_free
 
@@ -8810,8 +8810,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_open_panic_free
 
@@ -8838,8 +8838,8 @@ which rests on its total-correctness theorem's axioms and nothing more. -/
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs in
 #print axioms gcm_key_open_separate_tag_panic_free
 

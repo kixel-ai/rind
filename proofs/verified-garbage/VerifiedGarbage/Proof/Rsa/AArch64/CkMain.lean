@@ -4,6 +4,8 @@ public import VerifiedGarbage.Impl.Rsa.AArch64.CheckKey
 public import VerifiedGarbage.Proof.Rsa.AArch64.CkPhaseCore
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Rsa.AArch64.CvMain
+public import VerifiedGarbage.Proof.Bignum.AArch64.Called
+import VerifiedGarbage.Proof.Framework.KernelRfl
 import VerifiedGarbage.Proof.Bignum.Octets
 public import VerifiedGarbage.Proof.Rsa.AArch64.CvTail
 public import VerifiedGarbage.Proof.Framework.PowLit
@@ -506,13 +508,43 @@ theorem ckXb_ok (B : Addr) (w : Nat) (hw : w % 4 = 2) (hw' : w < 2 ^ 24) :
   rw [← e, BitVec.ofNat_add]
   exact BitVec.add_sub_cancel _ _
 
+theorem keep_end {t t' : State} (he : Dirty.End lanes t t') : Keep [.x16, .x17, .x30] t' t :=
+  ⟨fun r hr => by
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    exact he.gpr r hr.1 hr.2.1 hr.2.2, he.rd, he.wr, he.sp, fun w hw => he.v w 0 (by decide) (lanes_free w hw)⟩
+
+theorem modE_inl : modE.inl.nrm = (seqs (wmodOne CheckCrtKey.topE lenE)).nrm := by kernel_rfl
+theorem modE_okK : Dirty.okK lanes modE = true := by kernel_rfl
+theorem wd_inl : (wd true lenD).inl.nrm = (wdiv aA aM aRem CheckKey.aT wM lenD aBase).nrm := by kernel_rfl
+theorem wd_okK : Dirty.okK lanes (wd true lenD) = true := by kernel_rfl
+
+/-- The division by words, called or not. -/
+theorem wd_ok {sh : Bool} {lenL : List Instr} (hsh : sh = true → lenL = lenD) {s : State} {P : Mem → Prop} {B : Addr}
+    (h : WP isa (wdiv aA aM aRem CheckKey.aT wM lenL aBase) s fun t => t.gpr .x0 = B ∧ P t.mem ∧ Keep wdRegs s t) :
+    WP isa (wd sh lenL) s fun t => t.gpr .x0 = B ∧ P t.mem ∧ Keep wdRegs s t := by
+  cases sh
+  · exact h
+  · obtain rfl := hsh rfl
+    refine WP.mono (WP.of_inlK _ wd_inl wd_okK h) fun t ⟨t', ⟨h0, hp, hk⟩, he, hx⟩ =>
+      ⟨(he.gpr .x0 (by decide) (by decide) (by decide)).trans h0, he.mem ▸ hp,
+        keep_of_end he hx lanes_free (by decide) (by decide) hk⟩
+
+theorem wd_ct {α : Type} {Φ Ψ : α → State → Prop} {sh : Bool} {lenL : List Instr} (hsh : sh = true → lenL = lenD)
+    (hct : RelCT isa (Two Φ) (wdiv aA aM aRem CheckKey.aT wM lenL aBase) fun _ _ => True)
+    (hw : ∀ a s, Φ a s → WP isa (wd sh lenL) s (Ψ a)) : RelCT isa (Two Φ) (wd sh lenL) (Two Ψ) := by
+  cases sh
+  · exact two_post hct hw
+  · obtain rfl := hsh rfl
+    exact two_post (RelCT.of_inlK _ wd_inl wd_okK hct) hw
+
 /-- The guard and its two paths: `[aRem] := [aA] mod [aM]`, when the words
 of `[aA]` from `c` up are below `[aM]` and, if `wordGuard` passes, `[aA]`
 fits in `L` words and `[aM]` in `w_m = k / 16` with its top bit set. -/
 theorem ckWRem_ok {I : CkIn} {m₀ : Mem} {s : State} (h : CkS I m₀ s) (L : CkLens I)
     {top : List Instr} {c : Nat} (hT : TopOk top I.B I.Z s.mem c) (hc1 : 1 ≤ c) (hcw : c < wW I.cap)
-    {lenL : List Instr} {Ln : Nat} (hL : LenOk lenL (wW I.cap) Ln) (hLW : Ln ≤ wW I.cap) (hmL : wk I.k / 2 ≤ Ln) :
-    WP isa (.seq (.block (wordGuard sPlen sQlen)) (.ite (.zero .x .x9) (wdiv aA aM aRem CheckKey.aT wM lenL aBase)
+    {lenL : List Instr} {Ln : Nat} (hL : LenOk lenL (wW I.cap) Ln) (hLW : Ln ≤ wW I.cap) (hmL : wk I.k / 2 ≤ Ln)
+    {sh : Bool} (hsh : sh = true → lenL = lenD) :
+    WP isa (.seq (.block (wordGuard sPlen sQlen)) (.ite (.zero .x .x9) (wd sh lenL)
       (seqs (CheckCrtKey.reduceTop top)))) s fun t =>
       CkS I m₀ t ∧ mword t.mem I.B = mword s.mem I.B ∧
       (I.av s.mem aA / 2 ^ (64 * c) < I.av s.mem aM →
@@ -546,9 +578,13 @@ theorem ckWRem_ok {I : CkIn} {m₀ : Mem} {s : State} (h : CkS I m₀ s) (L : Ck
     obtain hW := ckWm_ok (wW I.cap) (by omega_arith) (by rw [eW]; unfold wk; omega_arith)
     obtain hxb := ckXb_ok I.B (wW I.cap) (by rw [eW]; omega_arith) (by rw [eW]; unfold wk; omega_arith)
     rw [hwm] at hW hxb
-    refine WP.mono (wdiv_ok h₁.ws (iX := aA) (iM := aM) (iR := aRem) (iT := CheckKey.aT) (by decide) (by decide)
+    refine WP.mono (wd_ok hsh (P := fun m => Frm I.B [ar (wW I.cap) aRem, ar (wW I.cap) CheckKey.aT] s₁.mem m ∧ (2 ^ 63 ≤ (word s₁.mem I.B (slot (wW I.cap) aM + 8 * (wk I.k / 2 - 1))).toNat →
+      wv m I.B (slot (wW I.cap) aRem) (wW I.cap + 2) = wv s₁.mem I.B (slot (wW I.cap) aA) Ln %
+        wv s₁.mem I.B (slot (wW I.cap) aM) (wk I.k / 2)))
+      (WP.mono (wdiv_ok h₁.ws (iX := aA) (iM := aM) (iR := aRem) (iT := CheckKey.aT) (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) hW hL hxb (by omega_arith)
-      (by omega_arith) (by omega_arith) hmL) fun t ⟨_, ft, kt, hval⟩ => ?_
+      (by omega_arith) (by omega_arith) hmL) fun t ⟨h0, ft, kt, hval⟩ => ⟨h0, ⟨ft, hval⟩, kt⟩))
+      fun t ⟨_, ⟨ft, hval⟩, kt⟩ => ?_
     obtain ht := h₁.step ft (fun r hr => by
       simp only [ar, List.mem_cons, List.not_mem_nil, or_false] at hr
       rcases hr with rfl | rfl <;> exact Mut.ofSlot _ _ _) (fun r hr => by
@@ -594,27 +630,52 @@ theorem ckWRem_ok {I : CkIn} {m₀ : Mem} {s : State} (h : CkS I m₀ s) (L : Ck
 
 /-- `wmodOne`: the mask of `[aA] mod [aM] = 1`, under `ckWRem_ok`'s
 conditions. -/
+theorem ckWModOne_ok' {I : CkIn} {m₀ : Mem} {s : State} (h : CkS I m₀ s) (L : CkLens I)
+    {g : Bool} (hm : mword s.mem I.B = mask g)
+    {top : List Instr} {c : Nat} (hT : TopOk top I.B I.Z s.mem c) (hc1 : 1 ≤ c) (hcw : c < wW I.cap)
+    {lenL : List Instr} {Ln : Nat} (hL : LenOk lenL (wW I.cap) Ln) (hLW : Ln ≤ wW I.cap) (hmL : wk I.k / 2 ≤ Ln)
+    {sh : Bool} (hsh : sh = true → lenL = lenD) :
+    WP isa (seqs (wmodOne top lenL sh)) s fun t => CkS I m₀ t ∧ (∃ r : Nat,
+      (I.av s.mem aA / 2 ^ (64 * c) < I.av s.mem aM →
+        (I.Gd → I.av s.mem aA < 2 ^ (64 * Ln) ∧ 2 ^ (64 * (wk I.k / 2) - 1) ≤ I.av s.mem aM ∧
+          I.av s.mem aM < 2 ^ (64 * (wk I.k / 2))) → r = I.av s.mem aA % I.av s.mem aM) ∧
+      mword t.mem I.B = mask (decide (r = I.av s.mem aOne) && g)) ∧
+      ∀ i < 16, i ≠ aRem → i ≠ CheckCrtKey.aQ → i ≠ CheckKey.aT → I.av t.mem i = I.av s.mem i := by
+  unfold wmodOne
+  rw [List.append_assoc]
+  refine wp_seqs_append (by simp) (by simp [eqA]) (WP.mono (ckWRem_ok h L hT hc1 hcw hL hLW hmL hsh)
+    fun s₁ ⟨h₁, m₁, v₁, o₁⟩ => ?_)
+  refine WP.mono (ckEq_ok h₁ (a := aRem) (b := aOne) (by decide) (by decide) (m₁.trans hm)) fun t ⟨ht, mt, ot⟩ => ?_
+  refine ⟨ht, ⟨I.av s₁.mem aRem, v₁, ?_⟩, fun i hi h1 h2 h3 => by rw [ot i hi, o₁ i hi h1 h2 h3]⟩
+  rw [mt, o₁ aOne (by decide) (by decide) (by decide) (by decide)]
+
+/-- `wmodOne`: the mask of `[aA] mod [aM] = 1`, under `ckWRem_ok`'s
+conditions. -/
 theorem ckWModOne_ok {I : CkIn} {m₀ : Mem} {s : State} (h : CkS I m₀ s) (L : CkLens I)
     {g : Bool} (hm : mword s.mem I.B = mask g) (hO : I.av s.mem aOne = 1)
     {top : List Instr} {c : Nat} (hT : TopOk top I.B I.Z s.mem c) (hc1 : 1 ≤ c) (hcw : c < wW I.cap)
-    {lenL : List Instr} {Ln : Nat} (hL : LenOk lenL (wW I.cap) Ln) (hLW : Ln ≤ wW I.cap) (hmL : wk I.k / 2 ≤ Ln) :
-    WP isa (seqs (wmodOne top lenL)) s fun t => CkS I m₀ t ∧ (∃ r : Nat,
+    {lenL : List Instr} {Ln : Nat} (hL : LenOk lenL (wW I.cap) Ln) (hLW : Ln ≤ wW I.cap) (hmL : wk I.k / 2 ≤ Ln)
+    {sh : Bool} (hsh : sh = true → lenL = lenD) :
+    WP isa (seqs (wmodOne top lenL sh)) s fun t => CkS I m₀ t ∧ (∃ r : Nat,
       (I.av s.mem aA / 2 ^ (64 * c) < I.av s.mem aM →
         (I.Gd → I.av s.mem aA < 2 ^ (64 * Ln) ∧ 2 ^ (64 * (wk I.k / 2) - 1) ≤ I.av s.mem aM ∧
           I.av s.mem aM < 2 ^ (64 * (wk I.k / 2))) → r = I.av s.mem aA % I.av s.mem aM) ∧
       mword t.mem I.B = mask (decide (r = 1) && g)) ∧
       ∀ i < 16, i ≠ aRem → i ≠ CheckCrtKey.aQ → i ≠ CheckKey.aT → I.av t.mem i = I.av s.mem i := by
-  unfold wmodOne
-  rw [List.append_assoc]
-  refine wp_seqs_append (by simp) (by simp [eqA]) (WP.mono (ckWRem_ok h L hT hc1 hcw hL hLW hmL)
-    fun s₁ ⟨h₁, m₁, v₁, o₁⟩ => ?_)
-  refine WP.mono (ckEq_ok h₁ (a := aRem) (b := aOne) (by decide) (by decide) (m₁.trans hm)) fun t ⟨ht, mt, ot⟩ => ?_
-  refine ⟨ht, ⟨I.av s₁.mem aRem, v₁, ?_⟩, fun i hi h1 h2 h3 => by rw [ot i hi, o₁ i hi h1 h2 h3]⟩
-  rw [mt, o₁ aOne (by decide) (by decide) (by decide) (by decide), hO]
+  have h' := ckWModOne_ok' h L hm hT hc1 hcw hL hLW hmL hsh
+  rwa [hO] at h'
+
+/-- `modE`: what `wmodOne` at `topE` does. -/
+theorem ckModE_ok {I : CkIn} {m₀ : Mem} {s : State} {P : State → Prop}
+    (h : WP isa (seqs (wmodOne CheckCrtKey.topE lenE)) s P) (hP : ∀ t, P t → CkS I m₀ t) :
+    WP isa modE s fun t => ∃ t', P t' ∧ t.mem = t'.mem ∧ CkS I m₀ t :=
+  WP.mono (WP.of_inlK _ modE_inl modE_okK h) fun t ⟨t', hp, he, _⟩ =>
+    ⟨t', hp, he.mem, (hP t' hp).step (rs := []) (by rw [he.mem]; exact Frm.refl _ _ _) (by simp) (by simp)
+      (keep_end he) (by decide)⟩
 
 theorem modChecks_eq (sX sXlen sDX sYlen : Nat) : modChecks sX sXlen sDX sYlen =
     loadA aM sX sXlen ++ (([.block (decA aM)] : List (Prog isa)) ++ (loadA aX sDX sXlen ++ (ltA aX aM ++ (loadA aX sD sDlen ++
-      (mulE ++ (wmodOne (topD sYlen) lenD ++ (loadA aX sDX sXlen ++ (mulE ++ wmodOne CheckCrtKey.topE lenE)))))))) := by
+      (mulE ++ (wmodOne (topD sYlen) lenD true ++ (loadA aX sDX sXlen ++ (mulE ++ [modE])))))))) := by
   simp only [modChecks, List.append_assoc]
 
 /-- The checks modulo `X - 1`, for the prime `X` (the bytes `xb`) and its
@@ -667,11 +728,11 @@ theorem phMod_ok {I : CkIn} {m₀ : Mem} {s : State} {c : Bool} (h : KS I m₀ c
   obtain O₆ : I.av s₆.mem aOne = 1 := by
     rw [o₆ aOne (by decide) (by decide), o₅ aOne (by decide) (by decide), o₄ aOne (by decide),
       o₃ aOne (by decide) (by decide), o₂ aOne (by decide) (by decide), o₁ aOne (by decide) (by decide), hO]
-  refine wp_seqs_append (by simp [wmodOne]) (by simp [loadA]) (WP.mono (ckWModOne_ok h₆ L
+  refine wp_seqs_append (by simp [wmodOne]) (by simp [loadA]) (WP.mono (ckWModOne_ok (sh := true) h₆ L
     (m₆.trans (m₅.trans m₄)) O₆ (topD_ok hsY (hY _ h₆) (by have := L.cap2; have := L.k2; omega_arith)
       h₆.ws.h256) (by omega_arith)
     (by have := L.cap1; unfold wW wk; omega_arith) (ckLenD_ok (wW I.cap) (by rw [eW]; omega_arith))
-    (by omega_arith) (by rw [eW]; omega_arith)) fun s₇ ⟨h₇, ⟨r₁, hr₁, m₇⟩, o₇⟩ => ?_)
+    (by omega_arith) (by rw [eW]; omega_arith) (fun _ => rfl)) fun s₇ ⟨h₇, ⟨r₁, hr₁, m₇⟩, o₇⟩ => ?_)
   obtain M₆ : I.av s₆.mem aM = I.av s₂.mem aM := by
     rw [o₆ aM (by decide) (by decide), o₅ aM (by decide) (by decide), o₄ aM (by decide), M₃]
   rw [v₆, M₆] at hr₁
@@ -682,15 +743,17 @@ theorem phMod_ok {I : CkIn} {m₀ : Mem} {s : State} {c : Bool} (h : KS I m₀ c
   obtain E₈ : I.av s₈.mem aE = I.E := by
     rw [o₈ aE (by decide) (by decide), o₇ aE (by decide) (by decide) (by decide) (by decide), o₆ aE (by decide)
       (by decide), E₅]
-  refine wp_seqs_append (by simp [mulE]) (by simp [wmodOne]) (WP.mono (ckMulE_ok h₈ L
+  refine wp_seqs_append (by simp [mulE]) (by simp) (WP.mono (ckMulE_ok h₈ L
     (by rw [v₈]; exact lt_w (by rw [hdxb]; exact hxc))) fun s₉ ⟨h₉, m₉, v₉, o₉⟩ => ?_)
   rw [v₈, e_word E₈ hE64] at v₉
   obtain O₉ : I.av s₉.mem aOne = 1 := by
     rw [o₉ aOne (by decide) (by decide), o₈ aOne (by decide) (by decide),
       o₇ aOne (by decide) (by decide) (by decide) (by decide), O₆]
-  refine WP.mono (ckWModOne_ok h₉ L (m₉.trans (m₈.trans m₇)) O₉ (topE_ok _ _ _)
+  refine WP.mono (ckModE_ok (ckWModOne_ok (sh := false) h₉ L (m₉.trans (m₈.trans m₇)) O₉ (topE_ok _ _ _)
     (by omega_arith) (by unfold wW; omega_arith) (ckLenE_ok (wW I.cap) (by omega_arith) (by rw [eW]; omega_arith))
-    (by rw [eW]; omega_arith) (by rw [eW]; omega_arith)) fun t ⟨ht, ⟨r₂, hr₂, mt⟩, ot⟩ => ?_
+    (by rw [eW]; omega_arith) (by rw [eW]; omega_arith) (fun h => by cases h)) fun _ h => h.1)
+    fun t ⟨t', ⟨_, ⟨r₂, hr₂, mt⟩, ot⟩, hm', ht⟩ => ?_
+  rw [← hm'] at mt ot
   obtain M₉ : I.av s₉.mem aM = I.av s₂.mem aM := by
     rw [o₉ aM (by decide) (by decide), o₈ aM (by decide) (by decide), o₇ aM (by decide) (by decide) (by decide)
       (by decide), M₆]
@@ -772,9 +835,9 @@ theorem phQIC_ok {I : CkIn} {m₀ : Mem} {s : State} {c : Bool} (h : KS I m₀ c
   -- `c = ⌈q_len / 8⌉` words: `q < 2^(64 c)`.
   obtain hk1 : 1 ≤ (I.ql + 7) / 8 := by have := L.ql1; omega_using [this]
   obtain hk : (I.ql + 7) / 8 < wW I.cap := by have := L.qcap; simp only [wW, wk]; omega_using [this]
-  refine WP.mono (ckWModOne_ok h₅ L (m₅.trans (m₄.trans m₃)) O₅ (topQ_ok h₅.args.ql
+  refine WP.mono (ckWModOne_ok (sh := false) h₅ L (m₅.trans (m₄.trans m₃)) O₅ (topQ_ok h₅.args.ql
     (by have := L.ql2; have := L.k2; omega_arith) (by have := h₅.ws.h256; omega_using [this])) hk1 hk (ckLenQ_ok (wW I.cap) (by omega_arith) (by rw [eW]; omega_arith))
-    (by rw [eW]; omega_arith) (by rw [eW]; omega_arith))
+    (by rw [eW]; omega_arith) (by rw [eW]; omega_arith) (fun h => by cases h))
     fun t ⟨ht, ⟨r, hr, mt⟩, ot⟩ => ?_
   obtain M₅ : I.av s₅.mem aM = I.P := by
     rw [o₅ aM (by decide) (by decide), o₄ aM (by decide) (by decide), o₃ aM (by decide), M₂]

@@ -62,14 +62,14 @@ def topQ : List Instr := [.mov .r13 (.mem (hdr sQlen)), .alu .add .r13 (.imm 7),
 of `⌈len / 8⌉` words (the length in slot `sl`): `r := 0`, `x`'s words from
 `c` up into `r`'s low `⌈len / 8⌉`, then `wordStep` for each of `x`'s low `c`
 words, from the top. -/
-def reduceTop (sl : Nat) (top : List Instr) : List (Prog isa) := [
-  Crt.zeroArr aR,
+def reduceTop (sl : Nat) (top : List Instr) (sh : String → Prog isa → Prog isa := fun _ c => c) : List (Prog isa) := [
+  sh ("vg_rsa_zero_arr_" ++ Keys.num aR) (Crt.zeroArr aR),
   .block (lenWords sl ++ top ++ ([.mov .rax (.reg .r13), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax),
     .alu .add .rax (.reg .rax), .mov .rsi (.mem (hdr (sArr aAcc))), .alu .add .rsi (.reg .rax),
     .mov .rbx (.mem (hdr (sArr aR)))] : List Instr)),
-  copyWords,
+  sh "vg_rsa_copy_words" copyWords,
   .block [.mov .rbx (.mem (hdr (sArr aR))), .mov .r10 (.mem (hdr (sArr aM))), .mov .r8 (.mem (hdr (sArr aX))),
     .mov .rsi (.mem (hdr (sArr aT))), .mov .r9 (.mem (hdr (sArr aAcc)))],
-  .loop wordStep .ne]
+  sh "vg_rsa_check_reduce" (.loop wordStep .ne)]
 
 end VG.Impl.Rsa.X86_64.CheckCrtKey

@@ -1297,7 +1297,7 @@ theorem copyTail_ok {P : Params} (hF : Fits P) (hd : Dims P) {D : Nat} {s t : St
   unfold copyTail
   refine WP.seq (WP.mono (Q := fun (t' : State) => CInv P s t 0 t' ∧ t'.gpr .r9 = BitVec.ofNat 64 (rem P s / 16) ∧
       t'.zf = some (decide (rem P s / 16 = 0)))
-    (wp_mov fun t₁ u₁ _ _ => wp_andi fun t₂ u₂ => wp_mov32i fun t₃ u₃ _ _ => wp_mov fun t₄ u₄ _ _ =>
+    (wp_mov fun t₁ u₁ _ _ => wp_andi fun t₂ u₂ => wp_zero32 fun t₃ u₃ => wp_mov fun t₄ u₄ _ _ =>
       wp_shrZ (by decide) fun t₅ u₅ hz₅ => WP.block_nil ?_) fun t₅ ⟨hI₅, h9₅, hz₅⟩ => ?_)
   · have g : ∀ r, r ≠ .r9 → r ≠ .r10 → r ≠ .r11 → t₅.gpr r = t.gpr r := fun r h9 h10 h11 => by
       rw [u₅.other _ h9, u₄.other _ h9, u₃.other _ h11, u₂.other _ h10, u₁.other _ h10]

@@ -214,7 +214,7 @@ theorem stride_bv (w : Nat) :
 theorem setupK_ok {s : State} {B : Addr} {Z k : Nat} {np pd pp pq pdp pdq pqi : Addr}
     {nb db pb qb dpb dqb qib : List Byte} {ev : Nat}
     (hp : MainPre s B Z k np pd pp pq pdp pdq pqi nb db pb qb dpb dqb qib ev) :
-    WP isa (seqs [.block VG.Impl.Rsa.X86_64.head, loadBE, .block [.mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)], setWord aOne .rcx,
+    WP isa (seqs [.block VG.Impl.Rsa.X86_64.head, loadBE, .block [.mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)], setWord aOne .rcx,
         .block maskInit]) s fun t =>
       ∃ minv, KCtx t t B Z ((k + 7) / 8) minv (Spec.Rsa.os2ip nb) ∧ word t.mem B (8 * sMask) = mask true ∧
         word t.mem B (8 * Impl.Rsa.X86_64.Keys.sStride) = BitVec.ofNat 64 (8 * ((k + 7) / 8 + 2)) ∧
@@ -337,7 +337,7 @@ theorem outK_ok {t : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hg : Good
   · exact h5
 
 theorem main_eq : main = seqs (([.block VG.Impl.Rsa.X86_64.head, loadBE,
-    .block [.mov32 .rdx (.imm 1), .mov32 .rcx (.imm 0)], setWord aOne .rcx, .block maskInit] : List (Prog isa)) ++
+    .block [.mov32 .rdx (.imm 1), .alu32 .xor .rcx (.reg .rcx)], setWord aOne .rcx, .block maskInit] : List (Prog isa)) ++
     ((loadNum aX sD sDlen ++ ltMask aX aN) ++
     ((loadNum aX sP sPlen ++ loadNum aR sQ sQlen ++ mulPQ ++ VG.Impl.Rsa.X86_64.Crt.eqCheck) ++
     ([.seq (.block guard) (.ite .e (seqs wordChecks) (seqs bitChecks)),

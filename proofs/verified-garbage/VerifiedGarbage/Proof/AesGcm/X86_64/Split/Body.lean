@@ -58,12 +58,6 @@ def FinOk (M : CtxMode) (fin : Prog isa) : Prop :=
       bytesAt s'.mem W 16 = toBytes (ghashFrom H (ghash H (blocks (padded a (bytesAt s'.mem D n))))
         [ofBytes (lensBlock al N)] ^^^ ciphOf s.mem Ctx R (blockAt s.mem (W + BitVec.ofNat 64 16)))
 
-/-- The end without calls, with the keystream of `ks`. -/
-theorem finOk_finishWith {M : CtxMode} (hF : ShortFacts) {ks : Prog isa} (hks : KsOk ks) :
-    FinOk M (Short.finishWith ks) := by
-  intro Ctx W SP L R D n al N H icb a s s₃ h he₃ rd₃ wr₃ fr₃ tl₃ _ dat₃ len₃ o hH hcb hal habs
-  exact finishF_ok L hF hks h he₃ rd₃ wr₃ fr₃ tl₃ dat₃ len₃ o hH hcb hal habs
-
 /-- The end with calls: `oneCrypt` and `oneTag 0`. -/
 theorem finCallsFrom_ok (v : GcmImpl) {M : CtxMode} {Ctx W SP S D : Addr} (L : Lay Ctx (W+16#64) W SP)
     {R n al N : Nat} {H icb : Block} {a : List Byte} {s s₃ : State} {cipher : Prog isa}
@@ -161,12 +155,6 @@ theorem finCallsFrom_ok (v : GcmImpl) {M : CtxMode} {Ctx W SP S D : Addr} (L : L
   exact ⟨he₅, rd₅.trans (rd₄.trans rd₃), wr₅.trans (wr₄.trans wr₃),
     oneB_trans f₃ (oneB_trans (oneFrame_B (by omega_using []) g₄)
       (oneFrame_B (k := 16 * (n / 16)) (by omega_using []) (wFrame_one (o := 0) (.inl rfl) f₅))), hC, T⟩
-
-theorem finCalls_ok (v : GcmImpl) {M : CtxMode} : FinOk M (SealSplit.finCalls v.callees) := by
-  intro Ctx W SP L R D n al N H icb a s s₃ h he₃ rd₃ wr₃ fr₃ tl₃ hN dat₃ len₃ o hH hcb hal habs
-  obtain ⟨ct,cb,y⟩ := o
-  exact finCallsFrom_ok v L h rd₃ wr₃ h.data.ok.w h.t_d (.inl rfl) fr₃ tl₃ hN dat₃ len₃ ct cb y hH hcb hal habs
-    (fun hr hl hd => oneCryptG_ok v L false (by omega_arith) he₃ hr dat₃ hl hd (by simp [CryptSrc]))
 
 end VG.Proof.AesGcm.X86_64.Split
 
@@ -421,10 +409,5 @@ def BodyOk (M : CtxMode) (body : Prog isa) : Prop :=
       bytesAt s'.mem D n = xorKs (ciphOf s.mem Ctx R) icb 0 (bytesAt s.mem D n) ∧
       bytesAt s'.mem W 16 = toBytes (ghashFrom H (ghash H (blocks (padded a (bytesAt s'.mem D n))))
         [ofBytes (lensBlock al N)] ^^^ ciphOf s.mem Ctx R (blockAt s.mem (W + BitVec.ofNat 64 16)))
-
-theorem bodyOk_body {M : CtxMode} (B : BlkFn M) {fin : Prog isa} (hfin : FinOk M fin) :
-    BodyOk M (.frame (.push [.rax]) (.seq (oneBlocks B.enc) (.seq (.block SealSplit.fixTlen) fin)) (.pop .rax 1)) :=
-  fun L _ _ _ _ _ _ _ _ _ he hR hdat hlen hd kw kd kM sp X hH hcb hal habs haux hN =>
-    body_ok L B hfin he hR hdat hlen hd kw kd kM sp X hH hcb hal habs haux hN
 
 end VG.Proof.AesGcm.X86_64.Split

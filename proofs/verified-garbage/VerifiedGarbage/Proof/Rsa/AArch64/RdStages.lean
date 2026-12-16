@@ -860,6 +860,7 @@ theorem wstage_ok {I : RpIn} {m₀ : Mem} {w : Nat} {c : Bool} {s : State} (h : 
   obtain hp0 := Nat.two_pow_pos k
   obtain he8 : 256 ≤ slot N j := hdr_lt_slot N j (i := 31) (by decide)
   unfold wstage
+  sh_inl
   refine WP.seq ?_
   rw [List.append_assoc, WP.block_append_iff]
   refine WP.mono (h.setNar_ok L) fun t₀ ⟨g₀, f₀, k₀⟩ => ?_
@@ -1011,6 +1012,7 @@ theorem bstage_ok {I : RpIn} {m₀ : Mem} {c : Bool} {s : State} (h : G I m₀ (
   generalize hb : stBit T false k = b
   cases up
   · simp only [bstage, Bool.false_eq_true, ↓reduceIte, seqs]
+    sh_inl
     refine WP.seq ?_
     rw [WP.block_append_iff]
     refine WP.mono (pre_ok h L wide (fun _ => rfl) .x16 (.inr rfl) hsl hsl' hslS hT hT' false (by omega_using [hk]) hN)
@@ -1031,6 +1033,7 @@ theorem bstage_ok {I : RpIn} {m₀ : Mem} {c : Bool} {s : State} (h : G I m₀ (
       cases b <;> rfl
     · exact ((((k₃.trans k₄).trans k₅).trans kk)).mono (by decide)
   · simp only [bstage, ↓reduceIte, seqs]
+    sh_inl
     refine WP.seq ?_
     rw [WP.block_append_iff]
     refine WP.mono (pre_ok h L wide (fun _ => rfl) .x16 (.inr rfl) hsl hsl' hslS hT hT' false (by omega_using [hk]) hN)

@@ -442,18 +442,17 @@ theorem CInv.readW {s t : State} {Sp Dp : Addr} {j L : Nat} (h : CInv s t Sp Dp 
 theorem copyBlocks_wp (s : State) {Sp Dp : Addr} {k : Nat} (h : CopyPre s Sp Dp k) :
     WP isa copyBlocks s fun s' => s'.mem = writeBytes s.mem Dp (bytesAt s.mem Sp (16 * k)) ∧
       (∀ r, r ≠ .r10 → r ≠ .rcx → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
-  obtain ⟨s₁, run₁, r10₁, g₁⟩ : ∃ s₁, runBlock isa [.mov32 .r10 (imm 0)] s = some s₁ ∧
-      s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁ = s.setReg .r10 (BitVec.setWidth 64 (BitVec.ofNat 32 0)) :=
-    ⟨_, by simp only [imm, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-      State.setReg32], by simp [gpr_setReg], rfl⟩
+  obtain ⟨s₁, run₁, r10₁, g₁⟩ : ∃ s₁, runBlock isa [.alu32 .xor .r10 (.reg .r10)] s = some s₁ ∧
+      s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁ = (arithFlags s (0#32) false false).setReg .r10 (BitVec.setWidth 64 (BitVec.ofNat 32 0)) :=
+    ⟨_, by simp only [imm, runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self, State.setReg32], by simp [gpr_setReg, gpr_arithFlags], rfl⟩
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   subst g₁
   have hL := h.lt
   refine WP.loop (M := isa) (c := .ne)
     (fun (w : Nat) (t : State) => ∃ i, w = k - i ∧ i < k ∧ CInv s t Sp Dp (16 * i) ∧
       t.gpr .rcx = BitVec.ofNat 64 (k - i)) ?_ (k - 0) _
-    ⟨0, rfl, h.pos, ⟨r10₁, by simp [bytesAt, writeBytes_nil, mem_setReg], fun r h₁ h₂ => by simp [gpr_setReg, h₁],
-      rfl, rfl⟩, by simp [gpr_setReg, h.rcx]⟩
+    ⟨0, rfl, h.pos, ⟨r10₁, by simp [bytesAt, writeBytes_nil, mem_setReg, mem_arithFlags], fun r h₁ h₂ => by simp [gpr_setReg, gpr_arithFlags, h₁],
+      rfl, rfl⟩, by simp [gpr_setReg, gpr_arithFlags, h.rcx]⟩
   rintro w t ⟨i, rfl, hi, ht, hcx⟩
   have hin : 16 * i + 16 ≤ 16 * k := by omega_using [hi]
   have cov (rs : List Region) (P : Addr) (hc : Covers [⟨P, 16 * k⟩] rs) : InRegions rs (P + BitVec.ofNat 64 (16 * i)) 16 :=

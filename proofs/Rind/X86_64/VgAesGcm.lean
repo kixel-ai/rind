@@ -52,7 +52,7 @@ private theorem rounds_fit {vk : low.x86_64.aes_gcm_vg.VgKey} {key : List (BitVe
   rw [hk.2.1]
   rcases hk.1 with h | h | h <;> rw [h] <;> decide
 
-theorem vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
+theorem vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_spec
     (vk : low.x86_64.aes_gcm_vg.VgKey) (key : List (BitVec 8))
     (hk : KeyRounds vk.ctx 0 vk.rounds key) (hp : PreparedRepr vk.ctx 0)
     (nonce : Std.Array U8 12#usize) (aad inout : Slice U8) :
@@ -60,7 +60,7 @@ theorem vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec
       r.2.length = inout.length ∧
       (bvs r.2.val, bvs r.1.val) =
         VG.Spec.Gcm.aesGcmEncrypt key 16 (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
-  apply WP.spec_mono (vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi vk nonce aad inout (rounds_fit hk) (by
+  apply WP.spec_mono (vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi vk nonce aad inout (rounds_fit hk) (by
     intro rounds iv a an d n t he
     refine ⟨?_, hp⟩
     change rounds.toNat = 10 ∨ rounds.toNat = 12 ∨ rounds.toNat = 14
@@ -238,7 +238,7 @@ theorem vg_seal_spec (cell : low.x86_64.aes_gcm_vg.LazyVgKey)
         gcmEncrypt alg raw (bvs nonce.val) (bvs inout.val) (bvs aad.val) ⦄ := by
   apply WP.spec_bind (vg_get_key_rounds cell key alg raw hw hlen hc)
   rintro vk ⟨hk, hp⟩
-  apply WP.spec_mono (vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_spec vk raw hk hp nonce aad inout)
+  apply WP.spec_mono (vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_spec vk raw hk hp nonce aad inout)
   intro r hr
   rw [VG.Spec.Gcm.aesGcmEncrypt, VG.Spec.Gcm.encrypt_eq,
     vg.encryptWith_eq alg raw _ _ _ hlen (by simp [bvs])] at hr

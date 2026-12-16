@@ -359,18 +359,27 @@ theorem vg_loop (c : Cond) (body : VG.Prog isa) (n : Nat) {lb kb nb}
     (hb : printer.lower body (n+1) = (lb, kb, nb)) :
     printer.lower (.loop body c) n =
       ([.text (labelNum n ++ ":")] ++ lb ++ [edge c (labelNum n ++ "b")], kb, nb) := by
-  rw [VG.Printer.lower.eq_5, hb]
+  rw [VG.Printer.lower.eq_6, hb]
+  dsimp only
+  rw [printed]
+
+/-- An empty then-arm skips the else-arm with one branch. -/
+theorem vg_skip (c : Cond) (e : VG.Prog isa) (n : Nat) {le ke ne}
+    (he : printer.lower e (n+1) = (le, ke, ne)) :
+    printer.lower (.ite c (.block []) e) n =
+      ([edge c (labelNum n ++ "f")] ++ le ++ [.text (labelNum n ++ ":")], ke, ne) := by
+  rw [VG.Printer.lower.eq_4, he]
   dsimp only
   rw [printed]
 
 theorem vg_ite (c : Cond) (t e : VG.Prog isa) (n : Nat) {le ke ne lt kt nt}
-    (hot : ∀ body, t ≠ .seq (.seq (.block []) (.block [])) body)
+    (hot : ∀ body, t ≠ .seq (.seq (.block []) (.block [])) body) (nonempty : t ≠ .block [])
     (he : printer.lower e (n+2) = (le, ke, ne)) (ht : printer.lower t ne = (lt, kt, nt)) :
     printer.lower (.ite c t e) n =
       ([edge c (labelNum n ++ "f")] ++ le ++
         [.text ("b " ++ (labelNum (n+1) ++ "f")), .text (labelNum n ++ ":")] ++ lt ++
         [.text (labelNum (n+1) ++ ":")], ke ++ kt, nt) := by
-  rw [VG.Printer.lower.eq_4 _ _ _ _ _ hot, he]
+  rw [VG.Printer.lower.eq_5 _ _ _ _ _ hot nonempty, he]
   dsimp only
   rw [ht, printed]
   rfl

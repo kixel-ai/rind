@@ -93,4 +93,23 @@ theorem exec_stp_eq {t1 t2 n : Reg} {off : Nat} {s s' : State} (h : exec (.stp t
   split at h₂ <;> cases h₂
   exact ⟨_, rfl⟩
 
+/-- A successful `ldpq` writes its two vector registers and nothing else. -/
+theorem exec_ldpq_eq {t1 t2 : VReg} {n : Reg} {off : Nat} {s s' : State}
+    (h : exec (.ldpq t1 t2 n off) s = some s') :
+    ∃ x₁ x₂ : BitVec 128, s' = (s.setV t1 x₁).setV t2 x₂ := by
+  obtain ⟨-, h⟩ := Option.ite_none_right_eq_some.mp h
+  simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+  obtain ⟨_, -, _, -, rfl⟩ := h
+  exact ⟨_, _, rfl⟩
+
+/-- A successful `stpq` changes memory and nothing else. -/
+theorem exec_stpq_eq {t1 t2 : VReg} {n : Reg} {off : Nat} {s s' : State}
+    (h : exec (.stpq t1 t2 n off) s = some s') : ∃ m : Mem, s' = { s with mem := m } := by
+  obtain ⟨-, h⟩ := Option.ite_none_right_eq_some.mp h
+  simp only [Option.bind_eq_some_iff, State.store] at h
+  obtain ⟨_, h₁, h₂⟩ := h
+  split at h₁ <;> cases h₁
+  split at h₂ <;> cases h₂
+  exact ⟨_, rfl⟩
+
 end VG.AArch64

@@ -1,6 +1,6 @@
 module
 
-public import VerifiedGarbage.Impl.Bignum.AArch64.BlockedRedc
+public import VerifiedGarbage.Impl.Bignum.AArch64.ProductCalls
 
 /-! Shared fixed-slot RSA squares. The separately reviewed helper contracts cover both
 fixed slots; the arithmetic and its width guards are unchanged. -/
@@ -21,7 +21,7 @@ def call (name : String) (body : Prog isa) : Prog isa :=
 /-- Only the two fixed in-place squares are outlined. -/
 def mm (o a b : Nat) : Prog isa :=
   if o = a ∧ a = b ∧ (o = 4 ∨ o = 6) then
-    call s!"vg_rsa_square_{o}_{o}" (BlockedRedc.mm o o o)
-  else BlockedRedc.mm o a b
+    call s!"vg_rsa_square_{o}_{o}" (ProductCalls.blockedMm o o o)
+  else ProductCalls.blockedMm o a b
 
 end VG.Impl.Bignum.AArch64.SquareCall

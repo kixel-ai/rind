@@ -76,8 +76,8 @@ theorem copyWords_ok {s : State} {S D : Addr} {eS eD w : Nat}
     WP isa copyWords s fun t =>
       wv t.mem D eD w = wv s.mem S eS w ∧ (∀ i < w, word t.mem D (eD + 8 * i) = word s.mem S (eS + 8 * i)) ∧
       Outside D eD (8 * w) s.mem t.mem ∧ Keep [.rax, .r14] s t := by
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      CopyInv s S D eS eD 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      CopyInv s S D eS eD 0 t := fun t h14 hm k =>
     ⟨k.mono (by decide), h14, fun i hi => absurd hi (Nat.not_lt_zero _),
       by rw [hm]; exact Outside.refl _ _ _ _⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_using [hw]) hw' (CopyInv s S D eS eD) h0

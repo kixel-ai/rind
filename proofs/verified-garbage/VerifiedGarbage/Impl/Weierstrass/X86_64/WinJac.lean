@@ -75,6 +75,9 @@ structure JacWinCfg where
   (`JacWinCfg.buildO`, in `WinJacOdd.lean`) for the windows that share it,
   which they call (`buildOC`); `none` to build it inline. -/
   buildFn : Option String := none
+  /-- The function of the products of what runs once after the odd windows'
+  loop (`coldB`), if any. -/
+  coldFn : Option String := none
 
 namespace JacWinCfg
 

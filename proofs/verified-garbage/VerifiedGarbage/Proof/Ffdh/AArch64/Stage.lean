@@ -457,8 +457,9 @@ def Sc (D : FD) (mi : BitVec 64) (t : State) : Prop :=
   Pa D mi t ∧ word t.mem D.B (8 * sEp) = off (D.dp + BitVec.ofNat 64 (2 * D.k)) (lead D.qb) ∧
     word t.mem D.B (8 * sEl) = BitVec.ofNat 64 (D.k - lead D.qb)
 
-/-- `Pa` and slots after a change of the outer header's slots `sEp` and `sEl`. -/
-theorem Pa.hdr {D : FD} {mi : BitVec 64} {t u : State} (h : Pa D mi t)
+/-- `Pa` and slots after a change of the outer header's slots `sEp` and `sEl`,
+which are x's: the function has no argument slots. -/
+theorem Pa.hdr {D : FD} {mi : BitVec 64} {t u : State} (h : Pa D mi t) (hh : D.hs = [])
     (hf : Frm D.B [(8 * sEp, 8), (8 * sEl, 8)] t.mem u.mem) {rs : List Reg} (k : Keep rs t u)
     (h0 : u.gpr .x0 = D.B) : Pa D mi u := by
   obtain ⟨hb, hc, hv, hWs, hs, hmv, -⟩ := h
@@ -469,11 +470,17 @@ theorem Pa.hdr {D : FD} {mi : BitVec 64} {t u : State} (h : Pa D mi t)
   have hi256 : 256 ≤ inner D.w := by simp only [inner, slot, hdrBytes]; omega_arith
   have hiZ : inner D.w + slot D.w 8 ≤ D.Z := by unfold tabBytes32 at hroom; omega_arith
   have i : InScr D.B D.Z t.mem u.mem := InScr.of_frm hf fun r hr' => by have := (hr r hr').2; omega_arith
+  have hin : ∀ q ∈ D.hdrQ, q.1 ∈ [sDom, sDomLen, sK, sG, sQ] := fun q hq => by
+    simp only [FD.hdrQ, FD.hdr, hh, List.append_nil, List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil,
+      or_false] at hq
+    rcases hq with rfl | rfl | rfl | rfl | rfl <;> simp
+  have hk : ∀ r ∈ [(8 * sEp, 8), (8 * sEl, 8)], ∀ i ∈ [sDom, sDomLen, sK, sG, sQ],
+      8 * i + 8 ≤ r.1 ∨ r.1 + r.2 ≤ 8 * i := by decide
   exact ⟨hb.keep i k, hc.of_parent hf hr k.wr, hv.of_parent hc hf (fun r hr' => (hr r hr').2),
     by rw [hf.word_eq (by decide) (by decide)]; exact hWs,
-    slots_frm hb.hs hs hf (by decide), hmv, h0⟩
+    hs.frm hf (fun q hq r hr' => hk r hr' _ (hin q hq)) (fun q hq => kept_lt _ (List.mem_append_left _ (hin q hq))), hmv, h0⟩
 
-theorem Pa.scan {D : FD} {mi : BitVec 64} {t : State} (h : Pa D mi t) (hq : D.dl = 3 * D.k) :
+theorem Pa.scan {D : FD} {mi : BitVec 64} {t : State} (h : Pa D mi t) (hh : D.hs = []) (hq : D.dl = 3 * D.k) :
     WP isa (seqs (scan sQ)) t fun u => (Sc D mi u ∧ Frm D.B [(8 * sEp, 8), (8 * sEl, 8)] t.mem u.mem) ∧
       KX t u := by
   obtain ⟨hO, hp, hk, hne, hlt, hsrc, -⟩ := (h.scanPre hq :
@@ -482,7 +489,7 @@ theorem Pa.scan {D : FD} {mi : BitVec 64} {t : State} (h : Pa D mi t) (hq : D.dl
     Src t D.B D.Z (D.dp + BitVec.ofNat 64 (2 * D.k)) D.qb ∧ sQ < 32)
   have hl := h.1.qlen hq
   exact WP.mono (scan_ok hO (show sQ < 32 by decide) hp hk hne hlt hsrc) fun u ⟨hEp, hEl, _, f, k⟩ =>
-    ⟨⟨⟨h.hdr f k ((k.gpr .x0 (by decide)).trans h.2.2.2.2.2.2), hEp, by rw [hEl, hl]⟩, f⟩, k.mono (by decide)⟩
+    ⟨⟨⟨h.hdr hh f k ((k.gpr .x0 (by decide)).trans h.2.2.2.2.2.2), hEp, by rw [hEl, hl]⟩, f⟩, k.mono (by decide)⟩
 
 /-- A change of an inner workspace of `wx` words keeps the outer workspace below
 it. -/

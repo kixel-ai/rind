@@ -918,81 +918,6 @@ end
 
 end
 
-/-! ### `AesGcm.X86_64.Prepared.GatherSeal`, which only this module used -/
-
-section
-
-/-!
-# AES-GCM one-shot encryption out of place, from a list of slices, x86-64: `vg_aes_gcm_seal_prepared` called
-
-Untrusted: everything here is checked by Lean. `vg_aes_gcm_seal_gather_prepared`
-copies a short text to the output and encrypts it there by a call of
-`vg_aes_gcm_seal_prepared`, by its shared contract, as
-`Gather/SealCallee.lean` does for the other key contexts.
--/
-
-@[expose] public section
-
-set_option linter.unusedSimpArgs false
-
-namespace VG.Proof.AesGcm.X86_64.Gather
-
-open VG VG.X86_64
-open VG.Impl.AesGcm.X86_64 (Fn)
-open VG.Proof.Gcm.X86_64.Stitch (CtxMode)
-open VG.Proof.AesGcm (arg args ret rounds)
-
-theorem sealSpecR_pre {s : State} (h : sealPreK CtxMode.prepared s) :
-    (Proof.AesGcm.sealPreparedRoundsContract X86_64.abi 2624).pre s := by
-  sig_split h
-  rename_i a₁ a₂ a₃ a₄ a₅ a₆ a₇ a₈ a₉ a₁₀ a₁₁ a₁₂ a₁₃ a₁₄ a₁₅ a₁₆ a₁₇ a₁₈ a₁₉ a₂₀ a₂₁ a₂₂ a₂₃ a₂₄ a₂₅ a₂₆ a₂₇
-    a₂₈ a₂₉ a₃₀ a₃₁
-  have a₃₂ := h
-  clear h
-  sig_pre [Proof.AesGcm.sealPreparedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPowersPre,
-    X86_64.abi, X86_64.argRegs, List.range, List.range.loop]
-  sig_reduce [Proof.AesGcm.sealPreparedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPowersPre,
-    X86_64.abi, X86_64.argRegs, Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.ret, X86_64.stackArg,
-    X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below]
-  simp only [Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.ret, X86_64.stackArg,
-    X86_64.stackArgAddr, VG.X86_64.below, Nat.mul_one, Proof.AesGcm.rounds, CtxMode.prepared, CtxMode.preparedN, VG.Proof.Gcm.X86_64.Stitch.PowersN, Spec.Gcm.PreparedPowersRepr] at *
-  sig_and_intros
-  all_goals with_reducible assumption
-
-theorem sealSpecR_post {s s' : State} (hR : rounds s)
-    (h : (Proof.AesGcm.sealPreparedRoundsContract X86_64.abi 2624).post s s') :
-    Proof.AesGcm.sealX86_64.post s s' := by
-  sig_post [Proof.AesGcm.sealPreparedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPowersPre,
-    X86_64.abi, X86_64.argRegs, Proof.AesGcm.sealRoundsPost] at h
-  sig_reduce [Proof.AesGcm.sealPreparedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs,
-    X86_64.stackArg, X86_64.stackArgAddr, List.range, List.range.loop] at h
-  exact h hR
-
-theorem sealSpecR_pub {s₁ s₂ : State} (h : sealPubK s₁ s₂) :
-    (Proof.AesGcm.sealPreparedRoundsContract X86_64.abi 2624).pub s₁ s₂ := by
-  obtain ⟨a₁, a₂, a₃, a₄, a₅, a₆, a₇, a₈, a₉, a₁₀, aMd⟩ := h
-  sig_pub [Proof.AesGcm.sealPreparedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs]
-  sig_reduce [Proof.AesGcm.sealPreparedRoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs,
-    X86_64.stackArg, X86_64.stackArgAddr, List.range, List.range.loop, Proof.AesGcm.arg]
-  simp only [Proof.AesGcm.arg, X86_64.stackArg, X86_64.stackArgAddr] at a₈ a₉ a₁₀
-  sig_and_intros
-  all_goals first | with_reducible assumption | trivial
-
-/-- `vg_aes_gcm_seal_prepared` from its shared contract. -/
-def SealFn.ofPrepared (f : Fn)
-    (hv : Verified X86_64.target f.code (Proof.AesGcm.sealPreparedRoundsContract X86_64.abi 2624))
-    (sp : f.code.all (fun i => !X86_64.isa.writesSp i) = true) (xd : f.code.x86_64Depth ≤ 2624)
-    (mx : f.code.allInstrs (fun i => !loadsMxcsr i) = true) : SealFn CtxMode.prepared :=
-  CallFn.ofSpec f hv (fun _ h => sealSpecR_pre h)
-    (fun _ _ h h' => sealSpecR_post h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h')
-    (fun _ _ h => sealSpecR_pub h) sp xd mx
-
-end VG.Proof.AesGcm.X86_64.Gather
-
-end
-
-end
-
 /-! ### `AesGcm.X86_64.Prepared16.StreamCallee`, which only this module used -/
 
 section
@@ -1212,81 +1137,6 @@ end
 
 end
 
-/-! ### `AesGcm.X86_64.Prepared16.GatherSeal`, which only this module used -/
-
-section
-
-/-!
-# AES-GCM one-shot encryption out of place, from a list of slices, x86-64: `vg_aes_gcm_seal_prepared` called
-
-Untrusted: everything here is checked by Lean. `vg_aes_gcm_seal_gather_prepared`
-copies a short text to the output and encrypts it there by a call of
-`vg_aes_gcm_seal_prepared`, by its shared contract, as
-`Gather/SealCallee.lean` does for the other key contexts.
--/
-
-@[expose] public section
-
-set_option linter.unusedSimpArgs false
-
-namespace VG.Proof.AesGcm.X86_64.Gather
-
-open VG VG.X86_64
-open VG.Impl.AesGcm.X86_64 (Fn)
-open VG.Proof.Gcm.X86_64.Stitch (CtxMode)
-open VG.Proof.AesGcm (arg args ret rounds)
-
-theorem sealSpecR16_pre {s : State} (h : sealPreK CtxMode.prepared16 s) :
-    (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624).pre s := by
-  sig_split h
-  rename_i a₁ a₂ a₃ a₄ a₅ a₆ a₇ a₈ a₉ a₁₀ a₁₁ a₁₂ a₁₃ a₁₄ a₁₅ a₁₆ a₁₇ a₁₈ a₁₉ a₂₀ a₂₁ a₂₂ a₂₃ a₂₄ a₂₅ a₂₆ a₂₇
-    a₂₈ a₂₉ a₃₀ a₃₁
-  have a₃₂ := h
-  clear h
-  sig_pre [Proof.AesGcm.sealPrepared16RoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrepared16Pre,
-    X86_64.abi, X86_64.argRegs, List.range, List.range.loop]
-  sig_reduce [Proof.AesGcm.sealPrepared16RoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrepared16Pre,
-    X86_64.abi, X86_64.argRegs, Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.ret, X86_64.stackArg,
-    X86_64.stackArgAddr, List.getD, List.range, List.range.loop, VG.X86_64.below]
-  simp only [Proof.AesGcm.arg, Proof.AesGcm.args, Proof.AesGcm.ret, X86_64.stackArg,
-    X86_64.stackArgAddr, VG.X86_64.below, Nat.mul_one, Proof.AesGcm.rounds, CtxMode.prepared16, CtxMode.preparedN, VG.Proof.Gcm.X86_64.Stitch.PowersN, Spec.Gcm.PreparedPowers16Repr] at *
-  sig_and_intros
-  all_goals with_reducible assumption
-
-theorem sealSpecR16_post {s s' : State} (hR : rounds s)
-    (h : (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624).post s s') :
-    Proof.AesGcm.sealX86_64.post s s' := by
-  sig_post [Proof.AesGcm.sealPrepared16RoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrepared16Pre,
-    X86_64.abi, X86_64.argRegs, Proof.AesGcm.sealRoundsPost] at h
-  sig_reduce [Proof.AesGcm.sealPrepared16RoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs,
-    X86_64.stackArg, X86_64.stackArgAddr, List.range, List.range.loop] at h
-  exact h hR
-
-theorem sealSpecR16_pub {s₁ s₂ : State} (h : sealPubK s₁ s₂) :
-    (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624).pub s₁ s₂ := by
-  obtain ⟨a₁, a₂, a₃, a₄, a₅, a₆, a₇, a₈, a₉, a₁₀, aMd⟩ := h
-  sig_pub [Proof.AesGcm.sealPrepared16RoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs]
-  sig_reduce [Proof.AesGcm.sealPrepared16RoundsContract, Proof.Gcm.sealPrecomputedSig, Proof.Gcm.sealPrecomputedSig, X86_64.abi, X86_64.argRegs,
-    X86_64.stackArg, X86_64.stackArgAddr, List.range, List.range.loop, Proof.AesGcm.arg]
-  simp only [Proof.AesGcm.arg, X86_64.stackArg, X86_64.stackArgAddr] at a₈ a₉ a₁₀
-  sig_and_intros
-  all_goals first | with_reducible assumption | trivial
-
-/-- `vg_aes_gcm_seal_prepared` from its shared contract. -/
-def SealFn.ofPrepared16 (f : Fn)
-    (hv : Verified X86_64.target f.code (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624))
-    (sp : f.code.all (fun i => !X86_64.isa.writesSp i) = true) (xd : f.code.x86_64Depth ≤ 2624)
-    (mx : f.code.allInstrs (fun i => !loadsMxcsr i) = true) : SealFn CtxMode.prepared16 :=
-  CallFn.ofSpec f hv (fun _ h => sealSpecR16_pre h)
-    (fun _ _ h h' => sealSpecR16_post h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1 h')
-    (fun _ _ h => sealSpecR16_pub h) sp xd mx
-
-end VG.Proof.AesGcm.X86_64.Gather
-
-end
-
-end
-
 /-! ### `AesGcm.X86_64.Prepared16.Short`, which only this module used -/
 
 section
@@ -1304,17 +1154,6 @@ namespace VG.Proof.AesGcm.X86_64
 open VG VG.X86_64 VG.Impl.AesGcm.X86_64
 open Gcm.X86_64.Stitch (CtxMode)
 variable (v : GcmImpl) (B : BlkFn CtxMode.prepared16)
-
-theorem sealSelPrepared16_framed (hF : Short.ShortFacts) (hs : v.short = false) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.sealCodeP (v.withBlk B)))
-      (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624) := by
-  unfold GcmImpl.sealCodeP; simp only [hs, Bool.false_eq_true, ↓reduceIte]; split
-  · exact sealPrepared16Code_framed (sealPrepared16Code_verified (Short.sealFinP_correct v B hF)
-      (SealFin.sealFMW_ct v B (FastSeal.sealSel_ok hF v B Short.finKsA_ksOk (SealFin.sealLongOk_mid v B hF))
-        (FastSeal.sealSel_rel hF v B Short.finKsA_ksOk Short.finKsA_rel (SealFin.sealLongRel_mid v B hF))))
-      (Short.sealFinP_spSafe v B) (Short.sealFinP_xdepth v B)
-  · exact sealPrepared16_framed v B
 
 /-- `vg_aes_gcm_open_prepared16`, for implementations without the short path. -/
 theorem openSelPrepared16_framed (hF : Short.ShortFacts) (hs : v.short = false) :
@@ -1460,25 +1299,6 @@ theorem splitFrameSatPrepared16_pre : ∃ s, (Proof.Gcm.sealSplitPrepared16Contr
 section
 variable (v : GcmImpl) (B : BlkFn CtxMode.prepared16) (T : BlkToFn CtxMode.prepared16)
 
-theorem sealSplitPrepared16_core (hF : ShortFacts) (hz : ∀ n, v.onePass = some n → n ≠ .z) :
-    Verified X86_64.target (SealSplit.«seal» (v.splitMidR (v.withBlk B) T.fn))
-      (Proof.AesGcm.sealSplitPrepared16ScratchContract X86_64.abi 56) :=
-  Verified.of_correct (k := Proof.AesGcm.sealSplitX86_64M CtxMode.prepared16) (sealSplitR_correct v B T hF (fun n h hzn => absurd hzn (hz n h)))
-    (sealSplitM_ct (splitMidR_ok v B T hF (fun n h hzn => absurd hzn (hz n h))) (splitMidR_rel v B T hF (fun n h hzn => absurd hzn (hz n h))))
-    splitPrepared16_implies
-
-/-- `vg_aes_gcm_seal_split_prepared`, in its frame. -/
-theorem sealSplitPrepared16_framed (hF : ShortFacts) (hz : ∀ n, v.onePass = some n → n ≠ .z) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 2616 5 (SealSplit.«seal» (v.splitMidR (v.withBlk B) T.fn)))
-      (Proof.Gcm.sealSplitPrepared16Contract X86_64.abi 2672) :=
-  X86_64.Verified.stackArgScratch (hpostOut := Proof.AesGcm.sealSplitPrecomputedPostOut_local _) (sig := Proof.Gcm.sealSplitPreparedSig) (nm := "work") (e := .u64)
-    (n := 320) (pre := Proof.Gcm.sealSplitPrepared16Pre X86_64.abi.ptrBits)
-    (post := Proof.Gcm.sealSplitPost X86_64.abi.ptrBits) (wa := true) (stack := 56)
-    (bytes := 2616) (sealSplitPrepared16_core v B T hF hz) (by decide) (by decide) (by decide)
-    (sealSplitR_spSafe v B T) (sealSplitR_xdepth v B T) (Proof.AesGcm.sealSplitPrepared16Pre_local _)
-    (Proof.AesGcm.sealSplitPrecomputedPost_local _) splitFrameSatPrepared16_pre
-
 end
 
 end VG.Proof.AesGcm.X86_64.Split
@@ -1553,16 +1373,6 @@ theorem streamToFrameSatPrepared16_pre : ∃ s, (Proof.Gcm.streamEncryptToPrepar
     | decide
     | exact Region.disjoint_of_sep (by decide)
     | exact preparedPowers16Repr_of_zero fun _ _ => rfl
-
-theorem streamEncryptToPrepared16_framed (T : BlkToFn CtxMode.prepared16) (E : EncFn CtxMode.prepared16) :
-    Verified X86_64.target (Impl.StackScratch.X86_64.withStackArgScratch 2232 3 (encrypt T.fn E.fn))
-      (Proof.Gcm.streamEncryptToPrepared16Contract X86_64.abi 4856) :=
-  X86_64.Verified.stackArgScratchPre (hpostOut := Proof.AesGcm.streamEncryptToPrecomputedPostOut_local _ _ (fun _ _ _ _ _ _ _ _ _ _ h => h.2.1)) (sig := Proof.Gcm.streamEncryptToPreparedSig) (nm := "scratch")
-    (e := .u64) (n := 274) (pre := Proof.Gcm.streamEncryptToPrepared16Pre X86_64.abi.ptrBits)
-    (post := Proof.Gcm.streamEncryptToPost X86_64.abi.ptrBits) (wa := true) (stack := 2624)
-    (bytes := 2232) (streamEncryptToPrepared16_core T E) (by decide) (by decide) (by decide)
-    (encrypt_spAll T E) (encrypt_xdepth T E) (Proof.AesGcm.streamEncryptToPrepared16Pre_local _)
-    (Proof.AesGcm.streamEncryptToPrecomputedPost_local _) streamToFrameSatPrepared16_pre
 
 end VG.Proof.AesGcm.X86_64.StreamTo
 
@@ -1662,20 +1472,6 @@ theorem gatherFrameSatPrepared16_pre : ∃ s, (Proof.AesGcm.sealGatherPrepared16
     | decide
     | exact Region.disjoint_of_sep (by decide)
     | exact preparedPowers16Repr_of_zero fun _ hi => by simp only [ctx_low hi, ite_false]
-
-theorem sealGatherPrepared16_framed (Sh : ShortFn CtxMode.prepared16) (I : InitFn)
-    (A : AadFn) (T : ToFn CtxMode.prepared16) (F : FinFn) (Sp : SplitFn CtxMode.prepared16) (long : Bool) :
-    Verified X86_64.target
-      (Impl.StackScratch.X86_64.withStackArgScratch 240 5
-        (withFront long Sp.fn (sealGather Sh.quick Sh.fast Sh.test Sh.code I.fn A.fn T.fn F.fn true)))
-      (Proof.AesGcm.sealGatherPrepared16RoundsContract X86_64.abi 5128) :=
-  X86_64.Verified.stackArgScratchL (hpostOut := fun vs m m₁ m₂ r hl _ hb _ => (Proof.AesGcm.sealGatherPrecomputedPostOut_local _) vs m m₁ m₂ r hl hb) (sig := Proof.Gcm.sealGatherPrecomputedSig) (nm := "scratch") (e := .u64)
-    (n := 23) (pre := Proof.Gcm.sealGatherPrepared16Pre X86_64.abi.ptrBits)
-    (post := Proof.AesGcm.sealGatherRoundsPost X86_64.abi.ptrBits) (wa := true) (stack := 4888) (bytes := 240)
-    (sealGatherPrepared16_core Sh I A T F Sp long) (by decide) (by decide) (by decide)
-    (withFront_spAll Sh I A T F Sp long true) (withFront_xdepth Sh I A T F Sp long true)
-    (Proof.AesGcm.sealGatherPrepared16Pre_local _) (Proof.AesGcm.sealGatherPrecomputedPost_local _)
-    gatherFrameSatPrepared16_pre
 
 end VG.Proof.AesGcm.X86_64.Gather
 
@@ -1887,52 +1683,6 @@ def tlsLong (v : GcmVariant) : Bool :=
   | some .vaesAvx512 => true
   | _ => false
 
-theorem sealCode_xdepth (v : GcmImpl) {M : Proof.Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
-    (v.sealCode (v.withBlk B)).x86_64Depth ≤ 24 := by
-  unfold GcmImpl.sealCode; split
-  · exact Short.sealM_xdepth v B
-  · split
-    · exact SealFin.sealFM_xdepth v B
-    · exact sealM_xdepth v B
-
-theorem sealCode_mx (v : GcmImpl) {M : Proof.Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
-    (v.sealCode (v.withBlk B)).allInstrs (fun i => !VG.X86_64.loadsMxcsr i) = true := by
-  unfold GcmImpl.sealCode; split
-  · exact Short.sealM_mx v B
-  · split
-    · exact SealFin.sealFM_mx v B
-    · exact sealM_mx v B
-
-theorem sealCodeP_xdepth (v : GcmImpl) {M : Proof.Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
-    (v.sealCodeP (v.withBlk B)).x86_64Depth ≤ 24 := by
-  unfold GcmImpl.sealCodeP; split
-  · exact Short.sealMP_xdepth v B
-  · split
-    · exact Short.sealFinP_xdepth v B
-    · exact sealM_xdepth v B
-
-theorem sealCodeP_mx (v : GcmImpl) {M : Proof.Gcm.X86_64.Stitch.CtxMode} (B : BlkFn M) :
-    (v.sealCodeP (v.withBlk B)).allInstrs (fun i => !VG.X86_64.loadsMxcsr i) = true := by
-  unfold GcmImpl.sealCodeP; split
-  · exact Short.sealMP_mx v B
-  · split
-    · exact Short.sealFinP_mx v B
-    · exact sealM_mx v B
-
-/-- The instance of `vg_aes_gcm_seal` calling the implementations `v`. -/
-def sealFn (v : GcmImpl) : Gather.SealFn Proof.Gcm.X86_64.Stitch.CtxMode.base :=
-  .ofBase ⟨Spec.Gcm.sealApi.name ++ v.suffix,
-      Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.sealCode v.callees)⟩
-    (sealSel_framed v Short.shortFacts) (X86_64.withStackArgScratch_spSafe (sealCode_spSafe v v.blkB))
-    (StreamTo.framed_xdepth (sealCode_xdepth v v.blkB)) (StreamTo.framed_mx (sealCode_mx v v.blkB))
-
-/-- The instance of `vg_aes_gcm_seal_precomputed` calling the implementations `v`. -/
-def sealFnP (v : GcmImpl) : Gather.SealFn Proof.Gcm.X86_64.Stitch.CtxMode.powers :=
-  .ofPowers ⟨"vg_aes_gcm_seal_precomputed" ++ v.suffix,
-      Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.sealCode (v.withBlk v.blkP))⟩
-    (sealSelP_framed v Short.shortFacts) (X86_64.withStackArgScratch_spSafe (sealCode_spSafe v v.blkP))
-    (StreamTo.framed_xdepth (sealCode_xdepth v v.blkP)) (StreamTo.framed_mx (sealCode_mx v v.blkP))
-
 /-- The instance of `vg_aes_gcm_stream_init` calling the implementations `v`,
 as an internal function of its own, `vg_aes_gcm_stream_init<suffix>_core`:
 `vg_aes_gcm_stream_init` itself has a frame of its own size and clears it
@@ -1971,22 +1721,6 @@ def toFn (v : GcmVariant) : Gather.ToFn Proof.Gcm.X86_64.Stitch.CtxMode.base :=
     (X86_64.withStackArgScratch_spSafe (StreamTo.encrypt_spAll (blkTo v) (encFn v.impl)))
     (StreamTo.framed_xdepth (StreamTo.encrypt_xdepth (blkTo v) (encFn v.impl)))
     (StreamTo.framed_mx (StreamTo.encrypt_mx (blkTo v) (encFn v.impl)))
-
-/-- The instance of `vg_aes_gcm_seal_split` of a variant. -/
-def splitFn (v : GcmVariant) : Gather.SplitFn Proof.Gcm.X86_64.Stitch.CtxMode.base :=
-  .ofBase ⟨"vg_aes_gcm_seal_split" ++ v.impl.suffix,
-      Impl.StackScratch.X86_64.withStackArgScratch 2616 5
-        (Impl.AesGcm.X86_64.SealSplit.«seal» (v.impl.splitMid (v.impl.withBlk v.impl.blkB) (blkTo v).fn))⟩
-    (Split.sealSplit_framed v.impl Short.shortFacts v.impl.blkB (blkTo v))
-    (X86_64.withStackArgScratch_spSafe (Split.sealSplit_spSafe v.impl v.impl.blkB (blkTo v)))
-    (StreamTo.framed_xdepth (Split.sealSplit_xdepth v.impl v.impl.blkB (blkTo v)))
-    (StreamTo.framed_mx (Split.sealSplit_mx v.impl v.impl.blkB (blkTo v)))
-
-/-- The short path of `vg_aes_gcm_seal_gather` of a variant: the text copied
-and sealed by `vg_aes_gcm_seal`, or sealed from its first slice by
-`vg_aes_gcm_seal_split`. -/
-def shortFn (v : GcmVariant) : Gather.ShortFn Proof.Gcm.X86_64.Stitch.CtxMode.base :=
-  .ofBoth (sealFn v.impl) (splitFn v) (copyBelow_lt v) (splitFrom_pos v) (splitFrom_le v)
 
 /-- Prepared whole-block implementations, propagated through all callers. -/
 def blkR (v : GcmVariant) : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared :=
@@ -2112,11 +1846,6 @@ def sealLeafR (v : GcmVariant) : Option (BlocksTo.SealFn Proof.Gcm.X86_64.Stitch
      fun _ h => Proof.Gcm.X86_64.StitchAvx8.encBuffers_ok 24 (by decide) h⟩
     (some ⟨fun t h => Proof.Gcm.X86_64.StitchZHTo.stitchToR_ok t h (Nat.mod_one _)⟩)
 
-def sealBlkR (v : GcmVariant) : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared :=
-  match sealLeafR v with
-  | some f => if v.lvG.level ≤ v.lv.level then OneBlocks.withAlias (blkR v) f else blkR v
-  | none => blkR v
-
 def blkToR (v : GcmVariant) : StreamTo.BlkToFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared :=
   .ofPreparedBlocks ("vg_aes_gcm_encrypt_blocks_to_prepared" ++ v.impl.suffix) v.gh.impl v.ctr.ctrTo (blkR v) v.shortBackend
     ⟨fun _ h => Proof.Gcm.X86_64.StitchR.encToFromTwo_ok 24 (by decide) h,
@@ -2137,30 +1866,6 @@ def toFnR (v : GcmVariant) : Gather.ToFn Proof.Gcm.X86_64.Stitch.CtxMode.prepare
     (X86_64.withStackArgScratch_spSafe (StreamTo.encrypt_spAll (blkToR v) (encFnR v)))
     (StreamTo.framed_xdepth (StreamTo.encrypt_xdepth (blkToR v) (encFnR v)))
     (StreamTo.framed_mx (StreamTo.encrypt_mx (blkToR v) (encFnR v)))
-
-/-- The instance of `vg_aes_gcm_seal_prepared` of a variant, as an internal
-function of its own, `vg_aes_gcm_seal_prepared<suffix>_core`: the function of
-that name returns without secret residue. -/
-def sealFnR (v : GcmVariant) : Gather.SealFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared :=
-  .ofPrepared ⟨Spec.Gcm.sealPreparedApi.name ++ v.impl.suffix ++ "_core",
-      Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.impl.sealCodeP (v.impl.withBlk (blkR v)))⟩
-    (sealSelPrepared_framed v.impl (blkR v) Short.shortFacts)
-    (X86_64.withStackArgScratch_spSafe (sealCodeP_spSafe v.impl (blkR v)))
-    (StreamTo.framed_xdepth (sealCodeP_xdepth v.impl (blkR v))) (StreamTo.framed_mx (sealCodeP_mx v.impl (blkR v)))
-
-/-- The instance of `vg_aes_gcm_seal_split_prepared` of a variant. -/
-def splitFnR (v : GcmVariant) : Gather.SplitFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared :=
-  .ofPrepared ⟨"vg_aes_gcm_seal_split_prepared" ++ v.impl.suffix,
-      Impl.StackScratch.X86_64.withStackArgScratch 2616 5
-        (Impl.AesGcm.X86_64.SealSplit.«seal» (v.impl.splitMidR (v.impl.withBlk (blkR v)) (blkToR v).fn))⟩
-    (Split.sealSplitPrepared_framed v.impl (blkR v) (blkToR v) Short.shortFacts)
-    (X86_64.withStackArgScratch_spSafe (Split.sealSplitR_spSafe v.impl (blkR v) (blkToR v)))
-    (StreamTo.framed_xdepth (Split.sealSplitR_xdepth v.impl (blkR v) (blkToR v)))
-    (StreamTo.framed_mx (Split.sealSplitR_mx v.impl (blkR v) (blkToR v)))
-
-/-- The short path of `vg_aes_gcm_seal_gather_prepared` of a variant. -/
-def shortFnR (v : GcmVariant) : Gather.ShortFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared :=
-  .ofBoth (sealFnR v) (splitFnR v) (copyBelow_lt v) (splitFrom_pos v) (splitFrom_le v)
 
 /-! ## The `_prepared16` artifacts
 
@@ -2254,11 +1959,6 @@ def sealLeafR16 (v : GcmVariant) : Option (BlocksTo.SealFn Proof.Gcm.X86_64.Stit
     ⟨fun _ h => Proof.Gcm.X86_64.StitchR.encToFromTwo_ok 8 (by decide) h,
      fun _ h => Proof.Gcm.X86_64.StitchAvx8.encBuffers_ok 8 (by decide) h⟩
     none
-
-def sealBlkR16 (v : GcmVariant) : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared16 :=
-  match sealLeafR16 v with
-  | some f => if v.lvG.level ≤ v.lv.level then OneBlocks.withAlias (blkR16 v) f else blkR16 v
-  | none => blkR16 v
 
 def blkToR16 (v : GcmVariant) : StreamTo.BlkToFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared16 :=
   .ofPreparedBlocks ("vg_aes_gcm_encrypt_blocks_to_prepared16" ++ v.impl.suffix) v.gh.impl v.ctr.ctrTo (blkR16 v) v.shortBackend
@@ -2413,18 +2113,6 @@ def openToCodeR (v : GcmVariant) : Prog VG.X86_64.isa :=
 /-- The stack `openToCodeR` uses. -/
 def openToStackR (v : GcmVariant) : Nat := if v.stitchToDecR.isSome then 2776 else 2728
 
-theorem openToCodeR_verified (v : GcmVariant) :
-    Verified X86_64.target (openToCodeR v) (Proof.AesGcm.openToPreparedRoundsContract X86_64.abi (openToStackR v)) := by
-  unfold openToCodeR openToStackR; split
-  · exact OpenToSplit.openToSelPrepared_verified _ v.impl.copyW (openFnR v) (openSplitFnR v)
-  · exact OpenTo.openToPrepared_verified v.impl.copyW (openFnR v)
-
-theorem openToCodeR_spAll (v : GcmVariant) :
-    (openToCodeR v).all (fun i => !VG.X86_64.isa.writesSp i) = true := by
-  unfold openToCodeR; split
-  · exact OpenToSplit.openToSel_spAll _ v.impl.copyW _ _ (openFnR v).spAll (openSplitFnR v).spAll
-  · exact OpenTo.openTo_spAll v.impl.copyW _ (openFnR v).spAll
-
 /-- The stack of `vg_aes_gcm_open_to_prepared` of a variant whose loops read
 16 powers. -/
 def openToStackR16 (v : GcmVariant) : Nat := if v.stitchToDecR16.isSome then 2776 else 2728
@@ -2440,35 +2128,11 @@ So every implementation has the prepared functions, and their dispatchers a
 baseline. -/
 /-! ## From the key context -/
 
-theorem sealPrepared_of_base {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c (Proof.AesGcm.sealRoundsContract X86_64.abi 2624)) :
-    Verified X86_64.target c (Proof.AesGcm.sealPreparedRoundsContract X86_64.abi 2624) :=
-  VG.X86_64.Verified.widenFirstArray (n := 32) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ _ _ h => h.1) sealFrameSatPrepared_pre
-
 theorem openPrepared_of_base {c : Prog X86_64.isa}
     (h : Verified X86_64.target c (Proof.AesGcm.openRoundsContract X86_64.abi 2632)) :
     Verified X86_64.target c (Proof.AesGcm.openPreparedRoundsContract X86_64.abi 2632) :=
   VG.X86_64.Verified.widenFirstArray (n := 32) (n' := 128) (by decide) h
     (fun _ _ _ _ _ _ _ _ _ _ _ h => h.1) openFrameSatPrepared_pre
-
-theorem streamEncryptPrepared_of_base {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c (Proof.AesGcm.streamEncryptRoundsContract X86_64.abi 2608)) :
-    Verified X86_64.target c (Proof.AesGcm.streamEncryptPreparedRoundsContract X86_64.abi 2608) :=
-  VG.X86_64.Verified.widenFirstArray (n := 32) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ h => h.1) streamEncryptFrameSatPrepared_pre
-
-theorem streamDecryptPrepared_of_base {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c (Proof.AesGcm.streamDecryptRoundsContract X86_64.abi 2608)) :
-    Verified X86_64.target c (Proof.AesGcm.streamDecryptPreparedRoundsContract X86_64.abi 2608) :=
-  VG.X86_64.Verified.widenFirstArray (n := 32) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ h => h.1) streamDecryptFrameSatPrepared_pre
-
-theorem sealGatherPrepared_of_base {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c (Proof.AesGcm.sealGatherRoundsContract X86_64.abi 5128)) :
-    Verified X86_64.target c (Proof.AesGcm.sealGatherPreparedRoundsContract X86_64.abi 5128) :=
-  VG.X86_64.Verified.widenFirstArray (n := 32) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ h => ⟨h.1, h.2.1⟩) Gather.gatherFrameSatPrepared_pre
 
 /-- The instance of `vg_aes_gcm_open_prepared` of an implementation that
 reads only the key context, as an internal function of its own,
@@ -2482,49 +2146,6 @@ def openFnW (v : GcmImpl) : OpenTo.OpenFn Proof.Gcm.X86_64.Stitch.CtxMode.prepar
     (StreamTo.framed_xdepth (openCode_xdepth v v.blkB)) (StreamTo.framed_mx (openCode_mx v v.blkB))
 
 /-! ## From sixteen prepared powers -/
-
-theorem sealPrepared_of_16 {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c (Proof.AesGcm.sealPrepared16RoundsContract X86_64.abi 2624)) :
-    Verified X86_64.target c (Proof.AesGcm.sealPreparedRoundsContract X86_64.abi 2624) :=
-  VG.X86_64.Verified.widenFirstArray (n := 128) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ _ _ h => ⟨h.1, preparedPowers16Repr_of h.2⟩) sealFrameSatPrepared_pre
-
-theorem openPrepared_of_16 {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c (Proof.AesGcm.openPrepared16RoundsContract X86_64.abi 2632)) :
-    Verified X86_64.target c (Proof.AesGcm.openPreparedRoundsContract X86_64.abi 2632) :=
-  VG.X86_64.Verified.widenFirstArray (n := 128) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ _ _ _ h => ⟨h.1, preparedPowers16Repr_of h.2⟩) openFrameSatPrepared_pre
-
-theorem streamEncryptPrepared_of_16 {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c
-      (Proof.AesGcm.streamEncryptPrepared16RoundsContract X86_64.abi 2608)) :
-    Verified X86_64.target c (Proof.AesGcm.streamEncryptPreparedRoundsContract X86_64.abi 2608) :=
-  VG.X86_64.Verified.widenFirstArray (n := 128) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ h => ⟨h.1, preparedPowers16Repr_of h.2⟩)
-    streamEncryptFrameSatPrepared_pre
-
-theorem streamDecryptPrepared_of_16 {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c
-      (Proof.AesGcm.streamDecryptPrepared16RoundsContract X86_64.abi 2608)) :
-    Verified X86_64.target c (Proof.AesGcm.streamDecryptPreparedRoundsContract X86_64.abi 2608) :=
-  VG.X86_64.Verified.widenFirstArray (n := 128) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ h => ⟨h.1, preparedPowers16Repr_of h.2⟩)
-    streamDecryptFrameSatPrepared_pre
-
-theorem sealGatherPrepared_of_16 {c : Prog X86_64.isa}
-    (h : Verified X86_64.target c
-      (Proof.AesGcm.sealGatherPrepared16RoundsContract X86_64.abi 5128)) :
-    Verified X86_64.target c (Proof.AesGcm.sealGatherPreparedRoundsContract X86_64.abi 5128) :=
-  VG.X86_64.Verified.widenFirstArray (n := 128) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ h => ⟨h.1, h.2.1, preparedPowers16Repr_of h.2.2⟩)
-    Gather.gatherFrameSatPrepared_pre
-
-theorem openToPrepared_of_16 {c : Prog X86_64.isa} {stack : Nat}
-    (h : Verified X86_64.target c (Proof.AesGcm.openToPrepared16RoundsContract X86_64.abi stack))
-    (hs : ∃ s, (Proof.AesGcm.openToPreparedRoundsContract X86_64.abi stack).pre s) :
-    Verified X86_64.target c (Proof.AesGcm.openToPreparedRoundsContract X86_64.abi stack) :=
-  VG.X86_64.Verified.widenFirstArray (n := 128) (n' := 128) (by decide) h
-    (fun _ _ _ _ _ _ _ _ _ _ _ _ _ h => ⟨h.1, h.2.1, preparedPowers16Repr_of h.2.2⟩) hs
 
 /-! ## The prepared functions, by the flag -/
 
@@ -2551,7 +2172,7 @@ theorem sPreM_ofFlagged {s₀ : VG.X86_64.State} {lo : Nat} (h : SPreM Proof.Gcm
   wrap_k := by have := h.wrap_k; change _ + 1032 ≤ _ at this; change _ + 1024 ≤ _; omega_using [this]
   d_k := h.d_k.sub_right (sub_1024 _)
   p_k := h.p_k.sub_right (sub_1024 _)
-  ok := h.ok.2.2 h.ok.1
+  ok := h.ok.2.2.2 h.ok.1
   c_k := h.c_k.sub_right (sub_1024 _)
   y_k := h.y_k.sub_right (sub_1024 _)
 
@@ -2563,7 +2184,7 @@ theorem sPreTo_ofFlagged {s₀ : VG.X86_64.State} {lo : Nat} (h : SPreTo Proof.G
     k_o := h.k_o.sub_left (sub_1024 _)
     k_p := h.k_p.sub_left (sub_1024 _)
     wrap_k := by have := h.wrap_k; change _ + 1032 ≤ _ at this; change _ + 1024 ≤ _; omega_using [this]
-    ok := h.ok.2.2 h.ok.1 }
+    ok := h.ok.2.2.2 h.ok.1 }
 
 /-- Loops on the prepared powers, on a context whose powers are present. -/
 def StitchCode.flagged {al : Bool} (c : StitchCode Proof.Gcm.X86_64.Stitch.CtxMode.prepared al) : StitchCode Proof.Gcm.X86_64.Stitch.CtxMode.flagged al :=
@@ -2707,40 +2328,6 @@ def blkToF (v : GcmVariant) : StreamTo.BlkToFn Proof.Gcm.X86_64.Stitch.CtxMode.f
     ⟨fun _ h => Proof.Gcm.X86_64.StitchR.encToFromTwo_ok 24 (by decide) (sPreTo_ofFlagged h),
      fun _ h => Proof.Gcm.X86_64.StitchAvx8.encBuffers_ok 24 (by decide) (sPreTo_ofFlagged h)⟩ (v.stitchToR.map StitchToCode.flagged)
 
-/-- `vg_aes_gcm_seal_prepared` of a variant whose loops read the 48 powers: by
-the flag, its code on the powers or its code on the key context. -/
-def sealCodeF (v : GcmVariant) (B : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared := blkR v) : Prog VG.X86_64.isa :=
-  Impl.Gcm.X86_64.Flag.onFlag 48
-    (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.impl.sealCodeP (v.impl.withBlk B)))
-    (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.impl.sealCode v.impl.callees))
-
-theorem sealCodeF_verified (v : GcmVariant) (B : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared := blkR v) :
-    Verified X86_64.target (sealCodeF v B) (VG.Proof.AesGcm.Flag.sealRoundsContractB 48 X86_64.abi 2624) :=
-  Flag.seal_onFlagB (sealSelPrepared_framed v.impl B Short.shortFacts) (sealSel_framed v.impl Short.shortFacts)
-
-theorem sealCodeF_spAll (v : GcmVariant) (B : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared := blkR v) : (sealCodeF v B).all (fun i => !X86_64.isa.writesSp i) = true :=
-  VG.X86_64.onFlag_spSafe (X86_64.withStackArgScratch_spSafe (sealCodeP_spSafe v.impl B))
-    (X86_64.withStackArgScratch_spSafe (sealCode_spSafe v.impl v.impl.blkB))
-
-theorem sealCodeF_xdepth (v : GcmVariant) : (sealCodeF v).x86_64Depth ≤ 2624 := by
-  have h₁ : (Impl.StackScratch.X86_64.withStackArgScratch 2600 3
-      (v.impl.sealCodeP (v.impl.withBlk (blkR v)))).x86_64Depth ≤ 2624 :=
-    StreamTo.framed_xdepth (sealCodeP_xdepth v.impl (blkR v))
-  have h₂ : (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.impl.sealCode v.impl.callees)).x86_64Depth ≤ 2624 :=
-    StreamTo.framed_xdepth (sealCode_xdepth v.impl v.impl.blkB)
-  simp only [sealCodeF, Impl.Gcm.X86_64.Flag.onFlag, Code.iteCold, Code.x86_64Depth, Nat.max_le, h₁, h₂,
-    Nat.zero_le, and_self]
-
-theorem sealCodeF_mx (v : GcmVariant) : (sealCodeF v).allInstrs (fun i => !VG.X86_64.loadsMxcsr i) = true := by
-  have h₁ : (Impl.StackScratch.X86_64.withStackArgScratch 2600 3
-      (v.impl.sealCodeP (v.impl.withBlk (blkR v)))).allInstrs (fun i => !VG.X86_64.loadsMxcsr i) = true :=
-    StreamTo.framed_mx (sealCodeP_mx v.impl (blkR v))
-  have h₂ : (Impl.StackScratch.X86_64.withStackArgScratch 2600 3
-      (v.impl.sealCode v.impl.callees)).allInstrs (fun i => !VG.X86_64.loadsMxcsr i) = true :=
-    StreamTo.framed_mx (sealCode_mx v.impl v.impl.blkB)
-  simp only [sealCodeF, Impl.Gcm.X86_64.Flag.onFlag, Code.iteCold, Code.allInstrs, h₁, h₂, Bool.and_true]
-  rfl
-
 /-- `vg_aes_gcm_stream_encrypt_prepared` of a variant whose loops read the 48
 powers: by the flag, its code on the powers or its code on the key context. -/
 def streamEncryptCodeF (v : GcmVariant) : Prog VG.X86_64.isa :=
@@ -2796,14 +2383,6 @@ def toFnF (v : GcmVariant) : Gather.ToFn Proof.Gcm.X86_64.Stitch.CtxMode.flagged
     (StreamTo.framed_xdepth (StreamTo.encrypt_xdepth (blkToF v) (encFnF v)))
     (StreamTo.framed_mx (StreamTo.encrypt_mx (blkToF v) (encFnF v)))
 
-/-- `vg_aes_gcm_seal_prepared` of a variant whose loops read the 48 powers,
-as an internal function of its own, `vg_aes_gcm_seal_prepared<suffix>_core`,
-with the code as it was: the function of that name returns without secret
-residue (`sealR_scrubbed`). -/
-def sealFnF (v : GcmVariant) : Gather.SealFn Proof.Gcm.X86_64.Stitch.CtxMode.flagged :=
-  .ofFlagged ⟨Spec.Gcm.sealPreparedApi.name ++ v.impl.suffix ++ "_core", sealCodeF v⟩ (sealCodeF_verified v)
-    (sealCodeF_spAll v) (sealCodeF_xdepth v) (sealCodeF_mx v)
-
 /-- `splitFrameSatP` with the 1032-byte context. -/
 def splitFrameSatF : VG.X86_64.State :=
   { Split.splitFrameSat with
@@ -2827,51 +2406,6 @@ theorem splitFrameSatF_pre {t : Nat} (ht : t ≤ 48) :
        · next h => exfalso; bv_omega
        · rfl)
 
-/-- `vg_aes_gcm_seal_split_prepared` of a variant, on a context whose powers
-are present: its proof on the prepared powers, of the context's first 1024
-bytes. -/
-def splitFnF (v : GcmVariant) : Gather.SplitFn Proof.Gcm.X86_64.Stitch.CtxMode.flagged :=
-  .ofFlagged ⟨"vg_aes_gcm_seal_split_prepared" ++ v.impl.suffix,
-      Impl.StackScratch.X86_64.withStackArgScratch 2616 5
-        (Impl.AesGcm.X86_64.SealSplit.«seal» (v.impl.splitMidR (v.impl.withBlk (blkR v)) (blkToR v).fn))⟩
-    (VG.X86_64.Verified.widenFirstArray (n := 128) (n' := 129) (by decide)
-      (Split.sealSplitPrepared_framed v.impl (blkR v) (blkToR v) Short.shortFacts)
-      (fun _ _ _ _ _ _ _ _ _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.2.2 h.2.2.1⟩) (splitFrameSatF_pre (by decide)))
-    (X86_64.withStackArgScratch_spSafe (Split.sealSplitR_spSafe v.impl (blkR v) (blkToR v)))
-    (StreamTo.framed_xdepth (Split.sealSplitR_xdepth v.impl (blkR v) (blkToR v)))
-    (StreamTo.framed_mx (Split.sealSplitR_mx v.impl (blkR v) (blkToR v)))
-
-def shortFnF (v : GcmVariant) : Gather.ShortFn Proof.Gcm.X86_64.Stitch.CtxMode.flagged :=
-  .ofBoth (sealFnF v) (splitFnF v) (copyBelow_lt v) (splitFrom_pos v) (splitFrom_le v)
-
-/-- `vg_aes_gcm_seal_gather_prepared`'s code on a context whose powers are
-present, of a variant whose loops read the 48 powers. -/
-def sealGatherCodeF (v : GcmVariant) : Prog VG.X86_64.isa :=
-  Impl.StackScratch.X86_64.withStackArgScratch 240 5
-    (Impl.AesGcm.X86_64.SealGather.withFront (tlsLong v) (splitFnF v).fn
-      (Impl.AesGcm.X86_64.SealGather.sealGather (shortFnF v).quick (shortFnF v).fast (shortFnF v).test
-        (shortFnF v).code (initFn v.impl).fn (aadFn v.impl).fn (toFnF v).fn (finFn v.impl).fn))
-
-theorem sealGatherCodeF_spAll (v : GcmVariant) :
-    (sealGatherCodeF v).all (fun i => !X86_64.isa.writesSp i) = true :=
-  X86_64.withStackArgScratch_spSafe
-    (Gather.withFront_spAll (shortFnF v) (initFn v.impl) (aadFn v.impl) (toFnF v) (finFn v.impl) (splitFnF v) (tlsLong v))
-
-/-- `vg_aes_gcm_seal_gather_prepared` of a variant whose loops read the 48
-powers: by the flag, its code calling `vg_aes_gcm_seal_prepared` and
-`vg_aes_gcm_stream_encrypt_prepared`, or its code on the key context. -/
-theorem sealGatherR_onFlag (v : GcmVariant) :
-    Verified X86_64.target
-      (Impl.Gcm.X86_64.Flag.onFlag 48 (sealGatherCodeF v)
-        (Impl.StackScratch.X86_64.withStackArgScratch 240 5
-          (Impl.AesGcm.X86_64.SealGather.sealGather (shortFn v).quick (shortFn v).fast (shortFn v).test
-            (shortFn v).code (initFn v.impl).fn (aadFn v.impl).fn (toFn v).fn (finFn v.impl).fn)))
-      (VG.Proof.AesGcm.Flag.sealGatherRoundsContract X86_64.abi 5128) :=
-  Flag.sealGather_onFlagF (Or.inr rfl)
-    (Gather.sealGatherFlagged_framed (by decide) (shortFnF v) (initFn v.impl) (aadFn v.impl) (toFnF v) (finFn v.impl)
-      (splitFnF v) (tlsLong v))
-    (Gather.sealGather_framed (shortFn v) (initFn v.impl) (aadFn v.impl) (toFn v) (finFn v.impl))
-
 /-! ### The 16 powers, on a context whose count is at least 16
 
 The same for the implementations whose loops read 16 powers: their
@@ -2890,7 +2424,7 @@ theorem sPreM_ofFlagged16 {s₀ : VG.X86_64.State} {lo : Nat}
   wrap_k := by have := h.wrap_k; change _ + 1032 ≤ _ at this; change _ + 1024 ≤ _; omega_using [this]
   d_k := h.d_k.sub_right (sub_1024 _)
   p_k := h.p_k.sub_right (sub_1024 _)
-  ok := h.ok.2.1 h.ok.1
+  ok := h.ok.2.2.1 h.ok.1
   c_k := h.c_k.sub_right (sub_1024 _)
   y_k := h.y_k.sub_right (sub_1024 _)
 
@@ -2903,7 +2437,7 @@ theorem sPreTo_ofFlagged16 {s₀ : VG.X86_64.State} {lo : Nat} (h : SPreTo (Proo
     k_o := h.k_o.sub_left (sub_1024 _)
     k_p := h.k_p.sub_left (sub_1024 _)
     wrap_k := by have := h.wrap_k; change _ + 1032 ≤ _ at this; change _ + 1024 ≤ _; omega_using [this]
-    ok := h.ok.2.1 h.ok.1 }
+    ok := h.ok.2.2.1 h.ok.1 }
 
 /-- Loops on the first 16 prepared powers, on a context whose count is at
 least 16. -/
@@ -3042,41 +2576,6 @@ theorem openToCodeR16_onFlag_spAll (v : GcmVariant) (r : R16 v) :
       (fun i => !X86_64.isa.writesSp i) = true :=
   VG.X86_64.onFlag_spSafe (openToCodeF16_spAll v r) (openToCode_spAll v)
 
-/-- `vg_aes_gcm_seal_prepared` of a variant whose loops read 16 powers: by the
-count, its code on them or its code on the key context. -/
-def sealCodeF16 (v : GcmVariant) (B : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared16 := blkR16 v) : Prog VG.X86_64.isa :=
-  Impl.Gcm.X86_64.Flag.onFlag 16
-    (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.impl.sealCodeP (v.impl.withBlk B)))
-    (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.impl.sealCode v.impl.callees))
-
-theorem sealCodeF16_verified (v : GcmVariant) (r : R16 v) (B : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared16 := blkR16 v) :
-    Verified X86_64.target (sealCodeF16 v B) (VG.Proof.AesGcm.Flag.sealRoundsContractB 16 X86_64.abi 2624) :=
-  Flag.seal_onFlag16B (sealSelPrepared16_framed v.impl B Short.shortFacts r.short)
-    (sealSel_framed v.impl Short.shortFacts)
-
-theorem sealCodeF16_spAll (v : GcmVariant) (B : BlkFn Proof.Gcm.X86_64.Stitch.CtxMode.prepared16 := blkR16 v) : (sealCodeF16 v B).all (fun i => !X86_64.isa.writesSp i) = true :=
-  VG.X86_64.onFlag_spSafe (X86_64.withStackArgScratch_spSafe (sealCodeP_spSafe v.impl B))
-    (X86_64.withStackArgScratch_spSafe (sealCode_spSafe v.impl v.impl.blkB))
-
-theorem sealCodeF16_xdepth (v : GcmVariant) : (sealCodeF16 v).x86_64Depth ≤ 2624 := by
-  have h₁ : (Impl.StackScratch.X86_64.withStackArgScratch 2600 3
-      (v.impl.sealCodeP (v.impl.withBlk (blkR16 v)))).x86_64Depth ≤ 2624 :=
-    StreamTo.framed_xdepth (sealCodeP_xdepth v.impl (blkR16 v))
-  have h₂ : (Impl.StackScratch.X86_64.withStackArgScratch 2600 3 (v.impl.sealCode v.impl.callees)).x86_64Depth ≤ 2624 :=
-    StreamTo.framed_xdepth (sealCode_xdepth v.impl v.impl.blkB)
-  simp only [sealCodeF16, Impl.Gcm.X86_64.Flag.onFlag, Code.iteCold, Code.x86_64Depth, Nat.max_le, h₁, h₂,
-    Nat.zero_le, and_self]
-
-theorem sealCodeF16_mx (v : GcmVariant) : (sealCodeF16 v).allInstrs (fun i => !VG.X86_64.loadsMxcsr i) = true := by
-  have h₁ : (Impl.StackScratch.X86_64.withStackArgScratch 2600 3
-      (v.impl.sealCodeP (v.impl.withBlk (blkR16 v)))).allInstrs (fun i => !VG.X86_64.loadsMxcsr i) = true :=
-    StreamTo.framed_mx (sealCodeP_mx v.impl (blkR16 v))
-  have h₂ : (Impl.StackScratch.X86_64.withStackArgScratch 2600 3
-      (v.impl.sealCode v.impl.callees)).allInstrs (fun i => !VG.X86_64.loadsMxcsr i) = true :=
-    StreamTo.framed_mx (sealCode_mx v.impl v.impl.blkB)
-  simp only [sealCodeF16, Impl.Gcm.X86_64.Flag.onFlag, Code.iteCold, Code.allInstrs, h₁, h₂, Bool.and_true]
-  rfl
-
 /-- `vg_aes_gcm_stream_encrypt_prepared` of a variant whose loops read 16
 powers: by the count, its code on them or its code on the key context. -/
 def streamEncryptCodeF16 (v : GcmVariant) : Prog VG.X86_64.isa :=
@@ -3207,61 +2706,5 @@ def toFnF16 (v : GcmVariant) : Gather.ToFn (Proof.Gcm.X86_64.Stitch.CtxMode.flag
     (X86_64.withStackArgScratch_spSafe (StreamTo.encrypt_spAll (blkToF16 v) (encFnF16 v)))
     (StreamTo.framed_xdepth (StreamTo.encrypt_xdepth (blkToF16 v) (encFnF16 v)))
     (StreamTo.framed_mx (StreamTo.encrypt_mx (blkToF16 v) (encFnF16 v)))
-
-/-- The instance of `vg_aes_gcm_seal_prepared` of a variant whose loops read
-16 powers, as an internal function of its own,
-`vg_aes_gcm_seal_prepared<suffix>_core`, with the code as it was: the function
-of that name returns without secret residue (`sealR16_scrubbed`). -/
-def sealFnF16 (v : GcmVariant) (r : R16 v) : Gather.SealFn (Proof.Gcm.X86_64.Stitch.CtxMode.flaggedT 16) :=
-  .ofFlagged ⟨Spec.Gcm.sealPreparedApi.name ++ v.impl.suffix ++ "_core",
-      sealCodeF16 v⟩ (sealCodeF16_verified v r)
-    (sealCodeF16_spAll v) (sealCodeF16_xdepth v) (sealCodeF16_mx v)
-
-/-- `vg_aes_gcm_seal_split_prepared16` of a variant, on a context whose count is
-at least 16: its proof on the first 16 prepared powers, of the context's
-first 1024 bytes. -/
-def splitFnF16 (v : GcmVariant) (r : R16 v) : Gather.SplitFn (Proof.Gcm.X86_64.Stitch.CtxMode.flaggedT 16) :=
-  .ofFlagged ⟨"vg_aes_gcm_seal_split_prepared16" ++ v.impl.suffix,
-      Impl.StackScratch.X86_64.withStackArgScratch 2616 5
-        (Impl.AesGcm.X86_64.SealSplit.«seal» (v.impl.splitMidR (v.impl.withBlk (blkR16 v)) (blkToR16 v).fn))⟩
-    (VG.X86_64.Verified.widenFirstArray (n := 128) (n' := 129) (by decide)
-      (Split.sealSplitPrepared16_framed v.impl (blkR16 v) (blkToR16 v) Short.shortFacts r.onePass)
-      (fun _ _ _ _ _ _ _ _ _ _ _ _ h => ⟨h.1, h.2.1, h.2.2.2.1 h.2.2.1⟩) (splitFrameSatF_pre (by decide)))
-    (X86_64.withStackArgScratch_spSafe (Split.sealSplitR_spSafe v.impl (blkR16 v) (blkToR16 v)))
-    (StreamTo.framed_xdepth (Split.sealSplitR_xdepth v.impl (blkR16 v) (blkToR16 v)))
-    (StreamTo.framed_mx (Split.sealSplitR_mx v.impl (blkR16 v) (blkToR16 v)))
-
-def shortFnF16 (v : GcmVariant) (r : R16 v) : Gather.ShortFn (Proof.Gcm.X86_64.Stitch.CtxMode.flaggedT 16) :=
-  .ofBoth (sealFnF16 v r) (splitFnF16 v r) (copyBelow_lt v) (splitFrom_pos v) (splitFrom_le v)
-
-/-- `vg_aes_gcm_seal_gather_prepared`'s code on a context whose count is at
-least 16, of a variant whose loops read 16 powers. -/
-def sealGatherCodeF16 (v : GcmVariant) (r : R16 v) : Prog VG.X86_64.isa :=
-  Impl.StackScratch.X86_64.withStackArgScratch 240 5
-    (Impl.AesGcm.X86_64.SealGather.withFront (tlsLong v) (splitFnF16 v r).fn
-      (Impl.AesGcm.X86_64.SealGather.sealGather (shortFnF16 v r).quick (shortFnF16 v r).fast
-        (shortFnF16 v r).test (shortFnF16 v r).code (initFn v.impl).fn (aadFn v.impl).fn (toFnF16 v).fn
-        (finFn v.impl).fn true))
-
-theorem sealGatherCodeF16_spAll (v : GcmVariant) (r : R16 v) :
-    (sealGatherCodeF16 v r).all (fun i => !X86_64.isa.writesSp i) = true :=
-  X86_64.withStackArgScratch_spSafe
-    (Gather.withFront_spAll (shortFnF16 v r) (initFn v.impl) (aadFn v.impl) (toFnF16 v) (finFn v.impl)
-      (splitFnF16 v r) (tlsLong v) true)
-
-/-- `vg_aes_gcm_seal_gather_prepared` of a variant whose loops read 16 powers:
-by the count, its code calling `vg_aes_gcm_seal_prepared` and
-`vg_aes_gcm_stream_encrypt_prepared`, or its code on the key context. -/
-theorem sealGatherR16_onFlag (v : GcmVariant) (r : R16 v) :
-    Verified X86_64.target
-      (Impl.Gcm.X86_64.Flag.onFlag 16 (sealGatherCodeF16 v r)
-        (Impl.StackScratch.X86_64.withStackArgScratch 240 5
-          (Impl.AesGcm.X86_64.SealGather.sealGather (shortFn v).quick (shortFn v).fast (shortFn v).test
-            (shortFn v).code (initFn v.impl).fn (aadFn v.impl).fn (toFn v).fn (finFn v.impl).fn)))
-      (VG.Proof.AesGcm.Flag.sealGatherRoundsContract X86_64.abi 5128) :=
-  Flag.sealGather_onFlagF (Or.inl rfl)
-    (Gather.sealGatherFlagged_framed (by decide) (shortFnF16 v r) (initFn v.impl) (aadFn v.impl) (toFnF16 v)
-      (finFn v.impl) (splitFnF16 v r) (tlsLong v) true)
-    (Gather.sealGather_framed (shortFn v) (initFn v.impl) (aadFn v.impl) (toFn v) (finFn v.impl))
 
 end VG.Proof.AesGcm.X86_64

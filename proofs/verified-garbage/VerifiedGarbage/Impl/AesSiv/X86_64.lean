@@ -153,7 +153,7 @@ def restore : List Instr := restoreCode .r15 saved
 
 /-- The 16 bytes at `b + d` zeroed (`rax` zero). -/
 def zero16 (b : Reg) (d : Nat) : List Instr :=
-  [.mov32 .rax (.imm 0), .store (at_ b d) .rax, .store (at_ b (d + 8)) .rax]
+  [.alu32 .xor .rax (.reg .rax), .store (at_ b d) .rax, .store (at_ b (d + 8)) .rax]
 
 /-! ## `vg_aes_siv_init` -/
 
@@ -241,7 +241,7 @@ def startPre (x : BitVec 32) : List Instr :=
 last 1 to 16 bytes (none for the empty string), and the arguments of
 `vg_cmac_aes_update` for them. -/
 def cmacPre (x : BitVec 32) (st : Nat) : Prog isa :=
-  .seq (.block (zero16 .r15 st ++ ([.mov32 .rcx (.imm 0), .alu .test .r14 (.reg .r14)] : List Instr)))
+  .seq (.block (zero16 .r15 st ++ ([.alu32 .xor .rcx (.reg .rcx), .alu .test .r14 (.reg .r14)] : List Instr)))
     (.seq (.ite .e (.block [])
         (.block [.mov .rcx (.reg .r14), .alu .sub .rcx (imm 1), .mov .rax (.reg .rcx),
           .alu .and .rax (imm 15), .alu .sub .rcx (.reg .rax)]))
@@ -287,7 +287,7 @@ advanced by `16 k` for the copy and back after it); `D` XORed into the last
 16 bytes of the tail. -/
 def longTail : Prog isa :=
   .seq (.block [.alu .cmp .r14 (imm 17)])
-    (.seq (.ite .b (.block [.mov32 .rax (.imm 0)])
+    (.seq (.ite .b (.block [.alu32 .xor .rax (.reg .rax)])
         (.block [.mov .rcx (.reg .r14), .alu .sub .rcx (imm 1), .shift .shr .rcx 4,
           .alu .sub .rcx (imm 1), .mov .rax (.reg .rcx), .alu .add .rax (.reg .rax),
           .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax)]))
@@ -309,7 +309,7 @@ def longMac (x : BitVec 32) (u : Impl.CmacAes.X86_64.Update) (c : Ctr32) (sfx : 
        .mov .rdx (.reg .r15), .alu .add .rdx (imm out), .mov .rcx (.reg .r13), .mov .r9 (.reg .r15),
        .alu .add .r9 (.imm x)] : List Instr)))
     (.seq (callUpdate u)
-      (.seq (.block [.mov32 .r8 (.imm 0), .alu .cmp .r14 (imm 17)])
+      (.seq (.block [.alu32 .xor .r8 (.reg .r8), .alu .cmp .r14 (imm 17)])
         (.seq (.ite .b (.block []) (.block [.mov32 .r8 (imm 1)]))
           (.seq (.block [.mov .rdi (.reg .rbx), .mov .rsi (.reg .rbp), .mov .rdx (.reg .r15),
               .alu .add .rdx (imm out), .mov .rcx (.reg .r15), .alu .add .rcx (imm tailOff),
@@ -353,7 +353,7 @@ def ksByte : MemOp := { base := .r15, index := some .r10, disp := ksOff }
 /-- The first `rcx` bytes of the keystream block (`rcx` from 1 to 16) XORed
 into the data at `r13`. -/
 def xorBytes : Prog isa :=
-  .seq (.block [.mov32 .r10 (.imm 0)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10)])
     (.loop (.block [.movzx8 .rax dataByte, .movzx8 .rdx ksByte, .alu .xor .rax (.reg .rdx),
       .store8 dataByte .rax, .alu .add .r10 (imm 1), .alu .cmp .r10 (.reg .rcx)]) .ne)
 
@@ -435,7 +435,7 @@ def compare : List Instr :=
    .alu .xor .rdx (.mem (at_ .r15 (tOff + 8))), .alu .or .rax (.reg .rdx), .mov .rdx (.reg .rax),
    .alu .sub .rdx (imm 1), .mov .rcx (.reg .rax), .alu .xor .rcx (.imm 0xffffffff),
    .alu .and .rcx (.reg .rdx), .mov .rax (.reg .rcx),
-   .shift .shr .rax 63, .mov32 .r11 (.imm 0), .alu .sub .r11 (.reg .rax), .store (at_ .r15 dbOff) .rax]
+   .shift .shr .rax 63, .alu32 .xor .r11 (.reg .r11), .alu .sub .r11 (.reg .rax), .store (at_ .r15 dbOff) .rax]
 
 /-- `[r13 + r10]`. -/
 def maskByte : MemOp := { base := .r13, index := some .r10 }
@@ -443,7 +443,7 @@ def maskByte : MemOp := { base := .r13, index := some .r10 }
 /-- The data (`r14` bytes) ANDed with the mask in `r11`: its `⌊len / 8⌋`
 whole words (counted down in `rcx`), then its last `len mod 8` bytes. -/
 def maskData : Prog isa :=
-  .seq (.block [.mov32 .r10 (.imm 0), .mov .rcx (.reg .r14), .shift .shr .rcx 3, .alu .test .rcx (.reg .rcx)])
+  .seq (.block [.alu32 .xor .r10 (.reg .r10), .mov .rcx (.reg .r14), .shift .shr .rcx 3, .alu .test .rcx (.reg .rcx)])
     (.seq (.ite .e (.block [])
         (.loop (.block [.mov .rax (.mem maskByte), .alu .and .rax (.reg .r11), .store maskByte .rax,
           .alu .add .r10 (imm 8), .alu .sub .rcx (imm 1)]) .ne))

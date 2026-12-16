@@ -215,7 +215,7 @@ info: 'rind.x86_64.aes_gcm_seal_avx512' depends on axioms: [propext,
  Quot.sound,
  avx512_update_spec,
  vg_aes_gcm_prepare_vpclmul_avx512_ffi,
- vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512_ffi]
+ vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512_ffi]
 -/
 #guard_msgs in
 #print axioms aes_gcm_seal_avx512

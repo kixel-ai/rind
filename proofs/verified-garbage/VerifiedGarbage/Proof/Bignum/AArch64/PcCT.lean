@@ -606,12 +606,12 @@ theorem r2w_ok {p : R2Pub} {s : State} (h : R2Pre p s) :
 
 /-- `choiceW` leaks the same in runs that agree on `m`: it branches on `w`. -/
 theorem r2W_ct (M : Mont) :
-    RelCT isa (Two R2Pre) (R2Div.choiceW (seqs (r2StepsOld M.mm)) R2Div.fastN) fun _ _ => True := by
+    RelCT isa (Two R2Pre) (R2Div.choiceW (seqs (r2StepsOld M.mm)) R2Div.fastNCall) fun _ _ => True := by
   unfold R2Div.choiceW
   refine RelCT.seq (two_piece (Ψ := R2w) _ (pins_r2 fun _ _ h => h) (by taint_decide) fun _ _ h => r2w_ok h) ?_
   refine two_ite (fun p s₁ s₂ h₁ h₂ => by rw [eval_zero, eval_zero, h₁.2, h₂.2]) ?_ ?_
   · exact (r2Old_ct M).mono (fun _ _ h => two_mono (fun _ _ h => h.1.1) h) fun _ _ h => h
-  · refine two_map (fun p => (p.L.ws, p.N)) (fun p s ⟨⟨h, h13⟩, he⟩ => ?_) r2nFast_ct
+  · refine two_map (fun p => (p.L.ws, p.N)) (fun p s ⟨⟨h, h13⟩, he⟩ => ?_) (RelCT.of_inlK lanes fastNCall_inl fastNCall_ok r2nFast_ct)
     obtain ⟨hg, hw, hw30, hN, -, hodd, hlo⟩ := h
     have hw3 : 3 ≤ p.L.w := by
       rw [eval_zero, h13] at he
@@ -625,7 +625,7 @@ theorem r2W_ct (M : Mont) :
 `choicePub` branches on its top bit, `choiceW` on `w`, and `fastPub` and
 `fastN` on values that `m` fixes. -/
 theorem r2Pub_ct (M : Mont) : RelCT isa (Two R2Pre) (seqs (r2StepsPub M.mm)) fun _ _ => True := by
-  show RelCT isa (Two R2Pre) (R2Div.choicePub (R2Div.choiceW (seqs (r2StepsOld M.mm)) R2Div.fastN)) _
+  show RelCT isa (Two R2Pre) (R2Div.choicePub (R2Div.choiceW (seqs (r2StepsOld M.mm)) R2Div.fastNCall)) _
   unfold R2Div.choicePub
   rw [fastTest_eq]
   refine RelCT.seq (RelCT.block_append (RelCT.seq
@@ -633,7 +633,7 @@ theorem r2Pub_ct (M : Mont) : RelCT isa (Two R2Pre) (seqs (r2StepsPub M.mm)) fun
     (two_piece (Ψ := R2u) _ pins_r2t (by taint_decide) fun _ _ h => r2u_ok h))) ?_
   refine two_ite (fun p s₁ s₂ h₁ h₂ => by rw [eval_zero, eval_zero, h₁.2, h₂.2]) ?_ ?_
   · exact (r2W_ct M).mono (fun _ _ h => two_mono (fun _ _ h => h.1.1) h) fun _ _ h => h
-  · refine two_map (fun p => (p.L.ws, p.N)) (fun p s ⟨⟨h, h3⟩, he⟩ => ⟨h.fpre ?_, h.2.2.2.1⟩) r2pFast_ct
+  · refine two_map (fun p => (p.L.ws, p.N)) (fun p s ⟨⟨h, h3⟩, he⟩ => ⟨h.fpre ?_, h.2.2.2.1⟩) (RelCT.of_inlK lanes fastPubCall_inl fastPubCall_ok r2pFast_ct)
     rw [eval_zero, h3] at he
     by_contra hlt
     rw [decide_eq_false hlt] at he

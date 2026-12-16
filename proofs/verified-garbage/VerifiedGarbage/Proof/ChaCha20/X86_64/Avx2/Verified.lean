@@ -78,17 +78,19 @@ theorem lastT_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {p : Nat} (hle : eL
   obtain hL := eL_lt s₀
   obtain ⟨hm, hi⟩ := cst_of h hr9
   refine WP.seq (WP.mono (setup_ok (h.ctx0 hp hr9 rfl rfl) hm hi) fun s₁ ⟨hz₁, ym₁, m₁, g₁, rd₁, wr₁⟩ => ?_)
-  refine WP.seq (WP.mono (roundsS_ok vl (.inr rfl) hz₁ ym₁ 10) fun s₂ ⟨hz₂, _, sm₂⟩ => ?_)
-  obtain g₂ : s₂.gpr = s.gpr := sm₂.gpr.trans g₁
+  refine WP.seq (WP.mono (roundsS_ok vl (.inr rfl) hz₁ ym₁) fun s₂ ⟨hz₂, _, x, sm₂⟩ => ?_)
+  have h' := h.rax x
+  have hr9' : (s.setReg .rax x).gpr .r9 = _ := (RegUpd.gpr_setReg_of_ne _ _ (by decide)).trans hr9
+  obtain g₂ : s₂.gpr = (s.setReg .rax x).gpr := sm₂.gpr.trans (gprRax' g₁ x)
   obtain m₂ : s₂.mem = s.mem := sm₂.mem.trans m₁
   obtain hi₂ : Incs s₂.mem (s₂.gpr .r9) := by rw [m₂, g₂]; exact hi
-  refine WP.seq (WP.mono (last_ok (h.ctx0 hp hr9 g₂ (sm₂.wr.trans wr₁)) hi₂ hz₂) fun s₃ ⟨b₃, f₃, g₃, rd₃, wr₃⟩ => ?_)
-  obtain f₃' := wregs0 hr9 g₂ f₃
+  refine WP.seq (WP.mono (last_ok (h'.ctx0 hp hr9' g₂ (sm₂.wr.trans wr₁)) hi₂ hz₂) fun s₃ ⟨b₃, f₃, g₃, rd₃, wr₃⟩ => ?_)
+  obtain f₃' := wregs0 hr9' g₂ f₃
   rw [m₂] at f₃'
-  refine fromBufT_ok vl hp hle h hr9 (g₃.trans g₂) (rd₃.trans (sm₂.rd.trans rd₁))
+  refine fromBufT_ok vl hp hle h' hr9' (g₃.trans g₂) (rd₃.trans (sm₂.rd.trans rd₁))
     (wr₃.trans (sm₂.wr.trans wr₁)) f₃' fun k hk => ?_
-  rw [show ebp s₀ + BitVec.ofNat 64 k = s₂.gpr .r9 + BitVec.ofNat 64 k by rw [g₂, hr9], b₃ k (by omega_arith),
-    h.cntAt g₂ m₂, h.cntAt rfl rfl, ks_at h.dvd (by omega_arith) (by omega_arith), Nat.add_sub_cancel_left]
+  rw [show ebp s₀ + BitVec.ofNat 64 k = s₂.gpr .r9 + BitVec.ofNat 64 k by rw [g₂, hr9'], b₃ k (by omega_arith),
+    h'.cntAt g₂ m₂, h.cntAt rfl rfl, ks_at h.dvd (by omega_arith) (by omega_arith), Nat.add_sub_cancel_left]
 
 theorem last1T_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {p : Nat} (hle : eL s₀ - p ≤ 128)
     {s : State} (h : TInv (XA s₀) s₀ p s) (hr9 : s.gpr .r9 = ebp s₀) :
@@ -96,17 +98,19 @@ theorem last1T_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {p : Nat} (hle : e
   obtain hL := eL_lt s₀
   obtain ⟨hm, hi⟩ := cst_of h hr9
   refine WP.seq (WP.mono (setup1_ok (h.ctx0 hp hr9 rfl rfl) hm hi) fun s₁ ⟨hz₁, ym₁, m₁, g₁, rd₁, wr₁⟩ => ?_)
-  refine WP.seq (WP.mono (roundsS_ok vl (.inl rfl) hz₁ ym₁ 10) fun s₂ ⟨hz₂, _, sm₂⟩ => ?_)
-  obtain g₂ : s₂.gpr = s.gpr := sm₂.gpr.trans g₁
+  refine WP.seq (WP.mono (roundsS_ok vl (.inl rfl) hz₁ ym₁) fun s₂ ⟨hz₂, _, x, sm₂⟩ => ?_)
+  have h' := h.rax x
+  have hr9' : (s.setReg .rax x).gpr .r9 = _ := (RegUpd.gpr_setReg_of_ne _ _ (by decide)).trans hr9
+  obtain g₂ : s₂.gpr = (s.setReg .rax x).gpr := sm₂.gpr.trans (gprRax' g₁ x)
   obtain m₂ : s₂.mem = s.mem := sm₂.mem.trans m₁
   obtain hi₂ : Incs s₂.mem (s₂.gpr .r9) := by rw [m₂, g₂]; exact hi
-  refine WP.seq (WP.mono (last1_ok (h.ctx0 hp hr9 g₂ (sm₂.wr.trans wr₁)) hi₂ hz₂) fun s₃ ⟨b₃, f₃, g₃, rd₃, wr₃⟩ => ?_)
-  obtain f₃' := wregs0 hr9 g₂ f₃
+  refine WP.seq (WP.mono (last1_ok (h'.ctx0 hp hr9' g₂ (sm₂.wr.trans wr₁)) hi₂ hz₂) fun s₃ ⟨b₃, f₃, g₃, rd₃, wr₃⟩ => ?_)
+  obtain f₃' := wregs0 hr9' g₂ f₃
   rw [m₂] at f₃'
-  refine fromBufT_ok vl hp (by omega_arith) h hr9 (g₃.trans g₂) (rd₃.trans (sm₂.rd.trans rd₁))
+  refine fromBufT_ok vl hp (by omega_arith) h' hr9' (g₃.trans g₂) (rd₃.trans (sm₂.rd.trans rd₁))
     (wr₃.trans (sm₂.wr.trans wr₁)) f₃' fun k hk => ?_
-  rw [show ebp s₀ + BitVec.ofNat 64 k = s₂.gpr .r9 + BitVec.ofNat 64 k by rw [g₂, hr9], b₃ k (by omega_arith),
-    h.cntAt g₂ m₂, h.cntAt rfl rfl, ks_at h.dvd (by omega_arith) (by omega_arith), Nat.add_sub_cancel_left]
+  rw [show ebp s₀ + BitVec.ofNat 64 k = s₂.gpr .r9 + BitVec.ofNat 64 k by rw [g₂, hr9'], b₃ k (by omega_arith),
+    h'.cntAt g₂ m₂, h.cntAt rfl rfl, ks_at h.dvd (by omega_arith) (by omega_arith), Nat.add_sub_cancel_left]
 
 /-! ## At most 64 bytes, by `vg_chacha20_xor` -/
 
@@ -239,7 +243,7 @@ theorem smallT_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {p : Nat} (hle : e
   · exact scalarT_ok hp h₁
   · exact WP.mono (last1T_ok false hp hle h₁ r₁) fun _ d => d.fin hp
 
-theorem last3_eq (vl : Bool) : last3 vl = .seq (.block setup3) (.seq (roundsS vl 3 10) (.seq (.block
+theorem last3_eq (vl : Bool) : last3 vl = .seq (.block setup3) (.seq (roundsS vl 3) (.seq (.block
     ((addIn3 ++ xorSetT .xmm0 .xmm1 .xmm2 .xmm3 0 ++ xorSetT .xmm4 .xmm5 .xmm6 .xmm7 128 ++
       storeSetT .xmm8 .xmm9 .xmm10 .xmm11 0) ++
       ([.alu .add .rsi (.imm 256), .alu .sub .rdx (.imm 256)] : List Instr))) (fromBuf vl))) := rfl
@@ -252,30 +256,32 @@ theorem last3T_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {p : Nat} (hge : 2
   obtain ⟨hm, hi⟩ := cst_of h hr9
   rw [last3_eq vl]
   refine WP.seq (WP.mono (setup3_ok (h.ctx0 hp hr9 rfl rfl) hm hi) fun s₁ ⟨hz₁, ym₁, m₁, g₁, rd₁, wr₁⟩ => ?_)
-  refine WP.seq (WP.mono (roundsS3_ok vl hz₁ ym₁ 10) fun s₂ ⟨hz₂, _, sm₂⟩ => ?_)
-  obtain g₂ : s₂.gpr = s.gpr := sm₂.gpr.trans g₁
+  refine WP.seq (WP.mono (roundsS3_ok vl hz₁ ym₁) fun s₂ ⟨hz₂, _, x, sm₂⟩ => ?_)
+  have h' := h.rax x
+  have hr9' : (s.setReg .rax x).gpr .r9 = _ := (RegUpd.gpr_setReg_of_ne _ _ (by decide)).trans hr9
+  obtain g₂ : s₂.gpr = (s.setReg .rax x).gpr := sm₂.gpr.trans (gprRax' g₁ x)
   obtain m₂ : s₂.mem = s.mem := sm₂.mem.trans m₁
   obtain rd₂ : s₂.rd = s.rd := sm₂.rd.trans rd₁
   obtain wr₂ : s₂.wr = s.wr := sm₂.wr.trans wr₁
   obtain hi₂ : Incs s₂.mem (s₂.gpr .r9) := by rw [m₂, g₂]; exact hi
-  refine WP.seq (WP.block_append (WP.mono (last3_ok (h.ctxT hp hr9 hw (by decide) g₂ rd₂ wr₂) hi₂ hz₂)
+  refine WP.seq (WP.block_append (WP.mono (last3_ok (h'.ctxT hp hr9' hw (by decide) g₂ rd₂ wr₂) hi₂ hz₂)
     fun s₃ ⟨d₃, b₃, f₃, g₃, rd₃, wr₃⟩ => ?_))
-  obtain g₃' : s₃.gpr = s.gpr := g₃.trans g₂
-  refine WP.mono (advN_ok (s₀ := s₀) (p := p) (N := 256) (by decide) (by omega_arith) (by rw [g₃']; exact h.rsi)
-    (by rw [g₃']; exact h.rdx)) fun s₄ ⟨e₁, e₂, e₃, m₄, rd₄, wr₄⟩ => ?_
-  obtain gk : ∀ r, r ≠ .rsi → r ≠ .rdx → s₄.gpr r = s.gpr r := fun r a b => by rw [e₃ r a b, g₃']
-  rw [h.wregs hr9 g₂, m₂] at f₃
-  refine restT_ok vl hp (w := 256) (by omega_arith) (by omega_arith) h e₁
-    (by rw [gk _ (by decide) (by decide)]; exact h.r11) (by rw [gk _ (by decide) (by decide)]; exact hr9) e₂
+  obtain g₃' : s₃.gpr = (s.setReg .rax x).gpr := g₃.trans g₂
+  refine WP.mono (advN_ok (s₀ := s₀) (p := p) (N := 256) (by decide) (by omega_arith) (by rw [g₃']; exact h'.rsi)
+    (by rw [g₃']; exact h'.rdx)) fun s₄ ⟨e₁, e₂, e₃, m₄, rd₄, wr₄⟩ => ?_
+  obtain gk : ∀ r, r ≠ .rsi → r ≠ .rdx → s₄.gpr r = (s.setReg .rax x).gpr r := fun r a b => by rw [e₃ r a b, g₃']
+  rw [h'.wregs hr9' g₂, m₂] at f₃
+  refine restT_ok vl hp (w := 256) (by omega_arith) (by omega_arith) h' e₁
+    (by rw [gk _ (by decide) (by decide)]; exact h'.r11) (by rw [gk _ (by decide) (by decide)]; exact hr9') e₂
     (rd₄.trans (rd₃.trans rd₂)) (wr₄.trans (wr₃.trans wr₂))
     (fun r hr => by obtain ⟨_, b, c⟩ := calleeSaved_ne hr; exact gk r b c) (by rw [m₄]; exact f₃)
     (fun k hk => ?_) (fun k hk => ?_)
   · have x := d₃ k hk
-    rw [h.dst g₂, g₂, h.rsi, m₂, add_ofNat (edp s₀), h.src hp (by omega_arith) (by omega_arith), h.cntAt g₂ m₂,
+    rw [h'.dst g₂, g₂, h'.rsi, m₂, add_ofNat (edp s₀), h.src hp (by omega_arith) (by omega_arith), h'.cntAt g₂ m₂,
       h.cntAt rfl rfl] at x
     rw [m₄, x, ks_at h.dvd (by omega_arith) (by omega_arith), Nat.add_sub_cancel_left]
-  · rw [m₄, show ebp s₀ + BitVec.ofNat 64 k = s₂.gpr .r9 + BitVec.ofNat 64 k by rw [g₂, hr9],
-      b₃ k (by omega_arith), h.cntAt g₂ m₂, h.cntAt rfl rfl, ks_at h.dvd (by omega_arith) (by omega_arith),
+  · rw [m₄, show ebp s₀ + BitVec.ofNat 64 k = s₂.gpr .r9 + BitVec.ofNat 64 k by rw [g₂, hr9'],
+      b₃ k (by omega_arith), h'.cntAt g₂ m₂, h.cntAt rfl rfl, ks_at h.dvd (by omega_arith) (by omega_arith),
       show (p + 256 + k - p) / 64 = 4 + k / 64 by omega_arith, show (p + 256 + k - p) % 64 = k % 64 by omega_arith]
 
 theorem tail_eq (vl : Bool) : tail vl =
@@ -822,9 +828,10 @@ theorem last8_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {t : Nat} (hge : 38
     rw [m₁]; exact W2_frame _ (by decide) y₁ y₂ (Frame.refl _ _)
   refine WP.seq (WP.mono (roundsFor_ok vl hh h15 (by rw [g₁]; exact h.rcx) (by rw [wr₁]; exact hb) c₁.m8
     ⟨c₁.lo16, c₁.hi16⟩)
-    fun s₂ hr => ?_)
+    fun s₂ ⟨x, hr⟩ => ?_)
+  have h' := h.rax x
   obtain F₂ := F₁.trans hr.frame
-  obtain g₂ : s₂.gpr = s.gpr := hr.gpr.trans g₁
+  obtain g₂ : s₂.gpr = (s.setReg .rax x).gpr := hr.gpr.trans (gprRax' g₁ x)
   obtain rd₂ : s₂.rd = s.rd := hr.rd.trans rd₁
   obtain wr₂ : s₂.wr = s.wr := hr.wr.trans wr₁
   obtain hS₂ : stateAt s₂.mem (est s₀) = stateAt s.mem (est s₀) :=
@@ -852,7 +859,7 @@ theorem last8_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {t : Nat} (hge : 38
     rw [Offset.add_add]; exact Offset.contains_base _ (by lit_omega) (by lit_omega)
   obtain hds : XorBuf.DstAt true s₂.gpr (edp s₀ + BitVec.ofNat 64 (512 * t)) (edq s₀ + BitVec.ofNat 64 (512 * t)) :=
     XorBuf.DstAt.add (to := true) (g := s₂.gpr) (a := edp s₀) (b := edq s₀)
-      ⟨fun _ => by rw [g₂]; exact h.r11, fun e => nomatch e⟩ _
+      ⟨fun _ => by rw [g₂]; exact h'.r11, fun e => nomatch e⟩ _
   obtain o : ∀ {row : Nat} {x0 x1 x2 x3 : XReg}, row < 4 → (x0 ≠ .xmm12 ∧ x0 ≠ .xmm13 ∧ x0 ≠ .xmm14 ∧ x0 ≠ .xmm15) →
       (x1 ≠ .xmm12 ∧ x1 ≠ .xmm13 ∧ x1 ≠ .xmm14 ∧ x1 ≠ .xmm15) →
       (x2 ≠ .xmm12 ∧ x2 ≠ .xmm13 ∧ x2 ≠ .xmm14 ∧ x2 ≠ .xmm15) →
@@ -860,10 +867,10 @@ theorem last8_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {t : Nat} (hge : 38
       OutOk xorRow8 (Eff8 (edp s₀ + BitVec.ofNat 64 (512 * t)) (edq s₀ + BitVec.ofNat 64 (512 * t)) (ebp s₀))
         [dR3 (edq s₀ + BitVec.ofNat 64 (512 * t)), bR (ebp s₀) 0, bR (ebp s₀) 1] s₂.gpr s₂.rd s₂.wr
         row x0 x1 x2 x3 :=
-    fun hrow => xorRow8_out (by rw [g₂]; exact h.rsi) hds hr₂ hw₂ al (by rw [g₂]; exact h.rcx)
+    fun hrow => xorRow8_out (by rw [g₂]; exact h'.rsi) hds hr₂ hw₂ al (by rw [g₂]; exact h'.rcx)
       (by rw [wr₂]; exact hb) dbd.symm dba.symm hrow
   refine WP.seq (WP.block_append (WP.mono (finishWith_ok (out := xorRow8) hr.holds (st := est s₀)
-    (by rw [g₂]; exact h.rdi) (by rw [g₂]; exact h.rcx) (by rw [wr₂]; exact hst) (by rw [wr₂]; exact hb)
+    (by rw [g₂]; exact h'.rdi) (by rw [g₂]; exact h'.rcx) (by rw [wr₂]; exact hst) (by rw [wr₂]; exact hb)
     (incs_frame c₁.inc hr.frame hsl) hp.st_b hR
     (o (by decide) (by decide) (by decide) (by decide) (by decide))
     (o (by decide) (by decide) (by decide) (by decide) (by decide))
@@ -913,12 +920,12 @@ theorem last8_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {t : Nat} (hge : 38
       show (512 * t + 384 + (64 * j + k) - 512 * t) % 64 = k by omega_arith]
     rcases (by omega_arith : k / 16 = 0 ∨ k / 16 = 1 ∨ k / 16 = 2 ∨ k / 16 = 3)
       with h | h | h | h <;> simp only [h, Nat.reduceEqDiff, ite_true, ite_false]
-  obtain g₃' : s₃.gpr = s.gpr := g₃.trans g₂
-  refine WP.block_append (WP.mono (move67_ok (buf := ebp s₀) (by rw [g₃']; exact h.rcx)
+  obtain g₃' : s₃.gpr = (s.setReg .rax x).gpr := g₃.trans g₂
+  refine WP.block_append (WP.mono (move67_ok (buf := ebp s₀) (by rw [g₃']; exact h'.rcx)
     (by rw [wr₃, wr₂]; exact hb)) fun s₄ ⟨mv, F₄, g₄, rd₄, wr₄⟩ => ?_)
-  obtain g₄' : s₄.gpr = s.gpr := g₄.trans g₃'
-  refine WP.mono (adv8_ok (s₀ := s₀) (p := 512 * t) (by omega_arith) (by rw [g₄']; exact h.rsi)
-    (by rw [g₄']; exact h.rdx)) fun s₅ ⟨a₁, a₂, a₃, a₄, m₅, rd₅, wr₅⟩ => ?_
+  obtain g₄' : s₄.gpr = (s.setReg .rax x).gpr := g₄.trans g₃'
+  refine WP.mono (adv8_ok (s₀ := s₀) (p := 512 * t) (by omega_arith) (by rw [g₄']; exact h'.rsi)
+    (by rw [g₄']; exact h'.rdx)) fun s₅ ⟨a₁, a₂, a₃, a₄, m₅, rd₅, wr₅⟩ => ?_
   obtain nb : ∀ (a : Addr) (R : Region), R.Disjoint (bufR (ebp s₀)) → R.Contains a 1 → ∀ (r : Region),
       Region.Sub r (bufR (ebp s₀)) → ¬ r.Contains a 1 := fun a R hR hc r hs hc' => hR _ hc (hs _ hc')
   obtain F₃' : Frame [slotsR (ebp s₀), dR3 (edq s₀ + BitVec.ofNat 64 (512 * t)), bR (ebp s₀) 0, bR (ebp s₀) 1]
@@ -933,12 +940,12 @@ theorem last8_ok (vl : Bool) {s₀ : State} (hp : TPre s₀) {t : Nat} (hge : 38
       simp only [edq, edp] at he this ⊢; rwa [he] at this
     · exact fun hc => hdis _ (in_dR hk) (sq _ hc)
   refine WP.seq (WP.mono (Avx2Tail.fromBufY_ok vl hp (p := 512 * t + 384) (n := eL s₀ - (512 * t + 384))
-    (by omega_arith) (by omega_arith) a₁ (by rw [a₄ _ (by decide) (by decide) (by decide), g₄']; exact h.r11)
-    (by rw [a₃, g₄']; exact h.rcx) a₂ (by rw [rd₅, rd₄, rd₃, hr.rd, rd₁, h.rd])
+    (by omega_arith) (by omega_arith) a₁ (by rw [a₄ _ (by decide) (by decide) (by decide), g₄']; exact h'.r11)
+    (by rw [a₃, g₄']; exact h'.rcx) a₂ (by rw [rd₅, rd₄, rd₃, rd₂, h.rd])
     (by rw [wr₅, wr₄, wr₃, wr₂, h.wr]) (fun r hr => ?_) (fun k hk => ?_) (fun k hk => ?_)
     (fun k hk => ?_) ?_) fun s₆ d => Avx2Tail.fin_ok (d.fin hp))
   · obtain ⟨_, b, c⟩ := calleeSaved_ne hr
-    rw [a₄ r (r9_not_calleeSaved hr).1 b c, g₄']; exact h.keep r hr
+    rw [a₄ r (r9_not_calleeSaved hr).1 b c, g₄']; exact h'.keep r hr
   · rw [m₅, F₄ _ (by
       simp only [List.mem_singleton, forall_eq]
       exact nb _ _ hp.q_b (in_eqR (by omega_arith)) _ (slotsR_sub _))]
