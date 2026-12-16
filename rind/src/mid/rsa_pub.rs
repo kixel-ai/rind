@@ -222,7 +222,7 @@ impl RsaPublicKey {
         let mut m = [0u8; MAX_PUBLIC_MODULUS_BYTES];
         self.public_ifma(ifma, &mut m[..k], &x[..k])?;
         // As wide as `n`, without reading `m`'s value.
-        RsaPosInt::from_secret_bytes(&m[..k])
+        Ok(RsaPosInt::from_secret_bytes(&m[..k])?)
     }
 
     /// Writes `x^e mod n` to `out` by pyca/verified-garbage's routine, which

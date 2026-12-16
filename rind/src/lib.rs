@@ -6,6 +6,8 @@
     reason = "assembly ports and protocol steps take their operands flat, as the specs and C sources do"
 )]
 #![forbid(unused_must_use)]
+// `unsafe` lives in rind-low alone.
+#![deny(unsafe_code)]
 #![warn(
     clippy::alloc_instead_of_core,
     clippy::let_underscore_must_use,
@@ -39,28 +41,11 @@
 
 extern crate alloc;
 
-// Only where a build needs an operating system: aarch64's run-time CPU
-// detection and the `RIND_CPU_DISABLE_*` switches of debug builds.
-// `rind_std` (build.rs) marks the targets that have it.
-#[cfg(all(
-    not(test),
-    rind_std,
-    any(
-        debug_assertions,
-        rind_cpu_disable,
-        rind_abi_check,
-        rind_backend = "aarch64"
-    )
-))]
-extern crate std;
-
-/// Low level operations.
-///
-/// `unsafe` is allowed only here.
+/// Low level operations, in the rind-low crate: the only `unsafe` code.
 ///
 /// Examples: elliptic curve field operations,
 /// bignum arithmetic.
-mod low;
+use rind_low::low;
 
 /// Mid-level APIs.
 ///
@@ -725,10 +710,7 @@ pub mod key_wrap {
     pub use crate::mid::aes_kw::{AesKek, Mode};
 }
 
-/// CPU support.
-pub mod cpu {
-    pub use crate::low::cpu::{Dit, has_aes_hardware};
-}
+pub mod cpu;
 
 /// Random bytes from getrandom's source, the system's by default.
 ///

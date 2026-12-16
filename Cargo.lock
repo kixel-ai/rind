@@ -3266,16 +3266,14 @@ dependencies = [
  "blake2",
  "cfg-if",
  "chacha20",
- "crabgrind 0.4.0",
  "curve25519-dalek",
  "flate2",
  "getrandom 0.4.3",
  "hex",
  "libc",
- "libcrux-hacl-rs 0.0.7",
- "libcrux-macros",
  "num-bigint 0.5.1",
  "proptest",
+ "rind-low",
  "ruzstd",
  "serde",
  "serde_json",
@@ -3470,6 +3468,25 @@ dependencies = [
  "pkcs1",
  "rind",
  "serde_json",
+]
+
+[[package]]
+name = "rind-low"
+version = "0.6.0"
+dependencies = [
+ "argon2",
+ "aws-lc-rs",
+ "cfg-if",
+ "chacha20",
+ "crabgrind 0.4.0",
+ "curve25519-dalek",
+ "hex",
+ "libc",
+ "libcrux-hacl-rs 0.0.7",
+ "libcrux-macros",
+ "num-bigint 0.5.1",
+ "proptest",
+ "sha2 0.11.3",
 ]
 
 [[package]]

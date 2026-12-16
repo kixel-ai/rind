@@ -452,7 +452,7 @@ run = "sh/dispatch.sh task patch"
 # rind's low, mid, and high layers reference only the layers below them.
 [tests.structure]
 tier = "nightly"
-paths = ["rind/src/", "rind/Cargo.toml", "admin/structure"]
+paths = ["rind/src/", "rind-low/src/", "rind/Cargo.toml", "rind-low/Cargo.toml", "admin/structure"]
 run = "sh/dispatch.sh task structure"
 
 # admin/build-cost builds these against rind's public API, so a rename there

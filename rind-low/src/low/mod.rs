@@ -60,10 +60,11 @@ macro_rules! sixteen {
 mod macros;
 
 pub(crate) mod ct;
-#[cfg(test)]
+// rind's tests drive these, so its dev-dependency turns on `__test`.
+#[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) mod ct_binsec;
-#[cfg(test)]
+#[cfg(any(test, feature = "__test"))]
 #[cfg(any(
     rind_backend = "arm",
     rind_backend = "aarch64",
@@ -103,7 +104,7 @@ mod generic {
     // aarch64 runs this one.
     #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
     pub(crate) mod edwards25519_msm;
-    #[cfg(test)]
+    #[cfg(any(test, feature = "__test"))]
     pub(crate) mod ghash;
     // The register barrier MD5's steps and the 26-bit Poly1305 pass values
     // through.
@@ -266,6 +267,17 @@ mod generic {
 
 pub(crate) mod cpu;
 mod entry;
+pub(crate) mod p256;
+
+/// Why a `low` call failed, which `rind::Error` maps from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LowError {
+    /// An input or output was too long for its integer or buffer
+    /// (`rind::Error::WrongLength`).
+    WrongLength,
+    /// Argon2's memory could not be reserved (`rind::Error::OutOfMemory`).
+    OutOfMemory,
+}
 
 /// Whether `RIND_CPU_DISABLE_<id>` denies the CPU feature `id`, so a CPU with
 /// it also tests the code for one without. Only a debug build reads it, or a
@@ -350,7 +362,7 @@ pub(crate) use generic::blockwise::{Blockwise, UpdateBlocks, pad, sha256_digest,
 pub(crate) use generic::chacha20::{chacha20_block, hchacha20};
 pub(crate) use generic::ct_copy::{ct_copy, ct_select_i16};
 pub(crate) use generic::ct_equal::{ct_equal, ct_equal_word};
-#[cfg(test)]
+#[cfg(any(test, feature = "__test"))]
 #[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
 pub(crate) use generic::ghash::gcm_model;
 #[cfg(feature = "slh-dsa")]
@@ -496,11 +508,11 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::aes_cbc;
         pub(crate) use x86_64::aes_ctr;
         pub(crate) use x86_64::aes_gcm;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "__test"))]
         pub(crate) use x86_64::ct_sde;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "__test"))]
         pub(crate) use x86_64::cpu::force_vg_contracts;
-        #[cfg(all(test, feature = "ml-dsa"))]
+        #[cfg(all(any(test, feature = "__test"), feature = "ml-dsa"))]
         pub(crate) use x86_64::cpu::HaveAvx512Vl;
         pub(crate) use x86_64::bignum_add::bignum_add;
         pub(crate) use x86_64::bignum_add_p256::bignum_add_p256;
@@ -509,7 +521,7 @@ cfg_if::cfg_if! {
         pub(crate) use x86_64::bignum_bitsize::bignum_bitsize;
         pub(crate) use x86_64::bignum_cmp_lt::bignum_cmp_lt;
         pub(crate) use x86_64::bignum_coprime::bignum_coprime;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "__test"))]
         pub(crate) use x86_64::bignum_copy_row_from_table::bignum_copy_row_from_table;
         pub(crate) use x86_64::bignum_ctz::bignum_ctz;
         pub(crate) use x86_64::bignum_demont::bignum_demont;
@@ -636,7 +648,7 @@ cfg_if::cfg_if! {
         pub(crate) use aarch64::aes_cbc;
         pub(crate) use aarch64::aes_ctr;
         pub(crate) use aarch64::cpu::HaveCryptoExt;
-        #[cfg(test)]
+        #[cfg(any(test, feature = "__test"))]
         pub(crate) use aarch64::cpu::force_vg_contracts;
         pub(crate) use aarch64::aes_gcm;
         pub(crate) use aarch64::bignum_add::bignum_add;
