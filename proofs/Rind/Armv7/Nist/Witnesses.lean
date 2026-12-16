@@ -226,7 +226,7 @@ theorem p521Sha256Safe (h : Runs) (hs : HashChecks) : hypotheses_of% p521_ecdsa_
 theorem p521Sha384Safe (h : Runs) (hs : RunsSha512) : hypotheses_of% p521_ecdsa_sha384_verify_panic_free :=
   ⟨h, hs.2.1, hs, empty, trivial⟩
 
-theorem p256Sign(h : Runs) (hs : HashChecks) (hf : getrandom.Returns 16#usize) :
+theorem p256Sign (h : Runs) (hs : HashChecks) (hf : getrandom.Returns 16#usize) :
     hypotheses_of% p256_ecdsa_sign := by
   obtain ⟨kp, hk⟩ := p256KeyPair
   have hd := drbg_spec (sha256_hashSpec (blocks hs))
