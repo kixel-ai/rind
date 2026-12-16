@@ -62,7 +62,10 @@ fn shard_runner(
     let mut config = contextualize_config(config);
     let first = cases.next().unwrap();
     // Dealt as `sharded!` deals the default total.
-    let share = (0..usize::try_from(config.cases).unwrap()).skip(first).step_by(shards).len();
+    let share = (0..usize::try_from(config.cases).unwrap())
+        .skip(first)
+        .step_by(shards)
+        .len();
     config.cases = u32::try_from(share).unwrap();
     config.source_file = Some(file!());
     config.test_name = Some(test_name);
