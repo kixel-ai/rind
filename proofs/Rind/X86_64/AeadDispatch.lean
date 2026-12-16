@@ -470,7 +470,8 @@ Aeneas reads it as, and the tag through the slice iterator that `&[u8]`'s
 `IntoIterator` impl makes.
 
 `RandomizedNonceKey`'s draws its nonce through `SystemRandom`'s
-`RandomSource` impl, which the translation holds.
+`RandomSource` impl, which the translation holds. Both of its seals inline
+`random_nonce` and `seal_under`.
 -/
 
 namespace rind.x86_64.symmetric

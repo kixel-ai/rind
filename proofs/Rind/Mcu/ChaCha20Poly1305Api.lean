@@ -164,8 +164,7 @@ private theorem randomized_nonce_key_seal_separate_tag (he : ∃ e, low.entry.En
         chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs in_out.val) →
       Q (.Ok (n, tag), ct)) :
     k.seal_in_place_separate_tag (aead.one aad) in_out ⦃ Q ⦄ := by
-  unfold aead.RandomizedNonceKey.seal_in_place_separate_tag aead.RandomizedNonceKey.random_nonce
-    aead.RandomizedNonceKey.seal_under mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  unfold aead.RandomizedNonceKey.seal_in_place_separate_tag mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   generalize Std.Array.repeat 24#usize 0#u8 = A at hfill ⊢
   generalize Std.Array.repeat 16#usize 0#u8 = T
   have hfrom : (A.from_slice nonce).val = nonce.val := by
@@ -209,8 +208,7 @@ theorem randomized_nonce_key_seal_append_tag (he : ∃ e, low.entry.Entry.new_se
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
         tag.to_slice ⦃ out => Q (.Ok n, out) ⦄) :
     k.seal_in_place_append_tag AsMutInst ExtendInst (aead.one aad) in_out ⦃ Q ⦄ := by
-  unfold aead.RandomizedNonceKey.seal_in_place_append_tag aead.RandomizedNonceKey.random_nonce
-    aead.RandomizedNonceKey.seal_under mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  unfold aead.RandomizedNonceKey.seal_in_place_append_tag mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
   generalize Std.Array.repeat 24#usize 0#u8 = A at hfill ⊢
   generalize Std.Array.repeat 16#usize 0#u8 = T
   have hfrom : (A.from_slice nonce).val = nonce.val := by
