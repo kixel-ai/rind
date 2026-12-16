@@ -96,7 +96,9 @@ private theorem bind_ok {α β : Type} {x : Option α} {y : α} {k : α → Opti
 /-- The odd-block prologue and the even path share the same pair loop.
 The first branch skips its alignment padding, the second the entire loop. -/
 theorem pairs_layout (pairs odd rest : Prog) (o : Nat) {wo ro wp rp}
-    (ne : pairs ≠ .block []) (ho : layout odd (o+1) = some (wo, ro))
+    (ne : pairs ≠ .block [])
+    (plain : ∀ body, pairs = .ite (.flags .eq) (.block []) (.loop body (.flags .ne)) → False)
+    (ho : layout odd (o+1) = some (wo, ro))
     (hp : layout pairs (o+wo.length+2) = some (wp, rp))
     (hr : layout rest (o+wo.length+2) = some (wp, rp))
     (reach : wo.length + 2 + pairPadding pairs (o+wo.length+2) < 2^18 ∧ wp.length + 1 < 2^18) :
@@ -118,7 +120,7 @@ theorem pairs_layout (pairs odd rest : Prog) (o : Nat) {wo ro wp rp}
     rw [beq_self_eq_true]
     rfl
   exact bind_ok same (bind_ok hb (bind_ok hd rfl))
-  exact ne
+  all_goals first | exact ne | exact plain
 
 theorem ite_layout (t e : Prog) (o : Nat) (c : Rind.AArch64.Cond) {wt rt we re}
     (ne : t ≠ .block [])
