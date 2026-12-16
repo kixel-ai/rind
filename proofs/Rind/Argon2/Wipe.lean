@@ -12,6 +12,7 @@ fits. This models the stores, not Drop.
 
 ```rust
 pub fn zeroise<T: Zeroable>(v: &mut [T]) {
+    let () = T::ZERO_VALID;
     // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
     // makes all-zero bytes a valid `T`.
     unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };

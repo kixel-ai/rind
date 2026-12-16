@@ -25,7 +25,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     type DecapKey: Plain;
     /// An encapsulation key.
     #[doc(hidden)]
-    type EncapKey: Plain + Clone;
+    type EncapKey: Plain + Clone + low::Zeroable;
     /// A ciphertext.
     #[doc(hidden)]
     type Ciphertext: Plain + Clone + fmt::Debug + AsRef<[u8]>;
@@ -34,7 +34,7 @@ pub trait Algorithm: sealed::Sealed + fmt::Debug + Sized + Plain {
     type SharedSecret: Plain + AsRef<[u8; 32]>;
     /// A decapsulation key's seed.
     #[doc(hidden)]
-    type Seed: FixedArray<u8>;
+    type Seed: FixedArray<u8> + low::Zeroable;
 
     // The operations, each taking an `Internal`, which only rind can make, so
     // that no other crate calls them. Each algorithm's compile in rind, not in
@@ -352,7 +352,7 @@ pub trait Params:
     type Matrix: FixedArray<Poly>;
     /// An encoded encapsulation key: `384 * K + 32` bytes.
     #[doc(hidden)]
-    type EncapKeyBytes: FixedArray<u8>;
+    type EncapKeyBytes: FixedArray<u8> + low::Zeroable;
     /// A ciphertext: `32 * (DU * K + DV)` bytes.
     #[doc(hidden)]
     type CiphertextBytes: FixedArray<u8>;
@@ -512,7 +512,7 @@ pub trait Vector: FixedArray<Poly> {
     type MulCache: FixedArray<low::MlkemMulCache>;
     /// `K` encoded polynomials.
     #[doc(hidden)]
-    type Encoded: FixedArray<[u8; 384]>;
+    type Encoded: FixedArray<[u8; 384]> + low::Zeroable;
 }
 
 impl Vector for [Poly; 2] {

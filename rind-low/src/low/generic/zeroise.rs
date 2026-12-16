@@ -90,6 +90,11 @@ macro_rules! zeroable {
     // `impl` may begin a type, so the generic forms are their own arms
     // rather than an optional prefix, which the matcher finds ambiguous.
     (impl[$($generics:tt)*] $ty:ty => $variant:ident($($field:ty),+ $(,)?)) => {
+        #[allow(
+            unsafe_code,
+            reason = "this macro's checked claim; rind denies `unsafe_code`, which reaches \
+                      the expansion where the `rind_charon` build defines the macro in rind"
+        )]
         // SAFETY: `$variant` takes exactly these fields, each `Zeroable`, and
         // `ZERO_VALID` fails the build unless all-bits-zero is `$variant`.
         unsafe impl<$($generics)*> $crate::low::Zeroable for $ty {
@@ -106,6 +111,7 @@ macro_rules! zeroable {
         }
     };
     (impl[$($generics:tt)*] $ty:ty => $variant:ident) => {
+        #[allow(unsafe_code, reason = "as in the arm above")]
         // SAFETY: only a fieldless enum's variant casts to an integer, and
         // `ZERO_VALID` fails the build unless all-bits-zero is `$variant`.
         unsafe impl<$($generics)*> $crate::low::Zeroable for $ty {
@@ -121,6 +127,7 @@ macro_rules! zeroable {
         }
     };
     (impl[$($generics:tt)*] $ty:ty { $($field:tt),* $(,)? }) => {
+        #[allow(unsafe_code, reason = "as in the first arm")]
         // SAFETY: the pattern names every field of a struct, and each is
         // `Zeroable`.
         unsafe impl<$($generics)*> $crate::low::Zeroable for $ty {
