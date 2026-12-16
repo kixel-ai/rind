@@ -1251,8 +1251,8 @@ A change here is a change to the trust base.
  aesv8_gcm_8x_enc_192_spec,
  ct_compare_16_spec_generated,
  ct_compare_bytes_spec_generated,
- vg_aes_gcm_open_with_powers_aes_ffi,
- vg_aes_gcm_store_powers_aes_ffi] -/
+ vg_aes_gcm_open_prepared_aes_ffi,
+ vg_aes_gcm_prepare_aes_ffi] -/
 #guard_msgs (whitespace := lax) in
 #print axioms kdf.recipient_open_panic_free
 
