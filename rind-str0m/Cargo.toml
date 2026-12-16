@@ -1,6 +1,6 @@
 [package]
 name = "rind-str0m"
-version = "0.26.2"
+version = "0.26.1"
 edition = "2024"
 repository = "https://github.com/kixel-ai/rind"
 homepage = "https://rind.kixel.me"
