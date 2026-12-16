@@ -580,8 +580,8 @@ them to rind's algorithms. A mark also requires coverage of the Rust wrapper.
 rind's Rust around them from 256 bytes, using the proven contracts of rind's two- and six-block
 AVX2 kernels and assuming that the
 CPU-feature checks find AVX2 or AVX-512 VL. It uses those of its aarch64 ChaCha20, which earns
-a ?, and proves rind's Rust around them on the requests they run, from 192 to 255 bytes, from
-384 to 415, and from 448 with SVE2, and otherwise from 512 to 543, from 640 to 655, from 704 to
+a ?, and proves rind's Rust around them on the requests they run, from 192 to 255 bytes and from
+384 with SVE2, and otherwise from 512 to 543, from 640 to 655, from 704 to
 815, from 896 to 927, and from 960. It uses those of its x86_64 X25519 and Ed25519, which earn
 a ?, and proves rind's X25519 and Ed25519 API around them on CPUs with AVX-512 IFMA: the key
 types, which pass signing the digest and public key key-pair derivation wrote, and key loading.

@@ -122,7 +122,7 @@ theorem vg_open_rfc (key : Std.Array U8 32#usize) (nonce : Std.Array U8 12#usize
 
 /-- The lengths `seal_runs_vg` names, at which a CPU without SVE2 seals with
 VG's NEON routine. -/
-abbrev SealsNeon (len : Nat) : Prop := (577 ≤ len ∧ len ≤ 768) ∨ (897 ≤ len ∧ len ≤ 1024) ∨ 1217 ≤ len
+abbrev SealsNeon (len : Nat) : Prop := (577 ≤ len ∧ len ≤ 768) ∨ 897 ≤ len
 
 /-- The lengths `open_runs_vg` names, at which a CPU without SVE2 opens with
 VG's NEON routine. -/
