@@ -4,7 +4,8 @@ public import Rind.Aarch64.BnMontReturn
 @[expose] public section
 
 /-! The last subtraction, the masked copy, which clears the frame's working
-words, and the epilogue. Width four has its own straight-line copy. -/
+words except the top two accumulator words when `k >= 8`, and the epilogue.
+Width four has its own straight-line copy. -/
 
 open VG VG.AArch64 Rind.AArch64.BnMulMont rind.aarch64.asm rind.mont
 namespace rind.aarch64.bn
