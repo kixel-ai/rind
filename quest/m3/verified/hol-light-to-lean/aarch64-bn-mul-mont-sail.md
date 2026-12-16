@@ -11,7 +11,7 @@ Non-goals: changing the `bn_mul_mont` routine proofs (`BnMulMont.lean` already e
 Decided 2026-12-16 (maintainer, `/quest-import`): ✅ refine all 21 `bn_mul_mont` AArch64 instruction forms against the pinned Sail model in `ArmPilot` (rejected: relying on hardware cosimulation alone).
 
 Done: 13 forms whose words decode to clauses `admin/import-sail` already imports (`adcsZeroLeft`, `cmpFp`, `extrZeroLeft`, `ldrPost`, `loadFp`, `movSp`, `movZero`, `nop`, `saveFp`, `stpBack`, `stpZeros`, `subToSp`, `tstLow`) have refinements, `rindCovered` and `RindLegal` entries (`ldrPost` requires `t ≠ n`), witness coverage, inventory guards and decoding examples, and are marked `sail`. `proofs/README.md` lists them and the remaining eight.
-Their `bv_decide` proofs in `ArmPilot/MontWords.lean` add native axioms to `rindPilot`, so the `rindPilot` list in `ArmPilot/Axioms.lean` is stale until refreshed from the `#guard_msgs` output; `admin/prove lean ArmPilot` fails until then.
+Their `bv_decide` proofs in `ArmPilot/MontWords.lean` add native axioms to `rindPilot`; the `rindPilot` list in `ArmPilot/Axioms.lean` is refreshed with them, and `admin/prove lean` passes.
 
 Remaining: the 8 forms whose words need new Sail clauses.
 
@@ -27,8 +27,6 @@ For each, add the `PILOT` key in `admin/import-sail`, regenerate `ArmPilot/Gener
 - Verify: run `sh/subshell.sh vg -- admin/prove lean ArmPilot`, `admin/prove vg`, and `just ci` (`ledger`, `audit`, etc.).
 
 ## Waiting
-
-- Agent on a Linux host with Lean: run `sh/subshell.sh vg -- admin/prove lean ArmPilot` at this head and replace the `rindPilot` `#guard_msgs` block in `ArmPilot/Axioms.lean` with the printed list, which should add only `_private.ArmPilot.MontWords.0.ArmPilot.mont_{regs,imms,transfers,frame}._native.bv_decide.*` entries. Check: the rerun passes and no other axiom changed.
 
 - Maintainer (PC): run `admin/sail-snapshot` with the eight new `PILOT` entries on a Linux AArch64 host with the pinned Sail 0.20.3 (recipe and snapshot SHA in `admin/sail/provenance`), then `admin/import-sail --capture` to regenerate `ArmPilot/Generated`. Check: `admin/import-sail` reports no mismatch and the generated `dispatch` returns the new `Fields` for the bn_mul_mont words.
 
