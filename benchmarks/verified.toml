@@ -142,6 +142,8 @@
 # can single out that target from the other Poly1305 implementations.
 # MD5 on every architecture, whose portable Rust, the only code that
 # computes it, `proofs/` proves against RFC 1321.
+# X448 agreement on x86_64 and aarch64, proven through Aeneas over
+# fiat-crypto's field contracts, from the indexed add_a24 loop onward.
 # Apart from RSA-2048, below, every other rind
 # operation runs unverified code, such as
 # ChaCha20-Poly1305's one-pass routines, rind's copies of aws-lc's, on x86_64
@@ -170,6 +172,22 @@
 # loading and signing use the benchmark key's two 1024-bit primes, whose
 # 16-word Montgomery products are proven on BMI2 and ADX.
 #
+[[verified]]
+library = "rind"
+operations = ["x448-ecdh"]
+since = { added = "proofs/Rind/X86_64/X448.lean" }
+arch = "x86_64"
+proof = "rind's Lean proof of X448 agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X448.lean"
+
+[[verified]]
+library = "rind"
+operations = ["x448-ecdh"]
+since = { added = "proofs/Rind/X86_64/X448.lean" }
+arch = "aarch64"
+proof = "rind's Lean proof of X448 agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X448.lean"
+
 # A CPU with AVX-IFMA but not AVX-512 IFMA runs X25519's ladder on
 # verified-garbage's routine re-encoded by `admin/avx-ifma`, which rind's Lean
 # proof shows meets VG's contract from VG's proof. The re-encoded ladder

@@ -1,5 +1,5 @@
 module
-public import Rind.Curve448
+public import Rind.Curve448Clamp
 public import Rind.Bytes
 public import Rind.X86_64.Curve448.Funs
 public import Mathlib.Data.Nat.Log
@@ -25,7 +25,7 @@ Charon + Aeneas in `Rind.X86_64.Curve448.Funs`:
 
 namespace rind.x86_64.curve448.Scalar
 
-open low.generic.curve448
+open low.generic.curve448 rind.spec.curve448
 
 /-! ## `wordsNat`, byte-chunk, slice, and range helpers -/
 
@@ -84,36 +84,6 @@ theorem wordsNat_set (ws : List U64) (k : Nat) (hk : k < ws.length) (v : U64) :
         rw [mul_add, mul_one, pow_add]; ring
       rw [hpow]
       linarith
-
-theorem leNat_nil : leNat [] = 0 := rfl
-
-theorem leNat_cons (b : U8) (bs : List U8) : leNat (b :: bs) = b.val + 256 * leNat bs := by
-  simp [leNat, Nat.ofDigits]
-
-theorem leNat_append (a b : List U8) :
-    leNat (a ++ b) = leNat a + 2 ^ (8 * a.length) * leNat b := by
-  induction a with
-  | nil => simp [leNat_nil]
-  | cons x xs ih =>
-    simp only [List.cons_append, leNat_cons, ih, List.length_cons]
-    have : 2 ^ (8 * (xs.length + 1)) = 256 * 2 ^ (8 * xs.length) := by
-      rw [mul_add, mul_one, pow_add]; norm_num; ring
-    rw [this]; ring
-
-theorem leNat_lt (bs : List U8) : leNat bs < 2 ^ (8 * bs.length) := by
-  induction bs with
-  | nil => simp [leNat_nil]
-  | cons x xs ih =>
-    rw [leNat_cons, List.length_cons]
-    have hx := x.hBounds; simp only [UScalarTy.numBits] at hx
-    have : 2 ^ (8 * (xs.length + 1)) = 256 * 2 ^ (8 * xs.length) := by
-      rw [mul_add, mul_one, pow_add]; norm_num; ring
-    rw [this]; nlinarith
-
-theorem leNat_replicate_zero (n : Nat) : leNat (List.replicate n 0#u8) = 0 := by
-  induction n with
-  | zero => rfl
-  | succ k ih => rw [List.replicate_succ, leNat_cons, ih]; rfl
 
 theorem ORDER_WORDS_val : wordsNat ORDER_WORDS.val = n448 := by
   unfold ORDER_WORDS n448 wordsNat; decide

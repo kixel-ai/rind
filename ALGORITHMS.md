@@ -65,7 +65,7 @@ verified-garbage's routines re-encoded for it ✓.
 | PBKDF2 | rind |  |  |  |  |
 | Argon2id | Argon2's reference + rind |  |  |  | rind |
 | X25519 | verified-garbage ✓ |  |  |  |  |
-| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  |  |  |  |
+| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind ✓ |  |  |  |  |
 | Ed25519 | verified-garbage ✓ |  |  |  |  |
 | Ed448 | rind ⚡ + OpenSSL ✓ + fiat-crypto ✓ + rind ✓ | OpenSSL ✓ + fiat-crypto ✓ + rind ✓ |  |  |  |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + aws-lc + Graviola ⚡ | s2n-bignum ✓ + aws-lc + Graviola ⚡ |  |  |  |
@@ -180,7 +180,7 @@ with portable Rust in place of the assembly armv7 runs regardless.
 | PBKDF2 | verified-garbage ✓ + rind | rind |  |  |
 | Argon2id | libsodium + rind |  | rind |  |
 | X25519 | s2n-bignum ✓ |  | BoringSSL ✓ + curve25519-dalek ✓ | curve25519-dalek ✓ |
-| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
+| X448 | OpenSSL ✓ + fiat-crypto ✓ + rind ✓ |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | Ed25519 | s2n-bignum ✓ + Graviola ✓ + rind ✓ |  | curve25519-dalek ✓ + rind ✓ | curve25519-dalek ✓ + rind ✓ |
 | Ed448 | OpenSSL ✓ + fiat-crypto ✓ + rind |  | fiat-crypto ✓ + rind | OpenSSL ✓ + fiat-crypto ✓ + rind on 64-bit limbs, fiat-crypto ✓ + rind on 32-bit limbs |
 | P-256 ECDH, ECDSA | verified-garbage ✓ + s2n-bignum ✓ + Graviola |  | fiat-crypto ✓ + rind ⚡ + Graviola ⚡ | fiat-crypto ✓ + rind + Graviola ⚡ |
@@ -1364,7 +1364,9 @@ for loose limbs took 178 ns for both operations. Both widths form the
 ladder's AA + 39081 E by splitting each single-limb product at the
 radix and folding the last carry into the low and middle limbs. This
 leaves a loose sum for the next multiply.
-Fiat-crypto's Coq proof covers only its own operations.
+Fiat-crypto's Coq proof covers only its own operations. On x86_64 and
+aarch64, Lean proves the Rust products, ladder and all-zero rejection
+against RFC 7748 over those field contracts.
 Differential tests check the port's
 residues and bounds and the whole ladder against big-integer arithmetic.
 DHKEM(X448, HKDF-SHA512) uses this agreement with RFC 9180's KEM ID 0x0021.

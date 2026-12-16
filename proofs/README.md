@@ -122,7 +122,7 @@ Lean axioms grouped by source. Each quoted upstream axiom is listed by declarati
 
 | Restates | Under `proofs/Rind/` unless linked | Checked |
 |---|---|---|
-| fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 32- and 64-bit Solinas arithmetic | `Armv7/Nist/Fiat::fiat_p256_add_spec`, `Armv7/Nist/Fiat::fiat_p256_sub_spec`, `Armv7/Nist/Fiat::fiat_p256_opp_spec`, `Armv7/Nist/Fiat::fiat_p256_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_to_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_nonzero_spec`, `Armv7/Nist/Fiat::fiat_p256_selectznz_spec`, `Armv7/Nist/Fiat::fiat_p256_set_one_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_add_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_add_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_sub_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_opp_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_from_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_nonzero_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_selectznz_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_set_one_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_add_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_from_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_set_one_spec`, `X86_64/Curve448Fiat::fiat_p448_add_spec`, `X86_64/Curve448Fiat::fiat_p448_sub_spec`, `X86_64/Curve448Fiat::fiat_p448_opp_spec`, `X86_64/Curve448Fiat::fiat_p448_carry_spec`, `X86_64/Curve448Fiat::fiat_p448_relax_spec`, `X86_64/Curve448Fiat::fiat_p448_selectznz_spec`, `X86_64/Curve448Fiat::fiat_p448_from_bytes_spec`, `X86_64/Curve448Fiat::fiat_p448_to_bytes_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_add_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_sub_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_opp_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_carry_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_relax_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_selectznz_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_carry_mul_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_carry_square_spec` | `admin/prove quotes` checks the generated contracts, bounds, calls and pinned Rust before and after the importer edits. `admin/prove bytes` checks against upstream. Trust the Rust printer, the edits' semantics and the Lean restatements. |
+| fiat-crypto's Coq synthesis lemmas for 32-bit Montgomery and 32- and 64-bit Solinas arithmetic | `Armv7/Nist/Fiat::fiat_p256_add_spec`, `Armv7/Nist/Fiat::fiat_p256_sub_spec`, `Armv7/Nist/Fiat::fiat_p256_opp_spec`, `Armv7/Nist/Fiat::fiat_p256_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_to_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_nonzero_spec`, `Armv7/Nist/Fiat::fiat_p256_selectznz_spec`, `Armv7/Nist/Fiat::fiat_p256_set_one_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_add_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_from_montgomery_spec`, `Armv7/Nist/Fiat::fiat_p256_scalar_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_add_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_sub_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_opp_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_from_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_nonzero_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_selectznz_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_set_one_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_add_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_from_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_to_montgomery_spec`, `Armv7/Nist/P384/Fiat::fiat_p384_scalar_set_one_spec`, `X86_64/Curve448Fiat::fiat_p448_add_spec`, `X86_64/Curve448Fiat::fiat_p448_sub_spec`, `X86_64/Curve448Fiat::fiat_p448_opp_spec`, `X86_64/Curve448Fiat::fiat_p448_carry_spec`, `X86_64/Curve448Fiat::fiat_p448_relax_spec`, `X86_64/Curve448Fiat::fiat_p448_selectznz_spec`, `X86_64/Curve448Fiat::fiat_p448_from_bytes_spec`, `X86_64/Curve448Fiat::fiat_p448_to_bytes_spec`, `Aarch64/Curve448Fiat::fiat_p448_add_spec`, `Aarch64/Curve448Fiat::fiat_p448_sub_spec`, `Aarch64/Curve448Fiat::fiat_p448_opp_spec`, `Aarch64/Curve448Fiat::fiat_p448_carry_spec`, `Aarch64/Curve448Fiat::fiat_p448_relax_spec`, `Aarch64/Curve448Fiat::fiat_p448_selectznz_spec`, `Aarch64/Curve448Fiat::fiat_p448_from_bytes_spec`, `Aarch64/Curve448Fiat::fiat_p448_to_bytes_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_add_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_sub_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_opp_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_carry_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_relax_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_selectznz_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_carry_mul_spec`, `Armv7/Nist/P521/Fiat::fiat_p521_carry_square_spec` | `admin/prove quotes` checks the generated contracts, bounds, calls and pinned Rust before and after the importer edits. `admin/prove bytes` checks against upstream. Trust the Rust printer, the edits' semantics and the Lean restatements. |
 | Vale's procedures for HACL\*'s AES-GCM | `X86_64/ValeAesGcm::counter_block_spec`, `X86_64/ValeAesGcm::gcm128_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_encrypt_opt_spec`, `X86_64/ValeAesGcm::gcm128_decrypt_opt_spec`, `X86_64/ValeAesGcm::gcm256_decrypt_opt_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's SAW proof of SHA-512 (x86_64 AVX) | `X86_64/AwsLc::compress_avx_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
 | aws-lc-verification's NSym proof of SHA-512 (aarch64 scalar) | `Aarch64/AwsLc::compress_aligned_spec` | `admin/prove quotes` checks the docstring excerpts and wrapper bindings. `admin/prove bytes` checks the upstream pins and object code. |
@@ -2648,8 +2648,8 @@ pyca/verified-garbage's, and agreement on those with AVX-IFMA alone to rind's
 re-encoding of VG's ladder, in `Rind/X86_64/X25519Agreement.lean`, which `admin/prove`
 also writes for aarch64, armv7 and portable. On portable,
 `Rind/Portable/Curve25519.lean` proves both multiplications through dalek
-without a CPU check. The agreement model leaves the NIST curves and X448
-opaque. Both pointer widths run the same four-word glue and zero check.
+without a CPU check. The portable agreement model leaves the NIST curves
+and X448 opaque. Both pointer widths run the same four-word glue and zero check.
 
 - `x25519_generate`: the key's scalar is the 32 drawn bytes, read
   little-endian, it holds its public key, and a failed draw is refused;
@@ -2685,6 +2685,26 @@ The public key runs on dalek on every CPU. `dalekX25519_eq_rfcx25519`
 relates the spec of `dalek_mul_base_clamped_spec` and
 `dalek_mul_clamped_spec` to the common result.
 `ladder_neon_spec` uses the HOL Light definition equivalence.
+
+On x86_64 and aarch64, `Rind/X86_64/X448.lean` and its generated copy
+prove X448 against `rind.spec.rfcx448`. The Armv7 and portable dispatch
+models leave X448 opaque.
+
+- `x448_generate` and `x448_from_scalar` retain the original 56 bytes
+  little-endian. They reject a failed draw and a wrong length respectively.
+  `x448_public_key` gives the 56-byte encoding for base point 5.
+- `x448_agree` checks the peer length, decodes all 448 bits and rejects
+  an all-zero output through the target's `ct_equal_spec`. Otherwise
+  `x448_shared_secret` exposes the 56 little-endian result bytes.
+- The translated ladder clamps a copy of the scalar. Its invariant relates
+  the remaining bits and swap flag to the RFC ladder, including inversion
+  at zero. `Curve448Field.lean` proves the shared 8×56-bit Karatsuba products
+  and the loose bound for `AA + 39081 E`. The last carry folds into limbs
+  0 and 4 because 2^448 is congruent to 1 + 2^224 modulo p448.
+  `Curve448Fiat.lean` supplies the quote-checked fiat-crypto contracts.
+  Ed448 field equality uses the generated fixed-block and byte comparison
+  contracts. Equal encoding lengths make the compared prefix the whole
+  encoding, and only a zero result means equality.
 
 On armv7, `Rind/Armv7/Nist/` proves the P-256 operations on eight
 32-bit limbs. `Pack` and `Coordinates` connect them to the 64-bit words of
@@ -3406,22 +3426,24 @@ the Rust key enums, DHKEM transcript and setup entry points. The results are
 conditional on the matching suite and key descriptors and the results of
 the underlying agreement or KEM operations.
 
-- `setup.x25519_parse` checks the length and preserves all 32 bytes.
+- `setup.x25519_parse` and `setup.x448_parse` check the length and preserve
+  all 32 or 56 bytes respectively.
   `setup.p256_parse`, `p384_parse` and `p521_parse` apply the shared SEC 1
   proof to agreement. Compressed and parity-correct hybrid encapsulations
   produce an uncompressed point for agreement. `recipient_length`,
   `recipient_hybrid` and `recipient_parse` cover the stricter DH recipient
   key parser. `dh_encap` and `dh_decap` use the KEM's KDF and hash the
   original encapsulation followed by the recipient's public encoding.
-- `setup.dh_derive_x25519` connects the expanded bytes to X25519 scalar
-  loading. `dh_derive_p256`, `dh_derive_p384` and `dh_derive_p521` connect
+- `setup.dh_derive_x25519` and `setup.dh_derive_x448` connect the expanded
+  bytes to scalar loading. KEM 0x0021 uses HKDF-SHA512 and 56 bytes. `dh_derive_p256`, `dh_derive_p384` and `dh_derive_p521` connect
   the translated `find_map` to `deriveNist` through `find_map_u8_spec`.
   Each attempt expands the one-byte counter, masks the first octet and
   invokes the curve's scalar loader. The result is the first accepted
   key pair or `ScalarOutOfRange` after all 256 attempts. These statements
   take the selected DH descriptor and KDF as inputs.
 - `setup.dh_private` proves scalar serialization, including the P-521 order
-  bound. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
+  bound. X448 serializes the original unclamped bytes under RFC 9180
+  erratum 7121. `mlkem_seed` and `xwing_seed` prove serialization of retained seeds.
   `PublicHandle` and `PrivateHandle` associate each concrete variant with
   its live `KemModel` key. `pq_encap` and `pq_decap` transfer the KEM outputs
   to HPKE. Both ciphertext parsers reject incorrect lengths.
@@ -3437,12 +3459,12 @@ definitions, the macros and the calls through the table. As in
 `Setup/FunsExternal.lean`, they detect source drift. The mapping from a live
 boxed key to its KEM, allocation and drop remain trusted.
 
-- `derive_x25519`, `derive_p256`, `derive_p384` and `derive_p521` apply
+- `derive_x25519`, `derive_x448`, `derive_p256`, `derive_p384` and `derive_p521` apply
   the translated scalar derivations with the corresponding descriptor.
-  `load_x25519` and `load_nist` wrap the scalar loaders. `encap_dh` keeps
+  `load_x25519`, `load_x448` and `load_nist` wrap the scalar loaders. `encap_dh` keeps
   the random draw and key-generation outcome, then applies each curve's
-  agreement proof. `decap_dh` composes the SEC 1 or X25519 parse, agreement
-  and transcript, including rejection. X448 is outside these statements.
+  agreement proof. `decap_dh` composes the SEC 1, X25519 or X448 parse,
+  agreement and transcript, including rejection.
 - `derive_mlkem` covers ML-KEM-512, ML-KEM-768 and ML-KEM-1024.
   `derive_xwing` covers MLKEM768-X25519. Both pass the labeled SHAKE256
   seed to the KEM's proof and preserve its key invariant. `load_pq` and
@@ -6512,6 +6534,11 @@ Curve25519 vectors and against rind on random scalars and coordinates.
 The tests exercise both settings of bit 255 of every non-canonical
 coordinate in the masked range, small-order inputs, and scalar clamping.
 X-Wing's spec tests call the same ladder.
+
+`rfcx448` runs directly on Wycheproof's 56-byte inputs and against rind
+on random scalars and coordinates. For KEM 0x0021, the RFC 9180 vectors
+check the unclamped private bytes (erratum 7121) and the HKDF-SHA512
+shared secret from the ladder output and the transmitted public keys.
 
 The Ed25519 tests use the executable group operations in
 `Rind/SpecTest/Upstream.lean` to exercise hashing, clamping, and encodings.
