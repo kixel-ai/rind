@@ -36,6 +36,7 @@ jobs:
             rustc: stable
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,6 +92,7 @@ jobs:
             target: aarch64-unknown-linux-musl
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       CARGO_BUILD_TARGET: ${{ matrix.target }}
     steps:
@@ -127,6 +129,7 @@ jobs:
   # natively. The android job tests Android's.
   i686-windows:
     runs-on: windows-latest
+    timeout-minutes: 120
     env:
       CARGO_BUILD_TARGET: i686-pc-windows-msvc
     steps:
@@ -159,6 +162,7 @@ jobs:
   # NEON-denied one natively where its CPU has AArch32, and qemu the rest.
   armv7:
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,7 +180,8 @@ jobs:
   # whose aws-lc does not build for wasm; then the adapters' tests on
   # wasm32-unknown-unknown in Node.
   wasm:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -198,7 +203,8 @@ jobs:
       matrix:
         shell: [s390x, powerpc, riscv64]
 
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
+    timeout-minutes: 200
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -213,7 +219,8 @@ jobs:
   # runs, forced on x86_64 so it runs without emulation. The recipe lints and
   # tests it with the checks a debug build has.
   portable:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-latest' }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -228,6 +235,7 @@ jobs:
   # devices' code is only built, since GitHub has no iOS device to run it.
   ios:
     runs-on: macos-latest
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -290,6 +298,7 @@ jobs:
             minutes: 140
 
     runs-on: ubuntu-latest
+    timeout-minutes: 160
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
