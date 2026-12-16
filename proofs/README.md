@@ -3639,8 +3639,9 @@ models it the same way, for `Rind/<Arch>/Dispatch.lean` to call. The signature A
 `ecdsa::PublicKey` each ECDSA key's parser and verifier, through function
 pointers, and P-256's and P-384's ECDSA key generation draws through a `dyn
 RandomSource`; `Rind/X86_64/EcdsaDispatch.lean`, which `admin/prove` also
-writes for aarch64, models them for P-256 with SHA-256 and P-384 with
-SHA-384, each with fixed-length signatures, and verification with DER ones, over `Rind/X86_64/SignatureBuffer.lean`'s model of
+writes for aarch64, models them for P-256 with SHA-256, P-384 with SHA-384, and
+P-521 with SHA-512, each with fixed-length signatures, and verification on each
+curve with any of the three hashes and either encoding, over `Rind/X86_64/SignatureBuffer.lean`'s model of
 `Buffer::write`, whose closure returns a borrow of its argument.
 
 SHA-384, SHA-512, and SHA-512/256, from the digest API to aws-lc's block
@@ -5146,6 +5147,14 @@ transliterates it:
   key if N is under 2048 bits, and otherwise accepts exactly the signatures
   RSASSA-PKCS1-V1_5-VERIFY accepts under (N, E) with SHA-256's
   `DigestInfo`, or RSASSA-PSS-VERIFY with MGF1-SHA-256 and a 32-byte salt;
+- `rsa_pss_sha256_any_salt_verify_spec` and its SHA-384 and SHA-512 siblings:
+  the same for `verify::PSS_SHA256_ANY_SALT` and theirs, with a salt of any
+  length;
+- `rsa_pkcs1_sha1_verify_spec`, `rsa_pkcs1_1024_sha256_verify_spec`,
+  `rsa_pkcs1_1024_sha512_verify_spec`, `rsa_pkcs1_3072_sha384_verify_spec`:
+  the same for the `verify::legacy` algorithms, each with its own hash and
+  smallest modulus, under `Sha1Blocks` for SHA-1 and `RunsSha512` for SHA-384
+  and SHA-512;
 - `rsa2048_mont_products`: on a CPU with BMI2 and ADX, a 2048-bit modulus's
   Montgomery products, s2n-bignum's Karatsuba routines and Montgomery
   reduction, return their results.
@@ -5194,7 +5203,7 @@ after the return that the Linux object lacks.
 `bn_mulx4x_mont` and `bn_sqrx8x_mont` take.
 `PublicKey::verify` reaches each algorithm's verification through a function
 pointer, and a key keeps its encoding in a `WaitOnce`, which
-`Rind/X86_64/RsaDispatch.lean` models for these two algorithms and for key
+`Rind/X86_64/RsaDispatch.lean` models for these algorithms and for key
 loading, a load leaving the cell empty. On aarch64 Linux and macOS,
 `Rind/Aarch64/RsaMont.lean`'s `mont_products` proves the Montgomery
 products for `MontArgs`'s inputs from the axiom restating
@@ -5360,10 +5369,13 @@ stated within that constructor's post, for every key it returns.
   PKCS#8, SPKI, PKCS#1's public and private keys, and DER ECDSA signatures;
 - x86_64, in `Rind/X86_64/PanicFree.lean`: EC agreement and ECDSA keys from
   PKCS#8 and SEC 1 on P-256, P-384, and P-521; ECDSA public keys and fixed
-  and DER verification under them; Ed25519 public keys and verification under
+  and DER verification under them, with SHA-256, SHA-384, or SHA-512 on each
+  curve (`Rind/X86_64/EcdsaPanicFree.lean` states those whose hash is another
+  curve's); Ed25519 public keys and verification under
   them on every CPU tier; X25519 and NIST ECDH with any peer key; RSA public
   keys from PKCS#1 and SPKI with PKCS#1 v1.5 and PSS SHA-256 verification
-  under them, and RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
+  under them; RSA verification with any loaded key by PSS with any salt length
+  and by each `verify::legacy` algorithm; RSA key pairs from PKCS#8 and PKCS#1; AES-GCM, GCM
   (including its custom-IV separate-tag open), ChaCha20-Poly1305, and
   XChaCha20-Poly1305 opening, and AES-KW and KWP unwrapping; ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation;
@@ -5379,26 +5391,31 @@ stated within that constructor's post, for every key it returns.
 - aarch64: `admin/prove` writes x86_64's file without its RSA and AVX-512
   IFMA sections, which aarch64 has no proof of yet, and its copy of
   `XWingApi.lean` gives X-Wing's with and without SHA-3;
-- the portable backend covers RSA public keys, their SHA-256 verification
-  and SLH-DSA verification in `Rind/Portable/PanicFree.lean`.
+- the portable backend covers RSA public keys, the same RSA verification
+  as x86_64, and SLH-DSA verification in `Rind/Portable/PanicFree.lean`.
   `Rind/Portable/MlKem.lean` covers ML-KEM
   ciphertexts, encapsulation and decapsulation keys, and decapsulation
   without CPU assumptions. Its copy of `XWingApi.lean` covers seed import,
   encapsulation key parsing and decapsulation over portable ML-KEM-768;
 - armv7, in `Rind/Armv7/PanicFree.lean`: X25519 agreement, Ed25519 public
   keys and verification, and AES-GCM, GCM, ChaCha20-Poly1305, and
-  XChaCha20-Poly1305 opening;
+  XChaCha20-Poly1305 opening; in `Rind/Armv7/Rsa.lean`, RSA verification with
+  any salt length and by each `verify::legacy` algorithm; and in its copy of
+  `EcdsaPanicFree.lean`, ECDSA public keys and verification with another
+  curve's hash, all for messages under 2^32 bytes;
 - ESP32-S3, in `Rind/Mcu/PanicFree.lean`, covers ChaCha20-Poly1305 and
   XChaCha20-Poly1305 opening with the split 26-bit Poly1305 implementation.
 
 Not covered yet, since no theorem states the entry point:
 `rind::KeyPair::from_pkcs8`, RSA-OAEP key loading, the Ed25519, ECDSA, and SLH-DSA
-SPKI and PKCS#8 wrappers, agreement SPKI and X25519 PKCS#8 loading, RSA and ECDSA
-verification with the digests no theorem models, and aarch64's RSA.
+SPKI and PKCS#8 wrappers, agreement SPKI and X25519 PKCS#8 loading, RSA
+verification by `PKCS1_SHA384`, `PKCS1_SHA512`, `PSS_SHA384`, and `PSS_SHA512`,
+and aarch64's RSA.
 
 HPKE has entry-point theorems in `HpkeConstructors.lean`, `HpkeSetup.lean`
 and `Hpke.lean`. Those entry points still need `PanicFree` corollaries, as
-do x86_64 RSA-OAEP encryption and decryption, portable X25519 agreement,
+do x86_64 RSA-OAEP encryption and decryption, armv7's RSA and ECDSA key
+loading and its SHA-256 RSA and matched-hash ECDSA verification, portable X25519 agreement,
 X-Wing ciphertext parsing, and Ed25519 public
 key parsing and verification on both portable limb widths and ESP32-S3.
 
@@ -5928,7 +5945,10 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   same decoders to the agreement API.
 - `Rind/X86_64/EcdsaPublicKey.lean`, on both targets: the signature API's
   P-256, P-384, and P-521 `ecdsa::PublicKey::new` of every SEC 1 point form, over
-  `sec1::hybrid` and each curve's `PublicKey::decompress`;
+  `sec1::hybrid` and each curve's `PublicKey::decompress`, with each curve's own
+  hash and, as `public_key_new_fixed` and `public_key_new_asn1`, any other;
+  `Rind/X86_64/EcdsaPanicFree.lean`, on both targets and armv7: that
+  verification with another curve's hash never panics;
   `Rind/X86_64/P256Decompress.lean` and `Rind/X86_64/P384Decompress.lean`, on
   both targets: that `from_x962_compressed` returns the point SEC 1's
   decompression names, or an error when there is none.

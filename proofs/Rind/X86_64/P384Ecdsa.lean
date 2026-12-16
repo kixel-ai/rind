@@ -1784,12 +1784,17 @@ theorem vk_from_x962_spec (h : Runs) (hheld : Held) (bytes : Slice U8) :
 
 /-! ## The generic ECDSA layer, `high::ecdsa`, at P-384 -/
 
-theorem from_bytes_reduced_spec (bytes : Slice U8) (hl : bytes.length = 48) :
+theorem from_bytes_reduced_spec (bytes : Slice U8) (hl : bytes.length ≤ 48) :
     mid.p384.Scalar.Insts.RindHighCurveScalar.from_bytes_reduced bytes ⦃ sc =>
       scNat sc = beNat bytes.val % n384 ⦄ := by
   unfold mid.p384.Scalar.Insts.RindHighCurveScalar.from_bytes_reduced mid.p384.Scalar.from_bytes_reduced
-  step with be_any_size_48_spec bytes hl as ⟨o, w, ho, hw⟩
-  subst ho
+  have hlt : beNat bytes.val < 2 ^ 384 :=
+    lt_of_lt_of_le (beNat_lt bytes.val) (by
+      rw [show (2 : Nat) ^ 384 = 256 ^ 48 by norm_num]
+      exact Nat.pow_le_pow_right (by norm_num) hl)
+  step with be_any_size_6_spec bytes as ⟨o, ho⟩
+  rw [ite_eq_left hlt] at ho
+  obtain ⟨w, rfl, hw⟩ := ho
   simp only [core.option.Option.ok_or, core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   step as ⟨r, hr⟩
   simp only [core.result.Result.unwrap, WP.spec_ok]
@@ -1806,7 +1811,7 @@ def ecdsaVerifyOutcome (Q : nist.Point) (dg sig : List U8) (r : core.result.Resu
       ecdsaP384Verifies Q (beNat (dg.take 48) % n384) (beNat (sig.take 48)) (beNat (sig.drop 48))) ∧
     r = .Err .BadSignature)
 
-theorem hash_to_scalar_spec (dg : Slice U8) (hdg : 48 ≤ dg.length) :
+theorem hash_to_scalar_spec (dg : Slice U8) :
     high.ecdsa.hash_to_scalar P384C dg ⦃ r =>
       ∃ e, r = .Ok e ∧ scNat e = beNat (dg.val.take 48) % n384 ⦄ := by
   unfold high.ecdsa.hash_to_scalar
@@ -1820,10 +1825,10 @@ theorem hash_to_scalar_spec (dg : Slice U8) (hdg : 48 ≤ dg.length) :
       simp only [WP.spec_ok]
       rw [List.take_of_length_le]
       have : ¬ dg.length > 48 := by simpa [Slice.len] using hle
-      simp only [Slice.length] at hdg this ⊢; omega
+      simp only [Slice.length] at this ⊢; omega
   intro h48 hh48
-  have hl : h48.length = 48 := by
-    simp only [Slice.length, hh48, List.length_take]; simp only [Slice.length] at hdg; omega
+  have hl : h48.length ≤ 48 := by
+    simp only [Slice.length, hh48, List.length_take]; omega
   step with from_bytes_reduced_spec h48 hl as ⟨e, he⟩
   rw [hh48] at he
   exact ⟨e, rfl, he⟩
@@ -1833,7 +1838,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
     (key : high.ecdsa.VerifyingKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (Q : nist.Point) (hk : VKey Q key.public_key) (hQo : P384OrderOf Q) (msg sig dg : Slice U8)
     (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 48 ≤ dg.length) :
+    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.VerifyingKey.verify P384C hinst key msg sig ⦃ r => ecdsaVerifyOutcome Q dg.val sig.val r ⦄ := by
   unfold high.ecdsa.VerifyingKey.verify
   step
@@ -1873,7 +1878,7 @@ theorem ecdsa_verify_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
         simp only [bind_ok]
         rw [hdg']
         simp only [bind_ok]
-        step with hash_to_scalar_spec dg hdg as ⟨r4, e, hr4, he⟩
+        step with hash_to_scalar_spec dg as ⟨r4, e, hr4, he⟩
         subst hr4
         simp only [bind_ok, mid.p384.VerifyingKey.Insts.RindHighCurvePublicKeyScalar.raw_ecdsa_verify]
         obtain ⟨hQ, -, hpt, hc⟩ := hk
@@ -2122,7 +2127,7 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
     (key : high.ecdsa.SigningKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (hd : scNat key.private_key.scalar < n384)
     (msg random sig dg : Slice U8) (hrnd : random.length = 16) (d : high.digest.Digest) (hhash : hinst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 48 ≤ dg.length) :
+    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.SigningKey.rfc6979_sign_with_random P384C hinst key msg random sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 48) % n384) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.rfc6979_sign_with_random
@@ -2148,7 +2153,7 @@ theorem rfc6979_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
   simp only [core.result.Result.Insts.CoreOpsTry.branch, bind_ok]
   rw [hdg']
   simp only [bind_ok]
-  step with hash_to_scalar_spec dg hdg as ⟨r1, e, hr1, he⟩
+  step with hash_to_scalar_spec dg as ⟨r1, e, hr1, he⟩
   subst hr1
   simp only [bind_ok]
   step as ⟨s2, back2, hs2, hs2l, hback2⟩
@@ -2215,7 +2220,7 @@ theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
     (key : high.ecdsa.SigningKey high.curve.P384 mid.p384.StaticPrivateKey mid.p384.VerifyingKey mid.p384.Scalar)
     (hd : scNat key.private_key.scalar < n384)
     (msg sig dg : Slice U8) (d : high.digest.Digest) (hhash : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 48 ≤ dg.length) :
+    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.SigningKey.sign P384C hinst key msg sig ⦃ r =>
       ecdsaSignOutcome (scNat key.private_key.scalar) (beNat (dg.val.take 48) % n384) sig.length r ⦄div := by
   unfold high.ecdsa.SigningKey.sign mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
@@ -2227,7 +2232,7 @@ theorem ecdsa_sign_spec (h : Runs) (hvg : RunsP384) (hfill : getrandom.Returns 1
   rcases fr with _ | ferr
   · simp only [core.result.Result.map_err, uncurry, bind_ok, core.result.Result.Insts.CoreOpsTry.branch]
     exact rfc6979_spec h hvg hinst.HashInst hdrbg key hd msg ((Array.repeat 16#usize 0#u8).from_slice fs).to_slice sig dg
-      (by simp only [Slice.length, Array.val_to_slice]; exact ((Array.repeat 16#usize 0#u8).from_slice fs).property) d hhash hdg' hdg
+      (by simp only [Slice.length, Array.val_to_slice]; exact ((Array.repeat 16#usize 0#u8).from_slice fs).property) d hhash hdg'
   · simp only [core.result.Result.map_err, uncurry, bind_tc_ok, bind_ok, core.result.Result.Insts.CoreOpsTry.branch,
       
       mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once,

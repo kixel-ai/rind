@@ -49,6 +49,10 @@ theorem rsaVerify (h : Runs) (hc : HashChecks) : hypotheses_of% pkcs1_sha256_ver
   exact ⟨h, sha256Blocks hc.1 hc.2.1 hc.2.2.1 hc.2.2.2, pk, n, e, hk,
     empty, empty, by decide, by decide, trivial⟩
 
+theorem rsaVerifyLong (h : Runs) (hs : RunsSha512) : hypotheses_of% rsa_sha512_verify_panic_free := by
+  obtain ⟨pk, n, e, hk⟩ := loaded h hs.2.1
+  exact ⟨h, hs, pk, n, e, hk, empty, empty, by decide, by decide, trivial⟩
+
 end rind.armv7.witness
 
 /-- info: rind.armv7.witness.reduceLimb witnesses rind.armv7.mont.reduce_limb_spec; outside facts: [] -/
@@ -289,3 +293,67 @@ end rind.armv7.witness
  mont.nohw] -/
 #guard_msgs in
 #print axioms pss_sha256_verify
+
+/-- info: rind.armv7.witness.rsaVerify witnesses rind.armv7.rsa_sha256_any_salt_1024_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa_sha256_any_salt_1024_verify_panic_free using witness.rsaVerify
+
+/-- info: 'rind.armv7.rsa_sha256_any_salt_1024_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ sha256_block_data_order_hw_spec_generated,
+ sha256_block_data_order_neon_spec_generated,
+ sha256_block_data_order_nohw_spec_generated,
+ mont.neon,
+ mont.nohw] -/
+#guard_msgs in
+#print axioms rsa_sha256_any_salt_1024_verify_panic_free
+
+/-- info: rind.armv7.witness.rsaVerify witnesses rind.armv7.rsa_sha1_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rsa_sha1_verify_panic_free using witness.rsaVerify
+
+/-- info: 'rind.armv7.rsa_sha1_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ sha1_block_data_order_hw_spec_generated,
+ sha1_block_data_order_neon_spec_generated,
+ sha1_block_data_order_nohw_spec_generated,
+ mont.neon,
+ mont.nohw] -/
+#guard_msgs in
+#print axioms rsa_sha1_verify_panic_free
+
+/-- info: rind.armv7.witness.rsaVerifyLong witnesses rind.armv7.rsa_sha512_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ ∃ o, low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness rsa_sha512_verify_panic_free using witness.rsaVerifyLong
+
+/-- info: 'rind.armv7.rsa_sha512_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ ct_compare_16_spec_generated,
+ ct_compare_bytes_spec_generated,
+ sha512_block_data_order_neon_spec_generated,
+ sha512_block_data_order_nohw_spec_generated,
+ mont.neon,
+ mont.nohw] -/
+#guard_msgs in
+#print axioms rsa_sha512_verify_panic_free

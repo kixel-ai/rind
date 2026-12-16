@@ -613,6 +613,40 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms rsa_sha256_verify_panic_free
 
+/-- info: rind.portable.witness.rsaVerifySafe witnesses rind.portable.rsa_sha256_any_salt_1024_verify_panic_free; outside facts: [(∃
+     e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_sha256_any_salt_1024_verify_panic_free using witness.rsaVerifySafe
+
+/-- info: 'rind.portable.rsa_sha256_any_salt_1024_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_sha256_any_salt_1024_verify_panic_free
+
+/-- info: rind.portable.witness.rsaSha1VerifySafe witnesses rind.portable.rsa_sha1_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧ low.generic.sha1.sha1_compress_blocks = witness.sha1Model] -/
+#guard_msgs in
+#check_witness rsa_sha1_verify_panic_free using witness.rsaSha1VerifySafe
+
+/-- info: 'rind.portable.rsa_sha1_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_sha1_verify_panic_free
+
+/-- info: rind.portable.witness.rsaSha512VerifySafe witnesses rind.portable.rsa_sha512_verify_panic_free; outside facts: [(∃ e,
+     low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧ low.entry.Entry.assert_held = Aeneas.Std.Result.ok ()] -/
+#guard_msgs in
+#check_witness rsa_sha512_verify_panic_free using witness.rsaSha512VerifySafe
+
+/-- info: 'rind.portable.rsa_sha512_verify_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rsa_sha512_verify_panic_free
+
 /-- info: rind.portable.witness.rsaLoadVerifySafe witnesses rind.portable.rsa_spki_verify_panic_free; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,

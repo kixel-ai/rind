@@ -285,6 +285,7 @@ proofs/Rind/Aarch64/P521Ecdsa.lean
 proofs/Rind/Aarch64/P521Signature.lean
 proofs/Rind/Aarch64/KeyLoad.lean
 proofs/Rind/Aarch64/EcdsaPublicKey.lean
+proofs/Rind/Aarch64/EcdsaPanicFree.lean
 proofs/Rind/Aarch64/P384Decompress.lean
 proofs/Rind/Aarch64/P521Msm.lean
 proofs/Rind/Aarch64/MlKemCoding.lean
@@ -395,6 +396,7 @@ proofs/Rind/Armv7/P256Signature.lean
 proofs/Rind/Armv7/P256KeyCheck.lean
 proofs/Rind/Armv7/KeyLoad.lean
 proofs/Rind/Armv7/EcdsaPublicKey.lean
+proofs/Rind/Armv7/EcdsaPanicFree.lean
 proofs/Rind/Armv7/P384Dispatch.lean
 proofs/Rind/Armv7/P521Dispatch.lean
 proofs/Rind/Armv7/X25519Bytes.lean

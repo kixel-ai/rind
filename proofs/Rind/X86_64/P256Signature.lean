@@ -3,6 +3,7 @@ public import Rind.X86_64.Nist.Funs
 public import Rind.X86_64.P256KeyCheck
 public import Rind.Slice
 public import Rind.X86_64.Hmac
+public import Rind.X86_64.Sha512
 public import Rind.Der.EcdsaSig
 @[expose] public section
 open Aeneas Aeneas.Std Result rind.spec rind.x86_64.nist
@@ -401,6 +402,31 @@ def ecdsaDerVerdict (Q : P256Point) (e : Nat) (sig : List U8) (r : core.result.R
 big-endian, mod n. -/
 def sha256E (msg : List U8) : Nat :=
   (BitVec.fromBEBytes (sha256.hash (bv msg))).toNat % n256
+
+/-- The integer ECDSA signs for `msg` with any hash `H`: its digest's first
+`k` bytes, `k` the length of a scalar, read big-endian, mod `n`. -/
+def digestE (H : List Byte → List Byte) (k n : Nat) (msg : List U8) : Nat :=
+  beNat ((ofBv (H (bv msg))).take k) % n
+
+/-- The digest the ECDSA layer hashes `msg` to, with any hash that meets
+`HashSpec`. -/
+theorem ecdsa_digest_spec {T C S : Type} {inst : high.hash.Hash T C S} {H : List Byte → List Byte}
+    {B L : Nat} {Abs : List U8 → S → Prop} {CAbs : List U8 → C → Prop}
+    (hs : HashSpec inst H B L maxInput Abs CAbs) (msg : Slice U8) (hm : msg.length ≤ maxInput) :
+    ∃ d dg, inst.hash msg = ok d ∧
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+      dg.length = L ∧ dg.val = ofBv (H (bv msg.val)) := by
+  obtain ⟨d, hd, hL, hdb⟩ : ∃ d, inst.hash msg = ok d ∧ outLen d.algorithm = L ∧
+      digestBytes d = H (bv msg.val) := by
+    have h1 := hs.hash_spec msg hm
+    generalize inst.hash msg = r at h1 ⊢
+    cases r <;> simp_all
+  obtain ⟨dg, hdg, hdl, hdv⟩ : ∃ dg, high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
+      dg.length = outLen d.algorithm ∧ bv dg.val = digestBytes d := by
+    have h1 := digest_as_ref_spec d
+    generalize high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
+    cases r <;> simp_all
+  exact ⟨d, dg, hd, hdg, hdl.trans hL, by rw [← hdb, ← hdv, ofBv_bv]⟩
 
 /-- The digest the ECDSA layer hashes `msg` to, given the block functions'
 contracts, encodes `sha256E`'s integer. -/
