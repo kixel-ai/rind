@@ -25,4 +25,4 @@ if [[ $target == armv7-* ]]; then
     export NEXTEST_PROFILE=emulated QEMU_CPU=max
     profile=(--release)
 fi
-exec cargo nextest run -p rind -p rind-tests --tests --target "$target" --locked "${profile[@]}"
+exec cargo nextest run -p rind -p rind-low -p rind-tests --tests --target "$target" --locked "${profile[@]}"

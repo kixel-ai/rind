@@ -149,7 +149,7 @@ export MIRIFLAGS=-Zmiri-disable-isolation
 # target, since cargo-miri runs a test with the environment it was built in,
 # which wins over the run's.
 export RIND_REPLAY=$PWD/target/miri-replay/$target
-args=(-p rind -p rind-tests --locked --target "$target" --lib --test it)
+args=(-p rind -p rind-low -p rind-tests --locked --target "$target" --lib --test it)
 filter="$filter and (kind(lib) | test(/^(unit|cpu|debug)::/))"
 
 # A 32-bit target checks what its width changes: the arithmetic on 32-bit
@@ -193,7 +193,7 @@ replayed=(
 )
 rm -rf "$RIND_REPLAY"
 mkdir -p "$RIND_REPLAY"
-cargo nextest run -p rind --locked --lib -E "$(printf 'test(=%s) | ' "${replayed[@]}")none()"
+cargo nextest run -p rind-low --locked --lib -E "$(printf 'test(=%s) | ' "${replayed[@]}")none()"
 # A name that matches no test records nothing, so it fails here rather than
 # letting Miri skip what it replaced.
 for name in "${replayed[@]}"; do

@@ -136,7 +136,7 @@ set -- --no-fail-fast "$@"
 # rind's unit tests mark its secrets through the `__ctgrind` hooks.
 # `tests/it/wycheproof.rs` stays out; TESTING.md says why, above "Tiers".
 if [ "$suite" = all ] || [ "$suite" = unit ]; then
-    cargo nextest run -p rind -p rind-tests --lib --test it --features __ctgrind "$@"
+    cargo nextest run -p rind -p rind-low -p rind-tests --lib --test it --features __ctgrind "$@"
 fi
 
 # Each adapter's `ctgrind` module of `tests/it` marks the secrets it hands

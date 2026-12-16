@@ -7,10 +7,10 @@
 # thirdparty/ test vectors, the hang bounds, the flake's toolchain) can reach
 # every crate, so it selects --workspace, as does a non-empty ALL. --lib keeps
 # only the crates with a library, which `cargo test --doc` requires. --no-dependents-on-low, for
-# `just check`, keeps only rind-tests among rind's dependents when the diff changes rind only
-# under rind/src/low/, outside the CPU dispatch every primitive shares: that
-# code is private, so rind's own tests cover it, and `just ci` still runs the
-# dependents.
+# `just check`, keeps only rind-tests among rind's dependents when the diff
+# leaves rind alone and changes rind-low only under rind-low/src/low/, outside
+# the CPU dispatch every primitive shares: that code is internal, so rind's
+# own tests cover it, and `just ci` still runs the dependents.
 set -euo pipefail
 
 usage="usage: sh/select.sh CHANGED_FILE [ALL] [--lib|--no-dependents-on-low]"
@@ -75,9 +75,10 @@ done
 # A crate selected only for its tests changes no library its own dependents
 # link, so they are not selected through it.
 edges=$(jq -r '.packages[] | .name as $n | .dependencies[] | select(.path != null) | [.name, $n, (.kind // "normal")] | @tsv' <<<"$metadata")
-if [[ "$mode" == --no-dependents-on-low ]] && grep -q '^rind/' "$changed" &&
-    ! grep '^rind/' "$changed" | grep -qvE '^rind/src/low/' &&
-    ! grep -qE '^rind/src/low/((mod|entry|cpu|mcdt|mcdt_none|macros|abi|inline_assembly_safety)\.rs|abi/.+|[^/]+/(mod|cpu)\.rs)$' "$changed"; then
+if [[ "$mode" == --no-dependents-on-low ]] && grep -q '^rind-low/' "$changed" &&
+    ! grep -q '^rind/' "$changed" &&
+    ! grep '^rind-low/' "$changed" | grep -qvE '^rind-low/src/low/' &&
+    ! grep -qE '^rind-low/src/low/((mod|entry|cpu|mcdt|mcdt_none|macros|abi|inline_assembly_safety)\.rs|abi/.+|[^/]+/(mod|cpu)\.rs)$' "$changed"; then
     edges=$(awk '$1 != "rind" || $2 == "rind-tests"' <<<"$edges")
 fi
 grew=1

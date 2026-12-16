@@ -2,7 +2,7 @@
 
 //! Architectural x86_64 CPUID and XGETBV register reading and decoding.
 //!
-//! Shared between `rind::low::x86_64::cpu` and the `rind-cpuid` tool so
+//! Shared between `rind_low::low::x86_64::cpu` and the `rind-cpuid` tool so
 //! `rind-cpuid` cannot drift from `rind`'s runtime feature and family
 //! detection. Microarchitectural stepping/model gates stay outside this module
 //! in callers so they can be pruned independently.

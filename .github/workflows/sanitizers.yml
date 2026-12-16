@@ -68,7 +68,7 @@ jobs:
       # The fallback paths each slower CPU runs, the Rust ones among them
       # instrumented.
       - name: Tests on each denied CPU tier
-        run: sh/cpu-tiers.sh cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" -p rind -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'
+        run: sh/cpu-tiers.sh cargo nextest run "$FIPS205" --release --target="$(rustc --print host-tuple)" -p rind -p rind-low -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'
 
   # ThreadSanitizer: data races between threads, which needs the standard
   # library built with it. Miri checks the portable backend's races; this
@@ -97,4 +97,4 @@ jobs:
           tool: cargo-nextest@0.9.149
 
       - name: Tests
-        run: cargo nextest run --release --target="$(rustc --print host-tuple)" -p rind -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'
+        run: cargo nextest run --release --target="$(rustc --print host-tuple)" -p rind -p rind-low -p rind-tests --lib --test it -E 'kind(lib) | test(/^unit::/)'

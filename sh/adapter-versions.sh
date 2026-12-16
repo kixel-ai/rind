@@ -18,8 +18,10 @@ fi
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# rind-low is rind's internal crate, released at rind's version, not an
+# adapter of any upstream.
 adapters='.packages[]
-| select((.name | startswith("rind-")) and .publish == null)'
+| select((.name | startswith("rind-")) and .name != "rind-low" and .publish == null)'
 if [[ "${1:-}" == --list ]]; then
     cargo metadata --no-deps --format-version 1 | jq -r "$adapters | .name"
     exit

@@ -83,6 +83,9 @@ if grep -qE '^[a-z]+(\([^)]*\))?!:' <<<"$subjects"; then
     done
 fi
 for package in $published; do
+    # rind-low's API is internal, hidden, and rind's alone, which pins its
+    # exact version, so a change to it is never marked or checked.
+    [[ "$package" != rind-low ]] || continue
     # Only its library's source and manifest reach a crate's API.
     grep -qE "^$package/(src/|Cargo\.toml$|build\.rs$)" <<<"$changed" || continue
     # A crate new in this branch has no baseline to compare with.

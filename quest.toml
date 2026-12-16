@@ -63,14 +63,14 @@ rind-fuzz = ["rind-tests/tests/oracle/"]
 tier = "pr"
 cpu_features = true
 paths = [
-  "rind/src/low/x86_64/", "rind/src/low/aarch64/", "rind/src/low/arm/",
-  "rind/src/low/abi*.rs", "rind/src/low/abi/", "rind/src/low/mod.rs",
-  "rind/src/low/macros.rs", "rind/src/lib.rs", "rind-low/",
-  "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs", "rind-tests/build.rs",
-  "rind/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
+  "rind-low/src/low/x86_64/", "rind-low/src/low/aarch64/", "rind-low/src/low/arm/",
+  "rind-low/src/low/abi*.rs", "rind-low/src/low/abi/", "rind-low/src/low/mod.rs",
+  "rind-low/src/low/macros.rs", "rind-low/src/lib.rs", "rind/src/lib.rs",
+  "admin/parse-asm/", "sh/abi-check.sh", "rind/build.rs", "rind-low/build.rs", "rind-tests/build.rs",
+  "rind/Cargo.toml", "rind-low/Cargo.toml", "rind-tests/Cargo.toml", "Cargo.toml", "Cargo.lock",
   "flake.nix", "flake.lock",
 ]
-inputs = ["rind/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
+inputs = ["rind/src/", "rind-low/src/", "rind-tests/tests/", "thirdparty/", "clippy.toml", ".config/nextest.toml"]
 run = "sh/dispatch.sh task abi-check"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
@@ -126,7 +126,7 @@ run = "sh/dispatch.sh task gh"
 # An adapter's manifest holds both its version and its upstream requirement.
 [tests.versions]
 tier = "pr"
-paths = ["**/Cargo.toml", "sh/adapter-versions.sh"]
+paths = ["**/Cargo.toml", "rind/build.rs", "rind-low/build.rs", "sh/adapter-versions.sh", "sh/build-rs-copies.sh"]
 run = "sh/dispatch.sh task versions"
 
 # ALGORITHMS.md's sources share the overview's pins and the license manifest.
@@ -210,7 +210,7 @@ run = "sh/dispatch.sh task vet"
 # the scripts' self-tests.
 [tests.ledger]
 tier = "pr"
-paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", "proofs/", "rind/src/", "thirdparty/s2n-bignum/"]
+paths = ["docs/audit/overview.md", "Cargo.lock", "**/Cargo.toml", "proofs/", "rind/src/", "rind-low/src/", "thirdparty/s2n-bignum/"]
 inputs = [
   ".gitignore",
   "**/.gitignore",
@@ -262,6 +262,7 @@ paths = [
   "rind*/Cargo.toml",
   "rind*/LICENSE",
   "rind/src/",
+  "rind-low/src/",
   "admin/import-sail",
   "admin/sail-snapshot",
   "admin/sail/",
@@ -353,7 +354,7 @@ run = "sh/dispatch.sh task site"
 # build skips, and which a toolchain bump can break.
 [tests.cross]
 tier = "nightly"
-paths = ["rind/src/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
+paths = ["rind/src/", "rind-low/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
 run = "sh/dispatch.sh task cross"
 
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
@@ -377,6 +378,7 @@ run = "sh/dispatch.sh task wasm"
 tier = "nightly"
 paths = [
   "rind/Cargo.toml",
+  "rind-low/",
   "rind-ring/src/",
   "rind-rustls/src/",
   "rind-aws-lc-rs/src/",
@@ -402,6 +404,7 @@ paths = [
   "rind/src/",
   "rind/Cargo.toml",
   "rind/build.rs",
+  "rind-low/",
   "Cargo.toml",
   "Cargo.lock",
   "flake.nix",
@@ -427,13 +430,14 @@ run = "sh/dispatch.sh task vartime"
 tier = "pr"
 os = ["linux"]
 paths = [
-  "rind/src/low/generic/poly1305_32*.rs",
-  "rind/src/low/generic/blockwise.rs",
-  "rind/src/low/generic/hide.rs",
-  "rind/src/low/generic/mul16.rs",
-  "rind/src/low/portable/poly1305.rs",
-  "rind/src/low/vartime_planted.rs",
-  "rind/build.rs",
+  "rind-low/src/low/generic/poly1305_32*.rs",
+  "rind-low/src/low/generic/blockwise.rs",
+  "rind-low/src/low/generic/hide.rs",
+  "rind-low/src/low/generic/mul16.rs",
+  "rind-low/src/low/portable/poly1305.rs",
+  "rind-low/src/low/vartime_planted.rs",
+  "rind-low/build.rs",
+  "rind-low/Cargo.toml",
   "rind/Cargo.toml",
   "Cargo.lock",
   "admin/esp32s3-poly1305",
@@ -463,6 +467,7 @@ paths = [
   "rind/src/",
   "rind/Cargo.toml",
   "rind/build.rs",
+  "rind-low/",
   "rind-rustls/src/",
   "rind-rustls/Cargo.toml",
   "rind-rustls/build.rs",

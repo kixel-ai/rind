@@ -109,20 +109,20 @@ module rs '^(rind[^/]*/|admin/[^/]+/(src/|Cargo\.toml$)|fuzz/|thirdparty/|Cargo\
     tools='cargo jq rustfmt rustfmt-unstable python3' check-tools='cargo-nextest clippy-driver timeout' check fix
 # The map admin/test-scope scopes `just check`'s rind tests by, against the
 # tests `cargo nextest list` finds: on a change to the map, its script, or a
-# test, or one adding or deleting a file under rind/src/{low,mid,high}/ (see
+# test, or one adding or deleting a file under rind-low/src/low/ or rind/src/{mid,high}/ (see
 # below), but not an edit there, which changes no mapping.
 module scope '^(admin/test-scope(\.toml)?$|rind-tests/)' \
     tools='python3 cargo cargo-nextest clippy-driver' check
 module patch '^(patch/|rind-ring/|rind-aws-lc-rs/|(rind/)?Cargo\.toml$|sh/patch\.sh$)' tools='cargo' fix
 module deny '(^|/)Cargo\.(toml|lock)$|^deny\.toml$' tools='cargo-deny' check
 module vet '(^|/)Cargo\.(toml|lock)$|^supply-chain/' tools='cargo-vet' check
-module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind/src/low/(aarch64|generic/fiat|x86_64)/)' \
+module ledger '^(proofs/(allowed-axioms\.jsonl$|upstream-statements/|README\.md$|.*\.lean$)|docs/audit/overview\.md$|admin/(ledger(-test)?|tcb-allowlist|olean-audit(\.lean|-fixtures/.*)|lean-(modules|translations)(-test)?|memory-budget(-test)?|prove(-(bytes|fork-dependents)(-test)?)?|vg-bytes|check-quote(\.sh|-test)|translation-cache(\.sh|-test)|proof-quotes(-test)?|(lean_axioms|lean_source)\.py|external-kernels(-test)?|import-(fiat|hacl|proof-quotes|dalek)|dalek-(closure|test)|upstream)$|thirdparty/s2n-bignum/|rind-low/src/low/(aarch64|generic/fiat|x86_64)/)' \
     tools='python3 git flock' check fix
-module versions '^(rind-[^/]+/Cargo\.toml$|sh/adapter-versions\.sh$)' tools='cargo jq' check
-module license '^(rind/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
+module versions '^(rind-[^/]+/Cargo\.toml$|rind(-low)?/build\.rs$|sh/(adapter-versions|build-rs-copies)\.sh$)' tools='cargo cmp diff jq' check
+module license '^(rind(-low)?/src/|proofs/|LICENSE$|rind[^/]*/(LICENSE|Cargo\.toml)$|admin/(sail/|(import-sail|sail-snapshot|scan-license|check-upstream-license|upstream-licenses\.toml)$|(aes-gcm-x86|chacha20poly1305-x86)/[^/]*\.lean$))' \
     tools='cmp find grep python3' check fix
-module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tools='python3' check
-module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
+module testing '^(TESTING\.md$|admin/testing$|rind(-low)?/src/|rind-tests/|fuzz/)' tools='python3' check
+module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind(-low)?/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
@@ -152,14 +152,15 @@ declare -A only=() skip=()
     if [[ "$word" == -* ]]; then skip[$name]=1; else only[$name]=1; fi
 done
 
-# Whether the branch added or deleted a file under rind/src/{low,mid,high}/,
-# a rename's two sides included, which can change admin/test-scope's map.
+# Whether the branch added or deleted a file under rind-low/src/low/ or
+# rind/src/{mid,high}/, a rename's two sides included, which can change
+# admin/test-scope's map.
 layout=
 if [[ -z "$all" ]]; then
     layout=$({
         git diff --name-only --no-renames --diff-filter=AD "$merge_base"
         git ls-files --others --exclude-standard
-    } | grep -E '^rind/src/(low|mid|high)/' || true)
+    } | grep -E '^(rind/src/(mid|high)|rind-low/src/low)/' || true)
 fi
 
 selected=()
@@ -341,7 +342,7 @@ step() {
             # leaves out so it sees every unit test.
             if [[ -n "$filter" ]]; then
                 mapfile -t scoped <<<"$filter"
-                run python3 admin/test-scope units -p rind -p rind-tests "${scoped[@]:0:${#scoped[@]}-2}"
+                run python3 admin/test-scope units -p rind -p rind-low -p rind-tests "${scoped[@]:0:${#scoped[@]}-2}"
             elif names rind "${packages[@]}"; then
                 run python3 admin/test-scope units "${packages[@]}" --tests
             fi
@@ -350,7 +351,7 @@ step() {
             if [[ -n "$filter" ]]; then
                 # The other crates in a run of their own, so the filter never
                 # drops their tests.
-                run cargo nextest run -p rind -p rind-tests "${scoped[@]}" --locked --no-tests=warn --cargo-profile test-fast
+                run cargo nextest run -p rind -p rind-low -p rind-tests "${scoped[@]}" --locked --no-tests=warn --cargo-profile test-fast
                 if ((${#rest[@]} > 0)); then
                     run cargo nextest run "${rest[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
                 fi
@@ -419,9 +420,9 @@ step() {
                 # script needs libclang. Use the workflow's minimal toolchain
                 # on Linux, which has no clippy. macOS has Xcode's libclang.
                 if [[ $(uname -s) == Linux ]]; then
-                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-tests --features __ctgrind --lib --tests --locked
+                    RUSTC_WORKSPACE_WRAPPER='' run sh/subshell.sh ctgrind -- cargo check -p rind -p rind-low -p rind-tests --features __ctgrind --lib --tests --locked
                 else
-                    run cargo clippy -p rind -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
+                    run cargo clippy -p rind -p rind-low -p rind-tests --features __ctgrind --lib --tests --locked --profile test-fast -- --deny warnings
                 fi
             fi
             # Doc tests need a library.
@@ -449,7 +450,7 @@ step() {
             # so the two share one build.
             local filter out
             clippy_wrapper
-            packages=(-p rind -p rind-tests)
+            packages=(-p rind -p rind-low -p rind-tests)
             if [[ " ${selected[*]} " == *" rs "* ]]; then
                 out=$(rs_select) || return 1
                 mapfile -t packages < <(printf '%s' "$out")
@@ -457,7 +458,7 @@ step() {
                 # A scoped rs run selects rind and rind-tests. A run that selects
                 # other crates cannot share rind's test build.
                 if [[ -n "$filter" ]] || ! names rind "${packages[@]}"; then
-                    packages=(-p rind -p rind-tests)
+                    packages=(-p rind -p rind-low -p rind-tests)
                 fi
             fi
             run python3 admin/test-scope check "${packages[@]}"
@@ -509,9 +510,9 @@ step() {
             # sh/qemu.sh explains: nixpkgs' cross gcc fails aws-lc's -O0 probes.
             # Those shells are Linux-only, so elsewhere the library alone.
             if [[ $(uname -s) == Linux ]]; then
-                run sh/subshell.sh aarch64 -- cargo clippy -p rind -p rind-tests --all-targets --locked --release \
+                run sh/subshell.sh aarch64 -- cargo clippy -p rind -p rind-low -p rind-tests --all-targets --locked --release \
                     --target aarch64-unknown-linux-gnu -- --deny warnings
-                run sh/subshell.sh armv7 -- cargo clippy -p rind -p rind-tests --all-targets --locked \
+                run sh/subshell.sh armv7 -- cargo clippy -p rind -p rind-low -p rind-tests --all-targets --locked \
                     --target armv7-unknown-linux-gnueabihf -- --deny warnings
             else
                 run cargo clippy -p rind --lib --locked --target aarch64-unknown-linux-gnu -- --deny warnings
@@ -613,7 +614,10 @@ step() {
         check:structure) run admin/structure ;;
         check:deny) run cargo deny --locked check ;;
         check:vet) run cargo vet --locked ;;
-        check:versions) run sh/adapter-versions.sh ;;
+        check:versions)
+            run sh/adapter-versions.sh
+            run sh/build-rs-copies.sh
+            ;;
         check:semver)
             run bash sh/test-semver.sh
             # Reuse sh/ci.sh's diff base, Quest's QUEST_BASE, so a second PR
@@ -664,7 +668,7 @@ step() {
                 run python3 admin/external-kernels-test
                 run python3 admin/dalek-test
             fi
-            if [[ -n "$all" ]] || grep -qE '^(admin/|proofs/|rind/src/low/x86_64/)' "$changed"; then
+            if [[ -n "$all" ]] || grep -qE '^(admin/|proofs/|rind-low/src/low/x86_64/)' "$changed"; then
                 run python3 admin/proof-quotes-test
             fi
             if [[ -n "$all" ]] || grep -qE '^(admin/|thirdparty/s2n-bignum/)' "$changed"; then

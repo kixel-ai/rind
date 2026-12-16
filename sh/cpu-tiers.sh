@@ -84,7 +84,7 @@ if [[ $1 == --build-tests ]]; then
     cctv_dir=$(mktemp -d)
     trap 'rm -f -- "$cctv_dir"/*; rmdir -- "$cctv_dir"' EXIT
     release_tests=(env RIND_TEST_MLKEM_CCTV_DIR="$cctv_dir" SLOW_TESTS=1
-        RUSTFLAGS='--cfg rind_cpu_disable' cargo nextest run --release -p rind -p rind-tests --lib --test it
+        RUSTFLAGS='--cfg rind_cpu_disable' cargo nextest run --release -p rind -p rind-low -p rind-tests --lib --test it
         --success-output=immediate cctv_accumulated detects_the_expected_cpu)
     "${release_tests[@]}"
 fi
