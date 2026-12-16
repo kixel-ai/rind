@@ -23,5 +23,5 @@ Decided 2026-12-14 (maintainer, `/quest-plan`): ✅ verify every `bv_decide` LRA
 ## Hosts
 
 - linux - `flake.nix` builds cake_lpr only for Linux, and `admin/prove vg` needs Linux
-- x86_64 - cake_lpr's shipped assembly is x86_64, and full `admin/prove lean` needs AVX2
-- nix - the cake_lpr pin's revision and hash are filled from `nix build .#cake-lpr`
+- x86_64 - full `admin/prove lean` needs AVX2
+- nix - `nix build .#cake-lpr` builds the pinned checker, natively on x86_64 and aarch64 Linux

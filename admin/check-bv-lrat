@@ -42,8 +42,6 @@ checker=$(realpath -e "$checker")
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/rind/bv-lrat
 mkdir -p "$cache"
 find "$cache" -type f -mtime +14 -delete
-# On aarch64 the checker is a wrapper naming the emulator and the x86_64
-# binary by store path, so its hash covers both.
 checker_hash=$(sha256sum "$checker" | cut -d' ' -f1)
 export checker checker_hash cache
 

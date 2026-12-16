@@ -111,8 +111,8 @@ forged axiom pairing one fixture's expression with another's certificate.
 That leaves trusted the compiled evaluation of `exprDef`, `certDef`, the
 bit-blaster and CNF generator, which must compute what the kernel's
 definitions do, and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's
-compiler proof, and the C shim, compiler and linker that build it; and, on
-aarch64, qemu-user, which runs its x86_64 build. The axiom's literal claim
+compiler proof, and the C shim, compiler and linker that build it from the
+x86_64 or ARMv8 assembly CakeML emitted. The axiom's literal claim
 that Lean's compiled checker returned `true` stays an assumption about Lean's
 compiler too, which only a proof using the axiom otherwise than through
 `unsat_of_verifyBVExpr_eq_true` would rest on. Outside Linux, where

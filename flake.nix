@@ -758,62 +758,37 @@
           # cake_lpr, the LRAT and LPR proof checker that CakeML's verified
           # compiler built from a checker proved sound in HOL4, which
           # `admin/check-bv-lrat` runs on each `bv_decide` certificate. The
-          # repository ships the compiler's x86_64 assembly with CakeML's C
-          # FFI shim, so this assembles and links those rather than rebuilding
-          # HOL4 and CakeML; the C compiler, assembler, linker and
-          # `basis_ffi.c` join what the check trusts. CakeML's generated code
-          # is not position-independent, hence `-no-pie`.
-          #
-          # PLACEHOLDER, to fill on a host with Nix before this lands: pin
-          # `rev` to the head of tanyongkiam/cake_lpr's default branch, set
-          # `hash` from the mismatch `nix build .#cake-lpr` reports, check the
-          # file names in `buildPhase` and the license against that tree, and
-          # confirm cake_lpr prints `s VERIFIED UNSAT` on a pass, which
-          # `admin/check-bv-lrat` requires.
-          cake-lpr-for =
-            stdenv:
-            stdenv.mkDerivation {
-              pname = "cake_lpr";
-              version = "unstable";
-              src = pkgs.fetchFromGitHub {
-                owner = "tanyongkiam";
-                repo = "cake_lpr";
-                rev = throw "flake.nix: cake_lpr's revision is not pinned yet; see the PLACEHOLDER comment above cake-lpr-for";
-                hash = pkgs.lib.fakeHash;
-              };
-              hardeningDisable = [ "pie" ];
-              buildPhase = ''
-                runHook preBuild
-                $CC -O2 -no-pie -o cake_lpr cake_lpr.S basis_ffi.c -lm
-                runHook postBuild
-              '';
-              installPhase = ''
-                runHook preInstall
-                install -Dm755 cake_lpr "$out/bin/cake_lpr"
-                runHook postInstall
-              '';
-              meta = {
-                description = "CakeML-verified LRAT and LPR proof checker";
-                license = pkgs.lib.licenses.bsd3;
-                platforms = [ "x86_64-linux" ];
-              };
+          # repository ships the compiler's x86_64 and ARMv8 assembly with
+          # CakeML's C FFI shim, and its Makefile assembles the host's and
+          # links it with the shim, so this needs no HOL4 or CakeML; the C
+          # compiler, assembler, linker and `basis_ffi.c` join what the check
+          # trusts. Linux only, which the shells and packages below guard.
+          cake-lpr = pkgs.stdenv.mkDerivation {
+            pname = "cake_lpr";
+            version = "0-unstable-2026-12-15";
+            src = pkgs.fetchFromGitHub {
+              owner = "tanyongkiam";
+              repo = "cake_lpr";
+              rev = "2f20b1486c7c22d9e78417c6e956004b3f0bf1f2";
+              hash = "sha256-Jf7pEWpANxXIGo1NwhHCVqYbTSTF5Dz0k80VQHNpod0=";
             };
-
-          # Linux only, which the shells and packages below guard. The
-          # assembly is x86_64's alone, so on aarch64 Linux a static x86_64
-          # build runs under qemu-user, which the aarch64 `vg` job's pilot
-          # check then trusts too; x86_64's `admin/prove lean` checks the same
-          # pilot certificates natively.
-          cake-lpr =
-            if system == "aarch64-linux" then
-              let
-                x86_64 = cake-lpr-for pkgs.pkgsCross.gnu64.pkgsStatic.stdenv;
-              in
-              pkgs.writeShellScriptBin "cake_lpr" ''
-                exec ${pkgs.qemu-user}/bin/qemu-x86_64 ${x86_64}/bin/cake_lpr "$@"
-              ''
-            else
-              cake-lpr-for pkgs.stdenv;
+            # The default target also builds cake_lsr, which takes only binary
+            # proofs; `admin/check-bv-lrat` writes textual LRAT.
+            buildFlags = [ "cake_lpr" ];
+            installPhase = ''
+              runHook preInstall
+              install -Dm755 cake_lpr "$out/bin/cake_lpr"
+              runHook postInstall
+            '';
+            meta = {
+              description = "CakeML-verified LRAT and LPR proof checker";
+              license = pkgs.lib.licenses.bsd3;
+              platforms = [
+                "x86_64-linux"
+                "aarch64-linux"
+              ];
+            };
+          };
 
         in
         {
