@@ -5147,7 +5147,7 @@ block's keystream, over the tail.
 `chacha20_apply_keystream` assumes `RunsCipher`: the entry guard admits the
 call, constructing the VG state succeeds, and the SVE2 check returns.
 
-RSASSA-PKCS1-v1_5 and RSASSA-PSS verification with SHA-256 on x86_64, from
+RSASSA-PKCS1-v1_5 and RSASSA-PSS verification on x86_64, from
 the signature API's `rsa::PublicKey` to the Montgomery products, in
 `Rind/X86_64/RsaDispatch.lean`, against RFC 8017 as `Rind/Rsa.lean`
 transliterates it:
@@ -5432,7 +5432,8 @@ Not covered yet, since no theorem states the entry point:
 `rind::KeyPair::from_pkcs8`, RSA-OAEP key loading, the Ed25519, ECDSA, and SLH-DSA
 SPKI and PKCS#8 wrappers, agreement SPKI and X25519 PKCS#8 loading, RSA
 verification by `PKCS1_SHA384`, `PKCS1_SHA512`, `PSS_SHA384`, and `PSS_SHA512`,
-and aarch64's RSA.
+PSS verification through `pss_sha256`, `pss_sha384` and `pss_sha512` with a
+`PssSaltLength`, and aarch64's RSA.
 
 HPKE has entry-point theorems in `HpkeConstructors.lean`, `HpkeSetup.lean`
 and `Hpke.lean`. Those entry points still need `PanicFree` corollaries, as
