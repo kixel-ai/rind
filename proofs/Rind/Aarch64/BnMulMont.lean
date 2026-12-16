@@ -49,7 +49,7 @@ theorem correct (s : S) (v : Pre s) : ∃ u, Run (some .start) s (trace (args s)
     (p.k-1) (fun _ _ hj h => copy_step v hj h) 0 (Nat.zero_le _) pe
   rw [show atLoop .copyLoop .done 0 (p.k-1) = .copyLoop from ite_eq_left (by omega)] at hf
   obtain ⟨u, hu, ret, safe, out⟩ := finish v last pf
-  exact ⟨u, ha (hb (hc (hd (he (hf hu))))), ret, safe.keep v, output v res out⟩
+  exact ⟨u, ha (hb (hc (hd (he (hf hu))))), ret, safe.keep v, output v.inverse res out⟩
 
 theorem constant_time : GraphCT Pre Pub := by
   intro s s' t t' u u' v v' pub run run'
