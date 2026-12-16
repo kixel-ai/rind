@@ -147,7 +147,8 @@ private theorem rind_ok (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : Rind
   all_goals
     simp (disch := first | apply bound | decide) [Rind.AArch64.exec, Rind.AArch64.ldVecs, Rind.AArch64.stVecs, Rind.AArch64.ldReps,
       Rind.AArch64.ldQ, Rind.AArch64.stQ, Rind.AArch64.ldD, Rind.AArch64.stD, hl,
-      Rind.AArch64.loadPairW, guard, Rind.AArch64.FrameBase.aligned, State.load, State.store, State.setV,
+      Rind.AArch64.loadPairW, guard, Rind.AArch64.FrameBase.aligned, Rind.AArch64.Base.aligned,
+      State.load, State.store, State.setV,
       aligned, readable, writable, vectors]
   all_goals first | rfl | exact ⟨_, _, rfl, rfl⟩
 

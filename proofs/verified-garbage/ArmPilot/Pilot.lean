@@ -8,6 +8,7 @@ public import ArmPilot.Copy
 public import ArmPilot.Masks
 public import ArmPilot.Mix
 public import ArmPilot.Mixed
+public import ArmPilot.Mont
 public import ArmPilot.Products
 public import ArmPilot.Shift
 public import ArmPilot.Symbol
@@ -217,6 +218,19 @@ theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal 
   · exact (zero_carry _ _).2.2.2.1
   · exact (zero_carry .x0 _).2.2.2.2.1
   · exact (zero_carry .x0 _).2.2.2.2.2
+  · exact tstLow_refines _ _
+  · exact nop_refines
+  · exact saveFp_refines _
+  · exact loadFp_refines _
+  · exact movSp_refines _
+  · exact subToSp_refines _ _
+  · exact cmpFp_refines _
+  · exact adcsZeroLeft_refines _ _
+  · exact extrZeroLeft_refines _ _ _
+  · exact movZero_refines _
+  · exact load_post_x _ _ _ hl
+  · exact stpBack_refines _ _ _ _
+  · exact stpZeros_refines _ _
   · contradiction
 
 end ArmPilot

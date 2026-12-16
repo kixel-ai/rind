@@ -209,6 +209,22 @@ theorem tstBit_refines (n : Reg) (bit : Fin 64) : RindRefines execute (.tstBit n
     v, ← h.gpr, ← mask bit]
   rfl
 
+theorem tstLow_refines (n : Reg) (k : Fin 63) : RindRefines execute (.tstLow n k) := by
+  apply (mont_imms n n n k 0 0).1.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.some.injEq] at ok
+  subst t
+  let v := s.vg.gpr n &&& Rind.AArch64.bitMask (k.val + 1) 0
+  refine ⟨_, ?_, liftResult h (set_flags h.toRelated _ _ (test_flags s.vg v))⟩
+  have hs : (BitVec.ofNat 6 k.val).toNat = k.val := Nat.mod_eq_of_lt (by omega)
+  have ne : (k.val == 63) = false := by simp; omega
+  simp only [execute, run, decode_and_log_imm_aarch64_instrs_integer_logical_immediate,
+    execute_aarch64_instrs_integer_logical_immediate, reg_nat, DecodeBitMasks, X_read, X_set, normal,
+    hs, show ((1 : BitVec 1) == 1#1) = true by decide, ↓reduceIte,
+    Nat.mod_eq_of_lt (show k.val < 64 by omega), show 64 - 1 = 63 by decide, ne,
+    v, Rind.AArch64.bitMask, ← rotate, ← h.gpr]
+  rfl
+
 theorem reg_logic (op : LogicOp) (sz : Size) (d n m : Reg) : Refines execute (.logic op sz d n m) := by
   apply (logic_word op sz d n m).refines (by cases op <;> rfl)
   intro s a t h _ ok

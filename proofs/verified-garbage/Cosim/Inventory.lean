@@ -166,6 +166,8 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(rindForm (.ldrbPreDec .x1 .x1)).isOk
 #guard !(rindForm (.strbPostInc .x1 .x1)).isOk
 #guard !(rindForm (.umovB .x1 .v2 16)).isOk
+#guard !(rindForm (.ldrPost .x1 .x1 8)).isOk
+#guard (rindForm (.ldrPost .x9 .x2 255)).isOk
 #guard !(rindForm (.vg (.blr .x1))).isOk
 
 -- The same LDR bytes have two model interpretations. Swapping Rt and Rn

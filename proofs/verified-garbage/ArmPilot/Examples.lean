@@ -247,4 +247,38 @@ example : vectors 0x4ea2b420 0x80000000 0x80000000 = none := by decide +kernel
 example : vectors 0x4ea2b420 0x80000000 0x80000001 = some (0x7fffffff, 68, []) := by decide +kernel
 example : vectors 0x4f72d820 0x8000 (0x8000 <<< 112) = none := by decide +kernel
 
+-- bn_mul_mont forms. TST X1, #0xf and TST XZR, #0xf clear C and V; XZR
+-- ignores the poisoned slot. An all-ones imms is unallocated.
+example : (step execute 0xf2400c3f sample).map (·.nzcv) = some 0 := by decide +kernel
+example : (step execute 0xf2400fff sample).map (·.nzcv) = some 4 := by decide +kernel
+example : (step execute 0xf240fc3f sample).isNone := by decide +kernel
+-- MOV SP, X1 and SUB SP, X1, #2 write SP, not the poisoned slot.
+example : (step execute 0x9100003f sample).map (fun a => (a.sp, a.x 31)) = some (17, 9) := by decide +kernel
+example : (step execute 0xd100083f sample).map (·.sp) = some 15 := by decide +kernel
+-- CMP X1, X29 against X29 = 0, then X29 = X1.
+example : (step execute 0xeb1d003f sample).map (·.nzcv) = some 2 := by decide +kernel
+example : (step execute 0xeb1d003f (sample.writeX 29 17)).map (·.nzcv) = some 6 := by decide +kernel
+-- ADCS X0, XZR, X1 adds the carry. EXTR X0, XZR, X1, #4 needs N = sf.
+example : observe 0xba0103e0 = some (18, 68, []) := by decide +kernel
+example : observe 0x93c113e0 = some (1, 68, []) := by decide +kernel
+example : observe 0x938113e0 = none := by decide +kernel
+example : (step execute 0xaa1f03e1 sample).map (·.x 1) = some 0 := by decide +kernel
+-- LDR X0, [X1], #8 writes back after the load. Rt = Rn is rejected.
+example : postPair 0xf8408420 = some (0x1817161514131211, 0, 25, [17]) := by decide +kernel
+example : observe 0xf8408421 = none := by decide +kernel
+
+private def fpFrame (w : BitVec 32) (sp : BitVec 64) := do
+  let a ← step execute w { sample with sp }
+  return (a.x 29, a.sp, a.trace)
+
+-- LDR X29, [SP], #32 and STP X29, X30, [SP, #-32]! check SP alignment first.
+example : fpFrame 0xf84207fd 16 = some (0x1716151413121110, 48, [16]) := by decide +kernel
+example : fpFrame 0xf84207fd 8 = none := by decide +kernel
+example : fpFrame 0xa9be7bfd 16 = some (0, -16, [-16, -8]) := by decide +kernel
+example : fpFrame 0xa9be7bfd 8 = none := by decide +kernel
+-- STP X0, X1, [X1, #-8] and STP XZR, XZR, [X1, #8]. Only an SP base checks alignment.
+example : memory 0xa93f8420 = some (0, [0, 25, 32, 33], [9, 17]) := by decide +kernel
+example : memory 0xa900fc3f = some (0, [24, 0, 0, 0], [25, 33]) := by decide +kernel
+example : (step execute 0xa9007fff { sample with sp := 8 }).isNone := by decide +kernel
+
 end ArmPilot

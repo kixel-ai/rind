@@ -1,6 +1,7 @@
 module
 public import ArmPilot.Frame
 public import ArmPilot.MixedWords
+public import ArmPilot.MontWords
 public import ArmPilot.FallbackWords
 public import ArmPilot.Carry
 public import ArmPilot.Simd
@@ -63,6 +64,34 @@ theorem ldrFp_refines : RindRefines execute .ldrFp := by
   obtain ⟨aligned, _, ⟨_, rfl⟩, rfl⟩ := ok
   have run := load_post a 29 (by decide) (by rw [h.sp, aligned])
   rw [h.sp, h.mem] at run
+  have r := writeFP h (s.vg.mem.read s.vg.sp 8)
+  exact ⟨_, run, ⟨⟨⟨r.gpr, rfl, r.nzcv, r.dit, r.low, r.mem⟩, r.fp⟩,
+    ⟨r.x18, r.vl, r.pc, rfl⟩⟩⟩
+
+/-- A nonnegative imm9 below 256 sign-extends to itself. -/
+theorem imm9_ofNat (k : Nat) (h : k < 256) : sign_extend (BitVec.ofNat 9 k) 64 = BitVec.ofNat 64 k := by
+  apply BitVec.eq_of_toNat_eq
+  simp [sign_extend, BitVec.toNat_signExtend, BitVec.msb_eq_decide, BitVec.toNat_ofNat]
+  all_goals first | omega | (split <;> omega)
+
+private theorem load_fp (a : Machine) (off : BitVec 9) (h : a.sp.toNat % 16 = 0) :
+    execute (.ldrPost 29 31 off 1 3) a = some
+      { a.writeX 29 (VG.Mem.read a.mem a.sp 8) with sp := a.sp + sign_extend off 64, trace := a.trace ++ [a.sp] } := by
+  simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, X_set,
+    show (29 : BitVec 5).toNat = 29 by decide, show (31 : BitVec 5).toNat = 31 by decide,
+    bne_self_eq_false, Bool.and_false]
+  simp [StateT.run_bind, sp_ok h]
+  rfl
+
+theorem loadFp_refines (k : Fin 16) : RindRefines execute (.loadFp k) := by
+  apply (mont_frame 0 k).2.refines rfl
+  intro s a t h ok
+  simp only [Rind.AArch64.exec, Option.ite_none_right_eq_some, Option.map_eq_some_iff,
+    State.load, Option.some.injEq] at ok
+  obtain ⟨aligned, _, ⟨_, rfl⟩, rfl⟩ := ok
+  have run := load_fp a (.ofNat 9 (16 * k.val)) (by rw [h.sp, aligned])
+  rw [h.sp, h.mem, imm9_ofNat (16 * k.val) (by omega)] at run
   have r := writeFP h (s.vg.mem.read s.vg.sp 8)
   exact ⟨_, run, ⟨⟨⟨r.gpr, rfl, r.nzcv, r.dit, r.low, r.mem⟩, r.fp⟩,
     ⟨r.x18, r.vl, r.pc, rfl⟩⟩⟩

@@ -10,11 +10,24 @@ Non-goals: changing the `bn_mul_mont` routine proofs (`BnMulMont.lean` already e
 
 Decided 2026-12-16 (maintainer, `/quest-import`): ✅ refine all 21 `bn_mul_mont` AArch64 instruction forms against the pinned Sail model in `ArmPilot` (rejected: relying on hardware cosimulation alone).
 
-- The 21 `Rind.AArch64.Instr` constructors added by #2098 (currently unmarked in `proofs/verified-garbage/Cosim/aarch64-inventory.txt`): `adcsZeroLeft`, `addFromSp`, `cmpFp`, `extrZeroLeft`, `ldrPost`, `ldrPre`, `ldrReg`, `ldur`, `loadFp`, `movSp`, `movZero`, `nop`, `saveFp`, `stpBack`, `stpPost`, `stpZeros`, `strPost`, `stur`, `subFromSp`, `subToSp`, and `tstLow`.
-- Extend `proofs/verified-garbage/ArmPilot/Scope.lean` (`rindCovered` and `RindLegal`), the single-instruction refinement proofs, and `proofs/verified-garbage/ArmPilot/Witness.lean` for all 21 forms against the pinned Sail EL0 model, checking parameter ranges, writeback and register-overlap restrictions, SP alignment, NZCV flags, addressing/memory semantics, and boundary/rejected encodings.
-- Mark all 21 rows `sail` in `proofs/verified-garbage/Cosim/aarch64-inventory.txt`.
-- Update `proofs/README.md` to drop the `#2107` caveat on line 1103 and state accurately which forms `ArmPilot` refines and which other inventory rows remain outside `sail`.
+Done: 13 forms whose words decode to clauses `admin/import-sail` already imports (`adcsZeroLeft`, `cmpFp`, `extrZeroLeft`, `ldrPost`, `loadFp`, `movSp`, `movZero`, `nop`, `saveFp`, `stpBack`, `stpZeros`, `subToSp`, `tstLow`) have refinements, `rindCovered` and `RindLegal` entries (`ldrPost` requires `t ≠ n`), witness coverage, inventory guards and decoding examples, and are marked `sail`. `proofs/README.md` lists them and the remaining eight.
+
+Remaining: the 8 forms whose words need new Sail clauses.
+
+- `addFromSp`, `subFromSp`: ADD/SUB (extended register), `UXTX` with SP as the first source.
+- `ldrPre`: 64-bit LDR (immediate), pre-index.
+- `strPost`: 64-bit STR (immediate), post-index.
+- `ldrReg`: 64-bit LDR (register), `LSL #0`, base a register or SP.
+- `ldur`, `stur`: 64-bit LDUR/STUR (unscaled, negative offsets), `stur` storing XZR.
+- `stpPost`: 64-bit STP, post-index.
+
+For each, add the `PILOT` key in `admin/import-sail`, regenerate `ArmPilot/Generated` from a fresh capture, then mirror the existing proofs: words in `ArmPilot/MontWords.lean`, semantics beside the family (`Transfer.lean`, `Pair.lean`, `Mont.lean`), a `rindPilot` bullet, `RindLegal` premises (`ldrPre`/`strPost` `t ≠ n`, `stpPost` `t ≠ n ∧ u ≠ n`), inventory guards and examples. Then mark the rows `sail`, drop the eight from the README exclusion, and refresh the `rindPilot` axiom list in `ArmPilot/Axioms.lean` from the `#guard_msgs` output.
+
 - Verify: run `sh/subshell.sh vg -- admin/prove lean ArmPilot`, `admin/prove vg`, and `just ci` (`ledger`, `audit`, etc.).
+
+## Waiting
+
+- Maintainer (PC): run `admin/sail-snapshot` with the eight new `PILOT` entries on a Linux AArch64 host with the pinned Sail 0.20.3 (recipe and snapshot SHA in `admin/sail/provenance`), then `admin/import-sail --capture` to regenerate `ArmPilot/Generated`. Check: `admin/import-sail` reports no mismatch and the generated `dispatch` returns the new `Fields` for the bn_mul_mont words.
 
 ## Closes
 

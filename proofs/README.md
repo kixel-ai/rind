@@ -1100,10 +1100,12 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
-and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
-`negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
-reuse the unmarked `movZero`.
+These include eight `bn_mul_mont` forms whose encodings fall in Sail clauses
+not yet imported (`addFromSp`, `ldrPre`, `ldrReg`, `ldur`, `stpPost`,
+`strPost`, `stur` and `subFromSp`;
+[issue](https://github.com/kixel-ai/rind/issues/2107)) and nine forms added for
+release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`, `negW`, `stpQ`,
+`strQRegShl`, `subhnS` and `ubfxW`).
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -1614,6 +1616,10 @@ ADRP on the target page to satisfy the signed displacement bound.
   and paired transfers through SP or x29, SP adjustments, paired saves
   and restores with writeback, the 16- and 128-byte frame
   operations, D and Q pairs, and the inventoried LD1, ST1, LD2 and LD4R forms.
+  For `bn_mul_mont` it covers NOP, low-mask TST, MOV to SP from a register
+  or x29, SUB to SP, CMP with x29, ADCS and EXTR reading XZR, MOV from XZR,
+  post-indexed LDR, the x29 frame save and restore by any 16-byte multiple,
+  STP below a register and zeroing STP from a register or SP.
   Loads reject duplicate destinations and writeback to a destination.
   VG preserves x29. RindIsa relates it to the model's frame pointer,
   which can change. Both preserve x18.
