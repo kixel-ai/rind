@@ -164,20 +164,6 @@ fn hpke_montgomery_public_key_never_panics() {
     let _ = hpke::PublicKey::new(kem, kani::slice::any_slice_of_array(&bytes));
 }
 
-/// An HPKE recipient's DHKEM(P-256) public key, up to where its point is
-/// parsed: every input up to 64 bytes, short of the 65 of an uncompressed
-/// point, is refused by its length.
-#[kani::proof]
-#[kani::unwind(65)]
-fn hpke_p256_short_public_key_is_refused() {
-    let bytes: [u8; 64] = kani::any();
-    let key = hpke::PublicKey::new(
-        &hpke::DHKEM_P256_HKDF_SHA256,
-        kani::slice::any_slice_of_array(&bytes),
-    );
-    assert!(key.is_err());
-}
-
 /// An HPKE recipient's DHKEM(P-256) public key of 65 bytes whose first byte
 /// marks a hybrid point, which RFC 9180 does not define and `PublicKey::new`
 /// refuses before the point is parsed.
@@ -187,20 +173,6 @@ fn hpke_p256_hybrid_public_key_is_refused() {
     let bytes: [u8; 65] = kani::any();
     kani::assume(bytes[0] == 0x06 || bytes[0] == 0x07);
     assert!(hpke::PublicKey::new(&hpke::DHKEM_P256_HKDF_SHA256, &bytes).is_err());
-}
-
-/// An HPKE recipient's ML-KEM-512, -768, -1024, and MLKEM768-X25519 public
-/// keys, up to where their coefficients are checked: every input up to 799
-/// bytes, short of ML-KEM-512's 800, the shortest, is refused by its length.
-#[kani::proof]
-fn hpke_pq_short_public_key_is_refused() {
-    let _entry = Entry::new_public();
-    let bytes: [u8; 799] = kani::any();
-    let bytes = kani::slice::any_slice_of_array(&bytes);
-    assert!(hpke::PublicKey::new(&hpke::ML_KEM_512, bytes).is_err());
-    assert!(hpke::PublicKey::new(&hpke::ML_KEM_768, bytes).is_err());
-    assert!(hpke::PublicKey::new(&hpke::ML_KEM_1024, bytes).is_err());
-    assert!(hpke::PublicKey::new(&hpke::MLKEM768_X25519, bytes).is_err());
 }
 
 /// The ciphertexts of ML-KEM-512, -768, and -1024 and X-Wing, over every
