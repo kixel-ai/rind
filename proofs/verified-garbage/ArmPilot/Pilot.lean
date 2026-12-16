@@ -134,6 +134,8 @@ theorem framePilot (i : Instr) (hc : frame i) (hl : Legal i) :
   · exact free_refines _ hl.2.1
   · contradiction
 
+-- Splitting the long `rindCovered` match exceeds the default recursion depth.
+set_option maxRecDepth 4096 in
 theorem rindPilot (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal i) :
     RindRefines execute i := by
   unfold rindCovered at hc

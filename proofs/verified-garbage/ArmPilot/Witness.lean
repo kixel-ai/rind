@@ -131,6 +131,8 @@ theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
 
 -- Separate region permissions from the actual register and memory contents.
 -- The longest single access is the 32-byte LD2.
+-- Splitting the long `rindCovered` match exceeds the default recursion depth.
+set_option maxRecDepth 4096 in
 private theorem rind_ok (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : RindLegal i)
     (g : State) (vectors : g.v = fun _ => 0) (aligned : g.sp.toNat % 16 = 0)
     (writable : ∀ (p : VG.Addr) (n : Nat), n ≤ 32 → VG.InRegions g.wr p n) :
