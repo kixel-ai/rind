@@ -51,18 +51,18 @@ omit g in
 theorem zeroOut_good : Good zeroOut := ⟨rfl, by simp [zeroOut, Code.depth, Impl.Mgf1.X86_64.byteLoop]⟩
 
 omit g in
-theorem copySeed_good (H : Impl.Pbkdf2.Md.X86_64.Stream) : Good (copySeed H) :=
+theorem copySeed_good : Good copySeed :=
   ⟨rfl, by simp [copySeed, Code.depth, Impl.Mgf1.X86_64.byteLoop]⟩
 
 omit g in
-theorem copyLh_good (H : Impl.Pbkdf2.Md.X86_64.Stream) : Good (copyLh H) :=
+theorem copyLh_good : Good copyLh :=
   ⟨rfl, by simp [copyLh, Code.depth, Impl.Mgf1.X86_64.byteLoop]⟩
 
 omit g in
-theorem dbArgs_good (H : Impl.Pbkdf2.Md.X86_64.Stream) : Good (.block (dbArgs H)) := ⟨rfl, by simp [Code.depth]⟩
+theorem dbArgs_good : Good (.block dbArgs) := ⟨rfl, by simp [Code.depth]⟩
 
 omit g in
-theorem seedArgs_good (H : Impl.Pbkdf2.Md.X86_64.Stream) : Good (.block (seedArgs H)) := ⟨rfl, by simp [Code.depth]⟩
+theorem seedArgs_good : Good (.block seedArgs) := ⟨rfl, by simp [Code.depth]⟩
 
 omit g in
 theorem pubArgs_good : Good (.block pubArgs) := ⟨rfl, by simp [Code.depth]⟩

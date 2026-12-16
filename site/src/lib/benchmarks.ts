@@ -354,7 +354,7 @@ function markdown(): string {
 			report.gaps.map((g, i) => [`${i + 1}`, gapOperations(g), gapPlaces(g), gapRatio(g), decision(g)]),
 		),
 		"## Verified code",
-		"[Browse the proofs and assumptions by CPU](/verified).",
+		"[Browse proofs by CPU](/verified) or [read Rind’s assumptions](/assumptions).",
 	].join("\n\n")}\n`;
 }
 

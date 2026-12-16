@@ -114,7 +114,7 @@ open VG.Proof.Poly1305 (absorbAll)
 while the 512 bytes at `q` (the last chunk), or (`pre`) the 448 there before
 the first chunk, are absorbed. -/
 theorem tailKMain_ok (vl pre : Bool) {R0 R1 : BitVec 64} (hk : Key R0 R1) {X : Nat} {st buf q : Addr} {s : State}
-    (hrdi : s.gpr .rdi = st) (hrcx : s.gpr .rcx = buf) (hrsi : s.gpr .rsi = q)
+    (hrdi : s.gpr .rdi = st) (hrcx : s.gpr .rcx = buf) (hrsi : s.gpr .rsi = q) (hsb : buf - 64 = st)
     (hst : stR st ∈ s.wr) (hb : bufR buf ∈ s.wr) (hkr : kR buf ∈ s.wr)
     (hin : ∀ off n, off + n ≤ 16 * total pre → InRegions (s.rd ++ s.wr) (q + BitVec.ofNat 64 off) n)
     (hc : Consts s.mem buf) (dsb : (stR st).Disjoint (bufR buf)) (dsk : (stR st).Disjoint (kR buf))
@@ -136,14 +136,15 @@ theorem tailKMain_ok (vl pre : Bool) {R0 R1 : BitVec 64} (hk : Key R0 R1) {X : N
   have q₁ : bytesAt s₁.mem q (16 * total pre) = bytesAt s.mem q (16 * total pre) := by
     have := bytes_frame F₁ dqs (by cases pre <;> decide) (j := 0) (n := 16 * total pre) (by omega_using [])
     simpa using this
-  have h0 : SR pre buf q R0 R1 X (fun j => ctr (stateAt s.mem st) j) s₁ 0 s₁ :=
+  have h0 : SR buf q R0 R1 X (fun j => ctr (stateAt s.mem st) j) s₁ 0 0 s₁ :=
     ⟨hh, h15, Frame.refl _ _, fun _ _ => rfl, rfl, rfl, by
-      rw [show 16 * firstBlock pre 0 = 0 by cases pre <;> rfl, show bytesAt s₁.mem q 0 = [] from rfl,
+      rw [Nat.mul_zero, show bytesAt s₁.mem q 0 = [] from rfl,
         VG.Proof.Poly1305.absorbAll_nil]
       exact ⟨by rw [g₁]; exact hacc.r8, by rw [g₁]; exact hacc.r9, by rw [g₁]; exact hacc.r10,
         by rw [g₁]; exact hacc.h2, by simp only [hval, g₁]; exact hacc.val⟩⟩
-  refine WP.seq (WP.mono (sroundsFor_ok hk (by rw [g₁, hrsi]) (by rw [rd₁, wr₁]; exact hin) vl pre (Nat.le_refl _) (total_le pre)
-    (by rw [g₁, hrcx]) (by rw [wr₁]; exact hb) c₁.m8 ⟨c₁.lo16, c₁.hi16⟩ dqs h0) fun s₂ h₂ => ?_)
+  refine WP.seq (WP.mono (sroundsFor_ok hk (by rw [g₁, hrcx]) (by rw [wr₁]; exact hb) vl pre (Nat.le_refl _)
+    (total_le pre) (by rw [g₁, hrsi]) (by rw [g₁, hrdi, hsb]) (by rw [rd₁, wr₁]; exact hin) c₁.m8
+    ⟨c₁.lo16, c₁.hi16⟩ dqs h0) fun s₂ h₂ => ?_)
   have F₂ : Frame [slotsR buf] s.mem s₂.mem := F₁.trans h₂.frame
   have hh₂ : Holds buf false (fun j => Nat.repeat innerBlock 10 (ctr (stateAt s.mem st) j)) s₂ := by
     intro k hk' l q' hl hq
@@ -167,7 +168,7 @@ theorem tailKMain_ok (vl pre : Bool) {R0 R1 : BitVec 64} (hk : Key R0 R1) {X : N
   refine ⟨fun k hk' => by rw [d₃ k hk', hS], ?_, (F₂.mono (by simp)).trans f₃,
     fun r hr => by rw [g₃, gk r hr], by rw [rd₃, h₂.rd, rd₁], by rw [wr₃, wr₂]⟩
   have a₂ := h₂.acc
-  rw [firstBlock_ten, q₁] at a₂
+  rw [q₁] at a₂
   exact ⟨by rw [g₃]; exact a₂.r8, by rw [g₃]; exact a₂.r9, by rw [g₃]; exact a₂.r10, by rw [g₃]; exact a₂.h2,
     by simp only [hval, g₃]; exact a₂.val⟩
 
@@ -243,47 +244,28 @@ theorem half_eq (two : Bool) :
       (trH two 5).flatMap ymmOf := by
   cases two <;> decide +kernel
 
-/-- A schedule of the blocks the ten double rounds absorb: `bl n` blocks
-(0, 3 or 4) in round `n`, from block `fb n`, `tot` in all. -/
-structure SchedOk (bl fb : Nat → Nat) (tot : Nat) : Prop where
-  first0 : fb 0 = 0
-  succ : ∀ n, n < 10 → fb (n + 1) = fb n + bl n
-  le : ∀ n, n ≤ 10 → fb n ≤ tot
-  cases : ∀ n, n < 10 → bl n = 4 ∨ bl n = 3 ∨ bl n = 0
-  four : ∀ n, n < 10 → bl n ≠ 0 → 4 ≤ fb n + bl n
-
-/-- A chunk's schedule. -/
-theorem schedOk_pre (pre : Bool) : SchedOk (blocks pre) (firstBlock pre) (total pre) where
-  first0 := by cases pre <;> rfl
-  succ n _ := firstBlock_succ pre n
-  le n hn := firstBlock_le pre hn
-  cases n _ := blocks_cases pre n
-  four n _ := by
-    unfold firstBlock blocks; cases pre <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;>
-      split <;> (try split) <;> omega_arith
-
 /-- A double round with the blocks between its parts. -/
-theorem troundG_eq (two : Bool) (bl fb : Nat → Nat) (n : Nat) (h0 : bl n ≠ 0) :
-    troundG two bl fb n = (trH two 0).flatMap ymmOf ++
-      ((if bl n = 4 then piece (fb n + bl n - 4) else []) ++
-      ((trH two 1).flatMap ymmOf ++ (piece (fb n + bl n - 4 + 1) ++
-      ((trH two 2).flatMap ymmOf ++ ((trH two 3).flatMap ymmOf ++ (piece (fb n + bl n - 4 + 2) ++
-      ((trH two 4).flatMap ymmOf ++ (piece (fb n + bl n - 4 + 3) ++
+theorem tround_eq (two : Bool) {b : Nat} (h0 : b ≠ 0) :
+    tround two b = (trH two 0).flatMap ymmOf ++
+      ((if b = 4 then piece 0 else []) ++
+      ((trH two 1).flatMap ymmOf ++ (piece (b - 3) ++
+      ((trH two 2).flatMap ymmOf ++ ((trH two 3).flatMap ymmOf ++ (piece (b - 2) ++
+      ((trH two 4).flatMap ymmOf ++ (piece (b - 1) ++
       (trH two 5).flatMap ymmOf)))))))) := by
   obtain ⟨e0, e1, e2, e5⟩ := half_eq two
   have e3 : trH two 3 = trH two 0 := by cases two <;> rfl
   have e4 : trH two 4 = trH two 1 := by cases two <;> rfl
-  simp only [troundG, h0, ite_false, e0, e1, e2, e5, e3, e4, List.append_assoc]
+  simp only [tround, h0, ite_false, e0, e1, e2, e5, e3, e4, List.append_assoc]
 
 /-- A double round absorbing nothing. -/
-theorem troundG_eq0 (two : Bool) (bl fb : Nat → Nat) (n : Nat) (h0 : bl n = 0) :
-    troundG two bl fb n = (trH two 0).flatMap ymmOf ++ ((trH two 1).flatMap ymmOf ++
+theorem tround_eq0 (two : Bool) :
+    tround two 0 = (trH two 0).flatMap ymmOf ++ ((trH two 1).flatMap ymmOf ++
       ((trH two 2).flatMap ymmOf ++ ((trH two 3).flatMap ymmOf ++ ((trH two 4).flatMap ymmOf ++
       (trH two 5).flatMap ymmOf)))) := by
   obtain ⟨e0, e1, e2, e5⟩ := half_eq two
   have e3 : trH two 3 = trH two 0 := by cases two <;> rfl
   have e4 : trH two 4 = trH two 1 := by cases two <;> rfl
-  simp only [troundG, h0, ite_true, e0, e1, e2, e5, e3, e4, List.append_assoc]
+  simp only [tround, ite_true, e0, e1, e2, e5, e3, e4, List.append_assoc]
 
 /-- During the tail's rounds: the states `vs` of the `S` sets in the vector
 registers, the masks, the memory, the permissions and the registers but
@@ -345,23 +327,19 @@ theorem piece_tw {j : Nat} (hj : 16 * j + 16 ≤ N) {ws : Nat → W} {s : State}
   exact WP.mono (carry1_ok hk a') fun s'' ⟨a₂, k₂, x₂, y₂⟩ =>
     (h.piece a' k x y).piece a₂ k₂ x₂ y₂
 
-/-- A double round on `S` sets (`S` 1 or 2, `two` whether 2), absorbing its
-blocks. -/
-theorem troundG_ok {two : Bool} {bl fb : Nat → Nat} {tot : Nat} (sc : SchedOk bl fb tot)
-    (hN : 16 * tot ≤ N) {S : Nat} (hS : S = if two then 2 else 1)
-    {n : Nat} (hn : n < 10)
-    {vs : Nat → CState} {s : State} (h : TB s₁ S vs (AccTo q R0 R1 X s₁ (fb n)) s) :
-    WP isa (.block (troundG two bl fb n)) s
-      (TB s₁ S (fun j => innerBlock (vs j)) (AccTo q R0 R1 X s₁ (fb (n + 1)))) := by
-  have hb32 : fb n + bl n ≤ tot := by
-    rw [← sc.succ n hn]; exact sc.le _ (by omega_arith)
-  have hfb : bl n ≠ 0 → 4 ≤ fb n + bl n := sc.four n hn
+/-- A double round on `S` sets (`S` 1 or 2, `two` whether 2), absorbing the
+first `b` blocks. -/
+theorem tround_ok {two : Bool} {b : Nat} (hb : b = 4 ∨ b = 3 ∨ b = 0) (hN : 16 * b ≤ N)
+    {S : Nat} (hS : S = if two then 2 else 1)
+    {vs : Nat → CState} {s : State} (h : TB s₁ S vs (AccTo q R0 R1 X s₁ 0) s) :
+    WP isa (.block (tround two b)) s
+      (TB s₁ S (fun j => innerBlock (vs j)) (AccTo q R0 R1 X s₁ b)) := by
   -- The parts, as steps of `TW`.
-  have tw : TW s₁ (wordsOf s) (AccTo q R0 R1 X s₁ (fb n)) s :=
+  have tw : TW s₁ (wordsOf s) (AccTo q R0 R1 X s₁ 0) s :=
     ⟨hy_wordsOf s, h.ym, h.mem, h.gpr, h.rd, h.wr, h.poly⟩
   have hwords : ∀ {s' : State}, TW s₁ (fun l => (drH two).foldl hstep (wordsOf s l))
-      (AccTo q R0 R1 X s₁ (fb (n + 1))) s' →
-      TB s₁ S (fun j => innerBlock (vs j)) (AccTo q R0 R1 X s₁ (fb (n + 1))) s' := by
+      (AccTo q R0 R1 X s₁ b) s' →
+      TB s₁ S (fun j => innerBlock (vs j)) (AccTo q R0 R1 X s₁ b) s' := by
     intro s' h'
     refine ⟨hb_of h'.hy (fun k hk l hl => ?_) (by cases two <;> simp_all), h'.ym, h'.mem, h'.gpr, h'.rd, h'.wr,
       h'.poly⟩
@@ -373,72 +351,138 @@ theorem troundG_ok {two : Bool} {bl fb : Nat → Nat} {tot : Nat} (sc : SchedOk 
     · simp only [ite_true] at hS; subst hS
       simp only [drH, ite_true]
       rw [dr2_words _ hk, blk_wordsOf h.hb hk hl]
-  by_cases e0 : bl n = 0
+  rcases hb with rfl | rfl | rfl
+  · -- Four blocks: one after each half.
+    rw [tround_eq two (by decide), ite_eq_left rfl]
+    simp only [drH_eq, List.foldl_append] at hwords
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 0) acc_gpr tw) fun t₁ h₁ => ?_)
+    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (by omega_arith) h₁) fun t₂ h₂ => ?_)
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 1) acc_gpr h₂) fun t₃ h₃ => ?_)
+    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (j := 1) (by omega_arith) h₃) fun t₄ h₄ => ?_)
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 2) acc_gpr h₄) fun t₅ h₅ => ?_)
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 3) acc_gpr h₅) fun t₆ h₆ => ?_)
+    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (j := 2) (by omega_arith) h₆) fun t₇ h₇ => ?_)
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 4) acc_gpr h₇) fun t₈ h₈ => ?_)
+    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (j := 3) (by omega_arith) h₈) fun t₉ h₉ => ?_)
+    exact WP.mono (seg_tw (trH_ok two 5) acc_gpr h₉) fun _ h' => hwords h'
+  · -- Three blocks: none after the first half.
+    rw [tround_eq two (by decide), ite_eq_right (by decide), List.nil_append]
+    simp only [drH_eq, List.foldl_append] at hwords
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 0) acc_gpr tw) fun t₁ h₁ => ?_)
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 1) acc_gpr h₁) fun t₃ h₃ => ?_)
+    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (j := 0) (by omega_arith) h₃) fun t₄ h₄ => ?_)
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 2) acc_gpr h₄) fun t₅ h₅ => ?_)
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 3) acc_gpr h₅) fun t₆ h₆ => ?_)
+    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (j := 1) (by omega_arith) h₆) fun t₇ h₇ => ?_)
+    refine WP.block_append (WP.mono (seg_tw (trH_ok two 4) acc_gpr h₇) fun t₈ h₈ => ?_)
+    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (j := 2) (by omega_arith) h₈) fun t₉ h₉ => ?_)
+    exact WP.mono (seg_tw (trH_ok two 5) acc_gpr h₉) fun _ h' => hwords h'
   · -- No blocks.
-    have ef : fb (n + 1) = fb n := by rw [sc.succ n hn, e0, Nat.add_zero]
-    rw [troundG_eq0 two bl fb n e0]
+    rw [tround_eq0 two]
     simp only [drH_eq, List.foldl_append] at hwords
     refine WP.block_append (WP.mono (seg_tw (trH_ok two 0) acc_gpr tw) fun t₁ h₁ => ?_)
     refine WP.block_append (WP.mono (seg_tw (trH_ok two 1) acc_gpr h₁) fun t₂ h₂ => ?_)
     refine WP.block_append (WP.mono (seg_tw (trH_ok two 2) acc_gpr h₂) fun t₃ h₃ => ?_)
     refine WP.block_append (WP.mono (seg_tw (trH_ok two 3) acc_gpr h₃) fun t₄ h₄ => ?_)
     refine WP.block_append (WP.mono (seg_tw (trH_ok two 4) acc_gpr h₄) fun t₅ h₅ => ?_)
-    exact WP.mono (seg_tw (trH_ok two 5) acc_gpr h₅) fun _ h' => hwords (by rw [ef]; exact h')
-  have hfb' := hfb e0
-  obtain ⟨j, hj⟩ : ∃ j, j = fb n + bl n - 4 := ⟨_, rfl⟩
-  have hfin : ∀ {s' : State}, TW s₁ (fun l => (drH two).foldl hstep (wordsOf s l))
-      (AccTo q R0 R1 X s₁ (j + 3 + 1)) s' →
-      TB s₁ S (fun j => innerBlock (vs j)) (AccTo q R0 R1 X s₁ (fb (n + 1))) s' := fun h' =>
-    hwords (by rw [sc.succ n hn, show fb n + bl n = j + 3 + 1 by omega_arith]; exact h')
-  rw [troundG_eq two bl fb n e0, ← hj]
-  simp only [drH_eq, List.foldl_append] at hfin
-  rcases sc.cases n hn with e4 | e3 | e0'
-  rotate_left 2
-  · exact absurd e0' e0
-  · -- Four blocks: one after each half.
-    have ej : fb n = j := by omega_arith
-    rw [ite_eq_left e4]
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 0) acc_gpr tw) fun t₁ h₁ => ?_)
-    rw [ej] at h₁
-    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (by omega_arith) h₁) fun t₂ h₂ => ?_)
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 1) acc_gpr h₂) fun t₃ h₃ => ?_)
-    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (by omega_arith) h₃) fun t₄ h₄ => ?_)
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 2) acc_gpr h₄) fun t₅ h₅ => ?_)
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 3) acc_gpr h₅) fun t₆ h₆ => ?_)
-    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (by omega_arith) h₆) fun t₇ h₇ => ?_)
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 4) acc_gpr h₇) fun t₈ h₈ => ?_)
-    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (by omega_arith) h₈) fun t₉ h₉ => ?_)
-    exact WP.mono (seg_tw (trH_ok two 5) acc_gpr h₉) fun _ h' => hfin h'
-  · -- Three blocks: none after the first half.
-    have ej : fb n = j + 1 := by omega_arith
-    rw [ite_eq_right (by omega_arith), List.nil_append]
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 0) acc_gpr tw) fun t₁ h₁ => ?_)
-    rw [ej] at h₁
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 1) acc_gpr h₁) fun t₃ h₃ => ?_)
-    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (by omega_arith) h₃) fun t₄ h₄ => ?_)
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 2) acc_gpr h₄) fun t₅ h₅ => ?_)
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 3) acc_gpr h₅) fun t₆ h₆ => ?_)
-    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (by omega_arith) h₆) fun t₇ h₇ => ?_)
-    refine WP.block_append (WP.mono (seg_tw (trH_ok two 4) acc_gpr h₇) fun t₈ h₈ => ?_)
-    refine WP.block_append (WP.mono (piece_tw hk hrsi hin (by omega_arith) h₈) fun t₉ h₉ => ?_)
-    exact WP.mono (seg_tw (trH_ok two 5) acc_gpr h₉) fun _ h' => hfin h'
+    exact WP.mono (seg_tw (trH_ok two 5) acc_gpr h₅) fun _ h' => hwords h'
 
-/-- The ten double rounds, absorbing the `tot` blocks of the schedule. -/
-theorem troundsG_ok {two : Bool} {bl fb : Nat → Nat} {tot : Nat} (sc : SchedOk bl fb tot)
-    (hN : 16 * tot ≤ N) {S : Nat} (hS : S = if two then 2 else 1)
-    {vs : Nat → CState} (h : TB s₁ S vs (AccTo q R0 R1 X s₁ 0) s₁) :
-    ∀ n, n ≤ 10 → WP isa (troundsG two bl fb n) s₁
-      (TB s₁ S (fun j => Nat.repeat innerBlock n (vs j)) (AccTo q R0 R1 X s₁ (fb n)))
-  | 0, _ => WP.block_nil (by rw [sc.first0]; exact h)
-  | n + 1, hn => WP.seq (WP.mono (troundsG_ok sc hN hS h n (by omega_arith)) fun _ h' =>
-      troundG_ok hk hrsi hin sc hN hS (by omega_arith) h')
+end
+
+/-- After `n` double rounds from `s₁`, the first `j` blocks at `q` absorbed:
+as `TB`, with `rsi` and `rdi` free. -/
+structure KT (S : Nat) (q : Addr) (R0 R1 : BitVec 64) (X : Nat) (V : Nat → CState) (s₁ : State)
+    (n j : Nat) (s : State) : Prop where
+  hb : HB S (fun l => Nat.repeat innerBlock n (V l)) s
+  ym : YM s
+  mem : s.mem = s₁.mem
+  gpr : ∀ r, r ∉ absorbRegs → r ≠ .rsi → r ≠ .rdi → s.gpr r = s₁.gpr r
+  rd : s.rd = s₁.rd
+  wr : s.wr = s₁.wr
+  acc : Acc R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s
+
+section
+variable {S : Nat} {q : Addr} {R0 R1 : BitVec 64} {X : Nat} {V : Nat → CState} {s₁ : State}
+
+theorem KT.keep {n j : Nat} {s s' : State} (h : KT S q R0 R1 X V s₁ n j s)
+    (g : ∀ r, r ≠ .rsi → r ≠ .rdi → s'.gpr r = s.gpr r) (hx : s'.xmm = s.xmm) (hy : s'.ymmHi = s.ymmHi)
+    (hm : s'.mem = s.mem) (hrd : s'.rd = s.rd) (hwr : s'.wr = s.wr) : KT S q R0 R1 X V s₁ n j s' :=
+  ⟨fun k hk l hl i hi => by simpa only [State.lane, hx, hy] using h.hb k hk l hl i hi,
+    fun l => by simpa only [State.lane, hx, hy] using h.ym l, by rw [hm, h.mem],
+    fun r hr h₁ h₂ => by rw [g r h₁ h₂, h.gpr r hr h₁ h₂], by rw [hrd, h.rd], by rw [hwr, h.wr],
+    acc_keep h.acc g⟩
+
+/-- A double round absorbing the `b` blocks at `rsi`. -/
+theorem KT.round {two : Bool} (hS : S = if two then 2 else 1) {k b : Nat} (hb : b = 4 ∨ b = 3 ∨ b = 0)
+    (hk : Key R0 R1) (hin : ∀ off n, off + n ≤ 16 * k → InRegions (s₁.rd ++ s₁.wr) (q + BitVec.ofNat 64 off) n)
+    {n j : Nat} (hj : j + b ≤ k) {s : State} (h : KT S q R0 R1 X V s₁ n j s)
+    (hrsi : s.gpr .rsi = q + BitVec.ofNat 64 (16 * j)) :
+    WP isa (.block (tround two b)) s fun s' => KT S q R0 R1 X V s₁ (n + 1) (j + b) s' ∧
+      s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi := by
+  obtain hin' : ∀ off n', off + n' ≤ 16 * b →
+      InRegions (s.rd ++ s.wr) (q + BitVec.ofNat 64 (16 * j) + BitVec.ofNat 64 off) n' := by
+    intro off n' hn
+    rw [h.rd, h.wr, Offset.add_add]
+    exact hin _ _ (by omega_arith)
+  obtain i₀ : TB s S (fun l => Nat.repeat innerBlock n (V l))
+      (AccTo (q + BitVec.ofNat 64 (16 * j)) R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s 0) s :=
+    ⟨h.hb, h.ym, rfl, fun _ _ => rfl, rfl, rfl, by
+      simp only [AccTo, Nat.mul_zero]
+      rw [show bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil]
+      exact h.acc⟩
+  refine WP.mono (tround_ok hk hrsi hin' hb (Nat.le_refl _) hS i₀) fun s' h' => ?_
+  obtain hm : bytesAt s.mem (q + BitVec.ofNat 64 (16 * j)) (16 * b) =
+      bytesAt s₁.mem (q + BitVec.ofNat 64 (16 * j)) (16 * b) := by rw [h.mem]
+  exact ⟨⟨h'.hb, h'.ym, by rw [h'.mem, h.mem], fun r hr h₁ h₂ => by rw [h'.gpr r hr, h.gpr r hr h₁ h₂],
+    by rw [h'.rd, h.rd], by rw [h'.wr, h.wr], acc_next hm h'.poly⟩, h'.gpr _ (by decide), h'.gpr _ (by decide)⟩
+
+/-- A double round absorbing nothing, from `rsi` back at `q`. -/
+theorem KT.round0 {two : Bool} (hS : S = if two then 2 else 1) {k : Nat} (hk : Key R0 R1)
+    (hin : ∀ off n, off + n ≤ 16 * k → InRegions (s₁.rd ++ s₁.wr) (q + BitVec.ofNat 64 off) n)
+    {n j : Nat} {s : State} (h : KT S q R0 R1 X V s₁ n j s) (hrsi : s.gpr .rsi = q) :
+    WP isa (.block (tround two 0)) s fun s' => KT S q R0 R1 X V s₁ (n + 1) j s' ∧
+      s'.gpr .rsi = s.gpr .rsi ∧ s'.gpr .rdi = s.gpr .rdi := by
+  obtain i₀ : TB s S (fun l => Nat.repeat innerBlock n (V l))
+      (AccTo q R0 R1 (absorbAll (rN R0 R1) X (bytesAt s₁.mem q (16 * j))) s 0) s :=
+    ⟨h.hb, h.ym, rfl, fun _ _ => rfl, rfl, rfl, by
+      simp only [AccTo, Nat.mul_zero]
+      rw [show bytesAt s.mem q 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil]
+      exact h.acc⟩
+  refine WP.mono (tround_ok hk hrsi (fun off n' hn => by rw [h.rd, h.wr]; exact hin off n' hn) (.inr (.inr rfl))
+    (Nat.zero_le _) hS i₀) fun s' h' => ?_
+  have a := h'.poly
+  simp only [AccTo, Nat.mul_zero] at a
+  rw [show bytesAt s.mem q 0 = [] from rfl, VG.Proof.Poly1305.absorbAll_nil] at a
+  exact ⟨⟨h'.hb, h'.ym, by rw [h'.mem, h.mem], fun r hr h₁ h₂ => by rw [h'.gpr r hr, h.gpr r hr h₁ h₂],
+    by rw [h'.rd, h.rd], by rw [h'.wr, h.wr], a⟩, h'.gpr _ (by decide), h'.gpr _ (by decide)⟩
+
+/-- `KT` with `rsi` and `rdi` back is `TB`. -/
+theorem KT.tb {n j : Nat} {s : State} (h : KT S q R0 R1 X V s₁ n j s) (hsi : s.gpr .rsi = s₁.gpr .rsi)
+    (hdi : s.gpr .rdi = s₁.gpr .rdi) :
+    TB s₁ S (fun l => Nat.repeat innerBlock n (V l)) (AccTo q R0 R1 X s₁ j) s :=
+  ⟨h.hb, h.ym, h.mem, fun r hr => by
+    by_cases h₁ : r = .rsi
+    · rw [h₁, hsi]
+    by_cases h₂ : r = .rdi
+    · rw [h₂, hdi]
+    exact h.gpr r hr h₁ h₂, h.rd, h.wr, h.acc⟩
 
 /-- The ten double rounds of a chunk's schedule, absorbing its `total pre` blocks. -/
-theorem trounds_ok {two pre : Bool} (hN : 16 * total pre ≤ N) {S : Nat} (hS : S = if two then 2 else 1)
-    {vs : Nat → CState} (h : TB s₁ S vs (AccTo q R0 R1 X s₁ 0) s₁) (n : Nat) (hn : n ≤ 10) :
-    WP isa (trounds two pre n) s₁
-      (TB s₁ S (fun j => Nat.repeat innerBlock n (vs j)) (AccTo q R0 R1 X s₁ (firstBlock pre n))) :=
-  troundsG_ok hk hrsi hin (schedOk_pre pre) hN hS h n hn
+theorem trounds_ok {two pre : Bool} (hk : Key R0 R1) (hrsi : s₁.gpr .rsi = q)
+    (hrdi : s₁.gpr .rdi = s₁.gpr .rcx - 64) {N : Nat}
+    (hin : ∀ off n, off + n ≤ N → InRegions (s₁.rd ++ s₁.wr) (q + BitVec.ofNat 64 off) n)
+    (hN : 16 * total pre ≤ N) (hS : S = if two then 2 else 1)
+    (h : TB s₁ S V (AccTo q R0 R1 X s₁ 0) s₁) :
+    WP isa (trounds two pre) s₁
+      (TB s₁ S (fun j => Nat.repeat innerBlock 10 (V j)) (AccTo q R0 R1 X s₁ (total pre))) := by
+  have k0 : KT S q R0 R1 X V s₁ 0 0 s₁ := ⟨h.hb, h.ym, rfl, fun _ _ _ _ => rfl, rfl, rfl, h.poly⟩
+  have hin' : ∀ off n, off + n ≤ 16 * total pre → InRegions (s₁.rd ++ s₁.wr) (q + BitVec.ofNat 64 off) n :=
+    fun off n hn => hin off n (by omega_arith)
+  refine WP.mono (rounds_ok pre (KT S q R0 R1 X V s₁) (fun _ _ _ _ h' g x y m rd wr => h'.keep g x y m rd wr)
+    (fun n j s hj h' hr => h'.round hS (.inl rfl) hk hin' hj hr)
+    (fun n j s hj h' hr => h'.round hS (.inr (.inl rfl)) hk hin' hj hr)
+    (fun n j s hj h' hr => h'.round hS (.inr (.inr rfl)) hk hin' hj hr) k0 hrsi) fun s' ⟨h', r', d'⟩ => h'.tb (by rw [r', hrsi]) ?_
+  rw [d', h'.gpr _ (by decide) (by decide) (by decide), hrdi]
 
 end
 
@@ -895,7 +939,8 @@ theorem tailABg_ok {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R0 R1 : BitVec 64}
     rw [Offset.add_add]
     exact Offset.contains_base _ (by omega_arith) (by omega_arith)
   -- The rounds.
-  refine WP.seq (WP.mono (trounds_ok hk hrsi₁ hin (by omega_arith) rfl tb₁ 10 (by decide)) fun s₂ tb₂ => ?_)
+  refine WP.seq (WP.mono (trounds_ok hk hrsi₁ (by rw [gk₁ _ (by decide) (by decide), gk₁ _ (by decide) (by decide), h.rdi, h.rcx, bf_sub64])
+    hin (by omega_arith) rfl tb₁) fun s₂ tb₂ => ?_)
   obtain hrcx₂ : s₂.gpr .rcx = bfA c := by rw [tb₂.gpr _ (by decide), gk₁ _ (by decide) (by decide), h.rcx]
   obtain hrdi₂ : s₂.gpr .rdi = stA c := by rw [tb₂.gpr _ (by decide), gk₁ _ (by decide) (by decide), h.rdi]
   obtain hrsi₂ : s₂.gpr .rsi = dp + BitVec.ofNat 64 o := by rw [tb₂.gpr _ (by decide), hrsi₁]
@@ -932,7 +977,7 @@ theorem tailABg_ok {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R0 R1 : BitVec 64}
       simp only [List.mem_singleton] at hr; subst hr
       exact (hl.bf_d.symm.sub_left (Offset.sub_base _ (by omega_arith)))
     have v := tb₂.poly.val
-    rw [firstBlock_ten, ← hN, hb1] at v
+    rw [← hN, hb1] at v
     rw [acc₃, v]
   · have f1 : Frame [bufR (bfA c)] s.mem s₂.mem := by rw [m₂]; exact tMem_frame _
     exact (f1.mono (by simp)).trans f₃
@@ -961,7 +1006,7 @@ theorem tailSg_ok {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R0 R1 : BitVec 64} 
   obtain dsub : Region.Sub ⟨dp + BitVec.ofNat 64 (o + N), n⟩ ⟨dp, L⟩ := Offset.sub_base _ (by omega_arith)
   obtain hDB : (⟨dp + BitVec.ofNat 64 (o + N), n⟩ : Region).Disjoint ⟨bfA c, n⟩ :=
     (hl.bf_d.symm.sub_left dsub).sub_right (Region.sub_prefix (by omega_arith))
-  unfold tailS
+  unfold tailS xorLast
   refine WP.seq (WP.mono (tailABg_ok hl hk two pre hN hhi h) fun s₃' t₃' => ?_)
   refine WP.seq (WP.mono (testRdx_ok s₃') fun s₃ ⟨g₃, m₃, rd₃, wr₃, _⟩ => ?_)
   obtain t₃ : TailMidG c dp o N n R0 R1 X sp s s₃ :=
@@ -1123,7 +1168,7 @@ theorem tailKABg_ok (vl pre : Bool) {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R
   obtain dak : (accR c).Disjoint (kR (bfA c)) := by
     rw [kc]; exact Offset.disjoint c (Or.inl (by decide)) (by decide) (by decide)
   unfold tailKAB
-  refine WP.seq (WP.mono (tailKMain_ok vl pre hk h.rdi h.rcx h.rsi h.st h.bf mk
+  refine WP.seq (WP.mono (tailKMain_ok vl pre hk h.rdi h.rcx h.rsi bf_sub64 h.st h.bf mk
     (fun o n h => hin o n (Nat.le_trans h (Nat.mul_le_mul_left 16 (total_le pre)))) hc st_bf dsk dbk
     (dqs.sub_left (Region.sub_prefix (by cases pre <;> decide))) h.acc)
     fun s₁ ⟨d₁, a₁, f₁, g₁, rd₁, wr₁⟩ => ?_)
@@ -1207,7 +1252,7 @@ theorem tailKXg_ok (vl pre : Bool) {c dp : Addr} {L : Nat} (hl : Lay c dp L) {R0
     obtain e : (⟨kA (bfA c), n⟩ : Region) = ⟨c + BitVec.ofNat 64 736, n⟩ := by
       simp only [kA, bfA, Offset.add_add]
     rw [e]; exact (hl.cd (d := 736) (n := n) (by omega_arith)).symm.sub_left dsub
-  unfold tailKX
+  unfold tailKX xorLast
   refine WP.seq (WP.mono (tailKABg_ok vl pre hl hk hN ho hn h hc mk) fun s₃' t₃' => ?_)
   refine WP.seq (WP.mono (testRdx_ok s₃') fun s₃ ⟨g₃, m₃, rd₃, wr₃, _⟩ => ?_)
   obtain t₃ : TailMidKg c dp o N n R0 R1 X sp s s₃ :=
@@ -1733,7 +1778,7 @@ theorem bulk_ok (vl : Bool) {c dp : Addr} {L : Nat} (hl : Lay c dp L) (hge : 512
     {key msg : List Byte} (hrep : Repr s.mem (psA c) key msg) :
     WP isa (bulk vl) s fun s' => ∃ T, BulkL c dp L s key msg T s' ∨ BulkT c dp L s key msg T s' := by
   have hLe := hl.L_lt
-  unfold bulk
+  unfold bulk bulkWith
   refine WP.seq (WP.mono (enter_ok hwr hrcx)
     fun s₁ ⟨rdi₁, g₁, rd₁, wr₁, F₁, C₁, sl₁, v12, v13, v14, r8₁, r9₁, r10₁, r11₁, rbx₁, rbp₁⟩ => ?_)
   obtain gk : ∀ r : Reg, r = .rcx ∨ r = .rsi ∨ r = .rsp → s₁.gpr r = s.gpr r := by

@@ -31,12 +31,14 @@ structure View where
   moves : Bool
   ds : List Reg
   vd : Option VReg
+  vd2 : Option VReg
 
 /-- An instruction's `View`. -/
 def viewFn : Instr → View
-  | .vop (.ins .d2 d _ _) => ⟨true, [], some d⟩
-  | .umov .x d _ _ => ⟨true, [d], none⟩
-  | i => ⟨false, dsts i, vdstOf i⟩
+  | .vop (.ins .d2 d _ _) => ⟨true, [], some d, none⟩
+  | .umov .x d _ _ => ⟨true, [d], none, none⟩
+  | .ldpq t1 t2 _ _ => ⟨false, [], some t1, some t2⟩
+  | i => ⟨false, dsts i, vdstOf i, none⟩
 
 /-- `viewFn`, with its cases closed (`inline_match%`). -/
 def viewK : Instr → View := inline_match% viewFn dsts dstOf vdstOf VOp.dst Option.toList
@@ -50,26 +52,37 @@ theorem viewK_eq (i : Instr) : viewK i = viewFn i := by
   | _ => rfl
 
 /-- `keepP i`, from the registers `i` writes. -/
-def keepV (ds : List Reg) (vd : Option VReg) : Loc → Bool
+def keepV (ds : List Reg) (vd vd2 : Option VReg) : Loc → Bool
   | .g x => !ds.elem x
-  | .l v _ => vd != some v
+  | .l v _ => vd != some v && vd2 != some v
 
-theorem keepV_eq (i : Instr) (x : Loc) : keepV (dsts i) (vdstOf i) x = keepP i x := by
+/-- The second of the vector registers `i` writes, if it writes two. -/
+def vdst2Of : Instr → Option VReg
+  | .ldpq _ t2 _ _ => some t2
+  | _ => none
+
+theorem keepV_eq (i : Instr) (x : Loc) : keepV (dsts i) (vdstOf i) (vdst2Of i) x = keepP i x := by
   cases x with
   | g r =>
     show (!(dsts i).elem r) = !clobbers i r
     refine congrArg _ (Bool.eq_iff_iff.mpr ?_)
     rw [clobbers_iff, List.elem_iff]
-  | l v j => rfl
+  | l v j =>
+    show (vdstOf i != some v && vdst2Of i != some v) = !vclobbers i v
+    cases i with
+    | ldpq t1 t2 n off =>
+      show (some t1 != some v && some t2 != some v) = !(v == t1 || v == t2)
+      rw [Bool.not_or, Bool.beq_comm (a := v), Bool.beq_comm (a := v)]; rfl
+    | _ => exact Bool.and_true _
 
 /-- `unchanged`, from the instruction's `View`. -/
 def unchangedV (A : Facts) : View → Bool
-  | ⟨false, ds, vd⟩ => A.all fun p => keepV ds vd p.2
-  | ⟨true, _, _⟩ => false
+  | ⟨false, ds, vd, vd2⟩ => A.all fun p => keepV ds vd vd2 p.2
+  | ⟨true, _, _, _⟩ => false
 
 theorem unchangedV_eq (A : Facts) (i : Instr) : unchangedV A (viewK i) = unchanged A i := by
   rw [viewK_eq]
-  have hk : (A.all fun p => keepV (dsts i) (vdstOf i) p.2) = A.all fun p => keepP i p.2 :=
+  have hk : (A.all fun p => keepV (dsts i) (vdstOf i) (vdst2Of i) p.2) = A.all fun p => keepP i p.2 :=
     congrArg _ (funext fun p => keepV_eq i p.2)
   cases i with
   | vop op => cases op with
@@ -96,6 +109,7 @@ def checkO : Facts → Prog isa → Option Facts
   | A, .seq a b => (checkO A a).bind (checkO · b)
   | A, .ite _ t e => (checkO A t).bind fun B => (checkO A e).map fun C => B.filter (· ∈ C)
   | A, .loop body _ => loopInv (fun I => checkO I body) (A.length + 1) A
+  | A, .call _ b => checkO (A.filter fun p => notLink p.2) b
   | _, _ => none
 
 theorem checkO_eq (A : Facts) (c : Prog isa) : checkO A c = checkS A c := by
@@ -119,9 +133,9 @@ open VG.Proof.MlKem.AArch64 (Keep)
 
 /-- `WP.keepLanes`, with the registers' check evaluated as `KeepLanes.keepsO`. -/
 theorem WP.keepLanesO {c : Prog isa} {s : State} {Q : State → Prop} (rs T : List Reg) (h : WP isa c s Q)
-    (hc : writesOnly (rs ++ T) c = true) (hT : keepsO T c = true) (hn : c.noCalls = true)
+    (hc : writesOnly (rs ++ T) c = true) (hT : keepsO T c = true) (hl : (linkRegs.all fun r => (rs ++ T).contains r) = true)
     (hv : c.allInstrs keepsV = true) :
     WP isa c s fun s' => Q s' ∧ Keep rs s s' :=
-  WP.keepLanesS rs T h hc (by rw [← keepsO_eq]; exact hT) hn hv
+  WP.keepLanesS rs T h hc (by rw [← keepsO_eq]; exact hT) hl hv
 
 end VG.Proof.Bignum.AArch64

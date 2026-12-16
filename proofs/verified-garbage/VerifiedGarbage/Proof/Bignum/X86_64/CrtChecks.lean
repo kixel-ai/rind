@@ -127,8 +127,8 @@ theorem maskArr_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hg : G
       hl (sArr j) (by unfold sArr; omega_arith), hl sW (by decide), hm, hg.hdr.harr j hj,
       hg.hdr.hw]) rfl) fun s₁ ⟨⟨h15, h12, hbx, hm₁⟩, k₁⟩ => ?_)
   have hs₁ := hg.scr.congr k₁.2.2
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
-      MaskInv s₁ B Z (slot w j) c 0 t := fun t h14 hm k _ =>
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
+      MaskInv s₁ B Z (slot w j) c 0 t := fun t h14 hm k =>
     ⟨hs₁.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       fun i hi => absurd hi (Nat.not_lt_zero _)⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_arith) hw' (MaskInv s₁ B Z (slot w j) c) h0
@@ -274,9 +274,9 @@ theorem eqCheck_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hg : G
       hl (sArr aN) (by decide), hg.hdr.hw, hg.hdr.harr aAcc (by decide), hg.hdr.harr aN (by decide)]) rfl)
     fun s₁ ⟨⟨h12, hbx, h10, hbp, hm₁⟩, k₁⟩ => ?_)
   have hs₁ := hg.scr.congr k₁.2.2
-  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
+  have h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
       OrInv s₁ B Z (fun j => ∀ i < j, word s₁.mem B (slot w aAcc + 8 * i) = word s₁.mem B (slot w aN + 8 * i))
-        0 t := fun t h14 hm k _ =>
+        0 t := fun t h14 hm k =>
     ⟨hs₁.congr k.2.2, k.mono (by decide), hm, h14, by
       rw [(k.gpr (by decide) : t.gpr .rbp = s₁.gpr .rbp), hbp]
       exact ⟨fun _ i hi => absurd hi (Nat.not_lt_zero _), fun _ => rfl⟩⟩
@@ -292,9 +292,9 @@ theorem eqCheck_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hg : G
       congr 2; omega_arith) rfl)
     fun s₃ ⟨⟨hbx₃, h12₃, hm₃⟩, k₃⟩ => ?_)
   have hs₃ := hI.scr.congr k₃.2.2
-  have h0' : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₃.mem → Keep [.r14] s₃ t → t.cf = s₃.cf →
+  have h0' : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₃.mem → Keep [.r14] s₃ t →
       OrInv s₃ B Z (fun j => (∀ i < w, word s₁.mem B (slot w aAcc + 8 * i) = word s₁.mem B (slot w aN + 8 * i)) ∧
-        ∀ i < j, word s₃.mem B (slot w aAcc + 8 * w + 8 * i) = 0) 0 t := fun t h14 hm k _ =>
+        ∀ i < j, word s₃.mem B (slot w aAcc + 8 * w + 8 * i) = 0) 0 t := fun t h14 hm k =>
     ⟨hs₃.congr k.2.2, k.mono (by decide), hm, h14, by
       rw [(k.gpr (by decide) : t.gpr .rbp = s₃.gpr .rbp), (k₃.gpr (by decide) : s₃.gpr .rbp = s₂.gpr .rbp),
         hI.val]

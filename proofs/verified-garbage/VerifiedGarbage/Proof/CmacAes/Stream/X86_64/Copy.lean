@@ -69,12 +69,12 @@ theorem copy_ok (s : State) {P C : Addr} {L : Nat} (hL : L < 2 ^ 64) (hc : s.gpr
     (hdis : (⟨P, L⟩ : Region).Disjoint ⟨C, L⟩) :
     WP isa copy s (Copied s C (Spec.Aes.bytesAt s.mem P L)) := by
   obtain ⟨s₁, run₁, r10₁, zf₁, g₁, m₁, rd₁, wr₁⟩ : ∃ s₁,
-      runBlock isa [.mov32 .r10 (.imm 0), .alu .test .rcx (.reg .rcx)] s = some s₁ ∧
+      runBlock isa [.alu32 .xor .r10 (.reg .r10), .alu .test .rcx (.reg .rcx)] s = some s₁ ∧
       s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁.zf = some (decide (L = 0)) ∧
       (∀ r, r ≠ .r10 → s₁.gpr r = s.gpr r) ∧ s₁.mem = s.mem ∧ s₁.rd = s.rd ∧ s₁.wr = s.wr := by
     refine ⟨_, by
-      simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
-        State.setReg32, Option.map_some, Option.bind_some]
+      simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, execAlu32_xor_self, execAlu,
+        State.setReg32, Option.bind_some]
       rfl, ?_⟩
     simp (config := {decide := true}) only [gpr_setReg, gpr_arithFlags, zf_arithFlags, mem_setReg,
       mem_arithFlags, rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, ite_true, ite_false,

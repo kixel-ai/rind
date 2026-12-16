@@ -153,9 +153,10 @@ theorem jacTailCB_ok {M : Mod} {base : Addr} {size m : Nat} [NeZero m]
     exact (congr (congrArg Prod.mk (congrFun key 6)) (congr (congrArg Prod.mk (congrFun key 7)) (congrFun key 8))).trans
       (jacAddCN_run (fun i => E (rcbσ S p q o i)) h2 h3)
 
-/-- The cached addition, for products that may be calls: `q`'s `Z²` and `Z³` in `o.y` and `o.z`. -/
+/-- The cached addition, for products that may be calls: `q`'s `Z²` and `Z³` in `o.y` and `o.z`,
+`dbl` doubling `o` in place. -/
 theorem addCB_ok {K : WinCfg} {base : Addr} {size : Nat} {C : Curve}
-    {Sl : Nat → Prop} (hL : Lay K.M size Sl) (hAl : Aligned K.M Sl) (hn4 : K.M.n ≠ 4)
+    {Sl : Nat → Prop} (hL : Lay K.M size Sl) (hAl : Aligned K.M Sl)
     (hm : UnitMod C.p (2^(64*K.M.n))) (hC : Law C) (ha : AM3 C)
     {p q o : Pt} (hA : RcbApart K.S p q o)
     (hSl : ∀ x ∈ rcbW K.S o ++ rcbR K.S p q, Sl x) (hLow : Low K.M (rcbW K.S o ++ rcbR K.S p q))
@@ -164,16 +165,17 @@ theorem addCB_ok {K : WinCfg} {base : Addr} {size : Nat} {C : Curve}
     (hy : o.y ∈ V) (hz : o.z ∈ V)
     (h2 : E o.y = E q.z * E q.z) (h3 : E o.z = E q.z * (E q.z * E q.z))
     (hOne : K.one < C.p) {P Q : Point C} (hP : onCurve C P = true) (hQ : onCurve C Q = true)
-    (hJP : InvJ C (E p.x) (E p.y) (E p.z) P) (hJQ : InvJ C (E q.x) (E q.y) (E q.z) Q) :
-    WP isa (PubNaf.addC K p q o) s
-      (JacPost K.M K.S base size C Sl V o (Spec.Weierstrass.add P Q) s) := by
+    (hJP : InvJ C (E p.x) (E p.y) (E p.z) P) (hJQ : InvJ C (E q.x) (E q.y) (E q.z) Q) {dbl : Prog isa}
+    {Post : Point C → State → Prop} (post : ∀ A t, JacPost K.M K.S base size C Sl V o A s t → Post A t)
+    (hd : ∀ t, Post P t → WP isa dbl t (Post (Spec.Weierstrass.add P P))) :
+    WP isa (PubNaf.addC K dbl p q o) s (Post (Spec.Weierstrass.add P Q)) := by
   rw [PubNaf.addC]
   apply fieldBranch_ok hL hAl hm hI (hV p.z (by simp [rcbR]))
   · intro a ia ka hz'
     have hp := (hJP.z_zero_iff hC).mp hz'
     rw [hp]
     exact WP.mono (copyPointJ_ok hL hAl hA hSl ia hV hJQ)
-      (fun t ht => ht.prefix (ka.mono (by simp)))
+      (fun t ht => post _ _ (ht.prefix (ka.mono (by simp))))
   · intro a ia ka hpz
     apply fieldBranch_ok hL hAl hm ia (hV q.z (by simp [rcbR]))
     · intro b ib kb hz'
@@ -186,7 +188,7 @@ theorem addCB_ok {K : WinCfg} {base : Addr} {size : Nat} {C : Curve}
       have hadd : Spec.Weierstrass.add P Q = P := by rw [hq]; cases P <;> rfl
       rw [hadd]
       exact WP.mono (copyPointJ_ok hL hAl hA.swap hs ib hv hJP)
-        (fun t ht => (ht.prefix (kb.mono (by simp))).prefix (ka.mono (by simp)))
+        (fun t ht => post _ _ ((ht.prefix (kb.mono (by simp))).prefix (ka.mono (by simp))))
     · intro b ib kb hqz
       apply WP.seq
       refine WP.mono (jacHeadCB_ok hL hAl hm hA hSl hLow ib hV hy hz h2 h3)
@@ -212,16 +214,13 @@ theorem addCB_ok {K : WinCfg} {base : Addr} {size : Nat} {C : Curve}
           have hy' : E q.y*E p.z*(E p.z*E p.z)-E p.y*E q.z*(E q.z*E q.z)=0 := er.symm.trans hrz
           have hpq := hJP.same hC hJQ hpz hqz hx hy'
           have hdA : RcbApart K.S p p o := ⟨hA.nodup, fun x hx => hA.apart x (rcbR_self_mem _ _ _ hx)⟩
-          have hsub : ∀ x ∈ rcbW K.S o ++ rcbR K.S p p, x ∈ rcbW K.S o ++ rcbR K.S p q := by
+          have hdSl : ∀ x ∈ rcbW K.S o ++ rcbR K.S p p, Sl x := by
             intro x hx
             rcases List.mem_append.mp hx with hx | hx
-            · exact List.mem_append_left _ hx
-            · exact List.mem_append_right _ (rcbR_self_mem _ _ _ hx)
-          rw [← hpq, verifyDouble_eq hn4]
-          have hd := dblB_ok true hL hAl hm hC ha hdA (fun x hx => hSl x (hsub x hx))
-            (hLow.mono hsub) ie hv hP jp
-          simp only [ite_true] at hd
-          refine WP.mono hd fun t ht => ?_
+            · exact hSl x (List.mem_append_left _ hx)
+            · exact hSl x (List.mem_append_right _ (rcbR_self_mem _ _ _ hx))
+          rw [← hpq]
+          refine WP.seq (WP.mono (copyPointJ_ok hL hAl hdA hdSl ie hv jp) fun t ht => hd t (post _ _ ?_))
           exact (JacPost.sub ht oldV).prefix
             (hkeep.trans ((kd.mono (by simp)).trans (ke.mono (by simp))))
         · intro e ie ke hrz
@@ -231,7 +230,7 @@ theorem addCB_ok {K : WinCfg} {base : Addr} {size : Nat} {C : Curve}
           refine WP.mono (infinityPoint_ok hL hAl
             (fun x hx => hSl x (by
               simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
-              rcases hx with rfl | rfl | rfl <;> simp [rcbW])) ie hOne) fun t ht => ?_
+              rcases hx with rfl | rfl | rfl <;> simp [rcbW])) ie hOne) fun t ht => post _ _ ?_
           exact (JacPost.sub ht oldV).prefix
             (hkeep.trans ((kd.mono (by simp)).trans (ke.mono (by simp))))
       · intro d id kd hz'
@@ -240,6 +239,6 @@ theorem addCB_ok {K : WinCfg} {base : Addr} {size : Nat} {C : Curve}
         have jt := hJP.add_ne hC ha hP hQ hJQ hpz hqz hh
         dsimp only at jt
         rw [← ht] at jt
-        exact JacPost.prefix ⟨_, kt, it, jt⟩ (hkeep.trans (kd.mono (by simp)))
+        exact post _ _ (JacPost.prefix ⟨_, kt, it, jt⟩ (hkeep.trans (kd.mono (by simp))))
 
 end VG.Proof.Weierstrass.AArch64

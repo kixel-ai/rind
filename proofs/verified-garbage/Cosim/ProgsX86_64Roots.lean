@@ -3,16 +3,17 @@ public import Cosim.ProgsX86_64
 public import Cosim.ProgsX86_64P256
 public import VerifiedGarbage.Impl.Aes.X86_64.AesNi
 public import VerifiedGarbage.Impl.AesGcm.X86_64.BlocksToDec
+public import VerifiedGarbage.Impl.AesGcm.X86_64.Contiguous
 public import VerifiedGarbage.Impl.AesGcm.X86_64.Fn
 public import VerifiedGarbage.Impl.Bignum.X86_64.AdxTiledSquareDispatch
 public import VerifiedGarbage.Impl.Bignum.X86_64.MontFnAdx
 public import VerifiedGarbage.Impl.ChaCha20.X86_64.Fn
 public import VerifiedGarbage.Impl.ChaCha20Poly1305.X86_64.Fn
 public import VerifiedGarbage.Impl.EcKey.P256.X86_64
-public import VerifiedGarbage.Impl.EcKey.P384.X86_64
+public import VerifiedGarbage.Impl.EcKey.P384.X86_64.Avx2
 public import VerifiedGarbage.Impl.Ecdsa.Verify.P256.X86_64.Joint
 public import VerifiedGarbage.Impl.Ecdsa.Verify.P256.X86_64.JointIfma
-public import VerifiedGarbage.Impl.Ecdsa.Verify.P384.X86_64
+public import VerifiedGarbage.Impl.Ecdsa.Verify.P384.X86_64.Ifma
 public import VerifiedGarbage.Impl.Ecdsa.X86_64.VerifyHash
 public import VerifiedGarbage.Impl.Ed25519.X86_64.KeyPair
 public import VerifiedGarbage.Impl.Ed25519.X86_64.ScalarBasePrecomputed
@@ -58,8 +59,8 @@ def prepared : Callees :=
 def sealPrepared : Prog X86_64.isa :=
   let leaf : Fn := ⟨"vg_aes_gcm_seal_blocks_prepared" ++ suffix,
     BlocksToDec.sealPrepared ⟨"vg_aes_ctr32_to_vaes", Aes.X86_64.Vaes.ctr32To⟩ base.gh StitchZHTo.encR true 16⟩
-  placeSealArgs leaf.name (AesGcm.X86_64.Fn.sealP .evex 48 true false
-    { prepared with enc := leaf.withSameDst } base)
+  AesGcm.X86_64.Contiguous.prepared .evex false true 48 base
+    ⟨"vg_aes_ctr32_to_vaes", Aes.X86_64.Vaes.ctr32To⟩ (some leaf)
 
 end GcmCalls
 
@@ -91,13 +92,13 @@ def keyPair : Prog X86_64.isa :=
 
 open Rsa.X86_64.CrtIfma Bignum.X86_64 in
 def crt (layout : Lay) : Prog X86_64.isa :=
-  codeP layout (MontFn.call "vg_rsa_mont_mul_adx" MontFn.mulAdx) wideCall
+  codeP layout (MontFn.call "vg_rsa_mont_mul_adx" MontFn.mulAdx) wideCall twoCall restCall
 
 open Ecdsa.X86_64.VerifyHash Ecdsa.Verify.X86_64 in
 def x86_64Routines : List (String × Prog X86_64.isa) :=
   [("vg_aes_ctr_vaes", aesCtrVaes),
    ("vg_aes_gcm_prepare_vpclmul_avx512", Gcm.X86_64.Fn.prepareZ),
-   ("vg_aes_gcm_seal_prepared_vaes_vpclmul_avx512", GcmCalls.sealPrepared),
+   ("vg_aes_gcm_seal_contiguous_prepared_vaes_vpclmul_avx512", GcmCalls.sealPrepared),
    ("vg_aes_gcm_open_prepared_vaes_vpclmul_avx512",
     AesGcm.X86_64.Fn.openP .evex 48 true GcmCalls.prepared GcmCalls.base),
    ("vg_chacha20_init", ChaCha20.X86_64.Fn.init),
@@ -107,12 +108,12 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_chacha20_poly1305_open_ifma", ChaCha20Poly1305.X86_64.Fn.open .avx .avx512 .ifma),
    ("vg_ec_p256_public_key_adx", EcKey.X86_64.Fn.publicKeyP256Adx),
    ("vg_ec_p384_public_key", EcKey.X86_64.Fn.publicKeyP384),
-   ("vg_ec_p384_public_key_adx", EcKey.X86_64.Fn.publicKeyP384Adx),
+   ("vg_ec_p384_public_key_avx2", EcKey.X86_64.Fn.publicKeyP384Avx2),
    ("vg_ecdh_p256_adx", Ecdh.X86_64.Fn.exchangeP256Adx),
    ("vg_ecdh_p256_ifma", ecdhP256Ifma),
-   ("vg_ecdsa_p256_verify_adx", Fn.verifyHash 32 false jointVerifyP256Adx),
-   ("vg_ecdsa_p256_verify_ifma", Fn.verifyHashEvex 32 false jointVerifyP256Ifma),
-   ("vg_ecdsa_p384_verify_adx", Fn.verifyHash 48 false jointVerifyP384Adx 104),
+   ("vg_ecdsa_p256_verify_adx", Fn.verifyHash 32 false jointVerifyP256Adx 112),
+   ("vg_ecdsa_p256_verify_ifma", Fn.verifyHashEvex 32 false jointVerifyP256Ifma 112),
+   ("vg_ecdsa_p384_verify_avx2", Fn.verifyHashAvx 48 false jointVerifyP384Avx2 120),
    ("vg_x25519_base_ifma", X25519.X86_64.Base.Fn.x25519BaseIfma),
    ("vg_x25519_exchange_ifma", exchangeIfma),
    ("vg_ed25519_key_pair_avx2_ifma", keyPair),
@@ -134,7 +135,9 @@ def x86_64Routines : List (String × Prog X86_64.isa) :=
    ("vg_mlkem768_encaps", encapsBase),
    ("vg_mlkem768_encaps_h", encapsHBase),
    ("vg_rsa_public_precompute_adx", Rsa.X86_64.Fn.publicPrecomputeAdx),
-   ("vg_rsa_public_precomputed_checked_ifma", Rsa.X86_64.PubIfma.checked Bignum.X86_64.AdxTiledSquare.dispatch),
+   ("vg_rsa_public_precomputed_checked_ifma", Rsa.X86_64.PubIfma.checked
+    Bignum.X86_64.AdxTiledSquare.dispatch Rsa.X86_64.PubIfma.ammCall Rsa.X86_64.PubIfma.to52Call
+    (Rsa.X86_64.Folded.expCall Bignum.X86_64.AdxTiledSquare.dispatch)),
    ("vg_rsa_private_crt_precomputed_ifma", crt Rsa.X86_64.CrtIfma.lay2048),
    ("vg_rsa_private_crt_precomputed_ifma512", crt Rsa.X86_64.CrtIfma.lay2048z)]
 

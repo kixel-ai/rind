@@ -49,10 +49,11 @@ theorem setB_ok (p : Ptr) (v : Nat) (hr : p.1 ≠ .rax) (hv : v < 256) (s : Stat
     (hw : InRegions s.wr (pa s p) 1) :
     WP isa (.block (setB p v)) s fun s' =>
       s'.mem = s.mem.writeW (pa s p) (BitVec.ofNat 8 v) ∧ Keep [.rax] s s' := by
-  refine WP.mono (WP.keep [.rax] (Q := fun s' => s'.mem = s.mem.writeW (pa s p) (BitVec.ofNat 8 v)) ?_ (by rfl))
-    fun s' ⟨h, k⟩ => ⟨h, k⟩
   unfold setB
-  xrun [hw, hr, b8_ofNat hv]
+  rcases loadImm_cases .rax (BitVec.ofNat 32 v) with h | ⟨z, h⟩ <;> rw [h] <;> refine WP.keep [.rax] ?_ (by rfl)
+  · xrun [hw, hr, b8_ofNat hv]
+  · rw [← b8_ofNat hv, z]
+    xrun [hw, hr, BitVec.xor_self]
 
 
 /-! ## A copy -/

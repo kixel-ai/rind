@@ -75,12 +75,12 @@ def openToWithPowersScratchSig (n : Nat := 320) : Sig where
 def openToWithPowersScratchContract {M : ISA} (A : Abi M) (stack : Nat := 0) (n : Nat := 320) : Contract M :=
   (openToWithPowersScratchSig n).contract A
     (pre := fun ctx rounds nonce nonceLen aad aadLen src len dst dstLen tag tagLen pw _work =>
-      openToWithPowersPre A.ptrBits ctx rounds nonce nonceLen aad aadLen src len dst dstLen tag tagLen pw)
+      Proof.Gcm.openToWithPowersPre A.ptrBits ctx rounds nonce nonceLen aad aadLen src len dst dstLen tag tagLen pw)
     (post := fun ctx rounds nonce nonceLen aad aadLen src len dst dstLen tag tagLen pw _work =>
       openToWithPowersRoundsPost A.ptrBits ctx rounds nonce nonceLen aad aadLen src len dst dstLen tag tagLen pw)
     (writeArgs := true) (stack := stack)
     (leak := some fun ctx rounds nonce nonceLen aad aadLen src len dst dstLen tag tagLen pw _work =>
-      openToWithPowersLeak A.ptrBits ctx rounds nonce nonceLen aad aadLen src len dst dstLen tag tagLen pw)
+      Proof.Gcm.openToWithPowersLeak A.ptrBits ctx rounds nonce nonceLen aad aadLen src len dst dstLen tag tagLen pw)
 
 /-- `openToPreparedRoundsContract`, whatever `work` is. -/
 def openToPreparedScratchContract {M : ISA} (A : Abi M) (stack : Nat := 0) (n : Nat := 320) : Contract M :=
@@ -484,10 +484,10 @@ theorem openToLeakBase_local : ∀ vs m₁ m₂, vs.length = (openToSig.words pb
   · simp only [hr, not_false_eq_true, ↓reduceIte]
 
 /-- `openToWithPowersPre` reads only the key context and `pw`. -/
-theorem openToWithPowersPre_local : ∀ vs m₁ m₂, vs.length = (openToWithPowersSig.words pb).length →
-    (∀ b ∈ Sig.bufs openToWithPowersSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
-    Curry.apply (openToWithPowersSig.words pb) (openToWithPowersPre pb) vs m₁ →
-      Curry.apply (openToWithPowersSig.words pb) (openToWithPowersPre pb) vs m₂ := by
+theorem openToWithPowersPre_local : ∀ vs m₁ m₂, vs.length = (Proof.Gcm.openToWithPowersSig.words pb).length →
+    (∀ b ∈ Sig.bufs Proof.Gcm.openToWithPowersSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
+    Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (Proof.Gcm.openToWithPowersPre pb) vs m₁ →
+      Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (Proof.Gcm.openToWithPowersPre pb) vs m₂ := by
   intro vs m₁ m₂ hlen hb h
   obtain ⟨ctx, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 12) hlen
   replace hlen := Nat.succ.inj hlen
@@ -497,24 +497,24 @@ theorem openToWithPowersPre_local : ∀ vs m₁ m₂, vs.length = (openToWithPow
   obtain ⟨pw, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
   replace hlen := Nat.succ.inj hlen
   obtain rfl := List.eq_nil_of_length_eq_zero hlen
-  simp only [openToWithPowersSig, openToSig, withPowersParam, List.cons_append, List.nil_append, Sig.bufs,
+  simp only [Proof.Gcm.openToWithPowersSig, openToSig, Proof.Gcm.withPowersParam, List.cons_append, List.nil_append, Sig.bufs,
     List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
   have hc := agree_of hb.1
   have hp := agree_of hb.2.2.2.2.2.2
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
     ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb,
-    ArgWord.addr] (openToWithPowersPre pb) _ m₁ at h
+    ArgWord.addr] (Proof.Gcm.openToWithPowersPre pb) _ m₁ at h
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
     ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb,
-    ArgWord.addr] (openToWithPowersPre pb) _ m₂
-  dsimp only [Curry.apply, openToWithPowersPre, openToPre, ArgWord.ofRaw] at h ⊢
+    ArgWord.addr] (Proof.Gcm.openToWithPowersPre pb) _ m₂
+  dsimp only [Curry.apply, Proof.Gcm.openToWithPowersPre, openToPre, ArgWord.ofRaw] at h ⊢
   rw [ctxH_congr fun i hi => hc i (by omega_using [hi])]
   exact ⟨h.1, powers8Repr_congr hp h.2⟩
 
-theorem openToWithPowersPost_local : ∀ vs m₁ m₂ m' r, vs.length = (openToWithPowersSig.words pb).length →
-    (∀ b ∈ Sig.bufs openToWithPowersSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
-    Curry.apply (openToWithPowersSig.words pb) (openToWithPowersRoundsPost pb) vs m₁ m' r →
-      Curry.apply (openToWithPowersSig.words pb) (openToWithPowersRoundsPost pb) vs m₂ m' r := by
+theorem openToWithPowersPost_local : ∀ vs m₁ m₂ m' r, vs.length = (Proof.Gcm.openToWithPowersSig.words pb).length →
+    (∀ b ∈ Sig.bufs Proof.Gcm.openToWithPowersSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
+    Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (openToWithPowersRoundsPost pb) vs m₁ m' r →
+      Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (openToWithPowersRoundsPost pb) vs m₂ m' r := by
   intro vs m₁ m₂ m' r hlen hb h
   obtain ⟨ctx, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 12) hlen
   replace hlen := Nat.succ.inj hlen
@@ -524,7 +524,7 @@ theorem openToWithPowersPost_local : ∀ vs m₁ m₂ m' r, vs.length = (openToW
     obtain ⟨_, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
     replace hlen := Nat.succ.inj hlen
   obtain rfl := List.eq_nil_of_length_eq_zero hlen
-  simp only [openToWithPowersSig, openToSig, withPowersParam, List.cons_append, List.nil_append, Sig.bufs,
+  simp only [Proof.Gcm.openToWithPowersSig, openToSig, Proof.Gcm.withPowersParam, List.cons_append, List.nil_append, Sig.bufs,
     List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
     ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb,
@@ -538,10 +538,10 @@ theorem openToWithPowersPost_local : ∀ vs m₁ m₂ m' r, vs.length = (openToW
     (agree_of hb.2.2.2.1) (agree_of hb.2.2.2.2.2.1)]
   exact h hr
 
-theorem openToWithPowersLeak_local : ∀ vs m₁ m₂, vs.length = (openToWithPowersSig.words pb).length →
-    (∀ b ∈ Sig.bufs openToWithPowersSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
-    Curry.apply (openToWithPowersSig.words pb) (openToWithPowersLeak pb) vs m₁ =
-      Curry.apply (openToWithPowersSig.words pb) (openToWithPowersLeak pb) vs m₂ := by
+theorem openToWithPowersLeak_local : ∀ vs m₁ m₂, vs.length = (Proof.Gcm.openToWithPowersSig.words pb).length →
+    (∀ b ∈ Sig.bufs Proof.Gcm.openToWithPowersSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
+    Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (Proof.Gcm.openToWithPowersLeak pb) vs m₁ =
+      Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (Proof.Gcm.openToWithPowersLeak pb) vs m₂ := by
   intro vs m₁ m₂ hlen hb
   obtain ⟨ctx, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 12) hlen
   replace hlen := Nat.succ.inj hlen
@@ -551,15 +551,15 @@ theorem openToWithPowersLeak_local : ∀ vs m₁ m₂, vs.length = (openToWithPo
     obtain ⟨_, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
     replace hlen := Nat.succ.inj hlen
   obtain rfl := List.eq_nil_of_length_eq_zero hlen
-  simp only [openToWithPowersSig, openToSig, withPowersParam, List.cons_append, List.nil_append, Sig.bufs,
+  simp only [Proof.Gcm.openToWithPowersSig, openToSig, Proof.Gcm.withPowersParam, List.cons_append, List.nil_append, Sig.bufs,
     List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp, forall_eq, Elem.size, Nat.mul_one] at hb
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
     ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb,
-    ArgWord.addr] (openToWithPowersLeak pb) _ m₁ =
+    ArgWord.addr] (Proof.Gcm.openToWithPowersLeak pb) _ m₁ =
     Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr,
     ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb,
-    ArgWord.addr] (openToWithPowersLeak pb) _ m₂
-  dsimp only [Curry.apply, openToWithPowersLeak, openToLeak, ArgWord.ofRaw, IntTy.bits]
+    ArgWord.addr] (Proof.Gcm.openToWithPowersLeak pb) _ m₂
+  dsimp only [Curry.apply, Proof.Gcm.openToWithPowersLeak, openToLeak, ArgWord.ofRaw, IntTy.bits]
   by_cases hr : (rd.setWidth pb).toNat = 10 ∨ (rd.setWidth pb).toNat = 12 ∨ (rd.setWidth pb).toNat = 14
   · simp only [hr, not_true_eq_false, ↓reduceIte]
     simp only [openToResult_local pb hr (fun i hi => agree_of hb.1 i (by omega_using [hi])) (agree_of hb.2.1)
@@ -617,11 +617,11 @@ theorem openToPostOut_local : ∀ vs m m₁ m₂ r, vs.length = (Spec.Gcm.openTo
   exact h hr
 
 /-- `openToWithPowersRoundsPost` reads the memory on return only within the buffers. -/
-theorem openToWithPowersPostOut_local : ∀ vs m m₁ m₂ r, vs.length = (openToWithPowersSig.words pb).length →
-    Curry.apply (openToWithPowersSig.words pb) (openToWithPowersPre pb) vs m →
-    (∀ b ∈ Sig.bufs openToWithPowersSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
-    Curry.apply (openToWithPowersSig.words pb) (openToWithPowersRoundsPost pb) vs m m₁ r →
-      Curry.apply (openToWithPowersSig.words pb) (openToWithPowersRoundsPost pb) vs m m₂ r := by
+theorem openToWithPowersPostOut_local : ∀ vs m m₁ m₂ r, vs.length = (Proof.Gcm.openToWithPowersSig.words pb).length →
+    Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (Proof.Gcm.openToWithPowersPre pb) vs m →
+    (∀ b ∈ Sig.bufs Proof.Gcm.openToWithPowersSig.params vs, ∀ a, b.1.Contains a 1 → m₁ a = m₂ a) →
+    Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (openToWithPowersRoundsPost pb) vs m m₁ r →
+      Curry.apply (Proof.Gcm.openToWithPowersSig.words pb) (openToWithPowersRoundsPost pb) vs m m₂ r := by
   intro vs m m₁ m₂ r hlen hpre hb h
   obtain ⟨ctx, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one (n := 12) hlen
   replace hlen := Nat.succ.inj hlen
@@ -650,15 +650,15 @@ theorem openToWithPowersPostOut_local : ∀ vs m m₁ m₂ r, vs.length = (openT
   obtain ⟨pw, vs, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen
   replace hlen := Nat.succ.inj hlen
   obtain rfl := List.eq_nil_of_length_eq_zero hlen
-  simp only [openToWithPowersSig, Spec.Gcm.openToSig, withPowersParam, List.cons_append, List.nil_append, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
+  simp only [Proof.Gcm.openToWithPowersSig, Spec.Gcm.openToSig, Proof.Gcm.withPowersParam, List.cons_append, List.nil_append, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false, forall_eq_or_imp,
     forall_eq, Elem.size, Nat.mul_one] at hb
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr]
-    (openToWithPowersPre pb) _ m at hpre
+    (Proof.Gcm.openToWithPowersPre pb) _ m at hpre
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr]
     (openToWithPowersRoundsPost pb) _ m m₁ r at h
   change Curry.apply [ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr, ArgWord.int pb, ArgWord.addr]
     (openToWithPowersRoundsPost pb) _ m m₂ r
-  dsimp only [Curry.apply, openToWithPowersPre, Spec.Gcm.openToPre, ArgWord.ofRaw, IntTy.bits] at hpre
+  dsimp only [Curry.apply, Proof.Gcm.openToWithPowersPre, Spec.Gcm.openToPre, ArgWord.ofRaw, IntTy.bits] at hpre
   dsimp only [Curry.apply, openToWithPowersRoundsPost, openToRoundsPost, ArgWord.ofRaw, IntTy.bits] at h ⊢
   intro hr
   have := Nat.mod_le dl.toNat (2 ^ pb)

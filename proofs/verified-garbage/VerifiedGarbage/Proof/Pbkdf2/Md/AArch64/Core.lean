@@ -62,7 +62,7 @@ theorem hmacFin_fdepth (hf : H.finC.aarch64Depth ≤ 1) (hc : H.compC.noFrames =
 
 theorem iterate_fdepth (hc : H.compC.noFrames = true) : H.iterate.aarch64Depth ≤ 1 := by
   simp only [Hash.iterate, Impl.Pbkdf2.AArch64.iterate, Impl.Pbkdf2.AArch64.main,
-    Impl.Pbkdf2.AArch64.body, Impl.Pbkdf2.AArch64.compressBlock, Impl.MdStream.AArch64.compressAt,
+    Impl.Pbkdf2.AArch64.body, Impl.Pbkdf2.AArch64.compressBlock, Impl.Pbkdf2.AArch64.compressAs, Impl.MdStream.AArch64.compressAt,
     Impl.MdStream.AArch64.compressWith, Code.aarch64Depth, fdepth_of_noFrames hc]
   omega_using []
 
@@ -99,7 +99,7 @@ theorem pbkdf2_side (h0 : sideAll p (core H).pbkdf2 = true) (hi : sideAll p H.in
     sideAll p H.pbkdf2 = true := by
   simp only [core, Hash.pbkdf2, Hash.key, Hash.hashKey, Hash.setup, Hash.block, Hash.outLen, Hash.outLoop,
     Hash.hmacInit, Hash.hmacFin, Hash.iterate, Impl.Pbkdf2.AArch64.iterate, Impl.Pbkdf2.AArch64.main,
-    Impl.Pbkdf2.AArch64.body, Impl.Pbkdf2.AArch64.compressBlock, Hash.stream, Hash.initKeys, Hash.keyLoop,
+    Impl.Pbkdf2.AArch64.body, Impl.Pbkdf2.AArch64.compressBlock, Impl.Pbkdf2.AArch64.compressAs, Impl.Sha3.AArch64.callAs, Hash.stream, Hash.initKeys, Hash.keyLoop,
     Impl.Pbkdf2.Md.AArch64.Stream.callInit, Impl.Pbkdf2.Md.AArch64.Stream.callFin,
     Impl.MdStream.AArch64.compressAt, Impl.MdStream.AArch64.compressWith, sideAll, Bool.and_eq_true] at h0 ⊢
   revert h0
@@ -114,7 +114,7 @@ theorem pbkdf2_side (h0 : sideAll p (core H).pbkdf2 = true) (hi : sideAll p H.in
 theorem hmacInitAny_side (h0 : sideAll p (core H).hmacInitAny = true) (hi : sideAll p H.initC = true)
     (hu : sideAll p H.updC = true) (hf : sideAll p H.finC = true) (hc : sideAll p H.compC = true) :
     sideAll p H.hmacInitAny = true := by
-  simp only [core, Hash.hmacInitAny, Hash.key, Hash.hashKey, Hash.hmacInit, Hash.stream, Hash.initKeys,
+  simp only [Impl.Sha3.AArch64.callAs, core, Hash.hmacInitAny, Hash.key, Hash.hashKey, Hash.hmacInit, Hash.stream, Hash.initKeys,
     Hash.keyLoop, Impl.Pbkdf2.Md.AArch64.Stream.callInit, Impl.MdStream.AArch64.compressAt,
     Impl.MdStream.AArch64.compressWith, sideAll, Bool.and_eq_true] at h0 ⊢
   revert h0
@@ -190,54 +190,6 @@ structure CalleeSide (H : Hash) : Prop where
 
 end
 
-section
-open VG.AArch64.Scrub (sideAll)
-open VG.Impl.StackScratch.AArch64
-
-private theorem stores_noDit (n : Nat) : ∀ i ∈ wipePairStores n, noDit i = true := by
-  intro i hi
-  simp only [wipePairStores, List.mem_map] at hi
-  obtain ⟨k, -, rfl⟩ := hi
-  rfl
-
-private theorem chunk_noDit (o j n : Nat) : ∀ i ∈ wipePairChunk o j n, noDit i = true := by
-  intro i hi
-  rcases List.mem_cons.mp hi with rfl | h
-  · rfl
-  · exact stores_noDit _ _ h
-
-private theorem chunks_noDit (o n : Nat) : ∀ i ∈ wipePairChunks o n, noDit i = true := by
-  intro i hi
-  unfold wipePairChunks at hi
-  rcases List.mem_append.mp hi with h | h
-  · obtain ⟨j, -, hj⟩ := List.mem_flatMap.mp h
-    exact chunk_noDit _ _ _ _ hj
-  · split at h
-    · exact absurd h List.not_mem_nil
-    · exact chunk_noDit _ _ _ _ h
-
-/-- The instructions that wipe a function's working space write no PSTATE.DIT. -/
-theorem wipe_noDit (words : Nat) : ∀ i ∈ wipe words, noDit i = true := by
-  intro i hi
-  unfold wipe wipeAt at hi
-  rcases List.mem_cons.mp hi with rfl | h
-  · rfl
-  rcases List.mem_append.mp h with h | h
-  · exact chunks_noDit _ _ _ h
-  · split at h
-    · exact absurd h List.not_mem_nil
-    · rcases List.mem_singleton.mp h with rfl
-      rfl
-
-/-- `noDit` of code in a frame of its own that it wipes (`withStackScratchWiped`). -/
-theorem sideAll_withStackScratchWiped {bytes words : Nat} {r : Reg} {c : Prog isa}
-    (hc : sideAll noDit c = true) : sideAll noDit (withStackScratchWiped bytes r words c) = true := by
-  refine Scrub.sideAll_withStackScratch rfl rfl rfl ?_
-  simp only [sideAll, Bool.and_eq_true, Code.allInstrs_eq, instrs, List.all_eq_true]
-  exact ⟨hc, wipe_noDit words⟩
-
-end
-
 /-- How deeply the frames of the shared streaming functions nest: one, their
 own, over a compression function that has none. -/
 theorem mdUpdate_depth (P : Impl.MdStream.AArch64.Params) (n : String) (c : Prog isa)
@@ -272,7 +224,7 @@ theorem mdDigest_depth (P : Impl.MdStream.AArch64.Params) (init : Prog isa) (n :
 theorem hmacInitAny_fdepth {H : Hash} (hi : H.initC.aarch64Depth ≤ 1) (hu : H.updC.aarch64Depth ≤ 1)
     (hf : H.finC.aarch64Depth ≤ 1) (hc : H.compC.noFrames = true) : H.hmacInitAny.aarch64Depth ≤ 1 := by
   have h1 := hmacInit_fdepth hi hc
-  simp only [Hash.hmacInitAny, Hash.key, Hash.hashKey, Code.aarch64Depth, Nat.max_le, Nat.zero_le, hi, hu, hf,
+  simp only [Impl.Sha3.AArch64.callAs, Hash.hmacInitAny, Hash.key, Hash.hashKey, Code.aarch64Depth, Nat.max_le, Nat.zero_le, hi, hu, hf,
     h1, and_self]
 
 theorem pbkdf2_fdepth {H : Hash} (hi : H.initC.aarch64Depth ≤ 1) (hu : H.updC.aarch64Depth ≤ 1)
@@ -280,7 +232,7 @@ theorem pbkdf2_fdepth {H : Hash} (hi : H.initC.aarch64Depth ≤ 1) (hu : H.updC.
   have h1 := hmacInit_fdepth hi hc
   have h2 := hmacFin_fdepth hf hc
   have h3 := iterate_fdepth (H := H) hc
-  simp only [Hash.pbkdf2, Hash.key, Hash.hashKey, Hash.setup, Hash.block, Hash.outLen, Hash.outLoop,
+  simp only [Impl.Sha3.AArch64.callAs, show ∀ o, H.iterate false o = H.iterate from fun _ => rfl, Hash.pbkdf2, Hash.key, Hash.hashKey, Hash.setup, Hash.block, Hash.outLen, Hash.outLoop,
     Code.aarch64Depth, Nat.max_le, Nat.zero_le, hi, hu, hf, h1, h2, h3, and_self]
 
 /-! ## The taint checks, which look only at the own code -/

@@ -1,5 +1,6 @@
 module
 
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.NafSubtract
 public import VerifiedGarbage.Proof.Weierstrass.FastNaf
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
@@ -112,8 +113,8 @@ theorem fastSubtract_ok (s : State) (w k j : Nat)
       Keeps [.rax,.rdx,.r8,.r9,.r10,.r11,.r12] s t := by
   have hs := fastSub5_next (s.gpr .r8) (s.gpr .r9) (s.gpr .r10) (s.gpr .r11) (s.gpr .r12) w k j hv hb
   apply WP.of_runBlock
-  simp only [Naf.subtractDigit,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,execShift,
-    readSrc,readSrc32,State.setReg32,Option.map_some,Option.bind_some,
+  simp only [Naf.subtractDigit,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,execAlu32_xor_self,execShift,
+    readSrc,Option.map_some,Option.bind_some,
     RegUpd.gpr_setReg,RegUpd.gpr_setFlags,RegUpd.gpr_arithFlags,
     RegUpd.cf_arithFlags,RegUpd.cf_setReg,ite_true,ite_false,and_self,reduceCtorEq,hx,
     show 1≤63 ∧ 63≤63 from by decide,show ¬(63=1) from by decide,
@@ -145,7 +146,7 @@ theorem fastSub7_next (a b c d e f g : BitVec 64) (w k j : Nat)
     (FastNaf.negative_magnitude_pos w k j) (by omega_arith) (FastNaf.recurrence w k j)
 
 theorem subtractDigitN_six : Naf.subtractDigitN 6=
-    [.mov .rax (.reg .rcx),.shift .shr .rax 63,.mov32 .rdx (.imm 0),.alu .sub .rdx (.reg .rax),
+    [.mov .rax (.reg .rcx),.shift .shr .rax 63,.alu32 .xor .rdx (.reg .rdx),.alu .sub .rdx (.reg .rax),
      .alu .sub .r8 (.reg .rcx),.alu .sbb .r9 (.reg .rdx),.alu .sbb .r10 (.reg .rdx),
      .alu .sbb .r11 (.reg .rdx),.alu .sbb .r12 (.reg .rdx),.alu .sbb .r13 (.reg .rdx),
      .alu .sbb .r14 (.reg .rdx)] := rfl
@@ -163,7 +164,7 @@ theorem fastSubtract7_ok (s : State) (w k j : Nat)
     (s.gpr .r13) (s.gpr .r14) w k j hv hb
   apply WP.of_runBlock
   simp only [subtractDigitN_six,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,execShift,
-    readSrc,readSrc32,State.setReg32,Option.map_some,Option.bind_some,
+    readSrc,execAlu32_xor_self,Option.map_some,Option.bind_some,
     RegUpd.gpr_setReg,RegUpd.gpr_setFlags,RegUpd.gpr_arithFlags,
     RegUpd.cf_arithFlags,RegUpd.cf_setReg,ite_true,ite_false,and_self,reduceCtorEq,hx,
     show 1≤63 ∧ 63≤63 from by decide,show ¬(63=1) from by decide,
@@ -196,7 +197,7 @@ theorem fastSub10_next (a b c d e f g h i l : BitVec 64) (w k j : Nat)
     (FastNaf.negative_magnitude_pos w k j) (by omega_arith) (FastNaf.recurrence w k j)
 
 theorem subtractDigitN_nine : Naf.subtractDigitN 9=
-    [.mov .rax (.reg .rcx),.shift .shr .rax 63,.mov32 .rdx (.imm 0),.alu .sub .rdx (.reg .rax),
+    [.mov .rax (.reg .rcx),.shift .shr .rax 63,.alu32 .xor .rdx (.reg .rdx),.alu .sub .rdx (.reg .rax),
      .alu .sub .r8 (.reg .rcx),.alu .sbb .r9 (.reg .rdx),.alu .sbb .r10 (.reg .rdx),.alu .sbb .r11 (.reg .rdx),.alu .sbb .r12 (.reg .rdx),.alu .sbb .r13 (.reg .rdx),.alu .sbb .r14 (.reg .rdx),.alu .sbb .r15 (.reg .rdx),.alu .sbb .rbp (.reg .rdx),.alu .sbb .rsi (.reg .rdx)] := rfl
 
 theorem fastSubtract10_ok (s : State) (w k j : Nat)
@@ -209,7 +210,7 @@ theorem fastSubtract10_ok (s : State) (w k j : Nat)
   have hs := fastSub10_next (s.gpr .r8) (s.gpr .r9) (s.gpr .r10) (s.gpr .r11) (s.gpr .r12) (s.gpr .r13) (s.gpr .r14) (s.gpr .r15) (s.gpr .rbp) (s.gpr .rsi) w k j hv hb
   apply WP.of_runBlock
   simp only [subtractDigitN_nine,runBlock_cons,runStep_some,runBlock_nil,exec,execAlu,execShift,
-    readSrc,readSrc32,State.setReg32,Option.map_some,Option.bind_some,
+    readSrc,execAlu32_xor_self,Option.map_some,Option.bind_some,
     RegUpd.gpr_setReg,RegUpd.gpr_setFlags,RegUpd.gpr_arithFlags,
     RegUpd.cf_arithFlags,RegUpd.cf_setReg,ite_true,ite_false,and_self,reduceCtorEq,hx,
     show 1≤63 ∧ 63≤63 from by decide,show ¬(63=1) from by decide,

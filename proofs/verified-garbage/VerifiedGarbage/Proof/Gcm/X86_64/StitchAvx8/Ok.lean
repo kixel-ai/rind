@@ -328,7 +328,7 @@ theorem smallSetup_ok (s : State) {t : Nat} (ht : t ≤ 15) (h9 : s.gpr .r9 = Bi
     simp only [BitVec.toNat_setWidth, BitVec.toNat_ofNat]
     omega_arith
   apply WP.of_runBlock
-  simp only [smallSetup, runBlock_cons, runStep_some, runBlock_nil, exec, isa, execAlu, execAlu32, execShift,
+  simp only [smallSetup, runBlock_cons, runStep_some, runBlock_nil, exec, isa, execAlu, ↓execAlu32_xor_self, execAlu32, execShift,
     show 1 ≤ 4 ∧ 4 ≤ 63 from by decide, and_self, readSrc, readSrc32,
     State.setReg32, State.load128, ea_at, gpr_setReg, gpr_arithFlags, gpr_setFlags, mem_setReg, mem_arithFlags,
     mem_setFlags, rd_setReg, rd_arithFlags, rd_setFlags, wr_setReg, wr_arithFlags, wr_setFlags,

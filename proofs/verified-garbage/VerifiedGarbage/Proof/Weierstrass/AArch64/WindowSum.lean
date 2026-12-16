@@ -137,41 +137,50 @@ theorem winCopy_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : Win
     show (toM _ _ _, toM _ _ _, toM _ _ _) = _
     rw [wx, wy, wz, I₁.val _ hDx, I₁.val _ hDy, I₁.val _ hDz]
 
-/-- `R = R + E` by Algorithm 4 into `D`, then copied. -/
+/-- The slots of `D = R + E` are the window's. -/
+theorem rcbRE_lo (K : WinCfg) : ∀ x ∈ rcbW K.S K.D ++ rcbR K.S K.R K.E, x ∈ winRo K ++ winOther K := by
+  intro x hx
+  rcases List.mem_append.mp hx with hx | hx
+  · exact List.mem_append_right _ (List.mem_append_right _ hx)
+  simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
+  rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [winRo, winOther, rcbW, List.mem_append, List.mem_cons, true_or, or_true]
+
+/-- The inline formula, or its call, adds. -/
+theorem addP_at {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : WinLay K size)
+    (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {pa : Option AddFn}
+    (hpa : AddOk K.M size (· ∈ winSlots K) K.S K.R K.E K.D pa) {s : State} (hr : AddReady base K.M s.mem K.S pa) :
+    AddAt K.M base size C.p (· ∈ winSlots K) K.S K.R K.E K.D (addP K.M K.S K.R K.E K.D pa) s :=
+  fun _ _ hI hV => addP_ok hL.lay hA.al hp (hL.rcbApart_D (Or.inr rfl))
+    (fun x hx => List.mem_append_left _ (rcbRE_lo K x hx)) (hA.low (rcbRE_lo K)) hpa hI hV hr
+
+/-- `R = R + E` by `a` into `D`, then copied. -/
 theorem winAdd_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : WinLay K size)
-    (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {s : State} (hs : Scr s base size)
+    (hA : WinA K) {s : State} (hs : Scr s base size)
     (hM : ModOkA K.M size C.p s.mem base)
-    (hlt : ∀ x ∈ rcbR K.S K.R K.E, wordsVal s.mem base x K.M.n < C.p) {pa : Option (String × Nat)}
-    (hpa : AddOk K.M size (· ∈ winSlots K) K.S K.R K.E K.D pa) (hr : AddReady base K.M s.mem K.S pa) :
-    WP isa (.seq (addP K.M K.S K.R K.E K.D pa) (.block (copyPt K.M.n K.R K.D))) s
+    (hlt : ∀ x ∈ rcbR K.S K.R K.E, wordsVal s.mem base x K.M.n < C.p) {a : Prog isa}
+    (ha : AddAt K.M base size C.p (· ∈ winSlots K) K.S K.R K.E K.D a s) :
+    WP isa (.seq a (.block (copyPt K.M.n K.R K.D))) s
       (SumPostW K C base size (VG.Proof.Weierstrass.rcbAdd3 (tmv C K.M.n base s K.S.b3)
         (tmv C K.M.n base s K.R.x) (tmv C K.M.n base s K.R.y) (tmv C K.M.n base s K.R.z)
         (tmv C K.M.n base s K.E.x) (tmv C K.M.n base s K.E.y) (tmv C K.M.n base s K.E.z)) s) := by
-  have hLo : ∀ x ∈ rcbW K.S K.D ++ rcbR K.S K.R K.E, x ∈ winRo K ++ winOther K := by
-    intro x hx
-    rcases List.mem_append.mp hx with hx | hx
-    · exact List.mem_append_right _ (List.mem_append_right _ hx)
-    simp only [rcbR, List.mem_cons, List.not_mem_nil, or_false] at hx
-    rcases hx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [winRo, winOther, rcbW, List.mem_append, List.mem_cons, true_or, or_true]
+  have hLo := rcbRE_lo K
   have hO : ∀ x ∈ rcbW K.S K.D ++ rcbR K.S K.R K.E, x ∈ winSlots K := fun x hx =>
     List.mem_append_left _ (hLo x hx)
   have hI : Inv K.M base size C.p (· ∈ winSlots K) (rcbR K.S K.R K.E) (tmv C K.M.n base s) s :=
     ⟨hs, hM, fun x hx => hO x (List.mem_append_right _ hx), hlt, fun _ _ => rfl⟩
-  exact winCopy_ok hL hA hs
-    (addP_ok hL.lay hA.al hp (hL.rcbApart_D (Or.inr rfl)) hO (hA.low hLo) hpa hI (fun x hx => hx) hr)
+  exact winCopy_ok hL hA hs (ha _ _ hI fun x hx => hx)
 
-/-- `R = R + E`, for `R` representing `PR` and `E` `PQ`. -/
-theorem sumStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
-    (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
+/-- `R = R + E`, by `a`, for `R` representing `PR` and `E` `PQ`. -/
+theorem sumWith_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+    (hA : WinA K) (hC : Law C) (hM3 : AM3 C) {P : Point C}
     {s₀ s : State} (hF : WinFixed K C base s₀ P k) (hS : WinSt K C base size P s₀ s)
     {PR PQ : Point C} (hPR : onCurve C PR = true) (hPQ : onCurve C PQ = true)
     (hltR : ∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s.mem base x K.M.n < C.p)
     (hltq : ∀ x ∈ [K.E.x, K.E.y, K.E.z], wordsVal s.mem base x K.M.n < C.p)
     (hR : Rep C (tmv C K.M.n base s K.R.x) (tmv C K.M.n base s K.R.y) (tmv C K.M.n base s K.R.z) PR)
     (hQ : Rep C (tmv C K.M.n base s K.E.x) (tmv C K.M.n base s K.E.y) (tmv C K.M.n base s K.E.z) PQ)
-    {pa : Option (String × Nat)} (hpa : AddOk K.M size (· ∈ winSlots K) K.S K.R K.E K.D pa)
-    (hr : AddReady base K.M s₀.mem K.S pa) (hfar : AddFar K.M K.S (winW K) pa) :
-    WP isa (.seq (addP K.M K.S K.R K.E K.D pa) (.block (copyPt K.M.n K.R K.D))) s fun s' =>
+    {a : Prog isa} (ha : AddAt K.M base size C.p (· ∈ winSlots K) K.S K.R K.E K.D a s) :
+    WP isa (.seq a (.block (copyPt K.M.n K.R K.D))) s fun s' =>
       WinSt K C base size P s₀ s' ∧ s'.gpr .x19 = s.gpr .x19 ∧
       (∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s'.mem base x K.M.n < C.p) ∧
       Rep C (tmv C K.M.n base s' K.R.x) (tmv C K.M.n base s' K.R.y) (tmv C K.M.n base s' K.R.z)
@@ -189,11 +198,29 @@ theorem sumStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : W
     · exact hltq _ (by simp)
     · exact hltq _ (by simp)
     · exact hltq _ (by simp)
-  refine WP.mono (winAdd_ok hL hA hp hS.scr hS.mod hlt hpa (hr.unch hpa (by simp [winSlots, winRo])
-    (by have := hS.scr.nowrap; omega_using [this]) hS.unch hfar)) fun s' S => ?_
+  refine WP.mono (winAdd_ok hL hA hS.scr hS.mod hlt ha) fun s' S => ?_
   have hV := S.val
   rw [tb] at hV
   exact ⟨hS.next hL S.scr (S.keep.mono clob_combClob) S.unch, S.keep.gpr _ (x19_not_clob _), S.lt,
     hC.add3 hM3 hPR hPQ hR hQ hV.symm⟩
+
+/-- `sumWith_ok` for `addP`. -/
+theorem sumStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : WinLay K size)
+    (hA : WinA K) (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) {P : Point C}
+    {s₀ s : State} (hF : WinFixed K C base s₀ P k) (hS : WinSt K C base size P s₀ s)
+    {PR PQ : Point C} (hPR : onCurve C PR = true) (hPQ : onCurve C PQ = true)
+    (hltR : ∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s.mem base x K.M.n < C.p)
+    (hltq : ∀ x ∈ [K.E.x, K.E.y, K.E.z], wordsVal s.mem base x K.M.n < C.p)
+    (hR : Rep C (tmv C K.M.n base s K.R.x) (tmv C K.M.n base s K.R.y) (tmv C K.M.n base s K.R.z) PR)
+    (hQ : Rep C (tmv C K.M.n base s K.E.x) (tmv C K.M.n base s K.E.y) (tmv C K.M.n base s K.E.z) PQ)
+    {pa : Option AddFn} (hpa : AddOk K.M size (· ∈ winSlots K) K.S K.R K.E K.D pa)
+    (hr : AddReady base K.M s₀.mem K.S pa) (hfar : AddFar K.M K.S (winW K) pa) :
+    WP isa (.seq (addP K.M K.S K.R K.E K.D pa) (.block (copyPt K.M.n K.R K.D))) s fun s' =>
+      WinSt K C base size P s₀ s' ∧ s'.gpr .x19 = s.gpr .x19 ∧
+      (∀ x ∈ [K.R.x, K.R.y, K.R.z], wordsVal s'.mem base x K.M.n < C.p) ∧
+      Rep C (tmv C K.M.n base s' K.R.x) (tmv C K.M.n base s' K.R.y) (tmv C K.M.n base s' K.R.z)
+        (Spec.Weierstrass.add PR PQ) :=
+  sumWith_ok hL hA hC hM3 hF hS hPR hPQ hltR hltq hR hQ (addP_at hL hA hp hpa (hr.unch hpa (by simp [winSlots, winRo])
+    (by have := hS.scr.nowrap; omega_using [this]) hS.unch hfar))
 
 end VG.Proof.Weierstrass.AArch64

@@ -1,5 +1,9 @@
 module
 
+public import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+meta import VerifiedGarbage.Proof.Framework.X86_64.CallInlineN
+import VerifiedGarbage.Proof.Framework.KernelRfl
+meta import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.TCB.Registration
 import VerifiedGarbage.Proof.EcKey.X86_64.Scrub.Out
 import VerifiedGarbage.Proof.Framework.X86_64.ScrubProved
@@ -202,7 +206,7 @@ theorem pre_of {s : State} (h : pkX86_64.pre s) : PkPre p256 s := by
 /-- The postcondition, for any configuration of P-256 (either multiplication). -/
 theorem post_of {c : Cfg} (hC : c.C = Spec.P256.curve) {s s' : State} (h : PkPost c s s') :
     pkX86_64.post s s' := by
-  obtain ⟨n, C, comb, windows, fastN, adx, avx2, pubVerify, gtab, hot, mulBase, mul, inverse, inv4, checkPoint, nbits, mulAdd, ecdhTable, verifyShared, affine⟩ := c
+  obtain ⟨n, C, comb, windows, adx, avx2, pubVerify, gtab, hot, mulBase, mul, inverse, invShared, fns, checkPoint, nbits, combBits, mulAdd, ecdhTable, verifyShared, affine, coldFn, decFn⟩ := c
   subst hC
   unfold PkPost at h
   show match pk s.mem (s.gpr .rsi) with
@@ -212,30 +216,26 @@ theorem post_of {c : Cfg} (hC : c.C = Spec.P256.curve) {s s' : State} (h : PkPos
         Spec.EcKey.bytesAt s'.mem (s.gpr .rdi) 65 = List.replicate 65 0
   revert h
   generalize hq : pk s.mem (s.gpr .rsi) = q
-  rw [show Spec.EcKey.publicKey Spec.P256.curve (dk ⟨n, Spec.P256.curve, comb, windows, fastN, adx, avx2, pubVerify, gtab, hot, mulBase, mul, inverse, inv4, checkPoint, nbits, mulAdd, ecdhTable, verifyShared, affine⟩ s) =
+  rw [show Spec.EcKey.publicKey Spec.P256.curve (dk ⟨n, Spec.P256.curve, comb, windows, adx, avx2, pubVerify, gtab, hot, mulBase, mul, inverse, invShared, fns, checkPoint, nbits, combBits, mulAdd, ecdhTable, verifyShared, affine, coldFn, decFn⟩ s) =
     pk s.mem (s.gpr .rsi) from rfl, hq]
   rcases q with _ | _ | ⟨x, y⟩ <;> exact id
 
 /-- The public key `code` of a curve `c` (P-256, with either multiplication)
 that the proof supports, whose precondition the contract's gives (`hpre`),
-never writing `rsp`, or loading MXCSR, its calls inlined (which its literal decides). -/
+never loading MXCSR, its calls, nested two deep, inlined (which its literal decides). -/
 theorem pk_x86_of {c : Cfg} {code : Prog isa} (hc : CfgOk c) (hL : Weierstrass.Law c.C) (hT : CombTbls c)
-    (hmb : MulBaseOk c)
+    (hmb : MulBaseOkI c)
     (hpre : ∀ s, pkX86_64.pre s → PkPre c s) (hpost : ∀ s s', PkPost c s s' → pkX86_64.post s s')
-    (hcode : Impl.EcKey.X86_64.Cfg.publicKey c = code)
-    (hsp : code.allInstrs (fun i => !Taint.clobbers i .rsp) = true)
-    (hnc : code.InlineOk = true) (hmx : code.allInstrs (fun i => !loadsMxcsr i) = true) (s : State)
+    (hcode : code.inlineAll = publicKeyI c)
+    (hnc : code.InlineOkN 2 = true) (hmx : code.allInstrs (fun i => !loadsMxcsr i) = true) (s : State)
     (hs : pkX86_64.pre s) :
-    ∃ t s', Exec isa code.inline s t s' ∧ abiPreserved s s' ∧ pkX86_64.post s s' := by
-  subst hcode
-  obtain ⟨t, s', he, hsv, hpost'⟩ := publicKey_ok hc hL hT (hpre s hs) hmb
-  have hsp : ∀ i ∈ instrs (Impl.EcKey.X86_64.Cfg.publicKey c).inline, Taint.clobbers i .rsp = false := by
-    rw [← Code.allInstrs_inline, Code.allInstrs_eq, List.all_eq_true] at hsp
-    intro i hi
-    simpa using hsp i hi
-  have F := (Exec.regions he (Code.noCalls_inline hnc)).2.2
+    ∃ t s', Exec isa code.inlineAll s t s' ∧ abiPreserved s s' ∧ pkX86_64.post s s' := by
+  obtain ⟨t, s', he, hsv, hpost'⟩ := publicKey_okI hc.toBaseCfgOk hL hT (hpre s hs) hmb
+  rw [← hcode] at he
+  have hsp := Code.clobbers_rsp_of_inlineOkN hnc
+  have F := (Exec.regions he (Code.noCalls_inlineAll hnc)).2.2
   obtain ⟨-, hwr, -, -, -, hro, hrs, -, -, -⟩ := hs
-  refine ⟨t, s', he, abiPreserved_of_exec (by rw [Code.allInstrs_inline]; exact hmx) he ⟨fun r hr => ?_, ?_⟩, hpost _ _ hpost'⟩
+  refine ⟨t, s', he, abiPreserved_of_exec (Code.allInstrs_inlineAll hmx) he ⟨fun r hr => ?_, ?_⟩, hpost _ _ hpost'⟩
   · simp only [calleeSaved, List.mem_cons, List.not_mem_nil, or_false] at hr
     rcases hr with rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact hsv _ (by decide)
@@ -260,20 +260,19 @@ def publicKeyP256Erased : Prog isa := Code.erase publicKeyP256
 
 materialize_shared publicKeyP256Erased
 
-theorem pk_inlineOk : publicKeyP256.InlineOk = true := by
-  rw [← Code.InlineOk_erase]
-  show publicKeyP256Erased.InlineOk = true
-  lit_decide
+/-- `InlineOkN`, calls nested two deep (`vg_p256_mul_base` calls the
+products), checked once for every theorem that needs it. -/
+theorem pk_inlineOk : publicKeyP256.InlineOkN 2 = true := by lit_decide
+
+/-- The public key inlined at every depth is the code the proofs run. -/
+theorem pk_inlineAll : publicKeyP256.inlineAll = publicKeyI p256 := by kernel_rfl
 
 theorem pk_x86 (hL : Weierstrass.Law Spec.P256.curve)
     (hT : Weierstrass.CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start)
     (hI : Weierstrass.X86_64.InvSounds)
     (s : State) (hs : pkX86_64.pre s) :
-    ∃ t s', Exec isa publicKeyP256.inline s t s' ∧ abiPreserved s s' ∧ pkX86_64.post s s' :=
-  pk_x86_of (p256_ok hI) hL (p256_tbls hL hT) p256_mulBase (fun _ => pre_of) (fun _ _ => post_of rfl) rfl (by
-      rw [← Code.allInstrs_mapBlocks (f := Instr.erase) fun i => by rw [Taint.clobbers_erase]]
-      show publicKeyP256Erased.allInstrs _ = true
-      lit_decide)
+    ∃ t s', Exec isa publicKeyP256.inlineAll s t s' ∧ abiPreserved s s' ∧ pkX86_64.post s s' :=
+  pk_x86_of (p256_ok hI) hL (p256_tbls hL hT) p256_mulBase (fun _ => pre_of) (fun _ _ => post_of rfl) pk_inlineAll
     pk_inlineOk (by
       rw [← Code.allInstrs_mapBlocks (f := Instr.erase) fun i => by rw [loadsMxcsr_erase]]
       show publicKeyP256Erased.allInstrs _ = true
@@ -292,8 +291,8 @@ theorem pk_ct : ConstantTime isa pkX86_64.pre pkX86_64.pub publicKeyP256 :=
       · exact h0, fun n hn => by simp only [List.mem_singleton] at hn; subst hn; exact hsy⟩)
     rfl (by taint_decide)
 
-theorem sat_spec8 :
-    (Spec.EcKey.P256.inst.publicKeyContract (X86_64.abi.withConsts p256.combConsts) 8).pre satState := by
+theorem sat_spec16 :
+    (Spec.EcKey.P256.inst.publicKeyContract (X86_64.abi.withConsts p256.combConsts) 16).pre satState := by
   have held : ∀ i < p256W.length, satState.mem.readW (satState.syms "VG_P256_COMB" +
       BitVec.ofNat 64 (8 * i)) 64 = p256W.getD i 0 := satMem_held
   sig_pre [Spec.EcKey.P256.inst, Spec.EcKey.Instance.publicKeyContract,
@@ -302,17 +301,18 @@ theorem sat_spec8 :
   sig_and_intros
   all_goals first | exact Region.disjoint_of_sep (by decide) | rfl | exact held | decide
 
-/-- The contract with 8 bytes of stack, for the calls' return address. -/
-theorem implies8 :
-    pkX86_64.Implies (Spec.EcKey.P256.inst.publicKeyContract (X86_64.abi.withConsts p256.combConsts) 8) :=
-  implies.stack8 ⟨satState, sat_spec8⟩
+/-- The contract with 16 bytes of stack, for the calls' return addresses
+(`vg_p256_mul_base` calls the products). -/
+theorem implies16 :
+    pkX86_64.Implies (Spec.EcKey.P256.inst.publicKeyContract (X86_64.abi.withConsts p256.combConsts) 16) :=
+  implies.stack16 ⟨satState, sat_spec16⟩
 
 /-- The output is apart from the calls' return address. -/
 theorem pk_patch (s b : State) (hv : Mem) (u : Nat → BitVec 64)
-    (hs : (Spec.EcKey.P256.inst.publicKeyContract (X86_64.abi.withConsts p256.combConsts) 8).pre s)
-    (hp : pkX86_64.post s b) : pkX86_64.post s (b.patch (hole (s.gpr .rsp)) hv u) := by
-  obtain ⟨-, hwr, -⟩ := implies8.pre s hs
-  have hb := Clear.wr_bytes (Sig.clear_of_pre_consts hs) (p := s.gpr .rdi) (n := 65)
+    (hs : (Spec.EcKey.P256.inst.publicKeyContract (X86_64.abi.withConsts p256.combConsts) 16).pre s)
+    (hp : pkX86_64.post s b) : pkX86_64.post s (b.patch (holeN (s.gpr .rsp) 2) hv u) := by
+  obtain ⟨-, hwr, -⟩ := implies16.pre s hs
+  have hb := Clear.wr_bytes (Sig.clearN_of_pre_consts (d := 1) hs) (p := s.gpr .rdi) (n := 65)
     (by rw [hwr]; simp) (by decide)
   simpa only [pkX86_64, State.patch_gpr, EcKey.bytesAt_patch hb] using hp
 
@@ -320,9 +320,9 @@ theorem pk_verified (hL : Weierstrass.Law Spec.P256.curve)
     (hT : Weierstrass.CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start)
     (hI : Weierstrass.X86_64.InvSounds) :
     Verified X86_64.target publicKeyP256
-      (Spec.EcKey.P256.inst.publicKeyContract (X86_64.abi.withConsts p256.combConsts) 8) :=
-  Verified.of_inline_ct pk_inlineOk (pk_x86 hL hT hI) pk_ct implies8
-    (fun _ h => Sig.clear_of_pre_consts h) pk_patch
+      (Spec.EcKey.P256.inst.publicKeyContract (X86_64.abi.withConsts p256.combConsts) 16) :=
+  Verified.of_inlineAll_ct pk_inlineOk (by decide) (pk_x86 hL hT hI) pk_ct implies16
+    (fun _ h => Sig.clearN_of_pre_consts (d := 1) h) pk_patch
 
 
 theorem publicKey_codeSp : (publicKeyP256).all (fun i => !VG.X86_64.isa.writesSp i) = true := by
@@ -334,12 +334,12 @@ theorem publicKey_scrubbed (hL : Weierstrass.Law Spec.P256.curve)
     (hT : Weierstrass.CombOkW Spec.P256.curve 7 37 Impl.P256.p256Comb7 Impl.P256.p256Comb7Start)
     (hI : Weierstrass.X86_64.InvSounds) :
     VerifiedScrubbed X86_64.target Impl.EcKey.X86_64.Fn.publicKeyP256
-      (Spec.EcKey.P256.publicKeyApi.contract (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p256.combConsts) 8) 32 :=
+      (Spec.EcKey.P256.publicKeyApi.contract (X86_64.abi.withConsts Impl.Ecdsa.X86_64.p256.combConsts) 16) 32 :=
   X86_64.Scrub.verifiedScrubbedAll (api := Spec.EcKey.P256.publicKeyApi)
     { code := publicKeyP256
-      stack := 8
+      stack := 16
       verified := pk_verified hL hT hI
-      spSafe := publicKey_codeSp } .sse (EcKey.X86_64.Scrub.publicKeyOut_consts Spec.EcKey.P256.inst 8 Impl.Ecdsa.X86_64.p256.combConsts)
+      spSafe := publicKey_codeSp } .sse (EcKey.X86_64.Scrub.publicKeyOut_consts Spec.EcKey.P256.inst 16 Impl.Ecdsa.X86_64.p256.combConsts)
 
 theorem publicKey_spSafe : Impl.EcKey.X86_64.Fn.publicKeyP256.all (fun i => !VG.X86_64.isa.writesSp i) = true :=
   X86_64.Scrub.scrubKs_spSafe publicKey_codeSp

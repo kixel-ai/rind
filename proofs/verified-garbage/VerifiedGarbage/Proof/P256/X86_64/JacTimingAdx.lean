@@ -6,6 +6,7 @@ public import VerifiedGarbage.Impl.Ecdh.X86_64
 public import VerifiedGarbage.Impl.Ecdsa.P256.X86_64
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.Framework.RegionsSub
+import VerifiedGarbage.Proof.Mont.X86_64.MulP
 import VerifiedGarbage.Proof.Mont.X86_64.MulPX
 import VerifiedGarbage.Proof.Mont.X86_64.Wide
 meta import VerifiedGarbage.Proof.Weierstrass.X86_64.CachedJacTiming
@@ -14,7 +15,8 @@ meta import VerifiedGarbage.Impl.Ecdh.X86_64
 meta import VerifiedGarbage.Impl.Ecdsa.P256.X86_64
 meta import VerifiedGarbage.Proof.Framework.Offset
 meta import VerifiedGarbage.Proof.Framework.RegionsSub
-meta import VerifiedGarbage.Proof.Mont.X86_64.MulPX
+meta import VerifiedGarbage.Proof.Mont.X86_64.MulP
+import VerifiedGarbage.Proof.Mont.X86_64.MulPX
 meta import VerifiedGarbage.Proof.Mont.X86_64.Wide
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.FieldErase
 meta import VerifiedGarbage.Proof.Weierstrass.X86_64.FieldErase
@@ -52,14 +54,12 @@ def_literal p256XT := FieldTmpl.ofMod p256x.MH
 theorem p256_callOf : Mont.callOf p256.MH = none := by
   unfold Mont.callOf
   rw [ite_eq_right_of_eq_false _ _ (by decide +kernel), ite_eq_right_of_eq_false _ _ (by decide +kernel),
-    ite_eq_right_of_eq_false _ _ (by decide +kernel), ite_eq_right_of_eq_false _ _ (by decide +kernel),
-    ite_eq_right_of_eq_false _ _ (by decide +kernel)]
+    ite_eq_right_of_eq_false _ _ (by decide +kernel), ite_eq_right_of_eq_false _ _ (by decide +kernel)]
 
 theorem p256x_callOf : Mont.callOf p256x.MH = none := by
   unfold Mont.callOf
   rw [ite_eq_right_of_eq_false _ _ (by decide +kernel), ite_eq_right_of_eq_false _ _ (by decide +kernel),
-    ite_eq_right_of_eq_false _ _ (by decide +kernel), ite_eq_right_of_eq_false _ _ (by decide +kernel),
-    ite_eq_right_of_eq_false _ _ (by decide +kernel)]
+    ite_eq_right_of_eq_false _ _ (by decide +kernel), ite_eq_right_of_eq_false _ _ (by decide +kernel)]
 
 theorem p256T_ok : p256T.Ok p256.MH where
   mul _ _ _ _ := by kernel_rfl
@@ -73,6 +73,7 @@ theorem p256x_mul (o a b : Nat) :
     Impl.Mont.X86_64.mul p256x.MH o a b =
       if a = b then Impl.Mont.X86_64.sqrRX p256x.MH 32 o a else Impl.Mont.X86_64.mulRX p256x.MH 32 o a b := by
   unfold Impl.Mont.X86_64.mul Impl.Mont.X86_64.mulR
+  simp only [Proof.Mont.X86_64.ptrOf_adx (M := p256x.MH) rfl]
   rw [ite_eq_left_of_eq_true _ _ (by decide +kernel), show Impl.Mont.X86_64.prodK? p256x.MH = some 32 by decide +kernel]
 
 theorem p256XT_ok : p256XT.Ok p256x.MH where
@@ -106,18 +107,25 @@ open VG.Proof.Weierstrass.X86_64
 
 def nafJacWin := p256.winCfg Impl.Ecdh.X86_64.PX Impl.Ecdh.X86_64.PY Impl.Ecdh.X86_64.BP
 
-theorem nafCachedJac_checks : CachedJacChecks nafJacWin nafJacWin.R nafJacWin.E nafJacWin.D 5408 := by
+/-- The doubling of the additions' end (`CachedJac.dblEnd`), in general arithmetic. -/
+theorem nafDouble_ct :
+    ScratchCT (CachedJac.dblEnd nafJacWin nafJacWin.R nafJacWin.D Impl.Weierstrass.dblJMul).inline :=
+  VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
+
+theorem nafCachedJac_checks : CachedJacChecks nafJacWin nafJacWin.R nafJacWin.E nafJacWin.D 5056 := by
   have hT : p256T.Ok nafJacWin.M := p256T_ok
   constructor
   iterate 6 exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-  iterate 3 exact hT.constantTimeB4 rfl rfl p256D_ok (Taint.ofRegs [.rdi]) rfl (fun _ _ _ _ h => h) _ (by taint_decide)
+  iterate 2 exact hT.constantTimeB4 rfl rfl p256D_ok (Taint.ofRegs [.rdi]) rfl (fun _ _ _ _ h => h) _ (by taint_decide)
+  exact nafDouble_ct
   exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
 
 theorem nafMixedJac_checks : JacMixedChecks nafJacWin nafJacWin.R nafJacWin.E nafJacWin.D := by
   have hT : p256T.Ok nafJacWin.M := p256T_ok
   constructor
   iterate 5 exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
-  iterate 3 exact hT.constantTimeB4 rfl rfl p256D_ok (Taint.ofRegs [.rdi]) rfl (fun _ _ _ _ h => h) _ (by taint_decide)
+  iterate 2 exact hT.constantTimeB4 rfl rfl p256D_ok (Taint.ofRegs [.rdi]) rfl (fun _ _ _ _ h => h) _ (by taint_decide)
+  exact nafDouble_ct
   exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi]) (fun _ _ _ _ h => h) (by taint_decide)
 
 end VG.Proof.P256.X86_64
@@ -138,7 +146,7 @@ open VG.Proof.Weierstrass.X86_64
 def nafJacWinAdx := p256x.winCfg Impl.Ecdh.X86_64.PX Impl.Ecdh.X86_64.PY Impl.Ecdh.X86_64.BP
 
 theorem nafCachedJac_adx_checks :
-    CachedJacChecks nafJacWinAdx nafJacWinAdx.R nafJacWinAdx.E nafJacWinAdx.D 5408 := by
+    CachedJacChecks nafJacWinAdx nafJacWinAdx.R nafJacWinAdx.E nafJacWinAdx.D 5056 := by
   constructor <;> exact VG.Taint.constantTime (A:=taint) (Taint.ofRegs [.rdi])
     (fun _ _ _ _ h => h) (by taint_decide)
 

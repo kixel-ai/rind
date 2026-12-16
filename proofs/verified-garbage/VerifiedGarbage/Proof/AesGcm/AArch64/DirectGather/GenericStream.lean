@@ -222,12 +222,6 @@ theorem directTailWith_ok {next : Block → Block} {prog : Prog isa} (runTail : 
   · exact h.frame.trans (fw.sub fun r hr => by simp only [List.mem_singleton] at hr; subst hr
                                                exact ⟨_,List.mem_cons_self ..,Offset.sub_base O (by omega_arith)⟩)
 
-theorem directTail_ok (h : Cr3G Wn true Ctx St W SP k R icb P D O n m₀ j s)
-    (hc : Ctr m₀ (St + 48) (St + 64) (ciphOf m₀ Ctx R) icb P) (hpos : n-j ≠ 0) :
-    WP isa (.seq (.block [mov .x10 .x24, mov .x25 .x24, ptr .x11 .x20 64])
-        Impl.AesGcm.AArch64.DirectGather.xorBytes) s (Encrypted Wn Ctx St W SP k R icb P D O n m₀) :=
-  directTailWith_ok byteTail_law h hc hpos
-
 theorem alignedWith_ok {first tail : Prog isa} (tailLaw : TailLaw tail) (L : Lay Wn Ctx St W) (v : GcmImpl) (h : CrInG Wn true Ctx St W SP k R P D O n s)
     (hP : P % 16 = 0) (hc : Ctr s.mem (St+48) (St+64) (ciphOf s.mem Ctx R) icb P)
     (firstLaw : ∀ {u : State}, Cr1G Wn true Ctx St W SP k R icb P D O n s.mem 0 u →

@@ -112,8 +112,8 @@ theorem addMod_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hs : Sc
       hH.harr Public.aAcc hacc, hH.harr Public.aTmp htmp, hH.hw]) rfl)
     fun s₁ ⟨⟨hbx, h9, h10, h8, h12, hsi₁, hbp, hm₁⟩, k₁⟩ => ?_)
   obtain hs₁ := hs.congr k₁.2.2
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
-      AddInv s₁ B Z (slot w Public.aAcc) (slot w a) (slot w b) 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
+      AddInv s₁ B Z (slot w Public.aAcc) (slot w a) (slot w b) 0 t := fun t h14 hm k =>
     ⟨hs₁.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp, by rw [hm]; rfl⟩⟩
   refine WP.seq (WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_using [hw]) hw'
@@ -291,8 +291,8 @@ theorem subModArr_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hs :
       hH.harr a ha, hH.harr b hb, hH.harr Public.aAcc hacc, hH.hw]) rfl)
     fun s₁ ⟨⟨h8, h10, hsi, h12, hbp, hm₁⟩, k₁⟩ => ?_)
   obtain hs₁ := hs.congr k₁.2.2
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t → t.cf = s₁.cf →
-      SubInv s₁ B Z (slot w a) (slot w b) (slot w Public.aAcc) 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₁.mem → Keep [.r14] s₁ t →
+      SubInv s₁ B Z (slot w a) (slot w b) (slot w Public.aAcc) 0 t := fun t h14 hm k =>
     ⟨hs₁.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp, by rw [hm]; rfl⟩⟩
   refine WP.seq (WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_using [hw]) hw'
@@ -320,8 +320,8 @@ theorem subModArr_ok {s : State} {B : Addr} {Z w : Nat} {minv : BitVec 64} (hs :
   obtain hs₃ := hI.scr.congr k₃.2.2
   obtain k13 := k12.trans k₃
   obtain h12₃ : s₃.gpr .r12 = BitVec.ofNat 64 w := ((hI.keep.trans k₃).gpr (by decide)).trans h12
-  obtain h0' : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₃.mem → Keep [.r14] s₃ t → t.cf = s₃.cf →
-      MaInv s₃ B Z (slot w o) (slot w Public.aN) (slot w Public.aAcc) c 0 t := fun t h14 hm k _ =>
+  obtain h0' : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s₃.mem → Keep [.r14] s₃ t →
+      MaInv s₃ B Z (slot w o) (slot w Public.aN) (slot w Public.aAcc) c 0 t := fun t h14 hm k =>
     ⟨hs₃.congr k.2.2, k.mono (by decide), h14, by rw [hm]; exact Outside.refl _ _ _ _,
       ⟨false, (k.gpr (by decide)).trans hbp₃, by rw [hm]; cases c <;> rfl⟩⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_using [hw]) hw'

@@ -68,19 +68,6 @@ theorem shortSetupAt_ok {k : Nat} (arg : k = 368 ∨ k = 376) (s : State) {n : N
     simp [u, gpr_write, hne]
 
 
-theorem shortSetup_ok (s : State) {n : Nat} (hn : n ≤ 96)
-    (hw : Covers [⟨s.sp, shortWork⟩] s.wr)
-    (hr : InRegions (s.rd ++ s.wr) (s.sp + BitVec.ofNat 64 (shortWork + 8)) 8)
-    (hlen : s.mem.readW (s.sp + BitVec.ofNat 64 (shortWork + 8)) 64 = BitVec.ofNat 64 n) :
-    WP isa (.block shortSetup) s fun t =>
-      t.gpr .x19 = s.sp ∧ t.gpr .x21 = s.gpr .x0 ∧ t.gpr .x22 = s.gpr .x1 ∧
-      t.gpr .x23 = s.gpr .x2 ∧ t.gpr .x24 = s.gpr .x5 ∧ t.gpr .x26 = BitVec.ofNat 64 n ∧
-      t.gpr .x25 = BitVec.ofNat 64 (16 * ((n + 15) / 16)) ∧
-      (∀ r, r ∉ [.x9, .x19, .x21, .x22, .x23, .x24, .x25, .x26] → t.gpr r = s.gpr r) ∧
-      SavedAt t.mem s.sp s ∧ Frame [savedR s.sp] s.mem t.mem ∧
-      t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr :=
-  shortSetupAt_ok (.inr rfl) s hn hw hr hlen
-
 theorem shortZero_ok {W : Addr} (s : State) (hb : s.gpr .x19 = W)
     (hw : Covers [⟨W, shortWork⟩] s.wr) :
     WP isa (.block shortZero) s fun t =>
@@ -117,25 +104,5 @@ theorem shortAad_ok {W : Addr} {c al : Nat} (hc : c ≤ 6) (s : State)
   rw [g' r hh]
   simp only [loopRegs,List.mem_cons,List.not_mem_nil,or_false,not_or] at hh
   simp [gpr_write,hh.2.1,hh.2.2.1,g r hh.1]
-
-theorem shortPointers_ok {W : Addr} {c : Nat} (hc : c ≤ 6) (s : State)
-    (hb : s.gpr .x19 = W) (h25 : s.gpr .x25 = BitVec.ofNat 64 (16*c))
-    (hr : InRegions (s.rd ++ s.wr) (s.sp + BitVec.ofNat 64 shortWork) 8) :
-    WP isa (.block shortPointers) s fun t =>
-      t.gpr .x1 = W + 16 ∧ t.gpr .x2 = s.mem.readW (s.sp + BitVec.ofNat 64 shortWork) 64 ∧
-      t.gpr .x3 = W + BitVec.ofNat 64 (authO+112-16*c) ∧
-      (∀ r, r ∉ [.x1,.x2,.x3] → t.gpr r = s.gpr r) ∧
-      t.mem = s.mem ∧ t.sp = s.sp ∧ t.rd = s.rd ∧ t.wr = s.wr := by
-  unfold shortPointers
-  rw [WP.block_append_iff]
-  refine WP.of_runBlock ⟨_,by arun [hr,streamO],?_⟩
-  let t := (s.write .x .x1 (s.gpr .x19 + 16)).write .x .x2 (s.mem.read (s.sp + BitVec.ofNat 64 shortWork) 8)
-  obtain ⟨u,run,out,g,m,_,sp,rd,wr⟩ := Stitch.atP_ok (c := c) .x3 authO 1 (by decide)
-    (by unfold authO; omega) t (by simpa [t,gpr_write] using hb) (by simpa [t,gpr_write] using h25) (by decide)
-  refine WP.of_runBlock ⟨u,run,?_,?_,out,fun r h => ?_,m,sp,rd,wr⟩
-  · simp [g .x1 (by decide),t,gpr_write,hb]
-  · simp [g .x2 (by decide),t,gpr_write,Mem.readW]
-  · simp only [List.mem_cons,List.not_mem_nil,or_false,not_or] at h
-    simp [g r h.2.2,t,gpr_write,h.1,h.2.1]
 
 end VG.Proof.AesGcm.AArch64.DirectGather

@@ -272,7 +272,7 @@ theorem select_ok (hl : AmmOk l) {s : State} {B : Addr} {p : Nat} (hp : p < l.nl
   refine setOff (c := l.D * p + l.oTab) (by omega_arith) fun s₁ u₁ => ?_
   rw [hB] at u₁
   change WP isa (.block (([.mov .rdx (.mem (at_ .rbx (l.D * p + l.oV))),
-    .mov32 .rcx (.imm 0)] : List Instr) ++ zerosR l)) s₁ _
+    .alu32 .xor .rcx (.reg .rcx)] : List Instr) ++ zerosR l)) s₁ _
   rw [WP.block_append_iff]
   have rbx₁ : s₁.gpr .rbx = B := by rw [u₁.other _ (by decide), hB]
   refine WP.mono (VG.Proof.MlKem.X86_64.WP.keep [.rdx, .rcx] (Q := fun t => t.gpr .rdx = BitVec.ofNat 64 v ∧

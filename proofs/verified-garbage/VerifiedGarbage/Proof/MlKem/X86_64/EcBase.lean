@@ -241,23 +241,29 @@ theorem EC.step {s s' : State} (h : EC L σ s) {ws : List (Ptr × Nat)}
 
 end
 
-/-- What `K-PKE.Encrypt` keeps: `EC`, and `K` at `G`. -/
-structure ECK (L : Kem) (σ s : State) : Prop where
+/-- `EC`, and `k` at `G`. -/
+structure ECKg (L : Kem) (σ : State) (k : List Byte) (s : State) : Prop where
   ec : EC L σ s
-  k : bytesAt s.mem (pa s (sc oG)) 32 = (ecG L σ).1
+  k : bytesAt s.mem (pa s (sc oG)) 32 = k
 
-theorem ECK.step {L : Kem} (W : EcWfB L) {σ : State} (hp : (encapsK L).pre σ) {s s' : State} (h : ECK L σ s)
-    {ws : List (Ptr × Nat)} (hP : PPostB s s' ws) (hc : eckChk L ws = true) : ECK L σ s' := by
+/-- What `K-PKE.Encrypt` keeps: `EC`, and `K` at `G`. -/
+abbrev ECK (L : Kem) (σ s : State) : Prop := ECKg L σ (ecG L σ).1 s
+
+theorem ECKg.step {L : Kem} (W : EcWfB L) {σ : State} (hp : (encapsK L).pre σ) {k : List Byte} {s s' : State}
+    (h : ECKg L σ k s) {ws : List (Ptr × Nat)} (hP : PPostB s s' ws) (hc : eckChk L ws = true) : ECKg L σ k s' := by
   simp only [eckChk, Bool.and_eq_true] at hc
   exact ⟨h.ec.step W hp hP hc.1, by rw [(h.ec.lay W hp).keepBytes hP hc.2]; exact h.k⟩
 
-/-- The context of `K-PKE.Encrypt` in a run from `σ`. -/
-def ecC {L : Kem} (W : EcWfB L) (σ : State) : Ctx (ecR L) (ecW L) where
-  Out s := (encapsK L).pre σ ∧ ECK L σ s
+/-- The context of the code in a run from `σ` with `k` at `G`. -/
+def ecCg {L : Kem} (W : EcWfB L) (σ : State) (k : List Byte) : Ctx (ecR L) (ecW L) where
+  Out s := (encapsK L).pre σ ∧ ECKg L σ k s
   chk := eckChk L
   bs := ecB_bases L
   lay h := h.2.ec.lay W h.1
   step h hP hc := ⟨h.1, h.2.step W h.1 hP hc⟩
+
+/-- The context of `K-PKE.Encrypt` in a run from `σ`. -/
+abbrev ecC {L : Kem} (W : EcWfB L) (σ : State) : Ctx (ecR L) (ecW L) := ecCg W σ (ecG L σ).1
 
 /-- The context of `K-PKE.Encrypt` in any run. -/
 def ecCA {L : Kem} (W : EcWfB L) : Ctx (ecR L) (ecW L) where
@@ -335,9 +341,10 @@ theorem hCopy_ok {L : Kem} (W : EcWfB L) {σ : State} (hp : (encapsK L).pre σ) 
 abbrev EncI {L : Kem} (W : EcWfB L) (σ s : State) : Prop :=
   Enc.EIn L (ecC W σ) (.r14, 0) (ecEk L σ) (ecMs σ) (ecG L σ).2 s ∧ s.gpr .r15 = 1
 
-theorem hashes_ok {L : Kem} (W : EcWfB L) {σ : State} (hp : (encapsK L).pre σ) {s : State}
+theorem hashes_ok {K : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = K) {L : Kem} (W : EcWfB L) {σ : State} (hp : (encapsK L).pre σ) {s : State}
     (h : EC L σ s) (hH : bytesAt s.mem (pa s (sc oH)) 32 = H (ecEk L σ)) (h15 : s.gpr .r15 = 1) :
-    WP isa hashes s (EncI W σ) := by
+    WP isa (hashes K) s (EncI W σ) := by
+  subst hP
   have L₀ := h.lay W hp
   unfold hashes
   -- `m` to `M`.
@@ -348,7 +355,7 @@ theorem hashes_ok {L : Kem} (W : EcWfB L) {σ : State} (hp : (encapsK L).pre σ)
   rw [h.m] at hb₁
   have hH₁ : bytesAt s₁.mem (pa s₁ (sc oH)) 32 = H (ecEk L σ) := by rw [L₀.keepBytes hP₁.b W.h₁H, hH]
   -- `G(m ‖ H(ek))`.
-  refine WP.mono (hash_ok (ecB_bases L) (ps := [(sc oM, 32), (sc oH, 32)]) (rate := 72) (out := sc oG) (len := 64)
+  refine WP.mono (hashWith_ok P (ecB_bases L) (ps := [(sc oM, 32), (sc oH, 32)]) (rate := 72) (out := sc oG) (len := 64)
     W.h₃ (show 6 < 256 by decide) L₁) fun s₃ ⟨hP₃, hb₃⟩ => ?_
   have k₃ := k₁.step W hp hP₃.b W.h₃K
   rw [← hP₁.pa rbx_cs] at hb₁

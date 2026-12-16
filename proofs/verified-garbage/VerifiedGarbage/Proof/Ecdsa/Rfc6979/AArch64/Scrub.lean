@@ -143,7 +143,7 @@ theorem sign_scrubbed {R : RfcCurve} {T : Spec.Ecdsa.Rfc6979.TableInstance}
     rfl
   rw [ht8] at hv
   rw [e] at hv hdit htc hdc
-  exact verifiedScrubbedOfTA (W := 640) hv (signOk T cs variants) (by decide)
+  exact verifiedScrubbedOfTAC (W := 640) hv (signOk T cs variants) (by decide)
     (Nat.le_trans (Nat.mul_le_mul_left 16 hdc) (by decide)) hdit (fun _ _ h => contract_pub h) htc
     (.inr (.inl rfl))
 

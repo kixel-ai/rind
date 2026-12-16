@@ -53,7 +53,7 @@ theorem correct_aux (s : State) (hs : xorAArch64.pre s) :
   refine (check_ok s).mono fun a ⟨h5,hg,hm,hr,hw,hv,hsp⟩ => ?_
   apply WP.seq
   have hb : WP isa (.ite (.nonzero .x .x5) (.block [])
-      (.seq (.block enterFrom) (.seq (.loop (bodyFrom sve) (.zero .x .x5)) (.block leaveFrom)))) a
+      (.seq (.block enterXor) (.seq (.loop (bodyFrom sve) (.zero .x .x5)) (.block leaveXor)))) a
       fun u => ∃ t, TRest s t u := by
     apply WP.ite (decide (L s < 512)) (nonzero_short h5)
     · intro _
@@ -75,10 +75,10 @@ theorem correct_aux (s : State) (hs : xorAArch64.pre s) :
     · intro hshort
       have hge : 512 ≤ L s := by have hh := of_decide_eq_false hshort; omega_using [hh]
       apply WP.seq
-      refine (tenter_ok hp hg hm hr hw hsp hv).mono fun b hb => ?_
+      refine (tenterXor_ok hp hg hm hr hw hsp hv).mono fun b ⟨hb,hret⟩ => ?_
       apply WP.seq
-      refine (tbulk_ok hp hb hge).mono fun c ⟨t,_,hc⟩ => ?_
-      exact (tleave_ok hp hc).mono fun d hd => ⟨t,hd⟩
+      refine (tbulk_ok hp hb hret hge).mono fun c ⟨t,_,hc,hret⟩ => ?_
+      exact (tleaveXor_ok hp hc hret).mono fun d hd => ⟨t,hd⟩
   refine hb.mono fun u ⟨t,hu⟩ => ?_
   refine (WP.preservedV (ttail_ok hp hu) (hc := by cases sve <;> lit_decide)).mono ?_
   intro v ⟨⟨ha,hpost,h0,h1⟩,hvec⟩

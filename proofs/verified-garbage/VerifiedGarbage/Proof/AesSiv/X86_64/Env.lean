@@ -331,10 +331,10 @@ theorem zero16_ok (h : Env g s₀ C D P W R L) {s : State} (h15 : s.gpr .r15 = W
   have w₁ := h.inW hwr (d := d + 8) (n := 8) (by omega_using [hd])
   refine ⟨_, by
     simp (config := {decide := true}) only [zero16, runBlock_cons, runStep_some, runBlock_nil, at_, exec,
-      readSrc32, State.store64, State.ea, State.setReg32, offset_nat, Option.map_some, gpr_setReg, mem_setReg,
-      rd_setReg, wr_setReg, ite_true, ite_false, h15, w₀, w₁]
+      execAlu32_xor_self, State.store64, State.ea, State.setReg32, offset_nat, gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags,
+      rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, ite_true, ite_false, h15, w₀, w₁]
     rfl, ?_, ?_, ?_, ?_⟩
-  · simp only [zero2, Offset.add_add]
+  · simp only [zero2, Offset.add_add]; rfl
   · intro r hr; simp [gpr_setReg, hr]
   all_goals rfl
 

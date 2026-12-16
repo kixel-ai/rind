@@ -74,6 +74,12 @@ def rounds : Nat → Prog isa
   | 0 => .block []
   | n + 1 => .seq (rounds n) doubleRound
 
+/-- `c`, ten times, counted down in `rax` (which, like the flags, `c` must
+leave alone). -/
+def tenTimes (c : Prog isa) : Prog isa :=
+  .seq (.block [.mov32 .rax (.imm 10)])
+    (.loop (.seq c (.block [.alu32 .sub .rax (.imm 1)])) .ne)
+
 /-- The callee-saved registers we use, and where they are saved. -/
 def saved : List (Reg × Nat) :=
   [(.rbx, 144), (.rbp, 152), (.r12, 160), (.r13, 168), (.r14, 176), (.r15, 184)]

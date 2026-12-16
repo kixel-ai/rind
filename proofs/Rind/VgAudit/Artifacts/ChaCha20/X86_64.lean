@@ -15,7 +15,7 @@ public def rind.vg.x86_64.vg_chacha20_init :
   rind.vg.ofVerified rind.vg.x86_64.vg_chacha20_init.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_chacha20_init' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_chacha20_init
 
 @[expose] public def rind.vg.x86_64.vg_chacha20_apply_avx2.artifact :=
@@ -26,7 +26,7 @@ public def rind.vg.x86_64.vg_chacha20_apply_avx2 :
   rind.vg.ofVerified rind.vg.x86_64.vg_chacha20_apply_avx2.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_chacha20_apply_avx2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_chacha20_apply_avx2
 
 @[expose] public def rind.vg.x86_64.vg_chacha20_apply_avx512vl.artifact :=
@@ -37,5 +37,5 @@ public def rind.vg.x86_64.vg_chacha20_apply_avx512vl :
   rind.vg.ofVerified rind.vg.x86_64.vg_chacha20_apply_avx512vl.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_chacha20_apply_avx512vl' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_chacha20_apply_avx512vl

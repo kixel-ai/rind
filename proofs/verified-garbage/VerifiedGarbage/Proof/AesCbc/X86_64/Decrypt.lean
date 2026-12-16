@@ -176,10 +176,6 @@ theorem key_unchanged {s₀ s : State} (hp : CPre s₀) (hf : Frame [dataR s₀]
 theorem xop_bin (op : XBinOp) (d r : XReg) (s : State) :
     XOp.exec (.bin op d r) s = s.setXmm d (op.eval (s.xmm d) (s.xmm r)) := rfl
 
-theorem key_zero (s₀ : State) : key s₀ 0 = s₀.mem.readW (W s₀ + BitVec.ofNat 64 0) 128 := by
-  show s₀.mem.readW (W s₀ + BitVec.ofNat 64 (16 * 0)) 128 = _
-  rw [Nat.mul_zero]
-
 theorem exec_load {b : XReg} {r : Reg} {d : Nat} {s : State}
     (hin : InRegions (s.rd ++ s.wr) (s.gpr r + BitVec.ofNat 64 d) 16) :
     isa.exec (.movdquLoad b (at_ r d)) s =

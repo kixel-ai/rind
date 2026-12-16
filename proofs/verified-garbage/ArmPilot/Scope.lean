@@ -56,7 +56,9 @@ def Legal : Instr → Prop
   | .vop (.insE a _ i _ j) => i < 128 / a.esize ∧ j < 128 / a.esize
   | .vop (.dupS _ _ i) => i < 4
   | .vop (.addv a ..) | .vop (.uaddlv a ..) => a ≠ .d2
-  | .vop (.shift op a _ _ sh) => op.ok a.esize sh
+  -- Only VG's unimported P-521 uses USRA. Reject any import of it
+  -- until the Sail slice includes accumulating right shifts.
+  | .vop (.shift op a _ _ sh) => op ≠ .usra ∧ op.ok a.esize sh
   | .vop (.tblN _ len ..) => 1 ≤ len ∧ len ≤ 4
   | .vop (.mulHE _ _ _ m i) => m.index < 16 ∧ i < 8
   | .vop (.ext _ _ _ i) => i < 16

@@ -1,5 +1,9 @@
 module
 
+public import VerifiedGarbage.Proof.Ecdsa.X86_64.Layout
+import VerifiedGarbage.Proof.Ecdsa.X86_64.RspMxcsr
+import VerifiedGarbage.Proof.Weierstrass.X86_64.FieldErase
+import VerifiedGarbage.Proof.Framework.KernelRfl
 import VerifiedGarbage.Proof.Ecdsa.X86_64.P384.LitAdx
 meta import VerifiedGarbage.Proof.Ecdsa.X86_64.P384.LitAdx
 import VerifiedGarbage.Proof.P384.Order
@@ -80,7 +84,7 @@ theorem p384x_ok (hI : InvSounds) : CfgOk p384x where
   nbits_le := by decide
   mask h := absurd h (by decide)
   sh := by rw [p384x_sh]; decide
-  comb d h := by cases h; exact ⟨by decide, by decide, by decide⟩
+  comb d h := by cases h; exact ⟨by decide, by decide, by decide, by decide +kernel, by decide⟩
   inv _ := ⟨by decide, @hI _ _ (by
     show IsPrime Spec.P384.curve.p
     rw [show Spec.P384.curve.p =
@@ -88,20 +92,24 @@ theorem p384x_ok (hI : InvSounds) : CfgOk p384x where
       by decide +kernel]
     exact Proof.P384.prime_39402006196394479212279040100143613805079739270465446667948293404245721771496870329047266088258938001861606973112319),
     InvOk.ofMod (by decide +kernel) (by decide)⟩
-  inv_n _ _ := ⟨@hI _ p384x.C.n_ne_zero Proof.P384.n_prime, InvOk.ofMod (by decide +kernel) (by decide)⟩
+  inv_n _ := ⟨@hI _ p384x.C.n_ne_zero Proof.P384.n_prime, InvOk.ofMod (by decide +kernel) (by decide)⟩
   window_am3 := fun _ => by unfold AM3; decide +kernel
   comb_am3 := fun _ _ => by unfold AM3; decide +kernel
   am3 := by unfold AM3; decide +kernel
   even _ := by decide
-  inverse _ := ⟨by decide, rfl⟩
 
-/-- `[k]G` is a call of `vg_p384_mul_base_adx`, which calls no other function. -/
-theorem p384x_mulBase : MulBaseOk p384x :=
-  ⟨fun _ => ⟨_, rfl, by decide, by lit_decide⟩, fun h => absurd h (by decide)⟩
+/-- `[k]G` is a call of `vg_p384_mul_base_adx`, which calls the products
+of its last addition. -/
+theorem p384x_mulBase : MulBaseOkI p384x :=
+  ⟨fun _ => ⟨_, rfl, by decide⟩, fun h => absurd h (by decide)⟩
 
 theorem p384x_tbls (hL : Law Spec.P384.curve)
     (hT : CombOkW Spec.P384.curve 7 55 Impl.P384.p384Comb7 Impl.P384.p384Comb7Start) :
-    CombTbls p384x := fun d h => by cases h; exact ⟨hT, fun _ => Proof.P384.booth hL rfl rfl⟩
+    CombTbls p384x := fun d h => by
+  cases h
+  have hb := Proof.P384.booth (J := 55) (k := p384x.n) hL rfl rfl
+  rw [show 64 * p384x.n = p384x.combBits from rfl] at hb
+  exact ⟨hT, fun _ => hb⟩
 
 theorem pre_of_x {s : State} (h : signX86_64.pre s) : Pre p384x s := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, -, -, h12, h13, held, fit, hdw⟩ := h
@@ -114,20 +122,25 @@ theorem pre_of_x {s : State} (h : signX86_64.pre s) : Pre p384x s := by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hr ⊢
     rcases hr with h | h <;> simp [h]
 
-/-- The inlining checks, shared by correctness and the two call wrappers. -/
-theorem sign_inlineOk_adx : signP384Adx.InlineOk = true := by lit_decide
+/-- `InlineOkN`, calls nested two deep (`vg_p384_mul_base` calls the
+products), checked once for every theorem that needs it. -/
+theorem sign_inlineOk_adx : signP384Adx.InlineOkN 2 = true := by lit_decide
+
+/-- The signature inlined at every depth is the code the proofs run. -/
+theorem sign_inlineAll_adx : signP384Adx.inlineAll = signI p384x := by kernel_rfl
 
 theorem sign_x86_adx (hL : Law Spec.P384.curve)
     (hT : CombOkW Spec.P384.curve 7 55 Impl.P384.p384Comb7 Impl.P384.p384Comb7Start)
     (hI : InvSounds) (s : State)
     (hs : signX86_64.pre s) :
-    ∃ t s', Exec isa signP384Adx.inline s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' := by
-  obtain ⟨t, s', he, hsv, hpost⟩ := sign_ok (p384x_ok hI) hL (p384x_tbls hL hT) (pre_of_x hs) p384x_mulBase
-  have hok := sign_inlineOk_adx
-  have hsp := Code.clobbers_rsp_of_inlineOk hok
-  have hmx : signP384Adx.inline.allInstrs (fun i => !loadsMxcsr i) = true := by
-    rw [Code.allInstrs_inline]; lit_decide
-  have F := (Exec.regions he (Code.noCalls_inline hok)).2.2
+    ∃ t s', Exec isa signP384Adx.inlineAll s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' := by
+  obtain ⟨t, s', he, hsv, hpost⟩ := sign_okI (c := p384x) (p384x_ok hI).toBaseCfgOk hL
+    (p384x_tbls hL hT) (pre_of_x hs) p384x_mulBase
+  rw [← sign_inlineAll_adx] at he
+  have hsp := Code.clobbers_rsp_of_inlineOkN sign_inlineOk_adx
+  have hmx : signP384Adx.inlineAll.allInstrs (fun i => !loadsMxcsr i) = true := by
+    exact Code.allInstrs_inlineAll (by lit_decide)
+  have F := (Exec.regions he (Code.noCalls_inlineAll sign_inlineOk_adx)).2.2
   obtain ⟨-, hwr, -, -, -, -, -, -, -, hro, hrs, -, -, -⟩ := hs
   refine ⟨t, s', he, abiPreserved_of_exec hmx he
     ⟨fun r hr => ?_, ?_⟩, hpost⟩
@@ -164,9 +177,9 @@ theorem sign_ct_adx : ConstantTime isa signX86_64.pre signX86_64.pub signP384Adx
 /-- `sign_call_x86` with BMI2 and ADX. -/
 theorem sign_call_x86_adx (hL : Law Spec.P384.curve)
     (hT : CombOkW Spec.P384.curve 7 55 Impl.P384.p384Comb7 Impl.P384.p384Comb7Start)
-    (hI : InvSounds) (s : State) (hs : signX86_64.pre s) (hc : Clear (hole (s.gpr .rsp)) s) :
+    (hI : InvSounds) (s : State) (hs : signX86_64.pre s) (hc : Clear (holeN (s.gpr .rsp) 2) s) :
     ∃ t s', Exec isa signP384Adx s t s' ∧ abiPreserved s s' ∧ signX86_64.post s s' :=
-  ok_of_inline (k := signX86_64) sign_inlineOk_adx (sign_x86_adx hL hT hI)
+  ok_of_inlineAll (k := signX86_64) sign_inlineOk_adx (by decide) (sign_x86_adx hL hT hI)
     (fun s b hv u hs hc hp => post_patch s b hv u hs hc hp) s ⟨hs, hc⟩
 
 end VG.Proof.Ecdsa.X86_64.P384

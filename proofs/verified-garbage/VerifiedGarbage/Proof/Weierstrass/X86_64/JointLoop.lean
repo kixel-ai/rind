@@ -30,18 +30,24 @@ open VG VG.X86_64 VG.Impl.Weierstrass.X86_64
 theorem joint_top_peel {c : Joint.Cfg} (h : c.peel=true) : Joint.top c=64*c.K.M.n := by
   simp only [Joint.top,h,ite_true]
 
-theorem joint_top_guard {c : Joint.Cfg} (h : c.peel=false) : Joint.top c=64*c.K.M.n+1 := by
+theorem joint_top_guard {c : Joint.Cfg} (h : c.peel=false) : Joint.top c=Joint.sbits c+1 := by
   simp only [Joint.top,h,Bool.false_eq_true,ite_false]
 
-theorem joint_top_le (c : Joint.Cfg) : 64*c.K.M.n≤Joint.top c ∧ Joint.top c≤64*c.K.M.n+1 := by
-  unfold Joint.top; split <;> omega_using []
+theorem joint_top_le (c : Joint.Cfg) : Joint.sbits c≤64*c.K.M.n ∧ Joint.top c≤64*c.K.M.n+1 := by
+  unfold Joint.top Joint.sbits; split <;> omega_using []
+
+theorem joint_top_pos {c : Joint.Cfg} (hn : 0<c.K.M.n) : 0<Joint.top c := by
+  unfold Joint.top; split <;> omega_using [hn]
+
+theorem joint_sbits_lt {c : Joint.Cfg} {u : Nat} (h : u<2^(Joint.sbits c)) : u<2^(64*c.K.M.n) :=
+  Nat.lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (joint_top_le c).1)
 
 theorem jointLoop_relCT {c : Joint.Cfg} {double : Prog isa} (hn : 0<c.K.M.n)
     (R : Nat → State → State → Prop)
     (step : ∀ j,j<Joint.top c → RelCT isa (R (j+1)) (Joint.step c double).inline (fun s t =>
       R j s t ∧ s.zf=some (decide (j=0)) ∧ t.zf=some (decide (j=0)))) :
     RelCT isa (R (Joint.top c)) (Code.loop (Joint.step c double) .ne).inline (R 0) := by
-  have ht := joint_top_le c
+  have ht := joint_top_pos hn
   let I := fun j s t => 1≤j ∧ j≤Joint.top c ∧ R j s t
   have hs : ∀ j,RelCT isa (I j) (Joint.step c double).inline (fun s t =>
       eval .ne s=eval .ne t ∧ (eval .ne s=some false → R 0 s t) ∧
@@ -154,7 +160,7 @@ variable {double : Prog isa}
 
 include hdouble
 
-theorem jointStep_core_ok (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {j : Nat} {s : State}
+theorem jointStep_core_ok (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c)) {j : Nat} {s : State}
     (hj : j<Joint.top c)
     (hs : JointCore c C base size Q u v (JointGenerator c C base T size row) (jointPoint G Q u v (j+1) c.gw) s)
     (hb : s.gpr .rbx=BitVec.ofNat 64 (j+1)) :
@@ -170,7 +176,7 @@ theorem jointStep_core_ok (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {j : N
   refine WP.mono_syms (decRbx_ok s (by omega_using []) (by omega_using [hj, this, ht]) hb) fun a ⟨ab,ka⟩ sa => ?_
   have ab' : a.gpr .rbx=BitVec.ofNat 64 j := by rw [ab, Nat.add_sub_cancel]
   have ca := hs.of_keeps ka (by decide) (fun n hn hn' ho => (hs.external n hn hn' ho).of_keeps ka sa)
-  -- The doubling, but where `R` is `O` (`j = 64 n`, the first iteration).
+  -- The doubling, but where `R` is `O` (`j = Joint.sbits c`, the first iteration).
   have hg : WP isa (Joint.guardDouble c double).inline a fun b =>
       ProgKeep c.K.M base (jointWork c) a b ∧
       JointCore c C base size Q u v (JointGenerator c C base T size row)
@@ -181,14 +187,14 @@ theorem jointStep_core_ok (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {j : N
     · exact WP.mono (hdouble _ a hA ca) fun b ⟨kb,cb⟩ =>
         ⟨kb,cb,(kb.gpr _ (rbx_not_clob _)).trans ab'⟩
     simp only [Code.inline]
-    refine WP.seq (WP.mono_syms (cmpRbxImm_ok a (k:=64*c.K.M.n) (by omega_using [hj, this, ht]) (by omega_using [this]) ab')
+    refine WP.seq (WP.mono_syms (cmpRbxImm_ok a (k:=Joint.sbits c) (by omega_using [hj, this, ht]) (by omega_using [this, ht]) ab')
       fun a' ⟨az,ka'⟩ sa' => ?_)
     have ca' := ca.of_keeps ka' (by decide) (fun n hn hn' ho => (ca.external n hn hn' ho).of_keeps ka' sa')
     have kp' : ProgKeep c.K.M base (jointWork c) a a' := jointKeeps_prog ka' (by simp)
     have ab'' : a'.gpr .rbx=BitVec.ofNat 64 j := (ka'.1 .rbx (by simp)).trans ab'
-    refine WP.ite (decide (j=64*c.K.M.n)) az (fun h => ?_) (fun _ => ?_)
+    refine WP.ite (decide (j=Joint.sbits c)) az (fun h => ?_) (fun _ => ?_)
     · apply WP.block_nil
-      have hj' : j=64*c.K.M.n := of_decide_eq_true h
+      have hj' : j=Joint.sbits c := of_decide_eq_true h
       have e : add (jointPoint G Q u v (j+1) c.gw) (jointPoint G Q u v (j+1) c.gw)=jointPoint G Q u v (j+1) c.gw := by
         rw [hj', jointPoint_topB G Q hu hv c.gw]; rfl
       exact ⟨kp', by rw [e]; exact ca', ab''⟩
@@ -207,7 +213,7 @@ theorem jointStep_core_ok (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {j : N
   exact ⟨(JointLoopKeep.of_keeps ka).trans (JointLoopKeep.of_prog (kb.trans (kd.trans kp))),
     ct,(kt.1 .rbx (by simp)).trans db,tz⟩
 
-theorem jointLoop_core_ok (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {s : State}
+theorem jointLoop_core_ok (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c)) {s : State}
     (hs : JointCore c C base size Q u v (JointGenerator c C base T size row)
       (jointPoint G Q u v (Joint.top c) c.gw) s)
     (hb : s.gpr .rbx=BitVec.ofNat 64 (Joint.top c)) :
@@ -219,6 +225,7 @@ theorem jointLoop_core_ok (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {s : S
     t.gpr .rbx=BitVec.ofNat 64 j
   have := hL.lookup.layout.n
   have := joint_top_le c
+  have := joint_top_pos (c:=c) (by omega_arith)
   apply countLoop_ok (Inv:=I) (n:=Joint.top c)
   · intro j a hj1 hj256 hi
     obtain ⟨ka,ca,ab⟩ := hi
@@ -232,7 +239,7 @@ theorem jointLoop_core_ok (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n)) {s : S
   · omega_arith
   · exact ⟨JointLoopKeep.refl _ _ _ _,hs,hb⟩
 
-theorem jointRun_core_ok {s : State} (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M.n))
+theorem jointRun_core_ok {s : State} (hu : u<2^(Joint.sbits c)) (hv : v<2^(Joint.sbits c))
     (hs : JointCore c C base size Q u v (JointGenerator c C base T size row) .infinity s)
     (hb : s.gpr .rbx=BitVec.ofNat 64 (Joint.top c)) :
     WP isa (Joint.run c double).inline s fun t => JointLoopKeep c.K.M base (jointWork c) s t ∧
@@ -247,7 +254,7 @@ theorem jointRun_core_ok {s : State} (hu : u<2^(64*c.K.M.n)) (hv : v<2^(64*c.K.M
     refine WP.mono (jointDigits_core_ok hL hm hC hd hOne hOneVal hG hQ (A:=.infinity)
       rfl hs (by omega_using []) hb) fun a ⟨ka,ca⟩ => ?_
     have he := jointPoint_step hC hG hQ u v (64*c.K.M.n) c.gw
-    rw [jointPoint_topB G Q hu hv c.gw] at he
+    rw [jointPoint_topB G Q (joint_sbits_lt hu) (joint_sbits_lt hv) c.gw] at he
     change add (add .infinity (FastNaf.point C Q 5 v (64*c.K.M.n)))
       (FastNaf.point C G c.gw u (64*c.K.M.n))=jointPoint G Q u v (64*c.K.M.n) c.gw at he
     rw [he,← joint_top_peel hp] at ca

@@ -465,7 +465,7 @@ namespace GcmImpl
 
 variable (v : GcmImpl)
 
-def callees : Callees := ⟨v.gh.fn, v.ctr.fn, v.ctr.key.fn⟩
+def callees : Callees := { gh := v.gh.fn, ctr := v.ctr.fn, key := v.ctr.key.fn }
 
 /-- What the names of the SM4-GCM functions end with: the suffix of each
 implementation that is not the baseline's, after its interface's tag

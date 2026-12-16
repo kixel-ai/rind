@@ -134,10 +134,17 @@ and store it there; the state is left holding it. -/
 def feistel (d : Nat) : List Instr :=
   (List.range 8).flatMap fun j => [ldS t0 (d + j), eorR (q j) (q j) t0, stS (d + j) (q j)]
 
+/-- What a round shares with every other: the S-boxes, after the rotations of
+their inputs, and the P-function. -/
+def fBody : List Instr := sboxCode ++ (outSel ++ pLayer)
+
+/-- A call of the one copy of `fBody`, which loses `x30`. -/
+def fCall : Prog isa := .call "vg_camellia_f" (.block fBody)
+
 /-- A round: the half in the state through the F-function with the subkey
 at word `off` of `kp`, XORed into the other half at slot `d`. -/
-def round (off d : Nat) : List Instr :=
-  keyXor off ++ inSel ++ sboxCode ++ outSel ++ pLayer ++ feistel d
+def round (off d : Nat) : Prog isa :=
+  .seq (.block (keyXor off ++ inSel)) (.seq fCall (.block (feistel d)))
 
 /-! ## FL and FLINV -/
 

@@ -2,6 +2,7 @@ module
 
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointCachedEntry
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedEntry
+public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedLoad
 import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedPoint
 import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedEntryW
 import VerifiedGarbage.Proof.Weierstrass.X86_64.TCombDigit
@@ -25,7 +26,7 @@ structure JointGeneratorRow (n : Nat) (C : Curve) (G : Point C) (H : Nat := 63) 
 
 def JointGenerator (c : Joint.Cfg) (C : Curve) (base T : Addr) (size : Nat)
     {G : Point C} {H : Nat} (row : JointGeneratorRow c.K.M.n C G H) (s : State) : Prop :=
-  ∀ a,1≤a → a≤H → a%2=1 → FixedSource c.K.M.n base T c.tsym size a (row.x a) (row.y a) s
+  ∀ a,1≤a → a≤H → a%2=1 → FixedSource c.K.M.n base T c.tsym size (gIdx (c.gw==9) a) (row.x a) (row.y a) s
 
 theorem JointGenerator.keep {c : Joint.Cfg} {C : Curve} {base T : Addr} {size : Nat}
     {G : Point C} {row : JointGeneratorRow c.K.M.n C G (jointGTop c)} {s t : State} {W : List Nat}
@@ -84,10 +85,11 @@ theorem jointFixedEntry_core_ok {c : Joint.Cfg} {C : Curve} {base T : Addr} {siz
     by_cases h9 : c.gw=9
     · have h8' : s.gpr .r8=(FastNaf.word u j).setWidth 64 := by
         rw [h8,jointGCell,ite_eq_left h9]
-      rw [h9] at hmag ha hb ho ⊢
+      have ex := h.external _ ha hb ho
+      rw [h9] at hmag ha hb ho ex ⊢
       simp only [ite_true]
       exact WP.mono (jointFixedFastW_ok hL.layout.lay hL.layout.n hm h.field hmag h8'
-        (h.external _ ha hb ho) hL.exy hL.exz hd
+        ex hL.exy hL.exz hd
         (row.canonical _ ha hb ho).1
         (row.canonical _ ha hb ho).2 hOne hOneVal (by simp [jointLive,winRo])
         h.stable.zero hzero (row.point _ ha hb ho)) fun t ⟨kt,it,pt,zt⟩ =>
@@ -95,10 +97,11 @@ theorem jointFixedEntry_core_ok {c : Joint.Cfg} {C : Curve} {base T : Addr} {siz
     · have h7 : c.gw=7 := hL.layout.gw.resolve_right h9
       have h8' : s.gpr .r8=(FastNaf.byte 7 u j).setWidth 64 := by
         rw [h8,jointGCell,ite_eq_right h9]
-      rw [h7] at hmag ha hb ho ⊢
+      have ex := h.external _ ha hb ho
+      rw [h7] at hmag ha hb ho ex ⊢
       simp only [show ¬(7:Nat)=9 from by decide,ite_false]
       exact WP.mono (jointFixedFast_ok hL.layout.lay hL.layout.n hm h.field hmag h8'
-        (h.external _ ha hb ho) hL.exy hL.exz hd
+        ex hL.exy hL.exz hd
         (row.canonical _ ha hb ho).1
         (row.canonical _ ha hb ho).2 hOne hOneVal (by simp [jointLive,winRo])
         h.stable.zero hzero (row.point _ ha hb ho)) fun t ⟨kt,it,pt,zt⟩ =>

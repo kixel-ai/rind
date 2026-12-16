@@ -193,7 +193,7 @@ def ztail2 : List Instr :=
 both halves of the lanes, the constants, the 26 steps, and `32 A + B`. -/
 def combMultiply (fld : Arith) : Prog isa :=
   .seq (.block (fieldCode fld zConstOps ++ VG.Impl.X25519.X86_64.Ifma.consts ++ vload ++ zconsts))
-    (.seq (.block [.mov32 .rbx (.imm 0)]) (.seq (.loop combStep .ne)
+    (.seq (.block [.alu32 .xor .rbx (.reg .rbx)]) (.seq (.loop combStep .ne)
       (.seq (.block ztail1) (.seq vdbl5 (.block (ztail2 ++ vstore))))))
 
 end VG.Impl.Ed25519.X86_64.Zmm

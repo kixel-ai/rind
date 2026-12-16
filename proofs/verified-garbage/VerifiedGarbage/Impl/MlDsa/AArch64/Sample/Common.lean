@@ -45,7 +45,7 @@ def pro (scr a : Reg) (prm len : Instr) : List Instr :=
     mov .x25 scr, mov .x26 a, prm, mov .x3 .x0, len]
 
 /-- The 25 lanes of the state at `x25`, zeroed (with `x9`). -/
-def zeroSt : List Instr := .movz .x .x9 0 0 :: (List.range 25).map fun k => .str .x .x9 .x25 (8 * k)
+def zeroSt : List Instr := .movz .x .x9 0 0 :: Impl.MlKem.AArch64.zero25 .x9 .x25
 
 /-- The arguments of `absorb` but the message (`x3`, `x4`). -/
 def absArgs (rate : Nat) : List Instr :=

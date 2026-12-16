@@ -14,6 +14,7 @@ import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.AArch64.Call
 import VerifiedGarbage.Proof.Framework.AddrArith
 import VerifiedGarbage.Proof.Framework.AArch64.Inline
+public import VerifiedGarbage.Proof.Framework.AArch64.InterleavePairs
 import VerifiedGarbage.Proof.Framework.Offset
 import VerifiedGarbage.Proof.ChaCha20.AArch64.Backends
 import VerifiedGarbage.Proof.ChaCha20.AArch64.Mixed5.Counter
@@ -146,17 +147,17 @@ theorem zeroStores_ok {c : Addr} {b J j : Nat} (hb : b % 16 = 0) (hbJ : b + 16 *
 
 /-- `v0` zeroed, then `J` stores of it from `ctx + b`: `ctx[b, b + 16 J)` zeroed. -/
 theorem zeroAt_ok {c : Addr} {b J : Nat} (hb : b % 16 = 0) (hbJ : b + 16 * J ≤ 65536) {s : State}
+    (he : (fillAt .v0 .x21 b J).flatMap Interleave.expand = (List.range J).map fun i => .strq .v0 .x21 (b + 16 * i))
     (hx21 : s.gpr .x21 = c)
     (hw : ∀ a, a + 16 ≤ 16 * J → InRegions s.wr (c + BitVec.ofNat 64 (b + a)) 16) :
-    WP isa (.block (.vop (.logic .eor .v0 .v0 .v0) ::
-        (List.range J).map fun i => .strq .v0 .x21 (b + 16 * i))) s fun s' =>
+    WP isa (.block (.vop (.logic .eor .v0 .v0 .v0) :: fillAt .v0 .x21 b J)) s fun s' =>
       s'.gpr = s.gpr ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.sp = s.sp ∧
       (∀ r, r ≠ .v0 → s'.v r = s.v r) ∧ ZeroedAt c b J s.mem s'.mem := by
   refine WP.block_cons_iff.mpr ⟨s.setV .v0 (s.v .v0 ^^^ s.v .v0), rfl, ?_⟩
   have hv : (s.setV .v0 (s.v .v0 ^^^ s.v .v0)).v .v0 = 0 := by
     rw [RegUpd.v_setV_self, BitVec.xor_self]; rfl
-  refine WP.mono (zeroStores_ok (j := J) hb hbJ (Nat.le_refl _) (by rw [RegUpd.gpr_setV]; exact hx21) hv
-    (by rw [RegUpd.wr_setV]; exact hw)) fun s' ⟨g, z⟩ => ⟨by rw [g.gpr, RegUpd.gpr_setV],
+  refine WP.mono (Interleave.WP.of_expand (is := fillAt .v0 .x21 b J) (he ▸ zeroStores_ok (j := J) hb hbJ (Nat.le_refl _) (by rw [RegUpd.gpr_setV]; exact hx21) hv
+    (by rw [RegUpd.wr_setV]; exact hw))) fun s' ⟨g, z⟩ => ⟨by rw [g.gpr, RegUpd.gpr_setV],
       by rw [g.rd, RegUpd.rd_setV], by rw [g.wr, RegUpd.wr_setV], by rw [g.sp, RegUpd.sp_setV],
       fun r hr => by rw [g.v, RegUpd.v_setV_of_ne (s := s) _ hr], z⟩
 
@@ -166,7 +167,7 @@ theorem zero_ok {c : Addr} {s : State} (hx21 : s.gpr .x21 = c)
     WP isa (.block zero) s fun s' =>
       s'.gpr = s.gpr ∧ s'.rd = s.rd ∧ s'.wr = s.wr ∧ s'.sp = s.sp ∧
       (∀ r, r ≠ .v0 → s'.v r = s.v r) ∧ Zeroed c 20 s.mem s'.mem :=
-  zeroAt_ok (b := 64) (J := 20) (by decide) (by decide) hx21 hw
+  zeroAt_ok (b := 64) (J := 20) (by decide) (by decide) (by rfl) hx21 hw
 
 /-- A zeroed region's bytes. -/
 theorem ZeroedAt.byte {c : Addr} {b J : Nat} {m₀ m : Mem} (h : ZeroedAt c b J m₀ m) {k : Nat}

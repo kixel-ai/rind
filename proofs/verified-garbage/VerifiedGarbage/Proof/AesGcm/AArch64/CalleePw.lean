@@ -69,7 +69,7 @@ structure GhWCall (s : State) (Ctx Y S P : Addr) : Prop where
   reads : Covers [⟨P, 128⟩] (s.rd ++ s.wr)
   yp : (⟨Y, 16⟩ : Region).Disjoint ⟨P, 128⟩
   sp : (⟨S, 256⟩ : Region).Disjoint ⟨P, 128⟩
-  repr : Spec.Gcm.Powers8Repr s.mem P (Spec.Gcm.blockAt s.mem (Ctx + BitVec.ofNat 64 240))
+  repr : Proof.Gcm.Powers8Repr s.mem P (Spec.Gcm.blockAt s.mem (Ctx + BitVec.ofNat 64 240))
 
 section
 variable {s : State} {Ctx Y D S P : Addr} {n : Nat} (h : GhCall s (Ctx + BitVec.ofNat 64 240) Y D S n)

@@ -16,13 +16,11 @@ import VerifiedGarbage.Proof.Pbkdf2.Memory
 section
 
 /-!
-# HMAC over any Merkle–Damgård hash function on AArch64: 16-byte copies and padding
+# HMAC over any Merkle–Damgård hash function on AArch64: 16-byte padding
 
-What `Hash.copyW` and `Hash.padW` (`Impl/Pbkdf2/Md/AArch64.lean`) write:
-the bytes of one region copied to another, 16 at a time through `x9` and
-`x10` (`copyW_ok`, as `copy32_ok`), and the end of a `B + D`-byte message
-after the outer block's digest (`padW_ok`, as `padLen_ok`), with `stp`
-where it can.
+What `Hash.padW` (`Impl/Pbkdf2/Md/AArch64.lean`) writes: the end of a
+`B + D`-byte message after the outer block's digest (`padW_ok`, as
+`padLen_ok`), with `stp` where it can.
 -/
 
 @[expose] public section
@@ -35,196 +33,10 @@ open VG.Proof.Pbkdf2.AArch64 (Shape)
 open VG.Proof.MdStream.AArch64 (wp_ldr wp_str wp_ldr32 wp_str32 wp_movz add_ofNat Upd Mupd)
 open VG.Proof.MdStream.AArch64.OneShot (wp_ldp wp_stp wp_stpB ofNat_add8 Upd2)
 open VG.Impl.Pbkdf2.Md.AArch64 (Hash)
-open VG.Impl.Pbkdf2.AArch64 (cp32)
 open VG.Proof.Sha256.Stream (writeBytes writeBytes_nil writeBytes_frame)
 open VG.Proof.Hmac.Common (copy_mem bytesAt_zero bytesAt_add bytesAt_writeBytes_sep)
 open VG.Proof.Hmac.Generic.Common (bytesAt_writeBytes_self')
 open VG.Spec.Sha256 (bytesAt)
-
-/-- A 64-bit read is unchanged by a 64-bit write elsewhere. -/
-theorem readW_writeW_sep {m : Mem} {a b : Addr} (v : BitVec 64) (h : Mem.Sep a 8 b 8) :
-    (m.writeW b v).readW a 64 = m.readW a 64 := by
-  simp only [Mem.readW, Mem.writeW]
-  exact congrArg _ (Mem.read_write_sep h (by decide))
-
-/-- One more 16-byte word copied from `A` to `B`, as two 64-bit words both
-read before either is written. -/
-theorem copy16_mem (m : Mem) (A B : Addr) (o : Nat) (h8 : o % 8 = 0)
-    (hsep : Mem.Sep A (o + 16) B (o + 16)) (hlt : o + 16 < 2 ^ 64) :
-    ((writeBytes m B (bytesAt m A o)).writeW (B + BitVec.ofNat 64 o)
-        ((writeBytes m B (bytesAt m A o)).readW (A + BitVec.ofNat 64 o) 64)).writeW
-      (B + BitVec.ofNat 64 o + 8) ((writeBytes m B (bytesAt m A o)).readW (A + BitVec.ofNat 64 o + 8) 64) =
-      writeBytes m B (bytesAt m A (o + 16)) := by
-  obtain ⟨q, rfl⟩ : ∃ q, o = 8 * q := ⟨o / 8, by omega_arith⟩
-  obtain e1 := copy_mem m A B q 8 (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) (by omega_arith)
-  obtain e2 := copy_mem m A B (q + 1) 8 (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) (by omega_arith)
-  simp only [Nat.reduceMul] at e1 e2
-  rw [show 8 * q + 8 = 8 * (q + 1) by omega_arith] at e1
-  rw [show 8 * (q + 1) + 8 = 8 * q + 16 by omega_arith] at e2
-  obtain sep : Mem.Sep (A + BitVec.ofNat 64 (8 * (q + 1))) 8 (B + BitVec.ofNat 64 (8 * q)) 8 := by
-    intro x hx hy
-    apply hsep x (by
-      rw [show x - A = (x - (A + BitVec.ofNat 64 (8 * (q + 1)))) + BitVec.ofNat 64 (8 * (q + 1)) by
-        rw [← BitVec.sub_sub, BitVec.sub_add_cancel], BitVec.toNat_add, BitVec.toNat_ofNat,
-        Nat.mod_eq_of_lt (show 8 * (q + 1) < 2 ^ 64 by omega_arith)]
-      have := Nat.mod_le ((x - (A + BitVec.ofNat 64 (8 * (q + 1)))).toNat + 8 * (q + 1)) (2 ^ 64)
-      omega_arith)
-    rw [show x - B = (x - (B + BitVec.ofNat 64 (8 * q))) + BitVec.ofNat 64 (8 * q) by
-      rw [← BitVec.sub_sub, BitVec.sub_add_cancel], BitVec.toNat_add, BitVec.toNat_ofNat,
-      Nat.mod_eq_of_lt (show 8 * q < 2 ^ 64 by omega_arith)]
-    have := Nat.mod_le ((x - (B + BitVec.ofNat 64 (8 * q))).toNat + 8 * q) (2 ^ 64)
-    omega_arith
-  obtain e3 : (writeBytes m B (bytesAt m A (8 * q))).readW (A + BitVec.ofNat 64 (8 * q) + 8) 64 =
-      (writeBytes m B (bytesAt m A (8 * (q + 1)))).readW (A + BitVec.ofNat 64 (8 * (q + 1))) 64 := by
-    rw [← e1, ofNat_add8, show 8 * q + 8 = 8 * (q + 1) by omega_arith, readW_writeW_sep _ sep]
-  rw [e3, e1, ofNat_add8, show 8 * q + 8 = 8 * (q + 1) by omega_arith, e2]
-
-section
-variable {is : List Instr} {s : State} {Q : State → Prop}
-
-/-- The load half of `cp128`: 16 bytes at `a` into `x9` and `x10`. -/
-theorem ld16_ok {src : Reg} {o : Nat} {a : Addr} (hs : src ≠ .x9) (ho : o % 8 = 0 ∧ o + 16 ≤ 32768)
-    (ha : s.gpr src + BitVec.ofNat 64 o = a) (h₁ : InRegions (s.rd ++ s.wr) a 8)
-    (h₂ : InRegions (s.rd ++ s.wr) (a + 8) 8)
-    (k : ∀ s', Upd2 s s' .x9 .x10 (s.mem.readW a 64) (s.mem.readW (a + 8) 64) → WP isa (.block is) s' Q) :
-    WP isa (.block ((if o ≤ 496 then ([.ldp .x9 .x10 src o] : List Instr)
-      else [.ldr .x .x9 src o, .ldr .x .x10 src (o + 8)]) ++ is)) s Q := by
-  split
-  · exact wp_ldp (by decide) ⟨ho.1, by omega_arith⟩ ha h₁ h₂ k
-  · simp only [List.cons_append, List.nil_append]
-    refine wp_ldr ⟨ho.1, by omega_arith⟩ ha h₁ fun s₁ u₁ => ?_
-    refine wp_ldr (a := a + 8) ⟨by omega_arith, by omega_arith⟩ (by rw [u₁.other _ hs, ← ha, ofNat_add8])
-      (by rw [u₁.rd, u₁.wr]; exact h₂) fun s₂ u₂ => ?_
-    exact k s₂ ⟨by rw [u₂.other _ (by decide), u₁.gpr], by rw [u₂.gpr, u₁.mem],
-      fun r h1 h2 => by rw [u₂.other r h2, u₁.other r h1], by rw [u₂.mem, u₁.mem],
-      by rw [u₂.rd, u₁.rd], by rw [u₂.wr, u₁.wr], by rw [u₂.sp, u₁.sp]⟩
-
-/-- The store half of `cp128`: `x9` and `x10` to the 16 bytes at `a`. -/
-theorem st16_ok {dst : Reg} {o : Nat} {a : Addr} (ho : o % 8 = 0 ∧ o + 16 ≤ 32768)
-    (ha : s.gpr dst + BitVec.ofNat 64 o = a) (h₁ : InRegions s.wr a 8) (h₂ : InRegions s.wr (a + 8) 8)
-    (k : ∀ s', Mupd s s' ((s.mem.writeW a (s.gpr .x9)).writeW (a + 8) (s.gpr .x10)) →
-      WP isa (.block is) s' Q) :
-    WP isa (.block ((if o ≤ 496 then ([.stp .x9 .x10 dst o] : List Instr)
-      else [.str .x .x9 dst o, .str .x .x10 dst (o + 8)]) ++ is)) s Q := by
-  split
-  · exact wp_stp ⟨ho.1, by omega_arith⟩ ha h₁ h₂ k
-  · simp only [List.cons_append, List.nil_append]
-    refine wp_str ⟨ho.1, by omega_arith⟩ ha h₁ fun s₁ u₁ => ?_
-    refine wp_str (a := a + 8) ⟨by omega_arith, by omega_arith⟩ (by rw [u₁.gpr, ← ha, ofNat_add8])
-      (by rw [u₁.wr]; exact h₂) fun s₂ u₂ => ?_
-    exact k s₂ ⟨by rw [u₂.gpr, u₁.gpr], by rw [u₂.mem, u₁.gpr, u₁.mem], by rw [u₂.rd, u₁.rd],
-      by rw [u₂.wr, u₁.wr], by rw [u₂.sp, u₁.sp]⟩
-
-end
-
-/-- `c` 16-byte words from `src + o₁` to `dst + o₂`. -/
-theorem copy128_ok {src dst : Reg} (hs : src ≠ .x9 ∧ src ≠ .x10) (hd : dst ≠ .x9 ∧ dst ≠ .x10)
-    (o₁ o₂ : Nat) (c : Nat) (h₁ : o₁ % 8 = 0 ∧ o₁ + 16 * c ≤ 32768) (h₂ : o₂ % 8 = 0 ∧ o₂ + 16 * c ≤ 32768) :
-    ∀ (rest : List Instr) (s : State) (Q : State → Prop),
-    (∀ k < c, ∀ j < 2, InRegions (s.rd ++ s.wr)
-      (s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 (16 * k + 8 * j)) 8) →
-    (∀ k < c, ∀ j < 2, InRegions s.wr (s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 (16 * k + 8 * j)) 8) →
-    Mem.Sep (s.gpr src + BitVec.ofNat 64 o₁) (16 * c) (s.gpr dst + BitVec.ofNat 64 o₂) (16 * c) →
-    (∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
-      s'.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
-        (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) (16 * c)) → WP isa (.block rest) s' Q) →
-    WP isa (.block ((List.range c).flatMap (Hash.cp128 src dst o₁ o₂) ++ rest)) s Q := by
-  induction c with
-  | zero =>
-    intro rest s Q _ _ _ k
-    exact k s (fun _ _ _ => rfl) rfl rfl rfl (by rw [Nat.mul_zero, bytesAt_zero, writeBytes_nil])
-  | succ c ih =>
-    intro rest s Q hin hout hsep k
-    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton, List.append_assoc]
-    refine ih ⟨h₁.1, by omega_arith⟩ ⟨h₂.1, by omega_arith⟩ _ s Q (fun j hj => hin j (by omega_arith))
-      (fun j hj => hout j (by omega_arith)) (fun x hx hy => hsep x (by omega_arith) (by omega_arith))
-      fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
-    simp only [Hash.cp128, List.append_assoc]
-    obtain i0 := hin c (by omega_arith) 0 (by omega_arith)
-    obtain i1 := hin c (by omega_arith) 1 (by omega_arith)
-    obtain o0 := hout c (by omega_arith) 0 (by omega_arith)
-    obtain o1 := hout c (by omega_arith) 1 (by omega_arith)
-    simp only [Nat.mul_zero, Nat.add_zero, Nat.mul_one] at i0 i1 o0 o1
-    rw [add_ofNat] at i0 i1 o0 o1
-    rw [← Nat.add_assoc, ← ofNat_add8] at i1 o1
-    refine ld16_ok (a := s.gpr src + BitVec.ofNat 64 (o₁ + 16 * c)) hs.1 ⟨by omega_arith, by omega_arith⟩
-      (by rw [g₁ _ hs.1 hs.2]) (by rw [rd₁, wr₁]; exact i0) (by rw [rd₁, wr₁]; exact i1) fun s₂ u₂ => ?_
-    refine st16_ok (a := s.gpr dst + BitVec.ofNat 64 (o₂ + 16 * c)) ⟨by omega_arith, by omega_arith⟩
-      (by rw [u₂.other _ hd.1 hd.2, g₁ _ hd.1 hd.2]) (by rw [u₂.wr, wr₁]; exact o0)
-      (by rw [u₂.wr, wr₁]; exact o1) fun s₃ g₃ => k s₃
-        (fun r h9 h10 => by rw [g₃.gpr, u₂.other r h9 h10, g₁ r h9 h10])
-        (by rw [g₃.rd, u₂.rd, rd₁]) (by rw [g₃.wr, u₂.wr, wr₁]) (by rw [g₃.sp, u₂.sp, sp₁]) ?_
-    rw [g₃.mem, u₂.gpr₁, u₂.gpr₂, u₂.mem, m₁, ← add_ofNat, ← add_ofNat, Nat.mul_succ]
-    exact copy16_mem s.mem _ _ (16 * c) (by omega_arith) (by rwa [← Nat.mul_succ]) (by omega_arith)
-
-/-- `copyW src so dst d n` writes the `n` bytes (a multiple of 4) at `src + so` to `dst + d`. -/
-theorem copyW_ok {src dst : Reg} (hs : src ≠ .x9 ∧ src ≠ .x10) (hd : dst ≠ .x9 ∧ dst ≠ .x10)
-    (wide : Bool) (o₁ o₂ n : Nat) (hn : n % 4 = 0) (h₁ : o₁ % 4 = 0 ∧ o₁ + n ≤ 4096 * 4) (h₂ : o₂ % 4 = 0 ∧ o₂ + n ≤ 4096 * 4)
-    (rest : List Instr) (s : State) (Q : State → Prop)
-    (hin : ∀ a w, 0 < w → a + w ≤ n → InRegions (s.rd ++ s.wr) (s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 a) w)
-    (hout : ∀ a w, 0 < w → a + w ≤ n → InRegions s.wr (s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 a) w)
-    (hsep : Mem.Sep (s.gpr src + BitVec.ofNat 64 o₁) n (s.gpr dst + BitVec.ofNat 64 o₂) n)
-    (k : ∀ s', (∀ r, r ≠ .x9 → r ≠ .x10 → s'.gpr r = s.gpr r) → s'.rd = s.rd → s'.wr = s.wr → s'.sp = s.sp →
-      s'.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
-        (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) n) → WP isa (.block rest) s' Q) :
-    WP isa (.block (Hash.copyW wide src o₁ dst o₂ n ++ rest)) s Q := by
-  unfold Hash.copyW
-  split
-  · rename_i h8
-    simp only [List.append_assoc]
-    refine copy128_ok hs hd o₁ o₂ (n / 16) ⟨h8.2.1, by omega_arith⟩ ⟨h8.2.2, by omega_arith⟩ _ s Q
-      (fun j hj i hi => hin _ _ (by omega_arith) (by omega_arith)) (fun j hj i hi => hout _ _ (by omega_arith) (by omega_arith))
-      (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) fun s₁ g₁ rd₁ wr₁ sp₁ m₁ => ?_
-    -- The 8 bytes after the 16-byte words, if any.
-    obtain step8 : ∀ (rest' : List Instr) (t : State), (∀ r, r ≠ .x9 → r ≠ .x10 → t.gpr r = s.gpr r) →
-        t.rd = s.rd → t.wr = s.wr → t.sp = s.sp →
-        t.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
-          (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) (16 * (n / 16))) →
-        (∀ t', (∀ r, r ≠ .x9 → r ≠ .x10 → t'.gpr r = s.gpr r) → t'.rd = s.rd → t'.wr = s.wr → t'.sp = s.sp →
-          t'.mem = writeBytes s.mem (s.gpr dst + BitVec.ofNat 64 o₂)
-            (bytesAt s.mem (s.gpr src + BitVec.ofNat 64 o₁) (n / 8 * 8)) → WP isa (.block rest') t' Q) →
-        WP isa (.block ((if n % 16 ≥ 8 then ([.ldr .x .x9 src (o₁ + 16 * (n / 16)),
-          .str .x .x9 dst (o₂ + 16 * (n / 16))] : List Instr) else []) ++ rest')) t Q := by
-      intro rest' t g rd wr sp m k'
-      split
-      · rename_i h8'
-        simp only [List.cons_append, List.nil_append]
-        refine wp_ldr (a := s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 (16 * (n / 16))) ⟨by omega, by omega_using [h₁]⟩
-          (by rw [g _ hs.1 hs.2, add_ofNat]) (by rw [rd, wr]; exact hin _ _ (by omega_arith) (by omega_arith)) fun t₁ u₁ => ?_
-        refine wp_str (a := s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 (16 * (n / 16))) ⟨by omega, by omega_using [h₂]⟩
-          (by rw [u₁.other _ hd.1, g _ hd.1 hd.2, add_ofNat]) (by rw [u₁.wr, wr]; exact hout _ _ (by omega_arith) (by omega_arith))
-          fun t₂ g₂ => k' t₂ (fun r h9 h10 => by rw [g₂.gpr, u₁.other r h9, g r h9 h10]) (by rw [g₂.rd, u₁.rd, rd])
-            (by rw [g₂.wr, u₁.wr, wr]) (by rw [g₂.sp, u₁.sp, sp]) ?_
-        rw [g₂.mem, u₁.gpr, u₁.mem, m, show 16 * (n / 16) = 8 * (2 * (n / 16)) by omega_arith,
-          show n / 8 * 8 = 8 * (2 * (n / 16)) + 8 by omega_arith]
-        exact copy_mem s.mem _ _ (2 * (n / 16)) 8 (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) (by omega_arith)
-      · exact k' t g rd wr sp (by rw [m, show n / 8 * 8 = 16 * (n / 16) by omega_arith])
-    refine step8 _ s₁ g₁ rd₁ wr₁ sp₁ m₁ fun s₂ g₂ rd₂ wr₂ sp₂ m₂ => ?_
-    split
-    · rename_i h4
-      obtain ⟨q, rfl⟩ : ∃ q, n = 4 * q + 4 := ⟨(n - 4) / 4, by omega_arith⟩
-      obtain e8 : (4 * q + 4) / 8 * 8 = 4 * q := by omega_arith
-      obtain e4 : 4 * q + 4 - 4 = 4 * q := by omega_arith
-      rw [e4]
-      rw [e8] at m₂
-      simp only [cp32, List.cons_append, Nat.mul_zero, Nat.add_zero, List.nil_append]
-      refine wp_ldr32 (a := s.gpr src + BitVec.ofNat 64 o₁ + BitVec.ofNat 64 (4 * q)) ⟨by omega_arith, by omega_arith⟩
-        (by rw [g₂ _ hs.1 hs.2, add_ofNat]) (by rw [rd₂, wr₂]; exact hin _ _ (by omega_arith) (by omega_arith)) fun s₃ u₃ => ?_
-      refine wp_str32 (a := s.gpr dst + BitVec.ofNat 64 o₂ + BitVec.ofNat 64 (4 * q)) ⟨by omega_arith, by omega_arith⟩
-        (by rw [u₃.other _ hd.1, g₂ _ hd.1 hd.2, add_ofNat]) (by rw [u₃.wr, wr₂]; exact hout _ _ (by omega_arith) (by omega_arith))
-        fun s₄ g₄ => k s₄ (fun r h9 h10 => by rw [g₄.gpr, u₃.other r h9, g₂ r h9 h10]) (by rw [g₄.rd, u₃.rd, rd₂])
-          (by rw [g₄.wr, u₃.wr, wr₂]) (by rw [g₄.sp, u₃.sp, sp₂]) ?_
-      rw [g₄.mem, u₃.gpr, u₃.mem, m₂, BitVec.setWidth_setWidth_of_le _ (by decide), BitVec.setWidth_eq]
-      exact copy_mem s.mem _ _ q 4 hsep (by omega_arith)
-    · rename_i h4
-      simp only [List.nil_append]
-      exact k s₂ g₂ rd₂ wr₂ sp₂ (by rw [m₂, show n / 8 * 8 = n by omega_arith])
-  · rename_i h8
-    simp only [Hash.copy32]
-    refine VG.Proof.Pbkdf2.AArch64.copy32_ok hs.1 hd.1 o₁ o₂ (n / 4) ⟨h₁.1, by omega_arith⟩ ⟨h₂.1, by omega_arith⟩ rest s Q
-      (fun j hj => hin _ _ (by omega_arith) (by omega_arith)) (fun j hj => hout _ _ (by omega_arith) (by omega_arith))
-      (fun x hx hy => hsep x (by omega_arith) (by omega_arith)) fun s' g rd wr sp m => k s' (fun r h9 _ => g r h9) rd wr sp
-        (by rw [m, show 4 * (n / 4) = n by omega_arith])
 
 /-! ## Padding -/
 
@@ -842,7 +654,7 @@ theorem mid_ok {s : State} (hk : KR (H := H.stream) s₀ s) :
   have z : ∀ p : Addr, p + BitVec.ofNat 64 0 = p := BitVec.add_zero
   obtain tsub : Region.Sub ⟨T (H := H.stream) s₀, H.D⟩ (scR sc s₀) := Offset.sub_base _ (by omega_using [hbuf, hDN])
   simp only [Hash.finMid, List.append_assoc]
-  refine copyW_ok (src := .x20) (dst := .x19) ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ _ 0 0 H.P.N hN4
+  refine VG.Proof.Pbkdf2.AArch64.copyW_ok (src := .x20) (dst := .x19) ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ _ 0 0 H.P.N hN4
     ⟨rfl, by omega_using [hB, hNL]⟩ ⟨rfl, by omega_using [hbuf]⟩ _ s _
     (fun a w hw ha => by
       rw [hk.x20, add_ofNat]
@@ -858,7 +670,7 @@ theorem mid_ok {s : State} (hk : KR (H := H.stream) s₀ s) :
   rw [hk.x20, hk.x19, z, z] at m₁
   obtain x23 : s₁.gpr .x23 = scr s₀ := by rw [g₁ _ (by decide) (by decide), hk.x23]
   obtain x19 : s₁.gpr .x19 = inn s₀ := by rw [g₁ _ (by decide) (by decide), hk.x19]
-  refine copyW_ok (src := .x23) (dst := .x19) ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ _ H.stream.buf H.P.N H.D
+  refine VG.Proof.Pbkdf2.AArch64.copyW_ok (src := .x23) (dst := .x19) ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ _ H.stream.buf H.P.N H.D
     hD4 ⟨by omega_using [hbuf], by omega_using [hbuf, hDN]⟩ ⟨hN4, by omega_using [hB, hNL, hpad]⟩ _ s₁ _
     (fun a w hw ha => by
       rw [x23, add_ofNat, rd₁, wr₁, hk.rd, hk.wr]
@@ -1028,7 +840,7 @@ theorem out_ok {s : State} (hk : KO H s₀ s) (h21 : s.gpr .x21 = blk H s₀) :
     obtain b₁ : bytesAt s₁.mem (blk H s₀) H.D = (hH.md.digest (hH.md.stateAt s.mem (inn s₀))).take H.D := by
       rw [bytesAt_take _ _ (Nat.le_of_lt hDN'), m₁, bytesAt_writeBytes_self' hdl (hH.sizes.N_lt64)]
     obtain x21₁ : s₁.gpr .x21 = blk H s₀ := by rw [g₁ _ (by decide), h21]
-    refine copyW_ok (src := .x21) (dst := .x24) ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ _ 0 0 H.D hD4
+    refine VG.Proof.Pbkdf2.AArch64.copyW_ok (src := .x21) (dst := .x24) ⟨by decide, by decide⟩ ⟨by decide, by decide⟩ _ 0 0 H.D hD4
       ⟨rfl, by omega_using [hB, hpad]⟩ ⟨rfl, by omega_using [h4k, hDN']⟩ _ s₁ _
       (fun a w hw ha => by
         rw [x21₁, add_ofNat, add_ofNat, rd₁, wr₁, hk.rd, hk.wr]

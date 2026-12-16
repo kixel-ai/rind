@@ -2,6 +2,7 @@ module
 
 public import VerifiedGarbage.Proof.Weierstrass.PrimeOrder
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.PubNaf.State
+public import VerifiedGarbage.Proof.Weierstrass.AArch64.WinJStep
 import VerifiedGarbage.Proof.Weierstrass.AArch64.PubNaf.Table
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Loop
 import VerifiedGarbage.Proof.Weierstrass.AArch64.BytesLen
@@ -105,19 +106,29 @@ theorem coZ_rename_eq (σ : Nat → Nat) (N : List FOp) :
     N.map (CoZ.rename σ) = N.map (FOp.rename σ) :=
   List.map_congr_left fun op _ => CoZTable.rename_eq _ op
 
+/-- What the table's calls of `F`'s functions need: callees that do not write the register the
+link is in. -/
+structure TableLin (K : WinCfg) (F : Option WinCfg.LinFns) : Prop where
+  dblu : ∀ G, F = some G → (progs ((dbluOps K).map (WinCfg.opLin G K.M))).allInstrs (fun i => !vclobbers i .v30) = true
+  zaddu : ∀ G, F = some G → (progs ((zadduOps K).map (WinCfg.opLin G K.M))).allInstrs (fun i => !vclobbers i .v30) = true
+
+theorem TableLin.none {K : WinCfg} : TableLin K .none := ⟨fun _ h => (by cases h), fun _ h => (by cases h)⟩
+
 /-- A co-Z program on the window method's slots: what it keeps, the invariant
 on the slots it wrote, and its values, the numbered program's. -/
 theorem coZ_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : NafLay K size)
     (hp : UnitMod C.p (2 ^ (64 * K.M.n))) {σ : Nat → Nat} (hσ : Ren K σ) {N : List FOp}
     (hout : ∀ op ∈ N, op.out < 11)
     {Rd : List Nat} (hR : readsOk N Rd = true) {V : List Nat} {E : Nat → Fe C} {s : State}
+    {F : Option WinCfg.LinFns} (hf : ∀ G, F = some G →
+      (progs ((N.map (CoZ.rename σ)).map (WinCfg.opLin G K.M))).allInstrs (fun i => !vclobbers i .v30) = true)
     (hI : Inv K.M base size C.p (· ∈ winSlots K) V E s) (hv : ∀ i ∈ Rd, σ i ∈ V) :
-    WP isa (fprogB K.M (N.map (CoZ.rename σ))) s fun t =>
+    WP isa (WinCfg.linProg F K.M (N.map (CoZ.rename σ))) s fun t =>
       KeepRegs (clob K.M.n) s t ∧ Unch base (loopW K) s.mem t.mem ∧
       Inv K.M base size C.p (· ∈ winSlots K) (validAfter (N.map (FOp.rename σ)) V)
         (runOps (N.map (FOp.rename σ)) E) t ∧
       ∀ i, runOps (N.map (FOp.rename σ)) E (σ i) = runOps N (fun j => E (σ j)) i := by
-  rw [coZ_rename_eq]
+  rw [coZ_rename_eq] at hf ⊢
   have hsl : ∀ x ∈ winRo K ++ winOther K, x ∈ winSlots K := by
     intro x hx
     rcases List.mem_append.mp hx with hx | hx
@@ -128,7 +139,7 @@ theorem coZ_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : NafLay 
     obtain ⟨op', _, rfl⟩ := List.mem_map.mp hop
     cases op' <;> simp only [FOp.rename, FOp.out, FOp.ins, List.mem_cons, List.not_mem_nil, or_false] at * <;>
       rcases ‹_› with rfl | rfl | rfl <;> exact hσ.slot _
-  refine WP.mono (fprogB_ok hL.win.lay hL.al.al hp _ hI (fun op hop x hx => hsl x (hops op hop x hx))
+  refine WP.mono (linProg_ok hL.win.lay hL.al.al hp _ hf hI (fun op hop x hx => hsl x (hops op hop x hx))
     (fun op hop => hL.al.low (hops op hop))
     (readsOk_mono (readsOk_rename (σ) hR) (by
       intro x hx; obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hx; exact hv i hi)))
@@ -211,6 +222,7 @@ theorem out_mem {σ : Nat → Nat} {N : List FOp} {i : Nat} (h : i ∈ N.map FOp
 
 /-- ZADDU: `R = R + E`, `E` the same `2P` at the new `Z`. -/
 theorem zadduStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : NafLay K size)
+    {F : Option WinCfg.LinFns} (hf : TableLin K F)
     (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) (hO : PrimeOrder C)
     (hn : 17 ≤ C.n) {P : Point C} (hP : onCurve C P = true) (hP0 : P ≠ .infinity)
     {m : Nat} (hm1 : 1 ≤ m) (hm : m ≤ 7) {s : State}
@@ -222,7 +234,7 @@ theorem zadduStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : N
     (hr : InvJ C (tmv C K.M.n base s K.R.x) (tmv C K.M.n base s K.R.y) (tmv C K.M.n base s K.R.z)
       (mul (2 * m - 1) P))
     (hz : tmv C K.M.n base s K.R.z ≠ 0) :
-    WP isa (fprogB K.M (zadduOps K)) s fun t =>
+    WP isa (WinCfg.linProg F K.M (zadduOps K)) s fun t =>
       KeepRegs (clob K.M.n) s t ∧ Unch base (loopW K) s.mem t.mem ∧ Scr t base size ∧
       ModOkA K.M size C.p t.mem base ∧
       (∀ x ∈ [K.E.x, K.E.y, K.R.x, K.R.y, K.R.z], wordsVal t.mem base x K.M.n < C.p) ∧
@@ -247,7 +259,7 @@ theorem zadduStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : N
     intro i hi
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
     rcases hi with rfl | rfl | rfl | rfl | rfl <;> simp [V, coZσ]
-  refine WP.mono (coZ_ok hL hp (coZσ_ren hL.win) CoZTable.zaddu_out CoZTable.zaddu_reads (inv_of hs hM hVs hVl) hv)
+  refine WP.mono (coZ_ok hL hp (coZσ_ren hL.win) CoZTable.zaddu_out CoZTable.zaddu_reads hf.zaddu (inv_of hs hM hVs hVl) hv)
     fun t ⟨kt, Ut, It, et⟩ => ?_
   let e : Nat → Fe C := fun j => tmv C K.M.n base s (coZσ K j)
   obtain hr' : InvJ C (e 8) (e 9) (e 10) (mul (2 * (m - 1) + 1) P) := by
@@ -281,18 +293,19 @@ theorem zadduStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size : Nat} (hL : N
 
 /-- A ZADDU step of the loop: entry `m + 1` holds `[2m + 1]P`. -/
 theorem coZStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : NafLay K size)
+    {F : Option WinCfg.LinFns} (hf : TableLin K F)
     (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) (hO : PrimeOrder C)
     (hn17 : 17 ≤ C.n) {P : Point C} (hP : onCurve C P = true) (hP0 : P ≠ .infinity) {s₀ : State}
     (hF : NafFixed K C base s₀ P k)
     {m : Nat} (hm1 : 1 ≤ m) (hm : m < 8) {s : State} (h : CSt K C base size P s₀ s m)
     (h19 : s.gpr .x19 = BitVec.ofNat 64 (8 - m)) :
-    WP isa (tableStep K) s fun t =>
+    WP isa (tableStep K F) s fun t =>
       CSt K C base size P s₀ t (m + 1) ∧ t.gpr .x19 = BitVec.ofNat 64 (8 - (m + 1)) := by
   have hW := hL.win
   have hn := h.scr.nowrap
   obtain h10 : K.M.n < 10 := by have := hL.n6; omega_arith
   rw [tableStep]
-  refine WP.seq (WP.mono (zadduStep_ok hL hp hC hM3 hO hn17 hP hP0 hm1 (by omega_arith) h.scr h.mod
+  refine WP.seq (WP.mono (zadduStep_ok hL hf hp hC hM3 hO hn17 hP hP0 hm1 (by omega_arith) h.scr h.mod
     (winRo_lt hW hF h.unch hn) h.lt h.d h.r h.z)
     fun s₂ ⟨k₂, U₂, sc₂, M₂, lt₂, d₂, r₂, z₂⟩ => ?_)
   obtain x20₂ : s₂.gpr .x20 = off base (stride K * m) := (k₂.gpr _ (x20_not_clob' h10)).trans h.x20
@@ -496,13 +509,14 @@ theorem coZInit_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : N
 
 /-- DBLU of the affine `P`: `E = 2P` and `R = P` at one `Z`. -/
 theorem dbluStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : NafLay K size)
+    {F : Option WinCfg.LinFns} (hf : TableLin K F)
     (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) (hO : PrimeOrder C)
     (hn17 : 17 ≤ C.n) {P : Point C} (hP : onCurve C P = true) {s₀ : State}
     (hF : NafFixed K C base s₀ P k) (hz1 : tmv C K.M.n base s₀ K.P.z = 1) {s : State}
     (hs : Scr s base size) (hk : KeepRegs (nafClob K.M.n) s₀ s) (hU : Unch base (winW K) s₀.mem s.mem)
     (hM : ModOkA K.M size C.p s.mem base) (hT : OddTbl K C base P 1 s)
     (h20 : s.gpr .x20 = off base (stride K * 1)) (h19 : s.gpr .x19 = BitVec.ofNat 64 7) :
-    WP isa (fprogB K.M (dbluOps K)) s fun t =>
+    WP isa (WinCfg.linProg F K.M (dbluOps K)) s fun t =>
       CSt K C base size P s₀ t 1 ∧ t.gpr .x19 = BitVec.ofNat 64 (8 - 1) := by
   have hW := hL.win
   have hn := hs.nowrap
@@ -513,7 +527,7 @@ theorem dbluStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : 
     intro i hi
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hi
     rcases hi with rfl | rfl | rfl <;> simp [winRo, dbluσ]
-  refine WP.mono (coZ_ok hL hp (dbluσ_ren hW) CoZTable.dblu_out CoZTable.dblu_reads
+  refine WP.mono (coZ_ok hL hp (dbluσ_ren hW) CoZTable.dblu_out CoZTable.dblu_reads hf.dblu
     (inv_of hs hM (winRo_slots K) (winRo_lt hW hF hU hn)) hv)
     fun t ⟨kt, Ut, It, et⟩ => ?_
   let e : Nat → Fe C := fun j => tmv C K.M.n base s (dbluσ K j)
@@ -558,22 +572,23 @@ theorem dbluStep_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : 
 
 /-- The table: entries `1 … 8` hold `[1]P, [3]P, …, [15]P`. -/
 theorem table_ok {K : WinCfg} {C : Curve} {base : Addr} {size k : Nat} (hL : NafLay K size)
+    {F : Option WinCfg.LinFns} (hf : TableLin K F)
     (hp : UnitMod C.p (2 ^ (64 * K.M.n))) (hC : Law C) (hM3 : AM3 C) (hO : PrimeOrder C)
     (hn17 : 17 ≤ C.n) {P : Point C} (hP : onCurve C P = true) {s₀ : State} (hs : Scr s₀ base size)
     (hM : ModOkA K.M size C.p s₀.mem base) (hF : NafFixed K C base s₀ P k)
     (hz1 : tmv C K.M.n base s₀ K.P.z = 1) :
-    WP isa (table K) s₀ fun t => NSt K C base size P s₀ t := by
+    WP isa (table K F) s₀ fun t => NSt K C base size P s₀ t := by
   obtain hP0 : P ≠ .infinity := fun hh =>
     hC.one_ne_zero (hz1 ▸ (hF.pt.z_zero_iff hC).mpr hh)
   rw [table]
   refine WP.seq (WP.mono (coZInit_ok hL hs hM hF) fun s₁ ⟨sc₁, k₁, U₁, M₁, T₁, x20₁, x19₁⟩ => ?_)
-  refine WP.seq (WP.mono (dbluStep_ok hL hp hC hM3 hO hn17 hP hF hz1 sc₁ k₁ U₁ M₁ T₁ x20₁ x19₁)
+  refine WP.seq (WP.mono (dbluStep_ok hL hf hp hC hM3 hO hn17 hP hF hz1 sc₁ k₁ U₁ M₁ T₁ x20₁ x19₁)
     fun s₂ ⟨T₂, x19₂⟩ => ?_)
   refine countLoop_ok (Inv := fun j t => CSt K C base size P s₀ t (8 - j) ∧ t.gpr .x19 = BitVec.ofNat 64 j)
     (n := 7) (by decide) (fun j t hj1 hj7 hI => ?_)
     (fun t hI => ⟨hI.1.scr, hI.1.keep, hI.1.unch, hI.1.mod, hI.1.tbl⟩) (by decide) ⟨by rw [show 8 - 7 = 1 from rfl]; exact T₂, x19₂⟩
   obtain e : 8 - (8 - j) = j := by omega_arith
-  refine WP.mono (coZStep_ok hL hp hC hM3 hO hn17 hP hP0 hF (m := 8 - j) (by omega_arith) (by omega_arith) hI.1
+  refine WP.mono (coZStep_ok hL hf hp hC hM3 hO hn17 hP hP0 hF (m := 8 - j) (by omega_arith) (by omega_arith) hI.1
     (by rw [e]; exact hI.2)) fun t' ⟨T', x'⟩ => ⟨⟨?_, ?_⟩, ?_⟩
   · rw [show 8 - (j - 1) = 8 - j + 1 by omega_arith]; exact T'
   · rw [x']; congr 1; omega_arith

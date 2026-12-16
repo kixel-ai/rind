@@ -80,7 +80,7 @@ theorem store_ok {K : WinCfg} {size : Nat} (hL : NafLay K size) {s : State} {bas
   have hmul : 8 * K.M.n * (3 * m + 2) = 24 * K.M.n * m + 16 * K.M.n := by grind
   have hm8 : 24 * K.M.n * m + 24 * K.M.n ≤ 24 * K.M.n * 8 := by
     rw [← Nat.mul_succ]; exact Nat.mul_le_mul_left _ hm
-  refine WP.mono (stOff_ok hs h20 (o := K.tbl) (src := K.R.x) (n := 3 * K.M.n) t8
+  refine WP.mono (stOff_ok (by decide) hs h20 (o := K.tbl) (src := K.R.x) (n := 3 * K.M.n) t8
     (by rw [hst]; omega_arith) (by omega_arith) r8 (by rw [hst]; omega_arith) (3 * K.M.n) (Nat.le_refl _))
     fun t ⟨e, k, O⟩ => ⟨fun c hc => ?_, k, ?_⟩
   · have := coord_words (n := K.M.n) hc (dst := stride K * m + K.tbl) (src := K.R.x) e

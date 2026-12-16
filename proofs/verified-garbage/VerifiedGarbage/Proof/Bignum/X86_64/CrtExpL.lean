@@ -313,7 +313,7 @@ theorem padStep_ok {s : State} {b k : Nat} (hb : b < 5) (hk : k < 4) (hax : s.gp
 for each of 1 to 4 that is at most `b`. -/
 theorem padPow_ok {t : State} {P : Addr} {wx : Nat} {minv : BitVec 64} {X Xc n b : Nat}
     (hc : CExpCtx t P wx minv X Xc n) (hax : t.gpr .rax = BitVec.ofNat 64 b) (hb : b < 5) :
-    WP isa (.block (([.mov32 .rcx (.imm 0), .store (hdr Crt.sV) .rcx, .movImm64 .rcx (BitVec.ofNat 64 (2 ^ 56))] : List Instr) ++
+    WP isa (.block (([.alu32 .xor .rcx (.reg .rcx), .store (hdr Crt.sV) .rcx, .movImm64 .rcx (BitVec.ofNat 64 (2 ^ 56))] : List Instr) ++
       (List.range 4).flatMap (fun k => [.mov .rdx (.reg .rcx), .shift .shr .rdx 1,
         .alu .cmp .rax (.imm (BitVec.ofNat 32 (k + 1))), .cmov .ae .rcx (.reg .rdx)]) ++
       ([.store (hdr Crt.sPow) .rcx] : List Instr))) t fun t' =>
@@ -347,7 +347,7 @@ theorem padInit_eq : Crt.padInit =
     (([.mov .rax (.reg .rdx), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rax), .alu .add .rax (.reg .rdx),
       .alu .sub .rcx (.reg .rax), .alu .add .rcx (.reg .rcx), .mov .rax (.reg .rcx), .alu .sub .rax (.imm 5),
       .cmov .b .rax (.reg .rcx), .store (hdr Crt.sBit) .rax] : List Instr) ++
-    (([.mov32 .rcx (.imm 0), .store (hdr Crt.sV) .rcx, .movImm64 .rcx (BitVec.ofNat 64 (2 ^ 56))] : List Instr) ++
+    (([.alu32 .xor .rcx (.reg .rcx), .store (hdr Crt.sV) .rcx, .movImm64 .rcx (BitVec.ofNat 64 (2 ^ 56))] : List Instr) ++
       (List.range 4).flatMap (fun k => [.mov .rdx (.reg .rcx), .shift .shr .rdx 1,
         .alu .cmp .rax (.imm (BitVec.ofNat 32 (k + 1))), .cmov .ae .rcx (.reg .rdx)]) ++
       ([.store (hdr Crt.sPow) .rcx] : List Instr))) := rfl
@@ -1458,7 +1458,7 @@ theorem gKeepV_ok {t : State} {p : Nat} (h15 : t.gpr .r15 = BitVec.ofNat 64 (8 *
       (∀ l < 2, ∀ q < 2, q128 (t'.lane .xmm7 l) q = mask (decide (p ≠ 0))) ∧
       (∀ y, y ≠ .xmm7 → ∀ l, t'.lane y l = t.lane y l) ∧ t'.mem = t.mem ∧ Keep [.r14] t t' := by
   rw [show Crt.keepMaskV =
-    ([.mov32 .r14 (.imm 0), .alu .cmp .r14 (.reg .r15), .alu .sbb .r14 (.reg .r14)] : List Instr) ++
+    ([.alu32 .xor .r14 (.reg .r14), .alu .cmp .r14 (.reg .r15), .alu .sbb .r14 (.reg .r14)] : List Instr) ++
     ([.vop (.vmovq .xmm7 .r14), .vop (.vpbroadcastq .l256 .xmm7 .xmm7)] : List Instr) from rfl]
   refine WP.block_append_iff.mpr (WP.mono (WP.vecKeep (by decide) (WP.keep [.r14] (Q := fun t' =>
       t'.gpr .r14 = mask (decide (p ≠ 0)) ∧ t'.mem = t.mem) (by
@@ -1702,7 +1702,7 @@ theorem gPassV_ok {t₀ t : State} {P : Addr} {wx : Nat} {minv : BitVec 64} {X X
         · simp [h8, h8', hp0', show ¬ v ≤ 8 * p + 7 by omega_arith]
 
 theorem tabSelectV_eq : Crt.tabSelectV = [.block [.mov .rax (.mem (hdr Crt.sTab)), .store (hdr Crt.sEnt) .rax,
-    .mov32 .rax (.imm 0), .store (hdr Crt.sJ) .rax], .loop (seqs Crt.gatherPassV) .ne,
+    .alu32 .xor .rax (.reg .rax), .store (hdr Crt.sJ) .rax], .loop (seqs Crt.gatherPassV) .ne,
     .block [.vop .vzeroupper]] := rfl
 
 /-- `vzeroupper` keeps all but the vector registers' upper bits. -/

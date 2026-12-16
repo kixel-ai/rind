@@ -96,13 +96,7 @@ theorem mulQP256Ifma_ok (hI : Weierstrass.X86_64.InvSounds) (hL : Weierstrass.La
     MulOk p256x mulQP256Ifma (mulQJW p256x ++ Proof.P256.X86_64.Ifma.eV) :=
   mulQJO_with (p256x_ok hI) (Or.inl rfl) hL hK (by decide) (by decide)
     (fun w hw => Or.inr (by rw [List.mem_singleton.mp hw]; decide))
-    (fun j hj t ht w hw => by
-      rw [List.mem_singleton.mp hw]
-      have ht' : t < 256 := ht
-      have h2 : bitsAt p256x.n 2 + 256 ≤ 5472 := by decide
-      have hm : bitsAt p256x.n j ≤ bitsAt p256x.n 2 := by
-        unfold bitsAt; exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega_using [hj])) _
-      exact Or.inl (by show bitsAt p256x.n j + t + 1 ≤ 5472; omega_using [ht', h2, hm]))
+    (fun w hw => Or.inl (by rw [List.mem_singleton.mp hw]; decide))
     (fun hP _ hkJ _ _ hs hM hF => Proof.P256.X86_64.Ifma.vwindowO_ok (evLay hI)
       (Weierstrass.unitMod_pow_two (p256x_ok hI).p_odd _) hL (p256x_ok hI).am3 hO (p256x_ok hI).p_lt
       (show p256x.mont 1 < p256x.C.p from Nat.mod_lt _ (by decide))
@@ -156,63 +150,19 @@ theorem ecdh_ct_ifma : ConstantTime isa ecdhX86_64.pre ecdhX86_64.pub exchangeP2
 The code uses 8, for its calls' return address; clearing the vector registers at the level `evex`
 (`Impl.Scrub.X86_64.scrubAll`) needs 16. -/
 
-/-- A contract with stack asks more than the same with none. -/
-theorem pre_stack0_of {sig : Sig} {pre : Curry (sig.words abi.ptrBits) (Mem → Prop)}
-    {post : sig.Post abi.ptrBits} {wa : Bool} {leak : Option (Curry (sig.words abi.ptrBits) (Mem → List Nat))}
-    {n : Nat} {s : State} (h : (sig.contract abi pre post wa n leak).pre s) :
-    (sig.contract abi pre post wa 0 leak).pre s := by
-  simp only [Sig.contract] at h ⊢
-  split at h
-  · exact h.elim
-  · obtain ⟨hw, hrd, hwr, hpw, hres, hb, hp⟩ := h
-    have hsub : ∀ r ∈ abi.reserved 0 s, r ∈ abi.reserved n s := by
-      intro r hr
-      simp only [abi, stackBelow, List.mem_cons, List.not_mem_nil, or_false] at hr
-      exact List.mem_cons.mpr (.inl hr)
-    refine ⟨?_, hrd, hwr, hpw, fun r hr => hres r (hsub r hr), hb, hp⟩
-    simp only [abi] at hw ⊢
-    split at hw
-    · rename_i hl; simp only [hl, ite_true]
-    · rename_i hl; simp only [hl, ite_false]; exact ⟨trivial, hw.2⟩
-
-/-- The calls' return address is within 16 bytes of stack. -/
-theorem hole_sub16 (sp : Addr) : Region.Sub (hole sp) ⟨sp - 16, 16⟩ := fun a ha => by
-  simp only [hole, Region.Contains] at ha ⊢
-  bv_omega
-
-/-- No buffer is on the calls' return address, for a contract with 16 bytes of stack. -/
-theorem clear_of_pre16 {sig : Sig} {pre : Curry (sig.words abi.ptrBits) (Mem → Prop)} {post : sig.Post abi.ptrBits}
-    {wa : Bool} {leak : Option (Curry (sig.words abi.ptrBits) (Mem → List Nat))} {s : State}
-    (h : (sig.contract abi pre post wa 16 leak).pre s) : Clear (hole (s.gpr .rsp)) s := by
-  simp only [Sig.contract] at h
-  split at h
-  · exact h.elim
-  · obtain ⟨_, hrd, hwr, _, hres, _⟩ := h
-    intro r hr
-    have hh : (⟨s.gpr .rsp - 16, 16⟩ : Region) ∈ abi.reserved 16 s := by
-      simp [abi, stackBelow]
-    rcases List.mem_append.mp hr with hr | hr
-    · rw [show s.rd = abi.rd s from rfl, hrd] at hr
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
-      exact (hres _ hh a (List.mem_filter.mp ha).1).symm.sub_right (hole_sub16 _)
-    · rw [show s.wr = abi.wr s from rfl, hwr] at hr
-      obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hr
-      exact (hres _ hh a (List.mem_filter.mp ha).1).symm.sub_right (hole_sub16 _)
-
 theorem implies16 :
     ecdhX86_64.Implies (Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst X86_64.abi 16) :=
-  ⟨fun s hs => implies.pre s (pre_stack0_of hs), fun s s' hs hp => implies.post s s' (pre_stack0_of hs) hp,
-    fun s₁ s₂ h₁ h₂ hp => implies.pub s₁ s₂ (pre_stack0_of h₁) (pre_stack0_of h₂) hp, by
-      sig_implies_sat [Spec.EcKey.P256.inst, Spec.Ecdh.Instance.exchangeContract,
-        Spec.Ecdh.Instance.exchangeSig, Spec.P256.curve, Spec.EcKey.scratchWords, X86_64.abi,
-        X86_64.argRegs, satState] [satState] using satState⟩
+  implies.stack_abi (by
+    sig_implies_sat [Spec.EcKey.P256.inst, Spec.Ecdh.Instance.exchangeContract,
+      Spec.Ecdh.Instance.exchangeSig, Spec.P256.curve, Spec.EcKey.scratchWords, X86_64.abi,
+      X86_64.argRegs, satState] [satState] using satState)
 
 /-- The output is apart from the calls' return address. -/
 theorem ecdh_patch16 (s b : State) (hv : Mem) (u : Nat → BitVec 64)
     (hs : (Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst X86_64.abi 16).pre s)
     (hp : ecdhX86_64.post s b) : ecdhX86_64.post s (b.patch (hole (s.gpr .rsp)) hv u) := by
   obtain ⟨-, hwr, -⟩ := implies16.pre s hs
-  have hb := Clear.wr_bytes (clear_of_pre16 hs) (p := s.gpr .rdi) (n := 32)
+  have hb := Clear.wr_bytes (Sig.clear_of_pre16 hs) (p := s.gpr .rdi) (n := 32)
     (by rw [hwr]; simp) (by decide)
   simpa only [ecdhX86_64, State.patch_gpr, EcKey.bytesAt_patch hb] using hp
 
@@ -221,7 +171,7 @@ theorem ecdh_verified_ifma (hL : Weierstrass.Law Spec.P256.curve) (hI : Weierstr
     Verified X86_64.target exchangeP256Ifma
       (Spec.Ecdh.Instance.exchangeContract Spec.EcKey.P256.inst X86_64.abi 16) :=
   Verified.of_inline_ct (by lit_decide) (ecdh_x86_ifma hL hI hO hK) ecdh_ct_ifma implies16
-    (fun _ h => clear_of_pre16 h) ecdh_patch16
+    (fun _ h => Sig.clear_of_pre16 h) ecdh_patch16
 
 /-! ## Without secret residue -/
 

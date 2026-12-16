@@ -261,6 +261,7 @@ theorem aProd_ok {I : RpIn} {m₀ : Mem} {c : Bool} {s : State} (h : G I m₀ (v
   obtain hb32 : 256 + 32 * (8 * (vk I.k + 2)) ≤ 2 ^ 64 := hb32_of h L
   unfold aProd
   simp only [seqs]
+  sh_inl
   refine WP.seq (WP.mono (h.setWid_ok L) fun s₁ ⟨g₁, f₁, k₁⟩ => ?_)
   refine WP.seq (WP.mono (zeroA_ok g₁.ws (j := wA) (by decide)) fun s₂ ⟨z₂, o₂, _, _, _, k₂⟩ => ?_)
   obtain g₂ := g₁.out (by decide) (Nat.le_refl _) o₂ k₂ (by decide)
@@ -1598,7 +1599,7 @@ abbrev divBT : List (Prog isa) := [.block setNar, zeroA nD, copyA nD (2 * wM), z
   [.block andZero]
 
 theorem divB_eq : divB = seqs (divBP ++ divQN :: divBT) := by
-  simp only [divB, divBP, divBT, List.append_assoc, List.cons_append, List.nil_append]
+  simp only [divB, divBP, divBT, List.append_assoc, List.cons_append, List.nil_append]; rfl
 
 /-- `divB` up to the division: the divisor `D = m + 1` and `X = n - r` shifted up by the divisor's leading zero
 words, the divisor's top word not zero, and `divQN`'s registers. -/

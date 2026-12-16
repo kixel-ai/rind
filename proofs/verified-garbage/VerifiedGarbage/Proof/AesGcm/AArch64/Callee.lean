@@ -440,20 +440,6 @@ theorem ctrTo_callLe (v : Ctr32Impl) {s : State} {K C D O S : Addr} {R n N : Nat
   · exact ⟨_, List.mem_cons_of_mem _ List.mem_cons_self, fun _ h => h⟩
   · exact ⟨⟨S, N⟩, List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self), Region.sub_prefix hle⟩
 
-theorem ctrTo_call (v : Ctr32Impl) {s : State} {K C D O S : Addr} {R n : Nat}
-    (h : CtrToCall s K C D O S R n) :
-    WP isa (.call v.to.name v.to.code) s (CtrToPost s K C D O S R n) := by
-  have hR := toNat_rounds h.rounds
-  have hn := toNat_ofNat_lt h.n_lt
-  refine WP.call (k := Proof.Aes.ctr32ToAArch64) v.toOk (rd := [⟨K, 240⟩, ⟨D, 16 * n⟩])
-    (wr := [⟨C, 16⟩, ⟨O, 16 * n⟩, ⟨S, 2048⟩]) h.pre h.reads h.writes ?_ v.toNoFrames
-  intro s' hrd hwr hsp hf hsaved _ hpost
-  obtain ⟨hdata, hctr⟩ := hpost
-  simp only [State.withRegions_gpr, State.withRegions_mem, State.callEntry_mem,
-    callEntry_x0, callEntry_x1, callEntry_x2, callEntry_x3, callEntry_x4, callEntry_x6, h.x0, h.x1, h.x2,
-    h.x3, h.x4, h.x6, hR, hn] at hdata hctr
-  exact ⟨hrd, hwr, hsp, hsaved, hf, hdata, hctr⟩
-
 /-- `ctrTo_rel` with `N` bytes of working space, at least what `v` needs. -/
 theorem ctrTo_relLe (v : Ctr32Impl) {N : Nat} (hle : v.scratch ≤ N) {P : State → State → Prop}
     (h : ∀ s₁ s₂, P s₁ s₂ → ∃ K C D O S : Addr, ∃ R n : Nat,
@@ -469,21 +455,6 @@ theorem ctrTo_relLe (v : Ctr32Impl) {N : Nat} (hle : v.scratch ≤ N) {P : State
   refine ⟨h₁.pre, h₂.pre, ?_, h₁.reads, h₁.writes, h₂.reads, h₂.writes⟩
   simp only [Proof.Aes.ctr32ToAArch64With, Proof.Aes.ctr32ToAArch64, State.withRegions_gpr, State.withRegions_sp,
     State.callEntry_sp, callEntry_x0, callEntry_x1, callEntry_x2, callEntry_x3, callEntry_x4, callEntry_x5, callEntry_x6,
-    h₁.x0, h₁.x1, h₁.x2, h₁.x3, h₁.x4, h₁.x5, h₁.x6, h₂.x0, h₂.x1, h₂.x2, h₂.x3, h₂.x4, h₂.x5, h₂.x6, hsp]
-  exact ⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial, trivial⟩
-
-theorem ctrTo_rel (v : Ctr32Impl) {P : State → State → Prop}
-    (h : ∀ s₁ s₂, P s₁ s₂ → ∃ K C D O S : Addr, ∃ R n : Nat,
-      CtrToCall s₁ K C D O S R n ∧ CtrToCall s₂ K C D O S R n ∧ s₁.sp = s₂.sp) :
-    RelCT isa P (.call v.to.name v.to.code) fun _ _ => True := by
-  intro s₁ s₂ t₁ t₂ s₁' s₂' hp e₁ e₂
-  obtain ⟨K, C, D, O, S, R, n, h₁, h₂, hsp⟩ := h s₁ s₂ hp
-  refine RelCT.call (P := fun a b => a = s₁ ∧ b = s₂) v.toOk v.toCt [⟨K, 240⟩, ⟨D, 16 * n⟩]
-    [⟨C, 16⟩, ⟨O, 16 * n⟩, ⟨S, 2048⟩] (fun a b hab => ?_) _ _ _ _ _ _ ⟨rfl, rfl⟩ e₁ e₂
-  obtain ⟨rfl, rfl⟩ := hab
-  refine ⟨h₁.pre, h₂.pre, ?_, h₁.reads, h₁.writes, h₂.reads, h₂.writes⟩
-  simp only [Proof.Aes.ctr32ToAArch64, State.withRegions_gpr, State.withRegions_sp, State.callEntry_sp,
-    callEntry_x0, callEntry_x1, callEntry_x2, callEntry_x3, callEntry_x4, callEntry_x5, callEntry_x6,
     h₁.x0, h₁.x1, h₁.x2, h₁.x3, h₁.x4, h₁.x5, h₁.x6, h₂.x0, h₂.x1, h₂.x2, h₂.x3, h₂.x4, h₂.x5, h₂.x6, hsp]
   exact ⟨trivial, trivial, trivial, trivial, trivial, trivial, trivial, trivial⟩
 
@@ -564,7 +535,8 @@ namespace GcmImpl
 variable (v : GcmImpl)
 
 def callees : Callees :=
-  ⟨⟨v.ctr.callee.name, v.ctr.callee.code⟩, v.key.fn, v.gh.fn, ⟨v.ctr.to.name, v.ctr.to.code⟩⟩
+  { ctr := ⟨v.ctr.callee.name, v.ctr.callee.code⟩, key := v.key.fn, gh := v.gh.fn
+    ctrTo := ⟨v.ctr.to.name, v.ctr.to.code⟩, chunkLeaf := !v.gh.pmull }
 
 /-- What the names of the AES-GCM functions end with: once if both
 implementations have the same suffix (`_aes`, for the one feature they

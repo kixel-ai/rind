@@ -1,7 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Framework.X86_64.Avx
-public import VerifiedGarbage.TCB.X86_64.Avx512
+public import VerifiedGarbage.TCB.X86_64.Evex
 import VerifiedGarbage.Proof.Framework.X86_64.Sse
 import VerifiedGarbage.Proof.Framework.InstancePriority
 import VerifiedGarbage.Proof.Framework.GetElem
@@ -169,5 +169,69 @@ theorem State.zmm_extract (s : State) (r : XReg) {l q : Nat} (hl : l < 4) (hq : 
 theorem dword_rolDwords (a : BitVec 128) (n : BitVec 8) {i : Nat} (hi : i < 4) :
     dword (rolDwords a n) i = (dword a i).rotateLeft (n.toNat % 32) := by
   rcases cases4 hi with rfl | rfl | rfl | rfl <;> simp [rolDwords]
+
+/-! ## All thirty-two registers -/
+
+theorem lane_app0 (x y : BitVec 128) : (x ++ y).extractLsb' 0 128 = y := by
+  apply BitVec.eq_of_getLsbD_eq; intro j hj
+  simp only [BitVec.getLsbD_extractLsb', hj, decide_true, Bool.true_and, Nat.zero_add]
+  rw [BitVec.getLsbD_append]; simp [hj]
+
+theorem lane_app1 (x y : BitVec 128) : (x ++ y).extractLsb' 128 128 = x := by
+  apply BitVec.eq_of_getLsbD_eq; intro j hj
+  simp only [BitVec.getLsbD_extractLsb', hj, decide_true, Bool.true_and]
+  rw [BitVec.getLsbD_append]; simp [hj]
+
+/-- The lanes of a register's low half are those of its `ymm` register. -/
+theorem vz_lo (s : State) (r : VReg) {i : Nat} (hi : i < 2) : s.vz r i = lane256 (s.vy r) i := by
+  cases r with
+  | lo r =>
+    simp only [State.vz, State.zlane, hi, ite_true, State.lane, State.vy, State.ymm, lane256]
+    rcases (by omega_using [hi] : i = 0 ∨ i = 1) with rfl | rfl
+    · rw [Nat.mul_zero, lane_app0]; rfl
+    · rw [Nat.mul_one, lane_app1]; rfl
+  | hi r => simp only [State.vz, State.zlaneH, hi, ite_true, State.vy, lane256]
+
+/-- The lanes after an `EVEX.512` write. -/
+theorem vz_setVz (s : State) (d r : VReg) (L : Nat → BitVec 128) {i : Nat} (hi : i < 4) :
+    (s.setVz d (L 0) (L 1) (L 2) (L 3)).vz r i = if r = d then L i else s.vz r i := by
+  cases d with
+  | lo d =>
+    cases r with
+    | lo r =>
+      simp only [State.setVz, State.vz, State.zlane, State.lane, State.setZ, VReg.lo.injEq]
+      rcases cases4 hi with rfl | rfl | rfl | rfl <;>
+        simp only [Nat.reduceLT, ite_true, ite_false, Nat.one_ne_zero, Nat.reduceSub, Nat.mul_zero, Nat.mul_one] <;>
+        split <;> first | rfl | exact lane_app0 _ _ | exact lane_app1 _ _
+    | hi r => simp only [State.setVz, State.vz, State.setZ, reduceCtorEq, ite_false]; rfl
+  | hi d =>
+    cases r with
+    | lo r => simp only [State.setVz, State.vz, State.setZH, reduceCtorEq, ite_false]; rfl
+    | hi r =>
+      simp only [State.setVz, State.vz, State.zlaneH, State.setZH, VReg.hi.injEq]
+      rcases cases4 hi with rfl | rfl | rfl | rfl <;>
+        simp only [Nat.reduceLT, ite_true, ite_false, Nat.reduceSub, Nat.mul_zero, Nat.mul_one] <;>
+        split <;> first | rfl | exact lane_app0 _ _ | exact lane_app1 _ _
+
+/-- The lanes after an `EVEX.256` write: the high half is zero. -/
+theorem vz_setVy (s : State) (d r : VReg) (v : BitVec 256) {i : Nat} (hi : i < 4) :
+    (s.setVy d v).vz r i = if r = d then (if i < 2 then lane256 v i else 0) else s.vz r i := by
+  cases d with
+  | lo d =>
+    cases r with
+    | lo r =>
+      simp only [State.setVy, State.vz, State.zlane, State.lane, State.setV, VReg.lo.injEq, lane256]
+      rcases cases4 hi with rfl | rfl | rfl | rfl <;>
+        simp only [Nat.reduceLT, ite_true, ite_false, Nat.one_ne_zero, Nat.reduceSub, Nat.mul_zero, Nat.mul_one] <;>
+        split <;> first | rfl | exact (BitVec.eq_of_getLsbD_eq fun j hj => by simp)
+    | hi r => simp only [State.setVy, State.vz, State.setV, reduceCtorEq, ite_false]; rfl
+  | hi d =>
+    cases r with
+    | lo r => simp only [State.setVy, State.vz, reduceCtorEq, ite_false]; rfl
+    | hi r =>
+      simp only [State.setVy, State.vz, State.zlaneH, VReg.hi.injEq, lane256]
+      rcases cases4 hi with rfl | rfl | rfl | rfl <;>
+        simp only [Nat.reduceLT, ite_true, ite_false, Nat.reduceSub, Nat.mul_zero, Nat.mul_one] <;>
+        split <;> first | rfl | exact (BitVec.eq_of_getLsbD_eq fun j hj => by simp)
 
 end VG.X86_64

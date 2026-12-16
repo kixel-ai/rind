@@ -301,10 +301,32 @@ theorem KeepRegs.of_st {rs : List Reg} {s u : State} {m' : Mem} (h : u = { s wit
     KeepRegs rs s u := by
   subst h; exact ⟨fun _ _ => rfl, rfl, rfl, rfl⟩
 
+/-- What a reduction reads its constant by: none, or a word holding `M`'s. -/
+def MdOk (M : Mod) (md : Option Nat) (size : Nat) (mem : Mem) (base : Addr) : Prop :=
+  ∀ d, md = some d → d + 8 ≤ size ∧ d % 8 = 0 ∧ word mem base d = M.minv
+
+theorem MdOk.none {M : Mod} {size : Nat} {mem : Mem} {base : Addr} : MdOk M none size mem base :=
+  fun _ h => nomatch h
+
+theorem MdOk.congr {M : Mod} {md : Option Nat} {size : Nat} {mem mem' : Mem} {base : Addr}
+    (h : MdOk M md size mem base) (hw : ∀ d, md = some d → word mem' base d = word mem base d) :
+    MdOk M md size mem' base :=
+  fun d e => ⟨(h d e).1, (h d e).2.1, (hw d e).trans (h d e).2.2⟩
+
+theorem minvCode_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {M : Mod}
+    {md : Option Nat} (hmd : MdOk M md size s.mem base) :
+    WP isa (.block (minvCode M md)) s fun t => t.gpr .x17 = M.minv ∧ Keeps [.x17] s t := by
+  cases md with
+  | none => exact const64_ok s .x17 M.minv
+  | some d =>
+    obtain ⟨h1, h2, h3⟩ := hmd d rfl
+    exact WP.mono (ld_ok hs h1 h2 .x17) fun t ⟨l, k, _⟩ => ⟨l.trans h3, k⟩
+
 /-- The start of the reduction: `x16 = t₀ m mod 2^64`, and `[t]` sign-extended. -/
 theorem mredHead_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) (h12 : s.gpr .x12 = 0)
-    {M : Mod} {t : Nat} (ht : t + 8 * (M.n + 2) ≤ size) (ht8 : t % 8 = 0) :
-    WP isa (.block (mredHead M t)) s fun u =>
+    {M : Mod} {t : Nat} (ht : t + 8 * (M.n + 2) ≤ size) (ht8 : t % 8 = 0) {md : Option Nat}
+    (hmd : MdOk M md size s.mem base) :
+    WP isa (.block (mredHead M t md)) s fun u =>
       (u.gpr .x16).toNat = (word s.mem base t).toNat * M.minv.toNat % 2 ^ 64 ∧
       wordsVal u.mem base t (M.n + 2) =
         wordsVal s.mem base t (M.n + 1) + 2 ^ (64 * (M.n + 1)) * sgnW (word s.mem base (t + 8 * M.n)) ∧
@@ -314,7 +336,7 @@ theorem mredHead_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size
   rw [WP.block_append_iff]
   refine WP.mono (ld_ok hs (d := t) (by omega_arith) ht8 .x2) fun s₁ ⟨l₁, k₁, _⟩ => ?_
   rw [WP.block_append_iff]
-  refine WP.mono (const64_ok s₁ .x17 M.minv) fun s₂ ⟨c₂, k₂⟩ => ?_
+  refine WP.mono (minvCode_ok (hs.of_keeps k₁ (by decide)) (by rw [k₁.mem]; exact hmd)) fun s₂ ⟨c₂, k₂⟩ => ?_
   rw [WP.block_append_iff, ← List.singleton_append, WP.block_append_iff]
   refine WP.mono (mulx_ok s₂ .x16 .x2 .x17) fun s₃ ⟨m₃, k₃, _⟩ => ?_
   obtain hs₃ : Scr s₃ base size := ((hs.of_keeps k₁ (by decide)).of_keeps k₂ (by decide)).of_keeps k₃ (by decide)
@@ -353,7 +375,7 @@ theorem mredC_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {
   simp only [mredC, normC, List.append_assoc]
   -- `x16 = k`, `[t]` sign-extended.
   rw [WP.block_append_iff]
-  refine WP.mono (mredHead_ok hs h12 ht ht8) fun s₁ ⟨x₁, e₁, k₁, O₁⟩ => ?_
+  refine WP.mono (mredHead_ok hs h12 ht ht8 .none) fun s₁ ⟨x₁, e₁, k₁, O₁⟩ => ?_
   obtain hs₁ := hs.of_keepRegs k₁ (by decide)
   obtain z₁ : s₁.gpr .x12 = 0 := by rw [k₁.gpr _ (by decide), h12]
   obtain P₁ : wordsVal s₁.mem base M.mo M.n = p := by rw [O₁.wordsVal (by omega_arith) (by omega_arith), hP]

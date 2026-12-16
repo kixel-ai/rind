@@ -90,7 +90,7 @@ def setup (a : Nat) : List Instr :=
 its first and last: the rows then write the other fourteen, and nothing has to
 clear the whole product buffer first. -/
 def clearEnds : Prog isa := .seq (.block headBases)
-  (.seq (.block [.mov32 .rax (.imm 0),.store (at_ .rcx 16) .rax]) (.block [.store (at_ .rcx 136) .rax]))
+  (.seq (.block [.alu32 .xor .rax (.reg .rax),.store (at_ .rcx 16) .rax]) (.block [.store (at_ .rcx 136) .rax]))
 
 def block (a : Nat) : Prog isa :=
   .seq (.block (setup a)) (.seq clearEnds
@@ -101,7 +101,7 @@ def nextBlock : List Instr :=
    .store (hdr (sFn 12)) .rax,.alu .cmp .rax (.mem (hdr sW))]
 
 def blocks (a : Nat) : Prog isa :=
-  .seq (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax])
+  .seq (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax])
     (.loop (.seq (block a) (.block nextBlock)) .ne)
 
 end VG.Impl.Bignum.X86_64.AdxTri8

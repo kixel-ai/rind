@@ -72,11 +72,4 @@ theorem auth_rel {t : State} (L : Lay wn C St W) (v : GcmImpl)
   rintro _ _ ⟨x,y,r⟩ ⟨z,w,q⟩
   exact padded_rel L v (ea.of_regs r) (eb.of_regs q) x z y w ((da.drop le).of_eq r.rd r.wr) ((db.drop le).of_eq q.rd q.wr)
 
-theorem count_eq {j' : Nat} (le : 16*j≤n) (le' : 16*j'≤n) (bound : n<2^64)
-    (h : O+BitVec.ofNat 64 (16*j) = O+BitVec.ofNat 64 (16*j')) : j=j' := by
-  have eq := congrArg (fun p : Addr => (p-O).toNat) h
-  simp only [Offset.add_sub_cancel_left] at eq
-  rw [toNat_ofNat_of_lt (by omega),toNat_ofNat_of_lt (by omega)] at eq
-  omega
-
 end VG.Proof.AesGcm.AArch64.Contiguous.Standalone

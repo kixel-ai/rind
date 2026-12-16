@@ -22,7 +22,7 @@ structure Post (c : Cfg) (s₀ : State) (base : Addr) (s : State) : Prop extends
 
 theorem setup_only_ok {c : Cfg} (hc : CfgOk c) {s₀ : State} (hp : SetupPre c s₀) :
     WP isa (.block (c.setupWith none)) s₀ (Post c s₀ (s₀.gpr .x4)) := by
-  refine WP.mono (setup_ok hc (.inl rfl) hp) fun s₁ P => ?_
+  refine WP.mono (setupWith_ok hc (.inl rfl) hp) fun s₁ P => ?_
   have hc' : ∀ ix ∈ c.consts, sv c (s₀.gpr .x4) s₁ ix.1 = ix.2 := P.consts
   have fx : Fixed c (s₀.gpr .x4) s₀.gpr s₁.mem :=
     ⟨hc' (MP, c.C.p) (by simp [Cfg.consts]), hc' (MN, c.C.n) (by simp [Cfg.consts]),
@@ -37,5 +37,5 @@ theorem setup_only_ok {c : Cfg} (hc : CfgOk c) {s₀ : State} (hp : SetupPre c s
   · simpa only [shAt,reduceCtorEq,ite_false,Nat.shiftRight_zero] using P.d
   · simpa only [shAt,reduceCtorEq,ite_false,Nat.shiftRight_zero] using P.e
   · intro r hr
-    exact P.keep.gpr r (fun h => hr ((show ∀r∈[Reg.x0,.x1,.x2,.x5,.x17,.x20],r∈[Reg.x0,.x1,.x2,.x5,.x16,.x17,.x19,.x20] from by decide) r h))
+    exact P.keep.gpr r (fun h => hr ((show ∀r∈[Reg.x0,.x1,.x2,.x5,.x16,.x17,.x20],r∈[Reg.x0,.x1,.x2,.x5,.x16,.x17,.x19,.x20] from by decide) r h))
 end VG.Proof.P256.EcdhJac.Setup

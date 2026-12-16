@@ -52,6 +52,9 @@ theorem exec_withDit {i : Instr} (hi : i.touchesDit = false) (s : State) (d : Bo
     simp only [reduceExec, store_withDit, Option.bind_map, apply_ite (Option.map _), Option.map_none,
       Option.map_bind, Function.comp_def]
     rfl
+  case stpq =>
+    simp only [reduceExec, store_withDit, Option.bind_map, apply_ite (Option.map _), Option.map_none,
+      Option.map_bind, Function.comp_def]
 
 theorem addrs_withDit (i : Instr) (s : State) (d : Bool) : addrs i (s.withDit d) = addrs i s := by
   cases i <;> rfl

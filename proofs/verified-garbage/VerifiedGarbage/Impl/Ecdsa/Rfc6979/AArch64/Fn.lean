@@ -19,14 +19,14 @@ public import VerifiedGarbage.Impl.Scrub.AArch64.Writes
 
 `vg_ecdsa_<curve>_sign`: its code, which calls HMAC through its table and the
 curve's `vg_ecdsa_<curve>_sign_k`, then its cleanup: the registers the code
-may write cleared, and its stack zeroed (`scrubOf`). -/
+may write cleared, and its stack zeroed (`scrubOfC`). -/
 
 @[expose] public section
 
 namespace VG.Impl.Ecdsa.Rfc6979.AArch64.Fn
 
 open VG VG.AArch64
-open VG.Impl.Scrub.AArch64 (scrubOf)
+open VG.Impl.Scrub.AArch64 (scrubOfC)
 open VG.Impl.Pbkdf2.Md.AArch64 (Hash)
 open VG.Impl.RsaOaep.AArch64.Mgf1.Table (Fns)
 
@@ -48,7 +48,7 @@ def cfg (E : Impl.Ecdsa.AArch64.Cfg) (big : Bool) (sh tries : Nat) (coreN : Stri
 words it pushes. -/
 def sign (E : Impl.Ecdsa.AArch64.Cfg) (big : Bool) (sh tries : Nat) (coreN : String)
     (coreC : Prog isa) (hs : List Hash) : Prog isa :=
-  scrubOf 640 32 (signCode (cfg E big sh tries coreN coreC hs))
+  scrubOfC 640 32 (signCode (cfg E big sh tries coreN coreC hs))
 
 /-- `vg_ecdsa_p256_sign`, with the tables of `hs`. -/
 def p256 (hs : List Hash) : Prog isa :=

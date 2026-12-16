@@ -395,12 +395,6 @@ theorem prepare16_ok {s₀ : State} (hw : InRegions s₀.wr (s₀.gpr .rdi) 1024
       by rw [rd, rd₂, rd₁], by rw [wr, wr₂, wr₁]⟩
   rw [m]; exact (hi₂.st k (plan_stored k hk)).2 l hl
 
-/-- It writes none of the context from byte 512 on. -/
-theorem prepare16_written (s : State) (t : List Leak) (s' : State)
-    (hs : (Proof.Gcm.prepare16Contract X86_64.abi).pre s) (he : Exec isa prepare16 s t s') :
-    Sig.writtenWithin (X86_64.abi.withConsts []) Proof.Gcm.prepare16Sig [("ctx", 512)] s s' :=
-  written16 (fun _ hw hwrap => WP.mono (prepare16_ok hw hwrap) fun _ h => h.2.1) s t s' hs he
-
 theorem correct16 {s₀ : State} (hp : prepare16X86_64.pre s₀) :
     WP isa prepare16 s₀ fun s => gprPreserved s₀ s ∧ prepare16X86_64.post s₀ s := by
   obtain ⟨_, hwr, hwrap, hret⟩ := hp
@@ -434,12 +428,6 @@ theorem prepare16_correct (s : State) (hs : prepare16X86_64.pre s) :
     ∃ t s', Exec isa prepare16 s t s' ∧ abiPreserved s s' ∧ prepare16X86_64.post s s' := by
   obtain ⟨t, s', he, h⟩ := correct16 hs
   exact ⟨t, s', he, abiPreserved_of_exec (by decide +kernel) he h.1, h.2⟩
-
-theorem prepare16_verified :
-    Verified X86_64.target prepare16 (Proof.Gcm.prepare16Contract X86_64.abi) :=
-  Verified.of_correct prepare16_correct prepare16_ct (by
-    sig_implies [Proof.Gcm.prepare16Contract, Proof.Gcm.prepare16Sig, Proof.Gcm.prepare16Post, prepare16X86_64,
-      X86_64.abi, X86_64.argRegs] [satState] using satState)
 
 /-- `prepare16` after setting the count to 16, on the prepared key context. -/
 theorem prepareFlagged_verified :

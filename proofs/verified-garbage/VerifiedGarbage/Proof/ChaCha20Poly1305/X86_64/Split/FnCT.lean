@@ -192,7 +192,7 @@ structure InlS (s₀ s : State) : Prop where
   wr : s.wr = s₀.wr
 
 theorem inline_inl {s₀ : State} (hT : SPre s₀) {s : State} (h : ArgsS s₀ s) :
-    WP isa Impl.ChaCha20.X86_64.Avx512.xorSplit s (InlS s₀) :=
+    WP isa Impl.ChaCha20.X86_64.Avx512.callSplit s (InlS s₀) :=
   h.sa.inline hT (mOf_le_len 960 1024 (L s₀)) h.rsp h.rd h.wr fun _ _ wr abi _ _ =>
     ⟨by rw [abi.1 _ calleeSaved_rsp, h.rsp], by rw [abi.1 _ (by decide), h.r15],
       by rw [abi.1 _ (by decide), h.r14], by rw [abi.1 _ (by decide), h.r13],
@@ -216,16 +216,16 @@ include hT hT' hq
 
 /-- The inline code, in two runs from the same arguments. -/
 theorem inline_rel :
-    RelCT isa (fun s₁ s₂ => ArgsS s₀ s₁ ∧ ArgsS s₀' s₂) Impl.ChaCha20.X86_64.Avx512.xorSplit
+    RelCT isa (fun s₁ s₂ => ArgsS s₀ s₁ ∧ ArgsS s₀' s₂) Impl.ChaCha20.X86_64.Avx512.callSplit
       fun s₁ s₂ => InlS s₀ s₁ ∧ InlS s₀' s₂ := by
   obtain ⟨eL, eSL, emm, esp⟩ := hq.eqs
   obtain ⟨⟨-, -, -, -, p5, -, p7, -, p9, -⟩, -, -⟩ := hq
   have hm := mOf_le_len 960 1024 (L s₀)
   have hm' := mOf_le_len 960 1024 (L s₀')
-  have ct := regionModel.relCT_inline (c := Impl.ChaCha20.X86_64.Avx512.xorSplit)
+  have ct := regionModel.relCT_inline (c := Impl.ChaCha20.X86_64.Avx512.callSplit)
     (Pre := Proof.ChaCha20.xorSplitX86_64.pre) (Pub := Proof.ChaCha20.xorSplitX86_64.pub)
-    (fun s hs => let ⟨t, s', e, _, p⟩ := Proof.ChaCha20.X86_64.Avx512Split.xorSplit_correct s hs; ⟨t, s', e, p⟩)
-    Proof.ChaCha20.X86_64.Avx512Split.xorSplit_ct
+    (fun s hs => let ⟨t, s', e, _, p⟩ := Proof.ChaCha20.X86_64.Avx512Split.callSplit_correct s hs; ⟨t, s', e, p⟩)
+    Proof.ChaCha20.X86_64.Avx512Split.callSplit_ct
     (P := fun s₁ s₂ => ArgsS s₀ s₁ ∧ ArgsS s₀' s₂) fun s₁ s₂ ⟨a₁, a₂⟩ =>
     ⟨[srcM s₀ (mm s₀)], wrM s₀ (mm s₀), [srcM s₀' (mm s₀')], wrM s₀' (mm s₀'),
       a₁.sa.pre hT hm a₁.rsp, a₂.sa.pre hT' hm' a₂.rsp, by
@@ -951,7 +951,7 @@ theorem sealSplitBody_spSafe (v : Proof.ChaCha20.X86_64.XorImpl) (b : Impl.Poly1
   simp only [sealSplitBody, prologue, bigCallee, Impl.ChaCha20.X86_64.Callee.inPlace, Code.all, hx, Bool.and_true]
   rcases hb with rfl | rfl <;> lit_decide
 
-theorem xorSplit_xdepth : Impl.ChaCha20.X86_64.Avx512.xorSplit.x86_64Depth ≤ 24 := by
+theorem xorSplit_xdepth : Impl.ChaCha20.X86_64.Avx512.callSplit.x86_64Depth ≤ 24 := by
   rw [x86_64Depth_noSp xorSplit_nosp]; have := xorSplit_depth; omega_using [this]
 
 theorem sealSplitBody_xdepth (v : Proof.ChaCha20.X86_64.XorImpl) (b : Impl.Poly1305.X86_64.Blocks) :
@@ -1512,40 +1512,6 @@ theorem split_hvK (v : Proof.ChaCha20.X86_64.XorImpl) (b : Impl.Poly1305.X86_64.
   fun _ h => by
     obtain ⟨t, s', he, ha, hp, hk⟩ := sealSplitBody_correctK v b hvb hb h
     exact ⟨t, s', he, ha, hp, hk⟩
-
-/-- What the AVX-512 instances leave in the keystream area of `work`:
-as `KsLeftZ` says, from `work` on entry. -/
-theorem split_wpK (v : Proof.ChaCha20.X86_64.XorImpl) (b : Impl.Poly1305.X86_64.Blocks) (hvb : v.poly = b)
-    (hb : b = .avx512 ∨ b = .ifma) {s : State} (hs : FPre s) :
-    WP isa (.seq (head false .z64) (framed (sealSplitBody v.callee b))) s fun z =>
-      KsLeftZ v (eW s) (eLn s) s.mem z.mem := by
-  refine WP.seq (WP.mono (head_ok false .z64 hs) fun h hh => ?_)
-  refine WP.mono (framed_ok (k := splitKK v) (split_hvK v b hvb hb) (SpSafe.of_all (sealSplitBody_spSafe v b hb))
-    (sealSplitBody_xdepth v b) (fun u => [arg2R u, spR u]) hs hh (fun u hu => hu.spre hs) (fun u hu => hu.more_cov hs))
-    fun z ⟨u, s₂, hu, ⟨_, post⟩, hm, _⟩ => ?_
-  obtain ec : cx (u.withRegions (rdB u ++ [arg2R u, spR u]) (wrB u)) = eW s :=
-    (stackArg_wr _ _ _ 1).trans hu.arg1
-  obtain eL : L (u.withRegions (rdB u ++ [arg2R u, spR u]) (wrB u)) = eLn s := by
-    show (u.gpr .r9).toNat = _; rw [hu.r9]
-  simp only [ec, eL, State.withRegions_mem] at post
-  obtain F : Frame [⟨eW s, 32⟩, edR s, ⟨fB s + BitVec.ofNat 64 24, 40⟩] s.mem u.mem :=
-    ((hs.headM_frame32 _ (FPre.cnt_le false)).mono (by simp)).trans (hu.mem.mono (by simp))
-  have ow := hs.o_w
-  refine post.frame (rs := [⟨fB s + BitVec.ofNat 64 24, 40⟩]) hm (fun k hk r hr hc => ?_) F fun k hk r hr hc => ?_
-  · -- The frame's lost bytes are on the stack, apart from `work`.
-    obtain hxw : (ewR s).Contains (off (eW s) (672 + k)) 1 := by
-      rw [off_eq]; exact Offset.contains_base _ (by omega_using [hk]) (by omega_using [hk])
-    rw [List.mem_singleton.mp hr] at hc
-    exact hs.b_w _ (stk_sub s (d := 24) (n := 40) (by decide) _ hc) hxw
-  obtain hxw : (ewR s).Contains (off (eW s) (672 + k)) 1 := by
-    rw [off_eq]; exact Offset.contains_base _ (by omega_using [hk]) (by omega_using [hk])
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl
-  · have hks : (⟨eW s + BitVec.ofNat 64 672, 1024⟩ : Region).Contains (off (eW s) (672 + k)) 1 := by
-      rw [off_eq]; exact Offset.contains _ (by omega_using []) (by omega_using [hk]) (by omega_using [ow])
-    exact Offset.base_disjoint (eW s) (e := 672) (n := 1024) (k := 32) (by decide) (by omega_using [ow]) _ hc hks
-  · exact hs.d_w _ hc hxw
-  · exact hs.b_w _ (stk_sub s (d := 24) (n := 40) (by decide) _ hc) hxw
 
 /-- The other instances: the copy of all of `src`, then `seal`. -/
 theorem whole_wp {x : Impl.ChaCha20.X86_64.Callee} {b : Impl.Poly1305.X86_64.Blocks}

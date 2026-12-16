@@ -212,6 +212,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
   - `verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean`: `VG.SpecApis.forallProof`, `VG.SpecApis.listElems`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean`: `VG.TacticTemplate.globalNames`, `VG.TacticTemplate.setInfo`, `VG.TacticTemplate.subst`
   - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean`: `VG.checksWithHole`, `VG.decAnd`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ScrubSelAll.lean`: `VG.X86_64.Scrub.splitGoals`
   - `verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean`: `VG.AuditRecords.axiomsOf`, `VG.AuditRecords.overridesOf`
 - `unsafe` definitions and terms, elaboration-only helpers:
   - `verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean`: `VG.Lit.codeToExprUnsafe`, `VG.Lit.evalCodes`, `VG.Lit.evalOnce`, `VG.Lit.materializeTemplate`, `VG.Lit.materializeValue`, `VG.elab.materialize_table`
@@ -1100,12 +1101,13 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include eight `bn_mul_mont` forms whose encodings fall in Sail clauses
+These include VG's `movn` and `stpq`, eight `bn_mul_mont` forms whose encodings fall in Sail clauses
 not yet imported (`addFromSp`, `ldrPre`, `ldrReg`, `ldur`, `stpPost`,
 `strPost`, `stur` and `subFromSp`;
 [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)) and nine forms added for
 release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`, `negW`, `stpQ`,
-`strQRegShl`, `subhnS` and `ubfxW`).
+`strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
+reuse the unmarked `movZero`.
 The inventory covers the instructions in
 the programs above, including their layout sequences. Some rows require
 additional assumptions even when their bytes match a proved word.
@@ -3091,7 +3093,7 @@ and correct cached slices and public key encodings.
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
 aarch64 CPU, and its ECDSA verification until a key's multiples are ready
-on both x86_64 with BMI2 and ADX and aarch64. `Rind/<Arch>/VgP384.lean` uses
+on x86_64 with AVX2, BMI2 and ADX and on aarch64. `Rind/<Arch>/VgP384.lean` uses
 their theorems as axioms, and the P-384 theorems assume only `RunsP384`, that
 the checks return, so cover rind's code and VG's alike. VG's contracts state
 SEC 1 and FIPS 186-5 over its own transcription, which `Rind/VgNist.lean`
@@ -4740,7 +4742,7 @@ and `dec_correct`, over the same
 vocabulary, AES-192 stated as s2n-bignum states the others
 (`aes192Cipher_eq`). AES-192 past the short path on cores without SHA3 runs
 pyca/verified-garbage's (VG's)
-`vg_aes_gcm_{seal,open}_with_powers_aes` behind `seal` and `open`, whose
+`vg_aes_gcm_{seal_contiguous,open}_prepared_aes` behind `seal` and `open`, whose
 contracts `Rind/Aarch64/VgAesGcm.lean` uses through three generated bindings over VG's
 own spec (`seal_spec`, `open_spec` in `Rind/Aarch64/AesGcmAead.lean` compose
 them with `tagged`'s short path for the messages `vg` leaves to it).
@@ -4753,7 +4755,9 @@ translate, is modelled by hand (`VgCtxOf`, quoting the Rust), and that its
 context is VG's `KeyRepr` is proven from the FIPS 197 round keys `HwKeyIs`
 holds. The cache model proves that `LazyVgKey::get` returns `VgKey::new`'s
 context for the key it is asked about, on a cell that is empty or already
-holds that key's context (`VgCellFor`), with the powers VG's store wrote.
+holds that key's context (`VgCellFor`). VG prepares the context in place,
+appending eight powers of H and their count. Seal reads and writes the same
+message buffer, passing its address for both source and destination.
 The quote-checked `LazyVgKey` model in `Rind/Aarch64/Aes/TypesExternal.lean`
 keeps the opaque CPU token and represents a null context by `none`.
 `Aes/FunsExternal.lean` constructs that empty cell, so `GcmReady`

@@ -239,22 +239,26 @@ def copyBytes (len : Nat) (src : Reg) (so : Nat) (dst : Reg) (d : Nat) : List In
 def copyStates (toSave : Bool) : List Instr :=
   if toSave then copyN 48 .rdi sInner .rdi sSave else copyN 48 .rdi sSave .rdi sInner
 
+/-- `copyStates`, as a function that every curve's code calls. -/
+def copyCall (toSave : Bool) : Prog isa :=
+  .call (if toSave then "vg_rfc6979_save" else "vg_rfc6979_restore") (.block (copyStates toSave))
+
 /-- The states for `K` saved. -/
-def save : List Instr := scrPtr ++ copyStates true
+def save : Prog isa := .seq (.block scrPtr) (copyCall true)
 
 /-- The states for `K` restored from the copy. -/
-def restore : List Instr := scrPtr ++ copyStates false
+def restore : Prog isa := .seq (.block scrPtr) (copyCall false)
 
 /-- `V = HMAC_K(V)`, saving the states for `K`. -/
-def hmacVS : Prog isa := .seq c.initK (.seq (.block save) (.seq c.updV (c.fin 0 fV)))
+def hmacVS : Prog isa := .seq c.initK (.seq save (.seq c.updV (c.fin 0 fV)))
 
 /-- `V = HMAC_K(V)`, from the saved states for `K`. -/
-def hmacVR : Prog isa := .seq (.block restore) (.seq c.updV (c.fin 0 fV))
+def hmacVR : Prog isa := .seq restore (.seq c.updV (c.fin 0 fV))
 
 /-- `K = HMAC_K(V ‖ msg)`, for the message's `len` bytes, from the states
 for `K` by `init` (`fresh`) or restored. -/
 def hmacK (fresh : Bool) (len : Nat) : Prog isa :=
-  .seq (if fresh then c.initK else .block restore) (.seq c.updV (.seq (c.updM len) (c.fin len fK)))
+  .seq (if fresh then c.initK else restore) (.seq c.updV (.seq (c.updM len) (c.fin len fK)))
 
 /-- The pointers the messages need: `scratch` in `rdi`, `d` in `rsi`. -/
 def msgPtrs : List Instr := [.mov .rdi (.mem (stk fScratch)), .mov .rsi (.mem (stk fD))]
@@ -470,5 +474,11 @@ open VG.Impl.Scrub.X86_64 (scrubAll)
 
 /-- `vg_ecdsa_<curve>_sign`, with the configuration `c`, as emitted: its code, then its cleanup. -/
 def sign (c : Cfg) : Prog isa := scrubAll .sse 32 640 (_root_.VG.Impl.Ecdsa.Rfc6979.X86_64.signCode c)
+
+/-- `sign`, for a signature that uses `EVEX` instructions. -/
+def signEvex (c : Cfg) : Prog isa := scrubAll .evex 32 640 (_root_.VG.Impl.Ecdsa.Rfc6979.X86_64.signCode c)
+
+/-- `sign`, for a signature that uses `VEX.256` instructions. -/
+def signAvx (c : Cfg) : Prog isa := scrubAll .avx 32 640 (_root_.VG.Impl.Ecdsa.Rfc6979.X86_64.signCode c)
 
 end VG.Impl.Ecdsa.Rfc6979.X86_64.Fn

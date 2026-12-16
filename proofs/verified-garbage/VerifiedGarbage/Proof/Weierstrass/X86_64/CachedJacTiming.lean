@@ -27,7 +27,7 @@ structure CachedJacChecks (K : WinCfg) (p q o : Pt) (dst : Nat) (dbl : RcbSlots 
   copyQ : ScratchCT (.block (copyPt K.M.n o q))
   head : ScratchCT (ForwardField.programB K.M (Impl.Weierstrass.X86_64.CachedJac.headZ K.M.n K.S p q o dst)).inline
   tail : ScratchCT (ForwardField.programB K.M (jacEndTail K.S p q o)).inline
-  double : ScratchCT (ForwardField.programB K.M (dbl K.S p o)).inline
+  double : ScratchCT (Impl.Weierstrass.X86_64.CachedJac.dblEnd K p o dbl).inline
   infinity : ScratchCT (.block (Jacobian.infinity K o))
 
 theorem CachedJacChecks.fin {K : WinCfg} {p q o : Pt} {dst : Nat} {dbl : RcbSlots → Pt → Pt → List FOp}
