@@ -1158,8 +1158,9 @@ additional assumptions even when their bytes match a proved word.
 [ArmPilot's layout proofs](verified-garbage/ArmPilot/Layout.lean) relate
 the branch words to their targets given the subprogram encodings and
 branch ranges. They cover the shared round entry, the odd and even
-paths into a pair loop, all three key sizes' exits to a common transform
-and CBC's two returns. A branch skipping alignment skips only NOPs.
+paths into a pair loop, all three key sizes' exits to a common transform,
+CBC's two returns and `bignum_eq`'s branch into its loop's test. A
+branch skipping alignment skips only NOPs.
 RindIsa reserves these program shapes for the corresponding shared
 layouts. If duplicated code or tests disagree, encoding fails. A generic
 layout would put the labels and relocations at different offsets.
@@ -1667,9 +1668,12 @@ ADRP on the target page to satisfy the signed displacement bound.
 [Branch.lean](verified-garbage/ArmPilot/Branch.lean) checks CBZ, CBNZ,
 B.cond and B for every in-range signed displacement from the branch PC.
 Only the PC changes. [Layout.lean](verified-garbage/ArmPilot/Layout.lean)
-checks RindIsa's loops, conditional skips, two-arm branches and shared
-loop header. The latter branches on EQ for the initial test and inverts
-the model's subsequent NE observations, with a fixed jump back to CMP.
+checks RindIsa's loops, conditional skips, two-arm branches, shared
+loop header and loop entered at its test. The shared header branches on
+EQ for the initial test and inverts the model's subsequent NE
+observations, with a fixed jump back to CMP. For the loop entered at its test,
+`entry_layout` proves where the branches land. The first B.NE outcome
+is opposite to the model's EQ test by the meaning of NE and EQ.
 VG's printer emits label references. The proofs check their direction
 and placement for loops, conditionals and cold paths after the return.
 They assume the assembler resolves each reference to that label's word
@@ -2103,6 +2107,34 @@ none, do not.
   stays below 256. Both blocks return zero exactly for equal inputs over
   the compared length. `CompareBinding.lean` binds the register pairs and
   the byte reads to the Rust arguments and the low byte to the `u8` result.
+
+- `Rind/Aarch64/BignumEqCt.lean` proves `VG.ConstantTime` for s2n-bignum's
+  `bignum_eq` inline block, `RindIsa/AArch64/BignumEq.lean`, through its
+  last instruction before RET. The lengths m and n (x0, x2) and the limbs'
+  addresses (x1, x3) are public. Any limbs give the same branches and
+  addresses for m < n, m > n, m = n and zero lengths. `Taint.lean`'s
+  `check` proves it. The functional contract stays upstream's
+  `BIGNUM_EQ_CORRECT` in `Generated/S2nBignum.lean`, and the existing byte
+  and constant-time checks stay.
+
+- `Rind/Aarch64/BignumCmpLtCt.lean` proves the same for `bignum_cmp_lt`,
+  s2n-bignum's `bignum_lt`, `RindIsa/AArch64/BignumCmpLt.lean`: the whole
+  inline block, whose first RET is a B to its end. The public inputs are
+  bignum_eq's. The limbs reach only x5, x6, the flags after the first limb
+  comparison and the result. The contract stays `BIGNUM_LT_CORRECT`.
+
+- `Rind/Aarch64/BignumMuxCt.lean` proves the same for `bignum_mux`'s
+  inline block, `RindIsa/AArch64/BignumMux.lean`, including k = 0. The
+  length k (x1) and the addresses of z, x and y (x2 to x4) are public; the
+  selector p (x0) is not. The contract stays `BIGNUM_MUX_CORRECT`.
+
+- `Rind/Aarch64/BignumModAddCt.lean` and `BignumModSubCt.lean` prove the
+  same for `bignum_modadd`'s and `bignum_modsub`'s inline blocks,
+  `RindIsa/AArch64/BignumModAdd.lean` and `BignumModSub.lean`, including
+  k = 0. The length k (x0) and the addresses of z, x, y and m (x1 to x4)
+  are public. The contracts stay `BIGNUM_MODADD_CORRECT` and
+  `BIGNUM_MODSUB_CORRECT`. `bignum_montmul`, `bignum_demont` and
+  `bignum_modinv` have no leakage proof yet.
 
 - `Rind/X86_64/CompareAsm.lean` proves the two comparisons in
   `low::x86_64::cpu`. The fixed block compares two pairs of 64-bit words

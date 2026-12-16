@@ -900,6 +900,12 @@ byte conversions and unpack, and scalar and four-way Keccak-f1600 in
 blocks, allowing overlapping shared inputs. The table records upstream
 coverage separately.
 
+On AArch64, [Lean](proofs/README.md#rinds-own-proofs-on-vgs-models)
+also proves branch and address trace equality for the inline blocks of
+`bignum_eq`, `bignum_cmp_lt`, `bignum_mux`, `bignum_modadd` and
+`bignum_modsub` for any lengths and addresses shared by both runs. The limbs and mux selector
+may differ between runs.
+
 The table names, for each Rust function rind transliterates from s2n-bignum,
 the routine it runs on each target and the subroutine `_SAFE` theorem that
 covers it, or "none" where s2n-bignum proves none at the pinned revision.
