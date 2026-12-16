@@ -730,3 +730,6 @@ mod tests {
 
 #[cfg(test)]
 mod test;
+
+#[cfg(kani)]
+mod kani_harness;

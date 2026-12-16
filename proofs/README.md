@@ -5402,6 +5402,15 @@ do x86_64 RSA-OAEP encryption and decryption, portable X25519 agreement,
 X-Wing ciphertext parsing, and Ed25519 public
 key parsing and verification on both portable limb widths and ESP32-S3.
 
+Kani's harnesses (`#[kani::proof]` in `kani_harness.rs` beside the ASN.1
+reader, PKCS#1, RSA, and `high`'s key documents and loaders, run by
+`sh/kani.sh`) are a supplemental bounded check, not part of these proofs:
+each covers inputs only up to the bound its comment states, on the portable
+backend's MIR, and reaches the entry points above without their arithmetic.
+They catch a regression in a parser no theorem states yet, such as the
+wrappers just listed, but a harness never stands in for a `PanicFree`
+theorem, which every entry point still needs, unbounded.
+
 ## The portable backend
 
 The separate `Portable.SlhDsa` translation covers all twelve FIPS 205

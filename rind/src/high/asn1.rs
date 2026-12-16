@@ -1026,6 +1026,9 @@ impl From<u8> for Tag {
 pub(crate) mod oid;
 pub(crate) mod pkix;
 
+#[cfg(kani)]
+mod kani_harness;
+
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
 mod tests {

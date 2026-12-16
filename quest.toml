@@ -356,6 +356,19 @@ tier = "nightly"
 paths = ["rind/src/", "rind-tests/", "rind/Cargo.toml", "rind/build.rs", "Cargo.toml", "Cargo.lock", "flake.nix", "flake.lock"]
 run = "sh/dispatch.sh task cross"
 
+# Kani's bounded panic-freedom harnesses over the hostile-input parsers
+# (sh/kani.sh), which supplement the mandatory Lean `PanicFree` theorems and
+# never replace them. They build rind in `nix develop .#kani`, so the pass is
+# not kept. The shell is x86_64 Linux only and the dispatcher reports other
+# hosts' skips. The paths are the harnesses' code and the backend choice;
+# check.yml's nightly run backstops a change below `high` that they reach.
+[tests.kani]
+tier = "nightly"
+os = ["linux"]
+paths = ["rind/src/high/", "rind/build.rs", "rind/Cargo.toml", "sh/kani.sh", "flake.nix", "flake.lock"]
+cache = false
+run = "sh/dispatch.sh task kani"
+
 # The published adapters' wasm32 builds, and the tests the nightly runs there.
 [tests.wasm]
 tier = "nightly"

@@ -14,7 +14,8 @@
 //! for an earlier core, such as ARMv6's `arm-unknown-linux-gnueabihf` or
 //! ARMv5TE's `arm-linux-androideabi`, gets the portable backend too.
 //! `--cfg rind_portable` forces it anywhere, so CI tests it on x86_64 without
-//! emulation; it is for testing, not for shipping.
+//! emulation; it is for testing, not for shipping. Kani's `--cfg kani` forces
+//! it too, since Kani checks no assembly (sh/kani.sh).
 //!
 //! Cargo.toml's portable dependencies repeat this choice, since a manifest
 //! cannot read a build script's cfgs.
@@ -126,7 +127,9 @@ pub fn main() {
     }
 
     let little = env::var("CARGO_CFG_TARGET_ENDIAN").is_ok_and(|e| e == "little");
-    let forced = env::var_os("CARGO_CFG_RIND_PORTABLE").is_some();
+    let forced = ["CARGO_CFG_RIND_PORTABLE", "CARGO_CFG_KANI"]
+        .iter()
+        .any(|cfg| env::var_os(cfg).is_some());
     let enabled = |feature: &str| {
         env::var("CARGO_CFG_TARGET_FEATURE").is_ok_and(|f| f.split(',').any(|f| f == feature))
     };

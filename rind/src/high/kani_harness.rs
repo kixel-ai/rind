@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
+
+//! Kani's bounded proofs that the key-document parsers and the public-key
+//! loaders that do no arithmetic neither panic, overflow, nor index out of
+//! bounds on any input up to each harness's bound, as in
+//! `asn1/kani_harness.rs`. The loaders that go on to curve or RSA arithmetic
+//! are checked here up to where that arithmetic begins, which is past what a
+//! model checker can explore; the Lean `PanicFree` theorems cover them whole.
+
+use super::asn1::{self, Type, oid};
+use super::{agreement, ecdsa, hpke, pkcs8, sec1, spki};
+use crate::error::Error;
+
+/// An EC `SubjectPublicKeyInfo` on P-256, as ECDSA and ECDH keys name it,
+/// over every input up to 32 bytes: the shortest it takes,
+/// `id-ecPublicKey` with the curve and an empty key, is 26.
+#[kani::proof]
+#[kani::unwind(32)]
+fn spki_never_panics() {
+    let der: [u8; 32] = kani::any();
+    let _ = spki::decode(
+        kani::slice::any_slice_of_array(&der),
+        &[&oid::id_ecPublicKey, &oid::id_ecDH],
+        Some(asn1::Any::ObjectId(oid::id_prime256v1.clone())),
+    );
+}
+
+/// PKCS#8 on P-256, over every input up to 40 bytes: the shortest it takes, a
+/// version, `id-ecPublicKey` with the curve, and an empty private key, is 28,
+/// which leaves room for the attributes and public key it may carry.
+#[kani::proof]
+#[kani::unwind(40)]
+fn pkcs8_never_panics() {
+    let der: [u8; 40] = kani::any();
+    if let Ok(key) = pkcs8::Key::decode(
+        kani::slice::any_slice_of_array(&der),
+        &[&oid::id_ecPublicKey],
+        Some(asn1::Any::ObjectId(oid::id_prime256v1.clone())),
+    ) {
+        let _ = key.v1_private_key();
+        let _ = key.public_key();
+    }
+}
+
+/// The PKCS#8 documents of RFC 8410's keys, Ed25519's, Ed448's, X25519's,
+/// and X448's, down to the `OCTET STRING` around the private key, as their
+/// loaders read them, over every input up to 40 bytes: the shortest it takes
+/// is 16. The loaders then check the key's length, which refuses every key
+/// in range, as the shortest whole one, Ed25519's, takes 48 bytes.
+#[kani::proof]
+#[kani::unwind(40)]
+fn rfc8410_pkcs8_never_panics() {
+    let der: [u8; 40] = kani::any();
+    let algorithm = match kani::any::<u8>() {
+        0 => &oid::id_ed25519,
+        1 => &oid::id_ed448,
+        2 => &oid::id_X25519,
+        _ => &oid::id_X448,
+    };
+    if let Ok(key) = pkcs8::Key::decode(kani::slice::any_slice_of_array(&der), &[algorithm], None)
+    {
+        let _ = asn1::OctetString::from_bytes(key.private_key());
+        let _ = key.public_key();
+    }
+}
+
+/// SEC 1's `ECPrivateKey` on P-256, over every input up to 32 bytes: the
+/// shortest it takes, a version and an empty private key, is 7, with the
+/// curve 19, and with an empty public key too 24.
+#[kani::proof]
+#[kani::unwind(32)]
+fn sec1_never_panics() {
+    let der: [u8; 32] = kani::any();
+    let _ = sec1::decode(kani::slice::any_slice_of_array(&der), &oid::id_prime256v1);
+}
+
+/// PKCS#8 around SEC 1's `ECPrivateKey` on P-256, over every input up to 40
+/// bytes: the shortest it takes is 35.
+#[kani::proof]
+#[kani::unwind(40)]
+fn sec1_pkcs8_never_panics() {
+    let der: [u8; 40] = kani::any();
+    let _ = sec1::decode_pkcs8(kani::slice::any_slice_of_array(&der), &oid::id_prime256v1);
+}
+
+/// X9.62 point encodings, over every point up to 12 bytes and every output up
+/// to 12: the hybrid rewrite, the choice by prefix, with a decompression that
+/// refuses every point standing in for a curve's, and the comparison with an
+/// uncompressed point of up to 12 bytes.
+#[kani::proof]
+#[kani::unwind(12)]
+fn point_encodings_never_panic() {
+    let encoded: [u8; 12] = kani::any();
+    let encoded = kani::slice::any_slice_of_array(&encoded);
+    let mut output = [0u8; 12];
+    let _ = sec1::uncompressed(
+        encoded,
+        refuse,
+        kani::slice::any_slice_of_array_mut(&mut output),
+    );
+    let uncompressed: [u8; 12] = kani::any();
+    let _ = sec1::is_public_key(kani::slice::any_slice_of_array(&uncompressed), encoded);
+}
+
+fn refuse<'a>(_: &[u8], _: &'a mut [u8]) -> Result<&'a [u8], Error> {
+    Err(Error::WrongLength)
+}
+
+/// An ECDSA public key's copy before its curve parses it, over every point up
+/// to 136 bytes, past P-521's 133.
+#[kani::proof]
+fn ecdsa_point_copy_never_panics() {
+    let encoded: [u8; 136] = kani::any();
+    if let Ok(point) = ecdsa::EncodedPoint::copy_from(kani::slice::any_slice_of_array(&encoded)) {
+        assert!(point.as_ref().len() <= 133);
+    }
+}
+
+/// An X25519 or X448 peer's public key, which takes any value of its length,
+/// whole, over every input up to 64 bytes, past X448's 56.
+#[kani::proof]
+#[kani::unwind(64)]
+fn montgomery_public_key_never_panics() {
+    let bytes: [u8; 64] = kani::any();
+    let algorithm = if kani::any() {
+        &agreement::X25519
+    } else {
+        &agreement::X448
+    };
+    let _ = agreement::PublicKey::new(algorithm, kani::slice::any_slice_of_array(&bytes));
+}
+
+/// An X25519 public key's `SubjectPublicKeyInfo`, whole, over every input up
+/// to 48 bytes: the shortest it takes, with a 32-byte key, is 44.
+#[kani::proof]
+#[kani::unwind(48)]
+fn x25519_spki_never_panics() {
+    let der: [u8; 48] = kani::any();
+    let _ = agreement::PublicKey::from_spki(
+        &agreement::X25519,
+        kani::slice::any_slice_of_array(&der),
+    );
+}
+
+/// An HPKE recipient's DHKEM(X25519) public key, whole, over every input up to
+/// 40 bytes, past its 32.
+#[kani::proof]
+#[kani::unwind(40)]
+fn hpke_x25519_public_key_never_panics() {
+    let bytes: [u8; 40] = kani::any();
+    let _ = hpke::PublicKey::new(
+        &hpke::DHKEM_X25519_HKDF_SHA256,
+        kani::slice::any_slice_of_array(&bytes),
+    );
+}

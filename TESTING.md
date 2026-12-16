@@ -1147,6 +1147,10 @@ names, toggled together as one.
 `just miri` runs the weekly `miri` job, the portable backend's tests under
 Miri, on x86_64, `just miri s390x-unknown-linux-gnu` big-endian, and
 `just miri i686-unknown-linux-gnu` on 32-bit x86.
+`sh/subshell.sh kani -- sh/kani.sh` runs the nightly `kani` task on x86_64
+Linux: Kani's bounded panic-freedom harnesses over the hostile-input parsers,
+which supplement the Lean `PanicFree` theorems (proofs/README.md, "Panic
+freedom").
 For ARMv6, use [the armv6 job](.github/workflows/ctgrind.yml) on an arm64
 host that runs AArch32. It uses `ctgrind-armv6`'s patched armhf Valgrind
 natively and Ubuntu's armhf compiler and runtime because the Nix armhf

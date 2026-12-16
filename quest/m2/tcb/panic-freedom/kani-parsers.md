@@ -6,6 +6,10 @@ Add Kani bounded model checking (`cargo kani`) harnesses as supplemental defense
 
 Non-goals: replacing or weakening [panic-freedom](/quest/m2/tcb/panic-freedom/README.md)'s mandatory unbounded Lean `PanicFree` requirement or modifying [expect-guard](/quest/m2/tcb/panic-freedom/expect-guard.md) (which remains Lean-only), replacing Aeneas/Lean for algebraic cryptographic correctness proofs, or claiming unbounded-length proofs from bounded Kani unwinding.
 
+## Hosts
+
+- linux - Kani's release bundle, which `nix develop .#kani` pins, ships x86_64 Linux binaries only, and validation runs every harness there and records the wall time
+
 ## Plan
 
 Decided 2026-12-14 (maintainer, `/quest-plan`): ✅ adopt Kani (`cargo kani`) as a supplemental MIR-level check on `rind/src/high/` hostile-input parsers alongside mandatory Lean `PanicFree` (leaving [expect-guard](/quest/m2/tcb/panic-freedom/expect-guard.md) Lean-only) (rejected: weakening `panic-freedom/README.md` or `expect-guard.md` to substitute bounded Kani harnesses for unbounded Lean theorems; dropping Kani completely).
