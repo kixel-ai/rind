@@ -987,9 +987,10 @@ section that holds it and still listed under its own name and size.
 [The lifter](../admin/drop-glue) runs each entry symbolically, following
 direct calls and tail calls through the ELF relocations into the same
 release rlib that the byte check uses. Every path is explored: a switch on
-an enum discriminant or a null pointer forks, pruned by the outcomes the
-path already fixed (a constant wider than the zero-extended field it is
-compared with never equals it), and each FEATURES test forks once per path. It records
+an enum discriminant, a null pointer or a single bit (AArch64 TBZ, TBNZ and
+TST) forks, pruned only by the outcomes the path already fixed (a constant
+wider than the zero-extended field it is compared with never equals it, and
+a bit above that width is clear), and each FEATURES test forks once per path. It records
 each path's effects in order: calls of the proven wipes and `memset(p, 0,
 n)`, stores of zero (immediates, the zero register, or vector registers
 cleared by `xorps`, `pxor`, `vxorps`, `vpxor` or `movi`, so unrolled vector loops

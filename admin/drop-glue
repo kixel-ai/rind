@@ -3,11 +3,11 @@
 
 The glue mode requires the object to export exactly the `drop_*` entries
 admin/drop-glue.rs declares, and runs each symbolically, following direct
-calls into the same release rlib, down every path: enum discriminant and
-null-pointer switches fork, and FEATURES tests fork once per path. It
-prints, per type, its size, what it must wipe (`block` for a `Boxed`
-wrapper, else `whole`), and each distinct path's memory effects on the
-value and on the heap blocks it reaches, which RindIsa/Drop.lean checks:
+calls into the same release rlib, down every path: enum discriminant,
+null-pointer and single-bit switches fork, and FEATURES tests fork once
+per path. It prints, per type, its size, what it must wipe (`block` for a
+`Boxed` wrapper, else `whole`), and each distinct path's memory effects on
+the value and on the heap blocks it reaches, which RindIsa/Drop.lean checks:
 
   w<base><off>+<len>   a proven wipe routine, or stores of zero
   c<base><off>+<len>   any other store
@@ -36,9 +36,14 @@ PANICS = re.compile(r"^(core::panicking::|core::option::(unwrap|expect)_failed|c
                     r"|alloc::alloc::handle_alloc_error|core::slice::index::)")
 
 
+# The arch, entry, function, offset and object lift is stepping, so a
+# refusal names where the run stopped.
+location = None
+
+
 def require(ok, context):
     if not ok:
-        sys.exit(f"admin/drop-glue: unexpected {context}")
+        sys.exit(f"admin/drop-glue: unexpected {context}" + (f" ({location})" if location else ""))
 
 
 @cache
@@ -141,6 +146,8 @@ class State:
         self.freed = []
         self.effects = []
         self.facts = {}
+        # Each entry bit a path has fixed, by (base, byte offset, bit).
+        self.bits = {}
         self.feat = {}
         self.steps = 0
 
@@ -216,6 +223,23 @@ class State:
                     # the mask set in the inverted word.
                     out.append((value if key[0] == "all" else not value, p))
             return out
+        if flags[0] == "bit":
+            # TBZ, TBNZ or TST of one bit: the zero flag is that bit clear.
+            _, v, b = flags
+            if v and v[0] == "const":
+                return [(not (v[1] >> b) & 1, self)]
+            require(v and v[0] == "field" and v[4] == 0, f"bit test of {v}")
+            if b >= 8 * v[3]:
+                return [(True, self)]
+            key = (v[1], v[2] + b // 8, b % 8)
+            known = self.bit(key)
+            if known is not None:
+                return [(not known, self)]
+            for one in (False, True):
+                p = deepcopy(self)
+                p.bits[key] = one
+                out.append((not one, p))
+            return out
         _, v, c, width = flags
         if v and v[0] == "const":
             mask = 2**(8 * width) - 1
@@ -228,13 +252,26 @@ class State:
         if c >> (8 * key[2]):
             return [(False, self)]
         eq, ne = self.facts.get(key, (None, frozenset()))
+        # A bit the path fixed rules out every constant that disagrees.
+        agrees = all((c >> (8 * (o - key[1]) + j)) & 1 == one for (b, o, j), one in self.bits.items()
+                     if b == key[0] and key[1] <= o < key[1] + key[2])
         for equal in (True, False):
-            if (eq is not None and (eq == c) != equal) or (equal and c in ne):
+            if (eq is not None and (eq == c) != equal) or (equal and (c in ne or not agrees)):
                 continue
             p = deepcopy(self)
             p.facts[key] = (c, ne) if equal else (eq, ne | {c})
             out.append((equal, p))
         return out
+
+    def bit(self, key):
+        """The entry bit at (base, byte offset, bit) if the path fixed it, else None."""
+        if key in self.bits:
+            return self.bits[key]
+        base, at, j = key
+        for (b, o, width), (eq, _) in self.facts.items():
+            if b == base and eq is not None and o <= at < o + width:
+                return bool((eq >> (8 * (at - o) + j)) & 1)
+        return None
 
 
 def resolve(obj, target):
@@ -607,6 +644,18 @@ def arm_set(p, n, v, sp=False, width=8):
         p.sp = off
 
 
+def arm_bitmask(n, immr, imms, bits):
+    """A logical immediate's mask, by the Arm ARM's DecodeBitMasks."""
+    length = (n << 6 | (~imms & 63)).bit_length() - 1
+    require(length >= 1, "reserved logical immediate")
+    size = 1 << length
+    s, r = imms & (size - 1), immr & (size - 1)
+    require(s != size - 1, "reserved logical immediate")
+    elem = (1 << (s + 1)) - 1
+    elem = ((elem >> r) | (elem << (size - r))) & ((1 << size) - 1)
+    return sum(elem << k for k in range(0, bits, size))
+
+
 def arm_step(p, obj, code, relocs, pc):
     rel = {off: (kind, target) for off, kind, target in relocs}
     w, = struct.unpack_from("<I", code, pc)
@@ -641,8 +690,41 @@ def arm_step(p, obj, code, relocs, pc):
         return branch(p.flags, pc + 4 * simm((w >> 5) & 0x7ffff, 19), w & 15 == 0)
     if w & 0x7e000000 == 0x34000000:
         # CBZ and CBNZ leave NZCV alone.
+        require(pc not in rel, "cbz relocation")
         flags = ("cmp", arm_reg(p, rd), 0, 8 if w >> 31 else 4)
         return branch(flags, pc + 4 * simm((w >> 5) & 0x7ffff, 19), not (w >> 24) & 1)
+    if w & 0x7e000000 == 0x36000000:
+        # TBZ and TBNZ leave NZCV alone. b5 selects bits 32 to 63, which only
+        # an X register has, and bits 0 to 31 of a W register are the X's.
+        require(pc not in rel, "tbz relocation")
+        flags = ("bit", arm_reg(p, rd), (w >> 31) << 5 | (w >> 19) & 31)
+        return branch(flags, pc + 4 * simm((w >> 5) & 0x3fff, 14), not (w >> 24) & 1)
+    if w & 0x7f800000 == 0x72000000 and rd == 31:
+        # TST immediate sets Z from value & mask. Only a single bit or the
+        # low 1, 2 or 4 bytes reduce to a test this model can decide.
+        sf, n = w >> 31, (w >> 22) & 1
+        require(sf or not n, "32-bit logical immediate with N set")
+        mask = arm_bitmask(n, (w >> 16) & 63, (w >> 10) & 63, 64 if sf else 32)
+        v = arm_reg(p, rn)
+        if mask & (mask - 1) == 0:
+            p.flags = ("bit", v, mask.bit_length() - 1)
+        else:
+            require(mask in (0xff, 0xffff, 0xffffffff), f"tst mask {mask:#x}")
+            p.flags = ("cmp", v, 0, mask.bit_length() // 8)
+        return nxt()
+    if w & 0x7fe00800 == 0x1a800000:
+        # CSEL, or CSINC (so CSET and CINC): Rn if the condition holds, else
+        # Rm, plus one for CSINC. They leave NZCV alone.
+        cond, inc, rm = (w >> 12) & 15, (w >> 10) & 1, (w >> 16) & 31
+        require(cond in (0, 1), f"csel condition {cond}")
+        out = []
+        for zf, q in p.decide(p.flags):
+            v = arm_reg(q, rn) if zf == (cond == 0) else arm_reg(q, rm)
+            if inc and zf != (cond == 0):
+                v = ("const", (v[1] + 1) % 2**64) if v and v[0] == "const" else None
+            arm_set(q, rd, v, width=8 if w >> 31 else 4)
+            out.append((q, obj, q.fn, i))
+        return out
     if w & 0x1f800000 == 0x12800000:
         opc, hw, imm = (w >> 29) & 3, (w >> 21) & 3, (w >> 5) & 0xffff
         require(opc != 1, "move wide")
@@ -689,38 +771,53 @@ def arm_step(p, obj, code, relocs, pc):
     if w & 0xffffffe0 in (0x6f00e400, 0x4f00e400):
         p.vec[rd] = ("zero", 16)
         return nxt()
-    if w & 0x3b000000 == 0x39000000 or w & 0x3b200c00 == 0x38000000:
+    # Unsigned offset, or a 9-bit signed one: unscaled (mode 0), post-index
+    # (1) or pre-index (3). Mode 2 is the unprivileged LDTR and STTR.
+    if w & 0x3b000000 == 0x39000000 or w & 0x3b200000 == 0x38000000 and (w >> 10) & 3 != 2:
         size, vec, opc = w >> 30, (w >> 26) & 1, (w >> 22) & 3
         if vec:
-            require(size == 0 and opc in (2, 3), "vector load or store size")
-            width, load = 16, opc == 3
+            # B, H, S, D by size, or Q with size 0 and opc 2 or 3.
+            require(opc < 2 or size == 0, "vector load or store size")
+            width, load = 16 if opc >= 2 else 1 << size, opc & 1
         else:
             require(opc in (0, 1), "signed load")
             width, load = 1 << size, opc == 1
         if w & 0x3b000000 == 0x39000000:
-            off = ((w >> 10) & 0xfff) * width
+            off, mode = ((w >> 10) & 0xfff) * width, 0
         else:
-            off = simm((w >> 12) & 0x1ff, 9)
-        a = offset(arm_reg(p, rn, sp=True), off)
+            off, mode = simm((w >> 12) & 0x1ff, 9), (w >> 10) & 3
+        # Writeback to the transfer register is constrained unpredictable.
+        require(not mode or rn == 31 or rn != rd, "writeback to the transfer register")
+        base = arm_reg(p, rn, sp=True)
+        a = offset(base, 0 if mode == 1 else off)
         if load:
             require(not vec, "vector load")
             arm_set(p, rd, p.load(a, width), width=8 if width == 8 else 4)
         else:
             p.store(a, width, p.vec.get(rd) if vec else arm_reg(p, rd))
+        if mode:
+            arm_set(p, rn, offset(base, off), sp=True)
         return nxt()
     if w & 0x3a000000 == 0x28000000:
         opc, vec, mode, load = w >> 30, (w >> 26) & 1, (w >> 23) & 3, (w >> 22) & 1
-        require(opc == 2 and mode in (1, 2, 3), "load or store pair")
-        width = 16 if vec else 8
+        # Post-index (1), signed offset (2) or pre-index (3) pairs of W or X
+        # registers (opc 0 or 2), or of S, D or Q (opc 0, 1 or 2). Opc 1
+        # without vec is LDPSW, and mode 0 the non-temporal STNP and LDNP.
+        require(mode in (1, 2, 3) and (opc in (0, 2) or vec and opc == 1), "load or store pair")
+        width = 4 << opc if vec else 4 << (opc >> 1)
         rt2 = (w >> 10) & 31
+        # A load into one register twice, or writeback to a transfer
+        # register, is constrained unpredictable.
+        require(not load or rd != rt2, "load pair into one register")
+        require(mode == 2 or rn == 31 or rn not in (rd, rt2), "writeback to a transfer register")
         off = simm((w >> 15) & 0x7f, 7) * width
         base = arm_reg(p, rn, sp=True)
         a = offset(base, 0 if mode == 1 else off)
-        values = [p.load(offset(a, k * width), 8) if load else None for k in range(2)] if not vec else None
         require(not (load and vec), "vector load pair")
+        values = [p.load(offset(a, k * width), width) if load else None for k in range(2)]
         for k, r in enumerate((rd, rt2)):
             if load:
-                arm_set(p, r, values[k])
+                arm_set(p, r, values[k], width=width)
             else:
                 p.store(offset(a, k * width), width, p.vec.get(r) if vec else arm_reg(p, r))
         if mode != 2:
@@ -732,6 +829,7 @@ def arm_step(p, obj, code, relocs, pc):
 @cache
 def lift(fn):
     """Every distinct effect sequence of the function fn."""
+    global location
     name = fn.removeprefix("drop_")
     if arch == "x86_64":
         regs = {r: ("init", r) for r in X86}
@@ -749,6 +847,7 @@ def lift(fn):
     step = x86_step if arch == "x86_64" else arm_step
     while work:
         p, obj, sym, pc = work.pop()
+        location = f"{arch} entry {fn}" + ("" if obj is None else f", at {sym}+{pc:#x} in {Path(obj).name}")
         if obj is None:
             require(all(p.regs[r] == v for r, v in saved.items())
                     and p.sp == (8 if arch == "x86_64" else 0), f"callee-saved state in drop_{name}")
@@ -761,6 +860,7 @@ def lift(fn):
         p.steps += 1
         require(p.steps <= STEPS, f"path over {STEPS} instructions in drop_{name}")
         work.extend(step(p, obj, code, relocs, pc))
+    location = None
     return sorted(done, key=lambda effects: [effect_str(e) for e in effects])
 
 
