@@ -970,12 +970,14 @@ inlined into downstream callers, and heap and stack scratch are outside it.
 release rlib that the byte check uses. It recognizes a tail call, or a
 call with `self` saved and restored followed by a tail call. It checks the
 complete instruction sequences and relocation sites, kinds, targets and
-addends, rejecting any other form. On x86_64 both the cached and cold
-paths reach the same argument setup. Either feature branch tail-calls a
-proved wipe. The lifter, ELF tools, linker, calling conventions and disjoint
-stack are trusted. We assume `FEATURES` is disjoint from the value and
-selects supported instructions, and `detect_once` returns a valid mask,
-preserves callee-saved registers and leaves the value untouched.
+addends, rejecting any other form. On x86_64 each destructor tail-calls
+rind-low's `zero_bytes`, whose whole body the lifter checks too. Its cached
+and cold paths reach the same feature test with the arguments unchanged, and
+either branch tail-calls a proved wipe. The lifter, ELF tools, linker,
+calling conventions and disjoint stack are trusted. We assume `FEATURES` is
+disjoint from the value and selects supported instructions, and
+`detect_once` returns a valid mask, preserves callee-saved registers and
+leaves the value untouched.
 
 `rind-asm drops` must match the lifted calls and sizes on both targets.
 [Drop.lean](verified-garbage/RindIsa/Drop.lean) proves the calls stay within
