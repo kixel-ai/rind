@@ -89,7 +89,9 @@ fn sec1_pkcs8_never_panics() {
 /// refuses every point standing in for a curve's, and the comparison with an
 /// uncompressed point of up to 12 bytes.
 #[kani::proof]
-#[kani::unwind(12)]
+// `is_public_key` may compare all 12 bytes of both points, and `memcmp`'s
+// loop takes one more unwinding than that to see it has ended.
+#[kani::unwind(13)]
 fn point_encodings_never_panic() {
     let encoded: [u8; 12] = kani::any();
     let encoded = kani::slice::any_slice_of_array(&encoded);
