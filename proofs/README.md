@@ -152,6 +152,65 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `X86_64/Rsa`: `AssemblyExternal`
 - `X86_64/Setup`: `FunsExternal`
 - `X86_64/SlhDsa`: `AssemblyExternal`
+
+**Compiled-code trust**
+
+`admin/ledger` checks the listed constructs in `proofs/Rind/` and `proofs/verified-garbage/` against `admin/tcb-allowlist`. `admin/prove` checks the compiled Rind library, executables and their repository imports against the same list. Source pins name each occurrence’s declaration or elaborator. Separate compiled pins cover generated helpers. The audit excludes arbitrary compiler passes. It forbids `@[extern]`, `@[builtin_init]`, `@[export]`, `Lean.trustCompiler`, and `debug.skipKernelTC`.
+
+- `@[csimp]` theorems, each a kernel-checked equation the compiler substitutes:
+  - `Rind/SpecTest/Keccak.lean`: `Spec.MLKEM.compile_G`, `Spec.MLKEM.compile_H`, `Spec.MLKEM.compile_J`, `Spec.MLKEM.compile_PRF`, `Spec.MLKEM.compile_decapsKeyCheck`, `Spec.MLKEM.compile_sampleNTT`, `Spec.SHA3.compile_sha3_256`, `Spec.SHA3.compile_shake128`, `Spec.SHA3.compile_shake256`, `rind.spec.compile_permutation`
+- `@[implemented_by]` overrides, with the theorem equating each in strict scope:
+  - `Rind/AesInverse.lean`: `rind.vale.invSbox` (`rind.vale.invSbox_eq_invSboxFast`)
+  - `Rind/Vale.lean`: `rind.vale.sbox` (`rind.vale.sbox_eq_sboxFast`)
+  - `verified-garbage/VerifiedGarbage/Proof/Ecdsa/AArch64/Abi.lean`: `VG.Proof.Ecdsa.AArch64.topAll`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/AArch64/ResidueWin.lean`: `VG.AArch64.RTaintG.forceL`, `VG.AArch64.RTaintG.regsOf`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Anf.lean`: `VG.Bitslice.Anf.forceP`, `VG.Bitslice.Anf.pand`, `VG.Bitslice.Anf.pror`, `VG.Bitslice.Anf.pxor`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Lanes.lean`: `VG.Bitslice.atomsAtK`, `VG.Bitslice.mkK`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean`: `VG.KList.all`, `VG.KList.any`, `VG.KList.append`, `VG.KList.drop`, `VG.KList.filter`, `VG.KList.find?`, `VG.KList.map`, `VG.KList.take`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Taint.lean`: `VG.Taint.checkBlock`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean`: `VG.TaintCT.checkBlock`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/KeepReg.lean`: `VG.X86_64.KeepReg.run`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean`: `VG.X86_64.RTaint.eqs3`, `VG.X86_64.RTaint.natsEq`, `VG.X86_64.RTaint.ofWords`, `VG.X86_64.RTaint.pbGet`, `VG.X86_64.RTaint.pbLe`, `VG.X86_64.RTaint.pbMeet`, `VG.X86_64.RTaint.pbMod`, `VG.X86_64.RTaint.subl`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Taint.lean`: `VG.X86_64.Taint.slotKeys`, `VG.X86_64.Taint.slotMask`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/TaintErase.lean`: `VG.X86_64.KeepReg.runN`
+- `partial` definitions, proof helpers the kernel sees as opaque:
+  - `Rind/AssemblyAxiom.lean`: `Rind.AssemblyAxiom.conjuncts`, `Rind.AssemblyAxiom.elems`
+  - `Rind/HypothesisWitness.lean`: `rind.witness.contractBinders`, `rind.witness.existentialTelescope`, `rind.witness.outsideFact`, `rind.witness.resultFields`
+  - `Rind/X86_64/Acct.lean`: `rind.x86_64.acct.innermost`
+  - `Rind/X86_64/Sqrx8xTriProof.lean`: `rind.x86_64.sqrx8x.wordTerms`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean`: `VG.FastDecide.holds?`, `VG.FastDecide.inst?`, `VG.FastDecide.prove?`, `VG.FastDecide.val?`, `VG.FastDecide.vals?`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean`: `VG.FastElab.go`, `VG.FastElab.ofRCases`, `VG.FastElab.ofRCasesLo`, `VG.FastElab.ofRCasesMed`, `VG.FastElab.ofTerm`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean`: `VG.FastNames.ofHead?`, `VG.FastNames.simpArgs?`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean`: `VG.FastOps.Tree.build`, `VG.FastOps.Tree.toSyntax`, `VG.FastOps.toTree`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean`: `VG.FillCode.close`, `VG.FillCode.elems?`, `VG.FillCode.emptyBlock`, `VG.FillCode.norm`, `VG.FillCode.prove`, `VG.FillCode.prove'`, `VG.FillCode.sync`, `VG.FillCode.unfoldVars`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/InlineMatch.lean`: `VG.InlineMatch.build`, `VG.InlineMatch.ctorFVars`, `VG.InlineMatch.headReduce`, `VG.InlineMatch.reduceCalls`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean`: `VG.Lit.abstractCalls`, `VG.Lit.antiUnify`, `VG.Lit.betaAll`, `VG.Lit.expandLit`, `VG.Lit.kernelConst`, `VG.Lit.kernelTerm`, `VG.Lit.reaches`, `VG.Lit.replaceFunctions`, `VG.Lit.specialConst`, `VG.Lit.specialConst'`, `VG.Lit.specialTerm`, `VG.Lit.spine`, `VG.Lit.unfoldNotation`, `VG.Lit.unfoldWhere`, `VG.Lit.unfoldWrappers`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/LitShare.lean`: `VG.LitShare.shareBlocks`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean`: `VG.Arith.addProp`, `VG.Arith.build`, `VG.Arith.drain`, `VG.Arith.lit?`, `VG.Arith.norm`, `VG.Arith.solve`, `VG.Omega.Abs.prop`, `VG.Omega.Abs.term`, `VG.Omega.atoms`, `VG.Omega.isArithProp`, `VG.isArith`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/PlainSimp.lean`: `VG.plainSimpNames`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/RegionsSub.lean`: `VG.RegionsSub.all`, `VG.RegionsSub.mem`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lean`: `VG.RegistrationTactics.abiConsts?`, `VG.RegistrationTactics.abiFns?`, `VG.RegistrationTactics.eqLhs`, `VG.RegistrationTactics.toSigContract`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean`: `VG.Sig.Eval.andIntros`, `VG.Sig.Eval.visit`, `VG.Sig.Eval.visitCore`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean`: `VG.SpecApis.forallProof`, `VG.SpecApis.listElems`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean`: `VG.TacticTemplate.globalNames`, `VG.TacticTemplate.setInfo`, `VG.TacticTemplate.subst`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean`: `VG.checksWithHole`, `VG.decAnd`
+  - `verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean`: `VG.AuditRecords.axiomsOf`, `VG.AuditRecords.overridesOf`
+- `unsafe` definitions and terms, elaboration-only helpers:
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean`: `VG.Lit.codeToExprUnsafe`, `VG.Lit.evalCodes`, `VG.Lit.evalOnce`, `VG.Lit.materializeTemplate`, `VG.Lit.materializeValue`, `VG.elab.materialize_table`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/LitHidden.lean`: `VG.LitHidden.taintDecideLit`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean`: `VG.elab.taint_decide_all`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean`: `VG.taintDecideCTAt`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintOps.lean`: `VG.TaintOps.hintOf`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintSum.lean`: `VG.TaintSum.hintChecked`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/TaintTactic.lean`: `VG.taintDecideAt`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueMx.lean`: `elab.keep_for_ops%`
+  - `verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueScrub.lean`: `elab.keep_for%`
+  - `verified-garbage/VerifiedGarbage/Proof/MlKem/X86_64/NttR/Lit.lean`: `VG.elab.materialize_pushed`
+  - `verified-garbage/VerifiedGarbage/Proof/Weierstrass/AArch64/Forward/Snapshot.lean`: `elab.forward_state`
+  - `verified-garbage/VerifiedGarbage/Proof/Weierstrass/X86_64/FieldErase.lean`: `VG.Proof.Weierstrass.X86_64.elab.def_literal`
+- proof metadata registered at elaboration:
+  - `Rind/HypothesisWitness.lean`: `rind.witness.checked`, `rind.witness.rind.requireWitness`
+  - `verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean`: `VG.AuditRecords.constExt`, `VG.AuditRecords.moduleExt`
 <!-- admin/ledger: end -->
 
 The hand models [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md)

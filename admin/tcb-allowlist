@@ -1,0 +1,191 @@
+# [source|compiled] <kind> <file> <declaration> [<equality theorem>]
+# Unqualified entries name both the source occurrence and the compiled
+# declaration. Only VG proof helpers (unsafe or partial) may use separate
+# source and compiled pins for auxiliaries introduced by elaboration.
+# Strict implemented_by pins require a theorem stating @decl = @replacement.
+
+# Kernel-checked equations for the compiled Keccak implementation.
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_G
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_H
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_J
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_PRF
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_decapsKeyCheck
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.MLKEM.compile_sampleNTT
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.SHA3.compile_sha3_256
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.SHA3.compile_shake128
+csimp proofs/Rind/SpecTest/Keccak.lean Spec.SHA3.compile_shake256
+csimp proofs/Rind/SpecTest/Keccak.lean rind.spec.compile_permutation
+
+# The two AES tables have equality proofs. VG overrides run only in proofs.
+implemented_by proofs/Rind/AesInverse.lean rind.vale.invSbox rind.vale.invSbox_eq_invSboxFast
+implemented_by proofs/Rind/Vale.lean rind.vale.sbox rind.vale.sbox_eq_sboxFast
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Ecdsa/AArch64/Abi.lean VG.Proof.Ecdsa.AArch64.topAll
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/AArch64/ResidueWin.lean VG.AArch64.RTaintG.forceL
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/AArch64/ResidueWin.lean VG.AArch64.RTaintG.regsOf
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Anf.lean VG.Bitslice.Anf.forceP
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Anf.lean VG.Bitslice.Anf.pand
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Anf.lean VG.Bitslice.Anf.pror
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Anf.lean VG.Bitslice.Anf.pxor
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Lanes.lean VG.Bitslice.atomsAtK
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Bitslice/Lanes.lean VG.Bitslice.mkK
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.all
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.any
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.append
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.drop
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.filter
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.find?
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.map
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/KernelList.lean VG.KList.take
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Taint.lean VG.Taint.checkBlock
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean VG.TaintCT.checkBlock
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/KeepReg.lean VG.X86_64.KeepReg.run
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.eqs3
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.natsEq
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.ofWords
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.pbGet
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.pbLe
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.pbMeet
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.pbMod
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueTaint.lean VG.X86_64.RTaint.subl
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Taint.lean VG.X86_64.Taint.slotKeys
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/Taint.lean VG.X86_64.Taint.slotMask
+implemented_by proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/TaintErase.lean VG.X86_64.KeepReg.runN
+
+# Elaboration metadata for witness checks and VG audit records.
+init proofs/Rind/HypothesisWitness.lean rind.witness.checked
+init proofs/Rind/HypothesisWitness.lean rind.witness.rind.requireWitness
+init proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.constExt
+init proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.moduleExt
+
+# Proof helpers.
+partial proofs/Rind/AssemblyAxiom.lean Rind.AssemblyAxiom.conjuncts
+partial proofs/Rind/AssemblyAxiom.lean Rind.AssemblyAxiom.elems
+partial proofs/Rind/HypothesisWitness.lean rind.witness.contractBinders
+partial proofs/Rind/HypothesisWitness.lean rind.witness.existentialTelescope
+partial proofs/Rind/HypothesisWitness.lean rind.witness.outsideFact
+partial proofs/Rind/HypothesisWitness.lean rind.witness.resultFields
+partial proofs/Rind/X86_64/Acct.lean rind.x86_64.acct.innermost
+partial proofs/Rind/X86_64/Sqrx8xTriProof.lean rind.x86_64.sqrx8x.wordTerms
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.holds?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.inst?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.prove?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.val?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.vals?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.go
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofRCases
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofRCasesLo
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofRCasesMed
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastElab.lean VG.FastElab.ofTerm
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean VG.FastNames.ofHead?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastNames.lean VG.FastNames.simpArgs?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.Tree.build
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.Tree.toSyntax
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastOps.lean VG.FastOps.toTree
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.close
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.elems?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.emptyBlock
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.norm
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.prove
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.prove'
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.sync
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FillCode.lean VG.FillCode.unfoldVars
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/InlineMatch.lean VG.InlineMatch.build
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/InlineMatch.lean VG.InlineMatch.ctorFVars
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/InlineMatch.lean VG.InlineMatch.headReduce
+source partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/InlineMatch.lean VG.InlineMatch.reduceCalls
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.abstractCalls
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.antiUnify
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.betaAll
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.expandLit
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.kernelConst
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.kernelTerm
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.reaches
+source partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.replaceFunctions
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.specialConst
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.specialConst'
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.specialTerm
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.spine
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.unfoldNotation
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.unfoldWhere
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.unfoldWrappers
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/LitShare.lean VG.LitShare.shareBlocks
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Arith.addProp
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Arith.build
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Arith.drain
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Arith.lit?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Arith.norm
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Arith.solve
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Omega.Abs.prop
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Omega.Abs.term
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Omega.atoms
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.Omega.isArithProp
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Omega.lean VG.isArith
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/PlainSimp.lean VG.plainSimpNames
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/RegionsSub.lean VG.RegionsSub.all
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/RegionsSub.lean VG.RegionsSub.mem
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lean VG.RegistrationTactics.abiConsts?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lean VG.RegistrationTactics.abiFns?
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lean VG.RegistrationTactics.eqLhs
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Registration.lean VG.RegistrationTactics.toSigContract
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.andIntros
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.visit
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SigEval.lean VG.Sig.Eval.visitCore
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.forallProof
+source partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.listElems
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.globalNames
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.setInfo
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TacticTemplate.lean VG.TacticTemplate.subst
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean VG.checksWithHole
+partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean VG.decAnd
+partial proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.axiomsOf
+partial proofs/verified-garbage/VerifiedGarbage/TCB/AuditRecords.lean VG.AuditRecords.overridesOf
+
+# VG evaluation helpers. Terms produce separate private implementations.
+unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.evalCodes
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.evalCodes
+unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.evalOnce
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.materializeTemplate
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.materializeValue
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.elab.materialize_table
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.elab.materialize_table
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.elab.materialize_table
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/LitHidden.lean VG.LitHidden.taintDecideLit
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean VG.elab.taint_decide_all
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean VG.taintDecideCTAt
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintOps.lean VG.TaintOps.hintOf
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintSum.lean VG.TaintSum.hintChecked
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintTactic.lean VG.taintDecideAt
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueMx.lean elab.keep_for_ops%
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueScrub.lean elab.keep_for%
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/MlKem/X86_64/NttR/Lit.lean VG.elab.materialize_pushed
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Weierstrass/AArch64/Forward/Snapshot.lean elab.forward_state
+source unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Weierstrass/X86_64/FieldErase.lean VG.Proof.Weierstrass.X86_64.elab.def_literal
+
+# Elaborated where clauses, derived equality, and unsafe term implementations.
+compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/FastDecide.lean VG.FastDecide.instBEqVal.beq
+compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.replaceFunctions.put
+compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.unfoldNotation.go
+compiled partial proofs/verified-garbage/VerifiedGarbage/Proof/Framework/SpecApis.lean VG.SpecApis.listElems.go
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.block
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.cond
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.go
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.codeToExprUnsafe.instr
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.evalCodes.unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.evalCodes.unsafe_4
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.materializeTemplate.unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG.Lit.materializeValue.unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG._aux_VerifiedGarbage_Proof_Framework_Lit___elabRules_VG_commandMaterialize_table____1.unsafe_13
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG._aux_VerifiedGarbage_Proof_Framework_Lit___elabRules_VG_commandMaterialize_table____1.unsafe_5
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/Lit.lean VG._aux_VerifiedGarbage_Proof_Framework_Lit___elabRules_VG_commandMaterialize_table____1.unsafe_8
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/LitHidden.lean VG.LitHidden.taintDecideLit.unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintBatch.lean VG._aux_VerifiedGarbage_Proof_Framework_TaintBatch___elabRules_VG_tacticTaint_decide_all_1.unsafe_3
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintCT.lean VG.taintDecideCTAt.unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintOps.lean VG.TaintOps.hintOf.unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintSum.lean VG.TaintSum.hintChecked.unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/TaintTactic.lean VG.taintDecideAt.unsafe_4
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueMx.lean «_aux_VerifiedGarbage_Proof_Framework_X86_64_ResidueMx___elabRules_termKeep_for_ops%_____1».unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Framework/X86_64/ResidueScrub.lean «_aux_VerifiedGarbage_Proof_Framework_X86_64_ResidueScrub___elabRules_termKeep_for%_____1».unsafe_3
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/MlKem/X86_64/NttR/Lit.lean VG.«_aux_VerifiedGarbage_Proof_MlKem_X86_64_NttR_Lit___elabRules_VG_commandMaterialize_pushed_:=__1».unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Weierstrass/AArch64/Forward/Snapshot.lean «_aux_VerifiedGarbage_Proof_Weierstrass_AArch64_Forward_Snapshot___elabRules_commandForward_state_:=__1».unsafe_1
+compiled unsafe proofs/verified-garbage/VerifiedGarbage/Proof/Weierstrass/X86_64/FieldErase.lean VG.Proof.Weierstrass.X86_64.«_aux_VerifiedGarbage_Proof_Weierstrass_X86_64_FieldErase___elabRules_VG_Proof_Weierstrass_X86_64_command_Def_literal_:=__1».unsafe_1

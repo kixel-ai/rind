@@ -249,6 +249,7 @@ if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
     exit 1
 fi
 out=.tmp/prove
+root=$PWD
 mkdir -p "$out"
 # Each Lean phase runs as many jobs at once as fit in the memory this run may
 # use: the host's, or its cgroup v2 cap's where less (`admin/memory-budget`),
@@ -1469,6 +1470,7 @@ vg() {
     # VG's contract from VG's theorem, which `AvxIfma.Axioms` pins to Lean's
     # standard axioms.
     (cd proofs/verified-garbage && lake build vg-cosim vg-print AvxIfma)
+    (cd proofs/verified-garbage && olean_audit AvxIfma:modules Cosim.Main Cosim.PrintMain)
     local vgprint=proofs/verified-garbage/.lake/build/bin/vg-print
     if [[ ! -x $vgprint ]]; then
         echo "admin/prove: lake build did not produce $vgprint" >&2
@@ -1824,6 +1826,99 @@ lean_deps() {
     fi
 }
 
+# Intersect transitive imports with Lake's inventory of the local libraries,
+# including path dependencies. With no arguments replay the default libraries.
+repo_closure() {
+    local dir=$1 roots modules target
+    shift
+    if [[ $# == 0 ]]; then
+        python3 - >"$dir/targets" <<'PY'
+import tomllib
+root = tomllib.load(open("lakefile.toml", "rb"))
+if not set(root["defaultTargets"]) <= {lib["name"] for lib in root["lean_lib"]}:
+    raise SystemExit("admin/prove: a default target of proofs/lakefile.toml is not a lean_lib")
+print(*root["defaultTargets"])
+PY
+        read -r -a roots <"$dir/targets"
+        set -- "${roots[@]/%/:modules}"
+    fi
+    for target in "$@"; do
+        case $target in
+        *:modules) lake query --text "$target" ;;
+        *) printf '%s\n' "$target" ;;
+        esac
+    done >"$dir/roots"
+    mapfile -t modules <"$dir/roots"
+    if ((${#modules[@]} == 0)); then
+        echo "admin/prove: no modules to audit" >&2
+        return 1
+    fi
+    modules=("${modules[@]/#/+}")
+    # In batches, and the replay's modules through a file, since Windows caps a
+    # command line at 32,767 characters and the modules' names take more.
+    printf '%s\n' "${modules[@]/%/:transImports}" | xargs -n 256 lake query --json >"$dir/imports"
+    python3 - "$dir" >"$dir/modules" <<'PY'
+import json, sys, tomllib
+from pathlib import Path
+
+d = Path(sys.argv[1])
+roots = set((d / "roots").read_text().split())
+imported = {m for line in (d / "imports").open() for m in json.loads(line)}
+# Asking Lake for Rind:modules in a spec-only checkout would read imports
+# of proofs whose Rust translations only the full Lean job generates.
+# Use the local libraries' source directories from the Lake manifests.
+root = tomllib.loads(Path("lakefile.toml").read_text())
+packages = [(Path("."), root)]
+for req in root.get("require", []):
+    if "path" in req:
+        path = Path(req["path"])
+        packages.append((path, tomllib.loads((path / "lakefile.toml").read_text())))
+dirs = {path / lib.get("srcDir", ".") for path, pkg in packages for lib in pkg["lean_lib"]}
+repo = {m for m in imported if any((base / (m.replace(".", "/") + ".lean")).is_file() for base in dirs)}
+print(*sorted(roots | (imported & repo)), sep="\n")
+PY
+}
+
+olean_audit() {
+    local dir
+    # Keep the @file argument relative even under MSYS, which can leave
+    # an absolute path following @ untranslated for native Lean.
+    dir=$(mktemp -d "$(realpath --relative-to=. "$root/$out")/olean-audit.XXXXXX")
+    repo_closure "$dir" "$@"
+    lake env lean --run "$root/admin/olean-audit.lean" "$root/admin/tcb-allowlist" --executable "@$dir/modules"
+    rm -rf "$dir"
+}
+
+# Exercise both legacy files and real three-part modules. Require every
+# diagnostic, so one rejection cannot mask an unrelated missing check.
+olean_audit_fixtures() {
+    local dir=$root/$out/olean-audit-fixtures src=$root/admin/olean-audit-fixtures m want
+    rm -rf "$dir"
+    mkdir -p "$dir/OleanAuditFixture"
+    for m in Pinned ImplementedBy TrustCompiler Module; do
+        lake env lean --root="$src" -o "$dir/OleanAuditFixture/$m.olean" "$src/OleanAuditFixture/$m.lean"
+    done
+    local audit=(lake env lean --run "$root/admin/olean-audit.lean" "$src/allowlist")
+    LEAN_PATH=$dir "${audit[@]}" OleanAuditFixture.Pinned
+    if LEAN_PATH=$dir "${audit[@]}" OleanAuditFixture.{ImplementedBy,TrustCompiler,Module} 2>"$dir/rejected"; then
+        echo "admin/prove: the .olean audit accepted the negative fixtures" >&2
+        return 1
+    fi
+    for want in 'ImplementedBy: implemented_by slow' 'TrustCompiler: trusted uses Lean.trustCompiler' \
+        'Module: implemented_by slow' 'Module: csimp useFast' 'Module: extern external' \
+        'Module: specialized is not a theorem' \
+        'Module: export exported' 'Module: init state' 'Module: partial loop' \
+        'Module: helper._unsafe_rec is reserved' 'Module: impostor._unsafe_rec is reserved' \
+        'Module: unsafe Fake.ctorIdx._impl' \
+        'Module: nativeOne._native.native_decide.ax_' 'Module: nativeTwo._native.decide.ax_'; do
+        if ! grep -qF "$want" "$dir/rejected"; then
+            cat "$dir/rejected" >&2
+            echo "admin/prove: the .olean audit did not report $want" >&2
+            return 1
+        fi
+    done
+}
+
 # Replays the declarations of the modules the proofs build from this
 # repository through a fresh copy of Lean's kernel, as
 # `admin/kernel-replay.lean` describes, so the axioms `#print axioms` pins in
@@ -1837,7 +1932,7 @@ lean_deps() {
 # the external kernels, which `--fast` skips. From `proofs/`, after the
 # build.
 kernel_replay() {
-    local dir=$PWD/../$out/kernel-replay roots libs modules
+    local dir=$PWD/../$out/kernel-replay
     rm -rf "$dir"
     mkdir -p "$dir" "$dir/export"
     lake env lean -o "$dir/KernelReplayFixture.olean" KernelReplayFixture.lean
@@ -1849,35 +1944,7 @@ kernel_replay() {
         echo "admin/prove: the kernel replay failed on proofs/KernelReplayFixture.lean without rejecting its theorem" >&2
         return 1
     fi
-    python3 - >"$dir/targets" <<'PY'
-import tomllib
-root = tomllib.load(open("lakefile.toml", "rb"))
-libs = [lib["name"] for lib in root.get("lean_lib", [])]
-for req in root.get("require", []):
-    if "path" in req:
-        dep = tomllib.load(open(f"{req['path']}/lakefile.toml", "rb"))
-        libs += [f"@{dep['name']}/{lib['name']}" for lib in dep.get("lean_lib", [])]
-if not set(root["defaultTargets"]) <= set(libs):
-    raise SystemExit("admin/prove: a default target of proofs/lakefile.toml is not a lean_lib")
-print(*root["defaultTargets"])
-print(*libs)
-PY
-    { read -r -a roots && read -r -a libs; } <"$dir/targets"
-    lake query --text "${roots[@]/%/:modules}" >"$dir/roots"
-    lake query --text "${libs[@]/%/:modules}" >"$dir/repo"
-    mapfile -t modules <"$dir/roots"
-    modules=("${modules[@]/#/+}")
-    # In batches, and the replay's modules through a file, since Windows caps a
-    # command line at 32,767 characters and the modules' names take more.
-    printf '%s\n' "${modules[@]/%/:transImports}" | xargs -n 256 lake query --json >"$dir/imports"
-    python3 - "$dir" >"$dir/modules" <<'PY'
-import json, sys
-d = sys.argv[1]
-roots = set(open(f"{d}/roots").read().split())
-repo = set(open(f"{d}/repo").read().split())
-imported = {m for line in open(f"{d}/imports") for m in json.loads(line)}
-print(*sorted(roots | (imported & repo)), sep="\n")
-PY
+    repo_closure "$dir"
     # The replay checks `LEAN_NUM_THREADS` chunks at once, through `lean -j`,
     # since `lean --run` ignores the variable and would otherwise run one per
     # CPU. A chunk peaks as the kernel checks its heaviest module, as
@@ -1936,6 +2003,7 @@ spec_server_build() {
         # Its import closure leaves out the proofs whose checks set
         # `lake_build`'s memory floor, so it takes one job per CPU by default.
         LEAN_NUM_THREADS=${LEAN_NUM_THREADS:-$(nproc)} lake_build spec-server
+        olean_audit Rind.SpecTest.Server
     )
     # It reads the models from the `.olean` files that build just wrote, which
     # a `spec-tests` run given `SPEC_TESTS_SERVER` lacks.
@@ -1995,6 +2063,8 @@ rind_isa() {
     mkdir -p "$dir"
     # All of `RindIsa`, so a contract no proven program imports yet builds too.
     (cd proofs/verified-garbage && lake build -q rind-asm RindIsa)
+    # A later cold dependency build can clean the standalone VG outputs.
+    (cd proofs/verified-garbage && olean_audit RindIsa.Main)
     proofs/verified-garbage/.lake/build/bin/rind-asm aarch64 >"$dir/want"
     proofs/verified-garbage/.lake/build/bin/rind-asm x86_64 >>"$dir/want"
     # Match every marked block to its HOL object, including the final RET.
@@ -6173,7 +6243,7 @@ rind_isa
 # A host that skipped the vectors, Windows, or a `--fast` run, which skipped
 # the external kernels, has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} && -z $fast ]]; then
-    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/external-kernels admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/external-kernels admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
@@ -6259,6 +6329,10 @@ if [[ ${#skipped[@]} -eq 0 ]]; then
 fi
 echo "admin/prove: replaying Lean declarations" >&2
 kernel_replay
+echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
+olean_audit_fixtures
+# The modules the kernel replay checked, `Rind` and its repository imports.
+lake env lean --run ../admin/olean-audit.lean ../admin/tcb-allowlist "@../$out/kernel-replay/modules"
 cd ..
 release lake
 # The workflow's `spec-server-build` job links the server once. Its

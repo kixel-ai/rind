@@ -23,4 +23,3 @@ Decided 2026-12-14 (maintainer, `/quest-plan`): ✅ verify every `bv_decide` LRA
 ## Related
 
 - [Drop con-ron, resolve nanoda on demand, and move nanoda to a weekly Rind-only check](/quest/m0/nightly-green/drop-con-ron-weekly-nanoda.md) - shifts verification budget from redundant Lean kernels to real TCB gaps
-- [Compiled .olean and ledger checks audit compiler overrides and kernel bypasses](/quest/m1/olean-tcb-audit.md) - sibling TCB closure work

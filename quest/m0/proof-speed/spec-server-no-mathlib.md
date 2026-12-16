@@ -25,4 +25,3 @@ Decided 2026-12-14 (maintainer, `/quest-plan`): ✅ decouple executable Lean spe
 ## Related
 
 - [Proof checks run fast on pushes and dev, with strict full verification on release gates](/quest/m0/proof-speed/README.md) - overarching proof speed epic
-- [Compiled .olean and ledger checks audit compiler overrides and kernel bypasses](/quest/m1/olean-tcb-audit.md) - governs any `@[csimp]` additions in `Rind/SpecTest/`

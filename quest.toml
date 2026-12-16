@@ -244,6 +244,7 @@ inputs = [
   "admin/prove-bytes-test",
   "admin/prove-fork-dependents",
   "admin/prove-fork-dependents-test",
+  "admin/tcb-allowlist",
   "admin/translation-cache-test",
   "admin/translation-cache.sh",
   "admin/upstream",
