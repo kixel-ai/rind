@@ -11,9 +11,9 @@ open VG Rind.AArch64 Rind.AArch64.BignumEq rind.aarch64.taint
 The lengths m and n (x0, x2) and the limbs' addresses (x1, x3) are public;
 every limb may differ. The check covers the whole inline block up to the
 final RET's offset: both orders of m and n, `m = n`, and zero lengths. The
-loops' bounds and addresses follow the lengths; the limbs reach only the
-accumulator x5, the reused x2 and the result. It assumes nothing about
-the flags or any other register.
+loops' bounds and addresses follow the lengths; the limbs reach only the load
+register x4, the accumulator x5, the reused x2, the flags and the result. It assumes
+nothing about the flags or any other register.
 -/
 
 namespace rind.aarch64.bignumEq

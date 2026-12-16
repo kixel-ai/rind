@@ -11,7 +11,8 @@ open VG Rind.AArch64 Rind.AArch64.BignumModAdd rind.aarch64.taint
 The length k (x0) and the addresses of z, x, y and m (x1 to x4) are public;
 every limb may differ. The check covers the whole inline block, including
 k = 0. The loops' bounds and byte offsets follow k; the limbs reach only
-x7 to x9, the flags inside the loops, and the stored limbs. It assumes
+x7 to x9, the flags from the first limb operation through
+the later steps that read them, including at exit, and the stored limbs. It assumes
 nothing about the flags or any other register.
 -/
 
