@@ -1,6 +1,6 @@
-//! Runs each x86_64 intrinsic `Simd.lean`, `Argon2Simd.lean`, and
-//! `Poly1305x4Model.lean` model on this CPU and prints Lean checks that each
-//! model computes what the instruction did: every immediate the instruction reads, zero and all-ones
+//! Runs each x86_64 intrinsic `Simd.lean` and `Argon2Simd.lean` model on this
+//! CPU and prints Lean checks that each model computes what the
+//! instruction did: every immediate the instruction reads, zero and all-ones
 //! lanes, and random inputs from a fixed seed. `admin/prove` builds and
 //! checks it, so the instructions run on the machine that checks the models.
 //!
@@ -211,7 +211,7 @@ fn main() {
         .flat_map(|&a| [(a, 0), (a, u128::MAX), (a, rng.u128())])
         .collect();
     let mut out = String::from(
-        r#"import Rind.X86_64.Poly1305x4Model
+        r#"import Rind.X86_64.Argon2Simd
 open Aeneas Aeneas.Std Result
 
 private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
@@ -627,7 +627,7 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
             format!("{}#64", r as u64),
         );
     }
-    // The four-way Poly1305's, which `Poly1305x4Model.lean` models.
+    // The four-way Poly1305's.
     for &(a, b) in &pairs {
         // SAFETY: SSE2 is part of the x86_64 baseline.
         let r = unsafe { _mm_unpacklo_epi32(v(a), v(b)) };

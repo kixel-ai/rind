@@ -179,22 +179,6 @@ no value here depends on it.
 
 open Aeneas Aeneas.Std Result rind.simd
 
-/-- `_mm256_cvtepu32_epi64`, `VPMOVZXDQ`: each 32-bit lane zero-extended. -/
-def core.core_arch.x86.avx2._mm256_cvtepu32_epi64 (a : core.core_arch.x86.__m128i) :
-    Result core.core_arch.x86.__m256i :=
-  ok (ofLanes64x4 fun i => (lane32 a i).setWidth 64)
-
-/-- `_mm256_extracti128_si256::<IMM1>`, `VEXTRACTI128`: the half that bit 0 of
-`IMM1` selects. -/
-def core.core_arch.x86.avx2._mm256_extracti128_si256 (IMM1 : Std.I32) (a : core.core_arch.x86.__m256i) :
-    Result core.core_arch.x86.__m128i :=
-  ok (half a (IMM1.bv.toNat % 2))
-
-/-- `_mm_unpacklo_epi32`, `PUNPCKLDQ`: interleave the low two words. -/
-def core.core_arch.x86.sse2._mm_unpacklo_epi32 (a b : core.core_arch.x86.__m128i) :
-    Result core.core_arch.x86.__m128i :=
-  ok (lane32 b 1 ++ lane32 a 1 ++ lane32 b 0 ++ lane32 a 0)
-
 namespace rind.x86_64.poly1305x4_model
 
 open core.core_arch.x86.avx core.core_arch.x86.avx2 core.core_arch.x86.sse2

@@ -5691,8 +5691,8 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   The AWS and Vale docstrings quote [pinned upstream excerpts](upstream-statements/README.md).
 - `Rind/X86_64/Simd.lean`: models of the x86_64 intrinsics rind's AES,
   AES-GCM setup, partial blocks, by-8 and by-16 kernels, point select,
-  two- and six-block ChaCha20 kernels, multi-way Keccak kernels, eight-way ML-KEM
-  sampler, and Ed25519 AVX2 multiplication call;
+  two- and six-block ChaCha20 kernels, four-way Poly1305, multi-way Keccak
+  kernels, eight-way ML-KEM sampler, and Ed25519 AVX2 multiplication call;
   `Rind/X86_64/AesGcmModel.lean`: a hand model, over those intrinsics, of its
   PCLMULQDQ GHASH, by-8 AES-GCM, and AVX-512 by-16 AES-GCM, whose raw
   pointers, `transmute` constants, `as_chunks`, and zipped iterators Aeneas

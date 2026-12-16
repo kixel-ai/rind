@@ -8,7 +8,7 @@ set_option linter.style.nameCheck false
 open Aeneas Aeneas.Std Result
 
 /-!
-# x86_64's vectors and the intrinsics rind's AES-GCM, ChaCha20, Keccak, point select, RSA gather, and Ed25519 AVX2 multiplication call
+# x86_64's vectors and the intrinsics rind's AES-GCM, ChaCha20, Poly1305, Keccak, point select, RSA gather, and Ed25519 AVX2 multiplication call
 
 `core::arch` implements each intrinsic with an LLVM builtin, which Aeneas
 cannot translate, so these model them by hand, each as Intel's Software
@@ -231,6 +231,11 @@ def core.core_arch.x86.aes._mm_aesdeclast_si128 (a roundKey : core.core_arch.x86
 def core.core_arch.x86.aes._mm_aesimc_si128 (a : core.core_arch.x86.__m128i) :
     Result core.core_arch.x86.__m128i :=
   ok (invMixColumns a)
+
+/-- `_mm_unpacklo_epi32`, `PUNPCKLDQ`: interleave the low two words. -/
+def core.core_arch.x86.sse2._mm_unpacklo_epi32 (a b : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m128i :=
+  ok (lane32 b 1 ++ lane32 a 1 ++ lane32 b 0 ++ lane32 a 0)
 
 /-- `_mm_unpacklo_epi64`, `PUNPCKLQDQ`: the low 64-bit lanes of `a` then `b`, `a`'s lowest. -/
 def core.core_arch.x86.sse2._mm_unpacklo_epi64 (a b : core.core_arch.x86.__m128i) :
@@ -456,6 +461,17 @@ def core.core_arch.x86.avx2._mm256_permute2x128_si256 (IMM8 : Std.I32)
   ok (ofHalves fun j =>
     let sel := IMM8.bv.toNat / 16 ^ j % 16
     if sel / 8 % 2 = 1 then 0 else [half a 0, half a 1, half b 0, half b 1][sel % 4]!)
+
+/-- `_mm256_cvtepu32_epi64`, `VPMOVZXDQ`: each 32-bit lane zero-extended. -/
+def core.core_arch.x86.avx2._mm256_cvtepu32_epi64 (a : core.core_arch.x86.__m128i) :
+    Result core.core_arch.x86.__m256i :=
+  ok (ofLanes64x4 fun i => (lane32 a i).setWidth 64)
+
+/-- `_mm256_extracti128_si256::<IMM1>`, `VEXTRACTI128`: the half that bit 0 of
+`IMM1` selects. -/
+def core.core_arch.x86.avx2._mm256_extracti128_si256 (IMM1 : Std.I32) (a : core.core_arch.x86.__m256i) :
+    Result core.core_arch.x86.__m128i :=
+  ok (half a (IMM1.bv.toNat % 2))
 
 /-! ## 512-bit vectors
 
