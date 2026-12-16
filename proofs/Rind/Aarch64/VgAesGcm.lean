@@ -364,13 +364,7 @@ const ROUNDS: usize = 12;
         tag
     }
 
-    pub fn open(
-        &self,
-        nonce: &[u8; 12],
-        aad: &[u8],
-        inout: &mut [u8],
-        tag: &[u8; 16],
-    ) -> bool {
+    pub fn open(&self, nonce: &[u8; 12], aad: &[u8], inout: &mut [u8], tag: &[u8; 16]) -> bool {
         let (data, len) = (inout.as_mut_ptr(), inout.len());
         // SAFETY: as in `seal`, with `tag` 16 readable bytes.
         let valid = unsafe {

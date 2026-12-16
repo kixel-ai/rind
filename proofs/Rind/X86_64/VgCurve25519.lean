@@ -73,12 +73,7 @@ open Aeneas Aeneas.Std Result rind.spec
         (expanded, public)
     }
 
-    pub fn ed25519_sign(
-        self,
-        expanded: &[u8; 64],
-        public: &[u8; 32],
-        msg: &[u8],
-    ) -> [u8; 64] {
+    pub fn ed25519_sign(self, expanded: &[u8; 64], public: &[u8; 32], msg: &[u8]) -> [u8; 64] {
         let _mcdt = low::Mcdt::enter();
         let mut out = [0u8; 64];
         let mut scratch = Scratch::<1024>::new();
