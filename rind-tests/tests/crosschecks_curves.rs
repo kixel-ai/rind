@@ -58,6 +58,7 @@ macro_rules! ec_crosschecks {
             };
             use proptest::collection::vec;
             use proptest::prelude::*;
+            use proptest::test_runner::{RngSeed, TestRunner, contextualize_config};
             use rind::ecdsa::{self, sign, verify};
 
             mod ec_oracle {
@@ -79,13 +80,19 @@ macro_rules! ec_crosschecks {
             /// another message, agree on the same secret with a peer's
             /// point, uncompressed or compressed, and refuse it with a
             /// bit of its `y` flipped, off the curve. Every case draws new
-            /// inputs, so only the number of `cases` matters.
-            fn ec_oracle(cases: impl ExactSizeIterator<Item = usize>) {
-                let cases = u32::try_from(cases.len()).unwrap();
-                proptest!(ProptestConfig::with_cases(cases), |(
-                    message in vec(any::<u8>(), 0..300),
-                    flip in any::<prop::sample::Index>(),
-                )| {
+            /// inputs: a fixed `PROPTEST_RNG_SEED` is mixed with the shard's
+            /// first case, or every shard would repeat the same draws.
+            fn ec_oracle(mut cases: impl ExactSizeIterator<Item = usize>) {
+                let count = u32::try_from(cases.len()).unwrap();
+                // `proptest!` would read the environment again, undoing the mix.
+                let mut config = contextualize_config(ProptestConfig::with_cases(count));
+                config.source_file = Some(file!());
+                if let RngSeed::Fixed(seed) = &mut config.rng_seed {
+                    // The high half, so that nearby seeds share no shard's draws.
+                    *seed ^= u64::try_from(cases.next().unwrap()).unwrap() << 32;
+                }
+                let inputs = (vec(any::<u8>(), 0..300), any::<prop::sample::Index>());
+                let result = TestRunner::new(config).run(&inputs, |(message, flip)| {
                     use sha2::Digest;
                     let oracle = crate::oracle::$curve();
                     let ours = ecdsa::KeyPair::generate(&sign::$ours_fixed).unwrap();
@@ -124,7 +131,9 @@ macro_rules! ec_crosschecks {
                     off_curve[1 + len + bit / 8] ^= 1 << (bit % 8);
                     prop_assert!(ours.agree(&off_curve).is_err());
                     prop_assert_eq!(crate::oracle::Nist::agree(&oracle, scalar, &off_curve), None);
+                    Ok(())
                 });
+                result.unwrap();
             }
 
             // Each case generates keys on both sides, which is slow under emulation.
