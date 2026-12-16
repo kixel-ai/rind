@@ -1137,13 +1137,13 @@ mod tests {
         }
     }
 
-    fn wycheproof_p521_ecpoint(cases: impl Iterator<Item = usize>) {
+    fn wycheproof_p521_ecpoint(cases: impl Iterator<Item = usize>, _test_name: &str) {
         let tests = wycheproof::<EcdhTest>("ecdh_secp521r1_ecpoint_test.json");
         assert_eq!(tests.len(), P521_ECPOINTS);
         check_nist_ecdh(cases.map(|case| tests[case].clone()), &ECDH_P521, 66);
     }
 
-    fn wycheproof_p521_spki(cases: impl Iterator<Item = usize>) {
+    fn wycheproof_p521_spki(cases: impl Iterator<Item = usize>, _test_name: &str) {
         let tests = wycheproof::<EcdhTest>("ecdh_secp521r1_test.json");
         assert_eq!(tests.len(), P521_SPKIS);
         check_nist_ecdh_spki(cases.map(|case| tests[case].clone()), &ECDH_P521, 66);

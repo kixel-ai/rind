@@ -88,7 +88,7 @@ mod multiplications_match_double_and_add {
     }
 }
 
-fn multiplications_match_double_and_add(cases: impl Iterator<Item = usize>) {
+fn multiplications_match_double_and_add(cases: impl Iterator<Item = usize>, _test_name: &str) {
     let point = CURVE_GENERATOR.slow_multiply(&Scalar::small_u64(5));
     let slices = point.build_slices();
     let point_doublings = Doublings::new(&point);

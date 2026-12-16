@@ -2,7 +2,8 @@
 
 /// Splits one test's `$cases` cases into a test per shard, which nextest runs
 /// in parallel: shard `s` of `n` hands `$run` the indices `s`, `s + n`, and so
-/// on. `$run` asserts its corpus holds `$cases` cases. Takes a module of its
+/// on, and the shard test's fully qualified name, which proptest needs to fork.
+/// `$run` asserts its corpus holds `$cases` cases. Takes a module of its
 /// own, whose `shards_cover_every_case` fails unless the shards listed run each
 /// case exactly once.
 macro_rules! sharded {
@@ -16,7 +17,7 @@ macro_rules! sharded {
         $(
             #[test]
             fn $name() {
-                $run(cases($shard));
+                $run(cases($shard), concat!(module_path!(), "::", stringify!($name)));
             }
         )+
 
