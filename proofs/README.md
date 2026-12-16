@@ -52,8 +52,8 @@ and the lemmas Mathlib and Aeneas prove:
 | Trusted | For | What checks it |
 |---|---|---|
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](allowed-axioms.jsonl), the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. This checks the shape of the claim, without rerunning the checker. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
-| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
-| [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
+| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [The drop of every type `zeroing.rs` checks](#release-drop-glue) has a separate ELF proof, except `rind::KeyPair`'s dispatch to its variants'; the six SLH-DSA `s` sets have none | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
+| [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | its semantics of the instruction subset it interprets, its path exploration, the stack, feature cache and heap blocks are disjoint from the value, CPU detection preserves the value and selects supported instructions, and `__rust_dealloc` and `memset` keep the ABI | review of the interpreter, comparison with the Lean certificate on both targets, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
 | Contracts of routines rind adds to VG's, `verified-garbage/RindIsa/Spec/` | each states what a caller of the routine relies on, as VG's `Spec/` does | review; `RindIsa/Spec/Cbc.lean`'s decryption contract is VG's `aesDecryptContract` but for the key schedule it reads, which its `#guard`s check against the schedules rind's AES-NI decryption keys hold |
@@ -962,30 +962,84 @@ For Linux x86_64 and aarch64, `admin/prove lean` builds
 [one downstream instantiation](../admin/drop-glue.rs) of
 `core::ptr::drop_in_place::<T>` per type with optimizations, aborting panics
 and no LTO. The helper exports each target's `size_of::<T>()`. The proof
-covers these release objects. Other code generation, including copies
-inlined into downstream callers, and heap and stack scratch are outside it.
+covers these release objects and the heap blocks their drops free. Other
+code generation, including copies inlined into downstream callers, and
+stack scratch are outside it.
 
-[The lifter](../admin/drop-glue) follows the ELF relocations into the same
-release rlib that the byte check uses. It recognizes a tail call, or a
-call with `self` saved and restored followed by a tail call. It checks the
-complete instruction sequences and relocation sites, kinds, targets and
-addends, rejecting any other form. On x86_64 both the cached and cold
-paths reach the same argument setup. Either feature branch tail-calls a
-proved wipe. The lifter, ELF tools, linker, calling conventions and disjoint
-stack are trusted. We assume `FEATURES` is disjoint from the value and
-selects supported instructions, and `detect_once` returns a valid mask,
-preserves callee-saved registers and leaves the value untouched.
+The helper is the manifest. [`admin/drop-manifest`](../admin/drop-manifest),
+which `just ci` runs on any change to it, `rind/src/zeroize_on_drop.rs`,
+`rind/src/high/signature/any.rs` or `rind-tests/tests/zeroing.rs`, fails
+unless it names every type `zeroing.rs` checks. Under rind's `zeroize`
+feature, which CI tests `zeroing.rs` with, each checked type must implement
+`ZeroizeOnDrop`, which rind implements only in `zeroize_on_drop.rs`; the
+script fails if any other file under `rind/src` names the trait, or if that
+file names it anywhere it cannot read as an impl. It
+requires a line per type listed there and, for a generic type, one
+per parameter set `zeroing.rs` instantiates. `rind::KeyPair` has no drop of
+its own and keeps its tag; its variants are listed, except the six SLH-DSA
+`s` sets, which `zeroing.rs` does not instantiate either, with a `Boxed` line,
+named `drop_boxed_*`, for each variant `any.rs` boxes. The enum's own glue,
+which picks the variant's drop by the tag and passes it the payload, is not
+lifted yet: that it calls the right drop at the right offset is trusted. The lifter fails
+unless the object exports exactly the entries the helper declares, each by
+its own symbol, so glue LLVM merges into an alias is lifted from the
+section that holds it and still listed under its own name and size.
 
-`rind-asm drops` must match the lifted calls and sizes on both targets.
-[Drop.lean](verified-garbage/RindIsa/Drop.lean) proves the calls stay within
-the object and compose to a whole-value wipe from arbitrary memory.
+[The lifter](../admin/drop-glue) runs each entry symbolically, following
+direct calls and tail calls through the ELF relocations into the same
+release rlib that the byte check uses. Every path is explored: a switch on
+an enum discriminant, a null pointer or a single bit (AArch64 TBZ, TBNZ and
+TST) forks, pruned only by the outcomes the path already fixed (a constant
+wider than the zero-extended field it is compared with never equals it, and
+a bit above that width is clear), and each FEATURES test forks once per path. It records
+each path's effects in order: calls of the proven wipes and `memset(p, 0,
+n)`, stores of zero (immediates, the zero register, or vector registers
+cleared by `xorps`, `pxor`, `vxorps`, `vpxor` or `movi`, so unrolled vector loops
+count), other stores, and `__rust_dealloc`. Pointers and lengths are
+tracked as offsets into the value or into a block whose pointer a field held
+on entry, so a length may be such a field.
 
-| Type | Bytes | Calls in order (offset + length) |
-| --- | ---: | --- |
-| `agreement::PrivateKey` | 240 | 0 + 240 |
-| `agreement::SharedSecret` | 67 | 0 + 67 |
-| `hmac::Key` | 160 | 0 + 160 |
-| `ed25519::KeyPair` | 304 | 200 + 104, 0 + 200 |
+An indirect transfer is followed only where relocations name its target:
+AArch64 BLR, or an x86 CALL or JMP, through a register holding a relocated
+symbol's address, including one loaded from a static table's slot; an x86
+CALL or JMP through a GOT or static table slot; and an x86 jump table whose
+index is constant or bounded by the path's unsigned compares. Any other stops
+its path: AArch64 BR, a function pointer read from the value or its heap
+blocks (as through an HPKE key's `ops`), a table slot without its own
+relocation, or a jump table index no compare narrowed.
+
+Anything else also stops its path: an instruction outside the interpreted
+subset, a call into a panic, a read of freed memory or of bytes only partly
+stored, a loop on an unknown bound, or a callee-saved register not restored.
+The other paths still run, then the lifter fails, listing every stop and
+printing no certificate.
+
+The lifter's instruction semantics, the ELF tools, linker, calling conventions
+and disjoint stack are trusted. We assume `FEATURES` is disjoint from the value
+and selects supported instructions, `detect_once` returns a valid mask,
+preserves callee-saved registers and leaves the value untouched, and
+`__rust_dealloc` and `memset` keep the ABI and touch only their arguments.
+
+`rind-asm drops <arch>` must match the lifted effects and sizes on each
+target. [Drop.lean](verified-garbage/RindIsa/Drop.lean) checks by `decide`
+that each entry of the certificate has a path, and for each path: writes to
+the value have constant lengths within it, the last write to every byte is a wipe, and each freed block was
+wholly wiped before `__rust_dealloc` (byte by byte for a constant length,
+or by one wipe of the same symbolic length after any other write) and is
+untouched after. No write to a block freed with a constant length may pass
+that length. The check does not bound the earlier writes to a block freed with
+a symbolic length, or any write to a block the path never frees. A `Boxed`
+wrapper's pointer is no secret, so its entry is marked `block`: every path must instead leave the value unwritten and free
+the block its pointer names, which the heap check requires wiped. `run_eq`
+covers only the writes to the value: its model applies those and treats
+every heap wipe, store and free as leaving memory unchanged. It proves, for
+any memory and any bytes the other stores write, that the value's writes on
+a covering path leave it wiped (as it was for `block`) and change nothing
+outside it. It says nothing of what heap blocks hold afterwards: that each
+is wiped before its free rests on the `decide` check of the effect list, with
+no theorem about memory. Heap blocks are taken as disjoint from the value and
+each other, by the allocator's contract. `admin/drop-glue <arch> ... lean`
+prints the certificate entries to commit.
 
 [Zero.lean](verified-garbage/RindIsa/Zero.lean) proves the loop invariant
 for the AVX2, SSE2 and AArch64 programs. For any pointer and 64-bit length,

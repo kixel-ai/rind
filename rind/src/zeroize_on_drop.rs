@@ -4,7 +4,8 @@
 //!
 //! `tests/zeroing.rs` checks each of these, and with the `zeroize` feature
 //! requires the trait of every type it checks, so a key type it gains must
-//! gain its line here too.
+//! gain its line here too, and its release drop proof in
+//! `admin/drop-glue.rs`, which `admin/drop-manifest` checks against this list.
 
 use zeroize::ZeroizeOnDrop;
 

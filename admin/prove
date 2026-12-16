@@ -2227,15 +2227,26 @@ rind_isa() {
 
     # Check the complete downstream glue against these same release rlibs.
     # The proof is about this instantiation, with no unwinding or LTO.
-    proofs/verified-garbage/.lake/build/bin/rind-asm drops >"$dir/drops"
+    # admin/drop-manifest checks that it names every type zeroing.rs checks.
+    python3 admin/drop-manifest
+    python3 admin/drop-glue-test
+    # Lift both architectures before failing, so one run reports every
+    # instruction the lifter does not model and every certificate mismatch.
+    glue_failed=
     for arch in aarch64 x86_64; do
+        proofs/verified-garbage/.lake/build/bin/rind-asm drops "$arch" >"$dir/$arch.want"
         rustc --edition 2024 --crate-type lib -O -C panic=abort --emit=obj --target "$(triple "$arch")" \
             --extern "rind=$(<"$out/asm/$arch-rlib")" -L "dependency=$out/asm/$(triple "$arch")/release/deps" \
             admin/drop-glue.rs -o "$dir/$arch.o"
-        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch.o" >"$dir/$arch.drops"
-        diff -u "$dir/drops" "$dir/$arch.drops"
-        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch.o" rust >"$dir/$arch.rust"
+        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch.o" >"$dir/$arch.drops" || {
+            glue_failed=1
+            continue
+        }
+        diff -u "$dir/$arch.want" "$dir/$arch.drops" || glue_failed=1
+        python3 admin/drop-glue "$arch" "$tools" "$(rind_index "$arch")" "$dir/$arch.o" rust >"$dir/$arch.rust" ||
+            glue_failed=1
     done
+    [[ -z $glue_failed ]] || exit 1
     python3 admin/test-rust-mask "$tools" "$(rind_index x86_64)"
     proofs/verified-garbage/.lake/build/bin/rind-asm rust >"$dir/rust"
     cat "$dir/aarch64.rust" "$dir/x86_64.rust" >"$dir/release"
@@ -6326,7 +6337,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors or ran on Windows has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue-test admin/drop-glue.rs admin/drop-manifest rind/src/zeroize_on_drop.rs rind/src/high/signature/any.rs rind-tests/tests/zeroing.rs "$out/rind-isa/"{aarch64,x86_64}.drops admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \

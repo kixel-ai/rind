@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Fail unless admin/drop-glue.rs proves every type rind-tests/tests/zeroing.rs checks.
+
+With rind's `zeroize` feature, which `just ci` and the merge queue test
+zeroing.rs under, every type it checks must implement `ZeroizeOnDrop`, and
+rind implements that only in rind/src/zeroize_on_drop.rs. So each type named
+there needs a `glue!` line here. A generic type needs one per parameter set
+zeroing.rs instantiates its test with: `check::<P>()` in the test that uses
+the type's module, or for `MlKem` bounds, FIPS 203's expanded form, the sets
+its `expanded!` names. `Boxed` needs one per variant of `rind::KeyPair`
+that rind/src/high/signature/any.rs boxes, named `drop_boxed_*`, the only
+names admin/drop-glue certifies as wiping just the block they free.
+"""
+from pathlib import Path
+import re
+import sys
+
+# An enum of only key types has no drop of its own and keeps its tag, so its
+# variants, each a type below, carry the proof, for the parameter sets
+# zeroing.rs checks: no SLH-DSA `s` set. Its dispatch on the tag to them is
+# not lifted.
+ENUMS = {"KeyPair"}
+
+
+def fail(message):
+    sys.exit(f"admin/drop-manifest: {message}")
+
+
+def strip(ty):
+    """`crate::a::B<...>` or `rind::a::B<...>` to `a::B` and its arguments."""
+    ty = re.sub(r"\s+", "", ty)
+    ty = re.sub(r"\b(crate|rind)::", "", ty)
+    ty = ty.replace("<'_>", "").replace("<'static>", "")
+    name, _, args = ty.partition("<")
+    return name, args[:-1] if args else ""
+
+
+def uncommented(source):
+    return re.sub(r"//[^\n]*", "", source)
+
+
+def claimed(source):
+    """Each `ZeroizeOnDrop` type: its path and, if generic, its bound's trait.
+
+    Fails on any invocation or mention of the trait it cannot account for, so
+    an impl in a shape it does not read cannot drop out of the manifest.
+    """
+    source = uncommented(source)
+    if len(re.findall(r"\bwipes!", source)) != 1:
+        fail("rind/src/zeroize_on_drop.rs must invoke wipes! exactly once")
+    listed = re.search(r"\bwipes!\((.*?)\);", source, re.S)
+    if not listed:
+        fail("cannot read the wipes! list in rind/src/zeroize_on_drop.rs")
+    found = {}
+    for ty in filter(None, (t.strip() for t in listed.group(1).split(","))):
+        found[strip(ty)[0]] = None
+    rest = source[:listed.start()] + source[listed.end():]
+    impl = re.compile(r"^impl(?:<\w+:\s*([\w:]+)>)?\s+ZeroizeOnDrop\s+for\s+([^{}]+?)\s*\{\s*\}", re.M)
+    for bound, ty in impl.findall(rest):
+        name, args = strip(ty)
+        if name in found:
+            fail(f"{name} implements ZeroizeOnDrop twice")
+        found[name] = bound.rsplit("::", 1)[-1] if bound else None
+        if bool(bound) != bool(args):
+            fail(f"cannot read the parameter of {ty}")
+    # Besides the impls read above, only the import and the macro's own impl
+    # may name the trait.
+    rest = impl.sub("", rest)
+    for known in ("use zeroize::ZeroizeOnDrop;", "impl ZeroizeOnDrop for $ty {}"):
+        if rest.count(known) != 1:
+            fail(f"rind/src/zeroize_on_drop.rs must contain `{known}` once")
+        rest = rest.replace(known, "")
+    if "ZeroizeOnDrop" in rest:
+        fail("rind/src/zeroize_on_drop.rs names ZeroizeOnDrop where no impl can be read")
+    return found
+
+
+def boxed(source):
+    """The key type of each `rind::KeyPair` variant held in a `Boxed`."""
+    found = set(re.findall(r"^\s*\w+\(Boxed<(\w+::KeyPair)>\),", source, re.M))
+    for module, set_ in re.findall(r'^\s*"[\w-]+"\s+\w+\((\w+)::<(\w+)>\)\s+boxed\s*=', source, re.M):
+        found.add(f"{module}::KeyPair<{module}::{set_}>")
+    if not found:
+        fail("no boxed variant in rind/src/high/signature/any.rs")
+    return found
+
+
+def tests(source):
+    """Each test's modules (from its `use rind::...`), check sets and expanded sets."""
+    out = []
+    for body in re.split(r"^#\[test\]\s*$", source, flags=re.M)[1:]:
+        body = body.split("\n}\n", 1)[0]
+        modules = set(re.findall(r"\buse rind::(\w+)", body))
+        checks = set(re.findall(r"\bcheck::<(\w+)>\(\)", body))
+        expanded = set()
+        for group in re.findall(r"^\s*expanded!\(([^)]*)\);", body, re.M):
+            expanded |= {s.strip() for s in group.split(",") if s.strip()}
+        out.append((modules, checks, expanded))
+    return out
+
+
+def main():
+    root = Path(__file__).resolve().parent.parent
+    listing = root / "rind/src/zeroize_on_drop.rs"
+    # Only rind can implement the trait for its types, and only there.
+    for path in sorted((root / "rind/src").rglob("*.rs")):
+        if path != listing and "ZeroizeOnDrop" in uncommented(path.read_text()):
+            fail(f"{path.relative_to(root).as_posix()} names ZeroizeOnDrop outside {listing.relative_to(root).as_posix()}")
+    wanted = claimed(listing.read_text())
+    runs = tests((root / "rind-tests/tests/zeroing.rs").read_text())
+    have = {}
+    glue = (root / "admin/drop-glue.rs").read_text()
+    for name, size, ty in re.findall(r"^glue!\((\w+),\s*(\w+),\s*(.+)\);$", glue, re.M):
+        if not (name.startswith("drop_") and size == "SIZE_" + name[5:].upper()):
+            fail(f"glue line {name} {size} does not pair drop_<name> with SIZE_<NAME>")
+        path, args = strip(ty)
+        # admin/drop-glue certifies drop_boxed_* as wiping only their block.
+        if name.startswith("drop_boxed_") != (path == "Boxed"):
+            fail(f"glue line {name} must be named drop_boxed_* exactly when its type is Boxed")
+        param = args if path == "Boxed" else args.rsplit("::", 1)[-1] if args else None
+        have.setdefault(path, set()).add(param)
+    errors = []
+    for path, bound in sorted(wanted.items()):
+        if path in ENUMS:
+            continue
+        got = have.get(path, set())
+        if path == "Boxed":
+            # The block a Boxed frees is its own drop's to wipe: each boxed
+            # variant of rind::KeyPair needs its wrapper's line.
+            sets = boxed((root / "rind/src/high/signature/any.rs").read_text())
+            errors += [f"Boxed<{key}> has no glue! line" for key in sorted(sets - got)]
+            continue
+        if bound is None:
+            if not got:
+                errors.append(f"{path} has no glue! line")
+            continue
+        module = path.split("::")[0]
+        sets = set()
+        for modules, checks, expanded in runs:
+            if module in modules:
+                sets |= expanded if bound == "MlKem" else checks
+        if not sets:
+            errors.append(f"zeroing.rs instantiates no parameter set of {path}")
+        for missing in sorted(sets - got):
+            errors.append(f"{path}<{missing}> has no glue! line")
+    for error in errors:
+        print(f"admin/drop-manifest: {error}", file=sys.stderr)
+    if errors:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

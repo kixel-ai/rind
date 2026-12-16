@@ -11,11 +11,14 @@ obj, sym, _ = next(line.split("\t") for line in Path(index).read_text().splitlin
 elf, = json.loads(subprocess.check_output([
     Path(tools) / "llvm-readobj", "--elf-output-style=JSON", "--sections", "--symbols",
     "--relocations", "--expand-relocs", obj]))
-mask_offset = runpy.run_path("admin/drop-glue")["mask_offset"]
-mask_offset(elf, sym)
+namespace = runpy.run_path("admin/drop-glue")
+mask_offset, Refusal = namespace["mask_offset"], namespace["Refusal"]
+# mask_offset takes the function's section, as message_refs resolves it.
+section = ".text." + sym
+mask_offset(elf, section)
 # A second local name carries no authority. Pointing the load at it must
 # change the selected bytes, even when the previous definition still exists.
-text, = [s["Section"] for s in elf["Sections"] if s["Section"]["Name"]["Name"] == ".text." + sym]
+text, = [s["Section"] for s in elf["Sections"] if s["Section"]["Name"]["Name"] == section]
 relas = {s["Section"]["Index"] for s in elf["Sections"] if s["Section"]["Info"] == text["Index"]}
 refs, = [r["Relocs"] for r in elf["Relocations"] if r["SectionIndex"] in relas]
 target = refs[1]["Relocation"]["Symbol"]
@@ -24,13 +27,13 @@ symbol = elf["Symbols"][target["Value"]]["Symbol"]
 pool = elf["Sections"][symbol["Section"]["Value"]]["Section"]
 symbol["Value"] = 0
 pool["Size"] = 16
-original = mask_offset(elf, sym)
+original = mask_offset(elf, section)
 elf["Symbols"].append({"Symbol": dict(symbol, Value=16)})
 pool["Size"] += 16
-if mask_offset(elf, sym) != original:
+if mask_offset(elf, section) != original:
     sys.exit("unreferenced local changed the mask")
 target["Value"] = len(elf["Symbols"]) - 1
-if mask_offset(elf, sym) != original + 16:
+if mask_offset(elf, section) != original + 16:
     sys.exit("mask did not follow the relocation index")
 
 # The model reads an immutable static. The section name alone cannot
@@ -38,9 +41,9 @@ if mask_offset(elf, sym) != original + 16:
 for flags in (["SHF_ALLOC", "SHF_MERGE", "SHF_WRITE"], ["SHF_MERGE"]):
     pool["Flags"]["Flags"] = [{"Name": name} for name in flags]
     try:
-        mask_offset(elf, sym)
-    except SystemExit as error:
-        if error.code != "admin/drop-glue: unexpected message constant pool":
+        mask_offset(elf, section)
+    except Refusal as error:
+        if error.context != "message constant pool":
             raise
     else:
         sys.exit(f"accepted invalid mask section flags {flags}")
