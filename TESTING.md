@@ -1315,11 +1315,10 @@ tier, including `rs-extended`, and reuses matching public passes. This covers
 tasks the diff-scoped gates omit. To rerun them all locally without reusing
 passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
-checking the bytes, and the HOL Light proofs and the cosimulation
-that main has not passed on the same inputs; a release waits for that run to
-pass. No workflow checks the Lean proofs, which outgrew the hosted runner's
-90 minutes: run `admin/prove lean` locally until a self-hosted runner does,
-and no release publishes until then. Each runs on demand with
+checking the bytes, plus the Lean proofs, HOL Light proofs and cosimulation
+that main has not passed on the same inputs. A release waits for that run to
+pass. The nightly and dispatch always run strict `admin/prove lean`, including
+fresh kernel replay and the compiled axiom audit. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.

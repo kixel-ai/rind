@@ -808,8 +808,7 @@ aeneas_cached() {
 # `result_hash` computes it. The workflow saves it once the check passes on
 # main; main's nightly and dispatched runs read no cached result. A push to
 # main skips a check whose key main saved, and a release publishes only once
-# that push's run passed (sh/release-proved.sh). No job checks `lean` until a
-# self-hosted runner can, so nothing reads its key yet.
+# that push's run passed (sh/release-proved.sh).
 result_key() {
     local name=$1
     shift

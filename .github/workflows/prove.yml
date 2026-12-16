@@ -9,11 +9,10 @@ name: prove
 # intrinsic models with are what an aarch64 CPU computes, and tests the Lean
 # specs the proofs in `proofs/` trust against the published vectors and rind.
 # It all runs nightly. None of it gates a merge: a failure on main alerts.
-# The Lean proofs themselves (`admin/prove lean`) run locally until a
-# self-hosted runner can hold them: ubuntu-24.04 ran past its 90 minutes.
-# Until then sh/release-proved.sh blocks every release.
+# Strict Lean checks include fresh kernel replay and the compiled axiom audit.
 #
-# Each HOL Light target's proofs and the cosimulation are cached under the key `result_key` in `admin/prove` computes from their
+# Lean, each HOL Light target and the cosimulation cache a passing verdict
+# under the key that `result_key` in `admin/prove` computes from their
 # inputs. The nightly and dispatched runs never read the cache: they check
 # everything, so a stale or planted entry never hides a failure there, and
 # save each key whose check passes. A push to main that changes rind's or
@@ -51,6 +50,18 @@ on:
       - .cargo/config.toml
       - proofs/**
       - admin/ledger
+      - admin/lean-modules
+      - admin/kernel-replay.lean
+      - admin/lean_source.py
+      - admin/import-dalek
+      - admin/dalek-closure
+      - admin/spec-tests/check-core-models
+      - admin/spec-tests/list-core-models.lean
+      - admin/simd-vectors.rs
+      - admin/avx512-vectors.rs
+      - admin/drop-glue
+      - admin/drop-glue.rs
+      - admin/test-rust-mask
       - admin/olean-audit.lean
       - admin/olean-audit-fixtures/**
       - admin/tcb-allowlist
@@ -61,7 +72,7 @@ on:
       - admin/import-proof-quotes
       - admin/import-fiat
       - admin/import-hacl
-      - 'admin/*-axioms.lean'
+      - 'admin/*-axioms*.lean'
       - admin/assembly-wrapper-bindings
       - admin/wrapper-abi/**
       - admin/memory-budget
@@ -74,7 +85,6 @@ on:
       - admin/hol-axioms-*
       - admin/hol-axioms*.toml
       - admin/test-hol-axioms
-      - admin/test-hol-axioms.lean
       - benchmarks/verified.toml
       - admin/upstream
       - admin/import-mlkem-native
@@ -450,6 +460,47 @@ jobs:
         run: |
           rustc --edition 2024 -O -o "$RUNNER_TEMP/neon-vectors" admin/neon-vectors.rs
           "$RUNNER_TEMP/neon-vectors" | diff - proofs/Rind/Aarch64/NeonVectors.lean
+
+  # Pushes translate to compute the key before checking a miss. Nightly
+  # and dispatched runs always check the proofs and replay the kernel.
+  # With the limits below, strict Lean took 2h03m40s on azure-x64
+  # (warm Lake cache, 22.8 GiB peak process RSS). A hosted branch dispatch
+  # ran over 4h30m, so allow the full six hours on both runner classes.
+  lean:
+    needs: select
+    if: ${{ !cancelled() && (!inputs.jobs || contains(fromJSON(needs.select.outputs.jobs || '[]'), 'lean')) }}
+    runs-on: ${{ github.ref == 'refs/heads/main' && github.repository == 'kixel-ai/rind' && fromJSON('["self-hosted","public-async"]') || 'ubuntu-24.04' }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/nix
+
+      # The two kx-async runners share 64 GiB with mq-async. Budget at most
+      # 27 GiB per Lean job (11 + 4 per build thread, 8 + 6 per replay
+      # worker, 4 per translation). Hosted jobs size to their own memory.
+      - name: Limit concurrent Lean work
+        if: runner.environment == 'self-hosted'
+        run: |
+          {
+            echo "LEAN_NUM_THREADS=3"
+            echo "RIND_PROVE_BUILD_THREADS=4"
+            echo "RIND_PROVE_TRANSLATIONS=4"
+          } >>"$GITHUB_ENV"
+
+      - name: Key
+        id: key
+        if: github.event_name == 'push'
+        run: |
+          key=$(nix develop .#prove --command admin/prove key lean)
+          echo "key=$key" >>"$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/prove
+        with:
+          check: lean
+          key: ${{ steps.key.outputs.key }}
 
   # Links `spec-server` once for the spec tests' rows below, which each take
   # it as an artifact. Linking compiles every Mathlib module it imports to C,
