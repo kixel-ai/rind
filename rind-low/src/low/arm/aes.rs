@@ -59,7 +59,7 @@ impl Drop for AesKey {
     }
 }
 
-crate::zeroable!(AesKey => Portable(portable::AesKey));
+crate::zeroable!(AesKey => Portable { 0 });
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 #[repr(u8)]
@@ -96,7 +96,7 @@ impl Drop for AesDecKey {
     }
 }
 
-crate::zeroable!(AesDecKey => Portable(portable::AesDecKey));
+crate::zeroable!(AesDecKey => Portable { 0 });
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

@@ -159,5 +159,5 @@ impl Drop for Key {
     }
 }
 
-crate::zeroable!(Key => Aes(Masker<Aes>));
+crate::zeroable!(Key => Aes { 0 });
 crate::zeroable!(impl[C: Mask + crate::low::Zeroable] Masker<C> { key, mask });

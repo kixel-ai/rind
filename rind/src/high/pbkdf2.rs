@@ -67,7 +67,7 @@ enum Keyed {
 }
 
 crate::zeroable!(Secret { 0 });
-crate::zeroable!(Keyed => Rind(Rind));
+crate::zeroable!(Keyed => Rind { 0 });
 
 // Wipes the keys, the discriminant, and the space a smaller variant leaves
 // unused.

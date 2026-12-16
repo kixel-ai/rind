@@ -366,7 +366,7 @@ pub struct PublicKey {
 
 // A `Key`, a `ZeroableRef`, and bytes and a length.
 crate::zeroable!(PublicKey { key, algorithm, point });
-crate::zeroable!(Key => P256(EcdsaVerifier<P256>));
+crate::zeroable!(Key => P256 { 0 });
 crate::zeroable!(impl[C: EcdsaCurve] EcdsaVerifier<C> { key, ops });
 
 impl PublicKey {
@@ -738,7 +738,7 @@ impl fmt::Debug for KeyPair {
 
 // Every field is plain words or a `repr(u8)` enum with a variant at zero.
 crate::zeroable!(KeyPair { key, public });
-crate::zeroable!(EcdsaKey => P256(EcdsaPair<P256>));
+crate::zeroable!(EcdsaKey => P256 { 0 });
 crate::zeroable!(impl[C: EcdsaCurve] EcdsaPair<C> { signing, ops });
 
 impl Drop for KeyPair {

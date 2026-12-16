@@ -121,7 +121,7 @@ enum Private {
     P521(Keyed<curve::P521>),
 }
 
-crate::zeroable!(Private => X25519(Keyed<X25519Curve>));
+crate::zeroable!(Private => X25519 { 0 });
 
 crate::zeroable!(PrivateKey { private, public });
 
@@ -684,7 +684,7 @@ impl AsRef<[u8]> for SharedSecret {
     }
 }
 
-crate::zeroable!(Secret => X25519(x25519::SharedSecret));
+crate::zeroable!(Secret => X25519 { 0 });
 
 impl Drop for SharedSecret {
     fn drop(&mut self) {

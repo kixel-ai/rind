@@ -24,7 +24,7 @@ pub enum GhashTable {
     Pmull(PmullTable),
 }
 
-crate::zeroable!(GhashTable => Neon(NeonTable));
+crate::zeroable!(GhashTable => Neon { 0 });
 
 impl GhashTable {
     pub fn new(h: u128) -> Self {

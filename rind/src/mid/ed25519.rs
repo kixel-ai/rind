@@ -163,7 +163,7 @@ enum Path {
     AvxIfma(low::Curve25519AvxIfma),
 }
 
-crate::zeroable!(Path => Rind(EdwardsPoint));
+crate::zeroable!(Path => Rind { 0 });
 
 impl VerifyingKey {
     pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {

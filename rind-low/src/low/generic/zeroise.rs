@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
 use alloc::boxed::Box;
-use core::mem::{size_of, size_of_val};
+use core::mem::{MaybeUninit, size_of, size_of_val};
 
 use crate::low::zero_bytes;
 
@@ -67,13 +67,20 @@ pub unsafe trait Zeroable {
     const ZERO_VALID: () = ();
 }
 
-/// Requires `F: Zeroable` and evaluates its check, for the field `field`
-/// reads: [`zeroable!`](crate::zeroable)'s check of a struct.
-pub const fn zero_valid_field<S, F: Zeroable>(_field: fn(&S) -> &F) {
+/// Requires `F: Zeroable` and evaluates its check, for a field of the zero
+/// value [`zeroable!`](crate::zeroable)'s checks read.
+///
+/// It takes the field by reference to infer `F`, rather than through a
+/// function pointer, which Aeneas cannot translate.
+pub const fn zero_valid_field<F: Zeroable>(_field: &F) {
     let () = F::ZERO_VALID;
 }
 
-/// All-bits-zero `T`, for [`zeroable!`](crate::zeroable)'s check of an enum.
+/// All-bits-zero `T`, for [`zeroable!`](crate::zeroable)'s checks, failing
+/// the build where `core::mem::zeroed` finds it invalid.
+///
+/// It is in a `MaybeUninit` so that the check never drops a `T`: a key's drop
+/// wipes it, which evaluates the check, and Aeneas rejects that cycle.
 ///
 /// The macro reaches `core` only through `$crate`, as a `::core` path in its
 /// expansion resolves in the caller's extern prelude, where a dependency
@@ -82,16 +89,15 @@ pub const fn zero_valid_field<S, F: Zeroable>(_field: fn(&S) -> &F) {
 /// # Safety
 ///
 /// As for `core::mem::zeroed`; the macro calls it only in a constant, so an
-/// invalid tag fails the build rather than running.
-pub const unsafe fn zeroed_for_check<T>() -> T {
+/// invalid value fails the build rather than running.
+pub const unsafe fn zeroed_for_check<T>() -> MaybeUninit<T> {
     // SAFETY: the caller's, as above.
-    unsafe { core::mem::zeroed() }
+    MaybeUninit::new(unsafe { core::mem::zeroed() })
 }
 
-/// Forgets `zero` and fails the build unless `tagged`, that is unless
-/// all-bits-zero is the variant [`zeroable!`](crate::zeroable) names.
-pub const fn check_zero_tag<T>(zero: T, tagged: bool) {
-    core::mem::forget(zero);
+/// Fails the build unless `tagged`, that is unless all-bits-zero is the
+/// variant [`zeroable!`](crate::zeroable) names.
+pub const fn check_zero_tag(tagged: bool) {
     assert!(tagged, "tag zero is not the variant named");
 }
 
@@ -100,15 +106,14 @@ pub const fn check_zero_tag<T>(zero: T, tagged: bool) {
 /// A struct names every field, which a pattern without `..` checks and which
 /// must each be `Zeroable`, so an enum or union fails to build; a struct
 /// whose fields vary by `cfg` takes one call per `cfg`. An enum names its
-/// tag-zero variant and that variant's field types, which its constructor's
-/// signature checks and which must each be `Zeroable`, and a constant checks
-/// that all-bits-zero is that variant; a fieldless enum names only the
-/// variant. Each check runs with those of every type it holds, when the type
-/// is first wiped:
+/// tag-zero variant and every field of that variant, checked the same way,
+/// and a constant checks that all-bits-zero is that variant; a fieldless enum
+/// names only the variant. Each check runs with those of every type it holds,
+/// when the type is first wiped:
 ///
 /// ```ignore
 /// zeroable!(TagLength => Full);
-/// zeroable!(Private => X25519(Keyed<X25519Curve>));
+/// zeroable!(Private => X25519 { 0 });
 /// zeroable!(PrivateKey { 0 });
 /// zeroable!(impl[P: Params] KeyPair<P> { seed, public });
 /// ```
@@ -116,30 +121,36 @@ pub const fn check_zero_tag<T>(zero: T, tagged: bool) {
 macro_rules! zeroable {
     // `impl` may begin a type, so the generic forms are their own arms
     // rather than an optional prefix, which the matcher finds ambiguous.
-    (impl[$($generics:tt)*] $ty:ty => $variant:ident($($field:ty),+ $(,)?)) => {
+    (impl[$($generics:tt)*] $ty:ty => $variant:ident { $($field:tt),+ $(,)? }) => {
         #[allow(
             unsafe_code,
             reason = "this macro's checked claim; rind denies `unsafe_code`, which reaches \
                       the expansion where the `rind_charon` build defines the macro in rind"
         )]
-        // SAFETY: `$variant` takes exactly these fields, each `Zeroable`, and
-        // `ZERO_VALID` fails the build unless all-bits-zero is `$variant`.
+        // SAFETY: `ZERO_VALID` fails the build unless all-bits-zero is
+        // `$variant`, whose every field the pattern names, each `Zeroable`.
         unsafe impl<$($generics)*> $crate::low::Zeroable for $ty {
             const ZERO_VALID: () = {
-                let _: fn($($field),+) -> Self = Self::$variant;
-                $(let () = <$field as $crate::low::Zeroable>::ZERO_VALID;)+
                 // Only `$crate` paths and no macros from here, as a caller's
                 // crate could shadow those to skip the check.
-                // SAFETY: a constant, so an invalid tag fails the build
-                // rather than running; the fields are zero-valid as above.
+                // SAFETY: a constant, so an invalid value fails the build
+                // rather than running.
                 let zero = unsafe { $crate::low::zeroed_for_check::<Self>() };
+                // SAFETY: as above.
+                let zero = unsafe { zero.assume_init_ref() };
                 #[allow(clippy::match_like_matches_macro, reason = "`matches!` is shadowable")]
                 let tagged = match zero {
-                    Self::$variant(..) => true,
+                    Self::$variant { $($field: _),+ } => true,
                     #[allow(unreachable_patterns, reason = "the enum may have one variant")]
                     _ => false,
                 };
-                $crate::low::check_zero_tag(zero, tagged);
+                $crate::low::check_zero_tag(tagged);
+                $(
+                    #[allow(irrefutable_let_patterns, reason = "the enum may have one variant")]
+                    if let Self::$variant { $field: field, .. } = zero {
+                        $crate::low::zero_valid_field(field);
+                    }
+                )+
             };
         }
     };
@@ -153,13 +164,15 @@ macro_rules! zeroable {
                 // SAFETY: a constant, so an invalid tag fails the build
                 // rather than running.
                 let zero = unsafe { $crate::low::zeroed_for_check::<Self>() };
+                // SAFETY: as above.
+                let zero = unsafe { zero.assume_init_ref() };
                 #[allow(clippy::match_like_matches_macro, reason = "as in the first arm")]
                 let tagged = match zero {
                     Self::$variant => true,
                     #[allow(unreachable_patterns, reason = "as in the first arm")]
                     _ => false,
                 };
-                $crate::low::check_zero_tag(zero, tagged);
+                $crate::low::check_zero_tag(tagged);
             };
         }
     };
@@ -169,15 +182,18 @@ macro_rules! zeroable {
         // `Zeroable`.
         unsafe impl<$($generics)*> $crate::low::Zeroable for $ty {
             const ZERO_VALID: () = {
-                let _: fn(&Self) = |v| {
-                    let Self { $($field: _),* } = v;
-                };
-                $($crate::low::zero_valid_field::<Self, _>(|v| &v.$field);)*
+                // SAFETY: a constant, so an invalid value fails the build
+                // rather than running.
+                let zero = unsafe { $crate::low::zeroed_for_check::<Self>() };
+                // SAFETY: as above.
+                let zero = unsafe { zero.assume_init_ref() };
+                let Self { $($field: _),* } = zero;
+                $($crate::low::zero_valid_field(&zero.$field);)*
             };
         }
     };
-    ($ty:ty => $variant:ident($($field:ty),+ $(,)?)) => {
-        $crate::zeroable!(impl[] $ty => $variant($($field),+));
+    ($ty:ty => $variant:ident { $($field:tt),+ $(,)? }) => {
+        $crate::zeroable!(impl[] $ty => $variant { $($field),+ });
     };
     ($ty:ty => $variant:ident) => {
         $crate::zeroable!(impl[] $ty => $variant);
@@ -245,9 +261,9 @@ unsafe impl<T: Zeroable, const N: usize> Zeroable for Option<[T; N]> {
         let () = T::ZERO_VALID;
         // SAFETY: a constant, so an invalid tag fails the build rather than
         // running.
-        let zero = unsafe { core::mem::zeroed::<Self>() };
-        let _tag = zero.is_some();
-        core::mem::forget(zero);
+        let zero = unsafe { zeroed_for_check::<Self>() };
+        // SAFETY: as above.
+        let _tag = unsafe { zero.assume_init_ref() }.is_some();
     };
 }
 

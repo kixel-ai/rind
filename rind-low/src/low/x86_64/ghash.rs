@@ -133,7 +133,7 @@ impl Drop for GhashTable {
     }
 }
 
-crate::zeroable!(GhashTable => Nohw(NohwTable));
+crate::zeroable!(GhashTable => Nohw { 0 });
 
 /// Powers of a GHASH key for PCLMULQDQ, on a CPU without VAES. Only a
 /// `HaveAesHardware` token builds one.

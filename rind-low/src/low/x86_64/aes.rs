@@ -79,7 +79,7 @@ impl Drop for AesKey {
     }
 }
 
-crate::zeroable!(AesKey => Nohw(NohwKey));
+crate::zeroable!(AesKey => Nohw { 0 });
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 // All-zero is `Nohw`, as for `AesKey`.
@@ -133,7 +133,7 @@ impl Drop for AesDecKey {
     }
 }
 
-crate::zeroable!(AesDecKey => Nohw(NohwKey));
+crate::zeroable!(AesDecKey => Nohw { 0 });
 
 /// AES-NI round keys for the equivalent inverse cipher, FIPS 197 section
 /// 5.3.5, which only a `HaveAesHardware` token builds: the encryption round

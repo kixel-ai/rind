@@ -87,7 +87,7 @@ impl Drop for AesKey {
     }
 }
 
-crate::zeroable!(AesKey => Vpaes(VpaesKey));
+crate::zeroable!(AesKey => Vpaes { 0 });
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 // All-zero is `Vpaes`, as for `AesKey`.
@@ -144,7 +144,7 @@ impl Drop for AesDecKey {
     }
 }
 
-crate::zeroable!(AesDecKey => Vpaes(VpaesDecKey));
+crate::zeroable!(AesDecKey => Vpaes { 0 });
 
 /// Round keys for `aesd` in the equivalent inverse cipher, FIPS 197 section
 /// 5.3.5, which only a `HaveCryptoExt` token builds: the encryption round

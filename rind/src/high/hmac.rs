@@ -470,7 +470,7 @@ impl Drop for Keyed {
     }
 }
 
-crate::zeroable!(Keyed => Sha1(Keying<LegacySha1>));
+crate::zeroable!(Keyed => Sha1 { 0 });
 
 /// An in-progress tag computation that, unlike a [`Context`], is not wiped on drop.
 #[derive(Clone)]
@@ -524,7 +524,7 @@ impl Streaming {
 }
 
 crate::zeroable!(Streaming { 0 });
-crate::zeroable!(Tagged => Sha1(Tagging<LegacySha1>));
+crate::zeroable!(Tagged => Sha1 { 0 });
 
 /// A hash HMAC offers, and its places in [`Keyed`] and [`Tagged`].
 trait HmacHash: Hash + Sized + 'static {

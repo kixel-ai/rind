@@ -22,7 +22,7 @@ pub(crate) enum AesGcm {
     Hw(Arm<AesHwKey, GhashTable>),
 }
 
-crate::zeroable!(AesGcm => Portable(Portable));
+crate::zeroable!(AesGcm => Portable { 0 });
 
 impl AesGcm {
     /// Expands a 16-, 24-, or 32-byte key, which the caller has checked,

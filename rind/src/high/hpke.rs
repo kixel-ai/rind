@@ -377,7 +377,7 @@ enum Decap {
     XWing(XWingPrivate),
 }
 
-crate::zeroable!(Decap => Dh(agreement::PrivateKey, low::ZeroableRef<DhKem>));
+crate::zeroable!(Decap => Dh { 0, 1 });
 
 impl DhKem {
     fn pair(&'static self, key: agreement::PrivateKey) -> (Decap, Encap) {
@@ -744,7 +744,7 @@ enum Encap {
 }
 
 crate::zeroable!(PublicKey { kem, key });
-crate::zeroable!(Encap => Dh(agreement::PublicKey, low::ZeroableRef<DhKem>));
+crate::zeroable!(Encap => Dh { 0, 1 });
 
 impl Encap {
     /// As [`Decap::free`].
