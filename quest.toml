@@ -9,7 +9,7 @@
 
 [repo]
 task_cache = "public"
-cache = ["devShells.default", "devShells.hol-light", "devShells.prove"]
+cache = ["devShells.default", "devShells.hol-light", "devShells.prove", "packages.nanoda"]
 # Every task runs the dispatcher.
 invalidate_all = ["sh/dispatch.sh"]
 # The files flake.nix reads to evaluate the dev shells: the workspace's
@@ -221,6 +221,8 @@ inputs = [
   "admin/audit-scope",
   "admin/check-quote-test",
   "admin/check-quote.sh",
+  "admin/lean_axioms.py",
+  "admin/lean_source.py",
   "admin/external-kernels",
   "admin/external-kernels-test",
   "admin/dalek-closure",

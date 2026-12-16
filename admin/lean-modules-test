@@ -20,7 +20,7 @@ scratch.mkdir(exist_ok=True)
 with TemporaryDirectory(dir=scratch) as directory:
     root = Path(directory)
     (root / "admin").mkdir()
-    for script in ("prove", "lean-modules", "memory-budget"):
+    for script in ("prove", "lean-modules", "lean_source.py", "memory-budget"):
         shutil.copy2(ROOT / "admin" / script, root / "admin")
 
     # Stub the upstream quote checks and P-256 table generation.

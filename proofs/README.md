@@ -26,8 +26,10 @@ Rind.X86_64.AesGcm` (any Lean modules) builds only those modules and what they
 import. It runs the translation and copy checks for the selected architectures.
 The special target `RindIsa.Rust` runs [all RindIsa ELF checks](#release-rust).
 Use bare `admin/prove lean` for the full suite, including Rust quotation checks,
-fresh kernel replay, and the external kernels, which add over an hour;
-`admin/prove --fast lean` skips the external kernels and records no pass.
+fresh kernel replay, and a transitive audit of compiled axiom dependencies.
+The weekly `admin/prove external-kernels` checks Rind roots with nanoda,
+excluding the VG registration audits and their importers. Vendored modules
+and ArmPilot are never roots. Exports include dependencies of the selected roots.
 
 `lakefile.toml` turns on Lake's artifact cache, which lives in the Lean
 toolchain's directory under `~/.elan` and every checkout of a user shares, so
@@ -49,7 +51,7 @@ and the lemmas Mathlib and Aeneas prove:
 
 | Trusted | For | What checks it |
 |---|---|---|
-| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. On Linux and macOS, unless `--fast`, it then re-checks those declarations, and every declaration they reach in Mathlib and Aeneas, through rind's forks of `nanoda_bin` and `con-ron` ([UPSTREAM.md](../UPSTREAM.md#forks)), as `admin/external-kernels` describes, each kernel checking the types of the exported axioms it is allowed. Beyond Lean's own axioms and the pins, the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. This checks the shape of the claim, without rerunning the checker. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
+| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](allowed-axioms.jsonl), the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. This checks the shape of the claim, without rerunning the checker. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
@@ -78,6 +80,22 @@ Vale, SAW and NSym axioms whose upstream quotes `admin/prove quotes` checks. It 
 on a `sorry`, a `native_decide`, or an axiom its groups do not cover. It holds no counts, which would
 go stale whenever another pull request lands first. [The trust base](#trust-base)
 says what each trusted item is.
+
+[allowed-axioms.jsonl](allowed-axioms.jsonl) lists the exact assumptions
+reviewed against the ledger below. Both strict replay and weekly nanoda
+read this file directly. Source comments, open namespaces and theorem
+pins cannot grant permission. Lean's `propext`, `Classical.choice` and
+`Quot.sound` are built in. The audit checks `bv_decide` certificates
+separately by name and type. None of these belong in the file.
+
+When changing an assumption, review its statement and provenance, update
+the ledger and theorem pins, and edit the allowlist in the same PR. Put
+one fully qualified name per line in compact JSON, sorted by line, with
+a string for each text component and an integer for each numeric one.
+For example, `["RustAx","subtle"]` names `RustAx.subtle`.
+`admin/ledger check` checks the format. Full `admin/prove lean` rejects
+both unlisted compiled axioms and entries unused across all replay groups.
+The weekly check covers a subset, so it allows unused entries.
 
 In the architecture, NIST, RSA, hash, Curve448 and Argon2 pin files,
 `#check_witness` checks one simultaneous assignment to the arguments of each
@@ -269,8 +287,7 @@ proofs in parallel, one per CPU. Each proof runs in a directory holding only
 the files `objects.txt` says it reads. `admin/prove hol-light <arch>
 <proof>...`, such as `admin/prove hol-light armv7 ct_compare_16`, checks only
 those proofs and the proofs that load them, and `admin/prove --fast hol-light
-<arch>` skips each proof that passed under its current key before (`admin/prove
---fast lean` instead skips the external kernels). A session,
+<arch>` skips each proof that passed under its current key before. A session,
 below, holds every object file, so check a new read with `admin/prove
 hol-light` too.
 
@@ -991,8 +1008,7 @@ both against hardware.
 
 `admin/import-vg-models` copies the models, specs, artifact registrations
 and proofs under `verified-garbage/VerifiedGarbage/` from the commit
-`admin/import-vg` pins for the assembly. The importer applies
-[hash-pinned proof changes for AES-CTR, Ed25519 and RSA](verified-garbage/RIND.md).
+`admin/import-vg` pins for the assembly, byte for byte.
 For each architecture and symbol in that importer's roots, it also generates a pin under
 `Rind/VgAudit/`. Lean looks up the emitted name in the architecture's
 registration list and takes that artifact's `VerifiedScrubbed` proof, with
@@ -1009,7 +1025,7 @@ Each `#print axioms` admits only `propext`,
 `Classical.choice` and `Quot.sound`.
 
 The default `Rind` target imports these modules, so `admin/prove lean`
-includes them in Lean's kernel replay and the nanoda and con-ron checks.
+includes them in Lean's kernel replay and compiled axiom audit.
 A standalone driver, `admin/vg-contracts.lean`, reads each checked
 `Source` in the parent Lean environment. It projects the signature, precondition
 and postcondition from `VG.Sig.contract`, reducing ABI widths and HMAC
@@ -1729,8 +1745,7 @@ generated files and grants no patent rights.
 `sh/subshell.sh vg -- admin/prove lean ArmPilot` builds the standalone
 library and replays the pilot and all local imports through a fresh Lean
 kernel. Full `admin/prove lean` and AArch64 `admin/prove vg` run it too.
-Strict `admin/prove lean` on Linux and macOS also sends the standalone
-replay's declarations through both external kernels.
+The standalone replay uses an empty allowlist, admitting only Lean’s three axioms and checked certificate shapes.
 The axiom check pins the exact dependencies. For each native LRAT check
 in `bv_decide`, Lean 4.36's `Lean.Meta.nativeEqTrue` adds a separate
 `_native.bv_decide.ax_…` axiom stating that the certificate checker
@@ -2575,8 +2590,8 @@ and `admin/prove dalek` check the entire import.
 
 Lake builds these modules with rind's Lean and Aeneas libraries and its
 [elliptic-curve fork](elliptic-curve/RIND.md). The full `admin/prove lean`
-replays them through Lean's kernel and, on Linux and macOS without
-`--fast`, nanoda and con-ron. `Rind/Armv7/Dalek.lean` pins the proved
+replays them through Lean's kernel and audits their compiled axioms.
+`Rind/Armv7/Dalek.lean` pins the proved
 iterator contract and the remaining assumptions `RustAx.subtle` and
 `RustAx.zeroize` from the [ledger](#tcb--axiom-ledger).
 The Ed25519 and X25519 public-key proofs use only `RustAx.subtle` of

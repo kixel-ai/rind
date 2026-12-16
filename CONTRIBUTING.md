@@ -215,7 +215,7 @@ check those declarations.
 When rind needs an upstream changed, by its own fix or an unmerged upstream pull request, it patches its own fork: it forks that upstream and vendors the fork's whole tree in this repository, in place of a submodule, and takes upstream's later commits by merging them into it.
 Never vendor an upstream file unchanged from an older base, or only the changed files over a pinned upstream: the first reverts every later upstream commit to that file, and the second silently shadows them.
 [UPSTREAM.md](UPSTREAM.md#forks) names each fork and where its list of rind's changes lives, so they can be offered upstream.
-A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, either that branch's head revision, as for nanoda and con-ron, or the release binaries the fork publishes, as for Charon and Aeneas on Windows.
+A tool rind only runs or builds, never compiling it into what it ships, is the exception: its fork lives in its own kixel-ai repository, one commit per change on a `rind/<base>` branch, and `flake.nix` pins it by hash, either that branch's head revision, as for nanoda, or the release binaries the fork publishes, as for Charon and Aeneas on Windows.
 
 [UPSTREAM.md](UPSTREAM.md) lists every workaround for a bug or gap in a tool or dependency rind doesn't own.
 A PR that adds such a workaround adds its entry there and names the entry in the workaround's comment; a PR that drops one removes it from its entry, and deletes the entry once it lists no workaround.
@@ -239,7 +239,7 @@ If a crate published but its attestation failed transiently (an index timeout, a
 If the error says the crates.io checksum differs from the publisher's archive, crates.io holds bytes the release did not package: investigate before attesting anything.
 
 A release PR merges only after `just release-check` passes at its head, so nothing publishes that the full suite has not passed.
-It dispatches every scheduled workflow but `bench` and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
+It dispatches every scheduled workflow except `bench`, `nanoda`, `nix-cache` and `Scorecard` on the PR's branch, so each runs its whole scheduled matrix on the head, and waits for them all, which takes as long as the slowest.
 An agent merging a release PR, as `/quest-merge` does, runs it first.
 It records the result as the `release-check` status on the head the runs tested, so a release-plz update to the PR needs a new run.
 A release PR that raises rind's minor version also waits for a refresh of the benchmark report (maintainer, 2026-11-09), planned as a quest from the `bench-report-refresh` quest's last version in git history and run as [Updating this report](docs/benchmarks.md#updating-this-report) describes, so the report measures what ships.

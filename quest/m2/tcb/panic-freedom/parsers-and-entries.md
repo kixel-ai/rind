@@ -21,7 +21,7 @@ Decided 2026-12-13 (maintainer, [kixel-ai/rind#1851](https://github.com/kixel-ai
 - Derive the remaining portable corollaries for X25519 agreement, X-Wing ciphertext parsing and Ed25519 public-key parsing and verification at both limb widths. Add the Ed25519 corollary for ESP32-S3 too. Use the entry-point theorems and witnesses pinned in `Rind/{Portable,Mcu}/Axioms.lean`.
 - Derive HPKE `PanicFree` corollaries from the [entry-point proofs](https://github.com/kixel-ai/rind/pull/1965) in `HpkeConstructors.lean`, `HpkeSetup.lean` and `Hpke.lean`.
 - **From other quests:** RSA-OAEP loading and decryption (`high/oaep.rs`, `high/pkcs1.rs`; [rsa-sign](/quest/m1/rsa-sign.md)), RSA verification with SHA-384 and SHA-512 (`rsa-sign`, in `RsaDispatch.lean`), and aarch64 RSA ([rsa-aarch64-end-to-end](/quest/m1/rsa-aarch64-end-to-end.md)) prove their entry points; add each one's `PanicFree` corollary to its target's `PanicFree.lean` once it lands.
-- **Pin and replay:** pin every new theorem in `Rind/<Arch>/Axioms.lean`, check it under `admin/prove lean` (whose kernel replay covers it), and update `proofs/README.md`'s Panic freedom section. `admin/prove lean`'s external kernels (`nanoda_bin` and `con-ron`) re-check them too.
+- **Pin and replay:** pin every new theorem in `Rind/<Arch>/Axioms.lean`, check it under `admin/prove lean` (with kernel replay and the compiled axiom audit), and update `proofs/README.md`'s Panic freedom section.
 
 ## Related
 

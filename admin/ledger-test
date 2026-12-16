@@ -111,6 +111,9 @@ CASES = [
     ('for"a"', 'for""'),
     ('h\'r"a"', 'h\'r""'),
     ('x.r#"a"#', 'x.r#""#'),
+    (r'«a».r"x\"" sorry', '«61».r"" sorry'),
+    (r'a.«b».«c».r"x\"" sorry', 'a.«62».«63».r"" sorry'),
+    (r'(x).r"x\"" sorry', '(x).r"" sorry'),
     # Character literals.
     ("a '\"' b", "a   b"),
     (r"a '\'' b", "a   b"),
@@ -178,7 +181,7 @@ class RenderTests(unittest.TestCase):
         root = Path(self.enterContext(tempfile.TemporaryDirectory(dir=scratch)))
         subprocess.run(["git", "init", "-q", root], check=True)
         (root / "admin").mkdir()
-        for tool in ("ledger", "audit-scope"):
+        for tool in ("ledger", "audit-scope", "lean_source.py", "lean_axioms.py"):
             shutil.copy(ROOT / "admin" / tool, root / "admin")
         for name, source in {
             "thirdparty/s2n-bignum/RIND.md": "",

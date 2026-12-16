@@ -19,7 +19,3 @@ Decided 2026-12-14 (maintainer, `/quest-plan`): ✅ verify every `bv_decide` LRA
 - **Update TCB ledger & docs:**
   - Update `proofs/README.md`'s TCB & Axiom Ledger and `docs/audit/overview.md` to record `cake_lpr` verification of `bv_decide` certificates across `Rind` and `ArmPilot` and what remains in the bit-blaster TCB.
 - **Validation:** measure end-to-end LRAT check wall time (expected seconds to low minutes in parallel across all certificates), run the negative fixture, and verify `admin/prove lean` and `arm_pilot` pass cleanly.
-
-## Related
-
-- [Drop con-ron, resolve nanoda on demand, and move nanoda to a weekly Rind-only check](/quest/m0/nightly-green/drop-con-ron-weekly-nanoda.md) - shifts verification budget from redundant Lean kernels to real TCB gaps

@@ -246,7 +246,10 @@ establishes, and what it does not:
   shared runners outweighed what the constant-time checks above leave.
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
-  proofs in [`proofs/`](../../proofs/README.md), checked nightly by `admin/prove`.
+  proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
+  declarations in a fresh kernel and checks their transitive axioms. Weekly,
+  nanoda independently checks Rind roots outside the VG registration audits
+  and their importers.
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from
   `benchmarks/verified.toml`, marks the operations whose whole computation a
   proof covers. [Release Rust proofs](../../proofs/README.md#release-rust)

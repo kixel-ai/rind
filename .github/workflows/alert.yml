@@ -24,6 +24,7 @@ on:
       - ctgrind
       - fuzz
       - miri
+      - nanoda
       - nix-cache
       - prove
       - quality lints

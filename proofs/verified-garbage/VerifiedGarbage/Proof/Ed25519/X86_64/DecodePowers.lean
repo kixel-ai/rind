@@ -96,9 +96,8 @@ private theorem recoverPrep_eval (e : Env) :
     evalOps recoverPrepOps e 7 = rootV (e 1) ∧
     evalOps recoverPrepOps e 9 = Spec.X25519.pow (rootV (e 1)) 3 ∧
     evalOps recoverPrepOps e 15 = e 15 := by
-  -- Modified by rind to rewrite the power before reducing the field program.
-  rw [← pow_three]
-  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨rfl, rfl, rfl, ?_, rfl⟩
+  exact pow_three _
 
 private theorem recoverFinish_eval (e : Env) :
     evalOps recoverFinishOps e 0 = e 6 * e 9 * e 15 ∧
@@ -1143,16 +1142,13 @@ open VG.Proof.X25519.X86_64 (off Keeps Outside clob F fe fe_st4 st4_outside)
 variable {fld : Arith} [EdArith fld]
 
 theorem rootInput3_eval (e : Env) :
-    evalOps (rootInputOps 3) e 3 = rootU (e 1) * Spec.X25519.pow (rootV (e 1)) 7 := by
-  -- Modified by rind to rewrite the power before reducing the field program.
-  rw [← pow_seven]
-  rfl
+    evalOps (rootInputOps 3) e 3 = rootU (e 1) * Spec.X25519.pow (rootV (e 1)) 7 :=
+  congrArg (rootU (e 1) * ·) (pow_seven _)
 
 theorem rootInput2_eval (e : Env) :
     evalOps (rootInputOps 2) e 2 = rootU (e 1) * Spec.X25519.pow (rootV (e 1)) 7 ∧
-    evalOps (rootInputOps 2) e 3 = e 3 := by
-  rw [← pow_seven]
-  exact ⟨rfl, rfl⟩
+    evalOps (rootInputOps 2) e 3 = e 3 :=
+  ⟨congrArg (rootU (e 1) * ·) (pow_seven _), rfl⟩
 
 private theorem loadY_clob : ∀ r ∈ [Reg.r8, .r9, .r10, .r11, .rax], r ∈ clob := by decide
 

@@ -4,7 +4,7 @@
 
 `admin/kernel-replay.lean` streams module chunks lazily with a bounded worker pool instead of eagerly memory-mapping all `.olean*` parts and submitting every chunk upfront, and `admin/prove lean` caches per-module `kernel-replay` verdicts using the exact `main`-only `actions/cache` trust boundary already shipped for HOL Light in `.github/actions/prove/action.yml:26-45` (storing per-module markers under `.tmp/prove/keys/lean.d`, keyed on every loaded `.olean`/`.olean.server`/`.olean.private` part of the module and its transitive imports plus toolchain, replay script and replay mode, restored only for pushes and six-hour `mode: push` batches on `main`, saved only on `main`), batching only uncached modules into `chunkSize := 16` chunks so unchanged VG and `Rind` modules never re-replay on unrelated edits without introducing a second VG cache or trusting branch/local caches for releases.
 
-Non-goals: trusting local `${XDG_CACHE_HOME}` or shared `artifacts.kixel.quest` caches for release-gating verdicts (untrusted artifact caches remain strictly for translations/artifacts checked downstream), weakening `admin/kernel-replay.lean` or `proofs/KernelReplayFixture.lean`, adding a custom Rust/C NDJSON filter for weekly `nanoda_bin` (measure weekly `Rind`-only `nanoda` first after [drop-con-ron-weekly-nanoda](/quest/m0/nightly-green/drop-con-ron-weekly-nanoda.md)), or duplicating cgroup cross-checkout serialization ([kernel-replay-memory-admission](/quest/m0/proof-speed/kernel-replay-memory-admission.md)).
+Non-goals: trusting local `${XDG_CACHE_HOME}` or shared `artifacts.kixel.quest` caches for release-gating verdicts (untrusted artifact caches remain strictly for translations/artifacts checked downstream), weakening `admin/kernel-replay.lean` or `proofs/KernelReplayFixture.lean`, adding a custom Rust/C NDJSON filter for weekly `nanoda_bin` (measure weekly `Rind`-only `nanoda`), or duplicating cgroup cross-checkout serialization ([kernel-replay-memory-admission](/quest/m0/proof-speed/kernel-replay-memory-admission.md)).
 
 ## Plan
 
@@ -28,5 +28,4 @@ Decided 2026-12-14 (maintainer, `/quest-plan` + `/quest-advice`): ✅ close [#20
 
 - [Coordinate and resize kernel_replay memory admission across capped Linux cgroups](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - cgroup cross-checkout `flock` serialization and `-j` sizing
 - [Cut the kernel memory of the heaviest Lean proof modules](/quest/m0/proof-speed/heavy-kernel-checks.md) - lowers single-module kernel memory floor
-- [Drop con-ron, resolve nanoda on demand, and move nanoda to a weekly Rind-only check](/quest/m0/nightly-green/drop-con-ron-weekly-nanoda.md) - retires `con-ron`, propagates `LEAN_NUM_THREADS`, and moves `nanoda` to weekly `Rind`-only runs
 - [Prune vendored VG proofs to owned high-win routines](/quest/m0/proof-speed/prune-vg-proofs.md) - unchanged pruned VG modules hit this unified per-module cache automatically

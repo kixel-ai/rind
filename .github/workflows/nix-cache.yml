@@ -52,7 +52,7 @@ jobs:
           nix build --out-link "$RUNNER_TEMP/quest" "github:kixel-ai/quest/$rev"
           "$RUNNER_TEMP/quest/bin/quest" --version
           echo "$RUNNER_TEMP/quest/bin" >> "$GITHUB_PATH"
-      - name: Publish shell closures
+      - name: Publish shell and nanoda closures
         id: publish
         run: |
           nix develop --command quest cache push 2>&1 | tee "$RUNNER_TEMP/publish.log"
@@ -69,10 +69,11 @@ jobs:
         run: |
           nix develop --command quest cache push 2>&1 | tee "$RUNNER_TEMP/second.log"
           grep -q ' 0 for public-ci to upload$' "$RUNNER_TEMP/second.log"
-      - name: Substitute all three shell profiles into a fresh store
+      - name: Substitute nanoda and all three shell profiles into a fresh store
         if: github.event_name != 'push' || steps.publish.outputs.uploaded == 'true'
         run: |
-          profiles=()
+          nanoda=$(nix build --no-link --print-out-paths .#nanoda)
+          profiles=("$nanoda")
           for shell in default hol-light prove; do
             profile="$RUNNER_TEMP/$shell"
             nix develop ".#$shell" --profile "$profile" --command true

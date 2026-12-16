@@ -15,6 +15,7 @@
 # which the pull request doing so controls.
 #
 # It fails on:
+# - malformed, unsorted, duplicate or reserved names in proofs/allowed-axioms.jsonl;
 # - a `sorry`, or a `native_decide`, which no proof may hold;
 # - an axiom in a file no group below describes, so a new axiom says what it
 #   trusts, and a group that lists a file with none;
@@ -33,6 +34,9 @@
 # `Rind/<Arch>/Axioms.lean`'s, which Lean checks when `admin/prove` builds.
 
 import bisect, collections, os, pathlib, re, shutil, subprocess, sys
+
+from lean_axioms import load_allowed
+from lean_source import strip
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PAGE = ROOT / "proofs" / "README.md"
@@ -137,77 +141,6 @@ AXIOM = re.compile(rf"(?<![{IDENT}])axiom(?![{IDENT}])")
 AXIOM_NAME = re.compile(r"\s*([^\s(:]+)")
 ESCAPED_NAME = re.compile(r"«([0-9a-f]*)»")
 SORRY = re.compile(r"\b(?:sorry|admit|sorryAx)\b")
-
-
-# What can open a span `strip` masks: a comment, an escaped name, a string, a
-# raw string (whose quotes need no escape, closed by a quote and as many `#` as
-# opened it), or a whole character literal (which may hold a double quote).
-OPEN = re.compile(
-    r"""--|/-|«|"|r#*"|'(?:\\(?:x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\}|.)|[^\\'\n])'"""
-)
-NESTED = re.compile(r"/-|-/")
-# The rest of a string literal, up to the end of the text if nothing closes it.
-STRING = re.compile(r'[^"\\]*(?:\\.?[^"\\]*)*"?', re.S)
-
-
-def strip(src, *, elab=False):
-    """Mask comments, string literals, and escaped identifier text."""
-    # No piece may be empty: the last one's end is the last character emitted.
-    out = []
-    n = len(src)
-    copied = i = 0
-    # Each step jumps to the next opening, since a step per character takes
-    # seconds over every proof.
-    while opening := OPEN.search(src, i):
-        at, i = opening.span()
-        token = opening[0]
-        if token[0] in "r'":
-            # An `r` or `'` that continues an identifier opens nothing.
-            before = src[at - 1] if at > copied else out[-1][-1] if out else " "
-            if before.isalnum() or before in ("_'." if token[0] == "r" else "_'"):
-                i = at + 1
-                continue
-        if at > copied:
-            out.append(src[copied:at])
-        if token == "--":
-            j = src.find("\n", i)
-            i = n if j < 0 else j
-        elif token == "/-":
-            depth = 1
-            while depth:
-                edge = NESTED.search(src, i)
-                if not edge:
-                    i = n
-                    break
-                depth += 1 if edge[0] == "/-" else -1
-                i = edge.end()
-            out.append(" ")
-        elif token == "«":
-            j = src.find("»", i)
-            # Hex preserves the name without leaving keywords or spaces in
-            # the text the declaration and tactic scans read.
-            name = src[i : j if j >= 0 else n].encode().hex()
-            out.append(f"«{name}»")
-            i = n if j < 0 else j + 1
-        elif token == '"':
-            i = STRING.match(src, i).end()
-            # Keep the first keyword of an elab command as an inert hex string
-            # for attributing unsafe terms. A string never contributes tokens.
-            keyword = ""
-            if elab and re.match(r"^[ \t]*elab\s", src[src.rfind("\n", 0, at) + 1 : at]):
-                keyword = src[at + 1 : i - 1].strip().encode().hex()
-            out.append(f'"{keyword}"')
-        elif token[0] == "r":
-            close = '"' + token[1:-1]
-            j = src.find(close, i)
-            i = n if j < 0 else j + len(close)
-            out.append(" ")
-        else:
-            out.append(" ")
-        copied = i
-    if copied < n:
-        out.append(src[copied:])
-    return "".join(out)
 
 
 def declaration_name(masked):
@@ -592,6 +525,7 @@ def replace(text, body):
 def main():
     match sys.argv[1:]:
         case ["check"]:
+            load_allowed(ROOT / "proofs/allowed-axioms.jsonl")
             text = PAGE.read_text()
             lines = set(text.splitlines())
             for heading in HEADINGS:

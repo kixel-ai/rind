@@ -379,9 +379,7 @@ pyca/verified-garbage <https://github.com/pyca/verified-garbage>
   What: the Lean ISA models, specifications, implementations, artifact
   registrations and proofs under proofs/verified-garbage/VerifiedGarbage,
   including their transitive imports, from the same commit. admin/import-vg-models
-  changes proofs in Proof/AesCtr/X86_64/Body.lean, Proof/Bignum/AArch64/CrtWs.lean
-  and Proof/Ed25519/X86_64/DecodePowers.lean as described in
-  proofs/verified-garbage/RIND.md and copies the other modules byte for byte.
+  copies the modules byte for byte.
   admin/import-vg-models --tables generates P-256's
   Impl/P256/CombTable7.lean and GTable9.lean byte for byte. The modules
   carry no SPDX comment, so this entry names their license.

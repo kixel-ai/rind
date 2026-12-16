@@ -22,7 +22,7 @@
 # does armv7, its header-protection model
 # and ChaCha20 proof.
 #
-# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <arch> [<file>] | key <check>]
+# Usage: admin/prove [--fast] [bytes | hol-light [<arch> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | session <arch> [<file>] | key <check>]
 #
 # An argument checks only those proofs, `bytes` only that rind's build of imported
 # assembly matches the instructions covered by its proof, declares
@@ -42,10 +42,9 @@
 # aes_hw_cbc_encrypt`, it checks only those and the proofs that load them. `--fast`
 # with `hol-light` skips each proof that passed under its current key
 # before, which a push to main's prove run restores from main's last pass.
-# With `lean`, for local iteration, `--fast` skips the external kernels and
-# so writes no result key. A run that proves
-# every cited rind theorem also writes its statement snapshot under
-# .tmp/prove/hol-light/, for updating the committed snapshot that the proofs
+# A run that proves every cited rind theorem also writes its statement
+# snapshot under .tmp/prove/hol-light/, for updating the committed
+# snapshot that the proofs
 # check and bytes reads.
 # `cosim`, which no other run includes
 # since it needs an x86_64 CPU with AVX2, checks the AArch32 model against
@@ -62,8 +61,10 @@
 # which armv7 and portable import, are about, as `dalek` below describes. After the
 # build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
-# describes, and through the external kernels too, unless `--fast`, as
-# `external_kernels` below describes. A run
+# describes, and audit their compiled axiom dependencies. The weekly
+# `external-kernels` check runs nanoda on Rind roots outside the VG audits
+# and their importers, using `nix build .#nanoda` unless `RIND_NANODA_BIN`
+# names the binary. A run
 # of everything ends by testing the Lean specs the proofs trust on a fixed
 # sample, as `spec_tests` below describes, and `lean` alone does not;
 # `spec-tests` runs those tests alone, which the nightly does unsampled, as
@@ -106,7 +107,7 @@ MINGW* | MSYS*)
     ;;
 esac
 
-usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
+usage="usage: admin/prove [--fast] [bytes | hol-light [<x86_64 | aarch64 | armv7> [<proof>...]] | cosim | vg | dalek | lean [<module>...] | external-kernels | quotes | spec-tests | spec-server | session <x86_64 | aarch64 | armv7> [<file>] | key <hol-light <x86_64 | aarch64 | armv7> | cosim | lean>]"
 fast=
 if [[ ${1:-} == --fast ]]; then
     fast=1
@@ -144,7 +145,7 @@ lean)
         exit 2
     fi
     ;;
-spec-tests | spec-server)
+external-kernels | spec-tests | spec-server)
     # The spec tests' settings come from the environment, as `spec_tests` says.
     if [[ $# -gt 1 ]]; then
         echo "$usage" >&2
@@ -180,10 +181,8 @@ session)
     exit 2
     ;;
 esac
-# HOL Light's `--fast` reuses verdicts and leaves its keys alone; lean's
-# skips the external kernels, so its run has no key.
-if [[ -n $fast && ! ($only == hol-light || $only == lean) || -n $fast && -n $key_only ]]; then
-    echo "admin/prove: --fast applies only to hol-light and lean, and not to key" >&2
+if [[ -n $fast && ($only != hol-light || -n $key_only) ]]; then
+    echo "admin/prove: --fast applies only to hol-light" >&2
     exit 2
 fi
 if [[ -n ${RIND_WINDOWS_SHELL:-} && -n $key_only ]]; then
@@ -220,6 +219,9 @@ check_count() {
 check_count RIND_PROVE_TRANSLATIONS
 check_count RIND_PROVE_BUILD_THREADS
 check_count LEAN_NUM_THREADS
+if [[ $only == external-kernels && -n ${RIND_NANODA_BIN:-} ]]; then
+    RIND_NANODA_BIN=$(realpath -e "$RIND_NANODA_BIN")
+fi
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The Lean and key checks verify the quotes without fetching upstream.
 # The bytes check also compares their source excerpts to the Git objects.
@@ -1795,7 +1797,7 @@ PYTHON
 }
 
 # Lake builds as many modules at once as `LEAN_NUM_THREADS` says, which
-# `RIND_PROVE_BUILD_THREADS` overrides for it (and for the external kernels'
+# `RIND_PROVE_BUILD_THREADS` overrides for it (and for nanoda's
 # threads, as `admin/external-kernels` says), by default as many as fit
 # in the memory budget. Elaborating Rind.X86_64.MlDsaRoutines alone peaked at
 # 15 GiB, Rind.Aarch64.MlKemDecapKey at 8.5, and most modules under 3; four
@@ -1928,22 +1930,66 @@ olean_audit_fixtures() {
 # requires by path (verified-garbage's) that they import; upstream's are left
 # to upstream's CI. First it checks the replay rejects
 # `proofs/KernelReplayFixture.lean`'s theorem that no kernel checked, so a
-# replay that checks nothing fails too. It then re-checks each group through
-# the external kernels, which `--fast` skips. From `proofs/`, after the
-# build.
+# replay that checks nothing fails too. From `proofs/`, after the build.
 kernel_replay() {
-    local dir=$PWD/../$out/kernel-replay
+    local dir=../$out/kernel-replay
     rm -rf "$dir"
-    mkdir -p "$dir" "$dir/export"
+    mkdir -p "$dir"
+    : >"$dir/allowed"
     lake env lean -o "$dir/KernelReplayFixture.olean" KernelReplayFixture.lean
-    if LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean KernelReplayFixture 2>"$dir/fixture.log"; then
-        echo "admin/prove: the kernel replay accepted proofs/KernelReplayFixture.lean's unchecked theorem" >&2
-        return 1
-    elif ! grep -qF "kernel-replay: the kernel rejects a declaration of one of #[KernelReplayFixture]" "$dir/fixture.log"; then
-        cat "$dir/fixture.log" >&2
-        echo "admin/prove: the kernel replay failed on proofs/KernelReplayFixture.lean without rejecting its theorem" >&2
-        return 1
-    fi
+    # Compile outside proofs/ so the source ledger never sees these test axioms.
+    cat >"$dir/AuditFixture.lean" <<'LEAN'
+import Lean
+open Lean in
+run_meta addDecl <| .axiomDecl {
+  name := `unpinned, levelParams := [], type := mkConst ``True, isUnsafe := false }
+LEAN
+    echo 'theorem bad : True := by sorry' >"$dir/SorryFixture.lean"
+    echo 'theorem bad : True := trivial' >"$dir/CleanFixture.lean"
+    printf 'import SorryFixture\nimport CleanFixture\n' >"$dir/BothFixture.lean"
+    printf 'import SorryFixture\ntheorem usesBad : True := bad\n' >"$dir/ImportFixture.lean"
+    cat >"$dir/MutualDep.lean" <<'LEAN'
+mutual
+  inductive LeftType where
+    | mk
+  inductive RightType where
+    | mk : LeftType → Fin (sorryAx Nat false) → RightType
+end
+LEAN
+    printf 'import MutualDep\ndef left (x : LeftType) := x\n' >"$dir/MutualFixture.lean"
+    local fixture message inputs
+    for fixture in AuditFixture SorryFixture CleanFixture BothFixture ImportFixture MutualDep MutualFixture; do
+        LEAN_PATH=$dir lake env lean --root="$dir" -o "$dir/$fixture.olean" "$dir/$fixture.lean"
+    done
+    for fixture in KernelReplayFixture AuditFixture SorryFixture BothFixture ImportFixture MutualFixture CleanFixture; do
+        inputs=("$fixture")
+        case $fixture in
+        KernelReplayFixture) message="the kernel rejects a declaration of one of #[KernelReplayFixture]" ;;
+        AuditFixture) message="unpermitted axiom unpinned" ;;
+        CleanFixture)
+            # The same exact list must pass when used and fail when stale.
+            echo '["unpinned"]' >"$dir/allowed"
+            LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean "--allowed-axioms=$dir/allowed" --check-unused AuditFixture
+            inputs=(--check-unused CleanFixture)
+            message="unused allowed axioms: [unpinned]"
+            ;;
+        SorryFixture | MutualFixture) message="unpermitted axiom sorryAx" ;;
+        ImportFixture)
+            inputs=(ImportFixture CleanFixture)
+            message="unpermitted axiom sorryAx"
+            ;;
+        BothFixture)
+            inputs=(SorryFixture CleanFixture BothFixture)
+            message="unpermitted axiom sorryAx"
+            ;;
+        esac
+        if LEAN_PATH=$dir lake env lean --run ../admin/kernel-replay.lean "--allowed-axioms=$dir/allowed" "${inputs[@]}" 2>"$dir/fixture.log" ||
+            ! grep -qF "kernel-replay: $message" "$dir/fixture.log"; then
+            cat "$dir/fixture.log" >&2
+            echo "admin/prove: replay failed to reject $fixture for $message" >&2
+            return 1
+        fi
+    done
     repo_closure "$dir"
     # The replay checks `LEAN_NUM_THREADS` chunks at once, through `lean -j`,
     # since `lean --run` ignores the variable and would otherwise run one per
@@ -1957,40 +2003,46 @@ kernel_replay() {
     if ((memory_gib < 14)); then
         echo "admin/prove: the kernel replay peaks at 14 GiB with one worker, more than this run's ${memory_gib} GiB budget (admin/memory-budget, less an eighth); it runs anyway and may be killed" >&2
     fi
-    # The export roots only for a run whose external kernels will read them:
-    # not `--fast`, and not Windows, which runs neither kernel.
-    local roots_flag=()
-    [[ -n $fast || -n ${RIND_WINDOWS_SHELL:-} ]] || roots_flag=("--roots=$dir/export")
-    lake env lean -j "$workers" --run ../admin/kernel-replay.lean "${roots_flag[@]}" "@../$out/kernel-replay/modules"
-    if [[ -n $fast ]]; then
-        echo "admin/prove: --fast skips the external kernels, so this run writes no result key" >&2
-    else
-        external_kernels "$dir"
-    fi
+    lake env lean -j "$workers" --run ../admin/kernel-replay.lean --allowed-axioms=allowed-axioms.jsonl --check-unused "@$dir/modules"
 }
 
-# Re-checks the declarations the replay wrote for each of its groups through
-# `nanoda_bin` and `con-ron` from rind's forks, which the `prove` shell
-# builds, with an audit of the axioms they rest on, as
-# `admin/external-kernels` describes, each step under its memory cap. First
-# its fixtures check that both kernels reject
-# `proofs/KernelReplayFixture.lean`'s theorem, refuse an axiom they were not
-# allowed, accept a proof from an allowed one and reject an ill-typed theorem
-# over it. Both kernels then check every group, allowing exported axioms
-# by pin or by bv_decide name and checker type. `admin/windows-shell` provides
-# neither fork, so Windows says it skips them. From `proofs/`, after `kernel_replay`
-# wrote the groups.
-external_kernels() {
-    local dir=$1
-    if [[ -n ${RIND_WINDOWS_SHELL:-} ]]; then
-        echo "admin/prove: Windows skips the external kernels, since admin/windows-shell provides neither nanoda_bin nor con-ron; Linux and macOS run them" >&2
-        return
+# Weekly independent check. Only Rind declarations are roots. Exclude the
+# registration audits and their importers, which pull in VG's proof tree.
+external_kernels() (
+    local dir=$PWD/$out/nanoda package roots
+    if [[ -z ${RIND_NANODA_BIN:-} ]]; then
+        package=$(nix build --no-link --print-out-paths .#nanoda)
+        export RIND_NANODA_BIN=$package/bin/nanoda_bin
     fi
-    lake env lean -o "$dir/ExternalKernelFixture.olean" ExternalKernelFixture.lean
+    export LEAN_NUM_THREADS=${RIND_PROVE_BUILD_THREADS:-${LEAN_NUM_THREADS:-$(jobs_fitting 4 11)}}
+    rm -rf "$dir"
+    mkdir -p "$dir/export"
+    cd proofs
+    lean_deps
+    lake query --text Rind:modules >"$dir/roots"
+    mapfile -t roots <"$dir/roots"
+    printf '+%s:transImports\n' "${roots[@]}" | xargs -n 256 lake query --json >"$dir/imports"
+    python3 - "$dir" >"$dir/modules" <<'PYTHON'
+import json, sys
+d = sys.argv[1]
+for root, imports in zip(open(f"{d}/roots"), open(f"{d}/imports"), strict=True):
+    root = root.strip()
+    if not any(m == "Rind.VgAudit" or m.startswith("Rind.VgAudit.") for m in [root, *json.loads(imports)]):
+        print(root)
+PYTHON
+    mapfile -t roots <"$dir/modules"
+    if ((${#roots[@]} == 0)); then
+        echo "admin/prove: no Rind roots remain for nanoda" >&2
+        exit 1
+    fi
+    lake_build "${roots[@]/#/+}"
+    lake env lean --run ../admin/kernel-replay.lean "--export-only=$dir/export" "@$dir/modules"
+    for fixture in KernelReplayFixture ExternalKernelFixture; do
+        lake env lean -o "$dir/$fixture.olean" "$fixture.lean"
+    done
     LEAN_PATH=$dir lake env ../admin/external-kernels --fixtures
-    lake env ../admin/external-kernels "../$out/arm-pilot-export"
     lake env ../admin/external-kernels "$dir/export"
-}
+)
 
 # Links `spec-server` and checks that the driver tests each executable model
 # of `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` it holds. Takes Lake's
@@ -2633,7 +2685,8 @@ arm_pilot() (
     local modules=../../$out/arm-pilot.modules
     lake query --text +ArmPilot.Axioms:transImports >"$modules"
     echo ArmPilot.Axioms >>"$modules"
-    lake env lean --run ../../admin/kernel-replay.lean --total "$@" "@$modules"
+    : >"$modules.allowed"
+    lake env lean --run ../../admin/kernel-replay.lean --total "--allowed-axioms=$modules.allowed" "@$modules"
 )
 
 if [[ $only == lean && ${modules[*]} == ArmPilot && -z $key_only ]]; then
@@ -2645,7 +2698,7 @@ fi
 # `vg` and the Lean proofs import VG's generated P-256 tables. `key lean`
 # needs them too, so its proof input hash includes the same files as the build.
 case $only in
-    '' | lean | vg) admin/import-vg-models --tables ;;
+    '' | lean | external-kernels | vg) admin/import-vg-models --tables ;;
 esac
 
 # Before the first check, so a missing token fails a run at once, but only
@@ -2653,7 +2706,7 @@ esac
 # Light statements are cached alike. A scoped `lean` reads it once it knows
 # it translates something.
 case $only in
-'' | bytes | dalek) artifact_cache ;;
+'' | bytes | external-kernels | dalek) artifact_cache ;;
 lean) [[ ${#modules[@]} -gt 0 ]] || artifact_cache ;;
 esac
 if [[ -z $only || $only == bytes ]]; then
@@ -2681,7 +2734,7 @@ if [[ $only == spec-server ]]; then
     spec_server_build
     release lake
 fi
-if [[ -n $only && $only != lean ]]; then
+if [[ -n $only && $only != lean && $only != external-kernels ]]; then
     exit 0
 fi
 
@@ -6168,6 +6221,11 @@ done
 
 # Check the files written by the translation and copy steps before Lake runs.
 python3 admin/lean-modules
+if [[ $only == external-kernels ]]; then
+    hold lake
+    external_kernels
+    exit 0
+fi
 [ "${PROVE_TRANSLATE_ONLY:-}" ] && exit 0
 # A scoped run builds its modules and stops: the checks below are the whole
 # `lean`'s, and its key names a build of every module.
@@ -6232,18 +6290,16 @@ rind_isa
 # release and checksum Cargo.lock pins, with the features rind's manifest
 # asks of it, and `dalek` checks below. So `lean`'s key hashes those, that pin
 # and those features, `dalek`'s scripts, this whole script, whose top-level
-# code runs the check, its vector programs, the kernel replay and external
-# kernels, with the `prove` dev shell, which holds the Lean toolchain's
-# installer, Aeneas, and the nanoda and con-ron forks' binaries; `proofs/`
+# code runs the check, its vector programs, the replay and axiom audit,
+# with the prove shell's Lean toolchain installer and Aeneas. `proofs/`
 # pins the toolchain and Mathlib.
 {
     sed -n '/^name = "curve25519-dalek"$/,/^$/p' Cargo.lock
     grep '^curve25519-dalek = ' rind/Cargo.toml
 } >"$out/dalek.lock"
-# A host that skipped the vectors, Windows, or a `--fast` run, which skipped
-# the external kernels, has no key to save.
-if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} && -z $fast ]]; then
-    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/external-kernels admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
+# A host that skipped the vectors or ran on Windows has no key to save.
+if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
+    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
@@ -6253,16 +6309,8 @@ fi
 
 dalek
 hold lake
-# A cold dependency build cleans verified-garbage too. Keep the pilot's
-# modules available for the external kernels after replay.
 (cd proofs && lean_deps)
-if [[ -n $fast || -n ${RIND_WINDOWS_SHELL:-} ]]; then
-    arm_pilot
-else
-    rm -rf "$out/arm-pilot-export"
-    mkdir "$out/arm-pilot-export"
-    arm_pilot "--roots=$PWD/$out/arm-pilot-export"
-fi
+arm_pilot
 cd proofs
 ../admin/spec-tests/check-core-models imports
 echo "admin/prove: building Lean proofs" >&2

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Exercise `admin/external-kernels`' memory cap, its resource-limit splits,
-and its reading of the axiom pins, without Lean or either kernel."""
+and its reading of the axiom allowlist, without Lean or nanoda."""
 
 import importlib.machinery
 import importlib.util
@@ -20,12 +20,12 @@ LOADER.exec_module(EK)
 
 # Holds 256 MiB it wrote, so every page is resident, until killed.
 HOG = "import time; b = b'x' * (256 << 20); time.sleep(60)"
-# `admin/prove` skips the external kernels on Windows, which has neither the
+# `admin/prove` skips nanoda on Windows, which has neither the
 # helper's `fork` nor `os.sysconf`.
 UNIX = hasattr(os, "fork")
 
 
-@unittest.skipUnless(UNIX, "the external kernels run only on Linux and macOS")
+@unittest.skipUnless(UNIX, "nanoda runs only on Linux and macOS")
 @mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_MEMORY": "64M"})
 class CapTests(unittest.TestCase):
     def test_peak_between_samples(self):
@@ -61,13 +61,13 @@ class CapTests(unittest.TestCase):
             os.kill(child, 0)
 
 
-@unittest.skipUnless(UNIX, "the external kernels run only on Linux and macOS")
+@unittest.skipUnless(UNIX, "nanoda runs only on Linux and macOS")
 class SplitTests(unittest.TestCase):
-    """A fake export declares its roots; each kernel in `stops` reaches a
-    resource limit on an export of at least `least` roots."""
+    """A fake export declares its roots; nanoda reaches a
+    resource limit on an export of at least `limit` roots."""
 
-    def check(self, roots, stops, batch="2000", least=2, broken=(), axioms=frozenset(), allowed=EK.STANDARD):
-        exported, checked = {}, {"nanoda_bin": [], "con-ron": []}
+    def check(self, roots, limit=None, batch="2000", broken=(), axioms=frozenset(), allowed=EK.STANDARD):
+        exported, checked = {}, []
         self.permitted = []
 
         def export(modules, batch_roots, path):
@@ -78,65 +78,64 @@ class SplitTests(unittest.TestCase):
         def audit(path):
             return {(r,) for r in exported[path]}, set(axioms), set()
 
-        def kernel(name, ok):
-            def run(path, permitted, label):
-                self.permitted.append(permitted)
-                if name in stops and len(exported[path]) >= least:
-                    raise EK.ResourceLimit(f"{name} stopped")
-                checked[name].append(exported[path])
-                return 0, ok
-
-            return run
+        def nanoda(path, permitted, label):
+            self.permitted.append(permitted)
+            if limit is not None and len(exported[path]) >= limit:
+                raise EK.ResourceLimit("nanoda_bin stopped")
+            checked.append(exported[path])
+            return 0, "Checked 1 declarations with no errors"
 
         with tempfile.TemporaryDirectory() as dir, mock.patch.multiple(
             EK,
             export=export,
             audit=audit,
-            nanoda=kernel("nanoda_bin", "Checked 1 declarations with no errors"),
-            con_ron=kernel("con-ron", "con-ron: accepted 1 declarations (--verified)"),
+            nanoda=nanoda,
         ), mock.patch.dict(os.environ, {"RIND_PROVE_EXTERNAL_KERNELS_BATCH": batch}):
             g = EK.Group(Path(dir) / "0.json", Path(dir), allowed)
             g.check(["M"], roots, "0")
         return g, checked
 
-    def test_the_other_kernel_checks_the_batch_whole(self):
-        g, checked = self.check(["a", "b", "c", "d"], {"nanoda_bin"})
+    def test_the_resource_limit_splits_recursively(self):
+        g, checked = self.check(["a", "b", "c", "d"], limit=2)
         self.assertEqual(g.failures, [])
-        self.assertEqual(checked["con-ron"], [["a", "b", "c", "d"]])
-        self.assertEqual(sorted(checked["nanoda_bin"]), [["a"], ["b"], ["c"], ["d"]])
+        self.assertEqual(sorted(checked), [["a"], ["b"], ["c"], ["d"]])
         self.assertEqual(g.declared, {("a",), ("b",), ("c",), ("d",)})
 
-    def test_each_batch_reaches_both_kernels(self):
-        g, checked = self.check(["a", "b", "c", "d", "e"], {"con-ron"}, batch="2")
+    def test_each_batch_reaches_nanoda(self):
+        g, checked = self.check(["a", "b", "c", "d", "e"], batch="2")
         self.assertEqual(g.failures, [])
-        self.assertEqual(checked["nanoda_bin"], [["a", "b"], ["c", "d"], ["e"]])
-        self.assertEqual(sorted(checked["con-ron"]), [["a"], ["b"], ["c"], ["d"], ["e"]])
+        self.assertEqual(checked, [["a", "b"], ["c", "d"], ["e"]])
 
     def test_no_roots_export_nothing(self):
-        g, checked = self.check([], {"nanoda_bin"})
-        self.assertEqual((g.exports, g.failures, checked), (0, [], {"nanoda_bin": [], "con-ron": []}))
+        g, checked = self.check([], limit=2)
+        self.assertEqual((g.exports, g.failures, checked), (0, [], []))
 
     def test_a_failed_export_still_checks_the_other_batches(self):
-        g, checked = self.check(["a", "b", "c"], set(), batch="1", broken={"b"})
-        self.assertEqual(checked["nanoda_bin"], [["a"], ["c"]])
-        self.assertEqual(checked["con-ron"], [["a"], ["c"]])
+        g, checked = self.check(["a", "b", "c"], batch="1", broken={"b"})
+        self.assertEqual(checked, [["a"], ["c"]])
         self.assertEqual(len(g.failures), 1)
         self.assertIn("leanexport failed", g.failures[0])
 
-    def test_the_kernels_get_only_the_admitted_axioms(self):
+    def test_nanoda_gets_only_the_admitted_axioms(self):
         axioms = {("propext",), ("pinned",), ("unpinned",), ("sorryAx",)}
-        self.check(["a"], set(), axioms=axioms, allowed=EK.STANDARD | {("pinned",), ("sorryAx",)})
-        self.assertEqual(self.permitted, [{("propext",), ("pinned",)}] * 2)
+        self.check(["a"], axioms=axioms, allowed=EK.STANDARD | {("pinned",), ("sorryAx",)})
+        self.assertEqual(self.permitted, [{("propext",), ("pinned",)}])
 
     def test_a_single_root_at_the_limit_fails_the_group(self):
-        g, checked = self.check(["a", "b"], {"nanoda_bin"}, least=1)
-        self.assertEqual(checked["con-ron"], [["a", "b"]])
-        self.assertEqual(checked["nanoda_bin"], [])
+        g, checked = self.check(["a", "b"], limit=1)
+        self.assertEqual(checked, [])
         self.assertEqual(len(g.failures), 2)
         self.assertTrue(all("on the single root" in f for f in g.failures))
 
 
 class NameTests(unittest.TestCase):
+    def test_certificate_marker_must_be_unique_in_the_printed_name(self):
+        suffix = ("_native", "bv_decide", "ax_1")
+        self.assertTrue(EK.is_bv_name(("x.y", *suffix)))
+        self.assertFalse(EK.is_bv_name(("x._native.bv_decide.ax_0", *suffix)))
+        self.assertFalse(EK.is_bv_name(("x", *suffix, *suffix)))
+        self.assertFalse(EK.is_bv_name(("x._native.bv_decide.ax_0",)))
+
     def test_a_fallback_root_reads_back_as_its_name(self):
         # `leanexport` reads a root as a name literal, whose components
         # `parse_name` splits the same way.
@@ -145,55 +144,39 @@ class NameTests(unittest.TestCase):
         self.assertEqual(EK.lean_name(("Dotted.T", "f")), "«Dotted.T».«f»")
 
 
-class PinTests(unittest.TestCase):
-    """`pinned` reads a pin only where Lean checks it."""
+class AllowlistTests(unittest.TestCase):
+    def load(self, text):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "allowed-axioms.jsonl"
+            path.write_text(text, encoding="utf-8")
+            return EK.load_allowed(path)
 
-    def pinned(self, source, tree="Rind"):
-        with tempfile.TemporaryDirectory() as dir:
-            (Path(dir) / tree).mkdir(parents=True)
-            (Path(dir) / tree / "Pins.lean").write_text(source)
-            cwd = os.getcwd()
-            os.chdir(dir)
-            try:
-                return EK.pinned()
-            finally:
-                os.chdir(cwd)
+    def test_exact_names_only(self):
+        allowed = self.load('["Dotted.T","0","x"]\n["Dotted.T",0,"a,b]"]\n')
+        self.assertEqual(allowed, EK.STANDARD | {("Dotted.T", 0, "a,b]"), ("Dotted.T", "0", "x")})
+        self.assertFalse(EK.permitted_axioms({("Dotted", "T", 0, "a,b]"), ("Closed", "propext")}, allowed, set()))
 
-    def test_reads_a_checked_pin_under_its_namespace(self):
-        source = (
-            "namespace Foo\n"
-            "/-- info: 'Foo.t'' depends on axioms: [propext,\n a, b] -/\n"
-            "#guard_msgs in\n#print axioms t'\n"
-            "end Foo\n"
-        )
-        self.assertTrue({("a",), ("Foo", "a"), ("b",), ("Foo", "b")} <= self.pinned(source))
+    def test_sorry_is_never_permitted(self):
+        sorry = {("sorryAx",)}
+        self.assertFalse(EK.permitted_axioms(sorry, sorry, sorry))
 
-    def test_dalek_pin(self):
-        source = "/-- info: 't' depends on axioms: [RustAx.subtle] -/\n#guard_msgs in\n#print axioms t\n"
-        self.assertEqual(self.pinned(source, "curve25519-dalek"), {("RustAx", "subtle")})
+    def test_certificate_marker_requires_separate_components(self):
+        for name in (
+            ("x", "_native.bv_decide", "ax_1"),
+            ("x._native.bv_decide.ax_1",),
+            ("x", "_native", "bv_decide", "ax_1.x"),
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, self.load(json.dumps(name, separators=(",", ":")) + "\n"))
 
-    def test_only_rind_can_pin_axioms_for_vg(self):
-        source = "/-- info: 't' depends on axioms: [extra] -/\n#guard_msgs in\n#print axioms t\n"
-        self.assertEqual(self.pinned(source, "verified-garbage/ArmPilot"), {("extra",)})
-        self.assertEqual(self.pinned(source, "verified-garbage/VerifiedGarbage/Proof"), set())
-
-    def test_ignores_a_pin_in_a_comment(self):
-        source = (
-            "-- info: 'Foo.t' depends on axioms: [lineComment]\n"
-            "-- /-- info: 'Foo.t' depends on axioms: [lineDoc] -/ #guard_msgs in #print axioms t\n"
-            "/- /-- info: 'Foo.t' depends on axioms: [blockDoc] -/\n#guard_msgs in\n#print axioms t -/\n"
-            "/-- info: 'Foo.t' depends on axioms: [unguarded] -/\ntheorem t : True := trivial\n"
-            "def s := \"-- /-- info: 't' depends on axioms: [literal] -/ #guard_msgs in #print axioms t\"\n"
-            "/-- info: 'Foo.t' depends on axioms: [checked] -/\n#guard_msgs in\n#print axioms t\n"
-            "#bv_axioms t bvChecked\n"
-            "-- #bv_axioms t bvCommented\n"
-        )
-        self.assertEqual(self.pinned(source), {("checked",), ("bvChecked",)})
-
-    def test_sorry_is_never_allowed(self):
-        allowed = EK.STANDARD | self.pinned("/-- info: 't' depends on axioms: [sorryAx] -/\n#guard_msgs in\n#print axioms t\n")
-        self.assertIn(("sorryAx",), allowed)
-        self.assertNotIn(("sorryAx",), EK.permitted_axioms(allowed, allowed, set()))
+    def test_rejects_invalid_entries(self):
+        for text in (
+            "", "null", "[]", '[""]', '["x",true]', '["x",-1]', '["x",1.5]', '["x",[]]',
+            '["sorryAx"]', '["propext"]', '["Classical","choice"]', '["Quot","sound"]',
+            '["fake","_native","bv_decide","ax_1_5"]', '["x"]\n["x"]', '["z"]\n["a"]',
+        ):
+            with self.subTest(text=text), self.assertRaisesRegex(SystemExit, "allowed-axioms.jsonl"):
+                self.load(text + "\n")
 
     def test_bv_name_alone_does_not_admit_a_boolean_equality(self):
         fake = ("fake", "_native", "bv_decide", "ax_1_5")
@@ -220,7 +203,6 @@ class PinTests(unittest.TestCase):
             _, axioms, certificates = EK.audit(path)
             self.assertIn(fake, axioms)
             self.assertNotIn(fake, EK.permitted_axioms(axioms, EK.STANDARD, certificates))
-
 
 if __name__ == "__main__":
     unittest.main()

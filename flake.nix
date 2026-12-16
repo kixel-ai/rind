@@ -727,8 +727,8 @@
           # of different propositions. See UPSTREAM.md, "nanoda". Bump the
           # revision and both hashes together. Built with the same Rust as the
           # prove shell, since a nixpkgs `cargo` can be older than the
-          # lockfile's crates. A `let` binding, so `prove` below can name it;
-          # an attribute of `devShells` would not be in scope.
+          # lockfile's crates. The weekly job builds `packages.nanoda`
+          # on demand so entering the prove shell needs no external kernel.
           nanoda =
             let
               rustPlatform = pkgs.makeRustPlatform {
@@ -747,7 +747,7 @@
                 hash = "sha256-bE2qRZ/3BtzVQ/Vo0xZMSvfFMaqrGgurQNKhMUye+k4=";
               };
               cargoHash = "sha256-CMH2WOvzBCl3nNLiwlZoO5ISkhE0c7EXHYS+civFlo8=";
-              # Upstream's CI runs its tests; every prove-shell job would rerun them.
+              # Upstream's CI runs its tests.
               doCheck = false;
               meta = {
                 description = "Independent Lean 4 type checker, rind's fork of nanoda";
@@ -755,43 +755,6 @@
               };
             };
 
-          # con-ron at upstream's master plus rind's changes, the head of the
-          # `rind/<base>` branch of rind's fork, whose `RIND.md` lists them.
-          # The Lean toolchain's bundled `con-ron` predates upstream's 2^62
-          # loop fuel and exhausts its fuel on a rind declaration, and declines
-          # rind's pinned axioms. See UPSTREAM.md, "con-ron". Bump the
-          # revision and both hashes together. Built like `nanoda`, with its
-          # default allocator; only the `con-ron` crate's binaries, and no
-          # tests, which upstream's CI runs and whose harness reads the Aeneas
-          # submodule this source leaves out.
-          con-ron =
-            let
-              rustPlatform = pkgs.makeRustPlatform {
-                cargo = rust-stable.minimal;
-                rustc = rust-stable.minimal;
-              };
-            in
-            rustPlatform.buildRustPackage {
-              pname = "con-ron";
-              version = "0.1.0";
-              src = pkgs.fetchFromGitHub {
-                owner = "kixel-ai";
-                repo = "con-ron";
-                # `rind/27711c4`.
-                rev = "5029846f05020c9a7efd1eb7fb624b4999397db5";
-                hash = "sha256-8yKTmfQyNsy6m23A04CycpZPRtjzMhvNUQp+Yg/yBSg=";
-              };
-              cargoHash = "sha256-cxUCIOZDmZ1F2YoNQ2+C5XRUxPowGHZdVJ7ZPhnOjUc=";
-              cargoBuildFlags = [
-                "-p"
-                "con-ron"
-              ];
-              doCheck = false;
-              meta = {
-                description = "Lean 4 checker in Rust verified against con-leche, rind's fork of con-ron";
-                license = pkgs.lib.licenses.asl20;
-              };
-            };
         in
         {
           devShells = {
@@ -987,9 +950,6 @@
             # Lean toolchain that `proofs/lean-toolchain` names, whose bundled
             # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
-            # `RIND_NANODA_BIN` and `RIND_CON_RON_BIN` are rind's forks of
-            # `nanoda_bin` and `con-ron`, which `admin/external-kernels` runs in
-            # place of the toolchain's copies and requires.
             # On macOS it translates and builds the Lean proofs but runs no
             # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
             # tools there, since it uses their `sed -i`, `realpath -e`, and
@@ -998,8 +958,6 @@
               inputsFrom = [ hol-light ];
               packages = [
                 aeneas
-                nanoda
-                con-ron
                 pkgs.elan
                 pkgs.git
                 pkgs.curl
@@ -1013,8 +971,6 @@
                 pkgs.gnused
                 pkgs.gnutar
               ];
-              RIND_NANODA_BIN = "${nanoda}/bin/nanoda_bin";
-              RIND_CON_RON_BIN = "${con-ron}/bin/con-ron";
             };
 
             # `just ci` runs `admin/ct-vartime` in it: llvm-objdump, and the
@@ -1308,6 +1264,9 @@
             };
           }
           // msrv-shells;
+
+          # Built on demand for the weekly check and published in the Linux cache.
+          packages.nanoda = nanoda;
 
           # The swole the bench shell counts with, which times anywhere: the
           # weekly bench's native rows and `admin/bench-report` build it.
