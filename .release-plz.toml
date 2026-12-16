@@ -34,7 +34,7 @@ body = '''
 {% if package == "rind" and version == "0.5.0" %}
 x86_64 macOS builds are no longer tested. CI tests macOS on Apple silicon.
 {% endif -%}
-{% if package == "rind" and version == "0.6.0" %}
+{% if package == "rind" and version == "0.7.0" %}
 `rind::aead` migration:
 
 - `Key`, `gcm::Key`, `Sealer`, and `RandomizedNonceKey` take the AAD in pieces: pass `&[aad]`, or `&[]` for none.
