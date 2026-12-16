@@ -54,11 +54,16 @@ pub(crate) unsafe fn zeroise_dying<T>(v: &mut T) {
 ///
 /// # Safety
 ///
-/// All-bits-zero must be a valid value of the type, which every safe use
-/// accepts on every CPU the backend runs on.
+/// Once [`Self::ZERO_VALID`] has evaluated, all-bits-zero must be a valid
+/// value of the type, which every safe use accepts on every CPU the backend
+/// runs on. An implementation may leave that to `ZERO_VALID`, failing the
+/// build when it does not hold, as [`zeroable!`](crate::zeroable) does, so
+/// `T: Zeroable` alone guarantees nothing: unsafe code relying on it must
+/// evaluate `T::ZERO_VALID` first, as [`zeroise`] and [`zeroise_value`] do.
 pub unsafe trait Zeroable {
-    /// Evaluated by every wipe of the type, and by the check of each type
-    /// holding it, so a failed check fails the build.
+    /// The type's check, a build failure unless all-bits-zero is valid;
+    /// every wipe of the type evaluates it, as does the check of each type
+    /// holding it.
     const ZERO_VALID: () = ();
 }
 
