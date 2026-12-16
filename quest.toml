@@ -157,6 +157,12 @@ tier = "pr"
 paths = ["admin/ct-sde", "admin/ct-sde-test"]
 run = "sh/dispatch.sh task ct-sde"
 
+# admin/prove's drop-glue proofs name every type zeroing.rs checks.
+[tests.drops]
+tier = "pr"
+paths = ["admin/drop-glue.rs", "admin/drop-manifest", "rind/src/zeroize_on_drop.rs", "rind-tests/tests/zeroing.rs"]
+run = "sh/dispatch.sh task drops"
+
 # docs/compatibility.md is generated from the CPU scans.
 [tests.compat]
 tier = "pr"

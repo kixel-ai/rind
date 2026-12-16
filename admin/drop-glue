@@ -1,10 +1,26 @@
 #!/usr/bin/env python3
 """Lift release drop glue and check Rind.Rust's inputs using admin/prove's rlib index.
 
-Only the complete instruction sequences below have a range interpretation.
-The glue forwards self to one destructor or saves it across a call and
-forwards it again in a tail jump. Every destructor ends at a proven wipe.
+The glue mode runs every `drop_*` entry of admin/drop-glue.rs's object
+symbolically, following direct calls into the same release rlib, down every
+path: enum discriminant and null-pointer switches fork, and FEATURES tests
+fork once per path. It prints, per type, its size and each distinct path's
+memory effects on the value and on the heap blocks it reaches, which
+RindIsa/Drop.lean checks:
+
+  w<base><off>+<len>   a proven wipe routine, or stores of zero
+  c<base><off>+<len>   any other store
+  f<base><len>         __rust_dealloc of the block
+
+A base is `.` for the value and `.16.` for the block whose pointer the value
+held at offset 16 on entry. A length is a number or
+`[<base><off>/<width><<<shift>]`, the field read there on entry, shifted.
+Only the instructions below have an interpretation. Anything else stops the
+run, including an indirect jump or call, a panic, a read of freed memory or
+of bytes it cannot resolve, a loop on an unknown bound, or more than STEPS
+instructions on one path.
 """
+from copy import deepcopy
 from functools import cache
 from pathlib import Path
 import json
@@ -12,6 +28,11 @@ import re
 import struct
 import subprocess
 import sys
+
+STEPS = 20000
+PATHS = 4096
+PANICS = re.compile(r"^(core::panicking::|core::option::(unwrap|expect)_failed|core::result::unwrap_failed"
+                    r"|alloc::alloc::handle_alloc_error|core::slice::index::)")
 
 
 def require(ok, context):
@@ -24,6 +45,7 @@ def tables(obj):
     return subprocess.check_output([tools / "llvm-objdump", "-hrt", obj], text=True)
 
 
+@cache
 def read(obj, symbol, data=False):
     """Require the entire symbol at section offset zero, including every relocation."""
     section = (".rodata." if data else ".text.") + symbol
@@ -47,60 +69,672 @@ def read(obj, symbol, data=False):
                 target = target[:-4]
             relocs.append((int(off, 16), kind, target))
     require(not data or not relocs, f"relocated size {symbol}")
-    return code, relocs
+    return code, tuple(relocs)
 
 
-def callees(code, relocs):
-    """SysV saves self in RBX, AAPCS64 in X19. Include the frame and both returns."""
-    if arch == "x86_64":
-        tail = bytes.fromhex("ff25 00000000")
-        pair = bytes.fromhex("53 4889fb ff15 00000000 4889df 5b") + tail
-        calls = [(6, "R_X86_64_GOTPCREL"), (16, "R_X86_64_GOTPCREL")] if code == pair else [
-            (2, "R_X86_64_GOTPCREL")]
+# Symbolic values: ("ptr", base, off), ("field", base, off, width, shift) for
+# the bytes there on entry, ("const", n), ("feat", inverted), ("ret", depth),
+# ("init", register), or None for anything unknown. A vector register holds
+# ("zero", bytes) or None. The stack's base is ("stack",).
+STACK = ("stack",)
+
+
+def addr(v):
+    """The block and offset a value points to."""
+    if v and v[0] == "ptr":
+        return v[1], v[2]
+    require(v and v[0] == "field" and v[3] == 8 and v[4] == 0, f"address {v}")
+    return v[1] + (v[2],), 0
+
+
+def offset(v, n):
+    if v and v[0] == "const":
+        return ("const", (v[1] + n) % 2**64)
+    base, off = addr(v)
+    return ("ptr", base, off + n)
+
+
+def length(v):
+    if v and v[0] == "const":
+        return v[1]
+    require(v and v[0] == "field", f"length {v}")
+    return v
+
+
+def base_str(base):
+    return "." + "".join(f"{o}." for o in base)
+
+
+def len_str(n):
+    return str(n) if isinstance(n, int) else f"[{base_str(n[1])}{n[2]}/{n[3]}<<{n[4]}]"
+
+
+def effect_str(e):
+    if e[0] == "f":
+        return f"f{base_str(e[1])}{len_str(e[2])}"
+    return f"{e[0]}{base_str(e[1])}{e[2]}+{len_str(e[3])}"
+
+
+def len_lean(n):
+    return f"(.const {n})" if isinstance(n, int) else f"(.field {list(n[1])} {n[2]} {n[3]} {n[4]})"
+
+
+def effect_lean(e):
+    if e[0] == "f":
+        return f".free {list(e[1])} {len_lean(e[2])}"
+    return f".{'wipe' if e[0] == 'w' else 'clobber'} {list(e[1])} {e[2]} {len_lean(e[3])}"
+
+
+class State:
+    def __init__(self, regs, fn):
+        self.regs = regs
+        self.vec = {}
+        self.flags = None
+        self.stack = {}
+        self.sp = 0
+        self.fn = fn
+        self.frames = []
+        # Each store, latest last: (base, lo, hi, value), where hi is None
+        # for a length known only symbolically and value is the stored value.
+        self.written = []
+        self.freed = []
+        self.effects = []
+        self.facts = {}
+        self.feat = {}
+        self.steps = 0
+
+    def check_live(self, base):
+        require(not any(base[:len(f)] == f for f in self.freed), f"access to freed block {base_str(base)}")
+
+    def load(self, v, width):
+        base, off = addr(v)
+        if base == STACK:
+            require(width == 8 and off in self.stack, f"stack read at {off}")
+            return self.stack[off]
+        self.check_live(base)
+        for b, lo, hi, value in reversed(self.written):
+            if b != base or not (lo < off + width and (hi is None or off < hi)):
+                continue
+            # The latest store to these bytes decides them: all of a wipe,
+            # or exactly one earlier store.
+            if value == ("const", 0) and hi is not None and lo <= off and off + width <= hi:
+                return ("const", 0)
+            require((lo, hi) == (off, off + width), f"read of {base_str(base)}{off} after a partial store")
+            return value
+        return ("field", base, off, width, 0)
+
+    def store(self, v, width, value):
+        base, off = addr(v)
+        if base == STACK:
+            for k in range(off - 7, off + width):
+                self.stack.pop(k, None)
+            if width == 8:
+                self.stack[off] = value
+            return
+        zero = value == ("const", 0) or (value and value[0] == "zero" and value[1] >= width)
+        self.effect("w" if zero else "c", base, off, width, ("const", 0) if zero else value)
+
+    def effect(self, kind, base, off, n, value):
+        require(base != STACK, "wipe of the stack")
+        self.check_live(base)
+        self.written.append((base, off, off + n if isinstance(n, int) else None, value))
+        self.effects.append((kind, base, off, n))
+
+    def wipe(self, ptr, n):
+        base, off = addr(ptr)
+        self.effect("w", base, off, length(n), ("const", 0))
+
+    def free(self, ptr, n):
+        base, off = addr(ptr)
+        require(base not in ((), STACK) and off == 0, f"free of {ptr}")
+        self.check_live(base)
+        self.effects.append(("f", base, length(n)))
+        self.freed.append(base)
+
+    def decide(self, flags):
+        """Each possible zero flag, with the path on which it holds."""
+        require(flags is not None, "branch on unknown flags")
+        out = []
+        if flags[0] == "feat":
+            key = flags[1]
+            for value in (True, False):
+                if self.feat.get(key, value) == value:
+                    p = deepcopy(self)
+                    p.feat[key] = value
+                    # FEATURES nonzero, any bit of the mask set, or all of
+                    # the mask set in the inverted word.
+                    out.append((value if key[0] == "all" else not value, p))
+            return out
+        _, v, c, width = flags
+        if v and v[0] == "const":
+            mask = 2**(8 * width) - 1
+            return [((v[1] & mask) == (c & mask), self)]
+        require(v and v[0] == "field" and v[4] == 0, f"comparison of {v}")
+        key = (v[1], v[2], min(width, v[3]))
+        c &= 2**(8 * key[2]) - 1
+        eq, ne = self.facts.get(key, (None, frozenset()))
+        for equal in (True, False):
+            if (eq is not None and (eq == c) != equal) or (equal and c in ne):
+                continue
+            p = deepcopy(self)
+            p.facts[key] = (c, ne) if equal else (eq, ne | {c})
+            out.append((equal, p))
+        return out
+
+
+def resolve(obj, target):
+    """The object and symbol a relocation names: the caller's own object first."""
+    sym = target[len(".text."):] if target.startswith(".text.") else target
+    if re.search(rf"^0+\s.*\sF \.text\.{re.escape(sym)}\s+[0-9a-f]+ {re.escape(sym)}$", tables(obj), re.M):
+        return obj, sym
+    found = [(o, d) for o, s, d in index if s == sym]
+    require(len(found) == 1, f"definitions of {sym}: {found}")
+    require(not PANICS.match(found[0][1]), f"panic path through {found[0][1]}")
+    return found[0][0], sym
+
+
+def special(sym):
+    for name, s in cpu.items():
+        if s == sym:
+            return name
+    if re.search(r"__rust_dealloc$", sym):
+        return "dealloc"
+    return "memset" if sym == "memset" else None
+
+
+X86 = ["rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi"] + [f"r{i}" for i in range(8, 16)]
+X86_VOLATILE = ["rax", "rcx", "rdx", "rsi", "rdi", "r8", "r9", "r10", "r11"]
+X86_SAVED = ["rbx", "rbp", "r12", "r13", "r14", "r15"]
+ARM_SAVED = [f"x{i}" for i in range(19, 30)]
+
+
+def extern(p, name):
+    """Apply an external callee's contract, as proofs/README.md states it."""
+    x86 = arch == "x86_64"
+    a, b, c = (p.regs["rdi"], p.regs["rsi"], p.regs["rdx"]) if x86 else (p.regs["x0"], p.regs["x1"], p.regs["x2"])
+    if name in ("zero_bytes", "zero_bytes_sse2", "zero_bytes_avx2"):
+        p.wipe(a, b)
+    elif name == "memset":
+        require(b == ("const", 0), "memset of a nonzero byte")
+        p.wipe(a, c)
+    elif name == "dealloc":
+        p.free(a, b)
+    elif name == "detect_once":
+        p.feat["set"] = True
     else:
-        tail = bytes.fromhex("00000014")
-        pair = bytes.fromhex("fd7bbea9 f30b00f9 fd030091 f30300aa 00000094 e00313aa f30b40f9 fd7bc2a8") + tail
-        calls = [(16, "R_AARCH64_CALL26"), (32, "R_AARCH64_JUMP26")] if code == pair else [
-            (0, "R_AARCH64_JUMP26")]
-    require(code in (tail, pair) and [(i, k) for i, k, _ in relocs] == calls,
-            f"drop entry {code.hex()} {relocs}")
-    return [target for _, _, target in relocs]
+        require(False, f"call of {name}")
+    result = a if name == "memset" else ("feat", False) if name == "detect_once" else None
+    for r in X86_VOLATILE if x86 else [f"x{i}" for i in range(19)]:
+        p.regs[r] = None
+    p.regs["rax" if x86 else "x0"] = result
+    p.vec = {}
+    p.flags = None
 
 
-def arm(code, relocs):
-    # Optional ADD X0, X0, #imm12, then MOVZ W1, #imm16 and B zero_bytes.
-    offset = 0
-    if len(code) == 12:
-        add, = struct.unpack("<I", code[:4])
-        require(add & ~0x3ffc00 == 0x91000000, f"pointer add {add:#x}")
-        offset = (add >> 10) & 0xfff
-    mov, jump = struct.unpack("<II", code[-8:])
-    require(len(code) in (8, 12) and mov & ~0x1fffe0 == 0x52800001 and jump == 0x14000000
-            and relocs == [(len(code)-4, "R_AARCH64_JUMP26", cpu["zero_bytes"])],
-            f"AArch64 wipe {code.hex()} {relocs}")
-    return offset, (mov >> 5) & 0xffff
+def call(p, obj, target, pc, tail):
+    """Enter a callee, or apply its contract. The next (object, symbol, pc), or None at the end."""
+    name = special(target[len(".text."):] if target.startswith(".text.") else target)
+    if name:
+        extern(p, name)
+        if tail:
+            return ret(p)
+        if arch == "aarch64":
+            p.regs["x30"] = None
+        return obj, p.fn, pc
+    obj2, sym = resolve(obj, target)
+    if not tail:
+        require(len(p.frames) < 32, "call depth")
+        p.frames.append((obj, p.fn, pc))
+        if arch == "x86_64":
+            p.sp -= 8
+            p.stack[p.sp] = ("ret", len(p.frames))
+        else:
+            p.regs["x30"] = ("ret", len(p.frames))
+    p.fn = sym
+    return obj2, sym, 0
 
 
-def x86(code, relocs):
-    # Load FEATURES, test EAX, JE cold. Cold saves self in RBX across
-    # detect_once and jumps back to the same argument setup as a cache hit.
-    # The optional ADD RDI, imm32 sign-extends. MOV ESI, imm32 zero-extends.
-    # NOT/TEST selects one of two tail transfers with identical arguments.
-    extra = len(code) - 48
-    require(extra in (0, 7), f"x86 destructor length {len(code)}")
-    offset = struct.unpack_from("<i", code, 13)[0] if extra else 0
-    length = struct.unpack_from("<I", code, 13 + extra)[0]
-    want = (bytes.fromhex("8b05 00000000 85c0 74") + bytes([23 + extra])
-            + (bytes.fromhex("4881c7") + struct.pack("<i", offset) if extra else b"")
-            + bytes.fromhex("f7d0 be") + struct.pack("<I", length)
-            + bytes.fromhex("a9 d0031000 0f85 00000000 e9 00000000")
-            + bytes.fromhex("53 4889fb e8 00000000 4889df 5b eb") + bytes([218 - extra]))
-    require(offset >= 0 and code == want and relocs == [
-        (2, "R_X86_64_PC32", cpu["FEATURES"]),
-        (24 + extra, "R_X86_64_PLT32", cpu["zero_bytes_sse2"]),
-        (29 + extra, "R_X86_64_PLT32", cpu["zero_bytes_avx2"]),
-        (38 + extra, "R_X86_64_PLT32", cpu["detect_once"])], f"x86 wipe {code.hex()} {relocs}")
-    return offset, length
+def ret(p):
+    if arch == "x86_64":
+        require(p.stack.get(p.sp) == ("ret", len(p.frames)), f"return through {p.stack.get(p.sp)}")
+        p.stack.pop(p.sp)
+        p.sp += 8
+    else:
+        require(p.regs["x30"] == ("ret", len(p.frames)), f"return through {p.regs['x30']}")
+    if not p.frames:
+        return None
+    obj, fn, pc = p.frames.pop()
+    p.fn = fn
+    if arch == "aarch64":
+        p.regs["x30"] = None
+    return obj, fn, pc
+
+
+def x86_rm(code, i, rex):
+    m = code[i]
+    mod, reg, rm = m >> 6, ((m >> 3) & 7) | ((rex & 4) << 1), m & 7
+    i += 1
+    if mod == 3:
+        return ("reg", rm | ((rex & 1) << 3)), reg, i
+    if rm == 4:
+        sib = code[i]
+        i += 1
+        require((sib >> 3) & 7 == 4 and not rex & 2 and (sib & 7 != 5 or mod), f"SIB {sib:#x}")
+        base = (sib & 7) | ((rex & 1) << 3)
+    elif rm == 5 and mod == 0:
+        return ("rip", i), reg, i + 4
+    else:
+        base = rm | ((rex & 1) << 3)
+    disp = 0
+    if mod == 1:
+        disp = struct.unpack_from("<b", code, i)[0]
+        i += 1
+    elif mod == 2:
+        disp = struct.unpack_from("<i", code, i)[0]
+        i += 4
+    return ("mem", base, disp), reg, i
+
+
+def x86_step(p, obj, code, relocs, pc):
+    """Run one instruction. Each successor is (state, object, symbol, pc)."""
+    rel = {off: (kind, target) for off, kind, target in relocs}
+    i, rex, opsize, rep = pc, 0, False, False
+    while code[i] in (0x66, 0xf3, 0x2e):
+        opsize |= code[i] == 0x66
+        rep |= code[i] == 0xf3
+        i += 1
+    if 0x40 <= code[i] <= 0x4f:
+        rex = code[i]
+        i += 1
+    w = 8 if rex & 8 else 2 if opsize else 4
+    op = code[i]
+    i += 1
+    R = p.regs
+
+    def src(n):
+        return ("ptr", STACK, p.sp) if X86[n] == "rsp" else R[X86[n]]
+
+    def setreg(n, v, width=w):
+        require(X86[n] != "rsp", "write of RSP other than push, pop, add or sub")
+        if width == 4 and v and v[0] == "const":
+            v = ("const", v[1] & 0xffffffff)
+        elif width != 8 and not (width == 4 and v and (v[0] == "feat" or v[0] == "field" and v[3] <= 4)):
+            v = None
+        R[X86[n]] = v
+
+    def operand(o):
+        return src(o[1]) if o[0] == "reg" else offset(src(o[1]), o[2])
+
+    def nxt(at=None):
+        return [(p, obj, p.fn, i if at is None else at)]
+
+    def branch(target, taken_if_zero, tail=None):
+        out = []
+        for zf, q in p.decide(p.flags):
+            if zf != taken_if_zero:
+                out.append((q, obj, q.fn, i))
+            elif tail:
+                r = call(q, obj, tail, i, True)
+                if r:
+                    out.append((q,) + r)
+                else:
+                    out.append((q, None, None, None))
+            else:
+                out.append((q, obj, q.fn, target))
+        return out
+
+    if op == 0xc5:
+        # Two-byte VEX: inverted R, inverted vvvv, L, pp.
+        vex, o2 = code[i], code[i + 1]
+        r, L, pp, vvvv = (~vex >> 7) & 1, (vex >> 2) & 1, vex & 3, (~vex >> 3) & 15
+        if o2 == 0x77 and vex == 0xf8:
+            return nxt(i + 2)
+        o, reg, i = x86_rm(code, i + 2, r << 2)
+        if (pp, o2) in ((0, 0x57), (1, 0xef)) and o == ("reg", reg) and vvvv == reg:
+            # vxorps or vpxor of a register with itself zeroes all of it.
+            p.vec[reg] = ("zero", 32)
+            return nxt()
+        if (pp, o2) in ((0, 0x11), (0, 0x29), (1, 0x7f), (2, 0x7f)) and o[0] == "mem" and vvvv == 0:
+            p.store(operand(o), 32 if L else 16, p.vec.get(reg))
+            return nxt()
+        require(False, f"VEX instruction {code[pc:i].hex()}")
+    if op == 0x0f:
+        o2 = code[i]
+        i += 1
+        if o2 == 0x1f:
+            _, _, i = x86_rm(code, i, rex)
+            return nxt()
+        if o2 in (0x84, 0x85):
+            target = i + 4 + struct.unpack_from("<i", code, i)[0]
+            tail = None
+            if i in rel:
+                require(rel[i][0] == "R_X86_64_PLT32", f"jcc relocation {rel[i]}")
+                tail = rel[i][1]
+            i += 4
+            return branch(target, o2 == 0x84, tail)
+        if o2 == 0xb6:
+            o, r, i = x86_rm(code, i, rex)
+            require(o[0] == "mem", "movzx from a register")
+            setreg(r, p.load(operand(o), 1), 8 if rex & 8 else 4)
+            return nxt()
+        if o2 in (0x57, 0xef):
+            o, r, i = x86_rm(code, i, rex)
+            require(o == ("reg", r) and not rep and opsize == (o2 == 0xef), f"SSE op {o2:#x}")
+            p.vec[r] = ("zero", 32 if p.vec.get(r) == ("zero", 32) else 16)
+            return nxt()
+        if o2 in (0x11, 0x29, 0x7f):
+            o, r, i = x86_rm(code, i, rex)
+            # F3 0F 11 is MOVSS, four bytes, so only 0F 7F takes F3.
+            require(o[0] == "mem" and (opsize != rep if o2 == 0x7f else not rep), f"SSE store {o2:#x}")
+            p.store(operand(o), 16, p.vec.get(r))
+            return nxt()
+        require(False, f"instruction 0f{o2:02x}")
+    if 0x50 <= op <= 0x57:
+        p.sp -= 8
+        p.stack[p.sp] = src((op - 0x50) | ((rex & 1) << 3))
+        return nxt()
+    if 0x58 <= op <= 0x5f:
+        n = (op - 0x58) | ((rex & 1) << 3)
+        require(X86[n] != "rsp", "pop of RSP")
+        R[X86[n]] = p.stack.pop(p.sp, None)
+        p.sp += 8
+        return nxt()
+    if op in (0x88, 0x89, 0x8b):
+        o, r, i = x86_rm(code, i, rex)
+        # Without REX, byte registers 4 to 7 are AH, CH, DH and BH.
+        require(op != 0x88 or rex or r < 4, "store of a high byte register")
+        if o[0] == "rip":
+            require(op == 0x8b and w == 4 and rel.get(o[1]) == ("R_X86_64_PC32", cpu["FEATURES"]),
+                    "RIP-relative load other than FEATURES")
+            setreg(r, ("feat", False))
+        elif op == 0x8b:
+            setreg(r, src(o[1]) if o[0] == "reg" else p.load(operand(o), w))
+        elif o[0] == "reg":
+            require(op == 0x89, "byte move between registers")
+            setreg(o[1], src(r))
+        else:
+            p.store(operand(o), 1 if op == 0x88 else w, src(r))
+        return nxt()
+    if op in (0xc6, 0xc7):
+        o, r, i = x86_rm(code, i, rex)
+        size = 1 if op == 0xc6 else 2 if opsize else 4
+        imm = int.from_bytes(code[i:i + size], "little", signed=True) % 2**64
+        i += size
+        require(r == 0, "mov immediate")
+        if o[0] == "reg":
+            setreg(o[1], ("const", imm), 1 if op == 0xc6 else w)
+        else:
+            p.store(operand(o), 1 if op == 0xc6 else w, ("const", imm))
+        return nxt()
+    if 0xb8 <= op <= 0xbf:
+        size = 8 if rex & 8 else 4
+        setreg((op - 0xb8) | ((rex & 1) << 3), ("const", int.from_bytes(code[i:i + size], "little")), 8)
+        return nxt(i + size)
+    if op == 0x8d:
+        o, r, i = x86_rm(code, i, rex)
+        require(o[0] == "mem" and w == 8, "lea")
+        setreg(r, operand(o))
+        return nxt()
+    if op in (0x31, 0x33):
+        o, r, i = x86_rm(code, i, rex)
+        require(o == ("reg", r) and not opsize, "xor other than a register with itself")
+        setreg(r, ("const", 0), 8)
+        p.flags = None
+        return nxt()
+    if op in (0x80, 0x81, 0x83):
+        o, r, i = x86_rm(code, i, rex)
+        size = 4 if op == 0x81 else 1
+        imm = int.from_bytes(code[i:i + size], "little", signed=True)
+        i += size
+        width = 1 if op == 0x80 else w
+        require(op != 0x80 or o[0] != "reg" or rex or o[1] < 4, "compare of a high byte register")
+        if r == 7:
+            v = operand(o) if o[0] == "reg" else p.load(operand(o), width)
+            p.flags = ("cmp", v, imm % 2**64, width)
+            return nxt()
+        require(r in (0, 5) and o[0] == "reg" and w == 8, f"arithmetic /{r}")
+        n = imm if r == 0 else -imm
+        if X86[o[1]] == "rsp":
+            p.sp += n
+            require(p.sp % 8 == 0, "RSP alignment")
+        else:
+            setreg(o[1], offset(src(o[1]), n))
+        p.flags = None
+        return nxt()
+    if op in (0x39, 0x3b):
+        o, r, i = x86_rm(code, i, rex)
+        a = operand(o) if o[0] == "reg" else p.load(operand(o), w)
+        b = src(r)
+        if b and b[0] == "const":
+            a, b = b, a
+        require(a and a[0] == "const", "comparison of two unknowns")
+        p.flags = ("cmp", b, a[1], w)
+        return nxt()
+    if op in (0x84, 0x85):
+        o, r, i = x86_rm(code, i, rex)
+        require(o == ("reg", r) and (op == 0x85 or rex or r < 4), "test other than a register with itself")
+        v = src(r)
+        p.flags = ("feat", "set") if v == ("feat", False) else ("cmp", v, 0, 1 if op == 0x84 else w)
+        return nxt()
+    if op == 0xa9:
+        v = R["rax"]
+        require(v and v[0] == "feat" and not rex and not opsize, "test of EAX other than FEATURES")
+        p.flags = ("feat", ("all" if v[1] else "any", struct.unpack_from("<I", code, i)[0]))
+        return nxt(i + 4)
+    if op == 0xf7:
+        o, r, i = x86_rm(code, i, rex)
+        v = src(o[1]) if o[0] == "reg" else None
+        require(r == 2 and v and v[0] == "feat", "not other than of FEATURES")
+        setreg(o[1], ("feat", not v[1]))
+        return nxt()
+    if op == 0xc1:
+        o, r, i = x86_rm(code, i, rex)
+        v = src(o[1]) if o[0] == "reg" else None
+        require(r == 4 and v and w == 8, "shift")
+        s = code[i]
+        if v[0] == "const":
+            setreg(o[1], ("const", (v[1] << s) % 2**64))
+        else:
+            require(v[0] == "field", f"shift of {v}")
+            setreg(o[1], v[:4] + (v[4] + s,))
+        p.flags = None
+        return nxt(i + 1)
+    if op in (0x74, 0x75):
+        target = i + 1 + struct.unpack_from("<b", code, i)[0]
+        i += 1
+        return branch(target, op == 0x74)
+    if op == 0xeb:
+        return nxt(i + 1 + struct.unpack_from("<b", code, i)[0])
+    if op in (0xe8, 0xe9):
+        if i in rel:
+            require(rel[i][0] == "R_X86_64_PLT32", f"call relocation {rel[i]}")
+            r = call(p, obj, rel[i][1], i + 4, op == 0xe9)
+            return [(p,) + (r or (None, None, None))]
+        require(op == 0xe9, "local call")
+        return nxt(i + 4 + struct.unpack_from("<i", code, i)[0])
+    if op == 0xff:
+        o, r, i = x86_rm(code, i, rex)
+        require(o[0] == "rip" and r in (2, 4) and rel.get(o[1], ("",))[0] == "R_X86_64_GOTPCREL",
+                f"indirect transfer {code[pc:i].hex()}")
+        r = call(p, obj, rel[o[1]][1], i, r == 4)
+        return [(p,) + (r or (None, None, None))]
+    if op == 0xc3:
+        return [(p,) + (ret(p) or (None, None, None))]
+    require(False, f"instruction {code[pc:pc + 8].hex()}")
+
+
+def arm_reg(p, n, sp=False):
+    if n == 31:
+        return ("ptr", STACK, p.sp) if sp else ("const", 0)
+    return p.regs[f"x{n}"]
+
+
+def arm_set(p, n, v, sp=False, width=8):
+    if width == 4 and v and v[0] == "const":
+        v = ("const", v[1] & 0xffffffff)
+    elif width == 4 and not (v and v[0] == "field" and v[3] <= 4):
+        v = None
+    if n != 31:
+        p.regs[f"x{n}"] = v
+    elif sp:
+        base, off = addr(v)
+        require(base == STACK and off % 16 == 0, "SP other than an aligned stack address")
+        p.sp = off
+
+
+def arm_step(p, obj, code, relocs, pc):
+    rel = {off: (kind, target) for off, kind, target in relocs}
+    w, = struct.unpack_from("<I", code, pc)
+    i = pc + 4
+
+    def nxt(at=i):
+        return [(p, obj, p.fn, at)]
+
+    def branch(flags, target, taken_if_zero):
+        return [(q, obj, q.fn, target if zf == taken_if_zero else i) for zf, q in p.decide(flags)]
+
+    def simm(v, bits):
+        return v - (1 << bits) if v >> (bits - 1) else v
+
+    rd, rn = w & 31, (w >> 5) & 31
+    if w == 0xd503201f:
+        return nxt()
+    if w == 0xd65f03c0:
+        return [(p,) + (ret(p) or (None, None, None))]
+    if w & 0x7c000000 == 0x14000000:
+        link = w >> 31
+        if pc in rel:
+            kind, target = rel[pc]
+            require(kind == ("R_AARCH64_CALL26" if link else "R_AARCH64_JUMP26") and w & 0x3ffffff == 0,
+                    f"branch relocation {kind}")
+            r = call(p, obj, target, i, not link)
+            return [(p,) + (r or (None, None, None))]
+        require(not link, "local call")
+        return nxt(pc + 4 * simm(w & 0x3ffffff, 26))
+    if w & 0xff000010 == 0x54000000:
+        require(w & 15 in (0, 1) and pc not in rel, f"b.cond {w & 15}")
+        return branch(p.flags, pc + 4 * simm((w >> 5) & 0x7ffff, 19), w & 15 == 0)
+    if w & 0x7e000000 == 0x34000000:
+        # CBZ and CBNZ leave NZCV alone.
+        flags = ("cmp", arm_reg(p, rd), 0, 8 if w >> 31 else 4)
+        return branch(flags, pc + 4 * simm((w >> 5) & 0x7ffff, 19), not (w >> 24) & 1)
+    if w & 0x1f800000 == 0x12800000:
+        opc, hw, imm = (w >> 29) & 3, (w >> 21) & 3, (w >> 5) & 0xffff
+        require(opc != 1, "move wide")
+        if opc == 3:
+            old = arm_reg(p, rd)
+            v = ("const", (old[1] & ~(0xffff << 16 * hw)) | imm << 16 * hw) if old and old[0] == "const" else None
+        else:
+            v = ("const", imm << 16 * hw if opc == 2 else ~(imm << 16 * hw) % 2**64)
+        arm_set(p, rd, v, width=8 if w >> 31 else 4)
+        return nxt()
+    if w & 0x1f000000 == 0x11000000:
+        sf, sub, s, sh = w >> 31, (w >> 30) & 1, (w >> 29) & 1, (w >> 22) & 1
+        require(sh in (0, 1), "add shift")
+        imm = ((w >> 10) & 0xfff) << (12 * sh)
+        v = arm_reg(p, rn, sp=True)
+        if s:
+            require(sub and rd == 31, "flag-setting add")
+            p.flags = ("cmp", v, imm, 8 if sf else 4)
+            return nxt()
+        require(sf, "32-bit add")
+        arm_set(p, rd, offset(v, -imm if sub else imm), sp=True)
+        return nxt()
+    if w & 0x7fe0ffe0 == 0x2a0003e0:
+        arm_set(p, rd, arm_reg(p, (w >> 16) & 31), width=8 if w >> 31 else 4)
+        return nxt()
+    if w & 0x7f20fc00 == 0x6b000000 and rd == 31:
+        a, b = arm_reg(p, rn), arm_reg(p, (w >> 16) & 31)
+        if a and a[0] == "const":
+            a, b = b, a
+        require(b and b[0] == "const", "comparison of two unknowns")
+        p.flags = ("cmp", a, b[1], 8 if w >> 31 else 4)
+        return nxt()
+    if w & 0xffc00000 == 0xd3400000:
+        immr, imms = (w >> 16) & 63, (w >> 10) & 63
+        s = 63 - imms
+        require(s and immr == 64 - s, "bitfield move other than LSL")
+        v = arm_reg(p, rn)
+        if v and v[0] == "const":
+            arm_set(p, rd, ("const", (v[1] << s) % 2**64))
+        else:
+            require(v and v[0] == "field", f"shift of {v}")
+            arm_set(p, rd, v[:4] + (v[4] + s,))
+        return nxt()
+    if w & 0xffffffe0 in (0x6f00e400, 0x4f00e400):
+        p.vec[rd] = ("zero", 16)
+        return nxt()
+    if w & 0x3b000000 == 0x39000000 or w & 0x3b200c00 == 0x38000000:
+        size, vec, opc = w >> 30, (w >> 26) & 1, (w >> 22) & 3
+        if vec:
+            require(size == 0 and opc in (2, 3), "vector load or store size")
+            width, load = 16, opc == 3
+        else:
+            require(opc in (0, 1), "signed load")
+            width, load = 1 << size, opc == 1
+        if w & 0x3b000000 == 0x39000000:
+            off = ((w >> 10) & 0xfff) * width
+        else:
+            off = simm((w >> 12) & 0x1ff, 9)
+        a = offset(arm_reg(p, rn, sp=True), off)
+        if load:
+            require(not vec, "vector load")
+            arm_set(p, rd, p.load(a, width), width=8 if width == 8 else 4)
+        else:
+            p.store(a, width, p.vec.get(rd) if vec else arm_reg(p, rd))
+        return nxt()
+    if w & 0x3a000000 == 0x28000000:
+        opc, vec, mode, load = w >> 30, (w >> 26) & 1, (w >> 23) & 3, (w >> 22) & 1
+        require(opc == 2 and mode in (1, 2, 3), "load or store pair")
+        width = 16 if vec else 8
+        rt2 = (w >> 10) & 31
+        off = simm((w >> 15) & 0x7f, 7) * width
+        base = arm_reg(p, rn, sp=True)
+        a = offset(base, 0 if mode == 1 else off)
+        values = [p.load(offset(a, k * width), 8) if load else None for k in range(2)] if not vec else None
+        require(not (load and vec), "vector load pair")
+        for k, r in enumerate((rd, rt2)):
+            if load:
+                arm_set(p, r, values[k])
+            else:
+                p.store(offset(a, k * width), width, p.vec.get(r) if vec else arm_reg(p, r))
+        if mode != 2:
+            arm_set(p, rn, offset(base, off), sp=True)
+        return nxt()
+    require(False, f"instruction {w:08x}")
+
+
+def lift(name):
+    """Every distinct effect sequence of drop_<name>."""
+    if arch == "x86_64":
+        regs = {r: ("init", r) for r in X86}
+        regs["rdi"] = ("ptr", (), 0)
+        start = State(regs, f"drop_{name}")
+        start.stack[0] = ("ret", 0)
+        saved = {r: ("init", r) for r in X86_SAVED}
+    else:
+        regs = {f"x{n}": ("init", f"x{n}") for n in range(31)}
+        regs["x0"] = ("ptr", (), 0)
+        regs["x30"] = ("ret", 0)
+        start = State(regs, f"drop_{name}")
+        saved = {r: ("init", r) for r in ARM_SAVED}
+    work, done, ended = [(start, glue, start.fn, 0)], set(), 0
+    step = x86_step if arch == "x86_64" else arm_step
+    while work:
+        p, obj, sym, pc = work.pop()
+        if obj is None:
+            require(all(p.regs[r] == v for r, v in saved.items())
+                    and p.sp == (8 if arch == "x86_64" else 0), f"callee-saved state in drop_{name}")
+            done.add(tuple(p.effects))
+            ended += 1
+            require(ended <= PATHS, f"over {PATHS} paths in drop_{name}")
+            continue
+        code, relocs = read(obj, sym)
+        require(pc < len(code), f"run off the end of {sym}")
+        p.steps += 1
+        require(p.steps <= STEPS, f"path over {STEPS} instructions in drop_{name}")
+        work.extend(step(p, obj, code, relocs, pc))
+    return sorted(done, key=lambda effects: [effect_str(e) for e in effects])
 
 
 def message_refs(obj, sym):
@@ -174,31 +808,30 @@ def rust(index):
 
 
 if __name__ == "__main__":
-    _, arch, bin_dir, index, entry, *mode = sys.argv
+    _, arch, bin_dir, index_path, entry, *mode = sys.argv
     tools, glue = Path(bin_dir), Path(entry)
-    if mode:
-        require(mode == ["rust"], "mode")
-        sys.exit(rust(index))
-    objects, cpu = {}, {}
-    for line in Path(index).read_text().splitlines():
-        obj, sym, path = line.split("\t")
-        if path.endswith(" as core::ops::drop::Drop>::drop"):
-            require(sym not in objects, f"duplicate destructor {sym}")
-            objects[sym] = obj
+    if mode == ["rust"]:
+        sys.exit(rust(index_path))
+    require(mode in ([], ["lean"]), f"mode {mode}")
+    index = [tuple(line.split("\t")) for line in Path(index_path).read_text().splitlines()]
+    cpu = {}
+    for obj, sym, path in index:
         prefix = f"rind::low::{arch}::cpu::"
         if path.startswith(prefix):
             name = re.sub(r" \(\.0\.llvm\.\d+\)$", "", path[len(prefix):])
             if name in {"zero_bytes", "zero_bytes_avx2", "zero_bytes_sse2", "detect_once", "FEATURES"}:
                 require(name not in cpu, f"duplicate {name}")
                 cpu[name] = sym
-    for key in ("private", "secret", "hmac", "ed25519"):
-        size, = struct.unpack("<Q", read(glue, "SIZE_" + key.upper(), data=True)[0])
-        calls = []
-        for target in callees(*read(glue, "drop_" + key)):
-            # A local definition could shadow the rlib copy we check below.
-            require(target in objects and re.search(
-                rf"^0+\s+\*UND\*\s+0+ {re.escape(target)}$", tables(glue), re.M),
-                f"external destructor {target}")
-            offset, length = (arm if arch == "aarch64" else x86)(*read(objects[target], target))
-            calls.append(f"{offset}+{length}")
-        print(key, size, *calls)
+    names = sorted(set(re.findall(r"^0+\s+g\s+F \.text\.drop_(\w+)\s", tables(glue), re.M)))
+    require(names, "glue entries")
+    for name in names:
+        size, = struct.unpack("<Q", read(glue, "SIZE_" + name.upper(), data=True)[0])
+        paths = lift(name)
+        if mode:
+            # RindIsa/Drop.lean's certificate entry for this architecture.
+            body = ",\n      ".join("[" + ", ".join(map(effect_lean, es)) + "]" for es in paths)
+            print(f'   ⟨"{name}", {size},\n     [{body}]⟩,')
+            continue
+        print(name, size)
+        for es in paths:
+            print(" " + " ".join(map(effect_str, es)))

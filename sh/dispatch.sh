@@ -125,6 +125,8 @@ module testing '^(TESTING\.md$|admin/testing$|rind/src/|rind-tests/|fuzz/)' tool
 module audit '^(ALGORITHMS\.md$|docs/audit/overview\.md$|admin/(audit|sources\.toml|upstream-licenses\.toml|import-[a-z-]+|sail-snapshot|prove-bytes|sync-(acvp|vectors))$|thirdparty/s2n-bignum/RIND\.md$|(rind/)?Cargo\.(toml|lock)$|quest/|.*\.rs$)' \
     tools='python3 git' check fix
 module ct-sde '^admin/ct-sde(-test)?$' tools='python3' check
+# admin/prove's drop-glue proofs name every type zeroing.rs checks.
+module drops '^(admin/drop-(glue\.rs|manifest)|rind/src/zeroize_on_drop\.rs|rind-tests/tests/zeroing\.rs)$' tools='python3' check
 module compat '^(docs/compatibility\.md$|admin/x86-cpus?(/|$))' tools='python3' check fix
 module bench '^(docs/benchmarks\.md$|README\.md$|benchmarks/|admin/(bench-report|apple-bytes(-test)?$)|quest/|flake\.nix$|rind-rustls/tests/allocations\.rs$)' \
     tools='python3' check
@@ -673,6 +675,7 @@ step() {
             ;;
         fix:ledger) run python3 admin/ledger fix ;;
         check:ct-sde) run python3 admin/ct-sde-test ;;
+        check:drops) run python3 admin/drop-manifest ;;
         check:compat)
             run python3 admin/x86-cpu markdown-table >"$logs/compat.md"
             run diff -u docs/compatibility.md "$logs/compat.md"
