@@ -136,14 +136,31 @@ verified-garbage's routines re-encoded for it ✓.
 - Sealing in pieces (`aead::Sealer`), on every backend: the one-shot kernels
   above finish the tag in the call, and the proven ones cannot stop part way
   without voiding their proofs, so the sealer runs each backend's AES-CTR and
-  GHASH, or ChaCha20 and a Poly1305 in separate passes: Graviola's scalar one
-  on 64-bit targets, aws-lc's NEON one on armv7 with NEON, and rind's 26-bit
-  one on other 32-bit targets, in place of HACL*'s, which refuses more than
-  2^32 - 1 bytes in all. Sealing a 16 KiB record on a Xeon
-  6973P-C (Granite Rapids) in one piece took 1.69× the one-shot seal's time
-  for AES-128-GCM (1.62× aws-lc-rs's) and 2.16× for ChaCha20-Poly1305 (1.33×
-  aws-lc-rs's), and each call adds 30 to 40 ns, so 16-byte pieces took 35×
-  and 9.1× (`rind-bench`'s `aead_sealer` against the one-shot `16KB` rows).
+  GHASH, or ChaCha20 and a Poly1305 in separate passes: rind's hybrid 4-way
+  26-bit AVX2 (on `x86_64` with AVX2) or NEON (on `aarch64`) Poly1305 for
+  updates of 1024 bytes or more wrapping Graviola's proven scalar one for
+  shorter updates, tails, and `finish` (and other 64-bit targets), aws-lc's
+  NEON one on armv7 with NEON, and rind's 26-bit one on other 32-bit targets,
+  in place of HACL*'s, which refuses more than 2^32 - 1 bytes in all. We did
+  not port RustCrypto's `poly1305` AVX2/NEON backends verbatim because their
+  eager SIMD setup and 12-round AVX2 finalize regressed standalone Poly1305 on
+  short buffers (`0–512` B by 1.2–5.9× on Xeon 6973P-C AVX2, `16–127` B by
+  1.1–1.9× on Apple M5 Pro NEON, and through `1350` B on Neoverse V3 NEON),
+  while one-shot stitched assembly still beats separate AVX2/NEON passes on
+  standard 13-byte AAD by 1.20–2.36× (x86_64 AVX2-only) and 1.19–1.70×
+  (aarch64). Raising the hybrid crossover to 1024 bytes keeps `16–768`-byte
+  updates on the proven scalar path with zero regression while winning from
+  1024 bytes upward across all three cores. On a 16 KiB record in one piece
+  (`rind-bench`'s `aead_sealer` against the one-shot `16KB` rows): AES-128-GCM
+  took 1.69× one-shot (1.62× aws-lc-rs's) on a Xeon 6973P-C, whereas
+  ChaCha20-Poly1305 dropped from 2.16× one-shot (1.33× aws-lc-rs's) to 1.33×
+  one-shot and 0.81× aws-lc-rs's (0.42× RustCrypto's, −29.3% at 16 KiB and
+  −10.5% at 1350 B pieces), to 1.20× one-shot and 0.85× aws-lc-rs's on an
+  Apple M5 Pro (−14.5% / −9.6%), and to 1.37× one-shot and 0.93× aws-lc-rs's
+  on a Neoverse V3 (−5.0% / −2.9%); 4–16 KiB AAD through `Sealer` drops by
+  11–21% (Xeon), 23–34% (M5 Pro), and 6–11% (Neoverse V3), beating aws-lc-rs's
+  one-shot seal on all three hosts. Each `update` call adds 30 to 40 ns, so
+  16-byte pieces took 35× and 9.1×.
 - ML-DSA: without AVX2, the FIPS 204 construction and the arithmetic run a
   Rust port of [mldsa-native]'s C, outside its CBMC proofs and, over the
   ported arithmetic, outside rind's, rather than [libcrux]'s ML-DSA, which
