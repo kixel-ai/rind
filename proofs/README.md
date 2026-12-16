@@ -52,7 +52,7 @@ and the lemmas Mathlib and Aeneas prove:
 | Trusted | For | What checks it |
 |---|---|---|
 | Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](allowed-axioms.jsonl), the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. This checks the shape of the claim, without rerunning the checker. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
-| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [The drop of every type `zeroing.rs` checks](#release-drop-glue) has a separate ELF proof, except `rind::KeyPair`'s dispatch to its variants' | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
+| Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [The drop of every type `zeroing.rs` checks](#release-drop-glue) has a separate ELF proof, except `rind::KeyPair`'s dispatch to its variants'; the six SLH-DSA `s` sets have none | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | its semantics of the instruction subset it interprets, its path exploration, the stack, feature cache and heap blocks are disjoint from the value, CPU detection preserves the value and selects supported instructions, and `__rust_dealloc` and `memset` keep the ABI | review of the interpreter, comparison with the Lean certificate on both targets, `admin/drop-manifest`, and the whole-value and heap wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
 | Transliterated specs: FIPS 180-4, FIPS 205, RFCs, s2n-bignum's, Vale's, SymCrypt's, and VG's FIPS 204 | each is the standard it names | [`admin/spec-tests`](#the-spec-tests) runs each on published vectors and random inputs. For RFC 9180, `Rind/HpkeSpecTest.lean` checks Appendix A.1.1 with Lean `#guard`s. For Argon2id and its BLAKE2b, `Rind/Argon2/SpecTest.lean` checks RFC 9106 §5.3 and one five-lane OpenSSL tag with `#guard`s |
@@ -976,7 +976,8 @@ script fails if any other file under `rind/src` names the trait, or if that
 file names it anywhere it cannot read as an impl. It
 requires a line per type listed there and, for a generic type, one
 per parameter set `zeroing.rs` instantiates. `rind::KeyPair` has no drop of
-its own and keeps its tag; its variants are listed, with a `Boxed` line,
+its own and keeps its tag; its variants are listed, except the six SLH-DSA
+`s` sets, which `zeroing.rs` does not instantiate either, with a `Boxed` line,
 named `drop_boxed_*`, for each variant `any.rs` boxes. The enum's own glue,
 which picks the variant's drop by the tag and passes it the payload, is not
 lifted yet: that it calls the right drop at the right offset is trusted. The lifter fails
@@ -1020,13 +1021,15 @@ preserves callee-saved registers and leaves the value untouched, and
 `__rust_dealloc` and `memset` keep the ABI and touch only their arguments.
 
 `rind-asm drops <arch>` must match the lifted effects and sizes on each
-target. [Drop.lean](verified-garbage/RindIsa/Drop.lean) checks each path of
-the certificate by `decide`: writes to the value have constant lengths
-within it, the last write to every byte is a wipe, and each freed block was
+target. [Drop.lean](verified-garbage/RindIsa/Drop.lean) checks by `decide`
+that each entry of the certificate has a path, and for each path: writes to
+the value have constant lengths within it, the last write to every byte is a wipe, and each freed block was
 wholly wiped before `__rust_dealloc` (byte by byte for a constant length,
 or by one wipe of the same symbolic length after any other write) and is
-untouched after. A `Boxed` wrapper's pointer is no secret, so its entry is
-marked `block`: every path must instead leave the value unwritten and free
+untouched after. No write to a block freed with a constant length may pass
+that length. The check does not bound the earlier writes to a block freed with
+a symbolic length, or any write to a block the path never frees. A `Boxed`
+wrapper's pointer is no secret, so its entry is marked `block`: every path must instead leave the value unwritten and free
 the block its pointer names, which the heap check requires wiped. `run_eq`
 covers only the writes to the value: its model applies those and treats
 every heap wipe, store and free as leaving memory unchanged. It proves, for

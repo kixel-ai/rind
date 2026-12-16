@@ -57,8 +57,9 @@ glue!(drop_kem_message, SIZE_KEM_MESSAGE, rind::kem::Message);
 glue!(drop_ml_dsa_seed, SIZE_ML_DSA_SEED, rind::ml_dsa::Seed);
 
 // `rind::KeyPair` has no drop of its own and keeps its tag. Its boxed
-// variants, which `zeroing.rs` moves out, are proven here, and its inline
-// variants above. The enum's own dispatch on its tag is not lifted. Only
+// variants are proven here and its inline ones by their own types' entries,
+// except the six SLH-DSA `s` sets: like `zeroing.rs`, this names only the `f`
+// sets. The enum's own dispatch on its tag is not lifted. Only
 // `drop_boxed_*` entries may leave their pointer unwiped, and each must wipe
 // and free its block.
 glue!(drop_boxed_rsa_key_pair, SIZE_BOXED_RSA_KEY_PAIR, rind::Boxed<rind::rsa::KeyPair>);

@@ -16,8 +16,9 @@ import re
 import sys
 
 # An enum of only key types has no drop of its own and keeps its tag, so its
-# variants, each a type below, carry the proof. Its dispatch on the tag to
-# them is not lifted.
+# variants, each a type below, carry the proof, for the parameter sets
+# zeroing.rs checks: no SLH-DSA `s` set. Its dispatch on the tag to them is
+# not lifted.
 ENUMS = {"KeyPair"}
 
 

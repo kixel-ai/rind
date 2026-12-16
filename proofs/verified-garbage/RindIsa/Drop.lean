@@ -129,10 +129,17 @@ def lastFull (b : Base) (l : Len) : List Effect → Bool
   | .clobber c _ _ :: es => c != b && lastFull b l es
   | .free c _ :: es => c != b && lastFull b l es
 
-/-- Every byte of `b` below `l` was last written by a wipe. -/
+/-- A constant-length write to `b` ends within its first `n` bytes. -/
+def within (b : Base) (n : Nat) : Effect → Bool
+  | .wipe c o (.const k) | .clobber c o (.const k) => c != b || decide (o + k ≤ n)
+  | _ => true
+
+/-- Every byte of `b` below `l` was last written by a wipe. For a constant
+`l`, no write to `b` passes it. A symbolic `l` bounds only the last write. -/
 def wipedBefore (b : Base) (l : Len) (seen : List Effect) : Bool :=
   match l with
-  | .const n => !seen.any (symbolicOn b) && (List.range n).all fun i => lastAt b i seen == some true
+  | .const n => !seen.any (symbolicOn b) && seen.all (within b n) &&
+    (List.range n).all fun i => lastAt b i seen == some true
   | .field .. => lastFull b l seen
 
 /-- `__rust_dealloc`'s contract: every byte of its block is zero. Nothing
@@ -149,9 +156,9 @@ def frees (b : Base) : Effect → Bool
   | .free c _ => c == b
   | _ => false
 
-/-- Every path covers the span and frees only wiped blocks, and a `block`
-drop frees its block on every path. -/
-def Glue.ok (g : Glue) : Bool := g.paths.all fun es =>
+/-- There is a path, every path covers the span and frees only wiped blocks,
+and a `block` drop frees its block on every path. -/
+def Glue.ok (g : Glue) : Bool := !g.paths.isEmpty && g.paths.all fun es =>
   Covers g.size g.span es && heapSafe [] es && (g.wipes == .whole || es.any (frees [0]))
 
 /-! Semantics of the writes to the value. Heap blocks are disjoint from it
@@ -233,8 +240,9 @@ theorem none_past (i : Nat) (hi : size ≤ i) :
       have : hits o n i = false := by simp only [hits, decide_eq_false_iff_not]; omega
       simp [this, ih]
 
-/-- Whatever the clobbers write, a covering path leaves its span of the
-value wiped and the rest of memory as it was. -/
+/-- Whatever the clobbers write, a covering path's writes to the value leave
+its span wiped and change nothing else. `run` applies only those writes: heap
+wipes, stores and frees are not modelled. -/
 theorem run_eq (es : List Effect) (h : Covers size span es = true) :
     run v p m es = wipe m p span := by
   simp only [Covers, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq, List.all_eq_true,
@@ -255,7 +263,7 @@ theorem run_eq (es : List Effect) (h : Covers size span es = true) :
 theorem correct (g : Glue) (hg : g.ok = true) (es : List Effect) (he : es ∈ g.paths)
     (v : Nat → Mem) (p : Addr) (m : Mem) : run v p m es = wipe m p g.span := by
   simp only [Glue.ok, List.all_eq_true, Bool.and_eq_true] at hg
-  exact run_eq es (hg es he).1.1
+  exact run_eq es (hg.2 es he).1.1
 
 /-- A `block` drop leaves the value as it was. -/
 theorem block_same (g : Glue) (hb : g.wipes = .block) (hg : g.ok = true) (es : List Effect)
@@ -281,6 +289,14 @@ example : Glue.ok ⟨"b", 8, .whole, [[.wipe [0] 0 (.const 32), .free [0] (.cons
 example : Glue.ok ⟨"b", 8, .block, [[.wipe [0] 0 (.const 32)]]⟩ = false := by decide
 example : Glue.ok ⟨"b", 8, .block,
     [[.wipe [] 0 (.const 8), .wipe [0] 0 (.const 32), .free [0] (.const 32)]]⟩ = false := by decide
+
+-- An entry with no path proves nothing, so it fails.
+example : Glue.ok ⟨"b", 8, .whole, []⟩ = false := by decide
+
+-- A wipe or store past a block's constant freed length fails.
+example : heapSafe [] [.wipe [8] 0 (.const 64), .free [8] (.const 32)] = false := by decide
+example : heapSafe []
+    [.clobber [8] 32 (.const 8), .wipe [8] 0 (.const 32), .free [8] (.const 32)] = false := by decide
 
 -- A block freed before its wipe, or wiped short of its freed length, fails.
 example : heapSafe [] [.free [8] (.const 32), .wipe [8] 0 (.const 32)] = false := by decide
