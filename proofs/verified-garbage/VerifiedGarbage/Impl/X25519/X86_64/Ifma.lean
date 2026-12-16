@@ -289,7 +289,7 @@ def vmask : List Instr := [.vop (.vmovq (y 15) .rcx), .vop (.vpbroadcastq .l256 
 def vstep : List Instr :=
   [.alu .sub .rbx (.imm 1), .movzx8 .rax { base := .rdi, index := some .rbx, disp := BITS },
     .mov .rdx (.mem (sc SWAP)), .alu .xor .rdx (.reg .rax), .store (sc SWAP) .rax,
-    .mov32 .rcx (.imm 0), .alu .sub .rcx (.reg .rdx)] ++ vmask ++
+    .alu32 .xor .rcx (.reg .rcx), .alu .sub .rcx (.reg .rdx)] ++ vmask ++
   stage1 ++ mulG false ++ stage2 ++ mulG true ++ stage3 ++ mulG false ++
   [.alu .test .rbx (.reg .rbx)]
 

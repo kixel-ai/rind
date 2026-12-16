@@ -82,7 +82,7 @@ def byteAt (b : Reg) (o : Nat) : MemOp := { base := b, index := some .r14, scale
 /-- `n > 0` bytes copied from `[src + so]` to `[dst + d]`, with `r14` the
 index. -/
 def copy (src : Reg) (so : Nat) (dst : Reg) (d n : Nat) : Prog isa :=
-  .seq (.block [.mov32 .r14 (.imm 0)])
+  .seq (.block [.alu32 .xor .r14 (.reg .r14)])
     (.loop (.block [.movzx8 .rax (byteAt src so), .store8 (byteAt dst d) .rax,
       .alu .add .r14 (.imm 1), .alu .cmp .r14 (.imm (BitVec.ofNat 32 n))]) .ne)
 
@@ -255,7 +255,7 @@ words of the key, in `rcx`, whose flags say whether there is one. -/
 def ipadFill : List Instr :=
   padConst .xmm0 0x3636363636363636 ++
     (List.range (H.P.B / 16)).map (fun k => .movdquStore (at_ .rbx (H.P.N + 16 * k)) .xmm0) ++
-    ([.mov32 .r14 (.imm 0), .mov .rcx (.reg .r13), .shift .shr .rcx 4, .alu .test .rcx (.reg .rcx)] : List Instr)
+    ([.alu32 .xor .r14 (.reg .r14), .mov .rcx (.reg .r13), .shift .shr .rcx 4, .alu .test .rcx (.reg .rcx)] : List Instr)
 
 /-- Where the key loops store: `[rbx + r10 + N]`, with `r10` the index
 `r14` under a mask that leaves it as it is. The residue analysis cannot
@@ -421,7 +421,7 @@ def entry : List Instr :=
 def hashKey : Prog isa :=
   .seq (.block (scr .rdi H.stWO))
   (.seq (.call H.initN H.initC)
-  (.seq (.block (scr .rdi H.stWO ++ ([.mov32 .rsi (.imm 0), .mov .rdx (.reg .rbx), .mov .rcx (.reg .rbp),
+  (.seq (.block (scr .rdi H.stWO ++ ([.alu32 .xor .rsi (.reg .rsi), .mov .rdx (.reg .rbx), .mov .rcx (.reg .rbp),
       .mov .r8 (.reg .r15)] : List Instr)))
   (.seq (.call H.updN H.updC)
   (.seq (.block (scr .rdi H.stWO ++ ([.mov .rsi (.reg .rbp)] : List Instr) ++ scr .rdx H.hkO ++ ([.mov .rcx (.reg .r15)] : List Instr)))
@@ -448,7 +448,7 @@ def loopRegs : List Instr :=
 
 /-- The loop copying `rcx` bytes of `T` to `r13`. -/
 def outLoop : Prog isa :=
-  .seq (.block [.mov32 .r14 (.imm 0)])
+  .seq (.block [.alu32 .xor .r14 (.reg .r14)])
     (.loop (.block [.movzx8 .rax (byteAt .r15 H.tO), .store8 { base := .r13, index := some .r14 } .rax,
       .alu .add .r14 (.imm 1), .alu .cmp .r14 (.reg .rcx)]) .ne)
 

@@ -538,7 +538,7 @@ HMAC-SHA384 and HMAC-SHA512 with the SHA-512 instructions, its aarch64 SHA-384/5
 function for the SHA-512 instructions, its x86_64 HMAC-SHA384 and HMAC-SHA512 key setup for
 AVX-512 with AVX-512 FP16, and its P-256 public key derivation, ECDH, and ECDSA verification on
 x86_64 with BMI2 and ADX, ECDH and verification also for AVX-512 IFMA, and on aarch64, and its
-P-384 `d·G` on x86_64 and aarch64 and ECDSA verification on x86_64 with BMI2 and ADX and on
+P-384 `d·G` on x86_64 and aarch64 and ECDSA verification on x86_64 with AVX2, BMI2 and ADX and on
 aarch64, and its x86_64 AES-GCM seal and open with AVX-512, VAES, and VPCLMULQDQ, which rind
 runs on Zen 5 for long messages, its x86_64 AES-CTR with AVX2 and VAES, which rind runs from
 four blocks, and its aarch64 AES-GCM seal and open with the crypto extension, with the routine

@@ -150,6 +150,7 @@ pub const SECTIONS: &[Section] = &[
     ("chacha", "rest", chacha),
     ("kdfs", "rest", kdfs),
     ("x25519", "rest", x25519),
+    ("x448", "rest", x448),
     ("macs", "rest", macs),
     ("core", "rest", crate::core_models::run),
 ];
@@ -2231,49 +2232,67 @@ fn x25519(run: &mut Run) {
     }
     x25519_acvp(run, &base_hex);
     x25519_edges(run, &base);
-    let file = "x25519_test";
-    for (_, t) in wycheproof(run, file) {
-        if unhex(js(&t, "public")).len() != 32 || unhex(js(&t, "private")).len() != 32 {
+    montgomery_vectors::<32>(run, "x25519");
+    x25519_random(run);
+}
+
+fn x448(run: &mut Run) {
+    montgomery_vectors::<56>(run, "x448");
+    montgomery_random::<56>(run, "x448", &rind::agreement::X448, 5);
+}
+
+fn montgomery_vectors<const N: usize>(run: &mut Run, name: &str) {
+    let file = format!("{name}_test");
+    for (_, t) in wycheproof(run, &file) {
+        if unhex(js(&t, "public")).len() != N || unhex(js(&t, "private")).len() != N {
             continue;
         }
         run.check(
             Vector,
-            &label(file, &t),
-            &["x25519", &jh(&t, "private"), &jh(&t, "public")],
+            &label(&file, &t),
+            &[name, &jh(&t, "private"), &jh(&t, "public")],
             &jh(&t, "shared"),
         );
     }
-    x25519_random(run);
 }
 
 fn x25519_random(run: &mut Run) {
-    let mut base = [0; 32];
-    base[0] = 9;
+    montgomery_random::<32>(run, "x25519", &rind::agreement::X25519, 9);
+}
+
+fn montgomery_random<const N: usize>(
+    run: &mut Run,
+    name: &str,
+    algorithm: &'static rind::agreement::Algorithm,
+    generator: u8,
+) {
+    let mut base = [0; N];
+    base[0] = generator;
     let base_hex = hex(&base);
     for _ in 0..run.random {
-        let k = run.rng.bytes(32);
-        let u = run.rng.bytes(32);
-        let key = rind::agreement::PrivateKey::from_scalar(&rind::agreement::X25519, &k).unwrap();
+        let k = run.rng.bytes(N);
+        let u = run.rng.bytes(N);
+        let key = rind::agreement::PrivateKey::from_scalar(algorithm, &k).unwrap();
         run.check(
             Rind,
             "random",
-            &["x25519", &hex(&k), &base_hex],
+            &[name, &hex(&k), &base_hex],
             &hex(key.public_key().as_ref()),
         );
         // rind refuses exactly a peer of small order, whose shared secret
         // the spec computes as zero, and never returns that secret.
         let want = match key.agree(&u) {
-            Ok(shared) if shared.as_ref() == [0; 32] => {
+            Ok(shared) if shared.as_ref() == [0; N] => {
                 run.fail(format!(
-                    "random: rind's x25519 returns zero for {}",
+                    "random: rind's {name} returns zero for {}",
                     hex(&u)
                 ));
                 continue;
             }
             Ok(shared) => hex(shared.as_ref()),
-            Err(_) => hex(&[0; 32]),
+            Err(_) => hex(&[0; N]),
         };
-        run.check(Rind, "random", &["x25519", &hex(&k), &hex(&u)], &want);
+        run.check(Rind, "random", &[name, &hex(&k), &hex(&u)], &want);
     }
 }
 

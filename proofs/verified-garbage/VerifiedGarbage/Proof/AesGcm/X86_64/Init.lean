@@ -108,7 +108,7 @@ theorem initWith_wp (v : GcmImpl) {cl : Nat} (hcl : 256 ≤ cl) {s : State} (hp 
   obtain w₄ := in_off pW (show 104 + 8 ≤ 2560 by decide) (by decide)
   rw [← wr₃] at w₁ w₂ w₃ w₄
   obtain ⟨s₄, run₄, hm₄, hdi₄, hsi₄, hdx₄, hcx₄, h8₄, h9₄, hg₄, hrd₄, hwr₄⟩ : ∃ s₄, runBlock isa
-      ([.mov32 .rax (imm 0), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
+      ([.alu32 .xor .rax (.reg .rax), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
         .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax, .mov .rdi (.reg .r13),
         .mov .rsi (.reg .rbx)] ++ ptr .rdx .r15 tO ++ ptr .rcx .r13 240 ++ [.mov32 .r8 (imm 1)] ++
         ptr .r9 .r15 scrO) s₃ = some s₄ ∧
@@ -320,7 +320,7 @@ theorem initF_wp (v : GcmImpl) (fk : KeyFree v.key.fn.code) (fc : Proof.Aes.X86_
   obtain w₄ := in_off pW (show 104 + 8 ≤ 176 by decide) (by decide)
   rw [← wr₃] at w₁ w₂ w₃ w₄
   obtain ⟨s₄, run₄, hm₄, hdi₄, hsi₄, hdx₄, hcx₄, h8₄, h9₄, hg₄, hrd₄, hwr₄⟩ : ∃ s₄, runBlock isa
-      ([.mov32 .rax (imm 0), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
+      ([.alu32 .xor .rax (.reg .rax), .store (at_ .r13 240) .rax, .store (at_ .r13 248) .rax,
         .store (at_ .r15 tO) .rax, .store (at_ .r15 (tO + 8)) .rax, .mov .rdi (.reg .r13),
         .mov .rsi (.reg .rbx)] ++ ptr .rdx .r15 tO ++ ptr .rcx .r13 240 ++ [.mov32 .r8 (imm 1)] ++
         ptr .r9 .r15 scrO) s₃ = some s₄ ∧

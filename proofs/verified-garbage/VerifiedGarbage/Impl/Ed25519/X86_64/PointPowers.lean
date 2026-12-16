@@ -23,6 +23,6 @@ def powersBody (fld : Arith) (start count : Nat) (batch : Bool := true) : Prog i
     (.seq (powerBatch fld batch) (.block (powersNext count)))
 
 def pointPowers (fld : Arith) (start count : Nat) (batch : Bool := true) : Prog isa :=
-  .seq (.block [.mov32 .rbx (.imm 0)]) (.loop (powersBody fld start count batch) .ne)
+  .seq (.block [.alu32 .xor .rbx (.reg .rbx)]) (.loop (powersBody fld start count batch) .ne)
 
 end VG.Impl.Ed25519.X86_64

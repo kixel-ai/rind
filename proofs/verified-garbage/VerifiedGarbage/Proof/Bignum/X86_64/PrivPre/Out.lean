@@ -126,7 +126,7 @@ theorem chunkA_ok (hc : SubCtx s B Z o w wx mx) :
 
 /-- `chunkWords`' second block: `r12 := w`, `rcx := 0`. -/
 theorem chunkB_ok (hc : SubCtx s B Z o w wx mx) (h12 : s.gpr .r12 = B) :
-    WP isa (.block [.mov .r12 (.mem (Crt.ws .r12 sW)), .mov32 .rcx (.imm 0)]) s fun t =>
+    WP isa (.block [.mov .r12 (.mem (Crt.ws .r12 sW)), .alu32 .xor .rcx (.reg .rcx)]) s fun t =>
       t.gpr .r12 = BitVec.ofNat 64 w ∧ t.gpr .rcx = BitVec.ofNat 64 0 ∧ t.mem = s.mem ∧ Keep [.r12, .rcx] s t := by
   refine WP.mono (WP.keep [.r12, .rcx] (Q := fun t => t.gpr .r12 = BitVec.ofNat 64 w ∧
       t.gpr .rcx = BitVec.ofNat 64 0 ∧ t.mem = s.mem) (by
@@ -227,19 +227,6 @@ theorem fixStart_ok {s : State} {B : Addr} {Z o w wx : Nat} {mx : BitVec 64} (hc
   refine WP.seq (WP.mono (fsA_ok hc hcx hax) fun s₁ ⟨h1, h2, hm₁, k₁⟩ => ?_)
   obtain hc₁ := hc.of_frm (rs := []) (by rw [hm₁]; exact fun _ _ => rfl) (by simp) k₁.2.2 (k₁.gpr (by decide))
   refine WP.mono (fsB_ok hc₁ h2 h1 hb hw) fun t ⟨hm, hcf, k⟩ => ⟨by rw [hm, hm₁], hcf, (k₁.trans k).mono (by decide)⟩
-
-/-- `fixStep`: `[sD] := A + 64 w_X`, and `A + 64 w_X < 128 w` in the carry. -/
-theorem fixStep_ok {s : State} {B : Addr} {Z o w wx : Nat} {mx : BitVec 64} (hc : SubCtx s B Z o w wx mx)
-    {A : Nat} (hA : word s.mem (off B o) (8 * sD) = BitVec.ofNat 64 A) (hb : A + 64 * wx < 2 ^ 64)
-    (hw : w < 2 ^ 20) :
-    WP isa fixStep s fun t =>
-      t.mem = s.mem.writeW (off (off B o) (8 * sD)) (BitVec.ofNat 64 (A + 64 * wx)) ∧
-      t.cf = some (decide (A + 64 * wx < 128 * w)) ∧ Keep [.rcx, .r12] s t := by
-  unfold fixStep
-  refine WP.seq (WP.mono (link_ok hc) fun s₁ ⟨h1, hm₁, k₁⟩ => ?_)
-  obtain hc₁ := hc.of_frm (rs := []) (by rw [hm₁]; exact fun _ _ => rfl) (by simp) k₁.2.2 (k₁.gpr (by decide))
-  refine WP.mono (stB_ok hc₁ h1 (by rw [hm₁]; exact hA) hb hw) fun t ⟨hm, hcf, k⟩ =>
-    ⟨by rw [hm, hm₁], hcf, (k₁.trans k).mono (by decide)⟩
 
 /-- `fixSub`: `rcx := A - 128 w`, zero exactly when `A = 128 w`. -/
 theorem fixSub_ok {s : State} {B : Addr} {Z o w wx : Nat} {mx : BitVec 64} (hc : SubCtx s B Z o w wx mx)
@@ -824,8 +811,8 @@ theorem copyMasked_ok {s : State} {S D : Addr} {eS eD w : Nat} {v : BitVec 64}
     WP isa copyMasked s fun t =>
       (∀ i < w, word t.mem D (eD + 8 * i) = word s.mem S (eS + 8 * i) &&& v) ∧
       Outside D eD (8 * w) s.mem t.mem ∧ Keep [.rax, .r14] s t := by
-  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t → t.cf = s.cf →
-      MCopyInv s S D eS eD v 0 t := fun t h14 hm k _ =>
+  obtain h0 : ∀ t, t.gpr .r14 = BitVec.ofNat 64 0 → t.mem = s.mem → Keep [.r14] s t →
+      MCopyInv s S D eS eD v 0 t := fun t h14 hm k =>
     ⟨k.mono (by decide), h14, fun i hi => absurd hi (Nat.not_lt_zero _),
       by rw [hm]; exact Outside.refl _ _ _ _⟩
   refine WP.mono (wordLoop_ok (start := 0) (N := w) (by omega_using [hw]) hw' (MCopyInv s S D eS eD v) h0

@@ -107,15 +107,15 @@ private theorem parts_forward_run {s₀ s : State} (hp : SealToPre s₀) {h : Na
       (g19.trans (hi.gpr _ (notMem_kRegsT _ (by decide)))) (by rw [fr.rd, fr.wr, hi.rd, hi.wr])
 
 private theorem advance_eq (xs : List Instr) : xs ++ ([.addImm .x .x15 .x15 128, .addImm .x .x9 .x9 128] : List Instr) ++
-    ([.subImm .x .x11 .x11 1] : List Instr) = xs ++ adv true := by rw [List.append_assoc]; rfl
+    ([.subImm .x .x11 .x11 1] : List Instr) = xs ++ adv := by rw [List.append_assoc]; rfl
 
 private theorem stepForward {s₀ s : State} (hp : SealToPre s₀) (gh : Gh8Ok) {h : Nat}
     (hh : h+1 < nb s₀) (hi : SealInv s₀ (h+1) h s) (cache : CipherBatch s) :
-    WP isa (.block (residentParts (rounds s₀) ++ stores 128 ++ adv true ++ capture)) s
+    WP isa (.block (residentParts (rounds s₀) ++ stores 128 ++ adv ++ capture)) s
       fun t => SealInv s₀ (h+1+1) (h+1) t ∧ CipherBatch t := by
   rw [WP.block_append_iff]
   refine WP.mono (Q := fun t => SealInv s₀ (h+1+1) (h+1) t ∧ EncValues s₀ (h+1) t)
-    (of_equal_run (y := parts (rounds s₀) 128 .x15 ++ stores 128 ++ adv true) ?_ ?_) fun _ p =>
+    (of_equal_run (y := parts (rounds s₀) 128 .x15 ++ stores 128 ++ adv) ?_ ?_) fun _ p =>
       capture_batch p.1 p.2
   · simp only [List.append_assoc, VG.AArch64.Interleave.runBlock_append, parts_forward_run hp hh hi cache]
   · exact encToBody_values hp gh hh (by omega) (by omega) (.inr rfl) hi

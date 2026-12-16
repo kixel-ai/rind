@@ -141,11 +141,11 @@ theorem divmod_ct {iQ iR iD iT : Nat} (hQ : iQ < 16) (hR : iR < 16) (hD : iD < 1
     (dQR : iQ ≠ iR) (dQD : iQ ≠ iD) (dQT : iQ ≠ iT) (dRD : iR ≠ iD) (dRT : iR ≠ iT) (dDT : iD ≠ iT)
     {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base iR .r8 ++ (([.mov .r11 (.reg .r12)] : List Instr) ++
-      (List.replicate 6 (.alu .add .r11 (.reg .r11)) ++ ([.mov32 .r13 (.imm 0)] : List Instr)))))
+      (List.replicate 6 (.alu .add .r11 (.reg .r11)) ++ ([.alu32 .xor .r13 (.reg .r13)] : List Instr)))))
       (.seq zeroAccLoop (.loop (VG.Impl.Rsa.X86_64.Keys.divStep iQ iR iD iT) .ne))) hc).isSome = true) :
     RelCT isa (Two GA) (divmod iQ iR iD iT) (Two GA) := by
   have e : divmod iQ iR iD iT = .seq (.block (ws ++ (base iR .r8 ++ ([.mov .r11 (.reg .r12)] ++
-      (List.replicate 6 (.alu .add .r11 (.reg .r11)) ++ [.mov32 .r13 (.imm 0)])))))
+      (List.replicate 6 (.alu .add .r11 (.reg .r11)) ++ [.alu32 .xor .r13 (.reg .r13)])))))
       (.seq zeroAccLoop (.loop (VG.Impl.Rsa.X86_64.Keys.divStep iQ iR iD iT) .ne)) := by
     simp only [divmod, divInit, seqs, List.append_assoc]
   rw [e]
@@ -180,10 +180,10 @@ theorem pins_GA : Pins GA [.rdi] := fun _ _ _ h₁ h₂ r hr => by
 
 theorem eqA_ct {a b : Nat} (ha : a < 16) (hb : b < 16) {hc : VG.Taint.Hint VG.X86_64.Taint.T}
     (ht : (taint.check (Taint.ofRegs [.rdi, .r12, .r9]) (.seq (.block (base a .rbx ++ (base b .r10 ++
-      ([.mov32 .rbp (.imm 0)] : List Instr)))) (wordLoop 0 xorBody)) hc).isSome = true) :
+      ([.alu32 .xor .rbp (.reg .rbp)] : List Instr)))) (wordLoop 0 xorBody)) hc).isSome = true) :
     RelCT isa (Two GA) (seqs (eqA a b)) (Two GA) := by
   have e : seqs (eqA a b) = .seq (.block (ws ++ (base a .rbx ++ (base b .r10 ++
-      ([.mov32 .rbp (.imm 0)] : List Instr))))) (wordLoop 0 xorBody) := by
+      ([.alu32 .xor .rbp (.reg .rbp)] : List Instr))))) (wordLoop 0 xorBody) := by
     simp only [eqA, seqs, List.append_assoc]
   rw [e]
   exact ws_ct CvP.B CvP.Z (fun p => wk p.k) (fun _ _ h => h.ws) ht fun _ _ h => by

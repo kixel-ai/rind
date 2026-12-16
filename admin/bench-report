@@ -3453,7 +3453,8 @@ def report(hosts, tiers, verified, gaps):
         "",
         "## Verified code",
         "",
-        f"{VERIFIED_RULE} [Browse proof coverage and assumptions by CPU](https://rind.kixel.me/verified).",
+        f"{VERIFIED_RULE} [Browse proofs by CPU](https://rind.kixel.me/verified) or "
+        "[read Rind’s assumptions](https://rind.kixel.me/assumptions).",
         "",
         "| Mark | Library | Operations | Platform | Proof |",
         "|---|---|---|---|---|",

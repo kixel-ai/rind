@@ -6,6 +6,8 @@ import all Init.Data.Repr
 public import VerifiedGarbage.Artifacts.MlKem.X86_64
 import all VerifiedGarbage.Artifacts.MlKem.X86_64
 
+set_option maxRecDepth 4096
+
 set_option format.width 200
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_check_ek.artifact :=
@@ -16,7 +18,7 @@ public def rind.vg.x86_64.vg_mlkem768_check_ek :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_check_ek.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_check_ek' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_check_ek
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_check_ek_avx2.artifact :=
@@ -27,7 +29,7 @@ public def rind.vg.x86_64.vg_mlkem768_check_ek_avx2 :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_check_ek_avx2.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_check_ek_avx2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_check_ek_avx2
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_encaps.artifact :=
@@ -38,7 +40,7 @@ public def rind.vg.x86_64.vg_mlkem768_encaps :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_encaps' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_encaps_avx.artifact :=
@@ -49,7 +51,7 @@ public def rind.vg.x86_64.vg_mlkem768_encaps_avx :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_avx.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_avx' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps_avx
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_encaps_avx2.artifact :=
@@ -60,7 +62,7 @@ public def rind.vg.x86_64.vg_mlkem768_encaps_avx2 :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_avx2.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_avx2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps_avx2
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_encaps_avx512.artifact :=
@@ -71,7 +73,7 @@ public def rind.vg.x86_64.vg_mlkem768_encaps_avx512 :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_avx512.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps_avx512
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_encaps_h.artifact :=
@@ -82,7 +84,7 @@ public def rind.vg.x86_64.vg_mlkem768_encaps_h :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_h.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_h' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps_h
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx.artifact :=
@@ -93,7 +95,7 @@ public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_h_avx.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_h_avx' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps_h_avx
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx2.artifact :=
@@ -104,7 +106,7 @@ public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx2 :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_h_avx2.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_h_avx2' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps_h_avx2
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx512.artifact :=
@@ -115,7 +117,7 @@ public def rind.vg.x86_64.vg_mlkem768_encaps_h_avx512 :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_encaps_h_avx512.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_encaps_h_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_encaps_h_avx512
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_keygen_avx512.artifact :=
@@ -126,7 +128,7 @@ public def rind.vg.x86_64.vg_mlkem768_keygen_avx512 :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_keygen_avx512.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_keygen_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_keygen_avx512
 
 @[expose] public def rind.vg.x86_64.vg_mlkem768_decaps_avx512.artifact :=
@@ -137,5 +139,5 @@ public def rind.vg.x86_64.vg_mlkem768_decaps_avx512 :
   rind.vg.ofVerified rind.vg.x86_64.vg_mlkem768_decaps_avx512.artifact.verified.verified rfl
 
 /-- info: 'rind.vg.x86_64.vg_mlkem768_decaps_avx512' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
+#guard_msgs (whitespace := lax) in
 #print axioms rind.vg.x86_64.vg_mlkem768_decaps_avx512

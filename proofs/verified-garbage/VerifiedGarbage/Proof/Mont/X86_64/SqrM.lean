@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Mont.X86_64.SqrS
+import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 import VerifiedGarbage.Proof.Mont.X86_64.Rounds
 import VerifiedGarbage.Proof.Mont.X86_64.Friendly
 import VerifiedGarbage.Proof.Mont.X86_64.CsubS
@@ -252,7 +253,7 @@ theorem rowTailM_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size
   obtain hy := hf.2 y (List.mem_append_right _ (List.mem_singleton_self y))
   obtain hyt : y ∉ ts := fun h => (List.nodup_append.mp hf.1).2.2 y h y (List.mem_singleton_self y) rfl
   rw [mulRow, ← List.singleton_append, List.append_assoc, WP.block_append_iff]
-  refine WP.mono (mov32zero_ok s .rbp) fun s₁ ⟨z₁, _, k₁⟩ => ?_
+  refine WP.mono (xorzero_ok s .rbp) fun s₁ ⟨z₁, k₁⟩ => ?_
   obtain hs₁ := hs.of_keeps k₁ (by decide)
   rw [WP.block_append_iff]
   refine WP.mono (mulSteps_ok ts hs₁ hd hft) fun s₂ ⟨e₂, k₂⟩ => ?_
@@ -1148,7 +1149,7 @@ theorem final_arith {Q L U V H AA m : Nat} (hQ : 0 < Q) (eV : Q * V = L + U * m)
 theorem sqrSA_eq (M : Mod) (o a : Nat) : sqrSA M o a =
     (sqrRow0' M.adx a ++ (stores ([.r8, .r9] : List Reg) (M.tmp + 8) ++ sqrRows M.adx a)) ++ (sqrDbl' M.adx M.tmp a ++
     (stores sqHigh6 o ++ (loads ([.r13, .r14, .r15] : List Reg) M.tmp ++ (redsShort M.adx 6 ++
-    (([.mov32 .r8 (.imm 0)] : List Instr) ++ (chain .add .adc sqWin6 o ++
+    (([.alu32 .xor .r8 (.reg .r8)] : List Instr) ++ (chain .add .adc sqWin6 o ++
     ([.alu .adc .r8 (.imm 0)] : List Instr))))))) := by
   simp only [sqrSA, List.append_assoc]
 
@@ -1238,8 +1239,8 @@ theorem sqrSA_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) {
   rw [show sqWins 6 = sqWin6 from rfl] at hV6 hres
   -- The carry word.
   rw [WP.block_append_iff]
-  refine WP.mono (mov32zero_ok s₆ .r8) fun s₇ h₇ => ?_
-  obtain ⟨z₇, -, k₇⟩ := h₇
+  refine WP.mono (xorzero_ok s₆ .r8) fun s₇ h₇ => ?_
+  obtain ⟨z₇, k₇⟩ := h₇
   obtain hs₇ := hs₆.of_keeps k₇ (by decide)
   obtain hlow₇ : regsVal s₇ sqWin6 = regsVal s₆ sqWin6 := regsVal_congr fun q hq => k₇.1 q (by
     intro h; simp only [sqWin6, List.mem_cons, List.not_mem_nil, or_false] at h hq

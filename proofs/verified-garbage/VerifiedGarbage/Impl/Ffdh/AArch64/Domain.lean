@@ -58,9 +58,10 @@ def sX : Nat := sFn 4
 def sXl : Nat := sFn 5
 def sOut : Nat := sFn 6
 /-- The exponent of a check of the subgroup: q's octets from its first
-nonzero one, and their number. -/
-def sEp : Nat := sFn 7
-def sEl : Nat := sFn 8
+nonzero one, and their number. `pow` reads its exponent's pointer and length
+from these slots, which are x's: no function has both. -/
+def sEp : Nat := sFn 4
+def sEl : Nat := sFn 5
 def sRand : Nat := sFn 9
 /-- The generated scalar's octets from the first of its bound's length. -/
 def sXe : Nat := sFn 10
@@ -110,12 +111,28 @@ def pSetup : List (Prog isa) := [.block (wsSetup sK ++ [enter])] ++ modSetup sDo
 
 variable (window select : Prog isa) (mul : Nat → Nat → Nat → Prog isa)
 
+/-- In the inner header: the link register, while `pow`'s core is called. -/
+def sLr : Nat := sFn 15
+
+/-- In the inner workspace for p, with `R² mod p` in `aR2` and the base `b` in
+`aXm`: `[aY] := b^e mod p` for the exponent `e` (pointer and length in the
+outer slots `ep` and `el`); `R² mod p` stays in `aR2`. -/
+def powBody (ep el : Nat) : List (Prog isa) :=
+  [mul aY aR2 aOne, mul aXm aXm aR2] ++ copyArr aX aR2 ++ copyArr Crt.aXc aXm ++
+  [WindowFive.expLoop window mul select ep el, mul aY aY aOne] ++ copyArr aR2 aX
+
+/-- `c`, which calls, the link register in the inner header's slot `sLr`
+meanwhile. -/
+def linkedMem (c : Prog isa) : Prog isa := .seq (.block [sth .x30 sLr]) (.seq c (.block [ldh .x30 sLr]))
+
+/-- `powBody`, called. -/
+def powCall (ep el : Nat) : Prog isa :=
+  linkedMem (.call "vg_ffdh_pow" (seqs (powBody window select mul ep el)))
+
 /-- In the inner workspace for p, with `R² mod p` in `aR2`: `[aY] := b^e mod p`
 for the base `b` (pointer and length in the outer slots `bp` and `bl`) and
 the exponent `e` (`ep` and `el`); `R² mod p` stays in `aR2`. -/
-def pow (bp bl ep el : Nat) : List (Prog isa) :=
-  loadArr aXm bp bl ++ [mul aY aR2 aOne, mul aXm aXm aR2] ++ copyArr aX aR2 ++ copyArr Crt.aXc aXm ++
-  [WindowFive.expLoop window mul select ep el, mul aY aY aOne] ++ copyArr aR2 aX
+def pow (bp bl ep el : Nat) : List (Prog isa) := loadArr aXm bp bl ++ [powCall window select mul ep el]
 
 /-! ## Checks -/
 

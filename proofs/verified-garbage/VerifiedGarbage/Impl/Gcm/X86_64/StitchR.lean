@@ -150,7 +150,7 @@ keystream cleared (`zeroKs`), and `Y` stored. -/
 def remD : Prog isa :=
   .seq (.block remSetupC)
     (.seq ksSel
-      (.seq (.block (([.alu .sub .r11 (.imm 512), .mov32 .r10 (.imm 0)] : List Instr) ++ StitchAvx.zero ++
+      (.seq (.block (([.alu .sub .r11 (.imm 512), .alu32 .xor .r10 (.reg .r10)] : List Instr) ++ StitchAvx.zero ++
           ([.alu .test .r9 (.imm 1)] : List Instr)))
         (.seq (.ite .e (.block [.alu .cmp .r9 (.imm 16)]) (.block remOneD))
           (.seq (.ite .e (.block [])
@@ -200,7 +200,7 @@ stored. -/
 def remE (src : Reg) : Prog isa :=
   .seq (.block remSetupC)
     (.seq ksSel
-      (.seq (.block (([.alu .sub .r11 (.imm 512), .mov32 .r10 (.imm 0)] : List Instr) ++ StitchAvx.zero ++
+      (.seq (.block (([.alu .sub .r11 (.imm 512), .alu32 .xor .r10 (.reg .r10)] : List Instr) ++ StitchAvx.zero ++
           ([.alu .test .r9 (.imm 1)] : List Instr)))
         (.seq (.ite .e (.block [.alu .cmp .r9 (.imm 16)]) (.block (remOneC src)))
           (.seq (.ite .e (.block [])

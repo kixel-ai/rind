@@ -26,9 +26,9 @@ With the AVX-512 implementations of `vg_poly1305_blocks` (`.avx512`,
 first `m` bytes of `src` (or all of it if it is shorter), those that the
 prologue's keystream covers (`m` as `seal` computes it, `foldM`: the whole
 data if it is at most 960 bytes, else a multiple of 64), and runs `seal` but
-for its call of `vg_chacha20_xor` on the data after them, which becomes the
-code of `vg_chacha20_xor_split_avx512`, inline, with the bytes of `src` after
-them (`cryptSplit`). So a TLS record of `n · 1024 + 1` bytes, its payload in
+for its call of `vg_chacha20_xor` on the data after them, which becomes one
+of `vg_chacha20_xor_split_avx512`, with the bytes of `src` after them
+(`cryptSplit`). So a TLS record of `n · 1024 + 1` bytes, its payload in
 `src` and its content type already in `dst`, has only its first 64 bytes
 copied. With the others, it copies all of `src` and runs the `seal` the
 instance's `vg_chacha20_poly1305_seal` runs (`Stitch.sealFor`).
@@ -103,15 +103,13 @@ def splitArgs : List Instr :=
    .cmov .b .rax (.reg .rdx), .mov .rsi (.mem (at_ .rsp 24)), .alu .add .rsi (.reg .rax),
    .alu .sub .rdx (.reg .rax)]
 
-/-- As `cryptBig` with `vg_chacha20_xor_avx512`, but the call is replaced
-by the code of `vg_chacha20_xor_split_avx512`, inline (its own call of
-`vg_chacha20_xor_avx512` then takes the stack `seal`'s call took), with the
-bytes of `src` after the first `m`; then `rsi` at `buf` (`ctx + 128`), as
+/-- As `cryptBig` with `vg_chacha20_xor_avx512`, but the call is one of
+`vg_chacha20_xor_split_avx512`, with the bytes of `src` after the first `m`; then `rsi` at `buf` (`ctx + 128`), as
 `vg_chacha20_xor` leaves it. -/
 def cryptBigSplit : Prog isa :=
   .seq (cryptPre 960 1024 6 false)
   (.seq (.block splitArgs)
-  (.seq ChaCha20.X86_64.Avx512.xorSplit
+  (.seq ChaCha20.X86_64.Avx512.callSplit
     (.block (ptr .rsi .r15 128))))
 
 /-- As `crypt` with `vg_chacha20_xor_avx512`, with `cryptBigSplit`. -/

@@ -1,5 +1,7 @@
 module
 
+public import VerifiedGarbage.Impl.Scrub.AArch64.Writes
+import VerifiedGarbage.Proof.Framework.KernelRfl
 public import VerifiedGarbage.Proof.Bignum.AArch64.MontMul
 public import VerifiedGarbage.Proof.Framework.RelCT
 import VerifiedGarbage.Proof.Framework.Offset
@@ -233,6 +235,8 @@ constant time for each multiplication RSA makes, whatever the modulus. The
 baseline `montMul` (`Mont.basic`), or one for other CPU features. -/
 structure Mont where
   mm : Nat → Nat → Nat → Prog isa
+  /-- `v28` is free to keep the link register in while code that multiplies is called. -/
+  noV28 : ∀ o a b, (mm o a b).allInstrs (fun i => !vclobbers i .v28) = true
   ok : ∀ {t : State} {B : Addr} {Z w : Nat} {minv : BitVec 64}, Good t B Z w minv → slot w 8 ≤ Z → 2 ≤ w →
     w < 2 ^ 31 → ∀ {o a b : Nat}, o < 8 → a < 8 → b < 8 → o ≠ aAcc → o ≠ aTmp → a ≠ aAcc → a ≠ aTmp →
     b ≠ aAcc → b ≠ aTmp → ((word t.mem B (slot w aN)).toNat * minv.toNat + 1) % 2 ^ 64 = 0 →
@@ -272,6 +276,7 @@ theorem mm_ct {o a b : Nat} (ho : o < 8) (ha : a < 8) (hb : b < 8) {hc : VG.Tain
 the public-key operation (`mm`). -/
 def Mont.basic : Mont where
   mm := Public.basicMm
+  noV28 _ _ _ := by kernel_rfl
   ok hg hZ hw hw' _ _ _ ho ha hb d1 d2 d3 _ d4 _ hinv hB :=
     WP.mono (montMul_ok hg.scr hg.x0 hg.hdr hZ hw hw' (by decide) (by decide) (by decide) ho ha hb (by decide)
       (by decide) (Ne.symm d1) (Ne.symm d3) (Ne.symm d4) (by decide) (Ne.symm d2) hinv hB)

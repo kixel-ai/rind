@@ -19,6 +19,6 @@ def scalarByteBits (count : Nat) : List Instr :=
     (List.range 8).flatMap expandScalarBit ++ powersNext count
 
 def scalarBits (count : Nat) : Prog isa :=
-  .seq (.block [.mov32 .rbx (.imm 0)]) (.loop (.block (scalarByteBits count)) .ne)
+  .seq (.block [.alu32 .xor .rbx (.reg .rbx)]) (.loop (.block (scalarByteBits count)) .ne)
 
 end VG.Impl.Ed25519.X86_64

@@ -2,7 +2,7 @@ module
 
 public import VerifiedGarbage.Impl.Modes.FbMode
 public import VerifiedGarbage.Impl.Scrub.AArch64
-public import VerifiedGarbage.Impl.Scrub.AArch64.Scrub
+public import VerifiedGarbage.Impl.Scrub.AArch64.Writes
 public import VerifiedGarbage.Impl.Sm4.AArch64.Cbc
 public import VerifiedGarbage.Impl.Sm4.AArch64.Ecb
 public import VerifiedGarbage.Impl.Sm4.AArch64.EcbFew
@@ -18,7 +18,8 @@ public import VerifiedGarbage.TCB.AArch64.Isa
 # Sm4 on AArch64: the functions as emitted
 
 Each function is its code, then its cleanup: the registers it leaves secrets
-in are cleared and, where it leaves any there, its stack is zeroed, so that
+in are cleared and, where it leaves any there, its stack is zeroed (by a loop
+for the bitsliced modes, `scrubOfC`), so that
 it returns without secret residue (`Proof/Sm4/AArch64/`).
 -/
 
@@ -29,32 +30,17 @@ namespace VG.Impl.Sm4.AArch64.Fn
 open VG.AArch64
 open VG.Impl.Scrub.AArch64
 
-/-- `vg_sm4_ecb`'s code: `ecbAny` with its working space on the stack. -/
-def ecbAnyFramed : Prog isa := Impl.StackScratch.AArch64.withStackScratchWiped 3168 .x4 396 Impl.Sm4.AArch64.ecbAny
-
-/-- `vg_sm4_ecb_decrypt`, before its granules [0, 1, 2, 3, 4, 203] are zeroed. -/
-def ecbDecryptBase : Prog isa :=
-  withClears [.x6, .x7, .x8, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30] none
-    (Impl.Sm4.AArch64.ecbFew .decrypt ecbAnyFramed)
-
 /-- `vg_sm4_ecb_decrypt`. -/
-def ecbDecrypt : Prog isa := scrubSel 3264 [0, 1, 2, 3, 4, 203] ecbDecryptBase
-
-/-- `vg_sm4_ecb_encrypt`, before its granules [0, 1, 2, 3, 4, 203] are zeroed. -/
-def ecbEncryptBase : Prog isa :=
-  withClears [.x6, .x7, .x8, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30] none
-    (Impl.Sm4.AArch64.ecbFew .encrypt ecbAnyFramed)
+def ecbDecrypt : Prog isa :=
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x3 (Impl.Sm4.AArch64.ecbFew .decrypt))
 
 /-- `vg_sm4_ecb_encrypt`. -/
-def ecbEncrypt : Prog isa := scrubSel 3264 [0, 1, 2, 3, 4, 203] ecbEncryptBase
+def ecbEncrypt : Prog isa :=
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x3 (Impl.Sm4.AArch64.ecbFew .encrypt))
 
 /-- `vg_sm4_cbc_decrypt_chained`. -/
 def cbcDecryptChained : Prog isa :=
-  withClears [.x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] none
-    (Impl.StackScratch.AArch64.withStackScratchWiped 3264 .x4 408 Impl.Sm4.AArch64.cbcDecryptChained)
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x4 Impl.Sm4.AArch64.cbcDecryptChained)
 
 /-- `vg_sm4_cbc_decrypt_chained_sm4`. -/
 def cbcDecryptChainedSm4 : Prog isa :=
@@ -64,9 +50,7 @@ def cbcDecryptChainedSm4 : Prog isa :=
 
 /-- `vg_sm4_cbc_encrypt_chained`. -/
 def cbcEncryptChained : Prog isa :=
-  withClears [.x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] none
-    (Impl.StackScratch.AArch64.withStackScratchWiped 3264 .x4 408 Impl.Sm4.AArch64.cbcEncryptChained)
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x4 Impl.Sm4.AArch64.cbcEncryptChained)
 
 /-- `vg_sm4_cbc_encrypt_chained_sm4`. -/
 def cbcEncryptChainedSm4 : Prog isa :=
@@ -76,15 +60,11 @@ def cbcEncryptChainedSm4 : Prog isa :=
 
 /-- `vg_sm4_cfb128_decrypt`. -/
 def cfbDecrypt : Prog isa :=
-  withClears [.x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] none
-    (Impl.StackScratch.AArch64.withStackScratchWiped 3264 .x4 408 Impl.Sm4.AArch64.cfbDecrypt)
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x4 Impl.Sm4.AArch64.cfbDecrypt)
 
 /-- `vg_sm4_cfb128_decrypt_final`. -/
 def cfbDecryptFinal : Prog isa :=
-  withClears [.x6, .x7, .x9, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] none
-    (Impl.StackScratch.AArch64.withStackScratchWiped 3264 .x4 408 Impl.Sm4.AArch64.cfbDecryptFinal)
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x4 Impl.Sm4.AArch64.cfbDecryptFinal)
 
 /-- `vg_sm4_cfb128_decrypt_final_sm4`. -/
 def cfbDecryptFinalSm4 : Prog isa :=
@@ -100,15 +80,11 @@ def cfbDecryptSm4 : Prog isa :=
 
 /-- `vg_sm4_cfb128_encrypt`. -/
 def cfbEncrypt : Prog isa :=
-  withClears [.x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] none
-    (Impl.StackScratch.AArch64.withStackScratchWiped 3264 .x4 408 Impl.Sm4.AArch64.cfbEncrypt)
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x4 Impl.Sm4.AArch64.cfbEncrypt)
 
 /-- `vg_sm4_cfb128_encrypt_final`. -/
 def cfbEncryptFinal : Prog isa :=
-  withClears [.x6, .x7, .x9, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] none
-    (Impl.StackScratch.AArch64.withStackScratchWiped 3264 .x4 408 Impl.Sm4.AArch64.cfbEncryptFinal)
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x4 Impl.Sm4.AArch64.cfbEncryptFinal)
 
 /-- `vg_sm4_cfb128_encrypt_final_sm4`. -/
 def cfbEncryptFinalSm4 : Prog isa :=
@@ -124,15 +100,11 @@ def cfbEncryptSm4 : Prog isa :=
 
 /-- `vg_sm4_ofb`. -/
 def ofb : Prog isa :=
-  withClears [.x6, .x7, .x8, .x9, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] none
-    (Impl.StackScratch.AArch64.withStackScratchWiped 3264 .x4 408 Impl.Sm4.AArch64.ofb)
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x4 Impl.Sm4.AArch64.ofb)
 
 /-- `vg_sm4_ofb_final`. -/
 def ofbFinal : Prog isa :=
-  withClears [.x6, .x7, .x9, .x10, .x11, .x12, .x13]
-    [.v0, .v1, .v2, .v3, .v16, .v17, .v18, .v19, .v20, .v21, .v22, .v23, .v24, .v25, .v26, .v27, .v28, .v29, .v30, .v31] none
-    (Impl.StackScratch.AArch64.withStackScratchWiped 3264 .x4 408 Impl.Sm4.AArch64.ofbFinal)
+  scrubOfC 3264 0 (Impl.StackScratch.AArch64.withStackScratch 3264 .x4 Impl.Sm4.AArch64.ofbFinal)
 
 /-- `vg_sm4_ofb_final_sm4`. -/
 def ofbFinalSm4 : Prog isa :=

@@ -5,6 +5,7 @@ public import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx2Tail.Out
 import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx512.Xor
 import VerifiedGarbage.Proof.Framework.Contract
 import VerifiedGarbage.Proof.Framework.RegionsSub
+import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 public import VerifiedGarbage.Proof.ChaCha20.X86_64.Avx512.Sym
 public import VerifiedGarbage.Impl.ChaCha20.X86_64.Avx512Split
@@ -35,7 +36,7 @@ what the pass writes (`SelOk`). `Sym.runPieces` runs `pieces`.
 namespace VG.Proof.ChaCha20.X86_64.Avx512
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word)
 
 /-- `XOR` of the keystream in `x` into the input's block at offset `off`
@@ -298,7 +299,7 @@ def xorSplitX86_64 : Contract X86_64.isa where
     state.Disjoint dst ∧ state.Disjoint buf ∧ dst.Disjoint buf ∧
     src.Disjoint state ∧ src.Disjoint dst ∧ src.Disjoint buf ∧
     ret.Disjoint state ∧ ret.Disjoint dst ∧ ret.Disjoint buf ∧
-    stack.Disjoint state ∧ stack.Disjoint dst ∧ stack.Disjoint buf ∧
+    stack.Disjoint state ∧ stack.Disjoint dst ∧ stack.Disjoint buf ∧ src.Disjoint stack ∧
     (s.gpr .rsi).toNat + (s.gpr .rdx).toNat ≤ 2 ^ 64 ∧ (s.gpr .rcx).toNat + (s.gpr .r8).toNat ≤ 2 ^ 64
   post s s' :=
     bytesAt s'.mem (s.gpr .rcx) (s.gpr .r8).toNat =
@@ -316,7 +317,7 @@ end VG.Proof.ChaCha20
 namespace VG.Proof.ChaCha20.X86_64.Avx512Split
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Avx512
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word stateAt keystream serialize bytesAt)
 open VG.Proof.ChaCha20
 open VG.Proof.ChaCha20.X86_64.Avx512 (Ctx SelOk srcR Incs ZH setup_ok rounds_ok finishSel_ok regn baseR bsize
@@ -367,7 +368,7 @@ structure APre (s₀ : State) : Prop where
   wrap_d : (sdp s₀).toNat + sL s₀ ≤ 2 ^ 64
 
 theorem APre.of (s₀ : State) (h : xorSplitX86_64.pre s₀) : APre s₀ := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, -, h16, h17⟩ := h
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩
 
 /-! ## The state in which the data is XORed in place -/
@@ -493,6 +494,15 @@ structure SInv (s₀ : State) (C t : Nat) (s : State) : Prop where
   tincs : Avx512Tail.Incs s.mem (sbp s₀)
   frame : Frame [stR s₀, sdR s₀, bufR s₀] s₀.mem s.mem
 
+/-- The invariant does not say what is in `rax`. -/
+theorem SInv.rax {s₀ : State} {C t : Nat} {s : State} (h : SInv s₀ C t s) (x : BitVec 64) :
+    SInv s₀ C t (s.setReg .rax x) :=
+  have g : ∀ r, r ≠ .rax → (s.setReg .rax x).gpr r = s.gpr r := fun _ hr => RegUpd.gpr_setReg_of_ne _ _ hr
+  ⟨by rw [g _ (by decide), h.rdi], by rw [g _ (by decide), h.rcx], by rw [g _ (by decide), h.rsi],
+    by rw [g _ (by decide), h.rdx], by rw [g _ (by decide), h.r8], by rw [g _ (by decide), h.r10], h.le,
+    fun r hr => by rw [g r (by rintro rfl; revert hr; decide), h.keep r hr],
+    h.rd, h.wr, h.cnt, h.done, h.todo, h.incs, h.tincs, h.frame⟩
+
 /-- What `C` is: a multiple of 64 within `src`. -/
 structure COk (s₀ : State) (C : Nat) : Prop where
   dvd : C % 64 = 0
@@ -577,7 +587,7 @@ theorem selOk_of {s₀ : State} (hp : APre s₀) {C : Nat} (hC : COk s₀ C) {t 
     · exact (hp.s_b.sub_left sub).sub_right (Region.sub_prefix (by omega_arith))
     · exact (hp.s_d.sub_left sub).sub_right (win_sub (s₀ := V s₀) hw)
 
-theorem bodySel_eq : bodySel = .seq (.block setup) (.seq (rounds 10) (.seq (pieces finishSel)
+theorem bodySel_eq : bodySel = .seq (.block setup) (.seq (tenTimes (.block doubleRound)) (.seq (pieces finishSel)
     (.block (([.alu .add .r8 (.imm (BitVec.ofNat 32 1024))] : List Instr) ++ subSat 1024 ++ next)))) := rfl
 
 theorem calleeSaved_ne {r : Reg} (hr : r ∈ calleeSaved) :
@@ -618,28 +628,29 @@ theorem bodySel_ok {s₀ : State} (hp : APre s₀) {C : Nat} (hC : COk s₀ C) {
   obtain hi : Incs s.mem (s.gpr .rcx) := by rw [h.rcx]; exact h.incs
   rw [bodySel_eq]
   refine WP.seq (WP.mono (setup_ok (to := false) hc hi) fun s₁ ⟨hz₁, m₁, g₁, rd₁, wr₁⟩ => ?_)
-  refine WP.seq (WP.mono (VG.Proof.ChaCha20.X86_64.Avx512.rounds_ok hz₁ 10) fun s₂ ⟨hz₂, sm₂⟩ => ?_)
-  obtain g₂ : s₂.gpr = s.gpr := sm₂.gpr.trans g₁
+  refine WP.seq (WP.mono (VG.Proof.ChaCha20.X86_64.Avx512.rounds_ok hz₁) fun s₂ ⟨hz₂, x, sm₂⟩ => ?_)
+  have h' := h.rax x
+  obtain g₂ : s₂.gpr = (s.setReg .rax x).gpr := sm₂.gpr.trans (gprRax' g₁ x)
   obtain m₂ : s₂.mem = s.mem := sm₂.mem.trans m₁
   obtain rd₂ : s₂.rd = s.rd := sm₂.rd.trans rd₁
   obtain wr₂ : s₂.wr = s.wr := sm₂.wr.trans wr₁
-  obtain hc₂ : Ctx s₂ := Avx512.ctx_of hV rfl hw (by rw [g₂]; exact h.rdi) (by rw [g₂]; exact h.rcx)
-    (by rw [g₂]; exact h.rsi) (by rw [wr₂]; exact h.wr)
-  obtain hs₂ : SelOk s₂ := selOk_of hp hC hw (by rw [g₂]; exact h.rcx) (by rw [g₂]; exact h.rsi)
-    (by rw [g₂]; exact h.r8) (by rw [g₂]; exact h.r10) (by rw [rd₂]; exact h.rd)
+  obtain hc₂ : Ctx s₂ := Avx512.ctx_of hV rfl hw (by rw [g₂]; exact h'.rdi) (by rw [g₂]; exact h'.rcx)
+    (by rw [g₂]; exact h'.rsi) (by rw [wr₂]; exact h.wr)
+  obtain hs₂ : SelOk s₂ := selOk_of hp hC hw (by rw [g₂]; exact h'.rcx) (by rw [g₂]; exact h'.rsi)
+    (by rw [g₂]; exact h'.r8) (by rw [g₂]; exact h'.r10) (by rw [rd₂]; exact h.rd)
   obtain hi₂ : Incs s₂.mem (s₂.gpr .rcx) := by rw [m₂, g₂]; exact hi
   refine WP.seq (WP.mono (finishSel_ok hc₂ hs₂ hi₂ hz₂) fun s₃ ⟨d₃, f₃, g₃, rd₃, wr₃⟩ => ?_)
-  obtain ws : wregs s₂ = [saveR (V s₀), Avx512.wR (V s₀) t] := by simp only [wregs, g₂, h.rcx, h.rsi]; rfl
+  obtain ws : wregs s₂ = [saveR (V s₀), Avx512.wR (V s₀) t] := by simp only [wregs, g₂, h'.rcx, h'.rsi]; rfl
   rw [ws, m₂] at f₃
-  simp only [g₂, m₂, h.rsi, h.rdi, h.r8, h.r10] at d₃
-  obtain g₃' : s₃.gpr = s.gpr := g₃.trans g₂
+  simp only [g₂, m₂, h'.rsi, h'.rdi, h.rdi, h'.r8, h'.r10] at d₃
+  obtain g₃' : s₃.gpr = (s.setReg .rax x).gpr := g₃.trans g₂
   refine WP.block_append (WP.mono (advSel_ok s₃ (n := 1024) (c := C - 1024 * t) (by decide) (by omega_arith)
-    (by rw [g₃']; exact h.r10)) fun s₄ ⟨r8₄, r10₄, g₄, m₄, rd₄, wr₄, _⟩ => ?_)
-  obtain gk₄ : ∀ r, r ≠ .rax → r ≠ .r8 → r ≠ .r10 → s₄.gpr r = s.gpr r := fun r a b c => by
+    (by rw [g₃']; exact h'.r10)) fun s₄ ⟨r8₄, r10₄, g₄, m₄, rd₄, wr₄, _⟩ => ?_)
+  obtain gk₄ : ∀ r, r ≠ .rax → r ≠ .r8 → r ≠ .r10 → s₄.gpr r = (s.setReg .rax x).gpr r := fun r a b c => by
     rw [g₄ r a b c, g₃']
-  refine WP.mono (Avx512.next_ok hV.w_st hge (by rw [gk₄ _ (by decide) (by decide) (by decide)]; exact h.rdi)
-    (by rw [gk₄ _ (by decide) (by decide) (by decide)]; exact h.rsi)
-    (by rw [gk₄ _ (by decide) (by decide) (by decide)]; exact h.rdx) (by rw [rd₄, rd₃, rd₂, h.rd]; rfl)
+  refine WP.mono (Avx512.next_ok hV.w_st hge (by rw [gk₄ _ (by decide) (by decide) (by decide)]; exact h'.rdi)
+    (by rw [gk₄ _ (by decide) (by decide) (by decide)]; exact h'.rsi)
+    (by rw [gk₄ _ (by decide) (by decide) (by decide)]; exact h'.rdx) (by rw [rd₄, rd₃, rd₂, h.rd]; rfl)
     (by rw [wr₄, wr₃, wr₂, h.wr]; rfl))
     fun s₅ ⟨e₁, e₂, e₃, e₄, f₅, rd₅, wr₅, cf₅⟩ => ⟨?_, cf₅⟩
   obtain dss : (Avx2.stR (sst s₀)).Disjoint (saveR (V s₀)) := hV.st_b.sub_right (save_sub _)
@@ -653,7 +664,7 @@ theorem bodySel_ok {s₀ : State} (hp : APre s₀) {C : Nat} (hC : COk s₀ C) {
       rcases hr with rfl | rfl
       · exact dss
       · exact dsd)
-  obtain gk : ∀ r, r ≠ .rax → r ≠ .rsi → r ≠ .rdx → r ≠ .r8 → r ≠ .r10 → s₅.gpr r = s.gpr r :=
+  obtain gk : ∀ r, r ≠ .rax → r ≠ .rsi → r ≠ .rdx → r ≠ .r8 → r ≠ .r10 → s₅.gpr r = (s.setReg .rax x).gpr r :=
     fun r a b c d e => by rw [e₃ r a b c, gk₄ r a d e]
   obtain n_st : ∀ k < sL s₀, ¬ (Avx2.stR (sst s₀)).Contains (sdp s₀ + BitVec.ofNat 64 k) 1 := fun k hk hc =>
     hp.st_d _ hc (Avx2.in_dR (s₀ := V s₀) hk)
@@ -668,14 +679,14 @@ theorem bodySel_ok {s₀ : State} (hp : APre s₀) {C : Nat} (hC : COk s₀ C) {
       · exact n_sv k hk
       · exact out_win (s₀ := V s₀) hw hk ho
       · exact n_st k hk)
-  refine ⟨by rw [gk _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.rdi,
-    by rw [gk _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h.rcx, e₁, e₂,
-    by rw [e₃ _ (by decide) (by decide) (by decide), r8₄, g₃', h.r8, add_ofNat, Nat.mul_succ],
+  refine ⟨by rw [gk _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h'.rdi,
+    by rw [gk _ (by decide) (by decide) (by decide) (by decide) (by decide)]; exact h'.rcx, e₁, e₂,
+    by rw [e₃ _ (by decide) (by decide) (by decide), r8₄, g₃', h'.r8, add_ofNat, Nat.mul_succ],
     by rw [e₃ _ (by decide) (by decide) (by decide), r10₄, Nat.sub_sub, Nat.mul_succ], by omega_arith,
     fun r hr => ?_, by rw [rd₅, rd₄, rd₃, rd₂, h.rd], by rw [wr₅, wr₄, wr₃, wr₂, h.wr], ?_,
     fun k hk => ?_, fun k hk h₁ h₂ => ?_, ?_, ?_, ?_⟩
   · obtain ⟨a, b, c, d, e⟩ := calleeSaved_ne hr
-    rw [gk r a b c d e]; exact h.keep r hr
+    rw [gk r a b c d e]; exact h'.keep r hr
   · have e₄' : stateAt s₅.mem (sst s₀) = (stateAt s₃.mem (sst s₀)).set 12 ((stateAt s₃.mem (sst s₀))[12] + 16) := e₄
     rw [e₄', hS₃, h.cnt, show 16 * (t + 1) = 16 * t + 16 by omega_arith]
     exact Avx2.ctr_add _ _ 16

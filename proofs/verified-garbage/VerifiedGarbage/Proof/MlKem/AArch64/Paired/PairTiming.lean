@@ -181,52 +181,28 @@ def StepTimingW (sha3 : Bool) (w16 : Bool) (A B : Spec.Sha3.State) (p a b c : Ad
     s.syms "VG_MLKEM_REJ_SHUFFLE"=c → u.syms "VG_MLKEM_REJ_SHUFFLE"=c → s.sp=u.sp →
     RelCT isa (fun t v=>t=s ∧ v=u) (Impl.MlKem.AArch64.Paired.extraStep sha3 w16) (fun _ _=>True)
 
-theorem retryInit_ct : ConstantTime isa (fun _=>True) (VG.AArch64.Taint.Agree (Taint.ofRegs []))
-    (.block [.movz .x .x30 1 0]) :=
-  VG.Taint.constantTime (A:=taint) (Taint.ofRegs []) (fun _ _ _ _ h=>h) (hc:=.block []) rfl
-
-theorem retryCond_ct : ConstantTime isa (fun _=>True) (VG.AArch64.Taint.Agree (Taint.ofRegs []))
-    (.block [.sub .x .x7 .x6 .x30,.lsr .x .x7 .x7 63,.movz .x .x30 0 0]) :=
-  VG.Taint.constantTime (A:=taint) (Taint.ofRegs []) (fun _ _ _ _ h=>h) (hc:=.block []) rfl
-
-/-- An iteration of `Paired.retry` from the same count in both runs. -/
-theorem retryBody_relCT {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s u t v : State} {n : Nat}
-    (step : StepTimingW sha3 w16 A B p a b c) (it : RetryInv w16 A B p a b c s n t)
-    (iv : RetryInv w16 A B p a b c u n v) (sp : t.sp=v.sp) :
-    RelCT isa (fun t' v'=>t'=t ∧ v'=v) (.seq (Impl.MlKem.AArch64.Paired.extraStep sha3 w16)
-      (.block [.sub .x .x7 .x6 .x30,.lsr .x .x7 .x7 63,.movz .x .x30 0 0])) (fun _ _=>True) := by
-  refine RelCT.seq (R:=fun t' v' : State=>t'.sp=v'.sp) ?_ ?_
-  · intro t₀ v₀ tr ur t' v' h et ev
-    rcases h with ⟨rfl,rfl⟩
-    have n34 : 4-n=3 ∨ 4-n=4 := by have := it.le; omega_using [this]
-    exact ⟨(step n34 it.progress iv.progress it.syms iv.syms sp t₀ v₀ tr ur t' v' ⟨rfl,rfl⟩ et ev).1,
-      (exec_post (advance_ok (sha3 := sha3) it.progress it.syms) et).keep.sp.trans
-        (sp.trans (exec_post (advance_ok (sha3 := sha3) iv.progress iv.syms) ev).keep.sp.symm)⟩
-  · intro t₀ v₀ tr ur t' v' h et ev
-    exact ⟨retryCond_ct t₀ v₀ tr ur t' v' trivial trivial (agree_of h (by simp)) et ev,trivial⟩
-
 theorem bounded_relCT {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s u : State}
     (step : StepTimingW sha3 w16 A B p a b c) (ps : ProgressW w16 A B 3 p a b c s) (pu : ProgressW w16 A B 3 p a b c u)
     (ss : s.syms "VG_MLKEM_REJ_SHUFFLE"=c) (us : u.syms "VG_MLKEM_REJ_SHUFFLE"=c) (sp : s.sp=u.sp) :
     RelCT isa (fun t v=>t=s ∧ v=u) (Impl.MlKem.AArch64.Paired.retry sha3 w16)
       (fun t v=>BoundedW w16 A B p a b c s t ∧ BoundedW w16 A B p a b c u v) := by
-  let I := fun n t v=>RetryInv w16 A B p a b c s n t ∧ RetryInv w16 A B p a b c u n v
   have trace : RelCT isa (fun t v=>t=s ∧ v=u) (Impl.MlKem.AArch64.Paired.retry sha3 w16) (fun _ _=>True) := by
-    refine RelCT.seq (R:=I 1) ?_ (RelCT.loop (M:=isa) (Q:=fun _ _=>True) I (fun n => ?_) 1)
+    refine RelCT.seq (R:=fun t v : State=>(AdvancedW w16 A B 4 p a b c s t ∧ t.syms "VG_MLKEM_REJ_SHUFFLE"=c) ∧
+      (AdvancedW w16 A B 4 p a b c u v ∧ v.syms "VG_MLKEM_REJ_SHUFFLE"=c)) ?_ (RelCT.ite ?_ ?_ (RelCT.block_nil ?_))
     · intro t v tr ur t' v' h et ev
       rcases h with ⟨rfl,rfl⟩
-      exact ⟨retryInit_ct t v tr ur t' v' trivial trivial (agree_of sp (by simp)) et ev,
-        exec_post (retryInit_ok ps ss) et,exec_post (retryInit_ok pu us) ev⟩
+      exact ⟨(step (.inl rfl) ps pu ss us sp t v tr ur t' v' ⟨rfl,rfl⟩ et ev).1,
+        ⟨exec_post (advance_ok (sha3 := sha3) ps ss) et,(congrFun (Exec.syms et) _).trans ss⟩,
+        ⟨exec_post (advance_ok (sha3 := sha3) pu us) ev,(congrFun (Exec.syms ev) _).trans us⟩⟩
+    · intro t v h
+      have hx := BitVec.eq_of_toNat_eq (h.1.1.flag.trans h.2.1.flag.symm)
+      change some (t.gpr .x6==0)=some (v.gpr .x6==0)
+      rw [hx]
     · intro t v tr ur t' v' h et ev
-      rcases h with ⟨it,iv⟩
-      have sp' : t.sp=v.sp := it.keep.sp.trans (sp.trans iv.keep.sp.symm)
-      have tq := (retryBody_relCT (sha3 := sha3) step it iv sp' t v tr ur t' v' ⟨rfl,rfl⟩ et ev).1
-      obtain ⟨et',-,it'⟩ := exec_post (retryStep_ok (sha3 := sha3) (fun _ ht hs=>advance_ok (sha3 := sha3) ht hs) it) et
-      obtain ⟨ev',-,iv'⟩ := exec_post (retryStep_ok (sha3 := sha3) (fun _ ht hs=>advance_ok (sha3 := sha3) ht hs) iv) ev
-      refine ⟨tq,by rw [et',ev'],fun _=>trivial,fun h=>?_⟩
-      have hr : retryAgain A B n=true := by rw [et'] at h; exact Option.some.inj h
-      have hn : n=1 := by simp only [retryAgain,decide_eq_true_eq] at hr; exact hr.1
-      exact ⟨0,by omega_using [hn],it' hr,iv' hr⟩
+      obtain ⟨⟨⟨at',ts⟩,⟨av,vs⟩⟩,-⟩ := h
+      exact ⟨(step (.inr rfl) at'.progress av.progress ts vs (at'.keep.sp.trans (sp.trans av.keep.sp.symm))
+        t v tr ur t' v' ⟨rfl,rfl⟩ et ev).1,trivial⟩
+    · exact fun _ _ _=>trivial
   intro t v tr ur t' v' h et ev
   rcases h with ⟨ht,hv⟩; subst t; subst v
   exact ⟨(trace s u tr ur t' v' ⟨rfl,rfl⟩ et ev).1,
@@ -632,6 +608,25 @@ theorem extraPair_relCT {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s
       (fun t v=>ResumePostW w16 A B p a b s t ∧ ResumePostW w16 A B p a b u v) :=
   resume_relCT (sha3 := sha3) (stepTiming (sha3 := sha3) A B p a b c) ps pu ss us sp
 
+theorem extraPairCall_relCT {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s u : State}
+    (ps : ProgressW w16 A B 3 p a b c s) (pu : ProgressW w16 A B 3 p a b c u)
+    (ss : s.syms "VG_MLKEM_REJ_SHUFFLE"=c) (us : u.syms "VG_MLKEM_REJ_SHUFFLE"=c) (sp : s.sp=u.sp) :
+    RelCT isa (fun t v=>t=s ∧ v=u) (Impl.MlKem.AArch64.Paired.extraPairCall sha3 w16)
+      (fun t v=>CalledPostW w16 A B p a b s t ∧ CalledPostW w16 A B p a b u v) := by
+  intro t v tr ur t' v' h et ev
+  rcases h with ⟨rfl,rfl⟩
+  cases et with
+  | call hc hb hr =>
+    cases ev with
+    | call hc' hb' hr' =>
+      rw [call_callEntry] at hc hc'
+      cases Option.some.inj hc
+      cases Option.some.inj hc'
+      cases ret_eq hr
+      cases ret_eq hr'
+      obtain ⟨ht,pt,pv⟩ := extraPair_relCT (sha3 := sha3) ps.callEntry pu.callEntry ss us sp _ _ _ _ _ _ ⟨rfl,rfl⟩ hb hb'
+      exact ⟨by rw [ht],pt.ofCall,pv.ofCall⟩
+
 end VG.Proof.MlKem.AArch64.Paired
 
 end
@@ -656,7 +651,7 @@ theorem finish_relCT {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s u 
     (sp : s.sp=u.sp) :
     RelCT isa (fun t v=>t=s ∧ v=u) (finishCode sha3 w16) (fun _ _=>True) := by
   have branch : RelCT isa (fun t v=>t=s ∧ v=u)
-      (.ite (.zero .x .x6) (Impl.MlKem.AArch64.Paired.extraPair sha3 w16) (.block []))
+      (.ite (.zero .x .x6) (Impl.MlKem.AArch64.Paired.extraPairCall sha3 w16) (.block []))
       (fun t v=>t.sp=v.sp ∧ t.gpr .x19=v.gpr .x19) := by
     refine RelCT.ite ?_ ?_ (RelCT.block_nil ?_)
     · intro t v h
@@ -666,7 +661,7 @@ theorem finish_relCT {w16 : Bool} {A B : Spec.Sha3.State} {p a b c : Addr} {s u 
       rw [hx]
     · intro t v tr ur t' v' h et ev
       rcases h.1 with ⟨ht,hv⟩; subst t; subst v
-      have hh := extraPair_relCT (sha3 := sha3) ps pu ss us sp s u tr ur t' v' ⟨rfl,rfl⟩ et ev
+      have hh := extraPairCall_relCT (sha3 := sha3) ps pu ss us sp s u tr ur t' v' ⟨rfl,rfl⟩ et ev
       exact ⟨hh.1,hh.2.1.keep.sp.trans (sp.trans hh.2.2.keep.sp.symm),by
         rw [hh.2.1.keep.get .x19,hh.2.2.keep.get .x19,ps.ptr,pu.ptr]⟩
     · intro t v h
@@ -725,11 +720,10 @@ theorem pair_exec {w16 : Bool} {L : KemLay} {kg : Bool} {a : Nat} {s t : State} 
   simp only [Impl.MlKem.AArch64.Paired.pair,seqs] at h
   obtain ⟨_,_,_,rfl,ei,h⟩ := seq_parts h
   obtain ⟨_,_,_,rfl,es,h⟩ := seq_parts h
-  obtain ⟨_,_,_,rfl,ec,h⟩ := seq_parts h
   obtain ⟨_,_,_,rfl,ea,h⟩ := seq_parts h
   obtain ⟨_,_,_,rfl,ex,er⟩ := seq_parts h
-  have ee := Exec.seq (Exec.seq ei (Exec.seq es (Exec.seq ec ea))) (Exec.seq ex er)
-  simpa only [beginCode,initialCode,finishCode,seqs,List.append_assoc] using ee
+  have ee := Exec.seq (Exec.seq ei (Exec.seq es ea)) (Exec.seq ex er)
+  simpa only [beginCode,finishCode,seqs,List.append_assoc] using ee
 
 theorem pair_relCT {w16 : Bool} {s u : State} {L : KemLay} {kg : Bool} {a : Nat}
     {p seed outA outB table : Addr}

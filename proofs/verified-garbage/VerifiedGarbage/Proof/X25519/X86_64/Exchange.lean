@@ -43,7 +43,7 @@ namespace VG.Proof.X25519.X86_64.Exchange
 open VG VG.X86_64 VG.Proof.Xdh.X86_64
 
 theorem callee {c : Prog isa} (hv : Verified X86_64.target c (Proof.X25519.x25519Contract X86_64.abi 8))
-    (hn : NoSp c) (hd : c.depth ≤ 1) : Callee 32 4096 Spec.X25519.x25519 c (Proof.X25519.x25519Contract X86_64.abi 8) where
+    (hn : NoSp c) (hd : c.depth ≤ 1) : Callee 32 4096 8 Spec.X25519.x25519 c (Proof.X25519.x25519Contract X86_64.abi 8) where
   hv := hv.1
   hct := hv.2.1
   pre s h := by
@@ -66,13 +66,14 @@ theorem callee {c : Prog isa} (hv : Verified X86_64.target c (Proof.X25519.x2551
     sig_and_intros
     all_goals first | with_reducible assumption | trivial
   noSp := hn
-  depth := hd
+  depth := by omega_using [hd]
+  small := by decide
 
 /-- `vg_x25519_exchange` calling `c`, an implementation of `vg_x25519`, as `name`. -/
 theorem exchange_verified {c : Prog isa} (name : String)
     (hv : Verified X86_64.target c (Proof.X25519.x25519Contract X86_64.abi 8)) (hn : NoSp c) (hd : c.depth ≤ 1) :
     Verified X86_64.target (Impl.Xdh.X86_64.exchange name c 32) (Spec.X25519.exchangeContract X86_64.abi 24) :=
-  Verified.of_correct (k := exContract 32 4096 Spec.X25519.x25519) (exchange_correct (callee hv hn hd) (by decide))
+  Verified.of_correct (k := exContract 32 4096 8 Spec.X25519.x25519) (exchange_correct (callee hv hn hd) (by decide))
     (exchange_ct (callee hv hn hd) ⟨_, by taint_decide⟩) (by
       contract_implies [Spec.X25519.exchangeContract, Spec.X25519.exchangeSig, Proof.X25519.x25519Sig,
         Proof.Xdh.X86_64.exContract, Proof.Xdh.X86_64.Pre, Proof.Xdh.X86_64.ExPost, Proof.Xdh.X86_64.Pub,

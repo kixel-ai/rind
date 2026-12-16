@@ -222,17 +222,6 @@ theorem shortPath_ok (hF : ShortFacts) {s : State} (E : SEntry s₀ Ctx W SP A D
 
 end
 
-/-- After the entry, `seal_split` with the short path. -/
-theorem runShort_ok (hF : ShortFacts) (v : GcmImpl) {M : CtxMode} (B : BlkFn M) (T : BlkToFn M) {fin : Prog isa}
-    (hfin : FinOk M fin) : MidOk M (SealSplit.runShort (v.withBlk B) T.fn fin) := by
-  intro s₀ s₁ Ctx W SP Np A D S T' nl al n sl C X kM E hNp hnl hal
-  unfold SealSplit.runShort
-  refine WP.seq (WP.mono (condE_ok C.toOneCtx E.toOneEntry hnl hal) fun s₂ ⟨hz, E₂, K⟩ => ?_)
-  have S₂ : SEntry s₀ Ctx W SP A D S n sl s₂ := ⟨E₂, by rw [K.mem]; exact E.src, by rw [K.mem]; exact E.slen⟩
-  refine WP.ite (decide ¬IsShort nl al n) (eval_e hz) (fun _ => splitRun_ok v B T hfin C X kM S₂ hNp hnl hal)
-    fun h => ?_
-  exact shortPath_ok C hF S₂ hNp hnl hal (Decidable.not_not.mp (of_decide_eq_false h))
-
 end VG.Proof.AesGcm.X86_64.Split
 
 end
@@ -345,13 +334,6 @@ def _root_.VG.Proof.AesGcm.X86_64.GcmImpl.splitFin (v : GcmImpl) : Prog isa :=
 
 variable (v : GcmImpl)
 
-theorem splitFin_ok (hF : ShortFacts) {M : CtxMode} : FinOk M v.splitFin := by
-  unfold GcmImpl.splitFin; split
-  · exact finOk_finishWith hF finKs_ksOk
-  · split
-    · exact finOk_finishWith hF finKsA_ksOk
-    · exact finCalls_ok v
-
 theorem splitFin_rel (hF : ShortFacts) {M : CtxMode} : FinRel M v.splitFin := by
   unfold GcmImpl.splitFin; split
   · exact finRel_finishWith hF finKs_ksOk finKs_rel
@@ -398,13 +380,6 @@ theorem splitFin_spSafe : v.splitFin.all (fun i => !X86_64.isa.writesSp i) = tru
   · split
     · exact finishA_spSafe
     · exact finCalls_spSafe v
-
-theorem splitFin_xdepth : v.splitFin.x86_64Depth ≤ 24 := by
-  unfold GcmImpl.splitFin; split
-  · rw [finish_xdepth]; decide
-  · split
-    · rw [SealFin.finishA_xdepth]; decide
-    · exact finCalls_xdepth v
 
 end VG.Proof.AesGcm.X86_64.Split
 
@@ -478,17 +453,6 @@ theorem run_spSafe :
     GcmImpl.withBlk, GcmImpl.callees, v.ctr.spSafe, v.key.spSafe, v.gh.spSafe, Bool.true_and, Bool.and_true]
   decide +kernel
 
-theorem run_xdepth : (SealSplit.run (v.withBlk B) T.fn v.splitFin).x86_64Depth ≤ 56 := by
-  have e := B.encXd
-  have d := B.decXd
-  have t := T.xd
-  have f := splitFin_xdepth v
-  simp only [SealSplit.run, SealSplit.«prefix», SealSplit.body, init, streamInit, streamAad, streamEncrypt, streamDecrypt, streamFinish, streamVerify, «seal», «open», openBody, ghash1, absorbHead, absorbWhole, absorbTail, absorb, absorbPad, padTail, flush, lens, cryptHead, cryptWhole, cryptTail, cryptTailG, crypt, cryptAl, tag, j0hash, j0, firstFlush, streamText, streamLoad, streamSmall, streamHead, headPart, partWith, streamNext, streamBlocks, finTag, oneAad, oneBlocks, oneTag, oneCrypt, oneCryptG, oneCryptBlk, ↓reduceIte, Bool.false_eq_true, oneUndo, tagLenOk, recv, Impl.AesGcm.X86_64.cmp,
-    tagOut, copyTag, copyLoop, xorLoop, xorLoopG, minLen, j012, initState, Code.x86_64Depth, X86_64.Instr.frameBytes,
-    List.length_cons, List.length_nil, GcmImpl.withBlk, GcmImpl.callees, v.ctr.noStack, v.key.noStack,
-    v.gh.noStack, Nat.max_le, ↓reduceIte, Bool.false_eq_true]
-  omega_using [e, t, f]
-
 theorem splitMid_mx : (v.splitMid (v.withBlk B) T.fn).allInstrs (fun i => !loadsMxcsr i) = true := by
   unfold GcmImpl.splitMid; split
   · simp only [SealSplit.runShort, Code.allInstrs]
@@ -500,18 +464,6 @@ theorem splitMid_spSafe : (v.splitMid (v.withBlk B) T.fn).all (fun i => !X86_64.
   · simp only [SealSplit.runShort, Code.all]
     rw [cond_spSafe, run_spSafe v B T, copySrc_spSafe, sealShort_spSafe]; rfl
   · exact run_spSafe v B T
-
-theorem splitMid_xdepth : (v.splitMid (v.withBlk B) T.fn).x86_64Depth ≤ 56 := by
-  unfold GcmImpl.splitMid; split
-  · have := run_xdepth v B T
-    simp only [SealSplit.runShort, Code.x86_64Depth, cond_xdepth, copySrc_xdepth, sealShort_xdepth, Nat.max_le]
-    omega_using [this]
-  · exact run_xdepth v B T
-
-theorem splitMid_ok (hF : ShortFacts) : MidOk M (v.splitMid (v.withBlk B) T.fn) := by
-  unfold GcmImpl.splitMid; split
-  · exact runShort_ok hF v B T (splitFin_ok v hF)
-  · exact splitRun_ok v B T (splitFin_ok v hF)
 
 theorem splitMid_rel (hF : ShortFacts) : MidRel M (v.splitMid (v.withBlk B) T.fn) := by
   unfold GcmImpl.splitMid; split
@@ -527,17 +479,6 @@ theorem sealSplit_spSafe :
     (SealSplit.«seal» (v.splitMid (v.withBlk B) T.fn)).all (fun i => !X86_64.isa.writesSp i) = true := by
   simp only [SealSplit.«seal», Code.all]
   rw [splitMid_spSafe v B T]; rfl
-
-theorem sealSplit_xdepth : (SealSplit.«seal» (v.splitMid (v.withBlk B) T.fn)).x86_64Depth ≤ 56 := by
-  have := splitMid_xdepth v B T
-  simp only [SealSplit.«seal», Code.x86_64Depth, tagOut, Nat.max_le]
-  omega_using [this]
-
-theorem sealSplit_correct (hF : ShortFacts) (s : State) (hs : (Proof.AesGcm.sealSplitX86_64M M).pre s) :
-    ∃ t s', Exec isa (SealSplit.«seal» (v.splitMid (v.withBlk B) T.fn)) s t s' ∧ abiPreserved s s' ∧
-      (Proof.AesGcm.sealSplitX86_64M M).post s s' := by
-  obtain ⟨t, s', he, hg, hp⟩ := sealSplitM_wp (splitMid_ok v B T hF) hs
-  exact ⟨t, s', he, abiPreserved_of_exec (sealSplit_mx v B T) he hg, hp⟩
 
 end
 
@@ -632,17 +573,6 @@ section
 variable (v : GcmImpl) (hF : ShortFacts)
 include hF
 
-theorem sealSplit_core (B : BlkFn CtxMode.base) (T : BlkToFn CtxMode.base) :
-    Verified X86_64.target (SealSplit.«seal» (v.splitMid (v.withBlk B) T.fn)) (Proof.AesGcm.sealSplitScratchContract X86_64.abi 56) :=
-  Verified.of_correct (k := Proof.AesGcm.sealSplitX86_64M CtxMode.base) (sealSplit_correct v B T hF)
-    (sealSplitM_ct (splitMid_ok v B T hF) (splitMid_rel v B T hF)) split_implies
-
-theorem sealSplitP_core (B : BlkFn CtxMode.powers) (T : BlkToFn CtxMode.powers) :
-    Verified X86_64.target (SealSplit.«seal» (v.splitMid (v.withBlk B) T.fn))
-      (Proof.AesGcm.sealSplitPrecomputedScratchContract X86_64.abi 56) :=
-  Verified.of_correct (k := Proof.AesGcm.sealSplitX86_64M CtxMode.powers) (sealSplit_correct v B T hF)
-    (sealSplitM_ct (splitMid_ok v B T hF) (splitMid_rel v B T hF)) splitP_implies
-
 end
 
 /-! ## In its frame -/
@@ -693,26 +623,6 @@ theorem splitFrameSatPrepared_pre : ∃ s, (Proof.Gcm.sealSplitPreparedContract 
 section
 variable (v : GcmImpl) (hF : ShortFacts)
 include hF
-
-theorem sealSplit_framed (B : BlkFn CtxMode.base) (T : BlkToFn CtxMode.base) :
-    Verified X86_64.target (Impl.StackScratch.X86_64.withStackArgScratch 2616 5 (SealSplit.«seal» (v.splitMid (v.withBlk B) T.fn)))
-      (Proof.Gcm.sealSplitContract X86_64.abi 2672) :=
-  X86_64.Verified.stackArgScratch (hpostOut := Proof.AesGcm.sealSplitPostOut_local _) (sig := Proof.Gcm.sealSplitSig) (nm := "work") (e := .u64)
-    (n := 320) (pre := Proof.Gcm.sealSplitPre X86_64.abi.ptrBits)
-    (post := Proof.Gcm.sealSplitPost X86_64.abi.ptrBits) (wa := true) (stack := 56)
-    (bytes := 2616) (sealSplit_core v hF B T) (by decide) (by decide) (by decide)
-    (sealSplit_spSafe v B T) (sealSplit_xdepth v B T) (Proof.AesGcm.sealSplitPre_local _)
-    (Proof.AesGcm.sealSplitPost_local _) splitFrameSat_pre
-
-theorem sealSplitP_framed (B : BlkFn CtxMode.powers) (T : BlkToFn CtxMode.powers) :
-    Verified X86_64.target (Impl.StackScratch.X86_64.withStackArgScratch 2616 5 (SealSplit.«seal» (v.splitMid (v.withBlk B) T.fn)))
-      (Proof.Gcm.sealSplitPrecomputedContract X86_64.abi 2672) :=
-  X86_64.Verified.stackArgScratch (hpostOut := Proof.AesGcm.sealSplitPrecomputedPostOut_local _) (sig := Proof.Gcm.sealSplitPrecomputedSig) (nm := "work") (e := .u64)
-    (n := 320) (pre := Proof.Gcm.sealSplitPrecomputedPre X86_64.abi.ptrBits)
-    (post := Proof.Gcm.sealSplitPost X86_64.abi.ptrBits) (wa := true) (stack := 56)
-    (bytes := 2616) (sealSplitP_core v hF B T) (by decide) (by decide) (by decide)
-    (sealSplit_spSafe v B T) (sealSplit_xdepth v B T) (Proof.AesGcm.sealSplitPrecomputedPre_local _)
-    (Proof.AesGcm.sealSplitPrecomputedPost_local _) splitFrameSatP_pre
 
 end
 

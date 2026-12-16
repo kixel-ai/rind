@@ -1,6 +1,7 @@
 module
 
 public import VerifiedGarbage.Impl.Tbl.AArch64
+import VerifiedGarbage.Proof.Framework.AArch64.Const64
 import VerifiedGarbage.Proof.Framework.AArch64.Exec
 import VerifiedGarbage.Proof.Framework.AArch64.RegUpd
 import VerifiedGarbage.Proof.Framework.AArch64.Simd64
@@ -366,7 +367,7 @@ theorem runBlock_v {is : List Instr} {s s' : State}
       rw [runBlock_cons, he, runStep_some] at hr
       rw [ih his hr]
       funext r
-      exact exec_vec (by simp only [beq_iff_eq] at hi; rw [hi]; simp) he
+      exact exec_vec (vclobbers_of_none (beq_iff_eq.mp hi) r) he
 
 /-! ## Constants and tables from immediates -/
 
@@ -377,6 +378,13 @@ theorem const64_ok (s : State) (r : Reg) (v : BitVec 64) :
   · simp only [State.write, State.read, Size.bits, BitVec.setWidth_eq, ite_true]
     exact movz_movk64' v
   · simp [State.write, hg]
+
+theorem constMin_ok (s : State) (r : Reg) (v : BitVec 64) :
+    WP isa (.block (Impl.Mont.AArch64.const64 r v)) s fun t => t.gpr r = v ∧ (∀ g, g ≠ r → t.gpr g = s.gpr g) ∧
+      t = { s with gpr := t.gpr } :=
+  WP.mono (Proof.Mont.AArch64.const64_run s r v) fun t e => by
+    subst e
+    exact ⟨RegUpd.gpr_write_self _ _ _ _, fun g hg => RegUpd.gpr_write_of_ne _ _ _ hg, rfl⟩
 
 theorem ofVDwords_halves (x : BitVec 128) : ofVDwords (x.extractLsb' 0 64) (x.extractLsb' 64 64) = x := by
   apply BitVec.eq_of_getLsbD_eq
@@ -407,8 +415,8 @@ theorem const128_ok (s : State) (d : VReg) (v : BitVec 128) :
       t.mem = s.mem ∧ t.rd = s.rd ∧ t.wr = s.wr ∧ t.sp = s.sp := by
   unfold const128
   rw [WP.block_append_iff, WP.block_append_iff]
-  refine WP.mono (const64_ok s .x6 _) fun a ⟨a6, ag, ae⟩ => ?_
-  refine WP.mono (const64_ok a .x7 _) fun b ⟨b7, bg, be⟩ => ?_
+  refine WP.mono (constMin_ok s .x6 _) fun a ⟨a6, ag, ae⟩ => ?_
+  refine WP.mono (constMin_ok a .x7 _) fun b ⟨b7, bg, be⟩ => ?_
   have b6 : b.gpr .x6 = v.extractLsb' 0 64 := (bg .x6 (by decide)).trans a6
   let c := b.setV d (setLane (b.v d) 64 0 (b.gpr .x6))
   let e := c.setV d (setLane (c.v d) 64 1 (c.gpr .x7))

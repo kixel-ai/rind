@@ -198,4 +198,58 @@ theorem tleave_ok {s₀ s : State} (hp : TPre s₀) {t : Nat} (h : TInv s₀ t s
   · rw [hd.wr,hcw,ub.wr,ua.wr,h.wr]
   · rw [hd.sp,hcsp,hbsp,hasp,h.sp]
 
+/-- `enterXor`. -/
+theorem tenterXor_ok {s₀ a : State} (hp : TPre s₀) (hg : ∀ r, r ≠ .x5 → a.gpr r = s₀.gpr r)
+    (hm : a.mem = s₀.mem) (hrd : a.rd = s₀.rd) (hwr : a.wr = s₀.wr) (hsp : a.sp = s₀.sp)
+    (hv : a.v = s₀.v) : WP isa (.block enterXor) a fun u => TInv s₀ 0 u ∧ Ret s₀ u.mem := by
+  refine WP.block_append_iff.mpr ((tenter_ok hp hg hm hrd hwr hsp hv).mono fun b hb => ?_)
+  have hw : b.wr = [stR s₀,tR s₀,bR s₀] := hb.wr.trans hp.wr
+  have ho (d n : Nat) (hd : d + n ≤ 320) : InRegions b.wr (bp s₀ + BitVec.ofNat 64 d) n := by
+    rw [hw]; exact ⟨bR s₀,by simp,Offset.contains_base _ hd (by omega_using [hd])⟩
+  rw [show (savedLink.map fun (r, d) => Instr.str .x r .x3 d) = Spill.saveCode .x3 savedLink ++ [] from rfl]
+  refine Spill.save_ok (by decide) (fun p hp' => by rw [hb.x3]; exact ho p.2 8 (by revert p; decide))
+    (WP.block_nil ?_)
+  have hf := Spill.saveMem_frame (l := savedLink) (lo := 288) (n := 8) (by decide) (by decide) b.mem
+    (b.gpr .x3) b.gpr
+  rw [hb.x3] at hf ⊢
+  have hd : ∀ d n, d + n ≤ 288 → ∀ r ∈ [(⟨bp s₀ + BitVec.ofNat 64 288, 8⟩ : Region)],
+      (⟨bp s₀ + BitVec.ofNat 64 d, n⟩ : Region).Disjoint r := by
+    intro d n hd r hr
+    rw [List.mem_singleton.mp hr]
+    exact (Offset.disjoint _ (by omega_using [hd]) (by omega_using [hd]) (by omega_using [hd]))
+  have hsub : ∀ R : Region, R.Disjoint (bR s₀) →
+      ∀ r ∈ [(⟨bp s₀ + BitVec.ofNat 64 288, 8⟩ : Region)], R.Disjoint r := by
+    intro R hR r hr
+    rw [List.mem_singleton.mp hr]; exact hR.sub_right (Offset.sub_base _ (by decide))
+  have hsv : Ret s₀ (Spill.saveMem b.mem (bp s₀) b.gpr savedLink) := by
+    intro p hp'
+    rw [Spill.saveMem_saved (by decide) b.mem (bp s₀) b.gpr p hp']
+    exact hb.cs _ (by revert p; decide) (by revert p; decide) (by revert p; decide) (by revert p; decide)
+      (by revert p; decide)
+  refine ⟨⟨hb.x0,hb.x1,hb.x2,hb.x3,hb.x20,hb.x27,hb.le,hb.cs,hb.rd,hb.wr,hb.sp,?_,
+    hb.data.frame hf (hsub _ hp.t_b),hb.src.frame hf (hsub _ hp.d_b),
+    Spill.Saved.frame_in hb.saved (lo := 256) (n := 32) (by decide) hf (hd _ _ (by decide)),?_⟩,hsv⟩
+  · show stateAt _ _ = _
+    rw [VG.Proof.ChaCha20.AArch64.Xor.stateAt_frame hf (hsub _ hp.st_b)]
+    exact hb.cnt
+  · intro j
+    show (Spill.saveMem b.mem (bp s₀) b.gpr savedLink).read _ 16 = _
+    rw [hf.read (r := ⟨bp s₀ + BitVec.ofNat 64 128,32⟩)
+      (Offset.contains (bp s₀) (by omega_using []) (by have := j.isLt; omega_using []) (by decide))
+      (hd _ _ (by decide)) (by decide),hb.savedV j]
+
+/-- `leaveXor`. -/
+theorem tleaveXor_ok {s₀ s : State} (hp : TPre s₀) {t : Nat} (h : TInv (link s₀ (s.gpr .x30)) t s)
+    (hr : Ret s₀ s.mem) : WP isa (.block leaveXor) s (TRest s₀ t) := by
+  have hw : s.wr = [stR s₀,tR s₀,bR s₀] := h.wr.trans hp.wr
+  refine WP.block_append_iff.mpr ((Spill.restore_wp (l := savedLink) h.x3 (by decide) (by decide)
+    (fun p hp' => by
+      rw [hw]
+      exact ⟨bR s₀,by simp,Offset.contains_base _ (by revert p; decide) (by revert p; decide)⟩) hr).mono
+    fun d hd => tleave_ok hp ?_)
+  have hl := h.link (s' := d) (fun r hr => hd.other r (by
+    intro hm; exact hr (List.mem_singleton.mp hm ▸ by decide))) hd.mem hd.rd hd.wr hd.sp
+  have e : d.gpr .x30 = s₀.gpr .x30 := hd.gpr_of (.inl (by decide))
+  rwa [link_link, e, link_self rfl] at hl
+
 end VG.Proof.ChaCha20.AArch64.Mixed8

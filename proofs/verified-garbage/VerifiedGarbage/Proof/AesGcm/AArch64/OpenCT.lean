@@ -173,9 +173,6 @@ theorem wipeTo_rel {Wn : Nat} {Ctx W SP O : Addr} {n : Nat} {σ₁ σ₂ : State
     (wipeLd_ok he₁ sO₁ sN₁) (wipeLd_ok he₂ sO₂ sN₂) fun _ _ ⟨x9₁, x10₁, sp₁⟩ ⟨x9₂, x10₂, sp₂⟩ =>
       rel_taint [.x9, .x10] (by rw [sp₁, sp₂, he₁.sp, he₂.sp]) (by agree_tac [x9₁, x9₂, x10₁, x10₂]) tw
 
-theorem omBG_false (c : Callees) : omBG c false = omB c := by
-  simp only [omBG, omB, wipeG, oneCryptG, oneCrypt, Bool.cond_false, List.append_nil, cryptAlG_false]
-
 /-- The rest of `openMainG to`, in two runs that agree on the tag: out of
 place the output zeroed if the tag is wrong (`wipeTo_rel`), and decrypted
 into if it is right (`cryptAlG_rel`). -/
@@ -223,27 +220,6 @@ theorem omBG_rel {Wn : Nat} (v : GcmImpl) (to : Bool) {Ctx W SP D O Np A : Addr}
       (ocLdrG_ok to mo₁.env mo₁.sD mo₁.sN (sO mo₁)) (ocLdrG_ok to mo₂.env mo₂.sD mo₂.sN (sO mo₂))
       fun c₁ c₂ h₁ h₂ => ?_
     exact cryptAlG_rel L v to (ocInG to hR mo₁ h₁) (ocInG to hR mo₂ h₂) rfl
-
-/-- The rest of `openMain`, in two runs that agree on the tag. -/
-theorem omB_relD {Wn : Nat} (v : GcmImpl) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    (L : Lay Wn Ctx (W + BitVec.ofNat 64 16) W) {fr : List Region} {s s' m₁ m₂ : State}
-    (hR : R = 10 ∨ R = 12 ∨ R = 14)
-    (mo₁ : MidO Wn fr Ctx W SP D Np A R nl al n tl s m₁) (mo₂ : MidO Wn fr Ctx W SP D Np A R nl al n tl s' m₂)
-    (dD : ∀ r ∈ fr, (⟨D, n⟩ : Region).Disjoint r) (dC : ∀ r ∈ fr, (⟨Ctx, 256⟩ : Region).Disjoint r)
-    (hx : m₁.gpr .x27 = m₂.gpr .x27) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    RelCT isa (Eq2 m₁ m₂) (omB v.callees) TT := by
-  obtain hWn := L.hWn
-  rw [← omBG_false]
-  exact omBG_rel v false L hR mo₁ mo₂ dD dC hx
-
-theorem omB_rel {Wn : Nat} (v : GcmImpl) {Ctx W SP D Np A : Addr} {R nl al n tl : Nat}
-    (L : Lay Wn Ctx (W + BitVec.ofNat 64 16) W) {fr : List Region} {s s' m₁ m₂ : State}
-    (hR : R = 10 ∨ R = 12 ∨ R = 14)
-    (ddW : (⟨D, n⟩ : Region).Disjoint (workR Wn W)) (dcW : (⟨Ctx, 256⟩ : Region).Disjoint (workR Wn W))
-    (mo₁ : MidO Wn fr Ctx W SP D Np A R nl al n tl s m₁) (mo₂ : MidO Wn fr Ctx W SP D Np A R nl al n tl s' m₂)
-    (hfr : ∀ r ∈ fr, Region.Sub r (workR Wn W)) (hx : m₁.gpr .x27 = m₂.gpr .x27) (hv : v.ctr.scratch ≤ Wn - 512 := by first | with_reducible assumption | exact v.ctr.scratch_le) :
-    RelCT isa (Eq2 m₁ m₂) (omB v.callees) TT :=
-  omB_relD v L hR mo₁ mo₂ (keep_of_sub hfr ddW) (keep_of_sub hfr dcW) hx
 
 /-- `open` (or `open_to`: `to`) after its entry, in two runs from the same
 public arguments, with `fl` if the tag length is not allowed (in each run,

@@ -13,12 +13,12 @@ open VG VG.X86_64 VG.Impl.Bignum.X86_64
 def atByte (r idx : Reg) : MemOp := { base := r, index := some idx }
 
 def loadWords : Prog isa :=
-  .seq (.block [.mov .r14 (.reg .rsi), .alu .add .r14 (.reg .rcx), .mov32 .rdx (.imm 0)])
+  .seq (.block [.mov .r14 (.reg .rsi), .alu .add .r14 (.reg .rcx), .alu32 .xor .rdx (.reg .rdx)])
     (.loop (.block [.alu .sub .r14 (.imm 8), .mov .rax (.mem (at0 .r14)), .bswap .rax,
       .store (atByte .rbx .rdx) .rax, .alu .add .rdx (.imm 8), .alu .cmp .rdx (.reg .rcx)]) .ne)
 
 def storeWords : Prog isa :=
-  .seq (.block [.mov .r14 (.reg .rsi), .alu .add .r14 (.reg .rcx), .mov32 .rdx (.imm 0)])
+  .seq (.block [.mov .r14 (.reg .rsi), .alu .add .r14 (.reg .rcx), .alu32 .xor .rdx (.reg .rdx)])
     (.loop (.block [.mov .rax (.mem (atByte .rbx .rdx)), .alu .and .rax (.reg .r15), .bswap .rax,
       .alu .sub .r14 (.imm 8), .store (at0 .r14) .rax,
       .alu .add .rdx (.imm 8), .alu .cmp .rdx (.reg .rcx)]) .ne)

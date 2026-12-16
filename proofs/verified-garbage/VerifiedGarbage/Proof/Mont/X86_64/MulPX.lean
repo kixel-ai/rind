@@ -110,12 +110,11 @@ theorem roundW_ok {s : State} {base : Addr} {size : Nat} (hs : Scr s base size) 
   rw [hT₁, c₁, hm₁] at e₂
   obtain hs₂ := hs₁.of_keepRegs k₂ (by decide)
   -- `u = t₀ m' mod 2⁶⁴`.
-  rw [WP.block_append_iff, show ([.mov .r8 (.mem (sc M.tmp)), .mov .rax (.reg .r8), .movImm64 .rcx M.minv,
-      .mul .rcx, .mov .rcx (.reg .rax)] : List Instr) = [.mov .r8 (.mem (sc M.tmp))] ++
-      [.mov .rax (.reg .r8), .movImm64 .rcx M.minv, .mul .rcx, .mov .rcx (.reg .rax)] from rfl,
+  rw [WP.block_append_iff, show ([.mov .r8 (.mem (sc M.tmp)), .movImm64 .rcx M.minv, .imul .rcx .r8] : List Instr) =
+      [.mov .r8 (.mem (sc M.tmp))] ++ [.movImm64 .rcx M.minv, .imul .rcx .r8] from rfl,
     WP.block_append_iff]
   refine WP.mono (movMem_ok hs₂ .r8 (d := M.tmp) (by omega_arith)) fun s₃ ⟨l₃, _, k₃⟩ => ?_
-  refine WP.mono (uBlock_ok s₃ .r8 M.minv) fun s₄ ⟨u₄, k₄⟩ => ?_
+  refine WP.mono (uBlock_ok s₃ (t0 := .r8) (by decide) M.minv) fun s₄ ⟨u₄, k₄⟩ => ?_
   obtain hs₄ := (hs₂.of_keeps k₃ (by decide)).of_keeps k₄ (by decide)
   obtain hm₄ : s₄.mem = s₂.mem := by rw [k₄.2.1, k₃.2.1]
   obtain hT₄ : accW s₄ base M = accW s₂ base M := by

@@ -27,6 +27,7 @@ import VerifiedGarbage.Proof.Framework.CallLay
 import VerifiedGarbage.Proof.Framework.X86_64.Avx
 import VerifiedGarbage.Proof.MlKem.X86_64.Bytes
 import VerifiedGarbage.Proof.Framework.WriteBytes
+import VerifiedGarbage.Proof.Sha3.X86_64.Instances
 meta import VerifiedGarbage.Impl.MlKem.X86_64.Decaps
 meta import VerifiedGarbage.Proof.MlKem.X86_64.Lay
 meta import VerifiedGarbage.Proof.MlKem.X86_64.FragC
@@ -87,7 +88,8 @@ elab "closed16_in " v:ident c:ident : tactic => withMainContext do
     ``Impl.MlKem.X86_64.Top16.kgTail, ``Impl.MlKem.X86_64.Top16.kgRest,
     ``Impl.MlKem.X86_64.Top16.encRest, ``Impl.MlKem.X86_64.Top16.encrypt,
     ``Impl.MlKem.X86_64.Kem.kpkeKgAt, ``Impl.MlKem.X86_64.Kem.kpkeEncAt, ``Impl.MlKem.X86_64.Kem.kpkeDecAt,
-    ``Impl.MlKem.X86_64.kpkeKg, ``Impl.MlKem.X86_64.kpkeEnc, ``Impl.MlKem.X86_64.kpkeDec]
+    ``Impl.MlKem.X86_64.kpkeKg, ``Impl.MlKem.X86_64.kpkeEnc, ``Impl.MlKem.X86_64.kpkeDec, ``Impl.MlKem.X86_64.KMul.dec,
+    ``Impl.MlKem.X86_64.KMul.enc, ``Impl.MlKem.X86_64.KMul.kg]
   if (g.find? fun e => e.isConst && calls.contains e.constName!).isSome then
     throwError "the goal calls the K-PKE functions"
 
@@ -112,8 +114,11 @@ tactic_template "s16_ctl " v:ident c:ident S:ident hK:ident : tactic =>
   `(tactic| repeat' (first
     | with_reducible exact ($hK).kg.ctl | with_reducible exact ($hK).enc.ctl
     | with_reducible exact ($hK).dec.ctl | with_reducible exact ($S).mxcsr
+    | with_reducible exact ($v).kabs_ctl | with_reducible exact ($v).kpad_ctl | with_reducible exact ($v).ksqz_ctl
+    | with_reducible exact ($v).kperm_ctl _
     | (closed16_in $v $c; decide +kernel) | (code_whnf; closed16_in $v $c; decide +kernel)
     | with_reducible exact ($v).prfs_ctl _ _ _ _ | with_reducible exact ($v).arith.cbd16.ctl
+    | with_reducible exact S8.fin_ctl _ | with_reducible exact S8.fin3_ctl _
     | (code_whnf; with_reducible apply ctlOk_seq) | (code_whnf; with_reducible apply ctlOk_ite)
     | (code_whnf; with_reducible apply ctlOk_call)))
 
@@ -147,6 +152,42 @@ theorem xdLe_callee {k : Nat} {kk : Contract isa} {c : Prog isa} (h : CalleeOk k
 theorem xdLe_s16 {k : Nat} {c : Prog isa} (S : S16Ok c) (hk : 24 ≤ k) : xdLe k c = true :=
   xdLe_of_le (by rw [x86_64Depth_noSp S.nosp]; have := S.depth_le; omega_using [hk, this])
 
+theorem Sample4Impl.kabs_xd (v : Sample4Impl) {k : Nat} (hk : 16 ≤ k) :
+    xdLe k (Impl.Sha3.X86_64.Stream.absorbCall v.callee.keccak) = true := by
+  rw [← v.hkeccak]
+  apply xdLe_of_le
+  simp only [Code.x86_64Depth]
+  rw [x86_64Depth_noSp (absorbWith_nosp v.keccak), absorbWith_depth v.keccak]
+  omega_using [hk]
+
+theorem Sample4Impl.kpad_xd (v : Sample4Impl) {k : Nat} (hk : 16 ≤ k) :
+    xdLe k (Impl.Sha3.X86_64.Stream.padCall v.callee.keccak) = true := by
+  rw [← v.hkeccak]
+  apply xdLe_of_le
+  simp only [Code.x86_64Depth]
+  rw [x86_64Depth_noSp (Proof.Sha3.X86_64.Instances.pad_nosp v.keccak), Proof.Sha3.X86_64.Instances.pad_depth v.keccak]
+  omega_using [hk]
+
+theorem Sample4Impl.ksqz_xd (v : Sample4Impl) {k : Nat} (hk : 16 ≤ k) :
+    xdLe k (Impl.Sha3.X86_64.Stream.squeezeCall v.callee.keccak) = true := by
+  rw [← v.hkeccak]
+  apply xdLe_of_le
+  simp only [Code.x86_64Depth]
+  rw [x86_64Depth_noSp (Proof.Sha3.X86_64.Instances.squeeze_nosp v.keccak),
+    Proof.Sha3.X86_64.Instances.squeeze_depth v.keccak]
+  omega_using [hk]
+
+theorem Sample4Impl.kperm_xd (v : Sample4Impl) {k : Nat} (n : String) (hk : 8 ≤ k) :
+    xdLe k (.call n v.callee.keccak.code) = true := by
+  rw [← v.hkeccak]
+  apply xdLe_of_le
+  simp only [Code.x86_64Depth]
+  rw [v.keccak.noStack]
+  omega_using [hk]
+
+theorem xdLe_s8 {k : Nat} {K : Contract isa} {c : Prog isa} (S : S8.FnOk K c) (hk : 24 ≤ k) : xdLe k c = true :=
+  xdLe_of_le (by rw [x86_64Depth_noSp S.nosp]; have := S.depth_le; omega_using [hk, this])
+
 theorem xdLe_prfs {k : Nat} (v : Sample4Impl) (N₀ n o wl : Nat) (hk : 16 ≤ k) :
     xdLe k (v.callee.prfs N₀ n o wl) = true :=
   xdLe_of_le (Nat.le_trans (v.prfs_xd N₀ n o wl) hk)
@@ -159,11 +200,14 @@ tactic_template "s16_xd " v:ident c:ident S:ident hK:ident : tactic =>
   `(tactic| repeat' (first
     | (closed16_in $v $c; decide +kernel)
     | with_reducible exact xdLe_block _
+    | with_reducible exact ($v).kabs_xd (by decide) | with_reducible exact ($v).kpad_xd (by decide)
+    | with_reducible exact ($v).ksqz_xd (by decide) | with_reducible exact ($v).kperm_xd _ (by decide)
     | with_reducible apply xdLe_seq | with_reducible apply xdLe_ite | with_reducible apply xdLe_call
     | with_reducible apply xdLe_callee ($hK).kg | with_reducible apply xdLe_callee ($hK).enc
     | with_reducible apply xdLe_callee ($hK).dec | with_reducible apply xdLe_s16 $S (by decide)
     | (code_whnf; closed16_in $v $c; decide +kernel)
     | with_reducible apply xdLe_prfs $v _ _ _ _ (by decide) | with_reducible apply xdLe_callee ($v).arith.cbd16
+    | with_reducible apply xdLe_s8 (S8.fin_fn _) (by decide) | with_reducible apply xdLe_s8 (S8.fin3_fn _) (by decide)
     | (code_whnf; with_reducible apply xdLe_seq) | (code_whnf; with_reducible apply xdLe_ite)
     | (code_whnf; with_reducible apply xdLe_call)))
 
@@ -174,9 +218,12 @@ tactic_template "s16_sp " v:ident c:ident S:ident hK:ident : tactic =>
   `(tactic| repeat' (first
     | with_reducible exact ($hK).kg.sp | with_reducible exact ($hK).enc.sp
     | with_reducible exact ($hK).dec.sp | with_reducible exact ($S).spSafe
+    | with_reducible exact ($v).kabs_sp | with_reducible exact ($v).kpad_sp | with_reducible exact ($v).ksqz_sp
+    | with_reducible exact ($v).kperm_sp _
     | (closed16_in $v $c; exact Code.all_of_spTest (by decide +kernel))
     | (code_whnf; closed16_in $v $c; exact Code.all_of_spTest (by decide +kernel))
     | with_reducible exact ($v).prfs_sp _ _ _ _ | with_reducible exact ($v).arith.cbd16.sp
+    | with_reducible exact S8.fin_sp _ | with_reducible exact S8.fin3_sp _
     | (code_whnf; with_reducible apply all_seq) | (code_whnf; with_reducible apply all_ite)
     | (code_whnf; with_reducible apply all_call)))
 
@@ -247,7 +294,7 @@ theorem kemEncapsH16_correct {K : Kem16} (hK : KpkeOk K.L) (v : Sample4Impl) (W 
     ∃ t s', Exec isa (kemEncapsH16 K v.callee (n, c)) σ t s' ∧ abiPreserved σ s' ∧ (encapsK K.L).post σ s' := by
   obtain ⟨t, s', he, hF⟩ := WP.seq (WP.mono (pro_ok W.toEcWfB hp) fun s₁ h₁ =>
     WP.seq (WP.mono (hCopy_ok W.toEcWfB hp h₁) fun s₂ ⟨h₂, hH, h15⟩ =>
-      WP.seq (WP.mono (hashes_ok W.toEcWfB hp h₂ hH h15) fun s₃ h₃ =>
+      WP.seq (WP.mono (hashes_ok v.keccak v.hkeccak W.toEcWfB hp h₂ hH h15) fun s₃ h₃ =>
         WP.seq (WP.mono (Enc16.encrypt_ok hK v hs (C := ecC W.toEcWfB σ) (show Reg.r14 ∉ argRegs by decide)
             (by decide) W.k.2 W.enc W.tl h₃.1 h₃.2) fun s₄ h₄ =>
           WP.seq (WP.mono (out_ok W h₄) fun s₅ h₅ =>
@@ -293,8 +340,8 @@ theorem kemEncapsH16_ct {K : Kem16} (hK : KpkeOk K.L) (v : Sample4Impl) (W : Ec1
   refine RelCT.seq (relInv (I' := ProOut K.L) (fun σ s hp hs => by subst hs; exact pro_ok W.toEcWfB hp) pro_tr) ?_
   refine RelCT.seq (relInv (I' := fun σ s => EC K.L σ s ∧ bytesAt s.mem (pa s (sc oH)) 32 = H (ecEk K.L σ) ∧
     s.gpr .r15 = 1) (fun σ s hp hs => hCopy_ok W.toEcWfB hp hs) hCopy_tr) ?_
-  refine RelCT.seq (relInv (I' := EncI W.toEcWfB) (fun σ s hp hs => hashes_ok W.toEcWfB hp hs.1 hs.2.1 hs.2.2)
-    (hashes_tr W.toEcWfB)) ?_
+  refine RelCT.seq (relInv (I' := EncI W.toEcWfB) (fun σ s hp hs => hashes_ok v.keccak v.hkeccak W.toEcWfB hp hs.1 hs.2.1 hs.2.2)
+    (hashes_tr W.toEcWfB v.keccak v.hkeccak)) ?_
   refine RelCT.seq (relInv (I' := EncO16 W) (fun σ s _ hi =>
       Enc16.encrypt_ok hK v hs (C := ecC W.toEcWfB σ) (show Reg.r14 ∉ argRegs by decide) (by decide) W.k.2 W.enc W.tl
         hi.1 hi.2) (encrypt_tr hK v W hs)) ?_
@@ -476,8 +523,8 @@ structure Dc16Wf : Prop extends DcWfB K.L oCT16 where
 variable {K}
 
 /-- `m'` to `M`. -/
-theorem dec_ok (hK : KpkeOk K.L) (W : Dc16Wf K) {σ : State} (hp : (decapsK K.L).pre σ) {s : State} (h : DC K.L σ s)
-    (h15 : s.gpr .r15 = 1) : WP isa (K.L.kpkeDecAt (sc oM) (.rbp, 0) (.r14, 0) (sc K.oZ)) s (DM K.L σ) := by
+theorem dec_ok (hK : KpkeOk K.L) (W : Dc16Wf K) {M : KMul} {σ : State} (hp : (decapsK K.L).pre σ) {s : State} (h : DC K.L σ s)
+    (h15 : s.gpr .r15 = 1) : WP isa (K.L.kpkeDecAt M (sc oM) (.rbp, 0) (.r14, 0) (sc K.oZ)) s (DM K.L σ) := by
   have L₀ := h.lay W.toDcWfB hp
   refine WP.mono (kpkeDecAt_okL hK L₀ (by decide) (by decide) rbx_na W.kd) fun s' ⟨hP, hm⟩ =>
     ⟨h.step W.toDcWfB hp hP.b W.kdK, by rw [hP.cs .r15 (by decide)]; exact h15, ?_⟩
@@ -485,9 +532,9 @@ theorem dec_ok (hK : KpkeOk K.L) (W : Dc16Wf K) {σ : State} (hp : (decapsK K.L)
   exact congrArg (kpkeDecrypt K.L.p · _)
     (bytesAt_take _ _ (show 384 * K.L.p.k ≤ 768 * K.L.p.k + 96 by omega_using [])).symm
 
-theorem dec_tr (hK : KpkeOk K.L) (W : Dc16Wf K) :
+theorem dec_tr (hK : KpkeOk K.L) (W : Dc16Wf K) {M : KMul} :
     RelCT isa (R K.L fun σ s => DC K.L σ s ∧ s.gpr .r15 = 1)
-      (K.L.kpkeDecAt (sc oM) (.rbp, 0) (.r14, 0) (sc K.oZ)) fun _ _ => True :=
+      (K.L.kpkeDecAt M (sc oM) (.rbp, 0) (.r14, 0) (sc K.oZ)) fun _ _ => True :=
   rel2_of (kpkeDecAt_trL hK (by decide) (by decide) rbx_na W.kd) fun _ _ _ _ p₁ p₂ pub h₁ h₂ =>
     dc_lrel W.toDcWfB p₁ p₂ pub h₁.1 h₂.1
 
@@ -1100,8 +1147,8 @@ end
 abbrev FIρ16 (K : Kem16) (ρ : List Byte) (i : Nat) (s : State) : Prop :=
   ∃ σ, (encK K.L).pre σ ∧ FI16 K σ i s ∧ Enc.rhoE K.L (ekE K.L σ) = ρ
 
-theorem frag16_tr {callName : Option String} (F : Ek16HWf K) (T : EkT16Wf K) {b : Prog isa} (hB : BatchHOk16 b) {i : Nat} (hi : i < nb K.L) :
-    RelCT isa (R K.L fun σ s => FI16 K σ i s) (frag K b i callName) fun _ _ => True := by
+theorem frag16_tr {name : String} (F : Ek16HWf K) (T : EkT16Wf K) {b : Prog isa} (hB : BatchHOk16 b) {i : Nat} (hi : i < nb K.L) :
+    RelCT isa (R K.L fun σ s => FI16 K σ i s) (frag K name b i) fun _ _ => True := by
   have W := F.toEcWfB
   obtain ⟨_, t⟩ := T.hT i hi
   have hsd := F.sd i hi
@@ -1120,7 +1167,7 @@ theorem frag16_tr {callName : Option String} (F : Ek16HWf K) (T : EkT16Wf K) {b 
   · unfold frag
     have hok : ∀ x, FIρ16 K ρ i x → WP isa (hblk K i) x fun x' =>
         PPostB x x' [(sc (oHB K), 408)] ∧ SeedsIs ρ K.L.k (3 * i) 0 x' := fun x ⟨σ, hp, h, e⟩ =>
-      WP.mono (hblk16_ok F.toEk16FWf hp hi h) fun x' ⟨hP, h15, _⟩ =>
+      WP.mono (hblk16_ok F.b hi (h.ec.lay W hp) h.ec) fun x' ⟨hP, h15, _⟩ =>
         ⟨hP, ⟨by rw [(h.keep W hp hP h15 hc.2).sb, e], fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
     refine RelCT.seq (RelCT.postDep (RelCT.mono (trL W t) (fun _ _ h => h.1) fun _ _ h => h)
       (F := fun x x' => PPostB x x' [(sc (oHB K), 408)] ∧ SeedsIs ρ K.L.k (3 * i) 0 x')
@@ -1134,7 +1181,7 @@ theorem frag16_tr {callName : Option String} (F : Ek16HWf K) (T : EkT16Wf K) {b 
       (T.ij i hi 2 (by decide)).2 (hsd 2 (by decide)).1.1) ?_
     refine RelCT.seq (seed_tr (ecB_bases K.L) (K := 3) (by omega_using [hi, h16, hnb]) (by decide) (T.ij i hi 3 (by decide)).1
       (T.ij i hi 3 (by decide)).2 (hsd 3 (by decide)).1.1) ?_
-    refine RelCT.mono (sampleHAt16_tr hB) (fun x y h => ⟨SHH16.of h.1.1 c4, SHH16.of h.1.2.1 c4, h.1.eq W.inBs.1,
+    refine RelCT.mono (sampleHAtM16_tr hB) (fun x y h => ⟨SHH16.of h.1.1 c4, SHH16.of h.1.2.1 c4, h.1.eq W.inBs.1,
       h.1.2.2.2, ?_⟩) fun _ _ h => h
     rw [bytesAt136, bytesAt136, seed4_eq h.2.1 (k := 0) (by decide), seed4_eq h.2.1 (k := 1) (by decide),
       seed4_eq h.2.1 (k := 2) (by decide), seed4_eq h.2.1 (k := 3) (by decide), seed4_eq h.2.2 (k := 0) (by decide),
@@ -1143,10 +1190,10 @@ theorem frag16_tr {callName : Option String} (F : Ek16HWf K) (T : EkT16Wf K) {b 
     exact ⟨Enc.rhoE K.L (ekE K.L σ₁), ek_lrel W p₁ p₂ pub h₁.ec h₂.ec, ⟨σ₁, p₁, h₁, rfl⟩,
       ⟨σ₂, p₂, h₂, (rho_pub pub).symm⟩⟩
 
-theorem frags16_tr {callName : Option String} (F : Ek16HWf K) (T : EkT16Wf K) {b : Prog isa} (hB : BatchHOk16 b) :
-    RelCT isa (R K.L fun σ s => FI16 K σ 0 s) (seqR (fun i => frag K b i callName) 0 (nb K.L)) (R K.L fun σ s => FI16 K σ (nb K.L) s) := by
+theorem frags16_tr {name : String} (F : Ek16HWf K) (T : EkT16Wf K) {b : Prog isa} (hB : BatchHOk16 b) :
+    RelCT isa (R K.L fun σ s => FI16 K σ 0 s) (seqR (fun i => frag K name b i) 0 (nb K.L)) (R K.L fun σ s => FI16 K σ (nb K.L) s) := by
   have := seqR_tr (R := fun i => R K.L fun σ s => FI16 K σ i s) (nb K.L) 0 fun k _ hk =>
-    relInv (fun σ s hp h => frag16_ok (callName := callName) F.toEk16FWf hB hp (by omega_using [hk]) h) (frag16_tr (callName := callName) F T hB (by omega_using [hk]))
+    relInv (fun σ s hp h => frag16_ok (name := name) F.toEk16FWf hB hp (by omega_using [hk]) h) (frag16_tr (name := name) F T hB (by omega_using [hk]))
   rwa [Nat.zero_add] at this
 
 theorem quadM16_tr {n : String} {c : Prog isa} (v : S16Ok c) (F : Ek16HWf K) {q : Nat} (hq : q < K.L.k * K.L.k / 4) (h3 : 3 * nb K.L ≤ 4 * q) :
@@ -1181,18 +1228,18 @@ theorem entsM16_tr {n : String} {c : Prog isa} (v : S16Ok c) (F : Ek16HWf K) :
   exact RelCT.mono this (fun _ _ ⟨σ₁, σ₂, p₁, p₂, pub, h₁, h₂⟩ => ⟨σ₁, σ₂, p₁, p₂, pub, ⟨Nat.le_refl _, h₁⟩,
     ⟨Nat.le_refl _, h₂⟩⟩) fun _ _ ⟨σ₁, σ₂, p₁, p₂, pub, h₁, h₂⟩ => ⟨σ₁, σ₂, p₁, p₂, pub, h₁.2, h₂.2⟩
 
-theorem matH16_tr {callName : Option String} {n : String} {c : Prog isa} (v : S16Ok c) (F : Ek16HWf K) (T : EkT16Wf K) {b : Prog isa} (hB : BatchHOk16 b) :
-    RelCT isa (R K.L (ProOut K.L)) (matH K (n, c) b callName) (R K.L fun σ s => MI16 K σ (K.L.k * K.L.k) s) := by
+theorem matH16_tr {name : String} {n : String} {c : Prog isa} (v : S16Ok c) (F : Ek16HWf K) (T : EkT16Wf K) {b : Prog isa} (hB : BatchHOk16 b) :
+    RelCT isa (R K.L (ProOut K.L)) (matH K (n, c) name b) (R K.L fun σ s => MI16 K σ (K.L.k * K.L.k) s) := by
   unfold matH
   exact RelCT.seq (relInv (I' := RI16 K) (fun σ s hp h => rho16_ok F hp h) (rho16_tr F T))
     (RelCT.seq (relInv (I' := fun σ s => FI16 K σ 0 s) (fun σ s hp h => hz16_ok F hp h) (hz16_tr F T))
-      (RelCT.seq (frags16_tr (callName := callName) F T hB)
+      (RelCT.seq (frags16_tr (name := name) F T hB)
         (RelCT.seq (relInv (I' := fun σ s => MI16 K σ (3 * nb K.L) s) (fun σ s hp h => hcopy16_ok F hp h) (hcopy16_tr F T))
           (entsM16_tr v F))))
 
-theorem hashesF16_tr (F : Ek16HWf K) :
-    RelCT isa (R K.L fun σ s => MI16 K σ (K.L.k * K.L.k) s) EncapsH.hashes fun _ _ => True :=
-  rel2_of (Encaps.hashes_trL F.toEcWfB) fun _ _ _ _ p₁ p₂ pub h₁ h₂ => ek_lrel F.toEcWfB p₁ p₂ pub h₁.ec h₂.ec
+theorem hashesF16_tr (F : Ek16HWf K) {kc : Impl.Sha3.X86_64.Stream.Callee} (P : Proof.Sha3.X86_64.Permutation) (hP : P.callee = kc) :
+    RelCT isa (R K.L fun σ s => MI16 K σ (K.L.k * K.L.k) s) (EncapsH.hashes kc) fun _ _ => True :=
+  rel2_of (Encaps.hashes_trL F.toEcWfB P hP) fun _ _ _ _ p₁ p₂ pub h₁ h₂ => ek_lrel F.toEcWfB p₁ p₂ pub h₁.ec h₂.ec
 
 /-- The rest of K-PKE.Encrypt if every `SampleNTT` succeeded, for a given `ρ`. -/
 theorem ifRest16ρ_tr (hK : KpkeOk K.L) (v : Sample4Impl) {rbs wbs : List (Reg × Nat)} {C : Ctx rbs wbs}
@@ -1240,9 +1287,9 @@ theorem kemEncaps16_ct {K : Kem16} (hK : KpkeOk K.L) (v : Sample4Impl) (F : Ek16
   refine relStart (Q := fun _ _ => True) ?_
   unfold kemEncaps16
   refine RelCT.seq (relInv (I' := ProOut K.L) (fun σ s hp hs => by subst hs; exact pro_ok F.toEcWfB hp) pro_tr) ?_
-  refine RelCT.seq (matH16_tr (callName := some v.callee.hashName) hS F T hB) ?_
+  refine RelCT.seq (matH16_tr (name := v.callee.hashName) hS F T hB) ?_
   refine RelCT.seq (relInv (I' := fun σ s => Enc16.EB16 K (ekC F.toEcWfB σ) (.r14, 0) (ekE K.L σ) (ekMs σ)
-    (ekG K.L σ).2 (K.L.k * K.L.k) s) (fun σ s hp hs => hashesF16_ok F hp hs) (hashesF16_tr F)) ?_
+    (ekG K.L σ).2 (K.L.k * K.L.k) s) (fun σ s hp hs => hashesF16_ok F v.keccak v.hkeccak hp hs) (hashesF16_tr F v.keccak v.hkeccak)) ?_
   refine RelCT.seq (relInv (I' := EncO16 F) (fun σ s _ hs => ifRest16_ok hK v F hs) (ifRest16_tr hK v F)) ?_
   refine RelCT.seq (relInv (I' := EKEnd K.L) (fun σ s _ hs => out16_ok F hs) (out16_tr F)) ?_
   exact RelCT.mono epi_tr (fun _ _ h => h) fun _ _ _ => trivial
@@ -1327,7 +1374,7 @@ open VG.Spec.Sha3 (bytesAt stateAt keccakF)
 open VG.Proof.MlKem.X86_64.Decaps (DC dcDk dcC dcEk dcM' dcG dcKb dcR dcW dcB dcB_bases dcChk DcWfB slice_of)
 open VG.Proof.MlKem.HSponge (hstate)
 open VG.Proof.MlKem.X86_64.EkF (blk Partial stateAt_keep hbE hbE_blk habs_blk habs_congr)
-open VG.Proof.MlKem.X86_64.EkF16 (padTail16_ok)
+open VG.Proof.MlKem.X86_64.EkF16 (padTail16_ok blocks16_eq)
 open VG.Impl.MlKem.X86_64.Encaps (nb)
 open VG.Impl.MlKem.X86_64.Encaps16 (oHS oHB padTail)
 open VG.Impl.MlKem.X86_64.DecapsJ16 (jLen jblk frag)
@@ -1377,9 +1424,9 @@ def fkeep (ws : List (Ptr × Nat)) (e : Nat) : Bool :=
 /-- ... and the sponge's state. -/
 def hkeep (ws : List (Ptr × Nat)) (e : Nat) : Bool := fkeep K ws e && keepB (dcB K.L) ws (sc (oHS K)) 200
 
-/-- The blocks of fragment `i`. -/
-def jbChk (i : Nat) : Bool :=
-  (if i = 0 then
+/-- The copies of the blocks of fragment `i`. -/
+def jbC (i : Nat) : Bool :=
+  if i = 0 then
       copyChk (dcB K.L) (dcW K.L) (sc (oHB K)) (.rbp, 768 * K.L.k + 64) 32 &&
         copyChk (dcB K.L) (dcW K.L) (sc (oHB K + 32)) (.r14, 0) 376 &&
         keepB (dcB K.L) [(sc (oHB K), 32)] (.r14, 0) K.L.ctLen &&
@@ -1387,8 +1434,19 @@ def jbChk (i : Nat) : Bool :=
     else if 408 * i + 408 ≤ jLen K then copyChk (dcB K.L) (dcW K.L) (sc (oHB K)) (.r14, 408 * i - 32) 408
     else copyChk (dcB K.L) (dcW K.L) (sc (oHB K)) (.r14, 408 * i - 32) (jLen K - 408 * i) &&
       inB (dcW K.L) (sc (oHB K)) 408 &&
-      keepB (dcB K.L) [(sc (oHB K + (jLen K - 408 * i)), 408 - (jLen K - 408 * i))] (sc (oHB K)) (jLen K - 408 * i)) &&
-  hkeep K [(sc (oHB K), 408)] (3 * i)
+      keepB (dcB K.L) [(sc (oHB K + (jLen K - 408 * i)), 408 - (jLen K - 408 * i))] (sc (oHB K)) (jLen K - 408 * i)
+
+/-- The blocks of fragment `i`. -/
+def jbChk (i : Nat) : Bool := jbC K i && hkeep K [(sc (oHB K), 408)] (3 * i)
+
+/-- What the blocks need of the layout, evaluated for each parameter set. -/
+structure JbWf : Prop where
+  part : 0 < jLen K % 136 ∧ jLen K % 136 < 135
+  nbJ : 3 * nb K.L = jLen K / 136 + 1
+  nb1 : 1 < nb K.L
+  last : 272 < jLen K - 408 * (nb K.L - 1) ∧ jLen K - 408 * (nb K.L - 1) < 406 ∧ jLen K < 408 * nb K.L
+  len8 : jLen K % 8 = 0 ∧ jLen K < 2 ^ 20
+  jb : ∀ i < nb K.L, jbC K i = true
 
 /-- The seeds of fragment `i`. -/
 def sdChk (i : Nat) : Bool :=
@@ -1413,6 +1471,10 @@ structure DjFWf : Prop extends Decaps16.Dc16Wf K where
   jb : ∀ i < nb K.L, jbChk K i = true
   sd : ∀ i < nb K.L, sdChk K i = true
   sm : ∀ i < nb K.L, smChk K i = true
+
+variable {K} in
+theorem DjFWf.j (F : DjFWf K) : JbWf K :=
+  ⟨F.part, F.nbJ, F.nbK.1, F.last, F.len8, fun i hi => by have := F.jb i hi; rw [jbChk, Bool.and_eq_true] at this; exact this.1⟩
 
 /-! ## What holds before each fragment -/
 
@@ -1446,25 +1508,23 @@ theorem dkZ_length (L : Kem) (σ : State) : (KPke.dkZ L.p (dcDk L σ)).length = 
 theorem zc_drop (L : Kem) (σ : State) {n : Nat} (hn : 32 ≤ n) : (zcE L σ).drop n = (dcC L σ).drop (n - 32) := by
   rw [zcE, List.drop_append, List.drop_eq_nil_of_le (by rw [dkZ_length]; omega_using [hn]), List.nil_append, dkZ_length]
 
-theorem jblk_ok (F : DjFWf K) {σ : State} {i : Nat} (hi : i < nb K.L) {s : State} (h : FJ F.toDcWfB σ i s) :
+theorem jblk_ok (F : JbWf K) {σ : State} {i : Nat} (hi : i < nb K.L) {s : State} (L₀ : Lay (dcR K.L) (dcW K.L) s) (dc : DC K.L σ s) :
     WP isa (jblk K i) s fun s' => PPostB s s' [(sc (oHB K), 408)] ∧ s'.gpr .r15 = s.gpr .r15 ∧
       bytesAt s'.mem (pa s (sc (oHB K))) 408 = hbE (zcE K.L σ) i (BitVec.ofNat 8 0x1f) := by
-  have L₀ := (dcXG F.toDcWfB σ).lay h.eb.i.out
-  have dc := h.eb.i.out.2.dc
   have hc := F.jb i hi
   have hzl : (zcE K.L σ).length = jLen K := zcE_length K.L σ
   have hdk : 768 * K.L.k + 96 = K.L.dkLen := rfl
   have hl := F.last
   have hn := F.nbJ
-  have hk := F.nbK
+  have hk := F.nb1
   have h8 := F.len8
   have hcl : jLen K = 32 + K.L.ctLen := rfl
   unfold jblk
-  unfold jbChk at hc
+  unfold jbC at hc
   by_cases h0 : i = 0
   · subst h0
     simp only [↓reduceIte, Bool.and_eq_true] at hc ⊢
-    obtain ⟨⟨⟨⟨hz, hcc⟩, hkc⟩, hkz⟩, -⟩ := hc
+    obtain ⟨⟨⟨hz, hcc⟩, hkc⟩, hkz⟩ := hc
     refine WP.seq (WP.mono (copy_okL L₀ (show Reg.rbp ≠ .rdi by decide) hz) fun s₁ ⟨hP₁, hb₁⟩ => ?_)
     have L₁ := L₀.post hP₁.b (dcB_bases K.L)
     refine WP.mono (copy_okL L₁ (show Reg.r14 ≠ .rdi by decide) hcc) fun s₂ ⟨hP₂, hb₂⟩ => ?_
@@ -1500,13 +1560,13 @@ theorem jblk_ok (F : DjFWf K) {σ : State} {i : Nat} (hi : i < nb K.L) {s : Stat
   · simp only [h0, ↓reduceIte] at hc ⊢
     have h32 : 32 ≤ 408 * i := by omega_using [h0]
     by_cases hf : 408 * i + 408 ≤ jLen K
-    · simp only [hf, ↓reduceIte, Bool.and_eq_true] at hc ⊢
-      refine WP.mono (copy_okL L₀ (show Reg.r14 ≠ .rdi by decide) hc.1) fun s' ⟨hP, hb⟩ =>
+    · simp only [hf, ↓reduceIte] at hc ⊢
+      refine WP.mono (copy_okL L₀ (show Reg.r14 ≠ .rdi by decide) hc) fun s' ⟨hP, hb⟩ =>
         ⟨hP.b, hP.cs .r15 (by decide), ?_⟩
       rw [hb, slice_of dc.c (show 408 * i - 32 + 408 ≤ K.L.ctLen by omega_using [hl, hcl, hf]), hbE,
         ite_eq_left (show 408 * i + 408 ≤ (zcE K.L σ).length by omega_using [hzl, hf]), zc_drop K.L σ h32]
     · simp only [hf, ↓reduceIte, Bool.and_eq_true] at hc ⊢
-      obtain ⟨⟨⟨hcp, hin⟩, hkp⟩, -⟩ := hc
+      obtain ⟨⟨hcp, hin⟩, hkp⟩ := hc
       have hii : i = nb K.L - 1 := by omega_using [hi, hl, hf]
       have hlen : 272 < jLen K - 408 * i ∧ jLen K - 408 * i < 406 := by rw [hii]; exact ⟨hl.1, hl.2.1⟩
       have hm8 : (jLen K - 408 * i) % 8 = 0 := by omega_using [h8]
@@ -1554,26 +1614,14 @@ theorem seedJ_ok (F : DjFWf K) {σ : State} {i : Nat} (hi : i < nb K.L) {J : Nat
     ⟨h.fi.keep hP.b (hP.cs .r15 (by decide)) hk, hS, ?_⟩
   rw [L₀.keepBytes hP.b hB]; exact h.hb
 
-theorem blocksJ_eq (F : DjFWf K) {σ : State} {i : Nat} (hi : i < nb K.L) {s : State}
-    (hb : bytesAt s.mem (pa s (sc (oHB K))) 408 = hbE (zcE K.L σ) i (BitVec.ofNat 8 0x1f)) {j : Nat} (hj : j < 3) :
-    bytesAt s.mem (pa s (sc (K.oW)) + BitVec.ofNat 64 (Sample4.oHB + 136 * j)) 136 =
-      blk (zcE K.L σ) (3 * i + j) (BitVec.ofNat 8 0x1f) := by
-  have hE : (zcE K.L σ).length = jLen K := zcE_length K.L σ
-  have hl := F.last
-  have hn := F.nbJ
-  rw [← hbE_blk hj (by rw [hE]; omega_using [hi, hl]), ← hb, bytesAt_slice _ _ (by omega_using [hj])]
-  show bytesAt _ (s.gpr .rbx + BitVec.ofNat 64 (K.oW) + BitVec.ofNat 64 (Sample4.oHB + 136 * j)) 136 =
-    bytesAt _ (s.gpr .rbx + BitVec.ofNat 64 (K.oW + Sample4.oHB) + BitVec.ofNat 64 (136 * j)) 136
-  rw [off_add, off_add, Nat.add_assoc]
-
-theorem fragJ_ok {callName : Option String} (F : DjFWf K) {b : Prog isa} (hb : BatchHOk16 b) {σ : State} {i : Nat} (hi : i < nb K.L)
-    {s : State} (h : FJ F.toDcWfB σ i s) : WP isa (frag K b i callName) s (FJ F.toDcWfB σ (i + 1)) := by
+theorem fragJ_ok {name : String} (F : DjFWf K) {b : Prog isa} (hb : BatchHOk16 b) {σ : State} {i : Nat} (hi : i < nb K.L)
+    {s : State} (h : FJ F.toDcWfB σ i s) : WP isa (frag K name b i) s (FJ F.toDcWfB σ (i + 1)) := by
   have hsm := F.sm i hi
   simp only [smChk, Bool.and_eq_true] at hsm
   have hc := F.jb i hi
   simp only [jbChk, Bool.and_eq_true] at hc
   unfold frag
-  refine WP.seq (WP.mono (jblk_ok F hi h) fun s₁ ⟨hP₁, h15₁, hb₁⟩ => ?_)
+  refine WP.seq (WP.mono (jblk_ok F.j hi ((dcXG F.toDcWfB σ).lay h.eb.i.out) h.eb.i.out.2.dc) fun s₁ ⟨hP₁, h15₁, hb₁⟩ => ?_)
   have f₁ := h.keep hP₁ h15₁ hc.2
   have i₁ : SJ F.toDcWfB σ i 0 s₁ := ⟨f₁, ⟨f₁.eb.sb, fun _ h => absurd h (Nat.not_lt_zero _)⟩,
     by rw [hP₁.pa rbx_bases]; exact hb₁⟩
@@ -1582,7 +1630,7 @@ theorem fragJ_ok {callName : Option String} (F : DjFWf K) {b : Prog isa} (hb : B
   refine WP.seq (WP.mono (seedJ_ok F hi (J := 2) (by decide) i₃) fun s₄ i₄ => ?_)
   refine WP.seq (WP.mono (seedJ_ok F hi (J := 3) (by decide) i₄) fun s₅ i₅ => ?_)
   have L₅ := (dcXG F.toDcWfB σ).lay i₅.fi.eb.i.out
-  refine WP.mono (sampleHAt16_ok hb (SHH16.of L₅ hsm.1)) fun s₆ h₆ => ?_
+  refine WP.mono (sampleHAtM16_ok hb (Nat.le_refl 3) (SHH16.of L₅ hsm.1)) fun s₆ h₆ => ?_
   have hk := hsm.2
   simp only [fkeep, Bool.and_eq_true, List.all_eq_true, List.mem_range] at hk
   obtain ⟨⟨hE, hS⟩, hA⟩ := hk
@@ -1599,12 +1647,12 @@ theorem fragJ_ok {callName : Option String} (F : DjFWf K) {b : Prog isa} (hb : B
       rwa [poly4W, pBytes_true, pa, off_add] at this
   · have e1 : pa s₅ (sc (oHS K)) = pa s₅ (sc (K.oW)) + BitVec.ofNat 64 Sample4.oHS := (off_add _ _ _).symm
     rw [h₆.b.pa rbx_bases, e1, h₆.hs, ← e1, i₅.fi.hs,
-      habs_congr _ 3 fun j hj => blocksJ_eq F hi i₅.hb hj, show 3 * (i + 1) = 3 * i + 3 by omega_using []]
+      habs_congr _ 3 fun j hj => blocks16_eq hlen hl hi i₅.hb hj, show 3 * (i + 1) = 3 * i + 3 by omega_using []]
     exact habs_blk hpart (by rw [hlen]; omega_using [hi, hl])
 
-theorem fragsJ_ok {callName : Option String} (F : DjFWf K) {b : Prog isa} (hb : BatchHOk16 b) {σ : State} {s : State}
-    (h : FJ F.toDcWfB σ 0 s) : WP isa (seqR (fun i => frag K b i callName) 0 (nb K.L)) s (FJ F.toDcWfB σ (nb K.L)) := by
-  have := seqR_ok (I := FJ F.toDcWfB σ) (nb K.L) 0 (fun k _ hk s hs => fragJ_ok (callName := callName) F hb (by omega_using [hk]) hs) s h
+theorem fragsJ_ok {name : String} (F : DjFWf K) {b : Prog isa} (hb : BatchHOk16 b) {σ : State} {s : State}
+    (h : FJ F.toDcWfB σ 0 s) : WP isa (seqR (fun i => frag K name b i) 0 (nb K.L)) s (FJ F.toDcWfB σ (nb K.L)) := by
+  have := seqR_ok (I := FJ F.toDcWfB σ) (nb K.L) 0 (fun k _ hk s hs => fragJ_ok (name := name) F hb (by omega_using [hk]) hs) s h
   rwa [Nat.zero_add] at this
 
 end VG.Proof.MlKem.X86_64.DjF16
@@ -1738,12 +1786,12 @@ theorem entsJ_ok {n : String} {c : Prog isa} (v : S16Ok c) (F : DjHWf K) {σ : S
   exact WP.mono this fun _ h => h.2
 
 /-- `ρ` to `SB`, the fragments, `J(z ‖ c)` to `KB`, and the remaining entries of `Â`. -/
-theorem matJ_ok {callName : Option String} {n : String} {c : Prog isa} (v : S16Ok c) (F : DjHWf K) {b : Prog isa} (hb : BatchHOk16 b)
+theorem matJ_ok {name : String} {n : String} {c : Prog isa} (v : S16Ok c) (F : DjHWf K) {b : Prog isa} (hb : BatchHOk16 b)
     {σ : State} {s : State} (h : GI F.toDcWfB σ s) :
-    WP isa (matJ K (n, c) b callName) s (EBX F.toDcWfB σ (K.L.k * K.L.k)) := by
+    WP isa (matJ K (n, c) name b) s (EBX F.toDcWfB σ (K.L.k * K.L.k)) := by
   unfold matJ
   exact WP.seq (WP.mono (rhoJ_ok F h) fun _ h₁ => WP.seq (WP.mono (hzJ_ok F h₁) fun _ h₂ =>
-    WP.seq (WP.mono (fragsJ_ok (callName := callName) F.toDjFWf hb h₂) fun _ h₃ => WP.seq (WP.mono (kbJ_ok F h₃) fun _ h₄ =>
+    WP.seq (WP.mono (fragsJ_ok (name := name) F.toDjFWf hb h₂) fun _ h₃ => WP.seq (WP.mono (kbJ_ok F h₃) fun _ h₄ =>
       entsJ_ok v F h₄))))
 
 /-- The rest of the re-encryption, if every `SampleNTT` succeeded. -/
@@ -1767,7 +1815,7 @@ theorem kemDecapsJ16_correct {K : Kem16} (hK : KpkeOk K.L) (v : Sample4Impl) (F 
   obtain ⟨t, s', he, hF⟩ := WP.seq (WP.mono (pro_ok F.toDcWfB hp) fun s₁ ⟨h₁, h15⟩ =>
     WP.seq (WP.mono (dec_ok hK F.toDc16Wf hp h₁ h15) fun s₂ h₂ =>
       WP.seq (WP.mono (hashG_ok F.toDcWfB hp h₂) fun s₃ h₃ =>
-        WP.seq (WP.mono (matJ_ok (callName := some v.callee.hashName) hS F hB h₃) fun s₄ h₄ =>
+        WP.seq (WP.mono (matJ_ok (name := v.callee.hashName) hS F hB h₃) fun s₄ h₄ =>
           WP.seq (WP.mono (ifRestJ_ok hK v F h₄) fun s₅ h₅ =>
             WP.seq (WP.mono (select_okD F.toDcWfB (EncO16.sel (W := F.toDc16Wf) h₅)) fun s₆ h₆ =>
               WP.mono (topEpi_ok h₆.dc.top (h₆.hin F.toDcWfB hp)) fun s₇ ⟨hr, hg, hm⟩ =>
@@ -1863,8 +1911,8 @@ theorem hashG_tr (W : DcWfB K.L oCT16) : RelCT isa (R K.L (DM K.L)) (hashG K) fu
 abbrev FJρ (W : DcWfB K.L oCT16) (ρ : List Byte) (i : Nat) (s : State) : Prop :=
   ∃ σ, (decapsK K.L).pre σ ∧ FJ W σ i s ∧ Enc.rhoE K.L (dcEk K.L σ) = ρ
 
-theorem fragJ_tr {callName : Option String} (F : DjHWf K) (T : DjTWf K) {b : Prog isa} (hB : BatchHOk16 b) {i : Nat} (hi : i < nb K.L) :
-    RelCT isa (R K.L fun σ s => FJ F.toDcWfB σ i s) (frag K b i callName) fun _ _ => True := by
+theorem fragJ_tr {name : String} (F : DjHWf K) (T : DjTWf K) {b : Prog isa} (hB : BatchHOk16 b) {i : Nat} (hi : i < nb K.L) :
+    RelCT isa (R K.L fun σ s => FJ F.toDcWfB σ i s) (frag K name b i) fun _ _ => True := by
   obtain ⟨_, t⟩ := T.jT i hi
   have hsd := F.sd i hi
   simp only [sdChk, List.all_eq_true, List.mem_range, Bool.and_eq_true] at hsd
@@ -1880,7 +1928,7 @@ theorem fragJ_tr {callName : Option String} (F : DjHWf K) (T : DjTWf K) {b : Pro
   · unfold frag
     have hok : ∀ x, FJρ F.toDcWfB ρ i x → WP isa (jblk K i) x fun x' =>
         PPostB x x' [(sc (oHB K), 408)] ∧ SeedsIs ρ K.L.k (3 * i) 0 x' := fun x ⟨σ, hp, h, e⟩ =>
-      WP.mono (jblk_ok F.toDjFWf hi h) fun x' ⟨hP, h15, _⟩ =>
+      WP.mono (jblk_ok F.j hi ((dcXG F.toDcWfB σ).lay h.eb.i.out) h.eb.i.out.2.dc) fun x' ⟨hP, h15, _⟩ =>
         ⟨hP, ⟨by rw [(h.keep hP h15 hc.2).eb.sb, e], fun _ h => absurd h (Nat.not_lt_zero _)⟩⟩
     refine RelCT.seq (RelCT.postDep (RelCT.mono (trLD F T t) (fun _ _ h => h.1) fun _ _ h => h)
       (F := fun x x' => PPostB x x' [(sc (oHB K), 408)] ∧ SeedsIs ρ K.L.k (3 * i) 0 x')
@@ -1894,7 +1942,7 @@ theorem fragJ_tr {callName : Option String} (F : DjHWf K) (T : DjTWf K) {b : Pro
       (T.ij i hi 2 (by decide)).2 (hsd 2 (by decide)).1.1) ?_
     refine RelCT.seq (seed_tr (dcB_bases K.L) (K := 3) (by omega_using [hi, h16, hnb]) (by decide) (T.ij i hi 3 (by decide)).1
       (T.ij i hi 3 (by decide)).2 (hsd 3 (by decide)).1.1) ?_
-    refine RelCT.mono (sampleHAt16_tr hB) (fun x y h => ⟨SHH16.of h.1.1 c4, SHH16.of h.1.2.1 c4, h.1.eq F.inBs.1,
+    refine RelCT.mono (sampleHAtM16_tr hB) (fun x y h => ⟨SHH16.of h.1.1 c4, SHH16.of h.1.2.1 c4, h.1.eq F.inBs.1,
       h.1.2.2.2, ?_⟩) fun _ _ h => h
     rw [bytesAt136, bytesAt136, seed4_eq h.2.1 (k := 0) (by decide), seed4_eq h.2.1 (k := 1) (by decide),
       seed4_eq h.2.1 (k := 2) (by decide), seed4_eq h.2.1 (k := 3) (by decide), seed4_eq h.2.2 (k := 0) (by decide),
@@ -1903,11 +1951,11 @@ theorem fragJ_tr {callName : Option String} (F : DjHWf K) (T : DjTWf K) {b : Pro
     exact ⟨Enc.rhoE K.L (dcEk K.L σ₁), dc_lrel F.toDcWfB p₁ p₂ pub h₁.eb.i.out.2.dc h₂.eb.i.out.2.dc,
       ⟨σ₁, p₁, h₁, rfl⟩, ⟨σ₂, p₂, h₂, (rho_pub pub).symm⟩⟩
 
-theorem fragsJ_tr {callName : Option String} (F : DjHWf K) (T : DjTWf K) {b : Prog isa} (hB : BatchHOk16 b) :
-    RelCT isa (R K.L fun σ s => FJ F.toDcWfB σ 0 s) (seqR (fun i => frag K b i callName) 0 (nb K.L))
+theorem fragsJ_tr {name : String} (F : DjHWf K) (T : DjTWf K) {b : Prog isa} (hB : BatchHOk16 b) :
+    RelCT isa (R K.L fun σ s => FJ F.toDcWfB σ 0 s) (seqR (fun i => frag K name b i) 0 (nb K.L))
       (R K.L fun σ s => FJ F.toDcWfB σ (nb K.L) s) := by
   have := seqR_tr (R := fun i => R K.L fun σ s => FJ F.toDcWfB σ i s) (nb K.L) 0 fun k _ hk =>
-    relInv (fun σ s hp h => fragJ_ok (callName := callName) F.toDjFWf hB (by omega_using [hk]) h) (fragJ_tr (callName := callName) F T hB (by omega_using [hk]))
+    relInv (fun σ s hp h => fragJ_ok (name := name) F.toDjFWf hB (by omega_using [hk]) h) (fragJ_tr (name := name) F T hB (by omega_using [hk]))
   rwa [Nat.zero_add] at this
 
 theorem quadJ_tr {n : String} {c : Prog isa} (v : S16Ok c) (F : DjHWf K) {q : Nat} (hq : q < K.L.k * K.L.k / 4) :
@@ -1943,13 +1991,13 @@ theorem entsJ_tr {n : String} {c : Prog isa} (v : S16Ok c) (F : DjHWf K) :
   exact RelCT.mono this (fun _ _ ⟨σ₁, σ₂, p₁, p₂, pub, h₁, h₂⟩ => ⟨σ₁, σ₂, p₁, p₂, pub, ⟨Nat.le_refl _, h₁⟩,
     ⟨Nat.le_refl _, h₂⟩⟩) fun _ _ ⟨σ₁, σ₂, p₁, p₂, pub, h₁, h₂⟩ => ⟨σ₁, σ₂, p₁, p₂, pub, h₁.2, h₂.2⟩
 
-theorem matJ_tr {callName : Option String} {n : String} {c : Prog isa} (v : S16Ok c) (F : DjHWf K) (T : DjTWf K) {b : Prog isa}
+theorem matJ_tr {name : String} {n : String} {c : Prog isa} (v : S16Ok c) (F : DjHWf K) (T : DjTWf K) {b : Prog isa}
     (hB : BatchHOk16 b) :
-    RelCT isa (R K.L (GI F.toDcWfB)) (matJ K (n, c) b callName) (R K.L fun σ s => EBX F.toDcWfB σ (K.L.k * K.L.k) s) := by
+    RelCT isa (R K.L (GI F.toDcWfB)) (matJ K (n, c) name b) (R K.L fun σ s => EBX F.toDcWfB σ (K.L.k * K.L.k) s) := by
   unfold matJ
   exact RelCT.seq (relInv (I' := fun σ s => EBG F.toDcWfB σ 0 s) (fun σ s hp h => rhoJ_ok F h) (rhoJ_tr F T))
     (RelCT.seq (relInv (I' := fun σ s => FJ F.toDcWfB σ 0 s) (fun σ s hp h => hzJ_ok F h) (hzJ_tr F T))
-      (RelCT.seq (fragsJ_tr (callName := callName) F T hB)
+      (RelCT.seq (fragsJ_tr (name := name) F T hB)
         (RelCT.seq (relInv (I' := fun σ s => EBX F.toDcWfB σ (3 * nb K.L) s) (fun σ s hp h => kbJ_ok F h)
           (kbJ_tr F T)) (entsJ_tr v F))))
 
@@ -1990,7 +2038,7 @@ theorem kemDecapsJ16_ct {K : Kem16} (hK : KpkeOk K.L) (v : Sample4Impl) (F : DjH
     (dec_tr hK F.toDc16Wf)) ?_
   refine RelCT.seq (relInv (I' := GI F.toDcWfB) (fun σ s hp hs => hashG_ok F.toDcWfB hp hs)
     (hashG_tr F.toDcWfB)) ?_
-  refine RelCT.seq (matJ_tr (callName := some v.callee.hashName) hS F T hB) ?_
+  refine RelCT.seq (matJ_tr (name := v.callee.hashName) hS F T hB) ?_
   refine RelCT.seq (relInv (I' := EncO16 F.toDc16Wf) (fun σ s _ hs => ifRestJ_ok hK v F hs) (ifRestJ_tr hK v F)) ?_
   refine RelCT.seq (relInv (I' := DEnd K.L) (fun σ s _ hs => select_okD F.toDcWfB hs.sel)
     (RelCT.mono (select_tr F.toDcWfB) (fun _ _ ⟨σ₁, σ₂, p₁, p₂, pub, h₁, h₂⟩ =>
@@ -2026,11 +2074,11 @@ namespace VG.Proof.MlKem.X86_64
 open VG VG.X86_64 VG.Impl.MlKem.X86_64
 
 /-- A shared fragment keeps the control state of its unchanged body. -/
-theorem batchH_call_ctl {name : String} {b : Prog isa} (B : BatchHOk16 b) :
+theorem batchH_call_ctl {name : String} {m : Nat} {b : Prog isa} (B : BatchHMOk16 m b) :
     ctlOk (.call name b) = true := B.ctl
 
 /-- The fragment's instructions do not change the stack pointer. -/
-theorem batchH_call_sp {name : String} {b : Prog isa} (B : BatchHOk16 b) :
+theorem batchH_call_sp {name : String} {m : Nat} {b : Prog isa} (B : BatchHMOk16 m b) :
     (Code.call name b).all (fun i => !isa.writesSp i) = true := B.sp
 
 /-- `ctlOk` of code that calls the 16-bit sampler `c` of the implementation
@@ -2038,33 +2086,31 @@ theorem batchH_call_sp {name : String} {b : Prog isa} (B : BatchHOk16 b) :
 `b` (`B : BatchHOk16 b`). -/
 tactic_template "ek16_ctl " v:ident c:ident b:ident S:ident B:ident hK:ident : tactic =>
   `(tactic| repeat' (first
-    | with_reducible exact ($B).ctl | with_reducible exact batchH_call_ctl $B | (closed_in $b; s16_ctl $v $c $S $hK; done)
+    | with_reducible exact batchH_call_ctl $B | (closed_in $b; s16_ctl $v $c $S $hK; done)
     | (code_whnf; with_reducible apply ctlOk_seq) | (code_whnf; with_reducible apply ctlOk_ite) | rfl))
 
 /-- That code that calls the 16-bit sampler `c` of the implementation `v` and
 the K-PKE functions, and inlines the fragment `b`, never writes the stack pointer. -/
 tactic_template "ek16_sp " v:ident c:ident b:ident S:ident B:ident hK:ident : tactic =>
   `(tactic| repeat' (first
-    | with_reducible exact ($B).sp | with_reducible exact batchH_call_sp $B | (closed_in $b; s16_sp $v $c $S $hK; done)
+    | with_reducible exact batchH_call_sp $B | (closed_in $b; s16_sp $v $c $S $hK; done)
     | (code_whnf; with_reducible apply all_seq) | (code_whnf; with_reducible apply all_ite) | rfl))
 
 /-- Encapsulation with 16-bit polynomials, against the contract of `K` with
 the first `n` bytes of `scratch`. -/
-theorem xdLe_batch {k : Nat} {b : Prog isa} (B : BatchHOk16 b) : xdLe k b = true :=
-  xdLe_of_le (by rw [B.xd]; exact Nat.zero_le _)
-
-/-- Sharing a leaf fragment needs only its return-address slot. -/
-theorem xdLe_batch_call {k : Nat} {name : String} {b : Prog isa} (B : BatchHOk16 b) (hk : 8 ≤ k) :
+theorem xdLe_batch_call {k m : Nat} {name : String} {b : Prog isa} (B : BatchHMOk16 m b) (hk : 24 ≤ k) :
     xdLe k (.call name b) = true := by
   apply xdLe_of_le
-  simpa only [Code.x86_64Depth, B.xd, Nat.add_zero, Nat.zero_add] using hk
+  have := B.xd
+  simp only [Code.x86_64Depth]
+  omega_using [this, hk]
 
 /-- That the calls of code that calls the 16-bit sampler `c` of the
 implementation `v` and the K-PKE functions, and inlines the fragment `b`, use
 at most `k` bytes of stack (a goal `xdLe k _ = true`). -/
 tactic_template "ek16_xd " v:ident c:ident b:ident S:ident B:ident hK:ident : tactic =>
   `(tactic| repeat' (first
-    | with_reducible apply xdLe_batch $B | with_reducible exact xdLe_batch_call $B (by decide) | (closed_in $b; s16_xd $v $c $S $hK; done)
+    | with_reducible exact xdLe_batch_call $B (by decide) | (closed_in $b; s16_xd $v $c $S $hK; done)
     | (code_whnf; with_reducible apply xdLe_seq) | (code_whnf; with_reducible apply xdLe_ite) | rfl))
 
 theorem encaps16_narrow {K : Kem16} {n : Nat} (hn : n ≤ K.L.scr) (hK : KpkeOk K.L) (v : Sample4Impl)
@@ -2075,52 +2121,6 @@ theorem encaps16_narrow {K : Kem16} {n : Nat} (hn : n ≤ K.L.scr) (hK : KpkeOk 
   Verified.of_correct (kemEncaps16_correct (K := narrowK K n) (hK.narrow n) v F16 hs hb hctl)
     (kemEncaps16_ct (K := narrowK K n) (hK.narrow n) v F16 T16 hs hb)
     (.refl (hsat.elim fun _ hs => ⟨_, encK_pre hn hs⟩))
-
-theorem encapsSel_verified {K : Kem16} {n : Nat} (hn : n ≤ K.L.scr) (hK : KpkeOk K.L) (v : Sample4Impl)
-    (F16 : EkF16.Ek16HWf (narrowK K n)) (T16 : EkF16.EkT16Wf (narrowK K n)) (W : Ek.EkWf K.L)
-    {wc wd : List Nat} (C : KemCalls K.L wc wd) {k : Contract isa} (hk : (encK K.L).Implies k)
-    (hctl16 : ∀ n c b, S16Ok c → BatchHOk16 b → ctlOk (kemEncaps16 K v.callee (n, c) b) = true)
-    (hctl : ctlOk (kemEncaps K.L v.callee) = true) :
-    Verified X86_64.target (kemEncapsSel K v.callee) k := by
-  unfold kemEncapsSel
-  split
-  · rename_i p b hs hb
-    obtain ⟨m, c⟩ := p
-    exact Verified.of_implies (encK_widen hn (encaps16_narrow hn hK v F16 T16 hs hb
-      (hctl16 m c b (v.s16 m c hs) (v.batchH16 b hb)) hk.sat_left) hk.sat_left) hk
-  · exact Verified.of_correct (kemEncaps_correct v W C hctl) (kemEncaps_ct v W C) hk
-
-/-- Encapsulation with 16-bit polynomials leaves `scratch` from its `n`-th
-byte on as it was. -/
-theorem encapsSel_keep {K : Kem16} {n : Nat} (hn : n ≤ K.L.scr) (hK : KpkeOk K.L) (v : Sample4Impl)
-    (F16 : EkF16.Ek16HWf (narrowK K n)) (T16 : EkF16.EkT16Wf (narrowK K n)) {m : String} {c : Prog isa}
-    (hs : v.callee.s16 = some (m, c)) {b : Prog isa} (hb : v.callee.batchH16 = some b)
-    (hctl : ctlOk (kemEncaps16 K v.callee (m, c) b) = true) (hsp : SpSafe (kemEncaps16 K v.callee (m, c) b))
-    (hd : (kemEncaps16 K v.callee (m, c) b).x86_64Depth ≤ 32) {s : State} (hp : (encK K.L).pre s)
-    {t : List Leak} {s' : State} (he : Exec isa (kemEncapsSel K v.callee) s t s') {i : Nat} (hi : n ≤ i)
-    (hil : i < K.L.scr) : s'.mem (s.gpr .r8 + BitVec.ofNat 64 i) = s.mem (s.gpr .r8 + BitVec.ofNat 64 i) := by
-  unfold kemEncapsSel at he
-  rw [hs, hb] at he
-  obtain ⟨-, hwr, -, -, -, -, -, -, -, d8, d9, -, -, -, -, -, -, -, -, -, b5, -, -, -, -, o5⟩ := id hp
-  refine verified_keepTail (encaps16_narrow hn hK v F16 T16 hs hb hctl ⟨s, hp⟩) hsp hd (encK_pre hn hp)
-    (by rw [hwr]; exact prefix3 hn) he o5 (fun r hr => ?_) b5 hi hil
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl | rfl
-  · exact .inr d8
-  · exact .inr d9
-  · exact .inl rfl
-
-/-- No instruction of `kemEncapsSel K c` writes the stack pointer, if neither
-of the functions it may run does. -/
-theorem encapsSel_sp {K : Kem16} (v : Sample4Impl) {p : Instr → Bool}
-    (h16 : ∀ n c b, S16Ok c → BatchHOk16 b → (kemEncaps16 K v.callee (n, c) b).all p = true)
-    (h : (kemEncaps K.L v.callee).all p = true) : (kemEncapsSel K v.callee).all p = true := by
-  unfold kemEncapsSel
-  split
-  · rename_i q b hs hb
-    obtain ⟨n, c⟩ := q
-    exact h16 n c b (v.s16 n c hs) (v.batchH16 b hb)
-  · exact h
 
 end VG.Proof.MlKem.X86_64
 
@@ -2166,77 +2166,3 @@ end
 
 end
 
-/-!
-# ML-KEM on x86-64: decapsulation hashing `z ‖ c` in the matrix's fragments, for each implementation
-
-An implementation `v` with a 16-bit sampler and a fragment sampling 16-bit
-polynomials (`Callee4.s16`, `Callee4.batchH16`) runs the decapsulation with
-16-bit polynomials that hashes `z ‖ c` in the fragments (`kemDecapsJ16`);
-any other, the one with polynomials of `u32`s (`kemDecaps`). As
-`EkSel16.lean`, whose `ek16_ctl` and `ek16_sp` give its control flow and
-stack pointer.
--/
-
-@[expose] public section
-
-namespace VG.Proof.MlKem.X86_64
-
-open VG VG.X86_64 VG.Impl.MlKem.X86_64
-
-/-- Decapsulation hashing `z ‖ c` in the fragments, against the contract of
-`K` with the first `n` bytes of `scratch`. -/
-theorem decapsJ16_narrow {K : Kem16} {n : Nat} (hn : n ≤ K.L.scr) (hK : KpkeOk K.L) (v : Sample4Impl)
-    (F16 : DjF16.DjHWf (narrowK K n)) (T16 : DjF16.DjTWf (narrowK K n)) {m : String} {c : Prog isa}
-    (hs : v.callee.s16 = some (m, c)) {b : Prog isa} (hb : v.callee.batchH16 = some b)
-    (hctl : ctlOk (kemDecapsJ16 K v.callee (m, c) b) = true) (hsat : ∃ s, (decapsK K.L).pre s) :
-    Verified X86_64.target (kemDecapsJ16 K v.callee (m, c) b) (decapsK (narrowL K.L n)) :=
-  Verified.of_correct (kemDecapsJ16_correct (K := narrowK K n) (hK.narrow n) v F16 hs hb hctl)
-    (kemDecapsJ16_ct (K := narrowK K n) (hK.narrow n) v F16 T16 hs hb)
-    (.refl (hsat.elim fun _ hs => ⟨_, decapsK_pre hn hs⟩))
-
-theorem decapsSel_verified {K : Kem16} {n : Nat} (hn : n ≤ K.L.scr) (hK : KpkeOk K.L) (v : Sample4Impl)
-    (F16 : DjF16.DjHWf (narrowK K n)) (T16 : DjF16.DjTWf (narrowK K n)) (W : Decaps.DcWf K.L) {wc wd : List Nat}
-    (C : KemCalls K.L wc wd) {k : Contract isa} (hk : (decapsK K.L).Implies k)
-    (hctl16 : ∀ n c b, S16Ok c → BatchHOk16 b → ctlOk (kemDecapsJ16 K v.callee (n, c) b) = true)
-    (hctl : ctlOk (kemDecaps K.L v.callee) = true) :
-    Verified X86_64.target (kemDecapsSel K v.callee) k := by
-  unfold kemDecapsSel
-  split
-  · rename_i p b hs hb
-    obtain ⟨m, c⟩ := p
-    exact Verified.of_implies (decapsK_widen hn (decapsJ16_narrow hn hK v F16 T16 hs hb
-      (hctl16 m c b (v.s16 m c hs) (v.batchH16 b hb)) hk.sat_left) hk.sat_left) hk
-  · exact Verified.of_correct (kemDecaps_correct v W C hctl) (kemDecaps_ct v W C) hk
-
-/-- Decapsulation hashing `z ‖ c` in the fragments leaves `scratch` from its
-`n`-th byte on as it was. -/
-theorem decapsSel_keep {K : Kem16} {n : Nat} (hn : n ≤ K.L.scr) (hK : KpkeOk K.L) (v : Sample4Impl)
-    (F16 : DjF16.DjHWf (narrowK K n)) (T16 : DjF16.DjTWf (narrowK K n)) {m : String} {c : Prog isa}
-    (hs : v.callee.s16 = some (m, c)) {b : Prog isa} (hb : v.callee.batchH16 = some b)
-    (hctl : ctlOk (kemDecapsJ16 K v.callee (m, c) b) = true) (hsp : SpSafe (kemDecapsJ16 K v.callee (m, c) b))
-    (hd : (kemDecapsJ16 K v.callee (m, c) b).x86_64Depth ≤ 32) {s : State} (hp : (decapsK K.L).pre s)
-    {t : List Leak} {s' : State} (he : Exec isa (kemDecapsSel K v.callee) s t s') {i : Nat} (hi : n ≤ i)
-    (hil : i < K.L.scr) : s'.mem (s.gpr .rcx + BitVec.ofNat 64 i) = s.mem (s.gpr .rcx + BitVec.ofNat 64 i) := by
-  unfold kemDecapsSel at he
-  rw [hs, hb] at he
-  obtain ⟨-, hwr, -, -, -, -, d5, -, -, -, -, -, -, -, b4, -, -, -, o4⟩ := id hp
-  refine verified_keepTail (decapsJ16_narrow hn hK v F16 T16 hs hb hctl ⟨s, hp⟩) hsp hd (decapsK_pre hn hp)
-    (by rw [hwr]; exact prefix2 hn) he o4 (fun r hr => ?_) b4 hi hil
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
-  rcases hr with rfl | rfl
-  · exact .inr d5
-  · exact .inl rfl
-
-/-- No instruction of `kemDecapsSel K c` writes the stack pointer, if neither
-of the functions it may run does. -/
-theorem decapsSel_sp {K : Kem16} (v : Sample4Impl) {p : Instr → Bool}
-    (h16 : ∀ n c b, S16Ok c → BatchHOk16 b → (kemDecapsJ16 K v.callee (n, c) b).all p = true)
-    (h : (kemDecaps K.L v.callee).all p = true) : (kemDecapsSel K v.callee).all p = true := by
-  unfold kemDecapsSel
-  split
-  · rename_i q b hs hb
-    obtain ⟨n, c⟩ := q
-    exact h16 n c b (v.s16 n c hs) (v.batchH16 b hb)
-  · exact h
-
-end VG.Proof.MlKem.X86_64

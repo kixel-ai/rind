@@ -166,7 +166,7 @@ theorem row_ok {s : State} {B : Addr} {Z e eb n : Nat} (hs : Scr s B Z)
       Outside B e (8 * n) s.mem t.mem ∧ t.gpr .r14 = BitVec.ofNat 64 n ∧
       Keep [.rsi, .rax, .r11, .r12, .r13, .r15, .rcx, .r14, .rbx] s t := by
   unfold row
-  have init : WP isa (.block [.mov .r13 (.reg .rdx), .mov32 .rcx (.imm 0), .mov32 .r14 (.imm 0)]) s fun t =>
+  have init : WP isa (.block [.mov .r13 (.reg .rdx), .alu32 .xor .rcx (.reg .rcx), .alu32 .xor .r14 (.reg .r14)]) s fun t =>
       t.gpr .r13 = s.gpr .rdx ∧ t.gpr .rcx = 0 ∧ t.gpr .r14 = BitVec.ofNat 64 0 ∧ t.mem = s.mem ∧
         Keep [.r13, .rcx, .r14] s t := by
     refine WP.mono (WP.keep [.r13, .rcx, .r14] (Q := fun t => t.gpr .r13 = s.gpr .rdx ∧ t.gpr .rcx = 0 ∧
@@ -250,7 +250,7 @@ theorem chain3 (x0 x1 x2 y0 y1 : BitVec 64)
   omega_arith
 
 theorem core0_ok (s : State) :
-    WP isa (.block [.mov .rax (.reg .rdx), .mov .rsi (.reg .rdx), .mul .rsi, .mov32 .rbx (.imm 0)]) s fun t =>
+    WP isa (.block [.mov .rax (.reg .rdx), .mov .rsi (.reg .rdx), .mul .rsi, .alu32 .xor .rbx (.reg .rbx)]) s fun t =>
       (t.gpr .rax).toNat + 2 ^ 64 * (t.gpr .rdx).toNat = (s.gpr .rdx).toNat * (s.gpr .rdx).toNat ∧
       t.gpr .rsi = s.gpr .rdx ∧ t.gpr .rbx = 0 ∧ t.mem = s.mem ∧ Keep [.rax, .rsi, .rdx, .rbx] s t := by
   refine WP.mono (WP.keep [.rax, .rsi, .rdx, .rbx] (Q := fun t =>
@@ -315,7 +315,7 @@ theorem core_ok (s : State) :
           (s.gpr .rdx).toNat * (s.gpr .rdx).toNat + (s.gpr .r15).toNat ∧
       Keeps [.rsi, .rbx, .rax, .rcx, .r11, .r12] s t := by
   rw [show core =
-    ([.mov .rax (.reg .rdx), .mov .rsi (.reg .rdx), .mul .rsi, .mov32 .rbx (.imm 0)] : List Instr) ++
+    ([.mov .rax (.reg .rdx), .mov .rsi (.reg .rdx), .mul .rsi, .alu32 .xor .rbx (.reg .rbx)] : List Instr) ++
     (([.alu .add .r11 (.reg .r11), .alu .adc .r12 (.reg .r12), .alu .adc .rbx (.imm 0)] : List Instr) ++
     (([.alu .add .r11 (.reg .rax), .alu .adc .r12 (.reg .rdx), .alu .adc .rbx (.imm 0)] : List Instr) ++
     (([.alu .add .r11 (.reg .r15), .alu .adc .r12 (.imm 0), .alu .adc .rbx (.imm 0)] : List Instr) ++
@@ -529,7 +529,7 @@ theorem redc_ok {s : State} {B : Addr} {Z A eN w : Nat} {minv : BitVec 64} (hs :
       Keep [.rdx, .rax, .rsi, .r11, .r12, .r13, .r15, .rcx, .r14, .rbx, .r10, .r8, .r9, .rbp] s t := by
   have hn := hs.nowrap
   unfold redc
-  obtain init : WP isa (.block [.movqR .r9 .xmm2, .movqR .rbp .xmm0, .mov32 .r10 (.imm 0)]) s fun t =>
+  obtain init : WP isa (.block [.movqR .r9 .xmm2, .movqR .rbp .xmm0, .alu32 .xor .r10 (.reg .r10)]) s fun t =>
       t.gpr .r9 = off B eN ∧ t.gpr .rbp = BitVec.ofNat 64 w ∧ t.gpr .r10 = 0 ∧ t.mem = s.mem ∧
         Keep [.r9, .rbp, .r10] s t := by
     refine WP.mono (WP.keep [.r9, .rbp, .r10] (Q := fun t => t.gpr .r9 = off B eN ∧

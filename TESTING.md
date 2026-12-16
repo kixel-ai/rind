@@ -287,7 +287,7 @@ secret names a zeroing test, or says why it has none.
   `mid::portable::aes_gcm::ct_qemu_aes_gcm`, and VG's AES-192 seal and open with a right and a
   wrong tag `low::aarch64::aes_gcm::ct_qemu_aes_gcm_vg`; Lean: the leakage of VG's aarch64
   AES-GCM seal, open, and powers setup, theorems in proofs/Rind/Aarch64/VgAesGcmCt.lean derived
-  from pyca/verified-garbage's at 7768cb5e (the routines alone, not rind's Rust around them);
+  from pyca/verified-garbage's at c692639e (the routines alone, not rind's Rust around them);
   proof: the branch and memory-access traces of armv7's crypto-extension [key
   setup](proofs/hol-light/armv7/aes_hw_set_key.ml),
   [CTR](proofs/hol-light/armv7/aes_hw_ctr32_encrypt_blocks.ml), and GHASH
@@ -303,8 +303,8 @@ secret names a zeroing test, or says why it has none.
 - **Exports** `aead::{Algorithm, Key, Nonce, Sealer, Tag, CHACHA20_POLY1305}`
 - **Vectors** `chacha20_poly1305_test` (also sealed in random pieces by the sealer),
   `aws_lc::aead`, standalone Poly1305: `low::generic::poly1305::aws_lc`,
-  `low::generic::poly1305_32::aws_lc`, `low::generic::poly1305_32::rfc8439`,
-  `low::generic::poly1305_32::finish_carries_far`
+  `low::generic::poly1305_simd::aws_lc`, `low::generic::poly1305_32::aws_lc`,
+  `low::generic::poly1305_32::rfc8439`, `low::generic::poly1305_32::finish_carries_far`
 - **Fuzz target** `fuzz::aead`; `fuzz::sealer`, in pieces the fuzzer picks
 - **Differential test** `crosschecks_symmetric::aead::chacha20_poly1305`,
   `crosschecks_symmetric::aead::sealer`, `crosschecks_symmetric::aead::sealer_block_boundaries`
@@ -314,14 +314,16 @@ secret names a zeroing test, or says why it has none.
   `low::x86_64::chacha20poly1305::paths_match`,
   `low::aarch64::chacha20poly1305::matches_separate_passes`,
   `low::arm::chacha_armv4::neon_matches_nohw`, `low::arm::poly1305::neon_matches_portable`,
+  `low::generic::poly1305_simd::matches_scalar_ct`,
   `low::generic::poly1305_32::matches_hacl_and_generic`,
   `low::generic::mul16::matches_the_wide_product`; Lean: the leakage of VG's SVE2 seal and open
   on aarch64, theorems in proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean derived from
-  pyca/verified-garbage's Fn.sealWhole and Fn.openZero at 7768cb5e (the routines alone; BINSEC
+  pyca/verified-garbage's Fn.sealWhole and Fn.openZero at c692639e (the routines alone; BINSEC
   checks rind's Rust around them, below), and of rind's copy of aws-lc's NEON seal and open on
-  aarch64, proven in proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean (the routines alone); SDE:
-  `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, for VG's NEON seal and open,
-  which those theorems do not cover: `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`;
+  aarch64, proven in proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean (the routines alone).
+  [VG's NEON artifacts](proofs/Rind/VgAudit/Artifacts/ChaCha20Poly1305/AArch64.lean) cover seal,
+  open and their callees at all lengths. SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`;
+  qemu samples VG's NEON paths in `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`;
   BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, and on aarch64 the Rust around VG's SVE2
   seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg`;
   qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
@@ -596,7 +598,8 @@ secret names a zeroing test, or says why it has none.
 
 - **Exports** `agreement::X448`
 - **Vectors** `x448_test`, `x448_asn_test`, RFC 7748 sections 5.2 and 6.2 including 1,000
-  iterations. The ACVP XECDH files feed the X25519-only Lean spec tests and omit Curve448.
+  iterations. Lean checks the RFC 7748 specification against `x448_test` and random rind
+  exchanges. The ACVP XECDH files omit Curve448.
 - **Fuzz target** none, `fuzz::kx` compares with aws-lc-rs, which lacks X448
 - **Differential test** `crosschecks_curves::ecdh_scalars::x448`
 - **Independent oracle** Montgomery doubling and differential addition over `num-bigint`
@@ -628,7 +631,7 @@ secret names a zeroing test, or says why it has none.
   multiplications on aarch64 or its variable-base one on x86_64, for the routines
   [ALGORITHMS.md](ALGORITHMS.md#s2n-bignums-constant-time-theorems) lists with one; Lean: [the
   P-256 theorem](proofs/Rind/X86_64/VgP256Ct.lean) proves the leakage of verified-garbage's
-  AVX-512 IFMA ECDH from exchangeIfma_scrubbed at 7768cb5e, including the registered scrub;
+  AVX-512 IFMA ECDH from exchangeIfma_scrubbed at c692639e, including the registered scrub;
   BINSEC: `test::binsec::ct_binsec_ecdh_p256`, `low::x86_64::p256_vg::ct_binsec_p256_ifma_ecdh`
   (the Rust wrapper of that ECDH, the assembly stubbed by its contract),
   `test::binsec::ct_binsec_ecdh_p384`, `test::binsec::ct_binsec_ecdh_p521`; qemu on loongarch64:
@@ -674,7 +677,7 @@ secret names a zeroing test, or says why it has none.
   Intel's MXCSR-dependent multiply timing), and the leakage of verified-garbage's x86_64
   ML-KEM-768 key generation and decapsulation with AVX-512 and encapsulation, with H(ek) given
   or not, at each width, theorems in proofs/Rind/X86_64/VgMlKem768Ct.lean derived from its
-  keyGen_scrubbed, encapsH_scrubbed, encaps_scrubbed, and decaps_scrubbed at 7768cb5e, of the
+  keyGen_scrubbed, encapsH_scrubbed, encaps_scrubbed, and decaps_scrubbed at c692639e, of the
   functions as emitted with their cleanup (the routines alone, not rind's Rust around them),
   whose Rust BINSEC checks with each AVX-512 routine stubbed by its contract:
   `mid::mlkem::ct_binsec_mlkem768_vg`, and `mid::mlkem::ct_binsec_mlkem768_vg_fallback` for
@@ -721,7 +724,8 @@ secret names a zeroing test, or says why it has none.
   `hpke_mlkem1024_*_test`: `high::hpke::wycheproof_encap`, `high::hpke::wycheproof_decrypt`,
   `high::hpke::wycheproof_sequence`; draft-ietf-hpke-pq-05's Appendix A (every post-quantum KEM,
   and the messages and exports of its four HKDF suites): `high::hpke::hpke_pq`; RFC 9180
-  (X25519, X448, P-256, and P-521 KEMs): `high::hpke::rfc9180`; the IETF revision's edge cases
+  (X25519, X448, P-256, and P-521 KEMs): `high::hpke::rfc9180`, including Lean spec
+  checks for KEM 0x0021. The IETF revision's edge cases
   (hpkewg/hpke e298f94: P-256 DeriveKeyPair at counter 1, empty and zero-byte aad, pt, info, and
   exporter context, and the PSK vector's KEM): `high::hpke::rfc9180_edge_cases`,
   `high::hpke::derive_rejects_a_candidate_at_or_above_the_order`
@@ -846,7 +850,7 @@ secret names a zeroing test, or says why it has none.
 - **Vectors** `ecdsa_secp*_test`, `cavp/ecdsa`, `high::ecdsa::aws_lc_verify`, `aws_lc::evp`,
   ACVP: `high::ecdsa::acvp_key_ver`, `high::ecdsa::acvp_sig_ver`; P-384's verified-garbage
   verification against rind's: `mid::p384::test::vg_verify_matches_rind`, and against
-  Wycheproof, as x86_64 with ADX and aarch64 run it only until a key's multiples are ready:
+  Wycheproof, on x86_64 with AVX2, BMI2 and ADX and on aarch64 until a key's multiples are ready:
   `low::x86_64::p384_vg::verify_matches_wycheproof`,
   `low::aarch64::p384_vg::verify_matches_wycheproof`
 - **Fuzz target** `fuzz::verify`, `fuzz::keys`

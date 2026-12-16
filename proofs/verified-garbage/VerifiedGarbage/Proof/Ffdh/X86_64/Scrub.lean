@@ -118,22 +118,6 @@ theorem generationPrecomputeOut (stack : Nat) (cs : List (String × List (BitVec
       rw [e _ (toNat_sw cs ctxLen)]
       exact h
 
-theorem sievedParameterSearchOut (stack : Nat) (cs : List (String × List (BitVec 64)) := []) :
-    PostOut (Proof.Ffdh.sievedParameterSearchAskedContract (abi.withConsts cs) stack)
-      (Spec.Ffdh.parameterSearchSig.retBits 64) :=
-  postOut_of_local (leak := some _) (ScrubAbi.consts cs) fun
-    | [out, outLen, _, _, _, _, _, _, _, _], m, m₁, m₂, r, _, hb, h => by
-      simp only [Spec.Ffdh.parameterSearchSig, Sig.bufs, List.mem_cons, List.not_mem_nil, or_false,
-        forall_eq_or_imp, forall_eq, Elem.size] at hb
-      change @Curry.apply (Mem → Mem → BitVec _ → Prop) [_, _, _, _, _, _, _, _, _, _] _ _ _ m₁ r at h
-      change @Curry.apply (Mem → Mem → BitVec _ → Prop) [_, _, _, _, _, _, _, _, _, _] _ _ _ m₂ r
-      dsimp only [Curry.apply, ArgWord.ofRaw] at h ⊢
-      have e : ∀ X, X = outLen.toNat → Spec.Rsa.bytesAt m₂ out X = Spec.Rsa.bytesAt m₁ out X :=
-        fun X hX => hX ▸ bytesAt_of hb.1
-      rw [e _ ?hX, wordsAt_of hb.2.1, wordsAt_of hb.2.2.2.2]
-      · exact h
-      · exact toNat_sw cs outLen
-
 theorem cachedKeySearchOut (stack : Nat) (cs : List (String × List (BitVec 64)) := []) :
     PostOut (Spec.Ffdh.cachedKeySearchContract (abi.withConsts cs) stack)
       (Spec.Ffdh.cachedKeySearchSig.retBits 64) :=

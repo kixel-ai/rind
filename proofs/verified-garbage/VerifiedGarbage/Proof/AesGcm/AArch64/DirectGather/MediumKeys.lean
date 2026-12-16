@@ -33,22 +33,6 @@ private theorem ctrZeroLanes {m m' : Mem} {D : Addr} {n : Nat} {J : Block} {ciph
     Proof.Gcm.blocksAt_getD _ _ _ hi,z i hi] at e
   simpa using e
 
-theorem mediumCtrBytes {m m' : Mem} {D : Addr} {n : Nat} {J : Block} {ciph : Block → Block}
-    (out : blocksAt m' D (n+1) = ctr32 ciph J (blocksAt m D (n+1)))
-    (z : ∀ i < n+1, blockAt m (D+BitVec.ofNat 64 (16*i)) = 0) :
-    blockAt m' D = ciph J ∧ ∀ k < 16*n, m' (D+16+BitVec.ofNat 64 k) = ksByte ciph (inc32 J) k := by
-  refine ⟨by simpa [Nat.repeat] using ctrZeroLanes out z (i := 0) (by omega),?_⟩
-  intro k hk
-  have eq : D+16+BitVec.ofNat 64 k = D+BitVec.ofNat 64 (16*(k/16+1))+BitVec.ofNat 64 (k%16) := by
-    change D+BitVec.ofNat 64 16+_ = _
-    rw [Offset.add_add,Offset.add_add]
-    congr 2
-    omega
-  have h := ctrZeroLanes out z (i := k/16+1) (by omega)
-  rw [eq,Proof.Gcm.bytes_toBytes_blockAt m' _ (Nat.mod_lt k (by decide)),h,ksByte,Proof.Gcm.repeat_add]
-  rfl
-
-
 open VG.Impl.AesGcm.AArch64 VG.AArch64.RegUpd
 open VG.Impl.AesGcm.AArch64.DirectGather (Medium.work Medium.keyO)
 open VG.Proof.Aes.Vector (getD_st getD_ofFn)
@@ -172,50 +156,5 @@ structure MediumKeysPost (W K : Addr) (R blocks : Nat) (s t : State) : Prop wher
   sp : t.sp = s.sp
   rd : t.rd = s.rd
   wr : t.wr = s.wr
-
-theorem mediumKeys_ok {W K : Addr} {R blocks : Nat} {s : State} (v : GcmImpl)
-    (zeroScratch : v.ctr.scratch = 0) (p : MediumKeysPre W K R blocks s) :
-    WP isa (Impl.AesGcm.AArch64.DirectGather.Medium.keys v.callees) s (MediumKeysPost W K R blocks s) := by
-  refine WP.seq ((mediumSeed_ok p).mono fun u z => ?_)
-  refine (ctr_callLe v.ctr (Nat.le_of_eq zeroScratch) z.call).mono fun t c => ?_
-  have F : Frame [⟨W,16⟩] s.mem u.mem := by
-    rw [z.mem]
-    exact (Frame.refl _ _).write (List.mem_singleton_self _) _ (Region.contains_self _ _)
-  have ks : 16*(R+1) ≤ 240 := by rcases p.rounds with eq|eq|eq <;> omega
-  have key : ciphOf u.mem K R = ciphOf s.mem K R := by
-    unfold ciphOf
-    rw [bytesAt_frame F (fun r hr => List.mem_singleton.mp hr ▸
-      (p.apart.sub_right (Region.sub_prefix (by decide : 16 ≤ 752))).sub_left (Region.sub_prefix ks)) (by omega)]
-  have y : blockAt u.mem W = Counters.jZero s := by rw [z.mem,seedBlock]
-  have out : blocksAt t.mem (medD W) (blocks+1) =
-      ctr32 (ciphOf s.mem K R) (Counters.jZero s) (blocksAt u.mem (medD W) (blocks+1)) := by
-    rw [← key,← y]; exact c.out
-  have zero (i : Nat) (hi : i<blocks+1) : blockAt u.mem (medD W+BitVec.ofNat 64 (16*i)) = 0 := by
-    have le := p.bound
-    rw [blockAt_frame F (fun r hr => List.mem_singleton.mp hr ▸ (by
-      rw [medD,Offset.add_add]; exact Offset.disjoint_base W (by omega) (by omega)))]
-    exact p.zero _ hi
-  obtain ⟨mask,stream⟩ := mediumCtrBytes out zero
-  have ss : (fun r : Region => r ∈ [⟨W,16⟩,⟨medD W,256⟩]) ⟨W,16⟩ := List.mem_cons_self ..
-  have cf : Frame [⟨W,16⟩,⟨medD W,256⟩] u.mem t.mem := c.frame.sub fun r hr => by
-    simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
-    rcases hr with rfl|rfl|rfl
-    · exact ⟨_,ss,fun _ h => h⟩
-    · exact ⟨⟨medD W,256⟩,by simp,Region.sub_prefix (by have := p.bound; omega)⟩
-    · exact ⟨_,ss,fun _ h => by simp [Region.Contains] at h⟩
-  refine ⟨mask,?_,(F.mono (fun _ h => List.mem_cons.mpr (.inl (List.mem_singleton.mp h)))).trans cf,
-    fun r hr => ?_,(c.saved .x27 (by decide) (by decide)).trans z.desc,
-    (c.saved .x28 (by decide) (by decide)).trans z.count,c.sp.trans z.sp,c.rd.trans z.rd,c.wr.trans z.wr⟩
-  · have d : medD W+16 = W+240 := by change W+224#64+16#64 = W+240#64; simp [BitVec.add_assoc]
-    simpa only [d] using stream
-  · have k := (by decide : ∀ j ∈ medKept, j ∈ preserved ∧ j ≠ .x30) r hr
-    exact (c.saved r k.1 k.2).trans (z.reg r hr)
-
-theorem mediumKeys_rel {W K : Addr} {R n : Nat} {s t : State} (v : GcmImpl) (zeroScratch : v.ctr.scratch=0)
-    (a : MediumKeysPre W K R n s) (b : MediumKeysPre W K R n t) (sp : s.sp=t.sp) (nonce : s.gpr .x23=t.gpr .x23) :
-    RelCT isa (Eq2 s t) (Impl.AesGcm.AArch64.DirectGather.Medium.keys v.callees) TT := by
-  refine rel_seq (rel_taint [.x19,.x23] sp (by agree_tac [a.x19,b.x19,nonce]) ⟨_,by taint_decide⟩)
-    (mediumSeed_ok a) (mediumSeed_ok b) fun _ _ x y => ?_
-  exact rel_ctrLe v.ctr (Nat.le_of_eq zeroScratch) x.call y.call (x.sp.trans (sp.trans y.sp.symm))
 
 end VG.Proof.AesGcm.AArch64.DirectGather

@@ -1,7 +1,7 @@
 module
 
 public import VerifiedGarbage.Proof.Gcm.Spec
-public import VerifiedGarbage.Spec.Gcm.Powers8
+public import VerifiedGarbage.Proof.Gcm.Powers8
 public import VerifiedGarbage.Spec.Gcm.Prepared
 public import VerifiedGarbage.TCB.AArch64.Target
 public import VerifiedGarbage.TCB.Artifact
@@ -57,7 +57,7 @@ def ghashWithAArch64 : Contract AArch64.isa where
     s.rd = [h, data, pw] ∧ s.wr = [y, scratch] ∧
     h.Disjoint y ∧ h.Disjoint scratch ∧ y.Disjoint data ∧ y.Disjoint scratch ∧ y.Disjoint pw ∧
     data.Disjoint scratch ∧ scratch.Disjoint pw ∧
-    Powers8Repr s.mem (s.gpr .x5) (blockAt s.mem (s.gpr .x0))
+    Proof.Gcm.Powers8Repr s.mem (s.gpr .x5) (blockAt s.mem (s.gpr .x0))
   post := ghashAArch64.post
   pub s₁ s₂ := ghashAArch64.pub s₁ s₂ ∧ s₁.gpr .x5 = s₂.gpr .x5
 

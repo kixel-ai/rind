@@ -111,6 +111,7 @@ const SPECS: &[&str] = &[
     "ed448-verify",
     "ed448-small-key",
     "x25519",
+    "x448",
     "rsa-pkcs1-verify",
     "rsa-pss-verify",
     "rsa-pkcs1-sign",

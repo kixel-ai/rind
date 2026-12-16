@@ -115,6 +115,10 @@ impl Field {
     /// LIMBS/2 since 2^448 = 1 + 2^224 mod p. Each high part is at
     /// most 3 * 39081, so even the middle limb stays below 3R:
     /// R + (R - 1) + 2 * 3 * 39081 < 3R for both radices.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "both arrays have LIMBS elements and the loop visits 0..LIMBS"
+    )]
     pub(crate) fn add_a24(self, e: Loose) -> Loose {
         #[cfg(rind_limb = "64")]
         type Wide = u128;
@@ -123,9 +127,9 @@ impl Field {
         const BITS: usize = 448 / LIMBS;
         let mut sum = self.loose();
         let mut carry = 0;
-        for (out, limb) in sum.0.iter_mut().zip(e.0) {
-            let product = Wide::from(limb).wrapping_mul(39081);
-            *out = out
+        for i in 0..LIMBS {
+            let product = Wide::from(e.0[i]).wrapping_mul(39081);
+            sum.0[i] = sum.0[i]
                 .wrapping_add((product & ((1 << BITS) - 1)) as _)
                 .wrapping_add(carry);
             carry = (product >> BITS) as _;

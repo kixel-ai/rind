@@ -276,7 +276,7 @@ structure RecInv (l : VG.Impl.Rsa.X86_64.CrtIfma.Lay) (s₀ : State) (F : Addr) 
   keep : VG.Proof.MlKem.X86_64.Keep [.rax, .rcx, .rdx, .r8, .r9] s₀ t
   mx : t.mxcsr = s₀.mxcsr
 
-theorem recodeBody_eq : recodeBody l = ([.mov32 .rax (.imm 0)] : List Instr) ++ (accCode l.w ++
+theorem recodeBody_eq : recodeBody l = ([.alu32 .xor .rax (.reg .rax)] : List Instr) ++ (accCode l.w ++
     ((List.range 8).flatMap (dgtCode l) ++
       ([.alu .add .r8 (.imm (BitVec.ofNat 32 l.w)), .alu .add .r9 (.imm 8), .alu .sub .rcx (.imm 1)] :
         List Instr))) := by
@@ -629,7 +629,7 @@ theorem eZero_ok {s : State} {C : Addr} (hC : s.gpr .r11 = C) (hE : l.oE + 8 * (
       (∀ i < (l.P + 7) / 8, word s'.mem C (l.oE + 8 * i) = 0) ∧
       Outside C l.oE (8 * ((l.P + 7) / 8)) s.mem s'.mem ∧ s'.gpr .rax = 0 ∧
       VG.Proof.MlKem.X86_64.Keep [.rax] s s' ∧ s'.mxcsr = s.mxcsr := by
-  rw [show eZero l = [.mov32 .rax (.imm 0)] ++
+  rw [show eZero l = [.alu32 .xor .rax (.reg .rax)] ++
     (List.range ((l.P + 7) / 8)).map (fun i => .store (at_ .r11 (l.oE + 8 * i)) .rax) from rfl,
     WP.block_append_iff]
   refine WP.mono (VG.Proof.MlKem.X86_64.WP.keep [.rax] (Q := fun t =>

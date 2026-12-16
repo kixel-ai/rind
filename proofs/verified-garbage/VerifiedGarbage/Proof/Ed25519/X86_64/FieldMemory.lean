@@ -22,17 +22,36 @@ theorem limbs_nat (x : Nat) (hx : x < 2 ^ 256) :
   simp only [val4, BitVec.toNat_ofNat]
   omega_using [hx]
 
+private theorem constWord_run (s : State) (r : Reg) (v : BitVec 64) (is : List Instr) :
+    ∃ a : State, a.gpr = s.gpr ∧ a.mem = s.mem ∧ a.rd = s.rd ∧ a.wr = s.wr ∧
+      runBlock isa (constWord r v :: is) s = runBlock isa is (a.setReg r v) := by
+  unfold constWord
+  split
+  · rename_i h
+    refine ⟨arithFlags s (0#32) false false, rfl, rfl, rfl, rfl, ?_⟩
+    simp only [runBlock_cons, exec, RegUpd.execAlu32_xor_self, runStep_some, h]
+    rfl
+  · exact ⟨s, rfl, rfl, rfl, rfl, by simp only [runBlock_cons, exec, runStep_some]⟩
+
 theorem constWords_ok (s : State) (v : Spec.X25519.Fe) :
     WP isa (.block (constWords v)) s fun t =>
       val4 (t.gpr .r8) (t.gpr .r9) (t.gpr .r10) (t.gpr .r11) = v.val ∧
       Keeps [.r8, .r9, .r10, .r11] s t := by
   apply WP.of_runBlock
-  simp only [constWords, runBlock_cons, runStep_some, runBlock_nil, exec, RegUpd.gpr_setReg,
-    ite_true, ite_false, reduceCtorEq, Option.some.injEq, exists_eq_left']
-  refine ⟨limbs_nat _ (by have := v.isLt; simp only [Spec.X25519.P] at this; omega),
-    fun r hr => ?_, rfl, rfl, rfl⟩
-  simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-  simp only [RegUpd.gpr_setReg, hr.1, hr.2.1, hr.2.2.1, hr.2.2.2, ite_false]
+  obtain ⟨a, ga, ma, ra, wa, ea⟩ := constWord_run s .r8 (BitVec.ofNat 64 v.val) _
+  rw [constWords, ea]
+  obtain ⟨b, gb, mb, rb, wb, eb⟩ := constWord_run _ .r9 (BitVec.ofNat 64 (v.val / 2 ^ 64)) _
+  rw [eb]
+  obtain ⟨c, gc, mc, rc, wc, ec⟩ := constWord_run _ .r10 (BitVec.ofNat 64 (v.val / 2 ^ 128)) _
+  rw [ec]
+  obtain ⟨d, gd, md, rd, wd, ed⟩ := constWord_run _ .r11 (BitVec.ofNat 64 (v.val / 2 ^ 192)) _
+  rw [ed, runBlock_nil]
+  refine ⟨_, rfl, ?_, fun r hr => ?_, (md.trans mc).trans (mb.trans ma), (rd.trans rc).trans (rb.trans ra),
+    (wd.trans wc).trans (wb.trans wa)⟩
+  · simp only [RegUpd.gpr_setReg, gd, gc, gb, ite_true, ite_false, reduceCtorEq]
+    exact limbs_nat _ (by have := v.isLt; simp only [Spec.X25519.P] at this; omega)
+  · simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    simp only [RegUpd.gpr_setReg, gd, gc, gb, ga, hr.1, hr.2.1, hr.2.2.1, hr.2.2.2, ite_false]
 
 theorem constField_op {s : State} {base : Addr} (hs : Scr s base) (o : Slot) (v : Spec.X25519.Fe) :
     WP isa (.block (constField o v)) s fun t =>

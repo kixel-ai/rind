@@ -10,7 +10,7 @@ import VerifiedGarbage.Proof.Weierstrass.JacAdd
 import VerifiedGarbage.Proof.Framework.Block
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.JointFixed
 public import VerifiedGarbage.Proof.Weierstrass.X86_64.NafState
-import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedLoad
+public import VerifiedGarbage.Proof.Weierstrass.X86_64.JointFixedLoad
 
 /-! ### `Weierstrass.X86_64.JointFixedFields`, which this module and modules that import it used -/
 
@@ -77,13 +77,13 @@ def fixedLoadEnv (K : WinCfg) (m : Nat) [NeZero m] (E : Nat → Fin m) (x y : Na
   else if a=K.E.z then toM m (2^(64*K.M.n)) K.one else E a
 
 theorem jointFixedFields_ok {K : WinCfg} {s : State} {base T : Addr} {size a x y m : Nat}
-    [NeZero m] {tsym : String} {Sl : Nat → Prop} {V : List Nat} {E : Nat → Fin m}
+    [NeZero m] {tsym : String} {Sl : Nat → Prop} {V : List Nat} {E : Nat → Fin m} {odd : Bool}
     (hL : Lay K.M size Sl) (hn : K.M.n=4 ∨ K.M.n=6 ∨ K.M.n=9) (hi : Inv K.M base size m Sl V E s)
-    (ha : 1≤a) (ha' : a≤2^31) (h8 : s.gpr .r8=BitVec.ofNat 64 a)
-    (hS : FixedSource K.M.n base T tsym size a x y s)
+    (ha : 1≤a) (ha' : a≤2^31) (hodd : odd = true → a%2=1) (h8 : s.gpr .r8=BitVec.ofNat 64 a)
+    (hS : FixedSource K.M.n base T tsym size (gIdx odd a) x y s)
     (hy : K.E.y=K.E.x+8*K.M.n) (hz : K.E.z=K.E.x+16*K.M.n)
     (hD : ∀ v∈jacCoords K.E,Sl v) (hx : x<m) (hyy : y<m) (hOne : K.one<m) :
-    WP isa (.block (Joint.fixedLoad K tsym)) s fun t =>
+    WP isa (.block (Joint.fixedLoad K tsym odd)) s fun t =>
       ProgKeep K.M base (jacCoords K.E) s t ∧
       Inv K.M base size m Sl (jacCoords K.E++V) (fixedLoadEnv K m E x y) t := by
   have bz := hL.le K.E.z (hD _ (by simp [jacCoords]))
@@ -92,7 +92,7 @@ theorem jointFixedFields_ok {K : WinCfg} {s : State} {base T : Addr} {size a x y
     rw [hi.mod.val] at h
     exact h
   rw [hz] at bz
-  refine WP.mono (jointFixedLoad_ok hi.scr ha ha' (by omega_using [hn]) h8 hS.symbol hy (by omega_using [bz])
+  refine WP.mono (jointFixedLoad_ok hi.scr ha ha' (by omega_using [hn]) hodd h8 hS.symbol hy (by omega_using [bz])
     (by rw [hz]; exact bz) (by omega_using [hz]) (Nat.lt_trans hOne hR) hS.read hS.outside)
     fun t ⟨vx,vy,vz,kt,ut⟩ => ?_
   have kp : ProgKeep K.M base (jacCoords K.E) s t := by
@@ -194,7 +194,7 @@ theorem jointFixedEntry_fields_ok {K : WinCfg} {s : State} {base T : Addr} {size
       rw [hu8,nafMagnitude,ite_eq_left hp]
       apply BitVec.eq_of_toNat_eq
       simp only [BitVec.toNat_setWidth,BitVec.toNat_ofNat]
-    refine WP.mono (jointFixedFields_ok hL hn iu ha ha' hmag us hy hz hD hx hyy hOne)
+    refine WP.mono (jointFixedFields_ok (odd:=false) hL hn iu ha ha' nofun hmag us hy hz hD hx hyy hOne)
       fun t ⟨kt,it⟩ => ⟨pu.trans kt,?_⟩
     simpa only [fixedEntryEnv,ite_eq_left hp] using it
   · have hp := of_decide_eq_false hb
@@ -206,7 +206,7 @@ theorem jointFixedEntry_fields_ok {K : WinCfg} {s : State} {base T : Addr} {size
       simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
       rcases hr with rfl|rfl <;> simp [clob,acc])
     rw [WP.block_append_iff]
-    refine WP.mono (jointFixedFields_ok hL hn iv ha ha'
+    refine WP.mono (jointFixedFields_ok (odd:=false) hL hn iv ha ha' nofun
       (by rw [nafMagnitude,ite_eq_right hp]; exact hv) (us.of_keeps kv sv) hy hz hD hx hyy hOne)
       fun w ⟨kw,iw⟩ => ?_
     have hz0 : fixedLoadEnv K m E x y K.zero=0 := by

@@ -71,7 +71,7 @@ theorem initCore_ok {s : State} {p a : Addr} {sb n : Nat}
   rw [WP.block_append_iff]
   refine WP.mono (zeros_ok hp hw) fun z ⟨hz,hfz,hzero⟩ => ?_
   rw [WP.block_append_iff]
-  refine WP.mono (seedWords_ok hoff halign ((hz.gpr .x19 (by simp)).trans hp)
+  refine WP.mono (seedWords_ok (rb := .x28) (by decide) hoff halign ((hz.gpr .x19 (by simp)).trans hp)
     (by rw [hz.gpr .x28 (by simp)]; exact ha)
     (fun j hj => by rw [hz.rd,hz.wr]; exact hin j hj)
     (fun j hj => by rw [hz.wr]; exact hw j (by omega))

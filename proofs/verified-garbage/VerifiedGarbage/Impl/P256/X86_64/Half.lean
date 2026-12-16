@@ -13,9 +13,9 @@ namespace Half
 
 /-- Mask the prime by the low bit of the input; clear the fifth limb. -/
 def mask : List Instr :=
-  [.mov .rax (.reg .r8), .alu .and .rax (.imm 1), .mov32 .rcx (.imm 0),
+  [.mov .rax (.reg .r8), .alu .and .rax (.imm 1), .alu32 .xor .rcx (.reg .rcx),
    .alu .sub .rcx (.reg .rax), .mov .rdx (.reg .rcx), .shift .shr .rdx 32,
-   .movImm64 .rbp 0xffffffff00000001, .alu .and .rbp (.reg .rcx), .mov32 .r12 (.imm 0)]
+   .movImm64 .rbp 0xffffffff00000001, .alu .and .rbp (.reg .rcx), .alu32 .xor .r12 (.reg .r12)]
 
 /-- Add the masked prime, keeping the carry in a fifth limb. -/
 def add : List Instr :=

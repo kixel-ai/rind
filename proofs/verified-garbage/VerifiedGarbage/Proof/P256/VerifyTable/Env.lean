@@ -71,7 +71,8 @@ theorem raw_ok {Sl : Nat → Prop} (layout : Lay M 8192 Sl) (aligned : Aligned M
     _ hi hsl hreads
 
 theorem refine (doubling : Bool) {base : Addr} {s : State} (hs : Scr s base 8192)
-    {Q : State → Prop} (hq : WP isa (.block (Impl.P256.EcdhTable.raw doubling)) s Q) :
+    {Q : State → Prop} (hq : ∀ a, VG.Proof.Ed25519.AArch64.Keeps allocatedRegs s a →
+      WP isa (.block (Impl.P256.EcdhTable.raw doubling)) a Q) :
     WP isa (Impl.P256.EcdhTable.program doubling) s fun t => ∃ u,Q u ∧
       (∀ off,observe doubling off → off%8=0 → off+8≤8192 →
         word t.mem base off=word u.mem base off) ∧
@@ -91,8 +92,8 @@ theorem program_ok {Sl : Nat → Prop} (layout : Lay M 8192 Sl) (aligned : Align
     WP isa (Impl.P256.EcdhTable.program doubling) s fun t =>
       AllocatedFrame allocatedRegs base Proof.P256.EcdhJac.work s t ∧
       Inv M base 8192 C.p Sl Out (runOps (Impl.P256.EcdhTable.operations doubling) E) t := by
-  refine WP.mono (refine doubling hi.scr (raw_ok layout aligned hs doubling hi hreads))
-    fun t ⟨u,⟨_,hu⟩,ho,hk⟩ => ⟨hk,?_⟩
+  refine WP.mono (refine doubling hi.scr (fun a ha => WP.mono (raw_ok layout aligned hs doubling (hi.of_keeps ha allocatedRegs_x0) hreads)
+    fun _ h => h.2)) fun t ⟨u,hu,ho,hk⟩ => ⟨hk,?_⟩
   have ht := hk.scr allocatedRegs_x0 hi.scr
   have hm := hi.mod.unch hk.unch
     (show ∀ w∈Proof.P256.EcdhJac.work,M.mo+8*M.n≤w.1 ∨ w.1+w.2≤M.mo by decide) hi.scr.nowrap

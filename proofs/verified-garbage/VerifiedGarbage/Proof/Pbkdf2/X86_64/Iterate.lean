@@ -28,7 +28,7 @@ open VG VG.X86_64
 open VG.Impl.MdStream.X86_64 (Params at_ save restore saved)
 open VG.Impl.Pbkdf2.X86_64 (hvO blkO loadKey padFrom xorW compressBlock body prologue iterate)
 open VG.Proof.MdStream (Md)
-open VG.Proof.MdStream.X86_64 (Dims Shape CalleeOk CallOk compressAt_ok Upd wp_mov wp_mov32i wp_addi wp_subi
+open VG.Proof.MdStream.X86_64 (Dims Shape CalleeOk CallOk compressAt_ok Upd wp_mov wp_mov32i wp_zero32 wp_addi wp_subi
   wp_test wp_mov32m wp_store32 wp_store wp_movm ea_at ofInt_natCast Saved saveMem saveMem_saved saveMem_frame
   saved_offset save_eq restore_eq sx_ofNat zx_ofNat ofNat_pred ofNat_beq_zero add_ofNat setWidth32)
 open VG.Spec.Sha256 (bytesAt)
@@ -446,7 +446,7 @@ theorem padFrom_ok {a b : Nat} (hab : a + 4 ≤ b) (h4 : (b - a) % 4 = 0) (hb : 
   refine wp_mov32i fun s₁ u₁ _ _ => ?_
   refine wp_store32 (a := p + BitVec.ofNat 64 a) (by rw [ea_at, u₁.other _ (by decide), hbp, ofInt_natCast])
     (by rw [u₁.wr]; simpa using hout 0 (by omega_arith)) fun s₂ g₂ m₂ rd₂ wr₂ => ?_
-  refine wp_mov32i fun s₃ u₃ _ _ => ?_
+  refine wp_zero32 fun s₃ u₃ => ?_
   refine zeros_ok (a := a) ((b - a) / 4 - 1) rest s₃ Q (by rw [u₃.other _ (by decide), g₂, u₁.other _ (by decide),
     hbp]) (by rw [u₃.gpr, setWidth32]) (fun j hj => by
       rw [u₃.wr, wr₂, u₁.wr, show a + 4 + 4 * j = a + 4 * (j + 1) by omega_arith]; exact hout (j + 1) (by omega_arith))

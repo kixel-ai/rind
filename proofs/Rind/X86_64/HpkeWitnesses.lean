@@ -106,6 +106,20 @@ private abbrev p384 := kem 17#u16 (toStr "DHKEM(P-384, HKDF-SHA384)") 48#usize
 private abbrev dhPub (key : high.agreement.PrivateKey) : high.hpke.PublicKey :=
   ⟨p384, .Dh key.public constructors.p384⟩
 
+private abbrev kem448 := kem 33#u16 (toStr "DHKEM(X448, HKDF-SHA512)") 56#usize
+private abbrev secret448 := (Array.repeat 56#usize 0#u8).to_slice
+
+theorem x448_parse : hypotheses_of% setup.x448_parse := ⟨secret448, trivial⟩
+
+theorem dh_derive_x448 (h : Runs) (h5 : RunsSha512) : hypotheses_of% setup.dh_derive_x448 :=
+  ⟨kem448, constructors.x448, ⟨h.1, h5⟩, h, rfl, rfl, rfl, rfl, rfl, emptyBytes, by decide, trivial⟩
+
+theorem load_x448 (h : Runs) : hypotheses_of% constructors.load_x448 :=
+  ⟨kem448, secret448, h, rfl, trivial⟩
+
+theorem derive_x448 (h : Runs) (h5 : RunsSha512) : hypotheses_of% constructors.derive_x448 :=
+  ⟨kem448, emptyBytes, h.1, h, ⟨h.1, h5⟩, rfl, by decide, trivial⟩
+
 theorem x25519_parse (h : Runs) : hypotheses_of% setup.x25519_parse := ⟨h, secret, trivial⟩
 theorem p256_parse (h : Runs) (hh : Held) : hypotheses_of% setup.p256_parse := ⟨h, hh, emptyBytes, trivial⟩
 theorem recipient_length : hypotheses_of% setup.recipient_length :=

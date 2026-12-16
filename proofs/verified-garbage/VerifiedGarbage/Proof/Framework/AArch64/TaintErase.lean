@@ -23,6 +23,7 @@ namespace VG.AArch64
 /-- The instruction with the immediate of a `movz` or `movk` zeroed. -/
 def Instr.eraseImm : Instr → Instr
   | .movz sz d _ hw => .movz sz d 0 hw
+  | .movn sz d _ hw => .movn sz d 0 hw
   | .movk sz d _ hw => .movk sz d 0 hw
   | i => i
 

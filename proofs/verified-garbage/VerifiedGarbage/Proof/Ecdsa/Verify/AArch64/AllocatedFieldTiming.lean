@@ -8,6 +8,7 @@ public import VerifiedGarbage.Proof.P256.VerifyAllocated.JacTail
 public import VerifiedGarbage.Proof.P256.VerifyAllocated.MixedHead
 public import VerifiedGarbage.Proof.P256.VerifyAllocated.MixedTail
 public import VerifiedGarbage.Proof.Weierstrass.AArch64.JacAddTiming
+import VerifiedGarbage.Proof.Weierstrass.AArch64.JacAdd
 import VerifiedGarbage.Proof.Weierstrass.AArch64.AllocatedState
 import VerifiedGarbage.Proof.Weierstrass.AArch64.Forward.P256Bounds
 import VerifiedGarbage.Proof.Weierstrass.AArch64.WindowBase
@@ -98,8 +99,9 @@ theorem field_ok (raw : RawCorrect) {k : Kind} (cert : Proof.P256.VerifyAllocate
     WP isa (VG.Impl.P256.VerifyAllocated.program k) s fun t =>
       Frame base Proof.P256.VerifyAllocated.work s t ∧
       Inv K.M base 8192 C.p Sl Out (runOps (operations k) E) t := by
-  refine WP.mono (cert.refine hi.scr (raw (operations k) hi hslots hreads))
-    fun t ⟨u,⟨_,hu⟩,ho,hk⟩ => ?_
+  refine WP.mono (cert.refine hi.scr fun a ha => WP.mono
+    (raw (operations k) (hi.of_keeps ha allocatedRegs_x0) hslots hreads) fun _ h => h.2)
+    fun t ⟨u,hu,ho,hk⟩ => ?_
   have hs := hk.scr allocatedRegs_x0 hi.scr
   have hm := hi.mod.unch hk.unch
     (show ∀ w∈Proof.P256.VerifyAllocated.work,K.M.mo+8*K.M.n≤w.1 ∨ w.1+w.2≤K.M.mo by decide)

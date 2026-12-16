@@ -350,7 +350,31 @@ theorem productColumns_ok {s : State} {B : Addr} {Z eQ eT eN k : Nat}
 
 /-- With the outer-row bound, the final pending carry is zero. The bound
 also admits the all-zero multiplier. -/
-theorem productColumns_bounded {s : State} {B : Addr} {Z eQ eT eN k : Nat}
+theorem shuttle_ok {s : State} : WP isa (.block VG.Impl.Bignum.AArch64.ProductEight.shuttle) s fun t =>
+    (t.gpr .x16 = s.gpr .x16 ∧ t.gpr .x17 = s.gpr .x17 ∧ t.mem = s.mem) ∧ Keep [.x13, .x1, .x16, .x17] s t := by
+  refine WP.keep [.x13, .x1, .x16, .x17] ?_ rfl rfl rfl
+  unfold VG.Impl.Bignum.AArch64.ProductEight.shuttle
+  brun []
+
+theorem columns_ok {s : State} {B : Addr} {Z eQ eT eN k : Nat} (sh : Bool)
+    (hs : Scr s B Z) (h8 : s.gpr .x8 = off B eQ) (h7 : s.gpr .x7 = 0)
+    (h10 : s.gpr .x10 = 0)
+    (h16 : s.gpr .x16 = off B eT) (h17 : s.gpr .x17 = off B eN)
+    (h15 : s.gpr .x15 = BitVec.ofNat 64 k)
+    (hQ : eQ + 64 ≤ Z) (hT : eT + 64 * (k + 1) ≤ Z) (hN : eN + 64 * k ≤ Z)
+    (hQT : eQ + 64 ≤ eT ∨ eT + 64 * (k + 1) ≤ eQ)
+    (hNT : eN + 64 * k ≤ eT ∨ eT + 64 * (k + 1) ≤ eN)
+    (hk : 0 < k) (hk' : k < 2 ^ 64) :
+    WP isa (VG.Impl.Bignum.AArch64.ProductEight.columns sh) s (ProductColumnInv s B eQ eT eN k k) := by
+  cases sh
+  · exact productColumns_ok hs h8 h7 h10 h16 h17 h15 hQ hT hN hQT hNT hk hk'
+  · refine WP.seq (WP.mono shuttle_ok fun v ⟨⟨hv16, hv17, hm⟩, kv⟩ => ?_)
+    refine WP.mono (productColumns_ok (hs.congr kv.wr) ((kv.gpr .x8 (by decide)).trans h8)
+      ((kv.gpr .x7 (by decide)).trans h7) ((kv.gpr .x10 (by decide)).trans h10) (hv16.trans h16)
+      (hv17.trans h17) ((kv.gpr .x15 (by decide)).trans h15) hQ hT hN hQT hNT hk hk') fun t h => ?_
+    exact ⟨hm ▸ h.value, h.carry, h.ptrT, h.ptrN, hm ▸ h.frame, (kv.trans h.keep).mono (by decide)⟩
+
+theorem productColumns_bounded {s : State} {B : Addr} {Z eQ eT eN k : Nat} (sh : Bool)
     (hs : Scr s B Z) (h8 : s.gpr .x8 = off B eQ) (h7 : s.gpr .x7 = 0)
     (h10 : s.gpr .x10 = 0)
     (h16 : s.gpr .x16 = off B eT) (h17 : s.gpr .x17 = off B eN)
@@ -360,11 +384,11 @@ theorem productColumns_bounded {s : State} {B : Addr} {Z eQ eT eN k : Nat}
     (hNT : eN + 64 * k ≤ eT ∨ eT + 64 * (k + 1) ≤ eN)
     (hk : 0 < k) (hk' : k < 2 ^ 64)
     (hbound : wv s.mem B eT (8 * (k + 1)) ≤ wv s.mem B eN (8 * k)) :
-    WP isa (countLoop .x15 VG.Impl.Bignum.AArch64.ProductEight.offBlock) s fun t =>
+    WP isa (VG.Impl.Bignum.AArch64.ProductEight.columns sh) s fun t =>
       ProductColumnInv s B eQ eT eN k k t ∧ t.gpr .x10 = 0 ∧
         wv t.mem B eT (8 * (k + 1)) = wv s.mem B eT (8 * (k + 1)) +
           wv s.mem B eQ 8 * wv s.mem B eN (8 * k) := by
-  refine WP.mono (productColumns_ok hs h8 h7 h10 h16 h17 h15 hQ hT hN hQT hNT hk hk')
+  refine WP.mono (columns_ok sh hs h8 h7 h10 h16 h17 h15 hQ hT hN hQT hNT hk hk')
     fun t hI => ?_
   have hq := wv_lt s.mem B eQ 8
   have hb := wv_lt s.mem B eN (8 * k)
@@ -408,7 +432,7 @@ theorem rowEnd_ok {s : State} {B : Addr} {e : Nat} (h8 : s.gpr .x8 = off B e) :
   brun [h8]
 
 /-- The eight-limb outer row preserves the complete product, including padding. -/
-theorem productRow_ok {s t : State} {B : Addr} {Z k a b i : Nat} {minv : BitVec 64}
+theorem productRow_ok {s t : State} {B : Addr} {Z k a b i : Nat} {minv : BitVec 64} (sh : Bool)
     (h0 : s.gpr .x0 = B) (h7 : s.gpr .x7 = 0) (hH : Hdr s.mem B (8 * k) minv)
     (hZ : slot (8 * k) 8 ≤ Z) (ha : a < 8) (hb : b < 8)
     (hk : k < 2 ^ 56) (hi : i < k)
@@ -418,7 +442,7 @@ theorem productRow_ok {s t : State} {B : Addr} {Z k a b i : Nat} {minv : BitVec 
       productBase k + 8 * (16 * k + 2) ≤ slot (8 * k) b)
     (hI : ProductRowsInv s B Z k a b i t) :
     WP isa (.seq (.block (VG.Impl.Bignum.AArch64.ProductEight.rowSetup a b))
-      (.seq (countLoop .x15 VG.Impl.Bignum.AArch64.ProductEight.offBlock)
+      (.seq (VG.Impl.Bignum.AArch64.ProductEight.columns sh)
         (.block [.addImm .x .x8 .x8 64, .subImm .x .x12 .x12 1]))) t fun u =>
       ProductRowsInv s B Z k a b (i + 1) u ∧
         u.gpr .x12 = t.gpr .x12 - BitVec.ofNat 64 1 := by
@@ -448,7 +472,7 @@ theorem productRow_ok {s t : State} {B : Addr} {Z k a b i : Nat} {minv : BitVec 
     have hbnd := row_window_bound (by exact Nat.two_pow_pos _)
       (wv_lt s.mem B (slot (8 * k) a) (8 * i)) hw
     simpa only [hvm, hbv, show 8 * (8 * i) = 64 * i by omega_arith] using hbnd
-  refine WP.seq (WP.mono (productColumns_bounded (eT := productBase k + 64 * i) (hI.scr.congr kv.wr) hv8 hv7 hv10 hv16 hv17 hv15
+  refine WP.seq (WP.mono (productColumns_bounded sh (eT := productBase k + 64 * i) (hI.scr.congr kv.wr) hv8 hv7 hv10 hv16 hv17 hv15
     (by omega_arith) (by omega_arith) hbZ (by omega_arith) (by omega_arith) (by omega_arith) (by omega_arith) hbSlice)
     fun v' ⟨hC, _, hcv⟩ => ?_)
   have hv'8 := (hC.keep.gpr .x8 (by decide)).trans hv8
@@ -475,13 +499,13 @@ theorem productRow_ok {s t : State} {B : Addr} {Z k a b i : Nat} {minv : BitVec 
   · exact hu12.trans (congrArg (· - BitVec.ofNat 64 1)
       ((hC.keep.gpr .x12 (by decide)).trans (kv.gpr .x12 (by decide))))
 
-theorem rows_noVec (a b : Nat) :
-    (VG.Impl.Bignum.AArch64.ProductEight.rows a b).allInstrs
+theorem rows_noVec (a b : Nat) (sh : Bool) :
+    (VG.Impl.Bignum.AArch64.ProductEight.rows a b sh).allInstrs
       (fun i => (vdstOf i).isNone) = true := by
-  rfl
+  cases sh <;> rfl
 
 /-- Exact full multiplication for every positive supported tile count. -/
-theorem productRows_ok {s : State} {B : Addr} {Z k a b : Nat} {minv : BitVec 64}
+theorem productRows_ok {s : State} {B : Addr} {Z k a b : Nat} {minv : BitVec 64} (sh : Bool)
     (hs : Scr s B Z) (h0 : s.gpr .x0 = B) (h7 : s.gpr .x7 = 0)
     (hH : Hdr s.mem B (8 * k) minv) (hZ : slot (8 * k) 8 ≤ Z)
     (h8 : s.gpr .x8 = off B (slot (8 * k) a)) (h12 : s.gpr .x12 = BitVec.ofNat 64 k)
@@ -491,22 +515,19 @@ theorem productRows_ok {s : State} {B : Addr} {Z k a b : Nat} {minv : BitVec 64}
     (hB : slot (8 * k) b + 64 * k ≤ productBase k ∨
       productBase k + 8 * (16 * k + 2) ≤ slot (8 * k) b)
     (hz : wv s.mem B (productBase k) (16 * k + 2) = 0) :
-    WP isa (VG.Impl.Bignum.AArch64.ProductEight.rows a b) s fun t =>
+    WP isa (VG.Impl.Bignum.AArch64.ProductEight.rows a b sh) s fun t =>
       ProductRowsInv s B Z k a b k t ∧ ∀ v, t.v v = s.v v := by
   have hinit : ProductRowsInv s B Z k a b 0 s := by
     refine ⟨hs, Keep.refl _ _, h8, Outside.refl _ _ _ _, ?_⟩
     simpa only [Nat.mul_zero, wv, Nat.zero_mul] using hz
-  have hp : WP isa (VG.Impl.Bignum.AArch64.ProductEight.rows a b) s
+  have hp : WP isa (VG.Impl.Bignum.AArch64.ProductEight.rows a b sh) s
       (ProductRowsInv s B Z k a b k) :=
     wp_countdown (by omega_arith) hk (ProductRowsInv s B Z k a b)
-      (fun i hi t hI _ => productRow_ok h0 h7 hH hZ ha hb hk' hi hA hB hI) hinit h12
+      (fun i hi t hI _ => productRow_ok sh h0 h7 hH hZ ha hb hk' hi hA hB hI) hinit h12
   obtain ⟨tr, t, he, ht⟩ := hp
   refine ⟨tr, t, he, ht, fun v => Exec.vec ?_ he⟩
-  have hc := rows_noVec a b
+  have hc := rows_noVec a b sh
   rw [Code.allInstrs_eq, List.all_eq_true] at hc
-  intro i hi h
-  have hn := hc i hi
-  rw [h] at hn
-  contradiction
+  exact fun i hi => vclobbers_of_isNone (hc i hi) v
 
 end VG.Proof.Bignum.AArch64.ProductEight

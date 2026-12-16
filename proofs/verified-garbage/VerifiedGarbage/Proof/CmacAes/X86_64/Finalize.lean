@@ -106,17 +106,16 @@ theorem copy_ok (s : State) {P C : Addr} {L : Nat} (hL₀ : 0 < L) (hL : L < 16)
     (hd : (⟨P, L⟩ : Region).Disjoint ⟨C, 16⟩) :
     WP isa copy s fun s' => s'.mem = writeBytes s.mem C (Spec.Aes.bytesAt s.mem P L) ∧
       (∀ r, r ≠ .rax → r ≠ .r10 → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
-  obtain ⟨s₁, run₁, r10₁, g₁⟩ : ∃ s₁, runBlock isa [.mov32 .r10 (.imm 0)] s = some s₁ ∧
-      s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁ = s.setReg .r10 (BitVec.setWidth 64 (0 : BitVec 32)) :=
-    ⟨_, by simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32, Option.map_some,
-      State.setReg32], by simp [gpr_setReg], rfl⟩
+  obtain ⟨s₁, run₁, r10₁, g₁⟩ : ∃ s₁, runBlock isa [.alu32 .xor .r10 (.reg .r10)] s = some s₁ ∧
+      s₁.gpr .r10 = BitVec.ofNat 64 0 ∧ s₁ = (arithFlags s (0#32) false false).setReg .r10 (BitVec.setWidth 64 0#32) :=
+    ⟨_, by simp only [runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self, State.setReg32], by simp [gpr_setReg], rfl⟩
   refine WP.seq (WP.of_runBlock ⟨s₁, run₁, ?_⟩)
   subst g₁
   refine WP.loop (M := isa) (body := .block copyBody) (c := .ne)
     (fun (n : Nat) (t : State) => ∃ i, n = L - i ∧ i < L ∧ t.gpr .r10 = BitVec.ofNat 64 i ∧
       t.mem = writeBytes s.mem C (Spec.Aes.bytesAt s.mem P i) ∧
       (∀ r, r ≠ .rax → r ≠ .r10 → t.gpr r = s.gpr r) ∧ t.rd = s.rd ∧ t.wr = s.wr) ?_ (L - 0) _
-    ⟨0, rfl, hL₀, r10₁, by simp [Spec.Aes.bytesAt, writeBytes_nil, mem_setReg],
+    ⟨0, rfl, hL₀, r10₁, by simp [Spec.Aes.bytesAt, writeBytes_nil, mem_setReg, mem_arithFlags],
       fun r h₁ h₂ => by simp [gpr_setReg, h₂], rfl, rfl⟩
   rintro n t ⟨i, rfl, hi, r10, mem, g, rd, wr⟩
   have tc : t.gpr .rcx = P := by rw [g _ (by decide) (by decide), hc]
@@ -193,8 +192,8 @@ theorem zero_ok (s : State) {C : Addr} {L : Nat} (hc : s.gpr .r9 + BitVec.ofNat 
       (∀ r, r ≠ .rax → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
   refine ⟨_, by
     simp only [reduceCtorEq, ↓reduceIte, Nat.reduceAdd, zero, cOff, runBlock_cons, runStep_some, runBlock_nil, at_, exec,
-      readSrc, readSrc32, execAlu, State.store64, State.ea, State.setReg32, offset_nat, Option.bind_some,
-      Option.map_some, gpr_setReg, mem_setReg, rd_setReg, wr_setReg, hc, hc8, wc, wc8]
+      readSrc, execAlu32_xor_self, execAlu, State.store64, State.ea, State.setReg32, offset_nat, Option.bind_some,
+      gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags, rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, hc, hc8, wc, wc8]
     rfl, ?_⟩
   refine ⟨?_, rfl, ?_, rfl, rfl⟩
   · rw [zf_arithFlags]
@@ -217,7 +216,7 @@ theorem pad_ok (s : State) {C : Addr} {L : Nat} (hc : s.gpr .r9 + s.gpr .r8 * Bi
 
 theorem args_ok (s : State) {D : Addr} (hd : s.gpr .rdx = D)
     (wd : InRegions s.wr (D + BitVec.ofNat 64 0) 8) (wd8 : InRegions s.wr (D + BitVec.ofNat 64 8) 8) :
-    ∃ s', runBlock isa [.mov32 .rax (.imm 0), .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax,
+    ∃ s', runBlock isa [.alu32 .xor .rax (.reg .rax), .store (at_ .rdx 0) .rax, .store (at_ .rdx 8) .rax,
         .mov .rcx (.reg .rdx), .mov .rdx (.reg .r9), .alu .add .rdx (.imm (BitVec.ofNat 32 cOff)),
         .mov32 .r8 (.imm 1)] s = some s' ∧
       s'.mem = (s.mem.writeW (D + BitVec.ofNat 64 0) (BitVec.setWidth 64 (0 : BitVec 32))).writeW
@@ -226,8 +225,8 @@ theorem args_ok (s : State) {D : Addr} (hd : s.gpr .rdx = D)
       (∀ r, r ≠ .rax → r ≠ .rcx → r ≠ .rdx → r ≠ .r8 → s'.gpr r = s.gpr r) ∧ s'.rd = s.rd ∧ s'.wr = s.wr := by
   refine ⟨_, by
     simp only [reduceCtorEq, ↓reduceIte, Nat.reducePow, BitVec.reduceSignExtend, cOff, runBlock_cons, runStep_some, runBlock_nil, at_, exec,
-      readSrc, readSrc32, execAlu, State.store64, State.ea, State.setReg32, offset_nat, Option.bind_some,
-      Option.map_some, gpr_setReg, mem_setReg, rd_setReg, wr_setReg, hd, wd, wd8]
+      readSrc, execAlu32_xor_self, readSrc32, execAlu, State.store64, State.ea, State.setReg32, offset_nat, Option.bind_some,
+      Option.map_some, gpr_setReg, gpr_arithFlags, mem_setReg, mem_arithFlags, rd_setReg, rd_arithFlags, wr_setReg, wr_arithFlags, hd, wd, wd8]
     rfl, ?_⟩
   refine ⟨rfl, ?_, ?_, ?_, ?_, rfl, rfl⟩
   · simp [gpr_setReg]

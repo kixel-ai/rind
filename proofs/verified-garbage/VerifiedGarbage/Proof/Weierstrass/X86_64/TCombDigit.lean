@@ -1,5 +1,6 @@
 module
 
+public import VerifiedGarbage.Proof.Mont.X86_64.Blocks
 public import VerifiedGarbage.Proof.Framework.PlainSimp
 public import VerifiedGarbage.Impl.Weierstrass.X86_64.TComb
 public import VerifiedGarbage.Proof.Weierstrass.CombDigitW
@@ -34,7 +35,7 @@ macro_rules
   | `(tactic| crun [$ls,*]) => `(tactic| plain_simp_names (
                        apply WP.of_runBlock
                        set_option linter.unusedSimpArgs false in
-                       simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu,
+                       simp only [runBlock_cons, runStep_some, runBlock_nil, exec, readSrc, readSrc32, execAlu, execAlu32_xor_self,
                          execShift, execMul, State.setReg32, State.load8, State.ea, winByte, Option.bind_some,
                          Option.map_some, RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags,
                          RegUpd.mem_arithFlags, RegUpd.rd_arithFlags, RegUpd.wr_arithFlags, RegUpd.cf_arithFlags,
@@ -90,11 +91,11 @@ theorem hornerBits_ok {v : Nat → Nat} (hv : ∀ i, v i ≤ 1) :
         t.gpr .rax = BitVec.ofNat 64 (hornerVal v d k) ∧ Keeps [.rax, .rdx] s t
   | 0, d, s, _, _ => by
     apply WP.of_runBlock
-    simp only [hornerBits, runBlock_cons, runStep_some, runBlock_nil, exec, readSrc32,
-      Option.map_some, State.setReg32, RegUpd.gpr_setReg_self, Option.some.injEq, exists_eq_left']
+    simp only [hornerBits, runBlock_cons, runStep_some, runBlock_nil, exec, execAlu32_xor_self,
+      RegUpd.gpr_setReg_self, Option.some.injEq, exists_eq_left']
     refine ⟨by rfl, fun r hr => ?_, rfl, rfl, rfl⟩
     simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
-    exact RegUpd.gpr_setReg_of_ne s _ hr.1
+    simp only [RegUpd.gpr_setReg_of_ne _ _ hr.1, RegUpd.gpr_arithFlags]
   | k + 1, d, s, hk, hb => by
     rw [hornerBits, WP.block_append_iff]
     refine WP.mono (hornerBits_ok hv k (d + 1) (by omega_arith) fun i hi => by
@@ -135,8 +136,7 @@ theorem magnitudeH_ok (s : State) {w v : Nat} (hw : w < 9) (hv : v < 2 ^ w)
   have hH : 2 ^ (w - 1) < 2 ^ 31 := Nat.lt_of_le_of_lt (Nat.pow_le_pow_right (by decide)
     (show w - 1 ≤ 7 by omega_arith)) (by decide)
   crun [magnitudeH, imm32_sext hH, hx]
-  have e0 : (0 : BitVec 32).setWidth 64 = 0 := rfl
-  rw [e0, magH_fact w hw v hv]
+  rw [magH_fact w hw v hv]
   refine ⟨rfl, rfl, fun r hr => ?_, rfl, rfl, rfl⟩
   simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
   simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, RegUpd.gpr_setFlags, hr.1, hr.2.1, hr.2.2,
@@ -181,7 +181,19 @@ theorem eqMask_ok (s : State) {v a : Nat} (hv : v < 2 ^ 31) (ha : a < 2 ^ 31)
     (h8 : s.gpr .r8 = BitVec.ofNat 64 a) :
     WP isa (.block (eqMask v)) s fun t => t.gpr .rcx = bmask (decide (a = v)) ∧ Keeps [.rcx] s t ∧
       t.xmm = s.xmm := by
-  crun [eqMask, imm32_eq hv, h8, RegUpd.xmm_setReg, RegUpd.xmm_arithFlags]
+  by_cases hz : v = 0
+  · subst hz
+    crun [eqMask, h8, RegUpd.xmm_setReg, RegUpd.xmm_arithFlags]
+    refine ⟨?_, fun r hr => ?_, rfl, rfl, rfl⟩
+    · have h1 : (BitVec.signExtend 64 (1 : BitVec 32)).toNat = 1 := by decide
+      have hx : decide ((BitVec.ofNat 64 a).toNat < 1) = decide (a = 0) := by
+        refine decide_eq_decide.mpr ?_
+        rw [BitVec.toNat_ofNat]; omega_arith
+      rw [BitVec.sub_self, h1, hx]
+      cases decide (a = 0) <;> decide
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hr
+      simp only [RegUpd.gpr_setReg, RegUpd.gpr_arithFlags, hr, ite_false]
+  crun [eqMask, hz, imm32_eq hv, h8, RegUpd.xmm_setReg, RegUpd.xmm_arithFlags]
   refine ⟨?_, fun r hr => ?_, rfl, rfl, rfl⟩
   · have h1 : (BitVec.signExtend 64 (1 : BitVec 32)).toNat = 1 := by decide
     have hx : decide ((BitVec.ofNat 64 v ^^^ BitVec.ofNat 64 a).toNat < 1) = decide (a = v) := by

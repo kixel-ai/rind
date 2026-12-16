@@ -137,19 +137,6 @@ theorem loop48M_ok {ix : Bool} {s₀ : State} (hp : Stitch.LPre ix s₀) {T : Na
         nb s₀ - 16 * (e + 3), by omega_arith, e + 3, rfl, by omega_arith, hI', hCI'⟩
   exact WP.loop (M := isa) I hstep (nb s₀ - 16 * 1) s ⟨1, rfl, by omega_arith, hI, hCache⟩
 
-/-- With zero source displacement, the indexed loop used by separate buffers
-also encrypts in place. Its invariant protects each unprocessed input block. -/
-theorem loop48IndexedInPlace_ok {s₀ : State} (hp : SPre s₀) (zero : s₀.gpr .r8 = 0)
-    {T : Nat → Nat → Nat → Block} (hT : FinOk48 (hk s₀) T) {s : State} (hI : EInv3M false s₀ T 1 s)
-    (h96 : 96 ≤ nb s₀) (hCache : VG.Proof.Aes.X86_64.VaesZH.Keys (nr s₀) (sch s₀) s) :
-    WP isa (.loop (body48 true) .ae) s fun s' => ∃ e, nb s₀ - 16 * (e - 1) < 96 ∧ EInv3M false s₀ T e s' ∧
-      VG.Proof.Aes.X86_64.VaesZH.Keys (nr s₀) (sch s₀) s' := by
-  refine loop48M_ok hp.toM hT hI h96 hCache true ?_
-  intro e t inv
-  change t.gpr .rdx + t.gpr .r8 = t.gpr .rdx
-  rw [inv.gpr .r8 (by decide) (by decide) (fun h => absurd h (by decide)) (by decide) (by decide),
-      zero, show (0 : Addr) = 0#64 from rfl, BitVec.add_zero]
-
 /-- `StitchZ.bigRestM_ok` with the round keys cached. -/
 theorem bigRestM_ok {ix : Bool} {s₀ : State} (hp : Stitch.LPre ix s₀) {P : Nat → Nat → Block}
     (hf : FinOk (hk s₀) P) {T : Nat → Nat → Nat → Block} (hT : FinOk48 (hk s₀) T) (hT2 : ∀ k l, T 2 k l = P k l)

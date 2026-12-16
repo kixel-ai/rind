@@ -146,11 +146,9 @@ theorem calleeSide_low {c : Prog isa} {cl : Clear} (h : calleeSide c cl = true)
     simp only [sideI_eq, Bool.and_eq_true] at h1 ⊢
     refine ⟨⟨h1.1.1, ?_⟩, ?_⟩
     · rw [keeps_ofList]; rfl
-    · unfold vkeeps
-      unfold keepsV at h2
-      cases hw : vdstOf i with
-      | none => rfl
-      | some w => rw [hw] at h2; cases w <;> first | rfl | cases h2
+    · rw [vkeeps_ofList, List.all_eq_true]
+      intro w hw
+      rw [keepsV_ne h2 ((show ∀ w ∈ keptV ⟨allGprs, allVecs, []⟩, w ∈ preservedV by decide) w hw)]; rfl
   unfold calleeSide at h ⊢
   induction c with
   | block is =>

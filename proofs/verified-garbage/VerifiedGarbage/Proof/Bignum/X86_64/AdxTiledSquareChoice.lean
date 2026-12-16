@@ -256,14 +256,14 @@ theorem rowInit_ok {s : State} {B : Addr} {Z w i : Nat}
       Outside B (8*sFn 13) 16 s.mem t.mem ∧ Keep [.rax] s t := by
   have nowrap := hs.nowrap
   obtain bound : ∀ k<32, 8*k+8≤Z := fun k hk => by have := hdr_lt_slot w 8 hk; omega_using [hZ, this]
-  obtain first : WP isa (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 14)) .rax]) s fun t =>
+  obtain first : WP isa (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 14)) .rax]) s fun t =>
       t.mem=s.mem.writeW (off B carryOffset) (0 : BitVec 64) ∧ Keep [.rax] s t := by
     apply WP.keep [.rax] (Q := fun t => t.mem=s.mem.writeW (off B carryOffset) (0 : BitVec 64)) _ rfl
     xrun [State.ea,hdr,hd,hdrOff,hs.st (bound (sFn 14) (by decide)),carryOffset]; rfl
   unfold AdxTiledSquare.rowInit
-  rw [show ([.mov32 .rax (.imm 0),.store (hdr (sFn 14)) .rax,.mov .rax (.mem (hdr (sFn 12))),
+  rw [show ([.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 14)) .rax,.mov .rax (.mem (hdr (sFn 12))),
     .alu .add .rax (.imm 8),.store (hdr (sFn 13)) .rax] : List Instr)=
-    [.mov32 .rax (.imm 0),.store (hdr (sFn 14)) .rax]++
+    [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 14)) .rax]++
     [.mov .rax (.mem (hdr (sFn 12))),.alu .add .rax (.imm 8),.store (hdr (sFn 13)) .rax] from rfl,
     WP.block_append_iff]
   refine WP.mono first fun u ⟨mu,ku⟩ => ?_
@@ -297,7 +297,7 @@ open VG.Proof.MlKem.X86_64 (Keep WP.keep)
 
 theorem nextRow_ok {s : State} {B : Addr} {Z w j : Nat} {mi : BitVec 64}
     (hs : Scr s B Z) (hd : s.gpr .rdi = B) (hh : Hdr s.mem B w mi)
-    (hZ : slot w 8 ≤ Z) (hw8 : 8≤w) (hj : j+8 < 2^64) (hw : w < 2^64)
+    (hZ : slot w 8 ≤ Z) (hw8 : 8≤w) (hj : j+16 < 2^64) (hw : w < 2^64)
     (hidx : word s.mem B (8*sFn 12) = BitVec.ofNat 64 j) :
     WP isa (.block AdxTiledSquare.nextRow) s fun t =>
       t.mem = s.mem.writeW (off B (8*sFn 12)) (BitVec.ofNat 64 (j+8)) ∧
@@ -309,9 +309,9 @@ theorem nextRow_ok {s : State} {B : Addr} {Z w j : Nat} {mi : BitVec 64}
     have := hdr_lt_slot w 8 (show sW < 32 by decide); omega_using [hZ, this]
   unfold AdxTiledSquare.nextRow
   rw [show ([.mov .rax (.mem (hdr (sFn 12))), .alu .add .rax (.imm 8),
-      .store (hdr (sFn 12)) .rax, .mov .rcx (.mem (hdr sW)), .alu .sub .rcx (.imm 8), .alu .cmp .rax (.reg .rcx)] : List Instr) =
+      .store (hdr (sFn 12)) .rax, .alu .add .rax (.imm 8), .alu .cmp .rax (.mem (hdr sW))] : List Instr) =
       [.mov .rax (.mem (hdr (sFn 12))), .alu .add .rax (.imm 8), .store (hdr (sFn 12)) .rax] ++
-      [.mov .rcx (.mem (hdr sW)),.alu .sub .rcx (.imm 8),.alu .cmp .rax (.reg .rcx)] from rfl, WP.block_append_iff]
+      [.alu .add .rax (.imm 8),.alu .cmp .rax (.mem (hdr sW))] from rfl, WP.block_append_iff]
   obtain first : WP isa (.block [.mov .rax (.mem (hdr (sFn 12))), .alu .add .rax (.imm 8),
       .store (hdr (sFn 12)) .rax]) s fun t =>
       t.gpr .rax = BitVec.ofNat 64 (j+8) ∧
@@ -327,15 +327,13 @@ theorem nextRow_ok {s : State} {B : Addr} {Z w j : Nat} {mi : BitVec 64}
   obtain wa : word a.mem B (8*sW) = BitVec.ofNat 64 w := by
     rw [ma,(writeW_outside s.mem B (BitVec.ofNat 64 (j+8)) (by omega_using [hn, hiZ] : 8*sFn 12+8 ≤ 2^64)).word
       (by decide : 8*sW+8 ≤ 8*sFn 12 ∨ 8*sFn 12+8 ≤ 8*sW) (by omega_using [hn, hwZ]),hh.hw]
-  obtain sub : BitVec.ofNat 64 w - (8 : BitVec 64) = BitVec.ofNat 64 (w-8) := by
-    obtain add : BitVec.ofNat 64 (w-8)+(8 : BitVec 64)=BitVec.ofNat 64 w := by
-      change BitVec.ofNat 64 (w-8)+BitVec.ofNat 64 8=BitVec.ofNat 64 w
-      rw [← BitVec.ofNat_add,show w-8+8=w by omega_using [hw8]]
-    rw [← add]
-    exact BitVec.add_sub_cancel _ _
+  obtain eq : decide (j+8=w-8) = decide (j+16=w) := decide_eq_decide.mpr (by omega_using [hw8])
   refine WP.mono (WP.keep [.rax,.rcx] (Q := fun t => t.mem = a.mem ∧ t.zf = some (decide (j+8=w-8))) ?_ rfl)
     fun t ⟨⟨mt,zt⟩,kt⟩ => ⟨mt.trans ma,zt,(ka.trans kt).mono (by simp)⟩
-  xrun [State.ea,hdr,(ka.gpr (by decide)).trans hd,hdrOff,sa.ld hwZ,wa,ra,show (8 : BitVec 32).signExtend 64=8 from rfl,sub,ofNat_sub_beq hj (by omega_using [hw] : w-8<2^64)]
+  rw [eq]
+  xrun [State.ea,hdr,(ka.gpr (by decide)).trans hd,hdrOff,sa.ld hwZ,wa,ra,show (8 : BitVec 32).signExtend 64=8 from rfl,
+    show BitVec.ofNat 64 (j+8) + 8 = BitVec.ofNat 64 (j+16) by
+      rw [show (8 : BitVec 64) = BitVec.ofNat 64 8 from rfl,← BitVec.ofNat_add],ofNat_sub_beq hj hw]
 
 end VG.Proof.Bignum.X86_64.AdxTiledSquare
 
@@ -1659,9 +1657,9 @@ theorem clearEnds_ok {s : State} {B : Addr} {Z w I : Nat} {mi : BitVec 64}
   have nowrap := hs.nowrap
   unfold AdxTri8.clearEnds
   refine WP.seq (WP.mono (headBases_ok hs hd hh hZ hI) fun a₀ ⟨pa₀,ma₀,ka₀⟩ => ?_)
-  rw [show ([Instr.mov32 .rax (.imm 0),.store (AdxRotate8.at_ .rcx 16) .rax] : List Instr)=
-    [.mov32 .rax (.imm 0)]++[.store (AdxRotate8.at_ .rcx 16) .rax] from rfl]
-  refine WP.seq (WP.block_append (WP.mono (movZero_ok a₀ .rax) fun a ⟨za,_,_,kz⟩ => ?_))
+  rw [show ([Instr.alu32 .xor .rax (.reg .rax),.store (AdxRotate8.at_ .rcx 16) .rax] : List Instr)=
+    [.alu32 .xor .rax (.reg .rax)]++[.store (AdxRotate8.at_ .rcx 16) .rax] from rfl]
+  refine WP.seq (WP.block_append (WP.mono (VG.Proof.Bignum.X86_64.xorZero_ok a₀ .rax) fun a ⟨za,kz⟩ => ?_))
   obtain ka : Keep [.rsi,.rcx,.rax] s a := (ka₀.trans kz.keep).mono (by simp)
   obtain ma : a.mem=s.mem := kz.2.1.trans ma₀
   obtain pa : a.gpr .rcx=off B (slot w aAcc+16*I) := (kz.gpr (by decide)).trans pa₀
@@ -1915,7 +1913,7 @@ theorem blocks_ok {s : State} {B : Addr} {Z w a n : Nat} {mi : BitVec 64}
   have nowrap := hs.nowrap
   have iZ : 8*sFn 12+8≤Z := by
     have := hdr_lt_slot w 8 (show sFn 12<32 by decide); omega_arith
-  have init : WP isa (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax]) s fun t =>
+  have init : WP isa (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax]) s fun t =>
       t.mem=s.mem.writeW (off B (8*sFn 12)) (0 : BitVec 64) ∧ Keep [.rax] s t := by
     apply WP.keep [.rax] (Q := fun t => t.mem=s.mem.writeW (off B (8*sFn 12)) (0 : BitVec 64)) _ rfl
     xrun [State.ea,hdr,hd,hdrOff,hs.st iZ]; rfl
@@ -2096,7 +2094,7 @@ theorem rows_ok {s : State} {B : Addr} {Z w a n : Nat} {mi : BitVec 64}
   have nowrap := hs.nowrap
   have iZ : 8*sFn 12+8≤Z := by have := hdr_lt_slot w 8 (show sFn 12<32 by decide); omega_arith
   have hZ15 : 8*sFn 15+8≤Z := by have := hdr_lt_slot w 8 (show sFn 15<32 by decide); omega_arith
-  have init : WP isa (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax,.store (hdr (sFn 15)) .rax]) s
+  have init : WP isa (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax,.store (hdr (sFn 15)) .rax]) s
       fun t => t.mem=(s.mem.writeW (off B (8*sFn 12)) (0 : BitVec 64)).writeW (off B (8*sFn 15)) (0 : BitVec 64) ∧
         Keep [.rax] s t := by
     apply WP.keep [.rax] (Q := fun t => t.mem=(s.mem.writeW (off B (8*sFn 12)) (0 : BitVec 64)).writeW
@@ -2177,7 +2175,7 @@ theorem rows1_ok {s : State} {B : Addr} {Z w a n : Nat} {mi : BitVec 64}
       Hdr t.mem B w mi ∧ Frm B (ranges w) s.mem t.mem ∧ Keep mmRegs s t := by
   have nowrap := hs.nowrap
   have iZ : 8*sFn 12+8≤Z := by have := hdr_lt_slot w 8 (show sFn 12<32 by decide); omega_arith
-  have init : WP isa (.block [.mov32 .rax (.imm 0),.store (hdr (sFn 12)) .rax]) s fun t =>
+  have init : WP isa (.block [.alu32 .xor .rax (.reg .rax),.store (hdr (sFn 12)) .rax]) s fun t =>
       t.mem=s.mem.writeW (off B (8*sFn 12)) (0 : BitVec 64) ∧ Keep [.rax] s t := by
     apply WP.keep [.rax] (Q := fun t => t.mem=s.mem.writeW (off B (8*sFn 12)) (0 : BitVec 64)) _ rfl
     xrun [State.ea,hdr,hd,hdrOff,hs.st iZ]; rfl

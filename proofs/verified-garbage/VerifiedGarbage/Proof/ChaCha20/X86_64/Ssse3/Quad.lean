@@ -1,5 +1,6 @@
 module
 
+public import VerifiedGarbage.Proof.ChaCha20.X86_64.TenTimes
 import VerifiedGarbage.Proof.Framework.X86_64.Exec
 import VerifiedGarbage.Proof.Framework.X86_64.RegUpd
 import VerifiedGarbage.Proof.Framework.X86_64.Sse
@@ -34,7 +35,7 @@ data if they lie within it, and stores the 16 bytes that run past its end in
 namespace VG.Proof.ChaCha20.X86_64.Ssse3
 
 open VG VG.X86_64 VG.Impl.ChaCha20.X86_64.Ssse3
-open VG.Impl.ChaCha20.X86_64 (at_)
+open VG.Impl.ChaCha20.X86_64 (at_ tenTimes)
 open VG.Spec.ChaCha20 (Word quarterRound qround innerBlock)
 open VG.Proof.ChaCha20
 
@@ -472,24 +473,38 @@ theorem doubleRound4_ok (hinv : Masks buf s₀.mem) {vs : Nat → CState}
   exact WP.mono (step_ok hb hwb hinv (L := locs 7) (q := qs 7) (x := 3) (y := 4) (z := 9) (w := 14)
     (by decide) (by decide) (by decide) (by decide) (by decide) h7) fun _ h8 => h8.congr locs_8
 
+omit hb hwb in
+theorem RI.raxFlags {buf : Addr} {L : Loc} {vs : Nat → CState} {s₀ s : State} {x : BitVec 64}
+    (h : RI buf L vs (s₀.setReg .rax x) s) (y : BitVec 64) (cf of zf sf : Option Bool) :
+    RI buf L vs (s₀.setReg .rax y) (raxFlags s y cf of zf sf) :=
+  ⟨h.holds, h.frame, (gprRax h.gpr y : _), h.rd, h.wr⟩
+
 theorem rounds4_ok (hinv : Masks buf s₀.mem) {vs : Nat → CState}
     {s : State} (h : RI buf loc₀ vs s₀ s) :
-    ∀ n, WP isa (rounds4 n) s (RI buf loc₀ (fun l => Nat.repeat innerBlock n (vs l)) s₀)
-  | 0 => WP.block_nil h
-  | n + 1 => WP.seq (WP.mono (rounds4_ok hinv h n) fun _ h' => doubleRound4_ok hb hwb hinv h')
+    WP isa (tenTimes doubleRound4) s fun s' =>
+      ∃ x, RI buf loc₀ (fun l => Nat.repeat innerBlock 10 (vs l)) (s₀.setReg .rax x) s' :=
+  tenTimes_ok (fun n s => ∃ x, RI buf loc₀ (fun l => Nat.repeat innerBlock n (vs l)) (s₀.setReg .rax x) s)
+    (fun _ _ y _ _ _ _ ⟨_, h⟩ => ⟨y, h.raxFlags _ _ _ _ _⟩)
+    (fun _ _ ⟨x, h'⟩ => WP.mono (doubleRound4_ok (s₀ := s₀.setReg .rax x)
+      (fun d hd => by
+        rw [ea_at, RegUpd.gpr_setReg_of_ne _ _ (by decide), ← ea_at]; exact hb d hd) hwb hinv h') fun _ h'' =>
+      ⟨⟨x, h''⟩, by rw [h''.gpr, h'.gpr]⟩)
+    ⟨_, h.holds, h.frame, h.gpr.trans (gprRax_self s₀), h.rd, h.wr⟩
 
 omit hb hwb in
 theorem enter_eq : cached.map (fun p => ld p.2 p.1) = enter.map fun p => ld p.1 p.2 := rfl
 
 theorem rounds_ok (hinv : Masks buf s₀.mem) {vs : Nat → CState}
     (h : Holds4 buf vs s₀.mem) :
-    WP isa rounds10 s₀ (RI4 buf (fun l => Nat.repeat innerBlock 10 (vs l)) s₀) := by
+    WP isa rounds10 s₀ fun s' => ∃ x, RI4 buf (fun l => Nat.repeat innerBlock 10 (vs l)) (s₀.setReg .rax x) s' := by
   unfold rounds10
   rw [enter_eq]
   refine WP.seq (WP.mono (loads_ok hb hwb (vs := vs) enter (fun _ => none) s₀ (by decide)
     ⟨h, Frame.refl _ _, rfl, rfl, rfl⟩) fun s₁ h₁ => ?_)
-  refine WP.seq (WP.mono (rounds4_ok hb hwb hinv h₁ 10) fun s₂ h₂ => ?_)
-  exact WP.mono (stores_ok hb hwb cached loc₀ s₂ (by decide) h₂) fun _ h₃ => h₃.congr (by decide)
+  refine WP.seq (WP.mono (rounds4_ok hb hwb hinv h₁) fun s₂ ⟨x, h₂⟩ => ?_)
+  exact WP.mono (stores_ok (s₀ := s₀.setReg .rax x) (fun d hd => by
+    rw [ea_at, RegUpd.gpr_setReg_of_ne _ _ (by decide), ← ea_at]; exact hb d hd) hwb cached loc₀ s₂ (by decide) h₂)
+    fun _ h₃ => ⟨x, h₃.congr (by decide)⟩
 
 end
 
