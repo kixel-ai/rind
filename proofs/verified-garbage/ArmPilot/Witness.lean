@@ -140,14 +140,18 @@ private theorem rind_ok (i : Rind.AArch64.Instr) (hc : rindCovered i) (hl : Rind
     exact ⟨r, List.mem_append_right _ mem, ok⟩
   have count (k : Nat) (h : 1 ≤ k ∧ k ≤ 4) : k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 := by omega
   have bound (sz : Size) : sz.bytes ≤ 32 := by cases sz <;> decide
-  unfold rindCovered at hc
-  split at hc <;> first | contradiction | simp only [RindLegal] at hl
+  -- Case on the constructor instead of splitting the long `rindCovered` match, which
+  -- exceeds the recursion depth. Uncovered forms reduce `hc` to `false = true`.
+  cases i <;> first
+    | exact absurd (show false = true from hc) (by decide)
+    | simp only [RindLegal] at hl
   all_goals
     try rcases count _ hl with rfl | rfl | rfl | rfl
   all_goals
     simp (disch := first | apply bound | decide) [Rind.AArch64.exec, Rind.AArch64.ldVecs, Rind.AArch64.stVecs, Rind.AArch64.ldReps,
       Rind.AArch64.ldQ, Rind.AArch64.stQ, Rind.AArch64.ldD, Rind.AArch64.stD, hl,
-      Rind.AArch64.loadPairW, guard, Rind.AArch64.FrameBase.aligned, State.load, State.store, State.setV,
+      Rind.AArch64.loadPairW, guard, Rind.AArch64.FrameBase.aligned, Rind.AArch64.Base.aligned,
+      State.load, State.store, State.setV,
       aligned, readable, writable, vectors]
   all_goals first | rfl | exact ⟨_, _, rfl, rfl⟩
 

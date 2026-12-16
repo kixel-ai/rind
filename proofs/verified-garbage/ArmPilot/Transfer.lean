@@ -234,6 +234,21 @@ theorem load_word_post (t n : Reg) (hne : t ≠ n) : RindRefines execute (.ldrWP
     normal, p, ← h.gpr, ← h.mem]
   rfl
 
+theorem load_post_x (t n : Reg) (k : Fin 256) (hne : t ≠ n) : RindRefines execute (.ldrPost t n k) := by
+  apply (mont_transfers t t n .sp k 0 0).1.refines rfl
+  intro s a u h ok
+  simp only [Rind.AArch64.exec, ite_eq_right hne, State.load, Option.map_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, rfl⟩ := ok
+  have ne : (n.index == t.index) = false := by simp [gpr_inj, Ne.symm hne]
+  let p := s.vg.gpr n
+  refine ⟨_, ?_, liftResult h (update (recorded (h.write .x t (s.vg.mem.read p 8)) p) n
+    (p + BitVec.ofNat 64 k.val))⟩
+  simp only [execute, run, decode_ldr_imm_gen_aarch64_instrs_memory_single_general_immediate_signed_post_idx,
+    execute_aarch64_instrs_memory_single_general_immediate_signed_post_idx, reg_nat, ne, X_read, X_set,
+    normal, p, ← h.gpr, ← h.mem, ← imm9_ofNat k.val k.isLt]
+  rfl
+
 private theorem frame_disp (sz : Size) (off : Fin 4096) :
     extend (BitVec.ofNat 12 off.val) 64 <<< (if sz == .x then 3 else 2 : Nat) =
       BitVec.ofNat 64 (sz.bytes * off.val) := by
