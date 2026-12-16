@@ -238,12 +238,73 @@ ends = run([add_reg(1, 1, 1, 2, 1, 8)], regs(x1=const(1), x2=const(2)))
 assert ends[0].regs["x8"] == const(2**64 - 1) and glue.known_nzcv(ends[0].flags) == (1, 0, 0, 0)
 assert refused([add_reg(1, 1, 1, 2, 1, 8)], regs(x1=field(0), x2=field(8))) == "comparison of two unknowns"
 
-# B.cond on known flags takes every condition, and on symbolic ones only EQ and NE.
-for x1, cond, taken in ((7, HS, True), (3, HS, False), (3, LO, True), (2**63, LT, True), (2**63, LO, False)):
-    ends = run([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)], regs(x1=const(x1)))
-    assert len(ends) == 1 and (ends[0].regs["x0"] != const(1)) == taken, (x1, glue.CONDS[cond])
-assert refused([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, HS), movz(0, 1)],
-               regs(x1=field(0))).startswith("condition hs")
+# B.cond on known flags takes every condition, AL and NV included, as CMP x1, #5
+# does it: taken exactly when the reference arithmetic says the condition holds.
+def reference(a, b, bits):
+    mask, top = 2**bits - 1, 2**(bits - 1)
+    a, b = a & mask, b & mask
+    sa, sb = a - 2 * (a & top), b - 2 * (b & top)
+    return {EQ: a == b, NE: a != b, HS: a >= b, LO: a < b, MI: (sa - sb) & mask >= top, PL: (sa - sb) & mask < top,
+            VS: not -top <= sa - sb < top, VC: -top <= sa - sb < top, HI: a > b, LS: a <= b,
+            GE: sa >= sb, LT: sa < sb, GT: sa > sb, LE: sa <= sb, AL: True, 15: True}
+
+
+VALUES = (0, 1, 4, 5, 6, 2**31 - 1, 2**31, 2**32 - 5, 2**63 - 1, 2**63, 2**64 - 1, 2**64 - 6)
+for sf in (1, 0):
+    bits = 32 * (1 + sf)
+    for x1 in VALUES:
+        for cond, taken in reference(x1, 5, bits).items():
+            ends = run([add_imm(sf, 1, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)], regs(x1=const(x1)))
+            assert len(ends) == 1 and (ends[0].regs["x0"] != const(1)) == taken, (sf, x1, glue.CONDS[cond])
+# CMN x1, #5, W and X: the same conditions on x1 + 5, as the reference reads them.
+for sf in (1, 0):
+    bits = 32 * (1 + sf)
+    mask, top = 2**bits - 1, 2**(bits - 1)
+    for x1 in VALUES:
+        a = x1 & mask
+        sa = a - 2 * (a & top)
+        tot = a + 5
+        n, z, c, v = (tot & mask) >> (bits - 1), int(tot & mask == 0), int(tot > mask), int(not -top <= sa + 5 < top)
+        assert glue.alu_nzcv("add", x1, 5, bits // 8) == (n, z, c, v), (sf, x1)
+        for cond in range(16):
+            ends = run([add_imm(sf, 0, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)], regs(x1=const(x1)))
+            assert len(ends) == 1 and (ends[0].regs["x0"] != const(1)) == glue.cond_holds((n, z, c, v), cond)
+# A branch on a symbolic flag forks, on EQ and NE; any other condition stops.
+for cond in (EQ, NE):
+    ends = run([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)], regs(x1=field(0)))
+    assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, True], glue.CONDS[cond]
+for cond in range(2, 14):
+    assert refused([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)],
+                   regs(x1=field(0))).startswith(f"condition {glue.CONDS[cond]}"), glue.CONDS[cond]
+# AL and NV branch with no flags at all, and any other condition needs flags.
+for cond in (AL, 15):
+    ends = run([b_cond(2, cond), movz(0, 1)])
+    assert len(ends) == 1 and ends[0].regs["x0"] == ("init", "x0")
+assert refused([b_cond(2, EQ), movz(0, 1)]) == "branch on unknown flags"
+assert refused([b_cond(2, MI), movz(0, 1)]).startswith("condition mi")
+# A B.cond whose target is a relocation stops.
+p = glue.State({f"x{n}": ("init", f"x{n}") for n in range(31)}, "f")
+try:
+    glue.arm_step(p, "o", struct.pack("<I", b_cond(0, AL)), [(0, "R_AARCH64_CONDBR19", "sym")], 0)
+    raise AssertionError("b.cond relocation was taken")
+except glue.Refusal as e:
+    assert e.context == "b.cond relocation"
+# Flags from a test have only a zero flag: N, C and V are not computed.
+ends = run([logical_imm(1, 3, 1, 0, 7, 9, 31)], regs(x9=field(0)))
+assert glue.nzcv_parts(ends[0].flags) == (None,) * 4
+assert refused([logical_imm(1, 3, 1, 0, 7, 9, 31), b_cond(2, MI)], regs(x9=field(0))).startswith("condition mi")
+# A CCMP forks on its own condition, then decides on the comparison or the immediate.
+# CMP x9, #0 ; CCMP x8, #0, #8, NE (N set by the immediate) ; B.MI: MI holds where
+# X9 is zero (taken), and where it is not, X8 - 0 with X8 known decides.
+cc = [add_imm(1, 1, 1, 0, 9, 31), ccmp_imm(1, 1, 0, NE, 8, 8), b_cond(2, MI), movz(0, 1)]
+ends = run(cc, regs(x9=field(0), x8=const(0)))
+assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, True], "taken where X9 is zero only"
+ends = run(cc, regs(x9=field(0), x8=const(2**63)))
+assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, False], "taken on both paths"
+assert refused(cc, regs(x9=field(0), x8=field(8))).startswith("condition mi")
+ends = run(cc, regs(x9=const(0), x8=field(8)))
+assert len(ends) == 1 and ends[0].regs["x0"] != const(1), "the immediate alone decides"
+assert glue.nzcv_parts(run(cc[:2], regs(x9=field(0), x8=const(0)))[0].flags) == (None,) * 4
 
 # A word nothing decodes stops with its own text, and the report names its class.
 assert refused([0xfa401904 ^ 0x00000010]) == f"instruction {0xfa401904 ^ 0x10:08x}"

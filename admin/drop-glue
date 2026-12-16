@@ -28,7 +28,10 @@ that reached it, and how many paths stopped there.
 AArch64 flags stay symbolic where their operands are: CCMP and CCMN keep the
 comparison, the condition and the NZCV immediate, so a later branch or CSEL
 forks on the condition and the comparison, and a path is pruned only on a
-value both sides know. Conditions other than EQ and NE need known operands.
+value both sides know. ADDS, SUBS, CCMP and CCMN with known operands give N, Z,
+C (carry for adds, not-borrow for subs) and V (signed overflow) exactly, and
+B.cond and CSEL take all 16 condition codes from them. With a symbolic operand
+only the zero flag is computed, so conditions other than EQ and NE stop.
 """
 from copy import deepcopy
 from functools import cache
@@ -354,14 +357,25 @@ class State:
     def holds(self, flags, cond):
         """Each outcome of AArch64 condition code cond, with the path on which it holds.
 
-        Known flags decide every condition, so a path they rule out is never
-        explored. Flags with symbolic operands are decided by their zero flag
-        alone, so only EQ and NE."""
+        Flags known on every path decide every condition they cover, so a path
+        they rule out is never explored. A CCMP or CCMN forks on its own
+        condition and then decides on the comparison or the immediate. Other
+        flags with symbolic operands are decided by their zero flag alone, so
+        only EQ and NE; a condition that reads another unknown flag stops."""
         if cond >> 1 == 7:
             return [(True, self)]
-        known = known_nzcv(flags)
-        if known is not None:
-            return [(cond_holds(known, cond), self)]
+        parts = nzcv_parts(flags)
+        if all(parts[k] is not None for k in COND_FLAGS[cond >> 1]):
+            return [(cond_holds(tuple(x or 0 for x in parts), cond), self)]
+        if flags and flags[0] == "ccmp":
+            _, inner_cond, prev, inner, nzcv = flags
+            out = []
+            for held, q in self.holds(prev, inner_cond):
+                if held:
+                    out.extend(q.holds(inner, cond))
+                else:
+                    out.append((cond_holds(imm_nzcv(nzcv), cond), q))
+            return out
         require(cond in (0, 1), f"condition {CONDS[cond]} on flags this model cannot decide")
         return [(zf == (cond == 0), q) for zf, q in self.decide(flags)]
 
@@ -391,24 +405,46 @@ def alu_nzcv(op, a, b, width):
     return (sr, int(r == 0), full >> bits, int(v))
 
 
-def known_nzcv(flags):
-    """The (N, Z, C, V) a flags value holds on every path, or None if it depends on a symbol."""
+# The NZCV flags (0 N, 1 Z, 2 C, 3 V) each condition code pair reads.
+COND_FLAGS = [(1,), (2,), (0,), (3,), (1, 2), (0, 3), (0, 1, 3), ()]
+
+
+def imm_nzcv(nzcv):
+    """The (N, Z, C, V) of a CCMP or CCMN's 4-bit NZCV immediate."""
+    return (nzcv >> 3 & 1, nzcv >> 2 & 1, nzcv >> 1 & 1, nzcv & 1)
+
+
+def nzcv_parts(flags):
+    """The (N, Z, C, V) a flags value holds on every path, each None where it depends on a symbol.
+
+    ADDS and SUBS with two known operands give all four, exactly. With a
+    symbolic operand, or flags from a compare or test, none are known here:
+    their zero flag is decided by forking, and the rest are not computed."""
+    unknown = (None,) * 4
     if flags is None:
-        return None
+        return unknown
     if flags[0] == "alu":
         _, op, a, b, width = flags
         if a and a[0] == "const" and b and b[0] == "const":
             return alu_nzcv(op, a[1], b[1], width)
-        return None
+        return unknown
     if flags[0] == "ccmp":
         _, cond, prev, inner, nzcv = flags
         if cond >> 1 == 7:
-            return known_nzcv(inner)
-        pk = known_nzcv(prev)
-        if pk is None:
-            return None
-        return known_nzcv(inner) if cond_holds(pk, cond) else (nzcv >> 3 & 1, nzcv >> 2 & 1, nzcv >> 1 & 1, nzcv & 1)
-    return None
+            return nzcv_parts(inner)
+        pk = nzcv_parts(prev)
+        if not all(pk[k] is not None for k in COND_FLAGS[cond >> 1]):
+            return unknown
+        if cond_holds(tuple(x or 0 for x in pk), cond):
+            return nzcv_parts(inner)
+        return imm_nzcv(nzcv)
+    return unknown
+
+
+def known_nzcv(flags):
+    """The (N, Z, C, V) a flags value holds on every path, or None if any depends on a symbol."""
+    parts = nzcv_parts(flags)
+    return None if None in parts else parts
 
 
 def cond_holds(nzcv, cond):
@@ -895,8 +931,10 @@ def arm_step(p, obj, code, relocs, pc):
         require(not link, "local call")
         return nxt(pc + 4 * simm(w & 0x3ffffff, 26))
     if w & 0xff000010 == 0x54000000:
-        require(w & 15 in (0, 1) and pc not in rel, f"b.cond {w & 15}")
-        return branch(p.flags, pc + 4 * simm((w >> 5) & 0x7ffff, 19), w & 15 == 0)
+        # B.cond with any condition code, AL and NV included, which both branch.
+        require(pc not in rel, "b.cond relocation")
+        target = pc + 4 * simm((w >> 5) & 0x7ffff, 19)
+        return [(q, obj, q.fn, target if held else i) for held, q in p.holds(p.flags, w & 15)]
     if w & 0x7e000000 == 0x34000000:
         # CBZ and CBNZ leave NZCV alone.
         require(pc not in rel, "cbz relocation")
