@@ -1,5 +1,3 @@
-// boring-sys emits link paths its build lacks; see UPSTREAM.md "boring-sys emits link search paths its build does not create".
-#![cfg_attr(target_os = "macos", allow(linker_messages))]
 #[cfg(unix)]
 use boring_sys as b;
 #[cfg(unix)]
