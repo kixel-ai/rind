@@ -5203,7 +5203,9 @@ EMSA-PKCS1-v1_5's encoding check and EMSA-PSS-VERIFY. A key encodes its
 PKCS#1 DER on first use, not at load, so no loader runs the ASN.1 encoder,
 which the translation leaves opaque. The loaders assume
 that the entry guard holds and `Runs`, and each `verify`
-theorem `Runs`, `Sha256Blocks`, messages of at most `maxInput` bytes, and
+theorem `Runs`, the selected hash's block assumption (`Sha1Blocks` for
+SHA-1, `Sha256Blocks` for SHA-256, `RunsSha512` for SHA-384 and SHA-512),
+messages of at most `maxInput` bytes, and
 `MontProducts k`, that `low::x86_64::mont`'s products
 return their results at the modulus's width of k words, and
 `IfmaCheckReturns`, that the CPU check for AVX-512 IFMA returns.
@@ -5958,7 +5960,7 @@ tier covers other Poly1305 implementations, so it cannot carry this ✓.
   key pair's public key.
 - `Rind/X86_64/P384Ecdsa.lean` and `Rind/X86_64/P384Signature.lean`, on both
   targets, over `Rind/<Arch>/P384KeyCheck.lean`, one per target: the same for
-  P-384 with SHA-384.
+  P-384 with a digest of any length, SHA-384 among them.
 - `Rind/X86_64/P521Ecdsa.lean` and `Rind/X86_64/P521Signature.lean`, on both
   targets, over `Rind/<Arch>/P521KeyCheck.lean`, one per target: the same for
   P-521 with SHA-512.

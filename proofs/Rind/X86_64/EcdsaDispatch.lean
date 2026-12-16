@@ -1251,7 +1251,9 @@ def high.signature.ecdsa.PublicKey.new (algorithm : high.signature.ecdsa.Verific
 /-- `PublicKey::verify`, whose P-256 verifier's `verify` is
 `VerifyingKey::verify::<Sha256>`, P-384 verifier's
 `VerifyingKey::verify::<Sha384>`, and P-521 verifier's
-`VerifyingKey::verify::<Sha512>`, or for `Asn1`, `verify_asn1`. -/
+`VerifyingKey::verify::<Sha512>`, or for `Asn1`, `verify_asn1`. Those pairs
+are the dedicated constructors; another curve and hash combination calls the
+stored verifier callback through `Key.Other`. -/
 def high.signature.ecdsa.PublicKey.verify (self : high.signature.ecdsa.PublicKey)
     (message signature : Slice Std.U8) : Result (core.result.Result Unit error.Error) :=
   match self.key with
