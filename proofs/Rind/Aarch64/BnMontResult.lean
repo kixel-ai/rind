@@ -52,14 +52,14 @@ theorem reduce_mod {A B N R T Q : Nat} (hN : 0 < N) (cop : Nat.Coprime R N)
     rw [← Nat.mul_assoc R]
     exact eq.trans (by simpa only [one_mul] using (inv.mul_right (A*B)).symm)
 
-theorem output (v : Valid p s) (h : Result (p.a s) (p.b s) (p.n s) t p.k p.k)
+theorem output (inverse : (val (p.n s) p.k * (p.w s).toNat + 1) % 2^64 = 0) (h : Result (p.a s) (p.b s) (p.n s) t p.k p.k)
     (out : Prefix u.vg.mem p.z (chosen t (p.n s) p.k) p.k)
     (bound : val (p.a s) p.k * val (p.b s) p.k ≤ 2^(64*p.k) * val (p.n s) p.k) :
     val (words u.vg.mem p.z) p.k =
       spec.holInverseMod (val (p.n s) p.k) (2^(64*p.k)) * (val (p.a s) p.k * val (p.b s) p.k) %
         val (p.n s) p.k := by
   have odd : val (p.n s) p.k % 2 = 1 := by
-    have he := congrArg (· % 2) v.inverse
+    have he := congrArg (· % 2) inverse
     rw [Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2 ^ 64), Nat.add_mod, Nat.mul_mod] at he
     by_contra hne
     rw [show val (p.n s) p.k % 2 = 0 by omega] at he

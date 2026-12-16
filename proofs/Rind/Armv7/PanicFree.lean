@@ -29,18 +29,6 @@ theorem x25519_agree_panic_free {o : Option low.arm.cpu.HaveNeon} (h : Runs) (hi
     PanicFree (high.agreement.PrivateKey.agree key peer) :=
   .of_spec (x25519_agree h hi key k hk peer)
 
-/-- `PublicKey::new` for Ed25519 never panics, and neither does `verify` with
-any key it returns. -/
-theorem ed25519_verify_panic_free (h : Runs) (hs : RunsSha512) (key : Slice U8) :
-    high.signature.ed25519.PublicKey.new key ⦃ r =>
-      ∀ pk, r = .Ok pk → ∀ msg sig : Slice U8, msg.length < 2 ^ 32 →
-        PanicFree (high.signature.ed25519.PublicKey.verify pk msg sig) ⦄ := by
-  apply WP.spec_mono (ed25519_public_key_new h hs key)
-  rintro r hr pk rfl msg sig hm
-  split_ifs at hr
-  simp at hr
-  exact .of_spec (hr msg sig hm)
-
 /-! ## AEAD opening -/
 
 section

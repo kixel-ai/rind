@@ -125,9 +125,9 @@ check() {
     shopt -s nullglob
     for file in "$workflows"/*.yml "$workflows"/*.yaml; do
         # Reusable workflow calls take their limits from the called jobs.
-        # public-async-remaining and azure-bench-workflow size these on migration.
+        # azure-bench-workflow sizes bench on migration.
         case ${file##*/} in
-            bench.yml | build.yml | coverage.yml | miri.yml | x86-cpu.yml) ;;
+            bench.yml) ;;
             *)
                 missing=$(yq '.jobs | to_entries | .[] | select(.value.uses == null and .value.timeout-minutes == null) | .key' "$file")
                 if [[ -n "$missing" ]]; then

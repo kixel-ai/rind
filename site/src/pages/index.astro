@@ -5,10 +5,15 @@ import Matrix from "../components/Matrix.svelte";
 import Base from "../layouts/Base.astro";
 import { matrix } from "../lib/matrix";
 import * as landing from "../lib/landing";
-import { html } from "../lib/markdown";
+import { cell, html } from "../lib/markdown";
 import { home } from "../lib/pages";
+import { progress } from "../lib/verified";
 
 const [first, second] = landing.headline.split(/(?<=\.) /);
+const barWidth = 200;
+const fullWidth = progress.total ? (progress.full / progress.total) * barWidth : 0;
+const assumedWidth = progress.total ? (progress.assumed / progress.total) * barWidth : 0;
+const partialWidth = progress.total ? (progress.partial / progress.total) * barWidth : 0;
 ---
 
 <Base page={home} title={`rind · ${landing.headline}`}>
@@ -17,6 +22,18 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 			<div class="pitch">
 				<h1>{first} <span>{second}</span></h1>
 				<p>{landing.subline}</p>
+				<p class="disclosure" set:html={cell(landing.disclosure)} />
+				<a class="progress" href="/verified" aria-label={`Proof progress across ${progress.hosts} benchmark CPUs: ${progress.full} of ${progress.total} audited, ${progress.assumed} of ${progress.total} unaudited`}>
+					<svg class="bar" viewBox={`0 0 ${barWidth} 6`} width={barWidth} height="6" aria-hidden="true">
+						<rect x="0" y="0" width={barWidth} height="6" rx="3" class="track" />
+						{fullWidth > 0 && <rect x="0" y="0" width={fullWidth} height="6" rx="3" class="full" />}
+						{assumedWidth > 0 && <rect x={fullWidth} y="0" width={assumedWidth} height="6" rx="3" class="assumed" />}
+						{partialWidth > 0 && <rect x={fullWidth + assumedWidth} y="0" width={partialWidth} height="6" rx="3" class="partial" />}
+					</svg>
+					<span class="counts">
+						<strong>{progress.full}/{progress.total}</strong> ✓ audited · <strong>{progress.assumed}/{progress.total}</strong> ? unaudited
+					</span>
+				</a>
 				<div class="actions">
 					<a class="primary" href="#proofs">
 						How it’s proven
@@ -40,12 +57,15 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 				<div class="label">Formal verification</div>
 				<h2>{landing.proofTitle}</h2>
 				<Fragment set:html={html(landing.explanation)} />
+			</div>
+			<div>
+				<div class="guarantees" set:html={html(landing.guarantees)} />
+				<Fragment set:html={html(landing.caveat)} />
 				<nav class="links" aria-label="Verification">
-					<a href="/verified">Proofs by CPU <span aria-hidden="true">→</span></a>
-					<a href="/assumptions">Assumptions <span aria-hidden="true">→</span></a>
+					<a href="/verified">Coverage <span aria-hidden="true">→</span></a>
+					<a href="/foundations">Foundations <span aria-hidden="true">→</span></a>
 				</nav>
 			</div>
-			<div class="guarantees" set:html={html(landing.guarantees)} />
 		</section>
 
 		<section id="benchmarks">
@@ -55,25 +75,9 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 			<Matrix client:load {...matrix} />
 			<nav class="links" aria-label="Performance">
 				<a href="/benchmarks">Full report <span aria-hidden="true">→</span></a>
-				<a href="/verified">Proof sources <span aria-hidden="true">→</span></a>
+				<a href="/verified">Coverage <span aria-hidden="true">→</span></a>
 				<a href={landing.ref("method")}>Methodology <span aria-hidden="true">↗</span></a>
-			</nav>
-		</section>
-
-		<section id="algorithms">
-			<div class="label">Library</div>
-			<h2>{landing.algorithmsTitle}</h2>
-			<dl>
-				{landing.algorithms.rows.map(([use, names]) => (
-					<div>
-						<dt>{use.text}</dt>
-						<dd>{names.text}</dd>
-					</div>
-				))}
-			</dl>
-			<nav class="links" aria-label="Algorithms">
 				<a href={landing.ref("algorithms")}>Implementations by CPU <span aria-hidden="true">↗</span></a>
-				<a href="/benchmarks">Benchmark tables <span aria-hidden="true">→</span></a>
 			</nav>
 		</section>
 
@@ -89,14 +93,6 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 			</div>
 			<Adapters />
 		</section>
-		<aside>
-			<h3>{landing.candorTitle}</h3>
-			<Fragment set:html={html(landing.candor)} />
-			<nav class="links" aria-label="Security">
-				<a href={landing.ref("audit")}>Security review <span aria-hidden="true">↗</span></a>
-				<a href={landing.ref("security")}>Report a vulnerability <span aria-hidden="true">↗</span></a>
-			</nav>
-		</aside>
 	</main>
 	<footer>
 		<a href={landing.builtBy.href}>Built by {landing.builtBy.label}</a>
@@ -141,6 +137,50 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		font-size: clamp(1.1rem, 1.55vw, 1.32rem);
 		line-height: 1.52;
 		letter-spacing: -0.022em;
+	}
+	.pitch .disclosure {
+		margin-top: -1.2rem;
+		margin-bottom: 1.1rem;
+		font-size: 1rem;
+	}
+	.progress {
+		display: inline-flex;
+		flex-direction: column;
+		gap: 0.45rem;
+		margin-bottom: 1.8rem;
+		padding: 0.65rem 0.9rem;
+		border: 1px solid var(--border);
+		border-radius: 0.65rem;
+		background: var(--surface);
+		color: var(--muted);
+		text-decoration: none;
+		font-size: 0.88rem;
+		font-variant-numeric: tabular-nums;
+	}
+	.progress:hover {
+		border-color: var(--accent);
+	}
+	.progress strong {
+		color: var(--fg);
+	}
+	.progress .bar {
+		width: 100%;
+		max-width: 18rem;
+		height: 6px;
+		display: block;
+	}
+	.progress .track {
+		fill: var(--border);
+	}
+	.progress .full {
+		fill: var(--accent);
+	}
+	.progress .assumed {
+		fill: var(--muted);
+	}
+	.progress .partial {
+		fill: var(--muted);
+		opacity: 0.55;
 	}
 	.actions, nav, footer {
 		display: flex;
@@ -187,7 +227,7 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		letter-spacing: -0.056em;
 		margin: 0;
 	}
-	section :global(p), aside :global(p) {
+	section :global(p) {
 		color: var(--muted);
 		font-size: 1.08rem;
 		letter-spacing: -0.012em;
@@ -235,8 +275,7 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		font-size: 1.55rem;
 		margin: 0;
 	}
-	dl { margin: 0; }
-	#benchmarks, #algorithms { display: block; }
+	#benchmarks { display: block; }
 	.performance :global(p) { margin: 0.55rem 0; }
 	.performance :global(p:first-child) {
 		margin-top: 1.1rem;
@@ -246,29 +285,7 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		line-height: 1.34;
 	}
 	.performance :global(strong) { color: var(--accent); }
-	#algorithms dl {
-		margin-top: 1.8rem;
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		column-gap: 6%;
-	}
-	#algorithms dl div {
-		padding: 1rem 0;
-		border-top: 1px solid var(--border);
-	}
-	#algorithms dt { font-weight: 600; }
-	#algorithms dd {
-		margin: 0.2rem 0 0;
-		color: var(--muted);
-	}
 	#start { align-items: start; }
-	aside {
-		padding: clamp(1.3rem, 3vw, 2.4rem);
-		margin-bottom: 4rem;
-		border-radius: 1rem;
-		background: var(--surface);
-	}
-	aside :global(p) { max-width: 76ch; }
 	footer {
 		justify-content: space-between;
 		padding-block: 2rem;
@@ -291,11 +308,8 @@ const [first, second] = landing.headline.split(/(?<=\.) /);
 		}
 		header { padding-top: 2.7rem; }
 		h1 { font-size: clamp(2rem, 10.6vw, 4.8rem); }
-		section :global(p), aside :global(p) { font-size: 1rem; }
+		section :global(p) { font-size: 1rem; }
 		.pitch p { margin-block: 1.3rem 1.6rem; }
-	}
-	@media (max-width: 38rem) {
-		#algorithms dl { grid-template-columns: 1fr; }
 	}
 	@media (max-width: 28rem) {
 		.actions a { height: 3rem; font-size: 0.9rem; }

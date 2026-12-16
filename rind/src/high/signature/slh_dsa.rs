@@ -194,9 +194,9 @@ impl<P: ParameterSet> KeyPair<P> {
     /// make, which costs as much as generating the key.
     pub fn from_pkcs8(der: &[u8]) -> Result<Self, Error> {
         let _entry = low::Entry::new_secret();
-        let p8 = pkcs8::Key::decode(der, &[P::ALGORITHM.oid], None)?;
-        let key = Self::from_pair(slhdsa::KeyPair::from_secret_key(p8.private_key())?);
-        match p8.public_key() {
+        let (private, public) = pkcs8::Key::decode(der, &[P::ALGORITHM.oid], None)?.into_parts();
+        let key = Self::from_pair(slhdsa::KeyPair::from_secret_key(private)?);
+        match public {
             Some(public_key) if public_key != key.public.as_ref() => {
                 Err(KeyFormatError::MismatchedPkcs8PublicKey.into())
             }

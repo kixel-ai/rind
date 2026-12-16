@@ -20,12 +20,12 @@
 
 ## What does Lean prove?
 
-We model assembly instruction by instruction in [Lean][lean] and check the models against hardware.
-For routines from [s2n-bignum][s2n], we import theorems proved in HOL Light.
+We use formal verification to prove that Rind is correct and safe for every possible input.
+Each proven assembly routine is modeled instruction by instruction in [Lean][lean], and the models are tested against real CPUs and emulators.
 [Charon][charon] and [Aeneas][aeneas] translate the Rust wrappers into Lean.
 
-We use Lean to prove these properties for individual routines.
-Here are x86-64 examples from AES-GCM and ML-KEM-768.
+Lean can then prove certain properties for every input, *without* running the code.
+For example, some of our x86-64 proofs for AES-GCM and ML-KEM-768:
 
 - **[Correctness][theorem]** For every valid input, the result matches the specification.
 - **[Input validation][theorem]** Rind returns an error for invalid parameters, such as a key of the wrong length.
@@ -33,36 +33,39 @@ Here are x86-64 examples from AES-GCM and ML-KEM-768.
 - **[Memory safety][bounds-proof]** All reads and writes stay within the allowed memory regions.
 - **[Zeroing][wipe-proof]** On return, the routine’s scratch space and temporary registers hold no secret-derived data.
 
-[Browse proofs by operation and CPU][coverage] · [Check the assumptions][trust] · [Run the proofs][proofs]
+Not everything is proven in Lean yet, and some routines use the proofs from [s2n-bignum][s2n] in HOL Light instead.
+Every routine includes many layers of additional validation; see [Rigor][rigor].
+
+[Browse proofs by operation and CPU][coverage] · [Check the foundations][trust] · [Run the proofs][proofs]
 
 ## Benchmarks
 
 <!-- comparison: `admin/bench-report render` writes this table -->
 Across TLS 1.3 primitives, Rind is **1.35× faster than aws-lc-rs** and **2.10× faster than OpenSSL**.
 
-We take the geometric mean of throughput ratios within each TLS family, then give each family equal weight in the geometric mean across 11 families (204 matched cases on 6 CPUs). Only cases every library ran count toward the overall result.
+This is possible because formal proofs let LLMs hyper-optimize for specific architectures, CPU features and input sizes. For example, AES-GCM runs different code for a 32-byte record than for a 16 KB one, and on a Ryzen 9 than on an Intel Core Ultra.
 
 Each row compares time to Rind on matching inputs. Lower is better.
 
 | Algorithm | rind | aws-lc-rs | OpenSSL | ring | graviola | RustCrypto + dalek | libcrux |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | TLS 1.3 overall | 1.00× ◐ | 1.35× ◐ | 2.10× | 1.50× | 1.52× ◐ | 2.65× | 6.41× ◐ |
-| AES-128-GCM | 1.00× ✓ | 1.63× | 1.92× | 1.62× | 1.90× | 3.09× | 14.38× |
-| AES-256-GCM | 1.00× ✓ | 1.60× | 1.83× | 1.55× | 1.89× | 3.08× | 17.21× |
-| ChaCha20-Poly1305 | 1.00× ✓ | 1.22× | 1.50× | 1.18× | 2.14× | 4.03× | 3.04× ✓ |
-| X25519 | 1.00× ✓ | 1.17× ◐ | 2.19× | 2.00× | 1.13× ◐ | 2.16× | 2.73× ✓ |
-| ECDH P-256 | 1.00× ✓ | 1.17× | 1.96× | 1.27× | 1.25× | 5.83× | 6.83× ✓ |
-| ML-KEM-768 | 1.00× ✓ | 1.85× | 3.95× | - | 1.38× | 8.95× | 2.98× |
-| Ed25519 | 1.00× ✓ | 1.33× ◐ | 3.75× | 2.32× | 1.25× ◐ | 1.93× | 4.59× ✓ |
-| ECDSA P-256 | 1.00× ✓ | 1.42× | 1.99× | 1.50× | 1.39× | 5.79× | 16.71× ✓ |
+| AES-128-GCM | 1.00× ? | 1.63× | 1.92× | 1.62× | 1.90× | 3.09× | 14.38× |
+| AES-256-GCM | 1.00× ? | 1.60× | 1.83× | 1.55× | 1.89× | 3.08× | 17.21× |
+| ChaCha20-Poly1305 | 1.00× ? | 1.22× | 1.50× | 1.18× | 2.14× | 4.03× | 3.04× ✓ |
+| X25519 | 1.00× ? | 1.17× ◐ | 2.19× | 2.00× | 1.13× ◐ | 2.16× | 2.73× ✓ |
+| ECDH P-256 | 1.00× ? | 1.17× | 1.96× | 1.27× | 1.25× | 5.83× | 6.83× ✓ |
+| ML-KEM-768 | 1.00× ? | 1.85× | 3.95× | - | 1.38× | 8.95× | 2.98× |
+| Ed25519 | 1.00× ? | 1.33× ◐ | 3.75× | 2.32× | 1.25× ◐ | 1.93× | 4.59× ✓ |
+| ECDSA P-256 | 1.00× ? | 1.42× | 1.99× | 1.50× | 1.39× | 5.79× | 16.71× ✓ |
 | RSA-PSS | 1.00× ◐ | 1.29× | 1.66× | 1.58× | 1.90× | 5.11× | 23.81× ✓ |
-| ML-DSA keygen & sign | 1.00× ✓ | 1.59× | 6.78× | - | - | 8.79× | 2.32× |
-| SHA-256 | 1.00× ✓ | 1.24× | 1.78× | 1.16× | 1.10× | 1.08× | 5.69× ✓ |
+| ML-DSA keygen & sign | 1.00× ? | 1.59× | 6.78× | - | - | 8.79× | 2.32× |
+| SHA-256 | 1.00× ? | 1.24× | 1.78× | 1.16× | 1.10× | 1.08× | 5.69× ✓ |
 | HPKE for ECH | 1.00× | 1.65× | - | - | - | 2.56× | 6.81× |
-| QUIC headers | 1.00× ✓ | 1.42× | - | 1.54× | - | - | - |
+| QUIC headers | 1.00× ? | 1.42× | - | 1.54× | - | - | - |
 | X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
 
-✓ fully proven · ? proven under an assumption · ◐ partly proven · `-` no measurement
+✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
 <!-- end comparison -->
 
 **[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]
@@ -221,7 +224,8 @@ code retains its original licenses, listed in [LICENSE].
 [wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
-[trust]: https://rind.kixel.me/assumptions
+[trust]: https://rind.kixel.me/foundations
+[rigor]: https://rind.kixel.me/rigor
 [switch]: https://rind.kixel.me/from
 [Graviola]: https://github.com/ctz/graviola
 [docs]: https://docs.rs/rind/

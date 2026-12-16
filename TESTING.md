@@ -326,7 +326,9 @@ secret names a zeroing test, or says why it has none.
   [VG's NEON artifacts](proofs/Rind/VgAudit/Artifacts/ChaCha20Poly1305/AArch64.lean) cover seal,
   open and their callees at all lengths. SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`;
   qemu samples VG's NEON paths in `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`;
-  BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, and on aarch64 the Rust around VG's SVE2
+  BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, incremental sealing with 1024- and
+  1089-byte pieces on x86_64 (AVX2 where available) and aarch64 (NEON) in
+  `test::binsec::ct_binsec_chacha20_poly1305_sealer`, and on aarch64 the Rust around VG's SVE2
   seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg`;
   qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
 - **Zeroing** `zeroing::aead`
@@ -604,7 +606,8 @@ secret names a zeroing test, or says why it has none.
 
 - **Exports** `agreement::X448`
 - **Vectors** `x448_test`, `x448_asn_test`, RFC 7748 sections 5.2 and 6.2 including 1,000
-  iterations. Lean checks the RFC 7748 specification against `x448_test` and random rind
+  iterations, and `mid::x448::test::clamped_multiple_of_order` for 4L and an alias.
+  Lean checks the RFC 7748 specification against `x448_test` and random rind
   exchanges. The ACVP XECDH files omit Curve448.
 - **Fuzz target** none, `fuzz::kx` compares with aws-lc-rs, which lacks X448
 - **Differential test** `crosschecks_curves::ecdh_scalars::x448`
@@ -625,7 +628,7 @@ secret names a zeroing test, or says why it has none.
   `mid::p384::test::vg_public_key_matches_comb`
 - **Fuzz target** `fuzz::kx`, `fuzz::keys`
 - **Differential test** `crosschecks_curves::*::ecdh`, `crosschecks_curves::*::ecdh_stored`,
-  `crosschecks_curves::ecdh_scalars::p256`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::ecdh_scalars::p256`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
@@ -830,7 +833,7 @@ secret names a zeroing test, or says why it has none.
   `crosschecks_curves::ecdsa_digest::theirs_verify_ours`,
   `crosschecks_curves::ecdsa_digest::fixed_cross_hash`,
   `crosschecks_curves::pkcs8_attributes::ecdsa_and_rsa_refuse_v2`,
-  `crosschecks_curves::pkcs8_attributes::attributes`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::pkcs8_attributes::attributes`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
@@ -861,7 +864,7 @@ secret names a zeroing test, or says why it has none.
   `low::aarch64::p384_vg::verify_matches_wycheproof`
 - **Fuzz target** `fuzz::verify`, `fuzz::keys`
 - **Differential test** `crosschecks_curves::*::public_key_forms`,
-  `crosschecks_curves::ecdsa_digest::ours_verify_theirs`, `crosschecks_curves::*::ec_oracle`
+  `crosschecks_curves::ecdsa_digest::ours_verify_theirs`, `crosschecks_curves::*::ec_oracle::*`
 - **Independent oracle** RustCrypto's `p256`, `p384`, and `p521` on x86_64 and aarch64; on armv7
   and portable, where rind, aws-lc-rs, and `p521` run fiat-crypto's field arithmetic, libcrux's
   `libcrux-p256` for P-256 and the textbook reference in `rind-tests/tests/oracle/reference.rs`,
@@ -1226,9 +1229,9 @@ removes.
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
 On aarch64 macOS, `sh/subshell.sh prove -- admin/prove lean` translates
-every target and builds the Lean proofs. It cannot run the intrinsic vectors, which need an
-x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
-it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
+every target and builds the Lean proofs. It skips the intrinsic vectors,
+which need an x86_64 CPU with AVX2, and the LRAT certificate check, which
+needs Linux. It reports both omissions, exits nonzero and computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
 On a native Windows x86_64 host, in Git for Windows' bash with
 [CONTRIBUTING.md](CONTRIBUTING.md#windows)'s setup, `admin/prove lean` runs
@@ -1236,8 +1239,9 @@ without nix or WSL: it runs itself through `admin/windows-shell`, which
 provides what the `prove` dev shell does, Charon and Aeneas from
 kixel-ai/aeneas's Windows builds of the pinned releases
 ([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
-translations as Linux and runs the intrinsic vectors, so it runs every Lean
-check, including `dalek`. Like macOS, it computes no cache key. The HOL Light proofs, `vg`, the
+translations as Linux and runs the intrinsic vectors and `dalek`. It reports
+the missing LRAT certificate check and exits nonzero. Like macOS, it
+computes no cache key. The HOL Light proofs, `vg`, the
 cosimulation, and `bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
@@ -1250,7 +1254,8 @@ Copy guards run only for selected architectures. The special target
 assembly and drop glue, on both Linux targets. See [release Rust](proofs/README.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
 Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
-the compiled axiom audit, and the rest of the proof suite.
+the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
+(`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.
 
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks
@@ -1302,20 +1307,20 @@ organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
 `build`, `sanitizers`, `coverage`, `lints`, `prove`,
-and `regenerate` run daily. On `kixel-ai/rind`'s `main`, `lints`'s `powerset`
-and the Nix-backed x86_64 Linux jobs in `prove` use the `public-async`
-runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
+and `regenerate` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
+x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
+`build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
+`public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
 runners, as do the ARM jobs and `prove`'s selector. Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
 tier, including `rs-extended`, and reuses matching public passes. This covers
 tasks the diff-scoped gates omit. To rerun them all locally without reusing
 passes, run `just ci --all`. OpenSSF `Scorecard` scores main on Monday and whenever branch
 protection changes, and runs only on main. `prove` also runs each push to main that reaches it,
-checking the bytes, and the HOL Light proofs and the cosimulation
-that main has not passed on the same inputs; a release waits for that run to
-pass. No workflow checks the Lean proofs, which outgrew the hosted runner's
-90 minutes: run `admin/prove lean` locally until a self-hosted runner does,
-and no release publishes until then. Each runs on demand with
+checking the bytes, plus the Lean proofs, HOL Light proofs and cosimulation
+that main has not passed on the same inputs. A release waits for that run to
+pass. The nightly and dispatch always run strict `admin/prove lean`, including
+fresh kernel replay and the compiled axiom audit. Each runs on demand with
 `gh workflow run <name> --ref <branch>`; a dispatched `bench` measures every
 bench target unless `-f benches='aes_gcm sha2'` names the ones to measure,
 and each CPU-tier row then times only those of them it covers.
@@ -1364,6 +1369,24 @@ posts a scheduled run that fails, times out, or is cancelled to Discord: a
 job past its timeout ends cancelled, so a suite that stops finishing alerts
 like one that fails.
 
+### Hosted baseline for the second public-async rollout
+
+Wall times exclude queue wait. Each job has one limit across runners.
+The initial limits allow roughly twice the slowest hosted row for cold
+builds and contention. SDE replay keeps its existing hour for expensive
+signatures. Miri interprets all three targets on an x86_64 host.
+
+| Hosted run | Job | Wall time | Limit (minutes) |
+| --- | --- | ---: | ---: |
+| [Check](https://github.com/kixel-ai/rind/actions/runs/49743361057) | Check | 26m46s | 60 |
+| [miri](https://github.com/kixel-ai/rind/actions/runs/49116452557) | i686 / s390x / x86_64 | 136m15s / 145m59s / 147m12s | 300 |
+| [x86-cpu](https://github.com/kixel-ai/rind/actions/runs/49181668047) | build / slowest check (Diamond Rapids) | 7m14s / 60m13s | 20 / 135 |
+| [coverage](https://github.com/kixel-ai/rind/actions/runs/49752867057) | x86 native / portable | 20m14s / 77m50s | 180 |
+| [build](https://github.com/kixel-ai/rind/actions/runs/49752444726) | wasm / slowest qemu (powerpc) / portable | 8m00s / 92m52s / 12m43s | 20 / 200 / 30 |
+| [fuzz](https://github.com/kixel-ai/rind/actions/runs/49001267632) | slowest SDE replay (frost) | 4m39s | 60 |
+
+All rows above passed. The separate hosted coverage gate failed.
+
 ### public-async canary
 
 On 2026-12-15 UTC, a [push to main](https://github.com/kixel-ai/rind/actions/runs/49450421899)
@@ -1401,11 +1424,93 @@ before. The diffs selected six tasks including the ledger, 21 including Rust
 tests, and three without either, respectively. The waits show no queue
 regression in this sample. The builds did different work.
 
-The unscoped [lint](https://github.com/kixel-ai/rind/actions/runs/49470909612)
-and [proof](https://github.com/kixel-ai/rind/actions/runs/49470909634)
-dispatches at 05:25 UTC started before the interpreter fix. At 05:36 UTC
-hosted ARM Clippy had passed in 3m04s, but powerset and x86 VG had each
-waited over ten minutes for a slot.
+The Dec 15 [lint dispatch](https://github.com/kixel-ai/rind/actions/runs/49470909612)
+passed powerset after 44m54s queued and 11m05s running. The
+[scheduled repeat](https://github.com/kixel-ai/rind/actions/runs/49554670568)
+passed after 43s and 2m44s, against [2s and 5m53s on hosted Ubuntu](https://github.com/kixel-ai/rind/actions/runs/49236057197).
+During the Dec 16 proofs, [powerset](https://github.com/kixel-ai/rind/actions/runs/49753029066)
+again passed after 26m20s queued and 3m28s running.
+Raising the powerset limit from 12 to 25 minutes on all runners allows
+more than twice the longest measured execution. Proof limits stay unchanged.
+
+The [proof dispatch](https://github.com/kixel-ai/rind/actions/runs/49470909634)
+preceded the interpreter fix. The [scheduled run](https://github.com/kixel-ai/rind/actions/runs/49553580273/attempts/1)
+checked it without reading push caches. Times below are wait / wall time.
+A stop means the runner reported shutdown, not a job timeout.
+
+| public-async job | Dispatch | Scheduled |
+| --- | ---: | ---: |
+| bytes | 1m14s / 89m51s stopped | 145m50s / 50s stopped |
+| keys | 63m33s / 13s | 146m52s / 14s |
+| HOL Light aarch64 | 46m21s / 13m55s | 85m31s / 5m21s |
+| HOL Light x86_64 | 31m20s / 32m31s stopped | 90m54s / 20m43s |
+| HOL Light armv7 | 31m15s / 32m32s stopped | 86m51s / 16m57s |
+| cosim | 58m37s / 22m44s failed | 146m48s / 8m46s |
+| VG x86_64 | 56m01s / 35m08s stopped | 127m25s / 17m07s |
+| spec-server-build | 11m30s / 33m22s | 144m33s / 2m07s stopped |
+| spec-tests rest | 39m12s / 7m00s stopped | skipped |
+| spec-tests slhdsa | 39m59s / 6m13s stopped | skipped |
+
+The [Dec 16 rerun](https://github.com/kixel-ai/rind/actions/runs/49553580273/attempts/2)
+repeated the interrupted jobs on the Dec 15 revision. The
+[next nightly](https://github.com/kixel-ai/rind/actions/runs/49752329917)
+ran on newer main. Both skipped push caches. Times are wait / wall time.
+
+| Job | Rerun | Next nightly |
+| --- | ---: | ---: |
+| bytes | 2s / 30m45s failed | 7m24s / 44m41s |
+| spec-server-build | 2s / 2m27s | 2m41s / 4m41s |
+| spec-tests rest | 15m56s / 4m49s | 41m27s / 7m35s |
+| spec-tests slhdsa | 2s / 15m52s | 26m37s / 14m49s |
+
+[Bytes](https://github.com/kixel-ai/rind/actions/runs/49553580273/job/153251445605)
+exited 1 when the generated x86 S2nAes.lean differed from the checked-in file.
+[Updated imports](https://github.com/kixel-ai/rind/pull/2105) were on main for
+the [successful comparison](https://github.com/kixel-ai/rind/actions/runs/49752329917/job/153266523607).
+Keep 150 minutes for bytes because the interrupted dispatch ran longer than
+twice the successful nightly. The 60-minute spec build limit covers the
+33m22s dispatch with room for a cold build. Both spec rows keep 60 minutes
+on all runners. Queue waits do not count.
+
+The other six public-async jobs also passed in that Dec 16 nightly.
+
+| Job | Wait | Wall time |
+| --- | ---: | ---: |
+| keys | 19m00s | 12s |
+| HOL Light aarch64 | 52m47s | 4m47s |
+| HOL Light x86_64 | 32m55s | 21m53s |
+| HOL Light armv7 | 37m14s | 15m32s |
+| cosim | 19m13s | 11m17s |
+| VG x86_64 | 1s | 18m58s |
+
+All ten jobs finished in one attempt across two slots while lint also
+passed. Neither the rerun nor this nightly lost a runner. The earlier
+service stops and long waits still matter when planning more work on
+these slots. This sample measures the current workload only.
+
+The [push key lookup](https://github.com/kixel-ai/rind/actions/runs/49540611103)
+took 71s including cache access. The 30-minute limit on all runners
+leaves room for cold setup. Dispatch and schedule skip the lookups.
+
+The shutdowns match azure-x64's `ci-slot-kx-async.service` stops at
+06:56:48, 07:33:18 and 16:07:26 UTC. A longer timeout cannot prevent those.
+The [fixed push](https://github.com/kixel-ai/rind/actions/runs/49666023293/job/152977188201)
+waited 2s and ran cosim in 9m10s. All four x86 shards exited successfully
+after 473–483s. The scheduled run also passed all four.
+
+In the scheduled x86 VG log, GNU time measured 16m46.56s and 2,767,012 KiB
+maximum process RSS for `admin/prove vg`. Across 17 batches, 83,573,528
+native cases and 150,380 Intel SDE cases (103 instructions requiring SHA512
+or AVX-IFMA) matched the model. Another 25,168,857 directed cases faulted
+in the model and were skipped. SDE worked inside NixOS without the Ubuntu
+sysctl. The [hosted run](https://github.com/kixel-ai/rind/actions/runs/49234489183)
+timed out at 90m20s, so x86 keeps 150 minutes on all runners. ARM keeps 90 minutes.
+
+By Dec 16 UTC the shared slice had two active runner slots and a 64 GiB
+MemoryHigh. Its peak since activation was 47,905,828,864 bytes (44.6 GiB),
+above the old 32 GiB threshold, with zero OOM kills. The peak spans the
+change and [overlapping proofs](https://github.com/kixel-ai/rind/issues/2032).
+It cannot be attributed to VG or compared directly with process RSS.
 
 [Wycheproof]: https://github.com/C2SP/wycheproof
 [CCTV]: https://github.com/C2SP/CCTV

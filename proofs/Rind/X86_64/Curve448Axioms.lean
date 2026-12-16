@@ -33,6 +33,22 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
 `Rind.X86_64.Curve448Ifma`.
 -/
 
+/-- info: rind.x86_64.curve448.witness.x448Base witnesses rind.curve448_group.x448_base; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.curve448_group.x448_base using rind.x86_64.curve448.witness.x448Base
+
+/-- info: 'rind.curve448_group.x448_base' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.curve448_group.x448_base
+
+/-- info: rind.witness.noArguments witnesses rind.curve448_group.x448_base_four_order; outside facts: [] -/
+#guard_msgs in
+#check_witness rind.curve448_group.x448_base_four_order using rind.witness.noArguments
+
+/-- info: 'rind.curve448_group.x448_base_four_order' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms rind.curve448_group.x448_base_four_order
+
 /-- info: rind.witness.noArguments witnesses rind.spec.p448_prime; outside facts: [] -/
 #guard_msgs in
 #check_witness rind.spec.p448_prime using rind.witness.noArguments
@@ -284,6 +300,37 @@ quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
 /-- info: 'rind.x86_64.curve448.Points.SigningKey.from_seed_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.x86_64.curve448.Points.SigningKey.from_seed_spec
+
+/-- info: rind.x86_64.curve448.witness.pkcs8 witnesses rind.x86_64.curve448.ed448_pkcs8_panic_free; outside facts: [rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_compress =
+     rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_compress ∧
+   rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_keypair =
+       rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_keypair ∧
+     rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_verify_vartime =
+       rind.x86_64.curve448.low.generic.curve448.ed448_verify_vartime]; additional axioms: [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.curve448.fiat_p448_add_spec,
+ rind.x86_64.curve448.fiat_p448_carry_spec,
+ rind.x86_64.curve448.fiat_p448_from_bytes_spec,
+ rind.x86_64.curve448.fiat_p448_opp_spec,
+ rind.x86_64.curve448.fiat_p448_relax_spec,
+ rind.x86_64.curve448.fiat_p448_selectznz_spec,
+ rind.x86_64.curve448.fiat_p448_sub_spec,
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.x86_64.curve448.ed448_pkcs8_panic_free using rind.x86_64.curve448.witness.pkcs8 with [rind.x86_64.ct_compare_16_generated,
+ rind.x86_64.ct_compare_bytes_generated,
+ rind.x86_64.curve448.fiat_p448_add_spec,
+ rind.x86_64.curve448.fiat_p448_carry_spec,
+ rind.x86_64.curve448.fiat_p448_from_bytes_spec,
+ rind.x86_64.curve448.fiat_p448_opp_spec,
+ rind.x86_64.curve448.fiat_p448_relax_spec,
+ rind.x86_64.curve448.fiat_p448_selectznz_spec,
+ rind.x86_64.curve448.fiat_p448_sub_spec,
+ rind.x86_64.curve448.fiat_p448_to_bytes_spec]
+
+/-- info: 'rind.x86_64.curve448.ed448_pkcs8_panic_free' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.x86_64.curve448.ed448_pkcs8_panic_free
 
 /-- info: rind.x86_64.curve448.witness.sign witnesses rind.x86_64.curve448.Points.SigningKey.sign_spec; outside facts: [rind.x86_64.curve448.low.x86_64.curve448_ifma.ed448_base_mul_compress =
      rind.x86_64.curve448.low.generic.curve448.ed448_base_mul_compress ∧

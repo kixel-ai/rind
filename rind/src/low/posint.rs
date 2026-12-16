@@ -242,18 +242,14 @@ impl<const N: usize> PosInt<N> {
     )]
     pub(crate) fn to_bytes_asn1<'a>(&self, out: &'a mut [u8]) -> Result<&'a mut [u8], Error> {
         let required_bytes = self.used * 8 + 1;
-        let out = out.get_mut(..required_bytes).ok_or(Error::WrongLength)?;
-
-        out[0] = 0x00;
-        {
-            let (_, val) = out.split_at_mut(1);
-
-            let (chunks, _) = val.as_chunks_mut::<8>();
-            for (chunk, word) in chunks.iter_mut().rev().zip(self.as_words().iter()) {
-                chunk.copy_from_slice(&word.to_be_bytes());
-            }
+        let Some(out) = out.get_mut(..required_bytes) else {
+            return Err(Error::WrongLength);
+        };
+        out[0] = 0;
+        for i in 0..self.used {
+            let end = required_bytes - i * 8;
+            out[end - 8..end].copy_from_slice(&self.words[i].to_be_bytes());
         }
-
         Ok(out)
     }
 

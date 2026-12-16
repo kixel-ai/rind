@@ -1,6 +1,8 @@
 module
 public import Rind.X86_64.Symmetric.Funs
 public import Rind.GcmStreamModel
+public import Rind.ChaChaSealerModel
+public import Rind.X86_64.Poly1305Unbounded
 @[expose] public section
 open Aeneas Aeneas.Std Result
 
@@ -452,16 +454,22 @@ The model departs from the Rust in four ways, and adds no axiom:
   and `split_last_chunk_mut` is `take` and `drop`; so does
   `RandomizedNonceKey`'s.
 
-AAD in two or more pieces takes a separate path, which no theorem covers:
-`C::seal_pieces` and `C::open_pieces`, and XChaCha20-Poly1305's, are opaque
-functions here, as is a `Sealer`'s start on such AAD. The `_of_single`
-theorems carry a result about AAD in one piece, `aead.one`, to AAD in none.
+AAD in two or more pieces takes a separate path, which no theorem covers.
+For the one-shot calls, `C::seal_pieces` and `C::open_pieces`, and
+XChaCha20-Poly1305's, are opaque functions here. The `_of_single` theorems
+carry a result about a one-shot call with AAD in one piece, `aead.one`, to
+AAD in none.
 
-For incremental AES-GCM, the two 64-bit targets also model `Sealer`.
-The live key borrow and nonce become the two methods in `GcmStreamModel`,
-the ChaCha20-Poly1305 arm stays opaque, and drops are ignored. `start`
-hashes AAD in no piece as one empty piece, where the Rust skips the hash of
-no blocks. The armv7 and MCU copies keep the Rust quote but omit this model.
+Both 64-bit targets model incremental sealing. `GcmStreamModel` captures
+the AES key borrow and nonce as two methods. `ChaChaSealerModel` tracks
+the saved keystream and `Poly1305Unbounded` handles the MAC. Drops are
+ignored. The armv7 and MCU copies keep the Rust quote but omit this model.
+
+The `Sealer` theorems also take AAD in one piece, `aead.one`. AES-GCM's start
+on two or more pieces is opaque, and its start on none hashes one empty
+piece, where the Rust skips the hash of no blocks. ChaCha20-Poly1305's start
+is modelled for any pieces, as the Rust's loop over them, but no theorem
+covers it on none or on two or more.
 
 Each `seal_in_place_append_tag` takes `InOut`'s `AsMut<[u8]>` and `Extend<&u8>`
 impls as arguments, Aeneas's structures for those traits, as the translation
@@ -728,18 +736,79 @@ def aead.RandomizedNonceKey.open_in_place (self : aead.RandomizedNonceKey) (nonc
     else fail .panic
 
 -- BEGIN incremental GCM
-/-- The other sealer is outside the AES proof. -/
-opaque aead.ChaChaState : Type
+open rind.spec.cursor rind.chacha_sealer poly_simd
+
+structure aead.ChaChaState where
+  key : mid.chacha20poly1305.ChaCha20Poly1305
+  nonce : aead.Nonce
+  cur : Cursor
+  poly : Unbounded
+  aadLen : Nat
+  len : Nat
 
 inductive aead.Sealer where
   | AesGcm (key : rind.gcm.Methods) (state : rind.gcm.State)
   | ChaCha20Poly1305 (state : aead.ChaChaState)
 
-opaque aead.ChaChaState.new : mid.chacha20poly1305.ChaCha20Poly1305 → aead.Nonce → Slice (Slice U8) →
-  Result (core.result.Result aead.ChaChaState error.Error)
-opaque aead.ChaChaState.update : aead.ChaChaState → Slice U8 →
-  Result (core.result.Result Unit error.Error × aead.ChaChaState × Slice U8)
-opaque aead.ChaChaState.finish : aead.ChaChaState → Result aead.Tag
+namespace aead.ChaChaState
+
+/-- Each input to the translated cipher is a single representable slice.
+A counter refusal here would be an internal error. -/
+def cipher (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : aead.Nonce) :
+    rind.chacha_sealer.Cipher := fun counter x => do
+  if h : (raw x).length ≤ Usize.max then
+    let (r,out) ← mid.chacha20.ChaCha20.apply_keystream ⟨g.key⟩ nonce.bytes ⟨counter⟩
+      (Slice.from (raw x) h)
+    match r with
+    | .Ok () => ok (rind.spec.bvs out.val)
+    | .Err _ => fail .panic
+  else fail .panic
+
+def feed (p : Unbounded) (x : Bytes) : Result Unbounded :=
+  if h : (raw x).length ≤ Usize.max then p.update (Slice.from (raw x) h) else fail .panic
+
+/-- `joined_len` of the AAD, before its check that a `u64` holds the sum. No
+partial sum passes the total, so checking the total refuses the same AAD. -/
+def joinedLen (aad : Slice (Slice U8)) : Nat := (aad.val.map (·.length)).sum
+
+/-- Poly1305 takes each piece in turn, then the padding of their joined length. -/
+def new (g : mid.chacha20poly1305.ChaCha20Poly1305) (nonce : aead.Nonce) (aad : Slice (Slice U8)) :
+    Result (core.result.Result aead.ChaChaState error.Error) := do
+  if joinedLen aad < 2^64 then
+    let _ ← low.entry.Entry.new_secret
+    let k ← cipher g nonce 0 (List.replicate 32 0)
+    if h : (raw k).length = 32 then
+      let p ← Unbounded.new (Std.Array.from (raw k) (n := 32#usize) h)
+      let p ← p.updates aad.val
+      let p ← feed p (padding (joinedLen aad))
+      ok (.Ok ⟨g,nonce,⟨1,[]⟩,p,joinedLen aad,0⟩)
+    else fail .panic
+  else ok (.Err .WrongLength)
+
+def update (st : aead.ChaChaState) (input : Slice U8) :
+    Result (core.result.Result Unit error.Error × aead.ChaChaState × Slice U8) := do
+  if accepted st.len input.length then
+    let _ ← low.entry.Entry.new_secret
+    let (cur,out) ← piece (cipher st.key st.nonce) st.cur (rind.spec.bvs input.val)
+    if h : (raw out).length ≤ Usize.max then
+      let buf := Slice.from (raw out) h
+      let poly ← st.poly.update buf
+      let buf ← low.ct.public_slice buf
+      ok (.Ok (),{st with cur,poly,len := st.len + input.length},buf)
+    else fail .panic
+  else ok (.Err .WrongLength,st,input)
+
+def finish (st : aead.ChaChaState) : Result aead.Tag := do
+  let _ ← low.entry.Entry.new_secret
+  let p ← feed st.poly (padding st.len)
+  let p ← feed p (BitVec.ofNat 64 st.aadLen).toLEBytes
+  let p ← feed p (BitVec.ofNat 64 st.len).toLEBytes
+  let _ ← Unbounded.new (Std.Array.repeat 32#usize 0#u8)
+  let tag ← p.finish
+  let _ ← low.ct.public_slice tag.to_slice
+  ok ⟨tag⟩
+
+end aead.ChaChaState
 
 /-- Bind the live borrow and nonce to the two translated methods. -/
 def aead.sealerMethods (g : mid.aes_gcm.AesGcm) (nonce : aead.Nonce) : rind.gcm.Methods :=
@@ -749,7 +818,7 @@ def aead.sealerMethods (g : mid.aes_gcm.AesGcm) (nonce : aead.Nonce) : rind.gcm.
 opaque aead.Sealer.new_pieces : mid.aes_gcm.AesGcm → aead.Nonce → Slice (Slice U8) →
   Result (core.result.Result aead.Sealer error.Error)
 
-/-- `Sealer::new` and the length check before the AAD loop. -/
+/-- `Sealer::new` and AES-GCM's length check before the AAD loop. -/
 def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice (Slice U8)) :
     Result (core.result.Result aead.Sealer error.Error) := do
   match key with

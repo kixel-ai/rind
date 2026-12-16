@@ -11,7 +11,3 @@ On x86_64 CPUs with AVX-512 IFMA (Ice Lake and later, Zen 4 and later), aws-lc's
 - Route (aligned to the 2026-11-18 Lean ruling): prove the dual RSAZ IFMA assembly routines in Lean on pyca/verified-garbage's vendored x86_64 instruction model (which already models AVX-512F, AVX-512VL, IFMA `vpmadd52luq`/`vpmadd52huq`, and opmask registers) against an almost-Montgomery specification, and prove the Rust driver with Aeneas.
 - Evaluate proven Karatsuba against dual RSAZ on IFMA hosts under the source-selection rule in `AGENTS.md`.
 - Upstream: offering this work to awslabs/s2n-bignum belongs to [upstream-reports](/quest/m5/upstream-reports.md), parked in m5; this quest offers nothing upstream, and reports a bug it finds as [CONTRIBUTING.md](/CONTRIBUTING.md#upstream) says (maintainer, 2026-12-04, [kixel-ai/rind#1516](https://github.com/kixel-ai/rind/pull/1516)).
-
-## Required
-
-- [RSA signing, decryption, and key generation are proven](/quest/m1/rsa-sign.md) - the CRT glue this exponentiation slots into

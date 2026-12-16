@@ -49,7 +49,7 @@ Decided with the maintainer on 2026-11-03: every operation rind exports, on ever
 
 #### Composition rule
 
-A proof of rind's Rust relies on an imported routine's published theorem only through one axiom per routine, in `proofs/Rind/<Arch>/`.
+A proof of rind's Rust relies on an imported external-prover routine's published theorem (HOL Light, Vale, SAW, NSym, fiat-crypto) only through one generated or quoted axiom per routine, in the active generated-axiom directory (`proofs/Rind/<Arch>/`, or `proofs/Foundations/Axioms/` once [quarantine-layout](/quest/m1/foundations/quarantine-layout.md) lands). Lean-verified assembly wrappers follow the same per-routine binding until [unify-ffi-axioms](/quest/m1/foundations/unify-ffi-axioms.md) replaces them with kernel-checked theorems instantiated from one shared ABI axiom per calling convention.
 
 - The axiom is about the opaque Rust wrapper around that routine, and states the theorem's postcondition over the wrapper's arguments and result as the Lean model reads them (`wordsNat` for HOL Light's `bignum_from_memory`), and nothing more. Its docstring names the theorem and links it at the pinned revision.
 - Each precondition of the theorem holds for every call safe Rust can make (no aliasing, the ABI's stack alignment), or becomes a hypothesis of the axiom. A precondition no proof discharges at every call leaves the entry a `?`, not a ✓, until a proof discharges it (the 2026-12-05 decision under "Settled choices"); rind's types can carry one, as `low::aarch64::sha512`'s `Aligned` carries the 8-byte alignment NSym's proof of `sha512_block_data_order_nohw` requires ([kixel-ai/rind#1559](https://github.com/kixel-ai/rind/issues/1559)).

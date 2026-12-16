@@ -169,8 +169,8 @@ run = "sh/dispatch.sh task compat"
 # close them. Its reproduction command names flake.nix's pinned toolchain.
 [tests.bench]
 tier = "pr"
-paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
-inputs = ["admin/bench-report", "admin/bench-report-test", "admin/apple-bytes", "admin/apple-bytes-test"]
+paths = ["docs/benchmarks.md", "README.md", "benchmarks/", "proofs/", "quest/", "flake.nix", "rind-rustls/tests/allocations.rs"]
+inputs = ["admin/bench-report", "admin/bench-report-test", "admin/lean_foundations.py", "admin/apple-bytes", "admin/apple-bytes-test"]
 run = "sh/dispatch.sh task bench"
 
 [tests.quest]
@@ -223,6 +223,7 @@ inputs = [
   "admin/check-quote-test",
   "admin/check-quote.sh",
   "admin/lean_axioms.py",
+  "admin/lean_foundations.py",
   "admin/lean_source.py",
   "admin/external-kernels",
   "admin/external-kernels-test",
@@ -347,6 +348,7 @@ paths = [
   "rind-str0m/Cargo.toml",
   "rind-object-store/README.md",
   "rind-object-store/Cargo.toml",
+  "TESTING.md",
 ]
 run = "sh/dispatch.sh task site"
 

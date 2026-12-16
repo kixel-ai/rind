@@ -3,7 +3,7 @@ public import Rind.Armv7.Nist.P384.OrderOps
 public import Rind.Armv7.Nist.P384.Coordinates
 public import Rind.Armv7.Nist.P384.Row
 public import Rind.Armv7.P384AgreementKeyLoad
-public import Rind.Armv7.EcdsaPublicKey
+public import Rind.Armv7.EcdsaPanicFree
 import Rind.HypothesisWitness
 import all Rind.FunsExternal
 import all Rind.Armv7.FunsExternal
@@ -743,6 +743,58 @@ open rind.armv7.nist.P384
 #guard_msgs in
 #print axioms rind.armv7.p384_ecdsa_public_key_new
 
+/-- info: rind.armv7.witness.p384New witnesses rind.armv7.p521_ecdsa_spki_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ o, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p521_ecdsa_spki_panic_free using rind.armv7.witness.p384New
+
+/-- info: 'rind.armv7.p521_ecdsa_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec_generated,
+ rind.armv7.sha512_block_data_order_nohw_spec_generated,
+ rind.armv7.nist.P521.fiat_p521_add_spec,
+ rind.armv7.nist.P521.fiat_p521_carry_mul_spec,
+ rind.armv7.nist.P521.fiat_p521_carry_spec,
+ rind.armv7.nist.P521.fiat_p521_carry_square_spec,
+ rind.armv7.nist.P521.fiat_p521_opp_spec,
+ rind.armv7.nist.P521.fiat_p521_relax_spec,
+ rind.armv7.nist.P521.fiat_p521_sub_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p521_ecdsa_spki_panic_free
+
+/-- info: rind.armv7.witness.p384New witnesses rind.armv7.p384_ecdsa_spki_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ o, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs (whitespace := lax) in
+#check_witness rind.armv7.p384_ecdsa_spki_panic_free using rind.armv7.witness.p384New
+
+/-- info: 'rind.armv7.p384_ecdsa_spki_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec_generated,
+ rind.armv7.sha512_block_data_order_nohw_spec_generated,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs (whitespace := lax) in
+#print axioms rind.armv7.p384_ecdsa_spki_panic_free
+
 /-- info: rind.armv7.witness.p384New witnesses rind.armv7.p384_ecdsa_public_key_new_asn1; outside facts: [(∃ e,
      rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -770,3 +822,61 @@ open rind.armv7.nist.P384
  fiat_p384_to_montgomery_spec] -/
 #guard_msgs in
 #print axioms rind.armv7.p384_ecdsa_public_key_new_asn1
+
+/-- info: rind.armv7.witness.p384Sha256Safe witnesses rind.armv7.p384_ecdsa_sha256_verify_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     (∃ t, rind.armv7.low.arm.cpu.HaveCryptoExt.check = Aeneas.Std.Result.ok t) ∧
+       ∃ t, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok t] -/
+#guard_msgs in
+#check_witness rind.armv7.p384_ecdsa_sha256_verify_panic_free using rind.armv7.witness.p384Sha256Safe
+
+/-- info: 'rind.armv7.p384_ecdsa_sha256_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha256_block_data_order_hw_spec_generated,
+ rind.armv7.sha256_block_data_order_neon_spec_generated,
+ rind.armv7.sha256_block_data_order_nohw_spec_generated,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_sha256_verify_panic_free
+
+/-- info: rind.armv7.witness.p384New witnesses rind.armv7.p384_ecdsa_sha512_verify_panic_free; outside facts: [(∃ e,
+     rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   ∃ e, rind.armv7.low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
+ (∃ e, rind.armv7.low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
+   rind.armv7.low.entry.Entry.assert_held = Aeneas.Std.Result.ok () ∧
+     ∃ o, rind.armv7.low.arm.cpu.HaveNeon.check = Aeneas.Std.Result.ok o] -/
+#guard_msgs in
+#check_witness rind.armv7.p384_ecdsa_sha512_verify_panic_free using rind.armv7.witness.p384New
+
+/-- info: 'rind.armv7.p384_ecdsa_sha512_verify_panic_free' depends on axioms: [propext,
+ Classical.choice,
+ Quot.sound,
+ rind.armv7.sha512_block_data_order_neon_spec_generated,
+ rind.armv7.sha512_block_data_order_nohw_spec_generated,
+ fiat_p384_add_spec,
+ fiat_p384_from_montgomery_spec,
+ fiat_p384_nonzero_spec,
+ fiat_p384_opp_spec,
+ fiat_p384_scalar_from_montgomery_spec,
+ fiat_p384_scalar_set_one_spec,
+ fiat_p384_scalar_to_montgomery_spec,
+ fiat_p384_selectznz_spec,
+ fiat_p384_set_one_spec,
+ fiat_p384_sub_spec,
+ fiat_p384_to_montgomery_spec] -/
+#guard_msgs in
+#print axioms rind.armv7.p384_ecdsa_sha512_verify_panic_free

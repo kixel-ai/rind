@@ -27,12 +27,6 @@ def high.rsa.spki_components (der : Slice Std.U8) :
   let r ← rind.der.high.rsa.spki_components der
   ok (componentsOfDer r)
 
-/-! RSA's PKCS#1 encoding, which a key keeps and no theorem reads. -/
-
-opaque high.rsa.VerifyingKey.to_pkcs1_der
-  : high.rsa.VerifyingKey → Slice Std.U8 →
-    Result ((core.result.Result (Slice Std.U8) error.Error) × (Slice Std.U8))
-
 /-- `Debug` for `asn1::Error`, reached only through `KeyFormatError`'s derived
 `Debug`, which no proof calls. -/
 opaque high.asn1.Error.Insts.CoreFmtDebug.fmt

@@ -7,7 +7,7 @@ public import Rind.PanicFree
 public import Rind.Der.PanicFree
 public import Rind.X86_64.KeyLoad
 public import Rind.X86_64.P521Signature
-public import Rind.X86_64.EcdsaPublicKey
+public import Rind.X86_64.EcdsaPanicFree
 -- BEGIN x86_64
 public import Rind.X86_64.RsaLoad
 -- END x86_64
@@ -46,7 +46,8 @@ dispatch they name, the key invariants the constructors establish, and for a
 message hashed in one call `maxInput` (`mid::sha2` refuses past `2^61 - 1`
 bytes by `expect`). A verification reached only through its key's
 constructor is stated within that constructor's post: every key it returns
-verifies any message and signature without panicking.
+verifies any message and signature without panicking. `EcdsaPanicFree.lean`
+states the ECDSA verifiers that pair a curve with another curve's hash.
 -/
 
 namespace rind.x86_64
@@ -102,30 +103,6 @@ theorem p521_ecdsa_from_sec1_panic_free (h : Runs) (hheld : Held) (der : Slice U
   .of_spec (p521_ecdsa_from_sec1 h hheld der)
 
 /-! ## ECDSA public keys and verification -/
-
-theorem P256.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P256.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P256.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
-
-theorem P384.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P384.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P384.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold P384.x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
-
-theorem P521.sec1Outcome_ok {α : Type} {bytes : List U8} {good : nist.Point → α → Prop} {a : α}
-    (h : P521.sec1Outcome bytes good (.Ok a)) : ∃ Q, good Q a := by
-  unfold P521.sec1Outcome at h
-  repeat' split at h
-  all_goals try (unfold P521.x962Outcome at h; repeat' split at h)
-  all_goals simp_all
-  all_goals exact ⟨_, h⟩
 
 /-- `PublicKey::new` for P-256 never panics, and neither does `verify` with
 any key it returns. -/
@@ -293,6 +270,58 @@ theorem rsa_sha256_verify_panic_free (h : Runs) (hb : Sha256Blocks) (o : Option 
       signature hm),
     .of_spec (rsa_pss_sha256_verify_spec h hb pk N E hk (mont_products o hcheck hlinux) hifma message
       signature hm)⟩
+
+/-- As `rsa_sha256_verify_panic_free`, for PSS with a salt of any length and
+for PKCS#1 v1.5 down to 1024 bits. -/
+theorem rsa_sha256_any_salt_1024_verify_panic_free (h : Runs) (hb : Sha256Blocks)
+    (o : Option low.x86_64.cpu.HaveBmi2Adx) (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o)
+    (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 message
+      signature) :=
+  have hP := mont_products o hcheck hlinux
+  ⟨.of_spec (rsa_pss_sha256_any_salt_verify_spec h hb pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_1024_sha256_verify_spec h hb pk N E hk hP hifma message signature hm)⟩
+
+/-- PKCS#1 v1.5 verification with SHA-1 never panics on a loaded key,
+whatever the signature. -/
+theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
+    (o : Option low.x86_64.cpu.HaveBmi2Adx) (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o)
+    (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_SHA1 message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 message
+      signature) :=
+  have hP := mont_products o hcheck hlinux
+  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk hP hifma message signature hm)⟩
+
+/-- PSS verification with SHA-384 or SHA-512 and a salt of any length, and
+PKCS#1 v1.5's with SHA-512 down to 1024 bits or SHA-384 down to 3072, never
+panic on a loaded key, whatever the signature. -/
+theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
+    (o : Option low.x86_64.cpu.HaveBmi2Adx) (hcheck : low.x86_64.cpu.HaveBmi2Adx.check = ok o)
+    (hlinux : o.isSome → LinuxBuild) (hifma : IfmaCheckReturns)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message
+      signature) :=
+  have hP := mont_products o hcheck hlinux
+  ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk hP hifma message signature hm),
+    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP hifma message signature hm)⟩
 
 /-- `PublicKey::from_spki` never panics, and neither does SHA-256 verification
 with any key it returns. -/
