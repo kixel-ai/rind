@@ -104,9 +104,11 @@ macro_rules! zeroable {
                 // SAFETY: a constant, so an invalid tag fails the build
                 // rather than running; the fields are zero-valid as above.
                 let zero = unsafe { ::core::mem::zeroed::<Self>() };
-                let tagged = matches!(zero, Self::$variant(..));
+                // `::core` paths, as a caller's own `matches!` or `assert!`
+                // would otherwise shadow these and skip the check.
+                let tagged = ::core::matches!(zero, Self::$variant(..));
                 ::core::mem::forget(zero);
-                assert!(tagged, "tag zero is not the variant named");
+                ::core::assert!(tagged, "tag zero is not the variant named");
             };
         }
     };
@@ -120,9 +122,9 @@ macro_rules! zeroable {
                 // SAFETY: a constant, so an invalid tag fails the build
                 // rather than running.
                 let zero = unsafe { ::core::mem::zeroed::<Self>() };
-                let tagged = matches!(zero, Self::$variant);
+                let tagged = ::core::matches!(zero, Self::$variant);
                 ::core::mem::forget(zero);
-                assert!(tagged, "tag zero is not the variant named");
+                ::core::assert!(tagged, "tag zero is not the variant named");
             };
         }
     };
