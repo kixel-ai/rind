@@ -66,6 +66,8 @@ public import Rind.Aarch64.AesModesApi
 public import Rind.Aarch64.MlKemCoding
 public import Rind.Aarch64.MlKemCompressCt
 public import Rind.Aarch64.BignumEqCt
+public import Rind.Aarch64.BignumCmpLtCt
+public import Rind.Aarch64.BignumMuxCt
 public import Rind.Aarch64.MlDsaCt
 public import Rind.Aarch64.MlDsaRoutines
 public import Rind.Aarch64.MlDsaVerifyFips
@@ -3763,6 +3765,22 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.bignumEq.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms bignumEq.constant_time
+
+/-- info: rind.aarch64.witness.assembly.bignum_cmp_lt_constant_time witnesses rind.aarch64.bignumCmpLt.constant_time; outside facts: [] -/
+#guard_msgs in
+#check_witness bignumCmpLt.constant_time using witness.assembly.bignum_cmp_lt_constant_time
+
+/-- info: 'rind.aarch64.bignumCmpLt.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignumCmpLt.constant_time
+
+/-- info: rind.aarch64.witness.assembly.bignum_mux_constant_time witnesses rind.aarch64.bignumMux.constant_time; outside facts: [] -/
+#guard_msgs in
+#check_witness bignumMux.constant_time using witness.assembly.bignum_mux_constant_time
+
+/-- info: 'rind.aarch64.bignumMux.constant_time' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms bignumMux.constant_time
 
 /-- info: rind.aarch64.witness.mlkemDecompress witnesses rind.aarch64.MlKemCoding.decompress_spec; outside facts: [] -/
 #guard_msgs in
