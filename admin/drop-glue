@@ -364,6 +364,13 @@ def x86_step(p, obj, code, relocs, pc):
     w = 8 if rex & 8 else 2 if opsize else 4
     op = code[i]
     i += 1
+    # 66 and F3 change what most opcodes do (a 16-bit push or jump, a movzx
+    # into AX that keeps the rest of RAX, popcnt), so each is taken only where
+    # interpreted below: 66 by the opcodes that handle 2-byte operands and
+    # immediates, F3 by RET and the SSE forms that check it.
+    require(not opsize or op in (0x0f, 0x39, 0x3b, 0x81, 0x83, 0x85, 0x89, 0x8b, 0xc7),
+            f"operand-size prefix in {code[pc:i].hex()}")
+    require(not rep or op in (0x0f, 0xc3), f"F3 prefix in {code[pc:i].hex()}")
     R = p.regs
 
     def src(n):
@@ -402,6 +409,7 @@ def x86_step(p, obj, code, relocs, pc):
         # Two-byte VEX: inverted R, inverted vvvv, L, pp.
         vex, o2 = code[i], code[i + 1]
         r, L, pp, vvvv = (~vex >> 7) & 1, (vex >> 2) & 1, vex & 3, (~vex >> 3) & 15
+        require(not rex, "REX before VEX")
         if o2 == 0x77 and vex == 0xf8:
             return nxt(i + 2)
         o, reg, i = x86_rm(code, i + 2, r << 2)
@@ -420,6 +428,7 @@ def x86_step(p, obj, code, relocs, pc):
             _, _, i = x86_rm(code, i, rex)
             return nxt()
         if o2 in (0x84, 0x85):
+            require(not opsize and not rep, "prefixed jcc")
             target = i + 4 + struct.unpack_from("<i", code, i)[0]
             tail = None
             if i in rel:
@@ -429,7 +438,7 @@ def x86_step(p, obj, code, relocs, pc):
             return branch(target, o2 == 0x84, tail)
         if o2 == 0xb6:
             o, r, i = x86_rm(code, i, rex)
-            require(o[0] == "mem", "movzx from a register")
+            require(o[0] == "mem" and not opsize and not rep, "movzx other than from memory into 32 or 64 bits")
             setreg(r, p.load(operand(o), 1), 8 if rex & 8 else 4)
             return nxt()
         if o2 in (0x57, 0xef):
@@ -472,7 +481,8 @@ def x86_step(p, obj, code, relocs, pc):
         return nxt()
     if op in (0xc6, 0xc7):
         o, r, i = x86_rm(code, i, rex)
-        size = 1 if op == 0xc6 else 2 if opsize else 4
+        # REX.W keeps a 4-byte immediate under 66.
+        size = 1 if op == 0xc6 else 2 if w == 2 else 4
         imm = int.from_bytes(code[i:i + size], "little", signed=True) % 2**64
         i += size
         require(r == 0, "mov immediate")
@@ -498,7 +508,7 @@ def x86_step(p, obj, code, relocs, pc):
         return nxt()
     if op in (0x80, 0x81, 0x83):
         o, r, i = x86_rm(code, i, rex)
-        size = 4 if op == 0x81 else 1
+        size = (2 if w == 2 else 4) if op == 0x81 else 1
         imm = int.from_bytes(code[i:i + size], "little", signed=True)
         i += size
         width = 1 if op == 0x80 else w
