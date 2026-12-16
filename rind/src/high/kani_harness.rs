@@ -58,8 +58,7 @@ fn rfc8410_pkcs8_never_panics() {
         2 => &oid::id_X25519,
         _ => &oid::id_X448,
     };
-    if let Ok(key) = pkcs8::Key::decode(kani::slice::any_slice_of_array(&der), &[algorithm], None)
-    {
+    if let Ok(key) = pkcs8::Key::decode(kani::slice::any_slice_of_array(&der), &[algorithm], None) {
         let _ = asn1::OctetString::from_bytes(key.private_key());
         let _ = key.public_key();
     }
@@ -139,10 +138,8 @@ fn montgomery_public_key_never_panics() {
 #[kani::unwind(48)]
 fn x25519_spki_never_panics() {
     let der: [u8; 48] = kani::any();
-    let _ = agreement::PublicKey::from_spki(
-        &agreement::X25519,
-        kani::slice::any_slice_of_array(&der),
-    );
+    let _ =
+        agreement::PublicKey::from_spki(&agreement::X25519, kani::slice::any_slice_of_array(&der));
 }
 
 /// An HPKE recipient's DHKEM(X25519) public key, whole, over every input up to
