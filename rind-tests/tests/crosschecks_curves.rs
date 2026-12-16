@@ -74,27 +74,33 @@ fn shard_runner(
 }
 
 /// Fails if two cases draw the same input when every shard has the same fixed
-/// seed.
+/// seed, or if the shards' runners do not share the configured total of cases,
+/// which `PROPTEST_CASES` overrides. Only a run that sets it can catch a shard
+/// taking the override as its own count.
 fn assert_distinct_draws(
     test_name: &'static str,
     shards: impl ExactSizeIterator<Item = impl ExactSizeIterator<Item = usize>>,
 ) {
     let shards: Vec<_> = shards.collect();
     let total: usize = shards.iter().map(ExactSizeIterator::len).sum();
+    let config = ProptestConfig {
+        rng_seed: RngSeed::Fixed(1),
+        ..ProptestConfig::with_cases(u32::try_from(total).unwrap())
+    };
+    let resolved = contextualize_config(config.clone()).cases;
+    let mut configured = 0;
     let mut drawn = HashSet::new();
     let dealt = shards.len();
     for (shard, cases) in shards.into_iter().enumerate() {
         let count = cases.len();
-        let config = ProptestConfig {
-            rng_seed: RngSeed::Fixed(1),
-            ..ProptestConfig::with_cases(u32::try_from(total).unwrap())
-        };
-        let mut runner = shard_runner(config, dealt, cases, test_name);
+        let mut runner = shard_runner(config.clone(), dealt, cases, test_name);
+        configured += runner.config().cases;
         for _ in 0..count {
             let input = any::<u128>().new_tree(&mut runner).unwrap().current();
             assert!(drawn.insert(input), "shard {shard} repeats a draw");
         }
     }
+    assert_eq!(configured, resolved, "the shards do not share the total");
 }
 
 /// ECDSA and ECDH on one curve: aws-lc-rs and rind accept each other's keys,
