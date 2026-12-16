@@ -13,7 +13,9 @@
 #
 # `<dir>` must be new or one an earlier run made, which each run empties. `-j`
 # caps the modules extracted at once, each of which imports that module's
-# closure, as its build did. First it checks fixtures under `<dir>/fixtures`:
+# closure, as its build did, and then the cake_lpr runs at once, each of which
+# takes at most about 3 GiB; it defaults to one per CPU, so a caller short of memory
+# passes fewer. First it checks fixtures under `<dir>/fixtures`:
 # two real certificates must pass, and must fail once one's LRAT is emptied or
 # its CNF is the other's, and the whole check must fail on a forged axiom
 # pairing one's expression with the other's certificate, and on an axiom named
@@ -48,7 +50,12 @@ export checker checker_hash cache
 # Checks `$1.cnf` against `$1.lrat` and prints `$1` with how: `checked`, or
 # `cached` where a pass under the same key is in the cache, which `nocache`
 # set skips. cake_lpr's exit status alone says nothing, so it passes only on
-# its verdict line.
+# its verdict line. By default cake_lpr reserves 4 GiB of heap and 4 of stack,
+# and it can fill its heap before it collects garbage, so this gives it 2 GiB
+# and 1, which `admin/prove`'s 3 GiB per job covers. No run has measured what
+# the certificates need, but one that needs more fails the check, since
+# cake_lpr then exits without a verdict, naming what ran out; raise the sizes
+# and that budget together.
 check_one() {
     local stem=$1 key result
     key=$(printf '%s %s %s\n' "$checker_hash" "$(sha256sum <"$stem.cnf")" "$(sha256sum <"$stem.lrat")" |
@@ -58,7 +65,7 @@ check_one() {
         echo "$stem cached"
         return
     fi
-    if ! result=$("$checker" "$stem.cnf" "$stem.lrat" 2>&1) || ! grep -qx 's VERIFIED UNSAT' <<<"$result"; then
+    if ! result=$("$checker" --CML_HEAP_SIZE=2048 --CML_STACK_SIZE=1024 "$stem.cnf" "$stem.lrat" 2>&1) || ! grep -qx 's VERIFIED UNSAT' <<<"$result"; then
         echo "check-bv-lrat: cake_lpr rejected the certificate of $(<"$stem.name"): $(tail -n 3 <<<"$result")" >&2
         return 1
     fi
@@ -80,7 +87,7 @@ run_check() {
     cut -f1 "$work/scan.tsv" |
         xargs -r -P "$jobs" -I{} lake env lean --run "$extractor" "--extract=$work/out/{}" {} || return
     find "$work/out" -name '*.cnf' -print0 | sed -z 's/\.cnf$//' |
-        xargs -0r -P "$(nproc)" -n 1 bash -c 'check_one "$1"' _ >"$work/results" || return
+        xargs -0r -P "$jobs" -n 1 bash -c 'check_one "$1"' _ >"$work/results" || return
     found=$(wc -l <"$work/results") || return
     if ((found != expected)); then
         echo "check-bv-lrat: cake_lpr verified $found of $expected certificates" >&2

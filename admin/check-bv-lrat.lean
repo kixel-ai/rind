@@ -24,10 +24,10 @@ verified bit-blaster and Tseitin encoding, if the CNF `cnfOf bv` below is
 unsatisfiable. cake_lpr checks that last fact, so Lean's compiled LRAT checker
 drops out of what a proof's meaning trusts. What stays trusted is this file's
 compiled evaluation of `exprDef`, `certDef` and `cnfOf`, which must compute
-what the kernel's definitions do, and the DIMACS printer below. The axiom's
-literal claim, that Lean's compiled checker returns `true`, also stays an
-assumption about Lean's compiler; a proof that used it otherwise than through
-`unsat_of_verifyBVExpr_eq_true` would rest on it.
+what the kernel's definitions do, and Lean's DIMACS printer, `CNF.dimacs`.
+The axiom's literal claim, that Lean's compiled checker returns `true`, also
+stays an assumption about Lean's compiler; a proof that used it otherwise than
+through `unsat_of_verifyBVExpr_eq_true` would rest on it.
 -/
 
 open Lean Std.Sat Std.Tactic.BVDecide
@@ -42,31 +42,8 @@ def cnfOf (bv : BVLogicalExpr) : CNF Nat :=
   AIG.toCNF bv.bitblast.relabelNat
 
 theorem verifyBVExpr_checks_cnfOf :
-    Reflect.verifyBVExpr = fun bv cert => Reflect.verifyCert (Reflect.LratFormula.ofCnf (cnfOf bv)) cert :=
+    Reflect.verifyBVExpr = fun bv cert => Reflect.verifyCert (cnfOf bv) cert :=
   rfl
-
-/-- The certificate as textual LRAT. `bv_decide` stores binary LRAT by
-default, which cake_lpr does not read. Whatever this parser does, cake_lpr
-checks the text it prints against the CNF. -/
-def lratText (cert : LratCert) : Except String String := do
-  let proof ← LRAT.parseLRATProof cert.toUTF8
-  return LRAT.lratProofToString proof
-
-/-- Writes `cnf` as DIMACS, clauses in order, so the `n`th clause has the
-LRAT clause ID `n` that `Reflect.LratFormula.ofCnf` gives it, and variable `v`
-as `v + 1`, as `CNF.convertLRAT` numbers it, since DIMACS has no variable 0. -/
-def writeDimacs (path : System.FilePath) (cnf : CNF Nat) : IO Unit := do
-  let mut vars := 0
-  let mut clauses := 0
-  for clause in cnf do
-    clauses := clauses + 1
-    for (v, _) in clause do
-      vars := max vars (v + 1)
-  IO.FS.withFile path .write fun h => do
-    h.putStrLn s!"p cnf {vars} {clauses}"
-    for clause in cnf do
-      h.putStrLn <| clause.foldl (init := "") (fun s (v, pos) =>
-        s ++ (if pos then s!"{v + 1} " else s!"-{v + 1} ")) ++ "0"
 
 /-- The declarations of `module`'s most private part, which holds every
 declaration of the others, read without importing it. -/
@@ -137,6 +114,8 @@ unsafe def extract (dir : System.FilePath) (module : Name) : IO Unit := do
   let certs ← certificates module (← readModule module)
   if certs.isEmpty then
     throw <| IO.userError s!"check-bv-lrat: {module} declares no bv_decide certificate"
+  -- `loadExts` needs it, and each import turns it off again.
+  enableInitializersExecution
   let env ← importModules #[{ module, importAll := true }] {} (loadExts := true)
   IO.FS.createDirAll dir
   for (ax, expr, cert) in certs, i in [0:certs.size] do
@@ -145,11 +124,14 @@ unsafe def extract (dir : System.FilePath) (module : Name) : IO Unit := do
     let some (.defnInfo _) := env.find? cert
       | throw <| IO.userError s!"check-bv-lrat: {ax} names {cert}, which is no definition"
     let bv ← evalDef BVLogicalExpr env expr
-    let text ← match lratText (← evalDef LratCert env cert) with
-      | .ok text => pure text
-      | .error e => throw <| IO.userError s!"check-bv-lrat: cannot parse the certificate of {ax}: {e}"
-    writeDimacs (dir / s!"{i}.cnf") (cnfOf bv)
-    IO.FS.writeFile (dir / s!"{i}.lrat") text
+    -- The printer `bv_decide` gives its SAT solver the CNF with. It keeps the
+    -- clauses in order, so the `n`th, from 1, has the LRAT clause ID `n` that
+    -- Lean's checker gives it, and prints variable `v` as `v + 1`, which that
+    -- checker undoes in the certificate, since DIMACS has no variable 0.
+    IO.FS.writeFile (dir / s!"{i}.cnf") (cnfOf bv).dimacs
+    -- `bv_decide` stores the certificate as textual LRAT, even where the
+    -- solver wrote binary, and cake_lpr reads that text as it is.
+    IO.FS.writeFile (dir / s!"{i}.lrat") (← evalDef String env cert)
     IO.FS.writeFile (dir / s!"{i}.name") ax.toString
 
 unsafe def main (args : List String) : IO UInt32 := do

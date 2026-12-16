@@ -2029,8 +2029,10 @@ LEAN
 # them, as `admin/check-bv-lrat` describes. Each extraction imports one
 # module's closure, as the replay's environment does (2.2 GiB with Mathlib),
 # and bit-blasts its obligations, so until a run measures them, run as many
-# as fit at 3 GiB each past a 3 GiB base. Where this host has no cake_lpr, it
-# says so, and the run names the check as not run at its end.
+# as fit at 3 GiB each past a 3 GiB base. The same cap then bounds the
+# cake_lpr runs, whose heap and stack `admin/check-bv-lrat` limits to 3 GiB
+# together. Where this host has no cake_lpr, it says so, and the run names the
+# check as not run at its end.
 bv_lrat_check() {
     if [[ -z $bv_lrat ]]; then
         echo "admin/prove: no cake_lpr on this host, so $bv_lrat_skipped are not checked" >&2
