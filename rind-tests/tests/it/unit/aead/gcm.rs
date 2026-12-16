@@ -177,8 +177,7 @@ fn tags_are_prefixes() {
 
         let mut opened = sealed.clone();
         assert_eq!(
-            key.open_in_place(&[3; 12], &[b"aad"], &mut opened)
-                .unwrap(),
+            key.open_in_place(&[3; 12], &[b"aad"], &mut opened).unwrap(),
             b"message"
         );
     }
