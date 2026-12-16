@@ -28,7 +28,7 @@ with TemporaryDirectory(dir=scratch) as directory:
         write(root / "admin" / script, "#!/bin/sh\nexit 0\n")
         (root / "admin" / script).chmod(0o755)
 
-    for tool in ("rustc", "lake"):
+    for tool in ("rustc", "lake", "cake_lpr"):
         stub = root / tool
         write(stub, f"#!/bin/sh\necho 'reached {tool}' >&2\nexit 42\n")
         stub.chmod(0o755)
