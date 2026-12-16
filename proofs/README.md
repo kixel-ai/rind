@@ -3086,7 +3086,7 @@ and correct cached slices and public key encodings.
 Where pyca/verified-garbage's checks pass, P-384 runs VG's routines: its
 `d·G` for key generation and each signature's k·G, on every x86_64 and
 aarch64 CPU, and its ECDSA verification until a key's multiples are ready
-on both x86_64 with BMI2 and ADX and aarch64. `Rind/<Arch>/VgP384.lean` uses
+on x86_64 with AVX2, BMI2 and ADX and on aarch64. `Rind/<Arch>/VgP384.lean` uses
 their theorems as axioms, and the P-384 theorems assume only `RunsP384`, that
 the checks return, so cover rind's code and VG's alike. VG's contracts state
 SEC 1 and FIPS 186-5 over its own transcription, which `Rind/VgNist.lean`

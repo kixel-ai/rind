@@ -319,9 +319,10 @@ secret names a zeroing test, or says why it has none.
   on aarch64, theorems in proofs/Rind/Aarch64/VgChaCha20Poly1305Ct.lean derived from
   pyca/verified-garbage's Fn.sealWhole and Fn.openZero at c692639e (the routines alone; BINSEC
   checks rind's Rust around them, below), and of rind's copy of aws-lc's NEON seal and open on
-  aarch64, proven in proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean (the routines alone); SDE:
-  `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`; qemu, for VG's NEON seal and open,
-  which those theorems do not cover: `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`;
+  aarch64, proven in proofs/Rind/Aarch64/ChaCha20Poly1305Asm.lean (the routines alone).
+  [VG's NEON artifacts](proofs/Rind/VgAudit/Artifacts/ChaCha20Poly1305/AArch64.lean) cover seal,
+  open and their callees at all lengths. SDE: `low::x86_64::chacha20poly1305::ct_sde_chacha20poly1305`;
+  qemu samples VG's NEON paths in `low::aarch64::chacha20poly1305::ct_qemu_chacha20poly1305`;
   BINSEC: `test::binsec::ct_binsec_chacha20_poly1305`, and on aarch64 the Rust around VG's SVE2
   seal and open, each stubbed by its contract, `test::binsec::ct_binsec_chacha20_poly1305_vg`;
   qemu on loongarch64: `test::qemu::ct_qemu_chacha20_poly1305`
@@ -850,7 +851,7 @@ secret names a zeroing test, or says why it has none.
 - **Vectors** `ecdsa_secp*_test`, `cavp/ecdsa`, `high::ecdsa::aws_lc_verify`, `aws_lc::evp`,
   ACVP: `high::ecdsa::acvp_key_ver`, `high::ecdsa::acvp_sig_ver`; P-384's verified-garbage
   verification against rind's: `mid::p384::test::vg_verify_matches_rind`, and against
-  Wycheproof, as x86_64 with ADX and aarch64 run it only until a key's multiples are ready:
+  Wycheproof, on x86_64 with AVX2, BMI2 and ADX and on aarch64 until a key's multiples are ready:
   `low::x86_64::p384_vg::verify_matches_wycheproof`,
   `low::aarch64::p384_vg::verify_matches_wycheproof`
 - **Fuzz target** `fuzz::verify`, `fuzz::keys`

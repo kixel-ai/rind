@@ -1340,8 +1340,8 @@ On x86_64 and aarch64, P-384 runs [verified-garbage]'s routines where they
 measured faster: its `d·G` for ECDH's and ECDSA's key generation and for each
 signature's `k G`, under rind's hedged nonce and its own `s`, and its ECDSA
 verification until a key's multiples are ready on both x86_64 CPUs with
-AVX2, BMI2, and ADX and aarch64. Without ADX, VG's verification measured up to
-1.35× rind's on AMD's cores, so rind's runs there. ECDH's exchange keeps
+AVX2, BMI2, and ADX and aarch64. On x86_64 without any one of those features,
+rind uses VG's baseline for `d·G` and its own verification routine. ECDH's exchange keeps
 s2n-bignum's code: VG's measured slower than rind's on every tier.
 [`proofs/`](proofs/README.md) restates VG's P-384 theorems as axioms and
 proves rind's key generation, signing, and verification around them.

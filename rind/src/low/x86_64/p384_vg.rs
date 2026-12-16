@@ -4,6 +4,8 @@
 //! which key generation and ECDSA signing take, and ECDSA verification.
 //! Both use VG's AVX2 variant with BMI2 and ADX. Other CPUs take VG's
 //! baseline for `d·G` and rind's own verification routine.
+//! Keep both wrappers out of line so `admin/ct-vartime` can check that
+//! `Mcdt` covers the AVX2 routines' `vpmuludq` instructions in every caller.
 
 use super::cpu::HaveAdxForVg;
 use super::curve25519_ifma::Scratch;
@@ -21,6 +23,7 @@ impl MulBase {
 
     /// `d·G` in X9.62's uncompressed encoding, in constant time, for `d`
     /// (big endian) in [1, n); `None` for any other `d`.
+    #[inline(never)]
     pub(crate) fn public_key(self, d: &[u8; 48]) -> Option<[u8; 97]> {
         use vg::{vg_ec_p384_public_key::*, vg_ec_p384_public_key_avx2::*};
         let mut out = [0u8; 97];
@@ -32,7 +35,10 @@ impl MulBase {
         // features.
         let ok = unsafe {
             match self.0 {
-                Some(_) => vg_ec_p384_public_key_avx2(o, d, s),
+                Some(_) => {
+                    let _mcdt = crate::low::Mcdt::enter();
+                    vg_ec_p384_public_key_avx2(o, d, s)
+                }
                 None => vg_ec_p384_public_key(o, d, s),
             }
         };
@@ -58,9 +64,11 @@ impl Verify {
     /// endian, under the X9.62 uncompressed key `public`. False for a key off
     /// the curve or a coordinate not below p, and for `r` or `s` outside
     /// [1, n).
+    #[inline(never)]
     pub(crate) fn ecdsa_verify(self, public: &[u8; 97], e: &[u8; 48], sig: &[u8; 96]) -> bool {
         let mut scratch = Scratch::<1024>::new();
         let (e, len, s) = (e.as_ptr(), e.len(), scratch.as_mut_ptr());
+        let _mcdt = crate::low::Mcdt::enter();
         // SAFETY: every pointer is to a distinct Rust object valid for its
         // size, `e` for `len` bytes, so none overlaps another, the stack, or
         // the end of the address space. `self` proves the CPU has AVX2,
