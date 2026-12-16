@@ -28,7 +28,7 @@ For each, add the `PILOT` key in `admin/import-sail`, regenerate `ArmPilot/Gener
 
 ## Waiting
 
-- Maintainer (PC): run `admin/sail-snapshot` with the eight new `PILOT` entries on a Linux AArch64 host with the pinned Sail 0.20.3 (recipe and snapshot SHA in `admin/sail/provenance`), then `admin/import-sail --capture` to regenerate `ArmPilot/Generated`. Check: `admin/import-sail` reports no mismatch and the generated `dispatch` returns the new `Fields` for the bn_mul_mont words.
+- Maintainer (PC): run `admin/sail-snapshot` with the eight new `PILOT` entries on a Linux AArch64 host with the pinned Sail 0.20.3 (recipe and snapshot SHA in `admin/sail/provenance`), with `--write` to regenerate the snapshot and `ArmPilot/Generated`, as in `admin/sail-snapshot`'s usage. Check: `admin/import-sail` reports no mismatch and the generated `dispatch` returns the new `Fields` for the bn_mul_mont words.
 
 ## Closes
 
