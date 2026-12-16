@@ -166,6 +166,16 @@ class State:
 
     def store(self, v, width, value):
         base, off = addr(v)
+        # A narrow store keeps only the value's low bytes: a field's at its
+        # own offset, but a pointer's or shifted field's as nothing known.
+        if value and value[0] == "const":
+            value = ("const", value[1] % 2**(8 * width))
+        elif value and value[0] == "field" and value[4]:
+            value = value if width == 8 else None
+        elif value and value[0] == "field":
+            value = value[:3] + (min(width, value[3]), 0)
+        elif value and value[0] != "zero" and width < (4 if value[0] == "feat" else 8):
+            value = None
         if base == STACK:
             for k in range(off - 7, off + width):
                 self.stack.pop(k, None)
@@ -211,8 +221,12 @@ class State:
             mask = 2**(8 * width) - 1
             return [((v[1] & mask) == (c & mask), self)]
         require(v and v[0] == "field" and v[4] == 0, f"comparison of {v}")
+        # Every load of a field zero-extends it, so a constant with bits
+        # above the field's width never equals it.
+        c &= 2**(8 * width) - 1
         key = (v[1], v[2], min(width, v[3]))
-        c &= 2**(8 * key[2]) - 1
+        if c >> (8 * key[2]):
+            return [(False, self)]
         eq, ne = self.facts.get(key, (None, frozenset()))
         for equal in (True, False):
             if (eq is not None and (eq == c) != equal) or (equal and c in ne):

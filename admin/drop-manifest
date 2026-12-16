@@ -33,23 +33,43 @@ def strip(ty):
     return name, args[:-1] if args else ""
 
 
+def uncommented(source):
+    return re.sub(r"//[^\n]*", "", source)
+
+
 def claimed(source):
-    """Each `ZeroizeOnDrop` type: its path and, if generic, its bound's trait."""
-    found = {}
-    listed = re.search(r"wipes!\((.*?)\);", source, re.S)
+    """Each `ZeroizeOnDrop` type: its path and, if generic, its bound's trait.
+
+    Fails on any invocation or mention of the trait it cannot account for, so
+    an impl in a shape it does not read cannot drop out of the manifest.
+    """
+    source = uncommented(source)
+    if len(re.findall(r"\bwipes!", source)) != 1:
+        fail("rind/src/zeroize_on_drop.rs must invoke wipes! exactly once")
+    listed = re.search(r"\bwipes!\((.*?)\);", source, re.S)
     if not listed:
-        fail("no wipes! list in rind/src/zeroize_on_drop.rs")
-    body = re.sub(r"//[^\n]*", "", listed.group(1))
-    for ty in filter(None, (t.strip() for t in body.split(","))):
+        fail("cannot read the wipes! list in rind/src/zeroize_on_drop.rs")
+    found = {}
+    for ty in filter(None, (t.strip() for t in listed.group(1).split(","))):
         found[strip(ty)[0]] = None
-    for bound, ty in re.findall(
-            r"^impl(?:<\w+:\s*([\w:]+)>)?\s+ZeroizeOnDrop\s+for\s+(.+?)\s*\{\}", source, re.M):
+    rest = source[:listed.start()] + source[listed.end():]
+    impl = re.compile(r"^impl(?:<\w+:\s*([\w:]+)>)?\s+ZeroizeOnDrop\s+for\s+([^{}]+?)\s*\{\s*\}", re.M)
+    for bound, ty in impl.findall(rest):
         name, args = strip(ty)
         if name in found:
             fail(f"{name} implements ZeroizeOnDrop twice")
         found[name] = bound.rsplit("::", 1)[-1] if bound else None
         if bool(bound) != bool(args):
             fail(f"cannot read the parameter of {ty}")
+    # Besides the impls read above, only the import and the macro's own impl
+    # may name the trait.
+    rest = impl.sub("", rest)
+    for known in ("use zeroize::ZeroizeOnDrop;", "impl ZeroizeOnDrop for $ty {}"):
+        if rest.count(known) != 1:
+            fail(f"rind/src/zeroize_on_drop.rs must contain `{known}` once")
+        rest = rest.replace(known, "")
+    if "ZeroizeOnDrop" in rest:
+        fail("rind/src/zeroize_on_drop.rs names ZeroizeOnDrop where no impl can be read")
     return found
 
 
@@ -79,7 +99,12 @@ def tests(source):
 
 def main():
     root = Path(__file__).resolve().parent.parent
-    wanted = claimed((root / "rind/src/zeroize_on_drop.rs").read_text())
+    listing = root / "rind/src/zeroize_on_drop.rs"
+    # Only rind can implement the trait for its types, and only there.
+    for path in sorted((root / "rind/src").rglob("*.rs")):
+        if path != listing and "ZeroizeOnDrop" in uncommented(path.read_text()):
+            fail(f"{path.relative_to(root).as_posix()} names ZeroizeOnDrop outside {listing.relative_to(root).as_posix()}")
+    wanted = claimed(listing.read_text())
     runs = tests((root / "rind-tests/tests/zeroing.rs").read_text())
     have = {}
     glue = (root / "admin/drop-glue.rs").read_text()

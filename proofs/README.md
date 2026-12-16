@@ -971,8 +971,10 @@ which `just ci` runs on any change to it, `rind/src/zeroize_on_drop.rs`,
 `rind/src/high/signature/any.rs` or `rind-tests/tests/zeroing.rs`, fails
 unless it names every type `zeroing.rs` checks. Under rind's `zeroize`
 feature, which CI tests `zeroing.rs` with, each checked type must implement
-`ZeroizeOnDrop`, which rind implements only in `zeroize_on_drop.rs`. The
-script requires a line per type listed there and, for a generic type, one
+`ZeroizeOnDrop`, which rind implements only in `zeroize_on_drop.rs`; the
+script fails if any other file under `rind/src` names the trait, or if that
+file names it anywhere it cannot read as an impl. It
+requires a line per type listed there and, for a generic type, one
 per parameter set `zeroing.rs` instantiates. `rind::KeyPair` has no drop of
 its own and keeps its tag; its variants are listed, with a `Boxed` line,
 named `drop_boxed_*`, for each variant `any.rs` boxes. The lifter fails
@@ -984,7 +986,8 @@ section that holds it and still listed under its own name and size.
 direct calls and tail calls through the ELF relocations into the same
 release rlib that the byte check uses. Every path is explored: a switch on
 an enum discriminant or a null pointer forks, pruned by the outcomes the
-path already fixed, and each FEATURES test forks once per path. It records
+path already fixed (a constant wider than the zero-extended field it is
+compared with never equals it), and each FEATURES test forks once per path. It records
 each path's effects in order: calls of the proven wipes and `memset(p, 0,
 n)`, stores of zero (immediates, the zero register, or vector registers
 cleared by `xorps`, `pxor`, `vxorps`, `vpxor` or `movi`, so unrolled vector loops
