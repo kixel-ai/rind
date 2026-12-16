@@ -19,7 +19,7 @@ Remaining: the 8 forms whose words need new Sail clauses.
 - `ldrPre`: 64-bit LDR (immediate), pre-index.
 - `strPost`: 64-bit STR (immediate), post-index.
 - `ldrReg`: 64-bit LDR (register), `LSL #0`, base a register or SP.
-- `ldur`, `stur`: 64-bit LDUR/STUR (unscaled, negative offsets), `stur` storing XZR.
+- `ldur`, `stur`: 64-bit LDUR/STUR (unscaled, nonpositive offsets), `stur` storing a register or XZR.
 - `stpPost`: 64-bit STP, post-index.
 
 For each, add the `PILOT` key in `admin/import-sail`, regenerate `ArmPilot/Generated` from a fresh capture, then mirror the existing proofs: words in `ArmPilot/MontWords.lean`, semantics beside the family (`Transfer.lean`, `Pair.lean`, `Mont.lean`), a `rindPilot` bullet, `RindLegal` premises (`ldrPre`/`strPost` `t ≠ n`, `stpPost` `t ≠ n ∧ u ≠ n`), inventory guards and examples. Then mark the rows `sail`, drop the eight from the README exclusion, and refresh the `rindPilot` axiom list in `ArmPilot/Axioms.lean` from the `#guard_msgs` output again.
