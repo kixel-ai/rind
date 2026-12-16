@@ -5,8 +5,9 @@ a portable Rust backend for every other architecture. CI tests Linux (glibc
 and musl) and Windows on `x86_64` and `aarch64`, macOS on `aarch64`,
 Windows on 32-bit `x86`, iOS in the simulator on `aarch64`, Android on `aarch64`,
 `armv7`, ARMv5TE, `x86_64`, and 32-bit `x86`, all but the `x86` ones under qemu, and
-Linux on `armv7`, big-endian `s390x`, and `riscv64gc` under qemu. CI builds for iOS devices and the `x86_64` iOS simulator without running
-them. Builds for `x86_64` macOS are untested.
+Linux on `armv7`, big-endian `s390x`, and `riscv64gc` under qemu. CI builds for
+iOS devices and the `x86_64` iOS simulator without running them. Builds for
+`x86_64` macOS are untested.
 
 - The `aarch64` assembly backend requires NEON, which every aarch64 target
   with `std` enables at compile time; a build without it uses the portable
@@ -128,14 +129,14 @@ them. Builds for `x86_64` macOS are untested.
   runs the portable backend even when built for a newer core. CI tests it on
   32-bit `x86` (`i686`, on Windows and Android), and under qemu on big-endian
   `s390x`, on `riscv64gc` (scalar only: rind uses neither the vector nor the
-  scalar crypto extensions), on
-  `arm-linux-androideabi`, which Rust builds for ARMv5TE, and on `x86_64`,
-  where `--cfg rind_portable` forces it. ctgrind checks the release builds for
-  `i686`, `s390x`, `riscv64gc`, and hard-float ARMv6, and
-  `admin/ct-qemu` traces the release build for `loongarch64`, which valgrind
-  has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)). 32-bit and
-  64-bit PowerPC are built and scanned for variable-time instructions
-  (`admin/ct-vartime`), but no job runs rind's tests or ctgrind there.
+  scalar crypto extensions), on `arm-linux-androideabi`, which Rust builds for
+  ARMv5TE, and on `x86_64`, where `--cfg rind_portable` forces it. ctgrind
+  checks the release builds for `i686`, `s390x`, `riscv64gc`, and hard-float
+  ARMv6, and `admin/ct-qemu` traces the release build for `loongarch64`, which
+  valgrind has no port for, under qemu ([TESTING.md](../TESTING.md#tiers)).
+  32-bit and 64-bit PowerPC are built and scanned for variable-time
+  instructions (`admin/ct-vartime`), but no job runs rind's tests or ctgrind
+  there.
   The nightly check also compiles the
   library for `wasm32-wasip2` and `wasm32-unknown-unknown` (its `cross`
   task), and every published adapter for both, with rind-rustls's and

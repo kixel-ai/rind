@@ -34,11 +34,10 @@ default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^
 slow-timeout = { period = "300s", terminate-after = 10 }
 
 # valgrind under qemu-user: the `ctgrind-<shell>` dev shells and ctgrind.yml's
-# `portable-targets` job. On 32-bit PowerPC, the slowest measured before rind
-# dropped it, some vector suites (Wycheproof's P-384 and P-521 agreement,
-# CCTV's accumulated ML-KEM) ran past 40 minutes on a loaded host. Each worker runs a separate emulated memcheck,
-# so limit concurrency on shared hosts. Override with --test-threads or
-# NEXTEST_TEST_THREADS.
+# `portable-targets` job. Some vector suites (Wycheproof's P-384 and P-521
+# agreement, CCTV's accumulated ML-KEM) can run past 40 minutes on a loaded
+# host. Each worker runs a separate emulated memcheck, so limit concurrency on
+# shared hosts. Override with --test-threads or NEXTEST_TEST_THREADS.
 [profile.ctgrind-emulated]
 default-filter = 'kind(lib) | (package(=rind-tests) & test(/^unit::/)) | test(/^ctgrind::/)'
 test-threads = 4

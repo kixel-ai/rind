@@ -206,9 +206,9 @@ jobs:
   # riscv64gc, the targets `build.yml`'s `qemu` job tests, under qemu-user,
   # which runs the target's own valgrind (see `flake.nix`'s `ctgrind-shell`).
   # Only the unit suite marks secrets in rind's code; the forced `portable`
-  # rows run the adapters'. Release builds
-  # only: what a debug build adds is overflow checks, which branch on any
-  # target, so the forced debug rows find them. Under qemu each test process
+  # rows run the adapters'. Release builds only: what a debug build adds is
+  # overflow checks, which branch on any target, so the forced debug rows find
+  # them. Under qemu each test process
   # starts valgrind in about half a minute, and the vector suites take up to
   # an hour, so each target's suite runs as four jobs, each a share of its
   # tests (nextest's `count` partition).
