@@ -67,7 +67,10 @@ fn shard_runner(
 
 /// Fails if two cases draw the same input when every shard has the same fixed
 /// seed.
-fn assert_distinct_draws(shards: impl Iterator<Item = impl ExactSizeIterator<Item = usize>>) {
+fn assert_distinct_draws(
+    test_name: &'static str,
+    shards: impl Iterator<Item = impl ExactSizeIterator<Item = usize>>,
+) {
     let mut drawn = HashSet::new();
     for (shard, cases) in shards.enumerate() {
         let count = cases.len();
@@ -75,8 +78,7 @@ fn assert_distinct_draws(shards: impl Iterator<Item = impl ExactSizeIterator<Ite
             rng_seed: RngSeed::Fixed(1),
             ..ProptestConfig::default()
         };
-        let name = Box::leak(format!("{}::shard_{shard}", module_path!()).into_boxed_str());
-        let mut runner = shard_runner(config, cases, name);
+        let mut runner = shard_runner(config, cases, test_name);
         for _ in 0..count {
             let input = any::<u128>().new_tree(&mut runner).unwrap().current();
             assert!(drawn.insert(input), "shard {shard} repeats a draw");
@@ -119,7 +121,10 @@ macro_rules! ec_crosschecks {
 
                 #[test]
                 fn seeded_shards_draw_distinct_inputs() {
-                    crate::assert_distinct_draws(SHARDS.iter().map(|shard| cases(*shard)));
+                    crate::assert_distinct_draws(
+                        concat!(module_path!(), "::seeded_shards_draw_distinct_inputs"),
+                        SHARDS.iter().map(|shard| cases(*shard)),
+                    );
                 }
             }
 
