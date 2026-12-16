@@ -74,10 +74,10 @@ inputs = ["rind/src/", "rind-low/src/", "rind-tests/tests/", "thirdparty/", "cli
 run = "sh/dispatch.sh task abi-check"
 
 # admin/test-scope.toml's map against the tests nextest lists: on a change to
-# the map, its script, or a test, and (sh/ci.sh) one adding or deleting a file
-# under rind/src/{low,mid,high}/, but not an edit there, which changes no
-# mapping (rs checks the unit tests the map names). It builds rind's tests, so
-# the pass is not kept.
+# the map, its script, or a test, and (sh/changed.sh --layout) one adding or
+# deleting a file under a layer's directory, but not an edit there, which
+# changes no mapping (rs checks the unit tests the map names). It builds rind's
+# tests, so the pass is not kept.
 [tests.scope]
 tier = "pr"
 paths = ["admin/test-scope", "admin/test-scope.toml", "rind-tests/"]

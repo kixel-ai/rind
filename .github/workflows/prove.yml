@@ -16,8 +16,8 @@ name: prove
 # Each HOL Light target's proofs and the cosimulation are cached under the key `result_key` in `admin/prove` computes from their
 # inputs. The nightly and dispatched runs never read the cache: they check
 # everything, so a stale or planted entry never hides a failure there, and
-# save each key whose check passes. A push to main that changes rind's source
-# or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
+# save each key whose check passes. A push to main that changes rind's or
+# rind-low's source or build, the proofs, the checks, the vectors, rind's fork of s2n-bignum, or
 # the flake that pins their tools runs only the cached checks, looking each
 # key up and checking and saving the ones main lacks, so a failure shows on
 # the commit that caused it. Beneath a HOL Light target's key, its entry
@@ -43,6 +43,9 @@ on:
       - rind/src/**
       - rind/Cargo.toml
       - rind/build.rs
+      - rind-low/src/**
+      - rind-low/Cargo.toml
+      - rind-low/build.rs
       - Cargo.toml
       - Cargo.lock
       - .cargo/config.toml

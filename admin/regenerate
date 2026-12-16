@@ -51,7 +51,7 @@ done
 
 # Deleted first, so a file nothing regenerates shows as deleted.
 find rind-low/src/low/*/aws_lc rind-low/src/low/*/boringssl rind-low/src/low/*/openssl rind-low/src/low/*/hacl rind-low/src/low/*/vg rind-low/src/low/generic/fiat rind-low/src/low/aarch64/mlkem_native rind-low/src/low/x86_64/chacha20poly1305 rind-low/src/low/x86_64/aes_gcm_vaes -type f -delete
-grep -rlxZ '// generated source. do not edit.' rind/src | xargs -0 rm --
+grep -rlxZ '// generated source. do not edit.' rind-low/src | xargs -0 rm --
 
 admin/import-aws-lc "$upstream/aws-lc"
 # rind's structured copies of aws-lc's x86_64 ChaCha20-Poly1305 seal and open,
@@ -79,7 +79,7 @@ admin/p256-precomp
 admin/p384-precomp
 admin/p521-precomp
 
-generated=(rind/src proofs/verified-garbage/RindIsa/X86_64/MulP521.lean
+generated=(rind/src rind-low/src proofs/verified-garbage/RindIsa/X86_64/MulP521.lean
     proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean
     proofs/upstream-statements/hacl-star proofs/upstream-statements/aws-lc-verification
     proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx512.lean

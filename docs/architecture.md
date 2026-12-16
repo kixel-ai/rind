@@ -97,7 +97,9 @@ The modules:
 
 The public modules wrap three private layers:
 
-- `low`: low level primitives. platform-specific. unsafe allowed. minimal alloc.
+- `low`: low level primitives, in the internal `rind-low` crate
+  (`rind-low/src/low/`), which `rind` imports as `low`. platform-specific.
+  unsafe allowed. minimal alloc.
 - `mid`: constructions, protocols and encodings. platform agnostic. no unsafe. minimal alloc.
 - `high`: high level encodings and operations. platform agnostic. no unsafe.
 
@@ -107,16 +109,18 @@ detection, the `RIND_CPU_DISABLE_*` switches (read by debug builds and by
 release ones with `--cfg rind_cpu_disable`), the debug builds' `Entry` check,
 and the `Dit` guard's per-thread count on aarch64.
 
-`low` code should not refer to `mid`, nor `mid` to `high`. The one exception,
-which `admin/structure` allows by name: on x86_64, pyca/verified-garbage's
-P-256 `d·G` reads `mid`'s generator table, which Lean proves where it is,
-in place of a second copy of the same 148 KB.
+`low` code should not refer to `mid`, nor `mid` to `high`, which
+`admin/structure` checks. P-256's generator table lives in `low`
+(`low::p256::precomp`), since on x86_64 pyca/verified-garbage's `d·G` links it
+and Lean proves it where it is; `mid::p256` reads it from there.
 
 `low` must present the same interface irrespective of platform.  To this end,
 `low::generic` contains pure-rust polyfills for items we don't have assembler-
 or intrinsic-based implementations for a certain platform.
 
-`rind/build.rs` picks one backend per target and sets `rind_backend` to it:
+`rind/build.rs` and `rind-low/build.rs`, byte-identical copies
+(`sh/build-rs-copies.sh`), pick one backend per target and set `rind_backend`
+to it in both crates:
 `x86_64`, `aarch64`, or `arm` on little-endian targets of those
 architectures (`aarch64` only with NEON, `arm` only from ARMv7 on), and `portable` everywhere else, or wherever `--cfg
 rind_portable` forces it. Code outside `low` gates on `rind_backend`, never

@@ -152,16 +152,10 @@ declare -A only=() skip=()
     if [[ "$word" == -* ]]; then skip[$name]=1; else only[$name]=1; fi
 done
 
-# Whether the branch added or deleted a file under rind-low/src/low/ or
-# rind/src/{mid,high}/, a rename's two sides included, which can change
+# Whether the branch added or deleted a layer's file, which can change
 # admin/test-scope's map.
 layout=
-if [[ -z "$all" ]]; then
-    layout=$({
-        git diff --name-only --no-renames --diff-filter=AD "$merge_base"
-        git ls-files --others --exclude-standard
-    } | grep -E '^(rind/src/(mid|high)|rind-low/src/low)/' || true)
-fi
+[[ -n "$all" ]] || layout=$(sh/changed.sh --layout "$merge_base")
 
 selected=()
 for module in "${modules[@]}"; do

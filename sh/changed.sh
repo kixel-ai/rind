@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
 # Print the paths the branch changed since BASE, one per line.
 #
-# Usage: sh/changed.sh [--merge-base] [BASE]
+# Usage: sh/changed.sh [--merge-base|--layout] [BASE]
 #
 # --merge-base prints the resolved merge-base commit instead.
+# --layout prints only the files added or deleted under rind-low/src/low/ or
+# rind/src/{mid,high}/, a rename's two sides included, which can change
+# admin/test-scope's map (its LAYERS), so `just check` and `just ci` both run
+# the scope task on one.
 # BASE: the argument, then the open PR's base,
 # then an upstream named main or release, then origin/main.
 # For an unpublished or offline stack, pass its base explicitly: an arbitrary
 # upstream cannot distinguish a stacked base from a differently named PR head.
 set -euo pipefail
 
-merge_base_only=
-if [[ "${1:-}" == --merge-base ]]; then
-    merge_base_only=1
-    shift
-fi
+mode=
+case "${1:-}" in
+    --merge-base | --layout)
+        mode=$1
+        shift
+        ;;
+esac
 base=${1:-}
 
 cd "$(git rev-parse --show-toplevel)"
@@ -59,8 +65,15 @@ merge_base=$(git merge-base "$base" HEAD) || {
     exit 1
 }
 echo "changed: base $base" >&2
-if [[ -n "$merge_base_only" ]]; then
+if [[ "$mode" == --merge-base ]]; then
     echo "$merge_base"
+    exit
+fi
+if [[ "$mode" == --layout ]]; then
+    {
+        git diff --name-only --no-renames --diff-filter=AD "$merge_base"
+        git ls-files --others --exclude-standard
+    } | grep -E '^(rind/src/(mid|high)|rind-low/src/low)/' | sort -u || true
     exit
 fi
 

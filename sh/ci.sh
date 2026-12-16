@@ -50,13 +50,10 @@ elif [[ "$base" != --all ]]; then
         [[ -z "$name" ]] || only+=("$name")
     done <<<"$names"
     # What a task's paths cannot say: admin/test-scope's map changes when a
-    # file under rind/src/{low,mid,high}/ is added or deleted, a rename's two
-    # sides included, and the site's link check catches a link to any file
-    # the branch deleted, which site/inputs.txt need not list.
-    layout=$({
-        git diff --name-only --no-renames --diff-filter=AD "$merge_base"
-        git ls-files --others --exclude-standard
-    } | grep -E '^rind/src/(low|mid|high)/' || true)
+    # layer's file is added or deleted (sh/changed.sh --layout), and the
+    # site's link check catches a link to any file the branch deleted, which
+    # site/inputs.txt need not list.
+    layout=$(sh/changed.sh --layout "$merge_base")
     if [[ -n "$layout" && " ${only[*]} " != *" scope "* ]]; then
         only+=(scope)
     fi
