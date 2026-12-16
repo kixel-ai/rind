@@ -163,7 +163,7 @@ Hand models of Rust Aeneas cannot translate, each quoting the Rust it models:
 - `Portable`: `Compare`
 - `Portable/SlhDsa`: `AssemblyExternal`
 - `Rind`: `GcmStreamModel`, `Hide`, `ReuseCache`
-- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
+- `X86_64`: `AeadDispatch`, `AesGcmModel`, `AesModesCpu`, `AesNohwCbcModel`, `AesNohwModel`, `AesQuicDispatch`, `AnyKey`, `Argon2`, `AvxIfmaCurve25519`, `CipherConstants`, `Curve448Ifma`, `DerLink`, `DigestAlgorithm`, `DigestDispatch`, `Dispatch`, `EcdsaDispatch`, `FunsExternal`, `GatherModel`, `GcmKey`, `HkdfExpand`, `HmacDispatch`, `KemModel`, `MlDsaApi`, `MlDsaPkcs8`, `MlKemRoutines`, `P256Dispatch`, `P384Dispatch`, `P521Dispatch`, `PointSelectModel`, `Poly1305x4Model`, `QuicDispatch`, `RsaDispatch`, `RsaOaepApi`, `Sha256x8Model`, `SignatureBuffer`, `SlhDsaApi`, `SlhDsaGlue`, `SlhDsaShake`, `VaesKeyModel`, `VgAesCtr`, `VgAesGcmModel`, `VgCurve25519`, `VgHmac`, `VgMlKem`, `VgP256`, `VgP384`, `VgRsa`, `VpaesModel`, `XWingModel`
 - `X86_64/ChaCha20`: `TypesExternal`
 - `X86_64/Constructors`: `FunsExternal`
 - `X86_64/MlKem`: `AssemblyExternal`

@@ -627,6 +627,42 @@ private def checkVectors (start : Nat) (results : Array Bool) : IO Unit := do
             format!("{}#64", r as u64),
         );
     }
+    // The four-way Poly1305's.
+    for &(a, b) in &pairs {
+        // SAFETY: SSE2 is part of the x86_64 baseline.
+        let r = unsafe { _mm_unpacklo_epi32(v(a), v(b)) };
+        guard(
+            format!("{SSE2}._mm_unpacklo_epi32 {} {}", q(v(a)), q(v(b))),
+            q(r),
+        );
+    }
+    for &a in &inputs {
+        // SAFETY: the runner checked AVX2 before generating any vector.
+        let r = unsafe { _mm256_cvtepu32_epi64(v(a)) };
+        guard(
+            format!("core.core_arch.x86.avx2._mm256_cvtepu32_epi64 {}", q(v(a))),
+            q256(r),
+        );
+    }
+    for w in inputs.windows(2) {
+        let a = v256(w[0], w[1]);
+        // SAFETY: the runner checked AVX2 before generating any vector.
+        let halves = unsafe {
+            [
+                _mm256_extracti128_si256::<0>(a),
+                _mm256_extracti128_si256::<1>(a),
+            ]
+        };
+        for (imm, r) in halves.into_iter().enumerate() {
+            guard(
+                format!(
+                    "core.core_arch.x86.avx2._mm256_extracti128_si256 ⟨{imm}#32⟩ {}",
+                    q256(a)
+                ),
+                q(r),
+            );
+        }
+    }
     if count % BATCH != 0 {
         out.push_str("]\n");
     }

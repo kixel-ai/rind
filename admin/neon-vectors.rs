@@ -488,6 +488,78 @@ fn main() {
             24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
             46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63
         );
+
+        // The four-way Poly1305 uses products by one lane, widening adds and
+        // shift-left-insert.
+        macro_rules! products {
+            ($($n:literal),*) => {$(
+                for &(a, b) in &pairs {
+                    let acc = rng.u128();
+                    let (x, y) = (vreinterpretq_u32_u8(v(a)), vreinterpretq_u32_u8(v(b)));
+                    let (z, lo) = (vreinterpretq_u64_u8(v(acc)), vget_low_u32(x));
+                    let (low, a, b, acc) = (format!("{:#018x}#64", a as u64), q(v(a)), q(v(b)), q(v(acc)));
+                    guard(
+                        format!("{ARM}.vmull_laneq_u32 ⟨{}#32⟩ {low} {b}", $n),
+                        q(vreinterpretq_u8_u64(vmull_laneq_u32::<$n>(lo, y))),
+                    );
+                    guard(
+                        format!("{AARCH64}.vmull_high_laneq_u32 ⟨{}#32⟩ {a} {b}", $n),
+                        q(vreinterpretq_u8_u64(vmull_high_laneq_u32::<$n>(x, y))),
+                    );
+                    guard(
+                        format!("{ARM}.vmlal_laneq_u32 ⟨{}#32⟩ {acc} {low} {b}", $n),
+                        q(vreinterpretq_u8_u64(vmlal_laneq_u32::<$n>(z, lo, y))),
+                    );
+                    guard(
+                        format!("{AARCH64}.vmlal_high_laneq_u32 ⟨{}#32⟩ {acc} {a} {b}", $n),
+                        q(vreinterpretq_u8_u64(vmlal_high_laneq_u32::<$n>(z, x, y))),
+                    );
+                }
+            )*};
+        }
+        products!(0, 1, 2, 3);
+        for &(a, b) in &pairs {
+            let (x, y) = (vreinterpretq_u64_u8(v(a)), vreinterpretq_u32_u8(v(b)));
+            guard(
+                format!("{ARM}.vaddw_u32 {} {:#018x}#64", q(v(a)), b as u64),
+                q(vreinterpretq_u8_u64(vaddw_u32(x, vget_low_u32(y)))),
+            );
+            guard(
+                format!("{ARM}.vaddw_high_u32 {} {}", q(v(a)), q(v(b))),
+                q(vreinterpretq_u8_u64(vaddw_high_u32(x, y))),
+            );
+        }
+        macro_rules! inserts {
+            ($($n:literal),*) => {$(
+                for (a, b) in [(inputs[0], inputs[1]), (inputs[1], inputs[0]), (rng.u128(), rng.u128())] {
+                    let (x, y) = (vreinterpretq_u32_u8(v(a)), vreinterpretq_u32_u8(v(b)));
+                    guard(
+                        format!("{ARM}.vsliq_n_u32 ⟨{}#32⟩ {} {}", $n, q(v(a)), q(v(b))),
+                        q(vreinterpretq_u8_u32(vsliq_n_u32::<$n>(x, y))),
+                    );
+                }
+            )*};
+        }
+        inserts!(
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+            24, 25, 26, 27, 28, 29, 30, 31
+        );
+        macro_rules! left_shifts {
+            ($($n:literal),*) => {$(
+                for a in [inputs[1], rng.u128()] {
+                    let x = vreinterpretq_u64_u8(v(a));
+                    guard(
+                        format!("{ARM}.vshlq_n_u64 ⟨{}#32⟩ {}", $n, q(v(a))),
+                        q(vreinterpretq_u8_u64(vshlq_n_u64::<$n>(x))),
+                    );
+                }
+            )*};
+        }
+        left_shifts!(
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+            24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45,
+            46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63
+        );
     }
     print!("{out}");
 }

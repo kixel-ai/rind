@@ -21,6 +21,7 @@ public import Rind.SpecWitnesses
 public import Rind.Aarch64.RsaWitnesses
 public import Rind.Aarch64.RngWitnesses
 public import Rind.Aarch64.ChaChaWitnesses
+public import Rind.Aarch64.Poly1305Witnesses
 public import Rind.Aarch64.HashWitnesses
 public import Rind.Aarch64.KdfWitnesses
 public import Rind.Aarch64.HpkeWitnesses
@@ -202,7 +203,9 @@ pyca/verified-garbage's theorems for its routines in `Rind.Aarch64.VgChaCha20`.
 `admin/neon-vectors.rs` tests against the CPU, and the hand models of its three
 transmutes in `Rind.Aarch64.ChaCha20NeonModel`, which nothing runs.
 Four-way SHA-256 compression also uses those intrinsic models and the
-quote-checked block model in `Rind.Aarch64.Sha256x4Model`.
+quote-checked block model in `Rind.Aarch64.Sha256x4Model`. The streaming
+Poly1305 rests on no axiom, only on them and the quote-checked driver model in
+`Rind.Aarch64.Poly1305x4Model`.
 RSA's Montgomery products rest on the axiom in `Rind.Aarch64.RsaMont` that
 restates rind's HOL Light proof of aws-lc's `bn_mul_mont`. `admin/apple-bytes`
 checks that Apple's build holds the same bytes. The axiom trusts that Linux
@@ -231,6 +234,14 @@ A change here is a change to the trust base.
 /-- info: 'rind.aarch64.sha256x4.block_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
 #print axioms rind.aarch64.sha256x4.block_spec
+
+/-- info: rind.aarch64.witness.polyUnbounded witnesses rind.aarch64.poly_unbounded.unbounded_spec; outside facts: [] -/
+#guard_msgs in
+#check_witness poly_unbounded.unbounded_spec using witness.polyUnbounded
+
+/-- info: 'rind.aarch64.poly_unbounded.unbounded_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs in
+#print axioms poly_unbounded.unbounded_spec
 
 -- The shared field proves negation for x86_64 Ed448. Its AArch64 copy
 -- uses these two contracts, although no AArch64 API calls negation.

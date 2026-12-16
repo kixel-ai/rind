@@ -10,7 +10,9 @@ open Aeneas Aeneas.Std Result rind.spec
 # `low::generic::poly1305` on x86_64
 
 Graviola's scalar Poly1305, which the separate ChaCha20 and Poly1305 passes
-run on x86_64 CPUs without SSE4.1, computes RFC 8439's tag. The accumulator is
+run on CPUs without SSE4.1 and the streaming Poly1305 runs on short calls,
+computes RFC 8439's tag. `admin/prove` copies this file for aarch64, whose
+streaming Poly1305 is its only caller. The accumulator is
 three 64-bit limbs below `5 · 2^128` between blocks, which each block's
 `add` and `mul` keep, a step of `padBlocks` modulo `p`
 (`Rind.Poly1305Limbs`'s `reduce_block`); `Streaming` splits the bytes added
@@ -341,6 +343,38 @@ theorem new_spec (key : Std.Array U8 32#usize) :
     show i4.val + 2 ^ 64 * i5.val = leNum ((bvs key.val).drop 16)
     rw [i4_post, i5_post, s2_post, s3_post, Array.val_to_slice, ← this, bvs, bvs, List.map_drop]
 
+/-- `add_bytes` hashes the buffered block once `add_leading` fills it. -/
+def flush (p : Poly1305) (b : Buffer) : Result Poly1305 := do
+  let (o, b1) ← chacha20.low.generic.blockwise.Blockwise.take b
+  match o with
+  | none => ok {p with bw := b1}
+  | some block => Poly1305.process_whole_block {p with bw := b1} block
+
+theorem flush_spec (p : Poly1305) (b : Buffer) (pre : List (BitVec 8)) (n : Nat) (hl : pre.length % 16 = 0)
+    (hr : Clamped p.r) (hacc : Acc (wv p.r) p.h pre) (hb : b.used.val ≤ 16)
+    (hz : b.used.val = 0 ∨ b.used.val = 16 ∨ n = 0) :
+    flush p b ⦃ q => ∃ head : List (BitVec 8), head.length % 16 = 0 ∧ Acc (wv p.r) q.h head ∧
+      q.r = p.r ∧ q.s = p.s ∧ q.bw.used.val < 16 ∧ (q.bw.used.val = 0 ∨ n = 0) ∧
+      pre ++ bvs (pending b) = head ++ bvs (pending q.bw) ⦄ := by
+  unfold flush chacha20.low.generic.blockwise.Blockwise.take
+  split
+  · rename_i hfull
+    simp only [bind_ok, uncurry_apply_pair]
+    apply WP.spec_mono (process_whole_block_spec { p with bw := { b with used := 0#usize } } b.buffer pre hl hr hacc)
+    rintro q ⟨hqr, hqs, hqb, hqh⟩
+    refine ⟨pre ++ bvs b.buffer.val, ?_, hqh, hqr, hqs, ?_, Or.inl ?_, ?_⟩
+    · simp only [List.length_append, length_bvs, Std.Array.property, show (16#usize).val = 16 from rfl]
+      omega
+    · rw [hqb]; exact show (0#usize).val < 16 by decide
+    · rw [hqb]; rfl
+    · rw [hqb]
+      simp [pending, hfull, bvs]
+  · rename_i hpartial
+    have hne : b.used.val ≠ 16 := fun he => hpartial (UScalar.eq_of_val_eq he)
+    simp only [bind_ok, uncurry_apply_pair]
+    apply (WP.spec_ok _).2
+    exact ⟨pre, hl, hacc, rfl, rfl, show b.used.val < 16 by omega, show b.used.val = 0 ∨ n = 0 by omega, rfl⟩
+
 /-- `add_bytes` takes any slice, completing the buffered block first. -/
 theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
     (hs : Streaming key msg p) :
@@ -352,46 +386,20 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   simp only [uncurry_apply_pair, chacha20.low.generic.blockwise.Blockwise.take]
   have hmsg : pre ++ bvs (pending p.bw) ++ bvs s.val = pre ++ bvs (pending b) ++ bvs rest.val := by
     simp only [bvs, List.append_assoc, ← List.map_append, hinput]
-  let flush : Result Poly1305 := do
-    let (o, b1) ← chacha20.low.generic.blockwise.Blockwise.take b
-    match o with
-    | none => ok {p with bw := b1}
-    | some block => Poly1305.process_whole_block {p with bw := b1} block
-  have hf : flush ⦃ q => ∃ head : List (BitVec 8), head.length % 16 = 0 ∧ Acc (wv p.r) q.h head ∧
-      q.r = p.r ∧ q.s = p.s ∧ q.bw.used.val < 16 ∧ (q.bw.used.val = 0 ∨ rest.length = 0) ∧
-      pre ++ bvs (pending p.bw) ++ bvs s.val = head ++ bvs (pending q.bw) ++ bvs rest.val ⦄ := by
-    unfold flush chacha20.low.generic.blockwise.Blockwise.take
-    split
-    · rename_i hfull
-      simp only [bind_ok, uncurry_apply_pair]
-      apply WP.spec_mono (process_whole_block_spec { p with bw := { b with used := 0#usize } } b.buffer pre hl hr hacc)
-      rintro q ⟨hqr, hqs, hqb, hqh⟩
-      refine ⟨pre ++ bvs b.buffer.val, ?_, hqh, hqr, hqs, ?_, Or.inl ?_, ?_⟩
-      · simp only [List.length_append, length_bvs, Std.Array.property, show (16#usize).val = 16 from rfl]
-        omega
-      · rw [hqb]; exact show (0#usize).val < 16 by decide
-      · rw [hqb]; rfl
-      · rw [hqb, hmsg]
-        simp [pending, hfull, bvs]
-    · rename_i hpartial
-      have hne : b.used.val ≠ 16 := fun he => hpartial (UScalar.eq_of_val_eq he)
-      simp only [bind_ok, uncurry_apply_pair]
-      apply (WP.spec_ok _).2
-      exact ⟨pre, hl, hacc, rfl, rfl, show b.used.val < 16 by omega,
-        show b.used.val = 0 ∨ rest.length = 0 by omega, hmsg⟩
   let finishUpdate (q : Poly1305) : Result Poly1305 := do
     let (full_blocks, remainder) ← core.slice.Slice.as_chunks 16#usize rest
     let iter ← SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter.into_iter full_blocks
     let self2 ← Poly1305.add_bytes_loop iter q
     let b2 ← chacha20.low.generic.blockwise.Blockwise.add_trailing self2.bw remainder
     ok {self2 with bw := b2}
-  suffices (Aeneas.Std.bind flush finishUpdate) ⦃ out =>
+  suffices (Aeneas.Std.bind (flush p b) finishUpdate) ⦃ out =>
       Streaming key (pre ++ bvs (pending p.bw) ++ bvs s.val) out ⦄ by
     unfold flush chacha20.low.generic.blockwise.Blockwise.take finishUpdate at this
     split <;> rename_i hcase <;>
       simp only [hcase, ↓reduceIte, bind_ok, uncurry_apply_pair] at this ⊢ <;> exact this
-  apply WP.spec_bind hf
+  apply WP.spec_bind (flush_spec p b pre rest.length hl hr hacc hb hz)
   rintro q ⟨head, h16, hq, hqr, hqs, hqu, hz', hm⟩
+  rw [hmsg, hm]
   unfold finishUpdate
   apply WP.spec_bind (as_chunks_spec 16#usize (by decide) rest)
   rintro ⟨blocks, tail⟩ ⟨heq, htail⟩
@@ -419,7 +427,7 @@ theorem update_spec (p : Poly1305) (key msg : List (BitVec 8)) (s : Slice U8)
   · show Acc (wv q'.r) q'.h (head ++ chunk)
     rw [er, ← hqr]; exact hh'
   · show _ = head ++ chunk ++ bvs (pending bw)
-    rw [hm, hbwv, hqb', ← heq]
+    rw [hbwv, hqb', ← heq]
     rcases hz' with hz | hz
     · simp [chunk, bvs, pending, hz]
     · have hnil : rest.val = [] := List.eq_nil_of_length_eq_zero hz
@@ -522,18 +530,9 @@ theorem full_reduce_spec (h : Std.Array U64 3#usize) (hh : hv h < 5 * 2 ^ 128) :
     __post1 (by rw [← hi1]; exact g0_post) (by rw [← hmax]; exact g1_post) (by omega) (by omega) hh
   by_cases hn : negative.val = 1 <;> simp only [hn, ite_true, ite_false] at this ⊢ <;> exact this
 
-/-- `finish` is RFC 8439's tag of a message of whole blocks, which leaves
-the buffer empty, so `process_last_block` never runs. -/
-theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming key msg p)
-    (hl : msg.length % 16 = 0) :
-    p.finish ⦃ t => bvs t.val = poly1305.mac key msg ⦄ := by
-  obtain ⟨hr, hrk, hsk, pre, hpl, ⟨hlt, hmod⟩, hu, rfl⟩ := hs
-  have hbl : p.bw.buffer.val.length = 16 := p.bw.buffer.property
-  have hpen : (pending p.bw).length = p.bw.used.val := by simp [pending, hbl]; omega
-  have hu0 : p.bw.used.val = 0 := by
-    simp only [List.length_append, length_bvs, hpen] at hl; omega
-  have hnil : pending p.bw = [] := by simp [pending, hu0]
-  rw [hnil] at ⊢
+/-- `finish` with its buffer empty: the accumulator reduced, plus `s`. -/
+theorem finish_empty_spec (p : Poly1305) (hlt : hv p.h < 5 * 2 ^ 128) (hu0 : p.bw.used.val = 0) :
+    p.finish ⦃ t => bvs t.val = (BitVec.ofNat 128 (hv p.h % poly1305.p + wv p.s)).toLEBytes ⦄ := by
   unfold Poly1305.finish low.generic.blockwise.Blockwise.Insts.CoreCloneClone.clone
     low.generic.blockwise.Blockwise.peek_remaining
   have hn : ¬ p.bw.used > 0#usize := by scalar_tac
@@ -550,8 +549,6 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
   have hnum (x : U64) : leNum x.bv.toLEBytes = x.val := by
     show Nat.ofDigits 256 (x.bv.toLEBytes.map BitVec.toNat) = _
     rw [rind.spec.ofDigits_toLEBytes, UScalar.bv_toNat]
-  rw [show bvs ([] : List U8) = [] from rfl, List.append_nil,
-    rind.spec.poly1305.mac_whole key pre hpl, ← hrk, ← hsk, ← hmod]
   apply rind.spec.poly1305.leNum_inj
   · rw [ht, bvs, List.map_append, List.length_append, List.length_map, List.length_map, ha3, ha4]
     simp
@@ -585,5 +582,21 @@ theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming k
   generalize hv p.h % poly1305.p = X at a_post ⊢
   norm_num
   omega
+
+/-- `finish` is RFC 8439's tag of a message of whole blocks, which leaves
+the buffer empty, so `process_last_block` never runs. -/
+theorem finish_spec (p : Poly1305) (key msg : List (BitVec 8)) (hs : Streaming key msg p)
+    (hl : msg.length % 16 = 0) :
+    p.finish ⦃ t => bvs t.val = poly1305.mac key msg ⦄ := by
+  obtain ⟨hr, hrk, hsk, pre, hpl, ⟨hlt, hmod⟩, hu, rfl⟩ := hs
+  have hbl : p.bw.buffer.val.length = 16 := p.bw.buffer.property
+  have hpen : (pending p.bw).length = p.bw.used.val := by simp [pending, hbl]; omega
+  have hu0 : p.bw.used.val = 0 := by
+    simp only [List.length_append, length_bvs, hpen] at hl; omega
+  have hnil : pending p.bw = [] := by simp [pending, hu0]
+  apply WP.spec_mono (finish_empty_spec p hlt hu0)
+  intro t ht
+  rw [ht, hnil, show bvs ([] : List U8) = [] from rfl, List.append_nil,
+    rind.spec.poly1305.mac_whole key pre hpl, ← hrk, ← hsk, ← hmod]
 
 end rind.x86_64.poly_scalar
