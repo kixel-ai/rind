@@ -18,9 +18,17 @@ A base is `.` for the value and `.16.` for the block whose pointer the value
 held at offset 16 on entry. A length is a number or
 `[<base><off>/<width><<<shift>]`, the field read there on entry, shifted.
 Only the instructions below have an interpretation. Anything else stops the
-run, including an indirect jump or call, a panic, a read of freed memory or
-of bytes it cannot resolve, a loop on an unknown bound, or more than STEPS
-instructions on one path.
+path that reaches it, including an indirect jump or call, a panic, a read of
+freed memory or of bytes it cannot resolve, a loop on an unknown bound, or
+more than STEPS instructions on one path. The run goes on over every other
+path and entry, then fails without printing a certificate, listing each
+distinct stop once: its AArch64 class if known, the first entry and offset
+that reached it, and how many paths stopped there.
+
+AArch64 flags stay symbolic where their operands are: CCMP and CCMN keep the
+comparison, the condition and the NZCV immediate, so a later branch or CSEL
+forks on the condition and the comparison, and a path is pruned only on a
+value both sides know. Conditions other than EQ and NE need known operands.
 """
 from copy import deepcopy
 from functools import cache
@@ -42,9 +50,43 @@ PANICS = re.compile(r"^(core::panicking::|core::option::(unwrap|expect)_failed|c
 location = None
 
 
+class Refusal(Exception):
+    """A refusal to go on: a path that reaches one stops, and the run fails."""
+
+    def __init__(self, context, where):
+        super().__init__(context)
+        self.context, self.where = context, where
+
+
 def require(ok, context):
     if not ok:
-        sys.exit(f"admin/drop-glue: unexpected {context}" + (f" ({location})" if location else ""))
+        raise Refusal(context, location)
+
+
+def fail(error):
+    sys.exit(f"admin/drop-glue: unexpected {error.context}" + (f" ({error.where})" if error.where else ""))
+
+
+# Each path a step refused, by (arch, context): [where it first happened, paths].
+stopped = {}
+
+
+def classify(word):
+    """What an AArch64 instruction word is, if it is one drop glue is known to use, else None."""
+    for mask, bits, name in AARCH64_CLASSES:
+        if word & mask == bits:
+            return name
+    return None
+
+
+def stop_report():
+    lines = []
+    for (arch_, context), (where, count) in stopped.items():
+        m = re.fullmatch(r"instruction ([0-9a-f]{8})", context)
+        kind = classify(int(m[1], 16)) if m and arch_ == "aarch64" else None
+        lines.append(f"  {context}" + (f" [{kind}]" if kind else "") + f": first at {where}; {count} path"
+                     + ("" if count == 1 else "s"))
+    return lines
 
 
 @cache
@@ -242,6 +284,23 @@ class State:
         """Each possible zero flag, with the path on which it holds."""
         require(flags is not None, "branch on unknown flags")
         out = []
+        if flags[0] == "alu":
+            # ADDS or SUBS: the zero flag is whether the operands are equal
+            # (SUBS) or sum to zero (ADDS).
+            _, op, a, b, width = flags
+            if a and a[0] == "const" and b and b[0] == "const":
+                return [(bool(alu_nzcv(op, a[1], b[1], width)[1]), self)]
+            if not (b and b[0] == "const"):
+                require(a and a[0] == "const", "comparison of two unknowns")
+                a, b = b, a
+            return self.decide(("cmp", a, b[1] if op == "sub" else -b[1] % 2**64, width))
+        if flags[0] == "ccmp":
+            # Conditional compare: the comparison's flags if the condition
+            # held, else the immediate's.
+            _, cond, prev, inner, nzcv = flags
+            for held, q in self.holds(prev, cond):
+                out.extend(q.decide(inner) if held else [(bool(nzcv >> 2 & 1), q)])
+            return out
         if flags[0] == "feat":
             key = flags[1]
             for value in (True, False):
@@ -292,6 +351,20 @@ class State:
             out.append((equal, p))
         return out
 
+    def holds(self, flags, cond):
+        """Each outcome of AArch64 condition code cond, with the path on which it holds.
+
+        Known flags decide every condition, so a path they rule out is never
+        explored. Flags with symbolic operands are decided by their zero flag
+        alone, so only EQ and NE."""
+        if cond >> 1 == 7:
+            return [(True, self)]
+        known = known_nzcv(flags)
+        if known is not None:
+            return [(cond_holds(known, cond), self)]
+        require(cond in (0, 1), f"condition {CONDS[cond]} on flags this model cannot decide")
+        return [(zf == (cond == 0), q) for zf, q in self.decide(flags)]
+
     def bit(self, key):
         """The entry bit at (base, byte offset, bit) if the path fixed it, else None."""
         if key in self.bits:
@@ -301,6 +374,48 @@ class State:
             if b == base and eq is not None and o <= at < o + width:
                 return bool((eq >> (8 * (at - o) + j)) & 1)
         return None
+
+
+CONDS = "eq ne hs lo mi pl vs vc hi ls ge lt gt le al nv".split()
+
+
+def alu_nzcv(op, a, b, width):
+    """NZCV of a - b (SUBS) or a + b (ADDS) on width-byte operands."""
+    bits = 8 * width
+    mask = 2**bits - 1
+    a, b = a & mask, b & mask
+    full = a + (~b & mask) + 1 if op == "sub" else a + b
+    r = full & mask
+    sa, sb, sr = a >> (bits - 1), b >> (bits - 1), r >> (bits - 1)
+    v = (sa != sb if op == "sub" else sa == sb) and sr != sa
+    return (sr, int(r == 0), full >> bits, int(v))
+
+
+def known_nzcv(flags):
+    """The (N, Z, C, V) a flags value holds on every path, or None if it depends on a symbol."""
+    if flags is None:
+        return None
+    if flags[0] == "alu":
+        _, op, a, b, width = flags
+        if a and a[0] == "const" and b and b[0] == "const":
+            return alu_nzcv(op, a[1], b[1], width)
+        return None
+    if flags[0] == "ccmp":
+        _, cond, prev, inner, nzcv = flags
+        if cond >> 1 == 7:
+            return known_nzcv(inner)
+        pk = known_nzcv(prev)
+        if pk is None:
+            return None
+        return known_nzcv(inner) if cond_holds(pk, cond) else (nzcv >> 3 & 1, nzcv >> 2 & 1, nzcv >> 1 & 1, nzcv & 1)
+    return None
+
+
+def cond_holds(nzcv, cond):
+    """Whether AArch64 condition code cond holds for (N, Z, C, V), by the Arm ARM's ConditionHolds."""
+    n, z, c, v = nzcv
+    result = [z, c, n, v, c and not z, n == v, n == v and not z, True][cond >> 1]
+    return bool(result) != bool(cond & 1 and cond >> 1 != 7)
 
 
 def resolve(obj, target):
@@ -703,6 +818,53 @@ def arm_bitmask(n, immr, imms, bits):
     return sum(elem << k for k in range(0, bits, size))
 
 
+# AArch64 instruction classes, most specific first, as (mask, bits, name), for
+# naming a word that stops a path. A name says nothing about what the model
+# interprets: a word of a class it does interpret stops only where a case
+# of the class does not decode.
+AARCH64_CLASSES = [
+    (0xfffffc1f, 0xd61f0000, "BR"),
+    (0xfffffc1f, 0xd63f0000, "BLR"),
+    (0xfffffc1f, 0xd65f0000, "RET with a register other than X30"),
+    (0xffe0001f, 0xd4000001, "SVC"),
+    (0xffe0001f, 0xd4200000, "BRK"),
+    (0xfffff09f, 0xd503309f, "DSB or DMB"),
+    (0xfffff0ff, 0xd50330df, "ISB"),
+    (0xffd00000, 0xd5100000, "MRS or MSR"),
+    (0x9f000000, 0x10000000, "ADR"),
+    (0x9f000000, 0x90000000, "ADRP"),
+    (0x3b000000, 0x18000000, "LDR (literal)"),
+    (0x3f200c00, 0x38200000, "atomic memory operation (LSE)"),
+    (0x3f000000, 0x08000000, "load or store exclusive or ordered"),
+    (0x3b200c00, 0x38200800, "load or store register offset"),
+    (0x3a000000, 0x28000000, "load or store pair"),
+    (0x3b000000, 0x39000000, "load or store register, unsigned offset"),
+    (0x3b200000, 0x38000000, "load or store register, unscaled or indexed"),
+    (0x3fe00c10, 0x3a400800, "CCMP or CCMN (immediate)"),
+    (0x3fe00c10, 0x3a400000, "CCMP or CCMN (register)"),
+    (0x3fe00800, 0x1a800000, "CSEL, CSINC, CSINV or CSNEG"),
+    (0x1fe0fc00, 0x1a000000, "ADC or SBC"),
+    (0x5fe00000, 0x1ac00000, "two-source data processing (UDIV, SDIV, shifts)"),
+    (0x5fe00000, 0x5ac00000, "one-source data processing (RBIT, REV, CLZ)"),
+    (0x1f000000, 0x1b000000, "three-source data processing (MADD, MSUB, UMULH)"),
+    (0x1f800000, 0x12000000, "logical immediate (AND, ORR, EOR, ANDS)"),
+    (0x1f800000, 0x12800000, "move wide (MOVN, MOVZ, MOVK)"),
+    (0x7f800000, 0x13000000, "SBFM (ASR, SXTB, SXTH, SXTW, SBFX)"),
+    (0x7f800000, 0x33000000, "BFM (BFI, BFXIL)"),
+    (0x7f800000, 0x53000000, "UBFM (LSL, LSR, UBFX, UBFIZ, UXTB, UXTH)"),
+    (0x7fa00000, 0x13800000, "EXTR"),
+    (0x1f000000, 0x11000000, "add or subtract immediate"),
+    (0x1fe00000, 0x0b200000, "add or subtract (extended register)"),
+    (0x1f200000, 0x0b000000, "add or subtract (shifted register)"),
+    (0x1f000000, 0x0a000000, "logical (shifted register)"),
+    (0x7e000000, 0x34000000, "CBZ or CBNZ"),
+    (0x7e000000, 0x36000000, "TBZ or TBNZ"),
+    (0xff000010, 0x54000000, "B.cond"),
+    (0x7c000000, 0x14000000, "B or BL"),
+    (0x0e000000, 0x0e000000, "Advanced SIMD or floating point"),
+]
+
+
 def arm_step(p, obj, code, relocs, pc):
     rel = {off: (kind, target) for off, kind, target in relocs}
     w, = struct.unpack_from("<I", code, pc)
@@ -746,29 +908,55 @@ def arm_step(p, obj, code, relocs, pc):
         require(pc not in rel, "tbz relocation")
         flags = ("bit", arm_reg(p, rd), (w >> 31) << 5 | (w >> 19) & 31)
         return branch(flags, pc + 4 * simm((w >> 5) & 0x3fff, 14), not (w >> 24) & 1)
-    if w & 0x7f800000 == 0x72000000 and rd == 31:
-        # TST immediate sets Z from value & mask. Only a single bit or the
-        # low 1, 2 or 4 bytes reduce to a test this model can decide.
-        sf, n = w >> 31, (w >> 22) & 1
+    if w & 0x1f800000 == 0x12000000:
+        # AND, ORR, EOR and ANDS with a logical immediate. ANDS into the zero
+        # register is TST. Rd is SP for the three that do not set flags, and
+        # no SP value is a constant, so that case stops.
+        opc, sf, n = (w >> 29) & 3, w >> 31, (w >> 22) & 1
         require(sf or not n, "32-bit logical immediate with N set")
         mask = arm_bitmask(n, (w >> 16) & 63, (w >> 10) & 63, 64 if sf else 32)
+        require(opc == 3 or rd != 31, "logical immediate into SP")
         v = arm_reg(p, rn)
-        if mask & (mask - 1) == 0:
-            p.flags = ("bit", v, mask.bit_length() - 1)
+        if opc == 3:
+            # Z is set when value & mask is zero. Only a single bit or the
+            # low 1, 2 or 4 bytes reduce to a test this model can decide.
+            if mask & (mask - 1) == 0:
+                p.flags = ("bit", v, mask.bit_length() - 1)
+            else:
+                require(mask in (0xff, 0xffff, 0xffffffff), f"tst mask {mask:#x}")
+                p.flags = ("cmp", v, 0, mask.bit_length() // 8)
+            if rd == 31:
+                return nxt()
+        if v and v[0] == "const":
+            r = (v[1] & mask, v[1] | mask, v[1] ^ mask, v[1] & mask)[opc]
+            arm_set(p, rd, ("const", r), width=8 if sf else 4)
+        elif opc in (0, 3) and v and v[0] == "field" and v[4] == 0 and mask in (0xff, 0xffff, 0xffffffff):
+            # Every load zero-extends, so masking to the low bytes keeps the field.
+            arm_set(p, rd, v[:3] + (min(v[3], mask.bit_length() // 8), 0), width=8 if sf else 4)
         else:
-            require(mask in (0xff, 0xffff, 0xffffffff), f"tst mask {mask:#x}")
-            p.flags = ("cmp", v, 0, mask.bit_length() // 8)
+            arm_set(p, rd, None, width=8 if sf else 4)
         return nxt()
-    if w & 0x7fe00800 == 0x1a800000:
-        # CSEL, or CSINC (so CSET and CINC): Rn if the condition holds, else
-        # Rm, plus one for CSINC. They leave NZCV alone.
-        cond, inc, rm = (w >> 12) & 15, (w >> 10) & 1, (w >> 16) & 31
-        require(cond in (0, 1), f"csel condition {cond}")
+    if w & 0x3fe00410 == 0x3a400000:
+        # CCMP and CCMN, immediate (bit 11) or register: if the condition holds
+        # NZCV is that of Rn - op2 (CCMP) or Rn + op2 (CCMN), else the immediate.
+        # The flags stay symbolic, so a later branch or CSEL on them forks.
+        sf, cond, nzcv = w >> 31, (w >> 12) & 15, w & 15
+        a = arm_reg(p, rn)
+        b = ("const", (w >> 16) & 31) if (w >> 11) & 1 else arm_reg(p, (w >> 16) & 31)
+        require(a and b and (a[0] == "const" or b[0] == "const"), "comparison of two unknowns")
+        inner = ("alu", "sub" if (w >> 30) & 1 else "add", a, b, 8 if sf else 4)
+        p.flags = ("ccmp", cond, p.flags, inner, nzcv)
+        return nxt()
+    if w & 0x3fe00800 == 0x1a800000:
+        # CSEL, CSINC (so CSET and CINC), CSINV (CSETM) and CSNEG: Rn if the
+        # condition holds, else Rm, plus one, inverted or negated. They leave
+        # NZCV alone.
+        cond, rm, kind = (w >> 12) & 15, (w >> 16) & 31, (w >> 29 & 2) | (w >> 10) & 1
         out = []
-        for zf, q in p.decide(p.flags):
-            v = arm_reg(q, rn) if zf == (cond == 0) else arm_reg(q, rm)
-            if inc and zf != (cond == 0):
-                v = ("const", (v[1] + 1) % 2**64) if v and v[0] == "const" else None
+        for held, q in p.holds(p.flags, cond):
+            v = arm_reg(q, rn if held else rm)
+            if not held and kind:
+                v = ("const", (v[1] + 1, ~v[1], -v[1])[kind - 1] % 2**64) if v and v[0] == "const" else None
             arm_set(q, rd, v, width=8 if w >> 31 else 4)
             out.append((q, obj, q.fn, i))
         return out
@@ -783,37 +971,58 @@ def arm_step(p, obj, code, relocs, pc):
         arm_set(p, rd, v, width=8 if w >> 31 else 4)
         return nxt()
     if w & 0x1f000000 == 0x11000000:
-        sf, sub, s, sh = w >> 31, (w >> 30) & 1, (w >> 29) & 1, (w >> 22) & 1
+        sf, sub, s, sh = w >> 31, (w >> 30) & 1, (w >> 29) & 1, (w >> 22) & 3
         require(sh in (0, 1), "add shift")
         imm = ((w >> 10) & 0xfff) << (12 * sh)
         v = arm_reg(p, rn, sp=True)
+        # ADDS and SUBS (so CMN and CMP into the zero register) set the flags
+        # from the operands, and write Rd, which is ZR when it is 31.
+        require(sf or (rn != 31 and (s or rd != 31)), "32-bit add with SP")
         if s:
-            require(sub and rd == 31, "flag-setting add")
-            p.flags = ("cmp", v, imm, 8 if sf else 4)
-            return nxt()
-        require(sf, "32-bit add")
-        arm_set(p, rd, offset(v, -imm if sub else imm), sp=True)
+            p.flags = ("alu", "sub" if sub else "add", v, ("const", imm), 8 if sf else 4)
+        if not (s and rd == 31):
+            # Only plain ADD and SUB treat a pointer as an address.
+            const = v and v[0] == "const"
+            arm_set(p, rd, offset(v, -imm if sub else imm) if const or sf and not s else None,
+                    sp=not s, width=8 if sf else 4)
         return nxt()
     if w & 0x7fe0ffe0 == 0x2a0003e0:
         arm_set(p, rd, arm_reg(p, (w >> 16) & 31), width=8 if w >> 31 else 4)
         return nxt()
-    if w & 0x7f20fc00 == 0x6b000000 and rd == 31:
+    if w & 0x3f20fc00 == 0x2b000000 and (w >> 22) & 3 != 3:
+        # ADDS and SUBS of registers, with no shift: CMN and CMP into the zero register.
+        sf, sub = w >> 31, (w >> 30) & 1
         a, b = arm_reg(p, rn), arm_reg(p, (w >> 16) & 31)
-        if a and a[0] == "const":
-            a, b = b, a
-        require(b and b[0] == "const", "comparison of two unknowns")
-        p.flags = ("cmp", a, b[1], 8 if w >> 31 else 4)
+        require(a and b and (a[0] == "const" or b[0] == "const"), "comparison of two unknowns")
+        width = 8 if sf else 4
+        p.flags = ("alu", "sub" if sub else "add", a, b, width)
+        arm_set(p, rd, ("const", (a[1] - b[1] if sub else a[1] + b[1]) % 2**64)
+                if a[0] == "const" and b[0] == "const" else None, width=width)
         return nxt()
-    if w & 0xffc00000 == 0xd3400000:
-        immr, imms = (w >> 16) & 63, (w >> 10) & 63
-        s = 63 - imms
-        require(s and immr == 64 - s, "bitfield move other than LSL")
+    if w & 0x7f800000 == 0x53000000:
+        # UBFM: LSL, LSR, UBFX, UBFIZ, UXTB and UXTH by immediates. With
+        # immr at most imms it extracts imms - immr + 1 bits from immr, else it
+        # places the low imms + 1 bits at bit datasize - immr.
+        sf, immr, imms = w >> 31, (w >> 16) & 63, (w >> 10) & 63
+        bits = 64 if sf else 32
+        require((w >> 22) & 1 == sf and immr < bits and imms < bits, "reserved bitfield move")
         v = arm_reg(p, rn)
-        if v and v[0] == "const":
-            arm_set(p, rd, ("const", (v[1] << s) % 2**64))
+        if imms >= immr:
+            at, n = immr, imms - immr + 1
         else:
-            require(v and v[0] == "field", f"shift of {v}")
-            arm_set(p, rd, v[:4] + (v[4] + s,))
+            at, n = immr - bits, imms + 1
+        if v and v[0] == "const":
+            low = v[1] % 2**bits
+            r = (low >> at) & (2**n - 1) if at >= 0 else (low & (2**n - 1)) << -at
+            arm_set(p, rd, ("const", r), width=8 if sf else 4)
+        elif at == 0 and n % 8 == 0 and v and v[0] == "field" and v[4] == 0:
+            # Every load zero-extends, so keeping the low bytes keeps the field.
+            arm_set(p, rd, v[:3] + (min(v[3], n // 8), 0), width=8 if sf else 4)
+        elif sf and at < 0 and imms + 1 == immr and v and v[0] == "field":
+            # LSL: a shifted field, which a store narrows or a length reads.
+            arm_set(p, rd, v[:4] + (v[4] - at,))
+        else:
+            arm_set(p, rd, None, width=8 if sf else 4)
         return nxt()
     if w & 0xffffffe0 in (0x6f00e400, 0x4f00e400):
         p.vec[rd] = ("zero", 16)
@@ -902,11 +1111,16 @@ def lift(fn):
             ended += 1
             require(ended <= PATHS, f"over {PATHS} paths in drop_{name}")
             continue
-        code, relocs = read(obj, sym)
-        require(pc < len(code), f"run off the end of {sym}")
-        p.steps += 1
-        require(p.steps <= STEPS, f"path over {STEPS} instructions in drop_{name}")
-        work.extend(step(p, obj, code, relocs, pc))
+        # A refusal ends this path only, and is reported once the run is over.
+        try:
+            code, relocs = read(obj, sym)
+            require(pc < len(code), f"run off the end of {sym}")
+            p.steps += 1
+            require(p.steps <= STEPS, f"path over {STEPS} instructions in drop_{name}")
+            work.extend(step(p, obj, code, relocs, pc))
+        except Refusal as e:
+            where, count = stopped.get((arch, e.context), (e.where, 0))
+            stopped[(arch, e.context)] = where, count + 1
     location = None
     return sorted(done, key=lambda effects: [effect_str(e) for e in effects])
 
@@ -982,7 +1196,8 @@ def rust(index):
             require(not relocs, f"relocations in {path}: {relocs}")
 
 
-if __name__ == "__main__":
+def main():
+    global arch, tools, glue, by_symbol, demangled, cpu
     _, arch, bin_dir, index_path, entry, *mode = sys.argv
     tools, glue = Path(bin_dir), Path(entry)
     if mode == ["rust"]:
@@ -1014,10 +1229,16 @@ if __name__ == "__main__":
     manifest = set(re.findall(r"^glue!\((drop_\w+),", source, re.M))
     require(manifest and set(entries) == manifest,
             f"entries, missing {sorted(manifest - set(entries))}, extra {sorted(set(entries) - manifest)}")
+    # Lift every entry before printing any, so one run reports every path
+    # that stopped, and none of them is certified.
+    lifted = {sym: lift(entries[sym]) for sym in sorted(entries)}
+    if stopped:
+        sys.exit(f"admin/drop-glue: {sum(c for _, c in stopped.values())} paths stopped on "
+                 f"{len(stopped)} unmodelled cases, so no certificate:\n" + "\n".join(stop_report()))
     for sym in sorted(entries):
         name = sym.removeprefix("drop_")
         size, = struct.unpack("<Q", read(glue, "SIZE_" + name.upper(), data=True)[0])
-        paths = lift(entries[sym])
+        paths = lifted[sym]
         # admin/drop-manifest names exactly the Boxed wrappers boxed_*.
         wipes = "block" if name.startswith("boxed_") else "whole"
         if mode:
@@ -1028,3 +1249,10 @@ if __name__ == "__main__":
         print(name, size, wipes)
         for es in paths:
             print(" " + " ".join(map(effect_str, es)))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Refusal as e:
+        fail(e)

@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""Check admin/drop-glue's AArch64 decoding and flag model on hand-built words.
+
+Each word is built from the field layout in the Arm ARM (C6.2), with 0xfa401904,
+`ccmp x8, #0, #4, ne`, as the one word taken from an assembler. The flag
+arithmetic is checked against an independent reference over every pair of
+8-bit operands, and every program is run with symbolic and with known values.
+"""
+from importlib import machinery, util
+from pathlib import Path
+import struct
+import sys
+
+path = Path(__file__).resolve().parent / "drop-glue"
+loader = machinery.SourceFileLoader("drop_glue", str(path))
+glue = util.module_from_spec(util.spec_from_loader("drop_glue", loader))
+loader.exec_module(glue)
+glue.arch = "aarch64"
+glue.location = None
+
+NE, EQ, HS, LO, MI, PL, VS, VC, HI, LS, GE, LT, GT, LE, AL = 1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
+
+
+def ccmp_imm(sf, op, imm5, cond, rn, nzcv):
+    return sf << 31 | op << 30 | 1 << 29 | 0b11010010 << 21 | imm5 << 16 | cond << 12 | 1 << 11 | rn << 5 | nzcv
+
+
+def ccmp_reg(sf, op, rm, cond, rn, nzcv):
+    return ccmp_imm(sf, op, rm, cond, rn, nzcv) & ~(1 << 11)
+
+
+def csel(sf, op, o2, rm, cond, rn, rd):
+    return sf << 31 | op << 30 | 0b11010100 << 21 | rm << 16 | cond << 12 | o2 << 10 | rn << 5 | rd
+
+
+def add_imm(sf, sub, s, imm12, rn, rd, sh=0):
+    return sf << 31 | sub << 30 | s << 29 | 0b100010 << 23 | sh << 22 | imm12 << 10 | rn << 5 | rd
+
+
+def add_reg(sf, sub, s, rm, rn, rd):
+    return sf << 31 | sub << 30 | s << 29 | 0b01011 << 24 | rm << 16 | rn << 5 | rd
+
+
+def logical_imm(sf, opc, n, immr, imms, rn, rd):
+    return sf << 31 | opc << 29 | 0b100100 << 23 | n << 22 | immr << 16 | imms << 10 | rn << 5 | rd
+
+
+def ubfm(sf, immr, imms, rn, rd):
+    return sf << 31 | 0b10 << 29 | 0b100110 << 23 | sf << 22 | immr << 16 | imms << 10 | rn << 5 | rd
+
+
+def b_cond(words, cond):
+    return 0x54000000 | (words & 0x7ffff) << 5 | cond
+
+
+def movz(rd, imm):
+    return 0xd2800000 | imm << 5 | rd
+
+
+def run(words, setup=lambda p: None):
+    """Every final state of the straight-line or forward-branching program."""
+    code = b"".join(struct.pack("<I", w) for w in words)
+    start = glue.State({f"x{n}": ("init", f"x{n}") for n in range(31)}, "f")
+    start.regs["x30"] = ("ret", 0)
+    setup(start)
+    work, end = [(start, 0)], []
+    while work:
+        p, pc = work.pop()
+        if pc == len(code):
+            end.append(p)
+            continue
+        for q, _, _, at in glue.arm_step(p, "o", code, (), pc):
+            work.append((q, at))
+    return end
+
+
+def refused(words, setup=lambda p: None):
+    try:
+        run(words, setup)
+    except glue.Refusal as e:
+        return e.context
+    raise AssertionError(f"{[hex(w) for w in words]} did not stop")
+
+
+def regs(**values):
+    def setup(p):
+        for name, v in values.items():
+            p.regs[name] = v
+    return setup
+
+
+def const(n):
+    return ("const", n)
+
+
+def field(off, width=8, shift=0):
+    return ("field", (), off, width, shift)
+
+
+# The word from the report.
+assert ccmp_imm(1, 1, 0, NE, 8, 4) == 0xfa401904
+assert glue.classify(0xfa401904) == "CCMP or CCMN (immediate)"
+assert glue.classify(ccmp_reg(0, 0, 3, EQ, 1, 0)) == "CCMP or CCMN (register)"
+assert glue.classify(0xd61f0100) == "BR"
+assert glue.classify(0x90000008) == "ADRP"
+assert glue.classify(0x4e201c00) == "Advanced SIMD or floating point"
+assert glue.classify(0) is None
+
+# NZCV and the conditions, against signed and unsigned arithmetic on bytes.
+for a in range(256):
+    for b in range(256):
+        sa, sb = a - 256 * (a >> 7), b - 256 * (b >> 7)
+        res = (a - b) & 255
+        n, z, c, v = glue.alu_nzcv("sub", a, b, 1)
+        assert (n, z, c, v) == (res >> 7, int(res == 0), int(a >= b), int(not -128 <= sa - sb <= 127)), (a, b)
+        want = {EQ: a == b, NE: a != b, HS: a >= b, LO: a < b, MI: bool(n), PL: not n, VS: bool(v), VC: not v,
+                HI: a > b, LS: a <= b, GE: sa >= sb, LT: sa < sb, GT: sa > sb, LE: sa <= sb, AL: True, 15: True}
+        for cond, held in want.items():
+            assert glue.cond_holds((n, z, c, v), cond) == held, (a, b, glue.CONDS[cond])
+        n, z, c, v = glue.alu_nzcv("add", a, b, 1)
+        total = (a + b) & 255
+        assert (n, z, c, v) == (total >> 7, int(total == 0), int(a + b > 255), int(not -128 <= sa + sb <= 127)), (a, b)
+assert glue.alu_nzcv("sub", 5, 5, 4) == (0, 1, 1, 0)
+assert glue.alu_nzcv("sub", 2**32, 0, 4) == (0, 1, 1, 0), "a W comparison ignores bits above 32"
+
+# CMP x9, #0 ; CCMP x8, #0, #4, NE ; B.EQ end ; MOVZ x0, #1 ; MOVZ x1, #2.
+# On the path where X9 is nonzero the comparison of X8 decides; where X9 is
+# zero the immediate does (Z set), so EQ is taken. Three paths, one falls through.
+program = [add_imm(1, 1, 1, 0, 9, 31), ccmp_imm(1, 1, 0, NE, 8, 4), b_cond(3, EQ), movz(0, 1), movz(1, 2)]
+ends = run(program, regs(x8=field(8), x9=field(0)))
+assert len(ends) == 3
+assert sorted(p.regs["x0"] == const(1) for p in ends) == [False, False, True]
+# Known values prune: X9 zero never reaches the comparison and always takes EQ.
+for x9, x8, falls in ((0, 0, 0), (0, 5, 0), (1, 0, 0), (1, 5, 1)):
+    ends = run(program, regs(x8=const(x8), x9=const(x9)))
+    assert len(ends) == 1 and (ends[0].regs["x0"] == const(1)) == bool(falls), (x9, x8)
+
+# The same flags read by CSEL: three paths, two choosing X1.
+ends = run([add_imm(1, 1, 1, 0, 9, 31), ccmp_imm(1, 1, 0, NE, 8, 4), csel(1, 0, 0, 2, EQ, 1, 0)],
+           regs(x8=field(8), x9=field(0), x1=const(10), x2=const(20)))
+assert sorted(p.regs["x0"][1] for p in ends) == [10, 10, 20]
+
+# CCMP and CCMN on known flags, both widths and both operand forms.
+for words, setup, z in (
+    # CMP x2, #1 ; CCMP x3, #7, #0, HS: C is set for 5 >= 1, so X3 decides.
+    ([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 0)], regs(x2=const(5), x3=const(7)), True),
+    ([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 0)], regs(x2=const(5), x3=const(8)), False),
+    # 0 < 1 clears C, so HS fails and nzcv 0b0100 sets Z, or 0b0000 clears it.
+    ([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 4)], regs(x2=const(0), x3=const(8)), True),
+    ([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 0)], regs(x2=const(0), x3=const(7)), False),
+    # CCMN adds: w1 + 31 wraps to zero in 32 bits, and not in 64.
+    ([ccmp_imm(0, 0, 31, AL, 1, 0)], regs(x1=const(0xffffffe1)), True),
+    ([ccmp_imm(1, 0, 31, AL, 1, 0)], regs(x1=const(0xffffffe1)), False),
+    # The register forms, either side known.
+    ([ccmp_reg(1, 1, 2, AL, 1, 0)], regs(x1=const(9), x2=const(9)), True),
+    ([ccmp_reg(1, 0, 2, AL, 1, 0)], regs(x1=const(9), x2=const(2**64 - 9)), True),
+    ([ccmp_reg(0, 1, 2, AL, 1, 0)], regs(x1=const(2**32 + 4), x2=const(4)), True),
+):
+    # A final CSEL on EQ reads Z: X0 = X10 (10) if it holds, else X11 (11).
+    ends = run(words + [csel(1, 0, 0, 11, EQ, 10, 0)], lambda p, setup=setup: (
+        setup(p), p.regs.update(x10=const(10), x11=const(11))))
+    assert len(ends) == 1 and ends[0].regs["x0"] == const(10 if z else 11), [hex(w) for w in words]
+# A condition other than EQ and NE on the CCMP's result needs known flags.
+ends = run([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 2), csel(1, 0, 0, 11, HS, 10, 0)],
+           lambda p: (p.regs.update(x2=const(0), x3=const(9), x10=const(10), x11=const(11))))
+assert [p.regs["x0"] for p in ends] == [const(10)], "the immediate's C bit"
+assert refused([add_imm(1, 1, 1, 1, 2, 31), ccmp_imm(1, 1, 7, HS, 3, 2), csel(1, 0, 0, 11, HS, 10, 0)],
+               regs(x2=field(0), x3=const(9))).startswith("condition hs")
+
+# A CCMP on unknown flags stops at the branch that needs them, not before.
+assert refused([ccmp_imm(1, 1, 0, EQ, 8, 4), b_cond(1, EQ)], regs(x8=const(0))) == "branch on unknown flags"
+run([ccmp_imm(1, 1, 0, AL, 8, 4)], regs(x8=const(0)))
+assert refused([ccmp_reg(1, 1, 2, AL, 1, 0)]) == "comparison of two unknowns"
+
+# CSEL, CSINC, CSINV and CSNEG, on known flags, 64 and 32 bit.
+cmp_eq = add_imm(1, 1, 1, 5, 1, 31)
+for kind, (op, o2) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
+    for x1, held in ((5, True), (6, False)):
+        for sf in (1, 0):
+            ends = run([cmp_eq, csel(sf, op, o2, 3, NE, 2, 0)], regs(x1=const(x1), x2=const(7), x3=const(7)))
+            # NE holds when X1 != 5, so Rn is chosen then and Rm modified else.
+            want = 7 if not held else (7 + 1, ~7, -7)[kind - 1] if kind else 7
+            assert len(ends) == 1 and ends[0].regs["x0"] == const(want % 2**(32 * (1 + sf))), (kind, x1, sf)
+# CSET w8, HS is CSINC w8, WZR, WZR, LO.
+ends = run([add_imm(1, 1, 1, 1, 2, 31), csel(0, 0, 1, 31, LO, 31, 8)], regs(x2=const(5)))
+assert ends[0].regs["x8"] == const(1)
+ends = run([add_imm(1, 1, 1, 1, 2, 31), csel(0, 0, 1, 31, LO, 31, 8)], regs(x2=const(0)))
+assert ends[0].regs["x8"] == const(0)
+# CSETM x8, NE is CSINV x8, XZR, XZR, EQ.
+ends = run([cmp_eq, csel(1, 1, 0, 31, EQ, 31, 8)], regs(x1=const(6)))
+assert ends[0].regs["x8"] == const(2**64 - 1)
+
+# ANDS, AND, ORR and EOR with a logical immediate.
+ends = run([logical_imm(0, 0, 0, 0, 7, 9, 8)], regs(x9=const(0x1234)))
+assert ends[0].regs["x8"] == const(0x34)
+ends = run([logical_imm(1, 1, 1, 56, 0, 31, 8)])
+assert ends[0].regs["x8"] == const(0x100), "ORR x8, XZR, #0x100"
+ends = run([logical_imm(0, 2, 0, 0, 0, 9, 8)], regs(x9=const(0xff)))
+assert ends[0].regs["x8"] == const(0xfe)
+ends = run([logical_imm(1, 3, 1, 0, 7, 9, 8)], regs(x9=const(0x100)))
+assert ends[0].regs["x8"] == const(0) and ends[0].flags == ("cmp", const(0x100), 0, 1)
+ends = run([logical_imm(0, 0, 0, 0, 7, 9, 8)], regs(x9=field(4)))
+assert ends[0].regs["x8"] == field(4, 1)
+assert refused([logical_imm(1, 0, 1, 0, 7, 9, 31)], regs(x9=const(1))) == "logical immediate into SP"
+# TST is ANDS into XZR and writes no register.
+ends = run([logical_imm(1, 3, 1, 0, 7, 9, 31)], regs(x9=const(0x100)))
+assert ends[0].flags == ("cmp", const(0x100), 0, 1)
+
+# UBFM and its aliases.
+for words, value, want in (
+    (ubfm(1, 3, 63, 9, 8), 0x100, 0x20),
+    (ubfm(1, 0, 7, 9, 8), 0x1234, 0x34),
+    (ubfm(1, 60, 7, 9, 8), 0x1ff, 0xff0),
+    (ubfm(0, 29, 28, 9, 8), 0x30000001, 0x80000008),
+    (ubfm(0, 0, 15, 9, 8), 0x12345678, 0x5678),
+    (ubfm(1, 4, 11, 9, 8), 0xabcd, 0xbc),
+):
+    assert run([words], regs(x9=const(value)))[0].regs["x8"] == const(want), hex(words)
+assert run([ubfm(1, 60, 59, 9, 8)], regs(x9=field(0)))[0].regs["x8"] == field(0, 8, 4)
+assert run([ubfm(0, 0, 7, 9, 8)], regs(x9=field(0)))[0].regs["x8"] == field(0, 1)
+assert run([ubfm(1, 3, 63, 9, 8)], regs(x9=field(0)))[0].regs["x8"] is None, "LSR of a field"
+assert refused([ubfm(1, 3, 63, 9, 8) & ~(1 << 22)]) == "reserved bitfield move"
+
+# ADDS and SUBS, with an immediate or a register, and a plain 32-bit ADD.
+ends = run([add_imm(1, 0, 1, 5, 9, 8)], regs(x9=const(3)))
+assert ends[0].regs["x8"] == const(8) and ends[0].flags[:2] == ("alu", "add")
+ends = run([add_imm(1, 0, 1, 5, 9, 31), csel(1, 0, 0, 11, EQ, 10, 0)],
+           lambda p: p.regs.update(x9=const(2**64 - 5), x10=const(10), x11=const(11)))
+assert ends[0].regs["x0"] == const(10), "CMN x9, #5"
+ends = run([add_imm(0, 1, 1, 5, 9, 8)], regs(x9=const(5)))
+assert ends[0].regs["x8"] == const(0) and glue.known_nzcv(ends[0].flags) == (0, 1, 1, 0)
+ends = run([add_imm(0, 0, 0, 5, 9, 8)], regs(x9=const(0xfffffffe)))
+assert ends[0].regs["x8"] == const(3)
+assert run([add_imm(0, 0, 0, 5, 9, 8)], regs(x9=field(0)))[0].regs["x8"] is None
+ends = run([add_reg(1, 0, 1, 2, 1, 31)], regs(x1=const(1), x2=const(2**64 - 1)))
+assert glue.known_nzcv(ends[0].flags) == (0, 1, 1, 0), "CMN x1, x2"
+ends = run([add_reg(1, 1, 1, 2, 1, 8)], regs(x1=const(1), x2=const(2)))
+assert ends[0].regs["x8"] == const(2**64 - 1) and glue.known_nzcv(ends[0].flags) == (1, 0, 0, 0)
+assert refused([add_reg(1, 1, 1, 2, 1, 8)], regs(x1=field(0), x2=field(8))) == "comparison of two unknowns"
+
+# B.cond on known flags takes every condition, and on symbolic ones only EQ and NE.
+for x1, cond, taken in ((7, HS, True), (3, HS, False), (3, LO, True), (2**63, LT, True), (2**63, LO, False)):
+    ends = run([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, cond), movz(0, 1)], regs(x1=const(x1)))
+    assert len(ends) == 1 and (ends[0].regs["x0"] != const(1)) == taken, (x1, glue.CONDS[cond])
+assert refused([add_imm(1, 1, 1, 5, 1, 31), b_cond(2, HS), movz(0, 1)],
+               regs(x1=field(0))).startswith("condition hs")
+
+# A word nothing decodes stops with its own text, and the report names its class.
+assert refused([0xfa401904 ^ 0x00000010]) == f"instruction {0xfa401904 ^ 0x10:08x}"
+glue.stopped.clear()
+glue.stopped[("aarch64", "instruction fa401904")] = ("aarch64 entry drop_x, at drop_x+0x1c in aarch64.o", 3)
+glue.stopped[("aarch64", "call of foo")] = ("aarch64 entry drop_y", 1)
+report = glue.stop_report()
+assert report == [
+    "  instruction fa401904 [CCMP or CCMN (immediate)]: first at aarch64 entry drop_x, at drop_x+0x1c in "
+    "aarch64.o; 3 paths",
+    "  call of foo: first at aarch64 entry drop_y; 1 path",
+], report
+glue.stopped.clear()
+print("drop-glue-test: ok", file=sys.stderr)
