@@ -17,6 +17,10 @@ the value and on the heap blocks it reaches, which RindIsa/Drop.lean checks:
 A base is `.` for the value and `.16.` for the block whose pointer the value
 held at offset 16 on entry. A length is a number or
 `[<base><off>/<width><<<shift>]`, the field read there on entry, shifted.
+A relocation inside an executed instruction must be one its interpretation
+reads (a call or jump, a GOT load, FEATURES, each with the addend its field
+needs), else the path stops: the linker's value would be unseen. A call of the
+AVX2 wipe stops unless the path found AVX and AVX2 set in FEATURES.
 Only the instructions below have an interpretation. Anything else stops the
 path that reaches it, including an indirect jump or call, a panic, a read of
 freed memory or of bytes it cannot resolve, a loop on an unknown bound, or
@@ -147,16 +151,65 @@ def read(obj, symbol, data=False):
         require(dump.count(header) == 1, f"relocation sections for {symbol}")
         for line in dump.split(header)[1].split("\n\n")[0].splitlines()[1:]:
             off, kind, target = line.split()
-            if arch == "x86_64":
-                # A PC-relative field ends the instruction when the addend is -4.
-                # With other bytes after it (an immediate), the addend keeps its
-                # text, and only a use that accounts for those bytes accepts it.
-                target = target.removesuffix("-0x4")
-            else:
+            # An x86 target keeps its addend's text: symbol_at accepts only the
+            # addend that fits the field's use, and resolve refuses any other.
+            if arch != "x86_64":
                 require(not re.search(r"[-+]0x[0-9a-f]+$", target), f"relocation addend in {symbol}")
             relocs.append((int(off, 16), kind, target))
     require(not data or not relocs, f"relocated size {symbol}")
     return code, tuple(relocs)
+
+
+class Relocs:
+    """The relocations of one function, noting each one an instruction's interpretation reads.
+
+    A relocation the interpretation never reads would leave the linker's value
+    unseen, so every relocation inside an executed instruction must be read."""
+
+    def __init__(self, relocs):
+        self.table = {off: (kind, target) for off, kind, target in relocs}
+        self.used = set()
+        self.end = None
+
+    def __contains__(self, off):
+        if off in self.table:
+            self.used.add(off)
+        return off in self.table
+
+    def __getitem__(self, off):
+        self.used.add(off)
+        return self.table[off]
+
+    def get(self, off, default=None):
+        return self[off] if off in self.table else default
+
+    def check(self, pc):
+        """Refuse a relocation in the instruction at pc that nothing read."""
+        for off, (kind, _) in sorted(self.table.items()):
+            require(not pc <= off < self.end or off in self.used, f"unmodelled relocation {kind}")
+
+
+def symbol_at(entry, kinds, after=0):
+    """The symbol of a PC-relative relocation, or None.
+
+    The field ends `after` bytes before its instruction's end, so its addend is
+    -4 less `after`, and its kind is one of kinds."""
+    if not entry or entry[0] not in kinds:
+        return None
+    suffix = f"-{4 + after:#x}"
+    return entry[1].removesuffix(suffix) if entry[1].endswith(suffix) else None
+
+
+# AVX and AVX2 are what zero_bytes_avx2 is built for (#[target_feature(enable = "avx,avx2")]).
+@cache
+def avx2_bits():
+    text = (Path(__file__).resolve().parent.parent / "rind/src/low/x86_64/cpuid.rs").read_text()
+    bits = 0
+    for name in ("AVX", "AVX2"):
+        m = re.search(rf"^pub\(crate\) const {name}: u32 = 1 << (\d+);$", text, re.M)
+        require(m, f"{name} in rind/src/low/x86_64/cpuid.rs")
+        bits |= 1 << int(m[1])
+    return bits
 
 
 # Symbolic values: ("ptr", base, off), ("field", base, off, width, shift) for
@@ -545,6 +598,11 @@ def extern(p, name):
     x86 = arch == "x86_64"
     a, b, c = (p.regs["rdi"], p.regs["rsi"], p.regs["rdx"]) if x86 else (p.regs["x0"], p.regs["x1"], p.regs["x2"])
     if name in ("zero_bytes", "zero_bytes_sse2", "zero_bytes_avx2"):
+        if name == "zero_bytes_avx2":
+            # The AVX2 routine faults without AVX and AVX2, so the path must have
+            # found every bit of a mask that includes both set in FEATURES.
+            require(any(k[0] == "all" and v and k[1] & avx2_bits() == avx2_bits() for k, v in p.feat.items()
+                        if isinstance(k, tuple)), "call of zero_bytes_avx2 without its AVX and AVX2 feature test")
         p.wipe(a, b)
     elif name == "memset":
         require(b == ("const", 0), "memset of a nonzero byte")
@@ -629,258 +687,275 @@ def x86_rm(code, i, rex):
 
 def x86_step(p, obj, code, relocs, pc):
     """Run one instruction. Each successor is (state, object, symbol, pc)."""
-    rel = {off: (kind, target) for off, kind, target in relocs}
+    rel = Relocs(relocs)
+    out = x86_decode(p, obj, code, rel, pc)
+    rel.check(pc)
+    return out
+
+
+def x86_decode(p, obj, code, rel, pc):
+    """Run one instruction, noting where it ends in rel."""
     i, rex, opsize, rep = pc, 0, False, False
-    while code[i] in (0x66, 0xf3, 0x2e):
-        opsize |= code[i] == 0x66
-        rep |= code[i] == 0xf3
+    try:
+        while code[i] in (0x66, 0xf3, 0x2e):
+            opsize |= code[i] == 0x66
+            rep |= code[i] == 0xf3
+            i += 1
+        if 0x40 <= code[i] <= 0x4f:
+            rex = code[i]
+            i += 1
+        w = 8 if rex & 8 else 2 if opsize else 4
+        op = code[i]
         i += 1
-    if 0x40 <= code[i] <= 0x4f:
-        rex = code[i]
-        i += 1
-    w = 8 if rex & 8 else 2 if opsize else 4
-    op = code[i]
-    i += 1
-    # 66 and F3 change what most opcodes do (a 16-bit push or jump, a movzx
-    # into AX that keeps the rest of RAX, popcnt), so each is taken only where
-    # interpreted below: 66 by the opcodes that handle 2-byte operands and
-    # immediates, F3 by RET and the SSE forms that check it.
-    require(not opsize or op in (0x0f, 0x39, 0x3b, 0x81, 0x83, 0x85, 0x89, 0x8b, 0xc7),
-            f"operand-size prefix in {code[pc:i].hex()}")
-    require(not rep or op in (0x0f, 0xc3), f"F3 prefix in {code[pc:i].hex()}")
-    R = p.regs
+        # 66 and F3 change what most opcodes do (a 16-bit push or jump, a movzx
+        # into AX that keeps the rest of RAX, popcnt), so each is taken only where
+        # interpreted below: 66 by the opcodes that handle 2-byte operands and
+        # immediates, F3 by RET and the SSE forms that check it.
+        require(not opsize or op in (0x0f, 0x39, 0x3b, 0x81, 0x83, 0x85, 0x89, 0x8b, 0xc7),
+                f"operand-size prefix in {code[pc:i].hex()}")
+        require(not rep or op in (0x0f, 0xc3), f"F3 prefix in {code[pc:i].hex()}")
+        R = p.regs
 
-    def src(n):
-        return ("ptr", STACK, p.sp) if X86[n] == "rsp" else R[X86[n]]
+        def src(n):
+            return ("ptr", STACK, p.sp) if X86[n] == "rsp" else R[X86[n]]
 
-    def setreg(n, v, width=w):
-        require(X86[n] != "rsp", "write of RSP other than push, pop, add or sub")
-        if width == 4 and v and v[0] == "const":
-            v = ("const", v[1] & 0xffffffff)
-        elif width != 8 and not (width == 4 and v and (v[0] == "feat" or v[0] == "field" and v[3] <= 4)):
-            v = None
-        R[X86[n]] = v
+        def setreg(n, v, width=w):
+            require(X86[n] != "rsp", "write of RSP other than push, pop, add or sub")
+            if width == 4 and v and v[0] == "const":
+                v = ("const", v[1] & 0xffffffff)
+            elif width != 8 and not (width == 4 and v and (v[0] == "feat" or v[0] == "field" and v[3] <= 4)):
+                v = None
+            R[X86[n]] = v
 
-    def operand(o):
-        return src(o[1]) if o[0] == "reg" else offset(src(o[1]), o[2])
+        def operand(o):
+            return src(o[1]) if o[0] == "reg" else offset(src(o[1]), o[2])
 
-    def nxt(at=None):
-        return [(p, obj, p.fn, i if at is None else at)]
+        def nxt(at=None):
+            return [(p, obj, p.fn, i if at is None else at)]
 
-    def branch(target, taken_if_zero, tail=None):
-        out = []
-        for zf, q in p.decide(p.flags):
-            if zf != taken_if_zero:
-                out.append((q, obj, q.fn, i))
-            elif tail:
-                r = call(q, obj, tail, i, True)
-                if r:
-                    out.append((q,) + r)
+        def branch(target, taken_if_zero, tail=None):
+            out = []
+            for zf, q in p.decide(p.flags):
+                if zf != taken_if_zero:
+                    out.append((q, obj, q.fn, i))
+                elif tail:
+                    r = call(q, obj, tail, i, True)
+                    if r:
+                        out.append((q,) + r)
+                    else:
+                        out.append((q, None, None, None))
                 else:
-                    out.append((q, None, None, None))
-            else:
-                out.append((q, obj, q.fn, target))
-        return out
+                    out.append((q, obj, q.fn, target))
+            return out
 
-    if op == 0xc5:
-        # Two-byte VEX: inverted R, inverted vvvv, L, pp.
-        vex, o2 = code[i], code[i + 1]
-        r, L, pp, vvvv = (~vex >> 7) & 1, (vex >> 2) & 1, vex & 3, (~vex >> 3) & 15
-        require(not rex, "REX before VEX")
-        if o2 == 0x77 and vex == 0xf8:
-            return nxt(i + 2)
-        o, reg, i = x86_rm(code, i + 2, r << 2)
-        if (pp, o2) in ((0, 0x57), (1, 0xef)) and o == ("reg", reg) and vvvv == reg:
-            # vxorps or vpxor of a register with itself zeroes all of it.
-            p.vec[reg] = ("zero", 32)
+        if op == 0xc5:
+            # Two-byte VEX: inverted R, inverted vvvv, L, pp.
+            vex, o2 = code[i], code[i + 1]
+            r, L, pp, vvvv = (~vex >> 7) & 1, (vex >> 2) & 1, vex & 3, (~vex >> 3) & 15
+            require(not rex, "REX before VEX")
+            if o2 == 0x77 and vex == 0xf8:
+                i += 2
+                return nxt()
+            o, reg, i = x86_rm(code, i + 2, r << 2)
+            if (pp, o2) in ((0, 0x57), (1, 0xef)) and o == ("reg", reg) and vvvv == reg:
+                # vxorps or vpxor of a register with itself zeroes all of it.
+                p.vec[reg] = ("zero", 32)
+                return nxt()
+            if (pp, o2) in ((0, 0x11), (0, 0x29), (1, 0x7f), (2, 0x7f)) and o[0] == "mem" and vvvv == 0:
+                p.store(operand(o), 32 if L else 16, p.vec.get(reg))
+                return nxt()
+            require(False, f"VEX instruction {code[pc:i].hex()}")
+        if op == 0x0f:
+            o2 = code[i]
+            i += 1
+            if o2 == 0x1f:
+                _, _, i = x86_rm(code, i, rex)
+                return nxt()
+            if o2 in (0x84, 0x85):
+                require(not opsize and not rep, "prefixed jcc")
+                target = i + 4 + struct.unpack_from("<i", code, i)[0]
+                tail = None
+                if i in rel:
+                    tail = symbol_at(rel[i], ("R_X86_64_PLT32",))
+                    require(tail, f"jcc relocation {rel[i]}")
+                i += 4
+                return branch(target, o2 == 0x84, tail)
+            if o2 == 0xb6:
+                o, r, i = x86_rm(code, i, rex)
+                require(o[0] == "mem" and not opsize and not rep, "movzx other than from memory into 32 or 64 bits")
+                setreg(r, p.load(operand(o), 1), 8 if rex & 8 else 4)
+                return nxt()
+            if o2 in (0x57, 0xef):
+                o, r, i = x86_rm(code, i, rex)
+                require(o == ("reg", r) and not rep and opsize == (o2 == 0xef), f"SSE op {o2:#x}")
+                p.vec[r] = ("zero", 32 if p.vec.get(r) == ("zero", 32) else 16)
+                return nxt()
+            if o2 in (0x11, 0x29, 0x7f):
+                o, r, i = x86_rm(code, i, rex)
+                # F3 0F 11 is MOVSS, four bytes, so only 0F 7F takes F3.
+                require(o[0] == "mem" and (opsize != rep if o2 == 0x7f else not rep), f"SSE store {o2:#x}")
+                p.store(operand(o), 16, p.vec.get(r))
+                return nxt()
+            require(False, f"instruction 0f{o2:02x}")
+        if 0x50 <= op <= 0x57:
+            p.sp -= 8
+            p.stack[p.sp] = src((op - 0x50) | ((rex & 1) << 3))
             return nxt()
-        if (pp, o2) in ((0, 0x11), (0, 0x29), (1, 0x7f), (2, 0x7f)) and o[0] == "mem" and vvvv == 0:
-            p.store(operand(o), 32 if L else 16, p.vec.get(reg))
+        if 0x58 <= op <= 0x5f:
+            n = (op - 0x58) | ((rex & 1) << 3)
+            require(X86[n] != "rsp", "pop of RSP")
+            R[X86[n]] = p.stack.pop(p.sp, None)
+            p.sp += 8
             return nxt()
-        require(False, f"VEX instruction {code[pc:i].hex()}")
-    if op == 0x0f:
-        o2 = code[i]
-        i += 1
-        if o2 == 0x1f:
-            _, _, i = x86_rm(code, i, rex)
+        if op in (0x88, 0x89, 0x8b):
+            o, r, i = x86_rm(code, i, rex)
+            # Without REX, byte registers 4 to 7 are AH, CH, DH and BH.
+            require(op != 0x88 or rex or r < 4, "store of a high byte register")
+            if o[0] == "rip" and op == 0x8b and w == 8 and symbol_at(rel.get(o[1]), GOT_KINDS):
+                # The GOT slot of a symbol holds that symbol's address.
+                setreg(r, ("sym", symbol_at(rel[o[1]], GOT_KINDS)))
+            elif o[0] == "rip":
+                require(op == 0x8b and w == 4 and symbol_at(rel.get(o[1]), ("R_X86_64_PC32",)) == cpu["FEATURES"],
+                        "RIP-relative load other than FEATURES")
+                setreg(r, ("feat", False))
+            elif op == 0x8b:
+                setreg(r, src(o[1]) if o[0] == "reg" else p.load(operand(o), w))
+            elif o[0] == "reg":
+                require(op == 0x89, "byte move between registers")
+                setreg(o[1], src(r))
+            else:
+                p.store(operand(o), 1 if op == 0x88 else w, src(r))
             return nxt()
-        if o2 in (0x84, 0x85):
-            require(not opsize and not rep, "prefixed jcc")
-            target = i + 4 + struct.unpack_from("<i", code, i)[0]
-            tail = None
-            if i in rel:
-                require(rel[i][0] == "R_X86_64_PLT32", f"jcc relocation {rel[i]}")
-                tail = rel[i][1]
+        if op in (0xc6, 0xc7):
+            o, r, i = x86_rm(code, i, rex)
+            # REX.W keeps a 4-byte immediate under 66.
+            size = 1 if op == 0xc6 else 2 if w == 2 else 4
+            imm = int.from_bytes(code[i:i + size], "little", signed=True) % 2**64
+            i += size
+            require(r == 0, "mov immediate")
+            if o[0] == "reg":
+                setreg(o[1], ("const", imm), 1 if op == 0xc6 else w)
+            else:
+                p.store(operand(o), 1 if op == 0xc6 else w, ("const", imm))
+            return nxt()
+        if 0xb8 <= op <= 0xbf:
+            size = 8 if rex & 8 else 4
+            setreg((op - 0xb8) | ((rex & 1) << 3), ("const", int.from_bytes(code[i:i + size], "little")), 8)
+            i += size
+            return nxt()
+        if op == 0x8d:
+            o, r, i = x86_rm(code, i, rex)
+            require(o[0] == "mem" and w == 8, "lea")
+            setreg(r, operand(o))
+            return nxt()
+        if op in (0x31, 0x33):
+            o, r, i = x86_rm(code, i, rex)
+            require(o == ("reg", r) and not opsize, "xor other than a register with itself")
+            setreg(r, ("const", 0), 8)
+            p.flags = None
+            return nxt()
+        if op in (0x80, 0x81, 0x83):
+            o, r, i = x86_rm(code, i, rex)
+            size = (2 if w == 2 else 4) if op == 0x81 else 1
+            imm = int.from_bytes(code[i:i + size], "little", signed=True)
+            i += size
+            width = 1 if op == 0x80 else w
+            require(op != 0x80 or o[0] != "reg" or rex or o[1] < 4, "compare of a high byte register")
+            if o[0] == "rip":
+                # CMP of FEATURES with zero is TEST EAX, EAX of its value. The
+                # relocation's addend counts the immediate that follows the field.
+                require(op in (0x81, 0x83) and r == 7 and w == 4 and imm == 0
+                        and symbol_at(rel.get(o[1]), ("R_X86_64_PC32",), size) == cpu["FEATURES"],
+                        "RIP-relative compare other than FEATURES with zero")
+                p.flags = ("feat", "set")
+                return nxt()
+            if r == 7:
+                v = operand(o) if o[0] == "reg" else p.load(operand(o), width)
+                p.flags = ("cmp", v, imm % 2**64, width)
+                return nxt()
+            require(r in (0, 5) and o[0] == "reg" and w == 8, f"arithmetic /{r}")
+            n = imm if r == 0 else -imm
+            if X86[o[1]] == "rsp":
+                p.sp += n
+                require(p.sp % 8 == 0, "RSP alignment")
+            else:
+                setreg(o[1], offset(src(o[1]), n))
+            p.flags = None
+            return nxt()
+        if op in (0x39, 0x3b):
+            o, r, i = x86_rm(code, i, rex)
+            a = operand(o) if o[0] == "reg" else p.load(operand(o), w)
+            b = src(r)
+            if b and b[0] == "const":
+                a, b = b, a
+            require(a and a[0] == "const", "comparison of two unknowns")
+            p.flags = ("cmp", b, a[1], w)
+            return nxt()
+        if op in (0x84, 0x85):
+            o, r, i = x86_rm(code, i, rex)
+            require(o == ("reg", r) and (op == 0x85 or rex or r < 4), "test other than a register with itself")
+            v = src(r)
+            p.flags = ("feat", "set") if v == ("feat", False) else ("cmp", v, 0, 1 if op == 0x84 else w)
+            return nxt()
+        if op == 0xa9:
+            v = R["rax"]
+            require(v and v[0] == "feat" and not rex and not opsize, "test of EAX other than FEATURES")
+            p.flags = ("feat", ("all" if v[1] else "any", struct.unpack_from("<I", code, i)[0]))
             i += 4
-            return branch(target, o2 == 0x84, tail)
-        if o2 == 0xb6:
+            return nxt()
+        if op == 0xf7:
             o, r, i = x86_rm(code, i, rex)
-            require(o[0] == "mem" and not opsize and not rep, "movzx other than from memory into 32 or 64 bits")
-            setreg(r, p.load(operand(o), 1), 8 if rex & 8 else 4)
+            v = src(o[1]) if o[0] == "reg" else None
+            require(r == 2 and v and v[0] == "feat", "not other than of FEATURES")
+            setreg(o[1], ("feat", not v[1]))
             return nxt()
-        if o2 in (0x57, 0xef):
+        if op == 0xc1:
             o, r, i = x86_rm(code, i, rex)
-            require(o == ("reg", r) and not rep and opsize == (o2 == 0xef), f"SSE op {o2:#x}")
-            p.vec[r] = ("zero", 32 if p.vec.get(r) == ("zero", 32) else 16)
+            v = src(o[1]) if o[0] == "reg" else None
+            require(r == 4 and v and w == 8, "shift")
+            s = code[i]
+            if v[0] == "const":
+                setreg(o[1], ("const", (v[1] << s) % 2**64))
+            else:
+                require(v[0] == "field", f"shift of {v}")
+                setreg(o[1], v[:4] + (v[4] + s,))
+            p.flags = None
+            i += 1
             return nxt()
-        if o2 in (0x11, 0x29, 0x7f):
+        if op in (0x74, 0x75):
+            target = i + 1 + struct.unpack_from("<b", code, i)[0]
+            i += 1
+            return branch(target, op == 0x74)
+        if op == 0xeb:
+            i += 1
+            return nxt(i + struct.unpack_from("<b", code, i - 1)[0])
+        if op in (0xe8, 0xe9):
+            field = i
+            i += 4
+            if field in rel:
+                target = symbol_at(rel[field], ("R_X86_64_PLT32",))
+                require(target, f"call relocation {rel[field]}")
+                r = call(p, obj, target, i, op == 0xe9)
+                return [(p,) + (r or (None, None, None))]
+            require(op == 0xe9, "local call")
+            return nxt(i + struct.unpack_from("<i", code, field)[0])
+        if op == 0xff:
             o, r, i = x86_rm(code, i, rex)
-            # F3 0F 11 is MOVSS, four bytes, so only 0F 7F takes F3.
-            require(o[0] == "mem" and (opsize != rep if o2 == 0x7f else not rep), f"SSE store {o2:#x}")
-            p.store(operand(o), 16, p.vec.get(r))
-            return nxt()
-        require(False, f"instruction 0f{o2:02x}")
-    if 0x50 <= op <= 0x57:
-        p.sp -= 8
-        p.stack[p.sp] = src((op - 0x50) | ((rex & 1) << 3))
-        return nxt()
-    if 0x58 <= op <= 0x5f:
-        n = (op - 0x58) | ((rex & 1) << 3)
-        require(X86[n] != "rsp", "pop of RSP")
-        R[X86[n]] = p.stack.pop(p.sp, None)
-        p.sp += 8
-        return nxt()
-    if op in (0x88, 0x89, 0x8b):
-        o, r, i = x86_rm(code, i, rex)
-        # Without REX, byte registers 4 to 7 are AH, CH, DH and BH.
-        require(op != 0x88 or rex or r < 4, "store of a high byte register")
-        if o[0] == "rip" and op == 0x8b and w == 8 and rel.get(o[1], ("",))[0] in GOT_KINDS:
-            # The GOT slot of a symbol holds that symbol's address.
-            setreg(r, ("sym", rel[o[1]][1]))
-        elif o[0] == "rip":
-            require(op == 0x8b and w == 4 and rel.get(o[1]) == ("R_X86_64_PC32", cpu["FEATURES"]),
-                    "RIP-relative load other than FEATURES")
-            setreg(r, ("feat", False))
-        elif op == 0x8b:
-            setreg(r, src(o[1]) if o[0] == "reg" else p.load(operand(o), w))
-        elif o[0] == "reg":
-            require(op == 0x89, "byte move between registers")
-            setreg(o[1], src(r))
-        else:
-            p.store(operand(o), 1 if op == 0x88 else w, src(r))
-        return nxt()
-    if op in (0xc6, 0xc7):
-        o, r, i = x86_rm(code, i, rex)
-        # REX.W keeps a 4-byte immediate under 66.
-        size = 1 if op == 0xc6 else 2 if w == 2 else 4
-        imm = int.from_bytes(code[i:i + size], "little", signed=True) % 2**64
-        i += size
-        require(r == 0, "mov immediate")
-        if o[0] == "reg":
-            setreg(o[1], ("const", imm), 1 if op == 0xc6 else w)
-        else:
-            p.store(operand(o), 1 if op == 0xc6 else w, ("const", imm))
-        return nxt()
-    if 0xb8 <= op <= 0xbf:
-        size = 8 if rex & 8 else 4
-        setreg((op - 0xb8) | ((rex & 1) << 3), ("const", int.from_bytes(code[i:i + size], "little")), 8)
-        return nxt(i + size)
-    if op == 0x8d:
-        o, r, i = x86_rm(code, i, rex)
-        require(o[0] == "mem" and w == 8, "lea")
-        setreg(r, operand(o))
-        return nxt()
-    if op in (0x31, 0x33):
-        o, r, i = x86_rm(code, i, rex)
-        require(o == ("reg", r) and not opsize, "xor other than a register with itself")
-        setreg(r, ("const", 0), 8)
-        p.flags = None
-        return nxt()
-    if op in (0x80, 0x81, 0x83):
-        o, r, i = x86_rm(code, i, rex)
-        size = (2 if w == 2 else 4) if op == 0x81 else 1
-        imm = int.from_bytes(code[i:i + size], "little", signed=True)
-        i += size
-        width = 1 if op == 0x80 else w
-        require(op != 0x80 or o[0] != "reg" or rex or o[1] < 4, "compare of a high byte register")
-        if o[0] == "rip":
-            # CMP of FEATURES with zero is TEST EAX, EAX of its value. The
-            # relocation's addend counts the immediate that follows the field.
-            require(op in (0x81, 0x83) and r == 7 and w == 4 and imm == 0
-                    and rel.get(o[1]) == ("R_X86_64_PC32", f"{cpu['FEATURES']}-{4 + size:#x}"),
-                    "RIP-relative compare other than FEATURES with zero")
-            p.flags = ("feat", "set")
-            return nxt()
-        if r == 7:
-            v = operand(o) if o[0] == "reg" else p.load(operand(o), width)
-            p.flags = ("cmp", v, imm % 2**64, width)
-            return nxt()
-        require(r in (0, 5) and o[0] == "reg" and w == 8, f"arithmetic /{r}")
-        n = imm if r == 0 else -imm
-        if X86[o[1]] == "rsp":
-            p.sp += n
-            require(p.sp % 8 == 0, "RSP alignment")
-        else:
-            setreg(o[1], offset(src(o[1]), n))
-        p.flags = None
-        return nxt()
-    if op in (0x39, 0x3b):
-        o, r, i = x86_rm(code, i, rex)
-        a = operand(o) if o[0] == "reg" else p.load(operand(o), w)
-        b = src(r)
-        if b and b[0] == "const":
-            a, b = b, a
-        require(a and a[0] == "const", "comparison of two unknowns")
-        p.flags = ("cmp", b, a[1], w)
-        return nxt()
-    if op in (0x84, 0x85):
-        o, r, i = x86_rm(code, i, rex)
-        require(o == ("reg", r) and (op == 0x85 or rex or r < 4), "test other than a register with itself")
-        v = src(r)
-        p.flags = ("feat", "set") if v == ("feat", False) else ("cmp", v, 0, 1 if op == 0x84 else w)
-        return nxt()
-    if op == 0xa9:
-        v = R["rax"]
-        require(v and v[0] == "feat" and not rex and not opsize, "test of EAX other than FEATURES")
-        p.flags = ("feat", ("all" if v[1] else "any", struct.unpack_from("<I", code, i)[0]))
-        return nxt(i + 4)
-    if op == 0xf7:
-        o, r, i = x86_rm(code, i, rex)
-        v = src(o[1]) if o[0] == "reg" else None
-        require(r == 2 and v and v[0] == "feat", "not other than of FEATURES")
-        setreg(o[1], ("feat", not v[1]))
-        return nxt()
-    if op == 0xc1:
-        o, r, i = x86_rm(code, i, rex)
-        v = src(o[1]) if o[0] == "reg" else None
-        require(r == 4 and v and w == 8, "shift")
-        s = code[i]
-        if v[0] == "const":
-            setreg(o[1], ("const", (v[1] << s) % 2**64))
-        else:
-            require(v[0] == "field", f"shift of {v}")
-            setreg(o[1], v[:4] + (v[4] + s,))
-        p.flags = None
-        return nxt(i + 1)
-    if op in (0x74, 0x75):
-        target = i + 1 + struct.unpack_from("<b", code, i)[0]
-        i += 1
-        return branch(target, op == 0x74)
-    if op == 0xeb:
-        return nxt(i + 1 + struct.unpack_from("<b", code, i)[0])
-    if op in (0xe8, 0xe9):
-        if i in rel:
-            require(rel[i][0] == "R_X86_64_PLT32", f"call relocation {rel[i]}")
-            r = call(p, obj, rel[i][1], i + 4, op == 0xe9)
+            if o[0] == "reg":
+                # CALL or JMP through a register that holds a symbol's address.
+                v = src(o[1])
+                require(r in (2, 4) and v and v[0] == "sym", f"indirect transfer {code[pc:i].hex()}")
+                target = v[1]
+            else:
+                target = o[0] == "rip" and symbol_at(rel.get(o[1]), GOT_KINDS)
+                require(target and r in (2, 4), f"indirect transfer {code[pc:i].hex()}")
+            r = call(p, obj, target, i, r == 4)
             return [(p,) + (r or (None, None, None))]
-        require(op == 0xe9, "local call")
-        return nxt(i + 4 + struct.unpack_from("<i", code, i)[0])
-    if op == 0xff:
-        o, r, i = x86_rm(code, i, rex)
-        if o[0] == "reg":
-            # CALL or JMP through a register that holds a symbol's address.
-            v = src(o[1])
-            require(r in (2, 4) and v and v[0] == "sym", f"indirect transfer {code[pc:i].hex()}")
-            target = v[1]
-        else:
-            require(o[0] == "rip" and r in (2, 4) and rel.get(o[1], ("",))[0] in GOT_KINDS,
-                    f"indirect transfer {code[pc:i].hex()}")
-            target = rel[o[1]][1]
-        r = call(p, obj, target, i, r == 4)
-        return [(p,) + (r or (None, None, None))]
-    if op == 0xc3:
-        return [(p,) + (ret(p) or (None, None, None))]
-    require(False, f"instruction {code[pc:pc + 8].hex()}")
+        if op == 0xc3:
+            return [(p,) + (ret(p) or (None, None, None))]
+        require(False, f"instruction {code[pc:pc + 8].hex()}")
+    finally:
+        rel.end = i
 
 
 def signed64(n):
@@ -967,8 +1042,16 @@ AARCH64_CLASSES = [
 
 
 def arm_step(p, obj, code, relocs, pc):
-    rel = {off: (kind, target) for off, kind, target in relocs}
-    w, = struct.unpack_from("<I", code, pc)
+    """Run one instruction, every word four bytes. Each successor is (state, object, symbol, pc)."""
+    rel = Relocs(relocs)
+    rel.end = pc + 4
+    out = arm_decode(p, obj, code, rel, pc)
+    rel.check(pc)
+    return out
+
+
+def arm_decode(p, obj, code, rel, pc):
+    w, =struct.unpack_from("<I", code, pc)
     i = pc + 4
 
     def nxt(at=i):
