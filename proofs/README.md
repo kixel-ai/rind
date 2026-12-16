@@ -1591,9 +1591,10 @@ ADRP on the target page to satisfy the signed displacement bound.
 - `pilot` covers VG and its RindIsa embedding. It includes both scalar
   widths of register and immediate ADD/SUB, flag-setting register forms,
   ADC/SBC with and without flags, ADD from SP, conditional selects
-  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK/Z,
+  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK/N/Z,
   REV, LSL, LSR, MUL, MADD and UMULH. Memory forms include unsigned scaled
-  LDR/STR, SP-relative LDR/STR, bytes, Q registers and 64-bit LDP/STP.
+  LDR/STR, SP-relative LDR/STR, bytes, Q registers, 64-bit LDP/STP and
+  128-bit STP with scaled offsets and equal sources.
   AdvSIMD includes MOVI, DUP, INS, bitwise logic and selects, ADD/SUB,
   comparisons, UMIN, ADDV, UADDLV, shifts and shift inserts, REV, ZIP,
   UZP, TRN, TBL/TBX, EXT and UMOV. It covers 16- and 32-bit lane

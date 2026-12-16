@@ -28,7 +28,8 @@ def covered : Instr → Bool
   | .vop (.cmeq ..) | .vop (.cmp ..) | .vop (.umin ..) | .vop (.addv ..) | .vop (.uaddlv ..)
   | .vop (.shift ..) | .vop (.rev ..) | .vop (.perm ..) | .vop (.tbl ..) | .vop (.tblN ..)
   | .vop (.umlalH ..) | .vop (.sqdmulh ..) | .vop (.mulH ..) | .vop (.mulHE ..)
-  | .vop (.pmull ..) | .vop (.pmull8 ..) | .vop (.aesmc ..) => true
+  | .vop (.pmull ..) | .vop (.pmull8 ..) | .vop (.aesmc ..)
+  | .movn .. | .stpq .. => true
   | _ => false
 
 /-- VG runs frame instructions through push and pop, never through exec. -/
@@ -42,10 +43,12 @@ def Legal : Instr → Prop
   | .ldr sz _ _ off | .str sz _ _ off | .ldrTbl sz _ _ off .. => off % sz.bytes = 0 ∧ off / sz.bytes < 4096
   | .ldp t u _ off => t ≠ u ∧ off % 8 = 0 ∧ off ≤ 504
   | .stp _ _ _ off => off % 8 = 0 ∧ off ≤ 504
+  -- STP (SIMD&FP), 128-bit, signed offset: imm7 scaled by 16. Equal sources are fine.
+  | .stpq _ _ _ off => off % 16 = 0 ∧ off ≤ 1008
   | .ldrSp _ off | .strSp _ off => off % 8 = 0 ∧ off / 8 < 4096
   | .alloc n | .free n => 0 < n ∧ n < 4096 ∧ n % 16 = 0
   | .ccmp _ _ imm nzcv _ => imm < 32 ∧ nzcv < 16
-  | .movk sz _ _ hw | .movz sz _ _ hw => 16 * hw < sz.bits
+  | .movk sz _ _ hw | .movz sz _ _ hw | .movn sz _ _ hw => 16 * hw < sz.bits
   | .lsl sz _ _ sh | .lsr sz _ _ sh
   | .logicRor _ sz _ _ _ sh | .bicRor sz _ _ _ sh | .ror sz _ _ sh | .extr sz _ _ _ sh => sh < sz.bits
   | .ldrb _ _ off | .strb _ _ off => off < 4096

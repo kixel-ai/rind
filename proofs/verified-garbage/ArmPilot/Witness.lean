@@ -93,6 +93,17 @@ private theorem pair_ok (t u n : Reg) (off : Nat) (h : off % 8 = 0 ∧ off ≤ 5
   · simp only [exec, ite_eq_left h, State.store, ite_eq_left wr, Option.bind_some, ite_eq_left wr']
     exact ⟨_, rfl⟩
 
+private theorem quad_pair_ok (t u : VReg) (n : Reg) (off : Nat) (h : off % 16 = 0 ∧ off ≤ 1008) :
+    ∃ s, exec (.stpq t u n off) zero = some s := by
+  let p := zero.gpr n + BitVec.ofNat 64 off
+  have wr : VG.InRegions zero.wr p 16 := by
+    simpa [p, zero] using buffer 16 off (by omega)
+  have wr' : VG.InRegions zero.wr (p + 16) 16 := by
+    simpa [p, zero, BitVec.ofNat_add] using buffer 16 (off+16) (by omega)
+  dsimp only [p] at wr wr'
+  simp only [exec, ite_eq_left h, State.store, ite_eq_left wr, Option.bind_some, ite_eq_left wr']
+  exact ⟨_, rfl⟩
+
 set_option maxHeartbeats 1000000 in
 theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     ∃ s a t, Related s a ∧ a.pc = 0 ∧ a.sp = 0 ∧ a.vl = vl ∧ exec i s = some t := by
@@ -117,6 +128,7 @@ theorem succeeds (i : Instr) (vl : VL) (hc : covered i) (hl : Legal i) :
     | exact (memory_ok _ _ _ _ hl).2
     | exact (pair_ok _ _ _ _ hl.2).1 hl.1
     | exact (pair_ok _ _ _ _ hl).2
+    | exact quad_pair_ok _ _ _ _ hl
     | exact (bytes_ok _ _ _ hl).1
     | exact (bytes_ok _ _ _ hl).2
     | exact (quad_ok _ _ _ hl).1

@@ -116,6 +116,8 @@ theorem pilot (i : Instr) (hc : covered i) (hl : Legal i) :
   · exact (poly_refines _ _ _ _).1
   · exact (poly_refines _ _ _ _).2
   · exact aesmc_refines _ _
+  · exact movn_refines _ _ _ _ hl
+  · exact stpq_refines _ _ _ _ hl
   · contradiction
 
 theorem framePilot (i : Instr) (hc : frame i) (hl : Legal i) :

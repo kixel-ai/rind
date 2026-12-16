@@ -135,6 +135,12 @@ private def importedForms (line : String) : Except String (List String) := do
 #guard !(vgForm (.stp .x0 .x0 .x1 512)).isOk
 #guard !(rindForm (.ldpPost .x0 .x1 .x1 8)).isOk
 #guard !(rindForm (.ldpD .v0 .v0 0)).isOk
+#guard (vgForm (.movn .x .x0 0 3)).isOk
+#guard !(vgForm (.movn .w .x0 0 2)).isOk
+#guard !(vgForm (.movn .x .x0 0 4)).isOk
+#guard (vgForm (.stpq .v0 .v0 .x1 1008)).isOk
+#guard !(vgForm (.stpq .v0 .v1 .x1 1024)).isOk
+#guard !(vgForm (.stpq .v0 .v1 .x1 8)).isOk
 #guard !(rindForm (.ldpDPost .v0 .v1 8)).isOk
 #guard !(rindForm (.stpDPre .v0 .v1 0)).isOk
 #guard !(rindForm (.ldpQ .v0 .v1 .x2 (-1040))).isOk

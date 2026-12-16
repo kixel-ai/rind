@@ -88,6 +88,20 @@ theorem wide_words (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (h : 16 * 
       simp [dispatch, ite_eq_iff, reg, width]
       bv_decide
 
+theorem movn_words (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (h : 16 * hw < sz.bits) :
+    Decodes (.movn sz d imm hw) (.movn (reg d) imm (.ofNat 2 hw) 0 (width sz)) := by
+  have := reg_lt d
+  have hi := imm.isLt
+  have hh : hw < 2^2 := by cases sz <;> simp [Size.bits] at h <;> omega
+  cases sz <;>
+    simp only [Decodes, Instr.encode, Enc.sf, ite_eq_left h, Option.some.injEq, List.cons.injEq, and_true] <;>
+    apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, gpr, widen hh, widen hi]
+      simp [dispatch, ite_eq_iff, reg, width]
+      bv_decide
+
 def bitwise (op : LogicOp) (d n m : Reg) (amount : BitVec 6) (shift : BitVec 2) (sf : BitVec 1) : Fields :=
   match op with
   | .and => .andR (reg d) (reg n) amount (reg m) 0 shift 0 sf

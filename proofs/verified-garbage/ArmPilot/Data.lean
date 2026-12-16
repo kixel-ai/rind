@@ -169,6 +169,22 @@ theorem wide_refines (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (hl : 16
       have : hw = 0 ∨ hw = 1 ∨ hw = 2 ∨ hw = 3 := by omega
     all_goals rcases this with rfl | rfl | rfl | rfl <;> first | rfl | omega
 
+theorem movn_refines (sz : Size) (d : Reg) (imm : BitVec 16) (hw : Nat) (hl : 16 * hw < sz.bits) :
+    Refines execute (.movn sz d imm hw) := by
+  refine (movn_words sz d imm hw hl).refines rfl ?_
+  intro s a t h _ ok
+  simp only [exec, ite_eq_left hl, Option.some.injEq] at ok
+  subst t
+  refine ⟨_, ?_, h.write sz d (~~~(imm.setWidth sz.bits <<< (16 * hw)))⟩
+  have clear (v : BitVec sz.bits) :
+      ~~~((0#sz.bits &&& ~~~((0xffff : BitVec sz.bits) <<< (16 * hw))) ||| v) = ~~~v := by simp
+  rw [← clear (imm.setWidth sz.bits <<< (16 * hw))]
+  simp only [execute, run, decode_movk_aarch64_instrs_integer_ins_ext_insert_movewide,
+    execute_aarch64_instrs_integer_ins_ext_insert_movewide, reg_nat, X_set, normal]
+  cases sz <;> simp only [Size.bits] at hl <;>
+    have : hw = 0 ∨ hw = 1 ∨ hw = 2 ∨ hw = 3 := by omega
+  all_goals rcases this with rfl | rfl | rfl | rfl <;> first | rfl | omega
+
 private theorem test_flags (s : State) (v : BitVec w) :
     BitVec.ofBool v.msb ++ BitVec.ofBool (v == 0) ++ 0#2 =
       flags { s with nf := v.msb, zf := decide (v = 0), c := false, vf := false } := by

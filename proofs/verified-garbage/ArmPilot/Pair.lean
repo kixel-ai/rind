@@ -14,6 +14,12 @@ private theorem scaled (off : Nat) (h : off % 8 = 0 ∧ off < 512) :
   simp [sign_extend, BitVec.toNat_signExtend, BitVec.msb_eq_decide, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
   split <;> omega
 
+private theorem scaled_quad (off : Nat) (h : off % 16 = 0 ∧ off ≤ 1008) :
+    sign_extend (BitVec.ofNat 7 (off / 16)) 64 <<< 4 = BitVec.ofNat 64 off := by
+  apply BitVec.eq_of_toNat_eq
+  simp [sign_extend, BitVec.toNat_signExtend, BitVec.msb_eq_decide, BitVec.toNat_ofNat, Nat.shiftLeft_eq]
+  split <;> omega
+
 private theorem negative (off : Nat) (h : off % 16 = 0 ∧ 0 < off ∧ off ≤ 512) :
     sign_extend (BitVec.ofNat 7 ((128 - off / 8) % 128)) 64 <<< 3 = -BitVec.ofNat 64 off := by
   apply BitVec.eq_of_toNat_eq
@@ -239,6 +245,22 @@ theorem signed_quad (t u : VReg) (n : Reg) (off : Int)
   simp only [execute, run, decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset,
     execute_aarch64_instrs_memory_pair_simdfp_post_idx, vec_nat, reg_nat, ne, X_read, normal,
     addr, p, ← h.gpr, ← h.mem, ← signed off hl.2]
+  rfl
+
+/-- STP (SIMD&FP), 128-bit, signed offset. The scaled immediate is
+`off / 16 < 64`, and the two sources may be the same register. -/
+theorem stpq_refines (t u : VReg) (n : Reg) (off : Nat) (hl : off % 16 = 0 ∧ off ≤ 1008) :
+    Refines execute (.stpq t u n off) := by
+  apply (stpq_words t u n off hl).refines rfl
+  intro s a b h _ ok
+  simp only [exec, ite_eq_left hl, State.store, Option.bind_eq_some_iff,
+    Option.ite_none_right_eq_some, Option.some.injEq] at ok
+  obtain ⟨_, ⟨_, rfl⟩, _, rfl⟩ := ok
+  let p := s.gpr n + BitVec.ofNat 64 off
+  refine ⟨_, ?_, storeTwo h p 16 (s.v t) (s.v u)⟩
+  simp only [execute, run, decode_ldp_fpsimd_aarch64_instrs_memory_pair_simdfp_offset,
+    execute_aarch64_instrs_memory_pair_simdfp_post_idx, vec_nat, reg_nat, X_read, normal, p,
+    ← h.gpr, ← h.mem, ← h.low, ← scaled_quad off hl]
   rfl
 
 theorem quad_pair_post (t u : VReg) (n : Reg) (off : Nat) (hl : off % 16 = 0 ∧ off < 1024) :

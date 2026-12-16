@@ -30,6 +30,20 @@ theorem pair_words (t u n : Reg) (off : Nat) (h : off % 8 = 0 ∧ off ≤ 504) :
       simp [dispatch, ite_eq_iff, reg]
       bv_decide
 
+theorem stpq_words (t u : VReg) (n : Reg) (off : Nat) (h : off % 16 = 0 ∧ off ≤ 1008) :
+    Decodes (.stpq t u n off) (.stpV (vec t) (reg n) (vec u) (.ofNat 7 (off / 16)) 0 2) := by
+  have := vec_lt t
+  have := vec_lt u
+  have := reg_lt n
+  have lo : off / 16 < 2^7 := by omega
+  simp only [Decodes, Instr.encode, ite_eq_left h, Option.some.injEq, List.cons.injEq, and_true]
+  apply pack
+  all_goals first
+    | solve | repeat' first | apply Nat.or_lt_two_pow | omega
+    | simp only [BitVec.ofNat_or, BitVec.ofNat_mul, simd, gpr, widen lo]
+      simp [dispatch, ite_eq_iff, vec, reg]
+      bv_decide
+
 theorem double_words (t u : VReg) (off : Nat) (h : off ≤ 512) :
     let k := BitVec.ofNat 7 (off / 8)
     RindDecodes (.ldpD t u off) (.ldpV (vec t) 31 (vec u) k 1 1) ∧
