@@ -209,28 +209,28 @@ def idents(src):
 # `unsafe` there is, and what justifies it.
 UNSAFE = [
     (
-        "rind/src/low/x86_64/",
+        "rind-low/src/low/x86_64/",
         "`asm!`, naked functions, and intrinsics",
-        f"[`rind::doc::inline_assembly_safety`]({PAGE_TO_ROOT}/rind/src/low/inline_assembly_safety.rs), "
+        f"[`rind::doc::inline_assembly_safety`]({PAGE_TO_ROOT}/rind-low/src/low/inline_assembly_safety.rs), "
         "with the calling-convention, bounds, and `admin/prove bytes` checks above",
     ),
-    ("rind/src/low/aarch64/", "the same", "the same"),
-    ("rind/src/low/arm/", "`global_asm!` and the calls into it", "the same"),
+    ("rind-low/src/low/aarch64/", "the same", "the same"),
+    ("rind-low/src/low/arm/", "`global_asm!` and the calls into it", "the same"),
     (
-        "rind/src/low/generic/",
+        "rind-low/src/low/generic/",
         "SSE2 intrinsics in `aes_nohw`, Argon2's memory of blocks set one at a time, `ReuseCache`'s and "
         "`WaitOnce`'s one-time initialization, the volatile wipe, the link section that puts "
         "SHA-256's constants in ESP-IDF's internal RAM, and MD5's empty `asm!` barrier",
         "each block's `SAFETY:` comment; Miri checks `ReuseCache`, `WaitOnce`, and the wipe",
     ),
     (
-        "rind/src/low/portable/",
+        "rind-low/src/low/portable/",
         "volatile writes and reads for the wipe and the constant-time compare, and Xtensa `asm!` in SHA-256 "
         "for ESP-IDF",
         "the same",
     ),
     (
-        "rind/src/low/",
+        "rind-low/src/low/",
         "test harnesses (`abi`, `guard_pages`, `ct_binsec`, `ct_qemu`, `vartime_planted`), the `asm_call!` macro, and "
         "`Mcdt`'s MXCSR loads and `cpuid`",
         "test code, but for the macro and `Mcdt`, which `SAFETY:` comments and `admin/ct-vartime` cover",
@@ -280,7 +280,7 @@ def unsafe_counts():
 
 
 def area_name(area):
-    return "other `rind/src/low` files" if area == "rind/src/low/" else f"`{area.rstrip('/')}`"
+    return "other `rind-low/src/low` files" if area == "rind-low/src/low/" else f"`{area.rstrip('/')}`"
 
 
 def render_unsafe():

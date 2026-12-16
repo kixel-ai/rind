@@ -3,7 +3,7 @@
 # Usage: admin/esp32s3-poly1305 [--self-test]
 #
 # The ESP32-S3's row of `admin/ct-vartime`, for the 26-bit Poly1305
-# (`rind/src/low/generic/poly1305_32.rs`) that build.rs selects there.
+# (`rind-low/src/low/generic/poly1305_32.rs`) that build.rs selects there.
 # `admin/ct-vartime` cannot scan Xtensa: rustc's LLVM has no Xtensa backend,
 # so this builds rind's release rlib for `xtensa-esp32s3-none-elf` and for
 # `xtensa-esp32s3-espidf`, the target firmware ships and the boards timed
@@ -39,7 +39,7 @@
 # `finish` pads the last block, whose length is public, and calls `blocks`
 # and `tag`, so it is checked for the first two only.
 #
-# It must find what `rind/src/low/vartime_planted.rs` plants for Xtensa: a
+# It must find what `rind-low/src/low/vartime_planted.rs` plants for Xtensa: a
 # branch on a loaded bit, the same through a store by a register derived from
 # `a1`, a branch in a `loop` on a value loaded by the previous iteration, and
 # a call to the compiler's 64-bit division through a literal. A check that
@@ -65,14 +65,14 @@ OBJDUMP = os.path.join(os.environ.get("RIND_XTENSA_BIN", ""), "xtensa-esp32s3-el
 # The bare-metal target, and ESP-IDF's, which ships and was timed.
 TARGETS = ("xtensa-esp32s3-none-elf", "xtensa-esp32s3-espidf")
 
-BLOCKS = "<rind::low::generic::poly1305_32::Poly1305>::blocks"
-FINISH = "<rind::low::generic::poly1305_32::Poly1305>::finish"
-TAG = "rind::low::generic::poly1305_32::tag"
-PLANTED = "rind::low::vartime_planted::planted_xtensa_branch"
-PLANTED_STACK = "rind::low::vartime_planted::planted_xtensa_stack_branch"
-PLANTED_LOOP = "rind::low::vartime_planted::planted_xtensa_loop_branch"
+BLOCKS = "<rind_low::low::generic::poly1305_32::Poly1305>::blocks"
+FINISH = "<rind_low::low::generic::poly1305_32::Poly1305>::finish"
+TAG = "rind_low::low::generic::poly1305_32::tag"
+PLANTED = "rind_low::low::vartime_planted::planted_xtensa_branch"
+PLANTED_STACK = "rind_low::low::vartime_planted::planted_xtensa_stack_branch"
+PLANTED_LOOP = "rind_low::low::vartime_planted::planted_xtensa_loop_branch"
 # A 64-bit division, a call to the compiler's routine through a literal.
-PLANTED_CALL = "rind::low::vartime_planted::planted_division"
+PLANTED_CALL = "rind_low::low::vartime_planted::planted_division"
 
 # Integer division, and the floating-point coprocessor's arithmetic, whose
 # mnemonics end in `.s`; its loads, stores, and moves take no slow path.
@@ -133,11 +133,11 @@ def run(cmd, **kw):
 
 
 def pick_rlib(output, root=ROOT):
-    """The rind rlib cargo's `compiler-artifact` messages name, whether it
+    """The rind-low rlib cargo's `compiler-artifact` messages name, whether it
     built or reused it, so a target directory kept between runs may hold
     others (a stale build, another feature set) without this reading them."""
     # Both sides resolved, as cargo reports a symlinked checkout's real path.
-    src = os.path.join(os.path.realpath(root), "rind", "src") + os.sep
+    src = os.path.join(os.path.realpath(root), "rind-low", "src") + os.sep
     found = set()
     for line in output.splitlines():
         try:
@@ -147,16 +147,17 @@ def pick_rlib(output, root=ROOT):
         if not isinstance(message, dict) or message.get("reason") != "compiler-artifact":
             continue
         target = message.get("target") or {}
-        if target.get("name") != "rind" or not os.path.realpath(target.get("src_path", "")).startswith(src):
+        if target.get("name") != "rind_low" or not os.path.realpath(target.get("src_path", "")).startswith(src):
             continue
         found.update(f for f in message.get("filenames", []) if f.endswith(".rlib"))
     if len(found) != 1:
-        sys.exit("esp32s3-poly1305: want one rind rlib in cargo's artifacts, found {}".format(sorted(found)))
+        sys.exit("esp32s3-poly1305: want one rind-low rlib in cargo's artifacts, found {}".format(sorted(found)))
     return found.pop()
 
 
 def build(opt, target, target_dir):
-    """rind's rlib for `target` at `opt`, with the planted operations."""
+    """rind-low's rlib, which holds what this checks, for `target` at `opt`,
+    with the planted operations."""
     env = dict(
         os.environ,
         RUSTC=RUSTC,
@@ -164,7 +165,7 @@ def build(opt, target, target_dir):
         RUSTFLAGS='--cfg rind_vartime_planted --cfg getrandom_backend="custom"',
     )
     cmd = [
-        CARGO, "build", "-p", "rind", "--lib", "--release", "--locked", "--target", target,
+        CARGO, "build", "-p", "rind-low", "--lib", "--release", "--locked", "--target", target,
         # Diagnostics go to stderr as usual; stdout names the rlib built.
         "--message-format=json-render-diagnostics",
         "-Z", "build-std=core,alloc", "--target-dir", target_dir,
@@ -562,13 +563,13 @@ Disassembly of section .literal.finish:
 
 00000000 <.literal.finish>:
 	...
-			0: R_XTENSA_32	<rind::low::generic::poly1305_32::Poly1305>::blocks
+			0: R_XTENSA_32	<rind_low::low::generic::poly1305_32::Poly1305>::blocks
 			4: R_XTENSA_32	%s
 			8: R_XTENSA_32	.rodata..Lanon.1
 
 Disassembly of section .text.finish:
 
-00000000 <<rind::low::generic::poly1305_32::Poly1305>::finish>:
+00000000 <<rind_low::low::generic::poly1305_32::Poly1305>::finish>:
    0:	entry	a1, 32
    3:	l32r	a8, fffc0003 <anon.2+0xfffbff99>
 			3: R_XTENSA_SLOT0_OP	.literal.finish
@@ -814,21 +815,22 @@ def self_test():
     # call8 between clobbered it.
     assert dump_of("__umulsidi3", "memcpy", "callx8 a9").targets(FINISH)[1] == ["12: callx8 a9"]
 
-    # The rlib is the one cargo names for rind's own lib: not a stale one in
-    # the directory, another crate's, nor a registry crate called rind.
+    # The rlib is the one cargo names for rind-low's own lib: not a stale one
+    # in the directory, another crate's, nor a registry crate called rind-low.
     def artifact(name, src, files, reason="compiler-artifact"):
         return json.dumps({"reason": reason, "target": {"name": name, "src_path": src}, "filenames": files})
 
-    mine = os.path.join(ROOT, "rind", "src", "lib.rs")
+    mine = os.path.join(ROOT, "rind-low", "src", "lib.rs")
     log = "\n".join([
         "not json",
         artifact("subtle", "/registry/subtle/src/lib.rs", ["/t/deps/libsubtle-1.rlib"]),
-        artifact("rind", "/registry/rind-0.1.0/src/lib.rs", ["/t/deps/librind-0.rlib"]),
-        artifact("rind", mine, ["/t/deps/librind-2.rlib", "/t/deps/librind-2.rmeta"]),
-        artifact("rind", mine, ["/t/deps/librind-1.rlib"], reason="build-finished"),
+        artifact("rind", os.path.join(ROOT, "rind", "src", "lib.rs"), ["/t/deps/librind-4.rlib"]),
+        artifact("rind_low", "/registry/rind-low-0.1.0/src/lib.rs", ["/t/deps/librind_low-0.rlib"]),
+        artifact("rind_low", mine, ["/t/deps/librind_low-2.rlib", "/t/deps/librind_low-2.rmeta"]),
+        artifact("rind_low", mine, ["/t/deps/librind_low-1.rlib"], reason="build-finished"),
     ])
-    assert pick_rlib(log) == "/t/deps/librind-2.rlib"
-    for bad in ("", artifact("rind", mine, ["/t/a/librind-1.rlib"]) + "\n" + artifact("rind", mine, ["/t/b/librind-2.rlib"])):
+    assert pick_rlib(log) == "/t/deps/librind_low-2.rlib"
+    for bad in ("", artifact("rind_low", mine, ["/t/a/librind_low-1.rlib"]) + "\n" + artifact("rind_low", mine, ["/t/b/librind_low-2.rlib"])):
         try:
             pick_rlib(bad)
         except SystemExit:
@@ -839,7 +841,7 @@ def self_test():
     with tempfile.TemporaryDirectory() as tmp:
         link = os.path.join(tmp, "link")
         os.symlink(ROOT, link)
-        assert pick_rlib(artifact("rind", os.path.realpath(mine), ["/t/deps/librind-3.rlib"]), root=link) == "/t/deps/librind-3.rlib"
+        assert pick_rlib(artifact("rind_low", os.path.realpath(mine), ["/t/deps/librind_low-3.rlib"]), root=link) == "/t/deps/librind_low-3.rlib"
     assert TARGETS == ("xtensa-esp32s3-none-elf", "xtensa-esp32s3-espidf")
 
 

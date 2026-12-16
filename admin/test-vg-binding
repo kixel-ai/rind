@@ -61,7 +61,7 @@ class TestBinding(unittest.TestCase):
 
     def test_pointer_swap(self):
         check = runpy.run_path(str(ROOT / "admin/vg-bridges"))["check_arguments"]
-        rust = (ROOT / "rind/src/low/x86_64/hmac_vg.rs").read_text()
+        rust = (ROOT / "rind-low/src/low/x86_64/hmac_vg.rs").read_text()
         calls = {"vg_hmac_sha384_init_avx512", "vg_hmac_sha512_init_avx512"}
         check("VgHmac", "x86_64", rust, calls)
         with self.assertRaisesRegex(SystemExit, "changed binding"):

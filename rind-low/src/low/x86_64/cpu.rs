@@ -320,7 +320,7 @@ pub(crate) struct HaveAvx512ForVgMlKem(());
 
 impl HaveAvx512ForVgMlKem {
     pub(crate) fn check() -> Option<Self> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "__test"))]
         if FORCE_VG_CONTRACTS.get() {
             return Some(Self(()));
         }
@@ -328,7 +328,7 @@ impl HaveAvx512ForVgMlKem {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "__test"))]
 std::thread_local! {
     /// Whether [`HaveAvx512ForVgMlKem::check`] and [`HaveIfmaForVgP256::check`]
     /// pass on this thread whatever the CPU has: for `admin/ct-binsec`, which
@@ -344,7 +344,7 @@ std::thread_local! {
 /// `RIND_CT_BINSEC` and stubs VG's ML-KEM-768 routines and its IFMA ECDH, so
 /// none runs on a CPU without their features. IFMA ECDSA verification is not
 /// stubbed, so a forcing test verifies nothing.
-#[cfg(test)]
+#[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_vg_contracts() {
     assert!(
@@ -672,7 +672,7 @@ pub(crate) struct HaveIfmaForVgP256(());
 
 impl HaveIfmaForVgP256 {
     pub(crate) fn check() -> Option<Self> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "__test"))]
         if FORCE_VG_CONTRACTS.get() {
             return Some(Self(()));
         }

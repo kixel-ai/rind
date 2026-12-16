@@ -14,7 +14,7 @@ set_option maxHeartbeats 800000
 # Unconditional verification of Curve448 precomputed basepoint tables
 
 Proves directly against the Aeneas-translated Rust `static`s in
-`rind/src/low/generic/curve448_tables.rs` (zero `sorry`, zero axioms):
+`rind-low/src/low/generic/curve448_tables.rs` (zero `sorry`, zero axioms):
 - `BASEPOINT_ODD_MULTIPLES` (64 entries: `(2i + 1) • B448`)
 - `BASEPOINT_223_ODD_MULTIPLES` (64 entries: `((2i + 1) * 2^223) • B448`)
 - `BASEPOINT_COMB_TABLE` (9 × 16 = 144 entries: `combEntryCoeff c idx • B448`)

@@ -159,8 +159,8 @@ def mask_offset(elf, sym):
 def rust(index):
     """The only external call is memset(out, 0, 512), before reading the message."""
     entries = [line.split("\t") for line in Path(index).read_text().splitlines()]
-    for path in ("rind::low::generic::ct_copy::ct_copy::<32>",
-                 "<rind::mid::mlkem::Coeffs<rind::low::generic::mlkem::MlkemPoly, "
+    for path in ("rind_low::low::generic::ct_copy::ct_copy::<32>",
+                 "<rind::mid::mlkem::Coeffs<rind_low::low::generic::mlkem::MlkemPoly, "
                  "rind::mid::mlkem::Normal>>::from_message_bits"):
         matches = [(obj, sym) for obj, sym, name in entries if name == path]
         require(len(matches) == 1, f"definitions of {path}: {matches}")
@@ -185,7 +185,7 @@ if __name__ == "__main__":
         if path.endswith(" as core::ops::drop::Drop>::drop"):
             require(sym not in objects, f"duplicate destructor {sym}")
             objects[sym] = obj
-        prefix = f"rind::low::{arch}::cpu::"
+        prefix = f"rind_low::low::{arch}::cpu::"
         if path.startswith(prefix):
             name = re.sub(r" \(\.0\.llvm\.\d+\)$", "", path[len(prefix):])
             if name in {"zero_bytes", "zero_bytes_avx2", "zero_bytes_sse2", "detect_once", "FEATURES"}:

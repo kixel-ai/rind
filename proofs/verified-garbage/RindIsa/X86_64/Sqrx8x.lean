@@ -26,7 +26,7 @@ subtracts `np` and selects.
 
 aws-lc's text jumps into its zeroing loop and leaves its other loops from
 their middles, which VG's structured `Code` cannot. This copy,
-`rind/src/low/x86_64/sqrx8x_internal.s`, is aws-lc's instructions in this
+`rind-low/src/low/x86_64/sqrx8x_internal.s`, is aws-lc's instructions in this
 structure, which `layout` lays out: each loop tests at its bottom, running
 its head once before it where aws-lc leaves it from its middle (`tri`,
 `inner`, `tail`), and the shift-and-add loop tests `rcx` again there by

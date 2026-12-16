@@ -20,7 +20,7 @@ def x (op : XBinOp) (d r : XReg) : Instr := .vg (.xop (.bin op d r))
 def indexed (b i : Reg) (d : Int) : MemOp := { base := b, index := some i, scale := 1, disp := d }
 
 def call (name : String) (body : Prog isa) : Prog isa :=
-  .call ("rind::low::x86_64::vpaes_x86_64::" ++ name) body
+  .call ("rind_low::low::x86_64::vpaes_x86_64::" ++ name) body
 
 def constsName : String := "vpaes_consts"
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerates fiat-crypto's Rust under rind/src/low/generic/fiat.
+"""Regenerates fiat-crypto's Rust under rind-low/src/low/generic/fiat.
 
 Usage: admin/import-fiat [--check] <fiat-crypto checkout at REV> | admin/import-fiat --check-proofs
 
@@ -54,7 +54,7 @@ import sys
 
 REV = "67316f05d771f7f2db62beede59e9b56406a9efd"
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "rind", "src", "low", "generic", "fiat")
+OUT = os.path.join(os.path.dirname(__file__), "..", "rind-low", "src", "low", "generic", "fiat")
 
 MODULES = ["p256", "p256_scalar", "p384", "p384_scalar", "p448_solinas", "p521"]
 

@@ -2,7 +2,7 @@
 """Writes rind's structured copies of BoringSSL's AVX2 and AVX-512 AES-GCM
 update kernels, `aes_gcm_{enc,dec}_update_vaes_avx2` and `_avx512`, from
 BoringSSL's text as `admin/import-boringssl` writes it: their `.s` files,
-`rind/src/low/x86_64/aes_gcm_vaes/`, and the Lean programs `admin/prove lean`
+`rind-low/src/low/x86_64/aes_gcm_vaes/`, and the Lean programs `admin/prove lean`
 checks they assemble to, `proofs/verified-garbage/RindIsa/X86_64/AesGcmAvx2.lean`
 and `AesGcmAvx512.lean`, each from one tree of BoringSSL's blocks laid out as
 `Code`'s `ite` and `loop`.
@@ -30,8 +30,8 @@ from translate import COND, ident, normalize, tr  # noqa: E402
 
 ROOT = os.path.dirname(ADMIN)
 HERE = os.path.dirname(os.path.abspath(__file__))
-BORINGSSL = os.path.join(ROOT, 'rind/src/low/x86_64/boringssl')
-ASM_DIR = os.path.join(ROOT, 'rind/src/low/x86_64/aes_gcm_vaes')
+BORINGSSL = os.path.join(ROOT, 'rind-low/src/low/x86_64/boringssl')
+ASM_DIR = os.path.join(ROOT, 'rind-low/src/low/x86_64/aes_gcm_vaes')
 LEAN_DIR = os.path.join(ROOT, 'proofs/verified-garbage/RindIsa/X86_64')
 
 
@@ -468,7 +468,7 @@ def generate(fam, rev):
                        f'/-- `{name}`\'s words. -/\n'
                        f'def {ident(name)} : List (BitVec 64) := [{ws}]\n')
     rows = ',\n   '.join(
-        f'({ident(n)}Name, "rind::low::x86_64::aes_gcm_vaes::{fam.width.upper()}_{n.upper()}", {ident(n)})'
+        f'({ident(n)}Name, "rind_low::low::x86_64::aes_gcm_vaes::{fam.width.upper()}_{n.upper()}", {ident(n)})'
         for n in fam.statics)
     statics.append('/-- The statics the kernels read: each its name in the programs, its Rust\n'
                    'path, and its words. -/\n'

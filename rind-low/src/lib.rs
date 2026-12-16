@@ -9,8 +9,9 @@
 //!
 //! It is its own crate so that an edit to rind's pure-Rust layers rebuilds
 //! none of this one.
-// Unit tests run on hosted targets and keep `std`'s prelude.
-#![cfg_attr(not(test), no_std)]
+// Unit tests, and rind's through `__test`, run on hosted targets and keep
+// `std`'s prelude: the test hooks read the environment and keep thread-locals.
+#![cfg_attr(not(any(test, feature = "__test")), no_std)]
 #![allow(
     clippy::too_many_arguments,
     reason = "assembly ports take their operands flat, as the C sources do"
@@ -49,7 +50,7 @@ extern crate alloc;
 // detection and the `RIND_CPU_DISABLE_*` switches of debug builds.
 // `rind_std` (build.rs) marks the targets that have it.
 #[cfg(all(
-    not(test),
+    not(any(test, feature = "__test")),
     rind_std,
     any(
         debug_assertions,

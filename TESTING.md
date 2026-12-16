@@ -1117,7 +1117,7 @@ can, and on a file whose uncovered regions, uncovered branch sides, or
 monomorphization gaps (copies of a generic or closure that ran, such as an
 instantiation for a type no test uses) rise past
 [admin/coverage.baseline](admin/coverage.baseline). That leaves out the
-regions and branches of rind's backends (`rind/src/low/`), which vary with
+regions and branches of rind's backends (`rind-low/src/low/`), which vary with
 the CPU the hosted runner draws, Intel or AMD, with or without AVX-512 IFMA,
 and with thread races; the functions and copies each tier runs there are the
 same from run to run, so they still count. Its log lists each
@@ -1176,7 +1176,7 @@ scans its release builds for every architecture it builds for, and its
 portable backend's on x86_64 and armv7, for divisions and floating-point arithmetic, and fails on one that `admin/ct-vartime.toml` does
 not list as taking only public operands. On the x86_64 backend it also fails
 on a multiply Intel's MXCSR configuration dependent timing affects that any
-function rind exports reaches on a path that has not entered `rind::low::Mcdt`,
+function rind exports reaches on a path that has not entered `rind_low::low::Mcdt`,
 Intel's mitigation, or has left it.
 Its `+mul16`, `+soft`, and `+branch` rows scan the 26-bit Poly1305
 (`--cfg rind_poly1305_32`) where build.rs builds its products from 16-bit
@@ -1200,7 +1200,7 @@ value loaded from memory other than the stack, such as the carry of a
 `u64` add, which LLVM emits there as a branch, followed through stores by
 registers derived from `a1` and around `loop`s, and on an indirect jump
 there, which it cannot follow. It must reject what
-`rind/src/low/vartime_planted.rs` plants for each of those. The `vartime` task
+`rind-low/src/low/vartime_planted.rs` plants for each of those. The `vartime` task
 runs only its self-test; a change to `poly1305_32.rs`, the helpers it
 inlines, the planted fixtures, the cfg that selects it, or the script runs the
 scan as the `esp32s3-poly1305` task, in the merge queue, and the weekly

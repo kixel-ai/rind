@@ -94,7 +94,7 @@ def scalar512Binding (a b n : Reg) (stride : Nat) (state : Std.Array U64 8#usize
 
 /-- Bind the table read by `TableAt` to the one checked against the object. -/
 private def registered (p : Path) (moduleName symbol : String) : Prop :=
-  let root := "rind::low::x86_64::" ++ moduleName ++ "::"
+  let root := "rind_low::low::x86_64::" ++ moduleName ++ "::"
   (Rind.X86_64.proven.filter (·.path == root ++ symbol)).map (·.statics) =
     [[(p.name, root ++ p.name, constants p)]]
 

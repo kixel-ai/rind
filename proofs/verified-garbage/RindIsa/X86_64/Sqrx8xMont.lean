@@ -22,7 +22,7 @@ probing each page; stores `n0` and the old stack pointer in the frame, zeroes
 leaves `t`'s upper half and a carry; subtracts `np` from them into `rp`; and
 selects the difference or `t`'s upper half by the borrow, zeroing `t`.
 
-`rind/src/low/x86_64/sqrx8x_mont.s` is aws-lc's text without its test of
+`rind-low/src/low/x86_64/sqrx8x_mont.s` is aws-lc's text without its test of
 `rdx` and its branch to `bn_sqr8x_internal`, its other loops already of the
 structure `layout` lays out; the frame's alternative bound `4096 - 64 + 2
 r9` is `lea r10, [r9 + r9 + 4032]` rather than aws-lc's `lea r10, [r9 * 2 +
@@ -179,7 +179,7 @@ def epilogue : List Instr :=
    .leaRsp (m .rsi 0)]
 
 /-- The Rust path of the function the routine calls, as `RindIsa/Proven.lean` names it. -/
-def internal : String := "rind::low::x86_64::mont::bn_sqrx8x_internal"
+def internal : String := "rind_low::low::x86_64::mont::bn_sqrx8x_internal"
 
 def prog : Prog isa :=
   .seq (.block prologue) <|

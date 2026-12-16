@@ -22,7 +22,7 @@ that text.
 code rind runs with AVX-IFMA, each `vpmadd52luq` and `vpmadd52huq` marked
 `{vex}`, the encoding rind's code has, which the model's instruction means as
 well as its EVEX one (`TCB/X86_64/Avx.lean`). `admin/vg-bytes` checks each
-function of `rind/src/low/x86_64/avx_ifma/` is the text printed of it, and
+function of `rind-low/src/low/x86_64/avx_ifma/` is the text printed of it, and
 that each other is VG's.
 -/
 

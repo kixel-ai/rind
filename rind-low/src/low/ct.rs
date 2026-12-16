@@ -43,7 +43,7 @@ cfg_if::cfg_if! {
             public_slice(core::slice::from_mut(&mut v));
             v
         }
-    } else if #[cfg(test)] {
+    } else if #[cfg(any(test, feature = "__test"))] {
         // `admin/ct-binsec` replaces these markers with fresh secret or
         // public values, so BINSEC checks the policy valgrind does.
         // A copy of one tells only which types reach a marker, as below.
@@ -80,8 +80,8 @@ cfg_if::cfg_if! {
     } else {
         // Uninstrumented: these do nothing, so a copy of one tells only
         // which types reach a marker from outside rind's unit tests (which
-        // build the `cfg(test)` markers above), and that changes with every
-        // caller.
+        // build the markers above through `__test`), and that changes with
+        // every caller.
         #[inline]
         #[cfg_attr(coverage_nightly, coverage(off))]
         pub(crate) fn secret_slice<T>(_v: &mut [T]) {}
@@ -294,7 +294,7 @@ mod wrapping {
 }
 
 /// Copies a test output exposed through a shared borrow for public comparisons.
-#[cfg(test)]
+#[cfg(any(test, feature = "__test"))]
 pub(crate) fn public_bytes(bytes: &[u8]) -> Box<[u8]> {
     let mut copy: Box<[u8]> = bytes.into();
     public_slice(&mut copy);

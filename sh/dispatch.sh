@@ -314,7 +314,7 @@ step() {
             out=$(rs_select) || return 1
             mapfile -t packages < <(printf '%s' "$out")
             for ((i = 0; i < ${#packages[@]}; i++)); do
-                if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" =~ ^rind(-tests)?$ ]]; then
+                if [[ "${packages[i]}" == -p && "${packages[i + 1]:-}" =~ ^rind(-low|-tests)?$ ]]; then
                     i=$((i + 1))
                 else
                     rest+=("${packages[i]}")
@@ -327,8 +327,8 @@ step() {
             # crates the diff changes outside rind, and their dependents, run.
             # Not for a change to a file other than Rust source, such as a
             # key under rind/src/high/ the fuzz targets include.
-            if [[ -n "$filter" ]] && ! grep '^rind/' "$changed" | grep -v '\.rs$' >/dev/null; then
-                grep -v '^rind/' "$changed" >"$logs/rs.outside" || true
+            if [[ -n "$filter" ]] && ! grep -E '^rind(-low)?/' "$changed" | grep -v '\.rs$' >/dev/null; then
+                grep -vE '^rind(-low)?/' "$changed" >"$logs/rs.outside" || true
                 mapfile -t rest < <(sh/select.sh "$logs/rs.outside")
             fi
             rustfmt_changed --check

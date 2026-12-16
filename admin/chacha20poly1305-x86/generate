@@ -2,7 +2,7 @@
 """Writes rind's structured copies of the AVX2 and SSE4.1 halves of aws-lc's
 x86_64 ChaCha20-Poly1305 seal and open, from aws-lc's Linux text as
 `admin/import-aws-lc` writes it: their `.s` files, in both flavors,
-`rind/src/low/x86_64/chacha20poly1305/`, and
+`rind-low/src/low/x86_64/chacha20poly1305/`, and
 the Lean programs `admin/prove lean` checks they assemble to,
 `proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean`, each from
 one tree of aws-lc's blocks laid out as `Code`'s `ite` and `loop`.
@@ -35,8 +35,8 @@ from blocks import parse
 from translate import tr, normalize, COND, lean_int
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-AWS = os.path.join(ROOT, 'rind/src/low/x86_64/aws_lc')
-ASM_DIR = os.path.join(ROOT, 'rind/src/low/x86_64/chacha20poly1305')
+AWS = os.path.join(ROOT, 'rind-low/src/low/x86_64/aws_lc')
+ASM_DIR = os.path.join(ROOT, 'rind-low/src/low/x86_64/chacha20poly1305')
 LEAN_PATH = os.path.join(ROOT, 'proofs/verified-garbage/RindIsa/X86_64/ChaCha20Poly1305.lean')
 
 # -- the tree ---------------------------------------------------------------
@@ -142,7 +142,7 @@ def ident(name):
     return parts[0] + ''.join(p[:1].upper() + p[1:] for p in parts[1:])
 
 
-HASHAD_S = os.path.join(ROOT, 'rind/src/low/x86_64/poly_hash_ad.s')
+HASHAD_S = os.path.join(ROOT, 'rind-low/src/low/x86_64/poly_hash_ad.s')
 
 
 def hashad_lines():

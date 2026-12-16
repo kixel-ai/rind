@@ -4,7 +4,7 @@
 #
 # The constant-time check for instructions whose timing depends on their
 # operands, which ctgrind, `admin/ct-sde`, and `admin/ct-qemu` cannot see.
-# It builds rind's release rlib for each Linux target in TARGETS, every
+# It builds rind's release rlibs, rind's and rind-low's (OWN), for each Linux target in TARGETS, every
 # architecture rind builds for, or those of them named, and disassembles it
 # with every crate it links, the standard library and compiler-builtins included. Starting from
 # every function named for rind, it follows each relocation, so calls, tail
@@ -22,7 +22,7 @@
 #
 # On the x86_64 backend, it also fails if a function reached from one rind
 # exports, which is all its callers can call, holds an instruction in MCDT
-# that can run outside Intel's MXCSR mitigation, `rind::low::Mcdt`. In a
+# that can run outside Intel's MXCSR mitigation, `rind_low::low::Mcdt`. In a
 # function that calls MITIGATION, it follows the control flow, through
 # every target of a jump table where it dispatches through one whose start
 # every path there loads, and where no branch joins between the entry's load
@@ -35,12 +35,12 @@
 # caller, which exports what it calls, so the mitigation goes in code that
 # compiles in rind, such as a trait's method for one type. The portable
 # backend's arithmetic may compile to these anywhere, so on x86 every
-# `rind::low::Entry` enters the mitigation, and the scan skips it: what it
+# `rind_low::low::Entry` enters the mitigation, and the scan skips it: what it
 # exports for generic callers, such as trait impls, has no `Entry` of its
 # own.
 #
 # The build sets `--cfg rind_vartime_planted`, which adds the divisions of a
-# secret in `rind/src/low/vartime_planted.rs`, and for the x86_64 backend a
+# secret in `rind-low/src/low/vartime_planted.rs`, and for the x86_64 backend a
 # multiply inside the mitigation and three outside it: in a function that
 # never enters it, and before and after the mitigation in one that does.
 # Each outside must be found, so a scan that finds nothing fails, and the
@@ -48,10 +48,10 @@
 # arms multiply, whose jump table the scan must follow, and find nothing.
 #
 # The `+mul16` targets build the 26-bit Poly1305
-# (`rind/src/low/generic/poly1305_32.rs`) with `--cfg rind_poly1305_32`, on
+# (`rind-low/src/low/generic/poly1305_32.rs`) with `--cfg rind_poly1305_32`, on
 # the cores whose 32x32->64-bit multiply ends early, is missing, or is a
 # library call, where build.rs sets `rind_mul16` so each product is built
-# from 16-bit halves (`rind/src/low/generic/mul16.rs`): ARMv5TE
+# from 16-bit halves (`rind-low/src/low/generic/mul16.rs`): ARMv5TE
 # (`rind_mul16_top`, bit 31 set on each half); RISC-V without the M
 # extension (`rind_mul16_soft`, a shift-and-add), forced on `riscv32imac`
 # (the `+soft` row), whose compiler could fuse it back into `mul`, since rind
@@ -251,12 +251,12 @@ MCDT_SAMPLES = (
     "mul mulx imul pmullq vpmultishiftqb vpclmulqdq vpaddq lzcnt vpdpwssd vpmovzxwd",
 )
 
-# The function `rind::low::Mcdt` calls to enter the mitigation, and those
+# The function `rind_low::low::Mcdt` calls to enter the mitigation, and those
 # that end it: its `Drop`, which calls `leave`, and may stay out of line.
-MITIGATION = "rind::low::mcdt::enter"
+MITIGATION = "rind_low::low::mcdt::enter"
 RELEASE = re.compile(
-    r"rind::low::mcdt::leave|core::ptr::drop_(glue|in_place)::<rind::low::mcdt::Mcdt>"
-    r"|<rind::low::mcdt::Mcdt as core::ops::drop::Drop>::drop"
+    r"rind_low::low::mcdt::leave|core::ptr::drop_(glue|in_place)::<rind_low::low::mcdt::Mcdt>"
+    r"|<rind_low::low::mcdt::Mcdt as core::ops::drop::Drop>::drop"
 )
 
 # x86 control flow, for following a function that enters the mitigation: a
@@ -353,46 +353,46 @@ RISCV_MUL_SAMPLES = (
 # so must hold a long multiply. `blocks` and `finish` are never inlined, so
 # each keeps its name. `blocks` holds the limb products. `finish` multiplies
 # only by five, through `times5`.
-BLOCKS = "<rind::low::generic::poly1305_32::Poly1305>::blocks"
+BLOCKS = "<rind_low::low::generic::poly1305_32::Poly1305>::blocks"
 MUL16 = {
     BLOCKS: False,
-    "<rind::low::generic::poly1305_32::Poly1305>::finish": False,
-    "rind::low::vartime_planted::planted_long_multiply": True,
+    "<rind_low::low::generic::poly1305_32::Poly1305>::finish": False,
+    "rind_low::low::vartime_planted::planted_long_multiply": True,
 }
 # Planted `mul`s the ARMv5TE row must reject. A raw 16-bit half and a factor
 # of five both leave bit 31 clear, so ARM7TDMI and XScale take the short path.
 EARLY_MUL = (
-    "rind::low::vartime_planted::planted_raw_half_multiply",
-    "rind::low::vartime_planted::planted_multiply_by_five",
+    "rind_low::low::vartime_planted::planted_raw_half_multiply",
+    "rind_low::low::vartime_planted::planted_multiply_by_five",
 )
 # The functions RISC-V's secret-branch proof starts from, both never inlined.
-BRANCH_ROOTS = (BLOCKS, "rind::low::generic::poly1305_32::tag")
+BRANCH_ROOTS = (BLOCKS, "rind_low::low::generic::poly1305_32::tag")
 # The branch the RV32I row must reject: `bnez` on the mask `bit - 1` of a
 # bit loaded from memory.
-SECRET_BRANCH = "rind::low::vartime_planted::planted_secret_branch"
+SECRET_BRANCH = "rind_low::low::vartime_planted::planted_secret_branch"
 
 # Where a failed check panics or aborts, by name, as the standard library
 # names them. Nothing after one handles a secret.
 PANICS = re.compile(r".*(panic|_fail(ed)?$|handle_alloc_error|capacity_overflow|raw_vec::handle_error)")
 
-# The operations `rind/src/low/vartime_planted.rs` plants, and the targets
+# The operations `rind-low/src/low/vartime_planted.rs` plants, and the targets
 # each must be found on. 32-bit ARM and x86 have no 128-bit division
 # routine: LLVM expands the division inline as a loop, which branches on its
 # operands and so is ctgrind's to find.
 PLANTED = {
-    "rind::low::vartime_planted::planted_division": TARGETS,
-    "rind::low::vartime_planted::planted_wide_division": [
+    "rind_low::low::vartime_planted::planted_division": TARGETS,
+    "rind_low::low::vartime_planted::planted_wide_division": [
         t for t in TARGETS if not t.startswith(("arm", "i686"))
     ],
-    "rind::low::vartime_planted::planted_float": TARGETS,
-    "rind::low::vartime_planted::planted_mcdt": ["x86_64-unknown-linux-gnu"],
-    "rind::low::vartime_planted::planted_mcdt_before": ["x86_64-unknown-linux-gnu"],
-    "rind::low::vartime_planted::planted_mcdt_after": ["x86_64-unknown-linux-gnu"],
+    "rind_low::low::vartime_planted::planted_float": TARGETS,
+    "rind_low::low::vartime_planted::planted_mcdt": ["x86_64-unknown-linux-gnu"],
+    "rind_low::low::vartime_planted::planted_mcdt_before": ["x86_64-unknown-linux-gnu"],
+    "rind_low::low::vartime_planted::planted_mcdt_after": ["x86_64-unknown-linux-gnu"],
 }
 
-# A function `rind/src/low/vartime_planted.rs` plants that switches through
+# A function `rind-low/src/low/vartime_planted.rs` plants that switches through
 # a jump table under the mitigation, which the MXCSR scan must follow.
-SWITCHED = "rind::low::vartime_planted::planted_mcdt_switch"
+SWITCHED = "rind_low::low::vartime_planted::planted_mcdt_switch"
 
 # x86 prefixes, which llvm-objdump prints as their own word before the
 # mnemonic, as it does encoding markers such as `{evex}`.
@@ -438,8 +438,15 @@ def scan_flags(target):
     return flags
 
 
+# rind's own crates, whose functions the scan starts from: rind, then
+# rind-low, which holds `low`. Only rind's exports are its callers' to call.
+OWN = ("rind", "rind_low")
+OWN_NAME = re.compile(r"rind(_low)?::")
+
+
 def build(targets):
-    """Each target's rlibs: rind's, then every other crate's it links."""
+    """Each target's rlibs: rind's own (OWN's, in its order), then every other crate's it links."""
+    own = {target: {} for target in targets}
     libs = {target: ([], []) for target in targets}
     # Each set of flags applies to the whole build, so each gets its own.
     groups = collections.defaultdict(list)
@@ -464,10 +471,16 @@ def build(targets):
                 for target in group:
                     triple = target.partition("+")[0]
                     if path.endswith(".rlib") and "/{}/".format(triple) in path:
-                        libs[target][js["target"]["name"] != "rind"].append(path)
+                        name = js["target"]["name"]
+                        if name in OWN:
+                            own[target].setdefault(name, []).append(path)
+                        else:
+                            libs[target][1].append(path)
     for target in targets:
-        if len(libs[target][0]) != 1:
-            sys.exit("ct-vartime: no rind rlib for {}".format(target))
+        for name in OWN:
+            if len(own[target].get(name, [])) != 1:
+                sys.exit("ct-vartime: no {} rlib for {}".format(name, target))
+            libs[target][0].extend(own[target][name])
         triple = target.partition("+")[0]
         libdir = run(["rustc", "--print", "target-libdir", "--target", triple]).strip()
         libs[target][1].extend(
@@ -495,6 +508,8 @@ class Objects:
         # The sections holding symbols other crates can link to: rustc
         # hides every other one.
         self.exported = set()
+        # Those of them a symbol names unmangled, as `#[no_mangle]` does.
+        self.unmangled = set()
         member = None
         for line, dline in zip(symbols, demangled):
             if m := MEMBER.match(line):
@@ -510,6 +525,8 @@ class Objects:
             self.local[(member, name)] = section
             if ("g" in flags or "w" in flags) and visibility in (None, ".protected "):
                 self.exported.add((member, section))
+                if not name.startswith(("_ZN", "_R")):
+                    self.unmangled.add((member, section))
             if section == ".opd":
                 self.opd[(member, name)] = int(value, 16)
             if "g" in flags or "w" in flags:
@@ -1699,17 +1716,27 @@ def check(tool, target, rind, others, public):
     if target.endswith("+branch"):
         lines, failed = check_secret_branches(objects)
         return ["{}: checked {} functions for secret branches".format(target, len(BRANCH_ROOTS))] + lines, failed
-    roots = {m for m, _ in objects.insns if m.startswith(os.path.basename(rind[0]) + "(")}
+    def members(paths):
+        return {m for m, _ in objects.insns if m.startswith(tuple(os.path.basename(p) + "(" for p in paths))}
+
+    roots = members(rind)
     starts = [
         node for node in objects.insns
-        if node[0] in roots and any("rind::" in objects.name(l) for _, l in objects.labels[node])
+        if node[0] in roots and any(OWN_NAME.search(objects.name(l)) for _, l in objects.labels[node])
     ]
+    # rind-low's exports are rind's alone to call, so the mitigation check
+    # starts from rind's (`rind[0]`, as `build` orders them), and rind-low's
+    # unmangled ones, as `vartime_planted`'s.
+    exported_roots = members(rind[:1])
     findings, paths, reached, _, _ = scan(objects, starts, VARTIME[arch], helpers=HELPERS)
     lines = ["{}: reached {} sections".format(target, reached)]
     failed = False
 
     if target == "x86_64-unknown-linux-gnu":
-        exported = sorted(node for node in objects.exported if node[0] in roots)
+        exported = sorted(
+            node for node in objects.exported
+            if node[0] in exported_roots or (node[0] in roots and node in objects.unmangled)
+        )
         mcdt, mcdt_paths, mcdt_reached, followed, switched = scan(objects, exported, MCDT, barrier=MITIGATION)
         lines.append("{}: reached {} sections from {} exported outside the MXCSR mitigation, following {} that enter it, {} through jump tables".format(
             target, mcdt_reached, len(exported), followed, len(switched)))

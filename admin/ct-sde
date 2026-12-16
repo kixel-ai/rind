@@ -23,7 +23,7 @@
 import collections, itertools, json, os, re, subprocess, sys, tempfile
 
 SEEDS = ["0123456789abcdef", "fedcba9876543210"]
-# `rind/src/low/x86_64/ct_sde.rs` marks the call between these.
+# `rind-low/src/low/x86_64/ct_sde.rs` marks the call between these.
 MARKS = ["52430001:repeat", "52430002:repeat"]
 # The SDE CPU model for tests whose names contain each key, else Sapphire
 # Rapids. Each test asserts that its model takes the path it checks.

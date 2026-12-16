@@ -25,7 +25,8 @@
 # - `zeroing::FN`, a test in `rind-tests/tests/zeroing.rs`;
 # - `aws_lc::FN` or `cctv::FN`, a test in `rind-tests/tests/it/NAME.rs`;
 # - `unit::a::b::FN`, a function in `rind-tests/tests/it/unit/a/b.rs`;
-# - `a::b::FN`, a function in `rind/src/a/b.rs` (or `a/b/mod.rs`);
+# - `a::b::FN`, a function in `rind/src/a/b.rs` (or `a/b/mod.rs`), or for
+#   `low::...`, in `rind-low/src/low/...`;
 # - `STEM_test`, a Wycheproof file, where `*` matches any run of characters;
 # - `cavp/DIR` or `cavp-sha1`, a CAVP directory.
 
@@ -33,7 +34,9 @@ import fnmatch, pathlib, re, sys, tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC = ROOT / "rind/src"
-IT = ROOT / "rind-tests/tests/it"
+# rind-low's root, which holds `low`.
+LOW_SRC = ROOT / "rind-low/src"
+IT =ROOT / "rind-tests/tests/it"
 PAGE = ROOT / "TESTING.md"
 COLUMNS = ["Primitive", "Exports", "Vectors", "Fuzz target", "Differential test", "Independent oracle", "Constant time", "Zeroing"]
 ORACLE = "Independent oracle"
@@ -222,7 +225,7 @@ for source, want in PARSER_CHECKS:
 
 
 def source_file(segments):
-    root = IT if segments[0] == "unit" else SRC
+    root = IT if segments[0] == "unit" else LOW_SRC if segments[0] == "low" else SRC
     for candidate in [root.joinpath(*segments).with_suffix(".rs"), root.joinpath(*segments, "mod.rs")]:
         if candidate.is_file():
             return candidate
@@ -245,12 +248,13 @@ crosschecks = {p.stem: test_paths(p.read_text(encoding="utf-8")) for p in (ROOT 
 zeroing_path = ROOT / "rind-tests/tests/zeroing.rs"
 
 # What the code loads, read from string literals across the tests.
-code = "\n".join(p.read_text(encoding="utf-8") for d in ["rind/src", "rind-tests/tests"] for p in (ROOT / d).rglob("*.rs"))
+code = "\n".join(p.read_text(encoding="utf-8") for d in ["rind/src", "rind-low/src", "rind-tests/tests"] for p in (ROOT / d).rglob("*.rs"))
 wycheproof = set(re.findall(r'"([a-z0-9_]+_test)\.json"', code))
 cavp = set(re.findall(r"\b(cavp-sha1|cavp/[a-z0-9]+)/", code))
 ct_tests = {
     name
-    for p in SRC.rglob("*.rs")
+    for src in (SRC, LOW_SRC)
+    for p in src.rglob("*.rs")
     for name in tests(p)
     if re.match(r"ct_(sde|qemu|binsec)_", name) and "_planted_" not in name
 }
@@ -260,14 +264,14 @@ ct_tests = {
 vector_suites = {name: tests(ROOT / f"rind-tests/tests/it/{name}.rs") for name in ["aws_lc", "cctv"]}
 vector_tests = {
     "::".join([*(p.parent if p.name == "mod.rs" else p.with_suffix("")).relative_to(root).parts, name])
-    for root, folder in [(SRC, SRC), (IT, IT / "unit")]
+    for root, folder in [(SRC, SRC), (LOW_SRC, LOW_SRC), (IT, IT / "unit")]
     for p in folder.rglob("*.rs")
     for name in tests(p)
     if re.match(r"(aws_lc|boringssl|cctv)(_|$)", name)
 }
 
 dev_dependencies = set()
-for package in ["rind", "rind-tests"]:
+for package in ["rind", "rind-low", "rind-tests"]:
     manifest = tomllib.loads((ROOT / package / "Cargo.toml").read_text(encoding="utf-8"))
     for section in [manifest, *manifest.get("target", {}).values()]:
         dev_dependencies.update(section.get("dev-dependencies", {}))
@@ -314,7 +318,7 @@ for row in rows:
             elif len(segments) >= 2 and all(re.fullmatch(r"[a-z0-9_]+", s) for s in segments):
                 path = source_file(segments[:-1])
                 if path is None or segments[-1] not in functions(path):
-                    errors.append(f"{where}: no such function under rind/src or rind-tests/tests/it")
+                    errors.append(f"{where}: no such function under rind/src, rind-low/src or rind-tests/tests/it")
                 seen["ct"].add(segments[-1])
                 if column == "Vectors":
                     seen["vectors"].add(token)

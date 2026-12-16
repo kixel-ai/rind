@@ -50,60 +50,60 @@ theorem vacuousPublic :
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/loose-frame.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  "rind_low::low::aarch64::sha256::sha256_block_data_order_hw"
   looseFrame rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/missing-byte-registration.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::sha256::unregistered"
+  "rind_low::low::aarch64::sha256::unregistered"
   rind.aarch64.sha256hw.sha256_block_data_order_hw_correct rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-byte-program.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon"
+  "rind_low::low::aarch64::ghash_neon_armv8::gcm_ghash_neon"
   rind.aarch64.sha256hw.sha256_block_data_order_hw_correct rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-output.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  "rind_low::low::aarch64::sha256::sha256_block_data_order_hw"
   rind.aarch64.sha256hw.sha256_block_data_order_hw_correct rind.aarch64.sha256hw.wrapperCall blocks
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/missing-witness.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  "rind_low::low::aarch64::sha256::sha256_block_data_order_hw"
   missingWitness rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/unrelated-witness.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  "rind_low::low::aarch64::sha256::sha256_block_data_order_hw"
   unrelatedWitness rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/unrelated-constant-time.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  "rind_low::low::aarch64::sha256::sha256_block_data_order_hw"
   unrelatedConstantTime rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/vacuous-public.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  "rind_low::low::aarch64::sha256::sha256_block_data_order_hw"
   vacuousPublic rind.aarch64.sha256hw.wrapperCall state
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/nonscalar.lean"
   "Rind.Aarch64.Sha256HwBinding" "rejected"
-  "rind::low::aarch64::sha256::sha256_block_data_order_hw"
+  "rind_low::low::aarch64::sha256::sha256_block_data_order_hw"
   rind.aarch64.sha256hw.sha256_block_data_order_hw_correct rind.aarch64.sha256hw.wrapperCall _
   (rind.aarch64.sha256hw.binding .x0 .x1 .x2 64)
 
 #assembly_axiom "../.tmp/prove/assembly-axioms/wrong-register.lean"
   "Rind.Aarch64.CompareBinding" "rejected"
-  "rind::low::aarch64::cpu::ct_compare_16"
+  "rind_low::low::aarch64::cpu::ct_compare_16"
   rind.aarch64.compare.ct_compare_16_correct rind.aarch64.low.aarch64.cpu.ct_compare_16 _
   (rind.aarch64.compare.fixedBinding .x0 .x1 .x2 .x3 .x1)

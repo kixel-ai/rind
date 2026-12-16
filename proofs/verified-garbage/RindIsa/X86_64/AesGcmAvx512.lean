@@ -84,10 +84,10 @@ def inc4blocks : List (BitVec 64) := [0x0000000000000004, 0x0000000000000000]
 /-- The statics the kernels read: each its name in the programs, its Rust
 path, and its words. -/
 def statics : List (String × String × List (BitVec 64)) :=
-  [(bswapMaskName, "rind::low::x86_64::aes_gcm_vaes::AVX512_BSWAP_MASK", bswapMask),
-   (gfpolyName, "rind::low::x86_64::aes_gcm_vaes::AVX512_GFPOLY", gfpoly),
-   (ctrPatternName, "rind::low::x86_64::aes_gcm_vaes::AVX512_CTR_PATTERN", ctrPattern),
-   (inc4blocksName, "rind::low::x86_64::aes_gcm_vaes::AVX512_INC_4BLOCKS", inc4blocks)]
+  [(bswapMaskName, "rind_low::low::x86_64::aes_gcm_vaes::AVX512_BSWAP_MASK", bswapMask),
+   (gfpolyName, "rind_low::low::x86_64::aes_gcm_vaes::AVX512_GFPOLY", gfpoly),
+   (ctrPatternName, "rind_low::low::x86_64::aes_gcm_vaes::AVX512_CTR_PATTERN", ctrPattern),
+   (inc4blocksName, "rind_low::low::x86_64::aes_gcm_vaes::AVX512_INC_4BLOCKS", inc4blocks)]
 
 namespace EncUpdate
 

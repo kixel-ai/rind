@@ -86,13 +86,13 @@ GEN = re.compile(r"generated source|[Gg]enerated by `?admin/")
 # x86_64 `poly_hash_ad_internal` and 8x square, which no importer writes:
 # `admin/prove lean` holds them to the Lean programs instead.
 HAND_ASM = (
-    "rind/src/low/aarch64/chacha20poly1305/",
-    "rind/src/low/x86_64/aes_cbc_vaes.s",
-    "rind/src/low/x86_64/poly_hash_ad.s",
-    "rind/src/low/x86_64/sqr8x_internal.s",
-    "rind/src/low/x86_64/sqr8x_mont.s",
-    "rind/src/low/x86_64/sqrx8x_internal.s",
-    "rind/src/low/x86_64/sqrx8x_mont.s",
+    "rind-low/src/low/aarch64/chacha20poly1305/",
+    "rind-low/src/low/x86_64/aes_cbc_vaes.s",
+    "rind-low/src/low/x86_64/poly_hash_ad.s",
+    "rind-low/src/low/x86_64/sqr8x_internal.s",
+    "rind-low/src/low/x86_64/sqr8x_mont.s",
+    "rind-low/src/low/x86_64/sqrx8x_internal.s",
+    "rind-low/src/low/x86_64/sqrx8x_mont.s",
 )
 
 
@@ -135,12 +135,15 @@ def classify(f):
         return None
     if f.endswith(".md") or f.endswith(".toml") and p[0] != "rind":
         return None
-    if f == "rind/build.rs":
+    if f in ("rind/build.rs", "rind-low/build.rs"):
         return "1", "`rind` build script: backend and limb-width selection"
-    if p[0] == "rind" and p[1] == "src":
+    # rind-low holds `low`, the layer of rind's that every primitive runs on.
+    if p[0] in ("rind", "rind-low") and p[1] == "src":
         rest = p[2:]
         if not f.endswith((".rs", ".s")):
             return None
+        if f == "rind-low/src/lib.rs":
+            return "1", "`rind-low` crate root"
         if rest[0] == "low":
             if len(rest) > 2 and rest[1] in ("x86_64", "aarch64", "arm", "generic", "portable"):
                 layer = f"`low/{rest[1]}`"

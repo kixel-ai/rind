@@ -185,7 +185,7 @@ targets call the A32 routines from Thumb-2 Rust.
 | `NOP`, `DMB` | `DMB` under any option |
 
 The Advanced SIMD and crypto-extension instructions are every form armv7's
-assembly in `rind/src/low/arm/` runs: 2,991 distinct words, the crypto
+assembly in `rind-low/src/low/arm/` runs: 2,991 distinct words, the crypto
 extension's among them though the assembly spells them as `.byte` or
 `.inst`.
 

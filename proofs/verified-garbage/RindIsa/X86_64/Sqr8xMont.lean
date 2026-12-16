@@ -17,7 +17,7 @@ takes its result from the registers that routine returns, as aws-lc's branch
 for these CPUs does. It ignores `rdx`, where aws-lc reads whether to square
 by `mulx`.
 
-`rind/src/low/x86_64/sqr8x_mont.s` is aws-lc's text without its test of
+`rind-low/src/low/x86_64/sqr8x_mont.s` is aws-lc's text without its test of
 `rdx` and its branch to `bn_sqrx8x_internal`, with `Sqrx8xMont`'s `lea` for
 the frame's alternative bound. `admin/prove lean` checks that `function prog`
 is the function's bytes as rind's Linux release build emits it, with the
@@ -50,7 +50,7 @@ def post : List Instr :=
    .jmpAlign 32]
 
 /-- The Rust path of the function the routine calls, as `RindIsa/Proven.lean` names it. -/
-def internal : String := "rind::low::x86_64::mont::bn_sqr8x_internal"
+def internal : String := "rind_low::low::x86_64::mont::bn_sqr8x_internal"
 
 def prog : Prog isa :=
   .seq (.block Sqrx8xMont.prologue) <|

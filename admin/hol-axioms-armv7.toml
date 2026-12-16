@@ -9,7 +9,7 @@
 
 [[axiom]]
 name = "ct_compare_16_spec_generated"
-wrapper = "rind::low::arm::cpu::ct_compare_16"
+wrapper = "rind_low::low::arm::cpu::ct_compare_16"
 file = "armv7/ct_compare_16.ml"
 rind = true
 theorem = "CT_COMPARE_16_CORRECT"
@@ -17,7 +17,7 @@ routine = "ct_compare_16"
 
 [[axiom]]
 name = "ct_compare_bytes_spec_generated"
-wrapper = "rind::low::arm::cpu::ct_compare_bytes"
+wrapper = "rind_low::low::arm::cpu::ct_compare_bytes"
 file = "armv7/ct_compare_bytes.ml"
 rind = true
 theorem = "CT_COMPARE_BYTES_CORRECT"
@@ -26,7 +26,7 @@ stack = 8 # push of R4 and LR
 
 [[axiom]]
 name = "ladder_neon_spec_generated"
-wrapper = "rind::low::arm::curve25519::ladder_neon"
+wrapper = "rind_low::low::arm::curve25519::ladder_neon"
 file = "armv7/x25519_neon.ml"
 rind = true
 theorem = "X25519_NEON_SUBROUTINE_CORRECT"
@@ -35,7 +35,7 @@ stack = 832 # D8-D15, 736 bytes of scratch rounded down to 32, and saved SP
 
 [[axiom]]
 name = "aes_hw_key_new_spec_generated"
-wrapper = "rind::low::arm::aesv8_armx::AesHwKey::new"
+wrapper = "rind_low::low::arm::aesv8_armx::AesHwKey::new"
 file = "armv7/aes_hw_set_key.ml"
 rind = true
 theorem = "AES_HW_SET_ENCRYPT_KEY_SUBROUTINE_CORRECT"
@@ -43,7 +43,7 @@ routine = "aes_hw_set_encrypt_key"
 
 [[axiom]]
 name = "aes_hw_dec_key_new_spec_generated"
-wrapper = "rind::low::arm::aesv8_armx::AesHwDecKey::new"
+wrapper = "rind_low::low::arm::aesv8_armx::AesHwDecKey::new"
 file = "armv7/aes_hw_set_key.ml"
 rind = true
 theorem = "AES_HW_SET_DECRYPT_KEY_SUBROUTINE_CORRECT"
@@ -52,7 +52,7 @@ stack = 8 # push of R4 and LR
 
 [[axiom]]
 name = "aes_hw_encrypt_block_spec_generated"
-wrapper = "rind::low::arm::aesv8_armx::AesHwKey::encrypt_block"
+wrapper = "rind_low::low::arm::aesv8_armx::AesHwKey::encrypt_block"
 file = "armv7/aes_hw_encrypt.ml"
 rind = true
 theorem = "AES_HW_ENCRYPT_SUBROUTINE_CORRECT"
@@ -60,7 +60,7 @@ routine = "aes_hw_encrypt"
 
 [[axiom]]
 name = "aes_hw_decrypt_block_spec_generated"
-wrapper = "rind::low::arm::aesv8_armx::AesHwDecKey::decrypt_block"
+wrapper = "rind_low::low::arm::aesv8_armx::AesHwDecKey::decrypt_block"
 file = "armv7/aes_hw_decrypt.ml"
 rind = true
 theorem = "AES_HW_DECRYPT_SUBROUTINE_CORRECT"
@@ -68,7 +68,7 @@ routine = "aes_hw_decrypt"
 
 [[axiom]]
 name = "aes_hw_ctr32_spec_generated"
-wrapper = "rind::low::arm::aesv8_armx::AesHwKey::ctr32"
+wrapper = "rind_low::low::arm::aesv8_armx::AesHwKey::ctr32"
 file = "armv7/aes_hw_ctr32_encrypt_blocks.ml"
 rind = true
 theorem = "AES_HW_CTR32_ENCRYPT_BLOCKS_SUBROUTINE_CORRECT"
@@ -77,7 +77,7 @@ stack = 96 # R4-R10 and LR, and D8-D15
 
 [[axiom]]
 name = "aes_hw_cbc_encrypt_spec_generated"
-wrapper = "rind::low::arm::aesv8_armx::AesHwKey::cbc_encrypt"
+wrapper = "rind_low::low::arm::aesv8_armx::AesHwKey::cbc_encrypt"
 file = "armv7/aes_hw_cbc_encrypt.ml"
 rind = true
 theorem = "AES_HW_CBC_ENCRYPT_SUBROUTINE_CORRECT"
@@ -86,7 +86,7 @@ stack = 88 # R4-R8 and LR, and D8-D15
 
 [[axiom]]
 name = "aes_hw_cbc_decrypt_spec_generated"
-wrapper = "rind::low::arm::aesv8_armx::AesHwDecKey::cbc_decrypt"
+wrapper = "rind_low::low::arm::aesv8_armx::AesHwDecKey::cbc_decrypt"
 file = "armv7/aes_hw_cbc_encrypt.ml"
 rind = true
 theorem = "AES_HW_CBC_DECRYPT_SUBROUTINE_CORRECT"
@@ -95,7 +95,7 @@ stack = 88 # R4-R8 and LR, and D8-D15
 
 [[axiom]]
 name = "vpaes_set_encrypt_key_128_generated"
-wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes"
+wrapper = "rind_low::low::arm::vpaes_armv7::Schedule::vpaes"
 file = "armv7/vpaes_set_encrypt_key.ml"
 rind = true
 theorem = "VPAES_SET_ENCRYPT_KEY_128_SUBROUTINE_CORRECT"
@@ -104,7 +104,7 @@ stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
 
 [[axiom]]
 name = "vpaes_set_encrypt_key_192_generated"
-wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes"
+wrapper = "rind_low::low::arm::vpaes_armv7::Schedule::vpaes"
 file = "armv7/vpaes_set_encrypt_key.ml"
 rind = true
 theorem = "VPAES_SET_ENCRYPT_KEY_192_SUBROUTINE_CORRECT"
@@ -113,7 +113,7 @@ stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
 
 [[axiom]]
 name = "vpaes_set_encrypt_key_256_generated"
-wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes"
+wrapper = "rind_low::low::arm::vpaes_armv7::Schedule::vpaes"
 file = "armv7/vpaes_set_encrypt_key.ml"
 rind = true
 theorem = "VPAES_SET_ENCRYPT_KEY_256_SUBROUTINE_CORRECT"
@@ -122,7 +122,7 @@ stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
 
 [[axiom]]
 name = "vpaes_encrypt_key_to_bsaes_generated"
-wrapper = "rind::low::arm::vpaes_armv7::Schedule::to_bsaes"
+wrapper = "rind_low::low::arm::vpaes_armv7::Schedule::to_bsaes"
 file = "armv7/vpaes_encrypt_key_to_bsaes.ml"
 rind = true
 theorem = "VPAES_ENCRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT"
@@ -131,7 +131,7 @@ stack = 8 # push of R11 and LR
 
 [[axiom]]
 name = "neon_encrypt_block_spec_generated"
-wrapper = "rind::low::arm::vpaes_armv7::NeonKey::encrypt_block"
+wrapper = "rind_low::low::arm::vpaes_armv7::NeonKey::encrypt_block"
 file = "armv7/vpaes_encrypt.ml"
 rind = true
 theorem = "VPAES_ENCRYPT_FIPS197_SUBROUTINE_CORRECT"
@@ -140,7 +140,7 @@ stack = 56 # R7-R11 and LR, and D8-D11
 
 [[axiom]]
 name = "neon_ctr32_vpaes_spec_generated"
-wrapper = "rind::low::arm::vpaes_armv7::NeonKey::ctr32_vpaes"
+wrapper = "rind_low::low::arm::vpaes_armv7::NeonKey::ctr32_vpaes"
 file = "armv7/vpaes_ctr32.ml"
 rind = true
 theorem = "VPAES_CTR32_FIPS197_SUBROUTINE_CORRECT"
@@ -149,7 +149,7 @@ stack = 88 # R7-R11 and LR, and D8-D15
 
 [[axiom]]
 name = "neon_ctr32_bsaes_spec_generated"
-wrapper = "rind::low::arm::vpaes_armv7::NeonKey::ctr32_bsaes"
+wrapper = "rind_low::low::arm::vpaes_armv7::NeonKey::ctr32_bsaes"
 file = "armv7/bsaes_ctr32.ml"
 rind = true
 theorem = "BSAES_CTR32_SUBROUTINE_CORRECT"
@@ -158,7 +158,7 @@ stack = 1808 # R4-R10 and LR, D8-D15, 16 bytes of counter, and the bitsliced sch
 
 [[axiom]]
 name = "vpaes_set_decrypt_key_128_generated"
-wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+wrapper = "rind_low::low::arm::vpaes_armv7::Schedule::vpaes_dec"
 file = "armv7/vpaes_set_decrypt_key.ml"
 rind = true
 theorem = "VPAES_SET_DECRYPT_KEY_128_SUBROUTINE_CORRECT"
@@ -167,7 +167,7 @@ stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
 
 [[axiom]]
 name = "vpaes_set_decrypt_key_192_generated"
-wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+wrapper = "rind_low::low::arm::vpaes_armv7::Schedule::vpaes_dec"
 file = "armv7/vpaes_set_decrypt_key.ml"
 rind = true
 theorem = "VPAES_SET_DECRYPT_KEY_192_SUBROUTINE_CORRECT"
@@ -176,7 +176,7 @@ stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
 
 [[axiom]]
 name = "vpaes_set_decrypt_key_256_generated"
-wrapper = "rind::low::arm::vpaes_armv7::Schedule::vpaes_dec"
+wrapper = "rind_low::low::arm::vpaes_armv7::Schedule::vpaes_dec"
 file = "armv7/vpaes_set_decrypt_key.ml"
 rind = true
 theorem = "VPAES_SET_DECRYPT_KEY_256_SUBROUTINE_CORRECT"
@@ -185,7 +185,7 @@ stack = 96 # R7-R11 and LR, D8-D15, and _vpaes_schedule_core's R3 and LR
 
 [[axiom]]
 name = "vpaes_decrypt_key_to_bsaes_generated"
-wrapper = "rind::low::arm::vpaes_armv7::Schedule::to_bsaes_dec"
+wrapper = "rind_low::low::arm::vpaes_armv7::Schedule::to_bsaes_dec"
 file = "armv7/vpaes_decrypt_key_to_bsaes.ml"
 rind = true
 theorem = "VPAES_DECRYPT_KEY_TO_BSAES_FIPS197_SUBROUTINE_CORRECT"
@@ -194,7 +194,7 @@ stack = 8 # push of R11 and LR
 
 [[axiom]]
 name = "neon_decrypt_block_spec_generated"
-wrapper = "rind::low::arm::vpaes_armv7::NeonDecKey::decrypt_block"
+wrapper = "rind_low::low::arm::vpaes_armv7::NeonDecKey::decrypt_block"
 file = "armv7/vpaes_decrypt.ml"
 rind = true
 theorem = "VPAES_DECRYPT_FIPS197_SUBROUTINE_CORRECT"
@@ -203,7 +203,7 @@ stack = 56 # R7-R11 and LR, and D8-D11
 
 [[axiom]]
 name = "neon_cbc_decrypt_bsaes_spec_generated"
-wrapper = "rind::low::arm::vpaes_armv7::NeonDecKey::cbc_decrypt_bsaes"
+wrapper = "rind_low::low::arm::vpaes_armv7::NeonDecKey::cbc_decrypt_bsaes"
 file = "armv7/bsaes_cbc_encrypt.ml"
 rind = true
 theorem = "BSAES_CBC_ENCRYPT_SUBROUTINE_CORRECT"
@@ -212,7 +212,7 @@ stack = 1808 # same frame as CTR32, with the previous ciphertext in place of the
 
 [[axiom]]
 name = "sha1_block_data_order_hw_spec_generated"
-wrapper = "rind::low::arm::sha_armv4::sha1_compress_hw"
+wrapper = "rind_low::low::arm::sha_armv4::sha1_compress_hw"
 file = "armv7/sha1_armv4.ml"
 rind = true
 theorem = "SHA1_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
@@ -221,7 +221,7 @@ stack = 64
 
 [[axiom]]
 name = "sha1_block_data_order_neon_spec_generated"
-wrapper = "rind::low::arm::sha_armv4::sha1_compress_neon"
+wrapper = "rind_low::low::arm::sha_armv4::sha1_compress_neon"
 file = "armv7/sha1_armv4.ml"
 rind = true
 theorem = "SHA1_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
@@ -230,7 +230,7 @@ stack = 120
 
 [[axiom]]
 name = "sha1_block_data_order_nohw_spec_generated"
-wrapper = "rind::low::arm::sha_armv4::sha1_compress_nohw"
+wrapper = "rind_low::low::arm::sha_armv4::sha1_compress_nohw"
 file = "armv7/sha1_armv4.ml"
 rind = true
 theorem = "SHA1_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
@@ -239,7 +239,7 @@ stack = 360
 
 [[axiom]]
 name = "sha256_block_data_order_hw_spec_generated"
-wrapper = "rind::low::arm::sha_armv4::sha256_compress_hw"
+wrapper = "rind_low::low::arm::sha_armv4::sha256_compress_hw"
 file = "armv7/sha256_armv4.ml"
 rind = true
 theorem = "SHA256_BLOCK_DATA_ORDER_HW_SUBROUTINE_CORRECT"
@@ -247,7 +247,7 @@ routine = "sha256_block_data_order_hw"
 
 [[axiom]]
 name = "sha256_block_data_order_neon_spec_generated"
-wrapper = "rind::low::arm::sha_armv4::sha256_compress_neon"
+wrapper = "rind_low::low::arm::sha_armv4::sha256_compress_neon"
 file = "armv7/sha256_armv4.ml"
 rind = true
 theorem = "SHA256_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
@@ -256,7 +256,7 @@ stack = 136
 
 [[axiom]]
 name = "sha256_block_data_order_nohw_spec_generated"
-wrapper = "rind::low::arm::sha_armv4::sha256_compress_nohw"
+wrapper = "rind_low::low::arm::sha_armv4::sha256_compress_nohw"
 file = "armv7/sha256_armv4.ml"
 rind = true
 theorem = "SHA256_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"
@@ -265,7 +265,7 @@ stack = 112
 
 [[axiom]]
 name = "sha512_block_data_order_neon_spec_generated"
-wrapper = "rind::low::arm::sha_armv4::compress_neon"
+wrapper = "rind_low::low::arm::sha_armv4::compress_neon"
 file = "armv7/sha512_armv4.ml"
 rind = true
 theorem = "SHA512_BLOCK_DATA_ORDER_NEON_SUBROUTINE_CORRECT"
@@ -274,7 +274,7 @@ stack = 64
 
 [[axiom]]
 name = "sha512_block_data_order_nohw_spec_generated"
-wrapper = "rind::low::arm::sha_armv4::compress_nohw"
+wrapper = "rind_low::low::arm::sha_armv4::compress_nohw"
 file = "armv7/sha512_armv4.ml"
 rind = true
 theorem = "SHA512_BLOCK_DATA_ORDER_NOHW_SUBROUTINE_CORRECT"

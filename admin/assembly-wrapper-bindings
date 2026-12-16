@@ -12,7 +12,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 AAPCS64 = ("x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7")
 SYSV64 = ("rdi", "rsi", "rdx", "rcx", "r8", "r9")
-RSA_RUST = "rind/src/low/x86_64/mont.rs"
+RSA_RUST = "rind-low/src/low/x86_64/mont.rs"
 RSA_MODEL = "proofs/Rind/X86_64/Rsa/AssemblyExternal.lean"
 
 
@@ -39,7 +39,7 @@ def wrapper(module, name, parameters, body, *, unsafe=False, vis=""):
 
 
 def sha_call(arch, bits, suffix, parameters):
-    module = rust.parse((ROOT / f"rind/src/low/{arch}/sha{bits}.rs").read_text(), arch)
+    module = rust.parse((ROOT / f"rind-low/src/low/{arch}/sha{bits}.rs").read_text(), arch)
     name = f"compress_{suffix}"
     symbol = f"sha{bits}_block_data_order_{suffix}"
     abi = "C" if arch == "aarch64" else "sysv64"
@@ -144,7 +144,7 @@ def x86_mix_adds(hol):
     for words in (4, 6):
         for suffix in ("", "_alt"):
             name = f"p{64 * words}_montjmixadd{suffix}"
-            path = f"rind::low::x86_64::{name}::{name}"
+            path = f"rind_low::low::x86_64::{name}::{name}"
             try:
                 block = hol["Wrapper"]("x86_64", path)
             except hol["Untranslatable"] as e:
@@ -182,7 +182,7 @@ def compares(hol, arch):
         ("bytes", "u8", None, ["a", "b", "len", "0u64"], byte_writes, {"nostack", "readonly"}),
     ]:
         name = f"ct_compare_{suffix}"
-        path = f"rind::low::{arch}::cpu::{name}"
+        path = f"rind_low::low::{arch}::cpu::{name}"
         try:
             block = hol["Wrapper"](arch, path, inline=arch == "x86_64")
         except hol["Untranslatable"] as e:
@@ -220,7 +220,7 @@ def compare_drivers(folder, arch, blocks):
 def chacha(hol):
     """Keep both register occurrences of the single in-place buffer."""
     name = "cipher_ssse3_4x"
-    module = "rind::low::x86_64::chacha20"
+    module = "rind_low::low::x86_64::chacha20"
     symbol = "chacha20_ctr32_ssse3_4x"
     try:
         block = hol["Wrapper"]("x86_64", f"{module}::{name}", sysv_symbol=symbol)
@@ -244,7 +244,7 @@ def arm_mix_adds(hol):
     parsed = []
     for curve, limbs in [("p256", 4), ("p384", 6)]:
         name = f"{curve}_montjmixadd"
-        path = f"rind::low::aarch64::{name}::{name}"
+        path = f"rind_low::low::aarch64::{name}::{name}"
         try:
             block = hol["Wrapper"]("aarch64", path)
         except hol["Untranslatable"] as e:
@@ -271,7 +271,7 @@ def accumulations(hol):
     parsed = []
     for rows in (4, 5, 7):
         name = f"mldsa_pointwise_acc_l{rows}"
-        path = f"rind::low::aarch64::{name}::{name}"
+        path = f"rind_low::low::aarch64::{name}::{name}"
         try:
             block = hol["Wrapper"]("aarch64", path)
         except hol["Untranslatable"] as e:
@@ -297,7 +297,7 @@ def pointwise(hol):
     parsed = []
     for rows in (1, 4, 5, 7):
         name = "mldsa_pointwise" + (f"_acc_l{rows}" if rows > 1 else "")
-        path = f"rind::low::x86_64::{name}::{name}"
+        path = f"rind_low::low::x86_64::{name}::{name}"
         try:
             block = hol["Wrapper"]("x86_64", path)
         except hol["Untranslatable"] as e:
@@ -330,7 +330,7 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
         imports.append(f"import {module}")
         drivers.append(declaration(
             folder, "Aarch64", stem, module, f"rind.aarch64.{symbol}_spec_generated",
-            f"rind::low::aarch64::sha256::{symbol}", f"rind.aarch64.{ns}.{symbol}_correct",
+            f"rind_low::low::aarch64::sha256::{symbol}", f"rind.aarch64.{ns}.{symbol}_correct",
             f"rind.aarch64.{ns}.wrapperCall", "state",
             f"rind.aarch64.{ns}.binding .{state} .{blocks} .{count} {block_bytes}",
         ))
@@ -377,7 +377,7 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
         stem = f"Sha{bits}" + symbol.rsplit("_", 1)[1].capitalize()
         x86_drivers.append(declaration(
             folder, "X86_64", stem, sha2_module, f"rind.x86_64.{symbol}_spec_generated",
-            f"rind::low::x86_64::sha{bits}::{symbol}", f"rind.x86_64.sha2asm.{symbol}_correct",
+            f"rind_low::low::x86_64::sha{bits}::{symbol}", f"rind.x86_64.sha2asm.{symbol}_correct",
             f"{sha2_ns}.{path}Call", "state", f"{sha2_ns}.{path}Binding {roles} {stride}",
         ))
     for symbol, args, parameters in rsa_calls:
@@ -394,7 +394,7 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
             source_ns = "montNohw"
         x86_drivers.append(declaration(
             folder, "X86_64", name[0].upper() + name[1:], rsa_module,
-            f"rind.x86_64.{name}_spec_generated", f"rind::low::x86_64::mont::{symbol}",
+            f"rind.x86_64.{name}_spec_generated", f"rind_low::low::x86_64::mont::{symbol}",
             f"rind.x86_64.{source_ns}.{symbol}_correct",
             f"{rsa_ns}.{name}Call", output.removesuffix(".as_mut_ptr()"), f"{rsa_ns}.{name}Binding ({operand_map})",
         ))
@@ -414,7 +414,7 @@ def emit(folder, sha_calls, sha2_calls, rsa_calls, compare_blocks, acc_blocks, p
         binding = "bindingX" if variant == "affinex" else "binding"
         x86_drivers.append(declaration(
             folder, "X86_64", variant.capitalize(), affine_module,
-            f"rind.x86_64.{variant}_spec_generated", f"rind::low::x86_64::ecp_nistz256::{symbol}",
+            f"rind.x86_64.{variant}_spec_generated", f"rind_low::low::x86_64::ecp_nistz256::{symbol}",
             f"{ns}.{variant}_correct", f"{ns}.{variant}Call", "p1", f"{ns}.{binding} {regs}",
         ))
     symbol, path, roles = chacha_call
@@ -433,7 +433,7 @@ def main():
     parser.add_argument("--emit", type=Path, help="write Lean drivers using the validated Rust operands")
     options = parser.parse_args()
     try:
-        affine_calls = affine((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
+        affine_calls = affine((ROOT / "rind-low/src/low/x86_64/ecp_nistz256.rs").read_text())
         sha_calls, sha2_calls, rsa_calls, compare_blocks = sha(), sha2(), rsa(), {arch: compares(hol, arch) for arch in ("aarch64", "x86_64")}
         acc_blocks = accumulations(hol)
         point_blocks = pointwise(hol)

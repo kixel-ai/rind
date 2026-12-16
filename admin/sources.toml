@@ -66,7 +66,7 @@ nothing
 
 [[upstream]]
 name = "[libsodium]"
-license_from = "rind/src/low/aarch64/argon2.rs"
+license_from = "rind-low/src/low/aarch64/argon2.rs"
 license_note = "; the fill's C CC0-1.0, as the reference's"
 use = '''
 ported: its NEON Argon2 fill, `blamka-round-neon.h` and `argon2-fill-block-neon.c`, a port of
@@ -98,7 +98,7 @@ AES-GCM kernels' theorems cover the in-place calls rind makes.
 [[upstream]]
 name = "[HACL\\*]"
 pin = "admin/import-hacl"
-license_from = "rind/src/low/x86_64/hacl/aes*.s"
+license_from = "rind-low/src/low/x86_64/hacl/aes*.s"
 license_note = "; Vale's AES-GCM routines port OpenSSL's `aesni_gcm`, Apache-2.0"
 use = '''
 dependency, through libcrux-hacl-rs; copied, from libcrux-poly1305: the streaming Poly1305, for
@@ -133,7 +133,7 @@ from its AEAD API down to Vale's routines.
 [[upstream]]
 name = "[mlkem-native]"
 pin = "admin/import-mlkem-native"
-license_from = "rind/src/low/*/mlkem_native/*"
+license_from = "rind-low/src/low/*/mlkem_native/*"
 use = '''
 ported: its portable C polynomial arithmetic (the NTT, inverse NTT, base multiplication,
 reductions, byte encoding, and rejection sampling), to Rust, for armv7 and x86_64 CPUs without
@@ -168,7 +168,7 @@ trusted.
 
 [[upstream]]
 name = "[mldsa-native]"
-license_from = "rind/src/low/aarch64/mldsa.rs"
+license_from = "rind-low/src/low/aarch64/mldsa.rs"
 use = '''
 ported: its C FIPS 204 construction (`sign.c`, `packing.c`, `poly.c`, and `poly_kl.c`) on every
 CPU, and its portable C polynomial arithmetic for armv7, the portable backend, and x86_64 CPUs
@@ -197,7 +197,7 @@ rind's Lean proofs use the specifications for its SHA-3, SHAKE, and ML-KEM code.
 [[upstream]]
 name = "[aws-lc]"
 pin = "admin/import-aws-lc"
-license_from = "rind/src/low/arm/aws_lc/armv4-mont.s"
+license_from = "rind-low/src/low/arm/aws_lc/armv4-mont.s"
 license_note = ", including the SSSE3 GHASH table setup; Poly1305, ChaCha20-Poly1305, SSSE3 GHASH assembly, integer GHASH, and constant-time AES ISC"
 use = '''
 copied, by `admin/import-aws-lc`: its SHA-384/512 assembly for x86_64 and aarch64, its x86_64
@@ -356,7 +356,7 @@ bytes` checks the pinned upstream files and object code.
 [[upstream]]
 name = "[BoringSSL]"
 pin = "admin/import-boringssl"
-license_from = "rind/src/low/x86_64/boringssl/*"
+license_from = "rind-low/src/low/x86_64/boringssl/*"
 use = '''
 copied, by `admin/import-boringssl`: its x86_64 VAES AES-GCM assembly, `aes-gcm-avx2-x86_64`
 and `aes-gcm-avx512-x86_64`, as Rust naked functions (with two deliberate changes, both to its
@@ -401,7 +401,7 @@ as an axiom and proves rind's X25519 on armv7 around it.
 [[upstream]]
 name = "[OpenSSL]"
 pin = "admin/import-openssl"
-license_from = "rind/src/low/x86_64/openssl/*.s"
+license_from = "rind-low/src/low/x86_64/openssl/*.s"
 use = '''
 copied, by `admin/import-openssl`: its x86_64 AVX2 SHA-256 and SHA-512 assembly, from
 `sha512-x86_64`, as Rust naked functions; its 32-bit ARM Keccak-f assembly, integer and NEON,
@@ -449,7 +449,7 @@ verified on Linux.
 [[upstream]]
 name = "[curve25519-dalek]"
 pin = "admin/import-dalek"
-license_from = "rind/src/low/x86_64/edwards25519_msm_avx2.rs"
+license_from = "rind-low/src/low/x86_64/edwards25519_msm_avx2.rs"
 use = '''
 dependency, with its serial backend, for armv7 and the portable backend; ported: its AVX2
 backend's field arithmetic, point formulas, and base point table, to Rust intrinsics, for
@@ -486,7 +486,7 @@ it is itself a Lean proof, which `admin/prove lean` checks
 
 [[upstream]]
 name = "[libsecp256k1]"
-license_from = "rind/src/low/generic/safegcd.rs"
+license_from = "rind-low/src/low/generic/safegcd.rs"
 use = '''
 ported: its constant-time safegcd inversion, `secp256k1_modinv32` and `secp256k1_modinv64`, to
 Rust, generalised from 256 bits to any length, for inversion modulo an RSA prime and for
@@ -503,7 +503,7 @@ s2n-bignum's, num-bigint's, and aws-lc's vectors.
 [[upstream]]
 name = "[fiat-crypto]"
 pin = "admin/import-fiat"
-license_from = "rind/src/low/generic/fiat/*.rs"
+license_from = "rind-low/src/low/generic/fiat/*.rs"
 use = '''
 copied, by `admin/import-fiat`: its NIST curve field and scalar arithmetic for armv7 and the
 portable backend, and its p448 field for every backend, with each select's mask and each
@@ -522,7 +522,7 @@ not proved. rind's point formulas, inversion, and table lookup over them are not
 [[upstream]]
 name = "[verified-garbage]"
 pin = "admin/import-vg"
-license_from = "rind/src/low/*/vg/*.rs"
+license_from = "rind-low/src/low/*/vg/*.rs"
 license_note = "; the Lean modules taken under Apache-2.0"
 use = '''
 copied, by `admin/import-vg`: its aarch64 SVE2 and NEON and x86_64 AVX-512 IFMA

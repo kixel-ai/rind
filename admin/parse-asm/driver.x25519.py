@@ -9,7 +9,7 @@ from parse import parse_file
 if __name__ == "__main__":
     with (
         open("../../thirdparty/s2n-bignum/x86/curve25519/curve25519_x25519.S") as input,
-        generated("../../rind/src/low/x86_64/curve25519_x25519.rs") as output,
+        generated("../../rind-low/src/low/x86_64/curve25519_x25519.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
         d.emit_rust_function(
@@ -25,7 +25,7 @@ if __name__ == "__main__":
 
     with (
         open("../../thirdparty/s2n-bignum/x86/curve25519/curve25519_x25519_alt.S") as input,
-        generated("../../rind/src/low/x86_64/curve25519_x25519_alt.rs") as output,
+        generated("../../rind-low/src/low/x86_64/curve25519_x25519_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
         d.emit_rust_function(
@@ -43,7 +43,7 @@ if __name__ == "__main__":
         open(
             "../../thirdparty/s2n-bignum/x86/curve25519/curve25519_x25519base.S"
         ) as input,
-        generated("../../rind/src/low/x86_64/curve25519_x25519base.rs") as output,
+        generated("../../rind-low/src/low/x86_64/curve25519_x25519base.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
         d.add_const_symbol("curve25519_x25519base_constant", shared=True)
@@ -61,7 +61,7 @@ if __name__ == "__main__":
         open(
             "../../thirdparty/s2n-bignum/x86/curve25519/curve25519_x25519base_alt.S"
         ) as input,
-        generated("../../rind/src/low/x86_64/curve25519_x25519base_alt.rs") as output,
+        generated("../../rind-low/src/low/x86_64/curve25519_x25519base_alt.rs") as output,
     ):
         d = RustDriver(output, Architecture_amd64)
         d.add_const_symbol(
@@ -85,7 +85,7 @@ if __name__ == "__main__":
         open(
             "../../thirdparty/s2n-bignum/arm/curve25519/curve25519_x25519_byte_alt.S"
         ) as input,
-        generated("../../rind/src/low/aarch64/curve25519_x25519.rs") as output,
+        generated("../../rind-low/src/low/aarch64/curve25519_x25519.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
         d.emit_rust_function(
@@ -103,7 +103,7 @@ if __name__ == "__main__":
         open(
             "../../thirdparty/s2n-bignum/arm/curve25519/curve25519_x25519base_byte_alt.S"
         ) as input,
-        generated("../../rind/src/low/aarch64/curve25519_x25519base.rs") as output,
+        generated("../../rind-low/src/low/aarch64/curve25519_x25519base.rs") as output,
     ):
         d = RustDriver(output, Architecture_aarch64)
         d.add_const_symbol("curve25519_x25519base_byte_alt_constant")

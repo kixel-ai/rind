@@ -1,11 +1,11 @@
 #!/usr/bin/bash
-# Every Rust file under rind/src names its license, and every LICENSE a package
+# Every Rust file under rind/src and rind-low/src names its license, and every LICENSE a package
 # ships equals the root's. `scan-license fix` rewrites the copies.
 
 set -e
 
 bad=0
-for f in $(find rind/src/ -name *.rs -exec grep -L "SPDX-License-Identifier:" {} +) ; do
+for f in $(find rind/src/ rind-low/src/ -name *.rs -exec grep -L "SPDX-License-Identifier:" {} +) ; do
   echo "$f requires a SPDX-License-Identifier"
   bad=1
 done

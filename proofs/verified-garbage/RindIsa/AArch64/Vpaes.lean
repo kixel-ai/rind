@@ -249,7 +249,7 @@ def decryptPairLast : List Instr :=
 def decryptPair := core decryptPairInit decryptPairBody decryptPairEntry decryptPairLast
 
 def oneBlock (dir : String) (preheat : List Instr) (cipher : Prog isa) : Prog isa :=
-  let base := "rind::low::aarch64::vpaes_armv8::vpaes_" ++ dir
+  let base := "rind_low::low::aarch64::vpaes_armv8::vpaes_" ++ dir
   .seq (.block [.stpFrame, .movFp, .ld1 1 .b16 .v7 .x0 false])
     (.seq (.call (base ++ "_preheat") (.block preheat))
       (.seq (.call (base ++ "_core") cipher) (.block [.st1 1 .b16 .v0 .x1 false, .restoreFrame16])))
@@ -258,7 +258,7 @@ def encrypt := oneBlock "encrypt" encryptPreheat encryptOne
 def decrypt := oneBlock "decrypt" decryptPreheat decryptOne
 
 def helper (name : String) (body : Prog isa) : Prog isa :=
-  .call ("rind::low::aarch64::vpaes_armv8::vpaes_" ++ name) body
+  .call ("rind_low::low::aarch64::vpaes_armv8::vpaes_" ++ name) body
 
 def seqs : List (Prog isa) → Prog isa
   | [] => .block []

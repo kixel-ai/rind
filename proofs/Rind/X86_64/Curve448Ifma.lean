@@ -33,7 +33,7 @@ This module proves:
      and maintains tight 10-limb output bounds.
 
 `admin/prove` checks the modeled AVX-512 IFMA kernels and runtime-dispatch wrappers
-in `rind/src/low/x86_64/curve448_ifma.rs` against the Rust quote below.
+in `rind-low/src/low/x86_64/curve448_ifma.rs` against the Rust quote below.
 
 ```rust
 fn fe4_mul(a: &Fe4, b: &Fe4) -> Fe4 {

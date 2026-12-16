@@ -24,8 +24,9 @@ default = ["ml-dsa", "slh-dsa"]
 ml-dsa = []
 slh-dsa = []
 __ctgrind = ["dep:crabgrind"]
-# What rind's own tests drive (`low::ct_binsec`, `low::force_vg_contracts`):
-# rind's dev-dependency on this crate turns it on.
+# What rind's own tests drive (`low::ct_binsec`, `low::force_vg_contracts`),
+# built with `std` as unit tests are: rind's dev-dependency on this crate turns
+# it on.
 __test = []
 
 [dependencies]

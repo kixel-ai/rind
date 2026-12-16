@@ -18,7 +18,7 @@ if __name__ == "__main__":
             name = "aes%d_gcm_%s%s" % (bits, op, "_alt" if alt else "")
             with (
                 open("../../thirdparty/s2n-bignum/arm/aes_gcm/%s.S" % name) as input,
-                generated("../../rind/src/low/aarch64/%s.rs" % name) as output,
+                generated("../../rind-low/src/low/aarch64/%s.rs" % name) as output,
             ):
                 d = RustDriver(output, Architecture_aarch64)
                 d.emit_rust_function(

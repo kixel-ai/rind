@@ -94,7 +94,7 @@ theorem core_call (pair : Bool) (callee : String) (alg : Algorithm) (ks : List Q
     callFrame f.frame (by decide) f.mem, f.tables tabs, f.frame.v⟩
 
 def direction (dec : Bool) := if dec then "decrypt" else "encrypt"
-def baseName (dec : Bool) := "rind::low::aarch64::vpaes_armv8::vpaes_" ++ direction dec
+def baseName (dec : Bool) := "rind_low::low::aarch64::vpaes_armv8::vpaes_" ++ direction dec
 
 theorem two_calls (dec : Bool) (alg : Algorithm) (ks : List Quad32) (ht : Constants s)
     (ha : (s.vg.syms consts).toNat % 128 = 0)

@@ -6,7 +6,7 @@ public import AvxIfma.Plan
 /-!
 # The code rind runs for X25519 and Ed25519 verification with AVX-IFMA
 
-`rind/src/low/x86_64/avx_ifma/` holds pyca/verified-garbage's (VG's) AVX-512
+`rind-low/src/low/x86_64/avx_ifma/` holds pyca/verified-garbage's (VG's) AVX-512
 IFMA routines for X25519 and Ed25519 verification as `admin/avx-ifma/convert.py`
 re-encodes them for CPUs with AVX-IFMA and no AVX-512. These are that code,
 as `Prog`s of VG's model, written from VG's own (`Cosim.ProgsX86_64`):

@@ -184,7 +184,7 @@ impl HaveSve2 {
     /// has, so that `admin/ct-binsec` checks the Rust around VG's stubbed
     /// SVE2 ChaCha20-Poly1305.
     pub(crate) fn check() -> Option<Self> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "__test"))]
         if FORCE_VG_CONTRACTS.get() {
             return Some(Self(()));
         }
@@ -192,7 +192,7 @@ impl HaveSve2 {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "__test"))]
 std::thread_local! {
     /// Whether [`HaveSve2::check`] passes on this thread whatever the CPU
     /// has: for `admin/ct-binsec`, which stubs the VG
@@ -207,7 +207,7 @@ std::thread_local! {
 /// ChaCha20-Poly1305 seal and open, so neither runs on a CPU without SVE2.
 /// The forcing test must reach no other SVE2 routine, such as VG's ChaCha20,
 /// which it does not stub.
-#[cfg(test)]
+#[cfg(any(test, feature = "__test"))]
 #[cfg_attr(coverage_nightly, coverage(off))]
 pub(crate) fn force_vg_contracts() {
     assert!(

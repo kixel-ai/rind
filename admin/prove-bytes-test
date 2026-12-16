@@ -26,7 +26,7 @@ loader.exec_module(pb)
 class AffineBindingTests(unittest.TestCase):
     def test_sysv_operands(self):
         affine = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))["affine"]
-        source = (ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text()
+        source = (ROOT / "rind-low/src/low/x86_64/ecp_nistz256.rs").read_text()
         self.assertEqual([regs for _, _, regs in affine(source)], [".rdi .rsi .rdx"] * 2)
         for old, new in [
             ("&raw mut *p1, &raw mut *p1", "&raw mut *p1, p2"),
@@ -48,11 +48,11 @@ class InlineBindingTests(unittest.TestCase):
     def test_mix_add_abi(self):
         bindings = runpy.run_path(str(ROOT / "admin/assembly-wrapper-bindings"))
         hol = bindings["hol"]
-        root = ROOT / "rind/src/low/x86_64"
+        root = ROOT / "rind-low/src/low/x86_64"
         source = (root / "p256_montjmixadd.rs").read_text()
         expected = bindings["x86_mix_adds"](hol)
         with tempfile.TemporaryDirectory() as tmp:
-            low = Path(tmp) / "rind/src/low/x86_64"
+            low = Path(tmp) / "rind-low/src/low/x86_64"
             low.mkdir(parents=True)
             for src in root.glob("p*_montjmixadd*.rs"):
                 if src.name != "p256_montjmixadd.rs":
@@ -92,7 +92,7 @@ class LeanKeyWrapperTests(unittest.TestCase):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ResourceWarning)
             hol = runpy.run_path(str(ROOT / "admin/hol-axioms"))
-            affine_calls = bindings["affine"]((ROOT / "rind/src/low/x86_64/ecp_nistz256.rs").read_text())
+            affine_calls = bindings["affine"]((ROOT / "rind-low/src/low/x86_64/ecp_nistz256.rs").read_text())
             sha_calls = bindings["sha"]()
             sha2_calls = bindings["sha2"]()
             rsa_calls = bindings["rsa"]()
@@ -127,12 +127,12 @@ class LeanKeyWrapperTests(unittest.TestCase):
             for name in ("mldsa_pointwise", "mldsa_pointwise_acc_l4", "mldsa_pointwise_acc_l5", "mldsa_pointwise_acc_l7"):
                 with self.subTest(wrapper=name), tempfile.TemporaryDirectory(dir=scratch) as work:
                     root = Path(work) / "repo"
-                    low = root / "rind/src/low/x86_64"
+                    low = root / "rind-low/src/low/x86_64"
                     low.mkdir(parents=True)
-                    (root / "rind/src/low/generic").symlink_to(ROOT / "rind/src/low/generic")
-                    (low / "mldsa.rs").symlink_to(ROOT / "rind/src/low/x86_64/mldsa.rs")
+                    (root / "rind-low/src/low/generic").symlink_to(ROOT / "rind-low/src/low/generic")
+                    (low / "mldsa.rs").symlink_to(ROOT / "rind-low/src/low/x86_64/mldsa.rs")
                     for other in ("mldsa_pointwise", "mldsa_pointwise_acc_l4", "mldsa_pointwise_acc_l5", "mldsa_pointwise_acc_l7"):
-                        src = ROOT / f"rind/src/low/x86_64/{other}.rs"
+                        src = ROOT / f"rind-low/src/low/x86_64/{other}.rs"
                         text = src.read_text()
                         if other == name:
                             old_c = 'inout("rdi") c.0.as_mut_ptr() => _,'
@@ -158,7 +158,7 @@ class BlockTests(unittest.TestCase):
         self.enterContext(patch.multiple(pb, ROOT=root, S2N=root, NAKED=[], MLKEM_COMPRESS=[]))
         self.enterContext(patch.object(sys, "argv", [str(CHECK), "check", str(root)]))
         self.enterContext(redirect_stdout(io.StringIO()))
-        self.rust = root / "rind/src/low/aarch64/load.rs"
+        self.rust = root / "rind-low/src/low/aarch64/load.rs"
         self.rust.parent.mkdir(parents=True)
         self.rust.write_text("""// Transliterated from s2n-bignum's arm/load.S.
 #[inline(never)]

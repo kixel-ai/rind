@@ -468,10 +468,10 @@ def self_test():
     """Check instruction comparison, relocation binding, and model grouping without a build."""
     with rejects("missing roots: ['vg_b']"):
         check_roots(["vg_a", "vg_b"], {"vg_a": []})
-    sections = {".rodata.k": "rind::low::other::K"}
-    for sym, want in (("rind::low::x86_64::vg::k::K+0x8", ("K", 8)),
-                      ("rind::low::other::K", ("rind::low::other::K", 0)),
-                      (".rodata.k", ("rind::low::other::K", 0))):
+    sections = {".rodata.k": "rind_low::low::other::K"}
+    for sym, want in (("rind_low::low::x86_64::vg::k::K+0x8", ("K", 8)),
+                      ("rind_low::low::other::K", ("rind_low::low::other::K", 0)),
+                      (".rodata.k", ("rind_low::low::other::K", 0))):
         got = relocation_target(sym, sections, qualify=True)
         if got != want:
             fail(f"self-test: {sym} resolved to {got}")

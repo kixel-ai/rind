@@ -2,7 +2,7 @@
 
 # Usage: admin/ct-binsec [--target TARGET] [--timeout SECONDS] [--exact] [filter...]
 #
-# The symbolic constant-time check (see `rind/src/low/ct_binsec.rs`). For
+# The symbolic constant-time check (see `rind-low/src/low/ct_binsec.rs`). For
 # each rind test named `ct_binsec...` whose name contains a `filter`, or with
 # `--exact` is one past its module path, this stops the release test
 # binary under gdb as it enters the test's checked region, dumps the
@@ -187,7 +187,7 @@ CONTRACTS = {
 # written vector registers are caller-saved. gdb runs real GHASH to collect
 # the native declassifications. See UPSTREAM.md, "BINSEC stalls on aws-lc's
 # NEON GHASH".
-GHASH = "rind::low::aarch64::ghash_neon_armv8::gcm_ghash_neon"
+GHASH = "rind_low::low::aarch64::ghash_neon_armv8::gcm_ghash_neon"
 GHASH_STUB = """
 replace {addr:#x} (xi, htable, input, len) by
   libc_i := uext64 @[htable]
@@ -220,7 +220,7 @@ LIBC = ["memcpy", "memmove", "memset", "memcmp", "bcmp"]
 # P-256 and P-384 for zero with `movmskps`, and permutes lanes of the AVX2
 # Edwards arithmetic and ML-KEM with `vpermpd`, and aws-lc's AVX2 ML-DSA
 # moves lanes with `vmovshdup` and samples with `vmovmskps`. Intel's MXCSR
-# mitigation, `rind::low::Mcdt`, runs `stmxcsr` and `ldmxcsr` on a CPU that
+# mitigation, `rind_low::low::Mcdt`, runs `stmxcsr` and `ldmxcsr` on a CPU that
 # needs it. glibc's `malloc` reads the thread pointer with `mrs`, vpaes and
 # aws-lc's NEON ChaCha20 look up bytes with `tbl`, and ML-KEM's rejection
 # sampling counts bits with `cnt`. LLVM reduces lanes with `umaxp` in

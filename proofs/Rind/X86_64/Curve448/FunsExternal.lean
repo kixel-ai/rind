@@ -19,7 +19,7 @@ External functions for the standalone x86_64 Ed448 translation.
   `rind.spec.sponge` (proven in `Rind.X86_64.Sha3`).
 - The AVX-512 IFMA dispatch wrappers `low.x86_64.curve448_ifma.*` are declared
   opaque here; the IFMA 10-limb arithmetic and 4-way point operations are
-  modeled and quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
+  modeled and quote-checked against `rind-low/src/low/x86_64/curve448_ifma.rs` in
   `Rind.X86_64.Curve448Ifma`. The precomputed basepoint tables in
   `low.generic.curve448_tables` are extracted directly by Aeneas into `Funs.lean`
   and proven unconditionally in `Rind.X86_64.Curve448Tables`.

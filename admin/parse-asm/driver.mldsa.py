@@ -157,7 +157,7 @@ def emit(arch, source, output, symbol, rust_decl, parameter_map, **kwargs):
     directory = "x86" if arch == "x86_64" else "arm"
     with (
         expand_gas_macros("%s/%s/mldsa/%s.S" % (S2N, directory, source)) as input,
-        generated("../../rind/src/low/%s/%s.rs" % (arch, output)) as out,
+        generated("../../rind-low/src/low/%s/%s.rs" % (arch, output)) as out,
     ):
         d = RustDriver(out, architecture)
         d.emit_rust_function(
@@ -167,7 +167,7 @@ def emit(arch, source, output, symbol, rust_decl, parameter_map, **kwargs):
             **kwargs,
         )
         parse_file(input, d)
-    fix_docs("../../rind/src/low/%s/%s.rs" % (arch, output))
+    fix_docs("../../rind-low/src/low/%s/%s.rs" % (arch, output))
 
 
 def x86_64():
