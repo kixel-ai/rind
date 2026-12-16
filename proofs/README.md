@@ -1885,6 +1885,15 @@ none, do not.
   the pass recurrence in `Rind/MontPass.lean` and the final subtraction in
   `Rind/MontSub.lean` with x86_64. The wrapper still uses the joined HOL
   Light theorem for all three paths.
+- [Rind/Aarch64/BnMul4xMont.lean](Rind/Aarch64/BnMul4xMont.lean) proves
+  `bn_mul4x_mont_correct` for the same program when `k < 2^58` is a nonzero
+  multiple of four, except a multiple of eight with `x = y`, which squares.
+  It covers the dispatch, `__bn_mul4x_mont` and the return, with the same
+  result, inverse, alignment and register conditions as the generic theorem
+  and the same public inputs. Its frame is the `8k + 160` bytes below the
+  stack pointer, disjoint from the output and the inputs. `x + 32` and
+  `m + 32` must not wrap, since the code reads the carry of adding 32 to
+  those pointers. The `BnMont4x*` modules fold four words of `y` per row.
 
 - `Rind/X86_64/MontNohwProof.lean` proves `bn_mul_mont_nohw_correct`
   for aws-lc's scalar Montgomery multiplication. It shares the 4x
