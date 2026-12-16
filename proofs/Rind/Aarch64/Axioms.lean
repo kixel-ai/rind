@@ -232,22 +232,6 @@ A change here is a change to the trust base.
 #guard_msgs in
 #print axioms rind.aarch64.sha256x4.block_spec
 
--- The shared field proves negation for x86_64 Ed448. Its AArch64 copy
--- uses these two contracts, although no AArch64 API calls negation.
-/-- info: 'rind.aarch64.curve448.fiat_p448_carry_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_carry_spec] -/
-#guard_msgs in
-#print axioms curve448.fiat_p448_carry_spec
-
-/-- info: 'rind.aarch64.curve448.fiat_p448_opp_spec' depends on axioms: [propext,
- Classical.choice,
- Quot.sound,
- curve448.fiat_p448_opp_spec] -/
-#guard_msgs in
-#print axioms curve448.fiat_p448_opp_spec
-
 /-- info: rind.aarch64.witness.x448Generate witnesses rind.aarch64.x448_generate; outside facts: [(∃ e,
      low.entry.Entry.new_secret = Aeneas.Std.Result.ok e) ∧
    ∃ e, low.entry.Entry.new_public = Aeneas.Std.Result.ok e,
@@ -259,6 +243,8 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
  curve448.fiat_p448_relax_spec,
  curve448.fiat_p448_selectznz_spec,
  curve448.fiat_p448_sub_spec,
@@ -276,6 +262,8 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
  curve448.fiat_p448_relax_spec,
  curve448.fiat_p448_selectznz_spec,
  curve448.fiat_p448_sub_spec,
@@ -289,12 +277,14 @@ A change here is a change to the trust base.
      low.entry.Entry.new_public =
        Aeneas.Std.Result.ok
          e]; additional axioms: [rind.aarch64.curve448.fiat_p448_add_spec,
+ rind.aarch64.curve448.fiat_p448_carry_spec,
+ rind.aarch64.curve448.fiat_p448_opp_spec,
  rind.aarch64.curve448.fiat_p448_relax_spec,
  rind.aarch64.curve448.fiat_p448_selectznz_spec,
  rind.aarch64.curve448.fiat_p448_sub_spec,
  rind.aarch64.curve448.fiat_p448_to_bytes_spec] -/
 #guard_msgs in
-#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
+#check_witness x448_public_key using witness.x448Public with [curve448.fiat_p448_add_spec, curve448.fiat_p448_carry_spec, curve448.fiat_p448_opp_spec, curve448.fiat_p448_relax_spec, curve448.fiat_p448_selectznz_spec, curve448.fiat_p448_sub_spec, curve448.fiat_p448_to_bytes_spec]
 
 /-- info: 'rind.aarch64.x448_public_key' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in
@@ -353,6 +343,8 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_ffi,
  curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
  curve448.fiat_p448_relax_spec,
  curve448.fiat_p448_selectznz_spec,
  curve448.fiat_p448_sub_spec,
@@ -370,6 +362,8 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
  curve448.fiat_p448_relax_spec,
  curve448.fiat_p448_selectznz_spec,
  curve448.fiat_p448_sub_spec,
@@ -387,6 +381,8 @@ A change here is a change to the trust base.
  Classical.choice,
  Quot.sound,
  curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
  curve448.fiat_p448_relax_spec,
  curve448.fiat_p448_selectznz_spec,
  curve448.fiat_p448_sub_spec,
@@ -410,6 +406,8 @@ A change here is a change to the trust base.
  sha256_block_data_order_nohw_spec_generated,
  vg_sha512_compress_sha512_ffi,
  curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
+ curve448.fiat_p448_opp_spec,
  curve448.fiat_p448_relax_spec,
  curve448.fiat_p448_selectznz_spec,
  curve448.fiat_p448_sub_spec,
@@ -2600,7 +2598,9 @@ A change here is a change to the trust base.
  vg_p384_public_key_ffi,
  vg_sha512_compress_sha512_ffi,
  curve448.fiat_p448_add_spec,
+ curve448.fiat_p448_carry_spec,
  curve448.fiat_p448_from_bytes_spec,
+ curve448.fiat_p448_opp_spec,
  curve448.fiat_p448_relax_spec,
  curve448.fiat_p448_selectznz_spec,
  curve448.fiat_p448_sub_spec,

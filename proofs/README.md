@@ -2696,6 +2696,13 @@ models leave X448 opaque.
 - `x448_generate` and `x448_from_scalar` retain the original 56 bytes
   little-endian. They reject a failed draw and a wrong length respectively.
   `x448_public_key` gives the 56-byte encoding for base point 5.
+- `Curve448Base.lean` tracks the homogeneous pair (y² : x²) for adjacent
+  multiples of the Edwards base point through the RFC ladder. Only the
+  projective scale must be nonzero. This includes 4L, where x = 0.
+  On both targets Aeneas translates the clamping, reduction, division by
+  four, portable comb and encoding. `x448_base_mul_spec` gives the
+  untwisted point and `public_key_spec` cancels its scale in (Y/X)².
+  Only the x86_64 extraction includes the IFMA conversion helpers.
 - `x448_agree` checks the peer length, decodes all 448 bits and rejects
   an all-zero output through the target's `ct_equal_spec`. Otherwise
   `x448_shared_secret` exposes the 56 little-endian result bytes.

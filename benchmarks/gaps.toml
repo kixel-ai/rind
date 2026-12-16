@@ -112,7 +112,7 @@ reason = "The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in 
 [[gap]]
 operations = ["x448-ecdh"]
 on = ["desktop E-cores", "mini"]
-reason = "On the M5 Pro, deriving the public key took 61 of 123 µs. Reusing the Ed448 comb cut the exchange to 79 µs but lacks the [proof that it matches the RFC 7748 ladder](https://github.com/kixel-ai/rind/issues/2135). Keep the verified ladder. [Measurements](https://github.com/kixel-ai/rind/blob/main/benchmarks/x448.md)"
+reason = "These measurements use the ladder for public keys. With the [portable Ed448 comb](https://github.com/kixel-ai/rind/blob/main/benchmarks/x448.md), the exchange took 228 µs against OpenSSL’s 332 µs on Arrow Lake E-cores and 79 µs against 86 µs on M5 Pro. Retire this entry at the next refresh."
 
 [[gap]]
 operations = ["sha256/64B"]

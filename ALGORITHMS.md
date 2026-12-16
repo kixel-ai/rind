@@ -1377,7 +1377,12 @@ The armv7 and portable backends scan the tables in Rust. Lean proves the
 armv7 scans for P-256, P-384 and P-521. The portable backend's scans
 remain unverified.
 
-X448 uses RFC 7748's Montgomery ladder modulo 2^448 − 2^224 − 1.
+X448 uses RFC 7748's Montgomery ladder modulo 2^448 − 2^224 − 1 for
+agreement with a peer. Public-key derivation uses Ed448's portable fixed-base
+comb on every backend, including CPUs that accelerate Ed448 with IFMA.
+It clamps a scalar copy, reduces it modulo the subgroup order L, divides
+by four modulo L to account for the isogeny and encodes (Y/X)². At 4L
+the identity has X = 0 and inversion returns zero.
 On eight 56-bit limbs, rind ports OpenSSL 3.5.9's Karatsuba multiply and
 square to Rust. On x86_64 they took 32 and 23 ns against fiat-crypto's
 41 and 26 ns, and on aarch64 about 28 and 20 ns against 39 and 22 ns.
@@ -1389,7 +1394,7 @@ ladder's AA + 39081 E by splitting each single-limb product at the
 radix and folding the last carry into the low and middle limbs. This
 leaves a loose sum for the next multiply.
 Fiat-crypto's Coq proof covers only its own operations. On x86_64 and
-aarch64, Lean proves the Rust products, ladder and all-zero rejection
+aarch64, Lean proves the Rust products, comb derivation, ladder and all-zero rejection
 against RFC 7748 over those field contracts.
 Differential tests check the port's
 residues and bounds and the whole ladder against big-integer arithmetic.

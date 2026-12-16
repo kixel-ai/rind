@@ -600,7 +600,8 @@ secret names a zeroing test, or says why it has none.
 
 - **Exports** `agreement::X448`
 - **Vectors** `x448_test`, `x448_asn_test`, RFC 7748 sections 5.2 and 6.2 including 1,000
-  iterations. Lean checks the RFC 7748 specification against `x448_test` and random rind
+  iterations, and `mid::x448::test::clamped_multiple_of_order` for 4L and an alias.
+  Lean checks the RFC 7748 specification against `x448_test` and random rind
   exchanges. The ACVP XECDH files omit Curve448.
 - **Fuzz target** none, `fuzz::kx` compares with aws-lc-rs, which lacks X448
 - **Differential test** `crosschecks_curves::ecdh_scalars::x448`

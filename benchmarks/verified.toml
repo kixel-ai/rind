@@ -160,7 +160,7 @@
 # MD5 on every architecture, whose portable Rust, the only code that
 # computes it, `proofs/` proves against RFC 1321.
 # X448 agreement on x86_64 and aarch64, proven through Aeneas over
-# fiat-crypto's field contracts, from the indexed add_a24 loop onward.
+# fiat-crypto's field contracts, including the portable fixed-base comb.
 # Apart from RSA-2048, below, every other rind
 # operation runs unverified code, such as
 # ChaCha20-Poly1305's one-pass routines, rind's copies of aws-lc's, on x86_64
@@ -196,7 +196,7 @@ since = { added = "proofs/Rind/X86_64/X448.lean" }
 arch = "x86_64"
 status = "assumed"
 note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
-proof = "rind's Lean proof of X448 agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
+proof = "rind's Lean proof of X448 comb derivation and ladder agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X448.lean"
 
 [[verified]]
@@ -206,7 +206,7 @@ since = { added = "proofs/Rind/X86_64/X448.lean" }
 arch = "aarch64"
 status = "assumed"
 note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
-proof = "rind's Lean proof of X448 agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
+proof = "rind's Lean proof of X448 comb derivation and ladder agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X448.lean"
 
 # A CPU with AVX-IFMA but not AVX-512 IFMA runs X25519's ladder on

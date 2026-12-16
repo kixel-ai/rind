@@ -1421,6 +1421,17 @@ private theorem smul_mod_n448_B448 (a b : Nat) (h : a % n448 = b % n448) :
   simpa only [natCast_zsmul] using this
 
 @[step]
+theorem x448_base_mul_spec (scalar : Array U8 56#usize) :
+    x448_base_mul scalar ⦃ out =>
+      UntwProjRepr out.1 out.2.1 out.2.2 ((leNat scalar.val % n448) • B448) ⦄ := by
+  unfold x448_base_mul
+  step with scalar_reduce_u448_spec scalar as ⟨s, hs, hlt⟩
+  step with scalar_div_by_4_spec s hlt as ⟨q, hq, hqlt⟩
+  have hpoint := basepoint_mul_twisted_spec q hqlt
+  rwa [smul_mod_n448_B448 _ (leNat s.val) (hq.trans (Nat.mod_eq_of_lt hlt).symm), hs] at hpoint
+
+-- BEGIN x86_64
+@[step]
 theorem ed448_base_mul_compress_spec
     (out : Array U8 57#usize) (scalar : Array U8 56#usize) (hs : leNat scalar.val < n448) :
     ed448_base_mul_compress out scalar ⦃ res =>
@@ -2689,4 +2700,5 @@ theorem VerifyingKey.verify_spec (hD : IfmaDispatchValid)
     · simp only [↓reduceIte, WP.spec_ok, true_iff]
       exact hiff_ver.mp (hb1.mp hb1_v)
 
+-- END x86_64
 end rind.x86_64.curve448.Points
