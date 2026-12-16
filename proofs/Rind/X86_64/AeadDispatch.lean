@@ -671,8 +671,8 @@ def aead.RandomizedNonceKey.seal_in_place_separate_tag (self : aead.RandomizedNo
   | .Ok () =>
     let nonce := to_slice_mut_back s
     let (r, in_out, tag) ← match aead.single aad with
-      | some aad =>
-        mid.xchacha20poly1305.XChaCha20Poly1305.encrypt self.key nonce aad in_out (Std.Array.repeat 16#usize 0#u8)
+      | some piece =>
+        mid.xchacha20poly1305.XChaCha20Poly1305.encrypt self.key nonce piece in_out (Std.Array.repeat 16#usize 0#u8)
       | none => aead.RandomizedNonceKey.encrypt_pieces self.key nonce aad in_out (Std.Array.repeat 16#usize 0#u8)
     match r with
     | .Err e => ok (.Err e, in_out)
@@ -691,8 +691,8 @@ def aead.RandomizedNonceKey.seal_in_place_append_tag {InOut : Type}
     let nonce := to_slice_mut_back s
     let (view, back) ← AsMutInst.as_mut in_out
     let (r, view, tag) ← match aead.single aad with
-      | some aad =>
-        mid.xchacha20poly1305.XChaCha20Poly1305.encrypt self.key nonce aad view (Std.Array.repeat 16#usize 0#u8)
+      | some piece =>
+        mid.xchacha20poly1305.XChaCha20Poly1305.encrypt self.key nonce piece view (Std.Array.repeat 16#usize 0#u8)
       | none => aead.RandomizedNonceKey.encrypt_pieces self.key nonce aad view (Std.Array.repeat 16#usize 0#u8)
     let in_out := back view
     match r with
@@ -706,7 +706,7 @@ def aead.RandomizedNonceKey.open_in_place_separate_tag (self : aead.RandomizedNo
     (nonce : Std.Array U8 24#usize) (aad : Slice (Slice U8)) (tag : aead.Tag) (in_out : Slice U8) :
     Result ((core.result.Result (Slice U8) error.Error) × Slice U8) := do
   let (r, in_out) ← match aead.single aad with
-    | some aad => mid.xchacha20poly1305.XChaCha20Poly1305.decrypt self.key nonce aad in_out tag.bytes
+    | some piece => mid.xchacha20poly1305.XChaCha20Poly1305.decrypt self.key nonce piece in_out tag.bytes
     | none => aead.RandomizedNonceKey.decrypt_pieces self.key nonce aad in_out tag.bytes
   match r with
   | .Ok () => ok (.Ok in_out, in_out)
@@ -754,14 +754,14 @@ def aead.Sealer.new (key : aead.Key) (nonce : aead.Nonce) (aad : Slice (Slice U8
   match key with
   | .AesGcm g =>
     match aead.single aad with
-    | some aad =>
-      let checked ← mid.aes.check_gcm_lengths aad.len 0#usize
+    | some piece =>
+      let checked ← mid.aes.check_gcm_lengths piece.len 0#usize
       match checked with
       | .Err e => ok (.Err e)
       | .Ok () =>
         let _ ← low.entry.Entry.new_secret
         let k := aead.sealerMethods g nonce
-        let st ← rind.gcm.start k aad.val
+        let st ← rind.gcm.start k piece.val
         ok (.Ok (.AesGcm k st))
     | none => aead.Sealer.new_pieces g nonce aad
   | .ChaCha20Poly1305 g =>
