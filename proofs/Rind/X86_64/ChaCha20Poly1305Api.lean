@@ -296,7 +296,7 @@ private theorem randomized_nonce_key_seal_append_tag (k : aead.RandomizedNonceKe
     (rr : core.result.Result Unit getrandom.error.Error) (nonce : Slice U8)
     (hfill : getrandom.fill (Std.Array.repeat 24#usize 0#u8).to_slice = ok (rr, nonce))
     (Q : (core.result.Result aead.RandomNonce error.Error) × InOut → Prop)
-    (hrng : rr ≠ .Ok () → Q (.Err .RngFailed, back view))
+    (hrng : rr ≠ .Ok () → Q (.Err .RngFailed, in_out))
     (hlong : rr = .Ok () → 2 ^ 38 - 64 < view.length → Q (.Err .WrongLength, back view))
     (hext : ∀ (n : aead.RandomNonce) (ct : Slice U8) (tag : Std.Array U8 16#usize), rr = .Ok () →
       view.length ≤ 2 ^ 38 - 64 → n.bytes.val = nonce.val → ct.length = view.length →
@@ -305,22 +305,34 @@ private theorem randomized_nonce_key_seal_append_tag (k : aead.RandomizedNonceKe
       ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) (back ct)
         tag.to_slice ⦃ out => Q (.Ok n, out) ⦄) :
     k.seal_in_place_append_tag AsMutInst ExtendInst (aead.one aad) in_out ⦃ Q ⦄ := by
-  unfold aead.RandomizedNonceKey.seal_in_place_append_tag
-  simp only [hview, bind_ok]
-  apply WP.spec_bind (randomized_nonce_key_seal_separate_tag k aad view h rr nonce hfill
-    (fun r => (rr ≠ .Ok () ∧ r = (.Err .RngFailed, view)) ∨
-      (rr = .Ok () ∧ 2 ^ 38 - 64 < view.length ∧ r = (.Err .WrongLength, view)) ∨
-      ∃ (n : aead.RandomNonce) (ct : Slice U8) (tag : aead.Tag), rr = .Ok () ∧ view.length ≤ 2 ^ 38 - 64 ∧
-        n.bytes.val = nonce.val ∧ ct.length = view.length ∧
-        (bvs ct.val, bvs tag.bytes.val) =
-          chacha20poly1305.xseal (bvs k.key.key.val) (bvs nonce.val) (bvs aad.val) (bvs view.val) ∧
-        r = (.Ok (n, tag), ct))
-    (fun hr => .inl ⟨hr, rfl⟩) (fun hr hl => .inr (.inl ⟨hr, hl, rfl⟩))
-    (fun n ct tag hr hs hnv hlen henc => .inr (.inr ⟨n, ct, tag, hr, hs, hnv, hlen, henc, rfl⟩)))
-  rintro _ (⟨hr, rfl⟩ | ⟨hr, hl, rfl⟩ | ⟨n, ct, tag, hr, hs, hnv, hlen, henc, rfl⟩)
-  · exact (WP.spec_ok _).2 (hrng hr)
-  · exact (WP.spec_ok _).2 (hlong hr hl)
-  · exact WP.spec_bind (hext n ct tag.bytes hr hs hnv hlen henc) fun out h => (WP.spec_ok _).2 h
+  have hn : nonce.length = 24 := getrandom.fill_length hfill
+  unfold aead.RandomizedNonceKey.seal_in_place_append_tag mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill
+  generalize Std.Array.repeat 24#usize 0#u8 = A at hfill ⊢
+  generalize Std.Array.repeat 16#usize 0#u8 = T
+  have hfrom : (A.from_slice nonce).val = nonce.val := by
+    simp [Std.Array.from_slice, hn]
+  step with Std.Array.to_slice_mut_spec as ⟨s, tback, hs, hb⟩
+  have hs' : s = A.to_slice := by
+    apply Slice.ext; rw [hs]; simp [Std.Array.to_slice]
+  subst hs' hb
+  rcases rr with ⟨⟨⟩⟩ | e
+  · rw [hfill]
+    simp only [core.result.Result.map_err, hview, aead.single_one, bind_ok]
+    step*
+    apply WP.spec_bind (xchacha20_poly1305_encrypt_spec k.key _ aad view _ h)
+    rintro ⟨r, ct, tag⟩ hr
+    dsimp only at hr
+    rw [hfrom] at hr
+    split at hr
+    · obtain ⟨rfl, hlen, henc⟩ := hr
+      exact WP.spec_bind (hext ⟨A.from_slice nonce⟩ ct tag rfl (by assumption) hfrom hlen henc)
+        fun out h => (WP.spec_ok _).2 h
+    · obtain ⟨rfl, rfl⟩ := hr
+      exact (WP.spec_ok _).2 (hlong rfl (by omega))
+  · rw [hfill]
+    simp only [core.result.Result.map_err,
+      mid.rng.RandomSourceSystemRandom.fill.closure.Insts.CoreOpsFunctionFnOnceTupleErrorError.call_once]
+    step*
 
 /-- Sealing a `Vec<u8>` with room for the tag, when the system's random
 source fills the nonce with `nonce`: the call fails if the source does,

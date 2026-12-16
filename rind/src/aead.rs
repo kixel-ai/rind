@@ -789,14 +789,9 @@ impl RandomizedNonceKey {
         aad: &[&[u8]],
         in_out: &mut [u8],
     ) -> Result<(RandomNonce, Tag), Error> {
-        let mut nonce = [0u8; 24];
-        SystemRandom.fill(&mut nonce)?;
-        let mut tag = [0u8; TAG_LEN];
-        match single(aad) {
-            Some(aad) => self.0.encrypt(&nonce, aad, in_out, &mut tag),
-            None => self.0.encrypt_pieces(&nonce, aad, in_out, &mut tag),
-        }?;
-        Ok((RandomNonce(nonce), Tag(tag)))
+        let nonce = Self::random_nonce()?;
+        let tag = self.seal_under(&nonce, aad, in_out)?;
+        Ok((nonce, tag))
     }
 
     /// Encrypts `in_out` in place under a fresh random nonce, appends the tag,
@@ -811,9 +806,32 @@ impl RandomizedNonceKey {
     where
         InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
     {
-        let (nonce, tag) = self.seal_in_place_separate_tag(aad, in_out.as_mut())?;
+        // Draw the nonce before taking the mutable view, so a failed draw
+        // leaves the caller's buffer untouched.
+        let nonce = Self::random_nonce()?;
+        let tag = self.seal_under(&nonce, aad, in_out.as_mut())?;
         in_out.extend(tag.as_ref());
         Ok(nonce)
+    }
+
+    fn random_nonce() -> Result<RandomNonce, Error> {
+        let mut nonce = [0u8; 24];
+        SystemRandom.fill(&mut nonce)?;
+        Ok(RandomNonce(nonce))
+    }
+
+    fn seal_under(
+        &self,
+        nonce: &RandomNonce,
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+    ) -> Result<Tag, Error> {
+        let mut tag = [0u8; TAG_LEN];
+        match single(aad) {
+            Some(aad) => self.0.encrypt(&nonce.0, aad, in_out, &mut tag),
+            None => self.0.encrypt_pieces(&nonce.0, aad, in_out, &mut tag),
+        }?;
+        Ok(Tag(tag))
     }
 
     /// Decrypts and verifies `in_out`, the ciphertext followed by its tag,

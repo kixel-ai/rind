@@ -284,14 +284,9 @@ impl RandomizedNonceKey {
         aad: &[&[u8]],
         in_out: &mut [u8],
     ) -> Result<(RandomNonce, Tag), Error> {
-        let mut nonce = [0u8; 24];
-        SystemRandom.fill(&mut nonce)?;
-        let mut tag = [0u8; TAG_LEN];
-        match single(aad) {
-            Some(aad) => self.0.encrypt(&nonce, aad, in_out, &mut tag),
-            None => self.0.encrypt_pieces(&nonce, aad, in_out, &mut tag),
-        }?;
-        Ok((RandomNonce(nonce), Tag(tag)))
+        let nonce = Self::random_nonce()?;
+        let tag = self.seal_under(&nonce, aad, in_out)?;
+        Ok((nonce, tag))
     }
 
     /// Encrypts `in_out` in place under a fresh random nonce, appends the tag,
@@ -306,9 +301,32 @@ impl RandomizedNonceKey {
     where
         InOut: AsMut<[u8]> + for<'a> Extend<&'a u8>,
     {
-        let (nonce, tag) = self.seal_in_place_separate_tag(aad, in_out.as_mut())?;
+        // Draw the nonce before taking the mutable view, so a failed draw
+        // leaves the caller's buffer untouched.
+        let nonce = Self::random_nonce()?;
+        let tag = self.seal_under(&nonce, aad, in_out.as_mut())?;
         in_out.extend(tag.as_ref());
         Ok(nonce)
+    }
+
+    fn random_nonce() -> Result<RandomNonce, Error> {
+        let mut nonce = [0u8; 24];
+        SystemRandom.fill(&mut nonce)?;
+        Ok(RandomNonce(nonce))
+    }
+
+    fn seal_under(
+        &self,
+        nonce: &RandomNonce,
+        aad: &[&[u8]],
+        in_out: &mut [u8],
+    ) -> Result<Tag, Error> {
+        let mut tag = [0u8; TAG_LEN];
+        match single(aad) {
+            Some(aad) => self.0.encrypt(&nonce.0, aad, in_out, &mut tag),
+            None => self.0.encrypt_pieces(&nonce.0, aad, in_out, &mut tag),
+        }?;
+        Ok(Tag(tag))
     }
 
     /// Decrypts and verifies `in_out`, the ciphertext followed by its tag,
@@ -659,21 +677,30 @@ def aead.RandomizedNonceKey.seal_in_place_separate_tag (self : aead.RandomizedNo
     match r with
     | .Err e => ok (.Err e, in_out)
     | .Ok () => ok (.Ok (⟨nonce⟩, ⟨tag⟩), in_out)
-/-- `RandomizedNonceKey::seal_in_place_append_tag`: seals the buffer's
-`as_mut` view, then hands the tag to its `extend`. -/
+/-- `RandomizedNonceKey::seal_in_place_append_tag`: draws the nonce, then
+seals the buffer's `as_mut` view and hands the tag to its `extend`. -/
 def aead.RandomizedNonceKey.seal_in_place_append_tag {InOut : Type}
     (AsMutInst : core.convert.AsMut InOut (Slice U8)) (ExtendInst : core.iter.traits.collect.Extend InOut U8)
     (self : aead.RandomizedNonceKey) (aad : Slice (Slice U8)) (in_out : InOut) :
     Result ((core.result.Result aead.RandomNonce error.Error) × InOut) := do
-  let (view, back) ← AsMutInst.as_mut in_out
-  let (r, view) ← aead.RandomizedNonceKey.seal_in_place_separate_tag self aad view
-  let in_out := back view
+  let (s, to_slice_mut_back) ← lift (Std.Array.to_slice_mut (Std.Array.repeat 24#usize 0#u8))
+  let (r, _, s) ← mid.rng.SystemRandom.Insts.RindMidRngRandomSource.fill () s
   match r with
-  | .Ok (nonce, tag) =>
-    let in_out ← ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) in_out
-      tag.bytes.to_slice
-    ok (.Ok nonce, in_out)
   | .Err e => ok (.Err e, in_out)
+  | .Ok () =>
+    let nonce := to_slice_mut_back s
+    let (view, back) ← AsMutInst.as_mut in_out
+    let (r, view, tag) ← match aead.single aad with
+      | some aad =>
+        mid.xchacha20poly1305.XChaCha20Poly1305.encrypt self.key nonce aad view (Std.Array.repeat 16#usize 0#u8)
+      | none => aead.RandomizedNonceKey.encrypt_pieces self.key nonce aad view (Std.Array.repeat 16#usize 0#u8)
+    let in_out := back view
+    match r with
+    | .Err e => ok (.Err e, in_out)
+    | .Ok () =>
+      let in_out ← ExtendInst.extend (SharedSlice.Insts.CoreIterTraitsCollectIntoIteratorSharedIter U8) in_out
+        tag.to_slice
+      ok (.Ok ⟨nonce⟩, in_out)
 /-- `RandomizedNonceKey::open_in_place_separate_tag`. -/
 def aead.RandomizedNonceKey.open_in_place_separate_tag (self : aead.RandomizedNonceKey)
     (nonce : Std.Array U8 24#usize) (aad : Slice (Slice U8)) (tag : aead.Tag) (in_out : Slice U8) :
