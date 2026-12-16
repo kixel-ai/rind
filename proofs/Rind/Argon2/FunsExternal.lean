@@ -153,7 +153,7 @@ pub struct Argon2Memory {
             )
         )]
         SECRET_HELD.set(SECRET_HELD.get() + 1);
-        #[cfg(all(debug_assertions, not(any(test, feature = "__test")), rind_std))]
+        #[cfg(all(debug_assertions, not(test), rind_std))]
         #[expect(
             clippy::arithmetic_side_effects,
             reason = "one count per live Entry, which the stack bounds far below usize::MAX"
@@ -172,7 +172,7 @@ pub struct Argon2Memory {
     }
 
     pub fn assert_held() {
-        #[cfg(all(debug_assertions, not(any(test, feature = "__test")), rind_std))]
+        #[cfg(all(debug_assertions, not(test), rind_std))]
         assert!(HELD.get() > 0, "computing outside an `Entry`");
     }
 

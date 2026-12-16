@@ -45,8 +45,11 @@ extern crate alloc;
 ///
 /// Examples: elliptic curve field operations,
 /// bignum arithmetic.
-#[cfg(not(rind_charon))]
+#[cfg(not(any(rind_charon, test)))]
 use rind_low::low;
+// The same module, but without its `Entry` check, which rind's unit tests skip.
+#[cfg(all(not(rind_charon), test))]
+use crate::test::low;
 #[cfg(not(rind_charon))]
 use rind_low::zeroable;
 
