@@ -9,13 +9,13 @@ use crate::error::{Error, KeyFormatError};
 use crate::high::asn1;
 use crate::high::ed448::{Ed448SigningKey, Ed448VerifyingKey};
 use crate::high::spki;
-use crate::low::{self, Zeroable};
+use crate::low;
 
 /// An Ed448 public key: its 57 bytes, and the point they decode to.
 #[derive(Clone)]
 pub struct PublicKey(Ed448VerifyingKey);
 
-impl Zeroable for PublicKey {}
+rind_low::zeroable!(PublicKey);
 
 impl PublicKey {
     /// Parses a public key from its 57 bytes, refusing one off the curve,

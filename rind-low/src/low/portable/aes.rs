@@ -50,7 +50,7 @@ impl Drop for AesKey {
     }
 }
 
-impl low::Zeroable for AesKey {}
+crate::zeroable!(AesKey);
 
 /// An AES key that decrypts. The inverse cipher runs the encryption round
 /// keys backwards.
@@ -79,4 +79,4 @@ impl Drop for AesDecKey {
     }
 }
 
-impl low::Zeroable for AesDecKey {}
+crate::zeroable!(AesDecKey);

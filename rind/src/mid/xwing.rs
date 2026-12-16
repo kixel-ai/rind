@@ -133,7 +133,7 @@ impl Drop for DecapKey {
 }
 
 // Words and bytes, and ML-KEM's key, which is wiped the same way.
-impl low::Zeroable for DecapKey {}
+rind_low::zeroable!(DecapKey);
 
 /// An X-Wing encapsulation key.
 #[doc(hidden)]

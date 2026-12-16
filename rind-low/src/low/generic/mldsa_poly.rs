@@ -22,7 +22,7 @@ impl MldsaPoly {
     pub(crate) const ZERO: Self = Self([0; 256]);
 }
 
-impl low::Zeroable for MldsaPoly {}
+crate::zeroable!(MldsaPoly);
 
 /// `polys` as the `L` polynomials s2n-bignum's multiply-accumulate routines
 /// read back to back.

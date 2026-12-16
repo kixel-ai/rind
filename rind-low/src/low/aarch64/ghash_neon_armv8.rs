@@ -52,7 +52,7 @@ impl Drop for NeonTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for NeonTable {}
+crate::zeroable!(NeonTable);
 
 /// The masks the multiply splits its partial products with.
 #[repr(C, align(16))]

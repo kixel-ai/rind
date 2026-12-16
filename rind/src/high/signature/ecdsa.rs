@@ -18,7 +18,7 @@ use crate::high::digest::{Digest, Id};
 use crate::high::ecdsa::{self, EncodedPoint};
 use crate::high::hash::SignatureHash;
 use crate::high::{sec1, spki};
-use crate::low::{self, Zeroable};
+use crate::low;
 use crate::mid::{p256, p384, p521};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -365,7 +365,7 @@ pub struct PublicKey {
 }
 
 // A `Key`, a `ZeroableRef`, and bytes and a length.
-impl Zeroable for PublicKey {}
+rind_low::zeroable!(PublicKey);
 
 impl PublicKey {
     /// Parses an X9.62 point for `algorithm`, uncompressed, compressed, or
@@ -735,7 +735,7 @@ impl fmt::Debug for KeyPair {
 }
 
 // Every field is plain words or a `repr(u8)` enum with a variant at zero.
-impl Zeroable for KeyPair {}
+rind_low::zeroable!(KeyPair);
 
 impl Drop for KeyPair {
     fn drop(&mut self) {

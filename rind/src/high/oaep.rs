@@ -161,7 +161,7 @@ pub struct EncryptingKey {
 }
 
 // Words, bytes, lengths, and a `ZeroableRef`, all valid at zero.
-impl low::Zeroable for EncryptingKey {}
+rind_low::zeroable!(EncryptingKey);
 
 impl EncryptingKey {
     /// Parses a PKCS#1 `RSAPublicKey` for `algorithm`.

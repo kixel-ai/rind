@@ -5,7 +5,7 @@ use super::chacha20::check_counter;
 use crate::Error;
 use crate::low::chacha20::ChaCha20;
 use crate::low::poly1305::Unbounded as Poly1305;
-use crate::low::{self, Entry, Zeroable, ZeroableBorrow, zeroise};
+use crate::low::{self, Entry, ZeroableBorrow, zeroise};
 
 /// A ChaCha20Poly1305 key.
 ///
@@ -115,7 +115,7 @@ pub(crate) struct ChaCha20Poly1305Sealer<'a> {
 
 // All zeroes is a valid value: `ZeroableBorrow` is `None`, `Poly1305` is
 // `Zeroable`, and every other field is bytes or an integer.
-impl Zeroable for ChaCha20Poly1305Sealer<'_> {}
+rind_low::zeroable!(impl['a] ChaCha20Poly1305Sealer<'a>);
 
 impl<'a> ChaCha20Poly1305Sealer<'a> {
     /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.

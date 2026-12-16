@@ -10,7 +10,7 @@
 use alloc::vec::Vec;
 use core::mem::MaybeUninit;
 
-use crate::Error;
+use crate::low::LowError as Error;
 #[cfg(any(rind_backend = "x86_64", rind_backend = "aarch64"))]
 use crate::low::Argon2Kernel;
 use crate::low::zero_bytes;
@@ -24,7 +24,7 @@ impl Argon2Block {
     pub(crate) const ZERO: Self = Self([0; 128]);
 }
 
-impl crate::low::Zeroable for Argon2Block {}
+crate::zeroable!(Argon2Block);
 
 /// The block G writes: a fresh one, as the first pass fills, or one it xors
 /// into, as later passes do.

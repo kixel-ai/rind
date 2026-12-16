@@ -7,7 +7,7 @@
 use super::aes::check_gcm_lengths;
 use super::aes_gcm::AesGcm;
 use crate::Error;
-use crate::low::{self, Entry, Zeroable, ZeroableBorrow};
+use crate::low::{self, Entry, ZeroableBorrow};
 
 /// The most message bytes AES-GCM seals: its 32-bit counter runs from 2,
 /// after the block that masks the tag.
@@ -36,7 +36,7 @@ pub(crate) struct GcmSealer<'a> {
 
 // All zeroes is a valid value: `ZeroableBorrow` is `None`, and every other
 // field is bytes or an integer.
-impl Zeroable for GcmSealer<'_> {}
+rind_low::zeroable!(impl['a] GcmSealer<'a>);
 
 impl<'a> GcmSealer<'a> {
     /// Starts sealing a message under `key` and `nonce`, after hashing `aad`.

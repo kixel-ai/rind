@@ -26,7 +26,7 @@ pub(crate) struct Poly1305 {
 }
 
 // All zeroes is a valid state: integers and an empty buffer.
-impl crate::low::Zeroable for Poly1305 {}
+crate::zeroable!(Poly1305);
 
 impl Poly1305 {
     pub(crate) fn new(key: &[u8; 32]) -> Self {

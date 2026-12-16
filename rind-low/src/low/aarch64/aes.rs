@@ -86,7 +86,7 @@ impl Drop for AesKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for AesKey {}
+crate::zeroable!(AesKey => Hw(HwKey));
 
 /// An AES key that decrypts, on the path [`AesKey`] picks for the CPU.
 #[repr(u8)]
@@ -142,7 +142,7 @@ impl Drop for AesDecKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for AesDecKey {}
+crate::zeroable!(AesDecKey => Hw(HwDecKey));
 
 /// Round keys for `aesd` in the equivalent inverse cipher, FIPS 197 section
 /// 5.3.5, which only a `HaveCryptoExt` token builds: the encryption round

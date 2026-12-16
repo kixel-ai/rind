@@ -141,7 +141,7 @@ pub(crate) struct VgKey {
 
 // All-zero is the context of no key, which nothing reads, and the token is
 // zero-sized.
-impl low::Zeroable for VgKey {}
+crate::zeroable!(VgKey);
 
 /// AES-192's rounds, which VG's routines take as their `rounds`.
 const ROUNDS: usize = 12;

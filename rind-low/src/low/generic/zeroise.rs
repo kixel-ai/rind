@@ -7,20 +7,84 @@ use core::mem::{size_of, size_of_val};
 use crate::low::zero_bytes;
 
 /// Writes zeroes over the whole of the `v` slice.
+#[inline]
 pub(crate) fn zeroise<T: Zeroable>(v: &mut [T]) {
+    let () = T::ZERO_VALID;
     // SAFETY: `v` is `size_of_val(v)` writable bytes, and `T: Zeroable`
     // makes all-zero bytes a valid `T`.
     unsafe { zero_bytes(v.as_mut_ptr().cast(), size_of_val(v)) };
 }
 
 /// Writes zeroes over the whole of the `v` value.
+#[inline]
 pub(crate) fn zeroise_value<T: Zeroable>(v: &mut T) {
+    let () = T::ZERO_VALID;
     // SAFETY: as above, for the `size_of::<T>()` bytes of `v`.
     unsafe { zero_bytes((v as *mut T).cast(), size_of::<T>()) };
 }
 
-/// Marker trait for types who have valid all-bits-zero values.
-pub(crate) trait Zeroable {}
+/// A type whose all-bits-zero value is valid, so `zeroise` may write it.
+///
+/// rind implements it for its own key types, so it is public, and `unsafe`
+/// so that no safe code outside this crate can claim it falsely. Implement it
+/// with [`zeroable!`](crate::zeroable), which checks the claim when the type
+/// is first wiped, never by hand.
+///
+/// # Safety
+///
+/// All-bits-zero must be a valid value of the type.
+pub unsafe trait Zeroable {
+    /// Evaluated by every wipe of the type, so a failed check fails the build.
+    const ZERO_VALID: () = ();
+}
+
+/// Implements [`Zeroable`] for a type, checked by the compiler.
+///
+/// The check zero-initialises the type in a constant, which fails the build
+/// where the compiler knows all-bits-zero is invalid: a reference, `Box`,
+/// `NonNull`, `NonZero*`, or function pointer in any field, or an enum with
+/// no variant at tag zero. It does not look inside an enum's variants, so a
+/// `repr(u8)` enum names its tag-zero variant and that variant's field types,
+/// which are checked the same way, and a struct names each `Zeroable` enum it
+/// holds after a colon, whose own checks then run too:
+///
+/// ```ignore
+/// zeroable!(Private => X25519(Keyed<X25519Curve>));
+/// zeroable!(PrivateKey: Private);
+/// zeroable!(impl[P: Params] KeyPair<P>);
+/// ```
+#[macro_export]
+macro_rules! zeroable {
+    ($(impl[$($generics:tt)*])? $ty:ty => $variant:ident($($field:ty),+ $(,)?)) => {
+        // SAFETY: `ZERO_VALID` zero-initialises the type at compile time,
+        // which fails the build unless tag zero is `$variant`, and then each
+        // of its fields the same way.
+        unsafe impl<$($($generics)*)?> $crate::low::Zeroable for $ty {
+            const ZERO_VALID: () = {
+                // SAFETY: a constant, so a zero value the compiler knows is
+                // invalid fails the build rather than running.
+                $(::core::mem::forget(unsafe { ::core::mem::zeroed::<$field>() });)+
+                // SAFETY: as above.
+                let zero = unsafe { ::core::mem::zeroed::<Self>() };
+                let tagged = matches!(zero, Self::$variant(..));
+                ::core::mem::forget(zero);
+                assert!(tagged, "tag zero is not the variant named");
+            };
+        }
+    };
+    ($(impl[$($generics:tt)*])? $ty:ty $(: $($inner:ty),+)?) => {
+        // SAFETY: `ZERO_VALID` zero-initialises the type at compile time,
+        // which fails the build where any field cannot be zero, and runs
+        // the check of each enum the type holds.
+        unsafe impl<$($($generics)*)?> $crate::low::Zeroable for $ty {
+            const ZERO_VALID: () = {
+                $($(let () = <$inner as $crate::low::Zeroable>::ZERO_VALID;)+)?
+                // SAFETY: as above.
+                ::core::mem::forget(unsafe { ::core::mem::zeroed::<Self>() });
+            };
+        }
+    };
+}
 
 /// A `&'static T` that a wiped value may hold: all-bits-zero is `None`.
 ///
@@ -45,7 +109,7 @@ impl<T> Clone for ZeroableRef<T> {
 
 impl<T> Copy for ZeroableRef<T> {}
 
-impl<T> Zeroable for ZeroableRef<T> {}
+crate::zeroable!(impl[T: 'static] ZeroableRef<T>);
 
 /// A `&'a T` that a wiped value may hold, as [`ZeroableRef`] for a borrow:
 /// all-bits-zero is `None`.
@@ -65,7 +129,7 @@ impl<'a, T> ZeroableBorrow<'a, T> {
 
 // `Option<&T>` is `None` at all-bits-zero, as the null pointer optimization
 // guarantees.
-impl<T> Zeroable for ZeroableBorrow<'_, T> {}
+crate::zeroable!(impl['a, T] ZeroableBorrow<'a, T>);
 
 /// A `Box<T>` that a wiped value may hold: all-bits-zero is `None`.
 ///
@@ -91,26 +155,34 @@ impl<T> ZeroableBox<T> {
 
 // `Option<Box<T>>` is `None` at all-bits-zero, as the null pointer
 // optimization guarantees.
-impl<T> Zeroable for ZeroableBox<T> {}
+crate::zeroable!(impl[T] ZeroableBox<T>);
 
-impl Zeroable for u8 {}
-impl Zeroable for i16 {}
-impl Zeroable for u32 {}
-impl Zeroable for u64 {}
-impl Zeroable for u128 {}
-impl Zeroable for usize {}
+crate::zeroable!(u8);
+crate::zeroable!(i16);
+crate::zeroable!(u32);
+crate::zeroable!(u64);
+crate::zeroable!(u128);
+crate::zeroable!(usize);
 
 #[cfg(rind_backend = "x86_64")]
-impl Zeroable for core::arch::x86_64::__m128i {}
+crate::zeroable!(core::arch::x86_64::__m128i);
 #[cfg(rind_backend = "x86_64")]
-impl Zeroable for core::arch::x86_64::__m256i {}
+crate::zeroable!(core::arch::x86_64::__m256i);
 #[cfg(rind_backend = "x86_64")]
-impl Zeroable for core::arch::x86_64::__m512i {}
+crate::zeroable!(core::arch::x86_64::__m512i);
+
+// dalek's scalar and point, which rind's portable Ed25519 holds: plain
+// integer arrays in every dalek backend. Here, as rind may not implement a
+// trait of this crate for a type of dalek's.
+#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+crate::zeroable!(curve25519_dalek::scalar::Scalar);
+#[cfg(any(rind_backend = "arm", rind_backend = "portable"))]
+crate::zeroable!(curve25519_dalek::edwards::EdwardsPoint);
 
 #[cfg(rind_backend = "aarch64")]
-impl Zeroable for core::arch::aarch64::uint8x16_t {}
+crate::zeroable!(core::arch::aarch64::uint8x16_t);
 #[cfg(rind_backend = "aarch64")]
-impl Zeroable for core::arch::aarch64::uint64x2_t {}
+crate::zeroable!(core::arch::aarch64::uint64x2_t);
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

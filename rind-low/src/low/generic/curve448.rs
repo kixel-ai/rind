@@ -19,7 +19,7 @@ use super::curve448_tables::{
     BASEPOINT_223_ODD_MULTIPLES, BASEPOINT_COMB_TABLE, BASEPOINT_ODD_MULTIPLES,
 };
 use crate::low::p448::Field;
-use crate::low::{Zeroable, ct};
+use crate::low::ct;
 
 /// Subgroup order `L = 2^446 - 0x8335dc163bb124b65129c96fde933d8d723a70aadc873d6d54a7bb0d`
 /// as 7 little-endian 64-bit words.
@@ -620,7 +620,7 @@ impl fmt::Debug for TwistedPoint {
     }
 }
 
-impl Zeroable for TwistedPoint {}
+crate::zeroable!(TwistedPoint);
 
 impl TwistedPoint {
     #[inline]

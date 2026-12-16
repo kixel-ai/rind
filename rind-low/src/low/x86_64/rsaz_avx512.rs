@@ -109,7 +109,7 @@ impl<const H: usize> Pair<H> {
 }
 
 // All-zero words are a valid pair.
-impl<const H: usize> low::Zeroable for Pair<H> {}
+crate::zeroable!(impl[const H: usize] Pair<H>);
 
 const MASK: u64 = (1 << 52) - 1;
 

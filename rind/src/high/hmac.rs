@@ -10,7 +10,7 @@ use core::fmt;
 use super::digest::Digest;
 use super::hash::{Hash, HashContext, HashState, LegacySha1, Sha256, Sha384, Sha512};
 use crate::Error;
-use crate::low::{Entry, Zeroable, ZeroableRef, zeroise_value};
+use crate::low::{Entry, ZeroableRef, zeroise_value};
 use crate::mid::{sha1, sha2};
 
 /// HMAC's keyed hash states, each one key block in, using hash function `H`.
@@ -464,7 +464,7 @@ impl Drop for Keyed {
     }
 }
 
-impl Zeroable for Keyed {}
+rind_low::zeroable!(Keyed => Sha1(Keying<LegacySha1>));
 
 /// An in-progress tag computation that, unlike a [`Context`], is not wiped on drop.
 #[derive(Clone)]
@@ -517,7 +517,7 @@ impl Streaming {
     }
 }
 
-impl Zeroable for Streaming {}
+rind_low::zeroable!(Streaming);
 
 /// A hash HMAC offers, and its places in [`Keyed`] and [`Tagged`].
 trait HmacHash: Hash + Sized + 'static {

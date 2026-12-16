@@ -157,7 +157,7 @@ impl Drop for AesCtr {
     }
 }
 
-impl low::Zeroable for AesCtr {}
+rind_low::zeroable!(AesCtr);
 
 /// Fails with [`Error::WrongLength`] if `len` bytes need more blocks than
 /// remain from block `counter` before the 32-bit counter wraps.

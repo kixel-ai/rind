@@ -18,7 +18,7 @@ pub(crate) struct RsaPublicKey {
 }
 
 // Every field is words, a length, or an integer, all valid at zero.
-impl low::Zeroable for RsaPublicKey {}
+rind_low::zeroable!(RsaPublicKey);
 
 impl RsaPublicKey {
     /// The key of the big-endian modulus `n`, which may have leading zero

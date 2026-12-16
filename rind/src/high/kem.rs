@@ -240,7 +240,7 @@ struct SeedSlot<A: Algorithm> {
     held: u64,
 }
 
-impl<A: Algorithm> low::Zeroable for SeedSlot<A> {}
+rind_low::zeroable!(impl[A: Algorithm] SeedSlot<A>);
 
 impl<A: Algorithm> DecapsulationKey<A> {
     fn from_parts(mut key: A::DecapKey, seed: Option<A::Seed>) -> Self {
@@ -381,7 +381,7 @@ impl<A: MlKem> Drop for DecapsulationKeyBytes<A> {
 }
 
 // Bytes, a hash and its flag, and a decoded form that is `None` once freed.
-impl<A: Algorithm> low::Zeroable for EncapsulationKey<A> {}
+rind_low::zeroable!(impl[A: Algorithm] EncapsulationKey<A>);
 
 impl<A: Algorithm> fmt::Debug for DecapsulationKey<A> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -38,7 +38,7 @@
 
 use super::blockwise::Blockwise;
 use super::hide::hide;
-use crate::low::{Zeroable, ct, zeroise_value};
+use crate::low::{ct, zeroise_value};
 
 /// The low 26 bits.
 const MASK: u32 = 0x3ff_ffff;
@@ -587,7 +587,7 @@ impl Drop for Poly1305 {
     }
 }
 
-impl Zeroable for Poly1305 {}
+crate::zeroable!(Poly1305);
 
 // The word load's `unsafe` lives apart, as this file's `debug_assert!`s keep
 // it from sharing a file with any (`low::tests::no_debug_assert_beside_unsafe`).

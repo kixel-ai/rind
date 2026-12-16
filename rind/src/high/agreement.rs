@@ -121,9 +121,9 @@ enum Private {
     P521(Keyed<curve::P521>),
 }
 
-impl low::Zeroable for Private {}
+rind_low::zeroable!(Private => X25519(Keyed<X25519Curve>));
 
-impl low::Zeroable for PrivateKey {}
+rind_low::zeroable!(PrivateKey: Private);
 
 /// An encoded private key, as one of [`PrivateKey`]'s loaders takes it.
 enum Source<'a> {
@@ -639,7 +639,7 @@ impl PublicKey {
     }
 }
 
-impl low::Zeroable for PublicKey {}
+rind_low::zeroable!(PublicKey);
 
 impl AsRef<[u8]> for PublicKey {
     #[expect(
@@ -682,7 +682,7 @@ impl AsRef<[u8]> for SharedSecret {
     }
 }
 
-impl low::Zeroable for Secret {}
+rind_low::zeroable!(Secret => X25519(x25519::SharedSecret));
 
 impl Drop for SharedSecret {
     fn drop(&mut self) {

@@ -72,4 +72,4 @@ impl Drop for GhashTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for GhashTable {}
+crate::zeroable!(GhashTable);

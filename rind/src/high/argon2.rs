@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 use crate::Error;
-use crate::low::{Entry, Zeroable, ct, ct_equal, zeroise, zeroise_value};
+use crate::low::{Entry, ct, ct_equal, zeroise, zeroise_value};
 use crate::mid::argon2::{Cost, argon2id};
 
 /// How much memory and time Argon2id spends: RFC 9106's `m`, `t`, and `p`.
@@ -161,7 +161,7 @@ impl Drop for Secret {
 }
 
 // `None` once wiped.
-impl Zeroable for Secret {}
+rind_low::zeroable!(Secret);
 
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]

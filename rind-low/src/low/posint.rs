@@ -3,8 +3,8 @@
 
 use core::ops::{Deref, DerefMut};
 
-use crate::Error;
 use crate::low;
+use crate::low::LowError as Error;
 
 #[derive(Clone, Debug)]
 pub(crate) struct PosInt<const N: usize> {
@@ -868,7 +868,7 @@ impl<const N: usize> PosInt<N> {
 }
 
 // All-zero bytes are a valid zero.
-impl<const N: usize> low::Zeroable for PosInt<N> {}
+crate::zeroable!(impl[const N: usize] PosInt<N>);
 
 /// The widest operands of `is_coprime` and `mod_inverse`, an 8192-bit
 /// modulus, whose scratch is sized for it on the stack.

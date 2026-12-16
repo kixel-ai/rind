@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-//! Picks the one backend `rind::low` compiles, as `rind_backend`.
+//! Picks the one backend `rind_low::low` compiles, as `rind_backend`.
+//!
+//! rind and rind-low each package a byte-identical copy of this file, which
+//! `sh/build-rs-copies.sh` checks, so both crates read the same `TARGET` and
+//! `CARGO_CFG_*` inputs and set the same cfgs on every target. A shared
+//! `links` key would do the same, but would stop two breaking rind versions
+//! sharing a lockfile.
 //!
 //! The assembly backends assume a little-endian target, so a big-endian
 //! aarch64 or 32-bit ARM target gets the portable backend, as does every

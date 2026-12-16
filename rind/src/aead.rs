@@ -4,7 +4,7 @@ use core::fmt;
 use core::mem::ManuallyDrop;
 
 use crate::Error;
-use crate::low::{Entry, Zeroable, ZeroableRef, zeroise_value};
+use crate::low::{Entry, ZeroableRef, zeroise_value};
 use crate::mid::aes_gcm::AesGcm;
 use crate::mid::chacha20poly1305::{ChaCha20Poly1305, ChaCha20Poly1305Sealer};
 use crate::mid::gcm_sealer::GcmSealer;
@@ -314,7 +314,7 @@ impl Drop for Sealer<'_> {
     }
 }
 
-impl Zeroable for Sealer<'_> {}
+rind_low::zeroable!(impl['a] Sealer<'a>);
 
 impl fmt::Debug for Sealer<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -561,7 +561,7 @@ impl Drop for Inner {
     }
 }
 
-impl Zeroable for Inner {}
+rind_low::zeroable!(Inner => AesGcm(Expanded<AesGcm>));
 
 /// A 96-bit nonce, which the caller promises seals only once under a key.
 ///

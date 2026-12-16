@@ -96,7 +96,7 @@ impl Drop for VpaesKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for VpaesKey {}
+crate::zeroable!(VpaesKey);
 
 /// An expanded AES-128, AES-192, or AES-256 decryption key, in vpaes's own format:
 /// aws-lc's `AES_KEY`.
@@ -146,7 +146,7 @@ impl Drop for VpaesDecKey {
     }
 }
 
-impl low::generic::zeroise::Zeroable for VpaesDecKey {}
+crate::zeroable!(VpaesDecKey);
 
 /// Runs `vpaes_cbc_encrypt` over `blocks` in place, encrypting under a
 /// [`VpaesKey`] if `enc` is 1 or decrypting under a [`VpaesDecKey`] if 0.

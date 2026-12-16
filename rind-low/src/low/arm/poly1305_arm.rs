@@ -277,7 +277,7 @@ pub(crate) struct Poly1305Neon {
 }
 
 // All zeroes is a valid state: integers only.
-impl crate::low::Zeroable for Poly1305Neon {}
+crate::zeroable!(Poly1305Neon);
 
 impl Poly1305Neon {
     #[expect(

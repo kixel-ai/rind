@@ -75,4 +75,4 @@ impl Drop for NeonTable {
     }
 }
 
-impl low::generic::zeroise::Zeroable for NeonTable {}
+crate::zeroable!(NeonTable);

@@ -50,7 +50,7 @@ pub(crate) struct IfmaCrt {
 }
 
 // Every field is words or a length, valid at zero.
-impl low::Zeroable for IfmaCrt {}
+crate::zeroable!(IfmaCrt);
 
 impl Drop for IfmaCrt {
     fn drop(&mut self) {

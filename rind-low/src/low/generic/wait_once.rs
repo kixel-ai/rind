@@ -51,8 +51,8 @@ unsafe impl<T: Send + Sync> Sync for WaitOnce<T> {}
 // so no use reads a value it left half-built.
 impl<T: RefUnwindSafe + UnwindSafe> RefUnwindSafe for WaitOnce<T> {}
 
-// A state of `EMPTY` beside any value, which no use reads before building it.
-impl<T: Zeroable> Zeroable for WaitOnce<T> {}
+// A state of `EMPTY` beside a zero value, which no use reads before building it.
+crate::zeroable!(impl[T: Zeroable] WaitOnce<T>: T);
 
 /// Returns a cell to `EMPTY` if its build unwinds.
 struct Unbuild<'a>(&'a AtomicU32);

@@ -52,7 +52,7 @@ pub(crate) enum Unbounded {
     Portable(poly1305_32::Poly1305),
 }
 
-impl crate::low::Zeroable for Unbounded {}
+crate::zeroable!(Unbounded => Neon(Poly1305Neon));
 
 impl Unbounded {
     pub(crate) fn new(key: &[u8; 32]) -> Self {
