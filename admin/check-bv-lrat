@@ -124,7 +124,7 @@ open Lean Std.Tactic.BVDecide
 
 /-- The expression and certificate of the certificate axiom `thm` uses. -/
 def certOf (thm : Name) : MetaM (Expr × Expr) := do
-  let some ax := (← collectAxioms thm).find? ((·.toString.splitOn "._native.bv_decide.ax_").length == 2)
+  let some ax := (← collectAxioms thm).find? (fun n : Name => (n.toString.splitOn "._native.bv_decide.ax_").length == 2)
     | throwError "no certificate axiom under {thm}"
   let some (.axiomInfo info) := (← getEnv).find? ax | throwError "{ax} is no axiom"
   let .app (.app (.app _ _) (.app (.app _ expr) cert)) _ := info.type | throwError "{ax} has another shape"
