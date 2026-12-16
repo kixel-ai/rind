@@ -197,7 +197,7 @@ cargo nextest run -p rind-low --locked --lib -E "$(printf 'test(=%s) | ' "${repl
 # A name that matches no test records nothing, so it fails here rather than
 # letting Miri skip what it replaced.
 for name in "${replayed[@]}"; do
-    if [[ ! -s "$RIND_REPLAY/rind::$name" ]]; then
+    if [[ ! -s "$RIND_REPLAY/rind_low::$name" ]]; then
         echo "miri: replayed test recorded no cases: $name" >&2
         exit 1
     fi
