@@ -1101,7 +1101,7 @@ the diff against `.tmp/prove/vg/inventory.txt` and update the list.
 
 Rows marked `sail` have an encoded-word refinement. CPU cosimulation checks
 every row and is the only check of instruction semantics for unmarked forms.
-These include VG's `movn` and `stpq`, [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
+These include the [`bn_mul_mont` forms awaiting Sail refinement](https://github.com/kixel-ai/rind/issues/2107)
 and nine forms added for release Rust (`andImmW`, `ld1S`, `ldrSSp`, `ldrbSp`,
 `negW`, `stpQ`, `strQRegShl`, `subhnS` and `ubfxW`). The Rust programs also
 reuse the unmarked `movZero`.
@@ -1591,9 +1591,11 @@ ADRP on the target page to satisfy the signed displacement bound.
 - `pilot` covers VG and its RindIsa embedding. It includes both scalar
   widths of register and immediate ADD/SUB, flag-setting register forms,
   ADC/SBC with and without flags, ADD from SP, conditional selects
-  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK/Z,
+  and negation, CCMP, register logic and rotates, TST, EXTR, MOVK, MOVZ, MOVN,
   REV, LSL, LSR, MUL, MADD and UMULH. Memory forms include unsigned scaled
-  LDR/STR, SP-relative LDR/STR, bytes, Q registers and 64-bit LDP/STP.
+  LDR/STR, SP-relative LDR/STR, bytes, Q registers, 64-bit LDP/STP
+  and STP Q with offsets from 0 to 1008 in steps of 16. Both store sources
+  may name the same register.
   AdvSIMD includes MOVI, DUP, INS, bitwise logic and selects, ADD/SUB,
   comparisons, UMIN, ADDV, UADDLV, shifts and shift inserts, REV, ZIP,
   UZP, TRN, TBL/TBX, EXT and UMOV. It covers 16- and 32-bit lane
@@ -3221,7 +3223,7 @@ model. The tag check rests on
 axioms `Rind/Armv7/Generated/HolLight.lean` generates from their HOL Light
 proofs; `#bv_axioms` in
 `Rind/Armv7/Axioms.lean` admits only those, the crypto extension's, NEON's,
-and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ✓ in
+and `bv_decide`'s. Those theorems give armv7's AES-GCM rows their ?, unaudited, in
 `benchmarks/verified.toml`, whose rubric asks for functional correctness. The
 crypto extension's and NEON's AES and GHASH routines also have HOL Light
 proofs of secret-independent traces, but the Rust ports of aws-lc's
@@ -3501,7 +3503,7 @@ The theorems over an HMAC algorithm assume `RunsHmac`: `Sha1Blocks` for SHA-1,
 `Sha256Blocks` for SHA-256, and `RunsSha512` for SHA-384 and SHA-512, so `Rind/<Arch>/Axioms.lean`
 checks their axioms.
 `benchmarks/verified.toml` gives HMAC-SHA384, HMAC-SHA512, HKDF-SHA384, and
-HKDF-SHA512 the ✓ on exactly the CPUs and operating systems where it gives
+HKDF-SHA512 the same mark on exactly the CPUs and operating systems where it gives
 SHA-512 its own, which are where `RunsSha512` holds, as defined with SHA-512's
 theorems below. Their theorems are the generic ones over every HMAC algorithm,
 where SHA-384 and SHA-512 select `RunsSha512`, so `Rind/<Arch>/Axioms.lean`'s
@@ -5021,7 +5023,7 @@ the theorems `vg_chacha20_poly1305_seal_ifma_spec` and
 `vg_chacha20_poly1305_open_ifma_spec` in `Rind/X86_64/VgChaCha20Poly1305.lean`,
 which project VG's checked contracts and from which `seal_ifma_spec` and
 `open_ifma_spec` prove the one pass computes RFC 8439's AEAD at every
-length, so the theorems earn the ✓ there. VG's open leaves zeros where the
+length, so the theorems earn VG's ?, unaudited, there. VG's open leaves zeros where the
 tag is wrong and aws-lc's the plaintext; the `mid` glue zeroes it either way.
 CPUs that fail the check and lack SSE4.1 run the separate ChaCha20 and
 Poly1305 passes. `Rind/X86_64/ChaCha20Poly1305Separate.lean` proves that glue:
@@ -5035,7 +5037,7 @@ split of the input, and `finish`, with the whole blocks the glue always
 feeds, reduces and adds `s`, its carries and borrows from the top bits as
 `Rind/Poly1305Limbs.lean` proves without `bv_decide`.
 `seals_separate` and `opens_separate` are `Seals` and `Opens`, and the AEAD
-API, XChaCha included, follows, so those CPUs earn the ✓, the ones with SSSE3
+API, XChaCha included, follows, so those CPUs earn their mark, the ones with SSSE3
 on `x86_64-unknown-linux-gnu` only, whose SSSE3 ChaCha20 object the Lean
 proof covers. `AeadDispatch` models
 `RandomizedNonceKey`, which reaches the system's random source, and
@@ -5046,8 +5048,8 @@ ChaCha20-Poly1305's one pass on aarch64, from
 `low::aarch64::chacha20poly1305`'s `seal` and `open` down to
 pyca/verified-garbage's SVE2 routines, on CPUs with SVE2, and its NEON
 routines, on CPUs without it at the lengths `seal_runs_vg` and
-`open_runs_vg` name (`SealsNeon`: 577 to 768 bytes, 897 to 1024, and from
-1217; `OpensNeon`: 129 to 256, 449 to 576, 641 to 831, and from 961), in
+`open_runs_vg` name (`SealsNeon`: 577 to 768 bytes and from 897;
+`OpensNeon`: 129 to 256, 449 to 576, 641 to 831, and from 961), in
 `Rind/Aarch64/VgChaCha20Poly1305.lean`:
 
 - `chacha20_poly1305_seal_sve2_spec` and `chacha20_poly1305_seal_neon_spec`:
@@ -5132,8 +5134,8 @@ pyca/verified-garbage's NEON and SVE2 routines and rind's NEON code, in
 It rests on the theorems `vg_chacha20_init_spec`,
 `vg_chacha20_apply_neon_spec`, and `vg_chacha20_apply_sve2_spec` in
 `Rind/Aarch64/VgChaCha20.lean`, which project VG's checked contracts, and composes
-them as `cipher` does: VG runs the whole request from 192 to 255 bytes,
-from 384 to 415, and from 448 where the SVE2 check finds SVE2, and otherwise
+them as `cipher` does: VG runs the whole request from 192 to 255 bytes and
+from 384 where the SVE2 check finds SVE2, and otherwise
 from 512 to 543, from 640 to 655, from 704 to 815, from 896 to 927, and from
 960, so no tail resumes on rind's code. Every other request runs rind's NEON code,
 whose contract `VgChaCha20.lean` states as `Neon` and `ChaCha20Neon.lean`
@@ -5608,7 +5610,7 @@ Poly1305 and the AEADs also use `bv_decide`'s
 compiled LRAT checker. Only the ESP32-S3 selects this Poly1305 in a
 shipping 32-bit build. The other targets' test-only 64-bit sums and
 16-bit multiplies are outside this translation. The portable benchmark
-tier covers other Poly1305 implementations, so it cannot carry this ✓.
+tier covers other Poly1305 implementations, so it cannot carry this proof.
 
 ## Layout
 

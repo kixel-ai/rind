@@ -37,6 +37,5 @@ On the Seeed XIAO ESP32-S3, IRAM SHA-256 took 65–74% of the flash-based HACL* 
 
 ## Related
 
-- [Simplify x86_64 and aarch64 runtime CPU dispatch to clean monotonic tiers](/quest/m1/simplify-cpu-dispatch.md) - sibling hot-path dispatch simplification
 - [Extract rind/src/low into a workspace crate rind-low](/quest/m0/dev-speed/extract-rind-low.md) - benefits from fewer custom cfgs in `build.rs`
 - [The portable backend runs on targets without atomic compare-and-swap](/quest/m4/no-cas-embedded-targets.md) - preserves `portable` embedded compatibility

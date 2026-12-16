@@ -1295,9 +1295,10 @@ organization's 60 concurrent hosted jobs together, and off the hour, which
 GitHub delays most. `ctgrind` alone exceeds that cap, so some rows queue.
 Its six-hour portable jobs can overlap `bench`, which starts five hours later.
 `build`, `sanitizers`, `coverage`, `lints`, `prove`,
-and `regenerate` run daily. On `kixel-ai/rind`'s `main`, `lints`'s `powerset`
-and the Nix-backed x86_64 Linux jobs in `prove` use the `public-async`
-runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
+and `regenerate` run daily. On `kixel-ai/rind`'s `main`, the Nix-backed
+x86_64 Linux jobs in `lints`, `prove`, `Check`, `miri`, `x86-cpu`, `coverage`,
+`build` (wasm, qemu and portable) and `fuzz` (SDE replay) use the
+`public-async` runners with Nix preinstalled. Branch and fork dispatches use GitHub-hosted
 runners, as do the ARM jobs and `prove`'s selector. Every day on main, `Check` runs
 `quest test --tier nightly --all`. It selects every task through the nightly
 tier, including `rs-extended`, and reuses matching public passes. This covers
@@ -1356,6 +1357,24 @@ every target unless `-f targets='keys verify'` names the ones to. `alert.yml`
 posts a scheduled run that fails, times out, or is cancelled to Discord: a
 job past its timeout ends cancelled, so a suite that stops finishing alerts
 like one that fails.
+
+### Hosted baseline for the second public-async rollout
+
+Wall times exclude queue wait. Each job has one limit across runners.
+The initial limits allow roughly twice the slowest hosted row for cold
+builds and contention. SDE replay keeps its existing hour for expensive
+signatures. Miri interprets all three targets on an x86_64 host.
+
+| Hosted run | Job | Wall time | Limit (minutes) |
+| --- | --- | ---: | ---: |
+| [Check](https://github.com/kixel-ai/rind/actions/runs/49743361057) | Check | 26m46s | 60 |
+| [miri](https://github.com/kixel-ai/rind/actions/runs/49116452557) | i686 / s390x / x86_64 | 136m15s / 145m59s / 147m12s | 300 |
+| [x86-cpu](https://github.com/kixel-ai/rind/actions/runs/49181668047) | build / slowest check (Diamond Rapids) | 7m14s / 60m13s | 20 / 135 |
+| [coverage](https://github.com/kixel-ai/rind/actions/runs/49752867057) | x86 native / portable | 20m14s / 77m50s | 180 |
+| [build](https://github.com/kixel-ai/rind/actions/runs/49752444726) | wasm / slowest qemu (powerpc) / portable | 8m00s / 92m52s / 12m43s | 20 / 200 / 30 |
+| [fuzz](https://github.com/kixel-ai/rind/actions/runs/49001267632) | slowest SDE replay (frost) | 4m39s | 60 |
+
+All rows above passed. The separate hosted coverage gate failed.
 
 ### public-async canary
 

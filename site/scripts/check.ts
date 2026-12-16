@@ -45,6 +45,11 @@ const built = files
 	.filter((f) => f.endsWith(".html"))
 	.map((f) => (f === "/index.html" ? "/" : f.slice(0, -".html".length)));
 const listed = new Set(pages.map((p) => p.path));
+// Rind vendors verified-garbage's code and owns it, so Rigor, which lists what
+// checks Rind, never presents it as an outside check. Other pages may credit it.
+for (const file of ["/rigor.html", "/rigor.md"]) {
+	if (/verified-garbage/i.test(text(file))) fail(`${file} names verified-garbage, whose vendored code is Rind's own`);
+}
 for (const page of built) if (!listed.has(page)) fail(`${page} is built but missing from src/lib/pages.ts`);
 const llms = text("/llms.txt");
 const sitemap = text("/sitemap.xml");

@@ -1,5 +1,5 @@
 // Every measured operation must have exactly one row.
-import { cpuName, proofId, report } from "./benchmarks";
+import { cpuName, proofHref, report } from "./benchmarks";
 
 // Only ship the data the visitor can explore, leaving the proof texts,
 // compiler versions, build costs and gap decisions on the detailed pages.
@@ -15,7 +15,7 @@ export const matrix = {
 	hosts: report.hosts.map(({ name, cpu, date, libraries, times, proofs }) => ({
 		name, cpu: cpuName(cpu), date, libraries, times, proofs,
 	})),
-	proofs: report.verified.map((v, i) => ({ status: v.status, href: `/verified#${proofId(i)}` })),
+	proofs: report.verified.map((v, i) => ({ status: v.status, href: proofHref(i) })),
 	marks: report.marks,
 	bins: report.bins,
 };

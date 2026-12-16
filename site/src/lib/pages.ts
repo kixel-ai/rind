@@ -2,10 +2,12 @@
 // line in llms.txt, and a sitemap entry; scripts/check.ts fails a built page
 // that is missing from here.
 import { assumptions } from "./assumptions";
+import { rigor } from "./rigor";
 import { fromPages } from "./from";
 import { benchmarks } from "./benchmarks";
 import * as landing from "./landing";
 import { blocks, definitions, link, rebase } from "./markdown";
+import { origin } from "./repo";
 import * as verified from "./verified";
 
 export { origin } from "./repo";
@@ -28,19 +30,18 @@ export const home: Page = {
 	title: "rind",
 	answers: `${landing.headline} ${landing.subline}`,
 	markdown: () => {
-		const quoted = [...landing.proofText, ...landing.candor, ...landing.adapters.map((a) => a.note)];
+		const quoted = [...landing.proofText, ...landing.adapters.map((a) => a.note)];
 		return [
 			definitions(quoted, landing.readme),
 			"# rind",
 			`**${landing.headline}**\n${landing.subline}`,
+			landing.disclosure,
 			`## ${landing.proofTitle}`,
 			blocks(landing.proofText),
-			"[Proofs by CPU](/verified) · [Assumptions](/assumptions)",
+			"[Coverage](/verified) · [Assumptions](/assumptions)",
 			"## Benchmarks",
 			blocks(landing.comparison),
-			`[All benchmarks](/benchmarks) · ${link("Methodology", landing.ref("method"))}`,
-			`## ${landing.algorithmsTitle}`,
-			landing.algorithms.raw.trim(),
+			`[All benchmarks](/benchmarks) · ${link("Methodology", landing.ref("method"))} · ${link("Implementations by CPU", landing.ref("algorithms"))}`,
 			`## ${landing.useTitle}`,
 			"Update the `[dependencies]` section of your `Cargo.toml`.",
 			...landing.adapters.flatMap(({ name, cargo, note, code }) => [
@@ -51,9 +52,6 @@ export const home: Page = {
 				link(`${name} migration guide`, `/from/${name}`),
 			]),
 			`[All migration guides](/from) · ${link("Rust API", landing.ref("docs"))}`,
-			`## ${landing.candorTitle}`,
-			blocks(landing.candor),
-			`${link("Security review", landing.ref("audit"))} · ${link("Report a vulnerability", landing.ref("security"))}`,
 			"## Links",
 			landing.footer.map((l) => `- ${link(l.label, l.href)}`).join("\n"),
 			`Built by ${link(landing.builtBy.label, landing.builtBy.href)}.\n`,
@@ -64,18 +62,20 @@ export const home: Page = {
 export const verifiedPage: Page = {
 	path: "/verified",
 	title: verified.title,
-	answers: "Which operations run code a published formal proof covers, on which CPU, for rind and the libraries it is compared with, with a link to each proof.",
+	answers: "Which of Rind’s operations run code a published formal proof covers, on which CPU, with a link to each proof.",
 	markdown: verified.markdown,
 };
 
-export const pages: Page[] = [home, benchmarks, verifiedPage, assumptions, ...fromPages];
+export const pages: Page[] = [home, benchmarks, verifiedPage, assumptions, rigor, ...fromPages];
 
 // A page's Markdown twin: its Markdown with each link to another of the site's
 // pages pointing at that page's twin, so a reader that follows links stays in Markdown.
 export function twin(page: Page): string {
 	const twins = new Map(pages.map((p) => [p.path, twinPath(p)]));
 	return rebase(page.markdown(), (href) => {
-		const [, path = "", rest = ""] = href.match(/^(\/[^#?]*)(.*)$/) ?? [];
+		// The README links the site's pages by their full URL.
+		const local = href.startsWith(`${origin}/`) ? href.slice(origin.length) : href;
+		const [, path = "", rest = ""] = local.match(/^(\/[^#?]*)(.*)$/) ?? [];
 		const to = twins.get(path);
 		return to === undefined ? href : to + rest;
 	});
