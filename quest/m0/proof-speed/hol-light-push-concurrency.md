@@ -12,8 +12,8 @@ Decided 2026-12-14 (maintainer, `/quest-plan` + `/quest-advice`): ✅ close [#20
 
 - **Aggregate memory-aware `RIND_PROVE_HOL_JOBS` sizing in `admin/prove` and `.github/workflows/prove.yml`:**
   - Replace the raw `$(nproc)` default for `RIND_PROVE_HOL_JOBS` in `admin/prove` with a memory-bounded default derived from `admin/memory-budget` (accounting for ~2–3 GiB per OCaml `worker.native` process and preserving explicit `RIND_PROVE_HOL_JOBS` overrides).
-  - On `[self-hosted, public-async]` `hol-light-{x86_64,aarch64,armv7}` jobs in `.github/workflows/prove.yml`, pass an explicit conservative `RIND_PROVE_HOL_JOBS` (e.g., sizing each job's worker pool against `async.slice`'s 32 GiB `MemoryHigh` divided across the concurrent `public-async` runner slots / 3 concurrent architecture jobs, such as 2–4 workers per job, so even 6 simultaneous `hol-light` jobs stay safely inside the slice cap without serializing or starving any arch job).
-  - Verify that `hol-light-{aarch64,x86_64,armv7}` timeouts (`40`/`100`/`75` min, refined by [public-async-canary](/quest/m0/nightly-green/public-async-canary.md)) comfortably cover the bounded worker count on `public-async`.
+  - On `[self-hosted, public-async]` `hol-light-{x86_64,aarch64,armv7}` jobs in `.github/workflows/prove.yml`, pass an explicit conservative `RIND_PROVE_HOL_JOBS`. Divide the deployed slice's memory budget across all concurrent runner slots, allowing for other processes. Verify both values first. The [canary](/TESTING.md#public-async-canary) measured a 64 GiB `MemoryHigh` and two slots.
+  - Verify that `hol-light-{aarch64,x86_64,armv7}` timeouts (`40`/`100`/`75` min, refined by public-async-canary) comfortably cover the bounded worker count on `public-async`.
 - **Validation:** verify `actionlint`, `sh/pins.sh`, `admin/memory-budget-test`, and observe overlapping `push` runs on `public-async` confirming zero cancelled runs, zero timeout failures, bounded `RIND_PROVE_HOL_JOBS`, and near-zero swap activity.
 
 ## Closes
@@ -23,5 +23,4 @@ Decided 2026-12-14 (maintainer, `/quest-plan` + `/quest-advice`): ✅ close [#20
 ## Related
 
 - [Check the Lean proofs on a self-hosted runner](/quest/m0/nightly-green/prove-lean-time-limit.md) - shares `public-async` `async.slice` capacity
-- [Validate prove.yml on public-async](/quest/m0/nightly-green/public-async-canary.md) - measures per-job timeouts on `public-async`
 - [Coordinate and resize kernel_replay memory admission across capped Linux cgroups](/quest/m0/proof-speed/kernel-replay-memory-admission.md) - sibling cgroup memory sizing work
