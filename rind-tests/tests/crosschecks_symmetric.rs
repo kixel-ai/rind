@@ -1402,9 +1402,10 @@ mod aead {
         let msg: Vec<u8> = (0..3200u32).map(|i| (i * 7 + 3) as u8).collect();
         let boundaries = [16, 32, 64, 128, 3072];
         for algorithm in SEALERS {
-            for aad in [&b""[..], b"aad", &msg[..17]] {
+            for aad in [&b""[..], b"aad", &msg[..17], &msg[..1100]] {
                 check_sealer(algorithm, &[5; 32], [3; 12], aad, &[], &[]).unwrap();
                 check_sealer(algorithm, &[5; 32], [3; 12], aad, &[], &[0, 0]).unwrap();
+                check_sealer(algorithm, &[5; 32], [3; 12], aad, &msg[..1100], &[25]).unwrap();
             }
             for b in boundaries {
                 for cut in [b - 1, b, b + 1] {
