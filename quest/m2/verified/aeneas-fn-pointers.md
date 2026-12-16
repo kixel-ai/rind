@@ -17,7 +17,7 @@ The models, each quoting the Rust it models, which `admin/prove`'s `check_quote`
   - `DigestDispatch.lean` and `DigestAlgorithm.lean`: `digest::Algorithm`'s `hash` and `start` (`rind/src/high/digest.rs:20`);
   - `HmacDispatch.lean`: `hmac::Algorithm`'s `key` and the key and tag `Ops` (`rind/src/high/hmac.rs:114`, `:430`);
   - `AeadDispatch.lean`: `aead::Algorithm`'s `expand` and `Expanded`'s `Ops` (`rind/src/aead.rs:62`, `:245`);
-  - `RsaDispatch.lean`: `rsa::VerificationAlgorithm`'s `verify`, `SigningAlgorithm`'s code, `KeyPair`'s loaders and `sign`, and the PKCS#1 and PSS signing and verification statics for SHA-256, SHA-384 and SHA-512 (`rind/src/high/signature/rsa.rs:156`, `:226`, `:474`, `:534`, `:570`);
+  - `RsaDispatch.lean`: `rsa::VerificationAlgorithm`'s `verify`, `SigningAlgorithm`'s code, `KeyPair`'s loaders and `sign`, and the PKCS#1 and PSS signing and verification statics for SHA-256, SHA-384 and SHA-512, plus the `verify::*_ANY_SALT` and `verify::legacy` statics (`rind/src/high/signature/rsa.rs:156`, `:226`, `:474`, `:534`, `:570`);
   - `RsaOaepApi.lean` models `OaepAlgorithm`'s `encrypt` and `decrypt` pointers and the four OAEP statics (`rind/src/high/oaep.rs:23`). `RsaOaepLoad.lean` models the loaders that bind a key to an algorithm.
   - `proofs/Rind/X86_64/EcdsaDispatch.lean`, which `admin/prove` also writes for aarch64: `ecdsa::VerificationAlgorithm`'s `parse`, `SigningAlgorithm`'s code, and the ECDSA statics (`rind/src/high/signature/ecdsa.rs:301`, `:497`, `:733`).
   - `EcdsaPublicKey.lean` and `HpkeSetup.lean` project the curve identifiers and parsers from the ECDSA and agreement descriptors for `PublicKey::from_spki`.

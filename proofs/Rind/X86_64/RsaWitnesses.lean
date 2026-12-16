@@ -7,6 +7,7 @@ public import Rind.X86_64.Sha256Witnesses
 public import Rind.X86_64.RsaPrivKey
 public import Rind.X86_64.RsaPrivate
 -- END x86_64
+-- portable: public import Rind.X86_64.Sha256Witnesses
 @[expose] public section
 
 open Aeneas Aeneas.Std Result rind.spec
@@ -159,6 +160,18 @@ theorem rsaVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : Linux
   obtain ⟨secret, pub, ⟨adx, hadx⟩, avx2, held, ⟨sha, hsha⟩⟩ := hc
   exact ⟨⟨secret, pub, ⟨some adx, hadx⟩, avx2⟩, ⟨secret, held, .Shaext sha, hsha⟩,
     some adx, hadx, fun _ => hl, hi, signatureKey, modulus, 5, loaded, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+theorem rsaSha1VerifySafe (h : Runs) (hs : Sha1Checks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
+    hypotheses_of% rsa_sha1_verify_panic_free := by
+  obtain ⟨o, ho⟩ := h.2.2.1
+  exact ⟨h, sha1Blocks hs, o, ho, fun _ => hl, hi, signatureKey, modulus, 5, loaded,
+    emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+theorem rsaSha512VerifySafe (h : Runs) (hs : RunsSha512) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
+    hypotheses_of% rsa_sha512_verify_panic_free := by
+  obtain ⟨o, ho⟩ := h.2.2.1
+  exact ⟨h, hs, o, ho, fun _ => hl, hi, signatureKey, modulus, 5, loaded,
+    emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 theorem rsaLoadVerifySafe (hc : SignatureChecks) (hi : IfmaCheckReturns) (hl : LinuxBuild) :
     hypotheses_of% rsa_spki_verify_panic_free := by
@@ -450,6 +463,16 @@ theorem oaepGenerate (h : Runs) (held : low.entry.Entry.assert_held = ok ()) (hi
 -- portable: theorem rsaVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :
 -- portable:     hypotheses_of% rsa_sha256_verify_panic_free :=
 -- portable:   ⟨h, ⟨h.1, held⟩, signatureKey, modulus, 5, loaded,
+-- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- portable: theorem rsaSha1VerifySafe (h : Runs) (hs : Sha1Checks) :
+-- portable:     hypotheses_of% rsa_sha1_verify_panic_free :=
+-- portable:   ⟨h, sha1Blocks hs, signatureKey, modulus, 5, loaded,
+-- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
+
+-- portable: theorem rsaSha512VerifySafe (h : Runs) (hs : RunsSha512) :
+-- portable:     hypotheses_of% rsa_sha512_verify_panic_free :=
+-- portable:   ⟨h, hs, signatureKey, modulus, 5, loaded,
 -- portable:     by decide +kernel, emptyBytes, emptyBytes, emptyBound, trivial⟩
 
 -- portable: theorem rsaLoadVerifySafe (h : Runs) (held : low.entry.Entry.assert_held = ok ()) :

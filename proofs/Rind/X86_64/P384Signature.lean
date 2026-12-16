@@ -372,7 +372,7 @@ def sha384E (msg : List U8) : Nat :=
 routine's contract, encodes `sha384E`'s integer. -/
 theorem ecdsa_sha384_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length ≤ maxInput) :
     ∃ d dg, Sha384Sig.HashInst.hash msg = ok d ∧
-      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧ 48 ≤ dg.length ∧
+      high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg ∧
       beNat (dg.val.take 48) % n384 = sha384E msg.val := by
   obtain ⟨d, hd, hL, hdb⟩ : ∃ d, Sha384Sig.HashInst.hash msg = ok d ∧ outLen d.algorithm = 48 ∧
       digestBytes d = sha384Bytes (bv msg.val) := by
@@ -384,7 +384,7 @@ theorem ecdsa_sha384_spec (hsha : RunsSha512) (msg : Slice U8) (hm : msg.length 
     have h1 := digest_as_ref_spec d
     generalize high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = r at h1 ⊢
     cases r <;> simp_all
-  refine ⟨d, dg, hd, hdg, by omega, ?_⟩
+  refine ⟨d, dg, hd, hdg, ?_⟩
   have hdgv : dg.val = sha384 msg.val := by
     have := congrArg ofBv (hdv.trans hdb)
     rwa [ofBv_bv, sha384Bytes, ofBv_bv, ofBv_bv] at this
@@ -509,13 +509,13 @@ theorem p384_ecdsa_sign (h : Runs) (hvg : RunsP384) (hdrbg : Drbg Sha384Sig.Hash
       ∀ err, r = .Err err → err = .RngFailed ⦄div := by
   obtain ⟨⟨signing, hkey, hs⟩, -⟩ := hkp
   obtain ⟨hsd, -, hd, -⟩ := hs
-  obtain ⟨dd, dg, hhash, hdg', hdg, he⟩ := ecdsa_sha384_spec hsha msg hm
+  obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
   rw [← he]
   unfold high.signature.ecdsa.KeyPair.sign high.signature.Buffer.write high.signature.Buffer.new
   rw [hkey]
   simp only [lift, bind_ok, Array.to_slice_mut]
   apply WP.dspec_bind (ecdsa_sign_spec h hvg hfill Sha384Sig hdrbg signing (by rw [hsd]; exact hd) msg _ dg dd
-    hhash hdg' hdg)
+    hhash hdg')
   rintro ⟨r, s1⟩ ⟨hok, herr⟩
   rw [hsd] at hok
   have hr : (Array.repeat 141#usize 0#u8).to_slice.length = 141 := by
@@ -570,13 +570,13 @@ theorem p384_ecdsa_key_pair_verify (h : Runs) (hvg : RunsP384)
       high.signature.ecdsa.PublicKey.verify pk msg sig) ⦃ r =>
       ecdsaVerdict384 (p384Pow p384G d) (sha384E msg.val) sig.val r ⦄ := by
   obtain ⟨⟨-, -, -, hd0, hd, -⟩, ⟨vk, hvk, hpkk⟩, -, -⟩ := hkp
-  obtain ⟨dd, dg, hhash, hdg', hdg, he⟩ := ecdsa_sha384_spec hsha msg hm
+  obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
   rw [← he]
   unfold high.signature.ecdsa.KeyPair.public_key high.signature.ecdsa.PublicKey.verify
   simp only [bind_ok]
   rw [hpkk]
   exact WP.spec_mono (ecdsa_verify_spec h hvg Sha384Sig vk _ hvk (p384_g_mult_order d hd0 hd) msg sig dg dd
-    hhash hdg' hdg)
+    hhash hdg')
     fun r hr => P384.verdict_of_outcome hr
 
 /-- A P-384 public key parsed from what `sec1::uncompressed` gave:
@@ -604,10 +604,10 @@ theorem p384_ecdsa_from_uncompressed (h : Runs) (hvg : RunsP384) (hheld : Held)
       subst hp
       simp only [WP.spec_ok]
       refine ⟨_, rfl, fun msg sig hm => ?_⟩
-      obtain ⟨dd, dg, hhash, hdg', hdg, he⟩ := ecdsa_sha384_spec hsha msg hm
+      obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
       rw [← he]
       exact WP.spec_mono (ecdsa_verify_spec h hvg Sha384Sig vk _ hvk (p384_order _ hvk.1 hvk.2.1) msg sig dg dd
-        hhash hdg' hdg)
+        hhash hdg')
         fun r hr => P384.verdict_of_outcome hr
     · subst hr; simp
     · subst hr; simp
@@ -629,7 +629,7 @@ theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
     (hinst : high.hash.SignatureHash H Ctx St) (key : P384VerifyingKey)
     (Q : nist.Point) (hk : VKey Q key.public_key) (hQo : P384OrderOf Q) (msg sig dg : Slice U8)
     (d : high.digest.Digest) (hd : hinst.HashInst.hash msg = ok d)
-    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) (hdg : 48 ≤ dg.length) :
+    (hdg' : high.digest.Digest.Insts.CoreConvertAsRefSliceU8.as_ref d = ok dg) :
     high.ecdsa.VerifyingKey.verify_asn1 P384C hinst key msg sig ⦃ r =>
       ecdsaDerVerdict384 Q (beNat (dg.val.take 48) % n384) sig.val r ⦄ := by
   unfold high.ecdsa.VerifyingKey.verify_asn1 high.ecdsa.VerifyingKey.asn1_to_fixed high.ecdsa.der_to_fixed
@@ -650,7 +650,7 @@ theorem ecdsa_verify_asn1_spec (h : Runs) (hvg : RunsP384) {H Ctx St : Type}
   · obtain ⟨rfl, hall⟩ := hx
     simp only [core.result.Result.Insts.CoreOpsTry.branch]
     simp
-    refine WP.spec_mono (P384.ecdsa_verify_spec h hvg hinst key Q hk hQo msg f dg d hd hdg' hdg) fun r hr => ?_
+    refine WP.spec_mono (P384.ecdsa_verify_spec h hvg hinst key Q hk hQo msg f dg d hd hdg') fun r hr => ?_
     have hiff := rind.der.der_verifies_iff _ hV hall hex
     unfold ecdsaDerVerdict384
     unfold P384.ecdsaVerifyOutcome at hr
@@ -689,10 +689,10 @@ theorem p384_ecdsa_from_uncompressed_asn1 (h : Runs) (hvg : RunsP384) (hheld : H
       subst hp
       simp only [WP.spec_ok]
       refine ⟨_, rfl, fun msg sig hm => ?_⟩
-      obtain ⟨dd, dg, hhash, hdg', hdg, he⟩ := ecdsa_sha384_spec hsha msg hm
+      obtain ⟨dd, dg, hhash, hdg', he⟩ := ecdsa_sha384_spec hsha msg hm
       rw [← he]
       exact P384.ecdsa_verify_asn1_spec h hvg Sha384Sig vk _ hvk (p384_order _ hvk.1 hvk.2.1) msg sig dg dd
-        hhash hdg' hdg
+        hhash hdg'
     · subst hr; simp
     · subst hr; simp
     · subst hr; simp

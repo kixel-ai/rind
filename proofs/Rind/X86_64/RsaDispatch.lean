@@ -18,7 +18,7 @@ signature with `Buffer::write`, and a public key keeps its encoding in a
 `WaitOnce`, whose atomic state and `UnsafeCell` Aeneas cannot translate
 either, so the translation stops below them and this file models the Rust
 above them for RSASSA-PKCS1-v1_5 and RSASSA-PSS with SHA-256, SHA-384 and
-SHA-512, and for loading public keys and key pairs. The signing
+SHA-512, including any-salt PSS and legacy verification, and for loading public keys and key pairs. The signing
 sections, where the extraction includes the private key, are x86_64's.
 `admin/prove` fails unless this quote, and `SignatureBuffer`'s of `Buffer`,
 are still that Rust, so a change to it is a change to this model:
@@ -419,15 +419,45 @@ impl KeyPair {
 
     pub static PSS_SHA512: VerificationAlgorithm = verification(PSS_SHA512_SCHEME, MIN_BITS);
 
+const fn sha1_verification(min_bits: usize) -> VerificationAlgorithm {
+    algorithm(RsaVerification::Pkcs1Sha1, min_bits)
+}
+
+    pub static PSS_SHA256_ANY_SALT: VerificationAlgorithm =
+        algorithm(RsaVerification::PssAnySalt(HashId::Sha256), MIN_BITS);
+
+    pub static PSS_SHA384_ANY_SALT: VerificationAlgorithm =
+        algorithm(RsaVerification::PssAnySalt(HashId::Sha384), MIN_BITS);
+
+    pub static PSS_SHA512_ANY_SALT: VerificationAlgorithm =
+        algorithm(RsaVerification::PssAnySalt(HashId::Sha512), MIN_BITS);
+
+        pub static PKCS1_SHA1: VerificationAlgorithm = sha1_verification(MIN_BITS);
+
+        pub static PKCS1_1024_SHA1: VerificationAlgorithm = sha1_verification(1024);
+
+        pub static PKCS1_1024_SHA256: VerificationAlgorithm =
+            verification(PKCS1_SHA256_SCHEME, 1024);
+
+        pub static PKCS1_1024_SHA512: VerificationAlgorithm =
+            verification(PKCS1_SHA512_SCHEME, 1024);
+
+        pub static PKCS1_3072_SHA384: VerificationAlgorithm =
+            verification(PKCS1_SHA384_SCHEME, 3072);
+
 ```
 
 The model departs from the Rust in these ways, and adds no axiom:
 
 - A `VerificationAlgorithm` is its `min_bits` and its `verify` with its
   `verification.salt()` passed, as `(key, signature, message)`.
-  For the six SHA-2 statics the floor stays 2048 bits. Even SHA-512 PSS
+  For the six standard SHA-2 statics the floor stays 2048 bits. Even SHA-512 PSS
   with a 64-byte salt needs only 8 · (64 + 64 + 1) + 2 = 1034 bits.
   PKCS#1 v1.5 ignores the salt and PSS uses `Some(PssSalt::Hash)`.
+- `RsaVerification::PssAnySalt(hash)` verifies as `RsaScheme::pss(hash, ..)`
+  does, with salt `None`, and `Pkcs1Sha1` by
+  `|key, _, s, m| key.verify_pkcs1_sha1(s, m)`. The `verify::legacy` statics
+  differ from the PKCS#1 v1.5 ones in their floor alone.
 - On x86_64 Linux, which has `std` and compare-and-swap, build.rs sets
   `rind_lazy_der` (not in the FIPS module, which this does not model), so
   `Pkcs1Der` is the `WaitOnce` quoted: `from_key` makes it empty, writing
@@ -591,6 +621,50 @@ def high.signature.rsa.verify.PSS_SHA512 : high.signature.rsa.VerificationAlgori
   min_bits := 2048#usize
   verify key signature message :=
     high.rsa.VerifyingKey.verify_pss_sha512 key (some .Hash) signature message
+
+/-- The `verify::PSS_SHA256_ANY_SALT` static. -/
+def high.signature.rsa.verify.PSS_SHA256_ANY_SALT : high.signature.rsa.VerificationAlgorithm where
+  min_bits := 2048#usize
+  verify key signature message := high.rsa.VerifyingKey.verify_pss_sha256 key none signature message
+
+/-- The `verify::PSS_SHA384_ANY_SALT` static. -/
+def high.signature.rsa.verify.PSS_SHA384_ANY_SALT : high.signature.rsa.VerificationAlgorithm where
+  min_bits := 2048#usize
+  verify key signature message := high.rsa.VerifyingKey.verify_pss_sha384 key none signature message
+
+/-- The `verify::PSS_SHA512_ANY_SALT` static. -/
+def high.signature.rsa.verify.PSS_SHA512_ANY_SALT : high.signature.rsa.VerificationAlgorithm where
+  min_bits := 2048#usize
+  verify key signature message := high.rsa.VerifyingKey.verify_pss_sha512 key none signature message
+
+/-- `sha1_verification`. -/
+def high.signature.rsa.sha1_verification (min_bits : Std.Usize) :
+    high.signature.rsa.VerificationAlgorithm where
+  min_bits := min_bits
+  verify key signature message := high.rsa.VerifyingKey.verify_pkcs1_sha1 key signature message
+
+/-- The `verify::legacy::PKCS1_SHA1` static. -/
+def high.signature.rsa.verify.legacy.PKCS1_SHA1 : high.signature.rsa.VerificationAlgorithm :=
+  high.signature.rsa.sha1_verification 2048#usize
+
+/-- The `verify::legacy::PKCS1_1024_SHA1` static. -/
+def high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 : high.signature.rsa.VerificationAlgorithm :=
+  high.signature.rsa.sha1_verification 1024#usize
+
+/-- The `verify::legacy::PKCS1_1024_SHA256` static. -/
+def high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 : high.signature.rsa.VerificationAlgorithm where
+  min_bits := 1024#usize
+  verify key signature message := high.rsa.VerifyingKey.verify_pkcs1_sha256 key signature message
+
+/-- The `verify::legacy::PKCS1_1024_SHA512` static. -/
+def high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 : high.signature.rsa.VerificationAlgorithm where
+  min_bits := 1024#usize
+  verify key signature message := high.rsa.VerifyingKey.verify_pkcs1_sha512 key signature message
+
+/-- The `verify::legacy::PKCS1_3072_SHA384` static. -/
+def high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 : high.signature.rsa.VerificationAlgorithm where
+  min_bits := 3072#usize
+  verify key signature message := high.rsa.VerifyingKey.verify_pkcs1_sha384 key signature message
 
 /-- A computation that meets a post returns a value meeting it. -/
 theorem spec_eq_ok {α : Type} {m : Result α} {P : α → Prop} (h : WP.spec m P) : ∃ x, m = ok x ∧ P x := by
@@ -853,6 +927,116 @@ theorem rsa_pss_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.sig
   have := verify_pss_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma (some .Hash)
     signature message hm /- armv7: hm32 -/
   simpa [pssSaltLen] using this
+
+/-- `PublicKey::verify(&verify::PSS_SHA256_ANY_SALT, ..)` with a loaded `(N,
+E)` key: as `rsa_pss_sha256_verify_spec`, for a salt of any length. -/
+theorem rsa_pss_sha256_any_salt_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rsa.PublicKey)
+    (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
+    high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256_ANY_SALT message signature ⦃ r =>
+      if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
+      else (r = .Ok () ↔ RsassaPss N E sha256.hash 32 (bv message.val) (bv signature.val) none) ⦄ := by
+  refine public_key_verify_spec pk _ N E hk message signature fun _ => ?_
+  obtain ⟨hinv, hN, hE, hused⟩ := hk
+  dsimp only [high.signature.rsa.verify.PSS_SHA256_ANY_SALT]
+  rw [← hN, ← hE]
+  exact verify_pss_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma none
+    signature message hm /- armv7: hm32 -/
+
+/-- `PublicKey::verify(&verify::PSS_SHA384_ANY_SALT, ..)` with a loaded `(N,
+E)` key: refused if the modulus is under 2048 bits, and otherwise
+RSASSA-PSS-VERIFY with SHA-384, MGF1 with SHA-384, and a salt of any length. -/
+theorem rsa_pss_sha384_any_salt_verify_spec (h : Runs) (hs : RunsSha512) (pk : high.signature.rsa.PublicKey)
+    (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
+    high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384_ANY_SALT message signature ⦃ r =>
+      if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
+      else (r = .Ok () ↔ RsassaPss N E sha384Bytes 48 (bv message.val) (bv signature.val) none) ⦄ := by
+  refine public_key_verify_spec pk _ N E hk message signature fun _ => ?_
+  obtain ⟨hinv, hN, hE, hused⟩ := hk
+  dsimp only [high.signature.rsa.verify.PSS_SHA384_ANY_SALT]
+  rw [← hN, ← hE]
+  exact verify_pss_sha384_spec h hs pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma none
+    signature message hm /- armv7: hm32 -/
+
+/-- As `rsa_pss_sha384_any_salt_verify_spec`, with SHA-512. -/
+theorem rsa_pss_sha512_any_salt_verify_spec (h : Runs) (hs : RunsSha512) (pk : high.signature.rsa.PublicKey)
+    (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
+    high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512_ANY_SALT message signature ⦃ r =>
+      if N.size < 2048 then r = .Err (.KeyRejected .RsaModulus)
+      else (r = .Ok () ↔ RsassaPss N E sha512Bytes 64 (bv message.val) (bv signature.val) none) ⦄ := by
+  refine public_key_verify_spec pk _ N E hk message signature fun _ => ?_
+  obtain ⟨hinv, hN, hE, hused⟩ := hk
+  dsimp only [high.signature.rsa.verify.PSS_SHA512_ANY_SALT]
+  rw [← hN, ← hE]
+  exact verify_pss_sha512_spec h hs pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma none
+    signature message hm /- armv7: hm32 -/
+
+/-- `PublicKey::verify(&sha1_verification(min_bits), ..)` with a loaded `(N,
+E)` key: refused if the modulus is under `min_bits`, and otherwise
+RSASSA-PKCS1-V1_5-VERIFY with SHA-1. `verify::legacy::PKCS1_SHA1` and
+`PKCS1_1024_SHA1` are it at 2048 and 1024 bits. -/
+theorem rsa_pkcs1_sha1_verify_spec (h : Runs) (hb : Sha1Blocks) (min_bits : Std.Usize)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E)
+    (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
+    high.signature.rsa.PublicKey.verify pk (high.signature.rsa.sha1_verification min_bits) message signature ⦃ r =>
+      if N.size < min_bits.val then r = .Err (.KeyRejected .RsaModulus)
+      else (r = .Ok () ↔ rsassaPkcs1v15Verify N E sha1.hash digestInfoSha1 (bv message.val)
+        (bv signature.val)) ⦄ := by
+  refine public_key_verify_spec pk _ N E hk message signature fun _ => ?_
+  obtain ⟨hinv, hN, hE, hused⟩ := hk
+  dsimp only [high.signature.rsa.sha1_verification]
+  rw [← hN, ← hE]
+  exact verify_pkcs1_sha1_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma signature message hm /- armv7: hm32 -/
+
+/-- `PublicKey::verify(&verify::legacy::PKCS1_1024_SHA256, ..)`: as
+`rsa_pkcs1_sha256_verify_spec`, with a floor of 1024 bits. -/
+theorem rsa_pkcs1_1024_sha256_verify_spec (h : Runs) (hb : Sha256Blocks) (pk : high.signature.rsa.PublicKey)
+    (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
+    high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 message signature ⦃ r =>
+      if N.size < 1024 then r = .Err (.KeyRejected .RsaModulus)
+      else (r = .Ok () ↔ rsassaPkcs1v15Verify N E sha256.hash digestInfoSha256 (bv message.val)
+        (bv signature.val)) ⦄ := by
+  refine public_key_verify_spec pk _ N E hk message signature fun _ => ?_
+  obtain ⟨hinv, hN, hE, hused⟩ := hk
+  dsimp only [high.signature.rsa.verify.legacy.PKCS1_1024_SHA256]
+  rw [← hN, ← hE]
+  exact verify_pkcs1_sha256_spec h hb pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma signature message hm /- armv7: hm32 -/
+
+/-- `PublicKey::verify(&verify::legacy::PKCS1_1024_SHA512, ..)` with a loaded
+`(N, E)` key: refused if the modulus is under 1024 bits, and otherwise
+RSASSA-PKCS1-V1_5-VERIFY with SHA-512. -/
+theorem rsa_pkcs1_1024_sha512_verify_spec (h : Runs) (hs : RunsSha512) (pk : high.signature.rsa.PublicKey)
+    (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
+    high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message signature ⦃ r =>
+      if N.size < 1024 then r = .Err (.KeyRejected .RsaModulus)
+      else (r = .Ok () ↔ rsassaPkcs1v15Verify N E sha512Bytes digestInfoSha512 (bv message.val)
+        (bv signature.val)) ⦄ := by
+  refine public_key_verify_spec pk _ N E hk message signature fun _ => ?_
+  obtain ⟨hinv, hN, hE, hused⟩ := hk
+  dsimp only [high.signature.rsa.verify.legacy.PKCS1_1024_SHA512]
+  rw [← hN, ← hE]
+  exact verify_pkcs1_sha512_spec h hs pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma signature message hm /- armv7: hm32 -/
+
+/-- `PublicKey::verify(&verify::legacy::PKCS1_3072_SHA384, ..)` with a loaded
+`(N, E)` key: refused if the modulus is under 3072 bits, and otherwise
+RSASSA-PKCS1-V1_5-VERIFY with SHA-384. -/
+theorem rsa_pkcs1_3072_sha384_verify_spec (h : Runs) (hs : RunsSha512) (pk : high.signature.rsa.PublicKey)
+    (N E : Nat) (hk : KeyLoaded pk.key N E) (hP : MontProducts ((N.size + 63) / 64)) (hifma : IfmaCheckReturns)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) /- armv7: (hm32 : message.length < 2 ^ 32) -/ :
+    high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message signature ⦃ r =>
+      if N.size < 3072 then r = .Err (.KeyRejected .RsaModulus)
+      else (r = .Ok () ↔ rsassaPkcs1v15Verify N E sha384Bytes digestInfoSha384 (bv message.val)
+        (bv signature.val)) ⦄ := by
+  refine public_key_verify_spec pk _ N E hk message signature fun _ => ?_
+  obtain ⟨hinv, hN, hE, hused⟩ := hk
+  dsimp only [high.signature.rsa.verify.legacy.PKCS1_3072_SHA384]
+  rw [← hN, ← hE]
+  exact verify_pkcs1_sha384_spec h hs pk.key hinv (by rw [hused, ← hN]; exact hN ▸ hP) hifma signature message hm /- armv7: hm32 -/
 
 /-- `PublicKey::verify(&verify::PKCS1_SHA384, ..)` with a loaded `(N, E)`
 key: refused if the modulus is under 2048 bits, and otherwise
