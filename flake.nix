@@ -589,7 +589,7 @@
             version = kani-version;
             src = pkgs.fetchurl {
               url = "https://github.com/model-checking/kani/releases/download/kani-${kani-version}/kani-${kani-version}-x86_64-unknown-linux-gnu.tar.gz";
-              hash = pkgs.lib.fakeHash;
+              hash = "sha256-O196/TtRYD7nINt7wbxP5GtaT1022q2ZOcS0xli1GsA=";
             };
             nativeBuildInputs = [
               pkgs.autoPatchelfHook
@@ -603,7 +603,7 @@
             # Stripping would rewrite the bundle's prebuilt Kani library rlibs.
             dontStrip = true;
             installPhase = ''
-              test "$(cat rust-toolchain-version)" = nightly-2025-11-21
+              test "$(cat rust-toolchain-version)" = nightly-2025-11-21-x86_64-unknown-linux-gnu
               mkdir -p $out/libexec $out/bin
               cp -r . $out/libexec/kani
               ln -s ${rust-kani} $out/libexec/kani/toolchain
