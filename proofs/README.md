@@ -1123,7 +1123,8 @@ additional assumptions even when their bytes match a proved word.
 the branch words to their targets given the subprogram encodings and
 branch ranges. They cover the shared round entry, the odd and even
 paths into a pair loop, all three key sizes' exits to a common transform,
-CBC's two returns and `bignum_eq`'s branch into its loop's test. A branch skipping alignment skips only NOPs.
+CBC's two returns and `bignum_eq`'s branch into its loop's test. A
+branch skipping alignment skips only NOPs.
 RindIsa reserves these program shapes for the corresponding shared
 layouts. If duplicated code or tests disagree, encoding fails. A generic
 layout would put the labels and relocations at different offsets.
