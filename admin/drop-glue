@@ -3,7 +3,8 @@
 
 The glue mode requires the object to export exactly the `drop_*` entries
 admin/drop-glue.rs declares, and runs each symbolically, following direct
-calls into the same release rlib, down every path: enum discriminant,
+calls into the same release rlib (each callee, with its relocations, read
+from the one unit that defines it), down every path: enum discriminant,
 null-pointer and single-bit switches fork, and FEATURES tests fork once
 per path. It prints, per type, its size, what it must wipe (`block` for a
 `Boxed` wrapper, else `whole`), and each distinct path's memory effects on
@@ -52,18 +53,44 @@ def tables(obj):
 
 
 @cache
+def symbols(obj):
+    """Each symbol obj defines, by name: (section, offset, size, binding) for every definition.
+
+    A name can be defined more than once in one object, as a local, and an
+    alias is a second name for code in the first one's section."""
+    table = tables(obj).partition("SYMBOL TABLE:\n")[2].split("\n\n")[0]
+    out = {}
+    for line in table.splitlines():
+        m = re.fullmatch(r"([0-9a-f]+) (.{7}) (\S+)\s+([0-9a-f]+) (?:\.(?:hidden|protected|internal) )?(.+)", line)
+        # Skip undefined, absolute and common symbols, and section and file symbols.
+        if m and m[3].startswith(".") and m[2][5] != "d" and m[2][6] != "f":
+            out.setdefault(m[5], []).append((m[3], int(m[1], 16), int(m[4], 16), "l" if m[2][0] == "l" else "g"))
+    return out
+
+
+def section_of(obj, symbol, data=False):
+    """The section that holds all of symbol, which must be its only definition in obj, at offset zero."""
+    defs = symbols(obj).get(symbol, [])
+    require(len(defs) == 1, f"{len(defs)} definitions of {symbol} in {obj}")
+    section, at, size, _ = defs[0]
+    require(at == 0 and section.startswith(".rodata." if data else ".text."),
+            f"{symbol} at {section}+{at:#x} in {obj}")
+    return section
+
+
+@cache
 def read(obj, symbol, data=False):
     """Require the entire symbol at section offset zero, including every relocation."""
-    section = (".rodata." if data else ".text.") + symbol
+    section = section_of(obj, symbol, data)
     dump = tables(obj)
     sizes = re.findall(rf"^\s*\d+ {re.escape(section)}\s+([0-9a-f]+) ", dump, re.M)
-    bounds = re.findall(rf"^0+\s+\w+\s+[FO] {re.escape(section)}\s+([0-9a-f]+) {re.escape(symbol)}$", dump, re.M)
     raw = glue.parent / "section.bin"
     subprocess.run([tools / "llvm-objcopy", "--dump-section", f"{section}={raw}", obj,
                     glue.parent / "copy.o"], check=True)
     code = raw.read_bytes()
-    require(len(sizes) == len(bounds) == 1 and int(sizes[0], 16) == int(bounds[0], 16) == len(code),
-            f"bounds of {symbol} in {obj}")
+    size = symbols(obj)[symbol][0][2]
+    require(len(sizes) == 1 and int(sizes[0], 16) == size == len(code),
+            f"bounds of {symbol} in section {section} of {obj}")
     relocs = []
     header = f"RELOCATION RECORDS FOR [{section}]:\n"
     if header in dump:
@@ -73,6 +100,8 @@ def read(obj, symbol, data=False):
             if arch == "x86_64":
                 require(target.endswith("-0x4"), f"PC-relative addend in {symbol}")
                 target = target[:-4]
+            else:
+                require(not re.search(r"[-+]0x[0-9a-f]+$", target), f"relocation addend in {symbol}")
             relocs.append((int(off, 16), kind, target))
     require(not data or not relocs, f"relocated size {symbol}")
     return code, tuple(relocs)
@@ -275,14 +304,32 @@ class State:
 
 
 def resolve(obj, target):
-    """The object and symbol a relocation names: the caller's own object first."""
-    sym = target[len(".text."):] if target.startswith(".text.") else target
-    if re.search(rf"^0+\s.*\sF \.text\.{re.escape(sym)}\s+[0-9a-f]+ {re.escape(sym)}$", tables(obj), re.M):
-        return obj, sym
-    found = [(o, d) for o, s, d in index if s == sym]
-    require(len(found) == 1, f"definitions of {sym}: {found}")
-    require(not PANICS.match(found[0][1]), f"panic path through {found[0][1]}")
-    return found[0][0], sym
+    """The object and symbol a relocation names.
+
+    A section symbol, or a symbol obj defines as a local, is obj's own: a
+    relocation binds to the entry in its own object's symbol table. Any other
+    symbol is undefined or global there, so it is the one unit of the release
+    rlib that defines it globally, and a relocation is read from that unit."""
+    here = symbols(obj)
+    if target.startswith(".text."):
+        at = sorted(n for n, ds in here.items() if any(s == target and o == 0 for s, o, _, _ in ds))
+        want = target[len(".text."):]
+        sym = want if want in at else at[0] if len(at) == 1 else None
+        require(sym is not None, f"function at the start of {target} in {obj}: {at}")
+        found = [obj]
+    elif any(b == "l" for _, _, _, b in here.get(target, [])):
+        sym, found = target, [obj]
+    else:
+        sym = target
+        units = sorted({o for o, _ in by_symbol.get(sym, [])})
+        found = [o for o in units if any(b == "g" for _, _, _, b in symbols(o).get(sym, []))]
+        require(found, f"call target {sym} from {Path(obj).name}: defined in no unit of the {arch} rlib")
+        require(len(found) == 1,
+                f"call target {sym} from {Path(obj).name}: defined in {len(found)} units: "
+                f"{[Path(o).name for o in found]}")
+    name = demangled.get((found[0], sym), sym)
+    require(not PANICS.match(name), f"panic path through {name}")
+    return found[0], sym
 
 
 def special(sym):
@@ -869,12 +916,13 @@ def message_refs(obj, sym):
     elf, = json.loads(subprocess.check_output([
         tools / "llvm-readobj", "--elf-output-style=JSON", "--sections", "--symbols",
         "--relocations", "--expand-relocs", obj]))
+    section = section_of(obj, sym)
     with open(obj, "rb") as source:
-        source.seek(mask_offset(elf, sym))
+        source.seek(mask_offset(elf, section))
         mask = source.read(16)
     # mask_offset validated the relocation targets by index. Use the
     # section as the stable identity of the selected local constant.
-    for ref in message_relocations(elf, sym):
+    for ref in message_relocations(elf, section):
         r = ref["Relocation"]
         symbol = elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]
         name = symbol["Name"]["Name"] if not symbol["Section"]["Value"] else symbol["Section"]["Name"]
@@ -882,10 +930,10 @@ def message_refs(obj, sym):
     print("static .rodata.cst16", mask.hex())
 
 
-def message_relocations(elf, sym):
+def message_relocations(elf, section):
     sections = [item["Section"] for item in elf["Sections"]]
     table, = [s for s in sections if s["Type"]["Name"] == "SHT_SYMTAB"]
-    text, = [s for s in sections if s["Name"]["Name"] == ".text." + sym]
+    text, = [s for s in sections if s["Name"]["Name"] == section]
     relocations = {r["SectionIndex"]: r["Relocs"] for r in elf["Relocations"]}
     refs, = [s for s in sections if s["Index"] in relocations and s["Info"] == text["Index"]]
     require(refs["Link"] == table["Index"] and refs["Type"]["Name"] == "SHT_RELA",
@@ -893,11 +941,11 @@ def message_relocations(elf, sym):
     return relocations[refs["Index"]]
 
 
-def mask_offset(elf, sym):
+def mask_offset(elf, section):
     relocations = {r["SectionIndex"] for r in elf["Relocations"]}
     sections = [item["Section"] for item in elf["Sections"]]
     targets = []
-    for item in message_relocations(elf, sym):
+    for item in message_relocations(elf, section):
         r = item["Relocation"]
         require(r["Addend"] == 2**64 - 4, "message addend")
         targets.append((r["Offset"], r["Type"]["Name"], elf["Symbols"][r["Symbol"]["Value"]]["Symbol"]))
@@ -941,6 +989,12 @@ if __name__ == "__main__":
         sys.exit(rust(index_path))
     require(mode in ([], ["lean"]), f"mode {mode}")
     index = [tuple(line.split("\t")) for line in Path(index_path).read_text().splitlines()]
+    # The release rlib's units that mention each symbol, and its demangled
+    # name there. resolve picks the one that defines it globally.
+    by_symbol, demangled = {}, {}
+    for obj, sym, path in index:
+        by_symbol.setdefault(sym, []).append((obj, path))
+        demangled.setdefault((obj, sym), path)
     cpu = {}
     for obj, sym, path in index:
         prefix = f"rind::low::{arch}::cpu::"
