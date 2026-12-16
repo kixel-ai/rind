@@ -72,11 +72,13 @@ impl Avx2Poly1305 {
     #[inline]
     fn add_bytes(&mut self, bytes: &[u8]) {
         let token = self.token;
-        self.state.add_bytes(bytes, |p, r4, r8, chunks8, extra4| {
-            let _ = token;
-            // SAFETY: `token` proves the `avx` and `avx2` CPU features.
-            unsafe { run_avx2(p, r4, r8, chunks8, extra4) };
-        });
+        self.state
+            .add_bytes(bytes, |mut p, r4, r8, chunks8, extra4| {
+                let _ = token;
+                // SAFETY: `token` proves the `avx` and `avx2` CPU features.
+                unsafe { run_avx2(&mut p, r4, r8, chunks8, extra4) };
+                p
+            });
     }
 
     fn finish(self) -> [u8; 16] {

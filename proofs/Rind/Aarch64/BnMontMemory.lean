@@ -227,7 +227,7 @@ in-place pass. The initial pass and subtraction have no unread suffix. -/
 def Prefix (m : Mem) (a : Addr) (f : Digits) (j : Nat) := ∀ i < j, words m a i = f i
 def Suffix (m : Mem) (a : Addr) (f : Digits) (j k : Nat) := ∀ i, j ≤ i → i < k → words m a i = f i
 
-theorem other_slot (m : Mem) (a : Addr) (v : W) (hi : i < 2^58) (hj : j < 2^58) (hne : i ≠ j) :
+theorem other_slot (m : Mem) (a : Addr) (v : W) (hi : i < 2^59) (hj : j < 2^59) (hne : i ≠ j) :
     words (m.write (ptr a j) 8 v) a i = words m a i := by
   apply read_congr
   intro c hc
@@ -240,7 +240,7 @@ theorem Prefix.push {a : Addr} {f : Digits} (h : Prefix m a f j) (hj : j < 2^58)
   intro i hi
   by_cases he : i = j
   · subst i; exact rind.asm.read_write8 _ _ _
-  · rw [other_slot _ _ _ (by omega) hj he]; exact h i (by omega)
+  · rw [other_slot _ _ _ (by omega) (by omega) he]; exact h i (by omega)
 
 theorem Suffix.push {a : Addr} {f : Digits} {k : Nat} (h : Suffix m a f j k) (hk : k < 2^58)
     (hj : j < k) (v : W) : Suffix (m.write (ptr a j) 8 v) a f (j+1) k := by
@@ -248,8 +248,8 @@ theorem Suffix.push {a : Addr} {f : Digits} {k : Nat} (h : Suffix m a f j k) (hk
   rw [other_slot _ _ _ (by omega) (by omega) (by omega)]
   exact h i (by omega) hi'
 
-theorem other_array {x y : Addr} {k : Nat} (sep : (arr x k).Disjoint (arr y k))
-    (hi : i < k) (hj : j < k) (v : W) :
+theorem other_array {x y : Addr} {k l : Nat} (sep : (arr x k).Disjoint (arr y l))
+    (hi : i < l) (hj : j < k) (v : W) :
     words (m.write (ptr x j) 8 v) y i = words m y i := by
   apply rind.asm.read_in (slot y hi)
   intro a ha

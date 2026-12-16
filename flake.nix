@@ -739,6 +739,41 @@
               };
             };
 
+          # cake_lpr, the LRAT and LPR proof checker that CakeML's verified
+          # compiler built from a checker proved sound in HOL4, which
+          # `admin/check-bv-lrat` runs on each `bv_decide` certificate. The
+          # repository ships the compiler's x86_64 and ARMv8 assembly with
+          # CakeML's C FFI shim, and its Makefile assembles the host's and
+          # links it with the shim, so this needs no HOL4 or CakeML; the C
+          # compiler, assembler, linker and `basis_ffi.c` join what the check
+          # trusts. Linux only, which the shells and packages below guard.
+          cake-lpr = pkgs.stdenv.mkDerivation {
+            pname = "cake_lpr";
+            version = "0-unstable-2026-12-15";
+            src = pkgs.fetchFromGitHub {
+              owner = "tanyongkiam";
+              repo = "cake_lpr";
+              rev = "2f20b1486c7c22d9e78417c6e956004b3f0bf1f2";
+              hash = "sha256-Jf7pEWpANxXIGo1NwhHCVqYbTSTF5Dz0k80VQHNpod0=";
+            };
+            # The default target also builds cake_lsr, which takes only binary
+            # proofs; `admin/check-bv-lrat` writes textual LRAT.
+            buildFlags = [ "cake_lpr" ];
+            installPhase = ''
+              runHook preInstall
+              install -Dm755 cake_lpr "$out/bin/cake_lpr"
+              runHook postInstall
+            '';
+            meta = {
+              description = "CakeML-verified LRAT and LPR proof checker";
+              license = pkgs.lib.licenses.bsd3;
+              platforms = [
+                "x86_64-linux"
+                "aarch64-linux"
+              ];
+            };
+          };
+
         in
         {
           devShells = {
@@ -935,7 +970,7 @@
             # `leantar` reads Mathlib's cache, which nixpkgs' Lean could not.
             # See UPSTREAM.md, "nixpkgs' Lean cannot read Mathlib's cache".
             # On macOS it translates and builds the Lean proofs but runs no
-            # HOL Light, `vg`, or cosimulation; `admin/prove` provides GNU
+            # HOL Light, `vg`, cosimulation, or cake_lpr; `admin/prove` provides GNU
             # tools there, since it uses their `sed -i`, `realpath -e`, and
             # `sha256sum`.
             prove = mkDevShell {
@@ -946,6 +981,7 @@
                 pkgs.git
                 pkgs.curl
               ]
+              ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ cake-lpr ]
               ++ pkgs.lib.optionals isDarwin [
                 pkgs.bash
                 pkgs.coreutils
@@ -991,10 +1027,12 @@
             # assembles VG's text with an assembler other than rustc's; elan,
             # for the Lean that `proofs/lean-toolchain` names, which builds
             # VG's models; and the emulator that runs the instructions this
-            # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64.
+            # CPU lacks: Intel SDE on x86_64, qemu-aarch64 on aarch64; and
+            # cake_lpr, for the pilot's `bv_decide` certificates.
             # On x86_64 GNU time reports peak RSS for the VG job.
             vg = mkDevShell {
               packages = [
+                cake-lpr
                 (rust-stable.minimal.override {
                   extensions = [ "llvm-tools" ];
                   targets = [
@@ -1236,12 +1274,18 @@
           }
           // msrv-shells;
 
-          # Built on demand for the weekly check and published in the Linux cache.
-          packages.nanoda = nanoda;
+          packages = {
+            # Built on demand for the weekly check and published in the Linux cache.
+            nanoda = nanoda;
 
-          # The swole the bench shell counts with, which times anywhere: the
-          # weekly bench's native rows and `admin/bench-report` build it.
-          packages.swole = swole.packages.${system}.default;
+            # The swole the bench shell counts with, which times anywhere: the
+            # weekly bench's native rows and `admin/bench-report` build it.
+            swole = swole.packages.${system}.default;
+          }
+          # In the prove shell, so the Linux cache publishes it with that shell.
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            inherit cake-lpr;
+          };
 
           formatter = pkgs.nixfmt-tree;
         }

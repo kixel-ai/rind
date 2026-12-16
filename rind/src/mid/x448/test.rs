@@ -56,6 +56,22 @@ fn rfc7748() {
 }
 
 #[test]
+fn clamped_multiple_of_order() {
+    // 4L is the only clamped multiple of L. Both encodings clamp to it.
+    let four_l = bytes(
+        "cc1361ad4a0ae38d543d1637ca09b38540da58bb266d3b11a78f28f3fdffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    );
+    let mut alias = four_l;
+    alias[0] |= 3;
+    alias[55] &= 127;
+    for scalar in [four_l, alias] {
+        let key = PrivateKey::from_bytes(&scalar).unwrap();
+        assert_eq!(key.public_key().0, [0; 56]);
+        assert_eq!(ct::into_public(key.multiply(Field::small(5))), [0; 56]);
+    }
+}
+
+#[test]
 fn iterations() {
     let mut k = [0; 56];
     k[0] = 5;

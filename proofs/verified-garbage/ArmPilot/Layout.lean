@@ -96,7 +96,9 @@ private theorem bind_ok {α β : Type} {x : Option α} {y : α} {k : α → Opti
 /-- The odd-block prologue and the even path share the same pair loop.
 The first branch skips its alignment padding, the second the entire loop. -/
 theorem pairs_layout (pairs odd rest : Prog) (o : Nat) {wo ro wp rp}
-    (ne : pairs ≠ .block []) (ho : layout odd (o+1) = some (wo, ro))
+    (ne : pairs ≠ .block [])
+    (plain : ∀ body, pairs = .ite (.flags .eq) (.block []) (.loop body (.flags .ne)) → False)
+    (ho : layout odd (o+1) = some (wo, ro))
     (hp : layout pairs (o+wo.length+2) = some (wp, rp))
     (hr : layout rest (o+wo.length+2) = some (wp, rp))
     (reach : wo.length + 2 + pairPadding pairs (o+wo.length+2) < 2^18 ∧ wp.length + 1 < 2^18) :
@@ -118,10 +120,11 @@ theorem pairs_layout (pairs odd rest : Prog) (o : Nat) {wo ro wp rp}
     rw [beq_self_eq_true]
     rfl
   exact bind_ok same (bind_ok hb (bind_ok hd rfl))
-  exact ne
+  all_goals first | exact ne | exact plain
 
 theorem ite_layout (t e : Prog) (o : Nat) (c : Rind.AArch64.Cond) {wt rt we re}
     (ne : t ≠ .block [])
+    (plain : ∀ body, t = .ite (.flags .eq) (.block []) (.loop body (.flags .ne)) → False)
     (ordinary : ∀ odd rest, c = .flags .eq → e = .seq odd (.ite (.flags .ls) (.block []) rest) → False)
     (he : layout e (o+1) = some (we, re))
     (ht : layout t (o+we.length+2) = some (wt, rt))
@@ -134,8 +137,25 @@ theorem ite_layout (t e : Prog) (o : Nat) (c : Rind.AArch64.Cond) {wt rt we re}
   refine ⟨b, j, ?_, rb, rj, block_padding _ _ ht⟩
   rw [layout]
   exact bind_ok he (bind_ok ht (bind_ok hb (bind_ok hj rfl)))
-  exact ne
-  exact ordinary
+  all_goals first | exact ne | exact plain | exact ordinary
+
+/-- The branch on `c` lands on the loop's B.NE, which branches back to
+`body`. The unconditional B skips both the body and its test. -/
+theorem entry_layout (body e : Prog) (o : Nat) (c : Rind.AArch64.Cond) {wb rb we re}
+    (he : layout e (o+1) = some (we, re))
+    (hb : layout body (o+we.length+2) = some (wb, rb))
+    (reach : we.length + 2 + wb.length < 2^18) :
+    ∃ b j k : BitVec 32,
+      layout (.ite c (.ite (.flags .eq) (.block []) (.loop body (.flags .ne))) e) o =
+        some (b.toNat :: we ++ j.toNat :: wb ++ [k.toNat], re ++ rb) ∧
+      BranchAt c (we.length + 2 + wb.length : Nat) b ∧ JumpAt (wb.length + 2) j ∧
+      BranchAt (.flags .ne) (-wb.length : Int) k := by
+  obtain ⟨b, hb', rb'⟩ := branch c (we.length + 2 + wb.length : Nat) (by omega)
+  obtain ⟨j, hj, rj⟩ := jump (wb.length + 2) (by omega)
+  obtain ⟨k, hk, rk⟩ := branch (.flags .ne) (-wb.length : Int) (by omega)
+  refine ⟨b, j, k, ?_, rb', rj, rk⟩
+  rw [layout]
+  exact bind_ok he (bind_ok hb (bind_ok hb' (bind_ok hj (bind_ok hk rfl))))
 
 /-- The fixed jump returns to CMP. The initial EQ observation is unchanged.
 Each later NE observation determines the opposite outcome at the same EQ. -/

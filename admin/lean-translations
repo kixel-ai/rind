@@ -59,6 +59,10 @@ while ((${#stack[@]} > 0)); do
         # and its buffer. Neither is a dependency of verification.
         sed_expr='/^-- BEGIN x86_64$/,/^-- END x86_64$/d'
         [[ $target != Portable ]] || sed_expr+='; /^-- BEGIN interleaved$/,/^-- END interleaved$/d'
+        # Only the 64-bit backends model incremental sealing.
+        if [[ $target =~ ^(Armv7|Mcu)$ && $module == *.AeadDispatch ]]; then
+            sed_expr+='; /GcmStreamModel$/d; /ChaChaSealerModel$/d; /Poly1305Unbounded$/d'
+        fi
         for dep in $(imports <(sed "$sed_expr" "$source")); do
             # ARMv7's loader fixtures use RSA directly, without the
             # architecture-wide panic-freedom proofs.
@@ -91,14 +95,15 @@ while ((${#stack[@]} > 0)); do
         X86_64.P448.*) echo X86_64.P448 Sha256x8Ops X86_64 Der ;;
         Aarch64.P448.*) echo Aarch64.P448 Aarch64 Der ;;
         X86_64.Curve448.*) echo X86_64.Curve448 X86_64.P448 Sha256x8Ops X86_64 Der ;;
+        Aarch64.Curve448.*) echo Aarch64.Curve448 Aarch64.P448 Aarch64 Der ;;
         X86_64.Nist.*) echo X86_64.Nist Sha256x8Ops X86_64 Der ;;
         Aarch64.Nist.*) echo Aarch64.Nist Aarch64 Der ;;
-        X86_64.Curves.*) echo X86_64.Curves X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
-        Aarch64.Curves.*) echo Aarch64.Curves Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
-        X86_64.Constructors.*) echo X86_64.Constructors X86_64.Setup X86_64.MlKem X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64.Curves X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
-        X86_64.Setup.*) echo X86_64.Setup X86_64.MlKem X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64.Curves X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
-        Aarch64.Constructors.*) echo Aarch64.Constructors Aarch64.Setup Aarch64.MlKem Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64.Curves Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
-        Aarch64.Setup.*) echo Aarch64.Setup Aarch64.MlKem Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64.Curves Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
+        X86_64.Curves.*) echo X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
+        Aarch64.Curves.*) echo Aarch64.Curves Aarch64.Curve448 Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
+        X86_64.Constructors.*) echo X86_64.Constructors X86_64.Setup X86_64.MlKem X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
+        X86_64.Setup.*) echo X86_64.Setup X86_64.MlKem X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 X86_64.Curves X86_64.Curve448 X86_64.P448 X86_64.Curve25519 X86_64.Nist Sha256x8Ops X86_64 Der ;;
+        Aarch64.Constructors.*) echo Aarch64.Constructors Aarch64.Setup Aarch64.MlKem Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64.Curves Aarch64.Curve448 Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
+        Aarch64.Setup.*) echo Aarch64.Setup Aarch64.MlKem Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64.Curves Aarch64.Curve448 Aarch64.P448 Aarch64.Curve25519 Aarch64.Nist Aarch64 Der ;;
         X86_64.Kdf.*) echo X86_64.Symmetric X86_64.Aes X86_64.AesOps X86_64.ChaCha20 Sha256x8Ops X86_64 Der ;;
         Aarch64.Kdf.*) echo Aarch64.Symmetric Aarch64.Aes Aarch64.ChaCha20 Aarch64 Der ;;
         Portable.Edwards*.*) echo Portable.Edwards Portable Der ;;

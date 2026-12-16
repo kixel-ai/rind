@@ -152,7 +152,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | Argon2id | 1.00× | - | 2.06× | - | - | 1.65× | - |
 | Without a DIT guard | 1.00× ◐ | 1.10× ◐ | 1.70× | 1.13× | 1.20× ◐ | 1.92× | 3.21× ◐ |
 
-✓ fully proven · ? proven on unaudited assumptions · ◐ partly proven · `-` no measurement
+✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
 
 ### Build tools, algorithms and proof coverage
 
@@ -175,7 +175,7 @@ The rustls rows run both peers in one process. Only dedicated hosts time simulta
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../benchmarks/overview-dark.svg">
-  <img alt="Time over the fastest library's, by operation, library, and host, with each proof's mark: ✓ fully proven, ? proven on unaudited assumptions, ◐ partly proven" src="../benchmarks/overview.svg">
+  <img alt="Time over the fastest library's, by operation, library, and host, with each proof's mark: ✓ fully proven, ? proven on unaudited foundations, ◐ partly proven" src="../benchmarks/overview.svg">
 </picture>
 
 ### `nixos`: AMD Ryzen 9 5900XT 16-Core Processor
@@ -1687,12 +1687,12 @@ The CPU tiers rank every weekly benchmark but these, so none of them is a gap, w
 | `dit-per-call/*` | `mini` | 1.12× to 1.90× (RustCrypto + dalek, aws-lc-rs, ring) | Deliberate: these rows time rind without a `rind::cpu::Dit::hold()` guard, so it sets DIT around each call, which on `mini`'s M5 Pro took 53.9 ns to seal 32 B with AES-128-GCM against 10.3 ns while holding it, and 195 against 131 ns with ChaCha20-Poly1305. The other libraries leave DIT off, so their times buy no data-independent timing. A caller making many short calls holds the guard, as MoQ does, and rind's own rows show that cost gone. |
 | `aes*-cbc-decrypt/*/32B` | x86_64 tier, no AVX2 tier, no AVX tier | 1.10× to 1.29× (aws-lc-rs) | Not reproduced: only the November 28 weekly run, which these tier columns still hold, timed it, on AMD's EPYC 7763 (Zen 3), 9V74 (Zen 4), and 9V45 (Zen 5). Twelve later hosted rows on those three CPUs, covering each tier on each but the 9V45 without AVX, took 0.57 to 0.89× aws-lc-rs's time with the same CBC code and harness; https://github.com/kixel-ai/rind/pull/1444 lists them and the Ryzen 9 5900XT and 9950X runs. Delete this entry once a tier refresh drops the gap. |
 | AES-128 header protection | `desktop` E-cores | 1.11× (aws-lc-rs) | The AES-128 mask took 4.73 and 4.74 ns against aws-lc-rs's 4.28 ns in two runs, up from 4.72 against 4.32 ns. The difference on the E-cores is under half a nanosecond and the same code takes 2.05 against 3.82 ns on the P-cores. Keep one path for threads that can move between cores. |
-| X448 | `desktop` E-cores, `mini` | 1.16× to 1.53× (OpenSSL) | On the M5 Pro, deriving the public key took 61 of 123 µs. Reusing the Ed448 comb cut the exchange to 79 µs but lacks the [proof that it matches the RFC 7748 ladder](https://github.com/kixel-ai/rind/issues/2135). Keep the verified ladder. [Measurements](https://github.com/kixel-ai/rind/blob/main/benchmarks/x448.md) |
+| X448 | `desktop` E-cores, `mini` | 1.16× to 1.53× (OpenSSL) | These measurements use the ladder for public keys. With the [portable Ed448 comb](https://github.com/kixel-ai/rind/blob/main/benchmarks/x448.md), the exchange took 228 µs against OpenSSL’s 332 µs on Arrow Lake E-cores and 79 µs against 86 µs on M5 Pro. Retire this entry at the next refresh. |
 | SHA-256, 64 B | `azure-arm` | 1.17× (graviola) | At 64 B, SHA-256 took 80.2 ns against Graviola's 68.7 ns (1.17×). The other quiet run of the same commit took 77.9 ns against RustCrypto's 70.9 ns (1.099×), with Graviola at 74.9 ns. Rind trailed by 9.9% to 16.8%, with only one run over the 10% threshold. Recheck at the next refresh. |
 
 ## Verified code
 
-A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that library runs it on that host, gives the specified result for every input: the cipher and its mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the message hash a signature takes are left out, but not parsing a DER key container or decoding a DER signature. A ? means such a proof is unaudited: it rests on an assumption it states and no proof discharges, such as a precondition of an imported theorem that no proof shows every call meets, or on LLM-generated instruction models, specifications, proofs or axioms that no audited source checks. A ◐ means a published proof covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage page explains each ? and ◐. [Browse Rind’s coverage](https://rind.kixel.me/verified) or [read Rind’s assumptions](https://rind.kixel.me/assumptions).
+A ✓ means a published, machine-checked proof shows that all the code computing the operation, as that library runs it on that host, gives the specified result for every input: the cipher and its mode, the hash over every block with its padding, the whole scalar multiplication or exponentiation, and the glue around them, such as clamping, byte conversion, and point encoding. Randomness and the message hash a signature takes are left out, but not parsing a DER key container or decoding a DER signature. A ? means such a proof is unaudited: it rests on unaudited foundations—such as ungrounded LLM-generated instruction models, specifications, axioms, non-trivial hand-written Rust models, externally unaudited proof dependencies, or a precondition no proof discharges. A ◐ means a published proof covers a whole part of that code and not the rest, such as a proven routine under unproven glue, or proven glue over an unproven routine. A cell with none of these has no proof: proofs of memory safety alone, or of pieces such as field arithmetic under unproven point formulas, earn no mark. The coverage page explains each ? and ◐. [Browse Rind’s coverage](https://rind.kixel.me/verified) or [read Rind’s foundations](https://rind.kixel.me/foundations).
 
 | Mark | Library | Operations | Platform | Proof |
 |---|---|---|---|---|
@@ -1858,6 +1858,11 @@ A ✓ means a published, machine-checked proof shows that all the code computing
 | ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | x86_64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-145) |
 | ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 with aes, pmull, sha2 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-146) |
 | ? | rind | `aes128-gcm-sealer/*`, `aes256-gcm-sealer/*` | aarch64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-147) |
+| ? | rind | `rsa4096-pkcs1-sha256-sign` | x86_64 with bmi2, adx on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean) · [Coverage](https://rind.kixel.me/verified#proof-148) |
+| ? | rind | `chacha20poly1305-sealer/*` | x86_64 on Linux | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-149) |
+| ? | rind | `chacha20poly1305-sealer/*` | x86_64 with avx, avx2, bmi1, bmi2, popcnt, ssse3 on macOS | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-150) |
+| ? | rind | `chacha20poly1305-sealer/*` | x86_64 without ssse3 on macOS | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-151) |
+| ? | rind | `chacha20poly1305-sealer/*` | aarch64 | [Source](https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean) · [Coverage](https://rind.kixel.me/verified#proof-152) |
 
 ## Updating this report
 

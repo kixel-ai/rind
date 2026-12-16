@@ -8,28 +8,33 @@
 # 2026-12-06, https://github.com/kixel-ai/rind/issues/1571):
 #   full     ✓  the rule below, with no hypothesis left open
 #   assumed  ?  unaudited: a proof the rule below would accept, but resting
-#               on an assumption it states and no proof discharges, such as a
-#               precondition of an imported theorem that no proof shows every
-#               call meets, or on a source the audited-source rule below
-#               refuses
+#               on an unaudited foundation or an assumption no proof
+#               discharges, such as a precondition of an imported theorem that
+#               no proof shows every call meets, or on a source the
+#               audited-foundation rule below refuses
 #   partial  ◐  a proof of a whole part of the code and not the rest, such as
 #               a verified routine under unverified glue, or verified glue
 #               over an unverified routine
-# A ✓ also needs every source it trusts to be audited and human-written
-# (maintainer, 2026-12-16). Every axiom must restate a proof from an audited
-# project, such as s2n-bignum, mlkem-native, HACL* and Vale, fiat-crypto, or
-# aws-lc-verification. An entry whose proof reaches vendored
-# verified-garbage code, through its instruction models, specifications,
-# proofs or `vg_*` axioms, or rests on an axiom restating Rind's own
-# LLM-written HOL Light or Lean proofs, is assumed (?) at best, with a note
-# saying so. `admin/bench-report` refuses a full rind entry whose linked Lean
-# proof imports a module under proofs/verified-garbage/.
+# A ✓ also needs every foundation it trusts to be audited and human-written
+# (maintainer, 2026-12-16): Lean and nanoda, Charon and Aeneas, HOL Light over
+# unmodified upstream audited models (such as s2n-bignum and mlkem-native),
+# Kraken, Arm ASL via Sail, SymCrypt, HACL* and Vale, fiat-crypto, and
+# aws-lc-verification.
+# verified-garbage is not a foundation on its own unless its instruction models
+# are refined against an audited ISA and its specs are proven equivalent to
+# Rind/audited specs. Unaudited foundations—ungrounded VG or RindIsa models and
+# specs, Rind-authored HOL Light ISA extensions (such as AArch32) or specs,
+# non-trivial LLM-written Rust hand-models (such as AesGcmModel, Simd, or Neon),
+# and externally unaudited projects such as BAIF's curve25519-dalek proofs—make
+# an entry assumed (?) at best, with a note saying so. `admin/bench-report`
+# refuses a full rind entry whose linked Lean proof reaches an unaudited
+# foundation listed in `admin/lean_foundations.py`.
 #
 # Pieces smaller than that, such as field arithmetic under unverified point
 # formulas, and proofs of memory safety, panic freedom, or secret
-# independence alone earn no mark. Trusting a hand model of Rust that Aeneas
-# cannot translate, a CPU check's result, or a compiler is not an assumption
-# here: every entry trusts those, as proofs/README.md's trust base lists.
+# independence alone earn no mark. Trusting a trivial quote-checked Aeneas
+# dispatch shim, a vector-tested standard spec, a CPU check's result, or a
+# compiler is documented on /foundations and in proofs/README.md's trust base.
 # Where entries of different status cover the same operation on a host, the
 # report shows the strongest. A composite lists exact operation names in
 # needs. Its mark is the weakest of its own and those operations' marks for
@@ -160,7 +165,7 @@
 # MD5 on every architecture, whose portable Rust, the only code that
 # computes it, `proofs/` proves against RFC 1321.
 # X448 agreement on x86_64 and aarch64, proven through Aeneas over
-# fiat-crypto's field contracts, from the indexed add_a24 loop onward.
+# fiat-crypto's field contracts, including the portable fixed-base comb.
 # Apart from RSA-2048, below, every other rind
 # operation runs unverified code, such as
 # ChaCha20-Poly1305's one-pass routines, rind's copies of aws-lc's, on x86_64
@@ -196,7 +201,7 @@ since = { added = "proofs/Rind/X86_64/X448.lean" }
 arch = "x86_64"
 status = "assumed"
 note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
-proof = "rind's Lean proof of X448 agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
+proof = "rind's Lean proof of X448 comb derivation and ladder agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X448.lean"
 
 [[verified]]
@@ -206,7 +211,7 @@ since = { added = "proofs/Rind/X86_64/X448.lean" }
 arch = "aarch64"
 status = "assumed"
 note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
-proof = "rind's Lean proof of X448 agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
+proof = "rind's Lean proof of X448 comb derivation and ladder agreement against RFC 7748 through Aeneas, with a hand model of agreement dispatch, fiat-crypto's field contracts, the translated Karatsuba products and the target's constant-time equality proof"
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/X448.lean"
 
 # A CPU with AVX-IFMA but not AVX-512 IFMA runs X25519's ladder on
@@ -1884,3 +1889,63 @@ status = "assumed"
 note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
 proof = "rind's Lean proof of incremental sealing against Vale's one-shot AES-GCM for every partition. The quoted dispatch and block loops call Aeneas's translations of CTR and GHASH over hardware AES and PMULL or vpaes and NEON GHASH. admin/prove copies the shared API proof to AArch64. VpaesBinding relates the software path to the Linux machine code."
 link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/GcmSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["rsa4096-pkcs1-sha256-sign"]
+arch = "x86_64"
+os = "linux"
+cpu = ["bmi2", "adx"]
+since = "1d639fb01bbf24b258b454cdd01880e04025115e"
+status = "assumed"
+note = "it rests on vendored LLM-generated instruction models, specifications or proofs that no audited source checks"
+proof = "rind's Lean proof of RFC 8017 RSASSA-PKCS1-v1_5 SHA-256 signing for RSA-4096 with 2048-bit primes, including the benchmark's PKCS#8 loader, CRT, fixed-window exponentiation, table gather and fault check. Aeneas translates the Rust below the hand-modelled API dispatch. The proof combines s2n-bignum's HOL Light proofs for its transliterated routines with rind's proofs of the 64-word Montgomery products. For rind's vendored AVX-512 IFMA path, it checks precomputation and assumes the CRT routine meets its specification."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/RsaDispatch.lean"
+
+# The x86_64 ChaCha20 proof needs the Linux object only when dispatch
+# selects SSSE3. On macOS exclude hosts with SSSE3 unless the full
+# HaveAvx2 guard passes, so dispatch never selects that routine.
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305-sealer/*"]
+arch = "x86_64"
+os = "linux"
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted AVX2 Poly1305 kernel."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305-sealer/*"]
+arch = "x86_64"
+os = "macos"
+cpu = ["avx", "avx2", "bmi1", "bmi2", "popcnt", "ssse3"]
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted AVX2 Poly1305 kernel."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305-sealer/*"]
+arch = "x86_64"
+os = "macos"
+cpu = ["!ssse3"]
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. Only scalar Poly1305 runs here."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"
+
+[[verified]]
+library = "rind"
+operations = ["chacha20poly1305-sealer/*"]
+arch = "aarch64"
+since = { added = "proofs/Rind/X86_64/ChaChaSealer.lean" }
+status = "assumed"
+note = "the ChaCha20 proof depends on vendored LLM-generated instruction models and proofs without an audited source"
+proof = "Lean proves incremental sealing against RFC 8439 across arbitrary splits, including refusal past the counter limit. The quoted sealer calls the translated ChaCha20 and Poly1305 paths. The proof trusts that the hand-written lane model matches the quoted NEON Poly1305 kernel."
+link = "https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/ChaChaSealer.lean"

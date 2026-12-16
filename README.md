@@ -36,7 +36,7 @@ For example, some of our x86-64 proofs for AES-GCM and ML-KEM-768:
 Not everything is proven in Lean yet, and some routines use the proofs from [s2n-bignum][s2n] in HOL Light instead.
 Every routine includes many layers of additional validation; see [Rigor][rigor].
 
-[Browse proofs by operation and CPU][coverage] · [Check the assumptions][trust] · [Run the proofs][proofs]
+[Browse proofs by operation and CPU][coverage] · [Check the foundations][trust] · [Run the proofs][proofs]
 
 ## Benchmarks
 
@@ -65,7 +65,7 @@ Each row compares time to Rind on matching inputs. Lower is better.
 | QUIC headers | 1.00× ? | 1.42× | - | 1.54× | - | - | - |
 | X25519MLKEM768 | 1.00× | 1.54× | 3.03× | - | 1.30× | - | - |
 
-✓ fully proven · ? proven on unaudited assumptions · ◐ partly proven · `-` no measurement
+✓ fully proven · ? proven on unaudited foundations · ◐ partly proven · `-` no measurement
 <!-- end comparison -->
 
 **[Full benchmark matrix](https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md)** · [Methodology][method] · [Where other libraries win][gaps]
@@ -224,7 +224,7 @@ code retains its original licenses, listed in [LICENSE].
 [wipe-proof]: https://github.com/kixel-ai/rind/blob/main/proofs/Rind/X86_64/VgMlKem768Ct.lean
 [coverage]: https://rind.kixel.me/verified
 [method]: https://github.com/kixel-ai/rind/blob/main/docs/benchmarks.md#methodology
-[trust]: https://rind.kixel.me/assumptions
+[trust]: https://rind.kixel.me/foundations
 [rigor]: https://rind.kixel.me/rigor
 [switch]: https://rind.kixel.me/from
 [Graviola]: https://github.com/ctz/graviola

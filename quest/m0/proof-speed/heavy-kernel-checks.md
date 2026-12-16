@@ -19,4 +19,4 @@ Steps:
 
 ## Related
 
-- [Check the Lean proofs on a self-hosted runner](/quest/m0/nightly-green/prove-lean-time-limit.md) - brings the `lean` job back, off hosted runners
+- [Check the Lean proofs on a self-hosted runner](/quest/m0/nightly-green/prove-lean-time-limit.md) - measures the `lean` job on shared runners

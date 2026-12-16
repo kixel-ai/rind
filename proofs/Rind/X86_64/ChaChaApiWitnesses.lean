@@ -1,7 +1,7 @@
 module
 public import Rind.HypothesisWitness
 public import Rind.X86_64.ChaCha20Poly1305
-public import Rind.X86_64.ChaCha20Poly1305Api
+public import Rind.X86_64.ChaChaSealer
 public import Rind.X86_64.ChaChaDispatchWitnesses
 @[expose] public section
 
@@ -63,6 +63,31 @@ private theorem keyHolds : ChaChaKeyHolds (bvs key.key.val) (.ChaCha20Poly1305 k
 
 private theorem room : 16 ≤ Usize.max := by
   rcases Usize.bounds_eq with h | h <;> simp [h, U32.max_eq, U64.max_eq]
+
+-- BEGIN x86_64
+theorem polyUnbounded (ha : ∃ t, low.x86_64.cpu.HaveAvx2.check = ok (some t)) :
+    hypotheses_of% poly_simd.Unbounded.mac_spec := by
+  obtain ⟨t,ht⟩ := ha
+  exact ⟨⟨some .avx2, by simp [poly_simd.choose,ht]⟩,key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩
+
+theorem chachaSealer (he : Entry) (hu : ∃ s, low.x86_64.chacha20.VgState.uninit = ok s)
+    (hv : ∃ a, low.x86_64.cpu.HaveAvx512Vl.check = ok a)
+    (ha : ∃ b, low.x86_64.cpu.HaveAvx2.check = ok (some b))
+    (hs : ∃ s, low.x86_64.cpu.HaveSsse3.check = ok s) :
+    hypotheses_of% chacha20_poly1305_sealer := by
+  obtain ⟨a,hv⟩ := hv
+  obtain ⟨b,ha⟩ := ha
+  obtain ⟨s,hs⟩ := hs
+  have h : RunsCipher := ⟨he,hu,a,some b,s,hv,ha,hs,by simp⟩
+  exact ⟨h,bytes 32#usize,nonce,bytes 13#usize,[bytes 1#usize,bytes 1152#usize],trivial⟩
+-- END x86_64
+/- BEGIN aarch64
+theorem polyUnbounded : hypotheses_of% poly_simd.Unbounded.mac_spec :=
+  ⟨⟨some .neon,rfl⟩,key.key,[bytes 1#usize,bytes 1152#usize],trivial⟩
+
+theorem chachaSealer (h : RunsCipher) : hypotheses_of% chacha20_poly1305_sealer :=
+  ⟨h,bytes 32#usize,nonce,bytes 13#usize,[bytes 1#usize,bytes 1152#usize],trivial⟩
+END aarch64 -/
 
 theorem chachaSeal (h : SealFacts) : hypotheses_of% chacha20_poly1305_seal :=
   ⟨_, _, keyHolds, nonce, bytes 0#usize, bytes 0#usize, (by simpa [bytesLength] using sealsZero h), trivial⟩

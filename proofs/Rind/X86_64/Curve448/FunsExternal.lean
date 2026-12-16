@@ -18,10 +18,7 @@ External functions for the standalone x86_64 Ed448 translation.
   are identity / unit guards.
 - `mid.sha3.Sponge` and `mid.sha3.SqueezingSponge` implement FIPS 202's
   `rind.spec.sponge` (proven in `Rind.X86_64.Sha3`).
-- The AVX-512 IFMA dispatch wrappers `low.x86_64.curve448_ifma.*` are declared
-  opaque here; the IFMA 10-limb arithmetic and 4-way point operations are
-  modeled and quote-checked against `rind/src/low/x86_64/curve448_ifma.rs` in
-  `Rind.X86_64.Curve448Ifma`. The precomputed basepoint tables in
+- The precomputed basepoint tables in
   `low.generic.curve448_tables` are extracted directly by Aeneas into `Funs.lean`
   and proven unconditionally in `Rind.X86_64.Curve448Tables`.
 -/
@@ -68,6 +65,7 @@ def mid.sha3.SqueezingSponge.squeeze {R : Std.Usize}
   else
     fail .panic
 
+-- BEGIN x86_64
 opaque low.x86_64.curve448_ifma.ed448_base_mul_compress :
   Std.Array Std.U8 57#usize → Std.Array Std.U8 56#usize → Result (Std.Array Std.U8 57#usize)
 
@@ -78,4 +76,5 @@ opaque low.x86_64.curve448_ifma.ed448_verify_vartime :
   low.generic.curve448.TwistedPoint → Std.Array Std.U8 57#usize → Std.Array Std.U8 56#usize →
     Std.Array Std.U8 56#usize → Result Bool
 
+-- END x86_64
 end rind.x86_64.curve448

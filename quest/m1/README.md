@@ -12,4 +12,4 @@ release-runner legs moved out of m0, and run the repository's recurring audits.
 ## Plan
 
 - MoQ coverage finished when MoQ switched in [moq-dev/moq#8250](https://github.com/moq-dev/moq/pull/8250).
-- Prioritizes post-quantum proofs (ML-KEM, ML-DSA, X-Wing, HPKE-PQ, and Lean `ConstantTime` for uncovered PQ assembly) and hot-tier TLS proofs (x86_64 ChaCha20-Poly1305, RSA signing/verification/key loading, P-521) directly behind `m0` urgent CI and velocity work.
+- Prioritizes proof-foundation minimization (`foundations`: Kraken, SymCrypt specs/intrinsics, ArmPilot Sail refinement, `con-leche`/`lean4lean`, quarantine, and `#2159`), the `proof` Cargo feature (`proof-feature`), post-quantum proofs (ML-KEM, ML-DSA, X-Wing, HPKE-PQ, and Lean `ConstantTime` for uncovered PQ assembly), and hot-tier TLS proofs (x86_64 ChaCha20-Poly1305, RSA signing/verification/key loading, P-521) directly behind `m0` urgent CI and velocity work.

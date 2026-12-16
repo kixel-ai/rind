@@ -11,8 +11,8 @@ open Aeneas Aeneas.Std Result rind.spec rind.spec.rsa
 # Hostile-input entry points never panic on the portable backend
 
 As `Rind/X86_64/PanicFree.lean` states x86_64's: RSA public-key loading for
-every DER input, and SHA-256 verification with any key it loads, of any
-signature and any message within `maxInput`. The loaders' bound of 8192 bits
+every DER input, and verification with any key it loads, of any signature and
+any message within `maxInput`. The loaders' bound of 8192 bits
 is what `mont_products` needs of the modulus.
 -/
 
@@ -46,6 +46,52 @@ theorem rsa_sha256_verify_panic_free (h : Runs) (hb : Sha256Blocks) (pk : high.s
   have hP : MontProducts ((N.size + 63) / 64) := mont_products (by omega)
   ⟨.of_spec (rsa_pkcs1_sha256_verify_spec h hb pk N E hk hP message signature hm),
     .of_spec (rsa_pss_sha256_verify_spec h hb pk N E hk hP message signature hm)⟩
+
+/-- As `rsa_sha256_verify_panic_free`, for PSS with a salt of any length and
+for PKCS#1 v1.5 down to 1024 bits. -/
+theorem rsa_sha256_any_salt_1024_verify_panic_free (h : Runs) (hb : Sha256Blocks)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E) (hN : N.size ≤ 8192)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA256_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA256 message
+      signature) :=
+  have hP : MontProducts ((N.size + 63) / 64) := mont_products (by omega)
+  ⟨.of_spec (rsa_pss_sha256_any_salt_verify_spec h hb pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_1024_sha256_verify_spec h hb pk N E hk hP message signature hm)⟩
+
+/-- PKCS#1 v1.5 verification with SHA-1 never panics on a loaded key of at
+most 8192 bits, whatever the signature. -/
+theorem rsa_sha1_verify_panic_free (h : Runs) (hb : Sha1Blocks)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E) (hN : N.size ≤ 8192)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_SHA1 message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA1 message
+      signature) :=
+  have hP : MontProducts ((N.size + 63) / 64) := mont_products (by omega)
+  ⟨.of_spec (rsa_pkcs1_sha1_verify_spec h hb 2048#usize pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_sha1_verify_spec h hb 1024#usize pk N E hk hP message signature hm)⟩
+
+/-- PSS verification with SHA-384 or SHA-512 and a salt of any length, and
+PKCS#1 v1.5's with SHA-512 down to 1024 bits or SHA-384 down to 3072, never
+panic on a loaded key of at most 8192 bits, whatever the signature. -/
+theorem rsa_sha512_verify_panic_free (h : Runs) (hs : RunsSha512)
+    (pk : high.signature.rsa.PublicKey) (N E : Nat) (hk : KeyLoaded pk.key N E) (hN : N.size ≤ 8192)
+    (message signature : Slice U8) (hm : message.length ≤ maxInput) :
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA384_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.PSS_SHA512_ANY_SALT message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_1024_SHA512 message
+      signature) ∧
+    PanicFree (high.signature.rsa.PublicKey.verify pk high.signature.rsa.verify.legacy.PKCS1_3072_SHA384 message
+      signature) :=
+  have hP : MontProducts ((N.size + 63) / 64) := mont_products (by omega)
+  ⟨.of_spec (rsa_pss_sha384_any_salt_verify_spec h hs pk N E hk hP message signature hm),
+    .of_spec (rsa_pss_sha512_any_salt_verify_spec h hs pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_1024_sha512_verify_spec h hs pk N E hk hP message signature hm),
+    .of_spec (rsa_pkcs1_3072_sha384_verify_spec h hs pk N E hk hP message signature hm)⟩
 
 /-- `PublicKey::from_spki` never panics, and neither does SHA-256 verification
 with any key it returns. -/

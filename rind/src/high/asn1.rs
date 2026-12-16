@@ -3,7 +3,6 @@
 
 use core::fmt::Debug;
 use core::marker::PhantomData;
-use core::mem;
 
 use crate::low::ct;
 
@@ -71,12 +70,12 @@ macro_rules! asn1_struct {
             }
 
             fn encode_with_tag(&self,
-                encoder: &mut $crate::high::asn1::Encoder<'_>,
+                out: &mut [u8], pos: usize,
                 tag: $crate::high::asn1::Tag
             ) -> Result<usize, $crate::high::asn1::Error> {
-                let mut body = encoder.begin(tag, self.body_len())?;
-                $( self.$itname.encode(&mut body)?; )+
-                Ok(body.finish())
+                let pos = $crate::high::asn1::begin(out, pos, tag, self.body_len())?;
+                $( let pos = self.$itname.encode(out, pos)?; )+
+                Ok(pos)
             }
 
             const TAG: $crate::high::asn1::Tag = $crate::high::asn1::Tag($crate::high::asn1::Tag::SEQUENCE);
@@ -103,12 +102,12 @@ macro_rules! asn1_enum {
             }
 
             fn encode_with_tag(&self,
-                encoder: &mut $crate::high::asn1::Encoder<'_>,
+                out: &mut [u8], pos: usize,
                 tag: $crate::high::asn1::Tag
             ) -> Result<usize, $crate::high::asn1::Error> {
                 let value = *self as usize;
                 let bytes = value.to_be_bytes();
-                $crate::high::asn1::Integer::new(&bytes).encode_with_tag(encoder, tag)
+                $crate::high::asn1::Integer::new(&bytes).encode_with_tag(out, pos, tag)
             }
 
             fn encoded_len(&self) -> usize {
@@ -140,10 +139,10 @@ pub(crate) trait Type<'a>: Debug + Sized {
     }
     fn parse_with_tag(p: &mut Parser<'a>, tag: Tag) -> Result<Self, Error>;
 
-    fn encode(&self, encoder: &mut Encoder<'_>) -> Result<usize, Error> {
-        self.encode_with_tag(encoder, Self::TAG)
+    fn encode(&self, out: &mut [u8], pos: usize) -> Result<usize, Error> {
+        self.encode_with_tag(out, pos, Self::TAG)
     }
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error>;
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error>;
     fn encoded_len(&self) -> usize;
 
     fn from_bytes(b: &'a [u8]) -> Result<Self, Error> {
@@ -236,13 +235,13 @@ impl<'a> Type<'a> for Any<'a> {
         }
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, _: Tag) -> Result<usize, Error> {
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, _: Tag) -> Result<usize, Error> {
         match self {
-            Self::Null(n) => n.encode(encoder),
-            Self::Integer(i) => i.encode(encoder),
-            Self::BitString(bs) => bs.encode(encoder),
-            Self::OctetString(os) => os.encode(encoder),
-            Self::ObjectId(obj) => obj.encode(encoder),
+            Self::Null(n) => n.encode(out, pos),
+            Self::Integer(i) => i.encode(out, pos),
+            Self::BitString(bs) => bs.encode(out, pos),
+            Self::OctetString(os) => os.encode(out, pos),
+            Self::ObjectId(obj) => obj.encode(out, pos),
         }
     }
 
@@ -270,10 +269,10 @@ impl<'a, T: Type<'a>> Type<'a> for Option<T> {
         }
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
         match self {
-            None => Ok(0),
-            Some(a) => a.encode_with_tag(encoder, tag),
+            None => Ok(pos),
+            Some(a) => a.encode_with_tag(out, pos, tag),
         }
     }
 
@@ -321,19 +320,18 @@ impl<'a, const ID: u8, const EXPLICIT: bool, T: Type<'a>> Type<'a>
         Ok(Self(Some(t), PhantomData))
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
         let item = match &self.0 {
-            None => return Ok(0),
+            None => return Ok(pos),
             Some(a) => a,
         };
 
         if EXPLICIT {
             let body_len = item.encoded_len();
-            let mut body = encoder.begin(tag, body_len)?;
-            item.encode(&mut body)?;
-            Ok(body.finish())
+            let pos = begin(out, pos, tag, body_len)?;
+            item.encode(out, pos)
         } else {
-            item.encode_with_tag(encoder, tag)
+            item.encode_with_tag(out, pos, tag)
         }
     }
 
@@ -376,8 +374,8 @@ impl Type<'_> for Null {
         Ok(Self)
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
-        Ok(encoder.begin(tag, 0)?.finish())
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
+        begin(out, pos, tag, 0)
     }
 
     fn encoded_len(&self) -> usize {
@@ -476,10 +474,9 @@ impl Type<'_> for ObjectId {
         })
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
-        let mut body = encoder.begin(tag, self.used)?;
-        body.append_slice(self.as_ref())?;
-        Ok(body.finish())
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
+        let pos = begin(out, pos, tag, self.used)?;
+        append(out, pos, self.as_ref())
     }
 
     fn encoded_len(&self) -> usize {
@@ -516,23 +513,24 @@ impl<'a> Integer<'a> {
     ///
     /// Otherwise, a positive number is returned, with any
     /// excess leading 0x00 bytes stripped.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "the loop tests that both leading bytes exist before stripping the first"
+    )]
     pub(crate) fn new(mut bytes: &'a [u8]) -> Self {
-        static ZERO: &[u8] = &[0];
-
-        if bytes.is_empty() || bytes.iter().all(|b| *b == 0x00) {
+        if bytes.is_empty() {
             return Integer {
-                twos_complement: ZERO,
+                twos_complement: &[0],
             };
         }
-
-        // A first byte that only extends the sign of the next is excess:
-        // 0xff before a set top bit, or 0x00 before a clear one.
-        while let [first, rest @ ..] = bytes
-            && let Some(second) = rest.first()
-            && ((*first == 0xff && second & 0x80 == 0x80)
-                || (*first == 0x00 && second & 0x80 == 0x00))
-        {
-            bytes = rest;
+        // Drop a byte only if it extends the sign of the next. This
+        // leaves the last byte of an all-zero input as the encoding of 0.
+        while bytes.len() > 1 {
+            let sign = if bytes[1] < 128 { 0 } else { 0xff };
+            if bytes[0] != sign {
+                break;
+            }
+            bytes = &bytes[1..];
         }
 
         Integer {
@@ -657,10 +655,9 @@ impl<'a> Type<'a> for Integer<'a> {
         Self::minimum_magnitude_check(twos_complement)
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
-        let mut body = encoder.begin(tag, self.twos_complement.len())?;
-        body.append_slice(self.twos_complement)?;
-        Ok(body.finish())
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
+        let pos = begin(out, pos, tag, self.twos_complement.len())?;
+        append(out, pos, self.twos_complement)
     }
 
     fn encoded_len(&self) -> usize {
@@ -691,10 +688,9 @@ impl<'a> Type<'a> for OctetString<'a> {
         Ok(Self { octets })
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
-        let mut body = encoder.begin(tag, self.octets.len())?;
-        body.append_slice(self.octets)?;
-        Ok(body.finish())
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
+        let pos = begin(out, pos, tag, self.octets.len())?;
+        append(out, pos, self.octets)
     }
 
     fn encoded_len(&self) -> usize {
@@ -732,11 +728,10 @@ impl<'a> Type<'a> for BitString<'a> {
         Ok(Self { octets })
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
-        let mut body = encoder.begin(tag, self.octets.len().saturating_add(1))?;
-        body.push(0)?;
-        body.append_slice(self.octets)?;
-        Ok(body.finish())
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
+        let pos = begin(out, pos, tag, self.octets.len().saturating_add(1))?;
+        let pos = append(out, pos, &[0])?;
+        append(out, pos, self.octets)
     }
 
     fn encoded_len(&self) -> usize {
@@ -758,10 +753,9 @@ impl<'a> Type<'a> for SetOf<'a> {
         Ok(Self { elements })
     }
 
-    fn encode_with_tag(&self, encoder: &mut Encoder<'_>, tag: Tag) -> Result<usize, Error> {
-        let mut body = encoder.begin(tag, self.elements.len())?;
-        body.append_slice(self.elements)?;
-        Ok(body.finish())
+    fn encode_with_tag(&self, out: &mut [u8], pos: usize, tag: Tag) -> Result<usize, Error> {
+        let pos = begin(out, pos, tag, self.elements.len())?;
+        append(out, pos, self.elements)
     }
 
     fn encoded_len(&self) -> usize {
@@ -850,89 +844,43 @@ impl<'a, 's> Parser<'a> {
     }
 }
 
-pub(crate) struct Encoder<'a> {
-    out: &'a mut [u8],
-    written: usize,
+// Pass the next free index through nested encodings. No field retains
+// a mutable borrow of the output while the next field is encoded.
+#[expect(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    reason = "the remaining capacity check bounds pos + bytes.len() by out.len()"
+)]
+fn append(out: &mut [u8], pos: usize, bytes: &[u8]) -> Result<usize, Error> {
+    if pos > out.len() || bytes.len() > out.len() - pos {
+        return Err(Error::UnexpectedEof);
+    }
+    let end = pos + bytes.len();
+    out[pos..end].copy_from_slice(bytes);
+    Ok(end)
 }
 
-impl<'a, 's> Encoder<'a> {
-    pub(crate) fn new(out: &'a mut [u8]) -> Self {
-        Encoder { out, written: 0 }
-    }
-
-    // An encoder that runs out of room is left empty: nothing encodes with
-    // it after an error.
-    fn push(&'s mut self, byte: u8) -> Result<(), Error> {
-        let (first, rest) = mem::take(&mut self.out)
-            .split_first_mut()
-            .ok_or(Error::UnexpectedEof)?;
-        *first = byte;
-        self.out = rest;
-        #[expect(
-            clippy::arithmetic_side_effects,
-            reason = "written counts bytes of the buffer the outermost Encoder began with"
-        )]
-        let written = self.written + 1;
-        self.written = written;
-        Ok(())
-    }
-
-    fn append_slice(&'s mut self, bytes: &[u8]) -> Result<(), Error> {
-        let (head, rest) = mem::take(&mut self.out)
-            .split_at_mut_checked(bytes.len())
-            .ok_or(Error::UnexpectedEof)?;
-        head.copy_from_slice(bytes);
-        self.out = rest;
-        #[expect(
-            clippy::arithmetic_side_effects,
-            reason = "written counts bytes of the buffer the outermost Encoder began with"
-        )]
-        let written = self.written + bytes.len();
-        self.written = written;
-        Ok(())
-    }
-
-    fn split(&'s mut self, len: usize) -> Result<Self, Error> {
-        let (split, rest) = mem::take(&mut self.out)
-            .split_at_mut_checked(len)
-            .ok_or(Error::UnexpectedEof)?;
-        self.out = rest;
-        let before = self.written;
-        #[expect(
-            clippy::arithmetic_side_effects,
-            reason = "written counts bytes of the buffer the outermost Encoder began with"
-        )]
-        let written = before + len;
-        self.written = written;
-        Ok(Encoder {
-            out: split,
-            written: before,
-        })
-    }
-
-    fn begin(&'s mut self, tag: Tag, body_len: usize) -> Result<Self, Error> {
-        self.push(tag.0)?;
-
-        match body_len {
-            0..=0x7f => self.push(body_len as u8)?,
-            _ => {
-                // The length's big-endian bytes from its first nonzero one,
-                // after a byte counting them: 1 to size_of::<usize>().
-                let len_encoded = body_len.to_be_bytes();
-                let mut significant = len_encoded.as_slice();
-                while let [0, rest @ ..] = significant {
-                    significant = rest;
-                }
-                self.push(0x80 | significant.len() as u8)?;
-                self.append_slice(significant)?;
-            }
+#[expect(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    reason = "a nonzero length has a nonzero byte, so the scan stops within the eight bytes"
+)]
+pub(crate) fn begin(out: &mut [u8], pos: usize, tag: Tag, len: usize) -> Result<usize, Error> {
+    if len < 128 {
+        append(out, pos, &[tag.0, len as u8])
+    } else if len < 256 {
+        append(out, pos, &[tag.0, 0x81, len as u8])
+    } else if len < 65536 {
+        append(out, pos, &[tag.0, 0x82, (len >> 8) as u8, len as u8])
+    } else {
+        let bytes = (len as u64).to_be_bytes();
+        let mut first = 0;
+        while bytes[first] == 0 {
+            first += 1;
         }
-
-        self.split(body_len)
-    }
-
-    fn finish(&mut self) -> usize {
-        self.written
+        let significant = &bytes[first..];
+        let pos = append(out, pos, &[tag.0, 0x80 | significant.len() as u8])?;
+        append(out, pos, significant)
     }
 }
 
@@ -1081,31 +1029,29 @@ mod tests {
         let mut buf = [0u8; 4];
         let i = Integer::new(&[0x01, 0x23]);
         assert_eq!(
-            i.encode(&mut Encoder::new(&mut buf[..0])).unwrap_err(),
+            i.encode(&mut buf[..0], 0).unwrap_err(),
             Error::UnexpectedEof
         );
         assert_eq!(
-            i.encode(&mut Encoder::new(&mut buf[..2])).unwrap_err(),
+            i.encode(&mut buf[..2], 0).unwrap_err(),
             Error::UnexpectedEof
         );
         assert_eq!(
-            i.encode(&mut Encoder::new(&mut buf[..3])).unwrap_err(),
+            i.encode(&mut buf[..3], 0).unwrap_err(),
             Error::UnexpectedEof
         );
-        assert_eq!(i.encode(&mut Encoder::new(&mut buf[..4])).unwrap(), 4);
+        assert_eq!(i.encode(&mut buf[..4], 0).unwrap(), 4);
 
         let mut ibuf = [0u8; 5];
         let i = Integer::new_positive(&mut ibuf, &[0xff]);
-        assert_eq!(i.encode(&mut Encoder::new(&mut buf)).unwrap(), 4);
+        assert_eq!(i.encode(&mut buf, 0).unwrap(), 4);
         let i = Integer::new_positive(&mut ibuf, &[0x00, 0x01]);
-        assert_eq!(i.encode(&mut Encoder::new(&mut buf)).unwrap(), 3);
+        assert_eq!(i.encode(&mut buf, 0).unwrap(), 3);
     }
 
     fn check_integer_from_magnitude(bytes: &[u8], encoding: &[u8]) {
         let mut buf = vec![0u8; encoding.len()];
-        let len = Integer::new(bytes)
-            .encode(&mut Encoder::new(&mut buf))
-            .unwrap();
+        let len = Integer::new(bytes).encode(&mut buf, 0).unwrap();
         buf.truncate(len);
         assert_eq!(&buf, encoding);
     }
@@ -1114,7 +1060,7 @@ mod tests {
         let mut buf = vec![0u8; encoding.len()];
         let mut ibuf = vec![0u8; bytes.len() + 1];
         let len = Integer::new_positive(&mut ibuf, bytes)
-            .encode(&mut Encoder::new(&mut buf))
+            .encode(&mut buf, 0)
             .unwrap();
         buf.truncate(len);
         assert_eq!(&buf, encoding);
@@ -1123,7 +1069,7 @@ mod tests {
     fn check_integer_from_isize(num: isize, encoding: &[u8]) {
         let mut buf = vec![0u8; encoding.len()];
         let len = Integer::new(&num.to_be_bytes())
-            .encode(&mut Encoder::new(&mut buf))
+            .encode(&mut buf, 0)
             .unwrap();
         buf.truncate(len);
         assert_eq!(&buf, encoding);
@@ -1319,13 +1265,11 @@ mod tests {
         assert_eq!(decoded.encoded_len(), value.encoded_len());
 
         let mut buffer = vec![0u8; encoding.len()];
-        let mut enc = Encoder::new(&mut buffer);
-        let enc_dec = decoded.encode(&mut enc).unwrap();
+        let enc_dec = decoded.encode(&mut buffer, 0).unwrap();
         assert_eq!(encoding, buffer);
 
         let mut buffer = vec![0u8; encoding.len()];
-        let mut enc = Encoder::new(&mut buffer);
-        let enc_val = value.encode(&mut enc).unwrap();
+        let enc_val = value.encode(&mut buffer, 0).unwrap();
         assert_eq!(encoding, buffer);
 
         assert_eq!(enc_val, enc_dec);
@@ -1337,23 +1281,22 @@ mod tests {
     fn test_truncated_encode<'a, T: Type<'a>>(value: T, expected_len: usize) {
         for i in 0..expected_len {
             let mut buffer = vec![0u8; i];
-            let mut enc = Encoder::new(&mut buffer);
-            assert_eq!(value.encode(&mut enc).unwrap_err(), Error::UnexpectedEof);
+            assert_eq!(
+                value.encode(&mut buffer, 0).unwrap_err(),
+                Error::UnexpectedEof
+            );
         }
 
         // check base case to see we're testing something
         let mut buffer = vec![0u8; expected_len];
-        let mut enc = Encoder::new(&mut buffer);
-        assert_eq!(value.encode(&mut enc).unwrap(), expected_len);
+        assert_eq!(value.encode(&mut buffer, 0).unwrap(), expected_len);
     }
 
     #[test]
     fn test_encode_errors() {
-        // these branches are generally unreachable, as begin/split do this
-        // work for normal type encoding
         let mut buf = [0];
         assert_eq!(
-            Encoder::new(&mut buf).append_slice(&[0, 0]).unwrap_err(),
+            append(&mut buf, 0, &[0, 0]).unwrap_err(),
             Error::UnexpectedEof
         );
     }
