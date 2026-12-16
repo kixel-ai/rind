@@ -1,3 +1,5 @@
+#![cfg(not(feature = "proof"))]
+
 //! Differential tests of ECDSA, ECDH, Ed25519, X25519, X448, and PKCS#8 key
 //! encodings against aws-lc and independent oracles, which Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]

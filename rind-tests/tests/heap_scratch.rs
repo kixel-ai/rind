@@ -1,3 +1,5 @@
+#![cfg(not(feature = "proof"))]
+
 //! Verification that heap scratch derived from a private key is wiped before
 //! it is freed.
 //!

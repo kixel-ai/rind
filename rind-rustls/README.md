@@ -28,6 +28,12 @@ A dependency that turns on rustls's `aws_lc_rs` or `ring` feature still
 compiles that library; [docs/migrating/guide.md](https://github.com/kixel-ai/rind/blob/main/docs/migrating/guide.md#crates-with-their-own-crypto-backend)
 says which features of each such crate avoid it.
 
+The opt-in `proof` feature forwards Rind's
+[compile-time restriction](https://github.com/kixel-ai/rind/blob/main/docs/architecture.md#proof-builds).
+It currently prevents this provider from compiling because required
+algorithms, including AES-GCM, lack full proof coverage. Leave it off
+when building the provider.
+
 ## Small records on Apple silicon
 
 On Apple's platforms, rind turns data-independent timing (DIT) on and off

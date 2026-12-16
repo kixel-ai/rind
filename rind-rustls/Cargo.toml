@@ -54,6 +54,8 @@ wasm-bindgen-test = "0.3"
 # rustls's: as there, `std` gates `Ticketer` and `tls12` the TLS 1.2 suites.
 [features]
 default = ["std", "tls12"]
+# Requires the whole provider to pass rind's proof gate, including AES-GCM.
+proof = ["rind/proof"]
 std = ["rustls/std"]
 tls12 = ["rustls/tls12"]
 

@@ -1,3 +1,5 @@
+#![cfg(not(feature = "proof"))]
+
 //! Differential tests of HPKE against an independent implementation, which
 //! Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]

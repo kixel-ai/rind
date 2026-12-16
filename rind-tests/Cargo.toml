@@ -6,6 +6,7 @@ publish = false
 
 [features]
 default = ["ml-dsa", "slh-dsa"]
+proof = ["rind/proof"]
 ml-dsa = ["rind/ml-dsa"]
 slh-dsa = ["rind/slh-dsa"]
 zeroize = ["rind/zeroize"]

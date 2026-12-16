@@ -40,7 +40,28 @@ run time. [docs/migrating/guide.md][migrating] maps each ring and aws-lc-rs item
 - Fallible calls return `rind::Error`, whose variant says which kind of call
   failed, such as `KeyRejected` or `BadSignature`.
 
-The modules:
+## Proof builds
+
+The opt-in `proof` feature restricts which operations compile. Each needs a
+foundation ✓ under [the verification rules](../benchmarks/verified.toml)
+from the public API through every reachable CPU tier on its target. Even
+when a kernel has an audited proof, its caller and any baseline fallback
+must also qualify. A missing path excludes the operation, including its
+key variants and PKCS#8 dispatch. An excluded key returns
+`Error::KeyRejected`.
+
+Cargo unifies this restriction across users of the same Rind package.
+It takes precedence over `ml-dsa`, `slh-dsa` and other additive features.
+A dependent naming an excluded item fails to compile. This includes
+`rind-rustls`, which forwards `proof` and needs the full provider API.
+The current inventory admits no complete Rind operation. A proof build
+therefore exposes only errors and a `KeyPair` that rejects every key.
+
+The default build can use a faster implementation awaiting proof. Link
+its compile-time gate to the proof work and delete the slower path when
+the faster one qualifies on the same CPUs.
+
+## Default modules
 
 - `aead`: AES-GCM and ChaCha20-Poly1305 keys with caller nonces, a sealer
   that takes one message's plaintext in pieces, AES-GCM

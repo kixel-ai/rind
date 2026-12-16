@@ -358,6 +358,14 @@ step() {
                 run cargo nextest run "${packages[@]}" --tests --locked --no-tests=warn --cargo-profile test-fast
             fi
             ;;
+        check:proof)
+            # Inspect rustc's own inputs before dead-code elimination. The
+            # clippy wrapper also records lint configuration in dep-info.
+            RUSTC_WORKSPACE_WRAPPER='' run cargo rustc -p rind --lib --locked --features proof --profile test-fast -- --emit="dep-info=$logs/proof.d"
+            run python3 admin/audit proof "$logs/proof.d"
+            clippy_wrapper
+            run cargo nextest run -p rind -p rind-tests --features proof --lib --test it --locked --cargo-profile test-fast
+            ;;
         task:abi-check)
             clippy_wrapper
             run sh/abi-check.sh

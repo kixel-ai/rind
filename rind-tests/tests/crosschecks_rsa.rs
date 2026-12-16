@@ -1,3 +1,5 @@
+#![cfg(not(feature = "proof"))]
+
 //! Differential tests of RSA against aws-lc and independent oracles, which
 //! Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]

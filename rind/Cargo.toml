@@ -22,6 +22,9 @@ features = ["zeroize"]
 # `default-features = false`. Every other algorithm is linked only when the
 # program names it, and so has no feature.
 default = ["ml-dsa", "slh-dsa"]
+# Restrict the entire dependency graph to foundation-proven operations.
+# Takes precedence over algorithm features, including the defaults.
+proof = []
 # ML-DSA (FIPS 204): `rind::ml_dsa` and the `rind::KeyPair` variants.
 ml-dsa = []
 # SLH-DSA (FIPS 205): `rind::slh_dsa` and the `rind::KeyPair` variants.

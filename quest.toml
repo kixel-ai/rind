@@ -57,6 +57,16 @@ rind-rcgen = ["rind-tests/tests/freed/"]
 rind-rustls = ["rind-tests/tests/freed/"]
 rind-fuzz = ["rind-tests/tests/oracle/"]
 
+# Run separately so Cargo cannot unify proof into the adapters.
+[tests.proof]
+tier = "pr"
+cpu_features = true
+paths = [
+  "rind/", "rind-tests/", "admin/audit", "Cargo.toml", "Cargo.lock",
+  "clippy.toml", ".config/nextest.toml",
+]
+run = "sh/dispatch.sh task proof"
+
 # Instrument assembly calls in the library linked by the integration tests
 # as well as in the unit-test build. The rest of the suites are cache inputs.
 [tests.abi-check]

@@ -27,9 +27,10 @@ for crate in "${crates[@]}"; do
     if ((${#noops[@]} > 1)); then
         args+=(--group-features "$(IFS=,; echo "${noops[*]}")")
     fi
-    # Features named `__*` are the workspace's own test hooks, such as
-    # `__ctgrind`, which no dependent turns on.
-    hidden=$(features 'select(.key | startswith("__"))' | paste -sd,)
+    # Test hooks and proof are checked separately. The rustls provider
+    # still needs algorithms excluded under proof.
+    hidden=$(features 'select(.key == "proof" or (.key | startswith("__")))' | paste -sd,)
     [[ -z "$hidden" ]] || args+=(--exclude-features "$hidden")
     cargo hack clippy -p "$name" --feature-powerset "${args[@]}" --lib --locked -- --deny warnings
 done
+cargo clippy -p rind --no-default-features --features proof --lib --locked -- --deny warnings

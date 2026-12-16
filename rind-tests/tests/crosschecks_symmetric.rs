@@ -1,3 +1,5 @@
+#![cfg(not(feature = "proof"))]
+
 //! Differential tests of the hashes, HMAC, constant-time comparison,
 //! ciphers, key wrap, HKDF, PBKDF2, and AEADs against aws-lc and independent
 //! oracles, which Miri cannot run.

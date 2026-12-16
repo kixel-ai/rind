@@ -10,6 +10,19 @@ under the files they change.
 
 # Building and testing
 
+Run `CHECK_MODULES=proof just ci` for the isolated proof task. It checks
+rustc's input files with `admin/audit proof` and runs the library and
+integration tests with `-p rind -p rind-tests --features proof`. Keep the
+workspace run separate. Cargo unifies `proof` across dependents and
+intentionally fails callers of excluded APIs. Check divergent paths with
+`sh/subshell.sh ctgrind -- admin/ctgrind unit --features proof`.
+
+For a fast path awaiting an audited proof, put `// Proof: /quest/…md`
+on the `#[cfg(not(feature = "proof"))]` line with the actual proof quest
+path. Only admit code to the proof build when the entire operation
+qualifies on every CPU tier the target can reach. Update the input list
+in `admin/audit`, remove superseded slower code and run both suites.
+
 `thirdparty/vectors` holds the aws-lc, BoringSSL, Wycheproof, CAVP, and CCTV
 vector files the tests read, which `admin/sync-vectors` copies from the
 revisions it pins, so a plain clone runs every test. `SLOW_TESTS=1` adds

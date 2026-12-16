@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 
-# Usage: admin/audit check | fix | unsafe
+# Usage: admin/audit check | fix | unsafe | proof DEP_INFO
 #
 # `check` fails unless docs/audit/overview.md's two generated tables, each between its
 # markers, are the ones this renders, and `fix` rewrites them. The pins table
@@ -283,6 +283,30 @@ UNSAFE = [
 TOOLING = ("admin/", "fuzz/", "rind-bench/", "rind-bench-boring/", "rind-bench-common/", "rind-cpuid/", "rind-timing/", "rind-tests/")
 
 
+def check_proof_gates(path, src):
+    """Each fast path names the proof work that will retire its gate."""
+    # A crate-wide exclusion can share one reference across the public API
+    # and its errors. Implementation splits each need their own.
+    shared = None
+    if path in ("rind/src/lib.rs", "rind/src/error.rs"):
+        shared = re.search(r"^// Proof gates: (\S+)$", src, re.M)
+    for gate in re.finditer(r'\bnot\s*\(\s*feature\s*=\s*"proof"\s*,?\s*\)', src):
+        line = src.count("\n", 0, gate.start()) + 1
+        ref = shared or re.search(r"// Proof: (\S+)$", src.splitlines()[line - 1])
+        if not ref or not re.fullmatch(r"/quest/[\w/-]+\.md", ref[1]) or not (ROOT / ref[1][1:]).is_file():
+            sys.exit(f"error: {path}:{line}: link an active proof quest with // Proof: /quest/…md")
+
+
+def check_proof_inputs(dep_info):
+    """Check rustc's actual inputs, including include! and assembly files."""
+    # No Rind operation has a full entry yet. Admit source files alongside
+    # the operation and its audited foundation when that changes.
+    allowed = {"rind/src/lib.rs", "rind/src/error.rs"}
+    deps = set(dep_info.partition("\n")[0].partition(": ")[2].split())
+    if deps != allowed:
+        sys.exit(f"error: unexpected proof build inputs: {sorted(deps ^ allowed)}")
+
+
 def unsafe_counts():
     """Each area's count of the `unsafe` keyword outside comments and literals."""
     counts = {area: 0 for area, _, _ in UNSAFE}
@@ -297,7 +321,10 @@ def unsafe_counts():
     for f in sorted(set(files)):
         if not f or not (ROOT / f).is_file() or f.startswith(TOOLING) or "tests" in f.split("/")[:-1]:
             continue
-        n = sum(1 for t in idents((ROOT / f).read_text(encoding="utf-8")) if t == "unsafe")
+        src = (ROOT / f).read_text(encoding="utf-8")
+        if f.startswith("rind/src/"):
+            check_proof_gates(f, src)
+        n = sum(1 for t in idents(src) if t == "unsafe")
         if not n:
             continue
         area = next((a for a, _, _ in UNSAFE if f.startswith(a)), None)
@@ -327,6 +354,8 @@ def render_unsafe():
 
 def main():
     match sys.argv[1:]:
+        case ["proof", dep_info]:
+            check_proof_inputs(pathlib.Path(dep_info).read_text(encoding="utf-8"))
         case ["check"] | ["fix"]:
             original = ALGORITHMS.read_text(encoding="utf-8")
             generated = replace(original, SOURCES_MARKERS, render_sources())
@@ -349,7 +378,7 @@ def main():
             for area, n in unsafe_counts().items():
                 print(f"{n:6}  {area}")
         case _:
-            sys.exit("usage: admin/audit check | fix | unsafe")
+            sys.exit("usage: admin/audit check | fix | unsafe | proof DEP_INFO")
 
 
 if __name__ == "__main__":

@@ -1,3 +1,5 @@
+#![cfg(not(feature = "proof"))]
+
 //! Differential tests of ML-KEM, ML-DSA, and SLH-DSA against aws-lc and
 //! independent oracles, which Miri cannot run.
 #![cfg(not(any(miri, target_family = "wasm")))]

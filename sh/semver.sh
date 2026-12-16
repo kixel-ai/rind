@@ -96,6 +96,11 @@ for package in $published; do
     fi
     baseline=$cache/$package.json
     args=(--package "$package")
+    # The feature heuristic would unify proof onto the default API. Check
+    # proof separately once its own API has a stable baseline.
+    if [[ "$package" == rind || "$package" == rind-rustls ]]; then
+        args+=(--default-features)
+    fi
     # A rustdoc baseline carries no manifest, so cargo-semver-checks skips its
     # feature lints: a changed manifest rebuilds the baseline from BASE.
     cached=

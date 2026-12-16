@@ -5,6 +5,14 @@ from and what of it is formally verified, and how the main paths work.
 [docs/platforms.md](docs/platforms.md) lists the CPU features each architecture
 requires.
 
+These tables describe the default build. A ✓ for a component such as
+s2n-bignum field arithmetic covers only that component. The opt-in
+[`proof` build](docs/architecture.md#proof-builds) requires a ✓ for the
+whole operation on every reachable CPU tier. No Rind entry in
+[the operation inventory](benchmarks/verified.toml) currently has one.
+An optimization awaiting proof stays out of this build until its proof
+qualifies and it can replace the slower implementation.
+
 Each cell names whose code runs on that path: the [sources](#sources) below,
 rind's own code, or Graviola's. A ✓ marks code its source formally verifies,
 to the extent [Sources](#sources) states, a ? code whose proof rests on

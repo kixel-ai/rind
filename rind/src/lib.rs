@@ -1,6 +1,10 @@
 // Written for Graviola by Joe Birr-Pixton, 2024.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
-#![doc = include_str!("../README.md")]
+#![cfg_attr(not(feature = "proof"), doc = include_str!("../README.md"))]
+#![cfg_attr(
+    feature = "proof",
+    doc = "Only operations proven end to end on audited foundations are available. No signing or other cryptographic algorithm currently qualifies."
+)]
 #![allow(
     clippy::too_many_arguments,
     reason = "assembly ports and protocol steps take their operands flat, as the specs and C sources do"
@@ -37,6 +41,9 @@
 )]
 #![cfg_attr(not(test), warn(clippy::arithmetic_side_effects))]
 
+// The gates below cover the entire algorithm graph, including CPU dispatch.
+// Proof gates: /quest/m1/foundations/kernel-mark-classifier.md
+#[cfg(not(feature = "proof"))]
 extern crate alloc;
 
 // Only where a build needs an operating system: aarch64's run-time CPU
@@ -44,6 +51,7 @@ extern crate alloc;
 // `rind_std` (build.rs) marks the targets that have it.
 #[cfg(all(
     not(test),
+    not(feature = "proof"),
     rind_std,
     any(
         debug_assertions,
@@ -60,35 +68,56 @@ extern crate std;
 ///
 /// Examples: elliptic curve field operations,
 /// bignum arithmetic.
+#[cfg(not(feature = "proof"))]
 mod low;
 
 /// Mid-level APIs.
 ///
 /// Examples: elliptic curve group operations.
+#[cfg(not(feature = "proof"))]
 mod mid;
 
 /// High-level APIs.
 ///
 /// Examples: key encodings, high-level constructions.
+#[cfg(not(feature = "proof"))]
 mod high;
 
 /// Errors.  Common to all layers.
 mod error;
 
 #[cfg(feature = "zeroize")]
+#[cfg(not(feature = "proof"))]
 mod zeroize_on_drop;
 
 /// Test infrastructure.
 #[cfg(test)]
 #[cfg_attr(coverage_nightly, coverage(off))]
+#[cfg(not(feature = "proof"))]
 mod test;
 
 // vvv Public API
 pub use error::{Error, KeyRejected};
+#[cfg(not(feature = "proof"))]
 pub use high::signature::any::{Boxed, KeyPair};
+
+/// A signing key pair. No signing algorithm currently meets the proof gate.
+#[cfg(feature = "proof")]
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum KeyPair {}
+
+#[cfg(feature = "proof")]
+impl KeyPair {
+    /// Rejects every PKCS#8 algorithm without parsing private key material.
+    pub fn from_pkcs8(_der: &[u8]) -> Result<Self, Error> {
+        Err(error::KeyFormatError.into())
+    }
+}
 
 /// Non-API documentation
 #[cfg(doc)]
+#[cfg(not(feature = "proof"))]
 pub mod doc {
     pub use super::low::inline_assembly_safety;
 }
@@ -127,6 +156,7 @@ pub mod doc {
 ///     .unwrap();
 /// assert_eq!(alice_key, bob_key);
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod agreement {
     pub use crate::high::agreement::{
         Algorithm, ECDH_P256, ECDH_P384, ECDH_P521, PrivateKey, PublicKey, Scalar, SharedSecret,
@@ -179,6 +209,7 @@ pub mod agreement {
 /// # Ok(())
 /// # }
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod kem {
     pub use crate::high::kem::{
         Algorithm, Ciphertext, DecapsulationKey, DecapsulationKeyBytes, EncapsulationKey, Message,
@@ -229,6 +260,7 @@ pub mod kem {
 ///
 /// [RFC 9180]: https://www.rfc-editor.org/rfc/rfc9180.html
 /// [draft-ietf-hpke-pq]: https://datatracker.ietf.org/doc/draft-ietf-hpke-pq/
+#[cfg(not(feature = "proof"))]
 pub mod hpke {
     pub use crate::high::hpke::{
         AES_128_GCM, AES_256_GCM, Aead, CHACHA20_POLY1305, DHKEM_P256_HKDF_SHA256,
@@ -281,6 +313,7 @@ pub mod hpke {
 /// # Ok(())
 /// # }
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod rsa {
     pub use crate::high::oaep::{
         Ciphertext, DecryptingKey, EncryptingKey, OAEP_SHA256, OAEP_SHA384, OAEP_SHA512,
@@ -341,6 +374,7 @@ pub mod rsa {
 /// # Ok(())
 /// # }
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod ecdsa {
     pub use crate::high::signature::ecdsa::{
         KeyPair, PublicKey, Scalar, Signature, SigningAlgorithm, VerificationAlgorithm,
@@ -387,6 +421,7 @@ pub mod ecdsa {
 /// ```
 ///
 /// [RFC 8032]: https://www.rfc-editor.org/rfc/rfc8032.html
+#[cfg(not(feature = "proof"))]
 pub mod ed25519 {
     pub use crate::high::signature::ed25519::{KeyPair, PublicKey, Seed, Signature};
 }
@@ -407,6 +442,7 @@ pub mod ed25519 {
 /// ```
 ///
 /// [RFC 8032]: https://www.rfc-editor.org/rfc/rfc8032.html
+#[cfg(not(feature = "proof"))]
 pub mod ed448 {
     pub use crate::high::signature::ed448::{KeyPair, PublicKey, Seed, Signature};
 }
@@ -434,6 +470,7 @@ pub mod ed448 {
 /// # }
 /// ```
 #[cfg(feature = "ml-dsa")]
+#[cfg(not(feature = "proof"))]
 pub mod ml_dsa {
     pub use crate::high::signature::ml_dsa::{
         KeyPair, ParameterSet, PublicKey, Seed, Signature, Signer, Verifier,
@@ -464,6 +501,7 @@ pub mod ml_dsa {
 /// # }
 /// ```
 #[cfg(feature = "slh-dsa")]
+#[cfg(not(feature = "proof"))]
 pub mod slh_dsa {
     pub use crate::high::signature::slh_dsa::{KeyPair, ParameterSet, PublicKey, Signature};
     pub use crate::mid::slhdsa::{
@@ -491,6 +529,7 @@ pub mod slh_dsa {
 ///     digest::digest(&digest::SHA256, b"next").as_ref(),
 /// );
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod digest {
     pub use super::high::digest::{
         Algorithm, Context, Digest, SHA3_256, SHA3_384, SHA3_512, SHA256, SHA384, SHA512,
@@ -523,6 +562,7 @@ pub mod digest {
 /// ctx.update(b"next");
 /// hmac::verify(&key, b"next", ctx.sign().as_ref()).unwrap();
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod hmac {
     pub use super::high::hmac::{
         Algorithm, Context, HMAC_SHA256, HMAC_SHA384, HMAC_SHA512, Key, Tag, sign, verify,
@@ -549,6 +589,7 @@ pub mod hmac {
 ///     Err(rind::Error::NotEqual)
 /// );
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod constant_time {
     pub use crate::high::constant_time::verify;
 }
@@ -578,6 +619,7 @@ pub mod constant_time {
 /// # Ok(())
 /// # }
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod hkdf {
     pub use super::high::hkdf::{
         Algorithm, HKDF_SHA256, HKDF_SHA384, HKDF_SHA512, KeyType, Prk, Salt,
@@ -613,6 +655,7 @@ pub mod hkdf {
 ///     .verify(iterations, b"per-user salt", &stored)
 ///     .unwrap();
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod pbkdf2 {
     pub use super::high::pbkdf2::{
         Algorithm, PBKDF2_HMAC_SHA256, PBKDF2_HMAC_SHA384, PBKDF2_HMAC_SHA512, Secret,
@@ -651,6 +694,7 @@ pub mod pbkdf2 {
 /// that depend on the password, so an attacker who can watch the cache learns
 /// something about the password. That is the price of its resistance to
 /// trading memory for time, which RFC 9106 accepts.
+#[cfg(not(feature = "proof"))]
 pub mod argon2 {
     pub use super::high::argon2::{Params, Secret};
 }
@@ -675,12 +719,14 @@ pub mod argon2 {
 /// let plaintext = key.open_in_place(nonce(), b"header", &mut in_out).unwrap();
 /// assert_eq!(plaintext, b"hello");
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod aead;
 
 /// Encoded keys: PKCS#8 and SEC1 private keys, and `SubjectPublicKeyInfo`
 /// public keys.
 ///
 /// Every key type that exports itself returns these, whatever its module.
+#[cfg(not(feature = "proof"))]
 pub mod encoding {
     pub use crate::high::signature::{Pkcs8, Sec1, Spki};
 }
@@ -689,6 +735,7 @@ pub mod encoding {
 ///
 /// Prefer [`aead`] unless a protocol requires one of these. Decrypting
 /// AES-CBC before verifying a MAC over its ciphertext is a padding oracle.
+#[cfg(not(feature = "proof"))]
 pub mod cipher;
 
 /// Key wrapping with AES-KW, RFC 3394, as WebCrypto's `AES-KW` and JWE's
@@ -720,12 +767,14 @@ pub mod cipher;
 ///     key
 /// );
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod key_wrap {
     pub use crate::cipher::{AES_128, AES_192, AES_256};
     pub use crate::mid::aes_kw::{AesKek, Mode};
 }
 
 /// CPU support.
+#[cfg(not(feature = "proof"))]
 pub mod cpu {
     pub use crate::low::cpu::{Dit, has_aes_hardware};
 }
@@ -741,6 +790,7 @@ pub mod cpu {
 /// let mut nonce = [0u8; 16];
 /// rind::rand::fill(&mut nonce).unwrap();
 /// ```
+#[cfg(not(feature = "proof"))]
 pub mod rand {
     /// Fills the entirety of `out` with random bytes.
     pub fn fill(out: &mut [u8]) -> Result<(), super::Error> {

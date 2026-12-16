@@ -39,6 +39,12 @@ Implementation:
 - **Docs & rules:**
   - Update `AGENTS.md`, `docs/architecture.md`, `ALGORITHMS.md`, and `CONTRIBUTING.md` to document the `proof` feature, the split-and-collapse workflow, and the compile-time exclusion contract.
 
+## Waiting
+
+- Maintainer: The current audit gives no Rind operation a foundation ✓ (146 assumed entries and one partial). Even portable SHA-2 imports generated modules the static check cannot classify. Should the proof feature ship before its first eligible operation?
+  - Wait for the compiled classifier and admit qualifying operations in this PR (Recommended) - preserve the strict rule and give callers a usable build before enabling the feature in a release.
+  - Ship the exclusion gates first - the feature initially exposes only errors and a KeyPair that rejects every key. Algorithm support and dual-mode measurements would have to follow once operations qualify.
+
 ## Related
 
 - [Classify proof marks from compiled Lean dependency manifests](/quest/m1/foundations/kernel-mark-classifier.md) - theorem-level foundation audit that classifies `✓` vs `?`

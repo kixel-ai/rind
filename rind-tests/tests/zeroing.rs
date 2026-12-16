@@ -1,3 +1,5 @@
+#![cfg(not(feature = "proof"))]
+
 //! Verification that every value owning a secret (a key, keyed state, or a
 //! shared secret) is zeroed on drop, along with every heap block its drop
 //! frees.
