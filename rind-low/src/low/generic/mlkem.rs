@@ -1,8 +1,6 @@
 // Written for Graviola by Joe Birr-Pixton, 2026.
 // SPDX-License-Identifier: Apache-2.0 OR ISC OR MIT-0
 
-use crate::low;
-
 /// One polynomial's 256 coefficients, aligned for the x86_64 AVX2 routines'
 /// aligned loads and stores, which every backend's routines take so that no
 /// caller can pass a misaligned one.
@@ -132,7 +130,7 @@ const Q_HALF: i16 = (Q + 1) / 2;
     reason = "D is 4, 5, 10 or 11, so 1 << D is at least 1"
 )]
 fn compress_one<const D: usize>(x: i16) -> u16 {
-    let public = low::ct::into_public(x);
+    let public = crate::low::ct::into_public(x);
     debug_assert!(0 <= public && public < Q);
     let (m, s) = match D {
         4 | 5 => (80635, 28),
