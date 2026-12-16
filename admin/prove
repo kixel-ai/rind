@@ -61,7 +61,11 @@
 # which armv7 and portable import, are about, as `dalek` below describes. After the
 # build, `lean` and a run of everything replay the declarations of rind's
 # own Lean modules through a fresh kernel, as `kernel_replay` below
-# describes, and audit their compiled axiom dependencies. The weekly
+# describes, audit their compiled axiom dependencies, and check the LRAT
+# certificate behind each `bv_decide` axiom with cake_lpr, as
+# `admin/check-bv-lrat` describes, which `lean ArmPilot` and AArch64 `vg` do
+# for the pilot too. Outside Linux, where flake.nix builds no cake_lpr, that
+# check is named as not run and the run fails at its end. The weekly
 # `external-kernels` check runs nanoda on Rind roots outside the VG audits
 # and their importers, using `nix build .#nanoda` unless `RIND_NANODA_BIN`
 # names the binary. A run
@@ -246,6 +250,21 @@ skipped=()
 if [[ $(uname -m) != x86_64 ]] || ! grep -qw avx2 /proc/cpuinfo; then
     skipped+=("the intrinsic vectors (admin/simd-vectors.rs needs an x86_64 CPU with AVX2)")
 fi
+# cake_lpr, which checks `bv_decide`'s certificates, for the runs that do:
+# Linux has it in the prove and vg shells, so its absence there fails at once;
+# elsewhere the run names the check as not run at its end. Kept apart from
+# `skipped`, which also decides whether the intrinsic vectors run.
+bv_lrat=1
+if [[ -z $key_only && (-z $only || ($only == vg && $(uname -m) == aarch64) ||
+    ($only == lean && (${#modules[@]} -eq 0 || ${modules[*]} == ArmPilot))) ]] &&
+    ! command -v cake_lpr >/dev/null; then
+    if [[ $(uname -s) == Linux ]]; then
+        echo "admin/prove: no cake_lpr on PATH; run in the flake's prove or vg shell, which pin it" >&2
+        exit 1
+    fi
+    bv_lrat=
+fi
+bv_lrat_skipped="the bv_decide LRAT certificates (flake.nix builds cake_lpr only for Linux)"
 if [[ -n $key_only && $only == lean && ${#skipped[@]} -gt 0 ]]; then
     echo "admin/prove: no key for a host that cannot run ${skipped[*]}" >&2
     exit 1
@@ -2006,6 +2025,23 @@ LEAN
     lake env lean -j "$workers" --run ../admin/kernel-replay.lean --allowed-axioms=allowed-axioms.jsonl --check-unused "@$dir/modules"
 }
 
+# Checks the LRAT certificate behind each `bv_decide` axiom of the modules the
+# file `$2` names with cake_lpr, in `$1`, from the Lake workspace that built
+# them, as `admin/check-bv-lrat` describes. Each extraction imports one
+# module's closure, as the replay's environment does (2.2 GiB with Mathlib),
+# and bit-blasts its obligations, so until a run measures them, run as many
+# as fit at 3 GiB each past a 3 GiB base. The same cap then bounds the
+# cake_lpr runs, whose heap and stack `admin/check-bv-lrat` limits to 3 GiB
+# together. Where this host has no cake_lpr, it says so, and the run names the
+# check as not run at its end.
+bv_lrat_check() {
+    if [[ -z $bv_lrat ]]; then
+        echo "admin/prove: no cake_lpr on this host, so $bv_lrat_skipped are not checked" >&2
+        return
+    fi
+    "$root/admin/check-bv-lrat" -j "$(jobs_fitting 3 3)" "$1" "$2"
+}
+
 # Weekly independent check. Only Rind declarations are roots. Exclude the
 # registration audits and their importers, which pull in VG's proof tree.
 external_kernels() (
@@ -2678,7 +2714,8 @@ bytes() {
     release hol-axioms
 }
 # The pilot lives outside the root Lake default. Replay its whole local
-# import closure, including the VG and RindIsa definitions it relates.
+# import closure, including the VG and RindIsa definitions it relates, and
+# check its `bv_decide` certificates over the same closure.
 arm_pilot() (
     cd proofs/verified-garbage
     lake build ArmPilot
@@ -2687,11 +2724,16 @@ arm_pilot() (
     echo ArmPilot.Axioms >>"$modules"
     : >"$modules.allowed"
     lake env lean --run ../../admin/kernel-replay.lean --total "--allowed-axioms=$modules.allowed" "@$modules"
+    bv_lrat_check "$root/$out/arm-pilot-bv-lrat" "$modules"
 )
 
 if [[ $only == lean && ${modules[*]} == ArmPilot && -z $key_only ]]; then
     hold lake
     arm_pilot
+    if [[ -z $bv_lrat ]]; then
+        echo "admin/prove: not run on this host: $bv_lrat_skipped" >&2
+        exit 1
+    fi
     exit 0
 fi
 
@@ -6424,7 +6466,7 @@ rind_isa
 } >"$out/dalek.lock"
 # A host that skipped the vectors or ran on Windows has no key to save.
 if [[ ${#skipped[@]} -eq 0 && -z ${RIND_WINDOWS_SHELL:-} ]]; then
-    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
+    result_shell=prove result_key lean admin/prove admin/drop-glue admin/drop-glue.rs admin/test-rust-mask admin/lean-modules admin/memory-budget admin/spec-tests/check-core-models admin/spec-tests/list-core-models.lean admin/kernel-replay.lean admin/check-bv-lrat admin/check-bv-lrat.lean admin/lean_source.py admin/olean-audit.lean admin/olean-audit-fixtures admin/tcb-allowlist admin/simd-vectors.rs admin/avx512-vectors.rs \
         admin/check-quote.sh admin/assembly-wrapper-bindings admin/wrapper-abi/{Cargo.toml,Cargo.lock,src,manifest.py} admin/test-vg-programs.lean \
         admin/vg-contracts.lean admin/vg-bridges admin/vg-binding admin/test-vg-binding admin/import-vg admin/import-vg-models \
         rind/src/low/{aarch64,x86_64} admin/hol-axioms admin/test-assembly-axioms{,-x86_64}.lean admin/test-hol-axioms{,-aarch64}.lean \
@@ -6502,6 +6544,8 @@ if [[ ${#skipped[@]} -eq 0 ]]; then
 fi
 echo "admin/prove: replaying Lean declarations" >&2
 kernel_replay
+echo "admin/prove: checking bv_decide's LRAT certificates with cake_lpr" >&2
+bv_lrat_check "../$out/bv-lrat" "../$out/kernel-replay/modules"
 echo "admin/prove: auditing compiled .olean files for compiler overrides" >&2
 olean_audit_fixtures
 # The modules the kernel replay checked, `Rind` and its repository imports.
@@ -6513,6 +6557,7 @@ release lake
 if [[ -z $only ]]; then
     spec_tests
 fi
+[[ -n $bv_lrat ]] || skipped+=("$bv_lrat_skipped")
 if [[ ${#skipped[@]} -gt 0 ]]; then
     printf 'admin/prove: not run on this host: %s\n' "${skipped[@]}" >&2
     exit 1

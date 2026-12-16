@@ -1223,9 +1223,9 @@ removes.
 its assembly and the s2n-bignum proofs its fork changes, then translates the Rust under proof to Lean with Aeneas and
 checks the proofs in [`proofs/`](proofs/README.md).
 On aarch64 macOS, `sh/subshell.sh prove -- admin/prove lean` translates
-every target and builds the Lean proofs. It cannot run the intrinsic vectors, which need an
-x86_64 CPU with AVX2, so it names them as not run and exits nonzero, and
-it computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
+every target and builds the Lean proofs. It skips the intrinsic vectors,
+which need an x86_64 CPU with AVX2, and the LRAT certificate check, which
+needs Linux. It reports both omissions, exits nonzero and computes no cache key. The HOL Light proofs, `vg`, and the cosimulation are
 not run on macOS.
 On a native Windows x86_64 host, in Git for Windows' bash with
 [CONTRIBUTING.md](CONTRIBUTING.md#windows)'s setup, `admin/prove lean` runs
@@ -1233,8 +1233,9 @@ without nix or WSL: it runs itself through `admin/windows-shell`, which
 provides what the `prove` dev shell does, Charon and Aeneas from
 kixel-ai/aeneas's Windows builds of the pinned releases
 ([UPSTREAM.md](UPSTREAM.md#charon-and-aeneas)). It writes the same
-translations as Linux and runs the intrinsic vectors, so it runs every Lean
-check, including `dalek`. Like macOS, it computes no cache key. The HOL Light proofs, `vg`, the
+translations as Linux and runs the intrinsic vectors and `dalek`. It reports
+the missing LRAT certificate check and exits nonzero. Like macOS, it
+computes no cache key. The HOL Light proofs, `vg`, the
 cosimulation, and `bytes` are not run on Windows.
 
 On any host, `admin/prove lean Rind.X86_64.AesGcm` (any Lean modules) builds
@@ -1247,7 +1248,8 @@ Copy guards run only for selected architectures. The special target
 assembly and drop glue, on both Linux targets. See [release Rust](proofs/README.md#release-rust)
 for the SymCrypt bridge and shared ISA cosimulation.
 Use bare `admin/prove lean` for Rust quotation checks, fresh kernel replay,
-the compiled axiom audit, and the rest of the proof suite.
+the compiled axiom audit, cake_lpr's check of every `bv_decide` certificate
+(`admin/check-bv-lrat`, Linux only), and the rest of the proof suite.
 
 The weekly `nanoda` workflow runs `nix develop .#prove --command admin/prove external-kernels`.
 It builds the pinned fork on demand (or uses `RIND_NANODA_BIN`) and checks

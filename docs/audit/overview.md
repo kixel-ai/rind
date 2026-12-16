@@ -247,7 +247,12 @@ establishes, and what it does not:
 - **Proofs**: s2n-bignum's, HACL\*'s, Vale's, fiat-crypto's, and
   aws-lc-verification's published proofs, and rind's own HOL Light and Lean
   proofs in [`proofs/`](../../proofs/README.md). `admin/prove lean` replays compiled
-  declarations in a fresh kernel and checks their transitive axioms. Weekly,
+  declarations in a fresh kernel and checks their transitive axioms. It and
+  the ArmPilot replay check every `bv_decide` LRAT certificate of `Rind` and
+  `ArmPilot` with cake_lpr, CakeML's verified checker, against the CNF Lean
+  regenerates, so Lean's compiled bit-blaster and CNF generator stay trusted
+  but its LRAT checker does not
+  ([`bv_decide` certificates](../../proofs/README.md#bv_decide-certificates)). Weekly,
   nanoda independently checks Rind roots outside the VG registration audits
   and their importers.
   [docs/benchmarks.md's verified code](../benchmarks.md#verified-code), from

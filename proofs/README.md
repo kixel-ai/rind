@@ -51,7 +51,7 @@ and the lemmas Mathlib and Aeneas prove:
 
 | Trusted | For | What checks it |
 |---|---|---|
-| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](allowed-axioms.jsonl), the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. This checks the shape of the claim, without rerunning the checker. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
+| Elaborators and tactics, Lean's, Mathlib's, Aeneas's, and `proofs/`'s own, which run arbitrary code | each declaration they add passed the kernel, since `#print axioms` and `Axioms.lean` read the environment they built | `admin/prove lean` replays the declarations of `Rind` and of the vendored dalek and VG modules it imports through a fresh kernel (`admin/kernel-replay.lean`), after checking the replay rejects `KernelReplayFixture.lean`'s theorem that skipped the kernel. It follows compiled types and bodies into imported modules and always rejects `sorryAx`. Beyond Lean's own axioms and the [reviewed allowlist](allowed-axioms.jsonl), the audit and [`#bv_axioms`](Rind/BvAxioms.lean) require both a name containing `._native.bv_decide.ax_` exactly once and the statement `@Eq Bool (Std.Tactic.BVDecide.Reflect.verifyBVExpr exprDef certDef) true` with two constant arguments. That checks the claim's shape; [the certificate check](#bv_decide-certificates) then checks each certificate with cake_lpr. The kernel checks each safe definition and theorem, and only the type of each axiom, which the `Axioms.lean` pins bound, `bv_decide`'s included; like `leanchecker`, it skips `unsafe` and `partial` definitions, which the kernel lets no safe declaration use. Mathlib's, Aeneas's, and other upstream modules are their CI's |
 | Charon and Aeneas, with Aeneas's models of `core` and rind's in `Rind/Core.lean` and `Rind/CoreLittleEndian.lean` | the Lean translation computes what the Rust does. It omits drops. [Four drop paths](#release-drop-glue) have separate ELF proofs | upstream's tests and [differential tests against checked Rust](../admin/spec-tests) for rind's executable models |
 | [Drop-glue lifter](#release-drop-glue), ELF tools, linker and ABI | the instructions forward the checked ranges, the stack and feature cache are disjoint from the value, and CPU detection preserves the value and selects supported instructions | review of complete instruction and relocation patterns, comparison with the Lean certificate on both targets, and the whole-value wipe tests |
 | Hand models of Rust Aeneas cannot translate, below | each computes what the Rust it quotes does | `admin/prove` fails when a quote no longer matches the source; [the hand-model quest](/quest/m2/verified/aeneas-fn-pointers.md) retires them |
@@ -69,7 +69,7 @@ Lean's compiler, trusted beyond the kernel wherever one of these appears:
 
 | Construct | Trusts |
 |---|---|
-| `bv_decide`, `bv_check` | each call adds an axiom that Lean's compiled LRAT checker accepted a SAT solver's certificate |
+| `bv_decide`, `bv_check` | each call adds an axiom that Lean's compiled LRAT checker accepted a SAT solver's certificate. cake_lpr rechecks every certificate against the regenerated CNF ([below](#bv_decide-certificates)), so what stays trusted is the compiled evaluation of the expression, the bit-blaster and the CNF generator, and the axiom's literal claim about Lean's checker |
 | `native_decide`, `decide +native` | each would add an axiom that Lean's compiled code evaluated a proposition as the kernel would; `admin/ledger` fails on any |
 | `@[implemented_by]`, `@[extern]` | the compiler runs another definition than the one proofs use, as for the AES S-boxes' tables, which `sboxFast_eq` and `invSboxFast_eq` prove equal |
 
@@ -87,6 +87,37 @@ read this file directly. Source comments, open namespaces and theorem
 pins cannot grant permission. Lean's `propext`, `Classical.choice` and
 `Quot.sound` are built in. The audit checks `bv_decide` certificates
 separately by name and type. None of these belong in the file.
+
+### `bv_decide` certificates
+
+Each `bv_decide` axiom states `verifyBVExpr exprDef certDef = true`: that
+Lean's compiled LRAT checker accepted the certificate `certDef` for the CNF
+Lean bit-blasts the expression `exprDef` into. Lean's kernel proves, through
+its verified bit-blaster and Tseitin encoding, that the expression is then
+unsatisfiable if that CNF is. `admin/prove lean` checks that last fact for
+every such axiom of the modules the kernel replay checks, and the
+[ArmPilot](#the-aarch64-sail-pilot) replay (in `lean ArmPilot`, full `lean`,
+and AArch64 `vg`) for the pilot's closure, with cake_lpr, the LRAT checker
+CakeML's verified compiler built from a checker proved sound in HOL4, which
+`flake.nix` pins. `admin/check-bv-lrat.lean` fails on any axiom that names
+`bv_decide` or its checker in another shape, regenerates each CNF as
+`verifyBVExpr` does (a `rfl` theorem fails its build if Lean derives it
+another way), and writes the certificate as textual LRAT; `admin/check-bv-lrat`
+runs cake_lpr on each pair in parallel, caching passes by the hash of the CNF,
+the certificate and the checker. Before each check it confirms cake_lpr
+rejects an emptied certificate, a certificate against another CNF, and a
+forged axiom pairing one fixture's expression with another's certificate.
+
+That leaves trusted the compiled evaluation of `exprDef`, `certDef`, the
+bit-blaster and CNF generator, which must compute what the kernel's
+definitions do, and the DIMACS printer; cake_lpr's HOL4 proof, CakeML's
+compiler proof, and the C shim, compiler and linker that build it from the
+x86_64 or ARMv8 assembly CakeML emitted. The axiom's literal claim
+that Lean's compiled checker returned `true` stays an assumption about Lean's
+compiler too, which only a proof using the axiom otherwise than through
+`unsat_of_verifyBVExpr_eq_true` would rest on. Outside Linux, where
+`flake.nix` builds no cake_lpr, `admin/prove lean` names the check as not run
+and fails at its end.
 
 When changing an assumption, review its statement and provenance, update
 the ledger and theorem pins, and edit the allowlist in the same PR. Put
@@ -1756,7 +1787,8 @@ The standalone replay uses an empty allowlist, admitting only Lean’s three axi
 The axiom check pins the exact dependencies. For each native LRAT check
 in `bv_decide`, Lean 4.36's `Lean.Meta.nativeEqTrue` adds a separate
 `_native.bv_decide.ax_…` axiom stating that the certificate checker
-returns true. The axiom ledger alone cannot
+returns true, whose certificate cake_lpr then checks over the same closure,
+as [`bv_decide` certificates](#bv_decide-certificates) describes. The axiom ledger alone cannot
 establish instruction coverage.
 
 ### rind's own proofs on VG's models
@@ -6055,8 +6087,11 @@ Beyond Lean's kernel:
   rotate instructions or a load and byte swap, computes what the Rust that
   stands in for it on other targets does, which `Rind/Mcu/` translates.
 - For the theorems that rest on `bv_decide`, the bitsliced AES's among them,
-  Lean's compiler and its LRAT checker: each call adds an axiom that the
-  compiled checker accepted a SAT solver's certificate.
+  Lean's compiler: each call adds an axiom that the compiled LRAT checker
+  accepted a SAT solver's certificate. cake_lpr rechecks each certificate
+  against the regenerated CNF, so the compiled bit-blaster and CNF generator
+  stay trusted but Lean's LRAT checker does not, as
+  [`bv_decide` certificates](#bv_decide-certificates) describes.
 - That `Rind/HashSpec.lean` transliterates FIPS 180-4, RFC 1321, RFC 2104,
   RFC 5869, and RFC 8018.
 - That `Rind/HpkeSpec.lean` transliterates RFC 9180 sections 4, 4.1, 5.1–5.3
