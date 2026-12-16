@@ -518,52 +518,62 @@ fn aes_gcm(file: &str, gmac: bool) {
             // undefined.
             let malformed = test.tag.len() != 16 || test.iv.is_empty();
 
-            if let Ok(iv) = <[u8; 12]>::try_from(test.iv.as_slice()) {
-                let ctx = Key::new(algorithm, &test.key).unwrap();
+            for aads in aad_ways(aad) {
+                if let Ok(iv) = <[u8; 12]>::try_from(test.iv.as_slice()) {
+                    let ctx = Key::new(algorithm, &test.key).unwrap();
 
+                    let mut got = ct.to_vec();
+                    let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
+                        ctx.open_in_place_separate_tag(&iv, &aads, tag, &mut got)
+                            .map(|_| ())
+                    });
+                    check_open(valid, malformed, result);
+                    if valid {
+                        assert_eq!(got, msg);
+                    }
+
+                    let mut got = msg.to_vec();
+                    let nonce = Nonce::assume_unique_for_key(iv);
+                    let tag = ctx
+                        .seal_in_place_separate_tag(nonce, &aads, &mut got)
+                        .unwrap();
+                    if valid {
+                        assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..]));
+                    }
+                    let (pieces, pieces_tag) = seal_in_pieces(&ctx, iv, aad, msg, test.id as u64);
+                    assert_eq!((pieces, pieces_tag.as_ref()), (got, tag.as_ref()));
+                }
+
+                let ctx = gcm::Key::new(aes, &test.key, gcm::TagLength::Full).unwrap();
                 let mut got = ct.to_vec();
-                let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
-                    ctx.open_in_place_separate_tag(&iv, &[aad], tag, &mut got)
-                        .map(|_| ())
-                });
+                let result = ctx
+                    .open_in_place_separate_tag(&test.iv, &aads, &test.tag, &mut got)
+                    .map(|_| ());
                 check_open(valid, malformed, result);
                 if valid {
                     assert_eq!(got, msg);
                 }
 
                 let mut got = msg.to_vec();
-                let nonce = Nonce::assume_unique_for_key(iv);
-                let tag = ctx
-                    .seal_in_place_separate_tag(nonce, &[aad], &mut got)
-                    .unwrap();
-                if valid {
-                    assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..]));
+                match gcm::Iv::assume_unique_for_key(&test.iv)
+                    .and_then(|iv| ctx.seal_in_place_separate_tag(iv, &aads, &mut got))
+                {
+                    Ok(tag) if valid => assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..])),
+                    Ok(_) => assert!(!test.iv.is_empty()),
+                    Err(Error::WrongLength) => assert!(test.iv.is_empty()),
+                    Err(e) => panic!("sealing failed with {e:?}"),
                 }
-                let (pieces, pieces_tag) = seal_in_pieces(&ctx, iv, aad, msg, test.id as u64);
-                assert_eq!((pieces, pieces_tag.as_ref()), (got, tag.as_ref()));
-            }
-
-            let ctx = gcm::Key::new(aes, &test.key, gcm::TagLength::Full).unwrap();
-            let mut got = ct.to_vec();
-            let result = ctx
-                .open_in_place_separate_tag(&test.iv, &[aad], &test.tag, &mut got)
-                .map(|_| ());
-            check_open(valid, malformed, result);
-            if valid {
-                assert_eq!(got, msg);
-            }
-
-            let mut got = msg.to_vec();
-            match gcm::Iv::assume_unique_for_key(&test.iv)
-                .and_then(|iv| ctx.seal_in_place_separate_tag(iv, &[aad], &mut got))
-            {
-                Ok(tag) if valid => assert_eq!((&got[..], tag.as_ref()), (ct, &test.tag[..])),
-                Ok(_) => assert!(!test.iv.is_empty()),
-                Err(Error::WrongLength) => assert!(test.iv.is_empty()),
-                Err(e) => panic!("sealing failed with {e:?}"),
             }
         }
     }
+}
+
+/// The AAD whole and split at its midpoint, so each vector reaches both the
+/// single-slice and the multi-slice paths; AAD under two bytes splits with an
+/// empty first piece.
+fn aad_ways(aad: &[u8]) -> [Vec<&[u8]>; 2] {
+    let (head, tail) = aad.split_at(aad.len() / 2);
+    [vec![aad], vec![head, tail]]
 }
 
 /// Checks an open's result: an invalid test fails to authenticate, or is
@@ -1180,36 +1190,38 @@ fn test_chacha20poly1305() {
             let ctx = Key::new(&CHACHA20_POLY1305, &test.key).unwrap();
             let iv: [u8; 12] = test.iv.try_into().unwrap();
 
-            // try decrypt
-            let mut msg = test.ct.clone();
-            let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
-                ctx.open_in_place_separate_tag(&iv, &[&test.aad], tag, &mut msg)
-                    .map(|_| ())
-            });
+            for aads in aad_ways(&test.aad) {
+                // try decrypt
+                let mut msg = test.ct.clone();
+                let result = Tag::try_from(test.tag.as_slice()).and_then(|tag| {
+                    ctx.open_in_place_separate_tag(&iv, &aads, tag, &mut msg)
+                        .map(|_| ())
+                });
 
-            match (test.result, &result) {
-                (ExpectedResult::Valid, Ok(())) => {
-                    assert_eq!(msg, test.msg);
+                match (test.result, &result) {
+                    (ExpectedResult::Valid, Ok(())) => {
+                        assert_eq!(msg, test.msg);
+                    }
+                    (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {}
+                    (ExpectedResult::Invalid, Err(Error::WrongLength)) if test.tag.len() != 16 => {}
+                    _ => panic!("expected {:?} got {:?}", test.result, result.err()),
                 }
-                (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {}
-                (ExpectedResult::Invalid, Err(Error::WrongLength)) if test.tag.len() != 16 => {}
-                _ => panic!("expected {:?} got {:?}", test.result, result.err()),
-            }
 
-            // and encrypt
-            let mut ct = test.msg.clone();
-            let nonce = Nonce::assume_unique_for_key(iv);
-            let tag = ctx
-                .seal_in_place_separate_tag(nonce, &[&test.aad], &mut ct)
-                .unwrap();
+                // and encrypt
+                let mut ct = test.msg.clone();
+                let nonce = Nonce::assume_unique_for_key(iv);
+                let tag = ctx
+                    .seal_in_place_separate_tag(nonce, &aads, &mut ct)
+                    .unwrap();
 
-            if test.result == ExpectedResult::Valid {
-                assert_eq!(ct, test.ct);
-                assert_eq!(tag.as_ref(), &test.tag[..]);
+                if test.result == ExpectedResult::Valid {
+                    assert_eq!(ct, test.ct);
+                    assert_eq!(tag.as_ref(), &test.tag[..]);
+                }
+                let (pieces, pieces_tag) =
+                    seal_in_pieces(&ctx, iv, &test.aad, &test.msg, test.id as u64);
+                assert_eq!((pieces, pieces_tag.as_ref()), (ct, tag.as_ref()));
             }
-            let (pieces, pieces_tag) =
-                seal_in_pieces(&ctx, iv, &test.aad, &test.msg, test.id as u64);
-            assert_eq!((pieces, pieces_tag.as_ref()), (ct, tag.as_ref()));
         }
     }
 }
@@ -1288,31 +1300,31 @@ fn test_xchacha20poly1305() {
             let ctx = RandomizedNonceKey::new(&test.key.try_into().unwrap());
             let iv: [u8; 24] = test.iv.try_into().unwrap();
 
-            // try decrypt
-            let mut sealed = [&test.ct[..], &test.tag[..]].concat();
-            let result = ctx
-                .open_in_place(&iv, &[&test.aad], &mut sealed)
-                .map(|msg| msg.to_vec());
+            for aads in aad_ways(&test.aad) {
+                // try decrypt
+                let mut sealed = [&test.ct[..], &test.tag[..]].concat();
+                let result = ctx
+                    .open_in_place(&iv, &aads, &mut sealed)
+                    .map(|msg| msg.to_vec());
 
-            match (test.result, &result) {
-                (ExpectedResult::Valid, Ok(msg)) => {
-                    assert_eq!(msg, &test.msg);
+                match (test.result, &result) {
+                    (ExpectedResult::Valid, Ok(msg)) => {
+                        assert_eq!(msg, &test.msg);
+                    }
+                    (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {}
+                    _ => panic!("expected {:?} got {:?}", test.result, result.err()),
                 }
-                (ExpectedResult::Invalid, Err(Error::DecryptFailed)) => {}
-                _ => panic!("expected {:?} got {:?}", test.result, result.err()),
-            }
 
-            // Sealing picks its own nonce, so check it round trips; the unit
-            // tests check a sealed vector.
-            let mut sealed = test.msg.clone();
-            let nonce = ctx
-                .seal_in_place_append_tag(&[&test.aad], &mut sealed)
-                .unwrap();
-            assert_eq!(
-                ctx.open_in_place(nonce.as_bytes(), &[&test.aad], &mut sealed)
-                    .unwrap(),
-                &test.msg[..]
-            );
+                // Sealing picks its own nonce, so check it round trips; the
+                // unit tests check a sealed vector.
+                let mut sealed = test.msg.clone();
+                let nonce = ctx.seal_in_place_append_tag(&aads, &mut sealed).unwrap();
+                assert_eq!(
+                    ctx.open_in_place(nonce.as_bytes(), &aads, &mut sealed)
+                        .unwrap(),
+                    &test.msg[..]
+                );
+            }
         }
     }
 }
